@@ -12,8 +12,14 @@ WorldExplore:
   args:
     Categories:
       dt: filter-order
-      value: astraxiom > wumi > readable > scenic > puzzle > kibo_egg
-      option: [ astraxiom, wumi, readable, scenic, puzzle, kibo_egg ]
+      value: astraxiom > wumi > readable > scenic > facility > boss > puzzle > kibo_egg
+      option: [ astraxiom, wumi, readable, scenic, facility, boss, puzzle, kibo_egg ]
+    BossAction:
+      value: catch_missing
+      option: [ catch_missing, catch_all, kill_only ]
+    BossCardReserve:
+      value: 5
+      range: 0~100
     PuzzleGrid:
       value: auto_setup
       option: [ auto_setup, use_existing, squad_only ]

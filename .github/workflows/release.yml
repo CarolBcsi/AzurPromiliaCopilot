@@ -67,6 +67,7 @@ jobs:
         with:
           name: wheelhouse
           path: wheelhouse/
+          retention-days: 1
           if-no-files-found: error
 
       # The update channel (deploy/build_packs.py): every release tag as one commit of a release
@@ -86,6 +87,7 @@ jobs:
           name: packs-site
           path: packs/site/
           include-hidden-files: true
+          retention-days: 1
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
@@ -94,6 +96,7 @@ jobs:
           path: |
             packs/release-tree.tar
             packs/channel.json
+          retention-days: 1
           if-no-files-found: error
 
   package:
@@ -165,6 +168,7 @@ jobs:
           name: package-${{ matrix.platform }}-${{ matrix.arch }}
           path: ${{ steps.pkg.outputs.file }}
           compression-level: 0
+          retention-days: 1
           if-no-files-found: error
 
   # The packs branch holds one orphan commit with the pack set of the latest release, replaced on
@@ -270,3 +274,27 @@ jobs:
           gh release create "$tag" release/* --draft $prerelease --target "$GITHUB_SHA" \
             --title "AzurPromiliaCopilot $VERSION" \
             --notes "Desktop packages of AzurPromiliaCopilot $VERSION (commit $GITHUB_SHA), built on Alasio (LmeSzinc) at $(jq -r .commit release/alasio-build-info.json) + APC patches. Install guide: docs/INSTALL.md. Verify downloads with SHA256SUMS. Installed copies of an earlier release update themselves (更新 page, docs/INSTALL.md section 5)."
+
+  cleanup-artifacts:
+    name: Clean up workflow artifacts
+    needs: [alasio, package, publish-packs, release]
+    if: >-
+      always() &&
+      needs.release.result == 'success' &&
+      (needs.publish-packs.result == 'success' || needs.publish-packs.result == 'skipped')
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Delete intermediate workflow artifacts after release upload
+        run: |
+          ids="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.expired == false) | .id')"
+          count=0
+          for id in $ids; do
+            echo "Deleting workflow artifact $id"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+            count=$((count + 1))
+          done
+          echo "Deleted $count workflow artifact(s) for run $GITHUB_RUN_ID"

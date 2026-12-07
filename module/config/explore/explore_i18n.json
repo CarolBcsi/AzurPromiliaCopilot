@@ -53,27 +53,61 @@
     "Categories": {
       "zh-CN": {
         "name": "收集类别",
-        "help": "按顺序收集哪些大世界探索物品。",
+        "help": "按顺序收集哪些大世界探索项（含建造增效设施与大世界强敌挑战）。",
         "option_i18n": {
           "astraxiom": "星律",
           "wumi": "乌咪",
           "readable": "文献书籍",
-          "scenic": "景观点",
+          "scenic": "拍照点",
+          "facility": "建造增效设施",
+          "boss": "强敌挑战",
           "puzzle": "地图解谜",
           "kibo_egg": "野外奇波蛋"
         }
       },
       "en-US": {
         "name": "Categories",
-        "help": "Collectible categories to harvest in order.",
+        "help": "Open-world exploration categories to complete in order (including Facilities and World Bosses).",
         "option_i18n": {
           "astraxiom": "Astraxiom",
           "wumi": "Wumi",
           "readable": "Readable Books",
           "scenic": "Scenic Points",
+          "facility": "World Facilities",
+          "boss": "World Bosses",
           "puzzle": "Map Puzzles",
           "kibo_egg": "Wild Kibo Eggs"
         }
+      }
+    },
+    "BossAction": {
+      "zh-CN": {
+        "name": "强敌挑战策略（可抓首领）",
+        "help": "大世界 27 个强敌中有 26 个为可星结首领奇波，星结成功同样计入强敌挑战并掉落首通金质宝箱，同时还能解锁区域探索星结奇波。推荐「自动星结未收录首领」：图鉴未收录时自动压血星结，已收录则直接击败省卡；若首领卡不足或奇波小屋已满则自动改为击败（绝不放生、绝不消耗幻彩星结卡）。",
+        "option_i18n": {
+          "catch_missing": "自动星结未收录首领（推荐）",
+          "catch_all": "始终自动星结可抓首领",
+          "kill_only": "仅击败（不消耗星结卡）"
+        }
+      },
+      "en-US": {
+        "name": "World Boss Strategy",
+        "help": "26 of 27 open-world bosses are catchable Kibo species; catching one simultaneously completes the boss challenge, drops the first-clear Golden Chest, and unlocks its regional Codex entry. Falls back to defeating if Boss cards are below reserve or Kibo Box is full.",
+        "option_i18n": {
+          "catch_missing": "Catch uncollected bosses (Recommended)",
+          "catch_all": "Always catch catchable bosses",
+          "kill_only": "Defeat only (no Star-link cards)"
+        }
+      }
+    },
+    "BossCardReserve": {
+      "zh-CN": {
+        "name": "首领星结卡保留底线",
+        "help": "自动星结大世界强敌时至少保留多少张紫色/金色星结卡，低于此数量自动改为直接击败（绝不使用幻彩的星结卡）。"
+      },
+      "en-US": {
+        "name": "Boss Card Reserve",
+        "help": "Minimum purple/gold Star-link cards to keep in reserve when catching world bosses."
       }
     },
     "PuzzleGrid": {

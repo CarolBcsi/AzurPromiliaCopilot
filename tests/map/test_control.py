@@ -1103,3 +1103,22 @@ class TestRoadDecayAndRobustness:
             main.nav_height_track(pos)
         assert main.nav_height_here((-237.2, 1026.3)) is not None
         assert abs(main.nav_height - 339.5) < 2.0
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_cloud_web_flight_tuning_compensates_latency_and_climb_margin(self, main: MapControl):
+        """CloudWeb enables wider takeoff windows, conservative climb rate, and safer cliff/drop margins."""
+        main.device.is_cloud_web = False
+        android = main._nav_flight_tuning()
+        assert not android['is_cloud']
+        assert android['takeoff_pad_s'] == 0.0
+        assert android['climb_eff'] == 1.0
+
+        main.device.is_cloud_web = True
+        cloud = main._nav_flight_tuning()
+        assert cloud['is_cloud']
+        assert cloud['takeoff_pad_s'] >= 0.4
+        assert cloud['drop_lead_s'] > android['drop_lead_s']
+        assert cloud['touchup_radius_m'] > android['touchup_radius_m']
+        assert cloud['climb_eff'] < 1.0
+        assert cloud['cliff_margin_m'] > android['cliff_margin_m']
+        assert cloud['climb_dt_cap'] < android['climb_dt_cap']

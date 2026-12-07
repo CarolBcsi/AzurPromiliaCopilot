@@ -177,6 +177,8 @@ APC_RUNTIME_JS = r"""
         inst._manualRtcType = true;
         if (inst.configs) inst.configs.rtcType = 1;
         inst.getMediaCodecType = async () => 18;
+        inst.isOpenEnhance = false;
+        inst.supportEnhance = false;
         inst.openEnhance = () => false;
         inst.openSuperResolution = () => false;
         if (typeof inst.startGame === 'function' && !inst.__apcStartWrapped) {
@@ -186,14 +188,19 @@ APC_RUNTIME_JS = r"""
             try {
               if (typeof inst.setRtcType === 'function') inst.setRtcType(1);
               if (inst.configs) inst.configs.rtcType = 1;
+              inst.isOpenEnhance = false;
+              inst.supportEnhance = false;
               if (sdkData && typeof sdkData === 'string') {
                 const parsed = JSON.parse(sdkData);
-                if (parsed && String(parsed.codecType) === '21') {
-                  parsed.codecType = '18';
+                if (parsed) {
+                  if (String(parsed.codecType) === '21') parsed.codecType = '18';
+                  if (parsed.qualityEnhancement) parsed.qualityEnhancement = 0;
                   sdkData = JSON.stringify(parsed);
                 }
-              } else if (sdkData && typeof sdkData === 'object' && String(sdkData.codecType) === '21') {
-                sdkData = Object.assign({}, sdkData, { codecType: '18' });
+              } else if (sdkData && typeof sdkData === 'object') {
+                const next = Object.assign({}, sdkData, { qualityEnhancement: 0 });
+                if (String(next.codecType) === '21') next.codecType = '18';
+                sdkData = next;
               }
             } catch {}
             return origStart(sdkData, mode);

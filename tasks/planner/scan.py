@@ -20,6 +20,33 @@ from tasks.grow.soul import EQUIP_TAB, SOUL_SLOT
 from tasks.planner.model import AVATAR, CharacterState, GearState, SoulState, StarState
 
 
+def match_non_avatar_kit(text: str):
+    """
+    Match `OCR_CHAR_NAME` text on `page_character` (`详情`) to a non-protagonist `CharacterKit`,
+    tolerating single-character H.264/CloudWeb OCR slips on 3+ character names (e.g. '涂山小王' -> '涂山小玉',
+    '西芙莉推' -> '西芙莉雅') so gacha characters are never misclassified as `星临者` (`AVATAR`).
+    """
+    cleaned = to_halfwidth(text or '').strip()
+    if not cleaned:
+        return None
+    kit = CharacterKit.find_or_none(cleaned)
+    if kit is not None:
+        return None if kit.cn == AVATAR else kit
+    if len(cleaned) >= 3:
+        best = None
+        for cand in CharacterKit.all():
+            if cand.cn == AVATAR or len(cand.cn) != len(cleaned):
+                continue
+            diffs = sum(1 for a, b in zip(cleaned, cand.cn) if a != b)
+            if diffs == 1:
+                if best is not None and best.id != cand.id:
+                    return None
+                best = cand
+        if best is not None:
+            return best
+    return None
+
+
 class OcrCharacterName(Ocr):
     """
     The name of the selected character on 详情, as its CharacterKit. The avatar's name there is the player's own:
@@ -40,10 +67,7 @@ class OcrCharacterName(Ocr):
             CharacterKit | None: None for the avatar
         """
         self.has_text = bool(result)
-        kit = CharacterKit.find_or_none(result) if result else None
-        if kit is not None and kit.cn == AVATAR:
-            return None
-        return kit
+        return match_non_avatar_kit(result)
 
 
 # The big name right of the character, "末音"; the avatar's shows the player's name

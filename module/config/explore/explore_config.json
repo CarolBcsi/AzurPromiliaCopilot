@@ -49,9 +49,26 @@
         "group": "WorldExplore",
         "arg": "Categories",
         "dt": "filter-order",
-        "value": ["astraxiom", "wumi", "readable", "scenic", "puzzle", "kibo_egg"],
-        "option": ["astraxiom", "wumi", "readable", "scenic", "puzzle", "kibo_egg"],
+        "value": ["astraxiom", "wumi", "readable", "scenic", "facility", "boss", "puzzle", "kibo_egg"],
+        "option": ["astraxiom", "wumi", "readable", "scenic", "facility", "boss", "puzzle", "kibo_egg"],
         "layout": "vert"
+      },
+      "BossAction": {
+        "task": "WorldExplore",
+        "group": "WorldExplore",
+        "arg": "BossAction",
+        "dt": "select",
+        "value": "catch_missing",
+        "option": ["catch_missing", "catch_all", "kill_only"]
+      },
+      "BossCardReserve": {
+        "task": "WorldExplore",
+        "group": "WorldExplore",
+        "arg": "BossCardReserve",
+        "dt": "input-int",
+        "value": 5,
+        "ge": 0,
+        "le": 100
       },
       "PuzzleGrid": {
         "task": "WorldExplore",

@@ -36,7 +36,15 @@ from module.base.button import ClickButton, get_button
 from module.exception import ScriptError
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
-from tasks.base.page import MAIN_GOTO_BIGMAP, page_bigmap, page_bigmap_detail, page_bigmap_mark, page_worldmap
+from tasks.base.page import (
+    MAIN_GOTO_BIGMAP,
+    Page,
+    page_bigmap,
+    page_bigmap_detail,
+    page_bigmap_mark,
+    page_main,
+    page_worldmap,
+)
 from tasks.base.ui import UI
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.bigmap.markers import overlays
@@ -279,16 +287,30 @@ class BigMap(UI):
                 break
             if self.ui_additional():
                 continue
+            if not self.is_in_main():
+                other_page = next(
+                    (
+                        p for p in Page.iter_pages()
+                        if p != page_main and p.check_button is not None and self.ui_page_appear(p)
+                    ),
+                    None,
+                )
+                if other_page is not None:
+                    if other_page in (page_bigmap_detail, page_bigmap_mark, page_worldmap):
+                        self.ui_ensure(page_bigmap, skip_first_screenshot=True)
+                        return
+                    logger.info(f'Bigmap open saw {other_page}, returning to page_main')
+                    self.ui_goto_main()
+                continue
             if not self.interval_is_reached(MAIN_GOTO_BIGMAP, interval=BIGMAP_OPEN_INTERVAL):
                 continue
             if taps >= BIGMAP_OPEN_TAPS:
                 self.device.click_record_remove(MAIN_GOTO_BIGMAP)
                 logger.warning(f'Bigmap does not open from here after {taps} taps')
                 raise BigmapUnavailable(f'The big map does not open from here after {taps} taps')
-            if self.is_in_main():
-                self.device.click(MAIN_GOTO_BIGMAP)
-                self.interval_reset(MAIN_GOTO_BIGMAP, interval=BIGMAP_OPEN_INTERVAL)
-                taps += 1
+            self.device.click(MAIN_GOTO_BIGMAP)
+            self.interval_reset(MAIN_GOTO_BIGMAP, interval=BIGMAP_OPEN_INTERVAL)
+            taps += 1
         self.device.click_record_remove(MAIN_GOTO_BIGMAP)
         self.ui_current = page_bigmap
         # Opened again: at the opening zoom

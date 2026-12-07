@@ -218,26 +218,9 @@ class CloudLoginSession:
                 return self.snapshot_locked()
 
             if auto_open_dialog and not has_token:
-                # Open the login modal on the landing page if it is not yet open
+                # Accept first-time privacy/user agreement gate if present and open the phone/SMS modal
                 try:
-                    self._eval(
-                        """(() => {
-                            const inputs = document.querySelectorAll('input');
-                            if (inputs.length > 0) return 'already_open';
-                            for (const el of document.querySelectorAll('button, [role="button"], div, span')) {
-                                const txt = (el.innerText || '').trim();
-                                if (txt === '登录' || txt === '立即登录' || txt === '请登录' || txt === '开始游戏') {
-                                    const r = el.getBoundingClientRect();
-                                    if (r.width >= 24 && r.height >= 20) {
-                                        el.click();
-                                        return txt;
-                                    }
-                                }
-                            }
-                            return null;
-                        })()""",
-                        timeout=3.0,
-                    )
+                    self._ensure_login_dialog_ready_locked(wait_for_inputs=False)
                 except Exception:
                     pass
 
@@ -326,67 +309,201 @@ class CloudLoginSession:
                     timeout=5.0,
                 )
 
+    def _cdp_click_point_locked(self, x: float, y: float) -> None:
+        cdp = self._cdp
+        if cdp is None or not cdp.is_connected:
+            return
+        cx = max(0.0, min(float(LOGIN_VIEWPORT[0] - 1), float(x)))
+        cy = max(0.0, min(float(LOGIN_VIEWPORT[1] - 1), float(y)))
+        for kind, btns in (('mousePressed', 1), ('mouseReleased', 0)):
+            cdp.call(
+                'Input.dispatchMouseEvent',
+                {
+                    'type': kind,
+                    'x': cx,
+                    'y': cy,
+                    'button': 'left',
+                    'buttons': btns,
+                    'clickCount': 1,
+                },
+                timeout=5.0,
+            )
+
+    def _ensure_login_dialog_ready_locked(self, wait_for_inputs: bool = True) -> dict:
+        """
+        Ensure the Manjuu Cloud Game phone/SMS login dialog is open and ready:
+        1. If the first-time user/privacy agreement gate (`我已仔细阅读并同意...` + `同意`) is shown,
+           tick its checkbox and click the leaf `同意` button.
+        2. If no visible text/tel `<input>` is mounted yet, click the leaf `登录` / `开始游戏` button.
+        3. When `wait_for_inputs=True`, poll briefly until the phone/code inputs finish mounting.
+        """
+        step_js = """(() => {
+            const hasTextInputs = () => Array.from(document.querySelectorAll('input')).some(
+                e => e.type !== 'checkbox' && e.type !== 'hidden' && e.getBoundingClientRect().width > 50
+            );
+            if (hasTextInputs()) return { ready: true, action: 'already_open' };
+
+            const bodyText = document.body ? (document.body.innerText || '') : '';
+            if (bodyText.includes('仔细阅读并同意') || (bodyText.includes('拒绝') && bodyText.includes('同意'))) {
+                for (const cb of document.querySelectorAll('input[type="checkbox"]')) {
+                    if (!cb.checked) cb.click();
+                }
+                const agreeCandidates = Array.from(document.querySelectorAll('button, [role="button"], span, div'))
+                    .filter(el => {
+                        const t = (el.innerText || '').trim();
+                        const r = el.getBoundingClientRect();
+                        return t === '同意' && r.width >= 20 && r.width <= 260 && r.height >= 16 && r.height <= 80;
+                    })
+                    .sort((a, b) => (a.children.length - b.children.length) ||
+                        (a.getBoundingClientRect().width * a.getBoundingClientRect().height -
+                         b.getBoundingClientRect().width * b.getBoundingClientRect().height));
+                if (agreeCandidates.length > 0) {
+                    agreeCandidates[0].click();
+                    return { ready: false, action: 'accepted_agreement' };
+                }
+            }
+
+            const loginCandidates = Array.from(document.querySelectorAll('button, [role="button"], span, div'))
+                .filter(el => {
+                    const t = (el.innerText || '').trim();
+                    const r = el.getBoundingClientRect();
+                    return (t === '登录' || t === '立即登录' || t === '请登录' || t === '开始游戏')
+                        && r.width >= 20 && r.width <= 320 && r.height >= 16 && r.height <= 90;
+                })
+                .sort((a, b) => (a.children.length - b.children.length) ||
+                    (a.getBoundingClientRect().width * a.getBoundingClientRect().height -
+                     b.getBoundingClientRect().width * b.getBoundingClientRect().height));
+            if (loginCandidates.length > 0) {
+                loginCandidates[0].click();
+                return { ready: false, action: 'clicked_login' };
+            }
+            return { ready: false, action: 'waiting' };
+        })()"""
+        max_rounds = 10 if wait_for_inputs else 2
+        last_res = {'ready': False}
+        for _ in range(max_rounds):
+            res = self._eval(step_js, timeout=4.0)
+            if isinstance(res, dict):
+                last_res = res
+                if res.get('ready'):
+                    return res
+            if not wait_for_inputs:
+                break
+            time.sleep(0.2)
+        return last_res
+
+    def _fill_input_and_click_button_locked(
+        self,
+        input_selector_js: str,
+        value: str,
+        button_regex_src: str,
+        max_btn_width: int = 360,
+    ) -> dict:
+        """
+        Fill a React/Vue controlled `<input>` natively via CDP focus + clear + `Input.insertText`,
+        allow React a render tick to enable the submit/send button, and click the smallest/leafmost
+        matching button (never an outer `_formFieldGap` form-row wrapper).
+        """
+        self._ensure_login_dialog_ready_locked(wait_for_inputs=True)
+        prep_js = f"""(() => {{
+            for (const cb of document.querySelectorAll('input[type="checkbox"]')) {{
+                if (!cb.checked) cb.click();
+            }}
+            const el = ({input_selector_js})();
+            if (!el) return {{ ok: false, reason: 'input_not_found' }};
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+            el.focus();
+            if (setter) setter.call(el, '');
+            else el.value = '';
+            el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+            const r = el.getBoundingClientRect();
+            return {{ ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2 }};
+        }})()"""
+        prep = self._eval(prep_js, timeout=5.0)
+        if not isinstance(prep, dict) or not prep.get('ok'):
+            return prep if isinstance(prep, dict) else {'ok': False, 'reason': 'input_not_found'}
+
+        self._cdp_click_point_locked(float(prep['x']), float(prep['y']))
+        # Clear any residual text via Ctrl+A + Backspace, then insertText for genuine React InputEvent
+        self._eval(
+            f"""(() => {{
+                const el = ({input_selector_js})();
+                if (el && el.select) el.select();
+            }})()""",
+            timeout=3.0,
+        )
+        if self._cdp is not None and self._cdp.is_connected:
+            self._cdp.call('Input.insertText', {'text': str(value)}, timeout=5.0)
+        self._eval(
+            f"""(() => {{
+                const el = ({input_selector_js})();
+                if (!el) return;
+                if (el.value !== {json.dumps(str(value))}) {{
+                    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+                    if (setter) setter.call(el, {json.dumps(str(value))});
+                    else el.value = {json.dumps(str(value))};
+                    el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                }}
+                el.dispatchEvent(new Event('change', {{ bubbles: true }}));
+            }})()""",
+            timeout=3.0,
+        )
+        # Allow React/Preact state update to remove `_sendBtnInactive` before clicking the button
+        time.sleep(0.25)
+
+        btn_js = f"""(() => {{
+            const re = new RegExp({json.dumps(button_regex_src)});
+            const cands = Array.from(document.querySelectorAll('button, [role="button"], a, span, div'))
+                .filter(el => {{
+                    if (el.querySelector('input')) return false;
+                    const txt = (el.innerText || '').trim();
+                    if (!re.test(txt) || txt.length > 12) return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width >= 24 && r.width <= {int(max_btn_width)} && r.height >= 16 && r.height <= 90;
+                }})
+                .sort((a, b) => (a.children.length - b.children.length) ||
+                    (a.getBoundingClientRect().width * a.getBoundingClientRect().height -
+                     b.getBoundingClientRect().width * b.getBoundingClientRect().height));
+            if (cands.length === 0) return {{ ok: false, reason: 'button_not_found' }};
+            const target = cands[0];
+            const r = target.getBoundingClientRect();
+            target.click();
+            return {{
+                ok: true,
+                clicked: (target.innerText || '').trim(),
+                cls: target.className || '',
+                x: r.left + r.width / 2,
+                y: r.top + r.height / 2,
+            }};
+        }})()"""
+        btn = self._eval(btn_js, timeout=5.0)
+        if isinstance(btn, dict) and btn.get('ok') and 'x' in btn and 'y' in btn:
+            # If `.click()` didn't already trigger navigation/countdown, ensure pointer event fires too
+            if '_inactive_' in str(btn.get('cls', '')):
+                self._cdp_click_point_locked(float(btn['x']), float(btn['y']))
+        return btn if isinstance(btn, dict) else {'ok': False, 'reason': 'button_not_found'}
+
     def fill_phone_and_send_sms(self, phone: str) -> dict:
         digits = ''.join(ch for ch in str(phone or '') if ch.isdigit())
         if len(digits) < 7:
             raise ValueError('Please enter a valid phone number')
+        phone_finder = """() => {
+            for (const el of document.querySelectorAll('input')) {
+                const ph = (el.placeholder || '') + ' ' + (el.name || '') + ' ' + (el.type || '');
+                if (/手机|phone|tel/i.test(ph) && el.getBoundingClientRect().width > 50) return el;
+            }
+            const visible = Array.from(document.querySelectorAll('input')).filter(
+                e => e.type !== 'checkbox' && e.type !== 'hidden' && e.getBoundingClientRect().width > 50
+            );
+            return visible[0] || null;
+        }"""
         with self._lock:
-            js = f"""(() => {{
-                const phone = {json.dumps(digits)};
-                const setInput = (el, val) => {{
-                    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-                    el.focus();
-                    if (setter) setter.call(el, val);
-                    else el.value = val;
-                    el.dispatchEvent(new Event('input', {{ bubbles: true }}));
-                    el.dispatchEvent(new Event('change', {{ bubbles: true }}));
-                }};
-                // Ensure login modal is open
-                if (document.querySelectorAll('input').length === 0) {{
-                    for (const el of document.querySelectorAll('button, [role="button"], div, span')) {{
-                        const txt = (el.innerText || '').trim();
-                        if (txt === '登录' || txt === '立即登录' || txt === '开始游戏') {{
-                            el.click();
-                            break;
-                        }}
-                    }}
-                }}
-                // Tick policy agreement checkbox if present and unchecked
-                for (const cb of document.querySelectorAll('input[type="checkbox"]')) {{
-                    if (!cb.checked) cb.click();
-                }}
-                // Find phone input
-                let phoneInput = null;
-                for (const el of document.querySelectorAll('input')) {{
-                    const ph = (el.placeholder || '') + ' ' + (el.name || '') + ' ' + (el.type || '');
-                    if (/手机|phone|tel/i.test(ph)) {{
-                        phoneInput = el;
-                        break;
-                    }}
-                }}
-                if (!phoneInput) {{
-                    const visible = Array.from(document.querySelectorAll('input')).filter(
-                        e => e.type !== 'checkbox' && e.type !== 'hidden' && e.getBoundingClientRect().width > 50
-                    );
-                    phoneInput = visible[0] || null;
-                }}
-                if (!phoneInput) return {{ ok: false, reason: 'phone_input_not_found' }};
-                setInput(phoneInput, phone);
-
-                // Click send SMS button
-                for (const el of document.querySelectorAll('button, [role="button"], a, div, span')) {{
-                    const txt = (el.innerText || '').trim();
-                    if (/获取验证码|发送验证码|重新获取/.test(txt) && txt.length <= 10) {{
-                        const r = el.getBoundingClientRect();
-                        if (r.width >= 30 && r.height >= 16) {{
-                            el.click();
-                            return {{ ok: true, clicked: txt }};
-                        }}
-                    }}
-                }}
-                return {{ ok: false, reason: 'sms_button_not_found' }};
-            }})()"""
-            res = self._eval(js, timeout=8.0)
+            res = self._fill_input_and_click_button_locked(
+                input_selector_js=phone_finder,
+                value=digits,
+                button_regex_src=r'^(获取验证码|发送验证码|重新获取)$',
+                max_btn_width=240,
+            )
             if isinstance(res, dict) and res.get('ok'):
                 self._message = 'SMS code requested (if a verification slider appears, complete it in the view)'
             else:
@@ -397,50 +514,23 @@ class CloudLoginSession:
         digits = ''.join(ch for ch in str(code or '') if ch.isdigit())
         if len(digits) < 4:
             raise ValueError('Please enter the SMS verification code')
+        code_finder = """() => {
+            for (const el of document.querySelectorAll('input')) {
+                const ph = (el.placeholder || '') + ' ' + (el.name || '');
+                if (/验证码|code|sms/i.test(ph) && el.getBoundingClientRect().width > 50) return el;
+            }
+            const visible = Array.from(document.querySelectorAll('input')).filter(
+                e => e.type !== 'checkbox' && e.type !== 'hidden' && e.getBoundingClientRect().width > 50
+            );
+            return visible[1] || visible[0] || null;
+        }"""
         with self._lock:
-            js = rf"""(() => {{
-                const code = {json.dumps(digits)};
-                const setInput = (el, val) => {{
-                    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-                    el.focus();
-                    if (setter) setter.call(el, val);
-                    else el.value = val;
-                    el.dispatchEvent(new Event('input', {{ bubbles: true }}));
-                    el.dispatchEvent(new Event('change', {{ bubbles: true }}));
-                }};
-                for (const cb of document.querySelectorAll('input[type="checkbox"]')) {{
-                    if (!cb.checked) cb.click();
-                }}
-                let codeInput = null;
-                for (const el of document.querySelectorAll('input')) {{
-                    const ph = (el.placeholder || '') + ' ' + (el.name || '');
-                    if (/验证码|code|sms/i.test(ph)) {{
-                        codeInput = el;
-                        break;
-                    }}
-                }}
-                if (!codeInput) {{
-                    const visible = Array.from(document.querySelectorAll('input')).filter(
-                        e => e.type !== 'checkbox' && e.type !== 'hidden' && e.getBoundingClientRect().width > 50
-                    );
-                    codeInput = visible[1] || visible[0] || null;
-                }}
-                if (!codeInput) return {{ ok: false, reason: 'code_input_not_found' }};
-                setInput(codeInput, code);
-
-                for (const el of document.querySelectorAll('button, [role="button"], div, span')) {{
-                    const txt = (el.innerText || '').trim();
-                    if (/^(登\s*录|立即登录|进入游戏|确认登录)$/.test(txt)) {{
-                        const r = el.getBoundingClientRect();
-                        if (r.width >= 60 && r.height >= 24) {{
-                            el.click();
-                            return {{ ok: true, clicked: txt }};
-                        }}
-                    }}
-                }}
-                return {{ ok: false, reason: 'login_button_not_found' }};
-            }})()"""
-            res = self._eval(js, timeout=8.0)
+            res = self._fill_input_and_click_button_locked(
+                input_selector_js=code_finder,
+                value=digits,
+                button_regex_src=r'^(登\s*录|立即登录|进入游戏|确认登录)$',
+                max_btn_width=400,
+            )
 
         # Wait briefly and poll login state
         for _ in range(6):

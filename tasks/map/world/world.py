@@ -416,7 +416,11 @@ class World(MapControl, BigmapScan):
                     d = math.dist(standing, position)
                     if standing_clear and d <= max_fly \
                             and self.nav_flight_clear_of_gates(plane_id, standing, position):
-                        candidates.append((d / v_fly + self.FLY_TAKEOFF_OVERHEAD_S, 'walk', None, standing))
+                        climb_rate = 6.0 if self.nav_fly_has_stamina is False else 3.0
+                        climb_s = (max(0., float(height) - float(cur_y)) / climb_rate
+                                   if height is not None and cur_y is not None else 0.)
+                        fly_s = max(d / v_fly, climb_s) + self.FLY_TAKEOFF_OVERHEAD_S
+                        candidates.append((fly_s, 'walk', None, standing))
                 for tp in aerial_landings:
                     d = math.dist(tp.landing, position)
                     if d <= max_fly and self.nav_flight_clear_of_gates(plane_id, tp.landing, position):
@@ -428,7 +432,7 @@ class World(MapControl, BigmapScan):
                 if candidates:
                     secs, ckind, ctp, _ = min(candidates, key=lambda c: c[0])
                     use_fly = choice.kind == 'unresolved'
-                    if not use_fly and (ckind, ctp) != (choice.kind, choice.teleport):
+                    if not use_fly:
                         tp_s = TELEPORT_S if choice.kind == 'teleport' else 0.
                         ground_m = max(0., choice.seconds - tp_s) * WALK_M_PER_S
                         real_ground_eta = ground_m / max(self._nav_effective_ground_speed(), 1.5) + tp_s

@@ -26,8 +26,9 @@ from tasks.explore.collectibles import (
     BIGMAP_EXPLORE_BUTTON,
     PUZZLE_OBJECT_KINDS,
 )
+from tasks.explore.minigames.data import minigame_targets
 from tasks.map.keywords import MapPlane, MapRegion
-from tasks.map.route.extra import facility_targets, scenic_targets
+from tasks.map.route.extra import boss_targets, facility_targets, scenic_targets
 from tasks.map.route.target import select_targets
 
 # 1280x720 Adventure Map / 探索度 panel controls (live-calibrated 2026-12-06)
@@ -36,7 +37,7 @@ EXPLORE_REGION_NEXT = ClickButton((1205, 72, 1252, 110), name='EXPLORE_REGION_NE
 EXPLORE_REWARD_GIFT = ClickButton((635, 450, 715, 525), name='EXPLORE_REWARD_GIFT')
 
 OCR_EXPLORE_REGION_TITLE = Ocr((850, 62, 1170, 118), name='OCR_EXPLORE_REGION_TITLE')
-OCR_EXPLORE_PERCENT = Ocr((950, 128, 1070, 168), name='OCR_EXPLORE_PERCENT')
+OCR_EXPLORE_PERCENT = Ocr((925, 126, 1095, 170), name='OCR_EXPLORE_PERCENT')
 # Tight single-line ratio boxes below the 4 category labels (y=234..268 avoids icon/label bleed)
 OCR_EXPLORE_PUZZLE = Ocr((782, 234, 882, 268), name='OCR_EXPLORE_PUZZLE')
 OCR_EXPLORE_CHALLENGE = Ocr((902, 234, 1002, 268), name='OCR_EXPLORE_CHALLENGE')
@@ -157,6 +158,7 @@ class RegionExploreStats:
             ('wumi', 'wumi'),
             ('puzzle', 'puzzle'),
             ('facility', 'facilities'),
+            ('boss', 'bosses'),
         ):
             pair = getattr(self, field)
             if pair is not None and pair[0] < pair[1]:
@@ -183,19 +185,33 @@ def _region_targets_for_category(plane: int, region_id: int, category: str) -> l
         return [t for t in scenic_targets(pid) if t.region == region_id]
     if category == 'facility':
         return [t for t in facility_targets(pid) if t.region == region_id]
+    if category == 'boss':
+        return [t for t in boss_targets(pid) if t.region == region_id]
+    if category == 'minigame':
+        return [t for t in minigame_targets(pid) if t.region == region_id]
     if category == 'puzzle':
         return [t for t in select_targets(pid, categories=list(PUZZLE_OBJECT_KINDS)) if t.region == region_id]
     return [t for t in select_targets(pid, categories=[category]) if t.region == region_id]
 
 
+_RECONCILE_CATEGORY_FIELDS = (
+    ('scenic', 'scenic'),
+    ('astraxiom', 'astraxiom'),
+    ('wumi', 'wumi'),
+    ('puzzle', 'puzzle'),
+    ('facility', 'facilities'),
+    ('boss', 'bosses'),
+)
+
+
 def reconcile_route_record(record, stats_list: Iterable[RegionExploreStats]) -> Dict[str, int]:
     """
-    Closed-loop reconciliation between official in-game `探索度` counts and local `RouteRecord`.
+    Bidirectional closed-loop reconciliation between official in-game `探索度` counts and `RouteRecord`.
 
-    Whenever the game reports `done < total` for `(region_id, category)` yet `RouteRecord` has
-    fewer remaining (uncollected) targets than the official missing count `total - done`, reopen
-    the stale `'done'` entries of that `(region_id, category)` so `WorldCollectibles` re-sweeps
-    and guarantees true 100.0% in-game completion.
+    1. When `done >= total > 0` for `(region_id, category)`, mark any remaining targets in that
+       `(region_id, category)` as `done` so `WorldCollectibles` skips already-100% sub-regions.
+    2. When `done < total` yet `RouteRecord` has fewer remaining targets than `total - done`, reopen
+       stale `'done'` entries of that `(region_id, category)` so `WorldCollectibles` closes the gap.
 
     Returns:
         dict[str, int]: Number of reopened targets per category.
@@ -204,27 +220,53 @@ def reconcile_route_record(record, stats_list: Iterable[RegionExploreStats]) -> 
     for st in stats_list:
         if st.region_id is None:
             continue
-        for cat in st.incomplete_collectible_categories():
-            field = 'facilities' if cat == 'facility' else cat
-            official_done, official_total = getattr(st, field)
-            missing_in_game = official_total - official_done
+        for cat, field in _RECONCILE_CATEGORY_FIELDS:
+            pair = getattr(st, field)
+            if pair is None:
+                continue
+            official_done, official_total = pair
+            if official_total <= 0:
+                continue
             targets = _region_targets_for_category(st.plane, st.region_id, cat)
             if not targets:
                 continue
+            if official_done >= official_total:
+                synced = 0
+                for t in targets:
+                    if record.available(t):
+                        record.done(t)
+                        synced += 1
+                if synced:
+                    logger.info(
+                        f'ExplorePanel sync-done: {st.region_cn} {cat} official={official_done}/{official_total} '
+                        f'-> marked {synced} targets done'
+                    )
+                continue
+            missing_in_game = official_total - official_done
             already_open = sum(1 for t in targets if record.available(t))
             if already_open >= missing_in_game:
                 continue
             cleared = 0
+            # Step 1: reopen cooling-down failed/skipped/unreachable entries FIRST before touching confirmed `done`s!
             for t in targets:
                 entry = record.entries.get(t.key)
-                if entry and (entry.get('status') == 'done' or entry.get('taken')):
+                if entry and entry.get('status') in ('failed', 'skipped', 'unreachable'):
                     record.entries.pop(t.key, None)
                     cleared += 1
+            already_open = sum(1 for t in targets if record.available(t))
+            # Step 2: only if open + reopened-failed still < official missing count, reopen stale false-positive `done`s
+            if already_open < missing_in_game:
+                for t in targets:
+                    entry = record.entries.get(t.key)
+                    if entry and (entry.get('status') == 'done' or entry.get('taken')):
+                        record.entries.pop(t.key, None)
+                        cleared += 1
             if cleared:
                 reopened[cat] = reopened.get(cat, 0) + cleared
                 logger.info(
                     f'ExplorePanel reconcile: {st.region_cn} {cat} official={official_done}/{official_total} '
-                    f'(missing={missing_in_game}, open={already_open}) -> reopened {cleared} stale entries'
+                    f'(missing={missing_in_game}, open_now={sum(1 for t in targets if record.available(t))}) '
+                    f'-> reopened {cleared} entries'
                 )
     return reopened
 
@@ -328,6 +370,8 @@ def claim_explore_rewards(wc, plane: int, max_claims: int = 8) -> int:
 
     claimed = 0
     if modal_open:
+        if hasattr(wc.device, 'stuck_record_clear'):
+            wc.device.stuck_record_clear()
         settle_timer = Timer(1.8, count=3).start()
         for _ in wc.loop(timeout=35):
             # Dismiss reward-obtained / milestone-unlock celebration cards (e.g. 弗利斯飞行解锁)
@@ -374,14 +418,53 @@ def audit_plane_explore_panel(wc, plane: int) -> List[RegionExploreStats]:
 
     seen_keys = set()
     results: List[RegionExploreStats] = []
-    stall_timer = Timer(4.5, count=5).start()
-    for _ in wc.loop(timeout=45):
+    pending_key = None
+    pending_stats: Optional[RegionExploreStats] = None
+    stall_timer = Timer(14.0, count=10).start()
+    for _ in wc.loop(timeout=90):
         st = read_explore_region_panel(wc.device.image, pid)
         key = st.region_id if st.region_id is not None else st.region_cn
         if st.region_id is not None and key not in seen_keys:
+            # Wait for the sub-region ratio counters & accordion to finish fading in AND stabilize across
+            # two consecutive reads so tab transitions never record half-rendered `?` fields.
+            panel_ready = (
+                st.astraxiom is not None
+                and st.wumi is not None
+                and st.puzzle is not None
+                and st.challenge is not None
+                and st.facilities is not None
+            )
+            sig = (st.astraxiom, st.wumi, st.puzzle, st.challenge, st.facilities, st.bosses, st.scenic)
+            prev_sig = (
+                (
+                    pending_stats.astraxiom,
+                    pending_stats.wumi,
+                    pending_stats.puzzle,
+                    pending_stats.challenge,
+                    pending_stats.facilities,
+                    pending_stats.bosses,
+                    pending_stats.scenic,
+                )
+                if pending_stats is not None
+                else None
+            )
+            if not panel_ready or pending_key != key or sig != prev_sig:
+                pending_key = key
+                pending_stats = st
+                if stall_timer.reached() and (st.astraxiom is not None or st.challenge is not None):
+                    # Fallback after 6s if one row genuinely isn't displayed in this region
+                    pass
+                elif not stall_timer.reached():
+                    continue
             seen_keys.add(key)
+            pending_key = None
+            pending_stats = None
             results.append(st)
             logger.info(f'[OfficialExplore] {plane_obj.cn} | {st.format_line()}')
+            if hasattr(wc.device, 'stuck_record_clear'):
+                wc.device.stuck_record_clear()
+            if hasattr(wc.device, 'click_record_clear'):
+                wc.device.click_record_clear()
             stall_timer.reset()
             if len(results) >= max_tabs:
                 break
@@ -389,11 +472,14 @@ def audit_plane_explore_panel(wc, plane: int) -> List[RegionExploreStats]:
             wc.interval_reset(EXPLORE_REGION_NEXT)
             continue
 
-        # Still on the previous tab (animation or swallowed click): retry next-tab button with interval
+        # Still on the previous tab (animation or swallowed click): retry next-tab button with >=2.8s interval
+        # so 2 full OCR cycles complete before concluding the previous click was swallowed
         if len(results) < max_tabs:
-            wc.click_interval(EXPLORE_REGION_NEXT, interval=1.5)
+            wc.click_interval(EXPLORE_REGION_NEXT, interval=2.8)
         if stall_timer.reached():
             break
 
+    if hasattr(wc, 'close_overlay_to_main'):
+        wc.close_overlay_to_main(timeout=12.0, settle=0.8)
     wc.ui_goto_main()
     return results

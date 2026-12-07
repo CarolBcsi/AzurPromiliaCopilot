@@ -5,6 +5,7 @@ AzurPromiliaData (`assets/map/explore_extra.json`):
 - `reborn_chest_targets(plane)`: 97 daily-respawning Silver Chest / Mimic spots (groups 1007..1012, 1020..1023)
 - `scenic_targets(plane)`: 18 Scenic Photo Points (`景观点`, explore.json exploreType=4)
 - `facility_targets(plane)`: 35 World Exploration Facilities (`建造增效设施`, explore.json exploreType=2)
+- `boss_targets(plane)`: 27 Open-World Bosses (`强敌挑战` / `头目挑战`, explore.json exploreType=3 & 8)
 - `puzzle_spawner_meta(spawner_id)`: element attribute & blueprint metadata for map puzzles
 """
 import json
@@ -20,6 +21,8 @@ EXTRA_PATH = Path(__file__).resolve().parents[3] / 'assets' / 'map' / 'explore_e
 # Offset synthetic object IDs for world_reborn_pos entries so they never collide with worldmap_* IDs
 REBORN_EGG_ID_BASE = 9_100_000
 REBORN_CHEST_ID_BASE = 9_200_000
+BOSS_ID_BASE = 9_300_000
+BOSS_CHEST_ID_BASE = 9_600_000
 
 
 def _pid(plane) -> int:
@@ -157,9 +160,105 @@ def facility_materials(plane, object_id: int) -> list[tuple[int, int]]:
     return []
 
 
+def boss_targets(plane, max_level: Optional[int] = None) -> list[RouteTarget]:
+    """
+    Open-World Bosses (`强敌挑战` / `头目挑战`, explore.json exploreType=3 & 8, 15 EXP + first-kill chest):
+    15 on 新芽山谷 (100000) and 12 on 弗利斯城邦 (101000). First-kill exploration credit never respawns.
+    """
+    pid = _pid(plane)
+    rows = load_explore_extra().get('bosses', {}).get(str(pid), ())
+    out = []
+    for x, z, y, boss_id, region_id, enemy_id, _chest_id, _radius, lv1, _lv2 in rows:
+        if max_level is not None and int(lv1) > int(max_level):
+            continue
+        out.append(RouteTarget(
+            position=(float(x), float(z)),
+            kind='boss',
+            object_id=BOSS_ID_BASE + int(boss_id),
+            spawner=int(enemy_id),
+            plane=pid,
+            height=float(y),
+            region=int(region_id),
+            ref=int(boss_id),
+            reborn='',
+        ))
+    return out
+
+
+def boss_meta(plane, boss_id: int) -> Optional[dict]:
+    """Return metadata dict (`first_chest_id`, `battle_radius`, `lv1`, `lv2`) for a `WorldBoss`."""
+    pid = _pid(plane)
+    for row in load_explore_extra().get('bosses', {}).get(str(pid), ()):
+        if int(row[3]) == int(boss_id):
+            return {
+                'boss_id': int(row[3]),
+                'region_id': int(row[4]),
+                'enemy_id': int(row[5]),
+                'first_chest_id': int(row[6]),
+                'battle_radius': int(row[7]),
+                'lv1': int(row[8]),
+                'lv2': int(row[9]),
+            }
+    return None
+
+
+def boss_chest_targets(plane) -> list[RouteTarget]:
+    """
+    First-kill Golden Chests (`spawner=50103`, `boss_first_chest_drop.json`) spawned at each
+    Open-World Boss's arena (`15` on 新芽山谷, `12` on 弗利斯城邦).
+    `ref` stores `boss_id` so `Chest` can sweep chests of already-defeated bosses that were
+    not yet opened, without visiting undefeated bosses prematurely.
+    """
+    pid = _pid(plane)
+    rows = load_explore_extra().get('bosses', {}).get(str(pid), ())
+    out = []
+    for x, z, y, boss_id, region_id, _enemy_id, chest_id, _radius, _lv1, _lv2 in rows:
+        cid = int(chest_id) if int(chest_id) > 0 else int(boss_id)
+        out.append(RouteTarget(
+            position=(float(x), float(z)),
+            kind='chest',
+            object_id=BOSS_CHEST_ID_BASE + cid,
+            spawner=50103,
+            plane=pid,
+            height=float(y),
+            region=int(region_id),
+            ref=int(boss_id),
+            reborn='',
+        ))
+    return out
+
+
 def puzzle_spawner_meta(spawner_id: int) -> Optional[dict]:
     """
     Look up element & blueprint metadata for a `kibo_puzzle` / `spirit_puzzle` / `creature_puzzle` / `repair`
     spawner ID (returns dict with `kind`, `name`, `blueprint`, `element_id`, `element`, or None).
     """
     return load_explore_extra().get('puzzle_spawners', {}).get(str(int(spawner_id)))
+
+
+def regional_explore_kibos(plane=None, region_id: Optional[int] = None) -> list[int]:
+    """
+    Return unique `KiboSpecies` IDs counted by the official `探索度 -> 星结奇波` panel
+    (`explore.json` `exploreType` 5 & 9: 102 entries across 新芽山谷, 58 across 弗利斯城邦),
+    preserving region order and optionally filtered by `plane` or `region_id`.
+    """
+    from tasks.map.keywords import MapRegion
+
+    raw = load_explore_extra().get('regional_kibos', {})
+    target_pid = _pid(plane) if plane is not None else None
+    seen: set[int] = set()
+    out: list[int] = []
+    for area_str, ids in sorted(raw.items(), key=lambda kv: int(kv[0])):
+        aid = int(area_str)
+        if region_id is not None and aid != int(region_id):
+            continue
+        if target_pid is not None:
+            reg = MapRegion.instances.get(aid)
+            if reg is None or reg.plane_id != target_pid:
+                continue
+        for sid in ids:
+            isid = int(sid)
+            if isid not in seen:
+                seen.add(isid)
+                out.append(isid)
+    return out

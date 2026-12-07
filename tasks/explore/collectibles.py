@@ -36,8 +36,10 @@ from assets.base.page.asset import MENU_CLOSE
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK, ChestOpen, node_heights, reachable
+from tasks.combat.boss_catch import BossCatchMixin, is_boss_catchable
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.combat.team import SIDE_PORTRAITS
+from tasks.kibo.catch import KiboCatchUI
 from tasks.map.keywords import (
     MapPlane,
     WorldInteraction_2,
@@ -60,6 +62,8 @@ from tasks.map.keywords import (
 )
 from tasks.map.keywords.classes import closed_gates
 from tasks.map.route.extra import (
+    boss_chest_targets,
+    boss_targets,
     facility_materials,
     facility_targets,
     puzzle_spawner_meta,
@@ -81,7 +85,7 @@ DEFAULT_CATEGORIES = ('astraxiom', 'wumi', 'readable')
 PROGRESS_CATEGORIES = ('astraxiom', 'wumi', 'readable', 'chest')
 # Full open-world exploration categories supported by WorldExplore (including map puzzles, scenic points, wild eggs)
 PUZZLE_OBJECT_KINDS = ('kibo_puzzle', 'spirit_puzzle', 'creature_puzzle')
-ALL_EXPLORE_CATEGORIES = ('astraxiom', 'wumi', 'readable', 'scenic', 'puzzle', 'facility', 'kibo_egg', 'chest')
+ALL_EXPLORE_CATEGORIES = ('astraxiom', 'wumi', 'readable', 'scenic', 'puzzle', 'facility', 'boss', 'kibo_egg', 'chest')
 
 # Ground-only safety bounds when 3D flight is unavailable (matches Chest's conservative filter)
 COLLECTIBLE_HEIGHT_LIMIT = CHEST_HEIGHT_LIMIT
@@ -101,7 +105,8 @@ WUMI_THRESHOLD = 1.8
 SCENIC_THRESHOLD = 0.8
 EGG_THRESHOLD = 0.8
 PUZZLE_THRESHOLD = 2.5
-FACILITY_THRESHOLD = 3.5
+FACILITY_THRESHOLD = 4.5
+BOSS_THRESHOLD = 14.0
 
 # Book / note / tablet reader overlay close button (live-verified on 1280x720 兽人村民写给朋友的字条):
 # dark circular disc with a white 4-point star X; Android KEY_BACK is ignored on this overlay.
@@ -653,7 +658,7 @@ def explore_progress_summary(plane, record, gates=None, base_exp: int = 0) -> Ex
     )
 
 
-class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
+class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen, KiboCatchUI):
     """
     Open-world collectible harvester for 星律 (`astraxiom`), 乌咪 (`wumi`), 书籍 (`readable`),
     and optional `chest` delegation across open-world planes `(100000, 101000)`.
@@ -668,6 +673,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
     FALLBACK_METRES = 0.
     # None outside collect_plane(); bool while a pass is active so route_fallback() matches the active pass
     _collect_aerial_pass: Optional[bool] = None
+    _active_route_record: Optional[RouteRecord] = None
 
     # Stop handler timing parameters
     ASTRAXIOM_WAIT = 1.5
@@ -715,6 +721,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             return PUZZLE_THRESHOLD
         if kind == 'facility':
             return FACILITY_THRESHOLD
+        if kind == 'boss':
+            return BOSS_THRESHOLD
         return super().route_threshold(stop)
 
     def collectible_flight_enabled(self, plane) -> bool:
@@ -764,6 +772,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 selected.extend(scenic_targets(pid))
             elif cat == 'facility':
                 selected.extend(facility_targets(pid))
+            elif cat == 'boss':
+                selected.extend(boss_targets(pid))
             elif cat == 'kibo_egg':
                 obj_cats.append('kibo_egg')
                 selected.extend(reborn_egg_targets(pid))
@@ -920,6 +930,74 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         ys = [float(mesh.height(tr, stop.position)) for tr in mesh.candidates(stop.position, radius=2.0)]
         return any(y < float(target.height) - 3.0 for y in ys)
 
+    def _climb_to_upper_platform(self, stop, threshold: float = 0.8) -> bool:
+        """
+        Recover when the player landed on a lower NavMesh layer underneath an upper-platform /
+        treehouse / stone-arch / cliff-top collectible (`stop.target.height`):
+        1. Anchor `self.nav_height` to the TRUE lower layer height (`min(lower_ys)`) so
+           `nav_flight_profile` never assumes we are already at `target.height` and hits `DESCEND`.
+        2. Step ~10 m laterally into an open-sky bearing (verified against the NavMesh so takeoff
+           never bonks the ceiling of an overhanging bridge/arch/canopy).
+        3. Fly up above `stop.target.height` and drop cleanly onto the upper platform.
+        """
+        from tasks.map.control.waypoint import Waypoint
+
+        target = getattr(stop, 'target', None)
+        stop_h = float(target.height) if (target is not None and getattr(target, 'height', None)) else None
+        plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+
+        lower_y = None
+        clear_bearing = None
+        if plane and stop_h is not None and hasattr(self, 'nav_walk'):
+            walk = self.nav_walk(plane)
+            mesh = getattr(walk, 'mesh', None) if walk is not None else None
+            if mesh is not None:
+                ys = [float(mesh.height(tr, stop.position)) for tr in mesh.candidates(stop.position, radius=2.5)]
+                lower_ys = [y for y in ys if y < stop_h - 2.5]
+                if lower_ys:
+                    lower_y = min(lower_ys)
+                    # Pick an open-sky horizontal direction 10..16 m out with no overhanging upper mesh layer
+                    step_dist = 16.0 if (stop_h - lower_y) > 40.0 else 10.0
+                    origin = here if here is not None else stop.position
+                    for deg in range(0, 360, 45):
+                        rad = math.radians(deg)
+                        probe = (origin[0] + step_dist * math.sin(rad), origin[1] + step_dist * math.cos(rad))
+                        pys = [float(mesh.height(tr, probe)) for tr in mesh.candidates(probe, radius=2.0)]
+                        if pys and max(pys) <= lower_y + 4.0:
+                            clear_bearing = float(deg)
+                            break
+
+        if lower_y is not None and hasattr(self, 'joystick'):
+            step_b = clear_bearing
+            if step_b is None:
+                cam = getattr(getattr(getattr(self, 'minimap', None), 'result', None), 'camera', None)
+                step_b = ((float(cam) + 180.0) % 360.0) if cam is not None else 180.0
+            logger.info(
+                f'Upper-platform climb for {stop}: lower_y={lower_y:.1f}m -> target_y={stop_h:.1f}m '
+                f'(+{stop_h - lower_y:.1f}m), stepping clear bearing {step_b:.0f}° before takeoff'
+            )
+            hold_s = 2.6 if (stop_h - lower_y) > 40.0 else 1.6
+            before_step = here
+            for step_try in range(2):
+                try_b = (step_b + 90.0 * step_try) % 360.0
+                with self.joystick:
+                    self.joystick.hold(try_b, hold_s, run=True)
+                if hasattr(self, 'minimap'):
+                    self.minimap.update(self.device.screenshot())
+                    here = getattr(self.minimap, 'position', here)
+                # Closed-loop displacement check (immune to CloudWeb input latency or obstacle snag)
+                if before_step is None or here is None or math.dist(before_step, here) >= 4.5:
+                    break
+            # Force true lower-layer altitude so _goto_fly climbs the full vertical gap
+            if hasattr(self, 'nav_height'):
+                self.nav_height = lower_y
+                if hasattr(self, 'nav_height_at') and here is not None:
+                    self.nav_height_at = tuple(here)
+
+        res = self._goto_fly(Waypoint(tuple(stop.position), threshold=threshold, height=stop_h), end=True)
+        return res == ['arrive']
+
     def collect_astraxiom(self, stop) -> str:
         """
         Collect a 星律 (`astraxiom`, spawner 8001700, proximity interact 10040 at 1.5 m).
@@ -937,8 +1015,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 logger.info(
                     f'Astraxiom at {stop}: nudging {math.dist(here, stop.position):.1f}m into 1.5m pickup radius'
                 )
-                self.goto(Waypoint(tuple(stop.position), threshold=1.0, speed='walk',
-                                   blocked_threshold=1.8, timeout=6.0))
+                self.goto_no_chest_detour(Waypoint(tuple(stop.position), threshold=1.0, speed='walk',
+                                                   blocked_threshold=1.8, timeout=6.0))
         above_m = self._target_above_ground(stop)
         if (
             above_m > 1.5
@@ -992,11 +1070,24 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         return DONE
 
     def _nudge_goto(self, waypoint):
-        """Short precision walk onto an interactable without detouring to nearby HUD chests."""
+        """
+        Short precision walk onto an interactable without detouring to nearby HUD chests.
+        If Recast NavMesh cliff-edge margin stops `goto()` > threshold away from a cliff-rim
+        scenic viewpoint (`<= 4.5 m` away), finishes with a direct `_goto(..., end=True)` walk step.
+        """
         prev_detour = getattr(self, 'chest_detour', False)
         self.chest_detour = True
         try:
-            return self.goto(waypoint)
+            res = self.goto(waypoint)
+            here = getattr(getattr(self, 'minimap', None), 'position', None)
+            req = waypoint.get_threshold(True)
+            if (
+                here is not None
+                and req < math.dist(here, waypoint.position) <= 4.5
+                and hasattr(self, '_goto')
+            ):
+                res = self._goto(waypoint, end=True)
+            return res
         finally:
             self.chest_detour = prev_detour
 
@@ -1055,10 +1146,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             logger.info(f'Wumi at {stop}: elevated (+{above_m:.1f}m), hover-climbing {climb_s:.1f}s onto ledge')
             climbed_ok = False
             if hasattr(self, '_goto_fly'):
-                from tasks.map.control.waypoint import Waypoint
-                stop_h = stop.target.height if stop.target is not None else None
-                self._goto_fly(Waypoint(tuple(stop.position), threshold=1.5, height=stop_h), end=True)
-                climbed_ok = True
+                climbed_ok = self._climb_to_upper_platform(stop, threshold=1.5)
             elif self.fly_takeoff(climb_s=climb_s) and hasattr(self, 'fly_land'):
                 self.fly_land(dismount=True, quick=True, drop_height=1.0)
                 climbed_ok = True
@@ -1149,8 +1237,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         while the scenic viewfinder (`视角01` / shutter disc) is visible, and closes cleanly back to `page_main`.
         """
         logger.info(f'Collect scenic point at {stop}')
-        if hasattr(self, 'mount_set') and getattr(self, 'nav_mounted', False):
-            self.mount_set(False)
+        if hasattr(self, 'ensure_on_foot'):
+            self.ensure_on_foot()
         wait_timer = Timer(self.WUMI_ROW_WAIT, count=3).start()
         retap_timer = Timer(self.COLLECT_RETAP)
         # Camera fade-in after clicking `景观点` takes ~1.3-1.8s: keep polling >=2.5s before assuming no camera
@@ -1159,9 +1247,10 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         opened_overlay = False
         nudged = False
         climbed = False
+        retried_miss = False
 
-        for _ in self.loop(timeout=24):
-            if not self.is_in_main():
+        for _ in self.loop(timeout=28):
+            if not self.is_in_main() or is_scenic_camera_shutter(self.device.image):
                 opened_overlay = True
                 break
 
@@ -1181,6 +1270,17 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             if tapped:
                 settle_timer.start()
                 if settle_timer.reached():
+                    if not retried_miss and hasattr(self, 'goto'):
+                        # Residual walk momentum on CloudWeb may slide 0.1m past the 1.0m beam right at tap:
+                        # step back squarely onto stop.position at walk speed and re-tap cleanly.
+                        retried_miss = True
+                        tapped = 0
+                        settle_timer.clear()
+                        from tasks.map.control.waypoint import Waypoint
+                        logger.info(f'Scenic point at {stop}: tap did not open camera, re-centering onto beam')
+                        self._nudge_goto(Waypoint(tuple(stop.position), threshold=0.45, speed='walk', timeout=6.0))
+                        wait_timer = Timer(2.2, count=3).start()
+                        continue
                     break
                 continue
 
@@ -1189,10 +1289,10 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 if not nudged and hasattr(self, 'goto'):
                     nudged = True
                     here = getattr(getattr(self, 'minimap', None), 'position', None)
-                    if here is not None and 0.7 < math.dist(here, stop.position) <= 4.5:
+                    if here is not None and 0.65 < math.dist(here, stop.position) <= 4.5:
                         from tasks.map.control.waypoint import Waypoint
                         logger.info(f'Scenic point at {stop}: nudging {math.dist(here, stop.position):.1f}m closer')
-                        self._nudge_goto(Waypoint(tuple(stop.position), threshold=0.5, speed='walk', timeout=6.0))
+                        self._nudge_goto(Waypoint(tuple(stop.position), threshold=0.45, speed='walk', timeout=6.0))
                         wait_timer = Timer(2.0, count=2).start()
                         continue
                 # 2. Bridge / upper-platform scenic point (e.g. 丰饶谷地 400294 at y=210.1 over y=202.2 canal):
@@ -1205,22 +1305,24 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                     and hasattr(self, '_goto_fly')
                 ):
                     climbed = True
-                    from tasks.map.control.waypoint import Waypoint
-                    stop_h = stop.target.height if stop.target is not None else None
+                    nudged = False
                     logger.info(f'Scenic point at {stop}: no row on lower layer, climbing onto upper platform')
-                    self._goto_fly(Waypoint(tuple(stop.position), threshold=0.8, height=stop_h), end=True)
+                    self._climb_to_upper_platform(stop, threshold=0.8)
+                    if hasattr(self, 'ensure_on_foot'):
+                        self.ensure_on_foot()
                     wait_timer = Timer(2.2, count=3).start()
                     continue
                 break
 
         if opened_overlay or not self.is_in_main():
             # Tapping `景观点` opens the scenic camera viewfinder (`视角01` + shutter disc at (1170, 360)):
-            # keep polling until the viewfinder appears and press `SCENIC_SHUTTER` before exiting.
+            # CloudWeb's camera intro pan takes ~3.5-6.0s before the viewfinder HUD fades in, so wait up to
+            # 9s for `SCENIC_SHUTTER` / `视角` and NEVER credit `DONE` if no shutter shot was fired.
             shutter_taps = 0
             shutter_interval = Timer(2.4)
-            cam_wait = Timer(2.5, count=3).start()
+            cam_wait = Timer(9.0, count=8).start()
             post_shutter = Timer(2.4, count=3)
-            for _ in self.loop(timeout=14):
+            for _ in self.loop(timeout=24):
                 if self.is_in_main():
                     break
                 is_cam = is_scenic_camera_shutter(self.device.image)
@@ -1228,6 +1330,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                     view_txt = OCR_SCENIC_VIEW.ocr_single_line(self.device.image).replace(' ', '')
                     is_cam = '视角' in view_txt
                 if is_cam:
+                    cam_wait.reset()
                     if shutter_taps < 2 and (shutter_taps == 0 or shutter_interval.reached()):
                         shutter_taps += 1
                         logger.info(
@@ -1253,20 +1356,46 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             ):
                 logger.warning(f'Scenic point at {stop}: scenic overlay/cutscene did not return to page_main')
                 return FAILED
+            if shutter_taps <= 0:
+                logger.warning(f'Scenic point at {stop}: scenic overlay closed with 0 shutter taps, marking FAILED')
+                return FAILED
             self.collected_counts['scenic'] += 1
             return DONE
 
         if tapped:
-            self.collected_counts['scenic'] += 1
-            return DONE
+            logger.warning(f'Scenic point at {stop}: tapped row {tapped}x without entering camera viewfinder, FAILED')
+            return FAILED
         if self.interact_row(SCENIC_INTERACTIONS) is None:
             here = getattr(getattr(self, 'minimap', None), 'position', None)
-            if here is not None and math.dist(here, stop.position) > 2.5:
+            if here is not None and math.dist(here, stop.position) > 1.15:
                 logger.warning(
                     f'Scenic point at {stop}: no interaction row while still '
-                    f'{math.dist(here, stop.position):.1f}m away, marking FAILED'
+                    f'{math.dist(here, stop.position):.1f}m away (>1.0m beam), marking FAILED'
                 )
                 return FAILED
+            if climbed and self._target_has_lower_ground(stop) and here is not None:
+                # Verify our horizontal coordinate actually lies inside the upper NavMesh polygon;
+                # if we drifted off a narrow pillar onto lower ground, retry later instead of false DONE.
+                target = getattr(stop, 'target', None)
+                stop_h = float(target.height) if (target is not None and getattr(target, 'height', None)) else None
+                plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
+                walk = self.nav_walk(plane) if (plane and hasattr(self, 'nav_walk')) else None
+                mesh = getattr(walk, 'mesh', None) if walk is not None else None
+                if mesh is not None and stop_h is not None:
+                    t_upper = [
+                        float(mesh.height(tr, stop.position))
+                        for tr in mesh.candidates(stop.position, radius=0.8)
+                        if mesh.contains(tr, stop.position)
+                        and abs(float(mesh.height(tr, stop.position)) - stop_h) <= 3.5
+                    ]
+                    h_upper = [
+                        float(mesh.height(tr, here))
+                        for tr in mesh.candidates(here, radius=0.6)
+                        if mesh.contains(tr, here) and abs(float(mesh.height(tr, here)) - stop_h) <= 3.5
+                    ]
+                    if t_upper and not h_upper:
+                        logger.warning(f'Scenic point at {stop}: {here} outside upper platform polygon, FAILED')
+                        return FAILED
             logger.info(f'Scenic point at {stop}: no interaction row at target, already collected')
             return DONE
         logger.warning(f'Scenic point at {stop}: interaction row stays')
@@ -1342,8 +1471,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         Kibo skill button is visible on the HUD. Automatically waits and retries via screenshot loop
         if the game shows `已经唤出奇波啦,请稍等一会` (previous Kibo still despawning on the field).
         """
-        if hasattr(self, 'mount_set') and getattr(self, 'nav_mounted', False):
-            self.mount_set(False)
+        if hasattr(self, 'ensure_on_foot'):
+            self.ensure_on_foot()
         from module.device.control import TouchBuilder
         cx, cy = KIBO_PUZZLE_BUTTON.button[:2]
         x2, y2 = KIBO_PUZZLE_BUTTON.button[2:]
@@ -1560,23 +1689,33 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
 
     def _open_puzzle_reward_chest(self, stop, desc: str) -> bool:
         """
-        Open a freshly spawned puzzle reward chest if either an interact row or a nearby (<10 m)
-        world `ChestIndicator` is visible after solving a puzzle.
+        Open any freshly spawned puzzle reward chest around the solved puzzle (`CHEST_INTERACTIONS`
+        at our feet via `chest_open`, plus `harvest_nearby_chests` within 20 m with `chest_detour=True`).
         """
+        from tasks.chest.chest import CHEST_INTERACTIONS
+        from tasks.map.route.planner import RouteStop
+
         if not self.is_in_main():
-            return False
-        if self.interact_row(CHEST_INTERACTIONS) is not None:
-            logger.info(f'Puzzle {desc}: opening spawned reward chest')
-            self.chest_open(stop)
-            return True
-        try:
-            from tasks.chest.indicator import chest_indicators
-            near = [ind for ind in chest_indicators(self) if ind.distance <= 10.0]
-        except Exception:
-            near = []
-        if near:
-            logger.info(f'Puzzle {desc}: spawned reward chest indicator at {near[0].distance:.1f}m, opening')
-            self.chest_open(stop)
+            self.close_overlay_to_main(timeout=6.0, settle=0.6)
+        settle_t = Timer(1.2, count=2).start()
+        for _ in self.loop(timeout=4.0):
+            if self.interact_row(CHEST_INTERACTIONS) is not None:
+                break
+            if settle_t.reached():
+                break
+        opened = 0
+        if self.interact_row(CHEST_INTERACTIONS) is not None and hasattr(self, 'chest_open'):
+            prev = getattr(self, 'chest_detour', False)
+            self.chest_detour = True
+            try:
+                if self.chest_open(RouteStop(position=stop.position, kind='chest')) == DONE:
+                    opened += 1
+            finally:
+                self.chest_detour = prev
+        if opened == 0:
+            opened += self.harvest_nearby_chests(anchor_pos=None, max_chests=2, radius=20.0, look_around=True)
+        if opened > 0:
+            logger.info(f'Puzzle {desc}: claimed {opened} spawned reward chest(s)')
             return True
         return False
 
@@ -1597,14 +1736,14 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         desc = f"{meta['name']}({elem})" if meta and meta.get('name') else str(stop)
         logger.info(f'Collect puzzle {desc} at {stop}')
 
-        if hasattr(self, 'mount_set') and getattr(self, 'nav_mounted', False):
-            self.mount_set(False)
+        if hasattr(self, 'ensure_on_foot'):
+            self.ensure_on_foot()
         # If arrival stopped ~2-4m away (e.g. blocked_threshold=3.5m), walk squarely into trigger range
         here = getattr(getattr(self, 'minimap', None), 'position', None)
         if here is not None and 1.8 < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
             from tasks.map.control.waypoint import Waypoint
             logger.info(f'Puzzle {desc}: nudging {math.dist(here, stop.position):.1f}m closer to trigger radius')
-            self.goto(Waypoint(tuple(stop.position), threshold=1.2, speed='walk', timeout=6.0))
+            self.goto_no_chest_detour(Waypoint(tuple(stop.position), threshold=1.2, speed='walk', timeout=6.0))
 
         grid_enabled = self._puzzle_grid_mode() != 'squad_only' and not getattr(self, '_puzzle_grid_empty', False)
         prefer_grid_first = (
@@ -1794,8 +1933,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
            and returns `DONE`.
         """
         logger.info(f'Collect facility at {stop}')
-        if hasattr(self, 'mount_set') and getattr(self, 'nav_mounted', False):
-            self.mount_set(False)
+        if hasattr(self, 'ensure_on_foot'):
+            self.ensure_on_foot()
         if stop.target is not None:
             mats = facility_materials(stop.target.plane, stop.target.object_id)
             if mats:
@@ -1806,16 +1945,17 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         tapped = 0
         opened_card = False
         nudged = False
+        climbed = False
         already_built = False
 
-        for _ in self.loop(timeout=18):
+        for _ in self.loop(timeout=26):
             if not self.is_in_main():
                 opened_card = True
                 break
             build_btn = None
             for res in OCR_EGG_PROMPT.detect_and_ocr(self.device.image):
                 txt = res.ocr_text.replace(' ', '')
-                if txt in ('建造', '修复') or ('建造' in txt and len(txt) <= 6) or ('修复' in txt and len(txt) <= 6):
+                if txt in ('建造', '修复') or ('建造' in txt and len(txt) <= 8) or ('修复' in txt and len(txt) <= 8):
                     build_btn = res.button
                     break
                 if any(k in txt for k in ('管理', '升级', '收取', '派驻', '增效')) and len(txt) <= 8:
@@ -1843,6 +1983,21 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                         self._nudge_goto(Waypoint(tuple(stop.position), threshold=1.5, speed='walk', timeout=6.0))
                         wait_timer = Timer(2.0, count=2).start()
                         continue
+                if (
+                    not climbed
+                    and (self._target_above_ground(stop) > 2.0 or self._target_has_lower_ground(stop))
+                    and hasattr(self, 'nav_fly_allowed')
+                    and self.nav_fly_allowed()
+                    and hasattr(self, '_goto_fly')
+                ):
+                    climbed = True
+                    nudged = False
+                    logger.info(f'Facility at {stop}: no 建造 row on lower ground, climbing onto upper cliff plateau')
+                    self._climb_to_upper_platform(stop, threshold=2.0)
+                    if hasattr(self, 'ensure_on_foot'):
+                        self.ensure_on_foot()
+                    wait_timer = Timer(2.5, count=3).start()
+                    continue
                 break
 
         if not opened_card and self.is_in_main():
@@ -1924,6 +2079,13 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 break
 
         if insufficient:
+            if stop.target is not None:
+                short_map = getattr(self, '_facility_short_items', None)
+                if short_map is None:
+                    short_map = {}
+                    self._facility_short_items = short_map
+                for item_id, need_cnt in facility_materials(stop.target.plane, stop.target.object_id):
+                    short_map[item_id] = short_map.get(item_id, 0) + int(need_cnt)
             self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=0.8)
             return SKIP
 
@@ -1938,6 +2100,257 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             self.collected_counts['facility'] += 1
             return DONE
         return FAILED
+
+    def farm_missing_facility_materials(
+        self,
+        plane: int,
+        record: RouteRecord,
+        limit: Optional[Timer] = None,
+        max_minutes: float = 12.0,
+    ) -> Dict[str, int]:
+        """
+        Closed-loop material farming for skipped `建造增效设施`:
+        Maps missing facility material `item_id`s (`软木/硬木/尘石/坚岩/纤维/风铜矿/闪锡矿/镜铁矿/空铁矿`)
+        to their exact `GatherItem`s, farms them via `Gather.gather_needs()`, and clears `'skipped'`
+        cooldowns on open facilities of `plane` so they can be built immediately.
+        """
+        import time as _time
+        from tasks.gather.gather import Gather
+        from tasks.gather.keywords import GatherItem
+
+        short_map = dict(getattr(self, '_facility_short_items', None) or {})
+        self._facility_short_items = {}
+        if not short_map:
+            return {}
+
+        by_item = {getattr(g, 'item', None): g for g in GatherItem.instances.values()}
+        needs = {}
+        gather_planes = []
+        for item_id, qty in short_map.items():
+            g_item = by_item.get(int(item_id))
+            if g_item is None:
+                continue
+            needs[g_item] = max(int(qty), 25)
+            for g_plane, _cnt in getattr(g_item, 'planes', ()):
+                if g_plane not in gather_planes:
+                    gather_planes.append(int(g_plane))
+        if not needs:
+            return {}
+        if plane in gather_planes:
+            gather_planes = [plane] + [p for p in gather_planes if p != plane]
+
+        rem_s = max_minutes * 60.0
+        if limit is not None:
+            rem_s = min(rem_s, max(60.0, float(limit.limit) - float(limit.current())))
+        ga = Gather(self.config, device=self.device)
+        ga.gather_amounts = {}
+        ga.gather_unreachable = set()
+        logger.info(
+            f'WorldCollectibles: farming missing facility materials '
+            f'{ {g.cn: n for g, n in needs.items()} } on planes={gather_planes}'
+        )
+        ga.gather_needs(needs, gather_planes or [plane], record, _time.time() + rem_s)
+
+        for ft in facility_targets(plane):
+            entry = record.entries.get(ft.key)
+            if entry and entry.get('status') in ('skipped', 'failed'):
+                record.entries.pop(ft.key, None)
+        return {g.cn: v for g, v in ga.gather_amounts.items()}
+
+    def _should_catch_explore_boss(self, boss) -> tuple[bool, int]:
+        """
+        Decide whether `collect_boss()` should weaken-and-catch `boss` instead of defeating it,
+        based on `WorldExplore.BossAction` (`'catch_missing'` default | `'catch_all'` | `'kill_only'`)
+        and `WorldExplore.BossCardReserve`.
+        """
+        we_cfg = getattr(self.config, 'WorldExplore', None)
+        action = str(getattr(we_cfg, 'BossAction', 'catch_missing') or 'catch_missing')
+        reserve = int(getattr(we_cfg, 'BossCardReserve', 5) if we_cfg is not None else 5)
+        if action == 'kill_only' or boss is None or not is_boss_catchable(boss):
+            return False, reserve
+        if action == 'catch_all':
+            return True, reserve
+        # 'catch_missing': catch if species is not yet recorded in user's CodexRecord
+        try:
+            from tasks.codex.record import CodexRecord
+            codex = CodexRecord.for_config(self.config)
+            if codex.known and codex.has(boss.pet):
+                return False, reserve
+        except Exception:
+            pass
+        return True, reserve
+
+    def collect_boss(self, stop) -> str:
+        """
+        Capture or defeat an open-world Boss / Elite (`强敌挑战` / `头目挑战`, explore.json exploreType=3 & 8)
+        for first-kill exploration credit (plus regional `星结奇波` credit when caught) and reliably
+        harvest its spawned `50103` Golden First-Kill Chest.
+
+        Strictly enforces the 40 m 异色/星彩/珍迹/特殊 zero-attack guard (`field_special_kibo` +
+        `boss` name OCR check inside `boss_weaken_and_catch` / `field_fight(shiny_action='abort')`).
+        """
+        from tasks.codex.record import CodexRecord
+        from tasks.map.control.waypoint import Waypoint
+        from tasks.world.keywords import WorldBoss
+
+        boss_id = stop.target.ref if stop.target is not None else 0
+        boss = WorldBoss.instances.get(int(boss_id)) if boss_id else None
+        label = f'{boss.cn} ({boss.id})' if boss is not None else str(stop)
+        want_catch, card_reserve = self._should_catch_explore_boss(boss)
+        logger.info(f'Collect world boss: {label} (catch={want_catch}, reserve={card_reserve})')
+
+        if hasattr(self, 'ensure_on_foot'):
+            self.ensure_on_foot()
+        if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+            logger.warning(f'WorldBoss {label}: special/shiny kibo nearby, aborting with zero attacks')
+            return SKIP
+
+        def _try_boss_pedestal_trigger() -> bool:
+            """Trigger `幻域挑战` pedestal (`幻域兽·柯瑞夏` / `阿玛尔蒂亚` / `森彩灵蝶`) if present (zero stamina)."""
+            from tasks.explore.minigames.runner import find_safe_interact_row
+
+            wait_t = Timer(2.2, count=3).start()
+            for _ in self.loop(timeout=5.0):
+                if not self.is_in_main():
+                    self.close_overlay_to_main(timeout=6.0, settle=0.6)
+                    return True
+                hit = find_safe_interact_row(self.device.image, keywords=('幻域', '开启挑战', '挑战'))
+                if hit is not None:
+                    txt, btn = hit
+                    logger.info(f'WorldBoss {label}: triggering realm pedestal {txt!r}')
+                    self.device.click(btn)
+                    settle_t = Timer(1.5, count=3).start()
+                    for _ in self.loop(timeout=5.0):
+                        if settle_t.reached():
+                            break
+                    if not self.is_in_main():
+                        from tasks.explore.minigames.runner import FORBIDDEN_DIALOG_WORDS, OCR_MG_FULL
+
+                        rows = OCR_MG_FULL.detect_and_ocr(self.device.image)
+                        joined = ' '.join(r.ocr_text for r in rows)
+                        if any(bad in joined for bad in FORBIDDEN_DIALOG_WORDS + ('原初之流', '不足')):
+                            self.close_overlay_to_main(timeout=6.0, settle=0.6)
+                            return False
+                        for r in rows:
+                            rtxt = str(r.ocr_text or '').replace(' ', '')
+                            if rtxt in ('开启挑战', '开始挑战', '确认', '确定', '挑战'):
+                                self.device.click(r.button)
+                                break
+                        settle_2 = Timer(1.5, count=3).start()
+                        for _ in self.loop(timeout=5.0):
+                            if settle_2.reached():
+                                break
+                    return True
+                if wait_t.reached():
+                    break
+            return False
+
+        def _heal_at_nearest_star_node(plane_id: int) -> None:
+            """Teleport once to the nearest unlocked `star_node` (`星脉节点`) for a free 100% full-team heal."""
+            if not hasattr(self, 'world_teleports') or not hasattr(self, 'teleport'):
+                return
+            star_nodes = [tp for tp in self.world_teleports(plane_id) if getattr(tp, 'kind', '') == 'star_node']
+            if not star_nodes:
+                return
+            tp = min(star_nodes, key=lambda t: math.dist(t.landing, stop.position))
+            logger.info(f'WorldBoss {label}: low HP retreat, healing party to 100% at {tp.cn}')
+            if self.teleport(tp) and hasattr(self, 'map_init'):
+                self.map_init(tp.arrival_plane, tp.landing)
+
+        def _engage_once() -> str:
+            """Run one weaken-and-catch (or pure fight) engagement (`'win'|'caught'|'none'|'retreat'|'shiny'`)."""
+            if not want_catch:
+                return self.field_fight(timeout=180, provoke=True, boss=boss, shiny_action='abort')
+            follower_was_out = False
+            if hasattr(self, 'follower_state') and hasattr(self, 'follower_set'):
+                if hasattr(self.device, 'screenshot'):
+                    self.device.screenshot()
+                if self.follower_state() == 'out':
+                    follower_was_out = True
+            try:
+                outcome = self.boss_weaken_and_catch(
+                    boss,
+                    card='boss',
+                    reserve=card_reserve,
+                    max_throws=5,
+                    shiny_action='abort',
+                )
+                if outcome.status == 'caught':
+                    try:
+                        codex = CodexRecord.for_config(self.config)
+                        codex.add(outcome.caught_kibo or boss.pet)
+                        codex.save()
+                        self.config.KiboCaughtToday.add()
+                        self.config.KiboCaughtWeek.add()
+                    except Exception:
+                        pass
+                    return 'caught'
+                if outcome.status == 'died':
+                    return 'win'
+                if outcome.status in ('shiny', 'avoid'):
+                    return 'shiny'
+                if outcome.status in ('none', 'retreat', 'timeout'):
+                    return outcome.status
+                # Out of purple/gold boss cards above reserve, box full, or escaped: finish defeating cleanly
+                logger.info(f'WorldBoss {label}: catch outcome={outcome.status!r}, finishing boss via combat')
+                return self.field_fight(timeout=150, provoke=True, boss=boss, shiny_action='abort')
+            finally:
+                if follower_was_out and self.is_in_main():
+                    self.follower_set(True)
+
+        _try_boss_pedestal_trigger()
+        res = _engage_once()
+        if res == 'none':
+            # Outside aggro radius, pedestal-triggered `幻域兽`, or below high-peak boss (`火岩卫` y=304.5):
+            here = getattr(getattr(self, 'minimap', None), 'position', None)
+            stop_h = stop.target.height if stop.target is not None else None
+            if self._target_has_lower_ground(stop) and hasattr(self, '_goto_fly') and self.nav_fly_allowed():
+                logger.info(f'WorldBoss {label}: no aggro on lower slope, climbing onto upper arena (y={stop_h})')
+                self._climb_to_upper_platform(stop, threshold=4.5)
+            elif here is not None and math.dist(here, stop.position) > 3.5 and hasattr(self, 'goto'):
+                logger.info(f'WorldBoss {label}: no aggro at {math.dist(here, stop.position):.1f}m, stepping closer')
+                self.goto_no_chest_detour(Waypoint(tuple(stop.position), threshold=2.8, height=stop_h, timeout=65.0))
+            _try_boss_pedestal_trigger()
+            if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+                logger.warning(f'WorldBoss {label}: special/shiny kibo nearby after step-in, aborting')
+                return SKIP
+            res = _engage_once()
+
+        if res == 'retreat' and stop.target is not None:
+            _heal_at_nearest_star_node(stop.target.plane)
+            return FAILED
+        if res in ('shiny', 'avoid'):
+            logger.warning(f'WorldBoss {label}: aborted safely ({res}), never attacking special/wild kibo')
+            return SKIP
+        if res not in ('win', 'caught'):
+            logger.warning(f'WorldBoss {label}: fight did not complete (result={res!r})')
+            return FAILED
+
+        # Wait 1.2s for the boss death/capture animation to spawn `spawner=50103 金质宝箱`, then harvest cleanly
+        spawn_wait = Timer(1.2, count=2).start()
+        for _ in self.loop(timeout=4.0):
+            if spawn_wait.reached():
+                break
+        chest_anchor = tuple(stop.position)
+        if stop.target is not None:
+            for ct in boss_chest_targets(stop.target.plane):
+                if ct.ref == boss_id:
+                    chest_anchor = tuple(ct.position)
+                    break
+        opened = self.harvest_nearby_chests(
+            anchor_pos=chest_anchor,
+            max_chests=2,
+            radius=25.0,
+            look_around=True,
+        )
+        if opened > 0 and self._active_route_record is not None and stop.target is not None:
+            for ct in boss_chest_targets(stop.target.plane):
+                if ct.ref == boss_id:
+                    self._active_route_record.done(ct)
+
+        self.collected_counts['boss'] += 1
+        logger.info(f'WorldBoss {label}: {res} and credited (first-kill chest opened={opened})!')
+        return DONE
 
     def collect_stop(self, stop) -> str:
         """
@@ -1954,6 +2367,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             return self.collect_scenic(stop)
         if kind == 'facility':
             return self.collect_facility(stop)
+        if kind == 'boss':
+            return self.collect_boss(stop)
         if kind == 'kibo_egg':
             return self.collect_kibo_egg(stop)
         if kind in PUZZLE_OBJECT_KINDS or kind == 'puzzle':
@@ -2068,7 +2483,9 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
 
             prev = self._collect_aerial_pass
+            prev_rec = self._active_route_record
             self._collect_aerial_pass = flying
+            self._active_route_record = record
             try:
                 def _enough():
                     if flying and (not self.nav_fly_plane_allowed(plane=pid)
@@ -2081,6 +2498,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 return self.route_run(plan, self.collect_stop, record=record, deadline=limit, enough=_enough)
             finally:
                 self._collect_aerial_pass = prev
+                self._active_route_record = prev_rec
 
         use_flight = self.collectible_flight_enabled(pid) if allow_flight is None else bool(allow_flight)
         if use_flight:
@@ -2150,6 +2568,10 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 logger.warning(f'WorldCollectibles: {MapPlane.find(plane).cn} is not reachable yet')
                 continue
             self.collect_plane(plane, record, categories=categories, limit=limit)
+            if getattr(self, '_facility_short_items', None) and not limit.reached():
+                self.farm_missing_facility_materials(plane, record, limit=limit)
+                if not limit.reached() and self.bigmap_plane_set(plane):
+                    self.collect_plane(plane, record, categories=('facility',), limit=limit)
             # Closed-loop official 探索度 reconciliation & safe regional reward claim on open-world planes
             if plane in (100000, 101000):
                 try:

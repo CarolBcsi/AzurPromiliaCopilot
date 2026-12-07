@@ -43,6 +43,10 @@ BOX_CTORS = frozenset({
     'DigitCounter',
 })
 
+FORBIDDEN_ATTR_TYPOS = {
+    'nav_mounted': 'MapControl uses `nav_riding` / `is_mounted()` / `ensure_on_foot()`, never `nav_mounted`',
+}
+
 
 def _num_val(node):
     if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
@@ -178,11 +182,40 @@ def check_box_coordinates(root: pathlib.Path = PROJECT_ROOT) -> List[str]:
     return errors
 
 
+def check_forbidden_attr_typos(root: pathlib.Path = PROJECT_ROOT) -> List[str]:
+    """Fail if any file in `tasks/` or `module/` references known non-existent state attribute typos."""
+    errors: List[str] = []
+    for base in ('tasks', 'module'):
+        base_dir = root / base
+        if not base_dir.is_dir():
+            continue
+        for py in sorted(base_dir.rglob('*.py')):
+            rel = py.relative_to(root).as_posix()
+            tree = ast.parse(py.read_text(encoding='utf-8'), filename=str(py))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Attribute) and node.attr in FORBIDDEN_ATTR_TYPOS:
+                    errors.append(f'{rel}:{node.lineno}: `{node.attr}` is invalid ({FORBIDDEN_ATTR_TYPOS[node.attr]}).')
+                elif (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id in ('getattr', 'hasattr', 'setattr')
+                    and len(node.args) >= 2
+                    and isinstance(node.args[1], ast.Constant)
+                    and node.args[1].value in FORBIDDEN_ATTR_TYPOS
+                ):
+                    bad = node.args[1].value
+                    errors.append(
+                        f'{rel}:{node.lineno}: `{node.func.id}(..., {bad!r})` is invalid ({FORBIDDEN_ATTR_TYPOS[bad]}).'
+                    )
+    return errors
+
+
 def run_all_checks(root: pathlib.Path = PROJECT_ROOT) -> List[str]:
     return (
         check_click_button_in_appear(root)
         + check_no_sleep_in_tasks(root)
         + check_box_coordinates(root)
+        + check_forbidden_attr_typos(root)
     )
 
 

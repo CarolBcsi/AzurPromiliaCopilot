@@ -834,7 +834,7 @@ class KiboFarmMixin:
                 min_idx = max(min_idx, int(getattr(self, 'last_card_min_index', 0) or 0))
                 self._farm_card_min_by_plane[spot.plane] = min_idx
 
-        if plateless:
+        def _sweep_plateless():
             from tasks.combat.enemy import enemy_bars
             from tasks.combat.field import FIGHT_LOCKON
             from tasks.kibo.catch import wild_fly_sweep
@@ -848,37 +848,46 @@ class KiboFarmMixin:
             catch_kwargs = {'sweep': wild_fly_sweep, 'use_plates': False}
             if min_idx > 0:
                 catch_kwargs['card_min_index'] = min_idx
-            res = self.catch(
+            out_res = self.catch(
                 card=card,
                 reserve=reserve,
                 throws=max_throws,
                 **catch_kwargs,
             )
             _remember_min_idx()
-            if res == 'none' and hasattr(self, 'joystick'):
+            if out_res == 'none' and hasattr(self, 'joystick'):
                 # Target may be standing/hovering behind the landing heading: turn 180 deg and sweep once more
                 self.joystick.camera_turn(180)
                 if min_idx > 0:
                     catch_kwargs['card_min_index'] = min_idx
-                res = self.catch(
+                out_res = self.catch(
                     card=card,
                     reserve=reserve,
                     throws=max_throws,
                     **catch_kwargs,
                 )
                 _remember_min_idx()
+            return out_res
+
+        if plateless:
+            res = _sweep_plateless()
         else:
             bearing = self.kibo_look()
             if bearing is None:
-                return 'none'
-            plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
-            from tasks.kibo.kibo import KIBO_FAR_Y
-            steps = self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y)
-            if self.kibo_sighted is not None:
-                self.kibo_sighted['runs'] = steps
-            extra = {'card_min_index': min_idx} if min_idx > 0 else {}
-            res = self.catch(card=card, reserve=reserve, throws=max_throws, **extra)
-            _remember_min_idx()
+                if spot.kind == 'fight' and hasattr(self.device, 'screenshot'):
+                    # Hostile `enemy_fixed` camp kibos often aggro with red HP bars instead of passive cyan plate icons
+                    res = _sweep_plateless()
+                else:
+                    return 'none'
+            else:
+                plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
+                from tasks.kibo.kibo import KIBO_FAR_Y
+                steps = self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y)
+                if self.kibo_sighted is not None:
+                    self.kibo_sighted['runs'] = steps
+                extra = {'card_min_index': min_idx} if min_idx > 0 else {}
+                res = self.catch(card=card, reserve=reserve, throws=max_throws, **extra)
+                _remember_min_idx()
         if res == 'box_full':
             return 'box_full'
         if res == 'refused' and spot.kind == 'fight' and self.is_in_fight():
@@ -1192,3 +1201,65 @@ class KiboFarmMixin:
             self.ui_goto_main()
             self.follower_set(True)
         return caught
+
+    def kibo_hunt_regional_explore(self, planes=(100000, 101000), limit=None) -> int:
+        """
+        Sweep all missing regional `星结奇波` species counted by the official `探索度` panel
+        (`explore.json` `exploreType` 5 & 9), covering `boss`, `fight` (`enemy_fixed` camps),
+        and `wild` habitats in clustered `(plane, teleport, distance)` order.
+        """
+        from tasks.codex.record import CodexRecord
+        from tasks.map.route.extra import regional_explore_kibos
+        from tasks.map.world.teleports import TeleportRecord
+
+        codex = CodexRecord.for_config(self.config)
+        locked = set(getattr(self, 'teleport_locked', ()))
+        if not getattr(self.config, 'is_template_config', False):
+            locked |= {t.id for t in TeleportRecord.for_config(self.config.config_name).teleports()}
+
+        candidates = []
+        seen = set()
+        for pid in planes:
+            for sid in regional_explore_kibos(plane=pid):
+                if sid in seen or codex.has(sid):
+                    continue
+                seen.add(sid)
+                spots_list = resolve_farm_spots(sid, include_family=False, method='auto', locked=locked)
+                if not spots_list:
+                    continue
+                best = spots_list[0]
+                tp_id = best.teleport.id if best.teleport is not None else 0
+                kind_ord = 0 if best.kind == 'boss' else (1 if best.kind == 'fight' else 2)
+                candidates.append((best.plane, kind_ord, tp_id, best.metres, sid))
+
+        candidates.sort()
+        logger.info(f'Regional explore kibo hunt: {len(candidates)} missing reachable species across {planes}')
+        total_caught = 0
+        for _plane, _kord, _tpid, _dist, sid in candidates:
+            if limit is not None and limit.reached():
+                break
+            if codex.has(sid):
+                continue
+            got = self.kibo_farm(
+                sid,
+                count=1,
+                method='auto',
+                family=False,
+                card=self.config.KiboCatch.Card,
+                card_reserve=self.config.KiboCatch.CardReserve,
+                boss_card='boss',
+                boss_reserve=self.config.KiboCatch.BossCardReserve,
+                shiny_action=self.config.KiboCatch.ShinyBossAction,
+                max_wait=0.0,
+            )
+            if got > 0:
+                total_caught += got
+                actual = getattr(self, 'caught_kibo', None)
+                if actual is not None:
+                    codex.add(actual)
+                else:
+                    codex.add(sid)
+                codex.save()
+            if self.kibo_no_card or self.kibo_box_full:
+                break
+        return total_caught

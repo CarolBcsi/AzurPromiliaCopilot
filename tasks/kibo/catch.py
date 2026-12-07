@@ -478,8 +478,20 @@ class KiboCatchUI(UI):
             in: star-link mode
         """
         image = self.device.image
-        marks = [(button, False) for button in self.match_multi(CARD_SMALL, search=None)]
-        marks += [(button, True) for button in self.match_multi(CARD_BIG, search=None)]
+        small_btns = self.match_multi(CARD_SMALL, search=None)
+        big_btns = self.match_multi(CARD_BIG, search=None)
+        if not big_btns and small_btns:
+            # On CloudWeb WebRTC streams over bright foliage, the translucent ring around CARD_BIG can dip
+            # to ~0.62..0.74 luma similarity while CARD_SMALL matches cleanly; probe down to 0.62 in non-overlapping y.
+            small_ys = [0.5 * (b.area[1] + b.area[3]) for b in small_btns]
+            relaxed = [
+                b for b in self.match_multi(CARD_BIG, similarity=0.62, search=None)
+                if all(abs(0.5 * (b.area[1] + b.area[3]) - sy) >= 36.0 for sy in small_ys)
+            ]
+            if len(relaxed) == 1:
+                big_btns = relaxed
+        marks = [(button, False) for button in small_btns]
+        marks += [(button, True) for button in big_btns]
         marks.sort(key=lambda m: m[0].area[1])
         slots = []
         max_fam_idx = -1
@@ -581,7 +593,9 @@ class KiboCatchUI(UI):
         stable_sig = None
         stable_count = 0
         empty_confirm = 0
+        no_sel_frames = 0
         clicked = False
+        clicked_want = None
         want_high = card == 'boss' or card in ('purple', 'gold') or (
             isinstance(card, (tuple, list)) and any(f in ('purple', 'gold') for f in card)
         )
@@ -610,11 +624,28 @@ class KiboCatchUI(UI):
                 stable_sig = None
                 stable_count = 0
                 continue
-            # Mid-selection animation shrinks the old CARD_BIG and grows the new one so neither matches for ~0.4s
+            # Mid-selection animation shrinks the old CARD_BIG and grows the new one so neither matches for ~0.4s;
+            # on CloudWeb streams where CARD_BIG stays <0.62, allow proceeding once CARD_SMALL is stable >=3 frames.
             if not any(s.selected for s in slots):
-                stable_sig = None
-                stable_count = 0
-                continue
+                no_sel_frames += 1
+                if no_sel_frames < 3:
+                    stable_sig = None
+                    stable_count = 0
+                    continue
+                if clicked_want is not None and not any(
+                    s.family == clicked_want.family and s.count == clicked_want.count for s in slots
+                ):
+                    promoted = CardSlot(
+                        index=clicked_want.index,
+                        family=clicked_want.family,
+                        count=clicked_want.count,
+                        selected=True,
+                        button=clicked_want.button,
+                    )
+                    logger.info(f'Card selected (CloudWeb promoted out of CARD_SMALL): {promoted}')
+                    return promoted
+            else:
+                no_sel_frames = 0
             sig = tuple((s.family, s.count) for s in slots)
             full_sig = tuple((s.family, s.count, s.selected) for s in slots)
             if full_sig == stable_sig:
@@ -671,6 +702,7 @@ class KiboCatchUI(UI):
                 self.device.click(want.button)
                 self.interval_reset(want.button, interval=2)
                 clicked = True
+                clicked_want = want
         return None
 
     def starlink_card_count(self):

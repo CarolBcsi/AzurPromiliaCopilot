@@ -28,7 +28,7 @@ from tasks.map.control.waypoint import GotoController, Waypoint
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import (
     MapPlane, WorldInteraction_23, WorldInteraction_24, WorldInteraction_25, WorldInteraction_29)
-from tasks.map.route.extra import reborn_chest_targets
+from tasks.map.route.extra import boss_chest_targets, boss_targets, reborn_chest_targets
 from tasks.map.route.planner import RoutePlan, RouteStop, plan_route, route_points
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.roads import OFFROAD, load_roads
@@ -160,6 +160,133 @@ class ChestOpen(WorldInteract, World):
     # An indicator this close without a row: the chest is right there but above or below, out of reach
     CHEST_NEAR = 6
 
+    def goto_no_chest_detour(self, waypoint, **kwargs):
+        """
+        Execute `self.goto(waypoint, **kwargs)` with `chest_detour=True` so `is_world_chest`
+        never interrupts a direct walk toward a boss chest, puzzle chest, or minigame target.
+        """
+        prev = self.chest_detour
+        self.chest_detour = True
+        try:
+            return self.goto(waypoint, **kwargs)
+        finally:
+            self.chest_detour = prev
+
+    def harvest_nearby_chests(
+        self,
+        anchor_pos=None,
+        max_chests: int = 3,
+        radius: float = 25.0,
+        look_around: bool = True,
+    ) -> int:
+        """
+        Reliably collect up to `max_chests` spawned reward chests around the player / `anchor_pos`
+        (boss `50103` first-kill golden chests, puzzle reward chests, and 1★/2★/3★ minigame chests):
+        1. Holds `chest_detour=True` so `is_world_chest` cannot abort approach walks 12–25 m out.
+        2. Steps within `1.2 m` (`interactRange=1.5 m`) of `anchor_pos` when given.
+        3. Opens any chest at our feet via `interact_until_gone`, then scans `ChestIndicator`s
+           within `radius` (including a 180° camera check when `look_around=True` and none seen yet),
+           walks to each indicator within `1.2 m`, and opens all of them.
+        """
+        prev = self.chest_detour
+        self.chest_detour = True
+        opened = 0
+        turned_180 = False
+        try:
+            if hasattr(self, 'ensure_on_foot'):
+                self.ensure_on_foot()
+            if anchor_pos is not None and hasattr(self, 'goto'):
+                if hasattr(self, 'minimap') and getattr(self.device, 'image', None) is not None:
+                    self.minimap.update(self.device.image)
+                here = getattr(getattr(self, 'minimap', None), 'position', None)
+                if here is not None and math.dist(here, anchor_pos) > 1.25:
+                    self.goto(Waypoint(tuple(anchor_pos), threshold=1.15, timeout=16.0))
+                    if hasattr(self, 'ensure_on_foot'):
+                        self.ensure_on_foot()
+
+            for _ in range(max(int(max_chests), 1)):
+                if not self.is_in_main() and hasattr(self, 'close_overlay_to_main'):
+                    self.close_overlay_to_main(timeout=8.0, settle=0.8)
+                if self.interact_until_gone(
+                    CHEST_INTERACTIONS,
+                    wait=self.CHEST_ROW_WAIT,
+                    taps=self.CHEST_TAPS,
+                    retap=self.CHEST_RETAP,
+                ):
+                    opened += 1
+                    self.chest_count += 1
+                    logger.info(f'Reward chest opened (#{opened})')
+                    if not self.is_in_main() and hasattr(self, 'close_overlay_to_main'):
+                        self.close_overlay_to_main(timeout=8.0, settle=0.8)
+                    continue
+
+                if hasattr(self.device, 'screenshot'):
+                    self.device.screenshot()
+                inds = [
+                    i for i in chest_indicators(self)
+                    if i.side != 'down' and 0 <= (i.distance or 0) <= radius
+                ]
+                can_turn = hasattr(self, 'joystick') and (
+                    hasattr(self.device, 'touch_send') or hasattr(self.device, 'maatouch_send')
+                )
+                if not inds and opened == 0 and look_around and not turned_180 and can_turn:
+                    turned_180 = True
+                    self.joystick.camera_turn(180)
+                    if hasattr(self.device, 'screenshot'):
+                        self.device.screenshot()
+                    inds = [
+                        i for i in chest_indicators(self)
+                        if i.side != 'down' and 0 <= (i.distance or 0) <= radius
+                    ]
+                if not inds:
+                    break
+
+                ind = min(inds, key=lambda item: item.distance or 0)
+                if hasattr(self, 'minimap') and getattr(self.device, 'image', None) is not None:
+                    self.minimap.update(self.device.image)
+                pos = getattr(getattr(self, 'minimap', None), 'position', None)
+                cam = getattr(getattr(getattr(self, 'minimap', None), 'result', None), 'camera', None)
+                if pos is None or cam is None or not hasattr(self, 'goto'):
+                    break
+                est = indicator_position(ind, pos, cam + GotoController.CONE_OFFSET)
+                if est is None:
+                    break
+                logger.info(f'Reward chest indicator at {ind.distance:.1f}m -> walking to ({est[0]:.1f}, {est[1]:.1f})')
+                for _step in range(2):
+                    self.goto(Waypoint(est, threshold=1.15, timeout=16.0))
+                    if hasattr(self, 'ensure_on_foot'):
+                        self.ensure_on_foot()
+                    if self.interact_row(CHEST_INTERACTIONS) is not None:
+                        break
+                    if hasattr(self.device, 'screenshot'):
+                        self.device.screenshot()
+                    pos2 = getattr(getattr(self, 'minimap', None), 'position', None)
+                    cam2 = getattr(getattr(getattr(self, 'minimap', None), 'result', None), 'camera', None)
+                    inds2 = [i for i in chest_indicators(self) if 0 <= (i.distance or 0) <= 10.0]
+                    if not inds2 or pos2 is None or cam2 is None:
+                        break
+                    est2 = indicator_position(inds2[0], pos2, cam2 + GotoController.CONE_OFFSET)
+                    if est2 is None or math.dist(pos2, est2) <= 1.2:
+                        break
+                    est = est2
+
+                if self.interact_until_gone(
+                    CHEST_INTERACTIONS,
+                    wait=self.CHEST_ROW_WAIT,
+                    taps=self.CHEST_TAPS,
+                    retap=self.CHEST_RETAP,
+                ):
+                    opened += 1
+                    self.chest_count += 1
+                    logger.info(f'Reward chest opened via indicator (#{opened})')
+                    if not self.is_in_main() and hasattr(self, 'close_overlay_to_main'):
+                        self.close_overlay_to_main(timeout=8.0, settle=0.8)
+                    continue
+                break
+        finally:
+            self.chest_detour = prev
+        return opened
+
     def chest_open(self, stop):
         """
         Open the chest at a stop.
@@ -172,6 +299,8 @@ class ChestOpen(WorldInteract, World):
             out: page_main
         """
         logger.info(f'Chest at {stop}')
+        if hasattr(self, 'ensure_on_foot'):
+            self.ensure_on_foot()
         if self.interact_until_gone(CHEST_INTERACTIONS, wait=self.CHEST_ROW_WAIT, taps=self.CHEST_TAPS,
                                     retap=self.CHEST_RETAP):
             logger.info(f'Chest opened at {stop}')
@@ -180,6 +309,10 @@ class ChestOpen(WorldInteract, World):
         if self.interact_row(CHEST_INTERACTIONS) is not None:
             logger.warning(f'Chest at {stop}: the row stays')
             return FAILED
+        if stop.target is not None and stop.target.spawner == 50103:
+            if self.harvest_nearby_chests(anchor_pos=None, max_chests=2, radius=25.0, look_around=True) > 0:
+                logger.info(f'Boss first-kill chest opened near {stop}')
+                return DONE
         indicators = chest_indicators(self)
         if not indicators:
             logger.info(f'Chest at {stop}: not there, opened before')
@@ -189,6 +322,10 @@ class ChestOpen(WorldInteract, World):
             logger.info(f'Chest at {stop}: nearest indicator is far ({indicators[0]}), opened before')
             return DONE
         ind = nearby[0]
+        if ind.side == '' and 1.8 < (ind.distance or 0) <= 15.0:
+            if self.harvest_nearby_chests(anchor_pos=None, max_chests=1, radius=18.0, look_around=False) > 0:
+                logger.info(f'Chest opened at {stop} after walking to offset indicator')
+                return DONE
         if (
             ind.side == 'up'
             and 0 < ind.distance <= 15
@@ -252,11 +389,11 @@ class ChestOpen(WorldInteract, World):
             logger.info(
                 f'Chest at {stop}: {ind} visible with no row (likely monster-sealed), clearing nearby camp'
             )
-            fight_res = self.field_fight(provoke=True, timeout=45)
+            fight_res = self.field_fight(provoke=True, timeout=45, shiny_action='abort')
             if fight_res == 'win':
                 here = getattr(getattr(self, 'minimap', None), 'position', None)
-                if here is not None and math.dist(here, stop.position) > 2.0 and hasattr(self, 'goto'):
-                    self.goto(Waypoint(tuple(stop.position), threshold=1.8, timeout=15.))
+                if here is not None and math.dist(here, stop.position) > 1.3 and hasattr(self, 'goto'):
+                    self.goto_no_chest_detour(Waypoint(tuple(stop.position), threshold=1.15, timeout=15.))
                 if self.interact_until_gone(
                     CHEST_INTERACTIONS,
                     wait=self.CHEST_ROW_WAIT,
@@ -417,7 +554,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                 or bool(self.config.Chest.AllOneTime)
                 or self._chest_aerial_pass)
 
-    def chest_targets(self, plane, record, allow_flight=None, include_reborn=False):
+    def chest_targets(self, plane, record, allow_flight=None, include_reborn=None):
         """
         Returns:
             list[RouteTarget]: One-time chests of a plane not taken yet (automatically falling back to the
@@ -431,7 +568,20 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
         gates = self.nav_gates_closed(plane)
         candidates = [t for t in record.filter(select_targets(plane, categories=['chest']))
                       if not any(g.covers(*t.position) for g in gates)]
-        if include_reborn or not candidates:
+        # Also sweep any unopened first-kill Golden Chests (`spawner=50103`) belonging to bosses
+        # ALREADY defeated (`status == 'done'`), recovering any missed boss chests without visiting
+        # undefeated bosses that are merely cooling down from `failed`/`skipped`!
+        defeated_boss_ids = {
+            bt.ref for bt in boss_targets(plane)
+            if record.entries.get(bt.key, {}).get('status') == 'done'
+        }
+        if defeated_boss_ids:
+            missed_boss_chests = [
+                ct for ct in record.filter(boss_chest_targets(plane))
+                if ct.ref in defeated_boss_ids and not any(g.covers(*ct.position) for g in gates)
+            ]
+            candidates = missed_boss_chests + candidates
+        if include_reborn is True or (include_reborn is None and not candidates):
             reborn = [t for t in record.filter(reborn_chest_targets(plane))
                       if not any(g.covers(*t.position) for g in gates)]
             candidates = candidates + reborn

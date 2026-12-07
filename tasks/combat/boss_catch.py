@@ -282,7 +282,9 @@ def mask_and_save_boss_screenshot(image, prefix='shiny_boss'):
         return ''
     try:
         masked = image.copy()
-        masked[690:720, 80:280] = 0
+        h, w = masked.shape[:2]
+        masked[max(0, h - 32):h, :min(280, w)] = 0
+        masked[max(0, h - 32):h, max(0, w - 280):w] = 0
         folder = os.path.join(str(env.PROJECT_ROOT), 'log', 'bug')
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, f'{prefix}_{time.strftime("%Y%m%d_%H%M%S")}.webp')
@@ -345,9 +347,6 @@ class BossCatchMixin:
             logger.warning(f'No {card} Star-link cards left above reserve {reserve}, skip catching {boss.cn}')
             return BossCatchOutcome(status='no_boss_cards')
 
-        if hasattr(self, 'kibo_follower_away'):
-            self.kibo_follower_away()
-
         target_hp = boss_catch_hp_ratio(boss)
         throws_spent = 0
         throw_results = []
@@ -398,6 +397,11 @@ class BossCatchMixin:
                             cards_spent=throws_spent,
                             throw_results=throw_results,
                         )
+
+                # Recall follower Kibo right before entering Star-link aiming mode so it keeps full combat
+                # DPS/shield/stagger support from 100% -> catch_hp without pushing the boss during card throws.
+                if hasattr(self, 'kibo_follower_away'):
+                    self.kibo_follower_away()
 
                 stock = self.kibo_card_stock()
                 if not boss_card_choice(stock_record=stock, reserve=reserve, card=card)[0]:

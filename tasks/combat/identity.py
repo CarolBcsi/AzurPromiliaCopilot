@@ -18,6 +18,17 @@ import numpy as np
 
 from tasks.combat.keywords import CharacterKit
 
+# Both female (199001) and male (199002) protagonists (`星临者`) share identical combat skill icons
+# and kits across all custom hairstyles/wardrobe outfits; canonicalize ties cleanly and treat both
+# gender IDs as interchangeable in `TeamLearner.slot_of()`.
+PROTAGONIST_IDS = frozenset({199001, 199002})
+CANONICAL_PROTAGONIST_ID = 199001
+
+
+def is_protagonist(hero_id: int | None) -> bool:
+    return hero_id in PROTAGONIST_IDS
+
+
 # The skill button of the HUD, the same on the dungeon HUD and the world HUD
 SKILL_BUTTON = (857, 428, 937, 508)
 # The glyph of the icon on the button is about half the size of the exported icon (128 px)
@@ -111,13 +122,20 @@ class SkillIcons:
         Returns:
             tuple[int | None, float]: Hero id and score, None below IDENTIFY_SCORE
         """
-        matches = self.match(image, self.templates if candidates is None else candidates)
+        cand_list = list(self.templates) if candidates is None else list(candidates)
+        if candidates is not None and any(h in PROTAGONIST_IDS for h in cand_list):
+            preferred_protag = next(h for h in cand_list if h in PROTAGONIST_IDS)
+        else:
+            preferred_protag = CANONICAL_PROTAGONIST_ID
+        matches = self.match(image, cand_list)
         best, best_score = None, 0.
         for hero, (score, _) in matches.items():
             if score > best_score:
                 best, best_score = hero, score
         if best_score < IDENTIFY_SCORE:
             return None, best_score
+        if best in PROTAGONIST_IDS:
+            best = preferred_protag
         return best, best_score
 
 
@@ -138,6 +156,8 @@ class TeamLearner:
     def add(self, slot, hero):
         if slot is None or hero is None:
             return
+        if hero in PROTAGONIST_IDS:
+            hero = CANONICAL_PROTAGONIST_ID
         slot_votes = self.votes.setdefault(slot, {})
         slot_votes[hero] = slot_votes.get(hero, 0) + 1
 
@@ -163,7 +183,8 @@ class TeamLearner:
         return {slot: hero for slot in self.votes if (hero := self.hero(slot)) is not None}
 
     def slot_of(self, hero):
+        want_protag = hero in PROTAGONIST_IDS
         for slot, known in self.team().items():
-            if known == hero:
+            if known == hero or (want_protag and known in PROTAGONIST_IDS):
                 return slot
         return None

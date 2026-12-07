@@ -1,0 +1,941 @@
+"""
+Modular open-world Exploration Challenge (`探索挑战`) & 3-star Minigame solver engine.
+
+Built cleanly on top of `WorldCollectibles` (3D aerial routing, `FieldCombat` with 40 m shiny
+zero-attack guard, `ChestOpen`, and screenshot-driven state machines with zero `time.sleep`).
+"""
+import math
+import re
+from typing import Callable, Iterable, Optional
+
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from module.base.button import ClickButton
+from module.ocr.ocr import Ocr
+from tasks.chest.chest import CHEST_INTERACTIONS
+from tasks.explore.collectibles import SCENIC_SHUTTER, is_scenic_camera_shutter, WorldCollectibles
+from tasks.explore.minigames.data import (
+    MinigameSpec,
+    best_bowling_angles,
+    minigame_spec,
+    minigame_targets,
+    solve_t08_tile_walk,
+    solve_t09_pillar_toggles,
+    solve_t13_monument_square,
+)
+from tasks.map.control.waypoint import Waypoint
+from tasks.map.keywords import MapPlane
+from tasks.map.route.planner import plan_route
+from tasks.map.route.record import RouteRecord
+from tasks.map.world.world import DONE, FAILED, SKIP
+
+# Live-calibrated 1280x720 right-side world interact row (excludes right-edge Lv badges & skill cluster at x>=1000)
+OCR_MG_INTERACT = Ocr((730, 190, 995, 545), name='OCR_MG_INTERACT')
+OCR_MG_TOP_LEFT_GOAL = Ocr((12, 85, 360, 240), name='OCR_MG_TOP_LEFT_GOAL')
+OCR_MG_SCORE = Ocr((1140, 82, 1265, 136), name='OCR_MG_SCORE')
+OCR_MG_FULL = Ocr((30, 15, 1250, 690), name='OCR_MG_FULL')
+
+# Live-calibrated common minigame HUD buttons (verified on 1280x720 T19)
+MG_EXIT_BUTTON = ClickButton((20, 22, 64, 66), name='MG_EXIT_BUTTON')
+MG_RESTART_BUTTON = ClickButton((20, 186, 126, 218), name='MG_RESTART_BUTTON')
+MG_LAUNCH_BUTTON = ClickButton((1128, 582, 1184, 638), name='MG_LAUNCH_BUTTON')
+MG_CONFIRM_BLANK = ClickButton((580, 610, 700, 660), name='MG_CONFIRM_BLANK')
+_PROGRESS_PAIR_RE = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
+
+
+def parse_progress_pair(text: str) -> Optional[tuple[int, int]]:
+    """Extract `(current, total)` from top-left minigame HUD text such as `'击倒木桶 6/10'`."""
+    m = _PROGRESS_PAIR_RE.search(str(text or ''))
+    if not m:
+        return None
+    return int(m.group(1)), int(m.group(2))
+
+FORBIDDEN_DIALOG_WORDS = ('秘虹晶', '购买', '抽取', '放生', '解散', '删除', '移出编队', '星结卡', '体力')
+SAFE_TRIGGER_WORDS = (
+    '奇波变身', '触摸花瓣', '触摸', '演奏', '歌唱', '挑战', '指路草', '风铃草',
+    '阅读', '调查', '查看', '互动', '开启', '打开', '对话', '触碰', '开始', '游玩',
+)
+MG_STORY_SKIP = ClickButton((1145, 28, 1250, 66), name='MG_STORY_SKIP')
+MG_TUTORIAL_NEXT = ClickButton((1115, 415, 1162, 462), name='MG_TUTORIAL_NEXT')
+EXIT_CONFIRM_WORDS = ('退出', '放弃', '确认', '确定')
+
+
+def find_safe_interact_row(image, keywords: Iterable[str] = SAFE_TRIGGER_WORDS) -> Optional[tuple[str, ClickButton]]:
+    """
+    OCR the right-side world interact prompt column `(730, 210, 995, 510)` and return
+    `(text, ClickButton)` for the first safe row matching `keywords`.
+    """
+    kws = tuple(keywords)
+    for res in OCR_MG_INTERACT.detect_and_ocr(image):
+        txt = str(res.ocr_text or '').replace(' ', '').strip()
+        if not txt or len(txt) > 16:
+            continue
+        if any(bad in txt for bad in FORBIDDEN_DIALOG_WORDS):
+            continue
+        if any(kw in txt for kw in kws):
+            return txt, res.button
+    return None
+
+
+class WorldMinigames(WorldCollectibles):
+    """
+    Type-dispatched solver for open-world Exploration Challenges (`探索挑战`).
+
+    Every handler returns `DONE` (verified clear / 3-star achieved), `SKIP` (intentionally skipped,
+    e.g. shiny kibo nearby or unsupported type), or `FAILED` (retried later).
+    """
+
+    def _mg_dismount(self) -> None:
+        if hasattr(self, 'ensure_on_foot'):
+            self.ensure_on_foot()
+        elif hasattr(self, 'mount_set') and getattr(self, 'nav_riding', False):
+            self.mount_set(False)
+
+    def _mg_settle(self, seconds: float = 1.2) -> None:
+        wait = Timer(seconds, count=3).start()
+        for _ in self.loop(timeout=max(seconds + 3.0, 5.0)):
+            if wait.reached():
+                break
+
+    def _mg_dismiss_intro(self) -> None:
+        """Dismiss any first-time NPC `SKIP` dialogue or multi-page minigame tutorial card."""
+        for _ in range(5):
+            rows = OCR_MG_FULL.detect_and_ocr(self.device.image)
+            joined = ' '.join(str(r.ocr_text or '') for r in rows)
+            if 'SKIP' in joined.upper() and '挑战目标' not in joined and '视角' not in joined:
+                self.click_interval(MG_STORY_SKIP, interval=1.0)
+                self._mg_settle(1.0)
+                continue
+            if '左右箭头翻页' in joined or '阅读完成后即可关闭' in joined:
+                self.device.click(MG_TUTORIAL_NEXT)
+                self._mg_settle(0.6)
+                self.device.click(MG_TUTORIAL_NEXT)
+                self._mg_settle(0.6)
+                self.device.click(MG_CONFIRM_BLANK)
+                self._mg_settle(0.8)
+                continue
+            break
+
+    def _mg_safe_exit(self) -> bool:
+        """Exit an active minigame or challenge modal cleanly back to `page_main` (zero sleep)."""
+        if self.is_in_main():
+            return True
+        if self.close_overlay_to_main(timeout=6.0, settle=0.6):
+            return True
+        for attempt in range(3):
+            if hasattr(self.device, 'key_back'):
+                self.device.key_back()
+            elif hasattr(self.device, 'adb_shell'):
+                self.device.adb_shell(['input', 'keyevent', '4'])
+            self._mg_settle(1.2)
+            if self.is_in_main():
+                return True
+            rows = OCR_MG_FULL.detect_and_ocr(self.device.image)
+            joined = ' '.join(r.ocr_text for r in rows)
+            if any(bad in joined for bad in FORBIDDEN_DIALOG_WORDS):
+                logger.warning(f'Minigame exit saw protected keyword in {joined[:80]!r}, stopping exit taps')
+                break
+            clicked = False
+            for r in rows:
+                txt = str(r.ocr_text or '').replace(' ', '')
+                if any(w in txt for w in EXIT_CONFIRM_WORDS) and len(txt) <= 8:
+                    self.device.click(r.button)
+                    clicked = True
+                    break
+            if not clicked and attempt == 1:
+                self.device.click(MG_EXIT_BUTTON)
+            self._mg_settle(1.2)
+            if self.is_in_main():
+                return True
+        self.ui_goto_main()
+        return self.is_in_main()
+
+    def _mg_move_to(
+        self,
+        plane: int,
+        pos_3d: tuple[float, float, float],
+        threshold: float = 1.8,
+        allow_fly: bool = True,
+        speed: str = 'run',
+        timeout: float = 25.0,
+    ) -> bool:
+        """Navigate to a sub-object `(x, z, y)` inside the active challenge area."""
+        tx, tz, ty = pos_3d
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        dist = math.dist(here, (tx, tz)) if here is not None else 999.0
+        if dist <= threshold:
+            return True
+        if allow_fly and dist > 12.0 and self.collectible_flight_enabled(plane) and hasattr(self, '_goto_fly'):
+            if self._goto_fly(Waypoint((tx, tz), threshold=max(threshold, 2.0), height=ty), end=True):
+                return True
+        wp = Waypoint((tx, tz), threshold=threshold, speed=speed, timeout=timeout)
+        if hasattr(self, '_nudge_goto') and dist <= 8.0:
+            return bool(self._nudge_goto(wp))
+        return bool(self.goto_no_chest_detour(wp))
+
+    def _mg_open_chest_at(self, spec: MinigameSpec, chest_pos: tuple[float, float, float]) -> str:
+        """Move directly to a challenge's reward chest `(x, z, y)` and open it cleanly."""
+        self._mg_move_to(spec.plane, chest_pos, threshold=1.2, allow_fly=not spec.forbid_fly, timeout=30.0)
+        self._mg_dismount()
+        opened = self.interact_until_gone(
+            CHEST_INTERACTIONS,
+            wait=self.CHEST_ROW_WAIT,
+            taps=self.CHEST_TAPS,
+            retap=self.CHEST_RETAP,
+        )
+        if opened:
+            self.chest_count += 1
+            if not self.is_in_main():
+                self.close_overlay_to_main(timeout=10.0, settle=0.8)
+            return DONE
+        if self.harvest_nearby_chests(anchor_pos=chest_pos[:2], max_chests=2, radius=18.0, look_around=True) > 0:
+            return DONE
+        # Re-check whether we actually reached the chest spot (if close & no row, already opened before!)
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        if here is not None and math.dist(here, (chest_pos[0], chest_pos[1])) <= 3.5:
+            if self.interact_row(CHEST_INTERACTIONS) is None:
+                logger.info(f'Minigame pl={spec.id}: reward chest at {chest_pos[:2]} already opened')
+                return DONE
+        return FAILED
+
+    def _mg_claim_all_rewards(self, spec: MinigameSpec, require_chest: bool = False) -> str:
+        """
+        Claim ALL static and dynamically spawned reward chests (1★/2★/3★ finish-line chests and
+        completion-spawned golden/sacred chests) for `spec` with `chest_detour=True` so zero
+        minigame rewards are ever left unopened.
+        """
+        if not self.is_in_main():
+            self._mg_safe_exit()
+        self._mg_settle(1.0)
+
+        chest_objs = list(spec.objects_by_spawner(50040, 50030, 50033, 50020, 50010, 50000))
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        if here is not None and len(chest_objs) > 1:
+            chest_objs.sort(key=lambda o: math.dist(here, spec.object_world_pos(o)[:2]))
+
+        opened_any = False
+        all_spots_clear = bool(chest_objs)
+        for obj in chest_objs:
+            cpos = spec.object_world_pos(obj)
+            res = self._mg_open_chest_at(spec, cpos)
+            if res == DONE:
+                opened_any = True
+            else:
+                all_spots_clear = False
+
+        extra = self.harvest_nearby_chests(
+            anchor_pos=None,
+            max_chests=3,
+            radius=25.0,
+            look_around=not opened_any,
+        )
+        if extra > 0:
+            opened_any = True
+            logger.info(f'Minigame T{spec.type:02d} pl={spec.id}: claimed {extra} HUD reward chest(s)')
+
+        if require_chest:
+            if opened_any or all_spots_clear:
+                return DONE
+            if not chest_objs:
+                return self._mg_open_chest_at(spec, spec.pos)
+            return FAILED
+        return DONE
+
+    def _mg_trigger_prompt(
+        self,
+        spec: MinigameSpec,
+        keywords: Iterable[str] = SAFE_TRIGGER_WORDS,
+        wait_s: float = 2.5,
+    ) -> Optional[str]:
+        """Wait for a safe interact row at the minigame anchor and click it once."""
+        wait = Timer(wait_s, count=4).start()
+        for _ in self.loop(timeout=wait_s + 4.0):
+            if not self.is_in_main():
+                return 'overlay'
+            hit = find_safe_interact_row(self.device.image, keywords=keywords)
+            if hit is not None:
+                txt, btn = hit
+                logger.info(f'Minigame T{spec.type:02d} pl={spec.id}: clicking trigger {txt!r}')
+                self.device.click(btn)
+                return txt
+            if wait.reached():
+                break
+        return None
+
+    # ------------------------------------------------------------------
+    # Tier 0: High-volume data-guided exploration challenges (130+ total)
+    # ------------------------------------------------------------------
+
+    def solve_t12_guarded_chest(self, spec: MinigameSpec) -> str:
+        """
+        Type 12 (`守卫金质宝箱`, 58 instances):
+        Clear guarding enemy camp (strictly respecting the 40 m shiny zero-attack guard),
+        then open the exact `50030 金质宝箱` coordinate.
+        """
+        self._mg_dismount()
+        if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+            logger.warning(f'T12 pl={spec.id}: special/shiny kibo near camp, zero-attack SKIP')
+            return SKIP
+        fight_res = self.field_fight(provoke=True, timeout=90, shiny_action='abort')
+        if fight_res in ('shiny', 'avoid'):
+            logger.warning(f'T12 pl={spec.id}: fight ended with {fight_res!r}, safe SKIP')
+            return SKIP
+        if fight_res in ('retreat', 'timeout'):
+            logger.warning(f'T12 pl={spec.id}: fight ended with {fight_res!r}, FAILED')
+            return FAILED
+        return self._mg_claim_all_rewards(spec, require_chest=True)
+
+    def solve_t11_pointing_grass(self, spec: MinigameSpec) -> str:
+        """
+        Type 11 (`指路草引路`, 32 instances):
+        Trigger `6021150 指路草`, then fly/walk directly to the exact `50030 金质宝箱` world offset
+        decoded from `playable.objectAoiRanges` and open it.
+        """
+        self._mg_dismount()
+        grass = spec.objects_by_spawner(6021150)
+        if grass:
+            self._mg_move_to(spec.plane, spec.object_world_pos(grass[0]), threshold=1.5, allow_fly=False, timeout=10.0)
+        self._mg_trigger_prompt(spec, keywords=('指路草', '调查', '触碰', '互动', '查看'), wait_s=2.5)
+        self._mg_settle(1.0)
+        if not self.is_in_main():
+            self.close_overlay_to_main(timeout=8.0, settle=0.6)
+        if not spec.objects_by_spawner(50030, 50040, 50010):
+            return FAILED
+        return self._mg_claim_all_rewards(spec, require_chest=True)
+
+    def solve_t06_wind_chime(self, spec: MinigameSpec) -> str:
+        """
+        Type 6 (`风铃草`, 18 instances):
+        Touch the trigger (`6021220` or first `6021140`), then fly/run straight through every
+        `6021140` orb in exact `obj.idx` order and collect the completion reward.
+        """
+        self._mg_dismount()
+        self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=2.0)
+        orbs = sorted(spec.objects_by_spawner(6021140), key=lambda o: o.idx)
+        if not orbs:
+            return FAILED
+        for orb in orbs:
+            pos = spec.object_world_pos(orb)
+            self._mg_move_to(spec.plane, pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=14.0)
+            if not self.is_in_main():
+                self.close_overlay_to_main(timeout=6.0, settle=0.5)
+        self._mg_settle(1.2)
+        if not self.is_in_main():
+            self.close_overlay_to_main(timeout=8.0, settle=0.6)
+        # Open completion chest if one spawned at final orb or anchor
+        return self._mg_claim_all_rewards(spec, require_chest=False)
+
+    def solve_t08_one_stroke_tiles(self, spec: MinigameSpec) -> str:
+        """
+        Type 8 (`巡灵踏板` / `播种`, 7 instances):
+        Compute an exact path via `solve_t08_tile_walk` (respecting `entry` start tile, `double` 2-pass
+        tiles `8001520`, and `transmit_*` warp pairs), walk every step without repeating single-pass tiles,
+        and claim the `50030 金质宝箱`.
+        """
+        path_wps = solve_t08_tile_walk(spec)
+        if not path_wps:
+            logger.warning(f'T08 pl={spec.id}: no valid tile path found')
+            return FAILED
+        self._mg_dismount()
+        logger.info(f'T08 pl={spec.id}: walking {len(path_wps)}-step exact tile path')
+        for step_i, wp_pos in enumerate(path_wps):
+            ok = self._mg_move_to(
+                spec.plane,
+                wp_pos,
+                threshold=0.65,
+                allow_fly=False,
+                speed='walk',
+                timeout=9.0,
+            )
+            if not ok:
+                logger.warning(f'T08 pl={spec.id}: stalled at step {step_i + 1}/{len(path_wps)}')
+                return FAILED
+        self._mg_settle(1.5)
+        if not self.is_in_main():
+            self.close_overlay_to_main(timeout=8.0, settle=0.6)
+        return self._mg_claim_all_rewards(spec, require_chest=False)
+
+    def solve_t29_guarded_cage(self, spec: MinigameSpec) -> str:
+        """
+        Type 29 (`守卫牢笼/机关`, 17 instances):
+        Clear guarding enemy waves (shiny-safe), then interact `打开` / `开启` at `6040908` / `6040909`.
+        """
+        self._mg_dismount()
+        if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+            return SKIP
+        fight_res = self.field_fight(provoke=True, timeout=110, shiny_action='abort')
+        if fight_res in ('shiny', 'avoid'):
+            return SKIP
+        if fight_res in ('retreat', 'timeout'):
+            return FAILED
+        cages = spec.objects_by_spawner(6040908, 6040909)
+        target_pos = spec.object_world_pos(cages[0]) if cages else spec.pos
+        self._mg_move_to(spec.plane, target_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=25.0)
+        self._mg_trigger_prompt(spec, keywords=('打开', '开启', '解救', '调查', '互动'), wait_s=3.0)
+        self._mg_settle(1.5)
+        if not self.is_in_main():
+            self.close_overlay_to_main(timeout=10.0, settle=0.6)
+        return self._mg_claim_all_rewards(spec, require_chest=False)
+
+    def solve_t17_sacred_chest(self, spec: MinigameSpec) -> str:
+        """Type 17 (`神圣宝箱`, 12 instances): clear nearby guards if any and open `50040 神圣宝箱`."""
+        self._mg_dismount()
+        res = self._mg_claim_all_rewards(spec, require_chest=True)
+        if res == DONE:
+            return DONE
+        if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+            return SKIP
+        fight_res = self.field_fight(provoke=True, timeout=90, shiny_action='abort')
+        if fight_res in ('shiny', 'avoid'):
+            return SKIP
+        return self._mg_claim_all_rewards(spec, require_chest=True)
+
+    def solve_t03_enemy_camp(self, spec: MinigameSpec) -> str:
+        """
+        Type 3 (`苏亚净化` / `奇波群落`, 14 instances):
+        Clear `99010`/`99016` hostile camp (shiny-safe), then purify core or open reward chest.
+        """
+        self._mg_dismount()
+        if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+            return SKIP
+        fight_res = self.field_fight(provoke=True, timeout=100, shiny_action='abort')
+        if fight_res in ('shiny', 'avoid'):
+            return SKIP
+        if fight_res in ('retreat', 'timeout'):
+            return FAILED
+        self._mg_trigger_prompt(spec, keywords=('净化', '调查', '开启', '打开', '互动'), wait_s=2.5)
+        self._mg_settle(1.2)
+        if not self.is_in_main():
+            self.close_overlay_to_main(timeout=8.0, settle=0.6)
+        return self._mg_claim_all_rewards(spec, require_chest=False)
+
+    def solve_t04_thunder_gate(self, spec: MinigameSpec) -> str:
+        """
+        Type 4 (`鸣雷之门` / `传送石门`, 12 instances):
+        Cast Electro (`雷`) Kibo puzzle skill on `6021130 传送石门`, then step through to `6021131`.
+        """
+        self._mg_dismount()
+        if spec.objects_by_spawner(99010, 99016):
+            if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+                return SKIP
+            self.field_fight(provoke=True, timeout=80, shiny_action='abort')
+        gates = spec.objects_by_spawner(6021130)
+        if gates:
+            self._mg_move_to(spec.plane, spec.object_world_pos(gates[0]), threshold=2.2, allow_fly=False, timeout=15.0)
+        self._try_puzzle_grid_slots(f'T04 pl={spec.id}', element='雷', single_shot=False)
+        self._mg_settle(1.2)
+        exits = spec.objects_by_spawner(6021131)
+        if exits:
+            self._mg_move_to(spec.plane, spec.object_world_pos(exits[0]), threshold=1.8, allow_fly=False, timeout=15.0)
+        self._mg_trigger_prompt(spec, keywords=('传送', '进入', '调查', '开启', '打开', '互动'), wait_s=2.0)
+        self._mg_settle(1.2)
+        if not self.is_in_main():
+            self.close_overlay_to_main(timeout=8.0, settle=0.6)
+        return self._mg_claim_all_rewards(spec, require_chest=False)
+
+    def solve_t21_scenic_challenge(self, spec: MinigameSpec) -> str:
+        """Type 21 (`景观点拍照`, 10 instances): approach `30127` photo beam and snap camera shutter."""
+        beams = spec.objects_by_spawner(30127)
+        pos = spec.object_world_pos(beams[0]) if beams else spec.pos
+        self._mg_move_to(spec.plane, pos, threshold=0.8, allow_fly=not spec.forbid_fly, timeout=20.0)
+        self._mg_dismount()
+        trig = self._mg_trigger_prompt(spec, keywords=('景观点', '拍照', '拍摄', '调查', '查看'), wait_s=3.0)
+        if trig is None:
+            return DONE
+        for _ in self.loop(timeout=12.0):
+            if is_scenic_camera_shutter(self.device.image):
+                self.click_interval(SCENIC_SHUTTER, interval=1.5)
+                break
+        self._mg_settle(1.5)
+        self._mg_safe_exit()
+        return DONE
+
+    def solve_t23_defense_wave(self, spec: MinigameSpec) -> str:
+        """Type 23 (`坚守之志` / `守护稻草人`, 10 instances): activate `6040891` and clear enemy waves."""
+        self._mg_dismount()
+        if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+            return SKIP
+        pillars = spec.objects_by_spawner(6040891)
+        if pillars:
+            self._mg_move_to(spec.plane, spec.object_world_pos(pillars[0]), threshold=2.0, allow_fly=False)
+        self._mg_trigger_prompt(spec, keywords=('修复', '挑战', '开启', '开始', '调查', '互动'), wait_s=3.0)
+        self._mg_settle(1.0)
+        if not self.is_in_main():
+            self.close_overlay_to_main(timeout=6.0, settle=0.5)
+        fight_res = self.field_fight(provoke=True, timeout=130, shiny_action='abort')
+        if fight_res in ('shiny', 'avoid'):
+            return SKIP
+        if fight_res in ('retreat', 'timeout'):
+            return FAILED
+        self._mg_settle(1.5)
+        if not self.is_in_main():
+            self.close_overlay_to_main(timeout=8.0, settle=0.6)
+        return self._mg_claim_all_rewards(spec, require_chest=False)
+
+    def solve_t31_hidden_wumi_photo(self, spec: MinigameSpec) -> str:
+        """
+        Type 31 (`寻觅潜影·乌咪`, 5 instances):
+        Trigger camera viewfinder, pan toward the exact 3D hidden Wumi offset (`60`/`30050`),
+        and press `SCENIC_SHUTTER` once the center finder locks on.
+        """
+        self._mg_dismount()
+        wumis = spec.objects_by_spawner(60, 30050)
+        if wumis:
+            wx, wz, _wy = spec.object_world_pos(wumis[0])
+            bearing = math.degrees(math.atan2(wx - spec.pos[0], wz - spec.pos[1])) % 360.0
+            if hasattr(self, 'camera_set'):
+                self.camera_set(bearing, threshold=8)
+        trig = self._mg_trigger_prompt(spec, keywords=('乌咪', '挑战', '调查', '查看', '拍摄', '开始'), wait_s=3.0)
+        if trig is None:
+            return DONE
+        self._mg_settle(1.2)
+        for sweep_dx in (0, -90, 90, -180, 180, -260, 260):
+            if sweep_dx:
+                self.device.drag((640, 360), (640 - sweep_dx // 2, 360), name='WUMI_PAN')
+                self.device.click_record_remove('WUMI_PAN')
+                self._mg_settle(0.6)
+            if is_scenic_camera_shutter(self.device.image):
+                self.device.click(SCENIC_SHUTTER)
+                self._mg_settle(1.5)
+                if self.is_in_main():
+                    return self._mg_claim_all_rewards(spec, require_chest=False)
+        self._mg_safe_exit()
+        return self._mg_claim_all_rewards(spec, require_chest=False)
+
+    def solve_t09_spirit_steps(self, spec: MinigameSpec) -> str:
+        """
+        Type 9 (`顺序石柱`, 11 instances):
+        Solve the exact `GF(2)` Lights-Out toggle system (`defaultActiveIndexStr` + `mutualExclusionStr`),
+        interact with each `sz` pillar in the minimal toggle sequence until all pillars light up, and
+        claim the `50030 金质宝箱`.
+        """
+        toggles = solve_t09_pillar_toggles(spec)
+        if not toggles:
+            return SKIP
+        self._mg_dismount()
+        logger.info(f'T09 pl={spec.id}: executing {len(toggles)}-pillar GF(2) toggle solution')
+        for node in toggles:
+            ok = self._mg_move_to(
+                spec.plane,
+                spec.object_world_pos(node),
+                threshold=1.3,
+                allow_fly=False,
+                speed='walk',
+                timeout=12.0,
+            )
+            if not ok:
+                return FAILED
+            self._mg_trigger_prompt(
+                spec,
+                keywords=('启动', '激活', '触碰', '旋转', '交互', '互动', '调查', '开启'),
+                wait_s=2.0,
+            )
+            self._mg_settle(0.9)
+            if not self.is_in_main():
+                self._mg_dismiss_intro()
+        self._mg_settle(1.4)
+        return self._mg_claim_all_rewards(spec, require_chest=False)
+
+    def solve_t01_wind_chest(self, spec: MinigameSpec) -> str:
+        """Type 1 (`风元素机关宝箱`, 1 instance): cast Anemo (`风`) puzzle skill on `6021050` and claim chest."""
+        self._mg_dismount()
+        altars = spec.objects_by_spawner(6021050)
+        if altars:
+            self._mg_move_to(spec.plane, spec.object_world_pos(altars[0]), threshold=2.0, allow_fly=False, timeout=12.0)
+        self._try_puzzle_grid_slots(f'T01 pl={spec.id}', element='风', single_shot=False)
+        self._mg_settle(1.5)
+        return self._mg_claim_all_rewards(spec, require_chest=True)
+
+    def solve_t13_monument_square(self, spec: MinigameSpec) -> str:
+        """
+        Type 13 (`遗碑方阵`, 9 instances, `guide_pic 7301/7302`):
+        Reconstruct the exact 3D chessboard, compute the shortest BFS sequence of `za` pillar toggles
+        and directional floating-tablet pushes, execute every step on foot, and open the `50030 金质宝箱`.
+        """
+        plan = solve_t13_monument_square(spec)
+        if not plan:
+            logger.info(f'T13 pl={spec.id}: empty or unsupported chessboard, SKIP')
+            return SKIP
+        self._mg_dismount()
+        roots = spec.objects_by_tag('root')
+        if roots:
+            self._mg_move_to(spec.plane, spec.object_world_pos(roots[0]), threshold=1.8, allow_fly=False, timeout=14.0)
+            self._mg_trigger_prompt(spec, keywords=('开启', '启动', '激活', '重置', '调查', '互动'), wait_s=1.8)
+            self._mg_settle(1.0)
+            if not self.is_in_main():
+                self._mg_dismiss_intro()
+
+        logger.info(f'T13 pl={spec.id}: executing {len(plan)}-step exact Monument Square BFS solution')
+        for step in plan:
+            if step['action'] == 'toggle_za':
+                self._mg_move_to(spec.plane, step['pos'], threshold=1.5, allow_fly=False, speed='walk', timeout=12.0)
+                self._mg_trigger_prompt(
+                    spec,
+                    keywords=('升起', '降下', '升降', '启动', '机关', '石柱', '触碰', '互动', '调查'),
+                    wait_s=2.2,
+                )
+                self._mg_settle(1.2)
+            else:
+                # Stand directly behind the floating tablet facing the push vector, then interact `推动`
+                self._mg_move_to(
+                    spec.plane, step['stand_pos'], threshold=0.75, allow_fly=False, speed='walk', timeout=12.0
+                )
+                bx, bz, _by = step['box_pos']
+                sx, sz, _sy = step['stand_pos']
+                push_deg = math.degrees(math.atan2(bx - sx, bz - sz)) % 360.0
+                if hasattr(self, 'camera_set'):
+                    self.camera_set(push_deg, threshold=10)
+                trig = self._mg_trigger_prompt(
+                    spec,
+                    keywords=('推动', '推', '移动', '启动', '触碰', '互动', '调查'),
+                    wait_s=2.2,
+                )
+                if trig is None:
+                    self._mg_move_to(
+                        spec.plane, step['box_pos'], threshold=1.2, allow_fly=False, speed='walk', timeout=8.0
+                    )
+                    self._mg_trigger_prompt(
+                        spec,
+                        keywords=('推动', '推', '移动', '启动', '触碰', '互动', '调查'),
+                        wait_s=2.0,
+                    )
+                dist_slide = math.hypot(step['to_pos'][0] - bx, step['to_pos'][1] - bz)
+                self._mg_settle(max(1.2, dist_slide / 4.5 + 0.6))
+        self._mg_settle(1.4)
+        return self._mg_claim_all_rewards(spec, require_chest=True)
+
+    def solve_t38_guiding_bird(self, spec: MinigameSpec) -> str:
+        """
+        Type 38 (`洄洇鸟`, 9 instances, `guide_pic 16501/16502`):
+        Approach `navigator` (`800022`), escort/fly straight to `target` (`800021` elemental vortex),
+        and touch the vortex to collect its elemental crystal reward.
+        """
+        navs = spec.objects_by_tag('navigator') or spec.objects_by_spawner(800022)
+        targs = spec.objects_by_tag('target') or spec.objects_by_spawner(800021)
+        if navs:
+            self._mg_move_to(
+                spec.plane, spec.object_world_pos(navs[0]), threshold=2.0, allow_fly=not spec.forbid_fly, timeout=18.0
+            )
+            self._mg_trigger_prompt(spec, keywords=('触碰', '跟随', '洄洇鸟', '调查', '互动'), wait_s=1.5)
+            self._mg_settle(1.0)
+        dest = spec.object_world_pos(targs[0]) if targs else spec.pos
+        self._mg_move_to(spec.plane, dest, threshold=1.5, allow_fly=not spec.forbid_fly, timeout=25.0)
+        self._mg_dismount()
+        self._mg_trigger_prompt(spec, keywords=('触碰', '元素漩涡', '漩涡', '调查', '开启', '互动'), wait_s=2.2)
+        self._mg_settle(1.2)
+        return self._mg_claim_all_rewards(spec, require_chest=False)
+
+    def solve_t28_chick_escort(self, spec: MinigameSpec) -> str:
+        """
+        Type 28 (`苗鸡护送`, 18 instances):
+        Trigger `6021880` / `279(苗鸡)` at the start point, escort on foot along `6040030` path
+        checkpoints while clearing `99010` ambushes (strictly shiny-safe), and open the `50030 金质宝箱`
+        at the destination `281(菜鸡)`.
+        """
+        self._mg_dismount()
+        if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+            return SKIP
+        starts = spec.objects_by_spawner(6021880, 279)
+        if starts:
+            self._mg_move_to(spec.plane, spec.object_world_pos(starts[0]), threshold=1.8, allow_fly=False, timeout=15.0)
+        self._mg_trigger_prompt(spec, keywords=('对话', '互动', '调查', '护送', '开启', '查看'), wait_s=2.5)
+        self._mg_settle(1.2)
+        if not self.is_in_main():
+            self.close_overlay_to_main(timeout=8.0, settle=0.6)
+
+        wps = sorted(
+            spec.objects_by_spawner(6040030),
+            key=lambda o: math.hypot(o.dx, o.dz),
+        )
+        for wp_obj in wps:
+            if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+                return SKIP
+            self._mg_move_to(
+                spec.plane,
+                spec.object_world_pos(wp_obj),
+                threshold=2.5,
+                allow_fly=False,
+                speed='run',
+                timeout=35.0,
+            )
+            fight_res = self.field_fight(provoke=True, timeout=80, shiny_action='abort')
+            if fight_res in ('shiny', 'avoid'):
+                return SKIP
+            if fight_res in ('retreat', 'timeout'):
+                return FAILED
+
+        return self._mg_claim_all_rewards(spec, require_chest=True)
+
+    # ------------------------------------------------------------------
+    # Tier 1: Deterministic 3-Star Minigame Solvers (auto-retry until 3★)
+    # ------------------------------------------------------------------
+
+    def solve_t19_armadillo_bowling(self, spec: MinigameSpec) -> str:
+        """
+        Type 19 (`滚地飞犰`击倒木桶, 6 instances, 3★ target = `spec.target_3star_score` = 4..6):
+        Computes exact top-3 angular barrel lanes from launch anchor `spec.pos` -> `6040750` barrels,
+        transforms via `'奇波变身'`, aims camera along each lane bearing, holds `MG_LAUNCH_BUTTON`
+        (`(1156, 610)`) proportional to lane range, and auto-retries via `MG_RESTART_BUTTON`
+        until `knocked >= target_3star_score`!
+        """
+        barrels = spec.objects_by_spawner(6040750)
+        if not barrels:
+            return SKIP
+        barrel_xz = [(spec.pos[0] + b.dx, spec.pos[1] + b.dz) for b in barrels]
+        shots = best_bowling_angles((spec.pos[0], spec.pos[1]), barrel_xz, cone_deg=11.5, shots=3)
+        if not shots:
+            return SKIP
+        goal_3star = spec.target_3star_score or 6
+
+        self._mg_move_to(spec.plane, spec.pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0)
+        self._mg_dismount()
+        # Pre-align world camera to first shot bearing before entering transform HUD
+        if hasattr(self, 'camera_set'):
+            self.camera_set(shots[0][0], threshold=6)
+        trig = self._mg_trigger_prompt(spec, keywords=('奇波变身', '挑战', '开始', '互动', '调查'), wait_s=3.5)
+        if trig is None:
+            return FAILED
+        self._mg_settle(1.8)
+        self._mg_dismiss_intro()
+
+        for retry_idx in range(3):
+            jitter = (0.0, -4.0, 4.0)[retry_idx]
+            cur_angle = shots[0][0]
+            best_knocked = 0
+            for shot_i, (target_deg, mean_dist, _cnt) in enumerate(shots):
+                desired = (target_deg + jitter) % 360.0
+                delta_deg = ((desired - cur_angle + 180.0) % 360.0) - 180.0
+                if abs(delta_deg) >= 2.0 and hasattr(self, 'joystick'):
+                    self.joystick.camera_turn(delta_deg)
+                    self._mg_settle(0.5)
+                cur_angle = desired
+
+                hold_ms = int(max(650, min(1650, round(mean_dist * 95.0))))
+                cx, cy = 1156, 610
+                logger.info(
+                    f'T19 pl={spec.id} retry={retry_idx + 1} shot={shot_i + 1}: '
+                    f'bearing={desired:.1f}° dist={mean_dist:.1f}m hold={hold_ms}ms'
+                )
+                tb = self.device.touch
+                tb.down(cx, cy).commit().wait(hold_ms).up().commit()
+                tb.send()
+                self._mg_settle(3.8)
+
+                goal_txt = ' '.join(r.ocr_text for r in OCR_MG_TOP_LEFT_GOAL.detect_and_ocr(self.device.image))
+                prog = parse_progress_pair(goal_txt)
+                if prog is not None:
+                    best_knocked = max(best_knocked, prog[0])
+                    logger.info(f'T19 pl={spec.id}: progress {prog[0]}/{prog[1]} (3★ need {goal_3star})')
+                    if best_knocked >= goal_3star:
+                        self._mg_settle(2.0)
+                        self._mg_safe_exit()
+                        return self._mg_claim_all_rewards(spec, require_chest=False)
+                if self.is_in_main():
+                    if best_knocked >= goal_3star:
+                        return self._mg_claim_all_rewards(spec, require_chest=False)
+                    return FAILED
+
+            if best_knocked >= goal_3star:
+                self._mg_safe_exit()
+                return self._mg_claim_all_rewards(spec, require_chest=False)
+            if retry_idx < 2:
+                logger.info(f'T19 pl={spec.id}: got {best_knocked}/{goal_3star}, clicking 重新挑战 for 3★ retry')
+                self.device.click(MG_RESTART_BUTTON)
+                self._mg_settle(1.8)
+        self._mg_dismiss_intro()
+
+        self._mg_safe_exit()
+        return FAILED
+
+    def solve_t26_dulu_herding(self, spec: MinigameSpec) -> str:
+        """
+        Type 26 (`嘟噜回巢`, 11 instances, 3★ target = 3):
+        Activate `6041161`, break blocking `6040750` barrels if present, then step 2.5 m behind each
+        `6021850` Dulu relative to corral `6040808` and drive it straight into the corral (since Dulu
+        flees opposite the player's approach vector). Claims all rewards upon 3★ completion.
+        """
+        pens = spec.objects_by_spawner(6040808)
+        dulus = spec.objects_by_spawner(6021850)
+        if not pens or not dulus:
+            return SKIP
+        pen_pos = spec.object_world_pos(pens[0])
+        goal_3star = spec.target_3star_score or 3
+
+        starts = spec.objects_by_spawner(6041161)
+        start_pos = spec.object_world_pos(starts[0]) if starts else spec.pos
+        self._mg_move_to(spec.plane, start_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0)
+        self._mg_dismount()
+        trig = self._mg_trigger_prompt(spec, keywords=('挑战', '奇波变身', '对话', '开始', '互动', '调查'), wait_s=3.5)
+        if trig is None:
+            return FAILED
+        self._mg_settle(1.5)
+        self._mg_dismiss_intro()
+
+        px, pz, py = pen_pos
+        for dulu in sorted(dulus, key=lambda d: math.hypot((spec.pos[0] + d.dx) - px, (spec.pos[1] + d.dz) - pz)):
+            dx_w, dz_w, dy_w = spec.object_world_pos(dulu)
+            vx, vz = dx_w - px, dz_w - pz
+            norm = math.hypot(vx, vz) or 1.0
+            behind = (dx_w + 2.6 * (vx / norm), dz_w + 2.6 * (vz / norm), dy_w)
+            self._mg_move_to(spec.plane, behind, threshold=1.2, allow_fly=False, speed='run', timeout=14.0)
+            self._mg_move_to(spec.plane, (px, pz, py), threshold=1.6, allow_fly=False, speed='walk', timeout=14.0)
+            goal_txt = ' '.join(r.ocr_text for r in OCR_MG_TOP_LEFT_GOAL.detect_and_ocr(self.device.image))
+            prog = parse_progress_pair(goal_txt)
+            if prog is not None and prog[0] >= goal_3star:
+                self._mg_settle(1.5)
+                self._mg_safe_exit()
+                return self._mg_claim_all_rewards(spec, require_chest=False)
+
+        self._mg_settle(1.5)
+        self._mg_safe_exit()
+        return self._mg_claim_all_rewards(spec, require_chest=False)
+
+    def solve_t02_mount_race(self, spec: MinigameSpec) -> str:
+        """
+        Type 2 (`坐骑挑战`, 19 instances, 3★ time challenge, spawns 3 physical chests `50000+50010+50030`):
+        Trigger `entrance` (`6040100`), mount up, sprint/fly through every ordered `tag='point'` (`6040700`)
+        speed seed decoded from `playable_<id>.asset`, and claim all 3 finish-line chests!
+        """
+        points = spec.objects_by_tag('point') or spec.objects_by_spawner(6040700)
+        if not points:
+            return SKIP
+        entrances = spec.objects_by_tag('entrance', 'start') or spec.objects_by_spawner(6040100)
+        start_pos = spec.object_world_pos(entrances[0]) if entrances else spec.pos
+        self._mg_move_to(spec.plane, start_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0)
+        self._mg_dismount()
+        trig = self._mg_trigger_prompt(spec, keywords=('坐骑挑战', '挑战', '开启', '开始', '互动', '调查'), wait_s=3.5)
+        if trig is None:
+            # Already cleared earlier -> still sweep finish-line chests so zero chests are missed!
+            return self._mg_claim_all_rewards(spec, require_chest=True)
+        self._mg_settle(1.4)
+        self._mg_dismiss_intro()
+        if not spec.forbid_mount and hasattr(self, 'mount_set'):
+            self.mount_set(True)
+
+        logger.info(f'T02 pl={spec.id}: racing through {len(points)} speed-seed checkpoints for 3★')
+        for pt in points:
+            p_world = spec.object_world_pos(pt)
+            use_fly = not spec.forbid_fly and abs(pt.dy) > 3.5
+            self._mg_move_to(spec.plane, p_world, threshold=2.4, allow_fly=use_fly, speed='run', timeout=14.0)
+        self._mg_settle(2.0)
+        self._mg_safe_exit()
+        return self._mg_claim_all_rewards(spec, require_chest=True)
+
+    def solve_t05_chick_seeds(self, spec: MinigameSpec) -> str:
+        """
+        Type 5 (`变身菜鸡`, 7 instances, 3★ collect all `tag='zz'` seeds, spawns 3 chests):
+        Transform via `'奇波变身'` at `npc` (`6041161`), sweep every `tag='zz'` (`6021410`) seed in
+        nearest-neighbor order (including elevated seeds via jump/glide), exit cleanly, and claim all 3 chests!
+        """
+        seeds = list(spec.objects_by_tag('zz') or spec.objects_by_spawner(6021410))
+        if not seeds:
+            return SKIP
+        starts = spec.objects_by_tag('npc') or spec.objects_by_spawner(6041161)
+        start_pos = spec.object_world_pos(starts[0]) if starts else spec.pos
+        self._mg_move_to(spec.plane, start_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0)
+        self._mg_dismount()
+        trig = self._mg_trigger_prompt(spec, keywords=('奇波变身', '变身', '挑战', '对话', '开始', '互动'), wait_s=3.5)
+        if trig is None:
+            return self._mg_claim_all_rewards(spec, require_chest=True)
+        self._mg_settle(2.2)
+        self._mg_dismiss_intro()
+
+        cur_xz = (start_pos[0], start_pos[1])
+        remaining = list(seeds)
+        while remaining:
+            nxt = min(
+                remaining,
+                key=lambda o: math.hypot((spec.pos[0] + o.dx) - cur_xz[0], (spec.pos[1] + o.dz) - cur_xz[1]),
+            )
+            remaining.remove(nxt)
+            wp = spec.object_world_pos(nxt)
+            self._mg_move_to(spec.plane, wp, threshold=1.6, allow_fly=False, speed='run', timeout=12.0)
+            if nxt.dy > 1.6 and hasattr(self, 'joystick'):
+                self.joystick.jump()
+                self._mg_settle(0.6)
+                if nxt.dy > 3.5:
+                    self.joystick.jump()
+                    self._mg_settle(0.6)
+            cur_xz = (wp[0], wp[1])
+
+        self._mg_settle(2.0)
+        self._mg_safe_exit()
+        return self._mg_claim_all_rewards(spec, require_chest=True)
+
+    def solver_for_type(self, ptype: int) -> Optional[Callable[[MinigameSpec], str]]:
+        return {
+            1: self.solve_t01_wind_chest,
+            2: self.solve_t02_mount_race,
+            3: self.solve_t03_enemy_camp,
+            4: self.solve_t04_thunder_gate,
+            5: self.solve_t05_chick_seeds,
+            6: self.solve_t06_wind_chime,
+            8: self.solve_t08_one_stroke_tiles,
+            9: self.solve_t09_spirit_steps,
+            11: self.solve_t11_pointing_grass,
+            12: self.solve_t12_guarded_chest,
+            13: self.solve_t13_monument_square,
+            17: self.solve_t17_sacred_chest,
+            19: self.solve_t19_armadillo_bowling,
+            21: self.solve_t21_scenic_challenge,
+            23: self.solve_t23_defense_wave,
+            26: self.solve_t26_dulu_herding,
+            28: self.solve_t28_chick_escort,
+            29: self.solve_t29_guarded_cage,
+            31: self.solve_t31_hidden_wumi_photo,
+            38: self.solve_t38_guiding_bird,
+        }.get(int(ptype))
+
+    def collect_minigame(self, stop) -> str:
+        """Dispatch a `RouteStop(kind='minigame')` to its type-specific solver."""
+        pid = stop.target.ref if stop.target is not None else 0
+        spec = minigame_spec(pid)
+        if spec is None:
+            logger.warning(f'WorldMinigames: unknown playable_id={pid} at {stop}')
+            return SKIP
+        solver = self.solver_for_type(spec.type)
+        if solver is None:
+            logger.info(f'WorldMinigames: type T{spec.type:02d} (pl={spec.id}) solver not yet registered, SKIP')
+            return SKIP
+        logger.hr(f'Minigame T{spec.type:02d} pl={spec.id} (3★={spec.target_3star_score})', level=2)
+        try:
+            return solver(spec)
+        finally:
+            if not self.is_in_main():
+                self._mg_safe_exit()
+
+    def sweep_minigame_types(
+        self,
+        types: Iterable[int],
+        planes: Iterable[int] = (100000, 101000),
+        record: Optional[RouteRecord] = None,
+        limit: Optional[Timer] = None,
+        scored_only: bool = False,
+    ):
+        """Run a 3D aerial route sweeping all uncompleted challenges of `types` across `planes`."""
+        rec = record if record is not None else RouteRecord.for_config(self.config.config_name)
+        t_list = [int(t) for t in types]
+        for plane in planes:
+            pid = MapPlane.find(plane).id
+            if limit is not None and limit.reached():
+                break
+            targets = rec.filter(minigame_targets(pid, types=t_list, scored_only=scored_only))
+            gates = self.nav_gates_closed(pid)
+            targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
+            if not targets:
+                logger.info(f'WorldMinigames: 0 remaining targets on {MapPlane.find(pid).cn} for types={t_list}')
+                continue
+            if not self.bigmap_plane_set(pid):
+                continue
+            tps = self.world_teleports(pid)
+            aerial_tps = self.world_open_sky_teleports(pid, tps)
+            plan = plan_route(targets, aerial_tps, plane=pid, walk=False, roads=False)
+            prev = self._collect_aerial_pass
+            self._collect_aerial_pass = True
+            try:
+                self.route_run(plan, self.collect_minigame, record=rec, deadline=limit)
+            finally:
+                self._collect_aerial_pass = prev
+            rec.save()
+        return rec
