@@ -233,6 +233,7 @@ class MapControl(NavState):
     # Per-plane flight availability: regional exploration level unlocks free flying independently per map
     _nav_fly_plane_fails = None
     _nav_fly_plane_locked = None
+    _nav_fly_plane_confirmed = None
     # Whether tapping MOUNT_BUTTON directly summons an active flying mount (True = 0.5s instant takeoff)
     nav_default_mount_is_flyer = None
     # Online measured horizontal speeds (m/s) adapted per player's mount species / IV / DNA
@@ -813,19 +814,28 @@ class MapControl(NavState):
             self._nav_fly_plane_locked = set()
         return self._nav_fly_plane_locked
 
+    def _fly_plane_confirmed_set(self):
+        if self._nav_fly_plane_confirmed is None:
+            self._nav_fly_plane_confirmed = set()
+        return self._nav_fly_plane_confirmed
+
     def nav_fly_plane_allowed(self, plane=None):
         """
         Whether aerial flight is allowed on `plane` (enabled, mounting allowed, and neither regionally
-        locked by exploration level nor disabled by repeated failed probes on that plane).
+        locked by exploration level nor disabled by repeated failed probes before flight is confirmed).
+        Once free flight has succeeded on `plane` (`_fly_plane_confirmed_set`), transient local takeoff
+        blocks under trees/combat only set `nav_fly_refused` locally and never disable the whole plane.
         """
         if not self.NAV_FLY or not self.map_mount:
             return False
         if self.nav_flying:
             return True
-        if self.nav_fly_fails >= self.FLY_MAX_SESSION_FAILS:
-            return False
         pid = self._fly_plane_key(plane)
         if pid in self._fly_plane_locked_set():
+            return False
+        if pid in self._fly_plane_confirmed_set():
+            return True
+        if self.nav_fly_fails >= self.FLY_MAX_SESSION_FAILS:
             return False
         if self._fly_plane_fails_map().get(pid, 0) >= self.FLY_MAX_SESSION_FAILS:
             return False
@@ -1240,6 +1250,7 @@ class MapControl(NavState):
         self.nav_fly_refused = None
         self.nav_fly_fails = 0
         self._fly_plane_fails_map()[plane_id] = 0
+        self._fly_plane_confirmed_set().add(plane_id)
         if self.nav_fly_has_stamina is None:
             # Confirm across 3 frames (0.15s apart) so a bright cliff/water takeoff backdrop never misclassifies
             # a stamina-free true flyer (e.g. 森彩灵蝶) as a stamina glider.

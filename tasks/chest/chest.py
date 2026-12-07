@@ -15,6 +15,7 @@ is skipped: measured live, the walks of 150-200 m across country to the chests o
 and an air wall for half an hour without one chest.
 """
 import math
+import time
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
@@ -29,12 +30,12 @@ from tasks.map.interact import WorldInteract
 from tasks.map.keywords import (
     MapPlane, WorldInteraction_23, WorldInteraction_24, WorldInteraction_25, WorldInteraction_29)
 from tasks.map.route.extra import boss_chest_targets, boss_targets, reborn_chest_targets, story_object_ids
-from tasks.map.route.planner import RoutePlan, RouteStop, plan_route, route_points
-from tasks.map.route.record import RouteRecord
+from tasks.map.route.planner import RoutePlan, RouteStop, _Reach, plan_route, route_points, usable_teleports
+from tasks.map.route.record import RouteRecord, next_daily_reset
 from tasks.map.route.roads import OFFROAD, load_roads
 from tasks.map.route.target import select_targets
 from tasks.map.route.walk import load_walk
-from tasks.map.world.world import DONE, FAILED, World
+from tasks.map.world.world import DONE, FAILED, RouteRun, World
 
 # The weekly quest 开启10个野外随机宝箱
 WEEKLY_QUEST = 1007
@@ -44,12 +45,16 @@ CHEST_PLANES = (100000, 101000, 200000)
 CHEST_INTERACTIONS = [WorldInteraction_23, WorldInteraction_24, WorldInteraction_25, WorldInteraction_29]
 # Metres a chest may be above or below the landing it is reached from, the walk does not climb cliffs yet
 CHEST_HEIGHT_LIMIT = 25.
+CHEST_HEIGHT_LIMIT_FULL = 120.
 # Chests planned beyond the ones the quest still needs, some are opened already or out of reach
 CHEST_SPARE = 4
-# Only chests a short walk from an activated landing: at most CHEST_WALK metres across country, an off-road metre
-# counted as OFFROAD road metres (longer along the roads). The far ones are where the walk gets stuck on cliffs and
-# air walls, and the quest needs 10 a week, not the hard ones
+# Only chests a short walk from an activated landing for the quick 10/week quest (`AllOneTime=False`);
+# full-map chest sweep (`AllOneTime=True`) unlocks `CHEST_WALK_FULL` across the 3D Recast NavMesh & roads.
 CHEST_WALK = 60.
+CHEST_WALK_FULL = 800.
+CHEST_FALLBACK_FULL = 600.
+# Open-world guarded / wind / sacred field chest types (`minigames.json`: 102 field chests on 100000/101000)
+GUARDED_CHEST_CHALLENGE_TYPES = (1, 3, 12, 17, 29)
 
 
 def node_heights(plane):
@@ -84,21 +89,23 @@ def reachable(target, teleports, heights, limit=CHEST_HEIGHT_LIMIT):
     return abs(target.height - height) <= limit
 
 
-def chest_walk(target, teleports, walk, roads):
+def chest_walk(target, teleports, walk, roads, limit=CHEST_WALK):
     """
     Args:
         target (RouteTarget):
         teleports (list[Teleport]): Usable teleports of the plane
         walk (WalkGrid | None):
         roads (RoadNetwork | None):
+        limit (float): Maximum off-road equivalent metres from a landing
 
     Returns:
         float: The way from the nearest landing in road metres, an off-road metre counts OFFROAD, inf if none is
             within reach
     """
     best = math.inf
+    max_cost = OFFROAD * limit
     for teleport in teleports:
-        if math.dist(teleport.landing, target.position) > OFFROAD * CHEST_WALK:
+        if math.dist(teleport.landing, target.position) > max_cost:
             continue
         route = route_points(walk, roads, teleport.landing, target.position)
         best = min(best, route.road + OFFROAD * route.offroad)
@@ -584,6 +591,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
     # are planned near their landing; 3D flight overrides route_fallback() to allow direct aerial legs
     FALLBACK_METRES = 0.
     _chest_aerial_pass = False
+    _chest_full_ground = False
 
     def chest_stop(self, stop):
         return self.chest_open(stop)
@@ -606,7 +614,16 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             return 'auto', None
         return getattr(cfg, 'RegionMode', 'auto') or 'auto', getattr(cfg, 'Regions', None)
 
-    def chest_targets(self, plane, record, allow_flight=None, include_reborn=None, region_mode=None, regions=None):
+    def chest_targets(
+        self,
+        plane,
+        record,
+        allow_flight=None,
+        include_reborn=None,
+        region_mode=None,
+        regions=None,
+        full_ground=False,
+    ):
         """
         Returns:
             list[RouteTarget]: One-time chests of a plane not taken yet (excluding `isstory == 1` quest props
@@ -657,25 +674,62 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             candidates = candidates + reborn
         if allow_flight:
             targets = candidates
+        elif full_ground:
+            # O(1) 3D NavMesh / WalkGrid connected-component reachability (<20 ms vs O(N*M) A* grid walks)
+            heights = node_heights(plane)
+            walk = load_walk(plane)
+            u_tps = usable_teleports(plane, teleports)
+            if not u_tps:
+                targets = []
+            elif walk is None:
+                targets = [
+                    t for t in candidates
+                    if reachable(t, u_tps, heights, limit=CHEST_HEIGHT_LIMIT_FULL)
+                    and min(math.dist(tp.landing, t.position) for tp in u_tps) <= CHEST_WALK_FULL
+                ]
+            else:
+                pts = [tp.landing for tp in u_tps] + [t.position for t in candidates]
+                reach = _Reach(walk, pts)
+                n_tp = len(u_tps)
+                targets = [
+                    t for idx, t in enumerate(candidates)
+                    if reachable(t, u_tps, heights, limit=CHEST_HEIGHT_LIMIT_FULL)
+                    and any(
+                        math.dist(u_tps[ti].landing, t.position) <= CHEST_WALK_FULL
+                        and reach.joined_pair(ti, n_tp + idx)
+                        for ti in range(n_tp)
+                    )
+                ]
         else:
             heights = node_heights(plane)
             walk = load_walk(plane)
             roads = load_roads(plane) if walk is not None else None
-            targets = [t for t in candidates
-                       if reachable(t, teleports, heights)
-                       and chest_walk(t, teleports, walk, roads) <= OFFROAD * CHEST_WALK]
-        mode = '3d-flight' if allow_flight else 'ground'
+            targets = [
+                t for t in candidates
+                if reachable(t, teleports, heights)
+                and chest_walk(t, teleports, walk, roads) <= OFFROAD * CHEST_WALK
+            ]
+        mode = '3d-flight' if allow_flight else ('ground-full' if full_ground else 'ground')
         logger.attr('ChestTargets', f'{MapPlane.find(plane).cn} ({mode}): {len(targets)}')
         return targets
 
     def route_fallback(self, teleport, position):
         """
-        When a leg's teleport turns out locked: on foot keep `FALLBACK_METRES = 0` so ground chests do not walk
-        across cliffs; when 3D flight is active on the plane, fall back to the nearest unlocked landing within
-        `FLY_MAX_DIST` whose aerial chord is clear of closed world gates.
+        When a leg's teleport turns out locked: in quick 10/week mode keep `FALLBACK_METRES = 0`; in full-ground
+        sweep mode allow NavMesh fallback up to `CHEST_FALLBACK_FULL`; when 3D flight is active on the plane,
+        fall back to the nearest unlocked landing within `FLY_MAX_DIST` clear of closed world gates.
         """
         plane = teleport.arrival_plane
         if not self.chest_flight_enabled(plane):
+            if self._chest_full_ground:
+                prev_m, prev_o = self.FALLBACK_METRES, getattr(self, 'FALLBACK_OFFROAD', 200.)
+                self.FALLBACK_METRES = CHEST_FALLBACK_FULL
+                self.FALLBACK_OFFROAD = max(prev_o, 350.)
+                try:
+                    return super().route_fallback(teleport, position)
+                finally:
+                    self.FALLBACK_METRES = prev_m
+                    self.FALLBACK_OFFROAD = prev_o
             return super().route_fallback(teleport, position)
         from tasks.map.bigmap.bigmap import nearest_teleport
         tried = set()
@@ -697,6 +751,37 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                 return candidate
             tried.add(candidate)
 
+    def chest_plane_guarded(self, plane, record, limit, region_mode='auto', regions=None) -> int:
+        """
+        Sweep open-world monster-guarded, enemy-camp, cage, wind, and sacred field chests
+        (`GUARDED_CHEST_CHALLENGE_TYPES`: 102 field chests across `新芽山谷` & `弗利斯城邦`).
+        """
+        pid = MapPlane.find(plane).id
+        if pid not in (100000, 101000) or (limit is not None and limit.reached()):
+            return 0
+        from tasks.explore.minigames.runner import WorldMinigames
+
+        mg = WorldMinigames(config=self.config, device=self.device)
+        mg.teleports_activated = set(self.teleports_activated)
+        mg.teleport_locked = set(self.teleport_locked)
+        mg.nav_fly_has_stamina = self.nav_fly_has_stamina
+        mg._nav_fly_plane_locked = set(self._fly_plane_locked_set())
+        mg._nav_fly_plane_confirmed = set(self._fly_plane_confirmed_set())
+        mg.sweep_minigame_types(
+            GUARDED_CHEST_CHALLENGE_TYPES,
+            planes=(pid,),
+            record=record,
+            limit=limit,
+            region_mode=region_mode,
+            regions=regions,
+        )
+        self.teleports_activated |= mg.teleports_activated
+        self.teleport_locked |= mg.teleport_locked
+        self.teleport_locked -= self.teleports_activated
+        if mg.chest_count > 0:
+            self.chest_count += mg.chest_count
+        return mg.chest_count
+
     def chest_plane(self, plane, record, need, limit, region_mode=None, regions=None):
         """
         Open chests on a plane until this run has opened `need`, ordered by intelligent sub-region priority
@@ -711,6 +796,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             sync_explore_dashboard,
         )
 
+        pid = MapPlane.find(plane).id
         teleports = self.world_teleports(plane)
         if not teleports:
             return
@@ -718,101 +804,159 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
         eff_mode = cfg_mode if region_mode is None else region_mode
         eff_regions = cfg_regions if regions is None else regions
         panel_store = ExplorePanelStore.for_config(getattr(self, 'config', None))
+        open_all_mode = need > 100
+        inc_reborn = True if open_all_mode else None
+        attempted_keys = set()
 
-        def _run_pass(allow_flight):
-            targets = self.chest_targets(
-                plane, record, allow_flight=allow_flight, region_mode=eff_mode, regions=eff_regions
-            )
-            decisions = build_region_plan(
-                plane, targets, panel_store=panel_store, region_mode=eff_mode, configured_regions=eff_regions
-            )
-            log_region_plan('Chest', plane, decisions, region_mode=eff_mode)
-            if not targets:
-                return None
-            sync_explore_dashboard(
-                getattr(self, 'config', None), record, panel_store=panel_store,
-                focus_text=active_focus_text(plane, decisions),
-            )
-            ordered_legs = []
-            unreachable = []
-            buckets = group_targets_by_decisions(plane, targets, decisions)
-            if allow_flight:
-                aerial_tps = self.world_open_sky_teleports(plane, teleports)
-                walk_mesh = None
-                for _dec, reg_targets in buckets:
-                    open_air = [t for t in reg_targets if not self.nav_has_roof_above(plane, t.position, t.height)]
-                    covered = [t for t in reg_targets if self.nav_has_roof_above(plane, t.position, t.height)]
-                    if open_air:
-                        p_open = plan_route(open_air, aerial_tps, plane=plane, walk=False, roads=False)
-                        ordered_legs.extend(sorted(p_open.legs, key=_leg_density, reverse=True))
-                        unreachable.extend(p_open.unreachable)
-                    if covered:
-                        if walk_mesh is None:
-                            walk_mesh = self.nav_walk(plane)
-                        p_cov = plan_route(covered, teleports, plane=plane, walk=walk_mesh)
-                        ordered_legs.extend(sorted(p_cov.legs, key=_leg_density, reverse=True))
-                        unreachable.extend(p_cov.unreachable)
-            else:
-                for _dec, reg_targets in buckets:
-                    p_reg = plan_route(reg_targets, teleports, plane=plane)
-                    ordered_legs.extend(sorted(p_reg.legs, key=_leg_density, reverse=True))
-                    unreachable.extend(p_reg.unreachable)
-            kept, total_t = [], 0
-            max_keep = need - self.chest_count + CHEST_SPARE
-            for leg in ordered_legs:
-                if total_t >= max_keep:
+        def _tracked_stop(stop):
+            if getattr(stop, 'target', None) is not None:
+                attempted_keys.add(stop.target.key)
+            return self.chest_stop(stop)
+
+        def _run_pass(allow_flight, full_ground=False):
+            last_run = None
+            max_subpasses = 3 if open_all_mode else 1
+            for _sub in range(max_subpasses):
+                if self.chest_count >= need or limit.reached():
                     break
-                kept.append(leg)
-                total_t += len(leg.targets)
-            plan = RoutePlan(plane=plane, legs=kept, unreachable=unreachable)
-            prev_aerial = self._chest_aerial_pass
-            self._chest_aerial_pass = allow_flight
-            try:
-                def _enough():
-                    if self.chest_count >= need:
-                        return True
-                    if allow_flight and (not self.nav_fly_plane_allowed(plane=plane)
-                                         or self.nav_fly_has_stamina is True):
-                        logger.info(f'Chest aerial pass on {MapPlane.find(plane).cn}: flight unavailable, stopping')
-                        return True
-                    return False
+                all_targets = self.chest_targets(
+                    plane,
+                    record,
+                    allow_flight=allow_flight,
+                    include_reborn=inc_reborn,
+                    region_mode=eff_mode,
+                    regions=eff_regions,
+                    full_ground=full_ground,
+                )
+                targets = [t for t in all_targets if t.key not in attempted_keys]
+                decisions = build_region_plan(
+                    plane, targets, panel_store=panel_store, region_mode=eff_mode, configured_regions=eff_regions
+                )
+                log_region_plan('Chest', plane, decisions, region_mode=eff_mode)
+                if not targets:
+                    break
+                sync_explore_dashboard(
+                    getattr(self, 'config', None), record, panel_store=panel_store,
+                    focus_text=active_focus_text(plane, decisions),
+                )
+                ordered_legs = []
+                unreachable = []
+                buckets = group_targets_by_decisions(plane, targets, decisions)
+                if allow_flight:
+                    aerial_tps = self.world_open_sky_teleports(plane, teleports)
+                    walk_mesh = None
+                    for _dec, reg_targets in buckets:
+                        open_air = [t for t in reg_targets if not self.nav_has_roof_above(plane, t.position, t.height)]
+                        covered = [t for t in reg_targets if self.nav_has_roof_above(plane, t.position, t.height)]
+                        if open_air:
+                            p_open = plan_route(open_air, aerial_tps, plane=plane, walk=False, roads=False)
+                            ordered_legs.extend(sorted(p_open.legs, key=_leg_density, reverse=True))
+                            unreachable.extend(p_open.unreachable)
+                        if covered:
+                            if walk_mesh is None:
+                                walk_mesh = self.nav_walk(plane)
+                            p_cov = plan_route(covered, teleports, plane=plane, walk=walk_mesh)
+                            ordered_legs.extend(sorted(p_cov.legs, key=_leg_density, reverse=True))
+                            unreachable.extend(p_cov.unreachable)
+                else:
+                    for _dec, reg_targets in buckets:
+                        p_reg = plan_route(reg_targets, teleports, plane=plane)
+                        ordered_legs.extend(sorted(p_reg.legs, key=_leg_density, reverse=True))
+                        unreachable.extend(p_reg.unreachable)
+                kept, total_t = [], 0
+                max_keep = need - self.chest_count + CHEST_SPARE
+                for leg in ordered_legs:
+                    if total_t >= max_keep:
+                        break
+                    kept.append(leg)
+                    total_t += len(leg.targets)
+                plan = RoutePlan(plane=plane, legs=kept, unreachable=unreachable)
+                if not plan.legs:
+                    break
+                prev_aerial = self._chest_aerial_pass
+                prev_full_g = self._chest_full_ground
+                self._chest_aerial_pass = allow_flight
+                self._chest_full_ground = bool(full_ground and not allow_flight)
+                before_tried = len(attempted_keys)
+                try:
+                    def _enough():
+                        if self.chest_count >= need:
+                            return True
+                        if allow_flight and (not self.nav_fly_plane_allowed(plane=plane)
+                                             or self.nav_fly_has_stamina is True):
+                            logger.info(
+                                f'Chest aerial pass on {MapPlane.find(plane).cn}: flight unavailable, stopping'
+                            )
+                            return True
+                        return False
 
-                return self.route_run(plan, self.chest_stop, record=record, deadline=limit, enough=_enough)
-            finally:
-                self._chest_aerial_pass = prev_aerial
+                    last_run = self.route_run(plan, _tracked_stop, record=record, deadline=limit, enough=_enough)
+                finally:
+                    self._chest_aerial_pass = prev_aerial
+                    self._chest_full_ground = prev_full_g
+                if not isinstance(last_run, RouteRun):
+                    break
+                if len(attempted_keys) <= before_tried:
+                    break
+                if getattr(last_run, 'aborted', None) in ('enough', 'time', 'teleports', 'failures'):
+                    break
+            return last_run
 
-        prefer_flight = self.chest_flight_enabled(plane) or (
-            (bool(self.config.Chest.AllOneTime) or int(self.config.Chest.WeeklyTarget) <= 0 or need > 10)
-            and self.nav_fly_plane_allowed(plane=plane)
-            and self.nav_fly_has_stamina is not True
+        prefer_flight = pid != 200000 and (
+            self.chest_flight_enabled(plane)
+            or (
+                (bool(self.config.Chest.AllOneTime) or int(self.config.Chest.WeeklyTarget) <= 0 or need > 10)
+                and self.nav_fly_plane_allowed(plane=plane)
+                and self.nav_fly_has_stamina is not True
+            )
         )
         if prefer_flight:
             run = _run_pass(allow_flight=True)
             if run is not None:
                 logger.info(f'Chests on {MapPlane.find(plane).cn}: {run}')
-            if (run is not None
-                    and getattr(run, 'aborted', None) == 'enough'
-                    and self.chest_count < need
-                    and not limit.reached()):
-                run_g = _run_pass(allow_flight=False)
+            if (
+                self.chest_count < need
+                and not limit.reached()
+                and (getattr(run, 'aborted', None) == 'enough' or not self.chest_flight_enabled(plane))
+            ):
+                run_g = _run_pass(allow_flight=False, full_ground=open_all_mode)
                 if run_g is not None:
                     logger.info(f'Chests on {MapPlane.find(plane).cn} (ground fallback): {run_g}')
-            return
-
-        run = _run_pass(allow_flight=False)
-        if run is not None:
-            logger.info(f'Chests on {MapPlane.find(plane).cn} (ground): {run}')
-        if (self.chest_count < need and not limit.reached()
+        else:
+            run = _run_pass(allow_flight=False, full_ground=open_all_mode)
+            if run is not None:
+                logger.info(f'Chests on {MapPlane.find(plane).cn} (ground): {run}')
+            if (
+                pid != 200000
+                and self.chest_count < need
+                and not limit.reached()
                 and self.nav_fly_plane_allowed(plane=plane)
-                and self.nav_fly_has_stamina is not True):
-            run2 = _run_pass(allow_flight=True)
-            if run2 is not None:
-                logger.info(f'Chests on {MapPlane.find(plane).cn} (3d-flight): {run2}')
+                and self.nav_fly_has_stamina is not True
+            ):
+                run2 = _run_pass(allow_flight=True)
+                if run2 is not None:
+                    logger.info(f'Chests on {MapPlane.find(plane).cn} (3d-flight): {run2}')
+
+        if open_all_mode and self.chest_count < need and not limit.reached() and pid in (100000, 101000):
+            self.chest_plane_guarded(plane, record, limit, region_mode=eff_mode, regions=eff_regions)
+
+    def _guarded_chest_candidates(self, plane, region_mode='auto', regions=None):
+        pid = MapPlane.find(plane).id
+        if pid not in (100000, 101000):
+            return []
+        from tasks.explore.minigames.data import minigame_targets
+        from tasks.explore.region_plan import filter_targets_by_regions
+
+        raw = minigame_targets(pid, types=GUARDED_CHEST_CHALLENGE_TYPES)
+        if regions is not None or region_mode is not None:
+            raw = filter_targets_by_regions(pid, raw, region_mode=region_mode or 'auto', configured_regions=regions)
+        gates = self.nav_gates_closed(pid)
+        return [t for t in raw if not any(g.covers(*t.position) for g in gates)]
 
     def has_remaining_onetime_chests(self, record) -> bool:
         """
-        Whether any active plane/sub-region still has available (non-cooldown) one-time field chests
-        or unopened golden chests from defeated world bosses.
+        Whether any active plane/sub-region still has available (non-cooldown) one-time field chests,
+        unopened golden chests from defeated world bosses, or guarded/camp/sacred field chests.
         """
         from tasks.explore.region_plan import resolve_active_planes
 
@@ -826,7 +970,11 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
         for plane in active_planes:
             if plane not in CHEST_PLANES:
                 continue
-            allow_fly = self.nav_fly_plane_allowed(plane=plane) and self.nav_fly_has_stamina is not True
+            allow_fly = (
+                plane != 200000
+                and self.nav_fly_plane_allowed(plane=plane)
+                and self.nav_fly_has_stamina is not True
+            )
             if self.chest_targets(
                 plane,
                 record,
@@ -834,9 +982,54 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                 include_reborn=False,
                 region_mode=region_mode,
                 regions=regions,
+                full_ground=not allow_fly,
             ):
                 return True
+            if plane in (100000, 101000):
+                guarded = record.filter(
+                    self._guarded_chest_candidates(plane, region_mode=region_mode, regions=regions)
+                )
+                if guarded:
+                    return True
         return False
+
+    def next_cooldown_chest_minutes(self, record, now=None) -> int:
+        """
+        When all remaining one-time / guarded chests are temporarily cooling down (`FAILED_RETRY = 30 min`),
+        return minutes until the earliest retry before the next 04:00 daily reset (`0` if none).
+        """
+        from tasks.explore.region_plan import filter_targets_by_regions, resolve_active_planes
+
+        now_ts = time.time() if now is None else float(now)
+        reset_ts = next_daily_reset(now_ts)
+        region_mode, regions = self._chest_region_options()
+        active_planes = resolve_active_planes(
+            self.config.Chest.Planes,
+            region_mode=region_mode,
+            configured_regions=regions,
+            allowed_planes=CHEST_PLANES,
+        )
+        earliest = None
+        for plane in active_planes:
+            if plane not in CHEST_PLANES:
+                continue
+            story_ids = story_object_ids(plane)
+            raw = [t for t in select_targets(plane, categories=['chest']) if t.object_id not in story_ids]
+            if regions is not None or region_mode is not None:
+                raw = filter_targets_by_regions(
+                    plane, raw, region_mode=region_mode or 'auto', configured_regions=regions
+                )
+            pool = list(raw) + self._guarded_chest_candidates(plane, region_mode=region_mode, regions=regions)
+            for t in pool:
+                ent = record.entries.get(t.key)
+                if not isinstance(ent, dict) or ent.get('status') not in ('failed', 'skipped'):
+                    continue
+                until = ent.get('until')
+                if isinstance(until, (int, float)) and now_ts < float(until) < reset_ts:
+                    earliest = float(until) if earliest is None else min(earliest, float(until))
+        if earliest is None:
+            return 0
+        return max(1, min(int(math.ceil((earliest - now_ts) / 60.0)), 60))
 
     @alasio_task('Chest')
     def run(self):
@@ -892,11 +1085,16 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
         self.config.task_call('DailyQuest')
         self.config.task_call('BattlePass')
         if open_all:
-            if limit.reached() and self.has_remaining_onetime_chests(record):
-                logger.info('Chest: time limit reached with unopened one-time chests remaining, resuming shortly')
+            if (limit.reached() or self.chest_count > 0) and self.has_remaining_onetime_chests(record):
+                logger.info('Chest: unopened field chests remain, auto-resuming in 1 minute')
                 self.config.task_delay(minute=1)
             else:
-                self.config.task_delay(server_update=True)
+                retry_min = self.next_cooldown_chest_minutes(record)
+                if retry_min > 0:
+                    logger.info(f'Chest: remaining chests cooling down, retrying in {retry_min} min')
+                    self.config.task_delay(minute=retry_min)
+                else:
+                    self.config.task_delay(server_update=True)
         elif (total > 0 and target <= total and current >= target) or self.chest_count >= need:
             self.config.task_delay(server_update='weekday1-04:00')
         else:

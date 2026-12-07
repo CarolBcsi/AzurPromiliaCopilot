@@ -396,4 +396,85 @@ class TestWorldChest:
         assert main.chest_open(stop) == FAILED
         assert fights == []
 
+    @image('base/world_day.webp')
+    def test_chest_never_stops_early_across_ground_glider_and_guarded_chests(self, main: Chest, monkeypatch, tmp_path):
+        import time
+        from alasio.base.timer import Timer
+        from tasks.map.world.world import RouteRun
+
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        monkeypatch.setattr(RouteRecord, 'for_config', classmethod(lambda cls, name: record))
+
+        # 1. full_ground=True unlocks all 8/8 夏露露村 chests (vs 2/8 at 60m) and 35+ 新芽山谷 ground chests
+        v_short = main.chest_targets(200000, record, allow_flight=False, include_reborn=False, full_ground=False)
+        v_full = main.chest_targets(200000, record, allow_flight=False, include_reborn=False, full_ground=True)
+        assert len(v_short) == 2 and len(v_full) == 8
+        g_short = main.chest_targets(100000, record, allow_flight=False, include_reborn=False, full_ground=False)
+        g_full = main.chest_targets(100000, record, allow_flight=False, include_reborn=False, full_ground=True)
+        assert len(g_full) >= 35 and len(g_full) > len(g_short) * 3
+
+        # 2. Confirmed flight on 100000 stays allowed even if 3 local canopy takeoffs fail later
+        main._fly_plane_confirmed_set().add(100000)
+        main._fly_plane_fails_map()[100000] = 5
+        assert main.nav_fly_plane_allowed(plane=100000) is True
+
+        # 3. Intra-session multi-pass: if sub-pass #1 stops mid-leg (leaving untouched chests), sub-pass #2 continues
+        sub_calls = []
+
+        def fake_route_run(plan, handler, **kw):
+            sub_calls.append(len(plan.targets))
+            # Simulate visiting only the first non-via target stop of the plan before a leg skip
+            first_stop = next(s for s in plan.legs[0].stops if s.target is not None)
+            handler(first_stop)
+            r = RouteRun()
+            r.done = 1
+            return r
+
+        main.route_run = fake_route_run
+        main.chest_open = lambda stop: 'done'
+        main.chest_plane_guarded = lambda *a, **kw: 0
+        main.chest_count = 0
+        main.chest_plane(200000, record, need=999999, limit=Timer(600).start())
+        assert len(sub_calls) == 3 and sub_calls[0] == sub_calls[1] + 1 == sub_calls[2] + 2
+
+        # 4. Guarded field chests (T01/T03/T12/T17/T29 = 102 total, 88 outside closed gates) keep sweep alive
+        from tasks.chest.chest import GUARDED_CHEST_CHALLENGE_TYPES
+        from tasks.explore.minigames.data import minigame_targets
+
+        total_guarded = len(minigame_targets(100000, types=GUARDED_CHEST_CHALLENGE_TYPES)) + len(
+            minigame_targets(101000, types=GUARDED_CHEST_CHALLENGE_TYPES)
+        )
+        open_guarded = len(main._guarded_chest_candidates(100000)) + len(main._guarded_chest_candidates(101000))
+        assert total_guarded == 102 and 85 <= open_guarded <= 102
+
+        # 5. Even when limit.reached() is False, opening >=1 chest with chests left schedules 1-min resume (NOT 04:00!)
+        main.world_teleports_load = lambda: {}
+        main.world_teleports_save = lambda tp: None
+        main.bigmap_plane_set = lambda plane: True
+        main.ui_goto_main = lambda: None
+        delays = []
+        main.config.task_delay = lambda **kw: delays.append(kw)
+        main.config.task_call = lambda name: None
+        main.config.Chest.AllOneTime = True
+        main.config.Chest.TimeLimit = 60
+
+        def open_some(plane, rec, need, lim):
+            if plane == 100000:
+                main.chest_count += 4
+
+        main.chest_plane = open_some
+        main.has_remaining_onetime_chests = lambda rec: True
+        main.run()
+        assert delays[-1] == {'minute': 1}
+
+        # 6. When only cooling-down FAILED_RETRY chests remain, retries in <=30 min instead of sleeping to 04:00
+        now_ts = time.time()
+        sample_chest = v_full[0]
+        record.entries[sample_chest.key] = {'status': 'failed', 'time': int(now_ts), 'until': int(now_ts + 900)}
+        main.config.Chest.Regions = ['MapPlane_200000']
+        main.config.Chest.RegionMode = 'custom'
+        retry_m = main.next_cooldown_chest_minutes(record, now=now_ts)
+        assert 14 <= retry_m <= 16
+
+
 

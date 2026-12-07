@@ -35,6 +35,7 @@ CASUAL_TASKS: Tuple[str, ...] = (
 FULL_AUTO_EXTRA_TASKS: Tuple[str, ...] = (
     'HomeProduce',
     'Explore',
+    'WorldExplore',
     'Chest',
     'Gather',
 )

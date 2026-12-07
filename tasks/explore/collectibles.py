@@ -3159,10 +3159,11 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             logger.warning(f'WorldCollectibles: failed to export explore report: {e}')
         logger.attr('CollectiblesHarvested', dict(self.collected_counts))
         self.ui_goto_main()
-        if auto_continue and limit.reached() and self.has_remaining_targets(
+        harvested_any = sum(self.collected_counts.values()) > 0
+        if auto_continue and (limit.reached() or harvested_any) and self.has_remaining_targets(
             record, active_planes, categories, region_mode=region_mode, regions=regions
         ):
-            logger.info('WorldCollectibles: time slice reached with uncollected targets remaining, resuming shortly')
+            logger.info('WorldCollectibles: uncollected targets remain, resuming shortly')
             self.config.task_delay(minute=1)
         else:
             self.config.task_delay(server_update=True)

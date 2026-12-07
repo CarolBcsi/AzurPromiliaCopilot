@@ -27,7 +27,7 @@ from tasks.explore.minigames.data import (
 from tasks.explore.minigames.solvers_extra import ExtraMinigameSolversMixin
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane
-from tasks.map.route.planner import plan_route
+from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.world.world import DONE, FAILED, SKIP
 
@@ -945,8 +945,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             active_focus_text,
             build_region_plan,
             filter_targets_by_regions,
+            group_targets_by_decisions,
             log_region_plan,
-            sort_legs_by_region_plan,
             sync_explore_dashboard,
         )
 
@@ -981,20 +981,34 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 region_mode=eff_mode,
                 configured_regions=eff_regions,
             )
-            log_region_plan(pid, decisions, region_mode=eff_mode)
+            log_region_plan('Challenge', pid, decisions, region_mode=eff_mode)
             if hasattr(self, 'config'):
                 sync_explore_dashboard(
                     self.config,
                     rec,
                     panel_store=panel_store,
-                    focus_text=active_focus_text(decisions),
+                    focus_text=active_focus_text(pid, decisions),
                 )
             tps = self.world_teleports(pid)
-            aerial_tps = self.world_open_sky_teleports(pid, tps)
-            plan = plan_route(targets, aerial_tps, plane=pid, walk=False, roads=False)
-            plan.legs = sort_legs_by_region_plan(plan.legs, decisions)
+            use_fly = self.nav_fly_plane_allowed(plane=pid) and self.nav_fly_has_stamina is not True
+            buckets = group_targets_by_decisions(pid, targets, decisions)
+            ordered_legs = []
+            unreachable = []
+            if use_fly:
+                aerial_tps = self.world_open_sky_teleports(pid, tps)
+                for _dec, reg_targets in buckets:
+                    p_reg = plan_route(reg_targets, aerial_tps, plane=pid, walk=False, roads=False)
+                    ordered_legs.extend(p_reg.legs)
+                    unreachable.extend(p_reg.unreachable)
+            else:
+                walk_mesh = self.nav_walk(pid)
+                for _dec, reg_targets in buckets:
+                    p_reg = plan_route(reg_targets, tps, walk=walk_mesh, plane=pid)
+                    ordered_legs.extend(p_reg.legs)
+                    unreachable.extend(p_reg.unreachable)
+            plan = RoutePlan(plane=pid, legs=ordered_legs, unreachable=unreachable)
             prev = self._collect_aerial_pass
-            self._collect_aerial_pass = True
+            self._collect_aerial_pass = use_fly
             try:
                 self.route_run(plan, self.collect_minigame, record=rec, deadline=limit)
             finally:

@@ -75,7 +75,9 @@ class TestPresetApplyTool:
         assert '已正式生效' in output
         for task in CASUAL_TASKS:
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is True
-        for task in ('HomeProduce', 'Explore', 'Chest', 'Gather', 'Stroll', 'KiboCatch', 'WorldFight'):
+        for task in (
+            'HomeProduce', 'Explore', 'WorldExplore', 'Chest', 'Gather', 'Stroll', 'KiboCatch', 'WorldFight'
+        ):
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False
 
         # Re-running the same profile produces 0 changes and logs an up-to-date message
@@ -90,6 +92,7 @@ class TestPresetApplyTool:
         assert set(diff_full.keys()) == {
             'HomeProduce.Scheduler.Enable',
             'Explore.Scheduler.Enable',
+            'WorldExplore.Scheduler.Enable',
             'Chest.Scheduler.Enable',
             'Gather.Scheduler.Enable',
         }
@@ -119,7 +122,9 @@ class TestPresetApplyTool:
             diff_down = PresetApply(config=cfg).run()
         down_output = capture.concat()
         assert '关闭任务' in down_output
-        for task in ('HomeProduce', 'Explore', 'Chest', 'Gather', 'Stroll', 'KiboCatch', 'WorldFight'):
+        for task in (
+            'HomeProduce', 'Explore', 'WorldExplore', 'Chest', 'Gather', 'Stroll', 'KiboCatch', 'WorldFight'
+        ):
             assert diff_down[f'{task}.Scheduler.Enable'] == {'old': True, 'new': False}
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False
 
