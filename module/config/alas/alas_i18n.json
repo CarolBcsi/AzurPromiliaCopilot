@@ -30,54 +30,36 @@
     },
     "PackageName": {
       "zh-CN": {
-        "name": "服务器 / 渠道包名",
-        "help": "选择安卓客户端渠道（仅安卓平台生效）。推荐「自动检测」：自动识别官服、B服及各大安卓渠道服；若同一模拟器同时安装了官服与B服，可在此直接指定对应渠道，或选「自定义渠道包名」手动填写。",
+        "name": "服务器 / 客户端包名",
+        "help": "选择安卓端服务器（仅安卓平台生效）。推荐「自动检测」：自动识别国服官服、B服客户端与哔哩哔哩 App 云试玩；若同一模拟器同时安装了官服与 B服，可在此直接指定。",
         "option_i18n": {
-          "auto": "自动检测（支持官服 / B服 / 全渠道服）",
+          "auto": "自动检测（官服 / B服）",
           "com.manjuu.promilia": "国服官服（官网 / TapTap / 好游快爆）",
           "com.manjuu.promilia.bilibili": "B服（哔哩哔哩游戏中心客户端）",
           "cn_bilibili_cloud": "B服云游戏（哔哩哔哩App云试玩）",
-          "com.manjuu.promilia.huawei": "华为渠道服",
-          "com.manjuu.promilia.honor": "荣耀渠道服",
-          "com.manjuu.promilia.mi": "小米渠道服",
-          "com.manjuu.promilia.nearme.gamecenter": "OPPO 渠道服",
-          "com.manjuu.promilia.vivo": "vivo 渠道服",
-          "com.manjuu.promilia.uc": "九游 / 阿里灵犀渠道服",
-          "com.tencent.tmgp.manjuu.promilia": "应用宝渠道服",
-          "com.manjuu.promilia.bytedance.gamecenter": "抖音渠道服",
-          "com.manjuu.promilia.m4399": "4399 渠道服",
-          "custom": "自定义渠道包名"
+          "custom": "自定义包名"
         }
       },
       "en-US": {
-        "name": "Server / Channel Package",
-        "help": "Android client channel package (Android platform only). Auto detect supports CN Official, Bilibili (B服), and all Android channel clients; specify explicitly if multiple clients are installed side-by-side.",
+        "name": "Server / Package",
+        "help": "Android server package (Android platform only). Auto detect supports CN Official, CN Bilibili (B服), and Bilibili App Cloud Trial; specify explicitly if Official and Bilibili clients are installed side-by-side.",
         "option_i18n": {
-          "auto": "Auto detect (Official / Bilibili / All CN Channels)",
+          "auto": "Auto detect (Official / Bilibili)",
           "com.manjuu.promilia": "CN Official (Manjuu / TapTap)",
           "com.manjuu.promilia.bilibili": "CN Bilibili (B服 Native APK)",
           "cn_bilibili_cloud": "CN Bilibili Cloud (Bilibili App Cloud Trial)",
-          "com.manjuu.promilia.huawei": "CN Huawei Channel",
-          "com.manjuu.promilia.honor": "CN Honor Channel",
-          "com.manjuu.promilia.mi": "CN Xiaomi Channel",
-          "com.manjuu.promilia.nearme.gamecenter": "CN OPPO Channel",
-          "com.manjuu.promilia.vivo": "CN vivo Channel",
-          "com.manjuu.promilia.uc": "CN AliGames / UC Channel",
-          "com.tencent.tmgp.manjuu.promilia": "CN Tencent MyApp Channel",
-          "com.manjuu.promilia.bytedance.gamecenter": "CN Douyin Channel",
-          "com.manjuu.promilia.m4399": "CN 4399 Channel",
-          "custom": "Custom Channel Package"
+          "custom": "Custom Package"
         }
       }
     },
     "CustomPackage": {
       "zh-CN": {
-        "name": "自定义渠道包名",
-        "help": "仅当上方「服务器 / 渠道包名」选择「自定义渠道包名」时生效，填写安卓客户端完整包名（例如 com.manjuu.promilia.xxx）。"
+        "name": "自定义包名",
+        "help": "仅当上方「服务器 / 客户端包名」选择「自定义包名」时生效，填写安卓客户端完整包名。"
       },
       "en-US": {
-        "name": "Custom Channel Package",
-        "help": "Used only when Server / Channel Package is set to Custom Channel Package. Enter the exact Android package name."
+        "name": "Custom Package",
+        "help": "Used only when Server / Package is set to Custom Package. Enter the exact Android package name."
       }
     }
   },

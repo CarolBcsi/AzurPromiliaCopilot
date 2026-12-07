@@ -33,12 +33,25 @@ REDIRECT_SWITCH = 'Enable'
 KIBO_PLANNER_SLOT_GROUPS = frozenset(f'KiboPlannerSlot{i}' for i in range(1, 6))
 
 
+VALID_GAME_PACKAGE_OPTIONS = frozenset({
+    'auto',
+    'com.manjuu.promilia',
+    'com.manjuu.promilia.bilibili',
+    'cn_bilibili_cloud',
+    'custom',
+})
+
+
 def _upgrade_arg_events(task, group, values):
     """
     Upgrade legacy hand-typed string values in-place when an arg becomes a typed select / filter-order.
     """
     events = []
-    if task == 'WorldExplore' and group == 'WorldExplore':
+    if task == 'Alas' and group == 'Game':
+        pkg = values.get('PackageName')
+        if isinstance(pkg, str) and pkg not in VALID_GAME_PACKAGE_OPTIONS:
+            events.append(ConfigSetEvent(task=task, group=group, arg='PackageName', value='auto'))
+    elif task == 'WorldExplore' and group == 'WorldExplore':
         mg = values.get('MinigameMode')
         if mg is False or mg == 'False':
             events.append(ConfigSetEvent(task=task, group=group, arg='MinigameMode', value='off'))

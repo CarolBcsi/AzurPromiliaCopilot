@@ -10,10 +10,7 @@ import typing_extensions as e
 
 LITERAL_Game_Platform = t.Literal['android', 'cloud_web']
 LITERAL_Game_PackageName = t.Literal[
-    'auto', 'com.manjuu.promilia', 'com.manjuu.promilia.bilibili', 'cn_bilibili_cloud', 'com.manjuu.promilia.huawei',
-    'com.manjuu.promilia.honor', 'com.manjuu.promilia.mi', 'com.manjuu.promilia.nearme.gamecenter',
-    'com.manjuu.promilia.vivo', 'com.manjuu.promilia.uc', 'com.tencent.tmgp.manjuu.promilia',
-    'com.manjuu.promilia.bytedance.gamecenter', 'com.manjuu.promilia.m4399', 'custom',
+    'auto', 'com.manjuu.promilia', 'com.manjuu.promilia.bilibili', 'cn_bilibili_cloud', 'custom',
 ]
 
 

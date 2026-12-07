@@ -1,10 +1,13 @@
-"""Unit tests for Bilibili (B服) & multi-channel package detection, SDK focus guard, and channel login."""
+"""Unit tests for Official & Bilibili (B服) package detection, Bilibili SDK focus guard, and login."""
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from module.base.button import ClickButton
 from module.config.server import (
+    SERVERS,
     detect_server_from_package,
     is_channel_sdk_package,
     is_promilia_package,
@@ -14,27 +17,33 @@ from module.device.config import DeviceConfig
 from module.exception import RequestHumanTakeover
 from tasks.login.login import Login
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 def _ocr_row(text: str, box=(560, 460, 720, 510)):
     return SimpleNamespace(ocr_text=text, button=ClickButton(box, name=text))
 
 
-def test_server_registry_detects_official_bilibili_and_all_cn_channels():
+def test_server_registry_has_only_real_servers():
+    assert set(SERVERS.keys()) == {'cn_official', 'cn_bilibili', 'cn_bilibili_cloud'}
     assert detect_server_from_package('com.manjuu.promilia').id == 'cn_official'
     assert detect_server_from_package('com.manjuu.promilia.bilibili').id == 'cn_bilibili'
     assert detect_server_from_package('com.bilibili.promilia').id == 'cn_bilibili'
-    assert detect_server_from_package('com.manjuu.promilia.huawei').id == 'cn_huawei'
-    assert detect_server_from_package('com.manjuu.promilia.honor').id == 'cn_honor'
-    assert detect_server_from_package('com.manjuu.promilia.mi').id == 'cn_xiaomi'
-    assert detect_server_from_package('com.manjuu.promilia.nearme.gamecenter').id == 'cn_oppo'
-    assert detect_server_from_package('com.manjuu.promilia.vivo').id == 'cn_vivo'
-    assert detect_server_from_package('com.manjuu.promilia.uc').id == 'cn_aligames'
-    assert detect_server_from_package('com.tencent.tmgp.manjuu.promilia').id == 'cn_ysdk'
-    assert detect_server_from_package('com.manjuu.promilia.bytedance.gamecenter').id == 'cn_douyin'
-    assert detect_server_from_package('com.manjuu.promilia.m4399').id == 'cn_m4399'
-    # Unlisted OEM channel suffix still auto-detects cleanly as CN channel
-    assert is_promilia_package('com.manjuu.promilia.meizu')
-    assert detect_server_from_package('com.manjuu.promilia.meizu').id == 'cn_channel'
+    assert detect_server_from_package('cn_bilibili_cloud').id == 'cn_bilibili_cloud'
+
+    alas_cfg = json.loads((ROOT / 'module/config/alas/alas_config.json').read_text(encoding='utf-8'))
+    pkg_options = alas_cfg['card-Alas-Game']['Game']['PackageName']['option']
+    assert pkg_options == [
+        'auto',
+        'com.manjuu.promilia',
+        'com.manjuu.promilia.bilibili',
+        'cn_bilibili_cloud',
+        'custom',
+    ]
+
+    # Custom package input fallback still works without polluting SERVERS with non-existent OEM channels
+    assert is_promilia_package('com.manjuu.promilia.customtest')
+    assert detect_server_from_package('com.manjuu.promilia.customtest').id == 'cn_custom'
     assert not is_promilia_package('com.android.settings')
 
 
@@ -58,22 +67,20 @@ def test_app_control_auto_detects_bilibili_and_dual_install_foreground():
     )
     assert app2.package == 'com.manjuu.promilia.bilibili'
 
-    # 3. Custom channel package input
+    # 3. Custom package input
     app3 = AppControl.__new__(AppControl)
-    app3.config = SimpleNamespace(Game_PackageName='custom', Game_CustomPackage='com.manjuu.promilia.lenovo')
-    assert app3.package == 'com.manjuu.promilia.lenovo'
+    app3.config = SimpleNamespace(Game_PackageName='custom', Game_CustomPackage='com.manjuu.promilia.test')
+    assert app3.package == 'com.manjuu.promilia.test'
 
 
-def test_channel_sdk_overlay_package_recognition():
+def test_bilibili_sdk_overlay_package_recognition():
     assert is_channel_sdk_package('tv.danmaku.bili')
     assert is_channel_sdk_package('com.bsgamesdk.sdk')
-    assert is_channel_sdk_package('com.huawei.hwid')
-    assert is_channel_sdk_package('com.xiaomi.gamecenter.sdk.service')
-    assert is_channel_sdk_package('com.vivo.sdkplugin')
+    assert is_channel_sdk_package('com.bilibili.app.in')
     assert not is_channel_sdk_package('com.manjuu.promilia.bilibili')
 
 
-def test_bilibili_and_channel_sdk_login_modals():
+def test_bilibili_sdk_login_modals():
     clicked = []
     swiped = []
     login = Login.__new__(Login)
@@ -140,4 +147,3 @@ def test_bilibili_and_channel_sdk_login_modals():
     assert login.handle_channel_sdk_login(rows=rows_title) is True
     assert login._login_start_clicked is True
     assert len(clicked) == 1 and clicked[0].name == 'LOGIN_START'
-

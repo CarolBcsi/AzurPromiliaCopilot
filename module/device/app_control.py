@@ -148,8 +148,8 @@ class AppControl(Connection):
     def is_channel_sdk_focused(self) -> bool:
         """
         Returns:
-            bool: True if a known channel account/SSO SDK window (Bilibili / Huawei / Xiaomi / vivo / OPPO / etc.)
-                currently holds foreground focus while logging into the game.
+            bool: True if a Bilibili account/SSO SDK window currently holds foreground focus
+                while logging into the B服 game client.
         """
         if self.is_bilibili_cloud:
             return False
