@@ -128,12 +128,12 @@ class TestCollectibleTargets:
         record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
         main.nav_fly_has_stamina = False
 
-        # Plane 100000 default closed gates exclude 15 astraxiom and 2 wumi
+        # Plane 100000 default closed gates exclude 15 astraxiom and 2 non-story wumi (plus 5 isstory=1 props)
         t100_astr = main.collectible_targets(100000, record, categories=['astraxiom'])
         t100_wumi = main.collectible_targets(100000, record, categories=['wumi'])
         t100_read = main.collectible_targets(100000, record, categories=['readable'])
         assert len(t100_astr) == 44
-        assert len(t100_wumi) == 26
+        assert len(t100_wumi) == 21
         assert len(t100_read) == 12
 
         # None of the selected targets lie inside any closed WorldGate polygon
@@ -180,7 +180,7 @@ class TestCollectibleTargets:
         assert main.collectible_flight_enabled(100000)
         flight_100 = main.collectible_targets(100000, record, categories=DEFAULT_CATEGORIES)
         flight_101 = main.collectible_targets(101000, record, categories=DEFAULT_CATEGORIES)
-        assert len(flight_100) == 44 + 26 + 12 == 82
+        assert len(flight_100) == 44 + 21 + 12 == 77
         assert len(flight_101) == 46 + 33 + 30 == 109
         assert len(flight_100) > len(ground_100) * 4
         assert len(flight_101) > len(ground_101) * 4
@@ -226,7 +226,7 @@ class TestCollectibleTargets:
         ground_plan, was_aerial_2, _ = seen[1]
         assert was_aerial_1 is True and was_aerial_2 is False
         assert aerial_plan.unreachable == []
-        assert len(aerial_plan.targets) == 82
+        assert len(aerial_plan.targets) == 77
         assert 0 < len(ground_plan.targets) < len(aerial_plan.targets)
         assert run.done == len(ground_plan.targets)
 
@@ -613,10 +613,10 @@ class TestLiveCalibratedUpgrades:
         scenic_100 = main.collectible_targets(100000, record, categories=['scenic'])
         puzzles_100 = main.collectible_targets(100000, record, categories=['puzzle'])
         eggs_100 = main.collectible_targets(100000, record, categories=['kibo_egg'])
-        # Default closed WorldGates filter 3 scenic, 22 puzzles, and 21 egg nests on plane 100000
+        # Default closed WorldGates + story-prop filter exclude gated/story items on plane 100000
         assert len(scenic_100) == 7
-        assert len(puzzles_100) == 73
-        assert len(eggs_100) == 36
+        assert len(puzzles_100) == 68
+        assert len(eggs_100) == 35
 
         # Golden ring detector on KIBO_PUZZLE_BUTTON: 0 on normal world HUD, True with 4-quadrant golden halo
         assert not is_puzzle_button_ready(WORLD_DAY)
@@ -735,13 +735,13 @@ class TestLiveCalibratedUpgrades:
 
         summary = main.update_explore_dashboard(rec)
         assert summary['astraxiom'] == (1, 105)
-        assert summary['wumi'] == (1, 62)
+        assert summary['wumi'] == (1, 57)
         assert summary['scenic'] == (1, 18)
-        assert summary['puzzle'] == (1, 186)
+        assert summary['puzzle'] == (1, 174)
         assert (main.config.ExploreAstraxiom.value, main.config.ExploreAstraxiom.total) == (1, 105)
-        assert (main.config.ExploreWumi.value, main.config.ExploreWumi.total) == (1, 62)
+        assert (main.config.ExploreWumi.value, main.config.ExploreWumi.total) == (1, 57)
         assert (main.config.ExploreScenic.value, main.config.ExploreScenic.total) == (1, 18)
-        assert (main.config.ExplorePuzzle.value, main.config.ExplorePuzzle.total) == (1, 186)
+        assert (main.config.ExplorePuzzle.value, main.config.ExplorePuzzle.total) == (1, 174)
 
     def test_puzzle_grid_populated_slots_distinguishes_empty_from_filled(self):
         from tasks.explore.collectibles import PUZZLE_GRID_SLOTS, puzzle_grid_populated_slots

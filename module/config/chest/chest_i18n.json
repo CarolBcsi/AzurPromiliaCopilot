@@ -30,6 +30,58 @@
         "help": "Only applies when Open All Field Chests is off: pause until Monday 04:00 once this many chests are opened (weekly quest needs 10; 0 means unlimited)."
       }
     },
+    "RegionMode": {
+      "zh-CN": {
+        "name": "区域调度模式",
+        "help": "推荐「智能规划」：自动跳过一次性宝箱已开完的子区域，并按剩余宝箱收口顺序智能排程；选择「指定子区域」则严格只开下方所选子区域内的宝箱。",
+        "option_i18n": {
+          "auto": "智能规划（自动跳过已清空子区域并优先收口）",
+          "custom": "指定子区域（严格按下方子区域列表顺序开箱）"
+        }
+      },
+      "en-US": {
+        "name": "Region Planning Mode",
+        "help": "Smart Auto skips cleared sub-regions and prioritizes nearly-cleared ones first; Custom strictly sweeps only your selected sub-regions in order.",
+        "option_i18n": {
+          "auto": "Smart Auto (prioritize nearly-cleared regions)",
+          "custom": "Custom Sub-Regions Only (follow region order below)"
+        }
+      }
+    },
+    "Regions": {
+      "zh-CN": {
+        "name": "开箱子区域范围与顺序",
+        "help": "可自由勾选或拖拽排序需要开箱的子区域（在「指定子区域」模式下严格按此顺序执行；在「智能规划」模式下作为允许开箱的子区域范围）。",
+        "option_i18n": {
+          "MapRegion_100001": "新芽山谷 · 倚风林地",
+          "MapRegion_100002": "新芽山谷 · 雾叶密林",
+          "MapRegion_100003": "新芽山谷 · 缘岩山地",
+          "MapRegion_100004": "新芽山谷 · 狼嚎平原",
+          "MapRegion_100005": "新芽山谷 · 迹影崖谷",
+          "MapRegion_101001": "弗利斯城邦 · 丰饶谷地",
+          "MapRegion_101002": "弗利斯城邦 · 融冬湖",
+          "MapRegion_101003": "弗利斯城邦 · 迷迹森林",
+          "MapRegion_101004": "弗利斯城邦 · 终战之痕",
+          "MapPlane_200000": "夏露露村"
+        }
+      },
+      "en-US": {
+        "name": "Sub-Regions & Order",
+        "help": "Select and order open-world sub-regions to sweep chests in.",
+        "option_i18n": {
+          "MapRegion_100001": "Newbud Valley · 倚风林地",
+          "MapRegion_100002": "Newbud Valley · 雾叶密林",
+          "MapRegion_100003": "Newbud Valley · 缘岩山地",
+          "MapRegion_100004": "Newbud Valley · 狼嚎平原",
+          "MapRegion_100005": "Newbud Valley · 迹影崖谷",
+          "MapRegion_101001": "Fris City · 丰饶谷地",
+          "MapRegion_101002": "Fris City · 融冬湖",
+          "MapRegion_101003": "Fris City · 迷迹森林",
+          "MapRegion_101004": "Fris City · 终战之痕",
+          "MapPlane_200000": "Charlulu Village"
+        }
+      }
+    },
     "Planes": {
       "zh-CN": {
         "name": "地图",

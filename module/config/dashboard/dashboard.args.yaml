@@ -220,7 +220,30 @@ StrollSpecialKibo:
   parent: DashboardAmount
   dashboard_color: "#e86fb0"
 
-# 大世界探索: 累计收割进度 (星律 / 乌咪 / 景观点 / 地图解谜)
+# 大世界探索: 智能区域总览与全类别收割进度
+ExploreOverall:
+  parent: DashboardPlanner
+  dashboard_color: "#4da3ff"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+ExploreChest:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#f59e56"
+
+ExploreFacility:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#6ad1a8"
+
+ExploreBoss:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#e87676"
+
 ExploreAstraxiom:
   parent: DashboardDynamicTotal
   dashboard_color: "#7db8ff"

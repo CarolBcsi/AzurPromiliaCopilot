@@ -113,7 +113,7 @@ class TestTargets:
         assert main.chest_flight_enabled(100000)
         objects = {t.object_id for t in main.chest_targets(100000, record)}
         assert 401157 in objects and 401152 in objects and 400359 in objects
-        assert len(objects) >= 40 and len(objects) > len(ground_objects) * 3
+        assert len(objects) >= 39 and len(objects) > len(ground_objects) * 3
 
         # Stamina-bound glider keeps the conservative ground filter
         main.nav_fly_has_stamina = True

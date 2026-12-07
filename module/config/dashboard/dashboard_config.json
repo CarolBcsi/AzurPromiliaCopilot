@@ -737,6 +737,138 @@
         "ge": 0
       }
     },
+    "ExploreOverall": {
+      "_info": {"group": "ExploreOverall", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#4da3ff"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "ExploreOverall",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Dashboard",
+        "group": "ExploreOverall",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Dashboard",
+        "group": "ExploreOverall",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "ExploreOverall",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "ExploreOverall",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExploreChest": {
+      "_info": {"group": "ExploreChest", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#f59e56"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "ExploreChest",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "ExploreChest",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "ExploreChest",
+        "arg": "Total",
+        "i18ngroup": "DashboardDynamicTotal",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExploreFacility": {
+      "_info": {"group": "ExploreFacility", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#6ad1a8"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "ExploreFacility",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "ExploreFacility",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "ExploreFacility",
+        "arg": "Total",
+        "i18ngroup": "DashboardDynamicTotal",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExploreBoss": {
+      "_info": {"group": "ExploreBoss", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#e87676"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "ExploreBoss",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "ExploreBoss",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "ExploreBoss",
+        "arg": "Total",
+        "i18ngroup": "DashboardDynamicTotal",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
     "ExploreAstraxiom": {
       "_info": {"group": "ExploreAstraxiom", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#7db8ff"},
       "Time": {

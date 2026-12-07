@@ -1,0 +1,170 @@
+from types import SimpleNamespace
+
+from module.config.config_file import ConfigFile
+from tasks.explore.panel import RegionExploreStats
+from tasks.explore.region_plan import (
+    ALL_REGION_TOKENS,
+    ExplorePanelStore,
+    active_focus_text,
+    build_region_plan,
+    filter_targets_by_regions,
+    parse_region_tokens,
+    resolve_active_planes,
+    sort_legs_by_region_plan,
+    sync_explore_dashboard,
+)
+from tasks.map.keywords import Teleport
+from tasks.map.route.extra import story_object_ids
+from tasks.map.route.planner import RouteLeg, RouteStop
+from tasks.map.route.record import RouteRecord
+from tasks.map.route.target import RouteTarget, select_targets
+
+
+def test_non_story_totals_match_official_explore_panel():
+    # Official 探索度 panel sums:
+    # 100000 新芽山谷: 59 星律, 23 乌咪, 90 解谜
+    # 101000 弗利斯城邦: 46 星律, 33 乌咪, 75 解谜
+    s100 = story_object_ids(100000)
+    s101 = story_object_ids(101000)
+    assert len([t for t in select_targets(100000, categories=['wumi']) if t.object_id not in s100]) == 23
+    assert len([t for t in select_targets(101000, categories=['wumi']) if t.object_id not in s101]) == 33
+    puz_kinds = ['kibo_puzzle', 'spirit_puzzle', 'creature_puzzle']
+    assert len([t for t in select_targets(100000, categories=puz_kinds) if t.object_id not in s100]) == 90
+    assert len([t for t in select_targets(101000, categories=puz_kinds) if t.object_id not in s101]) == 75
+
+
+def test_parse_and_resolve_specifiable_subregions():
+    parsed = parse_region_tokens(ALL_REGION_TOKENS)
+    assert len(parsed) == 10
+    assert parsed[0] == (100000, 100001, '倚风林地')
+    assert parsed[-1] == (200000, 0, '夏露露村')
+
+    # Custom mode derives plane order directly from user's selected sub-regions
+    planes = resolve_active_planes(
+        ('MapPlane_100000', 'MapPlane_101000', 'MapPlane_200000'),
+        region_mode='custom',
+        configured_regions=('MapRegion_101002', 'MapRegion_100005'),
+    )
+    assert planes == [101000, 100000]
+
+    # Auto mode skips planes that have zero enabled sub-regions
+    planes_auto = resolve_active_planes(
+        ('MapPlane_100000', 'MapPlane_101000', 'MapPlane_200000'),
+        region_mode='auto',
+        configured_regions=('MapRegion_101003',),
+    )
+    assert planes_auto == [101000]
+
+
+def test_smart_auto_and_custom_region_plan_and_leg_ordering(tmp_path):
+    store = ExplorePanelStore(ConfigFile('apc', 'explore_panel', folder=str(tmp_path)))
+    store.save_plane_stats(
+        100000,
+        [
+            RegionExploreStats(100000, 100001, '倚风林地', percent=64, astraxiom=(13, 14)),
+            RegionExploreStats(100000, 100002, '雾叶密林', percent=49, astraxiom=(6, 9)),
+            RegionExploreStats(100000, 100003, '缘岩山地', percent=100, astraxiom=(11, 11)),
+            RegionExploreStats(100000, 100004, '狼嚎平原', percent=62, astraxiom=(9, 12)),
+            RegionExploreStats(100000, 100005, '迹影崖谷', percent=31, astraxiom=(6, 13)),
+        ],
+    )
+
+    t_yifeng = RouteTarget((0.0, 0.0), 'astraxiom', 1, 8001700, 100000, region=100001)
+    t_wuye_1 = RouteTarget((1.0, 0.0), 'astraxiom', 2, 8001700, 100000, region=100002)
+    t_wuye_2 = RouteTarget((2.0, 0.0), 'wumi', 3, 6021230, 100000, region=100002)
+    t_jiying_1 = RouteTarget((3.0, 0.0), 'astraxiom', 4, 8001700, 100000, region=100005)
+    t_jiying_2 = RouteTarget((4.0, 0.0), 'astraxiom', 5, 8001700, 100000, region=100005)
+    t_jiying_3 = RouteTarget((5.0, 0.0), 'kibo_puzzle', 6, 6021110, 100000, region=100005)
+    targets = [t_jiying_1, t_jiying_2, t_jiying_3, t_wuye_1, t_wuye_2, t_yifeng]
+
+    # 1. Smart Auto: skips 100% regions (缘岩山地, 狼嚎平原) and ranks
+    #    倚风林地 (1 left, 64%) -> 雾叶密林 (2 left) -> 迹影崖谷 (3 left)
+    auto_plan = build_region_plan(100000, targets, panel_store=store, region_mode='auto')
+    selected = [d for d in auto_plan if d.status == 'selected']
+    done_100 = [d.region_cn for d in auto_plan if d.status == 'done_100']
+    assert [d.region_cn for d in selected] == ['倚风林地', '雾叶密林', '迹影崖谷']
+    assert set(done_100) == {'缘岩山地', '狼嚎平原'}
+    assert '倚风林地(64% 剩1项)' in active_focus_text(100000, auto_plan)
+
+    tp = Teleport.find(1000001)
+    stop_j = RouteStop(t_jiying_1.position, 'astraxiom', target=t_jiying_1)
+    leg_jiying = RouteLeg(teleport=tp, stops=[stop_j], length=50.0)
+    leg_yifeng = RouteLeg(teleport=tp, stops=[RouteStop(t_yifeng.position, 'astraxiom', target=t_yifeng)], length=200.0)
+    ordered_legs = sort_legs_by_region_plan([leg_jiying, leg_yifeng], auto_plan, lambda leg: 1000.0 / leg.length)
+    assert ordered_legs[0] is leg_yifeng
+
+    # 2. Custom sub-region selection: strictly respects user's order 迹影崖谷 -> 雾叶密林 and excludes 倚风林地
+    filtered = filter_targets_by_regions(
+        100000, targets, region_mode='custom', configured_regions=('MapRegion_100005', 'MapRegion_100002')
+    )
+    assert {t.region for t in filtered} == {100005, 100002}
+    custom_plan = build_region_plan(
+        100000, filtered, panel_store=store, region_mode='custom',
+        configured_regions=('MapRegion_100005', 'MapRegion_100002'),
+    )
+    assert [d.region_cn for d in custom_plan if d.status == 'selected'] == ['迹影崖谷', '雾叶密林']
+    assert '倚风林地' in {d.region_cn for d in custom_plan if d.status == 'excluded'}
+
+
+def test_sync_explore_dashboard_uses_official_panel_and_live_focus(tmp_path):
+    class _DynCard:
+        def __init__(self):
+            self.pair = None
+
+        def set(self, v, t):
+            self.pair = (v, t)
+
+    class _PlannerCard:
+        Progress = 0
+        Eta = ''
+        Value = 0
+        Total = 0
+        Time = None
+
+    store = ExplorePanelStore(ConfigFile('apc', 'explore_panel', folder=str(tmp_path)))
+    store.save_plane_stats(
+        100000,
+        [
+            RegionExploreStats(
+                100000, 100001, '倚风林地', percent=64, astraxiom=(13, 14), facilities=(5, 5), scenic=(2, 2)
+            ),
+            RegionExploreStats(
+                100000, 100002, '雾叶密林', percent=49, astraxiom=(6, 9), facilities=(4, 4), scenic=(2, 2)
+            ),
+            RegionExploreStats(
+                100000, 100003, '缘岩山地', percent=44, astraxiom=(6, 11), facilities=(3, 3), scenic=(1, 1)
+            ),
+            RegionExploreStats(
+                100000, 100004, '狼嚎平原', percent=62, astraxiom=(9, 12), facilities=(4, 4), scenic=(2, 2)
+            ),
+            RegionExploreStats(
+                100000, 100005, '迹影崖谷', percent=31, astraxiom=(6, 13), facilities=(3, 3), scenic=(2, 3)
+            ),
+        ],
+    )
+    rec = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+    s100 = story_object_ids(100000)
+    first_chest = next(t for t in select_targets(100000, categories=['chest']) if t.object_id not in s100)
+    rec.done(first_chest)
+
+    cfg = SimpleNamespace(
+        is_template_config=True,
+        ExploreOverall=_PlannerCard(),
+        ExploreChest=_DynCard(),
+        ExploreFacility=_DynCard(),
+        ExploreBoss=_DynCard(),
+        ExploreAstraxiom=_DynCard(),
+        ExploreWumi=_DynCard(),
+        ExploreScenic=_DynCard(),
+        ExplorePuzzle=_DynCard(),
+    )
+    summary = sync_explore_dashboard(cfg, rec, panel_store=store, focus_text='进行中: 雾叶密林(49% 剩6项)')
+    # Plane 100000 official astraxiom = 40/59, plus cold 101000 = 0/46 -> 40/105
+    assert summary['astraxiom'] == (40, 105)
+    assert summary['facility'] == (19, 35)
+    assert summary['scenic'] == (9, 18)
+    assert summary['chest'] == (1, 83)
+    assert cfg.ExploreChest.pair == (1, 83)
+    assert cfg.ExploreFacility.pair == (19, 35)
+    assert cfg.ExploreOverall.Eta == '进行中: 雾叶密林(49% 剩6项)'
+    assert cfg.ExploreOverall.Value > 0 and cfg.ExploreOverall.Total > 0

@@ -274,3 +274,17 @@ def regional_explore_kibos(plane=None, region_id: Optional[int] = None) -> list[
                 seen.add(isid)
                 out.append(isid)
     return out
+
+
+@lru_cache(maxsize=8)
+def story_object_ids(plane) -> frozenset[int]:
+    """
+    Return `worldmap_<scene>` object IDs flagged `isstory == 1` on `plane`.
+    These are story-cutscene / quest-only instances (e.g. 5 story Wumi and 5 story puzzles on 100000,
+    7 story puzzles on 101000) that do NOT exist in free open-world exploration and are excluded from
+    official `探索度` totals.
+    """
+    pid = _pid(plane)
+    raw = load_explore_extra().get('story_objects', {}).get(str(pid), ())
+    return frozenset(int(x) for x in raw)
+

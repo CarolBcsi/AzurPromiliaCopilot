@@ -77,9 +77,20 @@ def extract(tables_dir: Path = DATA_ROOT) -> dict:
         for r in json.loads((tables_dir / 'playable.json').read_text(encoding='utf-8'))['rows']
     }
     wm_cache = {}
-    for scene in (100, 101):
+    for scene in (100, 101, 200):
         wm = json.loads((tables_dir / f'worldmap_{scene}.json').read_text(encoding='utf-8'))
         wm_cache[scene] = {int(r['id']): r for r in wm['rows']}
+
+    # Story-only quest props (`isstory == 1`) that share puzzle/wumi/chest spawners in worldmap_*
+    # but are NOT part of open-world exploration (`explore.json` counts non-story objects only:
+    # e.g. 23 non-story Wumi vs 5 `isstory=1` Wumi on 100000; 90 vs 5 puzzles on 100000; 75 vs 7 on 101000).
+    story_objects: dict[str, list[int]] = {}
+    for scene, plane in SCENE_TO_PLANE.items():
+        s_ids = sorted(
+            oid for oid, row in wm_cache.get(scene, {}).items()
+            if int(row.get('isstory', 0) or 0) != 0
+        )
+        story_objects[str(plane)] = s_ids
 
     scenic: dict[str, list] = {'100000': [], '101000': []}
     for r in ex['rows']:
@@ -262,6 +273,7 @@ def extract(tables_dir: Path = DATA_ROOT) -> dict:
         'bosses': bosses,
         'regional_kibos': regional_kibos,
         'puzzle_spawners': puzzle_spawners,
+        'story_objects': story_objects,
     }
 
 

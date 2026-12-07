@@ -70,6 +70,7 @@ from tasks.map.route.extra import (
     puzzle_spawner_meta,
     reborn_egg_targets,
     scenic_targets,
+    story_object_ids,
 )
 from tasks.map.route.planner import plan_route, route_points
 from tasks.map.route.record import RouteRecord
@@ -743,9 +744,19 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             return False
         return True
 
-    def collectible_targets(self, plane, record, categories=DEFAULT_CATEGORIES, allow_flight=None):
+    def collectible_targets(
+        self,
+        plane,
+        record,
+        categories=DEFAULT_CATEGORIES,
+        allow_flight=None,
+        region_mode=None,
+        regions=None,
+    ):
         """
         Select uncollected targets of `categories` on `plane`.
+        - Excludes `isstory == 1` quest-only instances so targets match official `探索度` totals 1-for-1.
+        - Filters by user-configured `RegionMode` / `Regions` sub-region scope when specified.
         - Filters already-collected or temporarily cooling-down targets via `RouteRecord`.
         - Strictly excludes targets covered by closed `WorldGate` polygons (`nav_gates_closed(plane)`).
         - When 3D flight is enabled (`allow_flight`), unlocks all open non-gated collectibles including
@@ -757,6 +768,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         Returns:
             list[RouteTarget]:
         """
+        from tasks.explore.region_plan import filter_targets_by_regions
+
         cats = normalize_categories(categories)
         if not cats:
             return []
@@ -766,6 +779,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             allow_flight = self.collectible_flight_enabled(pid)
 
         gates = self.nav_gates_closed(pid)
+        story_ids = story_object_ids(pid)
         selected = []
         obj_cats = []
         for cat in cats:
@@ -783,7 +797,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             else:
                 obj_cats.append(cat)
         if obj_cats:
-            selected = select_targets(pid, categories=obj_cats) + selected
+            non_story = [t for t in select_targets(pid, categories=obj_cats) if t.object_id not in story_ids]
+            selected = non_story + selected
+        if regions is not None or region_mode is not None:
+            selected = filter_targets_by_regions(
+                pid, selected, region_mode=region_mode or 'auto', configured_regions=regions
+            )
         if record is not None:
             selected = record.filter(selected)
         candidates = [t for t in selected if not any(g.covers(*t.position) for g in gates)]
@@ -2785,60 +2804,84 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 return level
         return None
 
-    def update_explore_dashboard(self, record) -> dict:
+    def update_explore_dashboard(self, record, focus_text: str = '') -> dict:
         """
-        Sync global open-world exploration harvest progress (星律 / 乌咪 / 景观点 / 地图解谜)
-        onto the Overview dashboard cards (`ExploreAstraxiom`, `ExploreWumi`, `ExploreScenic`, `ExplorePuzzle`).
+        Sync global open-world exploration harvest progress onto all 8 Overview dashboard cards
+        (`ExploreOverall`, `ExploreChest`, `ExploreFacility`, `ExploreBoss`,
+        `ExploreAstraxiom`, `ExploreWumi`, `ExploreScenic`, `ExplorePuzzle`),
+        using authoritative official `探索度` totals whenever audited.
         """
-        totals = {
-            'astraxiom': [0, 0],
-            'wumi': [0, 0],
-            'scenic': [0, 0],
-            'puzzle': [0, 0],
-        }
-        for pid in COLLECTIBLE_PLANES:
-            for cat in ('astraxiom', 'wumi'):
-                t = select_targets(pid, categories=[cat])
-                if t:
-                    totals[cat][0] += record.summary(t)['known']
-                    totals[cat][1] += len(t)
-            sc = scenic_targets(pid)
-            if sc:
-                totals['scenic'][0] += record.summary(sc)['known']
-                totals['scenic'][1] += len(sc)
-            pz = select_targets(pid, categories=list(PUZZLE_OBJECT_KINDS))
-            if pz:
-                totals['puzzle'][0] += record.summary(pz)['known']
-                totals['puzzle'][1] += len(pz)
-        for cat, attr in (
-            ('astraxiom', 'ExploreAstraxiom'),
-            ('wumi', 'ExploreWumi'),
-            ('scenic', 'ExploreScenic'),
-            ('puzzle', 'ExplorePuzzle'),
-        ):
-            card = getattr(self.config, attr, None)
-            if card is not None and hasattr(card, 'set'):
-                card.set(totals[cat][0], totals[cat][1])
-        return {k: tuple(v) for k, v in totals.items()}
+        from tasks.explore.region_plan import sync_explore_dashboard
 
-    def collect_plane(self, plane, record, categories=DEFAULT_CATEGORIES, limit=None, allow_flight=None):
+        return sync_explore_dashboard(getattr(self, 'config', None), record, focus_text=focus_text)
+
+    def _region_options(self):
+        cfg = getattr(getattr(self, 'config', None), 'WorldExplore', None)
+        if cfg is None:
+            return 'auto', None, True
+        mode = getattr(cfg, 'RegionMode', 'auto') or 'auto'
+        regions = getattr(cfg, 'Regions', None)
+        auto_cont = bool(getattr(cfg, 'AutoContinue', True))
+        return mode, regions, auto_cont
+
+    def _safe_update_dashboard(self, record, focus_text: str = ''):
+        try:
+            return self.update_explore_dashboard(record, focus_text=focus_text)
+        except TypeError:
+            return self.update_explore_dashboard(record)
+
+    def collect_plane(
+        self,
+        plane,
+        record,
+        categories=DEFAULT_CATEGORIES,
+        limit=None,
+        allow_flight=None,
+        region_mode=None,
+        regions=None,
+    ):
         """
-        Harvest configured collectible categories on `plane`.
+        Harvest configured collectible categories on `plane`, ordered by intelligent sub-region priority
+        (`RegionMode='auto'` 收口优先) or explicit user sub-region selection (`RegionMode='custom'`).
         Plans a pure 3D aerial route (`walk=False, roads=False`) when 3D flight is enabled (with automatic
         mid-run downgrade to safe ground harvesting if flight turns out regionally locked or stamina-bound).
         """
+        from tasks.explore.region_plan import (
+            ExplorePanelStore,
+            active_focus_text,
+            build_region_plan,
+            log_region_plan,
+            sort_legs_by_region_plan,
+        )
+
         plane_obj = MapPlane.find(plane)
         pid = plane_obj.id
         cats = normalize_categories(categories)
+        cfg_mode, cfg_regions, _ = self._region_options()
+        eff_mode = cfg_mode if region_mode is None else region_mode
+        eff_regions = cfg_regions if regions is None else regions
+        panel_store = ExplorePanelStore.for_config(getattr(self, 'config', None))
+
         teleports = self.world_teleports(pid)
         if not teleports:
             logger.warning(f'WorldCollectibles: no usable teleports on {plane_obj.cn}')
             return None
 
         def _run_pass(flying: bool):
-            targets = self.collectible_targets(pid, record, categories=cats, allow_flight=flying)
+            kw = {}
+            if eff_mode != 'auto' or eff_regions is not None:
+                kw = {'region_mode': eff_mode, 'regions': eff_regions}
+            targets = self.collectible_targets(pid, record, categories=cats, allow_flight=flying, **kw)
+            decisions = build_region_plan(
+                pid, targets, panel_store=panel_store, region_mode=eff_mode, configured_regions=eff_regions
+            )
+            log_region_plan('Explore', pid, decisions, region_mode=eff_mode)
+            focus = active_focus_text(pid, decisions)
             if not targets:
+                self._safe_update_dashboard(record, focus_text=focus)
                 return None
+            self._safe_update_dashboard(record, focus_text=focus)
+            score_fn = lambda leg: collectible_leg_value(leg, record)  # noqa: E731
             if flying:
                 # Split open-air vs covered (cave/indoor roof=True) targets:
                 # open-air targets use direct 3D flight legs (`walk=False`), while covered targets plan
@@ -2849,19 +2892,19 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if open_air and covered:
                     plan = plan_route(open_air, aerial_tps, plane=pid, walk=False, roads=False)
                     covered_plan = plan_route(covered, teleports, walk=self.nav_walk(pid), plane=pid)
-                    plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
-                    covered_plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
+                    plan.legs = sort_legs_by_region_plan(plan.legs, decisions, score_fn)
+                    covered_plan.legs = sort_legs_by_region_plan(covered_plan.legs, decisions, score_fn)
                     plan.legs.extend(covered_plan.legs)
                     plan.unreachable.extend(covered_plan.unreachable)
                 elif covered:
                     plan = plan_route(covered, teleports, walk=self.nav_walk(pid), plane=pid)
-                    plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
+                    plan.legs = sort_legs_by_region_plan(plan.legs, decisions, score_fn)
                 else:
                     plan = plan_route(open_air, aerial_tps, plane=pid, walk=False, roads=False)
-                    plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
+                    plan.legs = sort_legs_by_region_plan(plan.legs, decisions, score_fn)
             else:
                 plan = plan_route(targets, teleports, walk=self.nav_walk(pid), plane=pid)
-                plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
+                plan.legs = sort_legs_by_region_plan(plan.legs, decisions, score_fn)
 
             prev = self._collect_aerial_pass
             prev_rec = self._active_route_record
@@ -2888,7 +2931,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 logger.info(f'Collectibles on {plane_obj.cn} (3d-flight): {run}')
             # If flight turned out regionally locked or stamina-bound mid-run, fall back to safe ground pass
             if (run is not None
-                    and run.aborted == 'enough'
+                    and getattr(run, 'aborted', None) == 'enough'
                     and (limit is None or not limit.reached())):
                 run_ground = _run_pass(flying=False)
                 if run_ground is not None:
@@ -2923,23 +2966,49 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         minutes = getattr(explore_cfg, 'TimeLimit', 30)
         return planes, DEFAULT_CATEGORIES, minutes
 
+    def has_remaining_targets(self, record, planes, categories, region_mode='auto', regions=None) -> bool:
+        """Whether any active plane still has available (non-cooldown) targets in the configured region scope."""
+        for plane in planes:
+            pid = MapPlane.find(plane).id
+            if pid not in COLLECTIBLE_PLANES:
+                continue
+            allow_fly = self.collectible_flight_enabled(pid)
+            if self.collectible_targets(
+                pid,
+                record,
+                categories=categories,
+                allow_flight=allow_fly,
+                region_mode=region_mode,
+                regions=regions,
+            ):
+                return True
+        return False
+
     @alasio_task('WorldExplore')
     def run(self):
-        planes, categories, minutes = self._run_options()
-        record = RouteRecord.for_config(self.config.config_name)
-        teleports = self.world_teleports_load()
-        limit = Timer(minutes * 60).start()
-        for cat in ALL_EXPLORE_CATEGORIES:
-            self.collected_counts[cat] = 0
-
         from tasks.explore.panel import (
             audit_plane_explore_panel,
             claim_explore_rewards,
             reconcile_route_record,
         )
+        from tasks.explore.region_plan import ExplorePanelStore, resolve_active_planes
 
-        for name in planes:
-            plane = MapPlane.find(name).id
+        planes, categories, minutes = self._run_options()
+        region_mode, regions, auto_continue = self._region_options()
+        active_planes = resolve_active_planes(
+            planes,
+            region_mode=region_mode,
+            configured_regions=regions,
+            allowed_planes=COLLECTIBLE_PLANES,
+        )
+        record = RouteRecord.for_config(self.config.config_name)
+        panel_store = ExplorePanelStore.for_config(self.config)
+        teleports = self.world_teleports_load()
+        limit = Timer(minutes * 60).start()
+        for cat in ALL_EXPLORE_CATEGORIES:
+            self.collected_counts[cat] = 0
+
+        for plane in active_planes:
             if plane not in COLLECTIBLE_PLANES:
                 continue
             if limit.reached():
@@ -2947,13 +3016,43 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             if not self.bigmap_plane_set(plane):
                 logger.warning(f'WorldCollectibles: {MapPlane.find(plane).cn} is not reachable yet')
                 continue
-            self.collect_plane(plane, record, categories=categories, limit=limit)
+            # Upfront official 探索度 audit when snapshot is missing or stale (>6h), so 100%-completed
+            # sub-regions & categories are synced to `done` BEFORE planning routes!
+            if plane in (100000, 101000):
+                age = panel_store.plane_age(plane) if panel_store is not None else None
+                if age is None or age > 6 * 3600:
+                    try:
+                        pre_stats = audit_plane_explore_panel(self, plane)
+                        if pre_stats:
+                            reconcile_route_record(record, pre_stats)
+                            record.save()
+                        claim_explore_rewards(self, plane)
+                    except Exception as e:
+                        logger.warning(f'WorldCollectibles: pre-route Explore panel sync skipped: {e}')
+                    if not self.bigmap_plane_set(plane):
+                        continue
+
+            self.collect_plane(
+                plane,
+                record,
+                categories=categories,
+                limit=limit,
+                region_mode=region_mode,
+                regions=regions,
+            )
             if getattr(self, '_facility_short_items', None) and not limit.reached():
                 self.farm_missing_facility_materials(plane, record, limit=limit)
                 if not limit.reached() and self.bigmap_plane_set(plane):
-                    self.collect_plane(plane, record, categories=('facility',), limit=limit)
+                    self.collect_plane(
+                        plane,
+                        record,
+                        categories=('facility',),
+                        limit=limit,
+                        region_mode=region_mode,
+                        regions=regions,
+                    )
             # Closed-loop official 探索度 reconciliation & safe regional reward claim on open-world planes
-            if plane in (100000, 101000):
+            if plane in (100000, 101000) and not limit.reached():
                 try:
                     stats = audit_plane_explore_panel(self, plane)
                     reopened = reconcile_route_record(record, stats)
@@ -2964,7 +3063,14 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             f'for {reopened_cats}'
                         )
                         if self.bigmap_plane_set(plane):
-                            self.collect_plane(plane, record, categories=reopened_cats, limit=limit)
+                            self.collect_plane(
+                                plane,
+                                record,
+                                categories=reopened_cats,
+                                limit=limit,
+                                region_mode=region_mode,
+                                regions=regions,
+                            )
                 except Exception as e:
                     logger.warning(f'WorldCollectibles: official Explore panel reconciliation skipped: {e}')
                 try:
@@ -2983,7 +3089,13 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             logger.warning(f'WorldCollectibles: failed to export explore report: {e}')
         logger.attr('CollectiblesHarvested', dict(self.collected_counts))
         self.ui_goto_main()
-        self.config.task_delay(server_update=True)
+        if auto_continue and limit.reached() and self.has_remaining_targets(
+            record, active_planes, categories, region_mode=region_mode, regions=regions
+        ):
+            logger.info('WorldCollectibles: time slice reached with uncollected targets remaining, resuming shortly')
+            self.config.task_delay(minute=1)
+        else:
+            self.config.task_delay(server_update=True)
 
 
 # Alias exposed for scheduler / task wiring

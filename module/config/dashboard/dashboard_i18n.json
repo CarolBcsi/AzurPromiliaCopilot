@@ -317,6 +317,62 @@
       }
     }
   },
+  "ExploreOverall": {
+    "_info": {
+      "zh-CN": {
+        "name": "探索 · 智能总览",
+        "help": "全地图官方探索项与一次性野外宝箱整体完成度，以及当前智能选定的推进子区域与剩余项数"
+      },
+      "en-US": {
+        "name": "Explore · Smart Overview",
+        "help": "Overall open-world exploration & field chest completion and active sub-region focus"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "已完成", "help": ""},
+      "en-US": {"name": "Done", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "总计", "help": ""},
+      "en-US": {"name": "Total", "help": ""}
+    }
+  },
+  "ExploreChest": {
+    "_info": {
+      "zh-CN": {
+        "name": "探索 · 野外宝箱",
+        "help": "新芽山谷、弗利斯城邦与夏露露村一次性野外宝箱累计开启进度"
+      },
+      "en-US": {
+        "name": "Explore · Field Chests",
+        "help": "One-time open-world field chests opened across all maps"
+      }
+    }
+  },
+  "ExploreFacility": {
+    "_info": {
+      "zh-CN": {
+        "name": "探索 · 增效设施",
+        "help": "两张大地图全部 9 个子区域建造增效设施完成进度"
+      },
+      "en-US": {
+        "name": "Explore · Facilities",
+        "help": "World exploration facilities built across all 9 sub-regions"
+      }
+    }
+  },
+  "ExploreBoss": {
+    "_info": {
+      "zh-CN": {
+        "name": "探索 · 强敌挑战",
+        "help": "大世界各子区域强敌挑战完成进度"
+      },
+      "en-US": {
+        "name": "Explore · World Bosses",
+        "help": "Open-world boss challenges cleared across all sub-regions"
+      }
+    }
+  },
   "ExploreAstraxiom": {
     "_info": {
       "zh-CN": {

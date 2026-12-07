@@ -5,6 +5,13 @@ Chest:
     WeeklyTarget:
       value: 10
       range: 0~999
+    RegionMode:
+      value: auto
+      option: [ auto, custom ]
+    Regions:
+      dt: filter-order
+      value: MapRegion_100001 > MapRegion_100002 > MapRegion_100003 > MapRegion_100004 > MapRegion_100005 > MapRegion_101001 > MapRegion_101002 > MapRegion_101003 > MapRegion_101004 > MapPlane_200000
+      option: [ MapRegion_100001, MapRegion_100002, MapRegion_100003, MapRegion_100004, MapRegion_100005, MapRegion_101001, MapRegion_101002, MapRegion_101003, MapRegion_101004, MapPlane_200000 ]
     Planes:
       dt: filter-order
       value: MapPlane_100000 > MapPlane_101000 > MapPlane_200000

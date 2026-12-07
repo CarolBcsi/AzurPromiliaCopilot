@@ -153,6 +153,23 @@ class StrollSpecialKibo(a.DashboardAmount):
     pass
 
 
+class ExploreOverall(a.DashboardPlanner):
+    Value: a.T_INT_GE0 = 0
+    Total: a.T_INT_GE0 = 0
+
+
+class ExploreChest(a.DashboardDynamicTotal):
+    pass
+
+
+class ExploreFacility(a.DashboardDynamicTotal):
+    pass
+
+
+class ExploreBoss(a.DashboardDynamicTotal):
+    pass
+
+
 class ExploreAstraxiom(a.DashboardDynamicTotal):
     pass
 

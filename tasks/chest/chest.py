@@ -28,7 +28,7 @@ from tasks.map.control.waypoint import GotoController, Waypoint
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import (
     MapPlane, WorldInteraction_23, WorldInteraction_24, WorldInteraction_25, WorldInteraction_29)
-from tasks.map.route.extra import boss_chest_targets, boss_targets, reborn_chest_targets
+from tasks.map.route.extra import boss_chest_targets, boss_targets, reborn_chest_targets, story_object_ids
 from tasks.map.route.planner import RoutePlan, RouteStop, plan_route, route_points
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.roads import OFFROAD, load_roads
@@ -552,19 +552,34 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             return False
         return self.nav_fly_has_stamina is False or self._chest_aerial_pass
 
-    def chest_targets(self, plane, record, allow_flight=None, include_reborn=None):
+    def _chest_region_options(self):
+        cfg = getattr(getattr(self, 'config', None), 'Chest', None)
+        if cfg is None:
+            return 'auto', None
+        return getattr(cfg, 'RegionMode', 'auto') or 'auto', getattr(cfg, 'Regions', None)
+
+    def chest_targets(self, plane, record, allow_flight=None, include_reborn=None, region_mode=None, regions=None):
         """
         Returns:
-            list[RouteTarget]: One-time chests of a plane not taken yet (automatically falling back to the
-                97 daily-respawning Silver Chest spots from `world_reborn_pos` when one-time chests are
-                exhausted or `include_reborn=True`). When 3D flight is enabled (`allow_flight`), unlocks
-                all non-gated chests on the plane; otherwise keeps the conservative ground-only filter.
+            list[RouteTarget]: One-time chests of a plane not taken yet (excluding `isstory == 1` quest props
+                and respecting `RegionMode`/`Regions`, automatically falling back to the 97 daily-respawning
+                Silver Chest spots from `world_reborn_pos` when one-time chests are exhausted or
+                `include_reborn=True`). When 3D flight is enabled (`allow_flight`), unlocks all non-gated
+                chests on the plane; otherwise keeps the conservative ground-only filter.
         """
+        from tasks.explore.region_plan import filter_targets_by_regions
+
         if allow_flight is None:
             allow_flight = self.chest_flight_enabled(plane)
         teleports = self.world_teleports(plane)
         gates = self.nav_gates_closed(plane)
-        candidates = [t for t in record.filter(select_targets(plane, categories=['chest']))
+        story_ids = story_object_ids(plane)
+        raw_chests = [t for t in select_targets(plane, categories=['chest']) if t.object_id not in story_ids]
+        if regions is not None or region_mode is not None:
+            raw_chests = filter_targets_by_regions(
+                plane, raw_chests, region_mode=region_mode or 'auto', configured_regions=regions
+            )
+        candidates = [t for t in record.filter(raw_chests)
                       if not any(g.covers(*t.position) for g in gates)]
         # Also sweep any unopened first-kill Golden Chests (`spawner=50103`) belonging to bosses
         # ALREADY defeated (`status == 'done'`), recovering any missed boss chests without visiting
@@ -578,9 +593,18 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                 ct for ct in record.filter(boss_chest_targets(plane))
                 if ct.ref in defeated_boss_ids and not any(g.covers(*ct.position) for g in gates)
             ]
+            if regions is not None or region_mode is not None:
+                missed_boss_chests = filter_targets_by_regions(
+                    plane, missed_boss_chests, region_mode=region_mode or 'auto', configured_regions=regions
+                )
             candidates = missed_boss_chests + candidates
         if include_reborn is True or (include_reborn is None and not candidates):
-            reborn = [t for t in record.filter(reborn_chest_targets(plane))
+            reborn_raw = reborn_chest_targets(plane)
+            if regions is not None or region_mode is not None:
+                reborn_raw = filter_targets_by_regions(
+                    plane, reborn_raw, region_mode=region_mode or 'auto', configured_regions=regions
+                )
+            reborn = [t for t in record.filter(reborn_raw)
                       if not any(g.covers(*t.position) for g in gates)]
             candidates = candidates + reborn
         if allow_flight:
@@ -625,21 +649,42 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                 return candidate
             tried.add(candidate)
 
-    def chest_plane(self, plane, record, need, limit):
+    def chest_plane(self, plane, record, need, limit, region_mode=None, regions=None):
         """
-        Open chests on a plane until this run has opened `need`.
-        Uses 3D aerial planning when flight is active (`AllOneTime` or confirmed no-stamina flyer); otherwise
-        harvests easy near-landing ground chests first and promotes to a 3D aerial pass if more chests are still
-        needed and flight remains allowed on the plane.
+        Open chests on a plane until this run has opened `need`, ordered by intelligent sub-region priority
+        (`RegionMode='auto'`) or explicit user sub-region selection (`RegionMode='custom'`).
         """
+        from tasks.explore.region_plan import (
+            ExplorePanelStore,
+            active_focus_text,
+            build_region_plan,
+            log_region_plan,
+            sort_legs_by_region_plan,
+            sync_explore_dashboard,
+        )
+
         teleports = self.world_teleports(plane)
         if not teleports:
             return
+        cfg_mode, cfg_regions = self._chest_region_options()
+        eff_mode = cfg_mode if region_mode is None else region_mode
+        eff_regions = cfg_regions if regions is None else regions
+        panel_store = ExplorePanelStore.for_config(getattr(self, 'config', None))
 
         def _run_pass(allow_flight):
-            targets = self.chest_targets(plane, record, allow_flight=allow_flight)
+            targets = self.chest_targets(
+                plane, record, allow_flight=allow_flight, region_mode=eff_mode, regions=eff_regions
+            )
+            decisions = build_region_plan(
+                plane, targets, panel_store=panel_store, region_mode=eff_mode, configured_regions=eff_regions
+            )
+            log_region_plan('Chest', plane, decisions, region_mode=eff_mode)
             if not targets:
                 return None
+            sync_explore_dashboard(
+                getattr(self, 'config', None), record, panel_store=panel_store,
+                focus_text=active_focus_text(plane, decisions),
+            )
             if allow_flight:
                 open_air = [t for t in targets if not self.nav_has_roof_above(plane, t.position, t.height)]
                 covered = [t for t in targets if self.nav_has_roof_above(plane, t.position, t.height)]
@@ -655,7 +700,15 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                     plan = plan_route(open_air, aerial_tps, plane=plane, walk=False, roads=False)
             else:
                 plan = plan_route(targets, teleports, plane=plane)
-            plan = cut_plan(plan, need - self.chest_count + CHEST_SPARE)
+            ordered_legs = sort_legs_by_region_plan(plan.legs, decisions, _leg_density)
+            kept, total_t = [], 0
+            max_keep = need - self.chest_count + CHEST_SPARE
+            for leg in ordered_legs:
+                if total_t >= max_keep:
+                    break
+                kept.append(leg)
+                total_t += len(leg.targets)
+            plan = RoutePlan(plane=plan.plane, legs=kept, unreachable=plan.unreachable)
             prev_aerial = self._chest_aerial_pass
             self._chest_aerial_pass = allow_flight
             try:
@@ -702,22 +755,46 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
 
     def has_remaining_onetime_chests(self, record) -> bool:
         """
-        Whether any configured plane still has available (non-cooldown) one-time field chests
+        Whether any active plane/sub-region still has available (non-cooldown) one-time field chests
         or unopened golden chests from defeated world bosses.
         """
-        for name in self.config.Chest.Planes:
-            plane = MapPlane.find(name).id
+        from tasks.explore.region_plan import resolve_active_planes
+
+        region_mode, regions = self._chest_region_options()
+        active_planes = resolve_active_planes(
+            self.config.Chest.Planes,
+            region_mode=region_mode,
+            configured_regions=regions,
+            allowed_planes=CHEST_PLANES,
+        )
+        for plane in active_planes:
             if plane not in CHEST_PLANES:
                 continue
             allow_fly = self.nav_fly_plane_allowed(plane=plane) and self.nav_fly_has_stamina is not True
-            if self.chest_targets(plane, record, allow_flight=allow_fly, include_reborn=False):
+            if self.chest_targets(
+                plane,
+                record,
+                allow_flight=allow_fly,
+                include_reborn=False,
+                region_mode=region_mode,
+                regions=regions,
+            ):
                 return True
         return False
 
     @alasio_task('Chest')
     def run(self):
+        from tasks.explore.region_plan import resolve_active_planes, sync_explore_dashboard
+
         weekly_cfg = int(self.config.Chest.WeeklyTarget)
         open_all = bool(self.config.Chest.AllOneTime) or weekly_cfg <= 0
+        region_mode, regions = self._chest_region_options()
+        active_planes = resolve_active_planes(
+            self.config.Chest.Planes,
+            region_mode=region_mode,
+            configured_regions=regions,
+            allowed_planes=CHEST_PLANES,
+        )
         current, total = 0, 0
         target = weekly_cfg
         if not open_all:
@@ -739,8 +816,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
         teleports = self.world_teleports_load()
         limit = Timer(self.config.Chest.TimeLimit * 60).start()
         self.chest_count = 0
-        for name in self.config.Chest.Planes:
-            plane = MapPlane.find(name).id
+        for plane in active_planes:
             if self.chest_count >= need or limit.reached():
                 break
             if plane not in CHEST_PLANES:
@@ -751,6 +827,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             self.chest_plane(plane, record, need, limit)
         record.save()
         self.world_teleports_save(teleports)
+        sync_explore_dashboard(getattr(self, 'config', None), record)
         logger.attr('ChestOpened', self.chest_count)
 
         if not open_all:

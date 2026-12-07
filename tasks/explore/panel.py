@@ -28,7 +28,7 @@ from tasks.explore.collectibles import (
 )
 from tasks.explore.minigames.data import minigame_targets
 from tasks.map.keywords import MapPlane, MapRegion
-from tasks.map.route.extra import boss_targets, facility_targets, scenic_targets
+from tasks.map.route.extra import boss_targets, facility_targets, scenic_targets, story_object_ids
 from tasks.map.route.target import select_targets
 
 # 1280x720 Adventure Map / 探索度 panel controls (live-calibrated 2026-12-06)
@@ -181,6 +181,7 @@ class RegionExploreStats:
 
 def _region_targets_for_category(plane: int, region_id: int, category: str) -> list:
     pid = MapPlane.find(plane).id
+    story_ids = story_object_ids(pid)
     if category == 'scenic':
         return [t for t in scenic_targets(pid) if t.region == region_id]
     if category == 'facility':
@@ -190,8 +191,14 @@ def _region_targets_for_category(plane: int, region_id: int, category: str) -> l
     if category == 'minigame':
         return [t for t in minigame_targets(pid) if t.region == region_id]
     if category == 'puzzle':
-        return [t for t in select_targets(pid, categories=list(PUZZLE_OBJECT_KINDS)) if t.region == region_id]
-    return [t for t in select_targets(pid, categories=[category]) if t.region == region_id]
+        return [
+            t for t in select_targets(pid, categories=list(PUZZLE_OBJECT_KINDS))
+            if t.region == region_id and t.object_id not in story_ids
+        ]
+    return [
+        t for t in select_targets(pid, categories=[category])
+        if t.region == region_id and t.object_id not in story_ids
+    ]
 
 
 _RECONCILE_CATEGORY_FIELDS = (
@@ -489,6 +496,15 @@ def audit_plane_explore_panel(wc, plane: int) -> List[RegionExploreStats]:
             wc.click_interval(EXPLORE_REGION_NEXT, interval=2.8)
         if stall_timer.reached():
             break
+
+    if results:
+        try:
+            from tasks.explore.region_plan import ExplorePanelStore
+            store = ExplorePanelStore.for_config(getattr(wc, 'config', None))
+            if store is not None:
+                store.save_plane_stats(pid, results)
+        except Exception as e:
+            logger.warning(f'ExplorePanel: failed to persist panel snapshot: {e}')
 
     if hasattr(wc, 'close_overlay_to_main'):
         wc.close_overlay_to_main(timeout=12.0, settle=0.8)
