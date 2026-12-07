@@ -180,7 +180,7 @@ class TestWorldFacilities:
         t100 = facility_targets(100000)
         t101 = facility_targets(101000)
         assert len(t100) == 19
-        assert len(t101) == 16
+        assert len(t101) == 17
         assert all(t.kind == 'facility' and t.reborn == '' for t in t100 + t101)
         mats = facility_materials(100000, t100[0].object_id)
         assert mats and all(iid > 0 and cnt > 0 for iid, cnt in mats)
@@ -215,7 +215,7 @@ class TestWorldFacilities:
 
             wc = col_mod.WorldCollectibles.__new__(col_mod.WorldCollectibles)
             wc.device = _FakeDev()
-            wc.nav_mounted = False
+            wc.nav_riding = False
             wc.collected_counts = {cat: 0 for cat in col_mod.ALL_EXPLORE_CATEGORIES}
             wc.is_in_main = lambda: state['in_main']
             wc.ui_additional = lambda: False

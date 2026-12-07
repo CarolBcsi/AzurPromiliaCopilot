@@ -221,7 +221,7 @@ class TestWorldChest:
         main.chest_count = 0
         assert main.chest_open(stop) == DONE
         assert main.chest_count == 1
-        assert calls['fight'] == [{'provoke': True, 'timeout': 45}]
+        assert calls['fight'] == [{'provoke': True, 'timeout': 45, 'shiny_action': 'abort'}]
         assert calls['goto'] == [(464.9, -203.2)]
 
         # Shiny / avoid never retries or opens
