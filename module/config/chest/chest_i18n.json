@@ -3,31 +3,31 @@
     "_info": {
       "zh-CN": {
         "name": "野外宝箱",
-        "help": "传送到宝箱附近开启野外宝箱，完成周常活跃「开启10个野外随机宝箱」。野外任何宝箱都算数，一次性宝箱开过就不会再去。"
+        "help": "通过 3D 飞行与多层寻路全图开启大世界一次性宝箱、首领首通金质宝箱与每日刷新银质宝箱（顺路自动完成周常活跃「开启10个野外随机宝箱」），已开过的一次性宝箱自动记录不再重复前往。"
       },
       "en-US": {
         "name": "Field Chests",
-        "help": "Teleport near the chests of the open world and open them, for the weekly activity quest \"Open 10 random field chests\". Any field chest counts; one-time chests already opened are not visited again."
+        "help": "Sweep all open-world one-time chests, boss first-clear golden chests, and daily respawning silver chests via 3D flight and multi-layer navigation (automatically fulfilling the weekly 10-chest quest along the way)."
+      }
+    },
+    "AllOneTime": {
+      "zh-CN": {
+        "name": "开启全部野外宝箱",
+        "help": "默认开启：不限每周 10 个，持续开启所选地图内所有未开的一次性宝箱、首领金箱及每日刷新银箱，单次时间到后若仍有未开一次性宝箱将自动接续，直至全图开完。关闭后仅按下方「每周开启数量」达成即停。"
+      },
+      "en-US": {
+        "name": "Open All Field Chests",
+        "help": "Enabled by default: do not stop at 10 per week — sweep all unopened one-time chests, missed boss golden chests, and daily respawning silver chests across selected maps until exhausted. Turn off to stop once Chests per Week is reached."
       }
     },
     "WeeklyTarget": {
       "zh-CN": {
         "name": "每周开启数量",
-        "help": "每周开启这么多宝箱后就停到下周一 04:00，周常活跃需要 10 个。"
+        "help": "仅在关闭「开启全部野外宝箱」时生效：每周开启达到此数量后休眠至下周一 04:00（周常活跃仅需 10 个；设为 0 同样代表不限数量全开）。"
       },
       "en-US": {
         "name": "Chests per Week",
-        "help": "Stop until Monday 04:00 once this many chests are opened in the week, the weekly quest needs 10."
-      }
-    },
-    "AllOneTime": {
-      "zh-CN": {
-        "name": "开启全部一次性宝箱",
-        "help": "不限每周数量，把能走到的一次性宝箱都开掉，直到时间用完。"
-      },
-      "en-US": {
-        "name": "Open All One-time Chests",
-        "help": "Do not stop at the weekly number, open every one-time chest within reach until the time is up."
+        "help": "Only applies when Open All Field Chests is off: pause until Monday 04:00 once this many chests are opened (weekly quest needs 10; 0 means unlimited)."
       }
     },
     "Planes": {
@@ -36,7 +36,8 @@
         "help": "在哪些地图找宝箱，按顺序。弗利斯城邦需要星识等级 25。",
         "option_i18n": {
           "MapPlane_100000": "新芽山谷",
-          "MapPlane_101000": "弗利斯城邦"
+          "MapPlane_101000": "弗利斯城邦",
+          "MapPlane_200000": "夏露露村"
         }
       },
       "en-US": {
@@ -44,18 +45,19 @@
         "help": "Maps to look for chests on, in this order. 弗利斯城邦 opens at 星识 level 25.",
         "option_i18n": {
           "MapPlane_100000": "新芽山谷",
-          "MapPlane_101000": "弗利斯城邦"
+          "MapPlane_101000": "弗利斯城邦",
+          "MapPlane_200000": "夏露露村"
         }
       }
     },
     "TimeLimit": {
       "zh-CN": {
         "name": "时间上限",
-        "help": "每次最多花多少分钟。"
+        "help": "单次调度切片最多运行多少分钟（全开模式下若仍有未开一次性宝箱，让出调度后会自动继续）。"
       },
       "en-US": {
         "name": "Time Limit",
-        "help": "Minutes one run may take at most."
+        "help": "Minutes one run slice may take at most (automatically resumes after yielding while unopened one-time chests remain)."
       }
     }
   }

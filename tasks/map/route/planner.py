@@ -25,6 +25,7 @@ import numpy as np
 
 from alasio.logger import logger
 
+from functools import lru_cache
 from tasks.map.route.objects import plane_id
 from tasks.map.route.roads import OFFROAD, RoadRoute, load_roads
 from tasks.map.route.target import RouteTarget
@@ -294,7 +295,64 @@ class _Reach:
         return out
 
 
-def distance_matrix(points, walk=None, roads=None, reach=None, indices=None):
+@lru_cache(maxsize=8)
+def permanent_airwall_segments(plane: int):
+    """
+    Cached `(S, 2, 2)` float64 array of infinite-height permanent `air_wall` boundary segments on `plane`
+    (e.g. `WorldGate_200499` outer boundary & `WorldGate_200500` central crystal wall on 100000,
+    `WorldGate_200135` outer boundary on 101000) so straight-line 3D aerial planning never routes across
+    concave boundary bays or permanent airwall rings.
+    """
+    from tasks.map.keywords.classes import WorldGate
+
+    pid = plane_id(plane)
+    segs = []
+    for gate in WorldGate.instances.values():
+        if (
+            gate.plane_id == pid
+            and gate.kind == 'air_wall'
+            and not gate.initially_off
+            and gate.loop
+            and not gate.appear
+            and not gate.disappear
+        ):
+            loop = gate.loop
+            n = len(loop)
+            for idx in range(n):
+                segs.append((loop[idx], loop[(idx + 1) % n]))
+    if not segs:
+        return np.zeros((0, 2, 2), dtype=np.float64)
+    return np.asarray(segs, dtype=np.float64)
+
+
+def airwall_crossing_mask(starts, ends, plane: int):
+    """
+    Vectorized `(N, M)` boolean mask that is True wherever segment `starts[i] -> ends[j]` strictly intersects
+    any permanent `air_wall` boundary segment on `plane`.
+    """
+    a = np.asarray(starts, dtype=np.float64).reshape(-1, 2)
+    b = np.asarray(ends, dtype=np.float64).reshape(-1, 2)
+    segs = permanent_airwall_segments(plane)
+    if not len(a) or not len(b) or not len(segs):
+        return np.zeros((len(a), len(b)), dtype=bool)
+    c = segs[:, 0, :]  # (S, 2)
+    d = segs[:, 1, :]  # (S, 2)
+    # Broadcast shapes: a=(N,1,1,2), b=(1,M,1,2), c=(1,1,S,2), d=(1,1,S,2)
+    ax, az = a[:, None, None, 0], a[:, None, None, 1]
+    bx, bz = b[None, :, None, 0], b[None, :, None, 1]
+    cx, cz = c[None, None, :, 0], c[None, None, :, 1]
+    dx, dz = d[None, None, :, 0], d[None, None, :, 1]
+    cdx, cdz = dx - cx, dz - cz
+    abx, abz = bx - ax, bz - az
+    d1 = cdx * (az - cz) - cdz * (ax - cx)
+    d2 = cdx * (bz - cz) - cdz * (bx - cx)
+    d3 = abx * (cz - az) - abz * (cx - ax)
+    d4 = abx * (dz - az) - abz * (dx - ax)
+    hit = (((d1 > 0.) & (d2 < 0.)) | ((d1 < 0.) & (d2 > 0.))) & (((d3 > 0.) & (d4 < 0.)) | ((d3 < 0.) & (d4 > 0.)))
+    return hit.any(axis=2)
+
+
+def distance_matrix(points, walk=None, roads=None, reach=None, indices=None, plane=0):
     """
     Walking cost estimates between points, each way on its own: on the walk grid for all pairs in moderate
     groups (<= 2000 pairs) or pairs closer than LINE_PAIRS_M (with BLOCKED_FACTOR on unchecked long off-road
@@ -303,6 +361,10 @@ def distance_matrix(points, walk=None, roads=None, reach=None, indices=None):
     """
     d = _euclid(points)
     if walk is None or len(points) < 2:
+        if walk is None and plane and len(points) >= 2:
+            cross = airwall_crossing_mask(points, points, plane)
+            if cross.any():
+                d = np.where(cross, d * UNREACHABLE_FACTOR, d)
         return d
     a, b = np.triu_indices(len(points), 1)
     near = (d[a, b] <= LINE_PAIRS_M) if len(a) > 2000 else np.ones(len(a), dtype=bool)
@@ -328,7 +390,7 @@ def distance_matrix(points, walk=None, roads=None, reach=None, indices=None):
     return d
 
 
-def cost_matrix(starts, ends, walk=None, roads=None, reach=None, start_idx=None, end_idx=None):
+def cost_matrix(starts, ends, walk=None, roads=None, reach=None, start_idx=None, end_idx=None, plane=0):
     """
     Walking cost estimates from each start to each end, as distance_matrix()
 
@@ -339,6 +401,10 @@ def cost_matrix(starts, ends, walk=None, roads=None, reach=None, start_idx=None,
     b = np.asarray(ends, dtype=np.float64).reshape(-1, 2)
     d = np.hypot(a[:, None, 0] - b[None, :, 0], a[:, None, 1] - b[None, :, 1])
     if walk is None or not len(a) or not len(b):
+        if walk is None and plane and len(a) and len(b):
+            cross = airwall_crossing_mask(a, b, plane)
+            if cross.any():
+                d = np.where(cross, d * UNREACHABLE_FACTOR, d)
         return d
     i, j = np.nonzero(d <= LINE_PAIRS_M)
     if len(i):
@@ -786,7 +852,7 @@ def plan_route(targets, teleports, walk=None, plane=None, max_leg_length=MAX_LEG
     target_idx = np.arange(len(here), dtype=np.int64)
     tp_idx = len(here) + np.arange(len(teleports), dtype=np.int64)
     landing_costs = cost_matrix(positions, landing_pts, walk, roads, reach=reach,
-                                start_idx=target_idx, end_idx=tp_idx) \
+                                start_idx=target_idx, end_idx=tp_idx, plane=plane) \
         if here else np.zeros((0, len(teleports)))
     nearest = {id(target): (teleports[int(np.argmin(row))], float(np.min(row)))
                for target, row in zip(here, landing_costs)}
@@ -816,7 +882,7 @@ def plan_route(targets, teleports, walk=None, plane=None, max_leg_length=MAX_LEG
             continue
         points = [teleport.landing] + [t.position for t in group]
         grp_indices = [tp_point_idx[id(teleport)]] + [target_order[id(t)] for t in group]
-        d = distance_matrix(points, walk, roads, reach=reach, indices=grp_indices)
+        d = distance_matrix(points, walk, roads, reach=reach, indices=grp_indices, plane=plane)
         route_cache = {}
         if detours and walk is not None and len(here) <= 200 and len(group) <= EXACT_TOUR_TARGETS:
             order = _refine_tour_detours(d, points, walk, roads, deadline=deadline, route_cache=route_cache)[1:]

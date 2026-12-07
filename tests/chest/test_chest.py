@@ -274,3 +274,52 @@ class TestWorldChest:
         assert len(takeoffs) == 2 and takeoffs[1] > takeoffs[0]
         assert fake_joy.holds == [(180.0, 1.5, True)]
         assert flies == [(-67.0, 855.2)]
+
+    @image('base/world_day.webp')
+    def test_chest_full_sweep_default_and_auto_resume(self, main: Chest, monkeypatch, tmp_path):
+        from tasks.chest.chest import CHEST_PLANES
+
+        # Out-of-the-box config defaults to unrestricted full-map sweep across all 3 maps
+        assert main.config.Chest.AllOneTime is True
+        assert 200000 in CHEST_PLANES
+        assert 'MapPlane_200000' in main.config.Chest.Planes
+        assert main.config.WorldExplore.IncludeChests is True
+        assert 'chest' in main.config.WorldExplore.Categories
+
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        monkeypatch.setattr(RouteRecord, 'for_config', classmethod(lambda cls, name: record))
+        main.world_teleports_load = lambda: {}
+        main.world_teleports_save = lambda tp: None
+        main.bigmap_plane_set = lambda plane: True
+        main.ui_goto_main = lambda: None
+
+        delays = []
+        calls = []
+        needs = []
+        main.config.task_delay = lambda **kw: delays.append(kw)
+        main.config.task_call = lambda name: calls.append(name)
+
+        # 1. Default AllOneTime=True + TimeLimit slice reached with unopened chests left -> 1-min auto-resume
+        main.config.Chest.TimeLimit = 0
+        main.has_remaining_onetime_chests = lambda rec: True
+        main.chest_plane = lambda plane, rec, need, lim: needs.append((plane, need))
+        main.run()
+        assert delays[-1] == {'minute': 1}
+
+        # 2. Default AllOneTime=True once all one-time chests are exhausted -> daily reset (never Monday 7-day sleep)
+        main.config.Chest.TimeLimit = 30
+        main.has_remaining_onetime_chests = lambda rec: False
+        needs.clear()
+        main.run()
+        assert all(need > 1000 for _, need in needs)
+        assert {plane for plane, _ in needs} == {100000, 101000, 200000}
+        assert delays[-1] == {'server_update': True}
+
+        # 3. Custom WeeklyTarget > 10 with AllOneTime=False is never clamped down to 10
+        main.config.Chest.AllOneTime = False
+        main.config.Chest.WeeklyTarget = 25
+        main.chest_weekly_progress = lambda: (10, 10)
+        needs.clear()
+        main.run()
+        assert needs and needs[0][1] == 15
+

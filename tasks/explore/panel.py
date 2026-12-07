@@ -204,6 +204,17 @@ _RECONCILE_CATEGORY_FIELDS = (
 )
 
 
+def _open_explore_group_count(targets, record, category: str) -> int:
+    """
+    Count open explore targets, deduplicating shared `explore_id` (`ref`) groups for `facility`
+    (e.g. 融冬湖 has 5 facility objects across 4 distinct `explore.json` rows).
+    """
+    avail = [t for t in targets if record.available(t)]
+    if category == 'facility':
+        return len({t.ref if getattr(t, 'ref', 0) else t.key for t in avail})
+    return len(avail)
+
+
 def reconcile_route_record(record, stats_list: Iterable[RegionExploreStats]) -> Dict[str, int]:
     """
     Bidirectional closed-loop reconciliation between official in-game `探索度` counts and `RouteRecord`.
@@ -243,7 +254,7 @@ def reconcile_route_record(record, stats_list: Iterable[RegionExploreStats]) -> 
                     )
                 continue
             missing_in_game = official_total - official_done
-            already_open = sum(1 for t in targets if record.available(t))
+            already_open = _open_explore_group_count(targets, record, cat)
             if already_open >= missing_in_game:
                 continue
             cleared = 0
@@ -253,7 +264,7 @@ def reconcile_route_record(record, stats_list: Iterable[RegionExploreStats]) -> 
                 if entry and entry.get('status') in ('failed', 'skipped', 'unreachable'):
                     record.entries.pop(t.key, None)
                     cleared += 1
-            already_open = sum(1 for t in targets if record.available(t))
+            already_open = _open_explore_group_count(targets, record, cat)
             # Step 2: only if open + reopened-failed still < official missing count, reopen stale false-positive `done`s
             if already_open < missing_in_game:
                 for t in targets:

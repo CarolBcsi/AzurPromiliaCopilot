@@ -11,6 +11,7 @@ Run:
     .venv/bin/python -m dev_tools.explore_extra_extract
 """
 import json
+import math
 import re
 from pathlib import Path
 
@@ -122,6 +123,7 @@ def extract(tables_dir: Path = DATA_ROOT) -> dict:
             hbc_lv1_by_group[int(r.get('groupId', 0) or 0)] = r
 
     facilities: dict[str, list] = {'100000': [], '101000': []}
+    facility_signs: dict[str, list[float]] = {}
     seen_facility_oids: set[int] = set()
     for r in ex['rows']:
         if int(r.get('exploreType', 0) or 0) != 2:
@@ -142,6 +144,15 @@ def extract(tables_dir: Path = DATA_ROOT) -> dict:
                 continue
             seen_facility_oids.add(oid)
             x, z, y = _parse_pos(obj['position'])
+            rot_raw = str(obj.get('rotation', '0|0|0') or '0|0|0').split('|')
+            yaw_deg = float(rot_raw[1]) if len(rot_raw) >= 2 else 0.0
+            off_raw = str(hcw_row.get('objectOffset', '0|0|0') or '0|0|0').split('|')
+            if len(off_raw) >= 3:
+                ox, _oy, oz = float(off_raw[0]), float(off_raw[1]), float(off_raw[2])
+                rad = math.radians(yaw_deg)
+                sx = round(x + ox * math.cos(rad) + oz * math.sin(rad), 3)
+                sz = round(z - ox * math.sin(rad) + oz * math.cos(rad), 3)
+                facility_signs[str(oid)] = [sx, sz]
             gid = int(hcw_row.get('groupId', 0) or 0)
             mat_str = str(hbc_lv1_by_group.get(gid, {}).get('material', '') or '')
             facilities[str(plane)].append([
@@ -247,6 +258,7 @@ def extract(tables_dir: Path = DATA_ROOT) -> dict:
         'reborn_chests': reborn_chests,
         'scenic': scenic,
         'facilities': facilities,
+        'facility_signs': facility_signs,
         'bosses': bosses,
         'regional_kibos': regional_kibos,
         'puzzle_spawners': puzzle_spawners,

@@ -160,6 +160,18 @@ def facility_materials(plane, object_id: int) -> list[tuple[int, int]]:
     return []
 
 
+def facility_sign_position(plane, object_id: int) -> Optional[tuple[float, float]]:
+    """
+    Return the rotated world `(x, z)` coordinate of a facility's interactive `建造` signboard
+    (`worldmap` transform + `home_collection_world.objectOffset`), or None when unavailable.
+    """
+    _pid(plane)
+    raw = load_explore_extra().get('facility_signs', {}).get(str(int(object_id)))
+    if isinstance(raw, (list, tuple)) and len(raw) >= 2:
+        return float(raw[0]), float(raw[1])
+    return None
+
+
 def boss_targets(plane, max_level: Optional[int] = None) -> list[RouteTarget]:
     """
     Open-World Bosses (`强敌挑战` / `头目挑战`, explore.json exploreType=3 & 8, 15 EXP + first-kill chest):

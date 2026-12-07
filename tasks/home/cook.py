@@ -88,6 +88,8 @@ class HomeCook(ProductionPanel, HomeFeed):
         return COOK_TABS, COOK_TAB_ALL
 
     def cook_select(self, name):
+        if getattr(self, 'device', None) is None:
+            return self.panel_select(name, tab=COOK_TAB_ALL, tabs=COOK_TABS)
         if self.panel_selected(name):
             return True
         tabs, tab = self.cook_tab_layout()

@@ -39,7 +39,7 @@ from tasks.map.world.world import DONE, FAILED, World
 # The weekly quest 开启10个野外随机宝箱
 WEEKLY_QUEST = 1007
 # Maps with one-time chests, minimap images and walk grids
-CHEST_PLANES = (100000, 101000)
+CHEST_PLANES = (100000, 101000, 200000)
 # The interactions 开启宝箱 of the chests (world_interact), the row on the HUD reads 宝箱 (WorldInteract HUD_TEXTS)
 CHEST_INTERACTIONS = [WorldInteraction_23, WorldInteraction_24, WorldInteraction_25, WorldInteraction_29]
 # Metres a chest may be above or below the landing it is reached from, the walk does not climb cliffs yet
@@ -543,16 +543,14 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
     def chest_flight_enabled(self, plane):
         """
         Whether 3D aerial chest harvesting should unlock high-altitude / cross-terrain one-time chests on `plane`.
-        Requires regional flight allowed and not a stamina-bound glider; enabled automatically once no-stamina
-        flight is confirmed (`nav_fly_has_stamina is False`), when `AllOneTime` is on, or during the aerial pass.
+        Requires regional flight allowed and not a stamina-bound glider; active once no-stamina flight is confirmed
+        (`nav_fly_has_stamina is False`) or during an explicit aerial pass (`_chest_aerial_pass`).
         """
         if not self.nav_fly_plane_allowed(plane=plane):
             return False
         if self.nav_fly_has_stamina is True:
             return False
-        return (self.nav_fly_has_stamina is False
-                or bool(self.config.Chest.AllOneTime)
-                or self._chest_aerial_pass)
+        return self.nav_fly_has_stamina is False or self._chest_aerial_pass
 
     def chest_targets(self, plane, record, allow_flight=None, include_reborn=None):
         """
@@ -674,10 +672,22 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             finally:
                 self._chest_aerial_pass = prev_aerial
 
-        if self.chest_flight_enabled(plane):
+        prefer_flight = self.chest_flight_enabled(plane) or (
+            (bool(self.config.Chest.AllOneTime) or int(self.config.Chest.WeeklyTarget) <= 0 or need > 10)
+            and self.nav_fly_plane_allowed(plane=plane)
+            and self.nav_fly_has_stamina is not True
+        )
+        if prefer_flight:
             run = _run_pass(allow_flight=True)
             if run is not None:
                 logger.info(f'Chests on {MapPlane.find(plane).cn}: {run}')
+            if (run is not None
+                    and getattr(run, 'aborted', None) == 'enough'
+                    and self.chest_count < need
+                    and not limit.reached()):
+                run_g = _run_pass(allow_flight=False)
+                if run_g is not None:
+                    logger.info(f'Chests on {MapPlane.find(plane).cn} (ground fallback): {run_g}')
             return
 
         run = _run_pass(allow_flight=False)
@@ -690,20 +700,41 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             if run2 is not None:
                 logger.info(f'Chests on {MapPlane.find(plane).cn} (3d-flight): {run2}')
 
+    def has_remaining_onetime_chests(self, record) -> bool:
+        """
+        Whether any configured plane still has available (non-cooldown) one-time field chests
+        or unopened golden chests from defeated world bosses.
+        """
+        for name in self.config.Chest.Planes:
+            plane = MapPlane.find(name).id
+            if plane not in CHEST_PLANES:
+                continue
+            allow_fly = self.nav_fly_plane_allowed(plane=plane) and self.nav_fly_has_stamina is not True
+            if self.chest_targets(plane, record, allow_flight=allow_fly, include_reborn=False):
+                return True
+        return False
+
     @alasio_task('Chest')
     def run(self):
-        current, total = self.chest_weekly_progress()
-        target = min(self.config.Chest.WeeklyTarget, total or self.config.Chest.WeeklyTarget)
-        logger.attr('ChestWeekly', f'{current}/{target}')
-        if current >= target and not self.config.Chest.AllOneTime:
-            logger.info('Chests of the week done')
-            self.ui_goto_main()
-            self.config.task_delay(server_update='weekday1-04:00')
-            return
+        weekly_cfg = int(self.config.Chest.WeeklyTarget)
+        open_all = bool(self.config.Chest.AllOneTime) or weekly_cfg <= 0
+        current, total = 0, 0
+        target = weekly_cfg
+        if not open_all:
+            current, total = self.chest_weekly_progress()
+            logger.attr('ChestWeekly', f'{current}/{target}')
+            if total > 0 and target <= total and current >= target:
+                logger.info('Chests of the week done')
+                self.ui_goto_main()
+                self.config.task_delay(server_update='weekday1-04:00')
+                return
 
-        need = max(target - current, 0)
-        if self.config.Chest.AllOneTime:
-            need = 999
+        if open_all:
+            need = 999999
+        elif total > 0 and target <= total:
+            need = max(target - current, 0)
+        else:
+            need = max(target - min(current, total or current), 1)
         record = RouteRecord.for_config(self.config.config_name)
         teleports = self.world_teleports_load()
         limit = Timer(self.config.Chest.TimeLimit * 60).start()
@@ -722,11 +753,18 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
         self.world_teleports_save(teleports)
         logger.attr('ChestOpened', self.chest_count)
 
-        current, total = self.chest_weekly_progress()
+        if not open_all:
+            current, total = self.chest_weekly_progress()
         self.ui_goto_main()
         self.config.task_call('DailyQuest')
         self.config.task_call('BattlePass')
-        if current >= target:
+        if open_all:
+            if limit.reached() and self.has_remaining_onetime_chests(record):
+                logger.info('Chest: time limit reached with unopened one-time chests remaining, resuming shortly')
+                self.config.task_delay(minute=1)
+            else:
+                self.config.task_delay(server_update=True)
+        elif (total > 0 and target <= total and current >= target) or self.chest_count >= need:
             self.config.task_delay(server_update='weekday1-04:00')
         else:
             # Out of chests or time for today, try again tomorrow

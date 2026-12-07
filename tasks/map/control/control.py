@@ -844,12 +844,36 @@ class MapControl(NavState):
 
     def nav_flight_clear_of_gates(self, plane, a, b):
         """
-        True if the direct aerial chord `a -> b` does not enter any closed `WorldGate` polygon
-        (storm walls, poison zones, story-locked air walls).
+        True if the direct aerial chord `a -> b` neither crosses any permanent or closed `air_wall` boundary loop
+        (e.g. `WorldGate_200499` outer bay on 100000, `WorldGate_200500` central crystal airwall, `WorldGate_200135`
+        on 101000) nor enters any closed `WorldGate` region/footprint polygon (storm walls, poison zones).
         """
+        from tasks.map.route.planner import airwall_crossing_mask
+
+        if plane and bool(airwall_crossing_mask([a], [b], int(plane))[0, 0]):
+            return False
         gates = self.nav_gates_closed(plane)
         if not gates:
             return True
+        ax, az = float(a[0]), float(a[1])
+        bx, bz = float(b[0]), float(b[1])
+        abx, abz = bx - ax, bz - az
+        for gate in gates:
+            if gate.loop:
+                loop = gate.loop
+                n = len(loop)
+                for idx in range(n):
+                    cx, cz = loop[idx]
+                    dx, dz = loop[(idx + 1) % n]
+                    cdx, cdz = dx - cx, dz - cz
+                    d1 = cdx * (az - cz) - cdz * (ax - cx)
+                    d2 = cdx * (bz - cz) - cdz * (bx - cx)
+                    if not ((d1 > 0. and d2 < 0.) or (d1 < 0. and d2 > 0.)):
+                        continue
+                    d3 = abx * (cz - az) - abz * (cx - ax)
+                    d4 = abx * (dz - az) - abz * (dx - ax)
+                    if (d3 > 0. and d4 < 0.) or (d3 < 0. and d4 > 0.):
+                        return False
         walk = load_walk(plane) if plane else None
         if walk is None:
             return True
@@ -1201,16 +1225,21 @@ class MapControl(NavState):
         self.nav_fly_fails = 0
         self._fly_plane_fails_map()[plane_id] = 0
         if self.nav_fly_has_stamina is None:
-            # Confirm across 2 frames so a single bright-background frame never misclassifies a stamina-free flyer
-            s1 = self.flight_stamina() is not None
-            if s1:
-                confirm = Timer(0.12, count=1).start()
+            # Confirm across 3 frames (0.15s apart) so a bright cliff/water takeoff backdrop never misclassifies
+            # a stamina-free true flyer (e.g. 森彩灵蝶) as a stamina glider.
+            s_hits = int(self.flight_stamina() is not None)
+            for _ in range(2):
+                if not s_hits:
+                    break
+                confirm = Timer(0.15, count=1).start()
                 while not confirm.reached():
                     self.device.screenshot()
-                s2 = self.flight_stamina() is not None
-                self.nav_fly_has_stamina = bool(s1 and s2)
-            else:
-                self.nav_fly_has_stamina = False
+                if self.flight_stamina() is not None:
+                    s_hits += 1
+                else:
+                    s_hits = 0
+                    break
+            self.nav_fly_has_stamina = s_hits >= 3
         self._nav_sync_speed_max(FlyMotion)
         self._nav_count('fly_takeoff')
 
@@ -1222,6 +1251,7 @@ class MapControl(NavState):
         """Hold `FLY_UP` for up to `seconds`, stopping early if stamina dips below `FLY_STAMINA_CLIMB_MIN`."""
         end_t = time.time() + max(seconds, 0.)
         check_stam = self.nav_fly_has_stamina is not False
+        no_stam_streak = 0
         self.joystick.fly_up_hold(True)
         try:
             while time.time() < end_t:
@@ -1234,9 +1264,17 @@ class MapControl(NavState):
                     break
                 if check_stam:
                     stam = self.flight_stamina()
-                    if stam is not None and stam < self.FLY_STAMINA_CLIMB_MIN:
-                        logger.info(f'Fly climb stopped early at stamina {stam:.2f}')
-                        break
+                    if stam is None:
+                        no_stam_streak += 1
+                        if no_stam_streak >= 3:
+                            logger.info('Fly climb: 3 airborne frames with no stamina bar -> stamina-free true flyer')
+                            self.nav_fly_has_stamina = False
+                            check_stam = False
+                    else:
+                        no_stam_streak = 0
+                        if stam < self.FLY_STAMINA_CLIMB_MIN:
+                            logger.info(f'Fly climb stopped early at stamina {stam:.2f}')
+                            break
         finally:
             self.joystick.fly_vertical_release()
 
@@ -1338,6 +1376,12 @@ class MapControl(NavState):
         """
         tuning = self._nav_flight_tuning()
         start_pos = self.minimap.position
+        if start_pos is None:
+            img = getattr(getattr(self, 'device', None), 'image', None)
+            if isinstance(getattr(img, 'ndim', None), int) and self.minimap.plane:
+                start_pos = self.minimap.update(img, rotation=False).position
+            if start_pos is None:
+                start_pos = getattr(self.minimap, '_prior', None)
         init_heading = bearing(start_pos, waypoint.position) if start_pos is not None else None
         start_y, end_y, peak_y = self.nav_flight_profile(
             self.minimap.plane, start_pos, waypoint.position, waypoint.height)
@@ -1348,11 +1392,13 @@ class MapControl(NavState):
             if (start_y is not None and peak_y is not None) else 0.
         )
         horiz_dist = distance(start_pos, waypoint.position) if start_pos is not None else math.inf
-        est_rate = (5.4 if self.nav_fly_has_stamina is False else 3.0) * tuning['climb_eff']
-        # For steep nearby cliffs/summits (incl. +80..215m peaks from _climb_to_upper_platform),
+        # Live-calibrated on CloudWeb 日渡塔 (+163..210m): true_flyer FLY_UP vertical speed is 4.00 m/s
+        # (1/3 of fast_move_speed=12000), so 4.45 * 0.85 = 3.78 m/s guarantees clearing 335.3m pinnacles.
+        est_rate = (4.45 if self.nav_fly_has_stamina is False else 3.0) * tuning['climb_eff']
+        # For steep nearby cliffs/summits or extreme sky-towers (e.g. 日渡塔 +160..215m),
         # hover-climb the full required altitude during takeoff before flying horizontally into the wall.
-        if climb_need_m >= 12.0 and horiz_dist < climb_need_m * 2.5:
-            init_cap = 45.0 if self.nav_fly_has_stamina is False else (
+        if climb_need_m >= 12.0 and (horiz_dist < climb_need_m * 3.0 or climb_need_m >= 110.0):
+            init_cap = 66.0 if self.nav_fly_has_stamina is False else (
                 18.0 if self.nav_fly_has_stamina is not True else 4.5
             )
         else:
@@ -1364,10 +1410,25 @@ class MapControl(NavState):
         if not self.fly_takeoff(climb_s=init_climb, heading=init_heading):
             return ['no_fly']
         true_flyer = self.nav_fly_has_stamina is False
-        climb_rate = (5.4 if true_flyer else 3.0) * tuning['climb_eff']
+        climb_rate = (4.45 if true_flyer else 3.0) * tuning['climb_eff']
+        if (
+            true_flyer
+            and climb_s is None
+            and climb_need_m >= 12.0
+            and (horiz_dist < climb_need_m * 3.0 or climb_need_m >= 110.0)
+        ):
+            full_init = min(max(climb_need_m / climb_rate, 1.5), 66.0)
+            if full_init > init_climb + 1.0:
+                extra_init = full_init - init_climb
+                logger.info(
+                    f'GotoFly: true_flyer newly confirmed on takeoff, completing vertical climb '
+                    f'+{extra_init:.1f}s ({init_climb:.1f}s -> {full_init:.1f}s)'
+                )
+                self._fly_climb_pulse(extra_init)
+                init_climb = full_init
         descent_rate = 6.5
         climb_budget_s = min(max(climb_need_m / climb_rate, 0.7 if true_flyer else 1.0),
-                             48.0 if true_flyer else 20.0)
+                             72.0 if true_flyer else 20.0)
         # Check once whether the target sits on an elevated ledge/bridge/cliff above lower ground,
         # and whether the 3D NavMesh has an explicit upper-surface polygon at `waypoint.position`.
         target_has_drop = False
@@ -1379,7 +1440,7 @@ class MapControl(NavState):
             if mesh_g is not None:
                 near_ys = [
                     float(mesh_g.height(tr, waypoint.position))
-                    for tr in mesh_g.candidates(waypoint.position, radius=2.0)
+                    for tr in mesh_g.candidates(waypoint.position, radius=4.0)
                 ]
                 target_has_drop = any(y < end_y - 3.0 for y in near_ys)
                 upper_ys = [
@@ -1390,8 +1451,15 @@ class MapControl(NavState):
                 target_has_upper_poly = any(abs(y - end_y) <= 3.5 for y in upper_ys)
 
         def _over_upper_platform(pt) -> bool:
-            if not target_has_drop or not target_has_upper_poly or mesh_g is None or pt is None or end_y is None:
+            if not target_has_drop or pt is None or end_y is None:
                 return True
+            dist_pt = distance(pt, waypoint.position)
+            if not target_has_upper_poly or mesh_g is None:
+                # Un-navmeshed spire/pillar (e.g. 融冬湖 400291 at y=260.1m, 日渡塔 400341 at y=335.3m):
+                # only treat directly over the pillar crown as safe drop airspace.
+                return dist_pt <= 1.25
+            if dist_pt > 2.4:
+                return False
             pys = [
                 float(mesh_g.height(tr, pt))
                 for tr in mesh_g.candidates(pt, radius=0.6)
@@ -1400,9 +1468,10 @@ class MapControl(NavState):
             return any(abs(y - end_y) <= 3.5 for y in pys)
 
         logger.hr('Goto Fly', level=2)
-        # Tight 1.4m arrival tolerance on narrow pillars/arches (`target_has_drop`) so we never dismount
+        # Tight arrival tolerance on narrow pillars/arches (`target_has_drop`) so we never dismount
         # 2.7..4.3m off-center over empty canyon air!
-        fly_threshold = max(waypoint.get_threshold(end), 1.4 if target_has_drop else 3.0)
+        cliff_tol = 1.15 if (target_has_drop and not target_has_upper_poly) else 1.4
+        fly_threshold = max(waypoint.get_threshold(end), cliff_tol if target_has_drop else 3.0)
         fly_wp = replace(waypoint, threshold=fly_threshold, speed='run')
         logger.info(f'GotoFly {fly_wp}, end={end}, true_flyer={true_flyer}, '
                     f'climb_need={climb_need_m:.1f}m, budget={climb_budget_s:.1f}s')
@@ -1420,6 +1489,7 @@ class MapControl(NavState):
         resting = False
         dashed = 0.
         landed_frames = 0
+        no_stam_streak = 0
         best_fly_remain = math.inf
         orbit_sweep = 0.
         last_target_bearing = None
@@ -1466,6 +1536,15 @@ class MapControl(NavState):
                     landed_frames = 0
 
                 stam = self.flight_stamina() if (flying_now and not true_flyer) else None
+                if flying_now and not true_flyer:
+                    if stam is None:
+                        no_stam_streak += 1
+                        if no_stam_streak >= 3:
+                            logger.info('GotoFly: 3 airborne frames with no stamina bar -> stamina-free true flyer')
+                            self.nav_fly_has_stamina = False
+                            true_flyer = True
+                    else:
+                        no_stam_streak = 0
                 if climbing:
                     # Cap per-frame credited climb dt so a CloudWeb stream stall never fakes +9m of altitude
                     climbed_s += min(dt, tuning['climb_dt_cap'])
@@ -1501,6 +1580,7 @@ class MapControl(NavState):
                 remain = distance(position, fly_wp.position) if position is not None else math.inf
                 closing = True
                 orbit_break = False
+                cur_tb = None
                 if position is not None:
                     cur_tb = bearing(position, fly_wp.position)
                     if remain < best_fly_remain:
@@ -1514,7 +1594,7 @@ class MapControl(NavState):
                         closing = abs(angle_diff(controller.steer_bearing, cur_tb)) <= 35.
                     if (best_fly_remain <= 7.5 and best_fly_remain + 1.0 <= remain <= 12.0) or (
                             remain <= 10.0 and orbit_sweep >= 150.0):
-                        if target_has_drop and not _over_upper_platform(position) and remain > 1.8:
+                        if target_has_drop and (not _over_upper_platform(position) or remain > 2.0):
                             # Never drop off a sheer pinnacle/bridge into lower canyon air on a near-miss:
                             # reset orbit memory so the flyer steers back over the upper polygon first.
                             best_fly_remain = remain
@@ -1526,11 +1606,25 @@ class MapControl(NavState):
                 if v_eff >= 6.0 and closing and not target_has_drop:
                     drop_radius = max(fly_threshold, min(tuning['drop_cap_m'], tuning['drop_lead_s'] * v_eff))
                 elif target_has_drop:
-                    # On narrow cliff edges / bridges / pillars, never lead drop outside the upper polygon
-                    drop_radius = min(fly_threshold, 1.5)
+                    # Lead dismount ~0.55s * v_eff (1.8-2.8m) BEFORE target when closing directly onto a cliff/pillar
+                    # so the ~0.6s dismount forward carry lands dead-center on top instead of overshooting the far lip!
+                    if (
+                        closing
+                        and cur_tb is not None
+                        and v_eff >= 3.0
+                        and abs(angle_diff(controller.steer_bearing or 0., cur_tb)) <= 30.
+                    ):
+                        drop_radius = min(2.9, max(fly_threshold, 0.55 * v_eff))
+                    else:
+                        drop_radius = min(fly_threshold, 1.35)
                 else:
                     drop_radius = fly_threshold
-                can_drop_here = _over_upper_platform(position) or remain <= 1.1 or (orbit_break and not target_has_drop)
+                can_drop_here = (
+                    _over_upper_platform(position)
+                    or remain <= 1.1
+                    or (target_has_drop and closing and remain <= drop_radius)
+                    or (orbit_break and not target_has_drop)
+                )
                 if position is not None and can_drop_here and (
                     remain <= fly_threshold or remain <= drop_radius or orbit_break
                 ):
@@ -1575,10 +1669,6 @@ class MapControl(NavState):
                         joystick.fly_vertical_release()
                         climbing = False
                         descending = False
-                    if target_has_drop:
-                        # Kill forward momentum over narrow ledges/bridges before dismounting (Android & CloudWeb)
-                        joystick.release()
-                        self.map_screenshot()
                     self._nav_record_speed(FlyMotion, controller)
                     if controller.camera is not None:
                         self.map_camera = controller.camera
@@ -1587,7 +1677,7 @@ class MapControl(NavState):
                     else:
                         est_drop_m = max(0., climbed_s * climb_rate - descended_s * descent_rate)
                     if target_has_drop:
-                        # Avoid 3s FLY_DOWN drift off narrow pillars; dismount straight onto the upper polygon
+                        # Avoid 3s FLY_DOWN drift off narrow pillars; dismount immediately via 80ms MOUNT_BUTTON
                         est_drop_m = min(est_drop_m, 3.5)
                     self.fly_land(dismount=end, quick=True, drop_height=est_drop_m)
                     landed = self.minimap.position
@@ -1596,16 +1686,35 @@ class MapControl(NavState):
                     if end and landed is not None:
                         landed_dist = distance(landed, waypoint.position)
                         logger.info(f'GotoFly {fly_wp}: drop-landed at {landed} ({landed_dist:.1f}m from target)')
-                        if landed_dist <= req_tol:
+                        if landed_dist <= req_tol or (
+                            target_has_drop and not target_has_upper_poly and landed_dist <= 1.1
+                        ):
                             self._nav_count('fly_arrive')
                             return ['arrive']
                         if landed_dist <= tuning['touchup_radius_m']:
-                            touch_res = self._goto(waypoint, end=end, motion=MotionModel)
+                            wp_timeout = float(waypoint.timeout) if waypoint.timeout is not None else 6.0
+                            touch_wp = (
+                                replace(waypoint, speed='walk', timeout=min(wp_timeout, 6.0))
+                                if target_has_drop else waypoint
+                            )
+                            touch_t0 = time.time()
+                            touch_res = self._goto(touch_wp, end=end, motion=MotionModel)
+                            touch_dt = time.time() - touch_t0
+                            if target_has_drop and not target_has_upper_poly and landed_dist <= 2.5 and touch_dt > 3.2:
+                                logger.warning(
+                                    f'GotoFly {fly_wp}: touchup took {touch_dt:.1f}s over {landed_dist:.1f}m '
+                                    f'on spire (likely fell off), reporting stuck'
+                                )
+                                return ['stuck']
                             if touch_res == ['arrive']:
                                 self._nav_count('fly_arrive')
                                 return ['arrive']
                             after = self.minimap.position
-                            if after is not None and distance(after, waypoint.position) <= fallback_tol:
+                            if (
+                                not target_has_drop
+                                and after is not None
+                                and distance(after, waypoint.position) <= fallback_tol
+                            ):
                                 self._nav_count('fly_arrive')
                                 return ['arrive']
                             return touch_res if touch_res != ['stuck'] else ['stuck']
@@ -1657,7 +1766,12 @@ class MapControl(NavState):
                             joystick.fly_vertical_release()
                             descending = False
 
-                    if position is not None and not resting and now - dashed >= 1.2:
+                    if (
+                        position is not None
+                        and controller.speed_est is not None
+                        and not resting
+                        and now - dashed >= 1.2
+                    ):
                         dash_min = max(16.0, self.FLY_DASH_REMAIN) if target_has_drop else self.FLY_DASH_REMAIN
                         if remain > max(dash_min, 2.2 * v_eff) and self.mount_dash_ready():
                             joystick.dash()

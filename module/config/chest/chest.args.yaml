@@ -1,14 +1,14 @@
 Chest:
   args:
+    AllOneTime:
+      value: true
     WeeklyTarget:
       value: 10
-      range: 1~10
-    AllOneTime:
-      value: false
+      range: 0~999
     Planes:
       dt: filter-order
-      value: MapPlane_100000 > MapPlane_101000
-      option: [ MapPlane_100000, MapPlane_101000 ]
+      value: MapPlane_100000 > MapPlane_101000 > MapPlane_200000
+      option: [ MapPlane_100000, MapPlane_101000, MapPlane_200000 ]
     TimeLimit:
-      value: 30
+      value: 60
       range: 5~240

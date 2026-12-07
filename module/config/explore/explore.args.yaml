@@ -12,8 +12,8 @@ WorldExplore:
   args:
     Categories:
       dt: filter-order
-      value: astraxiom > wumi > readable > scenic > facility > boss > puzzle > kibo_egg
-      option: [ astraxiom, wumi, readable, scenic, facility, boss, puzzle, kibo_egg ]
+      value: astraxiom > wumi > readable > scenic > facility > boss > puzzle > kibo_egg > chest
+      option: [ astraxiom, wumi, readable, scenic, facility, boss, puzzle, kibo_egg, chest ]
     BossAction:
       value: catch_missing
       option: [ catch_missing, catch_all, kill_only ]
@@ -26,7 +26,7 @@ WorldExplore:
     PuzzleGridOrder:
       dt: input
       value: 火,风,地,木,冰,水,雷,光,暗
-    IncludeChests: false
+    IncludeChests: true
     Planes:
       dt: filter-order
       value: MapPlane_100000 > MapPlane_101000 > MapPlane_200000

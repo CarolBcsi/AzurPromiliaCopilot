@@ -2,29 +2,29 @@
   "card-Chest-Chest": {
     "_info": {"group": "Chest", "arg": "_info", "card": "card-Chest-Chest"},
     "Chest": {
+      "AllOneTime": {
+        "task": "Chest",
+        "group": "Chest",
+        "arg": "AllOneTime",
+        "dt": "checkbox",
+        "value": true
+      },
       "WeeklyTarget": {
         "task": "Chest",
         "group": "Chest",
         "arg": "WeeklyTarget",
         "dt": "input-int",
         "value": 10,
-        "ge": 1,
-        "le": 10
-      },
-      "AllOneTime": {
-        "task": "Chest",
-        "group": "Chest",
-        "arg": "AllOneTime",
-        "dt": "checkbox",
-        "value": false
+        "ge": 0,
+        "le": 999
       },
       "Planes": {
         "task": "Chest",
         "group": "Chest",
         "arg": "Planes",
         "dt": "filter-order",
-        "value": ["MapPlane_100000", "MapPlane_101000"],
-        "option": ["MapPlane_100000", "MapPlane_101000"],
+        "value": ["MapPlane_100000", "MapPlane_101000", "MapPlane_200000"],
+        "option": ["MapPlane_100000", "MapPlane_101000", "MapPlane_200000"],
         "layout": "vert"
       },
       "TimeLimit": {
@@ -32,7 +32,7 @@
         "group": "Chest",
         "arg": "TimeLimit",
         "dt": "input-int",
-        "value": 30,
+        "value": 60,
         "ge": 5,
         "le": 240
       }

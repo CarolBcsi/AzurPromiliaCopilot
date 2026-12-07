@@ -65,6 +65,7 @@ from tasks.map.route.extra import (
     boss_chest_targets,
     boss_targets,
     facility_materials,
+    facility_sign_position,
     facility_targets,
     puzzle_spawner_meta,
     reborn_egg_targets,
@@ -679,6 +680,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
     ASTRAXIOM_WAIT = 1.5
     ASTRAXIOM_SETTLE = 1.0
     WUMI_ROW_WAIT = 3.0
+    SCENIC_ROW_WAIT = 5.6
+    FACILITY_ROW_WAIT = 4.5
     WUMI_RETAP = 2.5
     WUMI_TAPS = 3
     WUMI_SETTLE = 1.5
@@ -902,7 +905,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if target is None or not getattr(target, 'height', None):
             return 0.0
         plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
-        if not plane or not hasattr(self, 'nav_walk'):
+        if not plane or not hasattr(self, 'nav_walk') or not hasattr(self, 'config'):
             return 0.0
         if hasattr(self, 'nav_has_roof_above') and self.nav_has_roof_above(plane, stop.position, target.height):
             return 0.0
@@ -916,30 +919,180 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         return max(0.0, float(target.height) - max(ys))
 
     def _target_has_lower_ground(self, stop) -> bool:
-        """True if NavMesh layers exist >= 3 m below `stop.target.height` (bridge, roof, or cliff edge)."""
+        """True if NavMesh layers exist >= 3 m below `stop.target.height` within 4 m (bridge, roof, or cliff edge)."""
         target = getattr(stop, 'target', None)
         if target is None or not getattr(target, 'height', None):
             return False
         plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
-        if not plane or not hasattr(self, 'nav_walk'):
+        if not plane or not hasattr(self, 'nav_walk') or not hasattr(self, 'config'):
             return False
         walk = self.nav_walk(plane)
         mesh = getattr(walk, 'mesh', None) if walk is not None else None
         if mesh is None:
             return False
-        ys = [float(mesh.height(tr, stop.position)) for tr in mesh.candidates(stop.position, radius=2.0)]
+        ys = [float(mesh.height(tr, stop.position)) for tr in mesh.candidates(stop.position, radius=4.0)]
         return any(y < float(target.height) - 3.0 for y in ys)
+
+    def _find_inland_upper_pad(self, stop) -> Optional[tuple]:
+        """
+        For a cliff-lip target with a sheer drop underneath (`_target_has_lower_ground(stop)`), locate a
+        flat, pure-upper NavMesh landing pad `2.8..5.5 m` inland from the cliff edge surrounded on all 8
+        compass directions by solid upper NavMesh (`ring_r = 2.7 m` preferred, `1.9 m` fallback) and zero
+        lower NavMesh triangles within `ring_r`.
+        Landing deep on the inland plateau first (e.g. `(-254.5, 305.3)` SE of `迹影崖谷 400339`, `4.7 m`
+        clear of both its North and West cliff drops) prevents incoming dismount carry from grazing any lip.
+        """
+        target = getattr(stop, 'target', None)
+        if target is None or not getattr(target, 'height', None):
+            return None
+        plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
+        if not plane or not hasattr(self, 'nav_walk') or not hasattr(self, 'config'):
+            return None
+        walk = self.nav_walk(plane)
+        mesh = getattr(walk, 'mesh', None) if walk is not None else None
+        if mesh is None:
+            return None
+        stop_h = float(target.height)
+        pos = stop.position
+        for ring_r in (2.7, 1.9):
+            for r_m in (5.5, 4.2, 2.8):
+                valid = {}
+                for deg in range(0, 360, 15):
+                    rad = math.radians(deg)
+                    pt = (float(pos[0] + r_m * math.sin(rad)), float(pos[1] + r_m * math.cos(rad)))
+                    in_ys = [
+                        float(mesh.height(tr, pt))
+                        for tr in mesh.candidates(pt, radius=0.5)
+                        if mesh.contains(tr, pt)
+                    ]
+                    up_ys = [y for y in in_ys if abs(y - stop_h) <= 4.0]
+                    if not up_ys:
+                        continue
+                    pad_y = min(up_ys, key=lambda y: abs(y - stop_h))
+                    if any(y > pad_y + 5.0 for y in in_ys):
+                        continue
+                    if hasattr(walk, 'cell_of') and hasattr(walk, 'classes'):
+                        ci, cj = walk.cell_of(*pt)
+                        if walk.contains(ci, cj) and int(walk.classes[cj, ci]) in (0, 2, 7):
+                            continue
+                    near_ys = [float(mesh.height(tr, pt)) for tr in mesh.candidates(pt, radius=ring_r)]
+                    if any(y < stop_h - 4.0 for y in near_ys):
+                        continue
+                    ring_ok = True
+                    for rdeg in range(0, 360, 45):
+                        rrad = math.radians(rdeg)
+                        rpt = (pt[0] + ring_r * math.sin(rrad), pt[1] + ring_r * math.cos(rrad))
+                        rys = [
+                            float(mesh.height(tr, rpt))
+                            for tr in mesh.candidates(rpt, radius=0.5)
+                            if mesh.contains(tr, rpt)
+                        ]
+                        if not any(abs(y - stop_h) <= 4.5 for y in rys):
+                            ring_ok = False
+                            break
+                    if not ring_ok:
+                        continue
+                    if hasattr(walk, 'plan') and not walk.plan(pt, pos, radius=0.72, heights=(pad_y, stop_h)).ok:
+                        continue
+                    valid[deg] = (pt, pad_y)
+                if valid:
+                    scored = []
+                    for deg, val in valid.items():
+                        support = sum(1 for d2 in (-45, -30, -15, 0, 15, 30, 45) if ((deg + d2) % 360) in valid)
+                        scored.append((support, deg, val))
+                    scored.sort(key=lambda item: (-item[0], item[1]))
+                    return scored[0][2]
+        return None
+
+    def _is_already_on_upper_plateau(self, stop, here=None) -> bool:
+        """
+        True when `here` already stands on a pure upper-layer NavMesh polygon matching `stop.target.height`
+        with zero lower-layer NavMesh triangles within `2.0 m` (so an obstacle rock on the plateau must be
+        walked around via `walk.plan` rather than misdiagnosed as a lower-canyon landing).
+        """
+        target = getattr(stop, 'target', None)
+        if target is None or not getattr(target, 'height', None):
+            return False
+        if here is None:
+            here = getattr(getattr(self, 'minimap', None), 'position', None)
+        if here is None:
+            return False
+        plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
+        if not plane or not hasattr(self, 'nav_walk') or not hasattr(self, 'config'):
+            return False
+        walk = self.nav_walk(plane)
+        mesh = getattr(walk, 'mesh', None) if walk is not None else None
+        if mesh is None:
+            return False
+        stop_h = float(target.height)
+        in_ys = [
+            float(mesh.height(tr, here))
+            for tr in mesh.candidates(here, radius=0.8)
+            if mesh.contains(tr, here)
+        ]
+        if not any(abs(y - stop_h) <= 4.5 for y in in_ys):
+            return False
+        near_ys = [float(mesh.height(tr, here)) for tr in mesh.candidates(here, radius=4.0)]
+        return not any(y < stop_h - 4.0 for y in near_ys)
+
+    def _walk_upper_plateau(self, stop, threshold: float = 0.72, timeout: float = 9.0):
+        """
+        Walk from an inland upper-plateau landing onto `stop.position`, routing around any plateau obstacle
+        rocks (`cls == 7`) via 3D height-pinned `walk.plan(..., heights=(here_y, stop_h))` when available.
+        """
+        from tasks.map.control.waypoint import Waypoint
+
+        target = getattr(stop, 'target', None)
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        plane = (
+            getattr(target, 'plane', None)
+            if target is not None else None
+        ) or getattr(getattr(self, 'minimap', None), 'plane', None)
+        if (
+            here is not None
+            and plane
+            and target is not None
+            and getattr(target, 'height', None)
+            and hasattr(self, 'nav_walk')
+            and hasattr(self, 'config')
+        ):
+            walk = self.nav_walk(plane)
+            mesh = getattr(walk, 'mesh', None) if walk is not None else None
+            if walk is not None and mesh is not None and hasattr(walk, 'plan'):
+                stop_h = float(target.height)
+                in_ys = [
+                    float(mesh.height(tr, here))
+                    for tr in mesh.candidates(here, radius=1.0)
+                    if mesh.contains(tr, here)
+                ]
+                up_ys = [y for y in in_ys if abs(y - stop_h) <= 4.5]
+                here_y = min(up_ys, key=lambda y: abs(y - stop_h)) if up_ys else stop_h
+                planned = walk.plan(here, stop.position, radius=0.72, heights=(here_y, stop_h))
+                pts = list(getattr(planned, 'points', ()) or ())
+                if getattr(planned, 'ok', False) and len(pts) >= 3:
+                    for mid in pts[1:-1]:
+                        self._nudge_goto(
+                            Waypoint((float(mid[0]), float(mid[1])), threshold=1.05, speed='walk', timeout=5.5),
+                            stop=None,
+                        )
+        return self._nudge_goto(
+            Waypoint(tuple(stop.position), threshold=threshold, speed='walk', timeout=timeout),
+            stop=stop,
+        )
 
     def _climb_to_upper_platform(self, stop, threshold: float = 0.8) -> bool:
         """
         Recover when the player landed on a lower NavMesh layer underneath an upper-platform /
         treehouse / stone-arch / cliff-top collectible (`stop.target.height`):
-        1. Anchor `self.nav_height` to the TRUE lower layer height (`min(lower_ys)`) so
-           `nav_flight_profile` never assumes we are already at `target.height` and hits `DESCEND`.
-        2. Step ~10 m laterally into an open-sky bearing (verified against the NavMesh so takeoff
-           never bonks the ceiling of an overhanging bridge/arch/canopy).
-        3. Fly up above `stop.target.height` and drop cleanly onto the upper platform.
+        1. Step ~10-24 m laterally along a ray verified against the NavMesh at 45%/75%/100% distance
+           so takeoff never bonks an overhanging arch/canopy (e.g. `迹影崖谷 400314`).
+        2. Re-measure the actual NavMesh floor height at the post-step takeoff coordinate `here` and
+           anchor `self.nav_height = min(lower_y, here_lower_y)` so stepping down an adjacent ledge
+           still climbs the full vertical gap to `stop.target.height`.
+        3. When a wide inland upper plateau exists (`_find_inland_upper_pad`), drop-land onto that safe
+           inland pad first and gently walk onto `stop.position`; otherwise drop-land directly onto `stop`.
         """
+        import time as _time
         from tasks.map.control.waypoint import Waypoint
 
         target = getattr(stop, 'target', None)
@@ -949,24 +1102,46 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
 
         lower_y = None
         clear_bearing = None
-        if plane and stop_h is not None and hasattr(self, 'nav_walk'):
+        walk = None
+        mesh = None
+        if plane and stop_h is not None and hasattr(self, 'nav_walk') and hasattr(self, 'config'):
             walk = self.nav_walk(plane)
             mesh = getattr(walk, 'mesh', None) if walk is not None else None
             if mesh is not None:
-                ys = [float(mesh.height(tr, stop.position)) for tr in mesh.candidates(stop.position, radius=2.5)]
+                ys = [float(mesh.height(tr, stop.position)) for tr in mesh.candidates(stop.position, radius=4.0)]
                 lower_ys = [y for y in ys if y < stop_h - 2.5]
                 if lower_ys:
                     lower_y = min(lower_ys)
-                    # Pick an open-sky horizontal direction 10..16 m out with no overhanging upper mesh layer
-                    step_dist = 16.0 if (stop_h - lower_y) > 40.0 else 10.0
+                    dh = stop_h - lower_y
+                    step_dist = 24.0 if dh > 100.0 else (16.0 if dh > 40.0 else 10.0)
                     origin = here if here is not None else stop.position
-                    for deg in range(0, 360, 45):
+                    best_rays = []
+                    for deg in range(0, 360, 30):
                         rad = math.radians(deg)
-                        probe = (origin[0] + step_dist * math.sin(rad), origin[1] + step_dist * math.cos(rad))
-                        pys = [float(mesh.height(tr, probe)) for tr in mesh.candidates(probe, radius=2.0)]
-                        if pys and max(pys) <= lower_y + 4.0:
-                            clear_bearing = float(deg)
-                            break
+                        ray_ok = True
+                        end_min = lower_y
+                        clean_ground = True
+                        for frac in (0.45, 0.75, 1.0):
+                            probe = (
+                                origin[0] + frac * step_dist * math.sin(rad),
+                                origin[1] + frac * step_dist * math.cos(rad),
+                            )
+                            pys = [float(mesh.height(tr, probe)) for tr in mesh.candidates(probe, radius=2.0)]
+                            if not pys or max(pys) > lower_y + 4.5:
+                                ray_ok = False
+                                break
+                            if hasattr(walk, 'cell_of') and hasattr(walk, 'classes'):
+                                ci, cj = walk.cell_of(*probe)
+                                if walk.contains(ci, cj) and int(walk.classes[cj, ci]) in (0, 2, 7):
+                                    clean_ground = False
+                            if frac == 1.0:
+                                end_min = min(pys)
+                        if ray_ok:
+                            drop_pen = abs(end_min - lower_y)
+                            best_rays.append((clean_ground, drop_pen <= 6.0, -drop_pen, float(deg)))
+                    if best_rays:
+                        best_rays.sort(reverse=True)
+                        clear_bearing = best_rays[0][3]
 
         if lower_y is not None and hasattr(self, 'joystick'):
             step_b = clear_bearing
@@ -977,7 +1152,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 f'Upper-platform climb for {stop}: lower_y={lower_y:.1f}m -> target_y={stop_h:.1f}m '
                 f'(+{stop_h - lower_y:.1f}m), stepping clear bearing {step_b:.0f}° before takeoff'
             )
-            hold_s = 2.6 if (stop_h - lower_y) > 40.0 else 1.6
+            hold_s = 3.2 if (stop_h - lower_y) > 100.0 else (2.6 if (stop_h - lower_y) > 40.0 else 1.6)
             before_step = here
             for step_try in range(2):
                 try_b = (step_b + 90.0 * step_try) % 360.0
@@ -989,13 +1164,55 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 # Closed-loop displacement check (immune to CloudWeb input latency or obstacle snag)
                 if before_step is None or here is None or math.dist(before_step, here) >= 4.5:
                     break
-            # Force true lower-layer altitude so _goto_fly climbs the full vertical gap
+            true_start_y = lower_y
+            if mesh is not None and here is not None and stop_h is not None:
+                here_ys = [
+                    float(mesh.height(tr, here))
+                    for tr in mesh.candidates(here, radius=2.5)
+                    if float(mesh.height(tr, here)) < stop_h - 2.5
+                ]
+                if here_ys:
+                    true_start_y = min(lower_y, min(here_ys))
+            # Force true post-step lower-layer altitude so _goto_fly climbs the full vertical gap
             if hasattr(self, 'nav_height'):
-                self.nav_height = lower_y
+                self.nav_height = true_start_y
                 if hasattr(self, 'nav_height_at') and here is not None:
                     self.nav_height_at = tuple(here)
 
-        res = self._goto_fly(Waypoint(tuple(stop.position), threshold=threshold, height=stop_h), end=True)
+        def _fly_with_retry(wp):
+            r = self._goto_fly(wp, end=True)
+            if r == ['no_fly'] and hasattr(self, 'joystick'):
+                alt_b = ((clear_bearing or 180.0) + 120.0) % 360.0
+                logger.info(f'Upper-platform climb for {stop}: takeoff obstructed, stepping 2.0s bearing {alt_b:.0f}°')
+                with self.joystick:
+                    self.joystick.hold(alt_b, 2.0, run=True)
+                self.nav_fly_refused = None
+                r = self._goto_fly(wp, end=True)
+            return r
+
+        inland_pad = self._find_inland_upper_pad(stop)
+        if inland_pad is not None:
+            pad_xy, pad_y = inland_pad
+            logger.info(
+                f'Upper-platform climb for {stop}: landing on inland upper plateau '
+                f'({pad_xy[0]:.1f}, {pad_xy[1]:.1f}, y={pad_y:.1f}m) before walking onto cliff lip'
+            )
+            res = _fly_with_retry(Waypoint(pad_xy, threshold=1.2, height=pad_y))
+            if res != ['arrive']:
+                return False
+            if hasattr(self, 'ensure_on_foot'):
+                self.ensure_on_foot()
+            walk_t0 = _time.time()
+            self._walk_upper_plateau(stop, threshold=max(threshold, 0.72), timeout=9.0)
+            walk_dt = _time.time() - walk_t0
+            after = getattr(getattr(self, 'minimap', None), 'position', None)
+            if after is not None and math.dist(after, stop.position) > 1.15:
+                return False
+            if walk_dt > 11.5:
+                return False
+            return True
+
+        res = _fly_with_retry(Waypoint(tuple(stop.position), threshold=threshold, height=stop_h))
         return res == ['arrive']
 
     def collect_astraxiom(self, stop) -> str:
@@ -1025,7 +1242,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             and self.nav_fly_allowed()
             and hasattr(self, 'fly_takeoff')
         ):
-            climb_s = min(max((above_m + 2.5) / 5.5, 1.0), 5.5)
+            climb_s = min(max((above_m + 3.0) / 3.8, 1.2), 16.0)
             logger.info(
                 f'Astraxiom at {stop}: floating +{above_m:.1f}m above ground, vertical fly-sweep ({climb_s:.1f}s)'
             )
@@ -1069,25 +1286,29 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 return DONE
         return DONE
 
-    def _nudge_goto(self, waypoint):
+    def _nudge_goto(self, waypoint, stop=None):
         """
         Short precision walk onto an interactable without detouring to nearby HUD chests.
-        If Recast NavMesh cliff-edge margin stops `goto()` > threshold away from a cliff-rim
-        scenic viewpoint (`<= 4.5 m` away), finishes with a direct `_goto(..., end=True)` walk step.
+        Uses direct `_goto(..., end=True)` when available so a 1-3 m precision step never triggers
+        30 s of multi-via-point cross-country replans, while preserving a `>= 0.75 m` cliff-lip margin
+        whenever `stop` sits above lower ground.
         """
         prev_detour = getattr(self, 'chest_detour', False)
         self.chest_detour = True
         try:
-            res = self.goto(waypoint)
-            here = getattr(getattr(self, 'minimap', None), 'position', None)
             req = waypoint.get_threshold(True)
-            if (
-                here is not None
-                and req < math.dist(here, waypoint.position) <= 4.5
-                and hasattr(self, '_goto')
-            ):
-                res = self._goto(waypoint, end=True)
-            return res
+            has_drop = stop is not None and self._target_has_lower_ground(stop)
+            eff_req = max(req, 0.75) if has_drop else req
+            if hasattr(self, '_goto'):
+                from tasks.map.control.waypoint import Waypoint
+                step_wp = Waypoint(
+                    waypoint.position,
+                    threshold=eff_req,
+                    speed='walk',
+                    timeout=min(float(getattr(waypoint, 'timeout', 6.0) or 6.0), 9.5),
+                )
+                return self._goto(step_wp, end=True)
+            return self.goto(waypoint)
         finally:
             self.chest_detour = prev_detour
 
@@ -1099,15 +1320,23 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         If no row appears (proximity trigger 1006 fired on approach or already discovered before), settles cleanly.
         """
         logger.info(f'Collect wumi at {stop}')
+        if hasattr(self, 'ensure_on_foot'):
+            self.ensure_on_foot()
+        is_live = hasattr(getattr(self, 'device', None), 'stuck_record_add')
+        if is_live:
+            decel = Timer(0.30, count=1).start()
+            while not decel.reached():
+                self.device.screenshot()
         if not self.is_in_main():
             if not self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.WUMI_SETTLE):
                 return FAILED
             self.collected_counts['wumi'] += 1
             return DONE
 
+        wumi_wait_s = max(self.WUMI_ROW_WAIT, 4.2) if is_live else self.WUMI_ROW_WAIT
         tapped = self.interact_until_gone(
             WUMI_INTERACTIONS,
-            wait=self.WUMI_ROW_WAIT,
+            wait=wumi_wait_s,
             taps=self.WUMI_TAPS,
             retap=self.WUMI_RETAP,
             settle=self.WUMI_SETTLE,
@@ -1127,8 +1356,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if here is not None and 1.1 < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
             from tasks.map.control.waypoint import Waypoint
             logger.info(f'Wumi at {stop}: no row yet, nudging {math.dist(here, stop.position):.1f}m closer')
-            self._nudge_goto(Waypoint(tuple(stop.position), threshold=0.9, speed='walk', timeout=6.0))
-            if self.interact_until_gone(WUMI_INTERACTIONS, wait=1.5, taps=self.WUMI_TAPS,
+            self._nudge_goto(Waypoint(tuple(stop.position), threshold=0.9, speed='walk', timeout=6.0), stop=stop)
+            if self.interact_until_gone(WUMI_INTERACTIONS, wait=2.5 if is_live else 1.5, taps=self.WUMI_TAPS,
                                         retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE):
                 self.device.screenshot()
                 if not self.is_in_main():
@@ -1142,16 +1371,18 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             and self.nav_fly_allowed()
             and hasattr(self, 'fly_takeoff')
         ):
-            climb_s = min(max((max(above_m, 4.0) + 2.5) / 5.5, 1.5), 5.0)
+            climb_s = min(max((max(above_m, 4.0) + 3.0) / 3.8, 1.5), 14.0)
             logger.info(f'Wumi at {stop}: elevated (+{above_m:.1f}m), hover-climbing {climb_s:.1f}s onto ledge')
             climbed_ok = False
             if hasattr(self, '_goto_fly'):
-                climbed_ok = self._climb_to_upper_platform(stop, threshold=1.5)
+                climbed_ok = self._climb_to_upper_platform(stop, threshold=0.95)
+                if hasattr(self, 'ensure_on_foot'):
+                    self.ensure_on_foot()
             elif self.fly_takeoff(climb_s=climb_s) and hasattr(self, 'fly_land'):
                 self.fly_land(dismount=True, quick=True, drop_height=1.0)
                 climbed_ok = True
             if climbed_ok and self.interact_until_gone(
-                WUMI_INTERACTIONS, wait=2.0, taps=self.WUMI_TAPS,
+                WUMI_INTERACTIONS, wait=wumi_wait_s, taps=self.WUMI_TAPS,
                 retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE,
             ):
                 self.device.screenshot()
@@ -1159,6 +1390,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.WUMI_SETTLE)
                 self.collected_counts['wumi'] += 1
                 return DONE
+            if above_m > 2.2 and not climbed_ok:
+                logger.warning(f'Wumi at {stop}: elevated branch/roof (+{above_m:.1f}m) climb missed, FAILED')
+                return FAILED
         logger.info(f'Wumi at {stop}: no row, auto-triggered or collected before')
         self.collected_counts['wumi'] += 1
         return DONE
@@ -1239,23 +1473,34 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         logger.info(f'Collect scenic point at {stop}')
         if hasattr(self, 'ensure_on_foot'):
             self.ensure_on_foot()
-        wait_timer = Timer(self.WUMI_ROW_WAIT, count=3).start()
+        if hasattr(getattr(self, 'device', None), 'stuck_record_add'):
+            decel = Timer(0.35, count=1).start()
+            while not decel.reached():
+                self.device.screenshot()
+        # CloudWeb world interact rows take up to ~5.1s after aerial drop-land dismount to surface on HUD
+        scenic_wait_s = (
+            self.SCENIC_ROW_WAIT if hasattr(getattr(self, 'device', None), 'stuck_record_add') else self.WUMI_ROW_WAIT
+        )
+        wait_timer = Timer(scenic_wait_s, count=3).start()
         retap_timer = Timer(self.COLLECT_RETAP)
         # Camera fade-in after clicking `景观点` takes ~1.3-1.8s: keep polling >=2.5s before assuming no camera
         settle_timer = Timer(2.5, count=3)
         tapped = 0
+        ever_saw_row = False
         opened_overlay = False
         nudged = False
         climbed = False
+        climb_arrived = True
         retried_miss = False
 
-        for _ in self.loop(timeout=28):
+        for _ in self.loop(timeout=75):
             if not self.is_in_main() or is_scenic_camera_shutter(self.device.image):
                 opened_overlay = True
                 break
 
             row = self.interact_row(SCENIC_INTERACTIONS)
             if row is not None:
+                ever_saw_row = True
                 settle_timer.clear()
                 if tapped and not retap_timer.reached():
                     continue
@@ -1278,7 +1523,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         settle_timer.clear()
                         from tasks.map.control.waypoint import Waypoint
                         logger.info(f'Scenic point at {stop}: tap did not open camera, re-centering onto beam')
-                        self._nudge_goto(Waypoint(tuple(stop.position), threshold=0.45, speed='walk', timeout=6.0))
+                        self._nudge_goto(
+                            Waypoint(tuple(stop.position), threshold=0.45, speed='walk', timeout=6.0), stop=stop
+                        )
                         wait_timer = Timer(2.2, count=3).start()
                         continue
                     break
@@ -1289,16 +1536,26 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if not nudged and hasattr(self, 'goto'):
                     nudged = True
                     here = getattr(getattr(self, 'minimap', None), 'position', None)
-                    if here is not None and 0.65 < math.dist(here, stop.position) <= 4.5:
-                        from tasks.map.control.waypoint import Waypoint
+                    if here is not None and (
+                        0.65 < math.dist(here, stop.position) <= 4.5
+                        or (
+                            math.dist(here, stop.position) <= 18.0
+                            and self._is_already_on_upper_plateau(stop, here=here)
+                        )
+                    ):
                         logger.info(f'Scenic point at {stop}: nudging {math.dist(here, stop.position):.1f}m closer')
-                        self._nudge_goto(Waypoint(tuple(stop.position), threshold=0.45, speed='walk', timeout=6.0))
-                        wait_timer = Timer(2.0, count=2).start()
+                        self._walk_upper_plateau(stop, threshold=0.45, timeout=9.0)
+                        wait_timer = Timer(3.2, count=3).start()
                         continue
                 # 2. Bridge / upper-platform scenic point (e.g. 丰饶谷地 400294 at y=210.1 over y=202.2 canal):
                 #    if we landed underneath on lower ground, fly cleanly onto target.height.
                 if (
                     not climbed
+                    and not (
+                        here is not None
+                        and math.dist(here, stop.position) > 1.8
+                        and self._is_already_on_upper_plateau(stop, here=here)
+                    )
                     and (self._target_above_ground(stop) > 1.8 or self._target_has_lower_ground(stop))
                     and hasattr(self, 'nav_fly_allowed')
                     and self.nav_fly_allowed()
@@ -1307,10 +1564,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     climbed = True
                     nudged = False
                     logger.info(f'Scenic point at {stop}: no row on lower layer, climbing onto upper platform')
-                    self._climb_to_upper_platform(stop, threshold=0.8)
+                    climb_tol = 1.0 if self._target_above_ground(stop) > 3.0 else 0.85
+                    climb_arrived = self._climb_to_upper_platform(stop, threshold=climb_tol)
                     if hasattr(self, 'ensure_on_foot'):
                         self.ensure_on_foot()
-                    wait_timer = Timer(2.2, count=3).start()
+                    if hasattr(getattr(self, 'device', None), 'stuck_record_add'):
+                        decel2 = Timer(0.35, count=1).start()
+                        while not decel2.reached():
+                            self.device.screenshot()
+                    wait_timer = Timer(scenic_wait_s, count=3).start()
                     continue
                 break
 
@@ -1362,8 +1624,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             self.collected_counts['scenic'] += 1
             return DONE
 
-        if tapped:
-            logger.warning(f'Scenic point at {stop}: tapped row {tapped}x without entering camera viewfinder, FAILED')
+        if tapped or ever_saw_row:
+            logger.warning(f'Scenic point at {stop}: saw/tapped row ({tapped}x) without camera shutter, FAILED')
             return FAILED
         if self.interact_row(SCENIC_INTERACTIONS) is None:
             here = getattr(getattr(self, 'minimap', None), 'position', None)
@@ -1373,29 +1635,42 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     f'{math.dist(here, stop.position):.1f}m away (>1.0m beam), marking FAILED'
                 )
                 return FAILED
-            if climbed and self._target_has_lower_ground(stop) and here is not None:
-                # Verify our horizontal coordinate actually lies inside the upper NavMesh polygon;
-                # if we drifted off a narrow pillar onto lower ground, retry later instead of false DONE.
-                target = getattr(stop, 'target', None)
-                stop_h = float(target.height) if (target is not None and getattr(target, 'height', None)) else None
-                plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
-                walk = self.nav_walk(plane) if (plane and hasattr(self, 'nav_walk')) else None
-                mesh = getattr(walk, 'mesh', None) if walk is not None else None
-                if mesh is not None and stop_h is not None:
-                    t_upper = [
-                        float(mesh.height(tr, stop.position))
-                        for tr in mesh.candidates(stop.position, radius=0.8)
-                        if mesh.contains(tr, stop.position)
-                        and abs(float(mesh.height(tr, stop.position)) - stop_h) <= 3.5
-                    ]
-                    h_upper = [
-                        float(mesh.height(tr, here))
-                        for tr in mesh.candidates(here, radius=0.6)
-                        if mesh.contains(tr, here) and abs(float(mesh.height(tr, here)) - stop_h) <= 3.5
-                    ]
-                    if t_upper and not h_upper:
-                        logger.warning(f'Scenic point at {stop}: {here} outside upper platform polygon, FAILED')
-                        return FAILED
+            if climbed and not climb_arrived:
+                logger.warning(f'Scenic point at {stop}: upper-platform climb did not arrive cleanly, FAILED')
+                return FAILED
+            if self._target_above_ground(stop) > 3.0 and not climbed and hasattr(self, '_goto_fly'):
+                logger.warning(f'Scenic point at {stop}: elevated spire target visited without climb, FAILED')
+                return FAILED
+            if self._target_has_lower_ground(stop):
+                if (
+                    not climbed
+                    and hasattr(self, '_goto_fly')
+                    and hasattr(self, 'nav_fly_allowed')
+                    and self.nav_fly_allowed()
+                ):
+                    logger.warning(f'Scenic point at {stop}: cliff/bridge target visited without climb, FAILED')
+                    return FAILED
+                if here is not None and hasattr(self, 'config'):
+                    # Under an overhanging cliff lip (`400305`, `400339`), 2D (x, z) matches BOTH the upper lip
+                    # and the lower canyon base, so never assume "already collected -> DONE" without shutter
+                    # whenever a lower NavMesh layer overlaps within 1.8 m (`reconcile_route_record` marks 100%
+                    # sub-regions done directly from the official 探索度 panel).
+                    target = getattr(stop, 'target', None)
+                    stop_h = float(target.height) if (target is not None and getattr(target, 'height', None)) else None
+                    plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
+                    walk = self.nav_walk(plane) if (plane and hasattr(self, 'nav_walk')) else None
+                    mesh = getattr(walk, 'mesh', None) if walk is not None else None
+                    if mesh is not None and stop_h is not None:
+                        near_here = [
+                            float(mesh.height(tr, here))
+                            for tr in mesh.candidates(here, radius=3.5)
+                        ]
+                        if any(y < stop_h - 3.0 for y in near_here):
+                            logger.warning(
+                                f'Scenic point at {stop}: {here} overlaps lower layer (<{stop_h - 3.0:.1f}m) '
+                                f'with 0 shutter taps, refusing false DONE -> FAILED'
+                            )
+                            return FAILED
             logger.info(f'Scenic point at {stop}: no interaction row at target, already collected')
             return DONE
         logger.warning(f'Scenic point at {stop}: interaction row stays')
@@ -1935,20 +2210,33 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         logger.info(f'Collect facility at {stop}')
         if hasattr(self, 'ensure_on_foot'):
             self.ensure_on_foot()
+        if hasattr(getattr(self, 'device', None), 'stuck_record_add'):
+            decel_f = Timer(0.35, count=1).start()
+            while not decel_f.reached():
+                self.device.screenshot()
+        sign_pos = None
         if stop.target is not None:
             mats = facility_materials(stop.target.plane, stop.target.object_id)
             if mats:
                 logger.info(f'Facility {stop.target.object_id} Lv1 materials: {mats}')
+            sign_pos = facility_sign_position(stop.target.plane, stop.target.object_id)
 
-        wait_timer = Timer(2.5, count=3).start()
+        fac_wait_s = (
+            self.FACILITY_ROW_WAIT if hasattr(getattr(self, 'device', None), 'stuck_record_add') else 2.5
+        )
+        wait_timer = Timer(fac_wait_s, count=3).start()
         retap_timer = Timer(self.COLLECT_RETAP)
         tapped = 0
+        ever_saw_build = False
+        saw_enemy_tag = False
+        cleared_aggro = False
         opened_card = False
+        sign_probed = False
         nudged = False
         climbed = False
         already_built = False
 
-        for _ in self.loop(timeout=26):
+        for _ in self.loop(timeout=65):
             if not self.is_in_main():
                 opened_card = True
                 break
@@ -1960,7 +2248,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     break
                 if any(k in txt for k in ('管理', '升级', '收取', '派驻', '增效')) and len(txt) <= 8:
                     already_built = True
+                if 'Lv.' in txt or 'Lv' in txt:
+                    saw_enemy_tag = True
             if build_btn is not None:
+                ever_saw_build = True
                 if tapped and not retap_timer.reached():
                     continue
                 if tapped >= self.COLLECT_TAPS:
@@ -1969,20 +2260,59 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 self.device.click(build_btn)
                 tapped += 1
                 retap_timer.reset()
+                # Reset wait_timer so the ~1.3-2.5s camera pan into `建造增效设施` never times out early!
+                wait_timer = Timer(4.2, count=4).start()
                 continue
             if wait_timer.reached():
-                if already_built:
+                if already_built and not ever_saw_build:
                     logger.info(f'Facility at {stop}: already built (management row shown)')
                     return DONE
+                if (
+                    not sign_probed
+                    and not ever_saw_build
+                    and sign_pos is not None
+                    and hasattr(self, 'goto')
+                ):
+                    sign_probed = True
+                    here = getattr(getattr(self, 'minimap', None), 'position', None)
+                    if here is not None and math.dist(here, sign_pos) > 1.0:
+                        from tasks.map.control.waypoint import Waypoint
+                        logger.info(f'Facility at {stop}: stepping onto signboard {sign_pos}')
+                        self._nudge_goto(
+                            Waypoint(tuple(sign_pos), threshold=1.0, speed='walk', timeout=6.0), stop=stop
+                        )
+                        wait_timer = Timer(3.6, count=4).start()
+                        continue
                 if not nudged and hasattr(self, 'goto'):
                     nudged = True
                     here = getattr(getattr(self, 'minimap', None), 'position', None)
-                    if here is not None and 1.5 < math.dist(here, stop.position) <= 6.5:
+                    if here is not None and 1.4 < math.dist(here, stop.position) <= 6.5:
                         from tasks.map.control.waypoint import Waypoint
                         logger.info(f'Facility at {stop}: nudging {math.dist(here, stop.position):.1f}m closer')
-                        self._nudge_goto(Waypoint(tuple(stop.position), threshold=1.5, speed='walk', timeout=6.0))
-                        wait_timer = Timer(2.0, count=2).start()
+                        self._nudge_goto(
+                            Waypoint(tuple(stop.position), threshold=1.3, speed='walk', timeout=6.0), stop=stop
+                        )
+                        wait_timer = Timer(3.2, count=3).start()
                         continue
+                if (
+                    not cleared_aggro
+                    and saw_enemy_tag
+                    and not ever_saw_build
+                    and hasattr(self, 'field_fight')
+                ):
+                    cleared_aggro = True
+                    if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+                        logger.warning(f'Facility at {stop}: special/shiny kibo nearby, skipping with zero attacks')
+                        return SKIP
+                    logger.info(f'Facility at {stop}: clearing aggroed nearby mob suppressing 建造 prompt')
+                    self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                    if sign_pos is not None and hasattr(self, 'goto'):
+                        from tasks.map.control.waypoint import Waypoint
+                        self._nudge_goto(
+                            Waypoint(tuple(sign_pos), threshold=1.0, speed='walk', timeout=6.0), stop=stop
+                        )
+                    wait_timer = Timer(3.6, count=4).start()
+                    continue
                 if (
                     not climbed
                     and (self._target_above_ground(stop) > 2.0 or self._target_has_lower_ground(stop))
@@ -1992,17 +2322,22 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 ):
                     climbed = True
                     nudged = False
+                    sign_probed = False
                     logger.info(f'Facility at {stop}: no 建造 row on lower ground, climbing onto upper cliff plateau')
                     self._climb_to_upper_platform(stop, threshold=2.0)
                     if hasattr(self, 'ensure_on_foot'):
                         self.ensure_on_foot()
-                    wait_timer = Timer(2.5, count=3).start()
+                    wait_timer = Timer(fac_wait_s, count=3).start()
                     continue
                 break
 
         if not opened_card and self.is_in_main():
+            if tapped > 0 or ever_saw_build:
+                logger.warning(f'Facility at {stop}: saw/tapped 建造 ({tapped}x) without opening card, FAILED')
+                return FAILED
             here = getattr(getattr(self, 'minimap', None), 'position', None)
-            if here is not None and math.dist(here, stop.position) > 5.0:
+            ref_pt = sign_pos if sign_pos is not None else stop.position
+            if here is not None and min(math.dist(here, stop.position), math.dist(here, ref_pt)) > 5.0:
                 logger.warning(
                     f'Facility at {stop}: no 建造 row while still {math.dist(here, stop.position):.1f}m away, FAILED'
                 )
@@ -2352,6 +2687,52 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         logger.info(f'WorldBoss {label}: {res} and credited (first-kill chest opened={opened})!')
         return DONE
 
+    def route_walk(self, via, stop, threshold=None, height=None):
+        """
+        Precision aerial approach for cliff-lip & pinnacle Scenic Photo Points:
+        - When a cliff-lip scenic point has a flat inland upper plateau (`_find_inland_upper_pad`, e.g.
+          `400305` and `400339`), flies directly onto the safe inland plateau (`threshold=2.0`) first and
+          walks 2.5 m onto `stop.position` so dismount carry never falls off the sheer cliff lip.
+        - When an isolated spire/pillar scenic point has no wide inland plateau (e.g. `日渡塔 400341` at
+          `y=335.3m`), flies directly to `threshold=0.95` with `end=True` instead of splitting into a
+          `3.0 m` pre-waypoint that would dismount off the pinnacle edge.
+        """
+        if getattr(self, '_collect_aerial_pass', False) and getattr(stop, 'kind', '') in ('scenic', 'wumi'):
+            from tasks.map.control.waypoint import Waypoint
+            from tasks.map.route.planner import RouteStop
+
+            is_scenic = getattr(stop, 'kind', '') == 'scenic'
+            inland_pad = self._find_inland_upper_pad(stop) if is_scenic else None
+            if inland_pad is not None:
+                pad_xy, pad_y = inland_pad
+                logger.info(
+                    f'Scenic aerial approach for {stop}: flying to inland upper plateau '
+                    f'({pad_xy[0]:.1f}, {pad_xy[1]:.1f}, y={pad_y:.1f}m) first'
+                )
+                pad_res = super().route_walk(via, RouteStop(position=pad_xy, kind='via'), threshold=1.5, height=pad_y)
+                if pad_res == 'arrive':
+                    if hasattr(self, 'ensure_on_foot'):
+                        self.ensure_on_foot()
+                    self._walk_upper_plateau(stop, threshold=0.72, timeout=9.0)
+                return pad_res
+            if (
+                not via
+                and (
+                    self._target_above_ground(stop) > (2.2 if not is_scenic else 3.0)
+                    or (is_scenic and self._target_has_lower_ground(stop))
+                )
+                and hasattr(self, '_goto_fly')
+                and hasattr(self, 'nav_fly_allowed')
+                and self.nav_fly_allowed()
+            ):
+                stop_h = height
+                if stop_h is None and stop.target is not None:
+                    stop_h = stop.target.height or None
+                fly_res = self._goto_fly(Waypoint(tuple(stop.position), threshold=0.95, height=stop_h), end=True)
+                if fly_res == ['arrive']:
+                    return 'arrive'
+        return super().route_walk(via, stop, threshold=threshold, height=height)
+
     def collect_stop(self, stop) -> str:
         """
         Dispatch a route stop to its category-specific collectible handler.
@@ -2506,8 +2887,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             if run is not None:
                 logger.info(f'Collectibles on {plane_obj.cn} (3d-flight): {run}')
             # If flight turned out regionally locked or stamina-bound mid-run, fall back to safe ground pass
-            if (allow_flight is None
-                    and run is not None
+            if (run is not None
                     and run.aborted == 'enough'
                     and (limit is None or not limit.reached())):
                 run_ground = _run_pass(flying=False)

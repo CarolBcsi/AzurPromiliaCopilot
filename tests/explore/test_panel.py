@@ -271,3 +271,114 @@ class TestWorldFacilities:
         reopened = reconcile_route_record(rec, stats)
         assert reopened == {'facility': 4}
         assert all(rec.available(t) for t in wolf_facs)
+
+    def test_facility_signboard_positions_and_shared_group_reconcile(self, tmp_path):
+        from tasks.map.route.extra import facility_sign_position, facility_targets
+
+        all_facs = facility_targets(100000) + facility_targets(101000)
+        for t in all_facs:
+            sign = facility_sign_position(t.plane, t.object_id)
+            assert sign is not None and len(sign) == 2
+
+        # 融冬湖 (101002) has 5 facility objects across 4 distinct explore_id groups (1600004 & 2100110 share ref):
+        # if 1600004 & 2100110 are both open (1 distinct group) while official=2/4 (2 missing), reconcile MUST
+        # still reopen the stale-done groups instead of being fooled by raw object count == 2!
+        rec = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        rd_facs = [t for t in facility_targets(101000) if t.region == 101002]
+        assert len(rd_facs) == 5
+        for t in rd_facs:
+            if t.object_id not in (1600004, 2100110):
+                rec.done(t)
+        stats = [
+            RegionExploreStats(
+                plane=101000, region_id=101002, region_cn='融冬湖', percent=60,
+                facilities=(2, 4),
+            ),
+        ]
+        reopened = reconcile_route_record(rec, stats)
+        assert reopened.get('facility', 0) == 3
+        assert all(rec.available(t) for t in rd_facs)
+
+    def test_collect_facility_never_false_done_when_build_seen(self, monkeypatch):
+        from types import SimpleNamespace
+
+        from tasks.explore import collectibles as col_mod
+        from tasks.map.route.extra import facility_targets
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.world.world import FAILED
+
+        target = facility_targets(101000)[0]
+        stop = RouteStop(position=target.position, kind='facility', target=target)
+        calls = {'n': 0}
+
+        class _FakeDev:
+            image = np.zeros((720, 1280, 3), dtype=np.uint8)
+
+            def click(self, btn):
+                pass
+
+        wc = col_mod.WorldCollectibles.__new__(col_mod.WorldCollectibles)
+        wc.device = _FakeDev()
+        wc.nav_riding = False
+        wc.collected_counts = {cat: 0 for cat in col_mod.ALL_EXPLORE_CATEGORIES}
+        wc.is_in_main = lambda: True
+        wc.loop = lambda timeout=10: iter(range(4))
+
+        def _ocr(_img):
+            calls['n'] += 1
+            if calls['n'] == 1:
+                return [SimpleNamespace(ocr_text='建造', button=SimpleNamespace(name='INTERACT_BUILD'))]
+            return []
+
+        monkeypatch.setattr(col_mod.OCR_EGG_PROMPT, 'detect_and_ocr', _ocr)
+        monkeypatch.setattr(col_mod.Timer, 'reached', lambda self: calls['n'] >= 2)
+        assert wc.collect_facility(stop) == FAILED
+        assert wc.collected_counts['facility'] == 0
+
+    def test_airwall_crossing_and_inland_scenic_pads(self):
+        from types import SimpleNamespace
+
+        from tasks.explore import collectibles as col_mod
+        from tasks.map.keywords.teleport import Teleport
+        from tasks.map.route.extra import scenic_targets
+        from tasks.map.route.planner import RouteStop, airwall_crossing_mask, plan_route
+        from tasks.map.route.walk import load_walk
+        from tasks.map.world.world import FAILED
+
+        # 1. Permanent outer airwall bay on 100000 blocks 唤雷遗迹 -> 日渡塔 400341, routing from 风障山坞 instead
+        assert bool(airwall_crossing_mask([(123.7, 523.8)], [(436.77, 373.72)], 100000)[0, 0]) is True
+        assert bool(airwall_crossing_mask([(354.0, 30.1)], [(436.77, 373.72)], 100000)[0, 0]) is False
+        t_400341 = [t for t in scenic_targets(100000) if t.object_id == 400341][0]
+        tps = [
+            tp for tp in Teleport.instances.values()
+            if getattr(tp.plane, 'id', tp.plane) == 100000 and tp.cn in ('唤雷遗迹·简易节点', '风障山坞·简易节点')
+        ]
+        plan = plan_route([t_400341], teleports=tps, plane=100000, walk=False, roads=False)
+        assert len(plan.legs) == 1
+        assert plan.legs[0].teleport.cn == '风障山坞·简易节点'
+
+        # 2. Inland pure-upper landing pads exist for cliff-lip scenics 400305 & 400339, None for spire 400341
+        walk100 = load_walk(100000)
+        wc = col_mod.WorldCollectibles.__new__(col_mod.WorldCollectibles)
+        wc.config = SimpleNamespace()
+        wc.nav_walk = lambda _p=100000: walk100
+        by_id = {t.object_id: t for t in scenic_targets(100000)}
+        for oid in (400305, 400339):
+            st = RouteStop(position=by_id[oid].position, kind='scenic', target=by_id[oid])
+            pad = wc._find_inland_upper_pad(st)
+            assert pad is not None
+            pad_xy, pad_y = pad
+            assert abs(pad_y - by_id[oid].height) <= 4.0
+            near_ys = [float(walk100.mesh.height(tr, pad_xy)) for tr in walk100.mesh.candidates(pad_xy, radius=1.9)]
+            assert not any(y < by_id[oid].height - 4.0 for y in near_ys)
+        assert wc._find_inland_upper_pad(RouteStop(position=t_400341.position, kind='scenic', target=t_400341)) is None
+
+        # 3. Overhang false-DONE guard: 0 shutter taps on cliff-lip 400305 returns FAILED, never DONE
+        stop_305 = RouteStop(position=by_id[400305].position, kind='scenic', target=by_id[400305])
+        wc.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), click=lambda _b: None)
+        wc.minimap = SimpleNamespace(position=by_id[400305].position, plane=100000)
+        wc.collected_counts = {cat: 0 for cat in col_mod.ALL_EXPLORE_CATEGORIES}
+        wc.is_in_main = lambda: True
+        wc.interact_row = lambda _rows: None
+        wc.loop = lambda timeout=10: iter(())
+        assert wc.collect_scenic(stop_305) == FAILED

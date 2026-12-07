@@ -62,7 +62,8 @@
           "facility": "建造增效设施",
           "boss": "强敌挑战",
           "puzzle": "地图解谜",
-          "kibo_egg": "野外奇波蛋"
+          "kibo_egg": "野外奇波蛋",
+          "chest": "野外宝箱"
         }
       },
       "en-US": {
@@ -76,7 +77,8 @@
           "facility": "World Facilities",
           "boss": "World Bosses",
           "puzzle": "Map Puzzles",
-          "kibo_egg": "Wild Kibo Eggs"
+          "kibo_egg": "Wild Kibo Eggs",
+          "chest": "Field Chests"
         }
       }
     },
@@ -142,12 +144,12 @@
     },
     "IncludeChests": {
       "zh-CN": {
-        "name": "顺路开启野外宝箱",
-        "help": "同时将未开启的一次性野外宝箱纳入 3D 飞行收割路线。"
+        "name": "顺路开启全部野外宝箱",
+        "help": "默认开启：不限数量，将所有未开启的一次性野外宝箱一并纳入 3D 飞行探索路线。"
       },
       "en-US": {
-        "name": "Include Field Chests",
-        "help": "Also include unopened one-time field chests in the 3D aerial route."
+        "name": "Include All Field Chests",
+        "help": "Enabled by default: include all unopened one-time field chests in the 3D aerial route without any weekly limit."
       }
     },
     "Planes": {

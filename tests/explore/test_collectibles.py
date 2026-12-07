@@ -1002,7 +1002,7 @@ class TestLiveCalibratedUpgrades:
 
         t_orb = RouteTarget((10.0, 20.0), 'astraxiom', 400271, 8001700, 100000, height=114.9)
         assert wc.collect_astraxiom(RouteStop((10.0, 20.0), 'astraxiom', target=t_orb)) == 'done'
-        assert ('takeoff', 2.3) in actions and ('land', 11.6) in actions
+        assert ('takeoff', 3.4) in actions and ('land', 11.6) in actions
 
         # 2) Puzzle with halo OFF & missed bright-grass OCR still blind-casts mapped 冰 slot (SLOT_5)
         actions.clear()
@@ -1067,3 +1067,29 @@ class TestLiveCalibratedUpgrades:
         assert wc.collect_scenic(RouteStop((640.2, 555.5), 'scenic', target=t_sc)) == 'done'
         assert clicks == ['ROW_SCENIC', 'SCENIC_SHUTTER']
         assert wc.collected_counts['scenic'] == 1
+
+    def test_inland_upper_pad_walk_plan_and_upper_plateau_guard(self):
+        from types import SimpleNamespace
+        from tasks.map.route.walk import load_walk
+
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.config = object()
+        wc.minimap = SimpleNamespace(plane=100000, position=(-250.59, 301.37))
+        walk = load_walk(100000)
+        wc.nav_walk = lambda plane=100000: walk
+
+        # 迹影崖谷 400339 sits at (-258.397, 309.199, y=196.919) above a 143.8m canyon lip with a c7 rock nearby
+        t_400339 = RouteTarget((-258.397, 309.199), 'scenic', 400339, 6040000, 100000, height=196.919)
+        stop = RouteStop((-258.397, 309.199), 'scenic', target=t_400339)
+
+        pad = wc._find_inland_upper_pad(stop)
+        assert pad is not None
+        pad_xy, pad_y = pad
+        ci, cj = walk.cell_of(*pad_xy)
+        assert int(walk.classes[cj, ci]) not in (0, 2, 7)
+        assert walk.plan(pad_xy, stop.position, radius=0.72, heights=(pad_y, 196.919)).ok
+
+        # (-250.59, 301.37) is pure upper plateau (y=196.2m) and must NOT be misclassified as lower canyon floor
+        assert wc._is_already_on_upper_plateau(stop, here=(-250.59, 301.37)) is True
+        assert wc._is_already_on_upper_plateau(stop, here=(-258.397, 309.199)) is False
+
