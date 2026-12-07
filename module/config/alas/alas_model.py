@@ -9,12 +9,18 @@ import typing_extensions as e
 # ``` python -m module.config.gen ```
 
 LITERAL_Game_Platform = t.Literal['android', 'cloud_web']
-LITERAL_Game_PackageName = t.Literal['auto', 'com.manjuu.promilia']
+LITERAL_Game_PackageName = t.Literal[
+    'auto', 'com.manjuu.promilia', 'com.manjuu.promilia.bilibili', 'com.manjuu.promilia.huawei',
+    'com.manjuu.promilia.honor', 'com.manjuu.promilia.mi', 'com.manjuu.promilia.nearme.gamecenter',
+    'com.manjuu.promilia.vivo', 'com.manjuu.promilia.uc', 'com.tencent.tmgp.manjuu.promilia',
+    'com.manjuu.promilia.bytedance.gamecenter', 'com.manjuu.promilia.m4399', 'custom',
+]
 
 
 class Game(a.GroupBase):
     Platform: LITERAL_Game_Platform = 'android'
     PackageName: LITERAL_Game_PackageName = 'auto'
+    CustomPackage: str = ''
 
 
 LITERAL_CloudGame_Quality = t.Literal['raw', 'uhd', 'hd', 'sd']

@@ -17,10 +17,11 @@ class Explore(a.GroupBase):
 
 
 LITERAL_WorldExplore_Categories = t.Literal[
-    'astraxiom', 'wumi', 'readable', 'scenic', 'facility', 'boss', 'puzzle', 'kibo_egg', 'chest',
+    'astraxiom', 'wumi', 'readable', 'scenic', 'facility', 'boss', 'puzzle', 'kibo_egg', 'chest', 'minigame',
 ]
 LITERAL_WorldExplore_BossAction = t.Literal['catch_missing', 'catch_all', 'kill_only']
 LITERAL_WorldExplore_PuzzleGrid = t.Literal['auto_setup', 'use_existing', 'squad_only']
+LITERAL_WorldExplore_MinigameMode = t.Literal['after_pure', 'always', False]
 LITERAL_WorldExplore_RegionMode = t.Literal['auto', 'custom']
 LITERAL_WorldExplore_Regions = t.Literal[
     'MapRegion_100001', 'MapRegion_100002', 'MapRegion_100003', 'MapRegion_100004', 'MapRegion_100005',
@@ -38,6 +39,7 @@ class WorldExplore(a.GroupBase):
     PuzzleGrid: LITERAL_WorldExplore_PuzzleGrid = 'auto_setup'
     PuzzleGridOrder: str = '火,风,地,木,冰,水,雷,光,暗'
     IncludeChests: bool = True
+    MinigameMode: LITERAL_WorldExplore_MinigameMode = 'after_pure'
     RegionMode: LITERAL_WorldExplore_RegionMode = 'auto'
     Regions: t.Tuple[LITERAL_WorldExplore_Regions, ...] = (
         'MapRegion_100001', 'MapRegion_100002', 'MapRegion_100003', 'MapRegion_100004', 'MapRegion_100005',

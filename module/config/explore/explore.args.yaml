@@ -13,7 +13,7 @@ WorldExplore:
     Categories:
       dt: filter-order
       value: astraxiom > wumi > readable > scenic > facility > boss > puzzle > kibo_egg > chest
-      option: [ astraxiom, wumi, readable, scenic, facility, boss, puzzle, kibo_egg, chest ]
+      option: [ astraxiom, wumi, readable, scenic, facility, boss, puzzle, kibo_egg, chest, minigame ]
     BossAction:
       value: catch_missing
       option: [ catch_missing, catch_all, kill_only ]
@@ -27,6 +27,9 @@ WorldExplore:
       dt: input
       value: 火,风,地,木,冰,水,雷,光,暗
     IncludeChests: true
+    MinigameMode:
+      value: after_pure
+      option: [ after_pure, always, off ]
     RegionMode:
       value: auto
       option: [ auto, custom ]

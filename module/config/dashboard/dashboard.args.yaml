@@ -260,6 +260,10 @@ ExplorePuzzle:
   parent: DashboardDynamicTotal
   dashboard_color: "#f2b857"
 
+ExploreChallenge:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#7fa8ff"
+
 # 奇波规划: overall readiness progress & shortfall summary
 KiboPlanOverall:
   parent: DashboardPlanner

@@ -6,6 +6,7 @@ import numpy as np
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
+from module.config.server import detect_server_from_package
 from module.device.browser import read_session_meta
 from module.device.screenshot import SCREEN_SIZE
 from module.exception import GameNotRunningError, RequestHumanTakeover
@@ -140,6 +141,9 @@ class DeviceCheck(UI):
             # AppControl.package logged what it found
             return ['Azur Promilia is not installed, or several clients are: set Game.PackageName']
         logger.attr('Package', package)
+        spec = detect_server_from_package(package)
+        if spec is not None:
+            logger.attr('ChannelServer', f'{spec.name} ({spec.name_en})')
         output = self.device.adb_shell(f'dumpsys package {package} | grep versionName')
         res = re.search(r'versionName=(\S+)', output)
         logger.attr('Version', res.group(1) if res else 'unknown')

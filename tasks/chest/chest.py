@@ -379,6 +379,27 @@ class ChestOpen(WorldInteract, World):
                         self.chest_count += 1
                         return DONE
         if (
+            ind.side in ('', 'down')
+            and 1 <= (ind.distance or 0) <= self.CHEST_NEAR
+            and hasattr(self, 'goto_no_chest_detour')
+        ):
+            here = getattr(getattr(self, 'minimap', None), 'position', None)
+            if here is not None and 0.95 < math.dist(here, stop.position) <= 2.6:
+                logger.info(
+                    f'Chest at {stop}: {ind} visible from {math.dist(here, stop.position):.1f}m '
+                    f'(perch/tree/ledge), stepping onto {stop.position}'
+                )
+                self.goto_no_chest_detour(Waypoint(tuple(stop.position), threshold=0.80, speed='walk', timeout=7.))
+                if self.interact_until_gone(
+                    CHEST_INTERACTIONS,
+                    wait=self.CHEST_ROW_WAIT,
+                    taps=self.CHEST_TAPS,
+                    retap=self.CHEST_RETAP,
+                ):
+                    logger.info(f'Chest opened at {stop} after stepping off perch')
+                    self.chest_count += 1
+                    return DONE
+        if (
             ind.side == ''
             and 0 <= ind.distance <= self.CHEST_NEAR
             and hasattr(self, 'field_fight')

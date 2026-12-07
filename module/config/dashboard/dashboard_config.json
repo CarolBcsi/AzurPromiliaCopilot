@@ -985,6 +985,35 @@
         "ge": 0
       }
     },
+    "ExploreChallenge": {
+      "_info": {"group": "ExploreChallenge", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#7fa8ff"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "ExploreChallenge",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "ExploreChallenge",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "ExploreChallenge",
+        "arg": "Total",
+        "i18ngroup": "DashboardDynamicTotal",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
     "KiboPlanOverall": {
       "_info": {"group": "KiboPlanOverall", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#e8a33d"},
       "Time": {

@@ -63,6 +63,7 @@ CATEGORY_CN: Dict[str, str] = {
     'puzzle': '解谜',
     'kibo_egg': '奇波蛋',
     'chest': '宝箱',
+    'minigame': '挑战',
 }
 
 
@@ -587,6 +588,7 @@ def sync_explore_dashboard(
         'facility': [0, 0],
         'boss': [0, 0],
         'chest': [0, 0],
+        'challenge': [0, 0],
     }
 
     for pid in (100000, 101000, 200000):
@@ -655,6 +657,16 @@ def sync_explore_dashboard(
                 totals['boss'][0] += record.summary(bs)['known'] if record is not None else 0
                 totals['boss'][1] += len(bs)
 
+        if 'challenge' in official:
+            totals['challenge'][0] += official['challenge'][0]
+            totals['challenge'][1] += official['challenge'][1]
+        elif pid in (100000, 101000):
+            from tasks.explore.minigames.data import minigame_targets
+            mgs = minigame_targets(pid)
+            if mgs:
+                totals['challenge'][0] += record.summary(mgs)['known'] if record is not None else 0
+                totals['challenge'][1] += len(mgs)
+
         # Include any opened boss first-kill golden chests into chest visibility only when tracked separately
         _ = boss_chest_targets
 
@@ -667,6 +679,7 @@ def sync_explore_dashboard(
             ('facility', 'ExploreFacility'),
             ('boss', 'ExploreBoss'),
             ('chest', 'ExploreChest'),
+            ('challenge', 'ExploreChallenge'),
         ):
             card = getattr(config, attr, None)
             if card is not None and hasattr(card, 'set'):

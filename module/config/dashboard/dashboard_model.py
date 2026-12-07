@@ -186,6 +186,10 @@ class ExplorePuzzle(a.DashboardDynamicTotal):
     pass
 
 
+class ExploreChallenge(a.DashboardDynamicTotal):
+    pass
+
+
 class KiboPlanOverall(a.DashboardPlanner):
     pass
 

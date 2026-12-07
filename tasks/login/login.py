@@ -3,13 +3,28 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.login.asset import LOGIN_AGE_RATING, LOGIN_START, LOGIN_UPDATE_CHECK, LOGIN_UPDATE_CONFIRM
-from module.exception import GameNotRunningError
+from module.base.button import ClickButton
+from module.exception import GameNotRunningError, RequestHumanTakeover
 from module.ocr.ocr import Ocr
 from tasks.base.ui import UI
 
 # Progress of a resource update at the bottom of the title artwork:
 # "(91.66%)", "12.88M/s(412.12M/454.82M)", "更新中", then "资源合并中"
 OCR_UPDATE_PROGRESS = Ocr((0, 560, 1280, 720), name='OCR_UPDATE_PROGRESS')
+# Centered modal region used by Bilibili Game SDK (B服) and CN channel SDK user-agreement / one-click login cards
+OCR_CHANNEL_SDK = Ocr((180, 70, 1100, 660), name='OCR_CHANNEL_SDK')
+SDK_AGREEMENT_SCROLL_START = (640, 390)
+SDK_AGREEMENT_SCROLL_END = (640, 220)
+
+SDK_FORBIDDEN_WORDS = ('秘虹晶', '购买', '支付', '充值', '金额', '抽取', '放生', '解散', '注销')
+SDK_REALNAME_WORDS = ('实名认证', '身份证号', '真实姓名')
+SDK_MANUAL_INPUT_WORDS = ('请输入手机号', '请输入密码', '请输入账号', '获取验证码', '扫码登录')
+SDK_SAVED_ACCOUNT_MARKERS = (
+    '欢迎回来', '切换账号', '其他账号', '其他方式', '上次登录', '已登录', '授权登录', '一键登录', '快速游戏',
+    '哔哩哔哩', 'bilibili',
+)
+SDK_LOGIN_BTN_TEXTS = ('登录', '进入游戏', '确认登录', '授权登录', '立即登录', '一键登录')
+SDK_AGREE_BTN_TEXTS = ('同意', '同意并继续', '同意并进入')
 
 
 class Login(UI):
@@ -39,6 +54,93 @@ class Login(UI):
             return text
         return ''
 
+    def handle_channel_sdk_login(self, rows=None) -> bool:
+        """
+        Handle pre-title Bilibili Game SDK (B服) and CN channel SDK dialogs safely:
+        1. Authorized game / channel SDK User Agreement & Privacy Policy (`用户协议` + `隐私政策` -> `同意`).
+        2. Saved-account one-click SDK login confirm (`登录` / `进入游戏` / `授权登录`, never `切换账号`).
+        3. Pre-login `适龄提示` / `健康游戏忠告` notice dismissal (`知道了` / `确定`).
+        4. Clean `RequestHumanTakeover` when initial manual sign-in or real-name verification is required.
+        """
+        if rows is None:
+            rows = OCR_CHANNEL_SDK.detect_and_ocr(self.device.image)
+        if not rows:
+            return False
+
+        texts = [str(r.ocr_text or '').replace(' ', '').strip() for r in rows]
+        joined = ' '.join(t for t in texts if t)
+        if not joined:
+            return False
+        if any(bad in joined for bad in SDK_FORBIDDEN_WORDS):
+            return False
+        if any(rn in joined for rn in SDK_REALNAME_WORDS):
+            logger.critical('Channel SDK requested real-name verification; waiting for user manual completion')
+            raise RequestHumanTakeover
+
+        # 1. User Agreement & Privacy Policy modal (authorized by project rules)
+        if '协议' in joined and '隐私' in joined:
+            agree_btn = None
+            read_row = None
+            for r, txt in zip(rows, texts):
+                if txt in SDK_AGREE_BTN_TEXTS or (txt.startswith('同意') and '不同意' not in txt and len(txt) <= 6):
+                    agree_btn = r.button
+                if ('已阅读' in txt or '阅读并同意' in txt) and read_row is None:
+                    read_row = r.button
+            if agree_btn is not None:
+                attempts = getattr(self, '_sdk_agree_attempts', 0)
+                if attempts >= 1:
+                    if read_row is not None:
+                        x1, y1, _x2, y2 = read_row.area
+                        cy = (y1 + y2) // 2
+                        cx = max(185, x1 - 18)
+                        self.device.click(ClickButton((cx - 10, cy - 10, cx + 10, cy + 10), name='SDK_AGREE_CHECKBOX'))
+                    if hasattr(self.device, ' drag') or hasattr(self.device, 'swipe'):
+                        if hasattr(self.device, 'swipe'):
+                            self.device.swipe(SDK_AGREEMENT_SCROLL_START, SDK_AGREEMENT_SCROLL_END)
+                self._sdk_agree_attempts = attempts + 1
+                logger.info('Accepting game / channel SDK User Agreement & Privacy Policy')
+                self.device.click(agree_btn)
+                return True
+
+        # 2. Saved-account Bilibili (B服) & channel SDK login card
+        joined_lower = joined.lower()
+        needs_manual = any(w in joined for w in SDK_MANUAL_INPUT_WORDS)
+        has_saved_context = any(m in joined or m in joined_lower for m in SDK_SAVED_ACCOUNT_MARKERS)
+
+        login_btn = None
+        for r, txt in zip(rows, texts):
+            if any(skip in txt for skip in ('切换', '其他', '注册', '找回', '退出', '不同意', '拒绝')):
+                continue
+            if txt in SDK_LOGIN_BTN_TEXTS:
+                login_btn = r.button
+                break
+
+        if needs_manual and not ('快速游戏' in joined or ('进入游戏' in joined and has_saved_context)):
+            misses = getattr(self, '_sdk_unauth_frames', 0) + 1
+            self._sdk_unauth_frames = misses
+            if misses >= 4:
+                logger.critical(
+                    'Channel SDK requires initial account sign-in; please sign into your Bilibili/channel account once'
+                )
+                raise RequestHumanTakeover
+            return False
+
+        self._sdk_unauth_frames = 0
+        if has_saved_context and login_btn is not None:
+            logger.info('Confirming saved Bilibili / channel SDK account login')
+            self.device.click(login_btn)
+            return True
+
+        # 3. Pre-login age-rating / health notice dialog (`适龄提示` / `健康游戏忠告`)
+        if '适龄提示' in joined or '健康游戏忠告' in joined:
+            for r, txt in zip(rows, texts):
+                if txt in ('知道了', '确定', '确认'):
+                    logger.info('Dismissing pre-login age/health notice')
+                    self.device.click(r.button)
+                    return True
+
+        return False
+
     def handle_app_login(self):
         """
         From the launch of the game to the world HUD
@@ -52,6 +154,11 @@ class Login(UI):
         """
         logger.hr('App login')
         app_timer = Timer(8).start()
+        start_timeout = Timer(25).start()
+        start_seen = False
+        sdk_timer = Timer(2.5).start()
+        self._sdk_agree_attempts = 0
+        self._sdk_unauth_frames = 0
         # The start label fades in and out on the title page, click the fixed
         # position when the title page itself has been there for a while
         title_timer = Timer(12, count=20)
@@ -75,9 +182,25 @@ class Login(UI):
             else:
                 main_timer.clear()
 
-            # Watch if game alive
+            # Watch if game alive (tolerating transient channel SSO SDK overlay windows on B服 / 渠道服)
             if app_timer.reached():
-                if not self.device.app_is_running():
+                if self.device.app_is_running():
+                    start_seen = True
+                elif (
+                    hasattr(self.device, 'is_channel_sdk_focused')
+                    and self.device.is_channel_sdk_focused()
+                    and hasattr(self.device, 'app_process_alive')
+                    and self.device.app_process_alive()
+                ):
+                    logger.info(f'Channel SDK overlay active ({self.device.app_current()}), waiting for SDK login')
+                elif (
+                    not start_seen
+                    and not start_timeout.reached()
+                    and hasattr(self.device, 'app_process_alive')
+                    and self.device.app_process_alive()
+                ):
+                    logger.info('Game process alive, waiting for foreground window')
+                else:
                     logger.error('Game died during launch')
                     raise GameNotRunningError('Game not running')
                 app_timer.reset()
@@ -99,6 +222,12 @@ class Login(UI):
             if self.appear_then_click(LOGIN_START, interval=5):
                 title_timer.clear()
                 continue
+            # B服 (Bilibili SDK) & multi-channel SDK User Agreement / one-click saved-account login modal
+            if sdk_timer.reached():
+                sdk_timer.reset()
+                if self.handle_channel_sdk_login():
+                    title_timer.clear()
+                    continue
             if self.appear(LOGIN_AGE_RATING):
                 if not title_timer.started():
                     title_timer.start()

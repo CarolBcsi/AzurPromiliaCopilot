@@ -421,6 +421,18 @@
       }
     }
   },
+  "ExploreChallenge": {
+    "_info": {
+      "zh-CN": {
+        "name": "探索 · 探索挑战",
+        "help": "全图探索挑战与大世界三星小游戏累计完成进度"
+      },
+      "en-US": {
+        "name": "Explore · Challenges",
+        "help": "Open-world Exploration Challenges and 3-star minigames completed across all regions"
+      }
+    }
+  },
   "KiboPlanOverall": {
     "_info": {
       "zh-CN": {

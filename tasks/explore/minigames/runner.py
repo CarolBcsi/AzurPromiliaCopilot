@@ -24,6 +24,7 @@ from tasks.explore.minigames.data import (
     solve_t09_pillar_toggles,
     solve_t13_monument_square,
 )
+from tasks.explore.minigames.solvers_extra import ExtraMinigameSolversMixin
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane
 from tasks.map.route.planner import plan_route
@@ -78,7 +79,20 @@ def find_safe_interact_row(image, keywords: Iterable[str] = SAFE_TRIGGER_WORDS) 
     return None
 
 
-class WorldMinigames(WorldCollectibles):
+# Ordered easy-to-hard tiers across all 27 open-world Exploration Challenge (`探索挑战`) types (330 total)
+MINIGAME_EASY_TO_HARD_TIERS: tuple[tuple[int, ...], ...] = (
+    # Tier 1: Data-guided 1-shot challenges (wind chest, wind chime, pointing grass, sacred chest, photo, bird)
+    (1, 6, 11, 17, 21, 31, 38),
+    # Tier 2: Deterministic geometry puzzles & guarded camps/cages
+    (3, 4, 8, 9, 12, 13, 23, 29),
+    # Tier 3: 3D courses, Kibo transformations & world action challenges
+    (2, 5, 19, 24, 26, 28),
+    # Tier 4: Multi-organ altars & dedicated UI 3-star minigames
+    (7, 14, 16, 18, 35, 41),
+)
+
+
+class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     """
     Type-dispatched solver for open-world Exploration Challenges (`探索挑战`).
 
@@ -871,20 +885,27 @@ class WorldMinigames(WorldCollectibles):
             4: self.solve_t04_thunder_gate,
             5: self.solve_t05_chick_seeds,
             6: self.solve_t06_wind_chime,
+            7: self.solve_t16_zuzanka_stack,
             8: self.solve_t08_one_stroke_tiles,
             9: self.solve_t09_spirit_steps,
             11: self.solve_t11_pointing_grass,
             12: self.solve_t12_guarded_chest,
             13: self.solve_t13_monument_square,
+            14: self.solve_t14_altar,
+            16: self.solve_t16_zuzanka_stack,
             17: self.solve_t17_sacred_chest,
+            18: self.solve_t18_flower_music,
             19: self.solve_t19_armadillo_bowling,
             21: self.solve_t21_scenic_challenge,
             23: self.solve_t23_defense_wave,
+            24: self.solve_t24_pot_whack_wumi,
             26: self.solve_t26_dulu_herding,
             28: self.solve_t28_chick_escort,
             29: self.solve_t29_guarded_cage,
             31: self.solve_t31_hidden_wumi_photo,
+            35: self.solve_t35_kibo_link,
             38: self.solve_t38_guiding_bird,
+            41: self.solve_t41_count_cloud,
         }.get(int(ptype))
 
     def collect_minigame(self, stop) -> str:
@@ -912,15 +933,40 @@ class WorldMinigames(WorldCollectibles):
         record: Optional[RouteRecord] = None,
         limit: Optional[Timer] = None,
         scored_only: bool = False,
+        region_mode: Optional[str] = None,
+        regions: Optional[Iterable] = None,
     ):
-        """Run a 3D aerial route sweeping all uncompleted challenges of `types` across `planes`."""
+        """
+        Run a smart sub-region-ordered 3D aerial route sweeping uncompleted challenges of `types`
+        across `planes`, updating the Overview Dashboard (`ExploreChallenge` & `ExploreOverall`) live.
+        """
+        from tasks.explore.region_plan import (
+            ExplorePanelStore,
+            active_focus_text,
+            build_region_plan,
+            filter_targets_by_regions,
+            log_region_plan,
+            sort_legs_by_region_plan,
+            sync_explore_dashboard,
+        )
+
         rec = record if record is not None else RouteRecord.for_config(self.config.config_name)
+        cfg_mode, cfg_regions, _ = self._region_options()
+        eff_mode = region_mode if region_mode is not None else cfg_mode
+        eff_regions = regions if regions is not None else cfg_regions
+        panel_store = ExplorePanelStore.for_config(getattr(self, 'config', None))
         t_list = [int(t) for t in types]
+
         for plane in planes:
             pid = MapPlane.find(plane).id
+            if pid not in (100000, 101000):
+                continue
             if limit is not None and limit.reached():
                 break
-            targets = rec.filter(minigame_targets(pid, types=t_list, scored_only=scored_only))
+            raw = minigame_targets(pid, types=t_list, scored_only=scored_only)
+            if eff_regions is not None or eff_mode is not None:
+                raw = filter_targets_by_regions(pid, raw, region_mode=eff_mode, configured_regions=eff_regions)
+            targets = rec.filter(raw)
             gates = self.nav_gates_closed(pid)
             targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
             if not targets:
@@ -928,9 +974,25 @@ class WorldMinigames(WorldCollectibles):
                 continue
             if not self.bigmap_plane_set(pid):
                 continue
+            decisions = build_region_plan(
+                pid,
+                targets,
+                panel_store=panel_store,
+                region_mode=eff_mode,
+                configured_regions=eff_regions,
+            )
+            log_region_plan(pid, decisions, region_mode=eff_mode)
+            if hasattr(self, 'config'):
+                sync_explore_dashboard(
+                    self.config,
+                    rec,
+                    panel_store=panel_store,
+                    focus_text=active_focus_text(decisions),
+                )
             tps = self.world_teleports(pid)
             aerial_tps = self.world_open_sky_teleports(pid, tps)
             plan = plan_route(targets, aerial_tps, plane=pid, walk=False, roads=False)
+            plan.legs = sort_legs_by_region_plan(plan.legs, decisions)
             prev = self._collect_aerial_pass
             self._collect_aerial_pass = True
             try:
@@ -938,4 +1000,33 @@ class WorldMinigames(WorldCollectibles):
             finally:
                 self._collect_aerial_pass = prev
             rec.save()
+            if hasattr(self, 'config'):
+                sync_explore_dashboard(self.config, rec, panel_store=panel_store)
+        return rec
+
+    def sweep_easy_to_hard(
+        self,
+        planes: Iterable[int] = (100000, 101000),
+        record: Optional[RouteRecord] = None,
+        limit: Optional[Timer] = None,
+        region_mode: Optional[str] = None,
+        regions: Optional[Iterable] = None,
+    ) -> RouteRecord:
+        """
+        Sweep all 27 open-world Exploration Challenge (`探索挑战`) types in progressive easy-to-hard
+        tier order (`MINIGAME_EASY_TO_HARD_TIERS`) across `planes`.
+        """
+        rec = record if record is not None else RouteRecord.for_config(self.config.config_name)
+        for tier_idx, tier_types in enumerate(MINIGAME_EASY_TO_HARD_TIERS, start=1):
+            if limit is not None and limit.reached():
+                break
+            logger.hr(f'Explore Challenges Tier {tier_idx}/{len(MINIGAME_EASY_TO_HARD_TIERS)}: {tier_types}', level=1)
+            self.sweep_minigame_types(
+                tier_types,
+                planes=planes,
+                record=rec,
+                limit=limit,
+                region_mode=region_mode,
+                regions=regions,
+            )
         return rec

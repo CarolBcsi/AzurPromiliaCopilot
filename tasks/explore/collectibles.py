@@ -87,7 +87,9 @@ DEFAULT_CATEGORIES = ('astraxiom', 'wumi', 'readable')
 PROGRESS_CATEGORIES = ('astraxiom', 'wumi', 'readable', 'chest')
 # Full open-world exploration categories supported by WorldExplore (including map puzzles, scenic points, wild eggs)
 PUZZLE_OBJECT_KINDS = ('kibo_puzzle', 'spirit_puzzle', 'creature_puzzle')
-ALL_EXPLORE_CATEGORIES = ('astraxiom', 'wumi', 'readable', 'scenic', 'puzzle', 'facility', 'boss', 'kibo_egg', 'chest')
+ALL_EXPLORE_CATEGORIES = (
+    'astraxiom', 'wumi', 'readable', 'scenic', 'puzzle', 'facility', 'boss', 'kibo_egg', 'chest', 'minigame',
+)
 
 # Ground-only safety bounds when 3D flight is unavailable (matches Chest's conservative filter)
 COLLECTIBLE_HEIGHT_LIMIT = CHEST_HEIGHT_LIMIT
@@ -794,6 +796,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             elif cat == 'kibo_egg':
                 obj_cats.append('kibo_egg')
                 selected.extend(reborn_egg_targets(pid))
+            elif cat == 'minigame':
+                if pid in (100000, 101000):
+                    from tasks.explore.minigames.data import minigame_targets
+                    selected.extend(minigame_targets(pid))
             else:
                 obj_cats.append(cat)
         if obj_cats:
@@ -1543,9 +1549,13 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         from tasks.map.control.waypoint import Waypoint
                         logger.info(f'Scenic point at {stop}: tap did not open camera, re-centering onto beam')
                         self._nudge_goto(
-                            Waypoint(tuple(stop.position), threshold=0.45, speed='walk', timeout=6.0), stop=stop
+                            Waypoint(tuple(stop.position), threshold=0.95, speed='walk', timeout=6.0), stop=stop
                         )
-                        wait_timer = Timer(2.2, count=3).start()
+                        if hasattr(getattr(self, 'device', None), 'stuck_record_add'):
+                            decel_re = Timer(0.5, count=2).start()
+                            while not decel_re.reached():
+                                self.device.screenshot()
+                        wait_timer = Timer(2.5, count=3).start()
                         continue
                     break
                 continue
@@ -1563,7 +1573,11 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         )
                     ):
                         logger.info(f'Scenic point at {stop}: nudging {math.dist(here, stop.position):.1f}m closer')
-                        self._walk_upper_plateau(stop, threshold=0.45, timeout=9.0)
+                        self._walk_upper_plateau(stop, threshold=0.95, timeout=9.0)
+                        if hasattr(getattr(self, 'device', None), 'stuck_record_add'):
+                            decel_n = Timer(0.5, count=2).start()
+                            while not decel_n.reached():
+                                self.device.screenshot()
                         wait_timer = Timer(3.2, count=3).start()
                         continue
                 # 2. Bridge / upper-platform scenic point (e.g. 丰饶谷地 400294 at y=210.1 over y=202.2 canal):
@@ -2732,7 +2746,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if pad_res == 'arrive':
                     if hasattr(self, 'ensure_on_foot'):
                         self.ensure_on_foot()
-                    self._walk_upper_plateau(stop, threshold=0.72, timeout=9.0)
+                    self._walk_upper_plateau(stop, threshold=0.95, timeout=9.0)
                 return pad_res
             if (
                 not via
@@ -2777,6 +2791,16 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             result = self.chest_open(stop)
             if result == DONE:
                 self.collected_counts['chest'] += 1
+            return result
+        if kind == 'minigame':
+            from tasks.explore.minigames.runner import WorldMinigames
+            mg = getattr(self, '_minigame_runner', None)
+            if mg is None:
+                mg = WorldMinigames(config=self.config, device=self.device)
+                self._minigame_runner = mg
+            result = mg.collect_minigame(stop)
+            if result == DONE:
+                self.collected_counts['minigame'] = self.collected_counts.get('minigame', 0) + 1
             return result
         logger.warning(f'WorldCollectibles: unsupported stop kind {kind!r} at {stop}')
         return SKIP
@@ -2966,8 +2990,16 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         minutes = getattr(explore_cfg, 'TimeLimit', 30)
         return planes, DEFAULT_CATEGORIES, minutes
 
+    def _minigame_mode(self) -> str:
+        cfg = getattr(getattr(self, 'config', None), 'WorldExplore', None)
+        mode = getattr(cfg, 'MinigameMode', 'after_pure') if cfg is not None else 'off'
+        return mode if mode in ('after_pure', 'always', 'off') else 'after_pure'
+
     def has_remaining_targets(self, record, planes, categories, region_mode='auto', regions=None) -> bool:
         """Whether any active plane still has available (non-cooldown) targets in the configured region scope."""
+        check_cats = list(categories)
+        if self._minigame_mode() in ('after_pure', 'always') and 'minigame' not in check_cats:
+            check_cats.append('minigame')
         for plane in planes:
             pid = MapPlane.find(plane).id
             if pid not in COLLECTIBLE_PLANES:
@@ -2976,7 +3008,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             if self.collectible_targets(
                 pid,
                 record,
-                categories=categories,
+                categories=check_cats,
                 allow_flight=allow_fly,
                 region_mode=region_mode,
                 regions=regions,
@@ -2994,6 +3026,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         from tasks.explore.region_plan import ExplorePanelStore, resolve_active_planes
 
         planes, categories, minutes = self._run_options()
+        pure_categories = tuple(c for c in categories if c != 'minigame')
+        mg_mode = self._minigame_mode()
         region_mode, regions, auto_continue = self._region_options()
         active_planes = resolve_active_planes(
             planes,
@@ -3032,14 +3066,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     if not self.bigmap_plane_set(plane):
                         continue
 
-            self.collect_plane(
-                plane,
-                record,
-                categories=categories,
-                limit=limit,
-                region_mode=region_mode,
-                regions=regions,
-            )
+            if pure_categories:
+                self.collect_plane(
+                    plane,
+                    record,
+                    categories=pure_categories,
+                    limit=limit,
+                    region_mode=region_mode,
+                    regions=regions,
+                )
             if getattr(self, '_facility_short_items', None) and not limit.reached():
                 self.farm_missing_facility_materials(plane, record, limit=limit)
                 if not limit.reached() and self.bigmap_plane_set(plane):
@@ -3056,7 +3091,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 try:
                     stats = audit_plane_explore_panel(self, plane)
                     reopened = reconcile_route_record(record, stats)
-                    reopened_cats = tuple(cat for cat in categories if reopened.get(cat, 0) > 0)
+                    reopened_cats = tuple(cat for cat in pure_categories if reopened.get(cat, 0) > 0)
                     if reopened_cats and not limit.reached():
                         logger.info(
                             f'WorldCollectibles: closed-loop catch-up pass on {MapPlane.find(plane).cn} '
@@ -3078,6 +3113,36 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 except Exception as e:
                     logger.warning(f'WorldCollectibles: regional explore reward claim skipped: {e}')
             logger.attr('ExploreProgress', self.explore_progress_summary(plane, record))
+
+        # Progressive easy-to-hard 27-type open-world Exploration Challenge (`探索挑战`) & 3★ minigame sweep
+        run_minigames = ('minigame' in categories) or (mg_mode == 'always')
+        if not run_minigames and mg_mode == 'after_pure' and not limit.reached():
+            pure_remaining = any(
+                self.collectible_targets(
+                    MapPlane.find(p).id,
+                    record,
+                    categories=pure_categories,
+                    allow_flight=self.collectible_flight_enabled(MapPlane.find(p).id),
+                    region_mode=region_mode,
+                    regions=regions,
+                )
+                for p in active_planes
+                if MapPlane.find(p).id in COLLECTIBLE_PLANES and pure_categories
+            )
+            run_minigames = not pure_remaining
+        if run_minigames and not limit.reached():
+            mg_planes = [MapPlane.find(p).id for p in active_planes if MapPlane.find(p).id in (100000, 101000)]
+            if mg_planes:
+                from tasks.explore.minigames.runner import WorldMinigames
+                mg_runner = WorldMinigames(config=self.config, device=self.device)
+                mg_runner.sweep_easy_to_hard(
+                    planes=mg_planes,
+                    record=record,
+                    limit=limit,
+                    region_mode=region_mode,
+                    regions=regions,
+                )
+                self.collected_counts['chest'] += mg_runner.chest_count
 
         record.save()
         self.world_teleports_save(teleports)

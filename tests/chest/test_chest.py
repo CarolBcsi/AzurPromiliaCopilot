@@ -231,6 +231,31 @@ class TestWorldChest:
         assert main.chest_open(stop) == FAILED
 
     @image('base/world_day.webp')
+    def test_chest_open_steps_off_nearby_perch_before_fighting(self, main: Chest, monkeypatch):
+        from tasks.chest.indicator import ChestIndicator
+        from tasks.map.world.world import DONE
+
+        stop = RouteStop(position=(-664.4, -225.1), kind='chest')
+        monkeypatch.setattr('tasks.chest.chest.chest_indicators',
+                            lambda _: [ChestIndicator((832, 555), 1)])
+        main.interact_row = lambda *a, **kw: None
+        calls = {'interact': 0, 'fight': [], 'goto': []}
+
+        def fake_interact(*a, **kw):
+            calls['interact'] += 1
+            return calls['interact'] >= 2
+
+        main.interact_until_gone = fake_interact
+        main.field_fight = lambda **kw: calls['fight'].append(kw) or 'timeout'
+        main.minimap = type('M', (), {'position': (-666.12, -225.23)})()
+        main.goto = lambda wp: calls['goto'].append(wp.position) or ['arrive']
+        main.chest_count = 0
+        assert main.chest_open(stop) == DONE
+        assert main.chest_count == 1
+        assert calls['goto'] == [(-664.4, -225.1)]
+        assert calls['fight'] == []
+
+    @image('base/world_day.webp')
     def test_chest_open_overhang_step_out_climb(self, main: Chest, monkeypatch):
         from tasks.chest.indicator import ChestIndicator
         from tasks.map.world.world import DONE

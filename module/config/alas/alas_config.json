@@ -16,7 +16,14 @@
         "arg": "PackageName",
         "dt": "select",
         "value": "auto",
-        "option": ["auto", "com.manjuu.promilia"]
+        "option": ["auto", "com.manjuu.promilia", "com.manjuu.promilia.bilibili", "com.manjuu.promilia.huawei", "com.manjuu.promilia.honor", "com.manjuu.promilia.mi", "com.manjuu.promilia.nearme.gamecenter", "com.manjuu.promilia.vivo", "com.manjuu.promilia.uc", "com.tencent.tmgp.manjuu.promilia", "com.manjuu.promilia.bytedance.gamecenter", "com.manjuu.promilia.m4399", "custom"]
+      },
+      "CustomPackage": {
+        "task": "Alas",
+        "group": "Game",
+        "arg": "CustomPackage",
+        "dt": "input",
+        "value": ""
       }
     }
   },

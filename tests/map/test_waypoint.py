@@ -418,6 +418,37 @@ class TestGoto:
         assert log[-1][0] < 10.
         assert sum(c.action == 'jump' for _, _, c in log) >= 1
 
+    def test_decelerating_run_to_walk_keeps_camera_against_flipped_cliff_cone(self):
+        # 迹影崖谷 400339 (12-07 17:31:29-38): walking at ~2.2-2.8 m/s moves ~0.6 m per 0.28 s frame (< 1.0 m),
+        # while bright canyon sky behind the translucent minimap makes the cone read 180 deg opposite (~12 deg vs
+        # true camera 207 deg) across both the final 5 m walk-in to the pad and the plateau walk to the cliff lip.
+        def flipped_after_1s(t, character, rng):
+            flipped = t >= 0.9
+            return (character.camera - GotoController.CONE_OFFSET + (180. if flipped else 0.) + rng.normal(0, 3)) % 360
+
+        pad_wp = Waypoint((-253.6, 306.4), threshold=1.5, speed='walk')
+        c1 = GotoController(pad_wp, camera=207.)
+        ch = Character((-252.5, 297.8), camera=207.)
+        act1, _ = simulate(c1, ch, cone=flipped_after_1s, interval=0.28, noise=0.05, seconds=15.)
+        assert act1 == 'arrive'
+        assert abs(angle_diff(c1.camera, 207.)) < 25
+
+        lip_wp = Waypoint((-258.4, 309.2), threshold=0.72, speed='walk')
+        c2 = GotoController(lip_wp, camera=c1.camera)
+        act2, _ = simulate(
+            c2,
+            ch,
+            cone=lambda t, character, rng: (
+                (character.camera - GotoController.CONE_OFFSET + 180. + rng.normal(0, 3)) % 360
+            ),
+            interval=0.28,
+            noise=0.05,
+            seconds=15.,
+        )
+        assert act2 == 'arrive'
+        assert distance(ch.p, (-258.4, 309.2)) <= 1.0
+        assert abs(angle_diff(c2.camera, 207.)) < 25
+
 
 def test_ensure_waypoints():
     assert len(ensure_waypoints((1., 2.))) == 1

@@ -1,0 +1,107 @@
+"""Unit tests for all 27 open-world minigame solver types and the T07/14/16/18/24/35/41 engines."""
+import numpy as np
+
+from tasks.explore.minigames import solvers_extra as mg33
+from tasks.explore.minigames.data import load_minigames, minigame_specs
+from tasks.explore.minigames.runner import MINIGAME_EASY_TO_HARD_TIERS, WorldMinigames
+
+
+def test_all_27_minigame_types_have_registered_solvers():
+    raw = load_minigames()
+    all_types = sorted(int(k) for k in raw['type_summary'])
+    assert len(all_types) == 27
+    wm = WorldMinigames.__new__(WorldMinigames)
+    for ptype in all_types:
+        assert wm.solver_for_type(ptype) is not None, f'Missing solver for type T{ptype:02d}'
+    tiered = sorted(t for tier in MINIGAME_EASY_TO_HARD_TIERS for t in tier)
+    assert tiered == all_types
+
+
+def test_t14_hamiltonian_visits_all_27_states_without_repeat():
+    seq = mg33.T14_PILLAR_HAMILTONIAN
+    assert len(seq) == 26
+    state = [0, 0, 0]
+    seen = {tuple(state)}
+    for ring_idx in seq:
+        assert ring_idx in (0, 1, 2)
+        state[ring_idx] = (state[ring_idx] + 1) % 3
+        seen.add(tuple(state))
+    assert len(seen) == 27
+
+    t14_specs = minigame_specs(types=[14])
+    assert len(t14_specs) == 7
+    for sp in t14_specs:
+        cids = mg33.parse_t14_child_ids(sp)
+        assert len(cids) == 3
+        for cid in cids:
+            cspec = mg33.child_playable_spec(sp, cid)
+            assert cspec is not None and cspec.id == cid
+
+
+def test_t07_and_t16_predictive_drop_lead_and_carrier_tracking():
+    t07_specs = minigame_specs(types=[7])
+    assert len(t07_specs) == 1 and t07_specs[0].parsed_params().get('IsActiveJenga') == '1'
+
+    img0 = np.full((720, 1280, 3), 40, dtype=np.uint8)
+    img1 = img0.copy()
+    img0[140:210, 560:590] = (210, 180, 110)
+    img1[140:210, 585:615] = (210, 180, 110)
+    cx = mg33.detect_t16_carrier_x(img0, img1)
+    assert cx is not None and 565 <= cx <= 610
+
+    assert mg33.should_drop_t16_block([(0.0, 575.0), (0.10, 600.0)], x_tower=640.0, lead_s=0.16, tol_px=15.0)
+    assert not mg33.should_drop_t16_block([(0.0, 635.0), (0.10, 660.0)], x_tower=640.0, lead_s=0.16, tol_px=15.0)
+
+
+def test_t18_music_chart_resolution_and_chord_grouping():
+    music_db = load_minigames()['music']
+    jenga_notes = mg33.resolve_music_chart(music_db, 'Jenga_BPM102')
+    assert len(jenga_notes) == 66
+    beat_notes = mg33.resolve_music_chart(music_db, 'P3_BeatGame_T_115')
+    assert len(beat_notes) == 75
+
+    chords = mg33.group_music_chords([
+        (1.000, 1, 0.0),
+        (1.020, 2, 0.0),
+        (2.500, 3, 0.8),
+    ])
+    assert len(chords) == 2
+    assert chords[0] == (1.0, True, True, 0.0)
+    assert chords[1] == (2.5, True, True, 0.8)
+
+
+def test_t24_yellow_wumi_detector_rejects_green_decoys():
+    img = np.full((720, 1280, 3), 50, dtype=np.uint8)
+    img[340:380, 460:500] = (245, 205, 80)
+    img[345:375, 765:795] = (240, 200, 80)
+    img[320:352, 758:802] = (70, 200, 65)
+
+    blobs = mg33.detect_t24_yellow_wumi_blobs(img)
+    assert len(blobs) == 1
+    assert abs(blobs[0][0] - 480) <= 5 and abs(blobs[0][1] - 360) <= 5
+
+
+def test_t35_lianliankan_two_bend_and_outer_border_solver():
+    grid = [
+        [1, 2, 3, 1],
+        [4, 5, 5, 4],
+        [2, 3, 0, 0],
+    ]
+    moves = mg33.solve_lianliankan_board(grid)
+    assert len(moves) == 5
+
+    t35_specs = minigame_specs(types=[35])
+    assert len(t35_specs) == 5
+    dims = {(s.id, int(s.parsed_params()['boardWidth']), int(s.parsed_params()['boardHeight'])) for s in t35_specs}
+    assert (20280, 11, 8) in dims
+
+
+def test_t41_white_sheep_detector_rejects_brown_distractors():
+    img = np.full((720, 1280, 3), (75, 115, 65), dtype=np.uint8)
+    img[335:365, 482:518] = (242, 244, 240)
+    img[330:370, 740:780] = (145, 95, 55)
+    img[330:370, 880:920] = (135, 138, 142)
+
+    hits = mg33.detect_t41_white_sheep_blobs(img)
+    assert len(hits) == 1
+    assert abs(hits[0][0] - 500) <= 4 and abs(hits[0][1] - 350) <= 4

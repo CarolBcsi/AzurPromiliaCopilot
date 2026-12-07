@@ -12,6 +12,7 @@ class DeviceConfig(AlasioDeviceConfig):
         # and also drop any stale cached `_device_bind_keys` so `from_config()` binds all of them.
         object.__setattr__(self, 'Game_Platform', 'android')
         object.__setattr__(self, 'Game_PackageName', 'auto')
+        object.__setattr__(self, 'Game_CustomPackage', '')
         object.__setattr__(self, 'CloudGame_BrowserPath', 'auto')
         object.__setattr__(self, 'CloudGame_Headless', True)
         object.__setattr__(self, 'CloudGame_Quality', 'raw')

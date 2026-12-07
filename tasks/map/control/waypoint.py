@@ -205,12 +205,14 @@ class GotoController:
     # the camera for TRAVEL_FRESH frames: a cone reading off by more than CONE_JUMP is taken only if it agrees with
     # it within TRAVEL_AGREE
     TRAVEL_DISTANCE = 1.
+    WALK_TRAVEL_SPAN = 0.50
+    WALK_TRAVEL_WINDOW = 1.5
     TRAVEL_SPEED_MAX = 9.
     TRAVEL_FRESH = 3
     TRAVEL_AGREE = 45.
     # A camera this far from a free run's is a flip; standing, a flip of the cone needs CONE_FLIP_FRAMES readings
     TRAVEL_FLIP = 135.
-    CONE_FLIP_FRAMES = 4
+    CONE_FLIP_FRAMES = 7
     # Learn the camera from moves longer than this between two fixes, held this long at the same angle
     LEARN_DISTANCE = 0.6
     LEARN_HOLD = 0.35
@@ -257,6 +259,7 @@ class GotoController:
         self.start_distance = None
         self.last_position = None
         self.last_time = None
+        self.fix_history = []
         self.speed = 0.
         # Online EMA of free-running horizontal speed (adapts to any player's mount speed/IV/DNA)
         self.speed_est = None
@@ -360,6 +363,30 @@ class GotoController:
     def _travel_speed_max(self):
         return max(self.TRAVEL_SPEED_MAX, getattr(self.motion, 'TRAVEL_SPEED_MAX', self.TRAVEL_SPEED_MAX))
 
+    def _update_walk_travel_camera(self, position, now):
+        """
+        Walking at WALK_SPEED (~1.3 m/s) moves ~0.35 m per 0.28 s frame (< TRAVEL_DISTANCE = 1.0 m),
+        so integrate over a rolling <=1.3 s multi-frame walk span (>= 0.65 m) to keep `travel_camera`
+        fresh against 180 deg bright-sky cone inversions during final 5 m walk-ins.
+        """
+        if self.run or now - self.down_time < self.LEARN_HOLD:
+            return None
+        for t0, p0 in self.fix_history:
+            dt = now - t0
+            if dt <= 0.05 or dt > self.WALK_TRAVEL_WINDOW:
+                continue
+            span = distance(p0, position)
+            if span < self.WALK_TRAVEL_SPAN or span > self._travel_speed_max() * dt:
+                continue
+            screen = self.screen_during(t0, now)
+            if screen is None:
+                continue
+            observed = (bearing(p0, position) - screen) % 360
+            self.travel_camera = observed
+            self.travel_age = 0
+            return observed
+        return None
+
     def learn(self, position, now):
         """
         Learn the camera from the travel between the last fix and this one
@@ -370,7 +397,18 @@ class GotoController:
         if now - self.down_time < self.LEARN_HOLD:
             return
         moved = distance(self.last_position, position)
-        if moved < self.LEARN_DISTANCE or moved > self._travel_speed_max() * max(now - self.last_time, 0.05):
+        if moved < self.LEARN_DISTANCE:
+            obs_walk = self._update_walk_travel_camera(position, now)
+            if (
+                obs_walk is not None
+                and self.cone_age > self.CONE_FRAMES
+                and self.camera is not None
+                and abs(angle_diff(obs_walk, self.camera)) > self.TRAVEL_FLIP
+            ):
+                logger.info(f'Camera {self.camera:.0f} against walk travel {obs_walk:.0f}, take the travel')
+                self.camera = obs_walk
+            return
+        if moved > self._travel_speed_max() * max(now - self.last_time, 0.05):
             return
         screen = self.screen_during(self.last_time, now)
         if screen is None:
@@ -381,6 +419,8 @@ class GotoController:
             # A free run: its camera judges cone readings far from the camera of now
             self.travel_camera = observed
             self.travel_age = 0
+        elif not self.run:
+            self._update_walk_travel_camera(position, now)
         if self.cone_age <= self.CONE_FRAMES:
             # The cone reads: it is the camera, camera_hint() takes a far reading the run backs. The run alone does
             # not turn the camera then: carried by a river the character goes where the joystick does not push
@@ -485,6 +525,7 @@ class GotoController:
             if not local or jump > speed_max * dt + self.DISCONTINUITY_MARGIN:
                 logger.warning(f'Position jumped {jump:.1f}m in {dt:.2f}s, release')
                 self.last_position, self.last_time = position, now
+                self.fix_history.clear()
                 self.speed = 0.
                 self.best = None
                 self.settling = False
@@ -507,6 +548,8 @@ class GotoController:
             else:
                 self.speed = 0.
         self.last_position, self.last_time = position, now
+        self.fix_history.append((now, position))
+        del self.fix_history[:-6]
 
         target = self.waypoint.position
         remain = distance(position, target)

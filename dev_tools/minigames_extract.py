@@ -106,7 +106,15 @@ def _merge_monobehaviour(entry: dict, mb: dict) -> None:
     entry['objects'] = merged_list
 
 
-def extract(tables_dir: Path = DATA_ROOT, rich_data: dict | None = None) -> dict:
+def extract(tables_dir: Path = DATA_ROOT, rich_data: dict | None = None, existing_path: Path = OUT_PATH) -> dict:
+    prev_by_id: dict[int, dict] = {}
+    prev_payload: dict = {}
+    if rich_data is None and existing_path and Path(existing_path).exists():
+        prev_payload = json.loads(Path(existing_path).read_text(encoding='utf-8'))
+        for rows in prev_payload.get('planes', {}).values():
+            for row in rows:
+                prev_by_id[int(row['id'])] = row
+
     pl_map = {
         int(r['id']): r
         for r in json.loads((tables_dir / 'playable.json').read_text(encoding='utf-8'))['rows']
@@ -181,6 +189,13 @@ def extract(tables_dir: Path = DATA_ROOT, rich_data: dict | None = None) -> dict
             }
             if rich_data and str(pid) in rich_data.get('playables', {}):
                 _merge_monobehaviour(entry, rich_data['playables'][str(pid)])
+            elif pid in prev_by_id:
+                prev_row = prev_by_id[pid]
+                for pkey in ('str_param', 'flt_param', 'int_param'):
+                    if prev_row.get(pkey):
+                        entry[pkey] = prev_row[pkey]
+                if prev_row.get('objects') and any(len(o) > 6 and o[6] for o in prev_row['objects']):
+                    entry['objects'] = prev_row['objects']
             planes[str(plane)].append(entry)
             tc = type_counts.setdefault(str(ptype), {'total': 0, 'scored': 0, '100000': 0, '101000': 0})
             tc['total'] += 1
@@ -199,6 +214,12 @@ def extract(tables_dir: Path = DATA_ROOT, rich_data: dict | None = None) -> dict
     }
     if rich_data and rich_data.get('music'):
         out['music'] = rich_data['music']
+    elif prev_payload.get('music'):
+        out['music'] = prev_payload['music']
+    if rich_data and rich_data.get('child_playables'):
+        out['child_playables'] = rich_data['child_playables']
+    elif prev_payload.get('child_playables'):
+        out['child_playables'] = prev_payload['child_playables']
     return out
 
 

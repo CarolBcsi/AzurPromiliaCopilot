@@ -285,6 +285,7 @@ class ConfigGenerated(AlasioConfigBase):
     ExploreWumi: "dashboard.ExploreWumi"
     ExploreScenic: "dashboard.ExploreScenic"
     ExplorePuzzle: "dashboard.ExplorePuzzle"
+    ExploreChallenge: "dashboard.ExploreChallenge"
     KiboPlanOverall: "dashboard.KiboPlanOverall"
     KiboPlanGoal1: "dashboard.KiboPlanGoal1"
     KiboPlanGoal2: "dashboard.KiboPlanGoal2"

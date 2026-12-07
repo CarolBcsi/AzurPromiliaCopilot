@@ -63,7 +63,8 @@
           "boss": "强敌挑战",
           "puzzle": "地图解谜",
           "kibo_egg": "野外奇波蛋",
-          "chest": "野外宝箱"
+          "chest": "野外宝箱",
+          "minigame": "探索挑战与小游戏"
         }
       },
       "en-US": {
@@ -78,7 +79,8 @@
           "boss": "World Bosses",
           "puzzle": "Map Puzzles",
           "kibo_egg": "Wild Kibo Eggs",
-          "chest": "Field Chests"
+          "chest": "Field Chests",
+          "minigame": "Exploration Challenges & Minigames"
         }
       }
     },
@@ -150,6 +152,26 @@
       "en-US": {
         "name": "Include All Field Chests",
         "help": "Enabled by default: include all unopened one-time field chests in the 3D aerial route without any weekly limit."
+      }
+    },
+    "MinigameMode": {
+      "zh-CN": {
+        "name": "探索挑战与小游戏调度策略",
+        "help": "推荐「基础探索完成后按难度递进推进」：优先清空当前区域范围内的星律、乌咪、拍照点、解谜、设施与野外宝箱，完成后自动从易到难推进全 27 类探索挑战与三星小游戏并领取奖励宝箱；也可选择每轮同步推进或关闭。",
+        "option_i18n": {
+          "after_pure": "基础探索完成后按从易到难自动推进（推荐）",
+          "always": "每轮与基础探索同步推进",
+          "False": "False"
+        }
+      },
+      "en-US": {
+        "name": "Exploration Challenge & Minigame Mode",
+        "help": "Recommended: finish pure collectibles & field chests first, then automatically clear all 27 open-world Exploration Challenge & 3-star minigame types from easy to hard.",
+        "option_i18n": {
+          "after_pure": "Auto-advance easy-to-hard after pure collectibles (Recommended)",
+          "always": "Run every pass alongside collectibles",
+          "False": "False"
+        }
       }
     },
     "RegionMode": {

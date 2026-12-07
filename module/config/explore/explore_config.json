@@ -50,7 +50,7 @@
         "arg": "Categories",
         "dt": "filter-order",
         "value": ["astraxiom", "wumi", "readable", "scenic", "facility", "boss", "puzzle", "kibo_egg", "chest"],
-        "option": ["astraxiom", "wumi", "readable", "scenic", "facility", "boss", "puzzle", "kibo_egg", "chest"],
+        "option": ["astraxiom", "wumi", "readable", "scenic", "facility", "boss", "puzzle", "kibo_egg", "chest", "minigame"],
         "layout": "vert"
       },
       "BossAction": {
@@ -91,6 +91,14 @@
         "arg": "IncludeChests",
         "dt": "checkbox",
         "value": true
+      },
+      "MinigameMode": {
+        "task": "WorldExplore",
+        "group": "WorldExplore",
+        "arg": "MinigameMode",
+        "dt": "select",
+        "value": "after_pure",
+        "option": ["after_pure", "always", false]
       },
       "RegionMode": {
         "task": "WorldExplore",

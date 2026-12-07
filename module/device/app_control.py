@@ -3,38 +3,67 @@ import re
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
+from module.config.server import (
+    all_valid_packages,
+    detect_server_from_package,
+    is_channel_sdk_package,
+    is_promilia_package,
+)
 from module.device.connection import Connection
 from module.exception import RequestHumanTakeover
 
-# package: server
-VALID_PACKAGE = {
-    'com.manjuu.promilia': 'CN-Official',
-}
+# package: server_id across Official, Bilibili (B服), and all registered Android channels
+VALID_PACKAGE = all_valid_packages()
 
 
 class AppControl(Connection):
     @cached_property
     def package(self):
         """
-        Package name of the game, from Game.PackageName or detected from the device
+        Package name of the game, from Game.PackageName / Game.CustomPackage or auto-detected on the device.
 
         Returns:
             str:
         """
-        package = getattr(self.config, 'Game_PackageName', 'auto')
+        package = str(getattr(self.config, 'Game_PackageName', 'auto') or 'auto').strip()
+        custom = str(getattr(self.config, 'Game_CustomPackage', '') or '').strip()
+        if package == 'custom':
+            if custom:
+                spec = detect_server_from_package(custom)
+                logger.attr('ChannelServer', spec.name if spec else f'自定义渠道 ({custom})')
+                return custom
+            logger.critical('Game.PackageName is set to custom, but Game.CustomPackage is empty')
+            raise RequestHumanTakeover
         if package and package != 'auto':
+            spec = detect_server_from_package(package)
+            if spec is not None:
+                logger.attr('ChannelServer', spec.name)
             return package
 
         output = self.adb_shell('pm list packages')
         installed = set(re.findall(r'package:(\S+)', output))
         found = [p for p in VALID_PACKAGE if p in installed]
+        extra = sorted(p for p in installed if p not in VALID_PACKAGE and is_promilia_package(p))
+        found.extend(extra)
         logger.attr('InstalledGame', found)
         if len(found) == 1:
+            spec = detect_server_from_package(found[0])
+            if spec is not None:
+                logger.attr('ChannelServer', spec.name)
             return found[0]
-        if not found:
-            logger.critical('Azur Promilia is not installed on this device')
-        else:
-            logger.critical(f'Multiple game packages found: {found}, please set Game.PackageName')
+        if len(found) > 1:
+            fg = self.app_current()
+            if fg in found:
+                spec = detect_server_from_package(fg)
+                logger.info(f'Multiple game packages installed {found}; locking onto foreground package {fg}')
+                if spec is not None:
+                    logger.attr('ChannelServer', spec.name)
+                return fg
+            logger.critical(
+                f'Multiple game packages found: {found}, please select your channel in Game.PackageName'
+            )
+            raise RequestHumanTakeover
+        logger.critical('Azur Promilia is not installed on this device')
         raise RequestHumanTakeover
 
     def app_current(self):
@@ -59,6 +88,14 @@ class AppControl(Connection):
         package = self.app_current()
         logger.attr('Package_name', package)
         return package == self.package
+
+    def is_channel_sdk_focused(self) -> bool:
+        """
+        Returns:
+            bool: True if a known channel account/SSO SDK window (Bilibili / Huawei / Xiaomi / vivo / OPPO / etc.)
+                currently holds foreground focus while logging into the game.
+        """
+        return is_channel_sdk_package(self.app_current())
 
     def app_process_alive(self):
         return bool(self.adb_shell(f'pidof {self.package}').strip())

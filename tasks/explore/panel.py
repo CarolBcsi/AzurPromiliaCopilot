@@ -208,6 +208,7 @@ _RECONCILE_CATEGORY_FIELDS = (
     ('puzzle', 'puzzle'),
     ('facility', 'facilities'),
     ('boss', 'bosses'),
+    ('minigame', 'challenge'),
 )
 
 
