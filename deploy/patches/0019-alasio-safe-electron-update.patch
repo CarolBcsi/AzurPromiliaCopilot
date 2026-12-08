@@ -1,0 +1,363 @@
+Keep a failed shell update from restarting the application indefinitely
+
+Replacement failure stops without relaunching and records the failed archive digest.
+The next manual startup keeps the installed shell; --retry-shell-update or a new
+archive retries, and --no-update permits recovery. Probe Windows DELETE access,
+verify a consumed stage against the installed digest, and keep the packaged
+single-instance identity stable before taking its lock.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/alasio/backend/app/restart/shell_update.py b/alasio/backend/app/restart/shell_update.py
+index 7fd75a3..735d3c3 100644
+--- a/alasio/backend/app/restart/shell_update.py
++++ b/alasio/backend/app/restart/shell_update.py
+@@ -37,7 +37,7 @@
+ 
+ import trio
+ 
+-from alasio.deploy.updater import start_time
++from alasio.deploy.updater import FAILED_SUFFIX, start_time
+ from alasio.ext import env
+ from alasio.ext.cache import cached_property
+ from alasio.ext.path.atomic import atomic_write_stream
+@@ -227,6 +227,9 @@ class ShellUpdate:
+     def __init__(self):
+         # ShellTarget | None: None when this process has no install context
+         self.target = None
++        self.disabled = False
++        self.retry_failed = False
++        self.warned_failed = False
+ 
+     def configure(self, environ=None):
+         """
+@@ -241,6 +244,15 @@ def configure(self, environ=None):
+         """
+         environ = os.environ if environ is None else environ
+         self.target = ShellTarget.from_environ(environ)
++        argv = self.target.argv if self.target is not None else []
++        self.disabled = (
++            environ.get('ALASIO_NO_UPDATE', '').lower() in ('1', 'true', 'yes') or '--no-update' in argv
++        )
++        self.retry_failed = (
++            environ.get('ALASIO_RETRY_SHELL_UPDATE', '').lower() in ('1', 'true', 'yes')
++            or '--retry-shell-update' in argv
++        )
++        self.warned_failed = False
+         # the digests describe the files of the context that was just read: a
+         # second configure may point somewhere else entirely
+         cached_property.pop(self, 'installed_digest')
+@@ -259,6 +271,8 @@ def configure(self, environ=None):
+                             'by this process')
+             return False
+         logger.info(f'[Shell] Install context: {self.target.describe()}')
++        if self.disabled:
++            logger.warning('[Shell] Shell updates are disabled by --no-update / ALASIO_NO_UPDATE')
+         return True
+ 
+     def reset(self):
+@@ -390,7 +404,7 @@ def pending(self):
+             bool: True when a relaunch would install a different archive
+         """
+         target = self.target
+-        if target is None:
++        if target is None or self.disabled:
+             return False
+         bundled = self.bundled_now()
+         if bundled is None:
+@@ -399,8 +413,31 @@ def pending(self):
+             return False
+         if self.installed_digest == bundled:
+             return False
++        if self.failed_before(bundled):
++            return False
+         return self._host_ready()
+ 
++    def failed_before(self, digest):
++        """A failed digest needs an explicit retry; a new archive is independent."""
++        if self.retry_failed:
++            return False
++        marker = self.target.asar + FAILED_SUFFIX
++        try:
++            with open(marker, encoding='utf-8') as f:
++                failed = f.read(128).strip()
++        except (OSError, UnicodeError):
++            return False
++        if failed != digest:
++            return False
++        if not self.warned_failed:
++            logger.warning(
++                f'[Shell] This archive failed to install; keeping the current shell. '
++                f'Release the file lock or reboot, then start with --retry-shell-update '
++                f'(or ALASIO_RETRY_SHELL_UPDATE=1) to retry. Failure marker: {marker}'
++            )
++            self.warned_failed = True
++        return True
++
+     def _host_ready(self):
+         """
+         Whether the host process of the context is there to be waited for.
+@@ -480,7 +517,7 @@ def stage(self):
+                 full disk): the caller falls back to a plain restart
+         """
+         target = self.target
+-        if target is None:
++        if target is None or self.disabled:
+             return None
+         bundled = self.bundled_now()
+         if bundled is None:
+@@ -492,6 +529,8 @@ def stage(self):
+         if self.installed_digest == bundled:
+             logger.info('[Shell] The installed archive is the one of the package')
+             return None
++        if self.failed_before(bundled):
++            return None
+         if not self._host_ready():
+             # the file would be staged for a chain that can never come down
+             return None
+diff --git a/alasio/deploy/updater.py b/alasio/deploy/updater.py
+index f4ae8c5..46e4d57 100644
+--- a/alasio/deploy/updater.py
++++ b/alasio/deploy/updater.py
+@@ -72,6 +72,7 @@
+ START_INTERVAL = 0.5
+ START_WINDOW = 10.0
+ CHUNK_SIZE = 1 << 20
++FAILED_SUFFIX = '.update-failed'
+ 
+ # The TCP socket type of the port probe
+ _TCP = (socket.AF_INET, socket.SOCK_STREAM)
+@@ -256,6 +257,11 @@ class _FILETIME(ctypes.Structure):
+     _kernel32.GetProcessTimes.restype = ctypes.c_int
+     _kernel32.CloseHandle.argtypes = (ctypes.c_void_p,)
+     _kernel32.CloseHandle.restype = ctypes.c_int
++    _kernel32.CreateFileW.argtypes = (
++        ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
++        ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
++    )
++    _kernel32.CreateFileW.restype = ctypes.c_void_p
+     _kernel32.GetExitCodeProcess.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32))
+     _kernel32.GetExitCodeProcess.restype = ctypes.c_int
+ 
+@@ -575,6 +581,19 @@ def close(self):
+             self.file = None
+ 
+ 
++def check_replaceable(path):
++    """Probe DELETE access, not just read access, before a Windows rename."""
++    if sys.platform != 'win32':
++        return
++    # DELETE access requires every existing handle to have shared deletion.
++    # Share all access ourselves, and close immediately; os.replace still
++    # catches any race after this advisory check.
++    handle = _kernel32.CreateFileW(path, 0x10000, 0x1 | 0x2 | 0x4, None, 3, 0x80, None)
++    if handle == ctypes.c_void_p(-1).value:
++        raise ctypes.WinError(ctypes.get_last_error())
++    _kernel32.CloseHandle(handle)
++
++
+ class ElectronUpdater:
+     """The app.asar relaunch: read the input, wait, install, start again.
+ 
+@@ -930,6 +949,9 @@ def replace(self, attempts=5):
+         error = None
+         for attempt in range(attempts):
+             try:
++                check_replaceable(self.src)
++                if os.path.exists(self.dst):
++                    check_replaceable(self.dst)
+                 os.replace(self.src, self.dst)
+             except FileNotFoundError:
+                 # nothing left to install: retrying cannot create the file
+@@ -1027,6 +1049,36 @@ def relaunch(self, attempts=3, window=START_WINDOW, interval=START_INTERVAL):
+                 time.sleep(interval)
+         raise error
+ 
++    def installed_matches(self):
++        """A missing or unreadable stage is never proof of installation."""
++        try:
++            return self.sha256_file(self.dst) == self.sha256
++        except OSError:
++            return False
++
++    def remove_if_present(self, path):
++        """Cleanup is best effort; a third-party lock must not undo success."""
++        try:
++            os.remove(path)
++        except FileNotFoundError:
++            pass
++        except OSError as e:
++            self.log.warning(f'cleanup: cannot remove {path}: {e}')
++
++    def record_failure(self):
++        """Suspend this digest across manual launches, without blocking a new build."""
++        marker = self.dst + FAILED_SUFFIX
++        try:
++            with open(marker, 'w', encoding='utf-8') as f:
++                f.write(self.sha256 + '\n')
++        except OSError as e:
++            self.log.warning(f'replace: cannot record failed update in {marker}: {e}')
++        self.log.error(
++            'replace: stopped without relaunching; the installed archive is unchanged. '
++            'Start the application manually to keep using it. Release the file lock '
++            'or reboot, then use --retry-shell-update to retry; --no-update skips shell updates.'
++        )
++
+     def run(self):
+         """
+         Carry the relaunch through, from the preflight check to the new process.
+@@ -1065,31 +1117,43 @@ def run(self):
+             log.warning(f'go: cannot read {self.resume_file}: {e}')
+             return EXIT_NO_GO
+ 
+-        installed = False
++        installed = self.installed_matches()
++        if installed:
++            log.info(f'replace: {self.dst} already has the requested content')
++            try:
++                # Another flow may have staged a newer digest while this
++                # updater waited. Only clean up the archive we were given.
++                if self.verify():
++                    self.remove_if_present(self.src)
++            except (OSError, PreflightError) as e:
++                log.warning(f'cleanup: keeping {self.src}: {e}')
+         try:
+-            staged = self.verify()
++            staged = False if installed else self.verify()
+         except PreflightError as e:
+             log.warning(f'replace: {e}, keeping the installed one')
+         except OSError as e:
+             log.warning(f'replace: cannot read {self.src}: {e}')
+         else:
+             if not staged:
+-                # another updater consumed the staged archive: it installed the
+-                # very same content, so there is nothing left to do here
+-                log.info(f'replace: {self.src} already consumed, leaving {self.dst} alone')
+-                installed = True
++                installed = self.installed_matches()
++                if not installed:
++                    log.warning(f'replace: {self.src} is gone but {self.dst} is not the requested archive')
+             else:
+                 try:
+                     self.replace()
+                 except FileNotFoundError:
+                     log.info(f'replace: {self.src} was consumed by another updater')
+-                    installed = True
++                    installed = self.installed_matches()
+                 except OSError as e:
+                     log.warning(f'replace: {self.src} -> {self.dst} failed: {e}')
+                 else:
+                     installed = True
+                     log.info(f'replace: installed {self.dst}')
+ 
++        if not installed:
++            self.record_failure()
++            return EXIT_REPLACE
++        self.remove_if_present(self.dst + FAILED_SUFFIX)
+         try:
+             self.relaunch()
+         except (OSError, RuntimeError) as e:
+diff --git a/tests/deploy/updater/test_updater.py b/tests/deploy/updater/test_updater.py
+index 898ec20..fd7833c 100644
+--- a/tests/deploy/updater/test_updater.py
++++ b/tests/deploy/updater/test_updater.py
+@@ -41,6 +41,18 @@
+ # Every logged line starts with the local time; a test that let the real clock
+ # through could only assert a suffix of the line
+ STAMP = '2000-01-01 00:00:00.000'
++FAILURE = (
++    'replace: stopped without relaunching; the installed archive is unchanged. '
++    'Start the application manually to keep using it. Release the file lock '
++    'or reboot, then use --retry-shell-update to retry; --no-update skips shell updates.'
++)
++
++
++@pytest.fixture(autouse=True)
++def fake_delete_access(monkeypatch):
++    # These tests use an in-memory filesystem; the real Windows handle probe
++    # is covered against actual files by the APC regression suite.
++    monkeypatch.setattr(updater, 'check_replaceable', lambda path: None)
+ 
+ 
+ def freeze_clock(monkeypatch):
+@@ -751,7 +763,7 @@ def denied(*args, **kwargs):
+ """
+         assert not launched
+ 
+-    def test_tampered_after_the_wait_relaunches_the_old_version(self, fs, monkeypatch):
++    def test_tampered_after_the_wait_stops_without_relaunch(self, fs, monkeypatch):
+         """A staged file that changes during the wait is not installed."""
+         fs.create_file(DST, contents=b'old')
+         fs.create_file(SRC, contents=b'new')
+@@ -774,9 +786,9 @@ def tamper(instance, interval=0.1):
+ {STAMP} | INFO | preflight: {SRC} -> {DST}
+ {STAMP} | INFO | wait: the old chain is gone
+ {STAMP} | WARNING | replace: {SRC} is {self.digest_of(b'tampered')}, expected {self.digest_of(b'new')}, keeping the installed one
+-{STAMP} | INFO | relaunch: started {EXE}
++{STAMP} | ERROR | {FAILURE}
+ """
+-        assert len(launched) == 1
++        assert not launched
+         with open(DST, 'rb') as f:
+             assert f.read() == b'old'
+ 
+@@ -801,7 +813,7 @@ def consume(instance, interval=0.1):
+         assert read_text(LOG) == f"""\
+ {STAMP} | INFO | preflight: {SRC} -> {DST}
+ {STAMP} | INFO | wait: the old chain is gone
+-{STAMP} | INFO | replace: {SRC} already consumed, leaving {DST} alone
++{STAMP} | INFO | replace: {DST} already has the requested content
+ {STAMP} | INFO | relaunch: started {EXE}
+ """
+         assert len(launched) == 1
+@@ -833,9 +845,9 @@ def flaky(self):
+ {STAMP} | INFO | preflight: {SRC} -> {DST}
+ {STAMP} | INFO | wait: the old chain is gone
+ {STAMP} | WARNING | replace: cannot read {SRC}: {error}
+-{STAMP} | INFO | relaunch: started {EXE}
++{STAMP} | ERROR | {FAILURE}
+ """
+-        assert len(launched) == 1
++        assert not launched
+         with open(DST, 'rb') as f:
+             assert f.read() == b'old'
+ 
+@@ -860,9 +872,9 @@ def broken(self, attempts=5):
+ {STAMP} | INFO | preflight: {SRC} -> {DST}
+ {STAMP} | INFO | wait: the old chain is gone
+ {STAMP} | WARNING | replace: {SRC} -> {DST} failed: {error}
+-{STAMP} | INFO | relaunch: started {EXE}
++{STAMP} | ERROR | {FAILURE}
+ """
+-        assert len(launched) == 1
++        assert not launched
+         with open(DST, 'rb') as f:
+             assert f.read() == b'old'
+ 
+diff --git a/webapp/main/index.ts b/webapp/main/index.ts
+index 300d47e..581075a 100644
+--- a/webapp/main/index.ts
++++ b/webapp/main/index.ts
+@@ -1,3 +1,4 @@
++import * as fs from "fs";
+ import * as path from "path";
+ import { app, ipcMain } from "electron";
+ import { IPC_BACKEND_LOG_SUBSCRIBE, IPC_BACKEND_START } from "../shared/ipc";
+@@ -54,6 +55,17 @@ if (!appState.dpiScaling) {
+   app.commandLine.appendSwitch("force-device-scale-factor", "1");
+ }
+ 
++// Keep the packaged lock independent of productName in the loaded archive
++// and of a launcher's --user-data-dir. All entrances to the same executable
++// must agree before requestSingleInstanceLock constructs ProcessSingleton.
++if (app.isPackaged) {
++  const instanceName = path.basename(process.execPath, path.extname(process.execPath));
++  const userData = path.join(app.getPath("appData"), instanceName);
++  fs.mkdirSync(userData, { recursive: true });
++  app.setName(instanceName);
++  app.setPath("userData", userData);
++}
++
+ // Single instance lock
+ const gotTheLock = app.requestSingleInstanceLock();
+ 

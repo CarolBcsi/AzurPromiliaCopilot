@@ -1,0 +1,151 @@
+Keep direct Alasio template matching usable on RGB screenshots and resolved search areas
+
+Issue #6 exposed invalid search argument binding, mismatched RGB/luma channels,
+color tolerance read as similarity, crop-relative color sampling, and tuple click
+areas. APC's Button has its own matcher; direct framework callers still need the
+same guarantees. Keep the default similarity unchanged and support grayscale
+luma matching without rejecting RGB templates.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/alasio/assets/template/template.py b/alasio/assets/template/template.py
+index 2b45ceb9..4c21de1f 100644
+--- a/alasio/assets/template/template.py
++++ b/alasio/assets/template/template.py
+@@ -103,7 +103,7 @@ def __init__(
+         # Area to click if template is match exactly on `area`
+         # If matched result moves, `button` moves accordingly.
+         # This is useful when you do appear_then_click(...) on an movable content, click area is auto moved.
+-        self.button: Area = Area(button) if button is not None else area
++        self.button: Area = Area(button) if button is not None else self.area
+ 
+         # A match function that receives image and returns MatchResult
+         # function will be patched onto match(), default to Template.match_template_luma_color
+@@ -299,13 +299,13 @@ def get_search(self, image, search=None) -> Area:
+         # invalid
+         raise ValueError(f'Invalid `search` parameter: {search}')
+ 
+-    def _check_image(self, image, match_template=False, match_color=False) -> str:
++    def _check_image(self, image, match_template=False, match_color=False, luma=False) -> str:
+         """
+         Internal method to check if image is safe to match
+         """
+         width_i, height_i, channel_i = image_shape(image)
+         if match_template:
+-            width_t, height_t, channel_t = image_shape(self.image)
++            width_t, height_t, channel_t = image_shape(self.image_luma if luma else self.image)
+             if channel_t != channel_i:
+                 logger.error(
+                     f'Template match requires template and image have same channel'
+@@ -336,7 +336,7 @@ def match_template(self, image, similarity=None, search=None) -> MatchResult:
+                 See get_search()
+         """
+         similarity = self.get_similarity(similarity)
+-        search = self.get_search(search)
++        search = self.get_search(image, search)
+         image = crop(image, search, copy=False)
+         error = self._check_image(image, match_template=True)
+         if error:
+@@ -347,7 +347,7 @@ def match_template(self, image, similarity=None, search=None) -> MatchResult:
+         _, sim, _, point = cv2.minMaxLoc(res)
+         if sim < similarity:
+             return MatchResult(match=False, area=self.area, similarity=sim)
+-        move = Point(point) + self.search.upperleft - self.area.upperleft
++        move = Point(point) + search.upperleft - self.area.upperleft
+         area = self.area.move(move)
+         button = self.button.move(move)
+         return MatchResult(match=True, area=area, move=move, button=button, similarity=sim)
+@@ -362,10 +362,10 @@ def match_color(self, image, colordiff=None, search=None) -> MatchResult:
+             search (str | int | Point | tuple[int, int] | Area | tuple[int, int, int, int]):
+                 See get_search()
+         """
+-        colordiff = self.get_similarity(colordiff)
+-        search = self.get_search(search)
++        colordiff = self._get_colordiff(colordiff)
++        search = self.get_search(image, search)
+         image = crop(image, search, copy=False)
+-        error = self._check_image(image, match_template=True)
++        error = self._check_image(image, match_color=True)
+         if error:
+             return MatchResult(match=False, area=self.area, error=error)
+ 
+@@ -388,8 +388,8 @@ def match_template_color(self, image, similarity=None, colordiff=None, search=No
+                 See get_search()
+         """
+         similarity = self.get_similarity(similarity)
+-        colordiff = self.get_similarity(colordiff)
+-        search = self.get_search(search)
++        colordiff = self._get_colordiff(colordiff)
++        search = self.get_search(image, search)
+         image = crop(image, search, copy=False)
+         error = self._check_image(image, match_template=True)
+         if error:
+@@ -400,12 +400,12 @@ def match_template_color(self, image, similarity=None, colordiff=None, search=No
+         _, sim, _, point = cv2.minMaxLoc(res)
+         if sim < similarity:
+             return MatchResult(match=False, area=self.area, similarity=sim)
+-        move = Point(point) + self.search.upperleft - self.area.upperleft
++        move = Point(point) + search.upperleft - self.area.upperleft
+         area = self.area.move(move)
+         button = self.button.move(move)
+ 
+         # calculate average color on matched area
+-        color = get_color(image, area)
++        color = get_color(image, area.move(Point.zero() - search.upperleft))
+         diff = color_similarity(color, self.color)
+         if diff > colordiff:
+             return MatchResult(match=False, area=area, move=move, button=button, similarity=sim, colordiff=diff)
+@@ -423,11 +423,11 @@ def match_template_luma(self, image, similarity=None, search=None) -> MatchResul
+                 See get_search()
+         """
+         similarity = self.get_similarity(similarity)
+-        search = self.get_search(search)
++        search = self.get_search(image, search)
+         image = crop(image, search, copy=False)
+         if image_channel(image) != 1:
+             image = rgb2luma(image)
+-        error = self._check_image(image, match_template=True)
++        error = self._check_image(image, match_template=True, luma=True)
+         if error:
+             return MatchResult(match=False, area=self.area, error=error)
+ 
+@@ -436,7 +436,7 @@ def match_template_luma(self, image, similarity=None, search=None) -> MatchResul
+         _, sim, _, point = cv2.minMaxLoc(res)
+         if sim < similarity:
+             return MatchResult(match=False, area=self.area, similarity=sim)
+-        move = Point(point) + self.search.upperleft - self.area.upperleft
++        move = Point(point) + search.upperleft - self.area.upperleft
+         area = self.area.move(move)
+         button = self.button.move(move)
+         return MatchResult(match=True, area=area, move=move, button=button, similarity=sim)
+@@ -454,24 +454,24 @@ def match_template_luma_color(self, image, similarity=None, colordiff=None, sear
+                 See get_search()
+         """
+         similarity = self.get_similarity(similarity)
+-        colordiff = self.get_similarity(colordiff)
+-        search = self.get_search(search)
++        colordiff = self._get_colordiff(colordiff)
++        search = self.get_search(image, search)
+         image = crop(image, search, copy=False)
+-        error = self._check_image(image, match_template=True)
++        error = self._check_image(image, match_template=True, match_color=True)
+         if error:
+             return MatchResult(match=False, area=self.area, error=error)
+ 
+         # match template
+-        res = cv2.matchTemplate(self.image_luma, image, cv2.TM_CCOEFF_NORMED)
++        res = cv2.matchTemplate(rgb2luma(image), self.image_luma, cv2.TM_CCOEFF_NORMED)
+         _, sim, _, point = cv2.minMaxLoc(res)
+         if sim < similarity:
+             return MatchResult(match=False, area=self.area, similarity=sim)
+-        move = Point(point) + self.search.upperleft - self.area.upperleft
++        move = Point(point) + search.upperleft - self.area.upperleft
+         area = self.area.move(move)
+         button = self.button.move(move)
+ 
+         # calculate average color on matched area
+-        color = get_color(image, area)
++        color = get_color(image, area.move(Point.zero() - search.upperleft))
+         diff = color_similarity(color, self.color)
+         if diff > colordiff:
+             return MatchResult(match=False, area=area, move=move, button=button, similarity=sim, colordiff=diff)

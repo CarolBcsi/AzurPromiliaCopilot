@@ -14,6 +14,10 @@ BIGMAP_DETAIL_CHECK = Asset(
             area=(908, 82, 942, 108), color=(96, 90, 76)
             # source='~s1_node_wolf.webp'
         ),
+        Template(
+            frame=2, area=(908, 82, 942, 108), color=(95, 90, 78)
+            # source='~detail_emulator.webp'
+        ),
     )
 )
 # Big map right-side 探索度 compass badge
