@@ -687,10 +687,12 @@ def _tcp_port_open(port: int, timeout: float = 0.3) -> bool:
         return False
 
 
-def _clean_browser_env() -> dict[str, str]:
+def _clean_browser_env(headless: bool = False) -> dict[str, str]:
     """
     Build a clean environment for the spawned browser so Electron/Node env vars inherited from
-    `AzurPromiliaCopilot.exe` never interfere with Chrome or Edge startup on Windows.
+    `AzurPromiliaCopilot.exe` never interfere with Chrome or Edge startup on Windows, and
+    headless Linux Chromium stays inside its parent systemd service cgroup instead of escaping
+    into `app-org.chromium.Chromium-*.scope` via the user session D-Bus.
     """
     child_env = {}
     for k, v in os.environ.items():
@@ -698,6 +700,8 @@ def _clean_browser_env() -> dict[str, str]:
         if ku in _STRIP_CHILD_ENV_EXACT or ku.startswith('ELECTRON_'):
             continue
         child_env[k] = v
+    if headless and platform.system() == 'Linux':
+        child_env['DBUS_SESSION_BUS_ADDRESS'] = 'disabled:'
     return child_env
 
 
@@ -788,7 +792,15 @@ class ChromiumProcess:
             '--mute-audio',
         ]
         if self.headless:
-            args.append('--headless=new')
+            args.extend([
+                '--headless=new',
+                '--disable-audio-output',
+                '--disable-breakpad',
+                '--disable-crash-reporter',
+                '--renderer-process-limit=2',
+                '--num-raster-threads=2',
+                '--js-flags=--max-old-space-size=768',
+            ])
             if platform.system() == 'Linux':
                 args.extend([
                     '--use-gl=angle',
@@ -838,7 +850,7 @@ class ChromiumProcess:
             'stdin': subprocess.DEVNULL,
             'stdout': subprocess.DEVNULL,
             'stderr': stderr_target,
-            'env': _clean_browser_env(),
+            'env': _clean_browser_env(headless=self.headless),
         }
         if os.name == 'nt':
             # Avoid flashing a console window for headless runs while keeping normal GUI launch clean
@@ -847,6 +859,11 @@ class ChromiumProcess:
             popen_kwargs['start_new_session'] = True
 
         self.proc = subprocess.Popen(args, **popen_kwargs)
+        if self.headless and hasattr(os, 'setpriority') and hasattr(os, 'PRIO_PROCESS'):
+            try:
+                os.setpriority(os.PRIO_PROCESS, self.proc.pid, 5)
+            except OSError:
+                pass
         _write_tracked_pid(self.profile_dir, self.proc.pid)
         if not self._registered_atexit:
             atexit.register(self.stop)

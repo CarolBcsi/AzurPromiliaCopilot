@@ -130,6 +130,10 @@ class TestBrowserAndMeta:
         assert '--disable-background-mode' in args
         assert '--no-service-autorun' in args
         assert '--headless=new' in args
+        assert '--renderer-process-limit=2' in args
+        assert '--num-raster-threads=2' in args
+        assert '--js-flags=--max-old-space-size=768' in args
+        assert '--disable-crash-reporter' in args
         assert not any(a.startswith('--remote-debugging-address') for a in args)
         feat = next(a for a in args if a.startswith('--disable-features='))
         assert 'msEdgeStartupBoost' in feat
@@ -151,6 +155,10 @@ class TestBrowserAndMeta:
         assert 'CHROME_CRASHPAD_PIPE_NAME' not in cleaned
         assert 'NODE_OPTIONS' not in cleaned
         assert cleaned['APC_KEEP_ME'] == 'ok'
+        import module.device.browser as browser_mod
+        monkeypatch.setattr(browser_mod.platform, 'system', lambda: 'Linux')
+        headless_linux_env = _clean_browser_env(headless=True)
+        assert headless_linux_env['DBUS_SESSION_BUS_ADDRESS'] == 'disabled:'
 
     def test_windows_launcher_code0_handoff_succeeds(self, tmp_path, monkeypatch):
         import module.device.browser as browser_mod
