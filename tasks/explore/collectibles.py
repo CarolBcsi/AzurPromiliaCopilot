@@ -114,8 +114,9 @@ BOSS_THRESHOLD = 14.0
 
 # Book / note / tablet reader overlay close button (live-verified on 1280x720 兽人村民写给朋友的字条):
 # dark circular disc with a white 4-point star X; Android KEY_BACK is ignored on this overlay.
+# Avoid bottom-center (500..780, 585..635) where 奇波解谜网格 places its 编辑网格 button (Issue #12)
 READABLE_CLOSE = ClickButton((1114, 82, 1152, 118), name='READABLE_CLOSE')
-OVERLAY_BLANK_TAP = ClickButton((610, 610, 670, 650), name='OVERLAY_BLANK_TAP')
+OVERLAY_BLANK_TAP = ClickButton((310, 615, 390, 655), name='OVERLAY_BLANK_TAP')
 # Scenic Photo Point camera viewfinder (live-calibrated 2026-12-06 on 丰饶谷地 400294, 1280x720):
 # Tapping `景观点` opens the scenic camera showing bottom pill `◀ 视角01 ▶` and a large glowing
 # cream-yellow shutter disc on the right at (1170, 360); pressing the shutter actually completes `拍照点`.
@@ -416,7 +417,7 @@ def is_puzzle_button_ready(image, threshold: int = 160, quadrant_min: int = 20) 
 PUZZLE_GRID_DEFAULT_ELEMENTS = ('火', '风', '地', '木', '冰', '水', '雷', '光', '暗')
 PUZZLE_GRID_EDIT_BUTTON = ClickButton((500, 585, 780, 635), name='PUZZLE_GRID_EDIT')
 PUZZLE_GRID_AUTO_EQUIP_BUTTON = ClickButton((860, 600, 1100, 642), name='PUZZLE_GRID_AUTO_EQUIP')
-PUZZLE_GRID_EDITOR_CLOSE = ClickButton((1224, 14, 1264, 54), name='PUZZLE_GRID_EDITOR_CLOSE')
+PUZZLE_GRID_EDITOR_CLOSE = ClickButton((1224, 6, 1264, 46), name='PUZZLE_GRID_EDITOR_CLOSE')
 OCR_PUZZLE_GRID_EDITOR = Ocr((690, 95, 960, 135), name='OCR_PUZZLE_GRID_EDITOR')
 OCR_PUZZLE_GRID_TUTORIAL = Ocr((500, 595, 760, 645), name='OCR_PUZZLE_GRID_TUTORIAL')
 
@@ -909,6 +910,11 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             if self.handle_popup_cancel():
                 back_timer.reset()
                 continue
+            if self._puzzle_grid_is_open(self.device.image):
+                if self.click_interval(PUZZLE_GRID_CLOSE, interval=1.2):
+                    logger.info('WorldCollectibles: closing 奇波解谜网格 via PUZZLE_GRID_CLOSE')
+                    back_timer.reset()
+                    continue
             if is_book_reader_close_button(self.device.image):
                 if self.click_interval(READABLE_CLOSE, interval=1.5):
                     logger.info('WorldCollectibles: closing book reader overlay via READABLE_CLOSE')
@@ -2034,8 +2040,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             else:
                 return False
             busy_toast = False
-            check_timer = Timer(1.6, count=3).start()
-            for _ in self.loop(timeout=5):
+            check_timer = Timer(2.4, count=4).start()
+            for _ in self.loop(timeout=5.5):
                 title = OCR_PUZZLE_GRID_TITLE.ocr_single_line(self.device.image).replace(' ', '')
                 if '奇波解谜' in title or '解谜技能' in title:
                     return True
@@ -2052,15 +2058,24 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         break
                 continue
             break
+        if not self.is_in_main():
+            self._close_puzzle_grid()
         return False
 
     def _close_puzzle_grid(self):
-        """Close the 9-slot `奇波解谜网格` (or its editor) cleanly back to `page_main` (no sleep)."""
+        """Close the 9-slot `奇波解谜网格` (or its `EXCHANGE` editor) cleanly back to `page_main` (no sleep)."""
+        from assets.base.popup.asset import KIBO_EXCHANGE_CHECK, KIBO_EXCHANGE_CLOSE
+
         close_interval = Timer(1.0)
         for _ in self.loop(timeout=8):
             if self.is_in_main():
                 return True
             if not close_interval.reached():
+                continue
+            if self.appear(KIBO_EXCHANGE_CHECK):
+                if not self.appear_then_click(KIBO_EXCHANGE_CLOSE, interval=0.9):
+                    self.device.click(PUZZLE_GRID_EDITOR_CLOSE)
+                close_interval.reset()
                 continue
             ed_txt = OCR_PUZZLE_GRID_EDITOR.ocr_single_line(self.device.image).replace(' ', '')
             if '选择奇波' in ed_txt or '奇波替换' in ed_txt:
@@ -2103,44 +2118,53 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             return True
 
         # Screenshot-driven state machine: open 编辑网格 -> click 一键装配 (absorbing first-open tutorial spotlights)
-        editor_open = False
-        edit_interval = Timer(1.4)
-        edit_taps = 0
-        for _ in self.loop(timeout=10):
-            ed_txt = OCR_PUZZLE_GRID_EDITOR.ocr_single_line(self.device.image).replace(' ', '')
-            if '选择奇波' in ed_txt or '奇波替换' in ed_txt:
-                editor_open = True
-                break
-            if edit_taps >= 4 and edit_interval.reached():
-                break
-            if edit_taps == 0 or edit_interval.reached():
-                edit_taps += 1
-                logger.info(f'WorldCollectibles: opening 奇波解谜网格 editor (attempt {edit_taps})')
-                self.device.click(PUZZLE_GRID_EDIT_BUTTON)
-                edit_interval.reset()
-        if not editor_open:
-            logger.warning('WorldCollectibles: 奇波解谜网格 editor did not open')
-            self._close_puzzle_grid()
-            return False
+        from assets.base.popup.asset import KIBO_EXCHANGE_CHECK
 
-        equip_interval = Timer(1.3)
-        equip_taps = 0
-        for _ in self.loop(timeout=12):
-            tut = OCR_PUZZLE_GRID_TUTORIAL.ocr_single_line(self.device.image).replace(' ', '')
-            slot5 = self.device.image[355:405, 945:1015]
-            if equip_taps > 0 and '一键装配' not in tut and float(slot5.std()) > 20.0:
-                logger.info('WorldCollectibles: 9-slot 奇波解谜网格 auto-equipped successfully!')
-                break
-            if equip_taps >= 4 and equip_interval.reached():
-                break
-            if equip_taps == 0 or equip_interval.reached():
-                equip_taps += 1
-                logger.info(f'WorldCollectibles: tapping 一键装配 on 奇波解谜网格 (attempt {equip_taps})')
-                self.device.click(PUZZLE_GRID_AUTO_EQUIP_BUTTON)
-                equip_interval.reset()
+        self._editing_puzzle_grid = True
+        try:
+            editor_open = False
+            edit_interval = Timer(1.4)
+            edit_taps = 0
+            for _ in self.loop(timeout=10):
+                if self.appear(KIBO_EXCHANGE_CHECK):
+                    editor_open = True
+                    break
+                ed_txt = OCR_PUZZLE_GRID_EDITOR.ocr_single_line(self.device.image).replace(' ', '')
+                if '选择奇波' in ed_txt or '奇波替换' in ed_txt:
+                    editor_open = True
+                    break
+                if edit_taps >= 4 and edit_interval.reached():
+                    break
+                if edit_taps == 0 or edit_interval.reached():
+                    edit_taps += 1
+                    logger.info(f'WorldCollectibles: opening 奇波解谜网格 editor (attempt {edit_taps})')
+                    self.device.click(PUZZLE_GRID_EDIT_BUTTON)
+                    edit_interval.reset()
+            if not editor_open:
+                logger.warning('WorldCollectibles: 奇波解谜网格 editor did not open')
+                self._close_puzzle_grid()
+                return False
 
-        self._puzzle_grid_ready = True
-        self._puzzle_grid_empty = False
+            equip_interval = Timer(1.3)
+            equip_taps = 0
+            for _ in self.loop(timeout=12):
+                tut = OCR_PUZZLE_GRID_TUTORIAL.ocr_single_line(self.device.image).replace(' ', '')
+                slot5 = self.device.image[355:405, 945:1015]
+                if equip_taps > 0 and '一键装配' not in tut and float(slot5.std()) > 20.0:
+                    logger.info('WorldCollectibles: 9-slot 奇波解谜网格 auto-equipped successfully!')
+                    break
+                if equip_taps >= 4 and equip_interval.reached():
+                    break
+                if equip_taps == 0 or equip_interval.reached():
+                    equip_taps += 1
+                    logger.info(f'WorldCollectibles: tapping 一键装配 on 奇波解谜网格 (attempt {equip_taps})')
+                    self.device.click(PUZZLE_GRID_AUTO_EQUIP_BUTTON)
+                    equip_interval.reset()
+
+            self._puzzle_grid_ready = True
+            self._puzzle_grid_empty = False
+        finally:
+            self._editing_puzzle_grid = False
         self._close_puzzle_grid()
         return True
 
@@ -2238,6 +2262,41 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             self._close_puzzle_grid()
         return False
 
+    def _should_blind_cast_puzzle(self, stop) -> bool:
+        """
+        Only blind-cast on `no puzzle trigger present` when the sub-region's official `探索度` puzzle counter
+        is unknown or still incomplete (`done < total`) and this target was not already verified `done`.
+        Prevents opening `奇波解谜网格` repeatedly at already-cleared puzzle monuments (Issue #12).
+        """
+        target = getattr(stop, 'target', None)
+        if target is None:
+            return True
+        rec = getattr(self, '_active_route_record', None)
+        if rec is not None:
+            entry = rec.entries.get(target.key)
+            if isinstance(entry, dict) and entry.get('status') == 'done':
+                return False
+        pid = int(getattr(target, 'plane', 0) or 0)
+        rid = int(getattr(target, 'region', 0) or 0)
+        if pid and rid and hasattr(getattr(self, 'config', None), 'config_name'):
+            try:
+                from tasks.explore.region_plan import ExplorePanelStore
+
+                store = ExplorePanelStore.for_config(self.config)
+                if store is not None:
+                    reg = (store.planes.get(str(pid), {}).get('regions') or {}).get(str(rid))
+                    puz = reg.get('puzzle') if isinstance(reg, dict) else None
+                    if (
+                        isinstance(puz, (list, tuple))
+                        and len(puz) == 2
+                        and int(puz[1]) > 0
+                        and int(puz[0]) >= int(puz[1])
+                    ):
+                        return False
+            except Exception:
+                pass
+        return True
+
     def _open_puzzle_reward_chest(self, stop, desc: str) -> bool:
         """
         Open any freshly spawned puzzle reward chest around the solved puzzle (`CHEST_INTERACTIONS`
@@ -2248,6 +2307,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
 
         if not self.is_in_main():
             self.close_overlay_to_main(timeout=6.0, settle=0.6)
+        if not self.is_in_main():
+            logger.warning(f'Puzzle {desc}: still off page_main after closing overlay, skipping reward chest scan')
+            return False
         settle_t = Timer(1.2, count=2).start()
         for _ in self.loop(timeout=4.0):
             if self.interact_row(CHEST_INTERACTIONS) is not None:
@@ -2485,7 +2547,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             )
             return FAILED
         logger.info(f'Puzzle {desc}: no puzzle trigger present (already solved)')
-        if not grid_tried and prefer_grid_first and self.is_in_main():
+        if not grid_tried and prefer_grid_first and self.is_in_main() and self._should_blind_cast_puzzle(stop):
             # Active combat squad lacks this puzzle's element -> golden halo stays OFF and translucent
             # hint OCR can miss on bright terrain (live-verified on 丰饶谷地 冰/光/水 puzzles!).
             # Cast the exact mapped element once from the 9-slot grid so zero puzzles are silently skipped.
@@ -2494,7 +2556,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             self.device.screenshot()
             if not self.is_in_main():
                 self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
-            self._open_puzzle_reward_chest(stop, desc)
+            if self.is_in_main():
+                self._open_puzzle_reward_chest(stop, desc)
         self.collected_counts['puzzle'] += 1
         return DONE
 
@@ -3372,6 +3435,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
 
         planes, categories, minutes = self._run_options()
         pure_categories = tuple(c for c in categories if c != 'minigame')
+        core_categories = tuple(c for c in pure_categories if c != 'kibo_egg')
+        has_egg_category = 'kibo_egg' in pure_categories
         mg_mode = self._minigame_mode()
         auto_calibrate = self._auto_calibrate_enabled()
         region_mode, regions, auto_continue = self._region_options()
@@ -3442,11 +3507,20 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
 
                 before_known = len(record.entries)
                 before_harvest = sum(self.collected_counts.values())
-                if pure_categories:
+                if core_categories:
                     self.collect_plane(
                         plane,
                         record,
-                        categories=pure_categories,
+                        categories=core_categories,
+                        limit=limit,
+                        region_mode=region_mode,
+                        regions=regions,
+                    )
+                elif has_egg_category:
+                    self.collect_plane(
+                        plane,
+                        record,
+                        categories=('kibo_egg',),
                         limit=limit,
                         region_mode=region_mode,
                         regions=regions,
@@ -3473,7 +3547,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         stats = audit_plane_explore_panel(self, plane)
                         panel_store = ExplorePanelStore.for_config(self.config)
                         reopened = reconcile_route_record(record, stats, reopen_done_min_age=4 * 3600.0)
-                        reopened_cats = tuple(cat for cat in pure_categories if reopened.get(cat, 0) > 0)
+                        reopened_cats = tuple(cat for cat in core_categories if reopened.get(cat, 0) > 0)
                         if reopened_cats and not limit.reached():
                             logger.info(
                                 f'WorldCollectibles: closed-loop catch-up pass on {MapPlane.find(plane).cn} '
@@ -3497,19 +3571,21 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 logger.attr('ExploreProgress', self.explore_progress_summary(plane, record))
 
             # Progressive easy-to-hard 27-type open-world Exploration Challenge (`探索挑战`) & 3★ minigame sweep
+            # (periodic wild `kibo_egg` nests do not count toward regional `探索度` and never block challenges)
+            check_pure_cats = core_categories or pure_categories
             run_minigames = ('minigame' in categories) or (mg_mode == 'always')
             if not run_minigames and mg_mode == 'after_pure' and not limit.reached():
                 pure_remaining = any(
                     self.collectible_targets(
                         MapPlane.find(p).id,
                         record,
-                        categories=pure_categories,
+                        categories=check_pure_cats,
                         allow_flight=self.collectible_flight_enabled(MapPlane.find(p).id),
                         region_mode=region_mode,
                         regions=regions,
                     )
                     for p in active_planes
-                    if MapPlane.find(p).id in COLLECTIBLE_PLANES and pure_categories
+                    if MapPlane.find(p).id in COLLECTIBLE_PLANES and check_pure_cats
                 )
                 run_minigames = not pure_remaining
             if run_minigames and not limit.reached():
@@ -3526,6 +3602,21 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         regions=regions,
                     )
                     self.collected_counts['chest'] += mg_runner.chest_count
+
+            # Sweep periodic wild `kibo_egg` nests AFTER permanent 100% regional exploration targets & challenges
+            if core_categories and has_egg_category and not limit.reached():
+                for plane in active_planes:
+                    if plane not in COLLECTIBLE_PLANES or limit.reached():
+                        break
+                    if self.bigmap_plane_set(plane):
+                        self.collect_plane(
+                            plane,
+                            record,
+                            categories=('kibo_egg',),
+                            limit=limit,
+                            region_mode=region_mode,
+                            regions=regions,
+                        )
         finally:
             record.save()
             self.world_teleports_save(teleports)

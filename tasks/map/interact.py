@@ -137,7 +137,11 @@ class WorldInteract(UI):
             if not self.is_in_main():
                 # The interaction plays, or its popups: rewards and story go to the standard handling
                 settle_timer.clear()
-                self.ui_additional()
+                if self.ui_additional():
+                    wait_timer.reset()
+                elif not tapped and wait_timer.reached():
+                    logger.warning(f'{keyword} aborted: not on page_main before first tap')
+                    return False
                 continue
 
             row = self.interact_row(keyword)

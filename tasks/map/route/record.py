@@ -158,14 +158,23 @@ class RouteRecord:
             out['until'] = int(now + FAILED_RETRY)
         self.entries[target.key] = out
 
-    def skipped(self, target, now=None, cooldown=SKIPPED_RETRY):
+    def skipped(self, target, now=None, cooldown=None):
         """
-        The target was reached and intentionally skipped (e.g. a map puzzle requiring a different Kibo element).
-        Rests for `cooldown` seconds without incrementing failure days or marking permanently unreachable.
+        The target was reached and intentionally skipped (e.g. a map puzzle requiring a different Kibo element,
+        or a periodic wild Kibo egg nest that is empty today).
+        Rests for `cooldown` seconds (default `SKIPPED_RETRY`, or until `04:00` server reset for empty respawning
+        wild egg nests) without incrementing failure days or marking permanently unreachable.
         """
         now = time.time() if now is None else now
+        if cooldown is None:
+            if getattr(target, 'kind', '') == 'kibo_egg' and getattr(target, 'reborn', ''):
+                until = max(int(now + SKIPPED_RETRY), int(next_daily_reset(now)))
+            else:
+                until = int(now + SKIPPED_RETRY)
+        else:
+            until = int(now + cooldown)
         entry = self.entries.get(target.key, {})
-        out = {'status': 'skipped', 'time': int(now), 'until': int(now + cooldown)}
+        out = {'status': 'skipped', 'time': int(now), 'until': until}
         if entry.get('days'):
             out['days'] = list(entry['days'])
         if entry.get('taken'):

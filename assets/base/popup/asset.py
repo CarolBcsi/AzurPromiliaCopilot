@@ -66,6 +66,30 @@ IME_CHECK = Asset(
         ),
     )
 )
+# Kibo puzzle grid editor (EXCHANGE): right-pane header 从左侧列表内选择奇波替换
+KIBO_EXCHANGE_CHECK = Asset(
+    path=_path_, name='KIBO_EXCHANGE_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(721, 106, 920, 127), color=(149, 172, 190)
+            # source='~kibo_exchange.webp'
+        ),
+    )
+)
+# Kibo puzzle grid editor (EXCHANGE): top-right circular X close button
+KIBO_EXCHANGE_CLOSE = Asset(
+    path=_path_, name='KIBO_EXCHANGE_CLOSE',
+    search=(1205, 0, 1278, 64),
+    button=(1224, 6, 1264, 46),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1227, 8, 1261, 42), color=(69, 111, 134)
+            # source='~kibo_exchange.webp'
+        ),
+    )
+)
 # 取消 of the confirm dialog 提示, the left one of its two buttons
 POPUP_CANCEL = Asset(
     path=_path_, name='POPUP_CANCEL',

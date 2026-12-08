@@ -385,6 +385,8 @@ class UI(PopupHandler):
             return True
         if self.handle_world_revive():
             return True
+        if self.handle_kibo_exchange():
+            return True
         if (
             not self.is_in_main()
             and not self.appear(MENU_CLOSE)

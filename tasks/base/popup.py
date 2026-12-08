@@ -9,6 +9,8 @@ from assets.base.popup.asset import (
     GUIDE_CARD_CHECK,
     GUIDE_CARD_CLOSE,
     IME_CHECK,
+    KIBO_EXCHANGE_CHECK,
+    KIBO_EXCHANGE_CLOSE,
     POPUP_CANCEL,
     POPUP_CONFIRM,
     PREMIUM_FURNITURE_CHECK,
@@ -74,9 +76,8 @@ EXPLORE_SECRET_CLOSE = ClickButton((1222, 24, 1254, 56), name='EXPLORE_SECRET_CL
 # '点击直接释放奇波解谜技能' at top-center and no top-right X; closes via outside margin tap or BACK
 OCR_PUZZLE_GRID = Ocr((500, 88, 780, 130), name='OCR_PUZZLE_GRID')
 PUZZLE_GRID_CLOSE = ClickButton((1100, 160, 1180, 220), name='PUZZLE_GRID_CLOSE')
-# 奇波解谜网格 -> 编辑网格 editor screen ('从左侧列表内选择奇波替换'): closes via top-right dark circular X
-OCR_PUZZLE_GRID_EDITOR = Ocr((690, 95, 960, 135), name='OCR_PUZZLE_GRID_EDITOR')
-PUZZLE_GRID_EDITOR_CLOSE = ClickButton((1224, 14, 1264, 54), name='PUZZLE_GRID_EDITOR_CLOSE')
+# 奇波解谜网格 -> 编辑网格 editor screen ('EXCHANGE' / '从左侧列表内选择奇波替换'): closes via top-right circular X
+PUZZLE_GRID_EDITOR_CLOSE = ClickButton((1224, 6, 1264, 46), name='PUZZLE_GRID_EDITOR_CLOSE')
 
 
 class PopupHandler(ModuleBase):
@@ -363,6 +364,26 @@ class PopupHandler(ModuleBase):
                         return True
         return False
 
+    def handle_kibo_exchange(self, interval=1.5):
+        """
+        Dismiss an unexpected Kibo puzzle grid editor (`EXCHANGE` / `从左侧列表内选择奇波替换`).
+        Suppressed while `ensure_puzzle_grid_ready` is intentionally auto-equipping the 9-slot grid.
+
+        Returns:
+            bool: If clicked
+        """
+        if getattr(self, '_editing_puzzle_grid', False):
+            return False
+        if not self.appear(KIBO_EXCHANGE_CHECK):
+            return False
+        if self.appear_then_click(KIBO_EXCHANGE_CLOSE, interval=interval):
+            logger.info('Kibo exchange overlay open, click top-right close X')
+            return True
+        if self.click_interval(PUZZLE_GRID_EDITOR_CLOSE, interval=interval):
+            logger.info('Kibo exchange overlay open, click fallback close X')
+            return True
+        return False
+
     @cached_property
     def adventure_map_timer(self):
         return Timer(1.5)
@@ -376,6 +397,8 @@ class PopupHandler(ModuleBase):
         Returns:
             bool: If clicked
         """
+        if self.handle_kibo_exchange(interval=interval):
+            return True
         if not self.adventure_map_timer.reached():
             return False
         self.adventure_map_timer.reset()
@@ -391,18 +414,12 @@ class PopupHandler(ModuleBase):
                 return True
             return False
         img = self.device.image
-        if img is not None:
-            if float(img.mean()) < 105.0:
-                grid_txt = OCR_PUZZLE_GRID.ocr_single_line(img).replace(' ', '')
-                if '奇波解谜' in grid_txt or '解谜技能' in grid_txt:
-                    if self.click_interval(PUZZLE_GRID_CLOSE, interval=interval):
-                        logger.info(f'Kibo puzzle grid ({grid_txt}) open, dismiss via outside tap')
-                        if hasattr(self.device, 'key_back'):
-                            self.device.key_back()
-                        return True
-                ed_txt = OCR_PUZZLE_GRID_EDITOR.ocr_single_line(img).replace(' ', '')
-                if '选择奇波' in ed_txt or '奇波替换' in ed_txt:
-                    if self.click_interval(PUZZLE_GRID_EDITOR_CLOSE, interval=interval):
-                        logger.info(f'Kibo puzzle grid editor ({ed_txt}) open, click top-right close X')
-                        return True
+        if img is not None and float(img.mean()) < 105.0:
+            grid_txt = OCR_PUZZLE_GRID.ocr_single_line(img).replace(' ', '')
+            if '奇波解谜' in grid_txt or '解谜技能' in grid_txt:
+                if self.click_interval(PUZZLE_GRID_CLOSE, interval=interval):
+                    logger.info(f'Kibo puzzle grid ({grid_txt}) open, dismiss via outside tap')
+                    if hasattr(self.device, 'key_back'):
+                        self.device.key_back()
+                    return True
         return False

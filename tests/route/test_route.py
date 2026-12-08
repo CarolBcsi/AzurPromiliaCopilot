@@ -315,6 +315,14 @@ def test_record_skipped_cooldown_never_unreachable(tmp_path):
     assert 'days' not in record.entries[puzzle.key]
     assert record.available(puzzle, day2 + SKIPPED_RETRY + 1)
 
+    # Empty periodic wild kibo_egg nests rest until the next 04:00 daily server reset
+    egg = target(10, 30, 40, kind='kibo_egg', reborn='1|252000')
+    record.skipped(egg, day1)
+    next_reset = unix(2026, 12, 3, 4, 0)
+    assert not record.available(egg, day1 + SKIPPED_RETRY + 60)
+    assert not record.available(egg, next_reset - 1)
+    assert record.available(egg, next_reset + 1)
+
 
 """
 Real data

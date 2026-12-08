@@ -105,3 +105,68 @@ class TestMainPageAndRecovery:
         main.click_blank_timer.clear()
         assert main.handle_click_blank() is True
         assert clicks == ['MINIGAME_INTRO_CLOSE']
+
+    @image('explore/kibo_exchange.webp')
+    def test_ui_additional_closes_kibo_exchange_overlay_issue_12(self, main: UI, monkeypatch):
+        from tasks.explore import collectibles as col_mod
+
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(btn.name))
+
+        # 1. Suppressed while ensure_puzzle_grid_ready is intentionally auto-equipping
+        main._editing_puzzle_grid = True
+        assert main.handle_kibo_exchange() is False
+        assert clicks == []
+
+        # 2. Normal gameplay / interact_until_gone / close_overlay_to_main closes EXCHANGE via top-right X
+        main._editing_puzzle_grid = False
+        assert main.ui_additional() is True
+        assert clicks == ['KIBO_EXCHANGE_CLOSE']
+
+        # 3. OVERLAY_BLANK_TAP never overlaps PUZZLE_GRID_EDIT_BUTTON or PUZZLE_GRID_AUTO_EQUIP_BUTTON
+        bx1, by1, bx2, by2 = col_mod.OVERLAY_BLANK_TAP.area
+        for btn in (col_mod.PUZZLE_GRID_EDIT_BUTTON, col_mod.PUZZLE_GRID_AUTO_EQUIP_BUTTON):
+            ex1, ey1, ex2, ey2 = btn.area
+            overlaps = not (bx2 <= ex1 or bx1 >= ex2 or by2 <= ey1 or by1 >= ey2)
+            assert overlaps is False, f'OVERLAY_BLANK_TAP overlaps {btn.name}'
+
+    @image('explore/kibo_exchange.webp')
+    def test_puzzle_blind_cast_skipped_when_region_complete_and_interact_aborts_off_main(
+        self, main: UI, monkeypatch, tmp_path
+    ):
+        from types import SimpleNamespace
+
+        from module.config.config_file import ConfigFile
+        from tasks.explore.collectibles import WorldCollectibles
+        from tasks.explore.region_plan import ExplorePanelStore
+        from tasks.map.keywords import WorldInteraction_2
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.record import RouteRecord
+        from tasks.map.route.target import RouteTarget
+
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.config = SimpleNamespace(config_name='apc')
+        wc.device = main.device
+
+        t_puz = RouteTarget((220.7, -166.0), 'kibo_puzzle', 401001, 603001, 100000, region=100002)
+        stop = RouteStop(position=t_puz.position, kind='kibo_puzzle', target=t_puz)
+
+        # Sub-region 100002 (雾叶密林) already has puzzle=[11, 11] -> never blind-cast
+        fake_store = SimpleNamespace(
+            planes={'100000': {'regions': {'100002': {'puzzle': [11, 11]}}}}
+        )
+        monkeypatch.setattr(ExplorePanelStore, 'for_config', staticmethod(lambda _cfg: fake_store))
+        wc._active_route_record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        assert wc._should_blind_cast_puzzle(stop) is False
+
+        # Incomplete region [10, 12] allows blind-cast once, then blocks if already marked done
+        fake_store.planes['100000']['regions']['100002']['puzzle'] = [10, 12]
+        assert wc._should_blind_cast_puzzle(stop) is True
+        wc._active_route_record.done(t_puz)
+        assert wc._should_blind_cast_puzzle(stop) is False
+
+        # interact_until_gone aborts cleanly when stuck off page_main before any row tap (no 60s silent hang)
+        wc.is_in_main = lambda: False
+        wc.ui_additional = lambda: False
+        wc.loop = lambda: iter(range(5))
+        assert wc.interact_until_gone(WorldInteraction_2, wait=0.0) is False
