@@ -468,13 +468,26 @@ class TestWorldChest:
         assert delays[-1] == {'minute': 1}
 
         # 6. When only cooling-down FAILED_RETRY chests remain, retries in <=30 min instead of sleeping to 04:00
-        now_ts = time.time()
+        # Use a deterministic mid-day timestamp (12h before 04:00 reset) so running CI at 03:45-03:59 UTC+8 never
+        # crosses `next_daily_reset`, and also verify the pre-reset (<15m before 04:00) `0` fallback explicitly.
+        from tasks.map.route.record import next_daily_reset
+
+        reset_ts = next_daily_reset(time.time())
+        now_ts = float(reset_ts - 12 * 3600)
         sample_chest = v_full[0]
         record.entries[sample_chest.key] = {'status': 'failed', 'time': int(now_ts), 'until': int(now_ts + 900)}
         main.config.Chest.Regions = ['MapPlane_200000']
         main.config.Chest.RegionMode = 'custom'
         retry_m = main.next_cooldown_chest_minutes(record, now=now_ts)
         assert 14 <= retry_m <= 16
+
+        near_reset_ts = float(reset_ts - 300)
+        record.entries[sample_chest.key] = {
+            'status': 'failed',
+            'time': int(near_reset_ts),
+            'until': int(near_reset_ts + 900),
+        }
+        assert main.next_cooldown_chest_minutes(record, now=near_reset_ts) == 0
 
     @image('base/world_day.webp')
     def test_sky_arch_and_roofed_alcove_chest_recovery(self, main: Chest, monkeypatch):
