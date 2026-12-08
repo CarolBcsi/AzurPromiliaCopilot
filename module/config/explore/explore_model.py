@@ -44,6 +44,12 @@ class WorldExplore(a.GroupBase):
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
 
 
+class MountFeed(a.GroupBase):
+    Enable: bool = True
+    SatietyThreshold: e.Annotated[int, m.Meta(ge=10, le=80)] = 30
+    SkipIfOnlyRaw: bool = True
+
+
 class ExploreCurrentScan(a.DashboardPlanner):
     Value: a.T_INT_GE0 = 0
     Total: a.T_INT_GE0 = 0

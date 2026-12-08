@@ -182,6 +182,34 @@
       }
     }
   },
+  "card-WorldExplore-MountFeed": {
+    "_info": {"group": "MountFeed", "arg": "_info", "card": "card-WorldExplore-MountFeed"},
+    "MountFeed": {
+      "Enable": {
+        "task": "WorldExplore",
+        "group": "MountFeed",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "SatietyThreshold": {
+        "task": "WorldExplore",
+        "group": "MountFeed",
+        "arg": "SatietyThreshold",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 10,
+        "le": 80
+      },
+      "SkipIfOnlyRaw": {
+        "task": "WorldExplore",
+        "group": "MountFeed",
+        "arg": "SkipIfOnlyRaw",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
   "card-WorldExplore-ExploreRegionOverview": {
     "_info": {"group": "ExploreRegionOverview", "arg": "_info", "card": "card-WorldExplore-ExploreRegionOverview"},
     "ExploreRegion100001": {
@@ -794,6 +822,34 @@
       }
     }
   },
+  "card-Chest-MountFeed": {
+    "_info": {"group": "MountFeed", "arg": "_info", "card": "card-Chest-MountFeed"},
+    "MountFeed": {
+      "Enable": {
+        "task": "Chest",
+        "group": "MountFeed",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "SatietyThreshold": {
+        "task": "Chest",
+        "group": "MountFeed",
+        "arg": "SatietyThreshold",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 10,
+        "le": 80
+      },
+      "SkipIfOnlyRaw": {
+        "task": "Chest",
+        "group": "MountFeed",
+        "arg": "SkipIfOnlyRaw",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
   "card-Gather-Gather": {
     "_info": {"group": "Gather", "arg": "_info", "card": "card-Gather-Gather"},
     "Gather": {
@@ -854,6 +910,34 @@
       }
     }
   },
+  "card-Gather-MountFeed": {
+    "_info": {"group": "MountFeed", "arg": "_info", "card": "card-Gather-MountFeed"},
+    "MountFeed": {
+      "Enable": {
+        "task": "Gather",
+        "group": "MountFeed",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "SatietyThreshold": {
+        "task": "Gather",
+        "group": "MountFeed",
+        "arg": "SatietyThreshold",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 10,
+        "le": 80
+      },
+      "SkipIfOnlyRaw": {
+        "task": "Gather",
+        "group": "MountFeed",
+        "arg": "SkipIfOnlyRaw",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
   "card-Explore-Explore": {
     "_info": {"group": "Explore", "arg": "_info", "card": "card-Explore-Explore"},
     "Explore": {
@@ -893,6 +977,34 @@
         "cls": "SchedulerU04",
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-Explore-MountFeed": {
+    "_info": {"group": "MountFeed", "arg": "_info", "card": "card-Explore-MountFeed"},
+    "MountFeed": {
+      "Enable": {
+        "task": "Explore",
+        "group": "MountFeed",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "SatietyThreshold": {
+        "task": "Explore",
+        "group": "MountFeed",
+        "arg": "SatietyThreshold",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 10,
+        "le": 80
+      },
+      "SkipIfOnlyRaw": {
+        "task": "Explore",
+        "group": "MountFeed",
+        "arg": "SkipIfOnlyRaw",
+        "dt": "checkbox",
+        "value": true
       }
     }
   }

@@ -25,6 +25,7 @@ from alasio.logger import logger
 from module.base.button import ClickButton
 from module.config.config_file import ConfigFile
 from tasks.map.control.joystick import Joystick
+from tasks.map.control.snack import MountSnackMixin
 from tasks.map.control.state import MOUNT_BUTTON, NavState
 from tasks.map.control.waypoint import DeadReckoning, FlyMotion, GotoController, MotionModel, Waypoint, ensure_waypoints
 from tasks.map.keywords import MapRegion, WorldGate, closed_gates
@@ -65,7 +66,7 @@ class MountMotion(MotionModel):
     ADAPTIVE_SPEED = True
 
 
-class MapControl(NavState):
+class MapControl(MountSnackMixin, NavState):
     # Seconds between two screenshots while walking, the loop is about 0.3 s with ADB screenshots
     GOTO_SCREENSHOT_INTERVAL = 0.1
     # Ride when the walk left is at least this long, get off this far from the end. On foot with the dash a walk
@@ -725,6 +726,12 @@ class MapControl(NavState):
                 continue
             absent = None
             if self.is_mounted() == ride:
+                if ride and self._nav_should_feed_mount():
+                    self.ensure_mount_fed()
+                    if not self.is_mounted():
+                        tapped = 0
+                        start = time.time()
+                        continue
                 if tapped:
                     self._nav_count('mount' if ride else 'dismount')
                 self.nav_riding = ride
@@ -1119,7 +1126,7 @@ class MapControl(NavState):
             'climb_dt_cap': 0.45 if is_cloud else 0.60,
         }
 
-    def fly_takeoff(self, climb_s=1.0, heading=None):
+    def fly_takeoff(self, climb_s=1.0, heading=None, _fed_retry=False):
         """
         Universal roulette-independent takeoff into active flight mode (`FLY_DOWN` confirmed on HUD):
         1. Already flying -> keep flying (handles players whose default mount IS a flying mount).
@@ -1143,6 +1150,10 @@ class MapControl(NavState):
 
         plane_id = self._fly_plane_key()
         mount_avail = self.is_mount_available()
+        if not _fed_retry and mount_avail and self._nav_should_feed_mount(allow_flagged=True):
+            self.ensure_mount_fed()
+            self.device.screenshot()
+            mount_avail = self.is_mount_available()
         if not self.is_flying():
             # Wait out the full ~5.5 s post-dismount mount cooldown once if we just landed from a previous flight
             if mount_avail and self.nav_fly_land_time > 0.:
@@ -1328,6 +1339,10 @@ class MapControl(NavState):
             self.nav_fly_has_stamina = s_hits >= 3
         self._nav_sync_speed_max(FlyMotion)
         self._nav_count('fly_takeoff')
+        if not _fed_retry and self._nav_should_feed_mount():
+            self.ensure_mount_fed()
+            if not self.is_flying():
+                return self.fly_takeoff(climb_s=climb_s, heading=heading, _fed_retry=True)
 
         if climb_s > 0:
             self._fly_climb_pulse(climb_s)
@@ -1671,6 +1686,7 @@ class MapControl(NavState):
                         return ['stuck']
                 else:
                     landed_frames = 0
+                    self._nav_observe_mount_satiety()
 
                 stam = self.flight_stamina() if (flying_now and not true_flyer) else None
                 if flying_now and not true_flyer:
@@ -1957,7 +1973,7 @@ class MapControl(NavState):
                         and now - dashed >= 1.2
                     ):
                         dash_min = max(16.0, self.FLY_DASH_REMAIN) if target_has_drop else self.FLY_DASH_REMAIN
-                        if remain > max(dash_min, 2.2 * v_eff) and self.mount_dash_ready():
+                        if remain > max(dash_min, 2.2 * v_eff) and self.mount_can_dash():
                             joystick.dash()
                             dashed = now
                             self._nav_count('fly_dash')
@@ -2365,6 +2381,8 @@ class MapControl(NavState):
                     joystick.dash()
                     dashed = now
                     self._nav_count('mount_dash')
+                elif self.nav_riding:
+                    self._nav_observe_mount_satiety()
             elif command.action == 'jump':
                 joystick.camera = command.camera
                 joystick.steer(command.bearing, run=command.run)
@@ -2409,7 +2427,8 @@ class MapControl(NavState):
             return False
         remain = distance(position, waypoint.position)
         min_rem = self.FLY_DASH_REMAIN if self.nav_flying else self.MOUNT_DASH_REMAIN
-        if remain <= min_rem or not self.mount_dash_ready():
+        self._nav_observe_mount_satiety()
+        if remain <= min_rem or not self.mount_can_dash():
             return False
         if not self.nav_flying:
             walk = load_walk(self.minimap.plane) if self.minimap.plane else None

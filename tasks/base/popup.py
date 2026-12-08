@@ -18,6 +18,7 @@ from assets.base.popup.asset import (
 from assets.explore.asset import EXPLORE_PANEL_CHECK
 from assets.freebies.asset import SIGNIN_CHECK
 from assets.kiboduel.asset import DUEL_FORFEIT_CHECK, DUEL_FORFEIT_CONFIRM, DUEL_PAUSE
+from assets.map.control.asset import MOUNT_ROULETTE_CHECK, SNACK_BAG_CHECK, SNACK_BAG_CLOSE
 from assets.story.asset import (
     STORY_AUTO, STORY_HIDE, STORY_REMIND_OFF, STORY_SKIP, STORY_SKIP_QUESTION, STORY_SUMMARY_CHECK)
 from module.base.base import ModuleBase
@@ -78,6 +79,8 @@ OCR_PUZZLE_GRID = Ocr((500, 88, 780, 130), name='OCR_PUZZLE_GRID')
 PUZZLE_GRID_CLOSE = ClickButton((1100, 160, 1180, 220), name='PUZZLE_GRID_CLOSE')
 # 奇波解谜网格 -> 编辑网格 editor screen ('EXCHANGE' / '从左侧列表内选择奇波替换'): closes via top-right circular X
 PUZZLE_GRID_EDITOR_CLOSE = ClickButton((1224, 6, 1264, 46), name='PUZZLE_GRID_EDITOR_CLOSE')
+# 坐骑轮盘 overlay (opened by long-pressing MOUNT_BUTTON): empty upper-right scenery away from all HUD icons
+MOUNT_ROULETTE_DISMISS = ClickButton((880, 160, 960, 220), name='MOUNT_ROULETTE_DISMISS')
 
 
 class PopupHandler(ModuleBase):
@@ -382,6 +385,28 @@ class PopupHandler(ModuleBase):
         if self.click_interval(PUZZLE_GRID_EDITOR_CLOSE, interval=interval):
             logger.info('Kibo exchange overlay open, click fallback close X')
             return True
+        return False
+
+    def handle_mount_snack_overlay(self, interval=1.5):
+        """
+        Dismiss an unexpected Mount Snack Bag (`坐骑零食袋`) or Mount Roulette (`坐骑轮盘`) overlay.
+        Suppressed while `ensure_mount_fed` is actively restocking the snack bag.
+
+        Returns:
+            bool: If clicked
+        """
+        if getattr(self, '_feeding_mount_snack', False):
+            return False
+        if self.appear(SNACK_BAG_CHECK):
+            if self.appear_then_click(SNACK_BAG_CLOSE, interval=interval):
+                logger.info('Mount snack bag overlay open, click top-right close X')
+                return True
+            return False
+        if self.appear(MOUNT_ROULETTE_CHECK):
+            if self.click_interval(MOUNT_ROULETTE_DISMISS, interval=interval):
+                logger.info('Mount roulette overlay open, click blank area to dismiss')
+                return True
+            return False
         return False
 
     @cached_property

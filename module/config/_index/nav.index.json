@@ -134,6 +134,12 @@
         "zh-CN": "野外头目",
         "en-US": "Field Elites"
       }
+    },
+    "card-WorldFight-MountFeed": {
+      "i18n": {
+        "zh-CN": "坐骑自动补粮（零食袋）",
+        "en-US": "Mount Auto-Feed (Snack Bag)"
+      }
     }
   },
   "home": {
@@ -228,6 +234,12 @@
         "en-US": "Open-World Collectibles"
       }
     },
+    "card-WorldExplore-MountFeed": {
+      "i18n": {
+        "zh-CN": "坐骑自动补粮（零食袋）",
+        "en-US": "Mount Auto-Feed (Snack Bag)"
+      }
+    },
     "card-WorldExplore-ExploreRegionOverview": {
       "i18n": {
         "zh-CN": "分区域探索进度",
@@ -247,6 +259,12 @@
         "en-US": "Field Chests"
       }
     },
+    "card-Chest-MountFeed": {
+      "i18n": {
+        "zh-CN": "坐骑自动补粮（零食袋）",
+        "en-US": "Mount Auto-Feed (Snack Bag)"
+      }
+    },
     "card-Gather-Gather": {
       "scheduler": true,
       "i18n": {
@@ -254,11 +272,23 @@
         "en-US": "Open-World Gathering"
       }
     },
+    "card-Gather-MountFeed": {
+      "i18n": {
+        "zh-CN": "坐骑自动补粮（零食袋）",
+        "en-US": "Mount Auto-Feed (Snack Bag)"
+      }
+    },
     "card-Explore-Explore": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "激活传送点",
         "en-US": "Activate Teleports"
+      }
+    },
+    "card-Explore-MountFeed": {
+      "i18n": {
+        "zh-CN": "坐骑自动补粮（零食袋）",
+        "en-US": "Mount Auto-Feed (Snack Bag)"
       }
     }
   },
@@ -274,6 +304,12 @@
       "i18n": {
         "zh-CN": "星结奇波",
         "en-US": "Kibo Catching"
+      }
+    },
+    "card-KiboCatch-MountFeed": {
+      "i18n": {
+        "zh-CN": "坐骑自动补粮（零食袋）",
+        "en-US": "Mount Auto-Feed (Snack Bag)"
       }
     },
     "card-KiboDuel-KiboDuel": {

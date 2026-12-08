@@ -41,6 +41,15 @@ WorldExplore:
       value: 30
       range: 5~240
 
+# Shared open-world mount snack bag auto-replenishment settings
+MountFeed:
+  args:
+    Enable: true
+    SatietyThreshold:
+      value: 30
+      range: 10~80
+    SkipIfOnlyRaw: true
+
 # Live indicator showing which region & category is currently being scanned
 ExploreCurrentScan:
   parent: DashboardPlanner

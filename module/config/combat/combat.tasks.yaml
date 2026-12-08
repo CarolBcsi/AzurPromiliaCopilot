@@ -47,3 +47,4 @@ WorldFight:
     WorldFightToday:
   displays:
     - [ WorldFight, Scheduler, WorldFightToday ]
+    - [{ task: WorldExplore, group: MountFeed }]

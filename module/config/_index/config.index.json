@@ -16,11 +16,12 @@
     "i18n": [
       "alasio/alasio_i18n.json",
       "alasio/store_i18n.json",
-      "combat/combat_i18n.json"
+      "combat/combat_i18n.json",
+      "explore/explore_i18n.json"
     ],
     "config": {
       "task": ["Weekly", "Crisis", "WorldFight"],
-      "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "MainQuestWeek"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"], ["Abyss", "Abyss"], ["Abyss", "AbyssStars"], ["Abyss", "Scheduler"]]
+      "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "MainQuestWeek"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"], ["Abyss", "Abyss"], ["Abyss", "AbyssStars"], ["Abyss", "Scheduler"], ["WorldExplore", "MountFeed"]]
     }
   },
   "dashboard": {
@@ -42,8 +43,8 @@
       "explore/explore_i18n.json"
     ],
     "config": {
-      "task": ["WorldExplore", "ExploreReset", "Gather", "Explore"],
-      "group": [["Chest", "Chest"], ["Chest", "ExploreCurrentScan"], ["Chest", "Scheduler"]]
+      "task": ["WorldExplore", "ExploreReset"],
+      "group": [["Chest", "Chest"], ["Chest", "ExploreCurrentScan"], ["Chest", "MountFeed"], ["Chest", "Scheduler"], ["Gather", "Gather"], ["Gather", "MountFeed"], ["Gather", "Scheduler"], ["Explore", "Explore"], ["Explore", "MountFeed"], ["Explore", "Scheduler"]]
     }
   },
   "grow": {
@@ -73,11 +74,12 @@
     "file": "kibo/kibo_config.json",
     "i18n": [
       "alasio/alasio_i18n.json",
+      "explore/explore_i18n.json",
       "kibo/kibo_i18n.json"
     ],
     "config": {
       "task": ["KiboCatch", "KiboDuel", "KiboBox", "KiboCodex"],
-      "group": []
+      "group": [["WorldExplore", "MountFeed"]]
     }
   },
   "reward": {

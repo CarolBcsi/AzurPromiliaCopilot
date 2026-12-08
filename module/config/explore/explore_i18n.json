@@ -271,6 +271,48 @@
       }
     }
   },
+  "MountFeed": {
+    "_info": {
+      "zh-CN": {
+        "name": "坐骑自动补粮（零食袋）",
+        "help": "坐骑饱腹值低于 30% 时移动速度会降至 80%，低于 10% 时降至 50% 且无法冲刺与二段跳。开启后，在大世界骑乘或飞行发现饱腹值低于阈值时，会自动打开「坐骑轮盘 → 零食袋」一键补充食物（此配置在所有大世界骑乘任务间共享）。"
+      },
+      "en-US": {
+        "name": "Mount Auto-Feed (Snack Bag)",
+        "help": "Mount speed drops to 80% below 30% satiety, and to 50% with sprint/double-jump disabled below 10% satiety. When enabled, APC automatically opens Mount Roulette -> Snack Bag -> One-Click Fill whenever mount satiety falls below the threshold (shared across all open-world riding tasks)."
+      }
+    },
+    "Enable": {
+      "zh-CN": {
+        "name": "自动向坐骑零食袋放入食物",
+        "help": "默认开启：当坐骑饱腹值不足时自动打开坐骑零食袋补充食物；关闭则不向零食袋放入任何食物（饱腹值低于 10% 时也会自动停止无效的坐骑冲刺点击）。"
+      },
+      "en-US": {
+        "name": "Put Food into Mount Snack Bag",
+        "help": "Enabled by default: automatically restock the Mount Snack Bag when satiety runs low. Disable to never put food in the Snack Bag (also suppresses futile mount sprint taps below 10% satiety)."
+      }
+    },
+    "SatietyThreshold": {
+      "zh-CN": {
+        "name": "触发补粮饱腹值阈值（%）",
+        "help": "坐骑饱腹值低于此百分比时自动检查并补充零食袋。默认 30%（与游戏 30% 满速线及内置 31% 自动回复线对齐：零食袋有粮时游戏会自动维持在 31% 以上，一旦跌破 30% 即代表零食袋已空并立即触发补粮）。"
+      },
+      "en-US": {
+        "name": "Replenish Satiety Threshold (%)",
+        "help": "Restock the Mount Snack Bag when HUD satiety drops below this percentage. Default 30% aligns with the game's 30% full-speed floor and built-in 31% auto-eat trigger."
+      }
+    },
+    "SkipIfOnlyRaw": {
+      "zh-CN": {
+        "name": "无成品料理时不放入野生素材",
+        "help": "默认开启：若背包内成品料理已耗尽、仅剩低饱腹度（<10）的野生采集素材或稀有食材，则暂不一键填入，待家园烹饪产出新料理后再自动补粮。"
+      },
+      "en-US": {
+        "name": "Skip Raw Ingredients When Out of Dishes",
+        "help": "Enabled by default: if all cooked dishes are exhausted and only raw gathering ingredients (satiety <10) remain, skip filling to preserve raw materials until HomeCook produces fresh dishes."
+      }
+    }
+  },
   "ExploreCurrentScan": {
     "_info": {
       "zh-CN": {

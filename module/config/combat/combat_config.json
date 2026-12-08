@@ -559,5 +559,33 @@
         "ge": 0
       }
     }
+  },
+  "card-WorldFight-MountFeed": {
+    "_info": {"group": "MountFeed", "arg": "_info", "card": "card-WorldFight-MountFeed"},
+    "MountFeed": {
+      "Enable": {
+        "task": "WorldExplore",
+        "group": "MountFeed",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "SatietyThreshold": {
+        "task": "WorldExplore",
+        "group": "MountFeed",
+        "arg": "SatietyThreshold",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 10,
+        "le": 80
+      },
+      "SkipIfOnlyRaw": {
+        "task": "WorldExplore",
+        "group": "MountFeed",
+        "arg": "SkipIfOnlyRaw",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
   }
 }

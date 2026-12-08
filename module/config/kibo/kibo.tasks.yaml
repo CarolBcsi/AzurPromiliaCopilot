@@ -4,6 +4,7 @@ KiboCatch:
     KiboCatch:
   displays:
     - [ KiboCatch, Scheduler ]
+    - [{ task: WorldExplore, group: MountFeed }]
 
 KiboDuel:
   groups:

@@ -1,0 +1,227 @@
+import time
+from types import SimpleNamespace
+
+from alasio.testing.screenshot import image
+
+from assets.map.control.asset import (
+    MOUNT_ROULETTE_CHECK,
+    MOUNT_ROULETTE_SNACK,
+    SNACK_BAG_CHECK,
+    SNACK_BAG_CLOSE,
+    SNACK_BAG_ONEKEY,
+)
+from tasks.base.popup import MOUNT_ROULETTE_DISMISS
+from tasks.base.ui import UI
+from tasks.map.control.control import MapControl
+from tasks.map.control.snack import (
+    MOUNT_ROULETTE_HOLD_BUTTON,
+    OCR_SNACK_AUTO_THRESHOLD,
+    OCR_SNACK_BAG_TOTAL,
+    SNACK_BAG_THRESHOLD_PLUS,
+    MountSnackMixin,
+)
+from tasks.map.control.waypoint import Waypoint
+
+
+class _FakeFeedHarness(MountSnackMixin):
+    def __init__(self, frames, enable=True, threshold=30, skip_raw=True):
+        self.frames = list(frames)
+        self.idx = 0
+        self.clicks = []
+        self.long_clicks = []
+        self.counts = {}
+        self.config = SimpleNamespace(
+            MountFeed=SimpleNamespace(
+                Enable=enable,
+                SatietyThreshold=threshold,
+                SkipIfOnlyRaw=skip_raw,
+            )
+        )
+        self.joystick = SimpleNamespace(
+            release=lambda: None,
+            fly_vertical_release=lambda: None,
+        )
+        self.device = SimpleNamespace(
+            image=object(),
+            click=self._on_click,
+            long_click=self._on_long_click,
+        )
+
+    @property
+    def current(self):
+        return self.frames[min(self.idx, len(self.frames) - 1)]
+
+    def _advance(self):
+        if self.idx + 1 < len(self.frames):
+            self.idx += 1
+
+    def _on_click(self, btn):
+        name = getattr(btn, 'name', str(btn))
+        self.clicks.append(name)
+        self._advance()
+
+    def _on_long_click(self, btn, duration=(1, 1.2)):
+        name = getattr(btn, 'name', str(btn))
+        self.long_clicks.append((name, duration))
+        self._advance()
+
+    def loop(self, timeout=None):
+        for _ in range(40):
+            yield
+
+    def appear(self, asset, **kwargs):
+        return asset in self.current.get('assets', set())
+
+    def appear_then_click(self, asset, interval=0):
+        if self.appear(asset):
+            self._on_click(asset)
+            return True
+        return False
+
+    def click_interval(self, btn, interval=0):
+        self._on_click(btn)
+        return True
+
+    def is_in_main(self, interval=0):
+        return bool(self.current.get('in_main', False))
+
+    def is_mount_available(self):
+        return bool(self.current.get('mount_avail', True))
+
+    def ui_additional(self):
+        return False
+
+    def ui_goto_main(self):
+        self.clicks.append('UI_GOTO_MAIN')
+
+    def _nav_count(self, key):
+        self.counts[key] = self.counts.get(key, 0) + 1
+
+
+class TestMountSnackScreenshots:
+    @image('map/control/mount_roulette.webp')
+    def test_mount_roulette_templates_and_popup_dismiss(self, main: UI):
+        assert main.appear(MOUNT_ROULETTE_CHECK)
+        assert main.appear(MOUNT_ROULETTE_SNACK)
+        # Roulette overlay blocks character locomotion, so is_in_main() must be False
+        assert not main.is_in_main()
+
+        main._feeding_mount_snack = True
+        assert not main.handle_mount_snack_overlay(interval=0)
+
+        clicked = []
+        main._feeding_mount_snack = False
+        main.device.click = lambda btn, **kw: clicked.append(getattr(btn, 'name', str(btn)))
+        assert main.handle_mount_snack_overlay(interval=0)
+        assert clicked == [MOUNT_ROULETTE_DISMISS.name]
+
+    @image('map/control/mount_snack_bag.webp')
+    def test_snack_bag_templates_and_ocr_readers(self, main: UI):
+        assert main.appear(SNACK_BAG_CHECK)
+        assert main.appear(SNACK_BAG_ONEKEY)
+        assert main.appear(SNACK_BAG_CLOSE)
+        assert not main.is_in_main()
+
+        assert OCR_SNACK_BAG_TOTAL.ocr_single_line(main.device.image) == 0
+        assert OCR_SNACK_AUTO_THRESHOLD.ocr_single_line(main.device.image) == 31
+        gains = MountSnackMixin._read_snack_row_gains(main.device.image)
+        assert 38 in gains and 25 in gains and max(gains) == 38
+
+        clicked = []
+        main._feeding_mount_snack = False
+        main.device.click = lambda btn, **kw: clicked.append(getattr(btn, 'name', str(btn)))
+        assert main.handle_mount_snack_overlay(interval=0)
+        assert clicked == [SNACK_BAG_CLOSE.name]
+
+
+class TestMountSatietyDashAndFeed:
+    def test_mount_can_dash_suppresses_sprint_below_ten_percent_satiety(self):
+        mc = MapControl.__new__(MapControl)
+        mc.nav_flying = True
+        mc.mount_dash_ready = lambda: True
+
+        mc.mount_satiety = lambda: 0.0
+        assert mc.mount_can_dash() is False
+        assert mc._nav_mount_dash_due(Waypoint((100.0, 0.0)), (0.0, 0.0)) is False
+
+        mc.mount_satiety = lambda: 0.09
+        assert mc.mount_can_dash() is False
+
+        mc.mount_satiety = lambda: 0.10
+        assert mc.mount_can_dash() is True
+        assert mc._nav_mount_dash_due(Waypoint((100.0, 0.0)), (0.0, 0.0)) is True
+
+        mc.mount_satiety = lambda: None
+        assert mc.mount_can_dash() is True
+
+    def test_ensure_mount_fed_happy_path_stocks_bag_and_closes_overlays(self, monkeypatch):
+        frames = [
+            {'in_main': True, 'mount_avail': True, 'assets': set()},
+            {'in_main': False, 'assets': {MOUNT_ROULETTE_CHECK, MOUNT_ROULETTE_SNACK}},
+            {'in_main': False, 'assets': {SNACK_BAG_CHECK, SNACK_BAG_ONEKEY, SNACK_BAG_CLOSE},
+             'total': 0, 'auto': 31, 'gains': [38, 25, 4]},
+            {'in_main': False, 'assets': {SNACK_BAG_CHECK, SNACK_BAG_ONEKEY, SNACK_BAG_CLOSE},
+             'total': 9120, 'auto': 31, 'gains': [25, 4]},
+            {'in_main': False, 'assets': {MOUNT_ROULETTE_CHECK}},
+            {'in_main': True, 'assets': set()},
+        ]
+        harness = _FakeFeedHarness(frames, enable=True, threshold=30, skip_raw=True)
+        monkeypatch.setattr(OCR_SNACK_BAG_TOTAL, 'ocr_single_line', lambda _img: harness.current.get('total', 0))
+        monkeypatch.setattr(OCR_SNACK_AUTO_THRESHOLD, 'ocr_single_line', lambda _img: harness.current.get('auto', 31))
+        monkeypatch.setattr(harness, '_read_snack_row_gains', lambda _img: harness.current.get('gains', []))
+
+        assert harness.ensure_mount_fed() is True
+        assert [name for name, _ in harness.long_clicks] == [MOUNT_ROULETTE_HOLD_BUTTON.name]
+        assert harness.clicks == [
+            MOUNT_ROULETTE_SNACK.name,
+            SNACK_BAG_ONEKEY.name,
+            SNACK_BAG_CLOSE.name,
+            MOUNT_ROULETTE_DISMISS.name,
+        ]
+        assert harness.counts.get('mount_feed') == 1
+        assert harness._nav_mount_feed_cooldown_until > time.time() + 20.0
+
+    def test_ensure_mount_fed_preserves_raw_ingredients_when_skip_if_only_raw_enabled(self, monkeypatch):
+        frames = [
+            {'in_main': True, 'mount_avail': True, 'assets': set()},
+            {'in_main': False, 'assets': {MOUNT_ROULETTE_CHECK, MOUNT_ROULETTE_SNACK}},
+            # Two consecutive reads confirm only +4 / +2 raw materials exist (no cooked dishes >= 10)
+            {'in_main': False, 'assets': {SNACK_BAG_CHECK, SNACK_BAG_ONEKEY, SNACK_BAG_CLOSE},
+             'total': 0, 'auto': 31, 'gains': [4, 2]},
+            {'in_main': True, 'assets': set()},
+        ]
+        harness = _FakeFeedHarness(frames, enable=True, threshold=30, skip_raw=True)
+        monkeypatch.setattr(OCR_SNACK_BAG_TOTAL, 'ocr_single_line', lambda _img: harness.current.get('total', 0))
+        monkeypatch.setattr(OCR_SNACK_AUTO_THRESHOLD, 'ocr_single_line', lambda _img: harness.current.get('auto', 31))
+        monkeypatch.setattr(harness, '_read_snack_row_gains', lambda _img: harness.current.get('gains', []))
+
+        assert harness.ensure_mount_fed() is False
+        assert SNACK_BAG_ONEKEY.name not in harness.clicks
+        assert SNACK_BAG_CLOSE.name in harness.clicks
+        assert harness._nav_mount_feed_cooldown_until > time.time() + 500.0
+
+    def test_ensure_mount_fed_respects_disabled_toggle_and_raises_low_auto_threshold(self, monkeypatch):
+        disabled = _FakeFeedHarness([{'in_main': True, 'mount_avail': True, 'assets': set()}], enable=False)
+        assert disabled.ensure_mount_fed() is False
+        assert disabled.long_clicks == []
+        assert disabled.clicks == []
+
+        frames = [
+            {'in_main': True, 'mount_avail': True, 'assets': set()},
+            {'in_main': False, 'assets': {MOUNT_ROULETTE_CHECK, MOUNT_ROULETTE_SNACK}},
+            {'in_main': False, 'assets': {SNACK_BAG_CHECK, SNACK_BAG_ONEKEY, SNACK_BAG_CLOSE},
+             'total': 0, 'auto': 20, 'gains': [25]},
+            {'in_main': False, 'assets': {SNACK_BAG_CHECK, SNACK_BAG_ONEKEY, SNACK_BAG_CLOSE},
+             'total': 0, 'auto': 31, 'gains': [25]},
+            {'in_main': False, 'assets': {SNACK_BAG_CHECK, SNACK_BAG_ONEKEY, SNACK_BAG_CLOSE},
+             'total': 4600, 'auto': 31, 'gains': []},
+            {'in_main': True, 'assets': set()},
+        ]
+        harness = _FakeFeedHarness(frames, enable=True, threshold=30, skip_raw=True)
+        monkeypatch.setattr(OCR_SNACK_BAG_TOTAL, 'ocr_single_line', lambda _img: harness.current.get('total', 0))
+        monkeypatch.setattr(OCR_SNACK_AUTO_THRESHOLD, 'ocr_single_line', lambda _img: harness.current.get('auto', 31))
+        monkeypatch.setattr(harness, '_read_snack_row_gains', lambda _img: harness.current.get('gains', []))
+
+        assert harness.ensure_mount_fed() is True
+        assert SNACK_BAG_THRESHOLD_PLUS.name in harness.clicks
+        assert SNACK_BAG_ONEKEY.name in harness.clicks

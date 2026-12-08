@@ -139,6 +139,7 @@
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldExplore"},
       "WorldExplore": {"file": "explore/explore_model.py", "cls": "WorldExplore", "task": "WorldExplore"},
+      "MountFeed": {"file": "explore/explore_model.py", "cls": "MountFeed", "task": "WorldExplore"},
       "ExploreCurrentScan": {"file": "explore/explore_model.py", "cls": "ExploreCurrentScan", "task": "WorldExplore"},
       "ExploreRegion100001": {"file": "explore/explore_model.py", "cls": "ExploreRegion100001", "task": "WorldExplore"},
       "ExploreRegion100002": {"file": "explore/explore_model.py", "cls": "ExploreRegion100002", "task": "WorldExplore"},
@@ -163,26 +164,35 @@
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Chest"},
       "Chest": {"file": "explore/explore_model.py", "cls": "Chest", "task": "Chest"},
+      "MountFeed": {"file": "explore/explore_model.py", "cls": "MountFeed", "task": "WorldExplore"},
       "ExploreCurrentScan": {"file": "explore/explore_model.py", "cls": "ExploreCurrentScan", "task": "WorldExplore"}
     },
     "config": {
       "task": ["Chest"],
-      "group": [["WorldExplore", "ExploreCurrentScan"]]
+      "group": [["WorldExplore", "ExploreCurrentScan"], ["WorldExplore", "MountFeed"]]
     }
   },
   "Gather": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Gather"},
-      "Gather": {"file": "explore/explore_model.py", "cls": "Gather", "task": "Gather"}
+      "Gather": {"file": "explore/explore_model.py", "cls": "Gather", "task": "Gather"},
+      "MountFeed": {"file": "explore/explore_model.py", "cls": "MountFeed", "task": "WorldExplore"}
     },
-    "config": {"task": ["Gather"], "group": []}
+    "config": {
+      "task": ["Gather"],
+      "group": [["WorldExplore", "MountFeed"]]
+    }
   },
   "Explore": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Explore"},
-      "Explore": {"file": "explore/explore_model.py", "cls": "Explore", "task": "Explore"}
+      "Explore": {"file": "explore/explore_model.py", "cls": "Explore", "task": "Explore"},
+      "MountFeed": {"file": "explore/explore_model.py", "cls": "MountFeed", "task": "WorldExplore"}
     },
-    "config": {"task": ["Explore"], "group": []}
+    "config": {
+      "task": ["Explore"],
+      "group": [["WorldExplore", "MountFeed"]]
+    }
   },
   "Grow": {
     "group": {

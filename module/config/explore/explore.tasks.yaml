@@ -2,6 +2,7 @@ WorldExplore:
   groups:
     Scheduler: SchedulerU04
     WorldExplore:
+    MountFeed:
     ExploreCurrentScan:
     ExploreRegion100001:
     ExploreRegion100002:
@@ -15,6 +16,7 @@ WorldExplore:
     ExploreRegion200000:
   displays:
     - [ WorldExplore, Scheduler, ExploreCurrentScan ]
+    - [ MountFeed ]
     - [ { info: ExploreRegionOverview }, ExploreRegion100001, ExploreRegion100002, ExploreRegion100003,
         ExploreRegion100004, ExploreRegion100005, ExploreRegion101001, ExploreRegion101002,
         ExploreRegion101003, ExploreRegion101004, ExploreRegion200000 ]
@@ -30,21 +32,30 @@ Chest:
   groups:
     Scheduler: SchedulerU04
     Chest:
+    MountFeed:
+      task: WorldExplore
     ExploreCurrentScan:
       task: WorldExplore
   displays:
     - [ Chest, Scheduler, ExploreCurrentScan ]
+    - [ MountFeed ]
 
 Gather:
   groups:
     Scheduler: SchedulerU04
     Gather:
+    MountFeed:
+      task: WorldExplore
   displays:
     - [ Gather, Scheduler ]
+    - [ MountFeed ]
 
 Explore:
   groups:
     Scheduler: SchedulerU04
     Explore:
+    MountFeed:
+      task: WorldExplore
   displays:
     - [ Explore, Scheduler ]
+    - [ MountFeed ]

@@ -2,6 +2,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MAIN_CHAT, MAIN_GOTO_MENU, MENU_BACK, MENU_CLOSE
+from assets.map.control.asset import MOUNT_ROULETTE_CHECK
 from module.exception import GameNotRunningError, GameStuckError
 from module.ocr.ocr import Ocr
 from tasks.base.page import Page, page_main
@@ -36,6 +37,9 @@ class UI(PopupHandler):
         # A template matches whatever the brightness is, the HUD dimmed under a
         # popup is not the main page: the glyph has to be bright
         if not self.image_color_count(MAIN_GOTO_MENU, color=(255, 255, 255), threshold=180, count=150):
+            return False
+        # Mount roulette is a translucent overlay on top of the main HUD where movement is blocked
+        if self.appear(MOUNT_ROULETTE_CHECK):
             return False
         return True
 
@@ -386,6 +390,8 @@ class UI(PopupHandler):
         if self.handle_world_revive():
             return True
         if self.handle_kibo_exchange():
+            return True
+        if self.handle_mount_snack_overlay():
             return True
         if (
             not self.is_in_main()

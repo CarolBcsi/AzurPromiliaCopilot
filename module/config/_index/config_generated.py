@@ -123,6 +123,7 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- WorldExplore -----
     # Scheduler: "alasio.SchedulerU04"
     WorldExplore: "explore.WorldExplore"
+    MountFeed: "explore.MountFeed"
     ExploreCurrentScan: "explore.ExploreCurrentScan"
     ExploreRegion100001: "explore.ExploreRegion100001"
     ExploreRegion100002: "explore.ExploreRegion100002"
@@ -141,15 +142,18 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- Chest -----
     # Scheduler: "alasio.SchedulerU04"
     Chest: "explore.Chest"
+    # MountFeed: "explore.MountFeed"
     # ExploreCurrentScan: "explore.ExploreCurrentScan"
 
     # ----- Gather -----
     # Scheduler: "alasio.SchedulerU04"
     Gather: "explore.Gather"
+    # MountFeed: "explore.MountFeed"
 
     # ----- Explore -----
     # Scheduler: "alasio.SchedulerU04"
     Explore: "explore.Explore"
+    # MountFeed: "explore.MountFeed"
 
     """
     ========== nav: kibo ==========
