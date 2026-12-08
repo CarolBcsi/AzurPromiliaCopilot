@@ -373,6 +373,7 @@ class TestLivePopups:
                 return True
             return False
 
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image)
         monkeypatch.setattr(main, 'appear', fake_appear)
         monkeypatch.setattr(main, 'appear_then_click', fake_appear_then_click)
         monkeypatch.setattr(main, 'handle_level_up_popup', lambda: False)
