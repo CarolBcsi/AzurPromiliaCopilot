@@ -131,6 +131,10 @@
     "zh-CN": "设备检查",
     "en-US": "Device check"
   },
+  "GameSettings": {
+    "zh-CN": "GameSettings",
+    "en-US": "GameSettings"
+  },
   "CloudLogin": {
     "zh-CN": "云游戏登录",
     "en-US": "Cloud Login"

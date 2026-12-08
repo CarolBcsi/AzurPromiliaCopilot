@@ -6,6 +6,14 @@
 # Empty group to create group._info, the title and help of the card
 DeviceCheck:
 
+# 游戏设置一键校准: sets 画质=性能, 自适应画质=关闭, 野外BOSS登场演出=关闭, 小地图锁定模式=锁定方向
+GameSettings:
+  args:
+    AutoCalibrate: true
+    DisableBossIntro: true
+    LockMinimapDirection: true
+    HideDamageNumbers: false
+
 CloudLogin:
 
 # 一键方案配置: applies a curated onboarding task preset without touching device or spending settings

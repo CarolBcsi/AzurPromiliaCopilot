@@ -230,6 +230,9 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- PresetApply -----
     PresetApply: "tool.PresetApply"
 
+    # ----- GameSettings -----
+    GameSettings: "tool.GameSettings"
+
     # ----- Stroll -----
     # Scheduler: "alasio.Scheduler"
     Stroll: "tool.Stroll"

@@ -121,7 +121,7 @@
       "tool/tool_i18n.json"
     ],
     "config": {
-      "task": ["PresetApply", "Stroll"],
+      "task": ["PresetApply", "GameSettings", "Stroll"],
       "group": []
     }
   }

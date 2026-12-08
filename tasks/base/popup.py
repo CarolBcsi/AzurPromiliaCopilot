@@ -39,11 +39,32 @@ CLICK_BLANK_TOKENS = ('点击空白处继续', '点击空白处关闭')
 # no '点击空白处继续' text, dismissed by tapping blank area)
 OCR_EGG_OBTAINED_TITLE = Ocr((570, 110, 720, 180), name='OCR_EGG_OBTAINED_TITLE')
 OCR_EGG_OBTAINED_NAME = Ocr((460, 495, 820, 548), name='OCR_EGG_OBTAINED_NAME')
-# Open-world minigame intro drawer (live-calibrated 2026-12-06 on 奇波好伙伴: right translucent panel with
-# '奖励条件', bottom '开始', and white top-right X at (1213, 13, 1263, 60) that MENU_CLOSE misses on light sky)
-OCR_MINIGAME_REWARD = Ocr((785, 270, 910, 315), name='OCR_MINIGAME_REWARD')
-OCR_MINIGAME_START = Ocr((940, 642, 1070, 695), name='OCR_MINIGAME_START')
+# Open-world minigame intro drawer (live-calibrated 2026-12-06 on 奇波好伙伴 & 2026-12-08 on 坐骑挑战:
+# right translucent panel with '奖励条件'/'30s内收集...', bottom '开始', and white X at (1213, 13, 1263, 60))
+OCR_MINIGAME_REWARD = Ocr((760, 262, 955, 322), name='OCR_MINIGAME_REWARD')
+OCR_MINIGAME_START = Ocr((920, 636, 1095, 698), name='OCR_MINIGAME_START')
+MINIGAME_START_BUTTON = ClickButton((945, 645, 1065, 690), name='MINIGAME_START_BUTTON')
 MINIGAME_INTRO_CLOSE = ClickButton((1218, 18, 1258, 56), name='MINIGAME_INTRO_CLOSE')
+_MINIGAME_FORBIDDEN_TOKENS = ('秘虹晶', '购买', '抽取', '放生', '解散', '删除', '移出编队', '星结卡', '体力')
+_MINIGAME_HEADER_TOKENS = ('奖励条件', '奖动条', '奖励条', '挑战条件', '达成条件', '挑战目标')
+
+
+def is_minigame_reward_header(text: str) -> bool:
+    """True when `OCR_MINIGAME_REWARD` matches the challenge preview drawer header (incl. OCR `奖动条30s内收`)."""
+    clean = str(text or '').replace(' ', '')
+    if not clean or any(bad in clean for bad in _MINIGAME_FORBIDDEN_TOKENS):
+        return False
+    if any(tok in clean for tok in _MINIGAME_HEADER_TOKENS):
+        return True
+    return ('s内' in clean.lower() or '秒内' in clean) and any(ch.isdigit() for ch in clean)
+
+
+def is_minigame_start_label(text: str) -> bool:
+    """True when `OCR_MINIGAME_START` reads the bottom-right challenge start pill (`开始` / `开启挑战`)."""
+    clean = str(text or '').replace(' ', '')
+    if not clean or len(clean) > 10 or any(bad in clean for bad in _MINIGAME_FORBIDDEN_TOKENS):
+        return False
+    return any(tok in clean for tok in ('开始', '开启', '挑战'))
 # 冒险地图 (bigmap exploration detail overlay) & 山谷/城邦秘藏 reward modal:
 # Top-left 冒险地图 badge (ADVENTURE_MAP_CHECK) toggles back to page_bigmap; 山谷/城邦秘藏 has a white X at top-right
 OCR_EXPLORE_SECRET = Ocr((790, 38, 950, 84), name='OCR_EXPLORE_SECRET')
@@ -330,12 +351,13 @@ class PopupHandler(ModuleBase):
                     if self.click_interval(CLICK_BLANK_CONTINUE, interval=interval):
                         logger.info(f'Dismiss wild Kibo egg obtained splash: {egg_name}')
                         return True
-        # Open-world minigame intro drawer (奖励条件 + 开始, e.g. 奇波好伙伴)
-        if can_check_mg:
+        # Open-world minigame intro drawer (奖励条件 / 奖动条30s内收 + 开始, e.g. 奇波好伙伴 / 坐骑挑战).
+        # Suppressed while WorldMinigames is actively clicking MINIGAME_START_BUTTON to enter a challenge.
+        if can_check_mg and not getattr(self, '_mg_entering_challenge', False):
             reward_hdr = OCR_MINIGAME_REWARD.ocr_single_line(img).replace(' ', '')
-            if '奖励条件' in reward_hdr:
+            if is_minigame_reward_header(reward_hdr):
                 start_lbl = OCR_MINIGAME_START.ocr_single_line(img).replace(' ', '')
-                if '开始' in start_lbl:
+                if is_minigame_start_label(start_lbl) or ('s内' in reward_hdr.lower() and not start_lbl):
                     if self.click_interval(MINIGAME_INTRO_CLOSE, interval=interval):
                         logger.info('Dismiss open-world minigame intro drawer via top-right X')
                         return True

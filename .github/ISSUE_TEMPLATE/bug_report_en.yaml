@@ -13,6 +13,8 @@ body:
         required: true
       - label: I am using the latest version of APC
         required: true
+      - label: Display is 1280x720 landscape (no emulator super-resolution / sharpening / color filter), in-game Graphics Quality is set to Performance (Adaptive Graphics Off) and Minimap Lock Direction is enabled (or I ran Tool -> Game Settings Calibration)
+        required: true
       - label: My screenshots have the UID covered
         required: true
   - type: textarea
@@ -33,8 +35,8 @@ body:
     id: device
     attributes:
       label: Environment
-      description: Emulator or device, system, APC version
-      placeholder: MuMu 12 / Windows 11 / v0.3.0
+      description: Emulator / Cloud Game / device, resolution & DPI, in-game graphics preset, OS, APC version
+      placeholder: MuMu 12 (1280x720, 240 DPI, Graphics:Performance) / Windows 11 / v0.3.41
     validations:
       required: false
   - type: textarea

@@ -467,6 +467,12 @@
         "en-US": "Device check"
       }
     },
+    "card-GameSettings-GameSettings": {
+      "i18n": {
+        "zh-CN": "游戏设置一键校准",
+        "en-US": "Game Settings Calibration"
+      }
+    },
     "card-CloudLogin-CloudLogin": {
       "i18n": {
         "zh-CN": "云游戏登录（桌面窗口）",

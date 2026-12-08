@@ -33,6 +33,7 @@ class StuckAndClickMixin:
     Stuck-wait and repeated-click guards shared by Android ADB Device and CloudWebDevice.
     """
     detect_record = set()
+    _detect_assets = {}
     click_record = collections.deque(maxlen=30)
     stuck_timer = Timer(60, count=60).start()
     stuck_timer_long = Timer(300, count=300).start()
@@ -44,12 +45,75 @@ class StuckAndClickMixin:
         self.click_record_clear()
 
     def stuck_record_add(self, button):
-        self.detect_record.add(str(button))
+        name = str(button)
+        self.detect_record.add(name)
+        if hasattr(button, 'templates'):
+            if not isinstance(getattr(self, '_detect_assets', None), dict) or '_detect_assets' not in self.__dict__:
+                self._detect_assets = {}
+            self._detect_assets[name] = button
 
     def stuck_record_clear(self):
         self.detect_record = set()
+        self._detect_assets = {}
         self.stuck_timer.reset()
         self.stuck_timer_long.reset()
+
+    def _log_near_miss_templates(self):
+        """Log best template similarity for watched Assets on `Wait too long` to diagnose graphics/DPI mismatches."""
+        img = getattr(self, 'image', None)
+        assets = getattr(self, '_detect_assets', None)
+        if img is None or not assets or not hasattr(img, 'ndim') or img.ndim != 3:
+            return
+        try:
+            import cv2
+            import numpy as np
+            from alasio.base.image.color import rgb2luma
+
+            near_misses = []
+            for name, asset in sorted(assets.items()):
+                best_sim = -1.0
+                best_cdiff = 999.0
+                for tmpl in getattr(asset, 'templates', ()):
+                    t_img = getattr(tmpl, 'image', None)
+                    t_luma = getattr(tmpl, 'image_luma', None)
+                    if t_img is None or t_luma is None:
+                        continue
+                    raw_search = getattr(tmpl, 'search', None)
+                    if raw_search is None and hasattr(tmpl, 'get_search'):
+                        raw_search = tmpl.get_search(getattr(asset, 'search', None))
+                    if raw_search is None:
+                        continue
+                    sx1, sy1, sx2, sy2 = raw_search
+                    sx1, sy1 = max(0, int(sx1)), max(0, int(sy1))
+                    sx2, sy2 = min(img.shape[1], int(sx2)), min(img.shape[0], int(sy2))
+                    th, tw = t_img.shape[:2]
+                    if sx2 - sx1 < tw or sy2 - sy1 < th:
+                        continue
+                    crop_gray = rgb2luma(img[sy1:sy2, sx1:sx2])
+                    res = cv2.matchTemplate(crop_gray, t_luma, cv2.TM_CCOEFF_NORMED)
+                    _, max_val, _, max_loc = cv2.minMaxLoc(res)
+                    if max_val > best_sim:
+                        px, py = sx1 + max_loc[0], sy1 + max_loc[1]
+                        patch = img[py:py + th, px:px + tw]
+                        best_sim = float(max_val)
+                        best_cdiff = float(np.mean(np.abs(patch.astype(np.int16) - t_img.astype(np.int16))))
+                if best_sim >= 0.55:
+                    near_misses.append((best_sim, best_cdiff, name))
+            if near_misses:
+                near_misses.sort(reverse=True)
+                summary = ', '.join(
+                    f'{nm}={sim:.3f}(cdiff={cd:.1f})' for sim, cd, nm in near_misses[:6]
+                )
+                logger.warning(f'Watched template scores on stuck frame: {summary}')
+                if any(0.68 <= sim < 0.86 for sim, _cd, _nm in near_misses):
+                    logger.warning(
+                        'Hint: Watched UI template scored 0.68~0.86 (near miss). Check 1280x720 landscape '
+                        'resolution, disable emulator super-resolution / sharpening / color filters, use '
+                        'standard DPI (240 or 320), and set in-game Graphics Quality = Performance '
+                        '(画质=性能, 自适应画质=关闭) or run Tool -> GameSettings (游戏设置一键校准).'
+                    )
+        except Exception:
+            pass
 
     def stuck_record_check(self):
         """
@@ -70,6 +134,7 @@ class StuckAndClickMixin:
         show_function_call()
         logger.warning('Wait too long')
         logger.warning(f'Waiting for {self.detect_record}')
+        self._log_near_miss_templates()
         self.stuck_record_clear()
 
         if self.app_is_running():

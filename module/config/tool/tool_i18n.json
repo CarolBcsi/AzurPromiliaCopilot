@@ -3,11 +3,63 @@
     "_info": {
       "zh-CN": {
         "name": "设备检查",
-        "help": "检查 APC 用的设备：连接、分辨率（需要 1280×720 横屏）、游戏、截图速度，以及 APC 能不能认出游戏当前的画面。只看不点，不会操作游戏。结果写在下方日志里，有问题时会说明怎么改。"
+        "help": "检查 APC 用的设备：连接、分辨率与 DPI（需要 1280×720 横屏，模拟器推荐 240 或 320 DPI）、游戏、截图速度，以及 APC 能不能认出游戏当前的画面。只看不点，不会操作游戏。结果写在下方日志里，有问题时会说明怎么改。"
       },
       "en-US": {
         "name": "Device check",
-        "help": "Checks the device APC runs on: the connection, the resolution (1280x720 landscape is required), the game, the screenshot speed, and whether APC recognizes the screen the game shows. It only looks, it never taps the game. The result is in the log below, with what to change when something is wrong."
+        "help": "Checks the device APC runs on: the connection, resolution and DPI (1280x720 landscape required, 240 or 320 DPI recommended on emulators), the game, screenshot speed, and whether APC recognizes the current game screen. It only looks, never taps the game."
+      }
+    }
+  },
+  "GameSettings": {
+    "_info": {
+      "zh-CN": {
+        "name": "游戏设置一键校准",
+        "help": "自动打开游戏内「设置」，将图像与战斗/地图选项校准为 APC 最稳识别配置：画质=性能、自适应画质=关闭（网页云游戏无图像页签时自动跳过）、野外BOSS登场演出=关闭、小地图锁定模式=锁定方向，校准后返回主界面。开启「首次登录自动校准」后，新模拟器或新设备首次登录进大世界时会自动检查一次，后续零额外耗时。"
+      },
+      "en-US": {
+        "name": "Game Settings Calibration",
+        "help": "Opens in-game Settings and calibrates graphics & gameplay options for reliable recognition: Graphics Quality = Performance, Adaptive Graphics = Off (skipped automatically on Web Cloud Game), Field Boss Intro = Off, and Minimap Lock Mode = Lock Direction, then returns to the main HUD. With Auto-Calibrate on First Login enabled, each new device/emulator is checked once automatically."
+      }
+    },
+    "AutoCalibrate": {
+      "zh-CN": {
+        "name": "首次登录自动校准",
+        "help": "每台新设备或新模拟器首次通过 APC 登录进入大世界时自动校准一次游戏画质与小地图设置；已校准过的设备不会重复打开设置页面。"
+      },
+      "en-US": {
+        "name": "Auto-Calibrate on First Login",
+        "help": "Automatically calibrate graphics and minimap settings once per device/emulator right after Login reaches the world HUD."
+      }
+    },
+    "DisableBossIntro": {
+      "zh-CN": {
+        "name": "关闭野外BOSS登场演出",
+        "help": "在「设置 → 其他」中将「野外BOSS登场演出」设为关闭，避免野外头目开战特写打断技能循环与目标锁定。"
+      },
+      "en-US": {
+        "name": "Disable Field Boss Intro Cutscene",
+        "help": "Set Field Boss Intro Cutscene to Off under Settings -> Other so boss camera intros do not interrupt combat targeting."
+      }
+    },
+    "LockMinimapDirection": {
+      "zh-CN": {
+        "name": "小地图锁定方向（固定朝北）",
+        "help": "在「设置 → 其他」中将「小地图锁定模式」设为「锁定方向」，确保大世界寻路与飞行视角锥识别稳定。"
+      },
+      "en-US": {
+        "name": "Lock Minimap Direction (North-Up)",
+        "help": "Set Minimap Lock Mode to Lock Direction under Settings -> Other for accurate open-world navigation and camera cone tracking."
+      }
+    },
+    "HideDamageNumbers": {
+      "zh-CN": {
+        "name": "关闭伤害跳字（可选）",
+        "help": "开启后在「设置 → 图像」中额外将「伤害跳字」设为「不显示」，减少战斗画面遮挡；默认关闭以保留您原有的战斗跳字习惯。"
+      },
+      "en-US": {
+        "name": "Hide Damage Numbers (Optional)",
+        "help": "Also set Damage Numbers to Off under Settings -> Graphics to reduce combat HUD clutter. Disabled by default."
       }
     }
   },

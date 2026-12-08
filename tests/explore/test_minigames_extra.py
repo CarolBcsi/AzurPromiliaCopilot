@@ -134,3 +134,108 @@ def test_mg_open_chest_at_never_falsely_marks_done_when_indicator_present(monkey
 
     wm.chest_open = lambda stop: DONE
     assert wm._mg_open_chest_at(spec, spec.pos) == DONE
+
+
+def test_t02_clicks_challenge_start_drawer_and_never_enters_goto_on_unclosed_modal(monkeypatch):
+    from types import SimpleNamespace
+    from tasks.base import popup as popup_mod
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.world.world import DONE, FAILED
+
+    spec = minigame_spec(10053)
+    assert spec is not None and spec.type == 2
+
+    wm = WorldMinigames.__new__(WorldMinigames)
+    clicked = []
+    state = {'in_main': True, 'drawer': False}
+    wm.device = SimpleNamespace(
+        image=np.zeros((720, 1280, 3), dtype=np.uint8),
+        click=lambda btn: (
+            clicked.append(btn.name),
+            state.__setitem__('in_main', True) if btn.name == 'MINIGAME_START_BUTTON' else None,
+        ),
+        screenshot=lambda: None,
+        stuck_record_clear=lambda: None,
+    )
+    wm.minimap = SimpleNamespace(position=(spec.pos[0], spec.pos[1]))
+    wm.is_in_main = lambda: state['in_main']
+    wm.appear = lambda _btn: False
+    wm._mg_settle = lambda _s=1.0: None
+    wm._mg_dismount = lambda: None
+    wm.camera_set = lambda *_a, **_kw: None
+    wm.mount_set = lambda val: clicked.append(f'mount_{val}') or True
+    wm._mg_safe_exit = lambda: clicked.append('safe_exit') or True
+    wm._mg_claim_all_rewards = lambda _sp, require_chest=True: DONE
+    wm.collectible_flight_enabled = lambda _p: False
+    wm.goto_no_chest_detour = lambda _wp: True
+
+    def _fake_trigger(_sp, keywords=(), wait_s=3.5):
+        state['in_main'] = False
+        state['drawer'] = True
+        return '坐骑挑战'
+
+    wm._mg_trigger_prompt = _fake_trigger
+    monkeypatch.setattr(popup_mod.OCR_MINIGAME_REWARD, 'ocr_single_line', lambda _img: '奖动条30s内收')
+    monkeypatch.setattr(popup_mod.OCR_MINIGAME_START, 'ocr_single_line', lambda _img: '开始')
+
+    # Case 1: Drawer opens -> clicks MINIGAME_START_BUTTON -> returns to main HUD -> mounts & finishes race!
+    assert wm.solve_t02_mount_race(spec) == DONE
+    assert 'MINIGAME_START_BUTTON' in clicked
+    assert 'mount_True' in clicked
+
+    # Case 2: Unrecognized blocking overlay stays open -> exits safely with FAILED instead of 60s GameStuckError!
+    clicked.clear()
+    monkeypatch.setattr(popup_mod.OCR_MINIGAME_REWARD, 'ocr_single_line', lambda _img: '')
+    monkeypatch.setattr(popup_mod.OCR_MINIGAME_START, 'ocr_single_line', lambda _img: '')
+    assert wm.solve_t02_mount_race(spec) == FAILED
+    assert 'safe_exit' in clicked
+    assert 'mount_True' not in clicked
+
+
+def test_t29_pl11020_recognizes_mystery_egg_and_nudges_out_of_range_question_marks(monkeypatch):
+    from types import SimpleNamespace
+    from tasks.explore.minigames import runner as runner_mod
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.world.world import DONE, FAILED
+
+    spec = minigame_spec(11020)
+    assert spec is not None and spec.type == 29
+
+    wm = WorldMinigames.__new__(WorldMinigames)
+    wm.device = SimpleNamespace(
+        image=np.zeros((720, 1280, 3), dtype=np.uint8),
+        click=lambda _b: None,
+        screenshot=lambda: None,
+    )
+    wm.minimap = SimpleNamespace(position=(116.1, -359.7), result=SimpleNamespace(camera=0.0))
+    wm._mg_dismount = lambda: None
+    wm._mg_settle = lambda _s=1.0: None
+    wm.field_special_kibo = lambda: None
+    wm.field_fight = lambda **_kw: 'clear'
+    wm.is_in_main = lambda: True
+    wm._mg_claim_all_rewards = lambda _sp, require_chest=False: DONE
+    moves = []
+    wm._mg_move_to = lambda _p, pos, threshold=1.8, **_kw: (
+        moves.append((round(pos[0], 1), round(pos[1], 1), threshold)) or True
+    )
+
+    # First prompt check sees '???' out of range; after nudging to threshold=0.75m, '神秘的蛋' is clicked!
+    calls = {'n': 0}
+
+    def _fake_ocr(_img):
+        calls['n'] += 1
+        txt = '???' if calls['n'] <= 2 else '神秘的蛋'
+        return [SimpleNamespace(ocr_text=txt, button=runner_mod.MG_CONFIRM_BLANK)]
+
+    monkeypatch.setattr(runner_mod.OCR_MG_INTERACT, 'detect_and_ocr', _fake_ocr)
+    wm.loop = lambda timeout=5.0: iter([0])
+    assert wm.solve_t29_guarded_cage(spec) == DONE
+    assert any(th <= 0.75 for _, _, th in moves)
+
+    # If prompt stays '???' permanently without interaction, refuses false DONE -> FAILED
+    monkeypatch.setattr(
+        runner_mod.OCR_MG_INTERACT,
+        'detect_and_ocr',
+        lambda _img: [SimpleNamespace(ocr_text='???', button=runner_mod.MG_CONFIRM_BLANK)],
+    )
+    assert wm.solve_t29_guarded_cage(spec) == FAILED

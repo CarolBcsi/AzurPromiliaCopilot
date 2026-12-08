@@ -15,6 +15,13 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_CHALLENGE_CHECK, MG_EXIT, MG_RESTART
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
+from tasks.base.popup import (
+    MINIGAME_START_BUTTON,
+    OCR_MINIGAME_REWARD,
+    OCR_MINIGAME_START,
+    is_minigame_reward_header,
+    is_minigame_start_label,
+)
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.explore.collectibles import SCENIC_SHUTTER, is_scenic_camera_shutter, WorldCollectibles
 from tasks.explore.minigames.data import (
@@ -58,9 +65,21 @@ def parse_progress_pair(text: str) -> Optional[tuple[int, int]]:
 FORBIDDEN_DIALOG_WORDS = ('秘虹晶', '购买', '抽取', '放生', '解散', '删除', '移出编队', '星结卡', '体力')
 SAFE_TRIGGER_WORDS = (
     '奇波变身', '触摸花瓣', '触摸', '演奏', '歌唱', '挑战', '指路草', '风铃草',
+    '神秘的蛋', '神秘', '牢笼', '机关', '解救', '打破',
     '阅读', '调查', '查看', '互动', '开启', '打开', '对话', '触碰', '开始', '游玩',
 )
 EXIT_CONFIRM_WORDS = ('退出', '放弃', '确认', '确定')
+
+
+def has_out_of_range_interact_row(image) -> bool:
+    """True when `OCR_MG_INTERACT` shows an out-of-range `'???'` prompt row."""
+    if image is None or not isinstance(getattr(image, 'ndim', None), int):
+        return False
+    for res in OCR_MG_INTERACT.detect_and_ocr(image):
+        txt = str(res.ocr_text or '').replace(' ', '').strip()
+        if '??' in txt or '？？' in txt:
+            return True
+    return False
 
 
 def find_safe_interact_row(image, keywords: Iterable[str] = SAFE_TRIGGER_WORDS) -> Optional[tuple[str, ClickButton]]:
@@ -113,20 +132,65 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if wait.reached():
                 break
 
-    def _mg_dismiss_intro(self) -> None:
+    def _mg_is_challenge_hud(self) -> bool:
+        """True when top-left active challenge HUD (`MG_EXIT` / `MG_CHALLENGE_CHECK`) replaces `MAIN_GOTO_MENU`."""
+        return bool(
+            hasattr(self, 'appear')
+            and (self.appear(MG_EXIT) or self.appear(MG_CHALLENGE_CHECK))
+        )
+
+    def _mg_try_start_intro_drawer(self) -> bool:
         """
-        Dismiss any first-time NPC `SKIP` dialogue or multi-page minigame tutorial guide card
-        using PopupHandler's real `.webp` template assets (`STORY_SKIP`, `GUIDE_CARD_CHECK`,
-        `GUIDE_CARD_NEXT`, `GUIDE_CARD_CLOSE`) — zero full-screen OCR.
+        Detect the right-side translucent challenge preview drawer (`奖励条件` / `奖动条30s内收` + bottom-right `开始`)
+        opened by clicking `坐骑挑战` / `奇波变身` / etc. and click `MINIGAME_START_BUTTON` to start the challenge.
         """
-        for _ in range(6):
-            if hasattr(self, 'handle_story_skip') and self.handle_story_skip(interval=1.0):
-                self._mg_settle(1.0)
-                continue
-            if hasattr(self, 'handle_guide_card') and self.handle_guide_card(interval=0.8):
-                self._mg_settle(0.7)
-                continue
-            break
+        img = getattr(getattr(self, 'device', None), 'image', None)
+        if img is None or not isinstance(getattr(img, 'ndim', None), int) or self.is_in_main():
+            return False
+        reward_hdr = OCR_MINIGAME_REWARD.ocr_single_line(img).replace(' ', '')
+        start_lbl = OCR_MINIGAME_START.ocr_single_line(img).replace(' ', '')
+        joined = f'{reward_hdr} {start_lbl}'
+        if any(bad in joined for bad in FORBIDDEN_DIALOG_WORDS):
+            return False
+        if is_minigame_reward_header(reward_hdr) or is_minigame_start_label(start_lbl):
+            if is_minigame_start_label(start_lbl) or is_minigame_reward_header(reward_hdr):
+                logger.info(
+                    f'Minigame challenge drawer open (header={reward_hdr!r}, start={start_lbl!r}), '
+                    f'clicking MINIGAME_START_BUTTON'
+                )
+                self.device.click(MINIGAME_START_BUTTON)
+                return True
+        return False
+
+    def _mg_dismiss_intro(self, start_drawer: bool = True) -> None:
+        """
+        Dismiss any first-time NPC `SKIP` dialogue or multi-page minigame tutorial guide card,
+        and click `开始` (`MINIGAME_START_BUTTON`) if the right-side challenge preview drawer opened.
+        """
+        prev_flag = getattr(self, '_mg_entering_challenge', False)
+        self._mg_entering_challenge = True
+        started_drawer = False
+        try:
+            for _ in range(7):
+                if hasattr(self, 'handle_story_skip') and self.handle_story_skip(interval=1.0):
+                    self._mg_settle(1.0)
+                    continue
+                if hasattr(self, 'handle_guide_card') and self.handle_guide_card(interval=0.8):
+                    self._mg_settle(0.7)
+                    continue
+                if start_drawer and self._mg_try_start_intro_drawer():
+                    started_drawer = True
+                    self._mg_settle(2.4)
+                    continue
+                break
+            if started_drawer and not self.is_in_main() and not self._mg_is_challenge_hud():
+                # Settle past the 3-2-1 challenge start banner if HUD icons are fading back in
+                cd_wait = Timer(2.2, count=3).start()
+                for _ in self.loop(timeout=3.5):
+                    if self.is_in_main() or self._mg_is_challenge_hud() or cd_wait.reached():
+                        break
+        finally:
+            self._mg_entering_challenge = prev_flag
 
     def _mg_safe_exit(self) -> bool:
         """Exit an active minigame or challenge modal cleanly back to `page_main` (zero sleep, zero full-screen OCR)."""
@@ -170,6 +234,45 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         self.ui_goto_main()
         return self.is_in_main()
 
+    def _mg_dead_reckon_to(
+        self,
+        pos_3d: tuple[float, float, float],
+        speed: str = 'run',
+        speed_mps: float = 8.2,
+    ) -> bool:
+        """
+        Move between 3D sub-objects when an active transformation/challenge HUD (`MG_EXIT` / `MG_CHALLENGE_CHECK`)
+        temporarily replaces `MAIN_GOTO_MENU` and hides the top-left minimap (so `goto()` cannot read minimap).
+        """
+        cur = getattr(self, '_mg_dr_pos', None)
+        if cur is None or not hasattr(self, 'joystick'):
+            return False
+        tx, tz, _ty = pos_3d
+        dist = math.hypot(tx - cur[0], tz - cur[1])
+        if dist <= 0.8:
+            self._mg_dr_pos = (tx, tz)
+            return True
+        target_deg = math.degrees(math.atan2(tx - cur[0], tz - cur[1])) % 360.0
+        cur_cam = getattr(self, '_mg_dr_cam', None)
+        if cur_cam is not None and hasattr(self.joystick, 'camera_turn'):
+            delta = ((target_deg - cur_cam + 180.0) % 360.0) - 180.0
+            if abs(delta) >= 4.0:
+                self.joystick.camera_turn(delta)
+                self._mg_settle(0.25)
+            self._mg_dr_cam = target_deg
+            joy_deg = 0.0
+        else:
+            joy_deg = target_deg
+        eff_mps = speed_mps if speed != 'walk' else 3.6
+        hold_s = min(max(dist / max(eff_mps, 1.5), 0.25), 7.5)
+        if hasattr(self.device, 'stuck_record_clear'):
+            self.device.stuck_record_clear()
+        with self.joystick:
+            self.joystick.hold(joy_deg, hold_s, run=(speed != 'walk'))
+        self.device.screenshot()
+        self._mg_dr_pos = (tx, tz)
+        return True
+
     def _mg_move_to(
         self,
         plane: int,
@@ -180,6 +283,17 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         timeout: float = 25.0,
     ) -> bool:
         """Navigate to a sub-object `(x, z, y)` inside the active challenge area."""
+        has_live_device = isinstance(getattr(getattr(getattr(self, 'device', None), 'image', None), 'ndim', None), int)
+        if has_live_device and not self.is_in_main():
+            self._mg_dismiss_intro(start_drawer=True)
+            if not self.is_in_main():
+                if self._mg_is_challenge_hud():
+                    mps = float(getattr(self, '_mg_dr_speed_mps', 8.5) or 8.5)
+                    return self._mg_dead_reckon_to(pos_3d, speed=speed, speed_mps=mps)
+                logger.warning(
+                    f'WorldMinigames: refusing goto({pos_3d[:2]}) while non-main overlay is open; aborting move'
+                )
+                return False
         tx, tz, ty = pos_3d
         here = getattr(getattr(self, 'minimap', None), 'position', None)
         dist = math.dist(here, (tx, tz)) if here is not None else 999.0
@@ -403,8 +517,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def solve_t29_guarded_cage(self, spec: MinigameSpec) -> str:
         """
-        Type 29 (`守卫牢笼/机关`, 17 instances):
-        Clear guarding enemy waves (shiny-safe), then interact `打开` / `开启` at `6040908` / `6040909`.
+        Type 29 (`守卫牢笼/机关/神秘的蛋`, 17 instances):
+        Clear guarding enemy waves (shiny-safe), then approach `6040908` / `6040909` closely (`<=1.1m`
+        so `'???'` resolves into `'神秘的蛋'` / `'打开'`) and activate it.
         """
         self._mg_dismount()
         if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
@@ -416,8 +531,33 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return FAILED
         cages = spec.objects_by_spawner(6040908, 6040909)
         target_pos = spec.object_world_pos(cages[0]) if cages else spec.pos
-        self._mg_move_to(spec.plane, target_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=25.0)
-        self._mg_trigger_prompt(spec, keywords=('打开', '开启', '解救', '调查', '互动'), wait_s=3.0)
+        t29_keywords = (
+            '神秘的蛋', '神秘', '奇波蛋', '蛋', '牢笼', '机关',
+            '打开', '开启', '解救', '打破', '触碰', '调查', '查看', '互动',
+        )
+        self._mg_move_to(spec.plane, target_pos, threshold=1.1, allow_fly=not spec.forbid_fly, timeout=25.0)
+        self._mg_dismount()
+        trig = self._mg_trigger_prompt(spec, keywords=t29_keywords, wait_s=3.0)
+        if trig is None and has_out_of_range_interact_row(getattr(self.device, 'image', None)):
+            logger.info(f'T29 pl={spec.id}: interact row shows out-of-range "???", nudging closer to {target_pos[:2]}')
+            self._mg_move_to(spec.plane, target_pos, threshold=0.75, allow_fly=False, speed='walk', timeout=8.0)
+            if trig is None and hasattr(self, 'joystick') and (
+                hasattr(self.device, 'touch_send') or hasattr(self.device, 'maatouch_send')
+            ):
+                cam = getattr(getattr(getattr(self, 'minimap', None), 'result', None), 'camera', None)
+                here = getattr(getattr(self, 'minimap', None), 'position', None)
+                step_deg = (
+                    math.degrees(math.atan2(target_pos[0] - here[0], target_pos[1] - here[1])) % 360.0
+                    if here is not None
+                    else (float(cam) if cam is not None else 0.0)
+                )
+                with self.joystick:
+                    self.joystick.hold(step_deg, 0.45, run=False)
+                self.device.screenshot()
+            trig = self._mg_trigger_prompt(spec, keywords=t29_keywords, wait_s=2.5)
+        if trig is None and has_out_of_range_interact_row(getattr(self.device, 'image', None)):
+            logger.warning(f'T29 pl={spec.id}: target prompt stayed "???" without interaction, returning FAILED')
+            return FAILED
         self._mg_settle(1.5)
         if not self.is_in_main():
             self.close_overlay_to_main(timeout=10.0, settle=0.6)
@@ -840,8 +980,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def solve_t02_mount_race(self, spec: MinigameSpec) -> str:
         """
         Type 2 (`坐骑挑战`, 19 instances, 3★ time challenge, spawns 3 physical chests `50000+50010+50030`):
-        Trigger `entrance` (`6040100`), mount up, sprint/fly through every ordered `tag='point'` (`6040700`)
-        speed seed decoded from `playable_<id>.asset`, and claim all 3 finish-line chests!
+        Trigger `entrance` (`6040100`), confirm the right-side challenge start drawer (`开始`), mount up,
+        sprint/fly through every ordered `tag='point'` (`6040700`) speed seed decoded from
+        `playable_<id>.asset`, and claim all 3 finish-line chests!
         """
         points = spec.objects_by_tag('point') or spec.objects_by_spawner(6040700)
         if not points:
@@ -850,20 +991,36 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         start_pos = spec.object_world_pos(entrances[0]) if entrances else spec.pos
         self._mg_move_to(spec.plane, start_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0)
         self._mg_dismount()
+        first_pt = spec.object_world_pos(points[0])
+        first_deg = math.degrees(math.atan2(first_pt[0] - start_pos[0], first_pt[1] - start_pos[1])) % 360.0
+        if hasattr(self, 'camera_set'):
+            self.camera_set(first_deg, threshold=8)
+        here_pre = getattr(getattr(self, 'minimap', None), 'position', None) or (start_pos[0], start_pos[1])
+        self._mg_dr_pos = (float(here_pre[0]), float(here_pre[1]))
+        self._mg_dr_cam = first_deg
+        self._mg_dr_speed_mps = 10.5
         trig = self._mg_trigger_prompt(spec, keywords=('坐骑挑战', '挑战', '开启', '开始', '互动', '调查'), wait_s=3.5)
         if trig is None:
             # Already cleared earlier -> still sweep finish-line chests so zero chests are missed!
             return self._mg_claim_all_rewards(spec, require_chest=True)
         self._mg_settle(1.4)
-        self._mg_dismiss_intro()
-        if not spec.forbid_mount and hasattr(self, 'mount_set'):
+        self._mg_dismiss_intro(start_drawer=True)
+        has_live_device = isinstance(getattr(getattr(getattr(self, 'device', None), 'image', None), 'ndim', None), int)
+        if has_live_device and not self.is_in_main() and not self._mg_is_challenge_hud():
+            logger.warning(f'T02 pl={spec.id}: challenge drawer did not transition to active HUD, exiting safely')
+            self._mg_safe_exit()
+            return FAILED
+        if not spec.forbid_mount and hasattr(self, 'mount_set') and self.is_in_main():
             self.mount_set(True)
 
         logger.info(f'T02 pl={spec.id}: racing through {len(points)} speed-seed checkpoints for 3★')
         for pt in points:
             p_world = spec.object_world_pos(pt)
-            use_fly = not spec.forbid_fly and abs(pt.dy) > 3.5
-            self._mg_move_to(spec.plane, p_world, threshold=2.4, allow_fly=use_fly, speed='run', timeout=14.0)
+            use_fly = not spec.forbid_fly and abs(pt.dy) > 3.5 and self.is_in_main()
+            if not self._mg_move_to(spec.plane, p_world, threshold=2.4, allow_fly=use_fly, speed='run', timeout=14.0):
+                if has_live_device and not self.is_in_main() and not self._mg_is_challenge_hud():
+                    self._mg_safe_exit()
+                    return FAILED
         self._mg_settle(2.0)
         self._mg_safe_exit()
         return self._mg_claim_all_rewards(spec, require_chest=True)
@@ -881,11 +1038,28 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         start_pos = spec.object_world_pos(starts[0]) if starts else spec.pos
         self._mg_move_to(spec.plane, start_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0)
         self._mg_dismount()
+        first_seed = min(
+            seeds,
+            key=lambda o: math.hypot((spec.pos[0] + o.dx) - start_pos[0], (spec.pos[1] + o.dz) - start_pos[1]),
+        )
+        first_wp = spec.object_world_pos(first_seed)
+        first_deg = math.degrees(math.atan2(first_wp[0] - start_pos[0], first_wp[1] - start_pos[1])) % 360.0
+        if hasattr(self, 'camera_set'):
+            self.camera_set(first_deg, threshold=8)
+        here_pre = getattr(getattr(self, 'minimap', None), 'position', None) or (start_pos[0], start_pos[1])
+        self._mg_dr_pos = (float(here_pre[0]), float(here_pre[1]))
+        self._mg_dr_cam = first_deg
+        self._mg_dr_speed_mps = 6.2
         trig = self._mg_trigger_prompt(spec, keywords=('奇波变身', '变身', '挑战', '对话', '开始', '互动'), wait_s=3.5)
         if trig is None:
             return self._mg_claim_all_rewards(spec, require_chest=True)
         self._mg_settle(2.2)
-        self._mg_dismiss_intro()
+        self._mg_dismiss_intro(start_drawer=True)
+        has_live_device = isinstance(getattr(getattr(getattr(self, 'device', None), 'image', None), 'ndim', None), int)
+        if has_live_device and not self.is_in_main() and not self._mg_is_challenge_hud():
+            logger.warning(f'T05 pl={spec.id}: challenge drawer did not transition to active HUD, exiting safely')
+            self._mg_safe_exit()
+            return FAILED
 
         cur_xz = (start_pos[0], start_pos[1])
         remaining = list(seeds)
@@ -896,7 +1070,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             )
             remaining.remove(nxt)
             wp = spec.object_world_pos(nxt)
-            self._mg_move_to(spec.plane, wp, threshold=1.6, allow_fly=False, speed='run', timeout=12.0)
+            if not self._mg_move_to(spec.plane, wp, threshold=1.6, allow_fly=False, speed='run', timeout=12.0):
+                if has_live_device and not self.is_in_main() and not self._mg_is_challenge_hud():
+                    self._mg_safe_exit()
+                    return FAILED
             if nxt.dy > 1.6 and hasattr(self, 'joystick'):
                 self.joystick.jump()
                 self._mg_settle(0.6)

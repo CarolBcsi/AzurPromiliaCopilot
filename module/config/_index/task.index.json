@@ -343,6 +343,12 @@
     },
     "config": {"task": ["PresetApply"], "group": []}
   },
+  "GameSettings": {
+    "group": {
+      "GameSettings": {"file": "tool/tool_model.py", "cls": "GameSettings", "task": "GameSettings"}
+    },
+    "config": {"task": ["GameSettings"], "group": []}
+  },
   "Stroll": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "Scheduler", "task": "Stroll"},

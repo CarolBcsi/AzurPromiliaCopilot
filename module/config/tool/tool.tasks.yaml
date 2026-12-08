@@ -10,6 +10,13 @@ DeviceCheck:
   displays:
     - [ { info: DeviceCheck } ]
 
+GameSettings:
+  tool: true
+  groups:
+    GameSettings:
+  displays:
+    - [ GameSettings ]
+
 CloudLogin:
   tool: true
   displays:

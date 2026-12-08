@@ -1256,6 +1256,38 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     if best_rays:
                         best_rays.sort(reverse=True)
                         clear_bearing = best_rays[0][3]
+                    else:
+                        # Wide overhanging sky island (e.g. 倚风林地 y=276.4m island extending 10..44m horizontally):
+                        # find the shortest ground escape ray whose takeoff endpoint (`frac=1.0`) exits the overhang.
+                        escape_rays = []
+                        for cand_dist in (16.0, 24.0, 34.0, 44.0):
+                            for deg in range(0, 360, 15):
+                                rad = math.radians(deg)
+                                end_pt = (
+                                    origin[0] + cand_dist * math.sin(rad),
+                                    origin[1] + cand_dist * math.cos(rad),
+                                )
+                                end_pys = [float(mesh.height(tr, end_pt)) for tr in mesh.candidates(end_pt, radius=2.0)]
+                                if not end_pys or max(end_pys) > lower_y + 6.0:
+                                    continue
+                                clean_ground = True
+                                for frac in (0.45, 0.75, 1.0):
+                                    probe = (
+                                        origin[0] + frac * cand_dist * math.sin(rad),
+                                        origin[1] + frac * cand_dist * math.cos(rad),
+                                    )
+                                    if hasattr(walk, 'cell_of') and hasattr(walk, 'classes'):
+                                        ci, cj = walk.cell_of(*probe)
+                                        if walk.contains(ci, cj) and int(walk.classes[cj, ci]) in (0, 2, 7):
+                                            clean_ground = False
+                                drop_pen = abs(min(end_pys) - lower_y)
+                                escape_rays.append((clean_ground, -cand_dist, -drop_pen, float(deg), cand_dist))
+                            if escape_rays:
+                                break
+                        if escape_rays:
+                            escape_rays.sort(reverse=True)
+                            clear_bearing = escape_rays[0][3]
+                            step_dist = escape_rays[0][4]
 
         if lower_y is not None and hasattr(self, 'joystick'):
             step_b = clear_bearing
@@ -1266,7 +1298,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 f'Upper-platform climb for {stop}: lower_y={lower_y:.1f}m -> target_y={stop_h:.1f}m '
                 f'(+{stop_h - lower_y:.1f}m), stepping clear bearing {step_b:.0f}° before takeoff'
             )
-            hold_s = 3.2 if (stop_h - lower_y) > 100.0 else (2.6 if (stop_h - lower_y) > 40.0 else 1.6)
+            hold_s = max(1.6, min(5.2, (step_dist / 7.2) if lower_ys else 1.6))
             before_step = here
             for step_try in range(2):
                 try_b = (step_b + 90.0 * step_try) % 360.0
@@ -1315,6 +1347,13 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             )
             res = _fly_with_retry(Waypoint(pad_xy, threshold=1.2, height=pad_y))
             if res != ['arrive']:
+                return False
+            after_pad = getattr(getattr(self, 'minimap', None), 'position', None)
+            if after_pad is not None and math.dist(after_pad, pad_xy) > 2.6:
+                logger.warning(
+                    f'Upper-platform climb for {stop}: inland pad landing missed by '
+                    f'{math.dist(after_pad, pad_xy):.1f}m (>2.6m), rejecting lower-ground walk'
+                )
                 return False
             if hasattr(self, 'ensure_on_foot'):
                 self.ensure_on_foot()
@@ -1561,6 +1600,13 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 return DONE
             if (above_m > 1.8 or self._target_has_lower_ground(stop)) and not climbed_ok:
                 logger.warning(f'Wumi at {stop}: elevated/spire (+{above_m:.1f}m) climb missed, FAILED')
+                return FAILED
+            after_climb = getattr(getattr(self, 'minimap', None), 'position', None)
+            if after_climb is not None and math.dist(after_climb, stop.position) > 2.2:
+                logger.warning(
+                    f'Wumi at {stop}: elevated ledge ended {math.dist(after_climb, stop.position):.1f}m away '
+                    f'(>2.2m) with no row, refusing false DONE -> FAILED'
+                )
                 return FAILED
         here_end = getattr(getattr(self, 'minimap', None), 'position', None)
         if here_end is not None and math.dist(here_end, stop.position) > 3.2:
@@ -3471,6 +3517,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if mg_planes:
                     from tasks.explore.minigames.runner import WorldMinigames
                     mg_runner = WorldMinigames(config=self.config, device=self.device)
+                    mg_runner.nav_fly_has_stamina = self.nav_fly_has_stamina
                     mg_runner.sweep_easy_to_hard(
                         planes=mg_planes,
                         record=record,

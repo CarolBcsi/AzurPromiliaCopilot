@@ -868,22 +868,35 @@ class MapControl(NavState):
         ax, az = float(a[0]), float(a[1])
         bx, bz = float(b[0]), float(b[1])
         abx, abz = bx - ax, bz - az
+        def _segment_hits_poly(poly) -> bool:
+            n = len(poly)
+            for idx in range(n):
+                cx, cz = poly[idx]
+                dx, dz = poly[(idx + 1) % n]
+                cdx, cdz = dx - cx, dz - cz
+                d1 = cdx * (az - cz) - cdz * (ax - cx)
+                d2 = cdx * (bz - cz) - cdz * (bx - cx)
+                if not ((d1 > 0. and d2 < 0.) or (d1 < 0. and d2 > 0.)):
+                    continue
+                d3 = abx * (cz - az) - abz * (cx - ax)
+                d4 = abx * (dz - az) - abz * (dx - ax)
+                if (d3 > 0. and d4 < 0.) or (d3 < 0. and d4 > 0.):
+                    return True
+            return False
+
+        region_gates = []
         for gate in gates:
-            if gate.loop:
-                loop = gate.loop
-                n = len(loop)
-                for idx in range(n):
-                    cx, cz = loop[idx]
-                    dx, dz = loop[(idx + 1) % n]
-                    cdx, cdz = dx - cx, dz - cz
-                    d1 = cdx * (az - cz) - cdz * (ax - cx)
-                    d2 = cdx * (bz - cz) - cdz * (bx - cx)
-                    if not ((d1 > 0. and d2 < 0.) or (d1 < 0. and d2 > 0.)):
-                        continue
-                    d3 = abx * (cz - az) - abz * (cx - ax)
-                    d4 = abx * (dz - az) - abz * (dx - ax)
-                    if (d3 > 0. and d4 < 0.) or (d3 < 0. and d4 > 0.):
-                        return False
+            if gate.loop and _segment_hits_poly(gate.loop):
+                return False
+            if gate.footprint and not gate.regions:
+                # Exact floating-point polygon test avoids 2m grid int32 truncation falsely trapping
+                # exterior targets right outside a dungeon airwall border (e.g. pl=62061 at x=215.181 vs 215.0).
+                if gate.covers(ax, az) or gate.covers(bx, bz) or _segment_hits_poly(gate.footprint):
+                    return False
+            else:
+                region_gates.append(gate)
+        if not region_gates:
+            return True
         walk = load_walk(plane) if plane else None
         if walk is None:
             return True
@@ -892,10 +905,18 @@ class MapControl(NavState):
         if not inside.any():
             return True
         ii, jj = i[inside], j[inside]
-        for gate in gates:
+        bi, bj = walk.cell_of(bx, bz)
+        ai, aj = walk.cell_of(ax, az)
+        for gate in region_gates:
             mask = self._nav_gate_mask(walk, gate)
-            if mask[jj, ii].any():
-                return False
+            hits = mask[jj, ii]
+            if not hits.any():
+                continue
+            if not gate.covers(ax, az) and not gate.covers(bx, bz):
+                interior = ((ii != bi) | (jj != bj)) & ((ii != ai) | (jj != aj))
+                if not (hits & interior).any():
+                    continue
+            return False
         return True
 
     def nav_has_roof_above(self, plane, position, height):
@@ -1504,6 +1525,30 @@ class MapControl(NavState):
             ]
             return any(abs(y - end_y) <= 3.5 for y in pys)
 
+        def _safe_upper_plateau_drop(pt) -> bool:
+            """
+            True when `pt` (`<= 6.4m` from `waypoint.position`, where the ~4.8m flight turn radius orbits)
+            and a 1.3m safety ring around `pt` sit solidly on the same upper NavMesh plateau (e.g. a floating
+            sky island at y=276.5m) with a valid upper-layer walk path to `waypoint.position`.
+            """
+            if not target_has_drop or not target_has_upper_poly or pt is None or end_y is None or mesh_g is None:
+                return False
+            if distance(pt, waypoint.position) > 6.4:
+                return False
+            for ox, oz in ((0.0, 0.0), (1.3, 0.0), (-1.3, 0.0), (0.0, 1.3), (0.0, -1.3)):
+                probe = (float(pt[0]) + ox, float(pt[1]) + oz)
+                pys = [
+                    float(mesh_g.height(tr, probe))
+                    for tr in mesh_g.candidates(probe, radius=0.5)
+                    if mesh_g.contains(tr, probe)
+                ]
+                if not any(abs(y - end_y) <= 4.0 for y in pys):
+                    return False
+            if walk_g is not None and hasattr(walk_g, 'plan'):
+                if not walk_g.plan(pt, waypoint.position, radius=0.9, heights=(end_y, end_y)).ok:
+                    return False
+            return True
+
         logger.hr('Goto Fly', level=2)
         # Tight arrival tolerance on narrow pillars/arches (`target_has_drop`) so we never dismount
         # 2.7..4.3m off-center over empty canyon air!
@@ -1529,6 +1574,7 @@ class MapControl(NavState):
         no_stam_streak = 0
         best_fly_remain = math.inf
         orbit_sweep = 0.
+        orbit_escapes = 0
         last_target_bearing = None
         last_stall_pos = None
         last_stall_remain = None
@@ -1636,11 +1682,30 @@ class MapControl(NavState):
                         closing = abs(angle_diff(controller.steer_bearing, cur_tb)) <= 35.
                     if (best_fly_remain <= 7.5 and best_fly_remain + 1.0 <= remain <= 12.0) or (
                             remain <= 10.0 and orbit_sweep >= 150.0):
-                        if target_has_drop and (not _over_upper_platform(position) or remain > 2.0):
-                            # Never drop off a sheer pinnacle/bridge into lower canyon air on a near-miss:
-                            # reset orbit memory so the flyer steers back over the upper polygon first.
+                        if target_has_drop and not _safe_upper_plateau_drop(position) and (
+                            not _over_upper_platform(position) or remain > 2.0
+                        ):
+                            # Narrow pinnacle/bridge with sheer drop underneath: break out of the ~4.8m turning-radius
+                            # limit cycle by flying straight away for 0.9s once per full orbit so the next pass
+                            # lines up dead-center across the crown instead of circling until timeout.
+                            was_full_orbit = orbit_sweep >= 165.0
                             best_fly_remain = remain
                             orbit_sweep = 0.
+                            if was_full_orbit and orbit_escapes < 2:
+                                orbit_escapes += 1
+                                esc_deg = ((cur_tb + 180.0) % 360.0) if cur_tb is not None else 0.0
+                                logger.info(
+                                    f'GotoFly {fly_wp}: breaking narrow-cliff orbit #{orbit_escapes} at {remain:.1f}m '
+                                    f'(extending 0.9s along {esc_deg:.0f}° for straight re-approach)'
+                                )
+                                joystick.hold(esc_deg, 0.9, run=True)
+                                now_esc = time.time()
+                                if controller.start_time is not None:
+                                    controller.start_time += 0.9
+                                controller.last_time = now_esc
+                                controller.best_time = now_esc
+                                prev_t = now_esc
+                                continue
                         else:
                             orbit_break = True
                             logger.info(f'GotoFly {fly_wp}: near-miss/orbit at {remain:.1f}m '
@@ -1665,7 +1730,7 @@ class MapControl(NavState):
                     _over_upper_platform(position)
                     or remain <= 1.1
                     or (target_has_drop and closing and remain <= drop_radius)
-                    or (orbit_break and not target_has_drop)
+                    or (orbit_break and (not target_has_drop or _safe_upper_plateau_drop(position)))
                 )
                 if position is not None and can_drop_here and (
                     remain <= fly_threshold or remain <= drop_radius or orbit_break

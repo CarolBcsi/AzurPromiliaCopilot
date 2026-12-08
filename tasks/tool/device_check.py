@@ -100,11 +100,27 @@ class DeviceCheck(UI):
             logger.attr('TargetSize', f'{SCREEN_SIZE[0]}x{SCREEN_SIZE[1]} (safeArea=0,0,1,1)')
         else:
             output = self.device.adb_shell('wm size; wm density')
+            densities = []
             for line in output.splitlines():
                 line = line.strip()
                 if line:
                     logger.info(line)
+                    m_den = re.search(r'(?:Physical|Override)\s+density:\s*(\d+)', line, re.I)
+                    if m_den:
+                        densities.append(int(m_den.group(1)))
+            if densities:
+                active_dpi = densities[-1]
+                logger.attr('ActiveDPI', active_dpi)
+                if active_dpi < 160 or active_dpi > 360:
+                    logger.warning(
+                        f'Unusual emulator DPI ({active_dpi}); 240 or 320 DPI at 1280x720 landscape is '
+                        f'recommended for crisp 2D UI template recognition'
+                    )
             logger.attr('Orientation', self.device.get_orientation())
+            logger.info(
+                'Graphics tip: disable emulator super-resolution / sharpening / color filters, and set '
+                'in-game 画质=性能 & 自适应画质=关闭 (or run Tool -> 游戏设置一键校准 / GameSettings)'
+            )
 
         try:
             image = self.device.screenshot()

@@ -245,6 +245,7 @@ def reconcile_route_record(
     region_ids: Optional[Iterable[int]] = None,
     sync_done_only: bool = False,
     reopen_done_min_age: float = 0.0,
+    reopen_when_zero_open: bool = True,
 ) -> Dict[str, int]:
     """
     Bidirectional closed-loop reconciliation between official in-game `探索度` counts and `RouteRecord`.
@@ -305,14 +306,18 @@ def reconcile_route_record(
                     record.entries.pop(t.key, None)
                     cleared += 1
             already_open = _open_explore_group_count(targets, record, cat)
-            # Step 2: only if open + reopened-failed still < official missing count, reopen stale false-positive `done`s
+            # Step 2: only if open + reopened-failed < official missing count, reopen stale false-positive `done`s.
+            # When `already_open == 0` while `missing_in_game > 0`, 100% of targets in this sub-region+category are
+            # marked `done` even though the official in-game panel still reports missing items — bypass the age floor
+            # when `reopen_when_zero_open` is True so one immediate catch-up pass can recover a fresh false `done`.
             if already_open < missing_in_game:
                 now_ts = _unix_time()
+                eff_min_age = 0.0 if (reopen_when_zero_open and already_open == 0) else reopen_done_min_age
                 for t in targets:
                     entry = record.entries.get(t.key)
                     if entry and (entry.get('status') == 'done' or entry.get('taken')):
                         ent_age = now_ts - float(entry.get('time', 0.0) or 0.0)
-                        if reopen_done_min_age > 0.0 and ent_age < reopen_done_min_age:
+                        if eff_min_age > 0.0 and ent_age < eff_min_age:
                             continue
                         record.entries.pop(t.key, None)
                         cleared += 1

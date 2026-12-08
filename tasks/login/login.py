@@ -367,6 +367,9 @@ class Login(UI):
             if self.handle_popup_confirm():
                 continue
 
+        from tasks.tool.game_settings import ensure_game_settings_calibrated_once
+
+        ensure_game_settings_calibrated_once(self)
         return True
 
     def _should_run_channel_sdk_ocr(self, on_title: bool) -> bool:

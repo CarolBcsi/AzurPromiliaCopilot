@@ -81,6 +81,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.freebies.freebies import Freebies
         Freebies(config=self.config, device=self.device).run()
 
+    def GameSettings(self):
+        from tasks.tool.game_settings import GameSettings
+        GameSettings(config=self.config, device=self.device).run()
+
     def Gather(self):
         from tasks.gather.gather import Gather
         Gather(config=self.config, device=self.device).run()

@@ -8,6 +8,13 @@ import typing_extensions as e
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m module.config.gen ```
 
+class GameSettings(a.GroupBase):
+    AutoCalibrate: bool = True
+    DisableBossIntro: bool = True
+    LockMinimapDirection: bool = True
+    HideDamageNumbers: bool = False
+
+
 LITERAL_PresetApply_Profile = t.Literal['casual', 'full_auto', 'shiny_hunter']
 
 

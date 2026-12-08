@@ -81,3 +81,27 @@ class TestMainPageAndRecovery:
         main.click_blank_timer.clear()
         assert main.handle_click_blank() is True
         assert clicks == ['MINIGAME_INTRO_CLOSE']
+
+    @image('base/world_day.webp')
+    def test_handle_click_blank_dismisses_ocr_misread_mount_race_drawer_and_respects_active_enter(
+        self, main: UI, monkeypatch
+    ):
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(btn.name))
+        monkeypatch.setattr(popup_mod.OCR_CLICK_BLANK, 'ocr_single_line', lambda img: '')
+        monkeypatch.setattr(popup_mod.OCR_EGG_OBTAINED_TITLE, 'ocr_single_line', lambda img: '')
+        # Exact OCR output from external user log (2026-12-08 22:10:50 on T02 pl=10053 坐骑挑战)
+        monkeypatch.setattr(popup_mod.OCR_MINIGAME_REWARD, 'ocr_single_line', lambda img: '奖动条30s内收')
+        monkeypatch.setattr(popup_mod.OCR_MINIGAME_START, 'ocr_single_line', lambda img: '开始')
+
+        # Suppressed while WorldMinigames._mg_dismiss_intro is actively clicking MINIGAME_START_BUTTON
+        main._mg_entering_challenge = True
+        main.click_blank_timer.clear()
+        assert main.handle_click_blank() is False
+        assert clicks == []
+
+        # Normal travel / non-minigame callers safely close the drawer via top-right X
+        main._mg_entering_challenge = False
+        main.click_blank_timer.clear()
+        assert main.handle_click_blank() is True
+        assert clicks == ['MINIGAME_INTRO_CLOSE']

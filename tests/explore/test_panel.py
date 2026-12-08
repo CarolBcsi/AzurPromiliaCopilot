@@ -382,3 +382,47 @@ class TestWorldFacilities:
         wc.interact_row = lambda _rows: None
         wc.loop = lambda timeout=10: iter(())
         assert wc.collect_scenic(stop_305) == FAILED
+
+    def test_elevated_wumi_refuses_false_done_on_missed_ledge_and_gate_border_flight(self, tmp_path):
+        from types import SimpleNamespace
+        from tasks.explore import collectibles as col_mod
+        from tasks.explore.panel import RegionExploreStats, reconcile_route_record
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.record import RouteRecord
+        from tasks.map.route.target import RouteTarget
+        from tasks.map.world.world import FAILED
+
+        wc = col_mod.WorldCollectibles.__new__(col_mod.WorldCollectibles)
+        wc.config = SimpleNamespace(config_name='apc')
+        wc.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), screenshot=lambda: None)
+        wc.collected_counts = {cat: 0 for cat in col_mod.ALL_EXPLORE_CATEGORIES}
+        wc.is_in_main = lambda: True
+        wc.ensure_on_foot = lambda: None
+        wc.interact_until_gone = lambda *_a, **_kw: False
+        wc.interact_row = lambda *_a, **_kw: None
+        wc.nav_fly_allowed = lambda: True
+        wc.fly_takeoff = lambda **_kw: True
+
+        # 1. 倚风林地 elevated wumi (198.8, -654.3, y=194.3 above y=175.8 ground):
+        # if climb lands 3.5m off at (199.55, -658.60) with zero row, MUST return FAILED (never false DONE!)
+        t_wumi = RouteTarget((198.8, -654.3), 'wumi', 300999, 6021230, 100000, height=194.3, region=100001)
+        stop_wumi = RouteStop(position=t_wumi.position, kind='wumi', target=t_wumi)
+        wc.minimap = SimpleNamespace(position=(199.55, -658.60), plane=100000)
+        wc._nudge_goto = lambda *_a, **_kw: False
+        wc._goto_fly = lambda *_a, **_kw: ['arrive']
+        wc._climb_to_upper_platform = lambda *_a, **_kw: True
+        assert wc.collect_wumi(stop_wumi) == FAILED
+
+        # 2. If all 5 wumis in 100001 were marked done minutes ago yet official panel still says 4/5 (open_now==0),
+        # reconcile_route_record immediately reopens them instead of waiting 4 hours
+        rec = RouteRecord(SimpleNamespace(load=lambda: {}, write=lambda _d: None))
+        from tasks.explore.panel import _region_targets_for_category
+        for wt in _region_targets_for_category(100000, 100001, 'wumi'):
+            rec.done(wt)
+        st = RegionExploreStats(plane=100000, region_id=100001, region_cn='倚风林地', percent=75, wumi=(4, 5))
+        reopened = reconcile_route_record(rec, [st], reopen_done_min_age=4 * 3600.0)
+        assert reopened.get('wumi', 0) == 5
+
+        # 3. pl=62061 (215.181, -292.502, y=161.462) right outside WorldGate_1001409 (x<=215.0) is clear for flight
+        wc_live = col_mod.WorldCollectibles('apc', device=wc.device)
+        assert wc_live.nav_flight_clear_of_gates(100000, (293.54, -338.08), (215.181, -292.502)) is True
