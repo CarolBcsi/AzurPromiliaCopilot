@@ -183,18 +183,26 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         tx, tz, ty = pos_3d
         here = getattr(getattr(self, 'minimap', None), 'position', None)
         dist = math.dist(here, (tx, tz)) if here is not None else 999.0
-        if dist <= threshold:
+        here_y = getattr(self, 'nav_height', None)
+        need_climb = here_y is not None and ty and float(ty) > float(here_y) + 2.8
+        if dist <= threshold and not need_climb:
             return True
-        if allow_fly and dist > 12.0 and self.collectible_flight_enabled(plane) and hasattr(self, '_goto_fly'):
-            if self._goto_fly(Waypoint((tx, tz), threshold=max(threshold, 2.0), height=ty), end=True):
+        if allow_fly and (dist > 10.0 or need_climb) and self.collectible_flight_enabled(plane) and hasattr(
+            self, '_goto_fly'
+        ):
+            if self._goto_fly(Waypoint((tx, tz), threshold=max(threshold, 1.3), height=ty), end=True):
                 return True
-        wp = Waypoint((tx, tz), threshold=threshold, speed=speed, timeout=timeout)
+        wp = Waypoint((tx, tz), threshold=threshold, height=ty or None, speed=speed, timeout=timeout)
         if hasattr(self, '_nudge_goto') and dist <= 8.0:
             return bool(self._nudge_goto(wp))
         return bool(self.goto_no_chest_detour(wp))
 
     def _mg_open_chest_at(self, spec: MinigameSpec, chest_pos: tuple[float, float, float]) -> str:
         """Move directly to a challenge's reward chest `(x, z, y)` and open it cleanly."""
+        from tasks.chest.indicator import chest_indicators
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+
         self._mg_move_to(spec.plane, chest_pos, threshold=1.2, allow_fly=not spec.forbid_fly, timeout=30.0)
         self._mg_dismount()
         opened = self.interact_until_gone(
@@ -210,9 +218,27 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return DONE
         if self.harvest_nearby_chests(anchor_pos=chest_pos[:2], max_chests=2, radius=18.0, look_around=True) > 0:
             return DONE
-        # Re-check whether we actually reached the chest spot (if close & no row, already opened before!)
+        has_live_img = isinstance(getattr(getattr(getattr(self, 'device', None), 'image', None), 'ndim', None), int)
+        near_inds = (
+            [i for i in chest_indicators(self) if not i.distance or i.distance <= 15 or i.side == 'up']
+            if has_live_img else []
+        )
+        if near_inds and hasattr(self, 'chest_open'):
+            c_tgt = RouteTarget(
+                (chest_pos[0], chest_pos[1]),
+                'chest',
+                0,
+                50030,
+                spec.plane,
+                height=chest_pos[2],
+                region=spec.region,
+            )
+            if self.chest_open(RouteStop(position=(chest_pos[0], chest_pos[1]), kind='chest', target=c_tgt)) == DONE:
+                return DONE
+            return FAILED
+        # Re-check whether we actually reached the chest spot with zero unopened indicator (already opened before!)
         here = getattr(getattr(self, 'minimap', None), 'position', None)
-        if here is not None and math.dist(here, (chest_pos[0], chest_pos[1])) <= 3.5:
+        if here is not None and math.dist(here, (chest_pos[0], chest_pos[1])) <= 3.5 and not near_inds:
             if self.interact_row(CHEST_INTERACTIONS) is None:
                 logger.info(f'Minigame pl={spec.id}: reward chest at {chest_pos[:2]} already opened')
                 return DONE

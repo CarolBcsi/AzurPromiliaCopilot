@@ -135,8 +135,11 @@ TELEGRAPH_MIN_FILL = 0.25
 # Cooldowns (seconds) after reacting to a telegraph so consecutive frames of the same flash never spam inputs
 TELEGRAPH_EVADE_COOLDOWN = 1.2
 TELEGRAPH_COUNTER_COOLDOWN = 1.5
-# Boss invulnerability / HP-lock detection: boss HP strictly flat for >= 2.5 s while hits are landing
+# Boss invulnerability / HP-lock detection: boss HP strictly flat for >= 2.5 s while hits are landing.
+# Auto-releases for a probe window after HP_LOCK_MAX_SECONDS (6.5 s total = 4.0 s hold) so a mobile
+# charging World Boss (e.g. 猎燃狂鲨 / 炎鬃霸主) that dashed out of melee range never deadlocks skills/bursts.
 HP_LOCK_SECONDS = 2.5
+HP_LOCK_MAX_SECONDS = 6.5
 HP_LOCK_EPSILON = 1e-4
 HP_LOCK_MIN_HITS = 2
 OFFENSIVE_ACTIONS = frozenset({'attack', 'hold', 'followup', 'skill', 'ultimate', 'kibo', 'counter'})
@@ -666,8 +669,18 @@ class CombatController:
             if self._control_boss_hp_flat_since is None:
                 self._control_boss_hp_flat_since = now
             self._control_boss_hp_flat_hits += 1
-            if (now - self._control_boss_hp_flat_since >= HP_LOCK_SECONDS
-                    and self._control_boss_hp_flat_hits >= HP_LOCK_MIN_HITS):
+            flat_dt = now - self._control_boss_hp_flat_since
+            if flat_dt >= HP_LOCK_MAX_SECONDS and self._control_hp_locked:
+                logger.info(
+                    f'Boss HP flat at {boss_hp:.3f} reached {HP_LOCK_MAX_SECONDS}s cap: '
+                    f'releasing HP-lock to re-lock & probe gap-close skills'
+                )
+                self._control_hp_locked = False
+                self._control_boss_hp_flat_since = now
+                self._control_boss_hp_flat_hits = 0
+                self._manual_locked = False
+                return False
+            if flat_dt >= HP_LOCK_SECONDS and self._control_boss_hp_flat_hits >= HP_LOCK_MIN_HITS:
                 if not self._control_hp_locked:
                     logger.info(f'Boss HP flat at {boss_hp:.3f} for >= {HP_LOCK_SECONDS}s under hits: '
                                 f'HP-locked, holding burst')

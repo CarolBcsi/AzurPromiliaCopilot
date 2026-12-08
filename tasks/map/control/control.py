@@ -1282,6 +1282,8 @@ class MapControl(NavState):
         self.joystick.fly_up_hold(True)
         try:
             while time.time() < end_t:
+                if hasattr(self.joystick, 'action_keepalive'):
+                    self.joystick.action_keepalive()
                 self.device.screenshot()
                 if self.minimap.plane:
                     res = self.minimap.update(self.device.image, now=time.time(), rotation=False)
@@ -1412,10 +1414,12 @@ class MapControl(NavState):
         init_heading = bearing(start_pos, waypoint.position) if start_pos is not None else None
         start_y, end_y, peak_y = self.nav_flight_profile(
             self.minimap.plane, start_pos, waypoint.position, waypoint.height)
-        climb_cap_m = 260.0 if self.nav_fly_has_stamina is not True else 110.0
-        extra_margin = 6.0 if tuning['is_cloud'] else 3.5
+        climb_cap_m = 280.0 if self.nav_fly_has_stamina is not True else 110.0
+        raw_climb_m = max(0., peak_y - start_y) if (start_y is not None and peak_y is not None) else 0.
+        base_margin = 6.0 if tuning['is_cloud'] else 3.5
+        extra_margin = base_margin + (0.08 * raw_climb_m if raw_climb_m > 80.0 else 0.)
         climb_need_m = (
-            min(max(0., peak_y - start_y + extra_margin), climb_cap_m)
+            min(max(0., raw_climb_m + extra_margin), climb_cap_m)
             if (start_y is not None and peak_y is not None) else 0.
         )
         horiz_dist = distance(start_pos, waypoint.position) if start_pos is not None else math.inf
@@ -1582,8 +1586,12 @@ class MapControl(NavState):
                 if climbing:
                     # Cap per-frame credited climb dt so a CloudWeb stream stall never fakes +9m of altitude
                     climbed_s += min(dt, tuning['climb_dt_cap'])
+                    if hasattr(joystick, 'action_keepalive'):
+                        joystick.action_keepalive()
                 elif descending or resting:
                     descended_s += dt
+                    if hasattr(joystick, 'action_keepalive'):
+                        joystick.action_keepalive()
                 if stam is not None:
                     if stam < self.FLY_STAMINA_LAND_MIN and not resting:
                         logger.info(f'GotoFly: stamina low ({stam:.2f}), descending to recover')
@@ -1734,7 +1742,13 @@ class MapControl(NavState):
                             touch_t0 = time.time()
                             touch_res = self._goto(touch_wp, end=end, motion=MotionModel)
                             touch_dt = time.time() - touch_t0
-                            if target_has_drop and not target_has_upper_poly and landed_dist <= 2.5 and touch_dt > 3.2:
+                            max_spire_touch_dt = 4.6 if tuning['is_cloud'] else 3.2
+                            if (
+                                target_has_drop
+                                and not target_has_upper_poly
+                                and landed_dist <= 2.5
+                                and touch_dt > max_spire_touch_dt
+                            ):
                                 logger.warning(
                                     f'GotoFly {fly_wp}: touchup took {touch_dt:.1f}s over {landed_dist:.1f}m '
                                     f'on spire (likely fell off), reporting stuck'

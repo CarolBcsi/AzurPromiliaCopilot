@@ -1097,3 +1097,21 @@ class TestLiveCalibratedUpgrades:
         assert wc._is_already_on_upper_plateau(stop, here=(-250.59, 301.37)) is True
         assert wc._is_already_on_upper_plateau(stop, here=(-258.397, 309.199)) is False
 
+        # Overhanging 3D cliff shelves (3600012, 3600776) & +168m sky island (3600759) find true upper pads,
+        # while un-meshed boulders (wumi 300062) return None so _climb_to_upper_platform drops directly on target.
+        for oid, pos, h in (
+            (3600012, (154.28, 562.04), 120.94),
+            (3600776, (-503.26, 464.79), 157.48),
+            (3600759, (88.84, 464.33), 269.10),
+        ):
+            s = RouteStop(pos, 'chest', target=RouteTarget(pos, 'chest', oid, 50000, 100000, height=h))
+            res = wc._find_inland_upper_pad(s)
+            assert res is not None and abs(res[1] - h) <= 2.5
+
+        boulder_wumi = RouteStop(
+            (-265.06, -160.55),
+            'wumi',
+            target=RouteTarget((-265.06, -160.55), 'wumi', 300062, 6021230, 100000, height=110.43),
+        )
+        assert wc._find_inland_upper_pad(boulder_wumi) is None
+

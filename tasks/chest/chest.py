@@ -29,14 +29,30 @@ from tasks.explore.minigames.data import GUARDED_CHEST_CHALLENGE_TYPES
 from tasks.map.control.waypoint import GotoController, Waypoint
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import (
-    MapPlane, WorldInteraction_23, WorldInteraction_24, WorldInteraction_25, WorldInteraction_29)
+    MapPlane,
+    WorldInteraction_2,
+    WorldInteraction_23,
+    WorldInteraction_24,
+    WorldInteraction_25,
+    WorldInteraction_29,
+    WorldInteraction_39,
+    WorldInteraction_8001,
+)
 from tasks.map.route.extra import boss_chest_targets, boss_targets, reborn_chest_targets, story_object_ids
+from tasks.map.route.objects import load_objects
 from tasks.map.route.planner import RoutePlan, RouteStop, _Reach, plan_route, route_points, usable_teleports
 from tasks.map.route.record import RouteRecord, next_daily_reset
 from tasks.map.route.roads import OFFROAD, load_roads
 from tasks.map.route.target import select_targets
 from tasks.map.route.walk import load_walk
 from tasks.map.world.world import DONE, FAILED, RouteRun, World
+
+# Chain-locked tower/ruin chests (`spawnerId=50034`, `switchTarget#graph_...:On:Lock`) and their 3 nearby
+# chain-anchor mechanisms (`spawnerId in (8004014, 8004015, 8004016)`, `aoiRange=75m`, `WorldInteraction_8001` `开启`)
+CHAIN_LOCKED_CHEST_SPAWNER = 50034
+CHAIN_ANCHOR_SPAWNERS = (8004014, 8004015, 8004016)
+CHAIN_ANCHOR_RADIUS = 75.0
+CHAIN_ANCHOR_INTERACTIONS = [WorldInteraction_8001, WorldInteraction_2, WorldInteraction_39]
 
 # The weekly quest 开启10个野外随机宝箱
 WEEKLY_QUEST = 1007
@@ -320,19 +336,78 @@ class ChestOpen(WorldInteract, World):
                 logger.info(f'Boss first-kill chest opened near {stop}')
                 return DONE
         indicators = chest_indicators(self)
+        sky_arch_climbable = (
+            stop.target is not None
+            and hasattr(self, '_climb_to_upper_platform')
+            and hasattr(self, '_target_has_lower_ground')
+            and hasattr(self, 'nav_fly_allowed')
+            and (self._target_has_lower_ground(stop) or self._target_above_ground(stop) > 2.5)
+            and self.nav_fly_allowed()
+        )
+        climbed_sky_arch = False
         if not indicators:
-            logger.info(f'Chest at {stop}: not there, opened before')
-            return DONE
-        max_up_dist = 65 if getattr(self, 'nav_fly_has_stamina', None) is False else 15
+            if sky_arch_climbable:
+                climbed_sky_arch = True
+                logger.info(
+                    f'Chest at {stop}: no indicator at lower layer, verifying upper platform '
+                    f'(y={stop.target.height:.1f}m) before marking opened'
+                )
+                self._climb_to_upper_platform(stop, threshold=1.20)
+                if hasattr(self, 'ensure_on_foot'):
+                    self.ensure_on_foot()
+                if self.interact_until_gone(
+                    CHEST_INTERACTIONS,
+                    wait=self.CHEST_ROW_WAIT,
+                    taps=self.CHEST_TAPS,
+                    retap=self.CHEST_RETAP,
+                ):
+                    logger.info(f'Chest opened at {stop} on upper sky platform')
+                    self.chest_count += 1
+                    return DONE
+                indicators = chest_indicators(self)
+            if not indicators:
+                logger.info(f'Chest at {stop}: not there, opened before')
+                return DONE
+        max_up_dist = 220 if getattr(self, 'nav_fly_has_stamina', None) is False else 15
         nearby = [
             i for i in indicators
             if not i.distance or i.distance <= (max_up_dist if i.side == 'up' else 15)
         ]
         if not nearby:
-            logger.info(f'Chest at {stop}: nearest indicator is far ({indicators[0]}), opened before')
-            return DONE
+            if sky_arch_climbable and not climbed_sky_arch:
+                climbed_sky_arch = True
+                logger.info(
+                    f'Chest at {stop}: only far indicator ({indicators[0]}) at lower layer, climbing to '
+                    f'upper platform (y={stop.target.height:.1f}m)'
+                )
+                self._climb_to_upper_platform(stop, threshold=1.20)
+                if hasattr(self, 'ensure_on_foot'):
+                    self.ensure_on_foot()
+                if self.interact_until_gone(
+                    CHEST_INTERACTIONS,
+                    wait=self.CHEST_ROW_WAIT,
+                    taps=self.CHEST_TAPS,
+                    retap=self.CHEST_RETAP,
+                ):
+                    logger.info(f'Chest opened at {stop} after sky-arch climb')
+                    self.chest_count += 1
+                    return DONE
+                indicators = chest_indicators(self)
+                nearby = [
+                    i for i in indicators
+                    if not i.distance or i.distance <= (max_up_dist if i.side == 'up' else 15)
+                ]
+            if not nearby:
+                logger.info(f'Chest at {stop}: nearest indicator is far ({indicators[0]}), opened before')
+                return DONE
         ind = nearby[0]
-        if ind.side == '' and 1.8 < (ind.distance or 0) <= 15.0:
+        here_now = getattr(getattr(self, 'minimap', None), 'position', None)
+        if (
+            ind.side == ''
+            and ind.point[1] < 550
+            and 1.8 < (ind.distance or 0) <= 15.0
+            and (here_now is None or math.dist(here_now, stop.position) > 3.2)
+        ):
             if self.harvest_nearby_chests(anchor_pos=None, max_chests=1, radius=18.0, look_around=False) > 0:
                 logger.info(f'Chest opened at {stop} after walking to offset indicator')
                 return DONE
@@ -344,7 +419,7 @@ class ChestOpen(WorldInteract, World):
             and hasattr(self, 'fly_takeoff')
         ):
             climb_rate = 3.8 if ind.distance > 15 else 5.5
-            climb_cap = 22.0 if ind.distance > 15 else 6.0
+            climb_cap = 55.0 if ind.distance > 15 else 6.0
             climb_s = min(max((ind.distance + 3.0) / climb_rate, 1.5), climb_cap)
             logger.info(
                 f'Chest at {stop}: {ind} overhead, taking off and hover-climbing {climb_s:.1f}s to rooftop'
@@ -383,7 +458,7 @@ class ChestOpen(WorldInteract, World):
                 with self.joystick:
                     self.joystick.hold(away, 1.5, run=True)
                 stop_h = (stop.target.height or None) if stop.target is not None else None
-                step_climb = min(climb_s + 1.5, 24.0 if max_up_dist > 15 else 6.5)
+                step_climb = min(climb_s + 1.5, 58.0 if max_up_dist > 15 else 6.5)
                 land_thresh = 0.95 if after_inds[0].distance > 15 else 2.0
                 if self.fly_takeoff(climb_s=step_climb):
                     self._goto_fly(Waypoint(tuple(stop.position), threshold=land_thresh, height=stop_h), end=True)
@@ -398,11 +473,11 @@ class ChestOpen(WorldInteract, World):
                         return DONE
         if (
             ind.side in ('', 'down')
-            and 1 <= (ind.distance or 0) <= self.CHEST_NEAR
+            and 0 <= (ind.distance or 0) <= max(self.CHEST_NEAR, 14)
             and hasattr(self, 'goto_no_chest_detour')
         ):
             here = getattr(getattr(self, 'minimap', None), 'position', None)
-            if here is not None and 0.95 < math.dist(here, stop.position) <= 2.6:
+            if here is not None and 0.95 < math.dist(here, stop.position) <= 3.5:
                 logger.info(
                     f'Chest at {stop}: {ind} visible from {math.dist(here, stop.position):.1f}m '
                     f'(perch/tree/ledge), stepping onto {stop.position}'
@@ -417,14 +492,86 @@ class ChestOpen(WorldInteract, World):
                     logger.info(f'Chest opened at {stop} after stepping off perch')
                     self.chest_count += 1
                     return DONE
+            if (
+                ind.side == 'down'
+                and stop.target is not None
+                and hasattr(self, '_find_unroofed_terrace_pad')
+            ):
+                terrace = self._find_unroofed_terrace_pad(stop)
+                if terrace is not None:
+                    pad_xy, pad_y = terrace
+                    logger.info(
+                        f'Chest at {stop}: {ind} below roof, stepping off onto unroofed terrace '
+                        f'({pad_xy[0]:.1f}, {pad_xy[1]:.1f}, y={pad_y:.1f}m) and walking under roof'
+                    )
+                    self.goto_no_chest_detour(
+                        Waypoint(pad_xy, threshold=0.95, height=pad_y, speed='walk', timeout=8.)
+                    )
+                    if hasattr(self, '_walk_upper_plateau'):
+                        self._walk_upper_plateau(stop, threshold=0.80, timeout=9.0)
+                    else:
+                        self.goto_no_chest_detour(
+                            Waypoint(tuple(stop.position), threshold=0.80, height=stop.target.height,
+                                     speed='walk', timeout=8.)
+                        )
+                    if self.interact_until_gone(
+                        CHEST_INTERACTIONS,
+                        wait=self.CHEST_ROW_WAIT,
+                        taps=self.CHEST_TAPS,
+                        retap=self.CHEST_RETAP,
+                    ):
+                        logger.info(f'Chest opened at {stop} after stepping under roof overhang')
+                        self.chest_count += 1
+                        return DONE
+        if sky_arch_climbable and not climbed_sky_arch:
+            climbed_sky_arch = True
+            logger.info(
+                f'Chest at {stop}: {ind} with no row on multi-layer stop, climbing to upper platform '
+                f'(y={stop.target.height:.1f}m)'
+            )
+            if self._climb_to_upper_platform(stop, threshold=1.20):
+                if hasattr(self, 'ensure_on_foot'):
+                    self.ensure_on_foot()
+                if self.interact_until_gone(
+                    CHEST_INTERACTIONS,
+                    wait=self.CHEST_ROW_WAIT,
+                    taps=self.CHEST_TAPS,
+                    retap=self.CHEST_RETAP,
+                ):
+                    logger.info(f'Chest opened at {stop} after multi-layer platform climb')
+                    self.chest_count += 1
+                    return DONE
+            fresh_inds = [
+                i for i in chest_indicators(self)
+                if not i.distance or i.distance <= (max_up_dist if i.side == 'up' else 15)
+            ]
+            if not fresh_inds and not chest_indicators(self):
+                logger.info(f'Chest at {stop}: no indicator on upper platform, opened before')
+                return DONE
+            if fresh_inds:
+                ind = fresh_inds[0]
+        here_post = getattr(getattr(self, 'minimap', None), 'position', None)
+        if (
+            (not sky_arch_climbable or climbed_sky_arch)
+            and here_post is not None
+            and math.dist(here_post, stop.position) <= 1.4
+            and 3 <= (ind.distance or 0) <= 15
+            and ind.side != 'up'
+        ):
+            logger.info(
+                f'Chest at {stop}: standing {math.dist(here_post, stop.position):.2f}m from target '
+                f'while nearest indicator is {ind} (>=3m neighbor chest); harvesting neighbor and marking target DONE'
+            )
+            self.harvest_nearby_chests(anchor_pos=here_post, max_chests=1, radius=16.0, look_around=True)
+            return DONE
         if (
             ind.side == ''
             and 0 <= ind.distance <= self.CHEST_NEAR
-            and hasattr(self, 'field_fight')
+            and (hasattr(self, 'field_fight') or hasattr(self, 'joystick'))
         ):
             # Stable double-read (`Read It Right`): confirm `0 <= distance <= CHEST_NEAR` on a fresh frame
             # so a single-frame OCR truncation on a multi-storey tower (e.g. `19m` glitched to `1m`)
-            # never triggers a wasted 45 s field_fight.
+            # never triggers a lid step-back or a wasted 45 s field_fight.
             confirmed_near = True
             if getattr(getattr(self, 'device', None), 'is_cloud_web', False) or getattr(
                 getattr(self, 'device', None), 'serial', ''
@@ -436,29 +583,146 @@ class ChestOpen(WorldInteract, World):
                     if i.side == '' and 0 <= (i.distance or 0) <= self.CHEST_NEAR
                 ]
                 confirmed_near = bool(recheck)
+                if recheck:
+                    ind = recheck[0]
             if confirmed_near:
-                # Visible chest right at our level with no interaction row is commonly red-sealed by a
-                # nearby monster camp: clear guarding enemies safely (FieldWorldGuard protects all shinies/kibos),
-                # walk back to the chest coordinate, and retry opening it.
-                logger.info(
-                    f'Chest at {stop}: {ind} visible with no row (likely monster-sealed), clearing nearby camp'
-                )
-                fight_res = self.field_fight(provoke=True, timeout=45, shiny_action='abort')
-                if fight_res == 'win':
-                    here = getattr(getattr(self, 'minimap', None), 'position', None)
-                    if here is not None and math.dist(here, stop.position) > 1.3 and hasattr(self, 'goto'):
-                        self.goto_no_chest_detour(Waypoint(tuple(stop.position), threshold=1.15, timeout=15.))
+                can_steer = 'joystick' in self.__dict__ or hasattr(getattr(self, 'device', None), 'stuck_record_add')
+                if (
+                    0 <= (ind.distance or 0) <= 3
+                    and ind.point[1] < 570
+                    and can_steer
+                    and hasattr(self, 'joystick')
+                    and here_post is not None
+                    and math.dist(here_post, stop.position) <= 1.6
+                ):
+                    # If the character vaulted onto the chest lid or ended facing 180° away (e.g. 迹影崖谷 3600759
+                    # ChestIndicator((638, 529), 0m) after Jump), step 0.55s back and 0.30s toward the chest to align
+                    # the character forward interaction cone before falling back to field_fight.
+                    if math.dist(here_post, stop.position) > 0.15:
+                        toward_b = math.degrees(
+                            math.atan2(stop.position[0] - here_post[0], stop.position[1] - here_post[1])
+                        ) % 360.
+                    else:
+                        cam = getattr(getattr(getattr(self, 'minimap', None), 'result', None), 'camera', None)
+                        toward_b = float(cam) % 360. if cam is not None else 0.
+                    away_b = (toward_b + 180.) % 360.
+                    logger.info(
+                        f'Chest at {stop}: {ind} right at feet ({math.dist(here_post, stop.position):.2f}m) with no '
+                        f'row, stepping off lid & facing {toward_b:.0f}°'
+                    )
+                    with self.joystick:
+                        self.joystick.hold(away_b, 0.55, run=False)
+                        self.joystick.hold(toward_b, 0.30, run=False)
                     if self.interact_until_gone(
                         CHEST_INTERACTIONS,
-                        wait=self.CHEST_ROW_WAIT,
+                        wait=max(self.CHEST_ROW_WAIT, 2.2),
                         taps=self.CHEST_TAPS,
                         retap=self.CHEST_RETAP,
                     ):
-                        logger.info(f'Chest opened at {stop} after clearing guarding monsters')
+                        logger.info(f'Chest opened at {stop} after lid step-back & face-align')
                         self.chest_count += 1
                         return DONE
+                if (
+                    stop.target is not None
+                    and stop.target.spawner == CHAIN_LOCKED_CHEST_SPAWNER
+                    and self._unlock_chain_chest_anchors(stop)
+                ):
+                    logger.info(f'Chain-locked chest opened at {stop} after releasing nearby chain anchors')
+                    self.chest_count += 1
+                    return DONE
+                if hasattr(self, 'field_fight'):
+                    # Visible chest right at our level with no interaction row is commonly red-sealed by a
+                    # nearby monster camp: clear guarding enemies safely (FieldWorldGuard protects all shinies/kibos),
+                    # walk back to the chest coordinate, and retry opening it.
+                    logger.info(
+                        f'Chest at {stop}: {ind} visible with no row (likely monster-sealed), clearing nearby camp'
+                    )
+                    fight_res = self.field_fight(provoke=True, timeout=45, shiny_action='abort')
+                    if fight_res == 'win':
+                        here = getattr(getattr(self, 'minimap', None), 'position', None)
+                        if here is not None and math.dist(here, stop.position) > 1.3 and hasattr(self, 'goto'):
+                            self.goto_no_chest_detour(Waypoint(tuple(stop.position), threshold=1.15, timeout=15.))
+                        if self.interact_until_gone(
+                            CHEST_INTERACTIONS,
+                            wait=self.CHEST_ROW_WAIT,
+                            taps=self.CHEST_TAPS,
+                            retap=self.CHEST_RETAP,
+                        ):
+                            logger.info(f'Chest opened at {stop} after clearing guarding monsters')
+                            self.chest_count += 1
+                            return DONE
         logger.warning(f'Chest at {stop}: {ind} but no row, out of reach')
         return FAILED
+
+    def _unlock_chain_chest_anchors(self, stop) -> bool:
+        """
+        Unlock a chain-sealed chest (`spawnerId == 50034`, e.g. `缘岩山地 4000019` locked by `4000015..4000017`)
+        by visiting all nearby `8004014 / 8004015 / 8004016` chain-anchor mechanisms within `75m` (sorted from
+        lowest to highest elevation), tapping `开启` (`WorldInteraction_8001`), returning to `stop`, and opening
+        the unsealed chest.
+        """
+        from tasks.map.route.target import RouteTarget
+
+        tgt = getattr(stop, 'target', None)
+        if tgt is None or not getattr(tgt, 'plane', None):
+            return False
+        objs = load_objects(tgt.plane)
+        anchors = []
+        for x, z, y, ident, sp, reg, ref in objs.rows('mechanism'):
+            if sp not in CHAIN_ANCHOR_SPAWNERS:
+                continue
+            if tgt.region and reg and reg != tgt.region:
+                continue
+            d2 = math.hypot(float(x) - stop.position[0], float(z) - stop.position[1])
+            if d2 <= CHAIN_ANCHOR_RADIUS:
+                anchors.append((float(y), d2, float(x), float(z), int(ident), int(sp), int(reg)))
+        if not anchors:
+            return False
+        anchors.sort(key=lambda item: (item[0], item[1]))
+        logger.info(
+            f'Chest at {stop}: chain-locked (spawner=50034), visiting {len(anchors)} chain anchor(s) '
+            f'{[a[4] for a in anchors]} to break seal'
+        )
+        can_climb = (
+            hasattr(self, '_climb_to_upper_platform')
+            and hasattr(self, 'nav_fly_allowed')
+            and self.nav_fly_allowed()
+        )
+        unlocked_any = 0
+        for ay, _, ax, az, a_id, a_sp, a_reg in anchors:
+            a_tgt = RouteTarget((ax, az), 'mechanism', a_id, a_sp, tgt.plane, height=ay, region=a_reg)
+            a_stop = RouteStop(position=(ax, az), kind='mechanism', target=a_tgt)
+            if can_climb:
+                self._climb_to_upper_platform(a_stop, threshold=1.20)
+            elif hasattr(self, 'goto_no_chest_detour'):
+                self.goto_no_chest_detour(Waypoint((ax, az), threshold=1.20, height=ay, timeout=22.))
+            if hasattr(self, 'ensure_on_foot'):
+                self.ensure_on_foot()
+            if self.interact_until_gone(
+                CHAIN_ANCHOR_INTERACTIONS,
+                wait=max(self.CHEST_ROW_WAIT, 3.0),
+                taps=self.CHEST_TAPS,
+                retap=self.CHEST_RETAP,
+            ):
+                logger.info(f'Chain anchor {a_id} ({ax:.1f}, {az:.1f}, y={ay:.1f}m) released')
+                unlocked_any += 1
+        if not unlocked_any:
+            logger.info(f'Chest at {stop}: no active chain-anchor prompts found across {len(anchors)} anchor(s)')
+            return False
+        if can_climb:
+            self._climb_to_upper_platform(stop, threshold=1.20)
+        elif hasattr(self, 'goto_no_chest_detour'):
+            self.goto_no_chest_detour(Waypoint(tuple(stop.position), threshold=1.20, height=tgt.height, timeout=25.))
+        if hasattr(self, 'ensure_on_foot'):
+            self.ensure_on_foot()
+        return bool(
+            self.interact_until_gone(
+                CHEST_INTERACTIONS,
+                wait=max(self.CHEST_ROW_WAIT, 3.2),
+                taps=self.CHEST_TAPS,
+                retap=self.CHEST_RETAP,
+            )
+        )
 
     """
     Random chests on the way, a hook of the walk

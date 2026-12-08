@@ -105,3 +105,32 @@ def test_t41_white_sheep_detector_rejects_brown_distractors():
     hits = mg33.detect_t41_white_sheep_blobs(img)
     assert len(hits) == 1
     assert abs(hits[0][0] - 500) <= 4 and abs(hits[0][1] - 350) <= 4
+
+
+def test_mg_open_chest_at_never_falsely_marks_done_when_indicator_present(monkeypatch):
+    from types import SimpleNamespace
+    from tasks.chest.indicator import ChestIndicator
+    from tasks.map.world.world import DONE, FAILED
+
+    spec = minigame_specs(types=[12])[0]
+    wm = WorldMinigames.__new__(WorldMinigames)
+    wm.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+    wm.minimap = SimpleNamespace(position=(spec.pos[0], spec.pos[1]))
+    wm._mg_move_to = lambda *a, **kw: True
+    wm._mg_dismount = lambda: None
+    wm.interact_until_gone = lambda *a, **kw: False
+    wm.harvest_nearby_chests = lambda **kw: 0
+    wm.interact_row = lambda *a, **kw: None
+
+    # Unopened chest indicator right overhead -> delegates to chest_open (never false DONE!)
+    monkeypatch.setattr(
+        'tasks.chest.indicator.chest_indicators',
+        lambda _: [ChestIndicator((640, 137), 8, 'up')],
+    )
+    delegated = []
+    wm.chest_open = lambda stop: delegated.append(stop.target.height) or FAILED
+    assert wm._mg_open_chest_at(spec, spec.pos) == FAILED
+    assert delegated == [spec.pos[2]]
+
+    wm.chest_open = lambda stop: DONE
+    assert wm._mg_open_chest_at(spec, spec.pos) == DONE

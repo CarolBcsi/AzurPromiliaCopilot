@@ -41,26 +41,31 @@ class ChestIndicator:
 
 def arrow_side(image, point):
     """
+    Detect the green off-screen orbit arrow anywhere around the 360-degree disc perimeter
+    (handling diagonal positions on the circular HUD indicator orbit ring, e.g. `above.webp`).
+
     Returns:
-        str: Side of the disc the green arrow is on, '' if none
+        str: Side of the disc the green arrow is on ('left', 'right', 'up', 'down'), '' if none
     """
     x, y = (int(v) for v in point)
-    best, side = 0, ''
-    boxes = {
-        'left': (x - ARROW_SEARCH, y - 10, x - 16, y + 10),
-        'right': (x + 16, y - 10, x + ARROW_SEARCH, y + 10),
-        'up': (x - 10, y - ARROW_SEARCH, x + 10, y - 16),
-        'down': (x - 10, y + 32, x + 10, y + 32 + ARROW_SEARCH - 16),
-    }
-    for name, (x1, y1, x2, y2) in boxes.items():
-        crop = image[max(0, y1):max(0, y2), max(0, x1):max(0, x2)].astype(np.int16)
-        if not crop.size:
-            continue
-        r, g, b = crop[..., 0], crop[..., 1], crop[..., 2]
-        count = int(((g > 180) & (g - r > 90) & (g - b > 60)).sum())
-        if count > best:
-            best, side = count, name
-    return side if best >= 8 else ''
+    h, w = image.shape[:2]
+    x1, y1 = max(0, x - 34), max(0, y - 34)
+    x2, y2 = min(w, x + 35), min(h, y + 48)
+    crop = image[y1:y2, x1:x2].astype(np.int16)
+    if not crop.size:
+        return ''
+    yy, xx = np.ogrid[y1 - y:y2 - y, x1 - x:x2 - x]
+    ring = (xx * xx + yy * yy) >= 15 * 15
+    r, g, b = crop[..., 0], crop[..., 1], crop[..., 2]
+    mask = (g > 180) & (g - r > 90) & (g - b > 60) & ring
+    if int(mask.sum()) < 8:
+        return ''
+    ys, xs = np.nonzero(mask)
+    mx = float(xs.mean()) + (x1 - x)
+    my = float(ys.mean()) + (y1 - y)
+    if abs(my) >= abs(mx) * 0.80:
+        return 'down' if my > 0 else 'up'
+    return 'right' if mx > 0 else 'left'
 
 
 def chest_indicators(main):

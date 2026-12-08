@@ -286,11 +286,13 @@ class BigMap(UI):
         # A tap on the minimap opens the big map, except where it does nothing (inside a building): a few taps, not
         # until GameTooManyClickError
         taps = 0
+        unknown_timer = Timer(4.0, count=6)
         self.interval_clear(MAIN_GOTO_BIGMAP, interval=BIGMAP_OPEN_INTERVAL)
         for _ in self.loop():
             if self.ui_page_appear(page_bigmap):
                 break
             if self.ui_additional():
+                unknown_timer.clear()
                 continue
             if not self.is_in_main():
                 other_page = next(
@@ -301,12 +303,20 @@ class BigMap(UI):
                     None,
                 )
                 if other_page is not None:
+                    unknown_timer.clear()
                     if other_page in (page_bigmap_detail, page_bigmap_mark, page_worldmap):
                         self.ui_ensure(page_bigmap, skip_first_screenshot=True)
                         return
                     logger.info(f'Bigmap open saw {other_page}, returning to page_main')
                     self.ui_goto_main()
+                else:
+                    unknown_timer.start()
+                    if unknown_timer.reached():
+                        logger.warning('Bigmap open stuck on unrecognized overlay (>4s), recovering to page_main')
+                        unknown_timer.clear()
+                        self.ui_goto_main()
                 continue
+            unknown_timer.clear()
             if not self.interval_is_reached(MAIN_GOTO_BIGMAP, interval=BIGMAP_OPEN_INTERVAL):
                 continue
             if taps >= BIGMAP_OPEN_TAPS:

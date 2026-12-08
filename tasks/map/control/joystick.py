@@ -215,6 +215,28 @@ class Joystick:
         builder.down(*point).commit()
         builder.send()
         self.action_point = point
+        self._action_keepalive_tick = 0
+        self._action_keepalive_time = time.time()
+        self.device.stuck_record_clear()
+
+    def action_keepalive(self, interval=1.5):
+        """
+        Refresh held `CONTACT_ACTION` (`FLY_UP` / `FLY_DOWN`) with a 1-px `pointermove` every
+        `interval` seconds so CloudWeb / Welink WebRTC / Android touch watchdogs never auto-release
+        sustained 15-50s vertical sky-arch climbs.
+        """
+        if self.action_point is None:
+            return
+        now = time.time()
+        if now - getattr(self, '_action_keepalive_time', 0.0) < interval:
+            return
+        tick = getattr(self, '_action_keepalive_tick', 0) + 1
+        self._action_keepalive_tick = tick
+        self._action_keepalive_time = now
+        px, py = self.action_point
+        builder = self._builder(CONTACT_ACTION)
+        builder.move(int(px) + (1 if (tick & 1) else 0), int(py)).commit()
+        builder.send()
         self.device.stuck_record_clear()
 
     def action_up(self):

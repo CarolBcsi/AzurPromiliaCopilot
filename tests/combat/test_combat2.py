@@ -195,6 +195,20 @@ class TestBossHpLock:
         main.control_step([])
         assert not main.hp_locked
 
+    @image('combat/hud_xiaoyu.webp')
+    def test_hp_lock_auto_releases_at_max_cap_to_prevent_out_of_range_deadlock(
+        self, main: Combat, clock, monkeypatch
+    ):
+        from tasks.combat.controller import HP_LOCK_MAX_SECONDS
+        game = FakeGame(main, clock, monkeypatch, {1: 101010})
+        boss_hp_state = {'hp': 0.60}
+        main.control_boss_hp = lambda: boss_hp_state['hp']
+        game.run(3.0, step=0.25)
+        assert main.hp_locked
+        # Reaching HP_LOCK_MAX_SECONDS releases hp_locked and resets _manual_locked so gap-closing skills fire
+        game.run(HP_LOCK_MAX_SECONDS - 2.75, step=0.25)
+        assert not main.hp_locked
+
 
 class TestBurstWindowScheduling:
     def test_real_frame_break_and_elemental_mark_calibration(self):

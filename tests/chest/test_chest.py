@@ -476,5 +476,161 @@ class TestWorldChest:
         retry_m = main.next_cooldown_chest_minutes(record, now=now_ts)
         assert 14 <= retry_m <= 16
 
+    @image('base/world_day.webp')
+    def test_sky_arch_and_roofed_alcove_chest_recovery(self, main: Chest, monkeypatch):
+        from tasks.chest.indicator import ChestIndicator
+        from tasks.explore.collectibles import WorldCollectibles
+        from tasks.map.control.joystick import Joystick
+        from tasks.map.route.target import RouteTarget
+        from tasks.map.world.world import DONE
+
+        # 1. Joystick.action_keepalive emits 1-px move pulses without lifting CONTACT_ACTION
+        sent = []
+
+        class FakeDevice:
+            def touch_send(self, builder):
+                sent.append(list(builder.commands))
+                builder.clear()
+
+            def stuck_record_clear(self):
+                pass
+
+        joy = Joystick(FakeDevice())
+        joy.fly_up_hold(True)
+        assert len(sent) == 1 and any(cmd.startswith('d 3 ') for cmd in sent[0])
+        joy.action_keepalive(interval=1.5)
+        assert len(sent) == 1  # suppressed within interval
+        joy._action_keepalive_time -= 2.0
+        joy.action_keepalive(interval=1.5)
+        assert len(sent) == 2 and any(cmd.startswith('m 3 ') for cmd in sent[1])
+
+        # 2. _climb_to_upper_platform sets chest_detour=True during climb and restores afterwards
+        seen_detour = []
+        dummy_cls = type(
+            'DummyExplore',
+            (WorldCollectibles,),
+            {
+                'chest_detour': False,
+                '_climb_to_upper_platform_inner': lambda self, stop, threshold=0.8: (
+                    seen_detour.append(self.chest_detour) or True
+                ),
+            },
+        )
+        dummy = object.__new__(dummy_cls)
+        assert dummy._climb_to_upper_platform(RouteStop(position=(0., 0.), kind='wumi')) is True
+        assert seen_detour == [True] and dummy.chest_detour is False
+
+        # 3. Sky-arch chest (+168m, `3600759`) climbs to upper platform before declaring `opened before`
+        sky_tgt = RouteTarget((88.8, 464.3), 'chest', 3600759, 50000, 100000, region=100005, height=269.1)
+        sky_stop = RouteStop(position=(88.8, 464.3), kind='chest', target=sky_tgt)
+        climbs = []
+        main._target_has_lower_ground = lambda s: True
+        main._target_above_ground = lambda s: 0.0
+        main.nav_fly_allowed = lambda *a, **kw: True
+        main._climb_to_upper_platform = lambda s, threshold=0.95: climbs.append((s.position, threshold)) or True
+        monkeypatch.setattr('tasks.chest.chest.chest_indicators', lambda _: [])
+        main.interact_row = lambda *a, **kw: None
+        calls = {'n': 0}
+
+        def interact_after_climb(*a, **kw):
+            calls['n'] += 1
+            return len(climbs) == 1
+
+        main.interact_until_gone = interact_after_climb
+        main.chest_count = 0
+        assert main.chest_open(sky_stop) == DONE
+        assert climbs == [((88.8, 464.3), 1.2)] and main.chest_count == 1
+
+        # 4. Roofed alcove chest (`3600106`, `ind.side == 'down'`) steps onto unroofed terrace pad & walks under roof
+        roof_tgt = RouteTarget((-540.3, 507.7), 'chest', 3600106, 50000, 100000, region=100005, height=229.9)
+        roof_stop = RouteStop(position=(-540.3, 507.7), kind='chest', target=roof_tgt)
+        monkeypatch.setattr(
+            'tasks.chest.chest.chest_indicators',
+            lambda _: [ChestIndicator((646, 598), 7, 'down')],
+        )
+        walked = []
+        main._find_unroofed_terrace_pad = lambda s: ((-540.3, 510.3), 229.8)
+        main.goto_no_chest_detour = lambda wp: walked.append((wp.position, wp.height)) or ['arrive']
+        main.minimap = type('M', (), {'position': (-540.3, 507.7)})()
+        main.interact_until_gone = lambda *a, **kw: len(walked) >= 2
+        main.chest_count = 0
+        assert main.chest_open(roof_stop) == DONE
+        assert walked == [((-540.3, 510.3), 229.8), ((-540.3, 507.7), 229.9)]
+        assert main.chest_count == 1
+
+        # 5. Lid step-back & face-align (`3600759`, `ChestIndicator((638, 529), 0m)`) opens chest without field_fight
+        class _FakeJoy:
+            def __init__(self):
+                self.holds = []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def hold(self, b, s, run=False):
+                self.holds.append((round(b, 1), s, run))
+
+        lid_joy = _FakeJoy()
+        main.joystick = lid_joy
+        main._target_has_lower_ground = lambda s: False
+        main.minimap = type('M', (), {'position': (88.8, 464.89)})()
+        monkeypatch.setattr(
+            'tasks.chest.chest.chest_indicators',
+            lambda _: [ChestIndicator((638, 529), 0, '')],
+        )
+        main.interact_until_gone = lambda *a, **kw: len(lid_joy.holds) >= 2
+        fights = []
+        main.field_fight = lambda **kw: fights.append(kw) or 'none'
+        main.chest_count = 0
+        assert main.chest_open(sky_stop) == DONE
+        assert main.chest_count == 1
+        assert len(lid_joy.holds) == 2 and lid_joy.holds[0][0] == 0.0 and lid_joy.holds[1][0] == 180.0
+        assert fights == []
+
+        # 6. Already-opened target (`5400013`) with a >=3m neighbor chest (`401156` at 4m) harvests neighbor & DONE
+        ruin_tgt = RouteTarget((66.2, -696.2), 'chest', 5400013, 50000, 100000, region=100004, height=139.4)
+        ruin_stop = RouteStop(position=(66.2, -696.2), kind='chest', target=ruin_tgt)
+        main.minimap = type('M', (), {'position': (65.76, -696.16)})()
+        monkeypatch.setattr(
+            'tasks.chest.chest.chest_indicators',
+            lambda _: [ChestIndicator((448, 572), 4, '')],
+        )
+        main.interact_until_gone = lambda *a, **kw: False
+        harvested = []
+        main.harvest_nearby_chests = lambda **kw: harvested.append(kw) or 1
+        assert main.chest_open(ruin_stop) == DONE
+        assert len(harvested) == 1 and harvested[0]['look_around'] is True
+
+        # 7. Chain-locked chest (`4000019`, spawner=50034) visits all 3 nearby `8004014..8004016` chain anchors
+        #    (`4000015`, `4000016`, `4000017` in ascending elevation order), returns to `4000019`, and opens it!
+        chain_tgt = RouteTarget((590.45, 10.70), 'chest', 4000019, 50034, 100000, region=100003, height=280.75)
+        chain_stop = RouteStop(position=(590.45, 10.70), kind='chest', target=chain_tgt)
+        main.minimap = type('M', (), {'position': (590.45, 11.20)})()
+        monkeypatch.setattr(
+            'tasks.chest.chest.chest_indicators',
+            lambda _: [ChestIndicator((640, 520), 0, '')],
+        )
+        visited_Climbs = []
+        main._climb_to_upper_platform = lambda s, threshold=1.2: (
+            visited_Climbs.append((s.target.object_id, round(s.target.height, 1))) or True
+        )
+        released_anchors = []
+
+        def fake_chain_interact(kws, *a, **kw):
+            from tasks.map.keywords import WorldInteraction_8001
+            if WorldInteraction_8001 in (kws if isinstance(kws, list) else [kws]):
+                released_anchors.append(visited_Climbs[-1][0])
+                return True
+            return len(released_anchors) == 3
+
+        main.interact_until_gone = fake_chain_interact
+        main.chest_count = 0
+        assert main.chest_open(chain_stop) == DONE
+        assert main.chest_count == 1
+        assert released_anchors == [4000015, 4000016, 4000017]
+        assert visited_Climbs[-1] == (4000019, 280.8)
+
 
 

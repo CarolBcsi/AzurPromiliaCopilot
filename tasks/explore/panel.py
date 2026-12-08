@@ -24,7 +24,7 @@ from assets.explore.asset import EXPLORE_PANEL_CHECK
 from assets.map.bigmap.asset import BIGMAP_EXPLORE
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
-from tasks.base.popup import OCR_CLICK_BLANK
+from tasks.base.popup import EXPLORE_SECRET_CLOSE, OCR_CLICK_BLANK
 from tasks.explore.collectibles import (
     BIGMAP_EXPLORE_BUTTON,
     PUZZLE_OBJECT_KINDS,
@@ -540,6 +540,15 @@ def claim_explore_rewards(wc, plane: int, max_claims: int = 8) -> int:
                 continue
             if settle_timer.reached():
                 break
+
+        # Explicitly close the 山谷秘藏 / 城邦秘藏 modal X before returning to page_main
+        for _ in wc.loop(timeout=4):
+            title = OCR_EXPLORE_REGION_TITLE.ocr_single_line(wc.device.image).strip()
+            if match_region_by_name(pid, title) is not None or (
+                hasattr(wc, 'appear') and wc.appear(EXPLORE_PANEL_CHECK)
+            ):
+                break
+            wc.click_interval(EXPLORE_SECRET_CLOSE, interval=1.2)
 
     if claimed:
         logger.info(f'ExploreReward: claimed {claimed} tier(s) on {plane_obj.cn}')

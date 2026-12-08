@@ -15,6 +15,14 @@ class TestIndicator:
         assert indicator.distance == 20
         assert indicator.side == 'left'
 
+    @image('chest/above.webp')
+    def test_above_diagonal_arrow(self, main: ModuleBase):
+        # Diagonal green arrow on the top arc of the circular HUD orbit ring ((732, 136), offset (+11, -29))
+        found = chest_indicators(main)
+        assert len(found) == 1
+        assert found[0].distance == 4
+        assert found[0].side == 'up'
+
     @image('base/world_day.webp')
     def test_none(self, main: ModuleBase):
         assert chest_indicators(main) == []
