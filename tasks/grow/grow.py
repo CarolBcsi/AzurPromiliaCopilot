@@ -336,7 +336,11 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
                                   team=True))
         if not members:
             return False
-        stock = self.soul_stock(members[0].index)
+        uncapped = [m for m in members if m.level < m.cap]
+        if not uncapped:
+            logger.info('All team 灵子 are already at their level cap')
+            return False
+        stock = self.soul_stock(uncapped[0].index)
         self.config.GrowCrystalExp.set(stock_exp(stock))
         available = spendable(stock, self.config.Grow.CrystalReserve)
         small = min(available, key=lambda item: item.exp) if available else None

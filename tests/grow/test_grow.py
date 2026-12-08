@@ -348,3 +348,52 @@ class TestLivePopups:
         monkeypatch.setattr(main, 'appear', lambda btn, *a, **kw: btn is soul_mod.SOUL_CLOSE)
         panel, cap = main.soul_read()
         assert panel.capped is True and panel.level == 60 and cap == 70
+
+    @image('base/world_day.webp')
+    def test_soul_leave_and_grow_team_soul_handle_capped_first_member(self, main: Grow, monkeypatch):
+        from assets.grow.character.asset import CHARACTER_CHECK
+        from tasks.grow import soul as soul_mod
+        from tasks.grow.keywords import Soul
+
+        # 1. soul_leave closes a breakthrough-capped soul page where SOUL_CHECK is hidden but SOUL_CLOSE is visible
+        state = {'stage': 'capped_soul'}
+        clicked = []
+
+        def fake_appear(btn, *a, **kw):
+            if state['stage'] == 'capped_soul':
+                return btn is soul_mod.SOUL_CLOSE
+            if state['stage'] == 'replace':
+                return btn is soul_mod.SOUL_REPLACE_BACK
+            return btn is CHARACTER_CHECK
+
+        def fake_appear_then_click(btn, *a, **kw):
+            if fake_appear(btn):
+                clicked.append(btn.name)
+                state['stage'] = 'replace' if btn is soul_mod.SOUL_CLOSE else 'character'
+                return True
+            return False
+
+        monkeypatch.setattr(main, 'appear', fake_appear)
+        monkeypatch.setattr(main, 'appear_then_click', fake_appear_then_click)
+        monkeypatch.setattr(main, 'handle_level_up_popup', lambda: False)
+        main.soul_leave()
+        assert clicked == ['SOUL_CLOSE', 'SOUL_REPLACE_BACK']
+
+        # 2. grow_team_soul queries soul_stock on the first uncapped team member (skipping Lv60/60 capped member 0)
+        any_soul = next(iter(Soul.instances.values()))
+        peeks = {
+            0: (60, 60, 0, 0),
+            2: (58, 60, 0, 6080),
+        }
+        stocked_rows = []
+        monkeypatch.setattr(main, 'character_enter', lambda: None)
+        monkeypatch.setattr(main, 'roster_team_rows', lambda: [0, 2])
+
+        def fake_peek(row):
+            main.soul_peeked = any_soul
+            return peeks[row]
+
+        monkeypatch.setattr(main, 'soul_peek', fake_peek)
+        monkeypatch.setattr(main, 'soul_stock', lambda row: (stocked_rows.append(row) or {}))
+        assert main.grow_team_soul() is False
+        assert stocked_rows == [2]

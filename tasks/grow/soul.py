@@ -124,14 +124,17 @@ class GrowSoul(GrowCharacter):
         """
         Pages:
             in: 装备替换
-            out: level-up page of the 灵子
+            out: level-up page of the 灵子 (or breakthrough-capped 灵子 page where SOUL_CHECK hides)
         """
         for _ in self.loop(timeout=20):
             if self.appear(SOUL_CHECK):
                 break
+            if self.appear(SOUL_CLOSE) and not self.appear(SOUL_REPLACE_CHECK) and not self.appear(SOUL_ENHANCE):
+                break
             if self.appear_then_click(SOUL_ENHANCE, interval=3):
                 continue
-        self.wait_until_stable(SOUL_CONFIRM)
+        if self.appear(SOUL_CHECK):
+            self.wait_until_stable(SOUL_CONFIRM)
 
     def soul_cells(self):
         return SOUL_CELLS.cells(self.device.image, self.match_multi(SOUL_MINUS, search=None))
@@ -161,13 +164,22 @@ class GrowSoul(GrowCharacter):
         Pages:
             in: level-up page of the 灵子
             out: its material picker
+
+        Returns:
+            bool: False when the 灵子 is breakthrough-capped (no material tray / SOUL_ADD button)
         """
         for _ in self.loop(timeout=20):
             if self.appear(SOUL_PICKER_CHECK):
                 break
+            if not self.appear(SOUL_CHECK) and self.appear(SOUL_CLOSE) and not self.appear(SOUL_ADD):
+                logger.info('Soul is at breakthrough cap (no material picker), skip picker open')
+                return False
             if self.appear_then_click(SOUL_ADD, interval=3):
                 continue
+        if not self.appear(SOUL_PICKER_CHECK):
+            return False
         self.wait_until_stable(SOUL_PICKER_CHECK)
+        return True
 
     def soul_picker_close(self):
         """
@@ -249,7 +261,7 @@ class GrowSoul(GrowCharacter):
                     self.device.click(SOUL_PICKER_CLOSE)
                     self.interval_reset(SOUL_PICKER_CLOSE, interval=2)
                 continue
-            if self.appear(SOUL_CHECK) and self.appear_then_click(SOUL_CLOSE, interval=2):
+            if self.appear_then_click(SOUL_CLOSE, interval=2):
                 continue
             if self.appear_then_click(SOUL_REPLACE_BACK, interval=2):
                 continue
@@ -266,7 +278,9 @@ class GrowSoul(GrowCharacter):
         """
         self.soul_replace_enter(row)
         self.soul_enhance_enter()
-        self.soul_picker_open()
+        if not self.soul_picker_open():
+            self.soul_leave()
+            return {}
         self.device.screenshot()
         stock = {cell.item: cell.count for cell in self.soul_cells()}
         logger.attr('CrystalStock', {item.cn: n for item, n in stock.items()})
