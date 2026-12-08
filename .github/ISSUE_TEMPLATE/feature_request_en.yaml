@@ -1,25 +1,55 @@
 name: Feature Request
-description: Request a feature in English
+description: Suggest a new task, strategy improvement, UI enhancement, or platform support (English)
 labels: ['feature request / 功能请求']
 body:
-  - type: textarea
-    id: describe
+  - type: markdown
     attributes:
-      label: Is your feature request related to a problem?
-      description: A short description of the problem
+      value: |
+        Feature requests and wishlist ideas are very welcome! Whether you want a new in-game activity automated, smarter decision logic for an existing task, or UI/UX improvements, feel free to share it here.
+        Want to build it yourself? Check out the [Development Guide](https://github.com/X-Zero-L/AzurPromiliaCopilot/blob/main/docs/DEVELOPMENT.md) and [Roadmap](https://github.com/X-Zero-L/AzurPromiliaCopilot/blob/main/docs/PLAN.md) — Pull Requests are always welcome!
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      description: Pick the area closest to your suggestion
+      options:
+        - New automated game task / activity
+        - Open-world exploration / navigation / minigames
+        - Homestead / Kibo catching & planning
+        - Commissions / Combat rotation / Endgame modes
+        - GUI / Configuration UX / Dashboard
+        - Cloud Game / Emulator / Multi-platform & Server support
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Desired Feature & Workflow
+      description: Describe what you want APC to automate, how it should decide what to do, and when it should stop.
+      placeholder: "e.g., Automatically handle ... on page ..., prioritizing ... and stopping once ..."
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation (Optional)
+      description: What manual chore or current limitation would this solve?
     validations:
       required: false
   - type: textarea
-    id: solution
+    id: screenshots
     attributes:
-      label: Solution
-      description: The feature you want, ideally with a screenshot of the game page (UID covered)
+      label: In-Game Screenshots or Context (Optional — cover your UID!)
+      description: |
+        Attaching 1280x720 screenshots of the relevant in-game screens/buttons makes template adaptation much faster.
+        Please mask your UID and nickname in the bottom corners before uploading.
     validations:
       required: false
-  - type: textarea
-    id: additional
+  - type: checkboxes
+    id: contribute
     attributes:
-      label: Additional context
-      description: Any other context or screenshots about the feature request.
-    validations:
-      required: false
+      label: Collaboration (Optional)
+      options:
+        - label: I am happy to help test this feature once implemented
+        - label: I am interested in helping capture assets or submitting a PR

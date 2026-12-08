@@ -137,6 +137,9 @@ class FlyMotion(MotionModel):
     COAST_WALK = 1.0
     INPUT_LAG = 0.1
     JUMP = False
+    # Aerial mounts turn on a ~5 m arc without an intermediate jump chance, so allow a ~180 deg U-turn
+    # to complete before firing a stall recovery.
+    STALL_TIME = 2.8
     SPEED_MAX = 26.
     TRAVEL_SPEED_MAX = 22.
     ADAPTIVE_SPEED = True
@@ -597,13 +600,14 @@ class GotoController:
             return self._release()
 
         # Stall
+        stall_time = getattr(self.motion, 'STALL_TIME', self.STALL_TIME)
         if self.best is None or remain < self.best - self.STALL_PROGRESS:
             self.best, self.best_time = remain, now
             self.predictive_stops = 0
             if self.jump_best is not None and remain < self.jump_best - self.JUMP_RESET_PROGRESS:
                 self.jumps = 0
                 self.jump_best = None
-        elif self.down and now - self.best_time > self.STALL_TIME and now - self.down_time > self.STALL_TIME:
+        elif self.down and now - self.best_time > stall_time and now - self.down_time > stall_time:
             if remain <= self.waypoint.blocked_threshold:
                 logger.info(f'Goto {self.waypoint}: blocked at {remain:.1f}m, close enough')
                 self.down = False

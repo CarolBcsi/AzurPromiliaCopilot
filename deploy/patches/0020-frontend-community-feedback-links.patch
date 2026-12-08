@@ -1,0 +1,797 @@
+diff --git a/frontend/src/i18n/DevTool.json b/frontend/src/i18n/DevTool.json
+index d871c60..c3cee10 100644
+--- a/frontend/src/i18n/DevTool.json
++++ b/frontend/src/i18n/DevTool.json
+@@ -13,6 +13,111 @@
+     "zh-TW": "設定",
+     "es-ES": "Ajustes"
+   },
++  "CommunityTitle": {
++    "en-US": "Feedback & Contributing",
++    "zh-CN": "反馈建议与开源共建",
++    "ja-JP": "フィードバックと開発参加",
++    "zh-TW": "回饋建議與開源共建",
++    "es-ES": "Comentarios y contribución"
++  },
++  "CommunityHelp": {
++    "en-US": "Have an idea for a new feature, ran into an issue, or want to write a task yourself? Feature requests, bug reports, and Pull Requests are always welcome.",
++    "zh-CN": "有想要的新功能、遇到了异常问题，或者想自己动手加任务？欢迎随时提交功能建议、上报问题或发起 PR 共建。",
++    "ja-JP": "欲しい新機能や不具合の報告、またはご自身での機能実装・PR 投稿も大歓迎です。",
++    "zh-TW": "有想要的新功能、遇到了異常問題，或者想自己動手加任務？歡迎隨時提交功能建議、回報問題或發起 PR 共建。",
++    "es-ES": "¿Tienes una idea para una nueva función, encontraste un error o quieres programar una tarea? Las sugerencias, reportes y Pull Requests son siempre bienvenidos."
++  },
++  "FeatureRequest": {
++    "en-US": "Feature Request",
++    "zh-CN": "功能建议",
++    "ja-JP": "機能リクエスト",
++    "zh-TW": "功能建議",
++    "es-ES": "Sugerir función"
++  },
++  "FeatureRequestDesc": {
++    "en-US": "Suggest a new automated game activity, smarter task strategy, or UI improvement.",
++    "zh-CN": "许愿想要新增的自动化玩法、现有任务策略优化或界面易用性改进。",
++    "ja-JP": "新しい自動化タスクや既存戦略の改善、UI の要望を提案します。",
++    "zh-TW": "許願想要新增的自動化玩法、現有任務策略優化或介面易用性改進。",
++    "es-ES": "Sugiere una nueva actividad automatizada, mejora de estrategia o cambio en la interfaz."
++  },
++  "BugReport": {
++    "en-US": "Report Bug",
++    "zh-CN": "问题反馈",
++    "ja-JP": "不具合報告",
++    "zh-TW": "問題回饋",
++    "es-ES": "Reportar error"
++  },
++  "BugReportDesc": {
++    "en-US": "Attach the zip under log/error (and cover your UID in screenshots) so issues can be fixed quickly.",
++    "zh-CN": "附上 log/error 目录下的 zip 日志包（截图请遮住左下角/右下角 UID），方便快速定位修复。",
++    "ja-JP": "log/error 内の zip ログを添付してください（スクリーンショットの UID は隠してください）。",
++    "zh-TW": "附上 log/error 目錄下的 zip 日誌包（截圖請遮住左下角/右下角 UID），方便快速定位修復。",
++    "es-ES": "Adjunta el archivo zip de log/error (y oculta tu UID en las capturas) para facilitar el diagnóstico."
++  },
++  "ContributePr": {
++    "en-US": "Contribute / PR",
++    "zh-CN": "参与开发 / PR",
++    "ja-JP": "開発参加 / PR",
++    "zh-TW": "參與開發 / PR",
++    "es-ES": "Contribuir / PR"
++  },
++  "ContributePrDesc": {
++    "en-US": "Want to build a feature or fix an issue yourself? Read the Development Guide & Roadmap and open a Pull Request.",
++    "zh-CN": "想自己动手写新功能或修问题？阅读开发指南与开发计划，欢迎直接提交 Pull Request。",
++    "ja-JP": "新機能の追加や修正に興味がある方は、開発ガイドとロードマップを参照して PR を送ってください。",
++    "zh-TW": "想自己動手寫新功能或修問題？閱讀開發指南與開發計畫，歡迎直接提交 Pull Request。",
++    "es-ES": "¿Quieres programar una función o corregir un fallo? Consulta la guía de desarrollo y envía un Pull Request."
++  },
++  "DevGuide": {
++    "en-US": "Dev Guide",
++    "zh-CN": "开发指南",
++    "ja-JP": "開発ガイド",
++    "zh-TW": "開發指南",
++    "es-ES": "Guía Dev"
++  },
++  "Roadmap": {
++    "en-US": "Roadmap",
++    "zh-CN": "开发计划",
++    "ja-JP": "ロードマップ",
++    "zh-TW": "開發計畫",
++    "es-ES": "Hoja de ruta"
++  },
++  "SubmitPr": {
++    "en-US": "Pull Requests",
++    "zh-CN": "提交 PR",
++    "ja-JP": "PR を送る",
++    "zh-TW": "提交 PR",
++    "es-ES": "Pull Requests"
++  },
++  "GitHubRepo": {
++    "en-US": "GitHub Repo",
++    "zh-CN": "GitHub 仓库",
++    "ja-JP": "GitHub リポジトリ",
++    "zh-TW": "GitHub 儲存庫",
++    "es-ES": "Repositorio GitHub"
++  },
++  "ReleaseNotes": {
++    "en-US": "Release Notes",
++    "zh-CN": "更新日志",
++    "ja-JP": "リリースノート",
++    "zh-TW": "更新日誌",
++    "es-ES": "Notas de versión"
++  },
++  "OfficialWebsite": {
++    "en-US": "Website (apc.moe)",
++    "zh-CN": "官方网站 (apc.moe)",
++    "ja-JP": "公式サイト (apc.moe)",
++    "zh-TW": "官方網站 (apc.moe)",
++    "es-ES": "Sitio web (apc.moe)"
++  },
++  "FeedbackShort": {
++    "en-US": "Feedback",
++    "zh-CN": "反馈",
++    "ja-JP": "要望・報告",
++    "zh-TW": "回饋",
++    "es-ES": "Feedback"
++  },
+   "AlasioTool": {
+     "en-US": "Alasio Tools",
+     "zh-CN": "Alasio 工具",
+diff --git a/frontend/src/lib/components/aside/ConfigAside.svelte b/frontend/src/lib/components/aside/ConfigAside.svelte
+index 0c6d594..dfa697e 100644
+--- a/frontend/src/lib/components/aside/ConfigAside.svelte
++++ b/frontend/src/lib/components/aside/ConfigAside.svelte
+@@ -3,6 +3,7 @@
+   import { goto } from "$app/navigation";
+   import { page } from "$app/state";
+   import { ScrollArea } from "$lib/components/ui/scroll-area";
++  import CommunityPopoverButton from "$lib/components/community/CommunityPopoverButton.svelte";
+   import { t } from "$lib/i18n";
+   import { cn } from "$lib/utils.js";
+   import { useTopic } from "$lib/ws";
+@@ -123,9 +124,10 @@
+     </div>
+   </ScrollArea>
+ 
+-  <!-- Settings button at the bottom -->
++  <!-- Community feedback & Settings buttons at the bottom -->
+   <!-- Style needs to be the same as ConfigItem -->
+-  <div class="flex flex-col items-center border-t border-border p-2">
++  <div class="flex flex-col items-center gap-1 border-t border-border p-2">
++    <CommunityPopoverButton />
+     <button
+       class={cn(
+         "relative flex w-16 cursor-pointer flex-col items-center rounded-md py-1.5 transition-colors hover:bg-accent",
+diff --git a/frontend/src/lib/components/community/CommunityLinksCard.svelte b/frontend/src/lib/components/community/CommunityLinksCard.svelte
+new file mode 100644
+index 0000000..9a14a50
+--- /dev/null
++++ b/frontend/src/lib/components/community/CommunityLinksCard.svelte
+@@ -0,0 +1,146 @@
++<script lang="ts">
++  import BookOpen from "@lucide/svelte/icons/book-open";
++  import Bug from "@lucide/svelte/icons/bug";
++  import CodeXml from "@lucide/svelte/icons/code-xml";
++  import ExternalLink from "@lucide/svelte/icons/external-link";
++  import GitPullRequest from "@lucide/svelte/icons/git-pull-request";
++  import Globe from "@lucide/svelte/icons/globe";
++  import MapIcon from "@lucide/svelte/icons/map";
++  import Sparkles from "@lucide/svelte/icons/sparkles";
++  import ArgGroupCard from "$lib/components/arg/ArgGroupCard.svelte";
++  import { i18nState, t } from "$lib/i18n";
++  import { getCommunityUrls } from "./links";
++
++  type Props = {
++    class?: string;
++  };
++  let { class: className }: Props = $props();
++
++  const urls = $derived(getCommunityUrls(i18nState.l));
++</script>
++
++<ArgGroupCard title={t.DevTool.CommunityTitle()} help={t.DevTool.CommunityHelp()} class={className}>
++  <div class="flex flex-col gap-3 pt-1">
++    <!-- Row 1: Feature Request -->
++    <div class="flex flex-col gap-2 rounded-lg border border-border/70 bg-muted/25 p-3 sm:flex-row sm:items-center sm:justify-between">
++      <div class="min-w-0 space-y-0.5">
++        <div class="flex items-center gap-1.5 text-sm font-semibold text-foreground">
++          <Sparkles class="h-4 w-4 shrink-0 text-primary" />
++          <span>{t.DevTool.FeatureRequest()}</span>
++        </div>
++        <p class="text-xs leading-relaxed text-muted-foreground">
++          {t.DevTool.FeatureRequestDesc()}
++        </p>
++      </div>
++      <a
++        href={urls.featureRequest}
++        target="_blank"
++        rel="noopener noreferrer"
++        class="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground shadow-xs transition-opacity hover:opacity-90"
++      >
++        <span>{t.DevTool.FeatureRequest()}</span>
++        <ExternalLink class="h-3.5 w-3.5" />
++      </a>
++    </div>
++
++    <!-- Row 2: Bug Report -->
++    <div class="flex flex-col gap-2 rounded-lg border border-border/70 bg-muted/25 p-3 sm:flex-row sm:items-center sm:justify-between">
++      <div class="min-w-0 space-y-0.5">
++        <div class="flex items-center gap-1.5 text-sm font-semibold text-foreground">
++          <Bug class="h-4 w-4 shrink-0 text-foreground/80" />
++          <span>{t.DevTool.BugReport()}</span>
++        </div>
++        <p class="text-xs leading-relaxed text-muted-foreground">
++          {t.DevTool.BugReportDesc()}
++        </p>
++      </div>
++      <a
++        href={urls.bugReport}
++        target="_blank"
++        rel="noopener noreferrer"
++        class="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground"
++      >
++        <span>{t.DevTool.BugReport()}</span>
++        <ExternalLink class="h-3.5 w-3.5" />
++      </a>
++    </div>
++
++    <!-- Row 3: Contribute / Pull Requests -->
++    <div class="flex flex-col gap-2.5 rounded-lg border border-border/70 bg-muted/25 p-3">
++      <div class="min-w-0 space-y-0.5">
++        <div class="flex items-center gap-1.5 text-sm font-semibold text-foreground">
++          <GitPullRequest class="h-4 w-4 shrink-0 text-foreground/80" />
++          <span>{t.DevTool.ContributePr()}</span>
++        </div>
++        <p class="text-xs leading-relaxed text-muted-foreground">
++          {t.DevTool.ContributePrDesc()}
++        </p>
++      </div>
++      <div class="flex flex-wrap items-center gap-2">
++        <a
++          href={urls.devGuide}
++          target="_blank"
++          rel="noopener noreferrer"
++          class="inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground"
++        >
++          <BookOpen class="h-3.5 w-3.5" />
++          <span>{t.DevTool.DevGuide()}</span>
++          <ExternalLink class="h-3 w-3 text-muted-foreground" />
++        </a>
++        <a
++          href={urls.roadmap}
++          target="_blank"
++          rel="noopener noreferrer"
++          class="inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground"
++        >
++          <MapIcon class="h-3.5 w-3.5" />
++          <span>{t.DevTool.Roadmap()}</span>
++          <ExternalLink class="h-3 w-3 text-muted-foreground" />
++        </a>
++        <a
++          href={urls.pulls}
++          target="_blank"
++          rel="noopener noreferrer"
++          class="inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground"
++        >
++          <GitPullRequest class="h-3.5 w-3.5" />
++          <span>{t.DevTool.SubmitPr()}</span>
++          <ExternalLink class="h-3 w-3 text-muted-foreground" />
++        </a>
++      </div>
++    </div>
++
++    <!-- Footer quick links -->
++    <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border/60 pt-2 text-xs text-muted-foreground">
++      <a
++        href={urls.repo}
++        target="_blank"
++        rel="noopener noreferrer"
++        class="inline-flex items-center gap-1 transition-colors hover:text-foreground"
++      >
++        <CodeXml class="h-3.5 w-3.5" />
++        <span>{t.DevTool.GitHubRepo()}</span>
++        <ExternalLink class="h-3 w-3" />
++      </a>
++      <a
++        href={urls.releases}
++        target="_blank"
++        rel="noopener noreferrer"
++        class="inline-flex items-center gap-1 transition-colors hover:text-foreground"
++      >
++        <span>{t.DevTool.ReleaseNotes()}</span>
++        <ExternalLink class="h-3 w-3" />
++      </a>
++      <a
++        href={urls.website}
++        target="_blank"
++        rel="noopener noreferrer"
++        class="inline-flex items-center gap-1 transition-colors hover:text-foreground"
++      >
++        <Globe class="h-3.5 w-3.5" />
++        <span>{t.DevTool.OfficialWebsite()}</span>
++        <ExternalLink class="h-3 w-3" />
++      </a>
++    </div>
++  </div>
++</ArgGroupCard>
+diff --git a/frontend/src/lib/components/community/CommunityPopoverButton.svelte b/frontend/src/lib/components/community/CommunityPopoverButton.svelte
+new file mode 100644
+index 0000000..d2543fe
+--- /dev/null
++++ b/frontend/src/lib/components/community/CommunityPopoverButton.svelte
+@@ -0,0 +1,156 @@
++<script lang="ts">
++  import BookOpen from "@lucide/svelte/icons/book-open";
++  import Bug from "@lucide/svelte/icons/bug";
++  import CodeXml from "@lucide/svelte/icons/code-xml";
++  import ExternalLink from "@lucide/svelte/icons/external-link";
++  import GitPullRequest from "@lucide/svelte/icons/git-pull-request";
++  import Globe from "@lucide/svelte/icons/globe";
++  import MapIcon from "@lucide/svelte/icons/map";
++  import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
++  import Sparkles from "@lucide/svelte/icons/sparkles";
++  import * as Popover from "$lib/components/ui/popover";
++  import { i18nState, t } from "$lib/i18n";
++  import { cn } from "$lib/utils";
++  import { getCommunityUrls } from "./links";
++
++  type Props = {
++    class?: string;
++  };
++  let { class: className }: Props = $props();
++
++  let open = $state(false);
++  const urls = $derived(getCommunityUrls(i18nState.l));
++
++  function closeMenu() {
++    open = false;
++  }
++</script>
++
++<Popover.Root bind:open>
++  <Popover.Trigger
++    class={cn(
++      "relative flex w-16 cursor-pointer flex-col items-center rounded-md py-1.5 text-foreground/85 transition-colors hover:bg-accent hover:text-primary",
++      open && "bg-accent text-primary",
++      className,
++    )}
++    aria-label={t.DevTool.CommunityTitle()}
++    title={t.DevTool.CommunityTitle()}
++  >
++    <div class="relative flex h-8 items-center justify-center">
++      <MessageSquarePlus class="h-5 w-5" strokeWidth="1.6" aria-hidden="true" />
++    </div>
++    <span class="line-clamp-2 text-center text-xs break-all" aria-hidden="true">
++      {t.DevTool.FeedbackShort()}
++    </span>
++  </Popover.Trigger>
++
++  <Popover.Content side="right" align="end" sideOffset={8} class="w-64 p-1.5">
++    <div class="px-2.5 py-1.5 text-xs font-semibold text-muted-foreground">
++      {t.DevTool.CommunityTitle()}
++    </div>
++
++    <div class="flex flex-col gap-0.5">
++      <a
++        href={urls.featureRequest}
++        target="_blank"
++        rel="noopener noreferrer"
++        onclick={closeMenu}
++        class="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-primary"
++      >
++        <span class="flex items-center gap-2">
++          <Sparkles class="h-4 w-4 shrink-0 text-primary" />
++          <span>{t.DevTool.FeatureRequest()}</span>
++        </span>
++        <ExternalLink class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
++      </a>
++
++      <a
++        href={urls.bugReport}
++        target="_blank"
++        rel="noopener noreferrer"
++        onclick={closeMenu}
++        class="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-primary"
++      >
++        <span class="flex items-center gap-2">
++          <Bug class="h-4 w-4 shrink-0 text-muted-foreground" />
++          <span>{t.DevTool.BugReport()}</span>
++        </span>
++        <ExternalLink class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
++      </a>
++
++      <a
++        href={urls.devGuide}
++        target="_blank"
++        rel="noopener noreferrer"
++        onclick={closeMenu}
++        class="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-primary"
++      >
++        <span class="flex items-center gap-2">
++          <BookOpen class="h-4 w-4 shrink-0 text-muted-foreground" />
++          <span>{t.DevTool.ContributePr()}</span>
++        </span>
++        <ExternalLink class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
++      </a>
++
++      <a
++        href={urls.pulls}
++        target="_blank"
++        rel="noopener noreferrer"
++        onclick={closeMenu}
++        class="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-primary"
++      >
++        <span class="flex items-center gap-2">
++          <GitPullRequest class="h-4 w-4 shrink-0 text-muted-foreground" />
++          <span>{t.DevTool.SubmitPr()}</span>
++        </span>
++        <ExternalLink class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
++      </a>
++
++      <a
++        href={urls.roadmap}
++        target="_blank"
++        rel="noopener noreferrer"
++        onclick={closeMenu}
++        class="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-primary"
++      >
++        <span class="flex items-center gap-2">
++          <MapIcon class="h-4 w-4 shrink-0 text-muted-foreground" />
++          <span>{t.DevTool.Roadmap()}</span>
++        </span>
++        <ExternalLink class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
++      </a>
++    </div>
++
++    <div class="my-1 border-t border-border"></div>
++
++    <div class="flex flex-col gap-0.5">
++      <a
++        href={urls.repo}
++        target="_blank"
++        rel="noopener noreferrer"
++        onclick={closeMenu}
++        class="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
++      >
++        <span class="flex items-center gap-2">
++          <CodeXml class="h-3.5 w-3.5 shrink-0" />
++          <span>{t.DevTool.GitHubRepo()}</span>
++        </span>
++        <ExternalLink class="h-3 w-3 shrink-0" />
++      </a>
++
++      <a
++        href={urls.website}
++        target="_blank"
++        rel="noopener noreferrer"
++        onclick={closeMenu}
++        class="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
++      >
++        <span class="flex items-center gap-2">
++          <Globe class="h-3.5 w-3.5 shrink-0" />
++          <span>{t.DevTool.OfficialWebsite()}</span>
++        </span>
++        <ExternalLink class="h-3 w-3 shrink-0" />
++      </a>
++    </div>
++  </Popover.Content>
++</Popover.Root>
+diff --git a/frontend/src/lib/components/community/CommunityQuickBar.svelte b/frontend/src/lib/components/community/CommunityQuickBar.svelte
+new file mode 100644
+index 0000000..7ca93c6
+--- /dev/null
++++ b/frontend/src/lib/components/community/CommunityQuickBar.svelte
+@@ -0,0 +1,53 @@
++<script lang="ts">
++  import Bug from "@lucide/svelte/icons/bug";
++  import GitPullRequest from "@lucide/svelte/icons/git-pull-request";
++  import Sparkles from "@lucide/svelte/icons/sparkles";
++  import { i18nState, t } from "$lib/i18n";
++  import { cn } from "$lib/utils";
++  import { getCommunityUrls } from "./links";
++
++  type Props = {
++    class?: string;
++  };
++  let { class: className }: Props = $props();
++
++  const urls = $derived(getCommunityUrls(i18nState.l));
++</script>
++
++<div
++  data-slot="community-quick-bar"
++  class={cn("flex flex-wrap items-center justify-between gap-1 border-t border-border/70 px-2.5 py-1.5", className)}
++>
++  <a
++    href={urls.featureRequest}
++    target="_blank"
++    rel="noopener noreferrer"
++    title={t.DevTool.FeatureRequestDesc()}
++    class="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-primary"
++  >
++    <Sparkles class="h-3 w-3 shrink-0 text-primary/80" />
++    <span>{t.DevTool.FeatureRequest()}</span>
++  </a>
++
++  <a
++    href={urls.bugReport}
++    target="_blank"
++    rel="noopener noreferrer"
++    title={t.DevTool.BugReportDesc()}
++    class="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
++  >
++    <Bug class="h-3 w-3 shrink-0" />
++    <span>{t.DevTool.BugReport()}</span>
++  </a>
++
++  <a
++    href={urls.devGuide}
++    target="_blank"
++    rel="noopener noreferrer"
++    title={t.DevTool.ContributePrDesc()}
++    class="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
++  >
++    <GitPullRequest class="h-3 w-3 shrink-0" />
++    <span>PR</span>
++  </a>
++</div>
+diff --git a/frontend/src/lib/components/community/links.test.ts b/frontend/src/lib/components/community/links.test.ts
+new file mode 100644
+index 0000000..fb486d8
+--- /dev/null
++++ b/frontend/src/lib/components/community/links.test.ts
+@@ -0,0 +1,24 @@
++import { describe, expect, it } from "vitest";
++import { APC_GITHUB_REPO_URL, APC_WEBSITE_URL, getCommunityUrls } from "./links";
++
++describe("getCommunityUrls", () => {
++  it("selects Chinese issue templates for zh-CN and zh-TW", () => {
++    for (const lang of ["zh-CN", "zh-TW"]) {
++      const urls = getCommunityUrls(lang);
++      expect(urls.featureRequest).toBe(`${APC_GITHUB_REPO_URL}/issues/new?template=feature_request_cn.yaml`);
++      expect(urls.bugReport).toBe(`${APC_GITHUB_REPO_URL}/issues/new?template=bug_report_cn.yaml`);
++      expect(urls.devGuide).toBe(`${APC_GITHUB_REPO_URL}/blob/main/docs/DEVELOPMENT.md`);
++      expect(urls.roadmap).toBe(`${APC_GITHUB_REPO_URL}/blob/main/docs/PLAN.md`);
++      expect(urls.pulls).toBe(`${APC_GITHUB_REPO_URL}/pulls`);
++      expect(urls.website).toBe(APC_WEBSITE_URL);
++    }
++  });
++
++  it("selects English issue templates for non-Chinese locales", () => {
++    for (const lang of ["en-US", "ja-JP", "es-ES", undefined]) {
++      const urls = getCommunityUrls(lang);
++      expect(urls.featureRequest).toBe(`${APC_GITHUB_REPO_URL}/issues/new?template=feature_request_en.yaml`);
++      expect(urls.bugReport).toBe(`${APC_GITHUB_REPO_URL}/issues/new?template=bug_report_en.yaml`);
++    }
++  });
++});
+diff --git a/frontend/src/lib/components/community/links.ts b/frontend/src/lib/components/community/links.ts
+new file mode 100644
+index 0000000..e36f7bd
+--- /dev/null
++++ b/frontend/src/lib/components/community/links.ts
+@@ -0,0 +1,31 @@
++export const APC_GITHUB_REPO_URL = "https://github.com/X-Zero-L/AzurPromiliaCopilot";
++export const APC_WEBSITE_URL = "https://apc.moe";
++
++export type CommunityUrls = {
++  repo: string;
++  featureRequest: string;
++  bugReport: string;
++  pulls: string;
++  devGuide: string;
++  roadmap: string;
++  releases: string;
++  website: string;
++};
++
++export function isChineseLocale(lang: string | null | undefined): boolean {
++  return lang === "zh-CN" || lang === "zh-TW";
++}
++
++export function getCommunityUrls(lang: string | null | undefined): CommunityUrls {
++  const suffix = isChineseLocale(lang) ? "cn" : "en";
++  return {
++    repo: APC_GITHUB_REPO_URL,
++    featureRequest: `${APC_GITHUB_REPO_URL}/issues/new?template=feature_request_${suffix}.yaml`,
++    bugReport: `${APC_GITHUB_REPO_URL}/issues/new?template=bug_report_${suffix}.yaml`,
++    pulls: `${APC_GITHUB_REPO_URL}/pulls`,
++    devGuide: `${APC_GITHUB_REPO_URL}/blob/main/docs/DEVELOPMENT.md`,
++    roadmap: `${APC_GITHUB_REPO_URL}/blob/main/docs/PLAN.md`,
++    releases: `${APC_GITHUB_REPO_URL}/releases`,
++    website: APC_WEBSITE_URL,
++  };
++}
+diff --git a/frontend/src/routes/(private)/config/[config_name]/+layout.svelte b/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
+index 2d9c47b..da0a163 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
+@@ -4,6 +4,7 @@
+   import type { ConfigTopicLike, WORKER_STATE } from "$lib/components/aside/types";
+   import { QueueDialog, Scheduler, type TaskQueueData, type TaskQueueI18n, type TaskRunningData } from "$lib/components/scheduler";
+   import { ScrollArea } from "$lib/components/ui/scroll-area";
++  import CommunityQuickBar from "$lib/components/community/CommunityQuickBar.svelte";
+   import { t } from "$lib/i18n";
+   import { NavContext, type NavLayout } from "$lib/slotcontext.svelte";
+   import { useTopic } from "$lib/ws";
+@@ -147,6 +148,7 @@
+     <ScrollArea class="min-h-0 w-full flex-1" bind:viewportRef={navViewport}>
+       <ConfigNav {config_name} {onCardClick} {onOverviewClick} {onDeviceClick} viewport={navViewport} />
+     </ScrollArea>
++    <CommunityQuickBar class="shrink-0" />
+   </div>
+ {/snippet}
+ 
+diff --git a/frontend/src/routes/(private)/dev/DevNav.svelte b/frontend/src/routes/(private)/dev/DevNav.svelte
+index edf9dc3..a38a422 100644
+--- a/frontend/src/routes/(private)/dev/DevNav.svelte
++++ b/frontend/src/routes/(private)/dev/DevNav.svelte
+@@ -4,6 +4,7 @@
+   import SafeBold from "$lib/components/aside/SafeBold.svelte";
+   import { SidebarContent, SidebarHeader, SidebarRow, SidebarTitle } from "$lib/components/sidebar-accordion";
+   import { ScrollArea } from "$lib/components/ui/scroll-area";
++  import CommunityQuickBar from "$lib/components/community/CommunityQuickBar.svelte";
+   import { devNavGroups, isNavPath } from "$lib/dev/nav";
+   import { cn } from "$lib/utils";
+ 
+@@ -48,12 +49,15 @@
+   </div>
+ {/snippet}
+ 
+-<ScrollArea class="h-full w-full">
+-  <aside class={cn("w-full pt-2 pb-4", className)} role="navigation" aria-label="Main navigation">
+-    {#each groups as group (group.id)}
+-      {#if group.items.length > 0}
+-        {@render navSection(group)}
+-      {/if}
+-    {/each}
+-  </aside>
+-</ScrollArea>
++<div class="flex h-full w-full flex-col overflow-hidden">
++  <ScrollArea class="min-h-0 w-full flex-1">
++    <aside class={cn("w-full pt-2 pb-4", className)} role="navigation" aria-label="Main navigation">
++      {#each groups as group (group.id)}
++        {#if group.items.length > 0}
++          {@render navSection(group)}
++        {/if}
++      {/each}
++    </aside>
++  </ScrollArea>
++  <CommunityQuickBar class="shrink-0" />
++</div>
+diff --git a/frontend/src/routes/(private)/dev/setting/+page.svelte b/frontend/src/routes/(private)/dev/setting/+page.svelte
+index 34f4149..8e1e371 100644
+--- a/frontend/src/routes/(private)/dev/setting/+page.svelte
++++ b/frontend/src/routes/(private)/dev/setting/+page.svelte
+@@ -1,5 +1,6 @@
+ <script lang="ts">
+   import ArgGroupCard from "$lib/components/arg/ArgGroupCard.svelte";
++  import CommunityLinksCard from "$lib/components/community/CommunityLinksCard.svelte";
+   import { t } from "$lib/i18n";
+   import { cardWidth } from "$lib/use/cardWidth.svelte";
+   import { elementSize } from "$lib/use/size.svelte";
+@@ -25,4 +26,5 @@
+     <ReturnToLoginTool />
+     <WindowControlsSimulateTool />
+   </ArgGroupCard>
++  <CommunityLinksCard class={cardClass} />
+ </div>
+diff --git a/frontend/src/routes/(private)/dev/updater/+page.svelte b/frontend/src/routes/(private)/dev/updater/+page.svelte
+index 471494d..bfb1024 100644
+--- a/frontend/src/routes/(private)/dev/updater/+page.svelte
++++ b/frontend/src/routes/(private)/dev/updater/+page.svelte
+@@ -1,7 +1,14 @@
+ <script lang="ts">
++  import CommunityLinksCard from "$lib/components/community/CommunityLinksCard.svelte";
++  import { cardWidth } from "$lib/use/cardWidth.svelte";
++  import { elementSize } from "$lib/use/size.svelte";
+   import ModManager from "./ModManager.svelte";
++
++  let containerSize = $state({ width: 0, height: 0 });
++  const cardClass = $derived(cardWidth(containerSize.width));
+ </script>
+ 
+-<div class="container mx-auto flex w-full flex-col gap-4 p-4 pb-20">
++<div class="container mx-auto flex w-full flex-col gap-4 p-4 pb-20" use:elementSize={containerSize}>
+   <ModManager />
++  <CommunityLinksCard class={cardClass} />
+ </div>
+diff --git a/webapp/main/external-url.test.ts b/webapp/main/external-url.test.ts
+new file mode 100644
+index 0000000..33f8fa7
+--- /dev/null
++++ b/webapp/main/external-url.test.ts
+@@ -0,0 +1,29 @@
++import { describe, expect, it } from "vitest";
++import { isAllowedExternalUrl } from "./external-url";
++
++describe("isAllowedExternalUrl", () => {
++  it("allows standard https and http external destinations", () => {
++    expect(
++      isAllowedExternalUrl(
++        "https://github.com/X-Zero-L/AzurPromiliaCopilot/issues/new?template=feature_request_cn.yaml",
++      ),
++    ).toBe(true);
++    expect(isAllowedExternalUrl("https://apc.moe")).toBe(true);
++    expect(isAllowedExternalUrl("http://example.org/docs")).toBe(true);
++  });
++
++  it("rejects local backend loopback origins", () => {
++    expect(isAllowedExternalUrl("http://127.0.0.1:22267/config/apc/overview")).toBe(false);
++    expect(isAllowedExternalUrl("http://localhost:5173/")).toBe(false);
++    expect(isAllowedExternalUrl("http://[::1]:22267/")).toBe(false);
++  });
++
++  it("rejects non-web protocols, malformed strings, and control characters", () => {
++    expect(isAllowedExternalUrl("app://bundle/")).toBe(false);
++    expect(isAllowedExternalUrl("file:///etc/passwd")).toBe(false);
++    expect(isAllowedExternalUrl("javascript:alert(1)")).toBe(false);
++    expect(isAllowedExternalUrl("mailto:user@example.com")).toBe(false);
++    expect(isAllowedExternalUrl("https://apc.moe\nhttps://evil.invalid")).toBe(false);
++    expect(isAllowedExternalUrl("")).toBe(false);
++  });
++});
+diff --git a/webapp/main/external-url.ts b/webapp/main/external-url.ts
+new file mode 100644
+index 0000000..19ac1b5
+--- /dev/null
++++ b/webapp/main/external-url.ts
+@@ -0,0 +1,35 @@
++/**
++ * Validate whether a URL requested via window.open / target="_blank" or an
++ * intercepted navigation should be handed off to the system browser via
++ * Electron's `shell.openExternal`.
++ *
++ * Security boundary:
++ * - Only standard `https:` and `http:` URLs are permitted (blocks `file:`,
++ *   `app:`, `javascript:`, `data:`, custom OS URI schemes, etc.).
++ * - Local loopback hosts (`127.0.0.1`, `localhost`, `::1`) are excluded so
++ *   internal backend routes never escape into external browser tabs.
++ */
++const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
++
++export function isAllowedExternalUrl(rawUrl: string): boolean {
++  if (!rawUrl || typeof rawUrl !== "string") return false;
++  if (/[\u0000-\u001F\u007F\s]/.test(rawUrl)) return false;
++
++  let parsed: URL;
++  try {
++    parsed = new URL(rawUrl);
++  } catch {
++    return false;
++  }
++
++  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
++    return false;
++  }
++
++  const host = parsed.hostname.toLowerCase();
++  if (!host || LOOPBACK_HOSTS.has(host)) {
++    return false;
++  }
++
++  return true;
++}
+diff --git a/webapp/main/window.ts b/webapp/main/window.ts
+index 084bad2..961d2e5 100644
+--- a/webapp/main/window.ts
++++ b/webapp/main/window.ts
+@@ -1,5 +1,5 @@
+ import * as path from "path";
+-import { BrowserWindow, app, ipcMain } from "electron";
++import { BrowserWindow, app, ipcMain, shell } from "electron";
+ import {
+   IPC_CONFIRM_CLOSE,
+   IPC_SHUTDOWN_STAGE,
+@@ -11,6 +11,7 @@ import {
+   IPC_WINDOW_MINIMIZE,
+ } from "../shared/ipc";
+ import { appState } from "./app-state";
++import { isAllowedExternalUrl } from "./external-url";
+ import { ShutdownStage, setQuittingProbe, shutdownBackend } from "./backend";
+ import { type StartupWindowMode, getStartupWindowMode } from "./startup-args";
+ 
+@@ -150,13 +151,22 @@ export function createWindow(): BrowserWindow {
+     const current = mainWindow?.webContents.getURL() ?? "";
+     if (url !== current) {
+       event.preventDefault();
++      if (isAllowedExternalUrl(url)) {
++        void shell.openExternal(url).catch(() => {});
++      }
+     }
+   });
+ 
+-  // window.open / target=_blank from the renderer: deny everything. The
+-  // embedded app never needs popups; external links are handled by the
+-  // frontend itself (if any) or simply do not work.
+-  mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
++  // window.open / target=_blank from the renderer or embedded frontend iframe:
++  // never spawn a child Electron BrowserWindow, but hand external http(s) links
++  // (such as GitHub Issues / Feature Requests / Pull Requests / apc.moe) off to
++  // the user's default system browser.
++  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
++    if (isAllowedExternalUrl(url)) {
++      void shell.openExternal(url).catch(() => {});
++    }
++    return { action: "deny" };
++  });
+ 
+   return mainWindow;
+ }

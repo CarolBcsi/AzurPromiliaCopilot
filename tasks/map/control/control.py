@@ -1161,6 +1161,18 @@ class MapControl(NavState):
                         return 'ground'
                 return 'none'
 
+            # Align camera toward heading before default-mount takeoff as well, so default flying mounts
+            # (e.g. 森彩灵蝶 after stepping backward away from a cliff) take off facing the destination
+            # rather than 180 deg backward.
+            if (
+                not self.nav_riding
+                and not self.is_mounted()
+                and heading is not None
+                and self.map_camera is not None
+                and abs(angle_diff(heading, self.map_camera)) > 70.
+            ):
+                self.camera_set(heading, threshold=45, trials=1)
+
             # Fast-path for players whose default mount (`当前骑乘`) IS a flying mount (~0.5 s instant takeoff)
             if _try_default_mount() == 'locked':
                 return False
@@ -1375,16 +1387,25 @@ class MapControl(NavState):
             # Brief settle so ballistic vertical drop finishes and character feet touch the ground
             # before follow-up actions (star-link entry, camera pan, interaction).
             t_settle = time.time()
-            prev_pos = self.minimap.update(self.device.image, rotation=False).position
+            init_res = self.minimap.update(self.device.image, rotation=False)
+            prev_pos = init_res.position
+            settled_cone = getattr(init_res, 'camera', None)
             min_settle = 0.45 if drop_height > 4.0 else 0.25
             while time.time() - t_settle < 1.0:
                 now = self.map_screenshot()
-                cur_pos = self.minimap.update(self.device.image, now=now, rotation=False).position
+                cur_res = self.minimap.update(self.device.image, now=now, rotation=False)
+                cur_pos = cur_res.position
+                if getattr(cur_res, 'camera', None) is not None:
+                    settled_cone = cur_res.camera
                 if time.time() - t_settle >= min_settle and cur_pos is not None and prev_pos is not None \
                         and distance(prev_pos, cur_pos) < 0.35:
                     break
                 if cur_pos is not None:
                     prev_pos = cur_pos
+            if settled_cone is not None:
+                ground_cam = (settled_cone + GotoController.CONE_OFFSET) % 360.
+                if self.map_camera is None or abs(angle_diff(ground_cam, self.map_camera)) > 25.:
+                    self.map_camera = ground_cam
             self.nav_riding = self.is_mounted()
         else:
             self.joystick.release()
@@ -1578,7 +1599,13 @@ class MapControl(NavState):
         last_target_bearing = None
         last_stall_pos = None
         last_stall_remain = None
+        prev_fly_remain = None
+        steer_since = time.time()
         prev_t = time.time()
+
+        def _mark_fly_landed_height(pos):
+            if end_y is not None:
+                self.nav_height_set(end_y, pos if pos is not None else waypoint.position)
         self.device.stuck_record_clear()
         self.device.click_record_clear()
         try:
@@ -1702,8 +1729,11 @@ class MapControl(NavState):
                                 now_esc = time.time()
                                 if controller.start_time is not None:
                                     controller.start_time += 0.9
+                                controller.last_position = None
                                 controller.last_time = now_esc
                                 controller.best_time = now_esc
+                                prev_fly_remain = None
+                                steer_since = now_esc
                                 prev_t = now_esc
                                 continue
                         else:
@@ -1768,8 +1798,11 @@ class MapControl(NavState):
                         now_after = time.time()
                         if controller.start_time is not None:
                             controller.start_time += extra_s
+                        controller.last_position = None
                         controller.last_time = now_after
                         controller.best_time = now_after
+                        prev_fly_remain = None
+                        steer_since = now_after
                         prev_t = now_after
                         continue
                     if climbing or descending:
@@ -1796,6 +1829,7 @@ class MapControl(NavState):
                         if landed_dist <= req_tol or (
                             target_has_drop and not target_has_upper_poly and landed_dist <= 1.1
                         ):
+                            _mark_fly_landed_height(landed)
                             self._nav_count('fly_arrive')
                             return ['arrive']
                         if landed_dist <= tuning['touchup_radius_m']:
@@ -1820,6 +1854,7 @@ class MapControl(NavState):
                                 )
                                 return ['stuck']
                             if touch_res == ['arrive']:
+                                _mark_fly_landed_height(self.minimap.position or landed)
                                 self._nav_count('fly_arrive')
                                 return ['arrive']
                             after = self.minimap.position
@@ -1828,10 +1863,12 @@ class MapControl(NavState):
                                 and after is not None
                                 and distance(after, waypoint.position) <= fallback_tol
                             ):
+                                _mark_fly_landed_height(after)
                                 self._nav_count('fly_arrive')
                                 return ['arrive']
                             return touch_res if touch_res != ['stuck'] else ['stuck']
                         return ['stuck']
+                    _mark_fly_landed_height(landed or position)
                     self._nav_count('fly_arrive')
                     logger.info(f'GotoFly {fly_wp}: arrive (drop-land), at {position}')
                     return ['arrive']
@@ -1883,6 +1920,10 @@ class MapControl(NavState):
                         position is not None
                         and controller.speed_est is not None
                         and not resting
+                        and closing
+                        and now - steer_since >= 0.9
+                        and prev_fly_remain is not None
+                        and remain <= prev_fly_remain - 0.15
                         and now - dashed >= 1.2
                     ):
                         dash_min = max(16.0, self.FLY_DASH_REMAIN) if target_has_drop else self.FLY_DASH_REMAIN
@@ -1890,6 +1931,8 @@ class MapControl(NavState):
                             joystick.dash()
                             dashed = now
                             self._nav_count('fly_dash')
+                    if position is not None:
+                        prev_fly_remain = remain
                 elif command.action == 'release':
                     if climbing or descending:
                         joystick.fly_vertical_release()
@@ -1984,11 +2027,14 @@ class MapControl(NavState):
                         now_after = time.time()
                         if controller.start_time is not None:
                             controller.start_time += hold_s + pulse
+                        controller.last_position = None
                         controller.last_time = now_after
                         controller.best_time = now_after
                         best_fly_remain = math.inf
                         orbit_sweep = 0.
                         last_target_bearing = None
+                        prev_fly_remain = None
+                        steer_since = now_after
                         controller.down = False
                         prev_t = now_after
                         self._nav_count('fly_climb_recover')
@@ -2008,6 +2054,7 @@ class MapControl(NavState):
                     if controller.camera is not None:
                         self.map_camera = controller.camera
                     if command.action == 'arrive':
+                        _mark_fly_landed_height(position)
                         self._nav_count('fly_arrive')
                     self.fly_land(dismount=end or command.action != 'arrive')
                     return [command.action]
@@ -2875,14 +2922,45 @@ class MapControl(NavState):
                         and self.nav_has_roof_above(self.minimap.plane, final_wp.position, final_wp.height)
                     ):
                         # Hybrid fly-to-cave-entrance / cliff-balcony-lip: when the final target sits under
-                        # a cave/building roof, fly to the last open-air NavMesh approach waypoint outside
-                        # the entrance (including disconnected balcony lips), then walk in.
+                        # a cave/building roof, trace connected 3D layer heights backward from `final_wp.height`
+                        # across `waypoints` (whose intermediate `via` points carry `height=None`), fly to the
+                        # last genuinely open-sky approach waypoint on that exact elevation layer (with no +5m
+                        # cliff overhang inside the 3.2m drop zone), then walk inside on that layer.
                         plane_id = self.minimap.plane
                         walk_grid = self.nav_walk()
                         mesh = getattr(walk_grid, 'mesh', None) if walk_grid is not None else None
+                        wp_heights = [wp.height for wp in waypoints]
+                        trace_y = float(final_wp.height)
+                        for h_idx in range(len(waypoints) - 1, -1, -1):
+                            if wp_heights[h_idx] is not None:
+                                trace_y = float(wp_heights[h_idx])
+                                continue
+                            if mesh is not None:
+                                pt_h = waypoints[h_idx].position
+                                cands_h = mesh.candidates(pt_h, radius=3.0)
+                                if cands_h:
+                                    best_tr = min(
+                                        cands_h,
+                                        key=lambda tr: abs(float(mesh.height(tr, pt_h)) - trace_y),
+                                    )
+                                    cand_layer_y = float(mesh.height(best_tr, pt_h))
+                                    if abs(cand_layer_y - trace_y) <= 18.0:
+                                        trace_y = cand_layer_y
+                            wp_heights[h_idx] = trace_y
+
                         for idx in range(len(waypoints) - 2, -1, -1):
                             cand = waypoints[idx]
-                            if self.nav_has_roof_above(plane_id, cand.position, cand.height):
+                            cand_y = wp_heights[idx]
+                            if self.nav_has_roof_above(plane_id, cand.position, cand_y):
+                                continue
+                            if (
+                                mesh is not None
+                                and cand_y is not None
+                                and any(
+                                    float(mesh.height(tr, cand.position)) > cand_y + 5.0
+                                    for tr in mesh.candidates(cand.position, radius=3.2)
+                                )
+                            ):
                                 continue
                             d_cand = distance(here, cand.position)
                             disconnected = (
@@ -2891,25 +2969,34 @@ class MapControl(NavState):
                                     here,
                                     cand.position,
                                     radius=3.0,
-                                    heights=(self.nav_height_here(here), cand.height),
+                                    heights=(self.nav_height_here(here), cand_y),
                                 )
                             )
                             if d_cand < 28.0 and not disconnected:
                                 continue
                             cand_path = None if disconnected else full_path[:idx + 1]
                             if self._should_fly_shortcut(
-                                here, cand.position, cand_path, walk=walk_grid, height=cand.height
+                                here, cand.position, cand_path, walk=walk_grid, height=cand_y
                             ):
                                 logger.info(
                                     f'Goto {final_wp}: hybrid fly-to-entrance wp#{idx + 1}/{len(waypoints)} '
                                     f'({d_cand:.0f}m air -> {len(waypoints) - idx - 1} indoor wps)'
                                 )
                                 self._nav_count('fly_shortcut')
-                                approach_wp = replace(cand, threshold=max(cand.get_threshold(True), 3.0))
+                                approach_wp = replace(
+                                    cand,
+                                    height=cand_y,
+                                    threshold=max(cand.get_threshold(True), 3.0),
+                                )
                                 fly_res = self._goto_fly(approach_wp, end=True)
                                 if fly_res == ['arrive']:
+                                    if cand_y is not None:
+                                        self.nav_height_set(cand_y, self.minimap.position or cand.position)
                                     results = ['arrive'] * (idx + 1)
-                                    waypoints = list(waypoints[idx + 1:])
+                                    waypoints = [
+                                        replace(wp, height=wp_heights[j]) if wp.height is None else wp
+                                        for j, wp in enumerate(waypoints[idx + 1:], start=idx + 1)
+                                    ]
                                 break
                 # Skip pre-mounting a ground mount when a single-target walk is likely to fly straight off
                 skip_ground_mount = False

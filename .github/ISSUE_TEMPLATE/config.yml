@@ -1,0 +1,14 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 🛠️ 参与开发 / 提交 PR · Development Guide & Pull Requests
+    url: https://github.com/X-Zero-L/AzurPromiliaCopilot/blob/main/docs/DEVELOPMENT.md
+    about: 了解 ALAS / SRC 状态循环与模板裁剪工作流（dev_tools.asset），欢迎提交新功能或修复 PR！
+  - name: 🗺️ 开发计划 · Roadmap (docs/PLAN.md)
+    url: https://github.com/X-Zero-L/AzurPromiliaCopilot/blob/main/docs/PLAN.md
+    about: 查看当前各模块进度、待完成特性与可认领方向
+  - name: 📖 安装与排障教程 · Install & Troubleshooting Guide
+    url: https://github.com/X-Zero-L/AzurPromiliaCopilot/blob/main/docs/INSTALL.md
+    about: 桌面版、网页云游戏、安卓模拟器 1280×720 设置校准与 Docker 部署说明
+  - name: 🌐 官方网站 · Official Website (apc.moe)
+    url: https://apc.moe
+    about: 四平台安装包下载、快速上手指南与常见问题解答

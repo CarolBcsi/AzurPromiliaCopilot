@@ -1,25 +1,55 @@
-name: 功能请求
-description: 使用中文进行功能请求
+name: 功能建议 / 许愿
+description: 提出想要的新任务、自动化策略、界面改进或多平台适配建议（中文）
 labels: ['feature request / 功能请求']
 body:
-  - type: textarea
-    id: describe
+  - type: markdown
     attributes:
-      label: 你的功能请求是否与问题有关？
-      description: 简要描述相关的问题
+      value: |
+        欢迎提出功能建议！无论是想要新增某个游戏玩法的自动托管、优化现有任务策略，还是改进软件界面与易用性，都可以在这里许愿。
+        如果你也想自己动手实现，欢迎参考 [开发指南](https://github.com/X-Zero-L/AzurPromiliaCopilot/blob/main/docs/DEVELOPMENT.md) 与 [开发计划](https://github.com/X-Zero-L/AzurPromiliaCopilot/blob/main/docs/PLAN.md) 直接提交 Pull Request。
+  - type: dropdown
+    id: category
+    attributes:
+      label: 建议类型
+      description: 选择最接近的模块分类
+      options:
+        - 新增游戏玩法 / 自动化任务
+        - 大世界探索 / 寻路 / 小游戏
+        - 家园经营 / 奇波捕捉与养成
+        - 日常委托 / 战斗连招 / 日渡尘影
+        - 软件界面 / 配置易用性 / 仪表盘
+        - 云游戏 / 模拟器 / 多平台与多服适配
+        - 其他建议
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: 你希望实现什么功能？
+      description: 描述你希望 APC 自动完成的操作、触发条件与预期效果（例如：从哪个入口进、优先选什么、做到什么程度停止）。
+      placeholder: 例如：希望在……页面支持自动……，当……时停止。
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 目前遇到的痛点或背景（可选）
+      description: 为什么需要这个功能？平时手操或现有脚本策略哪里不够顺手？
     validations:
       required: false
   - type: textarea
-    id: solution
+    id: screenshots
     attributes:
-      label: 解决方案
-      description: 描述你想要的功能，最好附上游戏里对应页面的截图（遮住 UID）
+      label: 游戏界面截图或补充资料（可选，请遮挡 UID）
+      description: |
+        如果涉及游戏内新页面、弹窗或按钮，附上 1280×720 游戏截图能大幅加快适配速度！
+        注意：上传前请遮住画面左下角 / 右下角的 UID 与玩家昵称。
     validations:
       required: false
-  - type: textarea
-    id: additional
+  - type: checkboxes
+    id: contribute
     attributes:
-      label: 其他内容
-      description: 关于该功能请求的任何其他背景或屏幕截图。
-    validations:
-      required: false
+      label: 参与协作（可选）
+      options:
+        - label: 功能上线后我愿意帮忙实测反馈
+        - label: 我有兴趣尝试一起编写代码或采集素材提交 PR

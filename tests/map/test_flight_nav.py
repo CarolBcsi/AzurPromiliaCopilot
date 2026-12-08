@@ -69,6 +69,9 @@ class _DummyDevice:
     def screenshot(self):
         return self.image
 
+    def screenshot_interval_set(self, *_a):
+        pass
+
 
 class _DummyNav(MapControl):
     def __init__(self):
@@ -726,11 +729,17 @@ def test_fly_land_descends_from_high_altitude_before_dismount(monkeypatch):
         'fly_vertical_release': lambda self: seq2.append('vert_rel'),
         'fly_down_hold': lambda self, on=True: seq2.append(f'fly_down:{on}'),
     })()
-    nav2.minimap.update = lambda img, now=None, rotation=False: type('R', (), {'position': (0.0, 0.0)})()
+    nav2.map_camera = 342.0
+    nav2.minimap.update = lambda img, now=None, rotation=False: type('R', (), {
+        'position': (0.0, 0.0),
+        'camera': 119.0,
+    })()
     nav2.map_screenshot = lambda: _adv_time()
     nav2.fly_land(dismount=True, quick=True, drop_height=4.0)
     assert 'fly_down:True' not in seq2
     assert seq2.index('mount_tap') < seq2.index('release')
+    # Post-dismount camera snap (342 -> 119 cone) must sync map_camera before any on-foot touchup walk
+    assert nav2.map_camera == pytest.approx((119.0 + GotoController.CONE_OFFSET) % 360.0)
 
 
 def test_world_start_trapped_teleports_out_of_pavilion_instead_of_reflying_from_trap(monkeypatch):
@@ -808,3 +817,180 @@ def test_route_walk_tight_threshold_has_solid_prop_blocked_fallback():
     assert w.route_walk([], stop, threshold=1.0) == 'arrive'
     assert captured[-1].threshold == 1.0
     assert captured[-1].blocked_threshold == 2.2
+
+
+def test_fly_motion_stall_time_allows_aerial_uturn_without_false_stuck():
+    from tasks.map.control.waypoint import MotionModel
+
+    wp = Waypoint((0.0, 50.0), threshold=3.0, speed='run')
+    fly_ctrl = GotoController(wp, end=False, camera=180.0, motion=FlyMotion)
+    # Frame 0 at t=0: 50.0m away; t=1.0..2.1s turning arc slightly increases distance to 52.0m
+    assert fly_ctrl.step((0.0, 0.0), 0.0).action == 'steer'
+    assert fly_ctrl.step((0.5, -1.0), 1.0).action == 'steer'
+    assert fly_ctrl.step((1.0, -1.5), 2.1).action == 'steer'
+    # At t=2.6s U-turn finishes and closes past 49.0m -> resets best without ever firing stuck
+    assert fly_ctrl.step((0.0, 1.0), 2.6).action == 'steer'
+
+    # Ground MotionModel keeps strict 1.6s stall detection (jumps at >1.6s when moved >= 0.5m retouch threshold)
+    gnd_ctrl = GotoController(wp, end=False, camera=0.0, motion=MotionModel)
+    assert gnd_ctrl.step((0.0, 0.0), 0.0).action == 'steer'
+    assert gnd_ctrl.step((0.55, 0.0), 1.8).action == 'jump'
+
+
+def test_fly_takeoff_aligns_camera_before_default_mount_takeoff():
+    nav = _DummyNav()
+    nav.map_camera = 210.0
+    nav.nav_default_mount_is_flyer = True
+    nav.nav_fly_has_stamina = False
+    events = []
+    nav.is_in_main = lambda: True
+    nav.is_mount_available = lambda: True
+    nav.is_mounted = lambda: False
+    nav.is_fly_up_locked = lambda: False
+    flying = [False]
+    nav.is_flying = lambda: flying[0]
+    nav.camera_set = lambda deg, threshold=45, trials=1: (
+        events.append(('camera_set', deg)),
+        setattr(nav, 'map_camera', deg),
+    )
+    nav._tap_mount_button_quick = lambda: (
+        events.append(('mount_tap',)),
+        flying.__setitem__(0, True),
+    )
+    nav._fly_climb_pulse = lambda s: events.append(('climb', round(s, 1)))
+    nav.joystick = type('J', (), {
+        'release': lambda self: None,
+        'fly_vertical_release': lambda self: None,
+        'tap': lambda self, *_a, **_kw: None,
+    })()
+
+    assert nav.fly_takeoff(climb_s=0.0, heading=20.0) is True
+    assert [e[0] for e in events[:2]] == ['camera_set', 'mount_tap']
+
+
+def test_goto_fly_holds_dash_during_reverse_uturn_and_updates_landed_height(monkeypatch):
+    import tasks.map.control.control as ctrl_mod
+
+    clock = [500.0]
+
+    def _now():
+        return clock[0]
+
+    monkeypatch.setattr(ctrl_mod.time, 'time', _now)
+
+    nav = _DummyNav()
+    nav.minimap.plane = 100000
+    nav.map_camera = 200.0
+    nav.nav_fly_has_stamina = False
+    nav.is_in_main = lambda: True
+    nav.nav_interrupted = lambda: None
+    nav._walk_combat = lambda *_a: False
+    nav.is_flying = lambda: True
+    nav.mount_dash_ready = lambda: True
+    nav.fly_takeoff = lambda climb_s=1.0, heading=None: True
+    nav.fly_land = lambda **_kw: None
+    nav.nav_flight_profile = lambda plane, s, e, h: (238.4, 238.4, 238.4)
+    nav._fly_climb_pulse = lambda s: clock.__setitem__(0, clock[0] + s)
+    landed_heights = []
+    nav.nav_height_set = lambda h, pos=None: landed_heights.append((h, pos))
+
+    dashes_at_pos = []
+    current_pos = [(0.0, 0.0)]
+
+    nav.joystick = type('J', (), {
+        'camera': 200.0,
+        'steer': lambda self, *_a, **_kw: None,
+        'dash': lambda self: dashes_at_pos.append(current_pos[0]),
+        'release': lambda self: None,
+        'fly_vertical_release': lambda self: None,
+        'fly_up_hold': lambda self, *_a: None,
+        'fly_down_hold': lambda self, *_a: None,
+    })()
+
+    # Trajectory toward (0, 60): first 3 frames drift backward (0,-2 -> 0,-4) during U-turn,
+    # then turn around and close steadily (0,0 -> 0,8 -> 0,20 -> 0,58.5 arrive).
+    fixes = [
+        (0.0, 0.0),
+        (0.0, -2.0),
+        (0.0, -4.0),
+        (0.0, 0.0),
+        (0.0, 8.0),
+        (0.0, 20.0),
+        (0.0, 58.5),
+    ]
+    idx = [0]
+
+    def _shot():
+        clock[0] += 0.45
+        return clock[0]
+
+    def _upd(img, now=None, rotation=False):
+        p = fixes[min(idx[0], len(fixes) - 1)]
+        current_pos[0] = p
+        idx[0] += 1
+        nav.minimap.position = p
+        cam = 200.0 if p[1] < 0 else 0.0
+        return type('R', (), {'position': p, 'local': True, 'camera': cam})()
+
+    nav.map_screenshot = _shot
+    nav.minimap.update = _upd
+
+    res = nav._goto_fly(Waypoint((0.0, 60.0), threshold=3.0, height=238.4), end=True, climb_s=0.0)
+    assert res == ['arrive']
+    # Must NEVER dash while drifting backward (y < 0), and must dash once closing (y >= 0)
+    assert all(p[1] >= 0.0 for p in dashes_at_pos)
+    assert len(dashes_at_pos) >= 1
+    assert landed_heights and landed_heights[-1][0] == pytest.approx(238.4)
+
+
+def test_hybrid_fly_to_cave_entrance_propagates_3d_layer_heights_on_400298():
+    from contextlib import nullcontext
+    from tasks.map.route.walk import load_walk
+
+    walk = load_walk(100000)
+    nav = _DummyNav()
+    nav.minimap.plane = 100000
+    nav.minimap.position = (437.5, -115.9)
+    nav.nav_fly_has_stamina = False
+    nav.nav_fly_speed = 11.0
+    nav.nav_walk = lambda plane=None: walk
+    nav.nav_fly_allowed = lambda: True
+    nav.nav_mount_allowed = lambda: False
+    nav.joystick = nullcontext()
+
+    flown_wps = []
+    walked_wps = []
+    height_sets = []
+
+    def _fake_fly(wp, end=True, climb_s=None):
+        flown_wps.append(wp)
+        nav.minimap.position = wp.position
+        return ['arrive']
+
+    def _fake_around(wp, end=True):
+        walked_wps.append(wp)
+        nav.minimap.position = wp.position
+        return ['arrive']
+
+    nav._goto_fly = _fake_fly
+    nav._goto_around = _fake_around
+    nav.nav_height_set = lambda h, pos=None: height_sets.append((h, pos))
+
+    # Build the real cave route to 400298 (464.0, -338.2, y=108.7) where intermediate via points have height=None:
+    # includes overhung points (454.5, -338.1) & (456.0, -341.0) under the +150m cliff, plus mouth (462.0, -343.0).
+    wps = [
+        Waypoint((440.0, -259.0)),
+        Waypoint((452.0, -277.0)),
+        Waypoint((454.5, -338.1)),
+        Waypoint((456.0, -341.0)),
+        Waypoint((462.0, -343.0)),
+        Waypoint((464.0, -338.2), threshold=2.0, height=108.7),
+    ]
+    res = nav.goto(*wps)
+    assert res == ['arrive'] * len(wps)
+    assert len(flown_wps) == 1
+    # Must fly to open-sky cave mouth (462.0, -343.0) at y≈105.1m, NOT overhung (454.5, -338.1) with height=None!
+    assert flown_wps[0].position == (462.0, -343.0)
+    assert flown_wps[0].height == pytest.approx(105.1, abs=1.5)
+    assert height_sets and height_sets[0][0] == pytest.approx(105.1, abs=1.5)
+    assert len(walked_wps) == 1 and walked_wps[0].height == pytest.approx(108.7)
