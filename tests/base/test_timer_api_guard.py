@@ -258,6 +258,91 @@ def test_cli_entry_fails_on_invalid_timer_call(tmp_path, monkeypatch, capsys):
     assert 'Timer.current()' in capsys.readouterr().err
 
 
+@pytest.mark.parametrize('statement', [
+    'def run(value=Timer(1).current()): pass',
+    'def run(*, value=Timer(1).current()): pass',
+    'callback = lambda value=Timer(1).current(): value',
+    '@Timer(1).current()\ndef run(): pass',
+    'def run(value: Timer(1).current()): pass',
+    'def run() -> Timer(1).current(): pass',
+    'value: Timer(1).current()',
+    'class Task(Timer(1).current()): pass',
+    'class Task(metaclass=Timer(1).current()): pass',
+    '@Timer(1).current()\nclass Task: pass',
+])
+def test_definition_expressions_are_checked(tmp_path, statement):
+    write_source(tmp_path, 'from alasio.base.timer import Timer\n' + statement)
+    errors = check_apc.run_all_checks(tmp_path)
+    assert len(errors) == 1, errors
+    assert 'Timer.current()' in errors[0]
+
+
+def test_fully_qualified_timer_import_is_checked(tmp_path):
+    write_source(tmp_path, '''
+        import alasio.base.timer
+        alasio.base.timer.Timer(1).current()
+    ''')
+    errors = check_apc.run_all_checks(tmp_path)
+    assert len(errors) == 1, errors
+    assert 'Timer.current()' in errors[0]
+
+
+def test_pep604_optional_timer_is_checked(tmp_path):
+    write_source(tmp_path, '''
+        from alasio.base.timer import Timer
+        def run(deadline: Timer | None):
+            deadline.current()
+    ''')
+    errors = check_apc.run_all_checks(tmp_path)
+    assert len(errors) == 1, errors
+    assert 'Timer.current()' in errors[0]
+
+
+def test_class_locals_do_not_shadow_module_timer_in_method_body(tmp_path):
+    write_source(tmp_path, '''
+        from alasio.base.timer import Timer
+        class Task:
+            Timer = object
+            def run(self):
+                Timer(1).current()
+    ''')
+    errors = check_apc.run_all_checks(tmp_path)
+    assert len(errors) == 1, errors
+    assert 'Timer.current()' in errors[0]
+
+
+@pytest.mark.parametrize('statement', [
+    '''
+    from alasio.base.timer import Timer
+    def run(deadline: Timer | object):
+        deadline.current()
+    ''',
+    '''
+    from alasio.base.timer import Timer
+    def run(xs, Other):
+        [(Timer := Other) for _ in xs]
+        Timer().current()
+    ''',
+    '''
+    from elsewhere import Timer
+    class Task:
+        from alasio.base.timer import Timer
+        def run(self):
+            Timer().current()
+    ''',
+    '''
+    from alasio.base.timer import Timer
+    class Task:
+        from elsewhere import Timer
+        def run(self, deadline: Timer):
+            deadline.current()
+    ''',
+])
+def test_uncertain_bindings_and_definition_scopes_are_not_guessed(tmp_path, statement):
+    write_source(tmp_path, statement)
+    assert check_apc.run_all_checks(tmp_path) == []
+
+
 def test_original_world_explore_typo_is_rejected_by_ci_entry(tmp_path):
     source = (check_apc.PROJECT_ROOT / 'tasks/explore/collectibles.py').read_text(encoding='utf-8')
     assert 'limit.current_time()' in source

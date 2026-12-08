@@ -388,6 +388,7 @@ class _TimerApiVisitor(ast.NodeVisitor):
     def __init__(self, methods, fluent):
         self.methods, self.fluent = methods, fluent
         self.bindings, self.writes, self.errors = {}, {}, []
+        self.method_scope = None
 
     @staticmethod
     def key(node):
@@ -400,6 +401,10 @@ class _TimerApiVisitor(ast.NodeVisitor):
     def kind(self, node):
         if isinstance(node, ast.Attribute):
             owner = self.kind(node.value)
+            if owner == 'alasio-package' and node.attr == 'base':
+                return 'alasio-base'
+            if owner == 'alasio-base' and node.attr == 'timer':
+                return 'timer-module'
             if owner == 'timer-module' and node.attr == 'Timer':
                 return 'constructor'
             if owner == 'typing-module' and node.attr in ('Optional', 'Annotated', 'Union'):
@@ -420,17 +425,23 @@ class _TimerApiVisitor(ast.NodeVisitor):
                 return None
         if self.kind(node) == 'constructor':
             return 'timer'
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+            return self.timer_union([node.left, node.right])
         if isinstance(node, ast.Subscript):
             wrapper = self.kind(node.value)
             parts = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
             if wrapper in ('Optional', 'Annotated'):
                 return self.annotation(parts[0])
-            if wrapper == 'Union' and any(self.annotation(part) == 'timer' for part in parts):
-                if all(
-                    self.annotation(part) == 'timer' or isinstance(part, ast.Constant) and part.value is None
-                    for part in parts
-                ):
-                    return 'timer'
+            if wrapper == 'Union':
+                return self.timer_union(parts)
+        return None
+
+    def timer_union(self, parts):
+        if any(self.annotation(part) == 'timer' for part in parts) and all(
+            self.annotation(part) == 'timer' or isinstance(part, ast.Constant) and part.value is None
+            for part in parts
+        ):
+            return 'timer'
         return None
 
     def bind(self, node, kind=None):
@@ -455,6 +466,8 @@ class _TimerApiVisitor(ast.NodeVisitor):
     def visit_Import(self, node):
         for alias in node.names:
             kind = 'timer-module' if alias.name == 'alasio.base.timer' and alias.asname else None
+            if alias.name == 'alasio.base.timer' and not alias.asname:
+                kind = 'alasio-package'
             if alias.name in ('typing', 'typing_extensions'):
                 kind = 'typing-module'
             self.bindings[alias.asname or alias.name.split('.')[0]] = kind
@@ -473,6 +486,7 @@ class _TimerApiVisitor(ast.NodeVisitor):
             self.bind(target, kind)
 
     def visit_AnnAssign(self, node):
+        self.visit(node.annotation)
         if node.value is not None:
             self.visit(node.value)
         self.bind(node.target, self.annotation(node.annotation) or self.kind(node.value))
@@ -485,19 +499,29 @@ class _TimerApiVisitor(ast.NodeVisitor):
         self.visit_Assign(ast.Assign(targets=[node.target], value=node.value))
 
     @staticmethod
-    def local_nodes(node):
+    def local_nodes(node, include_comprehensions=False):
         yield node
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda,
-                                 ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+        scopes = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+        if not include_comprehensions:
+            scopes += (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+        if not isinstance(node, scopes):
             for child in ast.iter_child_nodes(node):
-                yield from _TimerApiVisitor.local_nodes(child)
+                yield from _TimerApiVisitor.local_nodes(child, include_comprehensions)
 
     def visit_FunctionDef(self, node):
-        outer = self.bindings
         args = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
         args += [arg for arg in (node.args.vararg, node.args.kwarg) if arg is not None]
+        # These expressions use the enclosing namespace, before the function
+        # parameters and locals exist. Class-local names apply here, too.
+        expressions = [*node.decorator_list, *node.args.defaults, *node.args.kw_defaults,
+                       *(arg.annotation for arg in args), node.returns]
+        for expression in expressions:
+            if expression is not None:
+                self.visit(expression)
+        outer, method_scope = self.bindings, self.method_scope
         typed = {arg.arg: self.annotation(arg.annotation) for arg in args}
-        self.bindings = outer.copy()
+        self.bindings = (method_scope if method_scope is not None else outer).copy()
+        self.method_scope = None  # Nested functions close over these function locals.
         # A local binding shadows an imported constructor throughout the function.
         for item in (item for stmt in node.body for item in self.local_nodes(stmt)):
             if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Store):
@@ -511,14 +535,20 @@ class _TimerApiVisitor(ast.NodeVisitor):
         for stmt in node.body:
             self.visit(stmt)
         self.bindings = outer
+        self.method_scope = method_scope
         self.bindings[node.name] = None
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
     def visit_ClassDef(self, node):
-        outer = self.bindings
+        for expression in [*node.decorator_list, *node.bases, *(kw.value for kw in node.keywords)]:
+            self.visit(expression)
+        outer, previous_scope = self.bindings, self.method_scope
+        lexical = previous_scope if previous_scope is not None else outer
+        lexical = {key: value for key, value in lexical.items() if not key.startswith('self.')}
         collector = _TimerApiVisitor(self.methods, self.fluent)
         collector.bindings = {key: value for key, value in outer.items() if not key.startswith('self.')}
+        collector.method_scope = lexical
         for stmt in node.body:
             collector.visit(stmt)
         fields = {key: 'timer' for key, values in collector.writes.items() if values == {'timer'}}
@@ -527,10 +557,13 @@ class _TimerApiVisitor(ast.NodeVisitor):
                 if collector.bindings.get(stmt.target.id) == 'timer':
                     fields[f'self.{stmt.target.id}'] = 'timer'
         self.bindings = {key: value for key, value in outer.items() if not key.startswith('self.')}
-        self.bindings.update(fields)
+        # A class body is a namespace, not a closure of its methods. Keep
+        # class-local imports/reassignments out of method name resolution.
+        self.method_scope = dict(lexical, **fields)
         for stmt in node.body:
             self.visit(stmt)
         self.bindings = outer
+        self.method_scope = previous_scope
         self.bindings[node.name] = None
 
     def branches(self, bodies):
@@ -590,16 +623,28 @@ class _TimerApiVisitor(ast.NodeVisitor):
         for value in (node.key, node.value) if isinstance(node, ast.DictComp) else (node.elt,):
             self.visit(value)
         self.bindings = outer
+        # Unlike generator targets, walrus targets bind in the enclosing
+        # scope. Zero iterations are possible, so discard their type there.
+        for item in self.local_nodes(node, include_comprehensions=True):
+            if isinstance(item, ast.NamedExpr):
+                self.bind(item.target)
 
     visit_ListComp = visit_SetComp = visit_DictComp = visit_GeneratorExp = visit_comprehension_scope
 
     def visit_Lambda(self, node):
+        for default in [*node.args.defaults, *node.args.kw_defaults]:
+            if default is not None:
+                self.visit(default)
         outer, self.bindings = self.bindings, self.bindings.copy()
+        method_scope, self.method_scope = self.method_scope, None
+        if method_scope is not None:
+            self.bindings = method_scope.copy()
         for arg in [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs, node.args.vararg, node.args.kwarg]:
             if arg is not None:
                 self.bindings[arg.arg] = None
         self.visit(node.body)
         self.bindings = outer
+        self.method_scope = method_scope
 
 
 def check_timer_api(root: pathlib.Path = PROJECT_ROOT) -> List[str]:
