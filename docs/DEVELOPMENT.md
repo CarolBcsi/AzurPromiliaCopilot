@@ -181,6 +181,17 @@ CI 静态门禁（`ruff check .` + `python dev_tools/check_apc.py` + `tests/base
 4. **强制命名可观测性**：`tasks/` 中所有 `Ocr` / `Digit` / `DigitCounter` / `Duration` 必须显式传入 `name='OCR_...'`，确保日志输出 `[OCR_NAME 0.058s]` 耗时以便性能审计。
 5. **禁止函数/循环内硬编码框**：固定坐标 `Ocr((x1, y1, x2, y2), ...)` 必须提升为模块顶层常量，禁止在方法体或 `self.loop()` 循环内重复构造。
 
+## Timer API 门禁
+
+提交前运行 `python dev_tools/check_apc.py`，检查 `tasks/` 和 `module/` 中能确定类型的 Timer 调用。
+门禁读取当前安装的 Alasio `Timer` 公开方法，支持导入别名、完整模块路径、链式构造、局部绑定、明确的自身字段和 Timer 注解，
+包括 `Optional[Timer]`、`Annotated[Timer, ...]`、`Timer | None`。默认参数、装饰器、注解和类定义表达式里的调用也会检查。
+例如 `Timer(1).start().current()` 会报错；读取经过秒数应使用 `current_time()`。
+
+这是保守的静态检查，不是完整类型检查器：分支混合 Timer 与其他未知类型时放行，`Timer | Other` 同样不推断为 Timer；
+跨模块返回值、继承关系、动态属性和未知工厂返回类型不在推断范围内。合法的 `AbyssRotation.current()` 不受影响。
+门禁不能代替运行时回归测试；对应测试在 `tests/base/test_timer_api_guard.py` 和 `tests/explore/test_collectibles_timer.py`。
+
 ## 测试
 
 ```bash
@@ -266,5 +277,6 @@ git push -f https://github.com/X-Zero-L/AzurPromiliaCopilot.git packs
 ```bash
 python -m module.config.gen && git diff --exit-code module/config   # 生成物与定义一致（先检查 alasio 构建是否过期）
 ruff check .
+python dev_tools/check_apc.py
 python -m pytest
 ```
