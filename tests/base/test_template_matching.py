@@ -55,6 +55,27 @@ def test_color_only_needs_rgb_image_not_template_file():
     assert template.match_color(screen[:, :, 0]).error == MatchResult.ERROR_IMAGE_NOT_RGB
 
 
+@pytest.mark.parametrize('search', [None, 'full', (55, 45, 75, 65), (-45, -45, -25, -25)])
+def test_color_only_samples_template_area_within_search_crop(search):
+    template = Template(area=(60, 50, 70, 60), color=(100, 110, 120))
+    screen = np.zeros((90, 100, 3), dtype=np.uint8)
+    screen[50:60, 60:70] = (105, 115, 125)
+
+    result = template.match_color(screen, search=search)
+
+    assert result, (result.error, result.colordiff)
+    assert result.colordiff == pytest.approx(5)
+    assert result.area == template.area
+    assert result.button == template.area
+
+    # A matching background must not hide a different color inside the template area.
+    screen[:] = (100, 110, 120)
+    screen[50:60, 60:70] = 0
+    rejected = template.match_color(screen, search=search)
+    assert not rejected
+    assert rejected.colordiff == pytest.approx(120)
+
+
 def test_luma_accepts_grayscale_screenshot_and_rgb_template(sample):
     template, screen = sample
     assert template.match_template_luma(rgb2luma(screen))
