@@ -38,7 +38,6 @@ Chest:
       task: WorldExplore
   displays:
     - [ Chest, Scheduler, ExploreCurrentScan ]
-    - [ MountFeed ]
 
 Gather:
   groups:
@@ -48,7 +47,6 @@ Gather:
       task: WorldExplore
   displays:
     - [ Gather, Scheduler ]
-    - [ MountFeed ]
 
 Explore:
   groups:
@@ -58,4 +56,3 @@ Explore:
       task: WorldExplore
   displays:
     - [ Explore, Scheduler ]
-    - [ MountFeed ]

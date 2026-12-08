@@ -37,6 +37,7 @@ def test_ten_domain_nav_structure_and_order():
     explore_cards = [k for k in explore_nav if k != '_info']
     assert explore_cards == [
         'card-WorldExplore-WorldExplore',
+        'card-WorldExplore-MountFeed',
         'card-WorldExplore-ExploreRegionOverview',
         'card-ExploreReset-ExploreReset',
         'card-Chest-Chest',

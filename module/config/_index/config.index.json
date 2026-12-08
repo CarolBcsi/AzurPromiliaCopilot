@@ -43,8 +43,8 @@
       "explore/explore_i18n.json"
     ],
     "config": {
-      "task": ["WorldExplore", "ExploreReset"],
-      "group": [["Chest", "Chest"], ["Chest", "ExploreCurrentScan"], ["Chest", "MountFeed"], ["Chest", "Scheduler"], ["Gather", "Gather"], ["Gather", "MountFeed"], ["Gather", "Scheduler"], ["Explore", "Explore"], ["Explore", "MountFeed"], ["Explore", "Scheduler"]]
+      "task": ["WorldExplore", "ExploreReset", "Gather", "Explore"],
+      "group": [["Chest", "Chest"], ["Chest", "ExploreCurrentScan"], ["Chest", "Scheduler"]]
     }
   },
   "grow": {
