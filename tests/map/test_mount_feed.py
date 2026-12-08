@@ -225,3 +225,49 @@ class TestMountSatietyDashAndFeed:
         assert harness.ensure_mount_fed() is True
         assert SNACK_BAG_THRESHOLD_PLUS.name in harness.clicks
         assert SNACK_BAG_ONEKEY.name in harness.clicks
+
+    @image('map/control/hud_on_foot.webp')
+    def test_nav_link_drop_syncs_live_minimap_camera_after_dismount(self, main: MapControl):
+        from tasks.map.route.navmesh import LinkPoint
+
+        seen_cameras = []
+        seen_steers = []
+
+        class Joystick:
+            camera = 0.
+
+            def steer(self, b, run=False):
+                seen_cameras.append(self.camera)
+                seen_steers.append((round(b), run))
+
+            def jump(self):
+                pass
+
+            def release(self):
+                pass
+
+        class State:
+            position = (500.0, -131.3)
+            rotation = 170.
+            camera = 176.
+
+        class Tracker:
+            position = (500.3, -127.1)
+            camera = 176.
+
+            def update(self, _img, rotation=False):
+                return State()
+
+        # Simulate stale map_camera=292 left over before dismount while live minimap cone is C:176
+        main.map_camera = 292.
+        main.nav_riding = False
+        main.__dict__['minimap'] = Tracker()
+        main.__dict__['joystick'] = Joystick()
+        main.device.screenshot = lambda: main.device.image
+        main.LINK_HOLD = {'drop': 0.1}
+        main.LINK_SETTLE = 0.05
+
+        assert main.nav_link('drop', LinkPoint(499.2, -127.8, 'drop', -4.6), (500.0, -131.3)) == 'over'
+        assert seen_cameras[0] == 176.
+        assert main.map_camera == 176.
+

@@ -2728,13 +2728,19 @@ class MapControl(MountSnackMixin, NavState):
     def _nav_link_pad(self, takeoff, landing, height=0.):
         """Jump onto a bounce mushroom / jump pad center and wait for launch and landing near `landing`."""
         joystick = self.joystick
-        joystick.camera = self.map_camera or 0.
+        live_cam = getattr(self.minimap, 'camera', None)
+        joystick.camera = live_cam if live_cam is not None else (self.map_camera or 0.)
         last = here = None
         launched = False
         jumped = 0.
         try:
             for _ in self.loop(timeout=self.LINK_HOLD.get('pad', 8.), skip_first=False):
-                fix = self.minimap.update(self.device.image, rotation=False).position
+                state = self.minimap.update(self.device.image, rotation=False)
+                cam = getattr(state, 'camera', None)
+                if cam is not None:
+                    joystick.camera = cam
+                    self.map_camera = cam
+                fix = state.position
                 if fix is not None:
                     last, here = here, fix
                 if here is None:
@@ -2796,13 +2802,21 @@ class MapControl(MountSnackMixin, NavState):
         if kind == 'pad':
             return self._nav_link_pad(takeoff, landing, height)
         joystick = self.joystick
-        joystick.camera = self.map_camera or 0.
+        live_cam = getattr(self.minimap, 'camera', None)
+        joystick.camera = live_cam if live_cam is not None else (self.map_camera or 0.)
         rad = math.radians(heading)
         need = max(self.LINK_ACROSS * across, 0.5)
+        cur_pos = [getattr(self.minimap, 'position', None)]
 
         def measure():
             # Metres along the line to the landing and off it, None without a fix
-            here = self.minimap.update(self.device.image, rotation=False).position
+            state = self.minimap.update(self.device.image, rotation=False)
+            cam = getattr(state, 'camera', None)
+            if cam is not None:
+                joystick.camera = cam
+                self.map_camera = cam
+            here = state.position
+            cur_pos[0] = here
             if here is None:
                 return None
             dx, dz = here[0] - takeoff[0], here[1] - takeoff[1]
@@ -2816,7 +2830,12 @@ class MapControl(MountSnackMixin, NavState):
                 joystick.steer(heading, run=False)
                 aligned = False
                 for _ in self.loop(timeout=self.LINK_TURN, skip_first=False):
-                    facing = self.minimap.update(self.device.image, rotation=True).rotation
+                    state = self.minimap.update(self.device.image, rotation=True)
+                    cam = getattr(state, 'camera', None)
+                    if cam is not None:
+                        joystick.camera = cam
+                        self.map_camera = cam
+                    facing = state.rotation
                     if facing is not None and abs(angle_diff(facing, heading)) <= self.LINK_FACING:
                         aligned = True
                         break
@@ -2827,16 +2846,29 @@ class MapControl(MountSnackMixin, NavState):
                 joystick.jump()
                 jumps = self.LINK_JUMPS.get(kind, 1) - 1
             else:
-                joystick.steer(heading, run=True)
+                start_here = cur_pos[0]
+                drop_heading = (
+                    bearing(start_here, landing)
+                    if start_here is not None and distance(start_here, landing) > 0.4
+                    else heading
+                )
+                joystick.steer(drop_heading, run=True)
                 jumps = 0
             # Held towards the landing until she is across, LINK_HOLD seconds at most; then until she stands.
             # Not across yet LINK_JUMP_GAP seconds after a jump: the next one, in the air
-            jumped = time.time()
+            started = time.time()
+            jumped = started
+            drop_hopped = False
             done = None
             for _ in self.loop(timeout=self.LINK_HOLD.get(kind, 1.), skip_first=False):
                 done = measure()
                 if done is not None and done[0] >= need:
                     break
+                if kind == 'drop' and cur_pos[0] is not None and distance(cur_pos[0], landing) > 0.4:
+                    joystick.steer(bearing(cur_pos[0], landing), run=True)
+                    if not drop_hopped and done is not None and done[0] < 0.35 and time.time() - started >= 0.45:
+                        joystick.jump()
+                        drop_hopped = True
                 if jumps and time.time() - jumped >= self.LINK_JUMP_GAP:
                     joystick.jump()
                     jumps -= 1
