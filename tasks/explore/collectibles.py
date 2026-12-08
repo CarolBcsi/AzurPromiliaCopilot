@@ -1369,7 +1369,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             after = getattr(getattr(self, 'minimap', None), 'position', None)
             stop_kind = getattr(stop, 'kind', '') or getattr(target, 'kind', '')
             accept_tol = (
-                max(float(threshold) + 0.85, 2.25)
+                max(float(threshold) + 2.3, 3.8)
                 if stop_kind in PUZZLE_OBJECT_KINDS
                 else max(float(threshold) + 0.55, 1.65)
             )
