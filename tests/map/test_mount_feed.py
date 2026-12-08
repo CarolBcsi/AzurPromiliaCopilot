@@ -271,3 +271,22 @@ class TestMountSatietyDashAndFeed:
         assert seen_cameras[0] == 176.
         assert main.map_camera == 176.
 
+    def test_full_speed_spire_cap_and_mounted_via_orbit_damping(self):
+        from tasks.map.control.control import MountMotion
+        from tasks.map.control.waypoint import GotoController
+
+        mc = MapControl.__new__(MapControl)
+        mc.device = SimpleNamespace(is_cloud_web=True)
+        tuning = mc._nav_flight_tuning()
+        # At full 8.0 m/s fed flight speed on CloudWeb, 0.61s * 8.0 = 4.88m carry must not be clipped at 3.3m
+        lead = min(tuning['spire_cap_m'], tuning['spire_lead_s'] * 8.0)
+        assert 4.7 <= lead <= 5.1
+
+        ctrl = GotoController(Waypoint((39.8, -718.2), speed='run'), end=False, camera=330., motion=MountMotion)
+        cmd1 = ctrl.step((40.1, -725.0), 0.0)
+        assert cmd1.action == 'steer' and cmd1.run is True
+        # Passing 4.8m east of the via requires a >60 deg turn inside 7.5m: throttle run=False to tighten turn radius
+        cmd2 = ctrl.step((44.3, -717.8), 0.4)
+        assert cmd2.action == 'steer' and cmd2.run is False
+
+

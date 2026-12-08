@@ -661,8 +661,19 @@ class GotoController:
                 self.predictive_stops += 1
                 self.approach_bearing = target_bearing
                 return self._release()
-        # Run far away, walk the last metres so a frame interval of travel stays within the threshold
+        # Run far away, walk the last metres so a frame interval of travel stays within the threshold.
+        # Full-speed ground mounts (~8 m/s at >=30% satiety) have a ~4.8m run turning radius (>3.5m via threshold),
+        # so throttle down to inner-ring walk tilt on sharp close-range turns to avoid orbiting intermediate vias.
         run = self.waypoint.speed == 'run' and (not self.end or remain > self.walk_distance())
+        if (
+            run
+            and not self.end
+            and self.motion.RUN_SPEED > 6.5
+            and remain <= 7.5
+            and self.steer_bearing is not None
+            and abs(angle_diff(target_bearing, self.steer_bearing)) >= 50.
+        ):
+            run = False
         return self._steer(target_bearing, run, now, age=age)
 
     def walk_distance(self):
