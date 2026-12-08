@@ -18,6 +18,8 @@ Catches bug classes that Ruff's generic rules cannot see on their own:
    - Every `Ocr` / `Digit` / `DigitCounter` / `Duration` in `tasks/` must declare an explicit `name='...'` for
      runtime `[<NAME> 0.058s]` profiling, and fixed literal boxes must be module-level constants rather than
      recreated inside functions or `self.loop()` bodies.
+5. Calls to nonexistent methods on statically known Alasio Timer values, checked
+   against the installed framework API rather than a global method-name ban.
 """
 import ast
 import importlib
@@ -30,6 +32,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from module.base.button import ClickButton  # noqa: E402
+from alasio.base.timer import Timer  # noqa: E402
 
 SLEEP_ALLOWLIST = frozenset({
     # Background screenshot producer thread pacing (produces frames, not a UI wait)
@@ -379,6 +382,244 @@ def check_ocr_discipline(root: pathlib.Path = PROJECT_ROOT) -> List[str]:
     return errors
 
 
+class _TimerApiVisitor(ast.NodeVisitor):
+    """Small, conservative binding tracker; unknown values are deliberately unchecked."""
+
+    def __init__(self, methods, fluent):
+        self.methods, self.fluent = methods, fluent
+        self.bindings, self.writes, self.errors = {}, {}, []
+
+    @staticmethod
+    def key(node):
+        if isinstance(node, ast.Name):
+            return node.id
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == 'self':
+            return f'self.{node.attr}'
+        return None
+
+    def kind(self, node):
+        if isinstance(node, ast.Attribute):
+            owner = self.kind(node.value)
+            if owner == 'timer-module' and node.attr == 'Timer':
+                return 'constructor'
+            if owner == 'typing-module' and node.attr in ('Optional', 'Annotated', 'Union'):
+                return node.attr
+        if isinstance(node, ast.Call):
+            if self.kind(node.func) == 'constructor':
+                return 'timer'
+            if isinstance(node.func, ast.Attribute) and node.func.attr in self.fluent:
+                if self.kind(node.func.value) in ('timer', 'constructor'):
+                    return 'timer'
+        return self.bindings.get(self.key(node))
+
+    def annotation(self, node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            try:
+                node = ast.parse(node.value, mode='eval').body
+            except SyntaxError:
+                return None
+        if self.kind(node) == 'constructor':
+            return 'timer'
+        if isinstance(node, ast.Subscript):
+            wrapper = self.kind(node.value)
+            parts = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
+            if wrapper in ('Optional', 'Annotated'):
+                return self.annotation(parts[0])
+            if wrapper == 'Union' and any(self.annotation(part) == 'timer' for part in parts):
+                if all(
+                    self.annotation(part) == 'timer' or isinstance(part, ast.Constant) and part.value is None
+                    for part in parts
+                ):
+                    return 'timer'
+        return None
+
+    def bind(self, node, kind=None):
+        key = self.key(node)
+        if key is not None:
+            self.bindings[key] = kind
+            if key.startswith('self.'):
+                self.writes.setdefault(key, set()).add(kind)
+        elif isinstance(node, (ast.Tuple, ast.List)):
+            for item in node.elts:
+                self.bind(item)
+
+    def visit_ImportFrom(self, node):
+        for alias in node.names:
+            kind = None
+            if node.module == 'alasio.base.timer' and alias.name == 'Timer':
+                kind = 'constructor'
+            elif node.module in ('typing', 'typing_extensions') and alias.name in ('Optional', 'Annotated', 'Union'):
+                kind = alias.name
+            self.bindings[alias.asname or alias.name] = kind
+
+    def visit_Import(self, node):
+        for alias in node.names:
+            kind = 'timer-module' if alias.name == 'alasio.base.timer' and alias.asname else None
+            if alias.name in ('typing', 'typing_extensions'):
+                kind = 'typing-module'
+            self.bindings[alias.asname or alias.name.split('.')[0]] = kind
+
+    def visit_Call(self, node):
+        if isinstance(node.func, ast.Attribute) and self.kind(node.func.value) in ('timer', 'constructor'):
+            if not node.func.attr.startswith('_') and node.func.attr not in self.methods:
+                hint = ' Use current_time() for elapsed seconds.' if node.func.attr == 'current' else ''
+                self.errors.append((node.lineno, f'Timer.{node.func.attr}() is not in the installed Timer API.{hint}'))
+        self.generic_visit(node)
+
+    def visit_Assign(self, node):
+        self.visit(node.value)
+        kind = self.kind(node.value)
+        for target in node.targets:
+            self.bind(target, kind)
+
+    def visit_AnnAssign(self, node):
+        if node.value is not None:
+            self.visit(node.value)
+        self.bind(node.target, self.annotation(node.annotation) or self.kind(node.value))
+
+    def visit_AugAssign(self, node):
+        self.generic_visit(node)
+        self.bind(node.target)
+
+    def visit_NamedExpr(self, node):
+        self.visit_Assign(ast.Assign(targets=[node.target], value=node.value))
+
+    @staticmethod
+    def local_nodes(node):
+        yield node
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda,
+                                 ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            for child in ast.iter_child_nodes(node):
+                yield from _TimerApiVisitor.local_nodes(child)
+
+    def visit_FunctionDef(self, node):
+        outer = self.bindings
+        args = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
+        args += [arg for arg in (node.args.vararg, node.args.kwarg) if arg is not None]
+        typed = {arg.arg: self.annotation(arg.annotation) for arg in args}
+        self.bindings = outer.copy()
+        # A local binding shadows an imported constructor throughout the function.
+        for item in (item for stmt in node.body for item in self.local_nodes(stmt)):
+            if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Store):
+                self.bindings[item.id] = None
+            elif isinstance(item, (ast.Import, ast.ImportFrom)):
+                for alias in item.names:
+                    self.bindings[alias.asname or alias.name.split('.')[0]] = None
+            elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                self.bindings[item.name] = None
+        self.bindings.update(typed)
+        for stmt in node.body:
+            self.visit(stmt)
+        self.bindings = outer
+        self.bindings[node.name] = None
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_ClassDef(self, node):
+        outer = self.bindings
+        collector = _TimerApiVisitor(self.methods, self.fluent)
+        collector.bindings = {key: value for key, value in outer.items() if not key.startswith('self.')}
+        for stmt in node.body:
+            collector.visit(stmt)
+        fields = {key: 'timer' for key, values in collector.writes.items() if values == {'timer'}}
+        for stmt in node.body:
+            if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                if collector.bindings.get(stmt.target.id) == 'timer':
+                    fields[f'self.{stmt.target.id}'] = 'timer'
+        self.bindings = {key: value for key, value in outer.items() if not key.startswith('self.')}
+        self.bindings.update(fields)
+        for stmt in node.body:
+            self.visit(stmt)
+        self.bindings = outer
+        self.bindings[node.name] = None
+
+    def branches(self, bodies):
+        before, outcomes = self.bindings.copy(), []
+        for body in bodies:
+            self.bindings = before.copy()
+            for stmt in body:
+                self.visit(stmt)
+            outcomes.append(self.bindings)
+        self.bindings = {
+            key: value for key, value in outcomes[0].items()
+            if all(outcome.get(key) == value for outcome in outcomes)
+        }
+
+    def visit_If(self, node):
+        self.visit(node.test)
+        self.branches([node.body, node.orelse])
+
+    def visit_For(self, node):
+        self.visit(node.iter)
+        self.bind(node.target)
+        self.branches([[], node.body + node.orelse])
+
+    visit_AsyncFor = visit_For
+
+    def visit_While(self, node):
+        self.visit(node.test)
+        self.branches([[], node.body + node.orelse])
+
+    def visit_Try(self, node):
+        self.branches([[], node.body + node.orelse, *[[handler] for handler in node.handlers]])
+        for stmt in node.finalbody:
+            self.visit(stmt)
+
+    def visit_ExceptHandler(self, node):
+        if node.name:
+            self.bindings[node.name] = None
+        for stmt in node.body:
+            self.visit(stmt)
+
+    def visit_With(self, node):
+        for item in node.items:
+            self.visit(item.context_expr)
+            self.bind(item.optional_vars)
+        for stmt in node.body:
+            self.visit(stmt)
+
+    visit_AsyncWith = visit_With
+
+    def visit_comprehension_scope(self, node):
+        outer, self.bindings = self.bindings, self.bindings.copy()
+        for generator in node.generators:
+            self.visit(generator.iter)
+            self.bind(generator.target)
+            for condition in generator.ifs:
+                self.visit(condition)
+        for value in (node.key, node.value) if isinstance(node, ast.DictComp) else (node.elt,):
+            self.visit(value)
+        self.bindings = outer
+
+    visit_ListComp = visit_SetComp = visit_DictComp = visit_GeneratorExp = visit_comprehension_scope
+
+    def visit_Lambda(self, node):
+        outer, self.bindings = self.bindings, self.bindings.copy()
+        for arg in [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs, node.args.vararg, node.args.kwarg]:
+            if arg is not None:
+                self.bindings[arg.arg] = None
+        self.visit(node.body)
+        self.bindings = outer
+
+
+def check_timer_api(root: pathlib.Path = PROJECT_ROOT) -> List[str]:
+    """Check known Timer calls in tasks/module; no imports of the inspected files."""
+    methods = {name for name in dir(Timer) if not name.startswith('_') and callable(getattr(Timer, name))}
+    fluent = {
+        name for name in methods
+        if str(getattr(getattr(Timer, name), '__annotations__', {}).get('return', '')).split('.')[-1]
+        in ('Self', 'Timer')
+    }
+    errors = []
+    for base in ('tasks', 'module'):
+        for py in sorted((root / base).rglob('*.py')):
+            visitor = _TimerApiVisitor(methods, fluent)
+            visitor.visit(ast.parse(py.read_text(encoding='utf-8'), filename=str(py)))
+            rel = py.relative_to(root).as_posix()
+            errors.extend(f'{rel}:{line}: {message}' for line, message in visitor.errors)
+    return errors
+
+
 def run_all_checks(root: pathlib.Path = PROJECT_ROOT) -> List[str]:
     return (
         check_click_button_in_appear(root)
@@ -386,6 +627,7 @@ def run_all_checks(root: pathlib.Path = PROJECT_ROOT) -> List[str]:
         + check_box_coordinates(root)
         + check_forbidden_attr_typos(root)
         + check_ocr_discipline(root)
+        + check_timer_api(root)
     )
 
 
@@ -398,7 +640,7 @@ def main() -> int:
         return 1
     print(
         'APC static guards passed: 0 ClickButton->appear bugs, 0 forbidden sleeps in tasks/, '
-        '0 invalid boxes, 0 OCR discipline violations.'
+        '0 invalid boxes, 0 OCR discipline violations, 0 invalid Timer API calls.'
     )
     return 0
 
