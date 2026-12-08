@@ -123,6 +123,7 @@ class MapControl(NavState):
     # Seconds the joystick is held towards the landing. A link worked when the character got LINK_ACROSS of the
     # way across; one that did not is a stuck walk there, marked so the plan stops using it
     LINK_TAKEOFF = 1.
+    DROP_TAKEOFF = 1.6
     PAD_TAKEOFF = 3.0
     PAD_CROSS = 6.
     LINK_JUMPS = {'jump': 2, 'gap': 2}
@@ -979,7 +980,9 @@ class MapControl(NavState):
             end_y = float(target_y)
         else:
             hs = _heights_at(target)
-            end_y = max(hs) if hs else start_y
+            # When caller omits target_y (e.g. a 2D ground waypoint or nearby chest indicator), select the
+            # mesh layer nearest our starting elevation rather than an unrelated overhead cliff/sky-island.
+            end_y = min(hs, key=lambda h: abs(h - start_y)) if hs else start_y
         peak_y = max(start_y, end_y)
         cap = peak_y + 25.0
         for k in range(1, 9):
@@ -1004,6 +1007,21 @@ class MapControl(NavState):
     def _fly_max_dist(self):
         return self.FLY_MAX_DIST_TRUE if self.nav_fly_has_stamina is False else self.FLY_MAX_DIST
 
+    def _nav_target_has_roof(self, plane, target, height=None, start=None) -> bool:
+        """
+        Roof/overhang check that also protects `height=None` ground waypoints by resolving the mesh layer
+        nearest `start` (or `self.minimap.position`) before checking `nav_has_roof_above`.
+        """
+        if not plane:
+            return False
+        eff_y = height
+        if eff_y is None:
+            ref = start if start is not None else getattr(self.minimap, 'position', None)
+            _, eff_y, _ = self.nav_flight_profile(plane, ref or target, target, target_y=None)
+        if eff_y is None:
+            return False
+        return self.nav_has_roof_above(plane, target, eff_y)
+
     def _should_fly_shortcut(self, here, target, path, walk=None, height=None):
         """
         Universal ETA-based decision to fly directly from `here` to `target`:
@@ -1018,13 +1036,19 @@ class MapControl(NavState):
         plane = self.minimap.plane
         climb_need_early = self.nav_flight_climb_need(plane, here, target, target_y=height) if plane else 0.
         # When no ground path exists to the target's elevation layer (path is None, e.g. a floating 星律 or
-        # rock pillar 5-14 m away) or target sits on a >=5m cliff ledge nearby, allow short-hop vertical takeoff
-        min_dist = 2.0 if path is None else (6.0 if climb_need_early >= 5.0 else 15.)
+        # rock pillar 5-14 m away) or target with explicit height sits on a >=5m cliff ledge nearby, allow
+        # short-hop vertical takeoff; keep >=18m floor for un-heighted 2D ground walks that already have a path.
+        if path is None:
+            min_dist = 2.0
+        elif height is not None and climb_need_early >= 5.0:
+            min_dist = 6.0
+        else:
+            min_dist = 18.0 if height is None else 15.0
         if straight < min_dist or straight > self._fly_max_dist():
             return False
         if plane and not self.nav_flight_clear_of_gates(plane, here, target):
             return False
-        if height is not None and plane and self.nav_has_roof_above(plane, target, height):
+        if plane and self._nav_target_has_roof(plane, target, height=height, start=here):
             return False
         if path is None:
             return True
@@ -2292,7 +2316,8 @@ class MapControl(NavState):
                     controller.last_position, controller.last_time = reckon.position, time.time()
                     continue
             controller.camera_hint(result.camera)
-            command = controller.step(position, now, age=time.time() - now, local=local)
+            cloud_lag = 0.18 if self._nav_is_cloud() else 0.0
+            command = controller.step(position, now, age=time.time() - now + cloud_lag, local=local)
             reckoned = f' reckoned ({position[0]:.1f}, {position[1]:.1f})' if reckon is not None else ''
             logger.info(f'{result}{reckoned} -> {command.action} {command.bearing:.0f} run={command.run} '
                         f'camera={command.camera:.0f}')
@@ -2510,11 +2535,19 @@ class MapControl(NavState):
                             return fly_res
                         if fly_res == ['stuck']:
                             continue
+                    cur_y = heights[0] if heights else None
+                    same_floor = (
+                        cur_y is not None
+                        and waypoint.height is not None
+                        and abs(cur_y - waypoint.height) <= 6.0
+                    )
                     if distance(here, waypoint.position) <= 10.0 \
-                            and (not self.minimap.plane
+                            and (same_floor
+                                 or not self.minimap.plane
                                  or not self.nav_has_roof_above(self.minimap.plane, waypoint.position,
                                                                 waypoint.height)):
-                        # Within a few metres of an off-mesh open-air ledge/rock/island: try finishing on foot
+                        # Within a few metres on the same cave/ground floor (e.g. a solid puzzle pedestal cut out
+                        # of Recast) or an off-mesh open-air ledge/rock/island: finish the final approach on foot.
                         close_res = self._goto(waypoint, end=end, motion=MotionModel)
                         if close_res == ['arrive']:
                             return close_res
@@ -2539,8 +2572,9 @@ class MapControl(NavState):
                     self._nav_count('unreachable')
                     return ['unreachable']
                 path = plan.points
-                # ETA-based aerial shortcut over long cliff/water detours (or straight legs on fast flying mounts)
-                if _can_try_fly(here) and self._should_fly_shortcut(
+                # ETA-based aerial shortcut over long cliff/water detours (only on terminal waypoints; multi-waypoint
+                # ground routes already evaluated whole-route & hybrid fly-to-entrance in goto()).
+                if end and _can_try_fly(here) and self._should_fly_shortcut(
                         here, waypoint.position, path, walk=walk, height=waypoint.height):
                     fly_tried_at = here
                     fly_attempts += 1
@@ -2576,7 +2610,10 @@ class MapControl(NavState):
                                 f'at ({here_pos[0]:.1f}, {here_pos[1]:.1f})')
                     self._nav_count('skip_via')
                     continue
-                takeoff = self.PAD_TAKEOFF if kind == 'pad' else self.LINK_TAKEOFF
+                takeoff = (
+                    self.PAD_TAKEOFF if kind == 'pad'
+                    else (self.DROP_TAKEOFF if kind == 'drop' else self.LINK_TAKEOFF)
+                )
                 stop = Waypoint(target, threshold=takeoff if link else None, expected_end=waypoint.expected_end)
                 if link and self.nav_riding:
                     # A jump/pad on a mount clears nothing: ride up close, dismount, then brake onto takeoff
@@ -2622,7 +2659,9 @@ class MapControl(NavState):
                     and distance(position, waypoint.position) <= self._fly_max_dist() \
                     and (not self.minimap.plane or (
                         self.nav_flight_clear_of_gates(self.minimap.plane, position, waypoint.position)
-                        and not self.nav_has_roof_above(self.minimap.plane, waypoint.position, waypoint.height))):
+                        and not self._nav_target_has_roof(
+                            self.minimap.plane, waypoint.position, height=waypoint.height, start=position
+                        ))):
                 # Ground route stalled repeatedly on terrain/ledge: lift off into flight to clear it
                 fly_tried_at = position
                 fly_attempts += 1
@@ -2894,6 +2933,28 @@ class MapControl(NavState):
                 # waypoints around rivers/cliffs/towns, evaluate flying directly to the final destination
                 # BEFORE mounting a ground mount or walking ground via detours.
                 tail = self._whole_route_tail(waypoints)
+                wp_heights = None
+                if tail is not None and tail[-1].height is not None:
+                    walk_grid_h = self.nav_walk()
+                    mesh_h = getattr(walk_grid_h, 'mesh', None) if walk_grid_h is not None else None
+                    wp_heights = [wp.height for wp in waypoints]
+                    trace_y = float(tail[-1].height)
+                    for h_idx in range(len(waypoints) - 1, -1, -1):
+                        if wp_heights[h_idx] is not None:
+                            trace_y = float(wp_heights[h_idx])
+                            continue
+                        if mesh_h is not None:
+                            pt_h = waypoints[h_idx].position
+                            cands_h = mesh_h.candidates(pt_h, radius=3.0)
+                            if cands_h:
+                                best_tr = min(
+                                    cands_h,
+                                    key=lambda tr: abs(float(mesh_h.height(tr, pt_h)) - trace_y),
+                                )
+                                cand_layer_y = float(mesh_h.height(best_tr, pt_h))
+                                if abs(cand_layer_y - trace_y) <= 18.0:
+                                    trace_y = cand_layer_y
+                        wp_heights[h_idx] = trace_y
                 if tail is not None and self.nav_fly_allowed():
                     here = self.minimap.position
                     final_wp = tail[-1]
@@ -2929,24 +2990,6 @@ class MapControl(NavState):
                         plane_id = self.minimap.plane
                         walk_grid = self.nav_walk()
                         mesh = getattr(walk_grid, 'mesh', None) if walk_grid is not None else None
-                        wp_heights = [wp.height for wp in waypoints]
-                        trace_y = float(final_wp.height)
-                        for h_idx in range(len(waypoints) - 1, -1, -1):
-                            if wp_heights[h_idx] is not None:
-                                trace_y = float(wp_heights[h_idx])
-                                continue
-                            if mesh is not None:
-                                pt_h = waypoints[h_idx].position
-                                cands_h = mesh.candidates(pt_h, radius=3.0)
-                                if cands_h:
-                                    best_tr = min(
-                                        cands_h,
-                                        key=lambda tr: abs(float(mesh.height(tr, pt_h)) - trace_y),
-                                    )
-                                    cand_layer_y = float(mesh.height(best_tr, pt_h))
-                                    if abs(cand_layer_y - trace_y) <= 18.0:
-                                        trace_y = cand_layer_y
-                            wp_heights[h_idx] = trace_y
 
                         for idx in range(len(waypoints) - 2, -1, -1):
                             cand = waypoints[idx]
@@ -2997,7 +3040,13 @@ class MapControl(NavState):
                                         replace(wp, height=wp_heights[j]) if wp.height is None else wp
                                         for j, wp in enumerate(waypoints[idx + 1:], start=idx + 1)
                                     ]
+                                    wp_heights = None
                                 break
+                if waypoints and wp_heights is not None and len(wp_heights) == len(waypoints):
+                    waypoints = [
+                        replace(wp, height=wp_heights[j]) if wp.height is None else wp
+                        for j, wp in enumerate(waypoints)
+                    ]
                 # Skip pre-mounting a ground mount when a single-target walk is likely to fly straight off
                 skip_ground_mount = False
                 if len(waypoints) == 1 and self.nav_fly_allowed() and self.nav_fly_has_stamina is False:
@@ -3026,7 +3075,10 @@ class MapControl(NavState):
                             continue
                     if link:
                         # A take-off point of the caller (World keeps the LinkPoints of its plan)
-                        takeoff = self.PAD_TAKEOFF if kind == 'pad' else self.LINK_TAKEOFF
+                        takeoff = (
+                    self.PAD_TAKEOFF if kind == 'pad'
+                    else (self.DROP_TAKEOFF if kind == 'drop' else self.LINK_TAKEOFF)
+                )
                         if waypoint.threshold is None or waypoint.threshold > takeoff:
                             waypoint = replace(waypoint, threshold=takeoff)
                     if self.nav_riding and (end or link) and not self._nav_dismounting:

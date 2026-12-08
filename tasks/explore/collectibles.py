@@ -2491,9 +2491,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         self.device.screenshot()
         if not self.is_in_main():
             self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
-        # Opportunistically open any reward chest spawned by solving the puzzle
-        opened_chest = self._open_puzzle_reward_chest(stop, desc)
         if tapped:
+            # Opportunistically open any reward chest spawned by solving the puzzle
+            opened_chest = self._open_puzzle_reward_chest(stop, desc)
             if (
                 not grid_solved
                 and not opened_chest
@@ -2550,14 +2550,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if not grid_tried and prefer_grid_first and self.is_in_main() and self._should_blind_cast_puzzle(stop):
             # Active combat squad lacks this puzzle's element -> golden halo stays OFF and translucent
             # hint OCR can miss on bright terrain (live-verified on 丰饶谷地 冰/光/水 puzzles!).
-            # Cast the exact mapped element once from the 9-slot grid so zero puzzles are silently skipped.
+            # Cast the exact mapped element once from the 9-slot grid WHILE STILL AT THE MONUMENT
+            # before scanning 20m around for reward chests.
             logger.info(f'Puzzle {desc}: blind-casting mapped {elem} slot via 9-slot grid to guarantee solve')
             self._try_puzzle_grid_slots(desc, element=elem, single_shot=True)
             self.device.screenshot()
             if not self.is_in_main():
                 self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
-            if self.is_in_main():
-                self._open_puzzle_reward_chest(stop, desc)
+        if self.is_in_main():
+            self._open_puzzle_reward_chest(stop, desc)
         self.collected_counts['puzzle'] += 1
         return DONE
 

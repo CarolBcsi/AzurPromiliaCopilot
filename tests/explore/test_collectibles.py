@@ -1115,3 +1115,56 @@ class TestLiveCalibratedUpgrades:
         )
         assert wc._find_inland_upper_pad(boulder_wumi) is None
 
+    def test_collect_puzzle_checks_monument_distance_and_blind_casts_before_reward_chest_walk(self, monkeypatch):
+        import math
+        from types import SimpleNamespace
+        from tasks.explore import collectibles as col
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+
+        class _FakeDev:
+            image = np.zeros((720, 1280, 3), dtype=np.uint8)
+
+            def screenshot(self):
+                return self.image
+
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.device = _FakeDev()
+        wc.config = SimpleNamespace(WorldExplore_PuzzleGrid='use_existing', WorldExplore_PuzzleGridOrder='')
+        wc.collected_counts = {'puzzle': 0}
+        wc.minimap = SimpleNamespace(plane=100000, position=(173.7, 605.8))
+        wc.is_in_main = lambda: True
+        wc.interact_row = lambda *a, **kw: None
+        wc.loop = lambda timeout=20: iter(range(3))
+        wc._should_blind_cast_puzzle = lambda stop: True
+
+        events = []
+
+        def _fake_cast(desc, element='', single_shot=False):
+            # Must still be standing at the monument (0.6m away), NOT 14.7m away at an unrelated chest!
+            assert math.dist(wc.minimap.position, (173.7, 606.4)) <= 1.0
+            events.append(('blind_cast', element, single_shot))
+            return True
+
+        def _fake_reward_chest(stop, desc):
+            # Simulate harvest_nearby_chests walking 14.7m away to a nearby chest indicator at (187.6, 601.5)
+            wc.minimap.position = (187.6, 601.5)
+            events.append(('reward_chest', wc.minimap.position))
+            return False
+
+        wc._try_puzzle_grid_slots = _fake_cast
+        wc._open_puzzle_reward_chest = _fake_reward_chest
+
+        monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: False)
+        monkeypatch.setattr(col.OCR_PUZZLE_HINT, 'ocr_single_line', lambda img: '')
+        monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
+
+        target = RouteTarget(
+            position=(173.7, 606.4), kind='creature_puzzle', object_id=3600774, spawner=999008, plane=100000
+        )
+        stop = RouteStop(kind='creature_puzzle', position=(173.7, 606.4), target=target)
+        assert wc.collect_puzzle(stop) == 'done'
+        assert events[0] == ('blind_cast', '地', True)
+        assert events[1][0] == 'reward_chest'
+        assert wc.collected_counts['puzzle'] == 1
+

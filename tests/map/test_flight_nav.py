@@ -994,3 +994,104 @@ def test_hybrid_fly_to_cave_entrance_propagates_3d_layer_heights_on_400298():
     assert flown_wps[0].height == pytest.approx(105.1, abs=1.5)
     assert height_sets and height_sets[0][0] == pytest.approx(105.1, abs=1.5)
     assert len(walked_wps) == 1 and walked_wps[0].height == pytest.approx(108.7)
+
+
+def test_wumi_300078_under_floating_sky_island_propagates_ground_layer_and_blocks_fly():
+    from contextlib import nullcontext
+    from tasks.map.route.walk import load_walk
+
+    walk = load_walk(100000)
+    nav = _DummyNav()
+    nav.minimap.plane = 100000
+    nav.minimap.position = (293.54, -338.08)
+    nav.nav_height = 136.0
+    nav.nav_height_at = (293.54, -338.08)
+    nav.nav_fly_has_stamina = False
+    nav.nav_fly_speed = 11.0
+    nav.nav_walk = lambda plane=None: walk
+    nav.nav_fly_allowed = lambda: True
+    nav.nav_mount_allowed = lambda: False
+    nav.joystick = nullcontext()
+
+    # Un-heighted via (281.2, -321.9) sits on y≈145.2m ground beneath a y≈290.6m floating sky island:
+    # nav_flight_profile must pick the ground layer (~145.2m), and _should_fly_shortcut must refuse aerial hop.
+    start_y, end_y, _ = nav.nav_flight_profile(100000, (293.54, -338.08), (281.2, -321.9), target_y=None)
+    assert start_y == pytest.approx(136.0)
+    assert end_y == pytest.approx(145.2, abs=2.0)
+    assert nav._should_fly_shortcut((293.54, -338.08), (281.2, -321.9), [(281.2, -321.9)], walk=walk) is False
+
+    # Short 21m route to wumi 300078 (275.4, -317.8, y=144.2): does not fly, and MUST propagate ground heights
+    # onto intermediate via points so _goto_around never climbs onto the +290m sky island.
+    flown = []
+    walked = []
+    nav._goto_fly = lambda wp, end=True, climb_s=None: (flown.append(wp), ['arrive'])[1]
+    nav._goto_around = lambda wp, end=True: (walked.append((wp, end)), ['arrive'])[1]
+
+    wps = [
+        Waypoint((281.2, -321.9)),
+        Waypoint((278.8, -319.9)),
+        Waypoint((275.4, -317.8), threshold=3.5, height=144.2),
+        Waypoint((275.4, -317.8), threshold=2.0, speed='walk', height=144.2),
+    ]
+    res = nav.goto(*wps)
+    assert res == ['arrive'] * len(wps)
+    assert flown == []
+    assert len(walked) == 4
+    for wp, _ in walked:
+        assert wp.height is not None and 140.0 <= wp.height <= 148.0
+
+
+def test_cave_pedestal_400298_allows_same_floor_close_approach_but_blocks_cliff_roof():
+    from tasks.map.route.walk import load_walk
+
+    walk = load_walk(100000)
+    nav = _DummyNav()
+    nav.minimap.plane = 100000
+    nav.nav_walk = lambda plane=None: walk
+    nav.nav_fly_allowed = lambda: False
+
+    on_foot_calls = []
+    nav._goto = lambda wp, end=True, motion=None: (on_foot_calls.append(wp), ['arrive'])[1]
+
+    target_wp = Waypoint((464.0, -338.2), threshold=2.5, blocked_threshold=3.5, height=108.7)
+
+    # Standing inside the cave at (459.2, -341.6) on y=105.0m floor (5.8m horizontally, 3.7m vertically):
+    # must finish the last few metres on foot to the Recast-cutout puzzle statue!
+    nav.minimap.position = (459.2, -341.6)
+    nav.nav_height = 105.0
+    nav.nav_height_at = (459.2, -341.6)
+    assert nav._goto_around(target_wp, end=True) == ['arrive']
+    assert len(on_foot_calls) == 1
+
+    # Standing on the +139.4m cliff roof directly above the cave (|139.4 - 108.7| = 30.7m > 6.0m):
+    # must STILL return ['unreachable'] and NOT walk blindly into the cliff edge!
+    on_foot_calls.clear()
+    nav.minimap.position = (459.2, -341.6)
+    nav.nav_height = 139.4
+    nav.nav_height_at = (459.2, -341.6)
+    assert nav._goto_around(target_wp, end=True) == ['unreachable']
+    assert on_foot_calls == []
+
+
+def test_overshoot_rearms_predictive_stop_and_drop_link_uses_wider_takeoff():
+    nav = _DummyNav()
+    assert nav.DROP_TAKEOFF == pytest.approx(1.6)
+    assert nav.DROP_TAKEOFF > nav.LINK_TAKEOFF
+
+    wp = Waypoint((0.0, 0.0), threshold=1.0, speed='walk')
+    ctrl = GotoController(wp, end=True, camera=0.0)
+    # Simulate having already used 2 predictive stops approaching from south (bearing ~0 deg)
+    ctrl.step((0.0, -2.5), now=10.0, age=0.1, local=True)
+    ctrl.step((0.0, -1.8), now=10.3, age=0.1, local=True)
+    ctrl.predictive_stops = 2
+    ctrl.approach_bearing = 0.0
+
+    # Character slid across (0, 0) to (0, +1.25) -> target bearing flips 180 deg to south (180 deg):
+    # predictive_stops must re-arm to 0 with overshot=True instead of staying disabled at 2!
+    ctrl.step((0.0, 1.25), now=10.7, age=0.1, local=True)
+    assert ctrl.overshot is True
+    assert ctrl.predictive_stops == 0
+    # Next moving frame toward (0, 0) just outside threshold (1.05 > 1.0) triggers damped predictive release
+    cmd = ctrl.step((0.0, 1.05), now=10.9, age=0.25, local=True)
+    assert cmd.action == 'release'
+    assert ctrl.predictive_stops == 1

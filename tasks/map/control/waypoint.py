@@ -287,6 +287,8 @@ class GotoController:
         self.settling = False
         self.settle_remain = 0.
         self.predictive_stops = 0
+        self.approach_bearing = None
+        self.overshot = False
         # Position when the finger went down, and the number of times it was put down again
         self.down_position = None
         self.retouches = 0
@@ -604,6 +606,9 @@ class GotoController:
         if self.best is None or remain < self.best - self.STALL_PROGRESS:
             self.best, self.best_time = remain, now
             self.predictive_stops = 0
+            if remain > 3.0:
+                self.approach_bearing = None
+                self.overshot = False
             if self.jump_best is not None and remain < self.jump_best - self.JUMP_RESET_PROGRESS:
                 self.jumps = 0
                 self.jump_best = None
@@ -625,8 +630,27 @@ class GotoController:
         # input lag, then coasts; not released, it goes on for another frame interval at least.
         # Only coast-brake while actually moving: a standstill character (speed < 0.5) has zero momentum,
         # and firing predictive stop while blocked within `threshold + coast` caused steer/release oscillation.
-        if self.end and self.down and self.speed >= 0.5 and self.predictive_stops < 2:
-            coast = self.motion.COAST_RUN if self.run else self.motion.COAST_WALK
+        # If the character actually crossed past the target (bearing flipped >90 deg), re-arm predictive braking
+        # with an overshoot damping margin instead of disabling braking and ping-ponging across small thresholds.
+        if (
+            self.end
+            and self.approach_bearing is not None
+            and abs(angle_diff(target_bearing, self.approach_bearing)) > 90.
+        ):
+            self.predictive_stops = 0
+            self.approach_bearing = target_bearing
+            self.overshot = True
+        if (
+            self.end
+            and self.down
+            and self.speed >= 0.5
+            and self.predictive_stops < 2
+            and self.steer_bearing is not None
+            and abs(angle_diff(target_bearing, self.steer_bearing)) <= 45.
+        ):
+            coast = self.motion.COAST_RUN if self.run else (
+                self.motion.COAST_WALK + (0.35 if self.overshot else 0.)
+            )
             if self.run and getattr(self.motion, 'ADAPTIVE_SPEED', False) and self.speed_est is not None:
                 coast = max(coast, 0.28 * self.speed_est)
             stop_now = remain - self.speed * (age + self.motion.INPUT_LAG) - coast
@@ -635,6 +659,7 @@ class GotoController:
                 self.settling = True
                 self.settle_remain = remain
                 self.predictive_stops += 1
+                self.approach_bearing = target_bearing
                 return self._release()
         # Run far away, walk the last metres so a frame interval of travel stays within the threshold
         run = self.waypoint.speed == 'run' and (not self.end or remain > self.walk_distance())

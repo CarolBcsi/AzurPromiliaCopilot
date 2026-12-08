@@ -40,8 +40,9 @@ SETTINGS_DAMAGE_DROPDOWN = ClickButton((860, 403, 1160, 434), name='SETTINGS_DAM
 SETTINGS_MINIMAP_DROPDOWN = ClickButton((860, 476, 1160, 512), name='SETTINGS_MINIMAP_DROPDOWN')
 OTHER_SETTINGS_LIST = DragList(
     'OTHER_SETTINGS_LIST',
-    area=(75, 145, 1185, 520),
-    drag_area=(420, 190, 720, 495),
+    area=(80, 145, 340, 535),
+    drag_vector=(0.45, 0.58),
+    drag_area=(240, 195, 520, 490),
 )
 
 FORBIDDEN_SETTINGS_WORDS = (
@@ -247,9 +248,9 @@ class GameSettings(UI):
         if lock_minimap:
             found = OTHER_SETTINGS_LIST.insight(
                 self,
-                find=lambda: True if self.appear(SETTINGS_MINIMAP_LOCK_LABEL) else None,
+                find=lambda: True if self.appear(SETTINGS_MINIMAP_LOCK_LABEL, similarity=0.76) else None,
             )
-            if found and self.appear(SETTINGS_MINIMAP_LOCK_LABEL):
+            if found and self.appear(SETTINGS_MINIMAP_LOCK_LABEL, similarity=0.76):
                 m_area = get_button(SETTINGS_MINIMAP_LOCK_LABEL).area
                 my1, my2 = int(m_area[1]), int(m_area[3])
                 dd_btn = ClickButton(

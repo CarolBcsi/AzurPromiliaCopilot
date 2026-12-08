@@ -274,8 +274,12 @@ class ChestOpen(WorldInteract, World):
                 if est is None:
                     break
                 logger.info(f'Reward chest indicator at {ind.distance:.1f}m -> walking to ({est[0]:.1f}, {est[1]:.1f})')
+                cur_h = self.nav_height_here(pos) if hasattr(self, 'nav_height_here') else None
                 for _step in range(2):
-                    self.goto(Waypoint(est, threshold=1.15, timeout=16.0))
+                    wp_kw = {'threshold': 1.15, 'timeout': 16.0}
+                    if cur_h is not None:
+                        wp_kw['height'] = cur_h
+                    self.goto(Waypoint(est, **wp_kw))
                     if hasattr(self, 'ensure_on_foot'):
                         self.ensure_on_foot()
                     if self.interact_row(CHEST_INTERACTIONS) is not None:
