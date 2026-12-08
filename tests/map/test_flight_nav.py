@@ -1077,6 +1077,11 @@ def test_overshoot_rearms_predictive_stop_and_drop_link_uses_wider_takeoff():
     nav = _DummyNav()
     assert nav.DROP_TAKEOFF == pytest.approx(1.6)
     assert nav.DROP_TAKEOFF > nav.LINK_TAKEOFF
+    assert nav._nav_flight_tuning()['spire_lead_s'] == pytest.approx(0.55)
+    nav.device.is_cloud_web = True
+    assert nav._nav_flight_tuning()['spire_lead_s'] == pytest.approx(0.68)
+    assert nav._nav_flight_tuning()['spire_cap_m'] == pytest.approx(3.3)
+    nav.device.is_cloud_web = False
 
     wp = Waypoint((0.0, 0.0), threshold=1.0, speed='walk')
     ctrl = GotoController(wp, end=True, camera=0.0)

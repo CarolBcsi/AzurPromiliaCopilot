@@ -1111,6 +1111,8 @@ class MapControl(NavState):
             'takeoff_pad_s': 0.45 if is_cloud else 0.0,
             'drop_lead_s': 0.60 if is_cloud else 0.35,
             'drop_cap_m': 7.0 if is_cloud else 4.8,
+            'spire_lead_s': 0.68 if is_cloud else 0.55,
+            'spire_cap_m': 3.3 if is_cloud else 2.9,
             'touchup_radius_m': 20.0 if is_cloud else 15.0,
             'climb_eff': 0.85 if is_cloud else 1.0,
             'cliff_margin_m': 4.0 if is_cloud else 1.5,
@@ -1767,15 +1769,19 @@ class MapControl(NavState):
                 if v_eff >= 6.0 and closing and not target_has_drop:
                     drop_radius = max(fly_threshold, min(tuning['drop_cap_m'], tuning['drop_lead_s'] * v_eff))
                 elif target_has_drop:
-                    # Lead dismount ~0.55s * v_eff (1.8-2.8m) BEFORE target when closing directly onto a cliff/pillar
-                    # so the ~0.6s dismount forward carry lands dead-center on top instead of overshooting the far lip!
+                    # Lead dismount `spire_lead_s * v_eff` (e.g. ~2.3-2.9m on CloudWeb including stream+CDP lag)
+                    # BEFORE target when closing directly onto a cliff/pillar so the ~0.6s dismount forward carry
+                    # lands dead-center on top instead of overshooting the far lip (live-calibrated on wumi 400262).
                     if (
                         closing
                         and cur_tb is not None
                         and v_eff >= 3.0
                         and abs(angle_diff(controller.steer_bearing or 0., cur_tb)) <= 30.
                     ):
-                        drop_radius = min(2.9, max(fly_threshold, 0.55 * v_eff))
+                        drop_radius = min(
+                            tuning['spire_cap_m'],
+                            max(fly_threshold, tuning['spire_lead_s'] * v_eff),
+                        )
                     else:
                         drop_radius = min(fly_threshold, 1.35)
                 else:
