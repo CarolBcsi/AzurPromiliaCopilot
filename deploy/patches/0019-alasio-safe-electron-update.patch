@@ -1,27 +1,40 @@
 Keep a failed shell update from restarting the application indefinitely
 
-Replacement failure stops without relaunching and records the failed archive digest.
-The next manual startup keeps the installed shell; --retry-shell-update or a new
-archive retries, and --no-update permits recovery. Probe Windows DELETE access,
-verify a consumed stage against the installed digest, and keep the packaged
-single-instance identity stable before taking its lock.
+Replacement failure stops without relaunching and records its digest atomically,
+using per-install user state if resources cannot hold the record. Staging failures
+use the same durable state. Digest-specific staged archives prevent concurrent
+backends from replacing or cleaning another version; legacy handovers claim their
+shared stage privately before the final verification. Preserve explicit retry and
+bypass options, advisory Windows DELETE probes, and stable packaged lock identity.
 
 Applied by deploy/build_alasio.py on top of the pinned commit.
 ---
 diff --git a/alasio/backend/app/restart/shell_update.py b/alasio/backend/app/restart/shell_update.py
-index 7fd75a3..735d3c3 100644
+index 7fd75a3..6b8f4fb 100644
 --- a/alasio/backend/app/restart/shell_update.py
 +++ b/alasio/backend/app/restart/shell_update.py
-@@ -37,7 +37,7 @@
+@@ -34,10 +34,11 @@
+ import os
+ import subprocess
+ import sys
++import uuid
  
  import trio
  
 -from alasio.deploy.updater import start_time
-+from alasio.deploy.updater import FAILED_SUFFIX, start_time
++from alasio.deploy.updater import failure_paths, start_time, store_failure
  from alasio.ext import env
  from alasio.ext.cache import cached_property
  from alasio.ext.path.atomic import atomic_write_stream
-@@ -227,6 +227,9 @@ class ShellUpdate:
+@@ -55,6 +56,7 @@
+ # Input of the updater, written by spawn_updater() for one process only
+ ENV_RELAUNCH_TARGETS = 'ALASIO_RELAUNCH_TARGETS'
+ ENV_RELAUNCH_SHA256 = 'ALASIO_RELAUNCH_SHA256'
++ENV_RELAUNCH_SRC = 'ALASIO_RELAUNCH_SRC'
+ ENV_RELAUNCH_TIMEOUT = 'ALASIO_RELAUNCH_TIMEOUT'
+ ENV_RESUME_FILE = 'ALASIO_RESUME_FILE'
+ ENV_RESUME_TOKEN = 'ALASIO_RESUME_TOKEN'
+@@ -227,6 +229,9 @@ class ShellUpdate:
      def __init__(self):
          # ShellTarget | None: None when this process has no install context
          self.target = None
@@ -31,7 +44,7 @@ index 7fd75a3..735d3c3 100644
  
      def configure(self, environ=None):
          """
-@@ -241,6 +244,15 @@ def configure(self, environ=None):
+@@ -241,6 +246,15 @@ def configure(self, environ=None):
          """
          environ = os.environ if environ is None else environ
          self.target = ShellTarget.from_environ(environ)
@@ -47,7 +60,7 @@ index 7fd75a3..735d3c3 100644
          # the digests describe the files of the context that was just read: a
          # second configure may point somewhere else entirely
          cached_property.pop(self, 'installed_digest')
-@@ -259,6 +271,8 @@ def configure(self, environ=None):
+@@ -259,6 +273,8 @@ def configure(self, environ=None):
                              'by this process')
              return False
          logger.info(f'[Shell] Install context: {self.target.describe()}')
@@ -56,7 +69,7 @@ index 7fd75a3..735d3c3 100644
          return True
  
      def reset(self):
-@@ -390,7 +404,7 @@ def pending(self):
+@@ -390,7 +406,7 @@ def pending(self):
              bool: True when a relaunch would install a different archive
          """
          target = self.target
@@ -65,7 +78,7 @@ index 7fd75a3..735d3c3 100644
              return False
          bundled = self.bundled_now()
          if bundled is None:
-@@ -399,8 +413,31 @@ def pending(self):
+@@ -399,8 +415,33 @@ def pending(self):
              return False
          if self.installed_digest == bundled:
              return False
@@ -77,13 +90,15 @@ index 7fd75a3..735d3c3 100644
 +        """A failed digest needs an explicit retry; a new archive is independent."""
 +        if self.retry_failed:
 +            return False
-+        marker = self.target.asar + FAILED_SUFFIX
-+        try:
-+            with open(marker, encoding='utf-8') as f:
-+                failed = f.read(128).strip()
-+        except (OSError, UnicodeError):
-+            return False
-+        if failed != digest:
++        for marker in failure_paths(self.target.asar, digest):
++            try:
++                with open(marker, encoding='utf-8') as f:
++                    failed = f.read(128).strip()
++            except (OSError, UnicodeError):
++                continue
++            if failed == digest:
++                break
++        else:
 +            return False
 +        if not self.warned_failed:
 +            logger.warning(
@@ -97,7 +112,7 @@ index 7fd75a3..735d3c3 100644
      def _host_ready(self):
          """
          Whether the host process of the context is there to be waited for.
-@@ -480,7 +517,7 @@ def stage(self):
+@@ -480,7 +521,7 @@ def stage(self):
                  full disk): the caller falls back to a plain restart
          """
          target = self.target
@@ -106,7 +121,7 @@ index 7fd75a3..735d3c3 100644
              return None
          bundled = self.bundled_now()
          if bundled is None:
-@@ -492,6 +529,8 @@ def stage(self):
+@@ -492,18 +533,33 @@ def stage(self):
          if self.installed_digest == bundled:
              logger.info('[Shell] The installed archive is the one of the package')
              return None
@@ -115,19 +130,126 @@ index 7fd75a3..735d3c3 100644
          if not self._host_ready():
              # the file would be staged for a chain that can never come down
              return None
+-        if self.digest(target.src) == bundled:
+-            logger.info(f'[Shell] The staged archive is ready: {target.src}')
+-            return StagedAsar(target.src, target.asar, bundled)
++        source = os.path.join(os.path.dirname(target.asar), f'new-app.{bundled}.asar')
++        if self.digest(source) == bundled:
++            logger.info(f'[Shell] The staged archive is ready: {source}')
++            return StagedAsar(source, target.asar, bundled)
+         # the digest of the copy is the truth, not the one read a moment ago:
+         # a package tree rewritten between the two reads is installed as it is
+         # now, and the updater verifies exactly this value
+-        digest = self.copy_with_digest(self.bundled, target.src)
+-        logger.info(f'[Shell] Staged the package archive: {target.src} (sha256={digest})')
+-        return StagedAsar(target.src, target.asar, digest)
++        candidate = target.src + '.' + uuid.uuid4().hex + '.tmp'
++        try:
++            digest = self.copy_with_digest(self.bundled, candidate)
++            source = os.path.join(os.path.dirname(target.asar), f'new-app.{digest}.asar')
++            # Another backend may already have pinned the same bytes. Reuse
++            # that file even if a third party holds it without shared deletion.
++            if self.digest(source) != digest:
++                os.replace(candidate, source)
++        finally:
++            try:
++                os.remove(candidate)
++            except FileNotFoundError:
++                pass
++        logger.info(f'[Shell] Staged the package archive: {source} (sha256={digest})')
++        return StagedAsar(source, target.asar, digest)
+ 
+     async def pending_async(self):
+         """
+@@ -530,6 +586,12 @@ async def stage_async(self):
+         try:
+             return await trio.to_thread.run_sync(self.stage)
+         except OSError as e:
++            digest = self.bundled_now()
++            if self.target is not None and digest is not None:
++                try:
++                    store_failure(self.target.asar, digest)
++                except OSError as state_error:
++                    logger.error(f'[Shell] Cannot record failed staging: {state_error}')
+             logger.warning(f'[Shell] Cannot stage the electron archive, restarting the backend only: {e}')
+             return None
+ 
+@@ -635,6 +697,7 @@ def spawn_updater(self, staged, credential, resume_file):
+         environ.pop('ALASIO_APP_ELECTRON_START', None)
+         environ[ENV_RELAUNCH_TARGETS] = json.dumps(self.targets(), separators=(',', ':'))
+         environ[ENV_RELAUNCH_SHA256] = staged.sha256
++        environ[ENV_RELAUNCH_SRC] = staged.src
+         environ[ENV_RELAUNCH_TIMEOUT] = str(RELAUNCH_TIMEOUT)
+         environ[ENV_RESUME_FILE] = str(resume_file)
+         environ[ENV_RESUME_TOKEN] = credential
 diff --git a/alasio/deploy/updater.py b/alasio/deploy/updater.py
-index f4ae8c5..46e4d57 100644
+index f4ae8c5..0aaf9fa 100644
 --- a/alasio/deploy/updater.py
 +++ b/alasio/deploy/updater.py
-@@ -72,6 +72,7 @@
+@@ -43,6 +43,7 @@
+ import socket
+ import subprocess
+ import sys
++import tempfile
+ import time
+ import traceback
+ from datetime import datetime
+@@ -72,6 +73,54 @@
  START_INTERVAL = 0.5
  START_WINDOW = 10.0
  CHUNK_SIZE = 1 << 20
 +FAILED_SUFFIX = '.update-failed'
++
++
++def failure_paths(asar, digest):
++    """Digest-specific records, with a writable fallback independent of cwd."""
++    identity = hashlib.sha256(os.path.normcase(os.path.realpath(asar)).encode('utf-8')).hexdigest()
++    if sys.platform == 'win32':
++        state = os.environ.get('LOCALAPPDATA') or os.path.expanduser('~')
++    elif sys.platform == 'darwin':
++        state = os.path.expanduser('~/Library/Application Support')
++    else:
++        state = os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state')
++    return (
++        f'{asar}.{digest}{FAILED_SUFFIX}',
++        os.path.join(state, 'Alasio', 'shell-updates', f'{identity}.{digest}{FAILED_SUFFIX}'),
++    )
++
++
++def write_failure(path, digest):
++    """An interrupted write must not truncate an already published record."""
++    folder = os.path.dirname(path)
++    os.makedirs(folder, exist_ok=True)
++    fd, pending = tempfile.mkstemp(prefix=os.path.basename(path) + '.', suffix='.tmp', dir=folder)
++    try:
++        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
++            stream.write(digest + '\n')
++            stream.flush()
++            os.fsync(stream.fileno())
++        os.replace(pending, path)
++    finally:
++        try:
++            os.remove(pending)
++        except FileNotFoundError:
++            pass
++
++
++def store_failure(asar, digest):
++    """Share the same durable failure policy between staging and installation."""
++    error = None
++    for path in failure_paths(asar, digest):
++        try:
++            write_failure(path, digest)
++        except OSError as exc:
++            error = exc
++        else:
++            return path
++    raise error
++
  
  # The TCP socket type of the port probe
  _TCP = (socket.AF_INET, socket.SOCK_STREAM)
-@@ -256,6 +257,11 @@ class _FILETIME(ctypes.Structure):
+@@ -256,6 +305,11 @@ class _FILETIME(ctypes.Structure):
      _kernel32.GetProcessTimes.restype = ctypes.c_int
      _kernel32.CloseHandle.argtypes = (ctypes.c_void_p,)
      _kernel32.CloseHandle.restype = ctypes.c_int
@@ -139,7 +261,7 @@ index f4ae8c5..46e4d57 100644
      _kernel32.GetExitCodeProcess.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32))
      _kernel32.GetExitCodeProcess.restype = ctypes.c_int
  
-@@ -575,6 +581,19 @@ def close(self):
+@@ -575,6 +629,19 @@ def close(self):
              self.file = None
  
  
@@ -159,17 +281,109 @@ index f4ae8c5..46e4d57 100644
  class ElectronUpdater:
      """The app.asar relaunch: read the input, wait, install, start again.
  
-@@ -930,6 +949,9 @@ def replace(self, attempts=5):
+@@ -590,7 +657,7 @@ class ElectronUpdater:
+ 
+     __slots__ = (
+         'dst', 'src', 'exe', 'cwd', 'argv', 'targets', 'sha256', 'resume_file',
+-        'token', 'timeout', 'env', 'log',
++        'token', 'timeout', 'env', 'log', 'claimed_src',
+     )
+ 
+     def __init__(self, environ=None, log=None):
+@@ -611,6 +678,7 @@ def __init__(self, environ=None, log=None):
+         # the staged archive lives next to the installed one, so os.replace
+         # stays on one volume and needs no copy of its own
+         self.src = os.path.join(os.path.dirname(self.dst), 'new-app.asar')
++        self.claimed_src = None
+         self.exe = self._as_path(environ.get('ALASIO_APP_EXE', ''), 'ALASIO_APP_EXE')
+         self.cwd = environ.get('ALASIO_APP_CWD', '')
+         if not self.cwd:
+@@ -621,6 +689,13 @@ def __init__(self, environ=None, log=None):
+             raise PreflightError('ALASIO_RELAUNCH_TARGETS is not set')
+         self.targets = self.parse_targets(targets_text)
+         self.sha256 = self._read_digest(environ.get('ALASIO_RELAUNCH_SHA256', ''))
++        source = environ.get('ALASIO_RELAUNCH_SRC')
++        if source:
++            source = self._as_path(source, 'ALASIO_RELAUNCH_SRC')
++            expected = os.path.join(os.path.dirname(self.dst), f'new-app.{self.sha256}.asar')
++            if os.path.normcase(os.path.abspath(source)) != os.path.normcase(os.path.abspath(expected)):
++                raise PreflightError('ALASIO_RELAUNCH_SRC is not the digest-specific archive of this installation')
++            self.src = source
+         self.resume_file = self._as_path(environ.get('ALASIO_RESUME_FILE', ''), 'ALASIO_RESUME_FILE')
+         self.token = environ.get('ALASIO_RESUME_TOKEN', '')
+         if not self.token:
+@@ -869,7 +944,7 @@ def verify(self):
+             PreflightError: The bytes are not the ones that were agreed on
+         """
+         try:
+-            digest = self.sha256_file(self.src)
++            digest = self.sha256_file(self.claimed_src or self.src)
+         except FileNotFoundError:
+             return False
+         if digest != self.sha256:
+@@ -930,7 +1005,15 @@ def replace(self, attempts=5):
          error = None
          for attempt in range(attempts):
              try:
-+                check_replaceable(self.src)
-+                if os.path.exists(self.dst):
-+                    check_replaceable(self.dst)
-                 os.replace(self.src, self.dst)
+-                os.replace(self.src, self.dst)
++                try:
++                    check_replaceable(self.claimed_src or self.src)
++                    if os.path.exists(self.dst):
++                        check_replaceable(self.dst)
++                except OSError as e:
++                    # The directory may grant DELETE_CHILD even when the file
++                    # denies DELETE. The rename is the authoritative operation.
++                    self.log.warning(f'replace: access probe: {e}; trying the atomic rename')
++                os.replace(self.claimed_src or self.src, self.dst)
              except FileNotFoundError:
                  # nothing left to install: retrying cannot create the file
-@@ -1027,6 +1049,36 @@ def relaunch(self, attempts=3, window=START_WINDOW, interval=START_INTERVAL):
+                 raise
+@@ -943,6 +1026,44 @@ def replace(self, attempts=5):
+                 return
+         raise error
+ 
++    def claim_legacy(self, attempts=5):
++        """Pin a legacy shared stage before verifying the file we will install."""
++        fd, private = tempfile.mkstemp(prefix='new-app.', suffix='.pending', dir=os.path.dirname(self.src))
++        os.close(fd)
++        delay = 0.2
++        try:
++            for attempt in range(attempts):
++                try:
++                    os.replace(self.src, private)
++                except FileNotFoundError:
++                    raise
++                except OSError:
++                    if attempt + 1 == attempts:
++                        raise
++                    time.sleep(delay)
++                    delay *= 2
++                else:
++                    self.claimed_src = private
++                    return
++        finally:
++            if self.claimed_src is None:
++                self.remove_if_present(private)
++
++    def restore_claim(self):
++        """Keep failed bytes without replacing another backend's newer stage."""
++        private = self.claimed_src
++        if private is None or not os.path.exists(private):
++            return
++        try:
++            # link() never replaces an existing pathname. Filesystems without
++            # hard links retain the private file for diagnosis/recovery.
++            os.link(private, self.src)
++        except OSError as e:
++            self.log.warning(f'replace: retaining staged archive at {private}: {e}')
++        else:
++            self.remove_if_present(private)
++        self.claimed_src = None
++
+     @staticmethod
+     def _wait_started(process, window, interval):
+         """
+@@ -1027,6 +1148,34 @@ def relaunch(self, attempts=3, window=START_WINDOW, interval=START_INTERVAL):
                  time.sleep(interval)
          raise error
  
@@ -191,12 +405,10 @@ index f4ae8c5..46e4d57 100644
 +
 +    def record_failure(self):
 +        """Suspend this digest across manual launches, without blocking a new build."""
-+        marker = self.dst + FAILED_SUFFIX
 +        try:
-+            with open(marker, 'w', encoding='utf-8') as f:
-+                f.write(self.sha256 + '\n')
++            store_failure(self.dst, self.sha256)
 +        except OSError as e:
-+            self.log.warning(f'replace: cannot record failed update in {marker}: {e}')
++            self.log.warning(f'replace: cannot record failed update: {e}')
 +        self.log.error(
 +            'replace: stopped without relaunching; the installed archive is unchanged. '
 +            'Start the application manually to keep using it. Release the file lock '
@@ -206,18 +418,26 @@ index f4ae8c5..46e4d57 100644
      def run(self):
          """
          Carry the relaunch through, from the preflight check to the new process.
-@@ -1065,31 +1117,43 @@ def run(self):
+@@ -1065,31 +1214,53 @@ def run(self):
              log.warning(f'go: cannot read {self.resume_file}: {e}')
              return EXIT_NO_GO
  
 -        installed = False
 +        installed = self.installed_matches()
++        legacy = os.path.basename(self.src) == 'new-app.asar'
++        if not installed and legacy:
++            try:
++                self.claim_legacy()
++            except OSError as e:
++                log.warning(f'replace: {self.src} -> {self.dst} failed: {e}')
++                self.record_failure()
++                return EXIT_REPLACE
 +        if installed:
 +            log.info(f'replace: {self.dst} already has the requested content')
 +            try:
 +                # Another flow may have staged a newer digest while this
 +                # updater waited. Only clean up the archive we were given.
-+                if self.verify():
++                if not legacy and self.verify():
 +                    self.remove_if_present(self.src)
 +            except (OSError, PreflightError) as e:
 +                log.warning(f'cleanup: keeping {self.src}: {e}')
@@ -251,17 +471,96 @@ index f4ae8c5..46e4d57 100644
                      log.info(f'replace: installed {self.dst}')
  
 +        if not installed:
++            self.restore_claim()
 +            self.record_failure()
 +            return EXIT_REPLACE
-+        self.remove_if_present(self.dst + FAILED_SUFFIX)
++        for marker in failure_paths(self.dst, self.sha256):
++            self.remove_if_present(marker)
          try:
              self.relaunch()
          except (OSError, RuntimeError) as e:
+diff --git a/tests/backend/app/restart/test_shell_update.py b/tests/backend/app/restart/test_shell_update.py
+index 9425409..d283350 100644
+--- a/tests/backend/app/restart/test_shell_update.py
++++ b/tests/backend/app/restart/test_shell_update.py
+@@ -337,10 +337,10 @@ def test_stages_the_package_archive(self, make_shell):
+         """The installed file is never touched, the staged one carries the bytes."""
+         shell = make_shell(content_installed=OLD, content_bundled=NEW)
+         staged = shell.stage()
+-        assert staged.src == SRC
++        assert staged.src == os.path.join(os.path.dirname(SRC), f'new-app.{digest_of(NEW)}.asar')
+         assert staged.dst == ASAR
+         assert staged.sha256 == digest_of(NEW)
+-        with open(SRC, 'rb') as f:
++        with open(staged.src, 'rb') as f:
+             assert f.read() == NEW
+         with open(ASAR, 'rb') as f:
+             assert f.read() == OLD
+@@ -382,7 +382,8 @@ def counting(file, chunks):
+         first = shell.stage()
+         second = shell.stage()
+         assert (first.src, first.sha256) == (second.src, second.sha256)
+-        assert writes == [SRC]
++        assert len(writes) == 1
++        assert writes[0].startswith(SRC + '.') and writes[0].endswith('.tmp')
+ 
+     def test_the_archive_is_never_loaded_into_memory(self, make_shell, monkeypatch):
+         """Both the digest and the copy read the file one chunk at a time."""
+@@ -461,8 +462,10 @@ def test_stage_reuses_the_digests_of_the_question(self, make_shell, monkeypatch)
+         reads = self.counting_digest(monkeypatch, shell)
+         assert shell.pending() is True
+         assert shell.stage() is not None
+-        # bundled, installed, and the staged file the stage() itself checks
+-        assert reads == [str(shell.bundled), str(ASAR), str(SRC)]
++        # Check the immutable stage before copying and again before publication,
++        # so a concurrently completed same-digest file can be reused.
++        staged = os.path.join(os.path.dirname(SRC), f'new-app.{digest_of(NEW)}.asar')
++        assert reads == [str(shell.bundled), str(ASAR), staged, staged]
+ 
+     def test_a_rewritten_package_archive_is_read_again(self, make_shell, monkeypatch):
+         """An update flow can rewrite the package tree while the backend runs."""
+@@ -541,7 +544,7 @@ async def test_stage_async_returns_what_stage_returns(self, make_shell):
+         """The handover gets the same staged archive through the async call."""
+         shell = make_shell(content_installed=OLD, content_bundled=NEW)
+         staged = await shell.stage_async()
+-        assert staged.src == SRC
++        assert staged.src == os.path.join(os.path.dirname(SRC), f'new-app.{digest_of(NEW)}.asar')
+         assert staged.sha256 == digest_of(NEW)
+ 
+     @pytest.mark.trio
+@@ -553,12 +556,15 @@ async def test_stage_async_swallows_a_write_failure(self, make_shell, monkeypatc
+         def broken(src, dst):
+             raise error
+ 
++        failures = []
++        monkeypatch.setattr(shell_module, 'store_failure', lambda asar, digest: failures.append((asar, digest)))
+         monkeypatch.setattr(shell_module.ShellUpdate, 'copy_with_digest', staticmethod(broken))
+         with logger.mock_capture_writer() as capture:
+             assert await shell.stage_async() is None
+         assert capture.concat() == """\
+ WARNING | [Shell] Cannot stage the electron archive, restarting the backend only: [Errno 28] no space left on device
+ """
++        assert failures == [(ASAR, digest_of(NEW))]
+ 
+ 
+ class TestTargets:
+diff --git a/tests/deploy/updater/test_start_time.py b/tests/deploy/updater/test_start_time.py
+index e15f55f..a8ef84f 100644
+--- a/tests/deploy/updater/test_start_time.py
++++ b/tests/deploy/updater/test_start_time.py
+@@ -215,6 +215,7 @@ class TestStandaloneModule:
+         'sys',
+         'time',
+         'traceback',
++        'tempfile',
+     }
+ 
+     def test_imports_are_stdlib_only(self):
 diff --git a/tests/deploy/updater/test_updater.py b/tests/deploy/updater/test_updater.py
-index 898ec20..fd7833c 100644
+index 898ec20..4bc1457 100644
 --- a/tests/deploy/updater/test_updater.py
 +++ b/tests/deploy/updater/test_updater.py
-@@ -41,6 +41,18 @@
+@@ -41,6 +41,37 @@
  # Every logged line starts with the local time; a test that let the real clock
  # through could only assert a suffix of the line
  STAMP = '2000-01-01 00:00:00.000'
@@ -273,14 +572,33 @@ index 898ec20..fd7833c 100644
 +
 +
 +@pytest.fixture(autouse=True)
-+def fake_delete_access(monkeypatch):
++def fake_delete_access(request, monkeypatch):
 +    # These tests use an in-memory filesystem; the real Windows handle probe
 +    # is covered against actual files by the APC regression suite.
 +    monkeypatch.setattr(updater, 'check_replaceable', lambda path: None)
++    if 'fs' not in request.fixturenames:
++        return
++    # fdopen and hard links are not provided by the in-memory filesystem.
++    # The real operations are exercised by APC's real-file regressions.
++    request.getfixturevalue('fs')
++
++    def write_failure(path, digest):
++        os.makedirs(os.path.dirname(path), exist_ok=True)
++        with open(path, 'w', encoding='utf-8') as stream:
++            stream.write(digest + '\n')
++
++    def link(source, destination):
++        with open(source, 'rb') as stream:
++            content = stream.read()
++        with open(destination, 'xb') as stream:
++            stream.write(content)
++
++    monkeypatch.setattr(updater, 'write_failure', write_failure)
++    monkeypatch.setattr(updater.os, 'link', link)
  
  
  def freeze_clock(monkeypatch):
-@@ -751,7 +763,7 @@ def denied(*args, **kwargs):
+@@ -751,7 +782,7 @@ def denied(*args, **kwargs):
  """
          assert not launched
  
@@ -289,7 +607,7 @@ index 898ec20..fd7833c 100644
          """A staged file that changes during the wait is not installed."""
          fs.create_file(DST, contents=b'old')
          fs.create_file(SRC, contents=b'new')
-@@ -774,9 +786,9 @@ def tamper(instance, interval=0.1):
+@@ -774,9 +805,9 @@ def tamper(instance, interval=0.1):
  {STAMP} | INFO | preflight: {SRC} -> {DST}
  {STAMP} | INFO | wait: the old chain is gone
  {STAMP} | WARNING | replace: {SRC} is {self.digest_of(b'tampered')}, expected {self.digest_of(b'new')}, keeping the installed one
@@ -301,7 +619,7 @@ index 898ec20..fd7833c 100644
          with open(DST, 'rb') as f:
              assert f.read() == b'old'
  
-@@ -801,7 +813,7 @@ def consume(instance, interval=0.1):
+@@ -801,7 +832,7 @@ def consume(instance, interval=0.1):
          assert read_text(LOG) == f"""\
  {STAMP} | INFO | preflight: {SRC} -> {DST}
  {STAMP} | INFO | wait: the old chain is gone
@@ -310,7 +628,7 @@ index 898ec20..fd7833c 100644
  {STAMP} | INFO | relaunch: started {EXE}
  """
          assert len(launched) == 1
-@@ -833,9 +845,9 @@ def flaky(self):
+@@ -833,9 +864,9 @@ def flaky(self):
  {STAMP} | INFO | preflight: {SRC} -> {DST}
  {STAMP} | INFO | wait: the old chain is gone
  {STAMP} | WARNING | replace: cannot read {SRC}: {error}
@@ -322,7 +640,7 @@ index 898ec20..fd7833c 100644
          with open(DST, 'rb') as f:
              assert f.read() == b'old'
  
-@@ -860,9 +872,9 @@ def broken(self, attempts=5):
+@@ -860,9 +891,9 @@ def broken(self, attempts=5):
  {STAMP} | INFO | preflight: {SRC} -> {DST}
  {STAMP} | INFO | wait: the old chain is gone
  {STAMP} | WARNING | replace: {SRC} -> {DST} failed: {error}
@@ -334,6 +652,14 @@ index 898ec20..fd7833c 100644
          with open(DST, 'rb') as f:
              assert f.read() == b'old'
  
+@@ -1053,6 +1084,7 @@ class TestStandaloneConstraints:
+         'sys',
+         'time',
+         'traceback',
++        'tempfile',
+     }
+ 
+     def test_imports_are_stdlib_only(self):
 diff --git a/webapp/main/index.ts b/webapp/main/index.ts
 index 300d47e..581075a 100644
 --- a/webapp/main/index.ts
