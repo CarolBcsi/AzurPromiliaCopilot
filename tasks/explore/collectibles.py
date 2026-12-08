@@ -2563,7 +2563,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
 
         rem_s = max_minutes * 60.0
         if limit is not None:
-            rem_s = min(rem_s, max(60.0, float(limit.limit) - float(limit.current())))
+            rem_s = min(rem_s, max(60.0, float(limit.limit) - float(limit.current_time())))
         ga = Gather(self.config, device=self.device)
         ga.gather_amounts = {}
         ga.gather_unreachable = set()
