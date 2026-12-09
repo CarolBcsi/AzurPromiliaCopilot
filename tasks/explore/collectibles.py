@@ -1388,6 +1388,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         inland_pad = self._find_inland_upper_pad(stop)
         if inland_pad is None:
             inland_pad = self._find_unroofed_terrace_pad(stop)
+        if inland_pad is None and plane and stop_h is not None and hasattr(self, 'world_open_air_lip'):
+            lip_res = self.world_open_air_lip(plane, stop.position, stop_h, radius=2.5)
+            if lip_res is not None:
+                inland_pad = (lip_res[0], lip_res[1])
         aim_xy = inland_pad[0] if inland_pad is not None else stop.position
         aim_h = float(inland_pad[1]) if inland_pad is not None else stop_h
 

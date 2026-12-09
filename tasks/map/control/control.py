@@ -411,15 +411,22 @@ class MapControl(MountSnackMixin, NavState):
         walked = walk.walked.copy()
         if not self.NAV_ROADS:
             classes[(classes == ROAD) | (classes == OBSTACLE)] = LAND
-        for i, j in blocked:
-            classes[j, i] = BLOCKED
-            walked[j, i] = False
+        gate_mask = np.zeros_like(classes, dtype=bool)
         for gate in gates:
             mask = self._nav_gate_mask(walk, gate)
-            classes[mask] = BLOCKED
-            walked[mask] = False
+            gate_mask |= mask
+        learned_only = np.zeros_like(classes, dtype=bool)
+        for i, j in blocked:
+            if classes[j, i] != BLOCKED and not gate_mask[j, i]:
+                learned_only[j, i] = True
+            classes[j, i] = BLOCKED
+            walked[j, i] = False
+        if gate_mask.any():
+            classes[gate_mask] = BLOCKED
+            walked[gate_mask] = False
         grid = WalkGrid(classes, walk.cell, walk.origin, plane=walk.plane)
         grid.walked = walked
+        grid.learned_only_mask = learned_only
         return grid
 
     def nav_blocked_cells(self, plane):

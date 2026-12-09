@@ -366,8 +366,8 @@ class WalkGrid:
         from tasks.map.route.navmesh import NavRoute
         a = (float(a[0]), float(a[1]))
         obstacles = self.mesh_obstacles()
-        static_obs = self.classes == OBSTACLE
-        has_learned_blocks = not np.array_equal(obstacles, static_obs)
+        learned_only = getattr(self, 'learned_only_mask', None)
+        has_learned_blocks = bool(learned_only is not None and np.any(learned_only))
 
         def _search(obs_mask):
             # An end sealed off by closed gates / added obstacles within SNAP_M has no clean way on the mesh
@@ -409,8 +409,8 @@ class WalkGrid:
         res = _search(obstacles)
         if res.status != 'mesh' and has_learned_blocks:
             # If 2D runtime-learned blocked cells poisoned a narrow multi-layer 3D bridge/cavern where no
-            # layer-preserving detour exists, fall back to static obstacles + closed gates on the 3D NavMesh.
-            static_res = _search(static_obs)
+            # layer-preserving detour exists, fall back to static obstacles + closed world gates on the 3D NavMesh.
+            static_res = _search(obstacles & ~learned_only)
             if static_res.status == 'mesh':
                 return static_res
         return res

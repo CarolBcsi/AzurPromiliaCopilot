@@ -430,6 +430,15 @@ class World(MapControl, BigmapScan):
             wide_matches.sort(key=lambda item: item[0])
             start_tri = wide_matches[0][1]
             unmeshed_cave = True
+        has_vy = getattr(mesh, 'vertex_y', None) is not None and hasattr(mesh, 'triangles')
+
+        def _clamped_h(tr, pt):
+            hy = float(mesh.height(tr, pt))
+            if has_vy:
+                vy = mesh.vertex_y[mesh.triangles[tr]]
+                hy = min(max(hy, float(vy.min())), float(vy.max()))
+            return hy
+
         seen = {start_tri}
         queue = deque([start_tri])
         open_lips = []
@@ -441,7 +450,16 @@ class World(MapControl, BigmapScan):
                 continue
             cy = float(mesh.height(tri, (cx, cz)))
             if not self.nav_has_roof_above(plane_id, (cx, cz), cy):
-                open_lips.append((d, (cx, cz), cy))
+                clear_14 = True
+                wide_sky_28 = True
+                cands_14 = set(mesh.candidates((cx, cz), radius=1.4))
+                for tr_r in mesh.candidates((cx, cz), radius=2.8):
+                    if _clamped_h(tr_r, (cx, cz)) > cy + 4.5:
+                        wide_sky_28 = False
+                        if tr_r in cands_14:
+                            clear_14 = False
+                            break
+                open_lips.append((not clear_14, not wide_sky_28, d, (cx, cz), cy))
             for k in range(mesh._starts[tri], mesh._starts[tri + 1]):
                 if mesh._edge[k] >= mesh._normal:
                     continue
@@ -451,8 +469,8 @@ class World(MapControl, BigmapScan):
                     queue.append(nb)
         if not open_lips:
             return None
-        open_lips.sort(key=lambda item: item[0])
-        for _, lip_pt, lip_y in open_lips[:6]:
+        open_lips.sort(key=lambda item: item[:3])
+        for _nc14, _nw28, _, lip_pt, lip_y in open_lips[:10]:
             if self.nav_gate_at(plane_id, lip_pt) is not None:
                 continue
             inner = walk.plan(lip_pt, pos, radius=radius, heights=(lip_y, h))
