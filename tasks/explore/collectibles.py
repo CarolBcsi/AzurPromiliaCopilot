@@ -1145,6 +1145,43 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 return ring_scored[0][4]
         return None
 
+    def _is_standing_on_overhead_roof(self, stop, here=None) -> bool:
+        """
+        True when the player is currently standing on an overhead roof / upper cliff (`> stop.target.height + 3.8 m`)
+        above a lower hollow/canyon target (e.g. `雾叶密林 2610144` NE `y=131.5 m` cliff over `y=126.2 m` tree hollow,
+        or `迹影崖谷 2610099` `y=228.6 m` cliff roof over `y=198.5 m` wall mural). Prevents false-positive `DONE`
+        when 2D `(x, z)` distance is small while 3D elevation is on the roof above.
+        """
+        target = getattr(stop, 'target', None)
+        if target is None or not getattr(target, 'height', None):
+            return False
+        stop_h = float(target.height)
+        if here is None:
+            here = getattr(getattr(self, 'minimap', None), 'position', None)
+        cur_h = getattr(self, 'nav_height', None)
+        h_at = getattr(self, 'nav_height_at', None)
+        if cur_h is not None and float(cur_h) > stop_h + 3.8:
+            if here is None or h_at is None or math.dist(here, h_at) <= 12.0:
+                return True
+        if here is None:
+            return False
+        plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
+        if not plane or not hasattr(self, 'nav_walk') or not self._has_nav_context():
+            return False
+        walk = self.nav_walk(plane)
+        mesh = getattr(walk, 'mesh', None) if walk is not None else None
+        if mesh is None:
+            return False
+        has_vy = getattr(mesh, 'vertex_y', None) is not None and hasattr(mesh, 'triangles')
+        here_ys = []
+        for tr in mesh.candidates(here, radius=2.2):
+            hy = float(mesh.height(tr, here))
+            if has_vy:
+                vy = mesh.vertex_y[mesh.triangles[tr]]
+                hy = min(max(hy, float(vy.min())), float(vy.max()))
+            here_ys.append(hy)
+        return bool(here_ys and min(here_ys) > stop_h + 3.8)
+
     def _is_already_on_upper_plateau(self, stop, here=None) -> bool:
         """
         True when `here` already stands on a pure upper-layer NavMesh polygon matching `stop.target.height`
@@ -2056,60 +2093,87 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 )
                 return FAILED
         # Low-headroom covered hollow recovery (e.g. 雾叶密林 2610144 at (-697.1, -34.9, y=126.2) under a
-        # y=131.5m bridge/tree-root arch): if approach mounted-jumped onto the overhead roof, step down to
-        # the nearest floor-level hollow mouth on foot and walk cleanly under the arch into `stop.position`.
+        # y=131.5m cliff/tree-root arch): if approach landed on the overhead NE cliff, route around on 3D ground
+        # to `world_pocket_entrance` (the SW hollow mouth at y=124.8m) and run+jump over the 1.3m root into `stop`.
         target = getattr(stop, 'target', None)
         stop_h = float(target.height) if (target is not None and getattr(target, 'height', None)) else None
         plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
-        can_probe_hollow = (
-            stop_h is not None
-            and bool(plane)
-            and hasattr(self, 'nav_walk')
-            and self._has_nav_context()
-            and hasattr(self, 'goto')
+        pocket_ent = (
+            self.world_pocket_entrance(plane, stop.position, stop_h)
+            if (
+                stop_h is not None
+                and bool(plane)
+                and hasattr(self, 'world_pocket_entrance')
+                and self._has_nav_context()
+            )
+            else None
         )
-        if can_probe_hollow:
-            walk_w = self.nav_walk(plane)
-            mesh_w = getattr(walk_w, 'mesh', None) if walk_w is not None else None
-            if mesh_w is not None:
-                pos_ys = [
-                    float(mesh_w.height(tr, stop.position))
-                    for tr in mesh_w.candidates(stop.position, radius=1.8)
-                ]
-                roof_ys = [y for y in pos_ys if stop_h + 3.0 < y <= stop_h + 10.5]
-                if roof_ys and not any(abs(y - stop_h) <= 2.5 for y in pos_ys):
-                    mouths = []
-                    for r_m in (3.0, 4.5, 6.5):
-                        for deg in range(0, 360, 20):
-                            rad = math.radians(deg)
-                            mpt = (
-                                float(stop.position[0] + r_m * math.sin(rad)),
-                                float(stop.position[1] + r_m * math.cos(rad)),
-                            )
-                            mys = [float(mesh_w.height(tr, mpt)) for tr in mesh_w.candidates(mpt, radius=1.0)]
-                            if mys and any(abs(y - stop_h) <= 3.0 for y in mys) and max(mys) <= stop_h + 3.0:
-                                mouths.append((r_m, mpt))
-                        if mouths:
-                            break
-                    if mouths:
-                        from tasks.map.control.waypoint import Waypoint
-                        mouth_pt = mouths[0][1]
-                        logger.info(
-                            f'Wumi at {stop}: low-ceiling hollow under y={min(roof_ys):.1f}m roof, '
-                            f're-entering on foot from streambed mouth ({mouth_pt[0]:.1f}, {mouth_pt[1]:.1f})'
-                        )
-                        if hasattr(self, 'ensure_on_foot'):
-                            self.ensure_on_foot()
-                        self._nudge_goto(Waypoint(mouth_pt, threshold=1.1, speed='walk', timeout=7.0))
-                        self._nudge_goto(Waypoint(tuple(stop.position), threshold=0.9, speed='walk', timeout=7.0))
-                        t0 = _time.monotonic()
-                        if self.interact_until_gone(
-                            WUMI_INTERACTIONS, wait=wumi_wait_s, taps=self.WUMI_TAPS,
-                            retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE,
-                        ):
-                            self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0)
-                            self.collected_counts['wumi'] += 1
-                            return DONE
+        if pocket_ent is not None and (hasattr(self, '_goto') or hasattr(self, 'goto')):
+            from tasks.map.control.waypoint import Waypoint
+
+            mouth_pt, mouth_y = pocket_ent
+            logger.info(
+                f'Wumi at {stop}: hollow pocket entrance at ({mouth_pt[0]:.1f}, {mouth_pt[1]:.1f}, y={mouth_y:.1f}m), '
+                f'routing around trunk and running in on foot'
+            )
+            walk_w = self.nav_walk(plane) if hasattr(self, 'nav_walk') else None
+            here_now = getattr(getattr(self, 'minimap', None), 'position', None)
+            mouth_wps = [mouth_pt]
+            if (
+                walk_w is not None
+                and here_now is not None
+                and math.dist(here_now, mouth_pt) > 2.5
+                and hasattr(walk_w, 'plan')
+            ):
+                planned_m = walk_w.plan(here_now, mouth_pt, radius=1.6, heights=(None, mouth_y))
+                if getattr(planned_m, 'ok', False) and planned_m.points:
+                    mouth_wps = list(planned_m.points)
+                    if math.dist(mouth_wps[-1], mouth_pt) > 1.5:
+                        mouth_wps.append(mouth_pt)
+            step_fn = self._goto if hasattr(self, '_goto') else self.goto
+            for idx_m, m_xy in enumerate(mouth_wps):
+                is_last_m = idx_m == len(mouth_wps) - 1
+                if hasattr(self, '_goto'):
+                    step_fn(
+                        Waypoint((float(m_xy[0]), float(m_xy[1])), threshold=1.5 if is_last_m else 2.4,
+                                 speed='run', timeout=8.5, height=mouth_y if is_last_m else None),
+                        end=is_last_m,
+                    )
+                else:
+                    step_fn(Waypoint((float(m_xy[0]), float(m_xy[1])), threshold=1.5, speed='run', timeout=8.5))
+            if hasattr(self, 'nav_height_set'):
+                self.nav_height_set(mouth_y, getattr(getattr(self, 'minimap', None), 'position', None) or mouth_pt)
+            if hasattr(self, 'ensure_on_foot'):
+                self.ensure_on_foot()
+            # Must use speed='run' (NOT walk) so on-foot stall jump vaults the 1.3m root into the hollow!
+            if hasattr(self, '_goto'):
+                self._goto(
+                    Waypoint(tuple(stop.position), threshold=0.9, speed='run', blocked_threshold=2.0,
+                             timeout=8.5, height=stop_h),
+                    end=True,
+                )
+            else:
+                self.goto(
+                    Waypoint(tuple(stop.position), threshold=0.9, speed='run', blocked_threshold=2.0, timeout=8.5)
+                )
+            t0 = _time.monotonic()
+            if self.interact_until_gone(
+                WUMI_INTERACTIONS, wait=wumi_wait_s, taps=self.WUMI_TAPS,
+                retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE,
+            ):
+                self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0)
+                self.collected_counts['wumi'] += 1
+                return DONE
+            after_hollow = getattr(getattr(self, 'minimap', None), 'position', None)
+            if after_hollow is not None and math.dist(after_hollow, stop.position) > 1.8:
+                logger.warning(
+                    f'Wumi at {stop}: hollow pocket entry ended {math.dist(after_hollow, stop.position):.1f}m away '
+                    f'(>1.8m) with no row, refusing false DONE -> FAILED'
+                )
+                return FAILED
+        if self._is_standing_on_overhead_roof(stop):
+            logger.warning(f'Wumi at {stop}: standing on overhead roof/cliff above target with no row, FAILED')
+            return FAILED
         logger.info(f'Wumi at {stop}: no row, auto-triggered or collected before')
         self.collected_counts['wumi'] += 1
         return DONE
@@ -3088,6 +3152,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if here_end is not None and math.dist(here_end, stop.position) > 4.2:
             logger.warning(
                 f'Puzzle {desc}: ended {math.dist(here_end, stop.position):.1f}m away (>4.2m) with no trigger, FAILED'
+            )
+            return FAILED
+        if self._is_standing_on_overhead_roof(stop):
+            logger.warning(
+                f'Puzzle {desc}: standing on overhead roof/cliff above target with no puzzle trigger, '
+                f'refusing blind-cast / false DONE -> FAILED'
             )
             return FAILED
         logger.info(f'Puzzle {desc}: no puzzle trigger present (already solved)')

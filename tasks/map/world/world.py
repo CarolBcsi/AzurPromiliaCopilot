@@ -303,20 +303,92 @@ class World(MapControl, BigmapScan):
             return height
         h = float(height)
         plane_id = MapPlane.find(plane).id
-        if not self.nav_has_roof_above(plane_id, position, h):
-            return h
         walk = self.nav_walk(plane_id)
         mesh = getattr(walk, 'mesh', None) if walk is not None else None
         if mesh is None:
             return h
         pos = (float(position[0]), float(position[1]))
-        cands = [float(mesh.height(tr, pos)) for tr in mesh.candidates(pos, radius=2.5)]
+        has_vy = getattr(mesh, 'vertex_y', None) is not None and hasattr(mesh, 'triangles')
+
+        def _clamped_h(tr, pt):
+            hy = float(mesh.height(tr, pt))
+            if has_vy:
+                vy = mesh.vertex_y[mesh.triangles[tr]]
+                hy = min(max(hy, float(vy.min())), float(vy.max()))
+            return hy
+
+        has_overhang = self.nav_has_roof_above(plane_id, pos, h) or any(
+            _clamped_h(tr, pos) > h + 5.0 for tr in mesh.candidates(pos, radius=2.5)
+        )
+        if not has_overhang:
+            return h
+        cands = [_clamped_h(tr, pos) for tr in mesh.candidates(pos, radius=2.5)]
         if not cands:
-            cands = [float(mesh.height(tr, pos)) for tr in mesh.candidates(pos, radius=3.8)]
+            cands = [_clamped_h(tr, pos) for tr in mesh.candidates(pos, radius=3.8)]
         if any(abs(y - h) <= 3.5 for y in cands):
             return h
         below = [y for y in cands if y < h - 3.5]
         return max(below) if below else h
+
+    def world_pocket_entrance(self, plane, position, height):
+        """
+        When a target sits inside an un-meshed hollow tree trunk / rock alcove under an overhanging
+        upper cliff (`y > h + 3.8 m` within `4.0 m`, zero NavMesh floor `<= h + 3.5 m` within `3.8 m`,
+        e.g. `雾叶密林` wumi `2610144` at `(-697.1, -34.9, y=126.2)` backed by a `y=131.8 m` NE cliff),
+        find the closest lower/same-level NavMesh entrance pad `(ent_xy, ent_y)` within `4.0..7.2 m` so
+        3D routing approaches the hollow mouth (`(-701.0, -38.8, y=124.3)`) instead of the `+5.6 m` cliff roof.
+        """
+        if height is None or not plane:
+            return None
+        plane_id = MapPlane.find(plane).id
+        walk = self.nav_walk(plane_id)
+        mesh = getattr(walk, 'mesh', None) if walk is not None else None
+        if mesh is None:
+            return None
+        pos = (float(position[0]), float(position[1]))
+        h = float(height)
+        has_vy = getattr(mesh, 'vertex_y', None) is not None and hasattr(mesh, 'triangles')
+
+        def _clamped_h(tr, pt):
+            hy = float(mesh.height(tr, pt))
+            if has_vy:
+                vy = mesh.vertex_y[mesh.triangles[tr]]
+                hy = min(max(hy, float(vy.min())), float(vy.max()))
+            return hy
+
+        near_38 = [_clamped_h(tr, pos) for tr in mesh.candidates(pos, radius=3.8)]
+        if not near_38 or not any(y > h + 3.8 for y in near_38):
+            return None
+        if any(y <= h + 3.5 for y in near_38):
+            return None
+        best = []
+        for r_m in (4.4, 5.6, 6.8):
+            for deg in range(0, 360, 15):
+                rad = math.radians(deg)
+                pt = (float(pos[0] + r_m * math.sin(rad)), float(pos[1] + r_m * math.cos(rad)))
+                in_ys = [
+                    _clamped_h(tr, pt)
+                    for tr in mesh.candidates(pt, radius=0.6)
+                    if mesh.contains(tr, pt)
+                ]
+                ent_ys = [y for y in in_ys if (h - 4.8) <= y <= (h + 1.8)]
+                if not ent_ys:
+                    continue
+                ent_y = min(ent_ys, key=lambda y: abs(y - h))
+                if any(_clamped_h(tr, pt) > ent_y + 4.0 for tr in mesh.candidates(pt, radius=1.2)):
+                    continue
+                clean_cell = True
+                if hasattr(walk, 'cell_of') and hasattr(walk, 'classes'):
+                    ci, cj = walk.cell_of(*pt)
+                    if walk.contains(ci, cj) and int(walk.classes[cj, ci]) in (0, 2, 7):
+                        clean_cell = False
+                best.append((clean_cell, -r_m, -abs(ent_y - h), pt, ent_y))
+            if any(b[0] for b in best):
+                break
+        if not best:
+            return None
+        best.sort(reverse=True)
+        return best[0][3], best[0][4]
 
     def world_open_air_lip(self, plane, position, height, radius=3.0, max_dist=60.0, max_tris=400):
         """
@@ -1050,21 +1122,40 @@ class World(MapControl, BigmapScan):
                 has a way to the stop
         """
         height = (stop.target.height or None) if stop.target is not None else None
+        pocket_ent = None
         if height is not None:
+            pocket_ent = self.world_pocket_entrance(teleport.arrival_plane, stop.position, height)
             height = self.world_walk_floor_height(teleport.arrival_plane, stop.position, height)
         radius = self.route_radius(self.route_threshold(stop))
-        choice = self.world_start(teleport.arrival_plane, stop.position, self.minimap.position,
-                                  radius=radius, landing=trapped, height=height)
+        aim_pos = pocket_ent[0] if pocket_ent is not None else stop.position
+        aim_h = pocket_ent[1] if pocket_ent is not None else height
+        aim_r = min(radius, 2.0) if pocket_ent is not None else radius
+        choice = self.world_start(teleport.arrival_plane, aim_pos, self.minimap.position,
+                                  radius=aim_r, landing=trapped, height=aim_h)
         if choice is None:
             # No walk grid on the plane: the landing of the leg again after a stuck stop
             return teleport, (self.route_restart(teleport, stop) if trapped else None)
         if choice.kind == 'unresolved':
             return None
         if choice.kind == 'teleport':
+            if pocket_ent is not None:
+                pts = (list(choice.path.points)
+                       if choice.path is not None and (aim_h is not None or choice.path.reason == 'fly_fallback')
+                       else (self.route_via(choice.teleport, aim_pos, height=aim_h, radius=aim_r) + [aim_pos]))
+                if not pts or math.dist(pts[-1], aim_pos) > 1.8:
+                    pts.append(aim_pos)
+                return choice.teleport, pts
             via = (list(choice.path.points[:-1])
                    if choice.path is not None and (height is not None or choice.path.reason == 'fly_fallback')
                    else self.route_via(choice.teleport, stop.position, height=height, radius=radius))
             return choice.teleport, via
+        if pocket_ent is not None:
+            pts = (list(choice.path.points)
+                   if choice.path is not None and (aim_h is not None or choice.path.reason == 'fly_fallback')
+                   else [aim_pos])
+            if not pts or math.dist(pts[-1], aim_pos) > 1.8:
+                pts.append(aim_pos)
+            return teleport, pts
         if choice.path is not None and (height is not None or choice.path.reason == 'fly_fallback'):
             return teleport, list(choice.path.points[:-1])
         return teleport, None
@@ -1077,6 +1168,20 @@ class World(MapControl, BigmapScan):
         """
         walk = self.nav_walk(teleport.arrival_plane)
         if height is not None and walk is not None:
+            pocket_ent = self.world_pocket_entrance(teleport.arrival_plane, position, height)
+            if pocket_ent is not None:
+                ent_xy, ent_y = pocket_ent
+                found_ent = walk.plan(
+                    teleport.landing,
+                    ent_xy,
+                    radius=min(radius or 2.0, 2.0),
+                    heights=((getattr(teleport, 'landing_height', 0.) or None), ent_y),
+                )
+                if found_ent.ok:
+                    pts = list(found_ent.points)
+                    if not pts or math.dist(pts[-1], ent_xy) > 1.8:
+                        pts.append(ent_xy)
+                    return pts
             found = walk.plan(teleport.landing, position, radius=radius or 0.,
                               heights=((getattr(teleport, 'landing_height', 0.) or None), height))
             return list(found.points[:-1]) if found.ok else []

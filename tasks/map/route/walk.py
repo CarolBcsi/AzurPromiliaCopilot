@@ -366,42 +366,54 @@ class WalkGrid:
         from tasks.map.route.navmesh import NavRoute
         a = (float(a[0]), float(a[1]))
         obstacles = self.mesh_obstacles()
-        # An end sealed off by closed gates / added obstacles within SNAP_M has no clean way on the mesh
-        for p in (a, b):
-            cell = self.cell_of(*p)
-            if self.contains(*cell):
-                s = self.snap(cell)
-                if not self.labels[s[1], s[0]] and obstacles[s[1], s[0]]:
-                    return NavRoute([], 'no_route', 'obstacles')
-        blocked = set()
-        detour = None
+        static_obs = self.classes == OBSTACLE
+        has_learned_blocks = not np.array_equal(obstacles, static_obs)
 
-        for _ in range(rounds):
-            found = mesh.route(a, b, frozenset(blocked), radius=radius, heights=heights)
-            if found.status != 'mesh':
-                if detour is not None:
-                    return detour
-                # Without the triangles of the obstacles a failed search says what they cut off, not a search limit
-                return NavRoute([], 'no_route', 'obstacles') if blocked and found.status == 'search_limit' else found
-            via = found.points
-            ends = {a, via[-1]}
-            hits, here = [], a
-            for point in via:
-                if getattr(here, 'kind', None) is None:
-                    hits += self._crossings(here, point, obstacles, ends)
-                here = point
-            if not hits:
-                # A clean way of the mesh is kept: the detours are for where the mesh has none (nav's bench replay:
-                # taking a shorter detour, then the grid, moved walks that arrive on their mesh way off it)
-                return found
-            way = self.obstacle_detour(a, via, obstacles)
-            if way is not None and (detour is None or self.length(a, way) < self.length(a, detour.points)):
-                detour = NavRoute(way, 'mesh', 'grid detour')
-            more = {mesh.locate(p, metres=0.) for p in hits} - {-1} - blocked
-            if not more:
-                break
-            blocked |= more
-        return detour if detour is not None else NavRoute([], 'no_route', 'obstacles')
+        def _search(obs_mask):
+            # An end sealed off by closed gates / added obstacles within SNAP_M has no clean way on the mesh
+            for p in (a, b):
+                cell = self.cell_of(*p)
+                if self.contains(*cell):
+                    s = self.snap(cell)
+                    if not self.labels[s[1], s[0]] and obs_mask[s[1], s[0]]:
+                        return NavRoute([], 'no_route', 'obstacles')
+            blocked = set()
+            detour = None
+            for _ in range(rounds):
+                found = mesh.route(a, b, frozenset(blocked), radius=radius, heights=heights)
+                if found.status != 'mesh':
+                    if detour is not None:
+                        return detour
+                    # Without the triangles of the obstacles a failed search says what they cut off, not a search limit
+                    if blocked and found.status == 'search_limit':
+                        return NavRoute([], 'no_route', 'obstacles')
+                    return found
+                via = found.points
+                ends = {a, via[-1]}
+                hits, here = [], a
+                for point in via:
+                    if getattr(here, 'kind', None) is None:
+                        hits += self._crossings(here, point, obs_mask, ends)
+                    here = point
+                if not hits:
+                    return found
+                way = self.obstacle_detour(a, via, obs_mask)
+                if way is not None and (detour is None or self.length(a, way) < self.length(a, detour.points)):
+                    detour = NavRoute(way, 'mesh', 'grid detour')
+                more = {mesh.locate(p, metres=0.) for p in hits} - {-1} - blocked
+                if not more:
+                    break
+                blocked |= more
+            return detour if detour is not None else NavRoute([], 'no_route', 'obstacles')
+
+        res = _search(obstacles)
+        if res.status != 'mesh' and has_learned_blocks:
+            # If 2D runtime-learned blocked cells poisoned a narrow multi-layer 3D bridge/cavern where no
+            # layer-preserving detour exists, fall back to static obstacles + closed gates on the 3D NavMesh.
+            static_res = _search(static_obs)
+            if static_res.status == 'mesh':
+                return static_res
+        return res
 
     def _prune_span(self, a, span, obstacles, ends):
         from tasks.map.route.navmesh import prune_ground_span
@@ -449,12 +461,95 @@ class WalkGrid:
             length = sum(math.dist(p, q) for p, q in zip([start] + way, way))
             if length > (leave - enter) * OBSTACLE_DETOUR + OBSTACLE_DETOUR_M:
                 return None
+            if self.mesh is not None and not self._way_preserves_mesh_layer(
+                points, stations, enter, leave, start, end, way
+            ):
+                return None
             out += way
             done = leave
         out += [p for p, s in zip(points[1:], stations[1:]) if s > done]
         if out and hasattr(span[-1], 'kind') and not hasattr(out[-1], 'kind'):
             out[-1] = span[-1]
         return self._prune_span(a, out, obstacles, ends)
+
+    def _way_preserves_mesh_layer(self, points, stations, enter, leave, start, end, way) -> bool:
+        """
+        Verify a 2D `WalkGrid` detour `way` between `start` and `end` does not drop off a multi-layer
+        3D `NavMesh` bridge/cavern ledge onto a disconnected lower/upper floor (e.g. `迹影崖谷` y=161.9m
+        bridge cutting onto y=140.2m ravine at `(-68, 365)`).
+        """
+        mesh = self.mesh
+        if mesh is None or not way or getattr(mesh, 'vertex_y', None) is None:
+            return True
+
+        def _in_ys(pt):
+            out_ys = []
+            for tr in mesh.candidates(pt, radius=1.0):
+                if mesh.contains(tr, pt):
+                    hy = mesh.height(tr, pt)
+                    if hy is not None:
+                        out_ys.append(float(hy))
+            return out_ys
+
+        k0 = max(0, int(np.searchsorted(stations, enter, side='right')) - 2)
+        k1 = min(len(points), int(np.searchsorted(stations, leave, side='right')) + 2)
+        window = [points[k] for k in range(k0, k1) if getattr(points[k], 'kind', None) is None]
+        if not window:
+            return True
+        win_layers = [_in_ys(p) for p in window]
+        # Fast-path: if neither the span window nor the detour touches a multi-layer stack (>7.5m vertical split),
+        # single-layer terrain or ordinary sloped hillsides cannot suffer a multi-layer bridge drop.
+        has_multi = any((max(ys) - min(ys) > 7.5) for ys in win_layers if len(ys) >= 2)
+        if not has_multi:
+            for w in way:
+                wys = [
+                    float(hy)
+                    for tr in mesh.candidates(w, radius=2.0)
+                    if (hy := mesh.height(tr, w)) is not None
+                ]
+                if len(wys) >= 2 and (max(wys) - min(wys) > 7.5):
+                    has_multi = True
+                    break
+        if not has_multi:
+            return True
+
+        # Infer the 3D span's active elevation band across `window` by anchoring on the least-ambiguous point.
+        anchor_idx = None
+        for idx_w, ys in enumerate(win_layers):
+            if ys and (len(ys) == 1 or (max(ys) - min(ys) <= 3.5)):
+                anchor_idx = idx_w
+                break
+        if anchor_idx is not None:
+            resolved = [None] * len(win_layers)
+            resolved[anchor_idx] = sum(win_layers[anchor_idx]) / len(win_layers[anchor_idx])
+            for idx_w in range(anchor_idx + 1, len(win_layers)):
+                ys = win_layers[idx_w]
+                prev_y = resolved[idx_w - 1]
+                resolved[idx_w] = min(ys, key=lambda y: abs(y - prev_y)) if ys else prev_y
+            for idx_w in range(anchor_idx - 1, -1, -1):
+                ys = win_layers[idx_w]
+                nxt_y = resolved[idx_w + 1]
+                resolved[idx_w] = min(ys, key=lambda y: abs(y - nxt_y)) if ys else nxt_y
+            valid_ys = [y for y in resolved if y is not None]
+        else:
+            s_ys, e_ys = _in_ys(start), _in_ys(end)
+            if not s_ys or not e_ys:
+                return True
+            best_pair = min(((ys0, ye0) for ys0 in s_ys for ye0 in e_ys), key=lambda pr: abs(pr[0] - pr[1]))
+            valid_ys = [best_pair[0], best_pair[1]]
+
+        lo_y = min(valid_ys) - 7.5
+        hi_y = max(valid_ys) + 7.5
+        for p, q in zip([start] + list(way), way):
+            seg_len = math.dist(p, q)
+            steps = max(1, int(math.ceil(seg_len / 2.5)))
+            for step_k in range(1, steps + 1):
+                frac = step_k / steps
+                probe = (p[0] + (q[0] - p[0]) * frac, p[1] + (q[1] - p[1]) * frac)
+                pys = _in_ys(probe)
+                if pys and not any(lo_y <= y <= hi_y for y in pys):
+                    return False
+        return True
 
     def obstacle_detour(self, a, via, obstacles):
         """

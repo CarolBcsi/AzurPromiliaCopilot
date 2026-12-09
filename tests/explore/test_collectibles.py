@@ -1567,5 +1567,30 @@ class TestLiveCalibratedUpgrades:
         assert math.dist(wc_terrace.minimap.position, w_300104.position) <= 0.1
         assert abs(wc_terrace.nav_height - 116.4) <= 1.0
 
+        # 12. Overhung wall mural `2610099` (`(103.8, 285.1, y=198.5)` under `y=228.6m` overhang) snaps walk floor
+        #     to `~187.9m`, hollow tree `2610144` (`(-697.1, -34.9, y=126.2)`) resolves SW entrance `~(-699.9, -39.7)`,
+        #     and `_is_standing_on_overhead_roof` blocks false `DONE` from the NE/upper cliff roofs.
+        wc_roof = WorldCollectibles.__new__(WorldCollectibles)
+        wc_roof.config = 'apc'
+        wc_roof.minimap = SimpleNamespace(plane=100000, position=(-696.24, -35.01))
+        wc_roof._has_nav_context = lambda: True
+        wc_roof.nav_walk = lambda plane=100000: walk100
+        assert wc_roof.world_walk_floor_height(100000, (103.8, 285.1), 198.5) == pytest.approx(187.91, abs=0.5)
+        ent_2610144 = wc_roof.world_pocket_entrance(100000, (-697.07, -34.89), 126.2)
+        assert ent_2610144 is not None
+        ent_xy, ent_y = ent_2610144
+        assert ent_xy[0] < -698.5 and ent_xy[1] < -36.5
+        assert abs(ent_y - 124.8) <= 1.5
+        w_2610144 = wumis100[2610144]
+        s_2610144 = RouteStop(position=w_2610144.position, kind='wumi', target=w_2610144)
+        wc_roof.nav_height = None
+        assert wc_roof._is_standing_on_overhead_roof(s_2610144, here=(-696.24, -35.01)) is True
+        assert wc_roof._is_standing_on_overhead_roof(s_2610144, here=ent_xy) is False
+        m_2610099 = puzzles100[2610099]
+        s_2610099 = RouteStop(position=m_2610099.position, kind='kibo_puzzle', target=m_2610099)
+        wc_roof.nav_height = 228.6
+        wc_roof.nav_height_at = (102.88, 285.34)
+        assert wc_roof._is_standing_on_overhead_roof(s_2610099, here=(102.88, 285.34)) is True
+
 
 

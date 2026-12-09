@@ -1058,7 +1058,21 @@ class MapControl(MountSnackMixin, NavState):
             _, eff_y, _ = self.nav_flight_profile(plane, ref or target, target, target_y=None)
         if eff_y is None:
             return False
-        return self.nav_has_roof_above(plane, target, eff_y)
+        if self.nav_has_roof_above(plane, target, eff_y):
+            return True
+        walk = self.nav_walk(plane)
+        mesh = getattr(walk, 'mesh', None) if walk is not None else None
+        if mesh is None:
+            return False
+        has_vy = getattr(mesh, 'vertex_y', None) is not None and hasattr(mesh, 'triangles')
+        for tr in mesh.candidates(target, radius=2.2):
+            hy = float(mesh.height(tr, target))
+            if has_vy:
+                vy = mesh.vertex_y[mesh.triangles[tr]]
+                hy = min(max(hy, float(vy.min())), float(vy.max()))
+            if hy > float(eff_y) + 5.0:
+                return True
+        return False
 
     def _should_fly_shortcut(self, here, target, path, walk=None, height=None):
         """
@@ -1848,31 +1862,35 @@ class MapControl(MountSnackMixin, NavState):
                 if v_eff >= 6.0 and closing and not target_has_drop:
                     drop_radius = max(fly_threshold, min(tuning['drop_cap_m'], tuning['drop_lead_s'] * v_eff))
                 elif target_has_drop:
-                    # Lead dismount `spire_lead_s * v_eff` (e.g. ~2.3-2.9m on CloudWeb including stream+CDP lag)
-                    # BEFORE target when closing directly onto a cliff/pillar so the ~0.6s dismount forward carry
-                    # lands dead-center on top instead of overshooting the far lip (live-calibrated on wumi 400262).
-                    actual_vel_b = None
-                    if len(fly_pos_hist) >= 2 and distance(fly_pos_hist[-2][1], fly_pos_hist[-1][1]) >= 0.45:
-                        actual_vel_b = bearing(fly_pos_hist[-2][1], fly_pos_hist[-1][1])
-                    vel_aligned = False
-                    if cur_tb is not None:
-                        vel_aligned = (
-                            abs(angle_diff(actual_vel_b, cur_tb)) <= 24.
-                            if actual_vel_b is not None
-                            else abs(angle_diff(controller.steer_bearing or 0., cur_tb)) <= 30.
-                        )
-                    if (
-                        closing
-                        and cur_tb is not None
-                        and v_eff >= 3.0
-                        and vel_aligned
-                    ):
-                        drop_radius = min(
-                            tuning['spire_cap_m'],
-                            max(fly_threshold, tuning['spire_lead_s'] * v_eff),
-                        )
+                    if not target_has_upper_poly:
+                        # Un-meshed rock boulder / pillar perch (e.g. wumi 300062 / 300053): fly right over the
+                        # center (`<= 1.35m`) and hover-brake before dismounting instead of ballistic early-drop.
+                        drop_radius = max(fly_threshold, 1.35)
                     else:
-                        drop_radius = min(fly_threshold, 1.35)
+                        # Lead dismount `spire_lead_s * v_eff` BEFORE target when closing directly onto a meshed
+                        # cliff/terrace so ~0.6s dismount forward carry lands on top instead of overshooting the lip.
+                        actual_vel_b = None
+                        if len(fly_pos_hist) >= 2 and distance(fly_pos_hist[-2][1], fly_pos_hist[-1][1]) >= 0.45:
+                            actual_vel_b = bearing(fly_pos_hist[-2][1], fly_pos_hist[-1][1])
+                        vel_aligned = False
+                        if cur_tb is not None:
+                            vel_aligned = (
+                                abs(angle_diff(actual_vel_b, cur_tb)) <= 36.
+                                if actual_vel_b is not None
+                                else abs(angle_diff(controller.steer_bearing or 0., cur_tb)) <= 36.
+                            )
+                        if (
+                            closing
+                            and cur_tb is not None
+                            and v_eff >= 3.0
+                            and vel_aligned
+                        ):
+                            drop_radius = min(
+                                tuning['spire_cap_m'],
+                                max(fly_threshold, tuning['spire_lead_s'] * v_eff),
+                            )
+                        else:
+                            drop_radius = min(fly_threshold, 1.35)
                 else:
                     drop_radius = fly_threshold
                 can_drop_here = (
@@ -1939,6 +1957,14 @@ class MapControl(MountSnackMixin, NavState):
                     if target_has_drop:
                         # Avoid 3s FLY_DOWN drift off narrow pillars; dismount immediately via 80ms MOUNT_BUTTON
                         est_drop_m = min(est_drop_m, 3.5)
+                        if end and (not target_has_upper_poly or fly_threshold <= 1.15):
+                            # Hover-brake ~0.3s to zero horizontal momentum before dropping onto a boulder/spire
+                            joystick.release()
+                            t_brake = time.time()
+                            for _ in range(2):
+                                if time.time() - t_brake >= 0.30:
+                                    break
+                                self.map_screenshot()
                     self.fly_land(dismount=end, quick=True, drop_height=est_drop_m)
                     landed = self.minimap.position
                     req_tol = waypoint.get_threshold(end)
@@ -1978,6 +2004,17 @@ class MapControl(MountSnackMixin, NavState):
                             _mark_fly_landed_height(landed)
                             self._nav_count('fly_arrive')
                             return ['arrive']
+                        if (
+                            target_has_drop
+                            and not target_has_upper_poly
+                            and req_tol <= 1.3
+                            and landed_dist > 2.4
+                        ):
+                            logger.warning(
+                                f'GotoFly {fly_wp}: missed un-meshed perch by {landed_dist:.1f}m (>2.4m), '
+                                f'reporting stuck instead of ground wall-walk'
+                            )
+                            return ['stuck']
                         if landed_dist <= tuning['touchup_radius_m']:
                             if target_has_drop and target_has_upper_poly and mesh_g is not None and end_y is not None:
                                 landed_ys = [
@@ -2033,7 +2070,8 @@ class MapControl(MountSnackMixin, NavState):
 
                 if command.action == 'steer':
                     joystick.camera = command.camera
-                    joystick.steer(command.bearing, run=True)
+                    steer_run = not (target_has_drop and not target_has_upper_poly and remain <= 7.0)
+                    joystick.steer(command.bearing, run=steer_run)
                     # Concurrent diagonal climb while flying forward (uses independent CONTACT_ACTION finger)
                     if not resting and climbed_s < climb_budget_s:
                         can_climb = (stam is None
@@ -3189,8 +3227,41 @@ class MapControl(MountSnackMixin, NavState):
                             results = ['arrive'] * len(waypoints)
                             waypoints = []
                         elif fly_res == ['stuck']:
-                            # Drop stale pre-flight ground via points and re-plan cleanly from landed spot
-                            waypoints = list(tail)
+                            landed_here = self.minimap.position
+                            if (
+                                final_wp.height is not None
+                                and self.nav_height is not None
+                                and float(self.nav_height) > float(final_wp.height) + 4.5
+                            ):
+                                walk_roof = self.nav_walk()
+                                can_mr = (
+                                    walk_roof is not None
+                                    and landed_here is not None
+                                    and hasattr(walk_roof, 'mesh_route')
+                                )
+                                mr_down = (
+                                    walk_roof.mesh_route(
+                                        landed_here,
+                                        final_wp.position,
+                                        radius=2.5,
+                                        heights=(float(self.nav_height), float(final_wp.height)),
+                                    )
+                                    if can_mr
+                                    else None
+                                )
+                                if (
+                                    mr_down is not None
+                                    and getattr(mr_down, 'status', '') == 'mesh'
+                                    and len(mr_down.points) >= 2
+                                ):
+                                    down_wps = [Waypoint((float(p[0]), float(p[1]))) for p in mr_down.points[:-1]]
+                                    waypoints = down_wps + list(tail)
+                                else:
+                                    results = ['stuck']
+                                    waypoints = []
+                            else:
+                                # Drop stale pre-flight ground via points and re-plan cleanly from landed spot
+                                waypoints = list(tail)
                         elif fly_res != ['no_fly']:
                             results = fly_res
                             waypoints = []
@@ -3198,7 +3269,9 @@ class MapControl(MountSnackMixin, NavState):
                         here is not None
                         and final_wp.height is not None
                         and self.minimap.plane
-                        and self.nav_has_roof_above(self.minimap.plane, final_wp.position, final_wp.height)
+                        and self._nav_target_has_roof(
+                            self.minimap.plane, final_wp.position, height=final_wp.height, start=here
+                        )
                     ):
                         # Hybrid fly-to-cave-entrance / cliff-balcony-lip: when the final target sits under
                         # a cave/building roof, trace connected 3D layer heights backward from `final_wp.height`

@@ -1270,3 +1270,34 @@ def test_fly_takeoff_waits_for_post_teleport_mount_hud_fade_in_and_map_init_clea
 
     assert nav.fly_takeoff(climb_s=0.0, heading=30.0) is True
     assert flying[0] is True
+
+
+def test_multilayer_bridge_detour_guard_and_unmeshed_perch_miss_reject():
+    import math
+    from tasks.map.route.walk import load_walk
+
+    walk100 = load_walk(100000)
+    # 1. `_way_preserves_mesh_layer` rejects 2D WalkGrid shortcut `(-74.1, 386.5) -> (-68.0, 365.0) -> (-64.7, 360.3)`
+    #    that drops -21.7m off the y=161.9m 迹影崖谷 bridge onto the y=140.2m ravine.
+    pts = [(-87.51, 379.21), (-72.67, 387.32), (-64.27, 390.59), (-63.8, 372.0), (-64.27, 364.01), (-65.6, 347.56)]
+    stations = [0.0]
+    for p, q in zip(pts, pts[1:]):
+        stations.append(stations[-1] + math.dist(p, q))
+    assert (
+        walk100._way_preserves_mesh_layer(
+            pts,
+            stations,
+            14.0,
+            58.0,
+            (-74.1, 386.5),
+            (-64.7, 360.3),
+            [(-68.0, 365.0), (-64.0, 365.0), (-64.7, 360.3)],
+        )
+        is False
+    )
+
+    # 2. `_nav_target_has_roof` detects +30m cliff overhang within 2.2m of wall mural 2610099 (103.8, 285.1, y=198.5).
+    nav = _DummyNav()
+    nav.minimap.plane = 100000
+    nav.nav_walk = lambda plane=None: walk100
+    assert nav._nav_target_has_roof(100000, (103.8, 285.1), height=198.5) is True
