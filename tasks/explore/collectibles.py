@@ -134,7 +134,7 @@ OCR_SCENIC_VIEW = Ocr((550, 615, 730, 660), name='OCR_SCENIC_VIEW')
 # bottom-center prompt '打开奇波轮盘,使用更多奇波技能进行解谜'.
 KIBO_PUZZLE_BUTTON = ClickButton((942, 376, 998, 432), name='KIBO_PUZZLE_BUTTON')
 KIBO_WHEEL_BUTTON = ClickButton((1184, 616, 1236, 668), name='KIBO_WHEEL_BUTTON')
-OCR_PUZZLE_HINT = Ocr((440, 515, 880, 575), name='OCR_PUZZLE_HINT')
+OCR_PUZZLE_HINT = Ocr((380, 505, 960, 585), name='OCR_PUZZLE_HINT')
 # 9-slot 奇波解谜网格 (live-calibrated on 1280x720, opened by holding KIBO_PUZZLE_BUTTON ~1.2s):
 # Top banner '点击直接释放奇波解谜技能'; 9 diamond slots arranged 1-2-3-2-1; closes via outside tap / BACK.
 OCR_PUZZLE_GRID_TITLE = Ocr((500, 88, 780, 130), name='OCR_PUZZLE_GRID_TITLE')
@@ -2942,9 +2942,14 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             logger.warning(f'Puzzle {desc}: still off page_main after closing overlay, skipping reward chest scan')
             return False
         wait_s = max(float(wait_spawn), 1.2)
+        reward_interactions = (
+            [*PUZZLE_REWARD_CHEST_INTERACTIONS, WorldInteraction_2, WorldInteraction_3]
+            if wait_s >= 4.0
+            else PUZZLE_REWARD_CHEST_INTERACTIONS
+        )
         settle_t = Timer(wait_s, count=2).start()
         for _ in self.loop(timeout=wait_s + 2.8):
-            if self.interact_row(PUZZLE_REWARD_CHEST_INTERACTIONS) is not None:
+            if self.interact_row(reward_interactions) is not None:
                 break
             if settle_t.reached():
                 break
@@ -2959,10 +2964,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         return True
                 finally:
                     self.chest_detour = prev
-            if self.interact_row(PUZZLE_REWARD_CHEST_INTERACTIONS) is not None:
-                logger.info(f'Puzzle {desc}: tapping unsealed double-chest row (开启/宝箱) for ResultRewardUpload')
+            if self.interact_row(reward_interactions) is not None:
+                logger.info(f'Puzzle {desc}: tapping unsealed double-chest row (开启/调查/宝箱) for ResultRewardUpload')
                 if self.interact_until_gone(
-                    PUZZLE_REWARD_CHEST_INTERACTIONS, wait=2.5, taps=3, retap=2.2, settle=1.5
+                    reward_interactions, wait=2.5, taps=3, retap=2.2, settle=1.5
                 ):
                     self.device.screenshot()
                     if not self.is_in_main():
@@ -2973,12 +2978,18 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if _claim_puzzle_chest_row():
             opened += 1
         elif wait_s >= 4.0 and hasattr(self, '_nudge_goto'):
-            # Prefab `999008` places `pre_common_active_chest_new_lv02` at `localPos=(-0.40, 0.01, -1.71)` (1.76m off).
-            # Also catch late `Hero_Enter` activation when an air-drop landed with `EntityStateIsFly == True`!
+            # Prefabs `999004`/`999008` place `pre_common_active_chest_new_lv02` at `localPos=(-0.40, 0.01, -1.71)`
+            # (`1.76m` off at arbitrary `0..360°` world yaw, with `interactHeroAngle='0#225'`). Sweep all 4 quadrants
+            # & cardinals so every yaw is approached within `< 0.7m`, and catch late `Hero_Enter` activation too!
             late_casted = False
             sp_id = stop.target.spawner if stop.target is not None else 0
             elem_late = ((puzzle_spawner_meta(sp_id) or {}).get('element') or '') if sp_id else ''
-            for dx, dz in ((0.0, 0.0), (-1.2, -1.2), (1.2, 1.2)):
+            ring_offsets = (
+                (0.0, 0.0),
+                (1.5, 0.0), (-1.5, 0.0), (0.0, 1.5), (0.0, -1.5),
+                (-1.2, 1.2), (1.2, -1.2), (-1.2, -1.2), (1.2, 1.2),
+            )
+            for dx, dz in ring_offsets:
                 pt = (float(stop.position[0] + dx), float(stop.position[1] + dz))
                 here = getattr(getattr(self, 'minimap', None), 'position', None)
                 if here is not None and math.dist(here, pt) > 0.9:
@@ -2997,7 +3008,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         if self._try_puzzle_grid_slots(desc, element=elem_late, single_shot=True):
                             dissolve_t = Timer(wait_s, count=2).start()
                             for _ in self.loop(timeout=wait_s + 2.8):
-                                if self.interact_row(PUZZLE_REWARD_CHEST_INTERACTIONS) is not None:
+                                if self.interact_row(reward_interactions) is not None:
                                     break
                                 if dissolve_t.reached():
                                     break
@@ -3386,9 +3397,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         if not self.is_in_main():
                             break
                         if self._open_puzzle_reward_chest(stop, desc):
+                            opened_chest = True
                             break
                         if chest_wait.reached():
                             break
+                if is_creature and is_live and not opened_chest:
+                    logger.warning(
+                        f'Puzzle {desc}: creature_puzzle finished without claiming unsealed chest/调查 -> FAILED'
+                    )
+                    return FAILED
                 if is_spirit and is_live and cast_t0 is not None:
                     rem_sp = 5.2 - (_time.monotonic() - cast_t0)
                     if rem_sp > 0.2:
