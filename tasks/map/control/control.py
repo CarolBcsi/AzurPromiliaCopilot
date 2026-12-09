@@ -973,9 +973,18 @@ class MapControl(MountSnackMixin, NavState):
         if mesh is None:
             return None, None, None
 
-        def _heights_at(pt, radius=2.0):
+        def _clamped_height(tri, p):
+            hy = float(mesh.height(tri, p))
+            if getattr(mesh, 'vertex_y', None) is not None:
+                vy = mesh.vertex_y[mesh.triangles[tri]]
+                hy = min(max(hy, float(vy.min())), float(vy.max()))
+            return hy
+
+        def _heights_at(pt, radius=2.0, exact=True):
             p = (float(pt[0]), float(pt[1]))
-            return [mesh.height(tri, p) for tri in mesh.candidates(p, radius=radius) if mesh.contains(tri, p)]
+            if exact:
+                return [mesh.height(tri, p) for tri in mesh.candidates(p, radius=radius) if mesh.contains(tri, p)]
+            return [_clamped_height(tri, p) for tri in mesh.candidates(p, radius=radius)]
 
         start_y = self.nav_height_here(start)
         if start_y is None:
@@ -992,12 +1001,19 @@ class MapControl(MountSnackMixin, NavState):
             end_y = min(hs, key=lambda h: abs(h - start_y)) if hs else start_y
         peak_y = max(start_y, end_y)
         cap = peak_y + 25.0
-        for k in range(1, 9):
-            t = k / 9.0
+        chord_len = distance(start, target)
+        steps = max(9, min(48, int(chord_len / 6.0) + 2))
+        for k in range(1, steps):
+            t = k / float(steps)
             mid = (start[0] + (target[0] - start[0]) * t, start[1] + (target[1] - start[1]) * t)
-            hs = [h for h in _heights_at(mid, radius=1.5) if h <= cap]
+            hs = [h for h in _heights_at(mid, radius=1.8, exact=False) if h <= cap]
             if hs:
                 peak_y = max(peak_y, max(hs))
+        # Clear surrounding tower parapets / courtyard rims (e.g. 狼嚎平原 (-277.0,-597.2,y=169.4) inside a 175m rim)
+        if target_y is not None and not self.nav_has_roof_above(plane, target, end_y):
+            rim_hs = [h for h in _heights_at(target, radius=8.5, exact=False) if end_y < h <= end_y + 14.0]
+            if rim_hs:
+                peak_y = max(peak_y, max(rim_hs) + 4.5)
         return start_y, end_y, peak_y
 
     def nav_flight_climb_need(self, plane, start, target, target_y=None):

@@ -309,11 +309,27 @@ class World(MapControl, BigmapScan):
         pos = (float(position[0]), float(position[1]))
         h = float(height)
         cands = mesh.candidates(pos, radius=max(radius, 3.0))
-        if not cands:
-            return None
-        start_tri = min(cands, key=lambda tr: abs(float(mesh.height(tr, pos)) - h))
-        if abs(float(mesh.height(start_tri, pos)) - h) > 3.5:
-            return None
+        start_tri = None
+        unmeshed_cave = False
+        if cands:
+            cand_tri = min(cands, key=lambda tr: abs(float(mesh.height(tr, pos)) - h))
+            if abs(float(mesh.height(cand_tri, pos)) - h) <= 3.5:
+                start_tri = cand_tri
+        if start_tri is None:
+            # Target sits inside an un-meshed cave pocket beneath an overhead mountain roof
+            # (e.g. 圣树晶途 wumi 2500154 (-60.8, 947.6, y=259.6) under y=295.8m, cave mouth 29.6m SE):
+            # locate the nearest NavMesh triangle on the target's elevation layer (`h ± 3.5m`) within 36m.
+            wide_matches = []
+            for tr in mesh.candidates(pos, radius=min(max_dist, 36.0)):
+                cx, cz = float(mesh.centres[tr, 0]), float(mesh.centres[tr, 1])
+                cy = float(mesh.height(tr, (cx, cz)))
+                if abs(cy - h) <= 3.5:
+                    wide_matches.append((math.dist((cx, cz), pos), tr))
+            if not wide_matches:
+                return None
+            wide_matches.sort(key=lambda item: item[0])
+            start_tri = wide_matches[0][1]
+            unmeshed_cave = True
         seen = {start_tri}
         queue = deque([start_tri])
         open_lips = []
@@ -340,6 +356,11 @@ class World(MapControl, BigmapScan):
             if self.nav_gate_at(plane_id, lip_pt) is not None:
                 continue
             inner = walk.plan(lip_pt, pos, radius=radius, heights=(lip_y, h))
+            if inner.status in ('straight', 'mesh') and inner.points:
+                return lip_pt, lip_y, list(inner.points)
+            if unmeshed_cave:
+                # 2D grid A* may route over the mountain roof above an un-meshed cave; walk directly into cave pocket
+                return lip_pt, lip_y, [pos]
             if inner.ok and inner.points:
                 return lip_pt, lip_y, list(inner.points)
         return None

@@ -702,6 +702,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
     WUMI_RETAP = 2.5
     WUMI_TAPS = 3
     WUMI_SETTLE = 1.5
+    # `ast_level_puzzle_umi.asset` (blueprint 300037) FlowCanvas graph executes `Wait(time=4.5s)` after
+    # `调查` (`EntityInteract` -> `PlayablePageInteract(hide)`) before firing `ResultRewardUpload` and
+    # `SetPuzzleState(Custom State=4)`. Opening `page_bigmap` / teleporting before 4.5s aborts server upload.
+    WUMI_POST_TAP_SETTLE = 5.2
     READABLE_ROW_WAIT = 3.0
     READABLE_RETAP = 2.0
     READABLE_TAPS = 3
@@ -1033,11 +1037,13 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     if not up_ys:
                         continue
                     pad_y = min(up_ys, key=lambda y: abs(y - stop_h))
-                    near_roof = [
-                        float(mesh.height(tr, pt))
-                        for tr in mesh.candidates(pt, radius=1.2)
-                        if mesh.contains(tr, pt)
-                    ]
+                    near_roof = []
+                    for tr in mesh.candidates(pt, radius=1.8):
+                        hy = float(mesh.height(tr, pt))
+                        if getattr(mesh, 'vertex_y', None) is not None:
+                            vy = mesh.vertex_y[mesh.triangles[tr]]
+                            hy = min(max(hy, float(vy.min())), float(vy.max()))
+                        near_roof.append(hy)
                     if any(y > pad_y + 3.5 for y in near_roof):
                         continue
                     pt_has_underlayer = any(y < min_upper_y - 0.5 for y in in_ys)
@@ -1058,6 +1064,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             ring_ok = False
                             break
                     if not ring_ok:
+                        continue
+                    if hasattr(mesh, 'reaches') and not mesh.reaches(pt, pos, radius=1.5, heights=(pad_y, stop_h)):
                         continue
                     if hasattr(walk, 'plan') and not walk.plan(pt, pos, radius=0.72, heights=(pad_y, stop_h)).ok:
                         continue
@@ -1168,11 +1176,17 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             return None
         stop_h = float(target.height)
         pos = stop.position
-        stop_ys = [float(mesh.height(tr, pos)) for tr in mesh.candidates(pos, radius=3.0)]
+        stop_ys = []
+        for tr in mesh.candidates(pos, radius=3.8):
+            hy = float(mesh.height(tr, pos))
+            if getattr(mesh, 'vertex_y', None) is not None:
+                vy = mesh.vertex_y[mesh.triangles[tr]]
+                hy = min(max(hy, float(vy.min())), float(vy.max()))
+            stop_ys.append(hy)
         if not any(y > stop_h + 3.5 for y in stop_ys):
             return None
         for r_m in (2.6, 3.8, 5.2, 7.0):
-            for deg in range(0, 360, 20):
+            for deg in range(0, 360, 15):
                 rad = math.radians(deg)
                 pt = (float(pos[0] + r_m * math.sin(rad)), float(pos[1] + r_m * math.cos(rad)))
                 in_ys = [
@@ -1184,10 +1198,18 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if not up_ys:
                     continue
                 pad_y = min(up_ys, key=lambda y: abs(y - stop_h))
-                near_roof = [float(mesh.height(tr, pt)) for tr in mesh.candidates(pt, radius=1.2)]
+                near_roof = []
+                for tr in mesh.candidates(pt, radius=1.8):
+                    hy = float(mesh.height(tr, pt))
+                    if getattr(mesh, 'vertex_y', None) is not None:
+                        vy = mesh.vertex_y[mesh.triangles[tr]]
+                        hy = min(max(hy, float(vy.min())), float(vy.max()))
+                    near_roof.append(hy)
                 if any(y > pad_y + 3.5 for y in near_roof):
                     continue
-                if hasattr(walk, 'plan') and not walk.plan(pt, pos, radius=0.72, heights=(pad_y, stop_h)).ok:
+                if hasattr(mesh, 'reaches') and not mesh.reaches(pt, pos, radius=2.6, heights=(pad_y, stop_h)):
+                    continue
+                if hasattr(walk, 'plan') and not walk.plan(pt, pos, radius=2.6, heights=(pad_y, stop_h)).ok:
                     continue
                 return pt, pad_y
         return None
@@ -1233,7 +1255,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if lower_ys:
                     lower_y = min(lower_ys)
                     dh = stop_h - lower_y
-                    step_dist = 24.0 if dh > 100.0 else (16.0 if dh > 40.0 else 10.0)
+                    step_dist = 24.0 if dh > 100.0 else (18.0 if dh > 35.0 else (14.0 if dh > 14.0 else 10.0))
                     origin = here if here is not None else stop.position
                     best_rays = []
                     for deg in range(0, 360, 30):
@@ -1304,7 +1326,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 f'Upper-platform climb for {stop}: lower_y={lower_y:.1f}m -> target_y={stop_h:.1f}m '
                 f'(+{stop_h - lower_y:.1f}m), stepping clear bearing {step_b:.0f}° before takeoff'
             )
-            hold_s = max(1.6, min(5.2, (step_dist / 7.2) if lower_ys else 1.6))
+            hold_s = max(1.8, min(5.5, (step_dist / 4.8) if lower_ys else 1.8))
+            min_moved = max(4.5, (step_dist * 0.55) if lower_ys else 4.5)
             before_step = here
             for step_try in range(2):
                 try_b = (step_b + 90.0 * step_try) % 360.0
@@ -1314,7 +1337,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     self.minimap.update(self.device.screenshot())
                     here = getattr(self.minimap, 'position', here)
                 # Closed-loop displacement check (immune to CloudWeb input latency or obstacle snag)
-                if before_step is None or here is None or math.dist(before_step, here) >= 4.5:
+                if before_step is None or here is None or math.dist(before_step, here) >= min_moved:
                     break
             true_start_y = lower_y
             if mesh is not None and here is not None and stop_h is not None:
@@ -1368,11 +1391,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             walk_dt = _time.time() - walk_t0
             after = getattr(getattr(self, 'minimap', None), 'position', None)
             stop_kind = getattr(stop, 'kind', '') or getattr(target, 'kind', '')
-            accept_tol = (
-                max(float(threshold) + 2.3, 3.8)
-                if stop_kind in PUZZLE_OBJECT_KINDS
-                else max(float(threshold) + 0.55, 1.65)
-            )
+            if stop_kind in PUZZLE_OBJECT_KINDS:
+                accept_tol = max(float(threshold) + 2.3, 3.8)
+            elif stop_kind == 'wumi':
+                accept_tol = max(float(threshold) + 1.65, 2.75)
+            else:
+                accept_tol = max(float(threshold) + 0.55, 1.65)
             if after is not None and math.dist(after, stop.position) > accept_tol:
                 return False
             if (
@@ -1526,13 +1550,37 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         finally:
             self.chest_detour = prev_detour
 
+    def _settle_wumi_after_tap(self, is_live: bool, tap_elapsed: float = 0.0) -> bool:
+        """
+        Wait out the 4.5s `ast_level_puzzle_umi.asset` farewell timeline (`Node 17: Wait(4.5)` ->
+        `Node 21: ResultRewardUpload` + `Node 22: SetPuzzleState(4)`) before allowing bigmap/teleport
+        to unload the scene, while dismissing any first-time guide/reward popup via screenshot loop.
+        """
+        if is_live:
+            remain = max(0.2, float(self.WUMI_POST_TAP_SETTLE) - max(0.0, float(tap_elapsed)))
+            wait_upload = Timer(remain, count=3).start()
+            for _ in self.loop():
+                if wait_upload.reached():
+                    break
+                if self.ui_additional():
+                    continue
+                self.handle_popup_cancel()
+        else:
+            self.device.screenshot()
+        if not self.is_in_main():
+            return self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.WUMI_SETTLE)
+        return True
+
     def collect_wumi(self, stop) -> str:
         """
         Collect a 乌咪 (`wumi`, spawner 6021230, blueprint 300037).
         Checks matching `WUMI_INTERACTIONS` rows (调查 / 抚摸 / 查看 / 与{0}互动) and taps until gone,
-        handling follow-up dialogs or reward popups via `ui_additional()` / `close_overlay_to_main()`.
+        waiting out the 4.5s `ast_level_puzzle_umi` upload window (`WUMI_POST_TAP_SETTLE`) and handling
+        follow-up dialogs or reward popups via `ui_additional()` / `close_overlay_to_main()`.
         If no row appears (proximity trigger 1006 fired on approach or already discovered before), settles cleanly.
         """
+        import time as _time
+
         logger.info(f'Collect wumi at {stop}')
         if hasattr(self, 'ensure_on_foot'):
             self.ensure_on_foot()
@@ -1548,6 +1596,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             return DONE
 
         wumi_wait_s = max(self.WUMI_ROW_WAIT, 4.2) if is_live else self.WUMI_ROW_WAIT
+        t0 = _time.monotonic()
         tapped = self.interact_until_gone(
             WUMI_INTERACTIONS,
             wait=wumi_wait_s,
@@ -1555,13 +1604,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             retap=self.WUMI_RETAP,
             settle=self.WUMI_SETTLE,
         )
+        if tapped:
+            if not self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0):
+                return FAILED
+            self.collected_counts['wumi'] += 1
+            return DONE
         self.device.screenshot()
         if not self.is_in_main():
             if not self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.WUMI_SETTLE):
                 return FAILED
-        if tapped:
-            self.collected_counts['wumi'] += 1
-            return DONE
         if self.interact_row(WUMI_INTERACTIONS) is not None:
             logger.warning(f'Wumi at {stop}: interaction row stays')
             return FAILED
@@ -1571,11 +1622,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             from tasks.map.control.waypoint import Waypoint
             logger.info(f'Wumi at {stop}: no row yet, nudging {math.dist(here, stop.position):.1f}m closer')
             self._nudge_goto(Waypoint(tuple(stop.position), threshold=0.9, speed='walk', timeout=6.0), stop=stop)
+            t0 = _time.monotonic()
             if self.interact_until_gone(WUMI_INTERACTIONS, wait=2.5 if is_live else 1.5, taps=self.WUMI_TAPS,
                                         retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE):
-                self.device.screenshot()
-                if not self.is_in_main():
-                    self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.WUMI_SETTLE)
+                self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0)
                 self.collected_counts['wumi'] += 1
                 return DONE
         above_m = self._target_above_ground(stop)
@@ -1595,23 +1645,22 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             elif self.fly_takeoff(climb_s=climb_s) and hasattr(self, 'fly_land'):
                 self.fly_land(dismount=True, quick=True, drop_height=1.0)
                 climbed_ok = True
+            t0 = _time.monotonic()
             if self.interact_until_gone(
                 WUMI_INTERACTIONS, wait=wumi_wait_s, taps=self.WUMI_TAPS,
                 retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE,
             ):
-                self.device.screenshot()
-                if not self.is_in_main():
-                    self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.WUMI_SETTLE)
+                self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0)
                 self.collected_counts['wumi'] += 1
                 return DONE
             if (above_m > 1.8 or self._target_has_lower_ground(stop)) and not climbed_ok:
                 logger.warning(f'Wumi at {stop}: elevated/spire (+{above_m:.1f}m) climb missed, FAILED')
                 return FAILED
             after_climb = getattr(getattr(self, 'minimap', None), 'position', None)
-            if after_climb is not None and math.dist(after_climb, stop.position) > 2.2:
+            if after_climb is not None and math.dist(after_climb, stop.position) > 2.8:
                 logger.warning(
                     f'Wumi at {stop}: elevated ledge ended {math.dist(after_climb, stop.position):.1f}m away '
-                    f'(>2.2m) with no row, refusing false DONE -> FAILED'
+                    f'(>2.8m) with no row, refusing false DONE -> FAILED'
                 )
                 return FAILED
         here_end = getattr(getattr(self, 'minimap', None), 'position', None)
@@ -1633,13 +1682,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     self._goto_fly(Waypoint(tuple(stop.position), threshold=1.0, height=stop_h), end=True)
                     if hasattr(self, 'ensure_on_foot'):
                         self.ensure_on_foot()
+                    t0 = _time.monotonic()
                     if self.interact_until_gone(
                         WUMI_INTERACTIONS, wait=wumi_wait_s, taps=self.WUMI_TAPS,
                         retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE,
                     ):
-                        self.device.screenshot()
-                        if not self.is_in_main():
-                            self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.WUMI_SETTLE)
+                        self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0)
                         self.collected_counts['wumi'] += 1
                         return DONE
                     here_end = getattr(getattr(self, 'minimap', None), 'position', None)

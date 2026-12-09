@@ -1168,3 +1168,80 @@ class TestLiveCalibratedUpgrades:
         assert events[1][0] == 'reward_chest'
         assert wc.collected_counts['puzzle'] == 1
 
+    def test_wumi_post_tap_settle_and_balcony_cave_parapet_geometry(self, monkeypatch):
+        from types import SimpleNamespace
+        import numpy as np
+        from tasks.explore import collectibles as col
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+        from tasks.map.route.walk import load_walk
+        from tasks.map.world.world import World
+
+        # 1. Live `collect_wumi` waits out `WUMI_POST_TAP_SETTLE` (5.2s >= 4.5s `ast_level_puzzle_umi` upload delay)
+        wc = col.WorldCollectibles.__new__(col.WorldCollectibles)
+        wc.config = SimpleNamespace(config_name='apc')
+        wc.device = SimpleNamespace(
+            image=np.zeros((720, 1280, 3), dtype=np.uint8),
+            screenshot=lambda: np.zeros((720, 1280, 3), dtype=np.uint8),
+            stuck_record_add=lambda *a, **kw: None,
+        )
+        wc.minimap = SimpleNamespace(plane=100000, position=(275.4, -317.8))
+        wc.ensure_on_foot = lambda: None
+        wc.is_in_main = lambda: True
+        wc.interact_until_gone = lambda *a, **kw: True
+        wc.ui_additional = lambda: False
+        wc.handle_popup_cancel = lambda: False
+        loop_frames = []
+
+        def _fake_loop():
+            for idx in range(4):
+                loop_frames.append(idx)
+                yield idx
+
+        wc.loop = _fake_loop
+        timers_started = []
+        orig_init = col.Timer.__init__
+
+        def _spy_timer_init(self, limit, count=0):
+            timers_started.append(float(limit))
+            orig_init(self, limit, count=count)
+
+        monkeypatch.setattr(col.Timer, '__init__', _spy_timer_init)
+        monkeypatch.setattr(col.Timer, 'reached', lambda self: len(loop_frames) >= 2 or self.limit < 1.0)
+        stop_300078 = RouteStop(
+            (275.4, -317.8), 'wumi', target=RouteTarget((275.4, -317.8), 'wumi', 300078, 6021230, 100000, height=144.2)
+        )
+        assert wc.collect_wumi(stop_300078) == 'done'
+        assert wc.WUMI_POST_TAP_SETTLE >= 5.0
+        assert any(lim >= 4.5 for lim in timers_started)
+
+        # 2. `迹影崖谷` wumi 300104 (194.15, 595.16, y=116.46) rejects roofed pad and finds South balcony
+        walk100 = load_walk(100000)
+        wc.nav_walk = lambda plane=100000: walk100
+        stop_300104 = RouteStop(
+            (194.15, 595.16),
+            'wumi',
+            target=RouteTarget((194.15, 595.16), 'wumi', 300104, 6021230, 100000, height=116.46),
+        )
+        assert wc._find_inland_upper_pad(stop_300104) is None
+        terrace = wc._find_unroofed_terrace_pad(stop_300104)
+        assert terrace is not None
+        assert abs(terrace[1] - 116.46) <= 1.0
+
+        # 3. `nav_flight_profile` clears the 175.0m tower parapet around `狼嚎平原` astraxiom (-277.0, -597.2, y=169.4)
+        w = World.__new__(World)
+        w.nav_walk = lambda plane=100000: load_walk(plane)
+        w.nav_height_here = lambda pt: 136.0
+        w.nav_gate_at = lambda plane, pt: None
+        _, end_y, peak_y = w.nav_flight_profile(100000, (-220.0, -611.9), (-277.0, -597.2), target_y=169.4)
+        assert end_y == 169.4
+        assert peak_y >= 176.5
+
+        # 4. `world_open_air_lip` resolves the SE cave mouth for un-meshed cave `圣树晶途` wumi 2500154 (-60.8, 947.6)
+        lip = w.world_open_air_lip(101000, (-60.8, 947.6), 259.6, radius=3.0)
+        assert lip is not None
+        lip_xy, lip_y, lip_pts = lip
+        assert abs(lip_y - 259.6) <= 3.5
+        assert lip_pts == [(-60.8, 947.6)]
+
+
