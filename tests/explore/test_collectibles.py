@@ -1380,4 +1380,69 @@ class TestLiveCalibratedUpgrades:
         assert stage['casts'] == [('风', True)]
         assert wc2.collected_counts['puzzle'] == 1
 
+    def test_low_ceiling_pocket_terrace_wide_sky_and_creature_nudge(self):
+        from types import SimpleNamespace
+        from tasks.explore.collectibles import WorldCollectibles
+        from tasks.map.control.control import MapControl
+        from tasks.map.control.waypoint import Waypoint
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+        from tasks.map.route.walk import load_walk
+
+        walk100 = load_walk(100000)
+
+        # 1. `_find_unroofed_terrace_pad` selects wide open-sky terrace pad (>= 2.8m clear of y=126m roof)
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.config = SimpleNamespace(config_name='apc')
+        wc.minimap = SimpleNamespace(plane=100000, position=(194.7, 595.3))
+        wc.nav_walk = lambda plane=100000: walk100
+        stop_300104 = RouteStop(
+            (194.15, 595.16),
+            'wumi',
+            target=RouteTarget((194.15, 595.16), 'wumi', 300104, 6021230, 100000, height=116.46),
+        )
+        pad = wc._find_unroofed_terrace_pad(stop_300104)
+        assert pad is not None
+        pad_xy, pad_y = pad
+        assert abs(pad_y - 116.46) <= 2.5
+        for tr in walk100.mesh.candidates(pad_xy, radius=1.3):
+            hy = float(walk100.mesh.height(tr, pad_xy))
+            vy = walk100.mesh.vertex_y[walk100.mesh.triangles[tr]]
+            hy = min(max(hy, float(vy.min())), float(vy.max()))
+            assert hy <= pad_y + 3.5
+
+        # 2. `_climb_to_upper_platform_inner` walks out the doorway via 3D `mesh_route` instead of blind wall-hold
+        walked_takeoff = []
+        wc.ensure_on_foot = lambda: None
+        wc.nav_height = 109.2
+        wc.nav_height_at = (194.7, 595.3)
+
+        def _fake_goto(wp, end=True):
+            walked_takeoff.append(wp.position)
+            wc.minimap.position = wp.position
+            return ['arrive']
+
+        def _fake_goto_fly(wp, end=True):
+            wc.minimap.position = stop_300104.position
+            return ['arrive']
+
+        wc._goto = _fake_goto
+        wc._goto_fly = _fake_goto_fly
+        assert wc._climb_to_upper_platform(stop_300104, threshold=0.95) is True
+        assert len(walked_takeoff) >= 1
+
+        # 3. `_is_low_ceiling_pocket` distinguishes +5.3m under-bridge hollow from +33m mountain cavern
+        mc = MapControl.__new__(MapControl)
+        mc.minimap = SimpleNamespace(plane=100000, position=(-700.0, -37.0))
+        mc.nav_walk = lambda plane=100000: walk100
+        assert mc._is_low_ceiling_pocket(Waypoint((-697.1, -34.9), height=126.2)) is True
+        assert mc._is_low_ceiling_pocket(Waypoint((-54.0, 336.0), height=165.4)) is False
+
+        # 4. `nav_height_here` refreshes unambiguous single-layer ground height within NAV_HEIGHT_NEAR after a drop
+        mc.nav_height = 156.0
+        mc.nav_height_at = (-83.99, 406.5)
+        h_chest = mc.nav_height_here((-83.99, 400.83))
+        assert h_chest is not None and 137.0 <= h_chest <= 142.0
+
+
 

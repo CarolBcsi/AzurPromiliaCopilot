@@ -1233,55 +1233,61 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             stop_ys.append(hy)
         if not any(y > stop_h + 3.5 for y in stop_ys):
             return None
-        for r_m in (2.6, 3.8, 5.2, 6.6, 1.4, 0.85):
-            reach_r = min(1.35, r_m * 0.72)
+        for radii in ((2.6, 3.8, 5.2, 6.6), (1.4, 0.85)):
             cands = []
-            for deg in range(0, 360, 15):
-                rad = math.radians(deg)
-                pt = (float(pos[0] + r_m * math.sin(rad)), float(pos[1] + r_m * math.cos(rad)))
-                in_ys = [
-                    float(mesh.height(tr, pt))
-                    for tr in mesh.candidates(pt, radius=0.5)
-                    if mesh.contains(tr, pt)
-                ]
-                up_ys = [y for y in in_ys if abs(y - stop_h) <= 3.5]
-                if not up_ys:
-                    continue
-                pad_y = min(up_ys, key=lambda y: abs(y - stop_h))
-                # Reject roof pillar cutouts (e.g. (198.9, 599.9) under y=127m roof): no triangle within 1.3m
-                # (clamped to vertex_y) may sit > pad_y + 3.5m overhead.
-                near_roof = []
-                for tr in mesh.candidates(pt, radius=1.3):
-                    hy = float(mesh.height(tr, pt))
-                    if getattr(mesh, 'vertex_y', None) is not None and hasattr(mesh, 'triangles'):
-                        vy = mesh.vertex_y[mesh.triangles[tr]]
-                        hy = min(max(hy, float(vy.min())), float(vy.max()))
-                    near_roof.append(hy)
-                if any(y > pad_y + 3.5 for y in near_roof):
-                    continue
-                if hasattr(mesh, 'reaches') and not mesh.reaches(pt, pos, radius=reach_r, heights=(pad_y, stop_h)):
-                    continue
-                if hasattr(walk, 'mesh_route'):
-                    mr = walk.mesh_route(pt, pos, radius=reach_r, heights=(pad_y, stop_h))
-                    if mr is None or getattr(mr, 'status', '') != 'mesh':
+            for r_m in radii:
+                reach_r = min(1.35, r_m * 0.72)
+                for deg in range(0, 360, 15):
+                    rad = math.radians(deg)
+                    pt = (float(pos[0] + r_m * math.sin(rad)), float(pos[1] + r_m * math.cos(rad)))
+                    in_ys = [
+                        float(mesh.height(tr, pt))
+                        for tr in mesh.candidates(pt, radius=0.5)
+                        if mesh.contains(tr, pt)
+                    ]
+                    up_ys = [y for y in in_ys if abs(y - stop_h) <= 3.5]
+                    if not up_ys:
                         continue
-                elif hasattr(walk, 'plan') and not walk.plan(pt, pos, radius=reach_r, heights=(pad_y, stop_h)).ok:
-                    continue
-                ring_probe = min(1.0, max(0.45, r_m * 0.55))
-                solid = 0
-                for cdeg in range(0, 360, 45):
-                    crad = math.radians(cdeg)
-                    cpt = (pt[0] + ring_probe * math.sin(crad), pt[1] + ring_probe * math.cos(crad))
-                    if any(
-                        abs(float(mesh.height(tr, cpt)) - pad_y) <= 2.5
-                        for tr in mesh.candidates(cpt, radius=0.4)
-                        if mesh.contains(tr, cpt)
-                    ):
-                        solid += 1
-                cands.append((solid, deg, pt, pad_y))
+                    pad_y = min(up_ys, key=lambda y: abs(y - stop_h))
+                    # Reject roof pillar cutouts (e.g. (198.9, 599.9) under y=127m roof): no triangle within 1.3m
+                    # (clamped to vertex_y) may sit > pad_y + 3.5m overhead, and prefer pads clear to 2.8m (`wide_sky`).
+                    near_roof = False
+                    wide_sky = True
+                    for tr in mesh.candidates(pt, radius=2.8):
+                        hy = float(mesh.height(tr, pt))
+                        if getattr(mesh, 'vertex_y', None) is not None and hasattr(mesh, 'triangles'):
+                            vy = mesh.vertex_y[mesh.triangles[tr]]
+                            hy = min(max(hy, float(vy.min())), float(vy.max()))
+                        if hy > pad_y + 3.5:
+                            wide_sky = False
+                            if tr in mesh.candidates(pt, radius=1.3):
+                                near_roof = True
+                                break
+                    if near_roof:
+                        continue
+                    if hasattr(mesh, 'reaches') and not mesh.reaches(pt, pos, radius=reach_r, heights=(pad_y, stop_h)):
+                        continue
+                    if hasattr(walk, 'mesh_route'):
+                        mr = walk.mesh_route(pt, pos, radius=reach_r, heights=(pad_y, stop_h))
+                        if mr is None or getattr(mr, 'status', '') != 'mesh':
+                            continue
+                    elif hasattr(walk, 'plan') and not walk.plan(pt, pos, radius=reach_r, heights=(pad_y, stop_h)).ok:
+                        continue
+                    ring_probe = min(1.0, max(0.45, r_m * 0.55))
+                    solid = 0
+                    for cdeg in range(0, 360, 45):
+                        crad = math.radians(cdeg)
+                        cpt = (pt[0] + ring_probe * math.sin(crad), pt[1] + ring_probe * math.cos(crad))
+                        if any(
+                            abs(float(mesh.height(tr, cpt)) - pad_y) <= 2.5
+                            for tr in mesh.candidates(cpt, radius=0.4)
+                            if mesh.contains(tr, cpt)
+                        ):
+                            solid += 1
+                    cands.append((int(wide_sky), solid, -r_m, -deg, pt, pad_y))
             if cands:
-                cands.sort(key=lambda item: (-item[0], item[1]))
-                return cands[0][2], cands[0][3]
+                cands.sort(reverse=True)
+                return cands[0][4], cands[0][5]
         return None
 
     def _climb_to_upper_platform(self, stop, threshold: float = 0.8) -> bool:
@@ -1321,6 +1327,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         lower_y = None
         clear_bearing = None
         alt_clear_bearing = None
+        takeoff_route_pts = None
         walk = None
         mesh = None
         if plane and stop_h is not None and hasattr(self, 'nav_walk') and self._has_nav_context():
@@ -1335,7 +1342,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     step_dist = 24.0 if dh > 100.0 else (18.0 if dh > 35.0 else (14.0 if dh > 14.0 else 10.0))
                     origin = here if here is not None else stop.position
                     best_rays = []
-                    for deg in range(0, 360, 30):
+                    for deg in range(0, 360, 15):
                         rad = math.radians(deg)
                         ray_ok = True
                         end_min = lower_y
@@ -1360,6 +1367,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                                 origin[0] + step_dist * math.sin(rad),
                                 origin[1] + step_dist * math.cos(rad),
                             )
+                            ground_connected = (
+                                not hasattr(mesh, 'reaches')
+                                or bool(mesh.reaches(origin, end_pt, radius=2.2, heights=(lower_y, end_min)))
+                            )
                             chord_clear = True
                             if aim_h is not None:
                                 for ck in range(1, 7):
@@ -1379,46 +1390,138 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                                     if not chord_clear:
                                         break
                             drop_pen = abs(end_min - lower_y)
-                            best_rays.append((chord_clear, clean_ground, drop_pen <= 6.0, -drop_pen, float(deg)))
-                    if best_rays:
+                            best_rays.append(
+                                (ground_connected, chord_clear, clean_ground, drop_pen <= 6.0, -drop_pen, float(deg))
+                            )
+                    if best_rays and best_rays[0][0]:
                         best_rays.sort(reverse=True)
-                        clear_bearing = best_rays[0][4]
-                        if len(best_rays) >= 2:
-                            alt_clear_bearing = best_rays[1][4]
-                    else:
-                        # Wide overhanging sky island (e.g. 倚风林地 y=276.4m island extending 10..44m horizontally):
-                        # find the shortest ground escape ray whose takeoff endpoint (`frac=1.0`) exits the overhang.
-                        escape_rays = []
-                        for cand_dist in (16.0, 24.0, 34.0, 44.0):
-                            for deg in range(0, 360, 15):
-                                rad = math.radians(deg)
-                                end_pt = (
-                                    origin[0] + cand_dist * math.sin(rad),
-                                    origin[1] + cand_dist * math.cos(rad),
-                                )
-                                end_pys = [float(mesh.height(tr, end_pt)) for tr in mesh.candidates(end_pt, radius=2.0)]
-                                if not end_pys or max(end_pys) > lower_y + 6.0:
-                                    continue
-                                clean_ground = True
-                                for frac in (0.45, 0.75, 1.0):
-                                    probe = (
-                                        origin[0] + frac * cand_dist * math.sin(rad),
-                                        origin[1] + frac * cand_dist * math.cos(rad),
-                                    )
-                                    if hasattr(walk, 'cell_of') and hasattr(walk, 'classes'):
-                                        ci, cj = walk.cell_of(*probe)
-                                        if walk.contains(ci, cj) and int(walk.classes[cj, ci]) in (0, 2, 7):
-                                            clean_ground = False
-                                drop_pen = abs(min(end_pys) - lower_y)
-                                escape_rays.append((clean_ground, -cand_dist, -drop_pen, float(deg), cand_dist))
-                            if escape_rays:
+                        clear_bearing = best_rays[0][5]
+                        for br in best_rays[1:]:
+                            if br[0] and abs(((br[5] - clear_bearing + 180.0) % 360.0) - 180.0) >= 25.0:
+                                alt_clear_bearing = br[5]
                                 break
-                        if escape_rays:
-                            escape_rays.sort(reverse=True)
-                            clear_bearing = escape_rays[0][3]
-                            step_dist = escape_rays[0][4]
+                    else:
+                        # Walled courtyard room or wide overhanging sky island (e.g. 迹影崖谷 300104 ground-floor
+                        # room at (194.7, 595.3, y=109.2) or 倚风林地 y=276.4m island): prefer a ground-connected
+                        # 3D NavMesh walk (`walk.mesh_route`) out the doorway to open sky before falling back to rays.
+                        if hasattr(walk, 'mesh_route') and hasattr(self, '_goto'):
+                            route_pads = []
+                            for cand_dist in (10.0, 15.0, 21.0, 28.0):
+                                for deg in range(0, 360, 15):
+                                    rad = math.radians(deg)
+                                    end_pt = (
+                                        float(origin[0] + cand_dist * math.sin(rad)),
+                                        float(origin[1] + cand_dist * math.cos(rad)),
+                                    )
+                                    end_pys = [
+                                        float(mesh.height(tr, end_pt)) for tr in mesh.candidates(end_pt, radius=2.8)
+                                    ]
+                                    if not end_pys:
+                                        continue
+                                    end_min = min(end_pys)
+                                    if max(end_pys) > end_min + 3.5 or abs(end_min - lower_y) > 7.5:
+                                        continue
+                                    mr = walk.mesh_route(origin, end_pt, radius=2.0, heights=(lower_y, end_min))
+                                    mr_pts = getattr(mr, 'points', None) if mr is not None else None
+                                    if getattr(mr, 'status', '') != 'mesh' or not mr_pts:
+                                        continue
+                                    chord_clear = True
+                                    if aim_h is not None:
+                                        has_vy = (
+                                            getattr(mesh, 'vertex_y', None) is not None
+                                            and hasattr(mesh, 'triangles')
+                                        )
+                                        for ck in range(1, 7):
+                                            ct = ck / 7.0
+                                            cm = (
+                                                end_pt[0] + (aim_xy[0] - end_pt[0]) * ct,
+                                                end_pt[1] + (aim_xy[1] - end_pt[1]) * ct,
+                                            )
+                                            for tr_c in mesh.candidates(cm, radius=1.3):
+                                                chy = float(mesh.height(tr_c, cm))
+                                                if has_vy:
+                                                    vy = mesh.vertex_y[mesh.triangles[tr_c]]
+                                                    chy = min(max(chy, float(vy.min())), float(vy.max()))
+                                                if chy > aim_h + 3.5:
+                                                    chord_clear = False
+                                                    break
+                                            if not chord_clear:
+                                                break
+                                    route_pads.append(
+                                        (chord_clear, -len(mr_pts), -cand_dist, float(deg), list(mr_pts))
+                                    )
+                                if any(rp[0] for rp in route_pads):
+                                    break
+                            if route_pads:
+                                route_pads.sort(reverse=True)
+                                clear_bearing = route_pads[0][3]
+                                takeoff_route_pts = route_pads[0][4]
+                        if takeoff_route_pts is None:
+                            if best_rays:
+                                best_rays.sort(reverse=True)
+                                clear_bearing = best_rays[0][5]
+                                if len(best_rays) >= 2:
+                                    alt_clear_bearing = best_rays[1][5]
+                            else:
+                                escape_rays = []
+                                for cand_dist in (16.0, 24.0, 34.0, 44.0):
+                                    for deg in range(0, 360, 15):
+                                        rad = math.radians(deg)
+                                        end_pt = (
+                                            origin[0] + cand_dist * math.sin(rad),
+                                            origin[1] + cand_dist * math.cos(rad),
+                                        )
+                                        end_pys = [
+                                            float(mesh.height(tr, end_pt)) for tr in mesh.candidates(end_pt, radius=2.0)
+                                        ]
+                                        if not end_pys or max(end_pys) > lower_y + 6.0:
+                                            continue
+                                        end_min_y = min(end_pys)
+                                        ground_ok = not hasattr(mesh, 'reaches') or bool(
+                                            mesh.reaches(origin, end_pt, radius=2.2, heights=(lower_y, end_min_y))
+                                        )
+                                        clean_ground = True
+                                        for frac in (0.45, 0.75, 1.0):
+                                            probe = (
+                                                origin[0] + frac * cand_dist * math.sin(rad),
+                                                origin[1] + frac * cand_dist * math.cos(rad),
+                                            )
+                                            if hasattr(walk, 'cell_of') and hasattr(walk, 'classes'):
+                                                ci, cj = walk.cell_of(*probe)
+                                                if walk.contains(ci, cj) and int(walk.classes[cj, ci]) in (0, 2, 7):
+                                                    clean_ground = False
+                                        drop_pen = abs(min(end_pys) - lower_y)
+                                        escape_rays.append(
+                                            (ground_ok, clean_ground, -cand_dist, -drop_pen, float(deg), cand_dist)
+                                        )
+                                    if any(er[0] for er in escape_rays):
+                                        break
+                                if escape_rays:
+                                    escape_rays.sort(reverse=True)
+                                    clear_bearing = escape_rays[0][4]
+                                    step_dist = escape_rays[0][5]
+                                    if len(escape_rays) >= 2 and escape_rays[1][0]:
+                                        alt_clear_bearing = escape_rays[1][4]
 
-        if lower_y is not None and hasattr(self, 'joystick'):
+        if lower_y is not None and takeoff_route_pts and hasattr(self, '_goto'):
+            logger.info(
+                f'Upper-platform climb for {stop}: lower_y={lower_y:.1f}m -> target_y={stop_h:.1f}m '
+                f'(+{stop_h - lower_y:.1f}m), walking {len(takeoff_route_pts)}-pt 3D mesh route to open sky '
+                f'({takeoff_route_pts[-1][0]:.1f}, {takeoff_route_pts[-1][1]:.1f}) before takeoff'
+            )
+            for idx_pt, rpt in enumerate(takeoff_route_pts):
+                is_last = idx_pt == len(takeoff_route_pts) - 1
+                self._goto(
+                    Waypoint(
+                        (float(rpt[0]), float(rpt[1])),
+                        threshold=1.5 if is_last else 2.2,
+                        speed='walk' if is_last else 'run',
+                        timeout=7.5,
+                    ),
+                    end=is_last,
+                )
+            here = getattr(getattr(self, 'minimap', None), 'position', here)
+        elif lower_y is not None and hasattr(self, 'joystick'):
             step_b = clear_bearing
             if step_b is None:
                 cam = getattr(getattr(getattr(self, 'minimap', None), 'result', None), 'camera', None)
@@ -1435,8 +1538,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     try_b = step_b
                 elif alt_clear_bearing is not None:
                     try_b = alt_clear_bearing
-                else:
+                elif clear_bearing is None:
                     try_b = (step_b + 90.0 * step_try) % 360.0
+                else:
+                    break
                 with self.joystick:
                     self.joystick.hold(try_b, hold_s, run=True)
                 if hasattr(self, 'minimap'):
@@ -1445,6 +1550,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 # Closed-loop displacement check (immune to CloudWeb input latency or obstacle snag)
                 if before_step is None or here is None or math.dist(before_step, here) >= min_moved:
                     break
+        if lower_y is not None:
             true_start_y = lower_y
             if mesh is not None and here is not None and stop_h is not None:
                 here_ys = [
@@ -1833,6 +1939,61 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     f'Wumi at {stop}: ended {math.dist(here_end, stop.position):.1f}m away (>3.2m) with no row, FAILED'
                 )
                 return FAILED
+        # Low-headroom covered hollow recovery (e.g. 雾叶密林 2610144 at (-697.1, -34.9, y=126.2) under a
+        # y=131.5m bridge/tree-root arch): if approach mounted-jumped onto the overhead roof, step down to
+        # the nearest floor-level hollow mouth on foot and walk cleanly under the arch into `stop.position`.
+        target = getattr(stop, 'target', None)
+        stop_h = float(target.height) if (target is not None and getattr(target, 'height', None)) else None
+        plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
+        can_probe_hollow = (
+            stop_h is not None
+            and bool(plane)
+            and hasattr(self, 'nav_walk')
+            and self._has_nav_context()
+            and hasattr(self, 'goto')
+        )
+        if can_probe_hollow:
+            walk_w = self.nav_walk(plane)
+            mesh_w = getattr(walk_w, 'mesh', None) if walk_w is not None else None
+            if mesh_w is not None:
+                pos_ys = [
+                    float(mesh_w.height(tr, stop.position))
+                    for tr in mesh_w.candidates(stop.position, radius=1.8)
+                ]
+                roof_ys = [y for y in pos_ys if stop_h + 3.0 < y <= stop_h + 10.5]
+                if roof_ys and not any(abs(y - stop_h) <= 2.5 for y in pos_ys):
+                    mouths = []
+                    for r_m in (3.0, 4.5, 6.5):
+                        for deg in range(0, 360, 20):
+                            rad = math.radians(deg)
+                            mpt = (
+                                float(stop.position[0] + r_m * math.sin(rad)),
+                                float(stop.position[1] + r_m * math.cos(rad)),
+                            )
+                            mys = [float(mesh_w.height(tr, mpt)) for tr in mesh_w.candidates(mpt, radius=1.0)]
+                            if mys and any(abs(y - stop_h) <= 3.0 for y in mys) and max(mys) <= stop_h + 3.0:
+                                mouths.append((r_m, mpt))
+                        if mouths:
+                            break
+                    if mouths:
+                        from tasks.map.control.waypoint import Waypoint
+                        mouth_pt = mouths[0][1]
+                        logger.info(
+                            f'Wumi at {stop}: low-ceiling hollow under y={min(roof_ys):.1f}m roof, '
+                            f're-entering on foot from streambed mouth ({mouth_pt[0]:.1f}, {mouth_pt[1]:.1f})'
+                        )
+                        if hasattr(self, 'ensure_on_foot'):
+                            self.ensure_on_foot()
+                        self._nudge_goto(Waypoint(mouth_pt, threshold=1.1, speed='walk', timeout=7.0))
+                        self._nudge_goto(Waypoint(tuple(stop.position), threshold=0.9, speed='walk', timeout=7.0))
+                        t0 = _time.monotonic()
+                        if self.interact_until_gone(
+                            WUMI_INTERACTIONS, wait=wumi_wait_s, taps=self.WUMI_TAPS,
+                            retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE,
+                        ):
+                            self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0)
+                            self.collected_counts['wumi'] += 1
+                            return DONE
         logger.info(f'Wumi at {stop}: no row, auto-triggered or collected before')
         self.collected_counts['wumi'] += 1
         return DONE
@@ -2572,12 +2733,19 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
 
         if hasattr(self, 'ensure_on_foot'):
             self.ensure_on_foot()
-        # If arrival stopped ~2-4m away (e.g. blocked_threshold=3.5m), walk squarely into trigger range
+        # If arrival stopped ~1-4m away (especially `creature_puzzle` 999004/999006/999008 where `'调查'`/`'开启'`
+        # only triggers within ~1.2m), walk squarely into trigger range before checking prompts.
         here = getattr(getattr(self, 'minimap', None), 'position', None)
-        if here is not None and 1.8 < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
+        nudge_min = 0.95 if is_creature else 1.8
+        nudge_tol = 0.85 if is_creature else 1.2
+        if here is not None and nudge_min < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
             from tasks.map.control.waypoint import Waypoint
             logger.info(f'Puzzle {desc}: nudging {math.dist(here, stop.position):.1f}m closer to trigger radius')
-            self.goto_no_chest_detour(Waypoint(tuple(stop.position), threshold=1.2, speed='walk', timeout=6.0))
+            nudge_wp = Waypoint(tuple(stop.position), threshold=nudge_tol, speed='walk', timeout=6.0)
+            if is_creature:
+                self._nudge_goto(nudge_wp, stop=stop)
+            else:
+                self.goto_no_chest_detour(nudge_wp)
 
         grid_enabled = self._puzzle_grid_mode() != 'squad_only' and not getattr(self, '_puzzle_grid_empty', False)
         prefer_grid_first = (
@@ -2818,6 +2986,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
         if self.is_in_main():
             if blind_casted and is_creature and is_live:
+                # If blind-cast fired just outside `999006`'s tight `'调查'` range (e.g. 3600095 at 155.4, 437.4),
+                # check whether `'调查'` surfaced after centering onto `stop.position` and cast once post-reveal!
+                if not tapped_investigate and self.interact_row(PUZZLE_INTERACTIONS) is not None:
+                    logger.info(f'Puzzle {desc}: late 调查 row surfaced at monument, tapping & re-casting {elem}')
+                    if self.interact_until_gone(PUZZLE_INTERACTIONS, wait=1.8, taps=2, retap=1.5, settle=0.8):
+                        self._try_puzzle_grid_slots(desc, element=elem, single_shot=True)
                 self._open_puzzle_reward_chest(stop, desc, wait_spawn=chest_wait_s)
             else:
                 self._open_puzzle_reward_chest(stop, desc)

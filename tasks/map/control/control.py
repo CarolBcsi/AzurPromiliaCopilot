@@ -471,7 +471,21 @@ class MapControl(MountSnackMixin, NavState):
         """
         if self.nav_height is None or self.nav_height_at is None or position is None:
             return None
-        return self.nav_height if distance(position, self.nav_height_at) <= self.NAV_HEIGHT_NEAR else None
+        dist_at = distance(position, self.nav_height_at)
+        if dist_at > self.NAV_HEIGHT_NEAR:
+            return None
+        if dist_at > 3.5 and getattr(self.minimap, 'plane', None):
+            walk = self.nav_walk()
+            mesh = getattr(walk, 'mesh', None) if walk is not None else None
+            if mesh is not None:
+                ys = [
+                    float(mesh.height(tr, position))
+                    for tr in mesh.candidates(position, radius=2.0)
+                    if mesh.contains(tr, position)
+                ]
+                if ys and max(ys) - min(ys) <= 3.5:
+                    return ys[0]
+        return self.nav_height
 
     def nav_height_track(self, position):
         """
@@ -1840,33 +1854,34 @@ class MapControl(MountSnackMixin, NavState):
                         and cur_est_y is not None
                         and end_y > start_y + 4.0
                         and cur_est_y < end_y + tuning['cliff_margin_m']
-                        and climbed_s < climb_budget_s
+                        and (climbed_s < climb_budget_s or target_has_drop)
                     ):
-                        extra_s = min(
-                            climb_budget_s - climbed_s,
-                            max(1.0, (end_y + tuning['cliff_margin_m'] + 1.0 - cur_est_y) / climb_rate),
-                        )
-                        if climbing or descending:
-                            joystick.fly_vertical_release()
-                            climbing = False
-                            descending = False
-                        joystick.release()
-                        logger.info(
-                            f'GotoFly {fly_wp}: horizontally over target ({remain:.1f}m) but below '
-                            f'end_y={end_y:.1f} (est={cur_est_y:.1f}), hover-climbing {extra_s:.1f}s first'
-                        )
-                        self._fly_climb_pulse(extra_s)
-                        climbed_s += extra_s
-                        now_after = time.time()
-                        if controller.start_time is not None:
-                            controller.start_time += extra_s
-                        controller.last_position = None
-                        controller.last_time = now_after
-                        controller.best_time = now_after
-                        prev_fly_remain = None
-                        steer_since = now_after
-                        prev_t = now_after
-                        continue
+                        needed_s = max(1.0, (end_y + tuning['cliff_margin_m'] + 1.0 - cur_est_y) / climb_rate)
+                        budget_rem = max(0.0, climb_budget_s - climbed_s)
+                        extra_s = min(max(budget_rem, 6.0 if target_has_drop else 0.0), needed_s)
+                        if extra_s >= 0.4:
+                            if climbing or descending:
+                                joystick.fly_vertical_release()
+                                climbing = False
+                                descending = False
+                            joystick.release()
+                            logger.info(
+                                f'GotoFly {fly_wp}: horizontally over target ({remain:.1f}m) but below '
+                                f'end_y={end_y:.1f} (est={cur_est_y:.1f}), hover-climbing {extra_s:.1f}s first'
+                            )
+                            self._fly_climb_pulse(extra_s)
+                            climbed_s += extra_s
+                            climb_budget_s = max(climb_budget_s, climbed_s)
+                            now_after = time.time()
+                            if controller.start_time is not None:
+                                controller.start_time += extra_s
+                            controller.last_position = None
+                            controller.last_time = now_after
+                            controller.best_time = now_after
+                            prev_fly_remain = None
+                            steer_since = now_after
+                            prev_t = now_after
+                            continue
                     if climbing or descending:
                         joystick.fly_vertical_release()
                         climbing = False
@@ -1895,6 +1910,18 @@ class MapControl(MountSnackMixin, NavState):
                             self._nav_count('fly_arrive')
                             return ['arrive']
                         if landed_dist <= tuning['touchup_radius_m']:
+                            if target_has_drop and target_has_upper_poly and mesh_g is not None and end_y is not None:
+                                landed_ys = [
+                                    float(mesh_g.height(tr, landed))
+                                    for tr in mesh_g.candidates(landed, radius=1.2)
+                                    if mesh_g.contains(tr, landed)
+                                ]
+                                if landed_ys and not any(abs(y - end_y) <= 4.0 for y in landed_ys):
+                                    logger.warning(
+                                        f'GotoFly {fly_wp}: drop-landed off upper platform at {landed} '
+                                        f'(ys={[round(y, 1) for y in landed_ys]} vs end_y={end_y:.1f}), reporting stuck'
+                                    )
+                                    return ['stuck']
                             wp_timeout = float(waypoint.timeout) if waypoint.timeout is not None else 6.0
                             touch_wp = (
                                 replace(waypoint, speed='walk', timeout=min(wp_timeout, 6.0))
@@ -2401,9 +2428,14 @@ class MapControl(MountSnackMixin, NavState):
                     self._nav_observe_mount_satiety()
             elif command.action == 'jump':
                 joystick.camera = command.camera
-                joystick.steer(command.bearing, run=command.run)
-                joystick.jump()
-                self._nav_count('jump')
+                if self._is_low_ceiling_pocket(waypoint):
+                    # Low under-bridge / tree-root hollow (e.g. 雾叶密林 2610144 under +5.3m bridge): jumping
+                    # vaults onto the overhead bridge roof; keep steering gently on foot underneath instead.
+                    joystick.steer(command.bearing, run=False)
+                else:
+                    joystick.steer(command.bearing, run=command.run)
+                    joystick.jump()
+                    self._nav_count('jump')
             elif command.action == 'release':
                 joystick.release()
             if command.is_end:
@@ -2985,6 +3017,24 @@ class MapControl(MountSnackMixin, NavState):
             return waypoints[tail_start:]
         return None
 
+    def _is_low_ceiling_pocket(self, waypoint) -> bool:
+        """
+        True when `waypoint` sits inside a low-headroom under-bridge / tree-root hollow where an overhead
+        NavMesh layer exists `3.0..10.5 m` above `waypoint.height` (e.g. `雾叶密林` wumi `2610144` at
+        `y=126.2 m` beneath a `y=131.5 m` bridge deck), while tall mountain caverns (`+12..40 m`) return False.
+        """
+        h = getattr(waypoint, 'height', None)
+        if h is None or not getattr(self.minimap, 'plane', None):
+            return False
+        walk = self.nav_walk()
+        mesh = getattr(walk, 'mesh', None) if walk is not None else None
+        if mesh is None:
+            return False
+        fh = float(h)
+        ys = [float(mesh.height(tr, waypoint.position)) for tr in mesh.candidates(waypoint.position, radius=2.5)]
+        above = [y for y in ys if y > fh + 3.0]
+        return bool(above) and min(above) <= fh + 10.5
+
     def goto(self, *waypoints):
         """
         Go along a list of positions.
@@ -3064,64 +3114,100 @@ class MapControl(MountSnackMixin, NavState):
                         walk_grid = self.nav_walk()
                         mesh = getattr(walk_grid, 'mesh', None) if walk_grid is not None else None
 
-                        for idx in range(len(waypoints) - 2, -1, -1):
+                        chosen_idx = None
+                        for allow_under_drop in (False, True):
+                            for idx in range(len(waypoints) - 2, -1, -1):
+                                cand = waypoints[idx]
+                                cand_y = wp_heights[idx]
+                                if self.nav_has_roof_above(plane_id, cand.position, cand_y):
+                                    continue
+                                if (
+                                    mesh is not None
+                                    and cand_y is not None
+                                    and any(
+                                        float(mesh.height(tr, cand.position)) > cand_y + 5.0
+                                        for tr in mesh.candidates(cand.position, radius=3.2)
+                                    )
+                                ):
+                                    continue
+                                if (
+                                    not allow_under_drop
+                                    and mesh is not None
+                                    and cand_y is not None
+                                    and any(
+                                        float(mesh.height(tr, cand.position)) < cand_y - 4.0
+                                        for tr in mesh.candidates(cand.position, radius=3.0)
+                                    )
+                                ):
+                                    continue
+                                d_cand = distance(here, cand.position)
+                                disconnected = (
+                                    mesh is not None
+                                    and not mesh.reaches(
+                                        here,
+                                        cand.position,
+                                        radius=3.0,
+                                        heights=(self.nav_height_here(here), cand_y),
+                                    )
+                                )
+                                if d_cand < 28.0 and not disconnected:
+                                    continue
+                                cand_path = None if disconnected else full_path[:idx + 1]
+                                if self._should_fly_shortcut(
+                                    here, cand.position, cand_path, walk=walk_grid, height=cand_y
+                                ):
+                                    chosen_idx = idx
+                                    break
+                            if chosen_idx is not None:
+                                break
+                        if chosen_idx is not None:
+                            idx = chosen_idx
                             cand = waypoints[idx]
                             cand_y = wp_heights[idx]
-                            if self.nav_has_roof_above(plane_id, cand.position, cand_y):
-                                continue
-                            if (
-                                mesh is not None
-                                and cand_y is not None
-                                and any(
-                                    float(mesh.height(tr, cand.position)) > cand_y + 5.0
-                                    for tr in mesh.candidates(cand.position, radius=3.2)
-                                )
-                            ):
-                                continue
                             d_cand = distance(here, cand.position)
-                            disconnected = (
-                                mesh is not None
-                                and not mesh.reaches(
-                                    here,
-                                    cand.position,
-                                    radius=3.0,
-                                    heights=(self.nav_height_here(here), cand_y),
-                                )
+                            logger.info(
+                                f'Goto {final_wp}: hybrid fly-to-entrance wp#{idx + 1}/{len(waypoints)} '
+                                f'({d_cand:.0f}m air -> {len(waypoints) - idx - 1} indoor wps)'
                             )
-                            if d_cand < 28.0 and not disconnected:
-                                continue
-                            cand_path = None if disconnected else full_path[:idx + 1]
-                            if self._should_fly_shortcut(
-                                here, cand.position, cand_path, walk=walk_grid, height=cand_y
-                            ):
-                                logger.info(
-                                    f'Goto {final_wp}: hybrid fly-to-entrance wp#{idx + 1}/{len(waypoints)} '
-                                    f'({d_cand:.0f}m air -> {len(waypoints) - idx - 1} indoor wps)'
-                                )
-                                self._nav_count('fly_shortcut')
-                                approach_wp = replace(
-                                    cand,
-                                    height=cand_y,
-                                    threshold=max(cand.get_threshold(True), 3.0),
-                                )
-                                fly_res = self._goto_fly(approach_wp, end=True)
-                                if fly_res == ['arrive']:
-                                    if cand_y is not None:
-                                        self.nav_height_set(cand_y, self.minimap.position or cand.position)
-                                    results = ['arrive'] * (idx + 1)
-                                    waypoints = [
-                                        replace(wp, height=wp_heights[j]) if wp.height is None else wp
-                                        for j, wp in enumerate(waypoints[idx + 1:], start=idx + 1)
-                                    ]
-                                    wp_heights = None
-                                break
+                            self._nav_count('fly_shortcut')
+                            approach_wp = replace(
+                                cand,
+                                height=cand_y,
+                                threshold=max(cand.get_threshold(True), 3.0),
+                            )
+                            fly_res = self._goto_fly(approach_wp, end=True)
+                            if fly_res == ['arrive']:
+                                if cand_y is not None:
+                                    self.nav_height_set(cand_y, self.minimap.position or cand.position)
+                                results = ['arrive'] * (idx + 1)
+                                waypoints = [
+                                    replace(wp, height=wp_heights[j]) if wp.height is None else wp
+                                    for j, wp in enumerate(waypoints[idx + 1:], start=idx + 1)
+                                ]
+                                wp_heights = None
+                            elif fly_res == ['stuck']:
+                                # Drop stale pre-flight via points behind our landed spot and re-plan to final_wp
+                                results = ['arrive'] * (len(waypoints) - len(tail))
+                                waypoints = [
+                                    replace(wp, height=wp_heights[j]) if wp_heights and wp.height is None else wp
+                                    for j, wp in enumerate(tail, start=len(waypoints) - len(tail))
+                                ]
+                                wp_heights = None
                 if waypoints and wp_heights is not None and len(wp_heights) == len(waypoints):
                     waypoints = [
                         replace(wp, height=wp_heights[j]) if wp.height is None else wp
                         for j, wp in enumerate(waypoints)
                     ]
+                low_pocket = bool(waypoints) and self._is_low_ceiling_pocket(waypoints[-1])
+                if low_pocket and self._path_length(waypoints) <= 22.0:
+                    if self.nav_riding:
+                        self.mount_set(False)
+                    waypoints = [
+                        replace(wp, speed='walk') if distance(wp.position, waypoints[-1].position) <= 16.0 else wp
+                        for wp in waypoints
+                    ]
                 # Skip pre-mounting a ground mount when a single-target walk is likely to fly straight off
-                skip_ground_mount = False
+                skip_ground_mount = low_pocket and self._path_length(waypoints) <= 22.0
                 if len(waypoints) == 1 and self.nav_fly_allowed() and self.nav_fly_has_stamina is False:
                     here = self.minimap.position
                     if here is not None and 28. <= distance(here, waypoints[0].position) <= self._fly_max_dist():

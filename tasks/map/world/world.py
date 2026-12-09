@@ -582,10 +582,14 @@ class World(MapControl, BigmapScan):
         checks = [check for check, _ in self.world_interrupts()]
         # A LinkPoint of the navigation mesh stays the position of its waypoint: the walk steps, jumps or drops there
         waypoints = [Waypoint(p if isinstance(p, tuple) else tuple(p), expected_end=checks) for p in via]
+        low_pocket = hasattr(self, '_is_low_ceiling_pocket') and self._is_low_ceiling_pocket(
+            Waypoint(tuple(stop.position), height=height)
+        )
         if threshold < self.STOP_THRESHOLD:
-            # Run close, walk the last metres: a run coasts about 1.5 m after the joystick lets go
-            waypoints.append(Waypoint(tuple(stop.position), threshold=self.STOP_THRESHOLD + 1., expected_end=checks,
-                                      height=height))
+            if not low_pocket:
+                # Run close, walk the last metres: a run coasts about 1.5 m after the joystick lets go
+                waypoints.append(Waypoint(tuple(stop.position), threshold=self.STOP_THRESHOLD + 1., expected_end=checks,
+                                          height=height))
             # Keep exact threshold for normal arrival, but allow a 2.2m blocked fallback so solid nests,
             # pedestals, or tree trunks holding an egg/book/scenic target do not abort at ~1.5-2.0m as stuck.
             waypoints.append(Waypoint(tuple(stop.position), threshold=threshold, speed='walk',
@@ -610,11 +614,27 @@ class World(MapControl, BigmapScan):
             waypoints = waypoints[reached:]
             if last in handlers:
                 logger.info(f'World interrupt: {last}')
+                before_int = self.minimap.position
                 handled = handlers[last]()
+                after_int = self.minimap.position
                 if last == 'is_world_combat' and handled is False:
                     return 'combat'
-                if last in ('is_world_combat', 'is_world_dead'):
-                    # A fight or a revive moved her: the walk plans the way to the stop from where she is now
+                if last in ('is_world_combat', 'is_world_dead') or (
+                    before_int is not None and after_int is not None and math.dist(before_int, after_int) > 4.0
+                ):
+                    # A fight, revive, or HUD chest detour moved her (often down a cliff layer): refresh unambiguous
+                    # single-layer ground height at `after_int` and re-plan cleanly to `stop.position`.
+                    if after_int is not None and getattr(self.minimap, 'plane', None) and hasattr(self, 'nav_walk'):
+                        walk_int = self.nav_walk()
+                        mesh_int = getattr(walk_int, 'mesh', None) if walk_int is not None else None
+                        if mesh_int is not None and hasattr(self, 'nav_height_set'):
+                            int_ys = [
+                                float(mesh_int.height(tr, after_int))
+                                for tr in mesh_int.candidates(after_int, radius=2.0)
+                                if mesh_int.contains(tr, after_int)
+                            ]
+                            if int_ys and max(int_ys) - min(int_ys) <= 3.5:
+                                self.nav_height_set(int_ys[0], after_int)
                     waypoints = [w for w in waypoints if w.position == tuple(stop.position)] or waypoints[-1:]
                 continue
             if last == 'lost':
