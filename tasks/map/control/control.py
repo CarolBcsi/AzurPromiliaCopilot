@@ -1835,11 +1835,13 @@ class MapControl(MountSnackMixin, NavState):
                     actual_vel_b = None
                     if len(fly_pos_hist) >= 2 and distance(fly_pos_hist[-2][1], fly_pos_hist[-1][1]) >= 0.45:
                         actual_vel_b = bearing(fly_pos_hist[-2][1], fly_pos_hist[-1][1])
-                    vel_aligned = (
-                        abs(angle_diff(actual_vel_b, cur_tb)) <= 24.
-                        if actual_vel_b is not None
-                        else abs(angle_diff(controller.steer_bearing or 0., cur_tb)) <= 30.
-                    )
+                    vel_aligned = False
+                    if cur_tb is not None:
+                        vel_aligned = (
+                            abs(angle_diff(actual_vel_b, cur_tb)) <= 24.
+                            if actual_vel_b is not None
+                            else abs(angle_diff(controller.steer_bearing or 0., cur_tb)) <= 30.
+                        )
                     if (
                         closing
                         and cur_tb is not None

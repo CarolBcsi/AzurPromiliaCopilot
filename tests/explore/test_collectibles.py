@@ -1522,5 +1522,50 @@ class TestLiveCalibratedUpgrades:
         wc_boss.harvest_nearby_chests = lambda **_kw: 0
         assert wc_boss.collect_boss(boss_stop) == FAILED
 
+        # 11. `_climb_to_upper_platform` on `迹影崖谷` wumi 300104 (`(194.15, 595.16, y=116.46m)`):
+        #     when `_goto_fly` onto the 2nd-floor terrace pad `(194.4, 596.0, y=116.4m)` drop-lands onto the
+        #     adjacent `y=125.1m` 3rd-floor roof at `(195.38, 600.08)` (`['stuck']`), steps south off the roof eave
+        #     onto the `116.4m` terrace and walks onto `300104`.
+        w_300104 = wumis100[300104]
+        s_300104 = RouteStop(position=w_300104.position, kind='wumi', target=w_300104)
+        wc_terrace = WorldCollectibles.__new__(WorldCollectibles)
+        wc_terrace.config = 'apc'
+        wc_terrace.device = SimpleNamespace(screenshot=lambda: None)
+        wc_terrace.joystick = type('J', (), {
+            '__enter__': lambda self: self,
+            '__exit__': lambda self, *_a: False,
+            'hold': lambda self, *_a, **_kw: None,
+        })()
+        wc_terrace.minimap = SimpleNamespace(
+            plane=100000,
+            position=(194.7, 595.3),
+            update=lambda *_a, **_kw: None,
+            result=SimpleNamespace(camera=0.0),
+        )
+        wc_terrace._has_nav_context = lambda: True
+        wc_terrace.nav_walk = lambda plane=100000: walk100
+        wc_terrace.nav_height = 109.2
+        wc_terrace.nav_height_at = (194.7, 595.3)
+        wc_terrace.ensure_on_foot = lambda: None
+        walk_targets = []
+
+        def _roof_land_fly(wp, end=True):
+            wc_terrace.minimap.position = (195.38, 600.08)
+            wc_terrace.nav_height = 125.1
+            wc_terrace.nav_height_at = (195.38, 600.08)
+            return ['stuck']
+
+        def _terrace_goto(wp, end=True):
+            walk_targets.append(wp.position)
+            wc_terrace.minimap.position = tuple(wp.position)
+            return ['arrive']
+
+        wc_terrace._goto_fly = _roof_land_fly
+        wc_terrace._goto = _terrace_goto
+        assert wc_terrace._climb_to_upper_platform(s_300104, threshold=0.85) is True
+        assert len(walk_targets) >= 2
+        assert math.dist(wc_terrace.minimap.position, w_300104.position) <= 0.1
+        assert abs(wc_terrace.nav_height - 116.4) <= 1.0
+
 
 

@@ -1607,6 +1607,70 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 r = self._goto_fly(wp, end=True)
             return r
 
+        def _try_roof_to_terrace_step_down(shelf_xy, shelf_y) -> bool:
+            """
+            Recover when `_goto_fly` onto a 2nd-floor balcony/terrace pad (`shelf_y`, e.g. `迹影崖谷 300104`
+            at `y=116.4m`) drop-lands onto an adjacent higher roof eave (`y=125.1m` at `(195.4, 600.1)`) and
+            reports `['stuck']`: verify a `y ~ shelf_y` terrace shelf exists along the step-off vector and
+            gently walk off the eave down onto `shelf_xy`.
+            """
+            landed_xy = getattr(getattr(self, 'minimap', None), 'position', None)
+            cur_h = getattr(self, 'nav_height', None)
+            if (
+                landed_xy is None
+                or cur_h is None
+                or shelf_y is None
+                or not (float(shelf_y) + 3.5 < float(cur_h) <= float(shelf_y) + 15.0)
+                or math.dist(landed_xy, shelf_xy) > 9.0
+            ):
+                return False
+            if mesh is not None:
+                has_shelf = False
+                for frac in (0.5, 0.75, 1.0):
+                    probe = (
+                        landed_xy[0] + (shelf_xy[0] - landed_xy[0]) * frac,
+                        landed_xy[1] + (shelf_xy[1] - landed_xy[1]) * frac,
+                    )
+                    if any(
+                        abs(float(mesh.height(tr, probe)) - float(shelf_y)) <= 3.5
+                        for tr in mesh.candidates(probe, radius=1.0)
+                        if mesh.contains(tr, probe)
+                    ):
+                        has_shelf = True
+                        break
+                if not has_shelf:
+                    return False
+            logger.info(
+                f'Upper-platform climb for {stop}: stepping down from adjacent roof '
+                f'({landed_xy[0]:.1f}, {landed_xy[1]:.1f}, y={float(cur_h):.1f}m) onto terrace '
+                f'({shelf_xy[0]:.1f}, {shelf_xy[1]:.1f}, y={float(shelf_y):.1f}m)'
+            )
+            if hasattr(self, 'ensure_on_foot'):
+                self.ensure_on_foot()
+            self._nudge_goto(
+                Waypoint(tuple(shelf_xy), threshold=max(float(threshold), 0.95), speed='walk', timeout=8.0),
+                stop=None,
+            )
+            after_step = getattr(getattr(self, 'minimap', None), 'position', None)
+            if after_step is None or math.dist(after_step, shelf_xy) > 2.6:
+                return False
+            if mesh is not None:
+                shelf_has_up = any(
+                    abs(float(mesh.height(tr, shelf_xy)) - float(shelf_y)) <= 3.5
+                    for tr in mesh.candidates(shelf_xy, radius=1.2)
+                )
+                after_has_up = any(
+                    abs(float(mesh.height(tr, after_step)) - float(shelf_y)) <= 3.5
+                    for tr in mesh.candidates(after_step, radius=1.0)
+                )
+                if shelf_has_up and not after_has_up:
+                    return False
+            if hasattr(self, 'nav_height_set'):
+                self.nav_height_set(float(shelf_y), after_step)
+            elif hasattr(self, 'nav_height'):
+                self.nav_height = float(shelf_y)
+            return True
+
         if inland_pad is not None:
             pad_xy, pad_y = inland_pad
             pad_thresh = 1.2
@@ -1623,7 +1687,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 f'({pad_xy[0]:.1f}, {pad_xy[1]:.1f}, y={pad_y:.1f}m) before walking onto cliff lip'
             )
             res = _fly_with_retry(Waypoint(pad_xy, threshold=pad_thresh, height=pad_y))
-            if res != ['arrive']:
+            if res != ['arrive'] and not _try_roof_to_terrace_step_down(pad_xy, pad_y):
                 return False
             after_pad = getattr(getattr(self, 'minimap', None), 'position', None)
             pad_tol = 2.6
@@ -1680,7 +1744,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             return True
 
         res = _fly_with_retry(Waypoint(tuple(stop.position), threshold=threshold, height=stop_h))
-        return res == ['arrive']
+        return res == ['arrive'] or _try_roof_to_terrace_step_down(stop.position, stop_h)
 
     def collect_astraxiom(self, stop) -> str:
         """

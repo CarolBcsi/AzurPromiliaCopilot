@@ -1206,7 +1206,9 @@ def test_goto_fly_skips_hover_climb_overshoot_when_already_above_cliff_and_ignor
         'fly_down_hold': lambda self, *_a: None,
     })()
 
-    fixes = [(185.0, -654.3), (199.8, -654.3)]
+    # Include a mid-flight `position=None` frame after >=2 valid fixes on a `target_has_drop` waypoint
+    # so `actual_vel_b` velocity-alignment lead check is verified None-safe when `cur_tb is None`.
+    fixes = [(185.0, -654.3), (190.0, -654.3), None, (199.8, -654.3)]
     idx = [0]
 
     def _shot():
@@ -1217,7 +1219,7 @@ def test_goto_fly_skips_hover_climb_overshoot_when_already_above_cliff_and_ignor
         p = fixes[min(idx[0], len(fixes) - 1)]
         idx[0] += 1
         nav.minimap.position = p
-        return type('R', (), {'position': p, 'local': True, 'camera': 90.0})()
+        return type('R', (), {'position': p, 'local': p is not None, 'camera': 90.0 if p is not None else None})()
 
     nav.map_screenshot = _shot
     nav.minimap.update = _upd
