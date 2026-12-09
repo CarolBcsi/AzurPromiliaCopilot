@@ -1013,7 +1013,7 @@ class MapControl(MountSnackMixin, NavState):
         if target_y is not None and not self.nav_has_roof_above(plane, target, end_y):
             rim_hs = [h for h in _heights_at(target, radius=8.5, exact=False) if end_y < h <= end_y + 14.0]
             if rim_hs:
-                peak_y = max(peak_y, max(rim_hs) + 4.5)
+                peak_y = max(peak_y, max(rim_hs) + 4.0)
         return start_y, end_y, peak_y
 
     def nav_flight_climb_need(self, plane, start, target, target_y=None):

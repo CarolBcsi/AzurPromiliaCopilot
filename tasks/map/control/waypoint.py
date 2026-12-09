@@ -663,17 +663,24 @@ class GotoController:
                 return self._release()
         # Run far away, walk the last metres so a frame interval of travel stays within the threshold.
         # Full-speed ground mounts (~8 m/s at >=30% satiety) have a ~4.8m run turning radius (>3.5m via threshold),
-        # so throttle down to inner-ring walk tilt on sharp close-range turns to avoid orbiting intermediate vias.
+        # so throttle down to inner-ring walk tilt on sharp close-range turns or tangential orbits around vias.
         run = self.waypoint.speed == 'run' and (not self.end or remain > self.walk_distance())
-        if (
-            run
-            and not self.end
-            and self.motion.RUN_SPEED > 6.5
-            and remain <= 7.5
-            and self.steer_bearing is not None
-            and abs(angle_diff(target_bearing, self.steer_bearing)) >= 50.
-        ):
-            run = False
+        if run and not self.end and self.motion.RUN_SPEED > 6.5 and remain <= 7.5:
+            sharp_steer = (
+                self.steer_bearing is not None
+                and (
+                    abs(angle_diff(target_bearing, self.steer_bearing)) >= 50.
+                    or (remain <= 6.2 and abs(angle_diff(target_bearing, self.steer_bearing)) >= 22.)
+                )
+            )
+            tangential_orbit = False
+            if len(self.fix_history) >= 2:
+                prev_pos = self.fix_history[-2][1]
+                if distance(prev_pos, position) >= 0.35:
+                    travel_b = bearing(prev_pos, position)
+                    tangential_orbit = abs(angle_diff(target_bearing, travel_b)) >= 42.
+            if sharp_steer or tangential_orbit:
+                run = False
         return self._steer(target_bearing, run, now, age=age)
 
     def walk_distance(self):

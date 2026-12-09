@@ -51,12 +51,15 @@ from tasks.map.keywords import (
     WorldInteraction_70,
     WorldInteraction_72,
     WorldInteraction_114,
+    WorldInteraction_120,
+    WorldInteraction_123,
     WorldInteraction_4109,
     WorldInteraction_4111,
     WorldInteraction_4114,
     WorldInteraction_4150,
     WorldInteraction_4401,
     WorldInteraction_6000,
+    WorldInteraction_8001,
     WorldInteraction_10030,
     WorldInteraction_10031,
 )
@@ -199,6 +202,14 @@ PUZZLE_INTERACTIONS = [
     WorldInteraction_3,      # 调查
     WorldInteraction_39,     # 调查
     WorldInteraction_4114,   # 查看
+]
+# `ast_level_pet_puzzle_chest_double_02` (`creature_puzzle`, spawners 999004/999006/999008) Step 1 (`Init_Chest`)
+# uses `Node 121: EntityInteract` `'开启'` (`WorldInteraction_123` / `8001`) to fire `Node 122: ResultRewardUpload`.
+PUZZLE_REWARD_CHEST_INTERACTIONS = [
+    *CHEST_INTERACTIONS,
+    WorldInteraction_123,    # 开启 (puzzle_interact_8, range 3.0)
+    WorldInteraction_8001,   # 开启 (blueprint mechanism/chest)
+    WorldInteraction_120,    # 打开
 ]
 
 # Exploration EXP per collectible object (tables-3325092/explore.json, exploreType 4 & 7):
@@ -950,7 +961,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
     def _target_above_ground(self, stop) -> float:
         """
         Metres that `stop.target` floats/sits above the open-air ground NavMesh directly underneath it.
-        Returns 0.0 when on the ground, under a roof, or when mesh/height data is unavailable.
+        Returns 0.0 when on the ground, under a low ceiling (<8.5m headroom), or when mesh/height data is unavailable.
+        High sky-bridges >= 8.5m overhead (e.g. `迹影崖谷 3600772` at y=177.3m floating +11.9m above y=165.4m under a
+        y=198.6m sky-arch) preserve `stop_h - max(below)` so `collect_astraxiom` hover-sweeps up to `stop_h`.
         """
         target = getattr(stop, 'target', None)
         if target is None or not getattr(target, 'height', None):
@@ -958,16 +971,39 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
         if not plane or not hasattr(self, 'nav_walk') or not self._has_nav_context():
             return 0.0
-        if hasattr(self, 'nav_has_roof_above') and self.nav_has_roof_above(plane, stop.position, target.height):
-            return 0.0
         walk = self.nav_walk(plane)
         mesh = getattr(walk, 'mesh', None) if walk is not None else None
         if mesh is None:
+            if hasattr(self, 'nav_has_roof_above') and self.nav_has_roof_above(plane, stop.position, target.height):
+                return 0.0
             return 0.0
-        ys = [float(mesh.height(tr, stop.position)) for tr in mesh.candidates(stop.position, radius=1.5)]
-        if not ys:
+        stop_h = float(target.height)
+        above = []
+        for tr in mesh.candidates(stop.position, radius=2.5):
+            hy = float(mesh.height(tr, stop.position))
+            if getattr(mesh, 'vertex_y', None) is not None and hasattr(mesh, 'triangles'):
+                vy = mesh.vertex_y[mesh.triangles[tr]]
+                hy = min(max(hy, float(vy.min())), float(vy.max()))
+            if hy > stop_h + 3.5:
+                above.append(hy)
+        if above and min(above) - stop_h < 8.5:
             return 0.0
-        return max(0.0, float(target.height) - max(ys))
+        if not above and hasattr(self, 'nav_has_roof_above') and self.nav_has_roof_above(plane, stop.position, stop_h):
+            return 0.0
+        below = [
+            float(mesh.height(tr, stop.position))
+            for tr in mesh.candidates(stop.position, radius=1.5)
+            if float(mesh.height(tr, stop.position)) <= stop_h + 1.5
+        ]
+        if not below:
+            below = [
+                float(mesh.height(tr, stop.position))
+                for tr in mesh.candidates(stop.position, radius=2.2)
+                if float(mesh.height(tr, stop.position)) <= stop_h + 1.5
+            ]
+        if not below:
+            return 0.0
+        return max(0.0, stop_h - max(below))
 
     def _target_has_lower_ground(self, stop) -> bool:
         """True if NavMesh layers exist >= 3 m below `stop.target.height` within 4 m (bridge, roof, or cliff edge)."""
@@ -1134,7 +1170,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         ):
             walk = self.nav_walk(plane)
             mesh = getattr(walk, 'mesh', None) if walk is not None else None
-            if walk is not None and mesh is not None and hasattr(walk, 'plan'):
+            if walk is not None and mesh is not None and (hasattr(walk, 'mesh_route') or hasattr(walk, 'plan')):
                 stop_h = float(target.height)
                 in_ys = [
                     float(mesh.height(tr, here))
@@ -1143,15 +1179,27 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 ]
                 up_ys = [y for y in in_ys if abs(y - stop_h) <= 4.5]
                 here_y = min(up_ys, key=lambda y: abs(y - stop_h)) if up_ys else stop_h
-                planned = walk.plan(here, stop.position, radius=0.72, heights=(here_y, stop_h))
-                pts = list(getattr(planned, 'points', ()) or ())
-                if getattr(planned, 'ok', False) and len(pts) >= 3:
-                    self._last_plateau_waypoints = len(pts)
-                    for mid in pts[1:-1]:
+                pts = []
+                if hasattr(walk, 'mesh_route'):
+                    mr = walk.mesh_route(here, stop.position, radius=1.35, heights=(here_y, stop_h))
+                    if mr is not None and getattr(mr, 'status', '') == 'mesh':
+                        pts = list(getattr(mr, 'points', ()) or ())
+                if not pts and hasattr(walk, 'plan'):
+                    planned = walk.plan(here, stop.position, radius=0.72, heights=(here_y, stop_h))
+                    if getattr(planned, 'ok', False):
+                        pts = list(getattr(planned, 'points', ()) or ())
+                if len(pts) >= 2:
+                    self._last_plateau_waypoints = len(pts) + 1
+                    for mid in pts[:-1]:
                         self._nudge_goto(
-                            Waypoint((float(mid[0]), float(mid[1])), threshold=1.05, speed='walk', timeout=5.5),
+                            Waypoint((float(mid[0]), float(mid[1])), threshold=1.05, speed='walk', timeout=7.5),
                             stop=None,
                         )
+                if pts and 0.35 < math.dist(pts[-1], stop.position) <= 1.8:
+                    self._nudge_goto(
+                        Waypoint((float(pts[-1][0]), float(pts[-1][1])), threshold=0.85, speed='walk', timeout=6.5),
+                        stop=None,
+                    )
         return self._nudge_goto(
             Waypoint(tuple(stop.position), threshold=threshold, speed='walk', timeout=timeout),
             stop=stop,
@@ -1160,9 +1208,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
     def _find_unroofed_terrace_pad(self, stop):
         """
         When `stop` sits inside an overhanging roof / gazebo / alcove (`mesh` has a layer > `stop_h + 3.5 m`
-        within `3.0 m`, e.g. `迹影崖谷 3600106`, `3600756`, `缘岩山地 4000004`), find an unroofed terrace pad
-        `2.6..7.0 m` away at `stop_h` with a valid 3D `walk.plan` into the alcove so aerial drop-landing
-        lands on the terrace instead of on top of the gazebo roof.
+        within `3.8 m`, e.g. `迹影崖谷 300104`, `3600106`, `3600756`, `缘岩山地 4000004`), find an unroofed
+        terrace pad `2.6..6.6 m` (`1.5 m` fallback) away at `stop_h` that is genuinely connected on the 3D
+        NavMesh (`reach_r = min(1.35, r_m * 0.65) < r_m`, never matching `pt` to itself across a solid wall!).
         """
         target = getattr(stop, 'target', None)
         if target is None or not getattr(target, 'height', None):
@@ -1179,13 +1227,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         stop_ys = []
         for tr in mesh.candidates(pos, radius=3.8):
             hy = float(mesh.height(tr, pos))
-            if getattr(mesh, 'vertex_y', None) is not None:
+            if getattr(mesh, 'vertex_y', None) is not None and hasattr(mesh, 'triangles'):
                 vy = mesh.vertex_y[mesh.triangles[tr]]
                 hy = min(max(hy, float(vy.min())), float(vy.max()))
             stop_ys.append(hy)
         if not any(y > stop_h + 3.5 for y in stop_ys):
             return None
-        for r_m in (2.6, 3.8, 5.2, 7.0):
+        for r_m in (2.6, 3.8, 5.2, 6.6, 1.5):
+            reach_r = min(1.35, r_m * 0.65)
+            cands = []
             for deg in range(0, 360, 15):
                 rad = math.radians(deg)
                 pt = (float(pos[0] + r_m * math.sin(rad)), float(pos[1] + r_m * math.cos(rad)))
@@ -1198,20 +1248,42 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if not up_ys:
                     continue
                 pad_y = min(up_ys, key=lambda y: abs(y - stop_h))
-                near_roof = []
-                for tr in mesh.candidates(pt, radius=1.8):
-                    hy = float(mesh.height(tr, pt))
-                    if getattr(mesh, 'vertex_y', None) is not None:
-                        vy = mesh.vertex_y[mesh.triangles[tr]]
-                        hy = min(max(hy, float(vy.min())), float(vy.max()))
-                    near_roof.append(hy)
-                if any(y > pad_y + 3.5 for y in near_roof):
+                cyl_ok = True
+                for cr, cdeg in ((0.0, 0), (1.0, 0), (1.0, 90), (1.0, 180), (1.0, 270)):
+                    crad = math.radians(cdeg)
+                    cpt = (pt[0] + cr * math.sin(crad), pt[1] + cr * math.cos(crad))
+                    cys = [
+                        float(mesh.height(tr, cpt))
+                        for tr in mesh.candidates(cpt, radius=0.4)
+                        if mesh.contains(tr, cpt)
+                    ]
+                    if any(y > pad_y + 3.5 for y in cys):
+                        cyl_ok = False
+                        break
+                if not cyl_ok:
                     continue
-                if hasattr(mesh, 'reaches') and not mesh.reaches(pt, pos, radius=2.6, heights=(pad_y, stop_h)):
+                if hasattr(mesh, 'reaches') and not mesh.reaches(pt, pos, radius=reach_r, heights=(pad_y, stop_h)):
                     continue
-                if hasattr(walk, 'plan') and not walk.plan(pt, pos, radius=2.6, heights=(pad_y, stop_h)).ok:
+                if hasattr(walk, 'mesh_route'):
+                    mr = walk.mesh_route(pt, pos, radius=reach_r, heights=(pad_y, stop_h))
+                    if mr is None or getattr(mr, 'status', '') != 'mesh':
+                        continue
+                elif hasattr(walk, 'plan') and not walk.plan(pt, pos, radius=reach_r, heights=(pad_y, stop_h)).ok:
                     continue
-                return pt, pad_y
+                solid = 0
+                for cdeg in range(0, 360, 45):
+                    crad = math.radians(cdeg)
+                    cpt = (pt[0] + 1.0 * math.sin(crad), pt[1] + 1.0 * math.cos(crad))
+                    if any(
+                        abs(float(mesh.height(tr, cpt)) - pad_y) <= 2.5
+                        for tr in mesh.candidates(cpt, radius=0.4)
+                        if mesh.contains(tr, cpt)
+                    ):
+                        solid += 1
+                cands.append((solid, deg, pt, pad_y))
+            if cands:
+                cands.sort(key=lambda item: (-item[0], item[1]))
+                return cands[0][2], cands[0][3]
         return None
 
     def _climb_to_upper_platform(self, stop, threshold: float = 0.8) -> bool:
@@ -1378,10 +1450,19 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             if res != ['arrive']:
                 return False
             after_pad = getattr(getattr(self, 'minimap', None), 'position', None)
-            if after_pad is not None and math.dist(after_pad, pad_xy) > 2.6:
+            pad_tol = 2.6
+            if mesh is not None and after_pad is not None:
+                ap_ys = [
+                    float(mesh.height(tr, after_pad))
+                    for tr in mesh.candidates(after_pad, radius=0.6)
+                    if mesh.contains(tr, after_pad)
+                ]
+                if ap_ys and any(abs(y - pad_y) <= 3.0 for y in ap_ys) and not any(y < pad_y - 3.0 for y in ap_ys):
+                    pad_tol = 3.4
+            if after_pad is not None and math.dist(after_pad, pad_xy) > pad_tol:
                 logger.warning(
                     f'Upper-platform climb for {stop}: inland pad landing missed by '
-                    f'{math.dist(after_pad, pad_xy):.1f}m (>2.6m), rejecting lower-ground walk'
+                    f'{math.dist(after_pad, pad_xy):.1f}m (>{pad_tol:.1f}m), rejecting lower-ground walk'
                 )
                 return False
             if hasattr(self, 'ensure_on_foot'):
@@ -1399,6 +1480,21 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 accept_tol = max(float(threshold) + 0.55, 1.65)
             if after is not None and math.dist(after, stop.position) > accept_tol:
                 return False
+            if mesh is not None and stop_h is not None and after is not None:
+                pos_has_up = any(
+                    abs(float(mesh.height(tr, stop.position)) - stop_h) <= 3.5
+                    for tr in mesh.candidates(stop.position, radius=1.3)
+                )
+                after_has_up = any(
+                    abs(float(mesh.height(tr, after)) - stop_h) <= 3.5
+                    for tr in mesh.candidates(after, radius=1.0)
+                )
+                if pos_has_up and not after_has_up:
+                    logger.warning(
+                        f'Upper-platform climb for {stop}: ended at {after} off upper NavMesh layer '
+                        f'(y~{stop_h:.1f}m), rejecting lower-floor wall stall'
+                    )
+                    return False
             if (
                 getattr(self, '_last_plateau_waypoints', 1) < 3
                 and walk_dt > 13.5
@@ -1432,6 +1528,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         above_m = self._target_above_ground(stop)
         has_lower = self._target_has_lower_ground(stop)
         climbed_canopy = False
+        swept_orb = False
         if (
             (above_m > 1.5 or has_lower)
             and self.is_in_main()
@@ -1445,26 +1542,35 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if has_lower and self._has_nav_context() and hasattr(self, '_goto_fly') and above_m > 12.0:
                     climbed_canopy = True
                     self._climb_to_upper_platform(stop, threshold=1.2)
+                here_pre_sweep = getattr(getattr(self, 'minimap', None), 'position', None)
                 climb_s = min(max((above_m + 3.0) / 3.8, 1.2), 24.0)
                 logger.info(
                     f'Astraxiom at {stop}: floating +{above_m:.1f}m above ground, vertical fly-sweep ({climb_s:.1f}s)'
                 )
                 if self.fly_takeoff(climb_s=climb_s):
-                    here_air = getattr(getattr(self, 'minimap', None), 'position', None)
-                    if (
-                        self._has_nav_context()
-                        and hasattr(self, '_goto_fly')
-                        and here_air is not None
-                        and math.dist(here_air, stop.position) > 0.9
-                    ):
-                        from tasks.map.control.waypoint import Waypoint
-                        target = getattr(stop, 'target', None)
-                        stop_h = (
-                            float(target.height)
-                            if (target is not None and getattr(target, 'height', None))
-                            else None
-                        )
-                        self._goto_fly(Waypoint(tuple(stop.position), threshold=0.85, height=stop_h), end=True)
+                    if here_pre_sweep is not None and math.dist(here_pre_sweep, stop.position) <= 1.35:
+                        swept_orb = True
+                    else:
+                        here_air = getattr(getattr(self, 'minimap', None), 'position', None)
+                        if (
+                            self._has_nav_context()
+                            and hasattr(self, '_goto_fly')
+                            and here_air is not None
+                            and math.dist(here_air, stop.position) > 0.9
+                        ):
+                            from tasks.map.control.waypoint import Waypoint
+                            target = getattr(stop, 'target', None)
+                            stop_h = (
+                                float(target.height)
+                                if (target is not None and getattr(target, 'height', None))
+                                else None
+                            )
+                            fly_r = self._goto_fly(Waypoint(tuple(stop.position), threshold=0.85, height=stop_h),
+                                                   end=True)
+                            if fly_r == ['arrive']:
+                                swept_orb = True
+                        elif here_air is not None and math.dist(here_air, stop.position) <= 1.35:
+                            swept_orb = True
                     self.device.screenshot()
                     if not self.is_in_main():
                         if not self.close_overlay_to_main(
@@ -1486,7 +1592,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     if not self._climb_to_upper_platform(stop, threshold=1.2):
                         logger.warning(f'Astraxiom at {stop}: upper-platform climb missed, FAILED')
                         return FAILED
-        if climbed_canopy:
+        if climbed_canopy and not swept_orb:
             here_end = getattr(getattr(self, 'minimap', None), 'position', None)
             if here_end is not None and math.dist(here_end, stop.position) > 3.5:
                 logger.warning(
@@ -2278,10 +2384,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             # settle (>= 4.0s or single_shot >= 2.2s) and 2 consecutive clear frames so a wrong-element
             # Kibo's brief summon-cooldown blink never falsely claims solved.
             settle_min = Timer(2.2 if single_shot else 4.0, count=2).start()
-            cast_timeout = Timer(6.2, count=5).start()
+            cast_timeout = Timer(6.6, count=5).start()
             chest_check_wait = Timer(1.6).start()
             clear_streak = 0
-            for _ in self.loop(timeout=8):
+            for _ in self.loop(timeout=8.5):
                 if not self.is_in_main():
                     if self._puzzle_grid_is_open(self.device.image):
                         # Grid overlay still fading out right after slot tap
@@ -2293,7 +2399,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     return True
                 if chest_check_wait.reached():
                     chest_check_wait.reset()
-                    if self.interact_row(CHEST_INTERACTIONS) is not None:
+                    if self.interact_row(PUZZLE_REWARD_CHEST_INTERACTIONS) is not None:
                         logger.info(f'Puzzle {desc}: solved via {slot_btn.name} (reward chest spawned)')
                         return True
                 if settle_min.reached():
@@ -2345,12 +2451,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 pass
         return True
 
-    def _open_puzzle_reward_chest(self, stop, desc: str) -> bool:
+    def _open_puzzle_reward_chest(self, stop, desc: str, wait_spawn: float = 1.2) -> bool:
         """
-        Open any freshly spawned puzzle reward chest around the solved puzzle (`CHEST_INTERACTIONS`
-        at our feet via `chest_open`, plus `harvest_nearby_chests` within 20 m with `chest_detour=True`).
+        Open any freshly spawned or unsealed puzzle reward chest around `stop` (`CHEST_INTERACTIONS`
+        plus `'开启'` / `'打开'` from `ast_level_pet_puzzle_chest_double_02` Node 121 `EntityInteract`,
+        waiting up to `wait_spawn` seconds for `999004/999008` `disappearTime = 5.0s` rock dissolve,
+        plus `harvest_nearby_chests` within 20 m with `chest_detour=True`).
         """
         from tasks.chest.chest import CHEST_INTERACTIONS
+        from tasks.map.control.waypoint import Waypoint
         from tasks.map.route.planner import RouteStop
 
         if not self.is_in_main():
@@ -2358,22 +2467,48 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if not self.is_in_main():
             logger.warning(f'Puzzle {desc}: still off page_main after closing overlay, skipping reward chest scan')
             return False
-        settle_t = Timer(1.2, count=2).start()
-        for _ in self.loop(timeout=4.0):
-            if self.interact_row(CHEST_INTERACTIONS) is not None:
+        wait_s = max(float(wait_spawn), 1.2)
+        settle_t = Timer(wait_s, count=2).start()
+        for _ in self.loop(timeout=wait_s + 2.8):
+            if self.interact_row(PUZZLE_REWARD_CHEST_INTERACTIONS) is not None:
                 break
             if settle_t.reached():
                 break
         opened = 0
-        if self.interact_row(CHEST_INTERACTIONS) is not None and hasattr(self, 'chest_open'):
-            prev = getattr(self, 'chest_detour', False)
-            self.chest_detour = True
-            try:
-                if self.chest_open(RouteStop(position=stop.position, kind='chest')) == DONE:
+
+        def _claim_puzzle_chest_row() -> bool:
+            if self.interact_row(CHEST_INTERACTIONS) is not None and hasattr(self, 'chest_open'):
+                prev = getattr(self, 'chest_detour', False)
+                self.chest_detour = True
+                try:
+                    if self.chest_open(RouteStop(position=stop.position, kind='chest')) == DONE:
+                        return True
+                finally:
+                    self.chest_detour = prev
+            if self.interact_row(PUZZLE_REWARD_CHEST_INTERACTIONS) is not None:
+                logger.info(f'Puzzle {desc}: tapping unsealed double-chest row (开启/宝箱) for ResultRewardUpload')
+                if self.interact_until_gone(
+                    PUZZLE_REWARD_CHEST_INTERACTIONS, wait=2.5, taps=3, retap=2.2, settle=1.5
+                ):
+                    self.device.screenshot()
+                    if not self.is_in_main():
+                        self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=0.8)
+                    return True
+            return False
+
+        if _claim_puzzle_chest_row():
+            opened += 1
+        elif wait_s >= 4.0 and hasattr(self, '_nudge_goto'):
+            # Prefab `999008` places `pre_common_active_chest_new_lv02` at `localPos=(-0.40, 0.01, -1.71)` (1.76m off)
+            for dx, dz in ((0.0, 0.0), (-1.2, -1.2), (1.2, 1.2)):
+                pt = (float(stop.position[0] + dx), float(stop.position[1] + dz))
+                here = getattr(getattr(self, 'minimap', None), 'position', None)
+                if here is not None and math.dist(here, pt) > 0.9:
+                    self._nudge_goto(Waypoint(pt, threshold=0.85, speed='walk', timeout=4.5), stop=stop)
+                if _claim_puzzle_chest_row():
                     opened += 1
-            finally:
-                self.chest_detour = prev
-        if opened == 0:
+                    break
+        if opened == 0 and hasattr(self, 'harvest_nearby_chests'):
             opened += self.harvest_nearby_chests(anchor_pos=None, max_chests=2, radius=20.0, look_around=True)
         if opened > 0:
             logger.info(f'Puzzle {desc}: claimed {opened} spawned reward chest(s)')
@@ -2391,7 +2526,14 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         - Falls back to cycling the 2 combat-squad teammates when `PuzzleGrid == 'squad_only'` or if the
           9-slot grid did not resolve the puzzle, then opens any spawned reward chest.
         """
+        import time as _time
+
         spawner = stop.target.spawner if stop.target is not None else 0
+        stop_kind = getattr(stop, 'kind', '') or (getattr(stop.target, 'kind', '') if stop.target is not None else '')
+        is_creature = stop_kind == 'creature_puzzle' or spawner in (999004, 999006, 999008)
+        is_spirit = stop_kind == 'spirit_puzzle'
+        is_live = hasattr(getattr(self, 'device', None), 'stuck_record_add')
+        chest_wait_s = 6.5 if is_creature else 1.2
         meta = puzzle_spawner_meta(spawner) if spawner else None
         elem = (meta.get('element') or '') if meta else ''
         desc = f"{meta['name']}({elem})" if meta and meta.get('name') else str(stop)
@@ -2420,11 +2562,17 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         climbed_upper = False
         climb_arrived = True
         squad_swaps = 0
+        cast_t0 = None
         for _ in self.loop(timeout=26):
             if not self.is_in_main():
                 self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
                 break
             halo = is_puzzle_button_ready(self.device.image)
+            if not halo and is_creature and self.interact_row(PUZZLE_REWARD_CHEST_INTERACTIONS) is not None:
+                # Already-unsealed `creature_puzzle` (`CurrentStep == 1`, e.g. 迹影崖谷 3600774): tap `'开启'` now!
+                if self._open_puzzle_reward_chest(stop, desc):
+                    self.collected_counts['puzzle'] += 1
+                    return DONE
             if not halo and not saw_hint:
                 hint_txt = OCR_PUZZLE_HINT.ocr_single_line(self.device.image)
                 if '奇波' in hint_txt or '解谜' in hint_txt:
@@ -2435,6 +2583,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             # grid behind `已经唤出奇波啦,请稍等一会` for ~6s).
             if (halo or saw_hint) and prefer_grid_first and not grid_tried:
                 grid_tried = True
+                cast_t0 = _time.monotonic()
                 if self._try_puzzle_grid_slots(desc, element=elem):
                     tapped += 1
                     grid_solved = True
@@ -2540,8 +2689,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if not self.is_in_main():
             self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
         if tapped:
-            # Opportunistically open any reward chest spawned by solving the puzzle
-            opened_chest = self._open_puzzle_reward_chest(stop, desc)
+            # Opportunistically open any reward chest spawned by solving the puzzle (`6.5s` for creature_puzzle 5s rock)
+            opened_chest = (
+                self._open_puzzle_reward_chest(stop, desc, wait_spawn=chest_wait_s)
+                if chest_wait_s > 1.2
+                else self._open_puzzle_reward_chest(stop, desc)
+            )
             if (
                 not grid_solved
                 and not opened_chest
@@ -2551,10 +2704,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 and is_puzzle_button_ready(self.device.image)
             ):
                 grid_tried = True
+                cast_t0 = _time.monotonic()
                 if self._try_puzzle_grid_slots(desc, element=elem):
                     grid_solved = True
                     self.device.screenshot()
-                    opened_chest = self._open_puzzle_reward_chest(stop, desc)
+                    opened_chest = (
+                        self._open_puzzle_reward_chest(stop, desc, wait_spawn=chest_wait_s)
+                        if chest_wait_s > 1.2
+                        else self._open_puzzle_reward_chest(stop, desc)
+                    )
             if grid_solved or opened_chest or not self.is_in_main() or not is_puzzle_button_ready(self.device.image):
                 # Poll briefly via screenshot loop for freshly spawned puzzle reward chest (no sleep)
                 if not opened_chest and self.is_in_main():
@@ -2566,6 +2724,14 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             break
                         if chest_wait.reached():
                             break
+                if is_spirit and is_live and cast_t0 is not None:
+                    rem_sp = 5.2 - (_time.monotonic() - cast_t0)
+                    if rem_sp > 0.2:
+                        sp_t = Timer(rem_sp, count=2).start()
+                        for _ in self.loop():
+                            if sp_t.reached():
+                                break
+                            self.ui_additional()
                 self.collected_counts['puzzle'] += 1
                 return DONE
             elem_label = elem or 'matching'
@@ -2595,18 +2761,31 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             )
             return FAILED
         logger.info(f'Puzzle {desc}: no puzzle trigger present (already solved)')
+        blind_casted = False
         if not grid_tried and prefer_grid_first and self.is_in_main() and self._should_blind_cast_puzzle(stop):
             # Active combat squad lacks this puzzle's element -> golden halo stays OFF and translucent
             # hint OCR can miss on bright terrain (live-verified on 丰饶谷地 冰/光/水 puzzles!).
             # Cast the exact mapped element once from the 9-slot grid WHILE STILL AT THE MONUMENT
             # before scanning 20m around for reward chests.
             logger.info(f'Puzzle {desc}: blind-casting mapped {elem} slot via 9-slot grid to guarantee solve')
-            self._try_puzzle_grid_slots(desc, element=elem, single_shot=True)
+            cast_t0 = _time.monotonic()
+            blind_casted = bool(self._try_puzzle_grid_slots(desc, element=elem, single_shot=True))
             self.device.screenshot()
             if not self.is_in_main():
                 self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
         if self.is_in_main():
-            self._open_puzzle_reward_chest(stop, desc)
+            if blind_casted and is_creature and is_live:
+                self._open_puzzle_reward_chest(stop, desc, wait_spawn=chest_wait_s)
+            else:
+                self._open_puzzle_reward_chest(stop, desc)
+        if is_spirit and is_live and cast_t0 is not None:
+            rem_sp = 5.2 - (_time.monotonic() - cast_t0)
+            if rem_sp > 0.2:
+                sp_t = Timer(rem_sp, count=2).start()
+                for _ in self.loop():
+                    if sp_t.reached():
+                        break
+                    self.ui_additional()
         self.collected_counts['puzzle'] += 1
         return DONE
 

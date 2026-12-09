@@ -1215,7 +1215,7 @@ class TestLiveCalibratedUpgrades:
         assert wc.WUMI_POST_TAP_SETTLE >= 5.0
         assert any(lim >= 4.5 for lim in timers_started)
 
-        # 2. `迹影崖谷` wumi 300104 (194.15, 595.16, y=116.46) rejects roofed pad and finds South balcony
+        # 2. `迹影崖谷` wumi 300104 (194.15, 595.16, y=116.46) rejects disconnected South wall & finds NE balcony
         walk100 = load_walk(100000)
         wc.nav_walk = lambda plane=100000: walk100
         stop_300104 = RouteStop(
@@ -1226,9 +1226,23 @@ class TestLiveCalibratedUpgrades:
         assert wc._find_inland_upper_pad(stop_300104) is None
         terrace = wc._find_unroofed_terrace_pad(stop_300104)
         assert terrace is not None
-        assert abs(terrace[1] - 116.46) <= 1.0
+        t_xy, t_y = terrace
+        assert abs(t_y - 116.46) <= 1.0
+        # Must land on the connected NE balcony (`z > 596`), NOT the walled-off South terrace (`z < 593.5`)!
+        assert t_xy[1] > 596.0
+        mr_300104 = walk100.mesh_route(t_xy, stop_300104.position, radius=1.35, heights=(t_y, 116.46))
+        assert mr_300104.status == 'mesh' and len(mr_300104.points) >= 2
 
-        # 3. `nav_flight_profile` clears the 175.0m tower parapet around `狼嚎平原` astraxiom (-277.0, -597.2, y=169.4)
+        # 3. `迹影崖谷` astraxiom 3600772 (-54.0, 336.0, y=177.3) under a y=198.6m sky-arch preserves +11.9m float
+        stop_3600772 = RouteStop(
+            (-54.0, 336.0),
+            'astraxiom',
+            target=RouteTarget((-54.0, 336.0), 'astraxiom', 3600772, 8001700, 100000, height=177.3),
+        )
+        above_3600772 = wc._target_above_ground(stop_3600772)
+        assert 10.5 <= above_3600772 <= 13.5
+
+        # 4. `nav_flight_profile` clears the 175.0m tower parapet around `狼嚎平原` astraxiom (-277.0, -597.2, y=169.4)
         w = World.__new__(World)
         w.nav_walk = lambda plane=100000: load_walk(plane)
         w.nav_height_here = lambda pt: 136.0
@@ -1237,11 +1251,79 @@ class TestLiveCalibratedUpgrades:
         assert end_y == 169.4
         assert peak_y >= 176.5
 
-        # 4. `world_open_air_lip` resolves the SE cave mouth for un-meshed cave `圣树晶途` wumi 2500154 (-60.8, 947.6)
+        # 5. `world_open_air_lip` resolves the SE cave mouth for un-meshed cave `圣树晶途` wumi 2500154 (-60.8, 947.6)
         lip = w.world_open_air_lip(101000, (-60.8, 947.6), 259.6, radius=3.0)
         assert lip is not None
         lip_xy, lip_y, lip_pts = lip
         assert abs(lip_y - 259.6) <= 3.5
         assert lip_pts == [(-60.8, 947.6)]
+
+    def test_creature_puzzle_double_chest_open_and_mount_anti_orbit(self, monkeypatch):
+        from types import SimpleNamespace
+        import numpy as np
+        from tasks.explore import collectibles as col
+        from tasks.map.control.waypoint import GotoController, Waypoint
+        from tasks.map.keywords import WorldInteraction_123
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+
+        # 1. Already-unsealed `creature_puzzle` (`CurrentStep == 1`, showing `'开启'` `WorldInteraction_123`)
+        #    taps `PUZZLE_REWARD_CHEST_INTERACTIONS` directly for `Node 122 ResultRewardUpload`.
+        assert WorldInteraction_123 in col.PUZZLE_REWARD_CHEST_INTERACTIONS
+        wc = col.WorldCollectibles.__new__(col.WorldCollectibles)
+        wc.device = SimpleNamespace(
+            image=np.zeros((720, 1280, 3), dtype=np.uint8),
+            screenshot=lambda: np.zeros((720, 1280, 3), dtype=np.uint8),
+        )
+        wc.config = SimpleNamespace(WorldExplore_PuzzleGrid='use_existing', WorldExplore_PuzzleGridOrder='')
+        wc.collected_counts = {'puzzle': 0}
+        wc.minimap = SimpleNamespace(plane=100000, position=(173.7, 606.2))
+        wc.is_in_main = lambda: True
+        wc.ensure_on_foot = lambda: None
+        wc.loop = lambda timeout=20: iter(range(3))
+        tapped_keywords = []
+
+        def _fake_row(kws):
+            if WorldInteraction_123 in (kws if isinstance(kws, (list, tuple)) else [kws]):
+                return SimpleNamespace(name='OPEN_123')
+            return None
+
+        def _fake_until_gone(kws, **kw):
+            tapped_keywords.append(list(kws))
+            return True
+
+        wc.interact_row = _fake_row
+        wc.interact_until_gone = _fake_until_gone
+        monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: False)
+        monkeypatch.setattr(col.OCR_PUZZLE_HINT, 'ocr_single_line', lambda img: '')
+
+        stop_3600774 = RouteStop(
+            (173.7, 606.4),
+            'creature_puzzle',
+            target=RouteTarget((173.7, 606.4), 'creature_puzzle', 3600774, 999008, 100000),
+        )
+        assert wc.collect_puzzle(stop_3600774) == 'done'
+        assert len(tapped_keywords) == 1
+        assert WorldInteraction_123 in tapped_keywords[0]
+        assert wc.collected_counts['puzzle'] == 1
+
+        # 2. Mounted `GotoController` throttles `run=False` during tangential circular orbit around an intermediate via
+        class _MountMotion:
+            RUN_SPEED = 8.2
+            WALK_SPEED = 2.0
+            SPEED_MAX = 14.0
+            TRAVEL_SPEED_MAX = 12.0
+            INPUT_LAG = 0.12
+            COAST_RUN = 1.6
+            COAST_WALK = 0.3
+            JUMP = True
+
+        ctrl = GotoController(Waypoint((-482.4, -151.9), threshold=3.5, speed='run'), end=False, motion=_MountMotion)
+        ctrl.camera = 188.0
+        # Frame 1 at (-484.0, -147.1), Frame 2 tangential Eastward at (-481.8, -146.5) (~5.4m from via)
+        c1 = ctrl.step((-484.0, -147.1), now=1.0, age=0.1)
+        assert c1.action == 'steer'
+        c2 = ctrl.step((-481.8, -146.5), now=1.3, age=0.1)
+        assert c2.action == 'steer' and c2.run is False
 
 
