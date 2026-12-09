@@ -2095,7 +2095,12 @@ class TestLiveCalibratedUpgrades:
         assert is_energy_door_graph_unlocked(100000, g_761, record=fake_rec) is True
         assert co._is_sealed_challenge_chest_spot((-64.5, 375.4)) is False
 
-        # Walk stuck at barrier self-heals stale unlocked state & re-verifies stale pillar 3600762!
+        # When console `3600761` was explicitly tapped `'开启'` in this session, walk stuck clears blocked cells
+        # without wiping the confirmed unlock; when loaded from a stale cache (`_energy_doors_console_tapped` empty),
+        # walk stuck self-heals the stale unlocked state & re-verifies stale pillar 3600762!
+        co.on_route_stop_walk_failed(s_300103, 'stuck', record=fake_rec, plane=100000)
+        assert is_energy_door_graph_unlocked(100000, g_761, record=fake_rec) is True
+        co._energy_doors_console_tapped.clear()
         co.on_route_stop_walk_failed(s_300103, 'stuck', record=fake_rec, plane=100000)
         assert is_energy_door_graph_unlocked(100000, g_761, record=fake_rec) is False
         assert '100000:3600761' not in fake_rec.entries
@@ -2215,6 +2220,98 @@ class TestLiveCalibratedUpgrades:
         ctrl.down = False
         c2 = ctrl.step((-405.2, -425.9), 11.8, local=False)
         assert c2.action == 'steer'
+
+    def test_rail_intermediate_hop_sweep_and_3d_doorway_wall_protection(self):
+        from types import SimpleNamespace
+        from tasks.chest.chest import ChestOpen
+        from tasks.map.control.control import MapControl
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+        from tasks.map.route.walk import load_walk
+
+        # 1. `5400022` intermediate hop `(85.78, -753.60, y=170.41)` measures true +1.70m containing-terrace gap
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.config = object()
+        wc.minimap = SimpleNamespace(plane=100000, position=(86.02, -753.31))
+        walk_100 = load_walk(100000)
+        wc.nav_walk = lambda plane=100000: walk_100
+        hop_5400022 = RouteStop(
+            position=(85.78, -753.60),
+            kind='astraxiom',
+            target=RouteTarget((85.78, -753.60), 'astraxiom', 5400022, 8001700, 100000, height=170.41, region=100004),
+        )
+        assert wc._target_above_ground(hop_5400022) > 1.55
+
+        # Even a +1.20m rail trigger (`is_rail_point=True`, > 0.65m gate) executes vertical fly-sweep
+        sweeps = []
+        wc2 = WorldCollectibles.__new__(WorldCollectibles)
+        wc2.device = SimpleNamespace(
+            image=np.zeros((720, 1280, 3), dtype=np.uint8),
+            screenshot=lambda: np.zeros((720, 1280, 3), dtype=np.uint8),
+        )
+        wc2.minimap = SimpleNamespace(plane=101000, position=(-195.40, 1002.89))
+        wc2.collected_counts = {'astraxiom': 0}
+        wc2.is_in_main = lambda: True
+        wc2.nav_fly_allowed = lambda *a, **kw: True
+        wc2._target_above_ground = lambda s: 1.20
+        wc2._target_has_lower_ground = lambda s: False
+        wc2.fly_takeoff = lambda climb_s=1.0: sweeps.append(round(climb_s, 2)) or True
+        wc2.fly_land = lambda **kw: True
+        hop_low = RouteStop(
+            position=(-195.40, 1002.89),
+            kind='astraxiom',
+            target=RouteTarget((-195.40, 1002.89), 'astraxiom', 2500144, 8001700, 101000, height=356.38, region=101001),
+        )
+        assert wc2._collect_single_astraxiom_point(hop_low, count_collect=False, is_rail_point=True) == 'done'
+        assert len(sweeps) == 1
+
+        # 2. 3D doorway wall check refuses to skip via across `(-65.8, 399.5) -> (-64.4, 396.0)` beneath y=161.9m roof
+        mc = MapControl.__new__(MapControl)
+        mc.minimap = SimpleNamespace(plane=100000, position=(-65.8, 399.5))
+        mc.nav_height = 139.0
+        mc.nav_height_at = (-65.8, 399.5)
+        mc.nav_walk = lambda plane=100000: walk_100
+        assert mc._should_skip_via((-65.5, 397.0), (-64.4, 396.0)) is False
+        mc.minimap.position = (-67.8, 401.0)
+        mc.nav_height_at = (-67.8, 401.0)
+        assert mc._chord_clear_on_layer((-67.8, 401.0), (-67.8, 396.0)) is True
+
+        # 3. Unlocked energy door `3600761` stages straight down the `x=-68.2` doorway corridor into the chamber
+        co = ChestOpen.__new__(ChestOpen)
+        co.device = SimpleNamespace(stuck_record_add=lambda *a: None)
+        co.minimap = SimpleNamespace(plane=100000, position=(-77.5, 448.3))
+        co._energy_doors_unlocked = {(100000, 3600761)}
+        staged = []
+        co.nav_clear_blocked_near = lambda pid, c, radius=30.0: staged.append(('clear', pid, round(c[0], 1)))
+        co.world_goto = lambda pid, pos, **kw: staged.append(('world_goto', pos)) or True
+        co.ensure_on_foot = lambda: None
+        co.goto_no_chest_detour = lambda wp, **kw: staged.append(('corridor_walk', wp.position)) or ['arrive']
+        s_300103 = RouteStop(
+            position=(-63.0, 361.9),
+            kind='wumi',
+            target=RouteTarget((-63.0, 361.9), 'wumi', 300103, 6021230, 100000, height=140.6, region=100005),
+        )
+        assert co._stage_unlocked_energy_door_entry(s_300103, plane=100000) is True
+        assert ('world_goto', (-68.2, 403.0)) in staged
+        assert ('corridor_walk', (-68.2, 394.5)) in staged
+
+        # 4. Story-gated world bosses (`1011001`, `1011002`) filter cleanly when `nav_condition` is False
+        from tasks.map.route.extra import boss_targets
+
+        b_map = {b.ref: b for b in boss_targets(101000)}
+        assert b_map[1011001].appear == '12045#102030#37'
+        assert b_map[1011002].appear == '12045#102035#24'
+        wc_b = WorldCollectibles.__new__(WorldCollectibles)
+        wc_b.config = object()
+        wc_b.nav_gates_closed = lambda pid: []
+        wc_b.nav_condition = lambda cond: False if cond.startswith('12045#10203') else None
+        open_refs = {
+            t.ref
+            for t in wc_b.collectible_targets(101000, record=None, categories=('boss',), allow_flight=True)
+        }
+        assert 1011001 not in open_refs and 1011002 not in open_refs
+        assert 1011003 in open_refs and 1011004 in open_refs
+
 
 
 

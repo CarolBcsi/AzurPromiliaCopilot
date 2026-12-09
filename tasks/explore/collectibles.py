@@ -957,7 +957,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             )
         if record is not None:
             selected = record.filter(selected)
-        candidates = [t for t in selected if not any(g.covers(*t.position) for g in gates)]
+        has_cond = 'nav_condition' in getattr(self, '__dict__', {}) or hasattr(
+            getattr(self, 'config', None), 'config_name'
+        )
+        cond_fn = getattr(self, 'nav_condition', None) if has_cond else None
+        candidates = [
+            t for t in selected
+            if not any(g.covers(*t.position) for g in gates)
+            and (not t.appear or cond_fn is None or cond_fn(t.appear) is not False)
+        ]
 
         if allow_flight:
             targets = candidates
@@ -1107,16 +1115,34 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             return 0.0
         if not above and hasattr(self, 'nav_has_roof_above') and self.nav_has_roof_above(plane, stop.position, stop_h):
             return 0.0
-        below = [
+        def _clamped_hy(tr_idx):
+            hy_v = float(mesh.height(tr_idx, stop.position))
+            if getattr(mesh, 'vertex_y', None) is not None and hasattr(mesh, 'triangles'):
+                vy_v = mesh.vertex_y[mesh.triangles[tr_idx]]
+                hy_v = min(max(hy_v, float(vy_v.min())), float(vy_v.max()))
+            return hy_v
+
+        containing_below = [
             float(mesh.height(tr, stop.position))
-            for tr in mesh.candidates(stop.position, radius=1.5)
-            if float(mesh.height(tr, stop.position)) <= stop_h + 1.5
+            for tr in mesh.candidates(stop.position, radius=0.6)
+            if mesh.contains(tr, stop.position) and float(mesh.height(tr, stop.position)) <= stop_h + 1.5
         ]
+        below = [
+            _clamped_hy(tr)
+            for tr in mesh.candidates(stop.position, radius=1.5)
+            if _clamped_hy(tr) <= stop_h + 1.5
+        ]
+        if containing_below:
+            in_max = max(containing_below)
+            # Use the actual containing floor directly underneath `stop.position` unless a distinct elevated balcony/
+            # table layer (`> in_max + 2.5m`) sits right beside `stop.position` within 1.5m.
+            if not below or max(below) <= in_max + 2.5:
+                return max(0.0, stop_h - in_max)
         if not below:
             below = [
-                float(mesh.height(tr, stop.position))
+                _clamped_hy(tr)
                 for tr in mesh.candidates(stop.position, radius=2.2)
-                if float(mesh.height(tr, stop.position)) <= stop_h + 1.5
+                if _clamped_hy(tr) <= stop_h + 1.5
             ]
         if not below:
             return 0.0
@@ -2007,79 +2033,84 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             + (hop_stop.position[1] - prev_xyz[2]) ** 2
         )
         # Wait briefly for `RailTrigger` departure (~1.1s) before chasing, then let travel time cover rail transit.
-        if is_live:
-            dep_t = Timer(1.1, count=2).start()
-            for _ in self.loop():
-                if dep_t.reached():
-                    break
-                self.ui_additional()
-        arrived = False
-        if hasattr(self, 'world_goto'):
-            try:
-                arrived = bool(
-                    self.world_goto(
-                        plane_id,
-                        hop_stop.position,
-                        threshold=1.15,
-                        height=hop_h,
-                        allow_teleport=False,
+        prev_detour = getattr(self, 'chest_detour', False)
+        self.chest_detour = True
+        try:
+            if is_live:
+                dep_t = Timer(1.1, count=2).start()
+                for _ in self.loop():
+                    if dep_t.reached():
+                        break
+                    self.ui_additional()
+            arrived = False
+            if hasattr(self, 'world_goto'):
+                try:
+                    arrived = bool(
+                        self.world_goto(
+                            plane_id,
+                            hop_stop.position,
+                            threshold=1.15,
+                            height=hop_h,
+                            allow_teleport=False,
+                        )
                     )
+                except TypeError:
+                    arrived = bool(self.world_goto(plane_id, hop_stop.position, threshold=1.15, height=hop_h))
+            here_hop = getattr(getattr(self, 'minimap', None), 'position', None)
+            cur_h = getattr(self, 'nav_height', None)
+            above_hop = self._target_above_ground(hop_stop)
+            floor_hop = (hop_h - above_hop) if hop_h is not None else None
+            need_hop_climb = (
+                not arrived
+                or (here_hop is not None and math.dist(here_hop, hop_stop.position) > 2.4)
+                or (
+                    cur_h is not None
+                    and floor_hop is not None
+                    and float(cur_h) < floor_hop - 2.6
                 )
-            except TypeError:
-                arrived = bool(self.world_goto(plane_id, hop_stop.position, threshold=1.15, height=hop_h))
-        here_hop = getattr(getattr(self, 'minimap', None), 'position', None)
-        cur_h = getattr(self, 'nav_height', None)
-        above_hop = self._target_above_ground(hop_stop)
-        floor_hop = (hop_h - above_hop) if hop_h is not None else None
-        need_hop_climb = (
-            not arrived
-            or (here_hop is not None and math.dist(here_hop, hop_stop.position) > 2.4)
-            or (
-                cur_h is not None
-                and floor_hop is not None
-                and float(cur_h) < floor_hop - 2.6
             )
-        )
-        if (
-            need_hop_climb
-            and self._has_nav_context()
-            and hasattr(self, 'nav_fly_allowed')
-            and self.nav_fly_allowed()
-            and hasattr(self, '_climb_to_upper_platform')
-        ):
-            # If still standing inside a covered ruin/cave (`5400022` stop 0 under y=171.4m roof), walk out to its
-            # open-air lip first so `fly_takeoff` is unobstructed!
-            here_now = getattr(getattr(self, 'minimap', None), 'position', None)
-            h_now = getattr(self, 'nav_height', None)
             if (
-                here_now is not None
-                and h_now is not None
-                and hasattr(self, 'nav_has_roof_above')
-                and self.nav_has_roof_above(plane_id, here_now, h_now)
-                and hasattr(self, 'world_open_air_lip')
+                need_hop_climb
+                and self._has_nav_context()
+                and hasattr(self, 'nav_fly_allowed')
+                and self.nav_fly_allowed()
+                and hasattr(self, '_climb_to_upper_platform')
             ):
-                lip = self.world_open_air_lip(plane_id, here_now, h_now, radius=1.8)
-                if lip is not None and hasattr(self, 'goto_no_chest_detour'):
-                    from tasks.map.control.waypoint import Waypoint
-                    lip_pt, lip_y, _ = lip
-                    logger.info(
-                        f'Rail astraxiom chase: stepping out from roof to open-air lip '
-                        f'({lip_pt[0]:.1f}, {lip_pt[1]:.1f}, y={lip_y:.1f}m) before flight'
-                    )
-                    self.goto_no_chest_detour(
-                        Waypoint(lip_pt, threshold=1.8, speed='run', height=lip_y, timeout=10.0)
-                    )
-            arrived = bool(self._climb_to_upper_platform(hop_stop, threshold=1.15))
-        # Ensure the rail orb (~7-8 m/s) has arrived at `hop_stop` if our flight shortcut got there faster!
-        if is_live and dist_3d > 12.0:
-            eta_s = min(max(dist_3d / 8.0 - 2.5, 0.8), 4.0)
-            orb_t = Timer(eta_s, count=2).start()
-            for _ in self.loop():
-                if orb_t.reached():
-                    break
-                self.ui_additional()
-        here_end = getattr(getattr(self, 'minimap', None), 'position', None)
-        return arrived or (here_end is not None and math.dist(here_end, hop_stop.position) <= 2.6)
+                # If still standing inside a covered ruin/cave (`5400022` stop 0 under y=171.4m roof), walk out to its
+                # open-air lip first so `fly_takeoff` is unobstructed!
+                here_now = getattr(getattr(self, 'minimap', None), 'position', None)
+                h_now = getattr(self, 'nav_height', None)
+                if (
+                    here_now is not None
+                    and h_now is not None
+                    and hasattr(self, 'nav_has_roof_above')
+                    and self.nav_has_roof_above(plane_id, here_now, h_now)
+                    and hasattr(self, 'world_open_air_lip')
+                ):
+                    lip = self.world_open_air_lip(plane_id, here_now, h_now, radius=1.8)
+                    if lip is not None and hasattr(self, 'goto_no_chest_detour'):
+                        from tasks.map.control.waypoint import Waypoint
+                        lip_pt, lip_y, _ = lip
+                        logger.info(
+                            f'Rail astraxiom chase: stepping out from roof to open-air lip '
+                            f'({lip_pt[0]:.1f}, {lip_pt[1]:.1f}, y={lip_y:.1f}m) before flight'
+                        )
+                        self.goto_no_chest_detour(
+                            Waypoint(lip_pt, threshold=1.8, speed='run', height=lip_y, timeout=10.0)
+                        )
+                arrived = bool(self._climb_to_upper_platform(hop_stop, threshold=1.15))
+            # Ensure the rail orb (~7-8 m/s) has arrived at `hop_stop` if our flight shortcut got there faster!
+            if is_live and dist_3d > 12.0:
+                eta_s = min(max(dist_3d / 8.0 - 2.5, 0.8), 4.0)
+                orb_t = Timer(eta_s, count=2).start()
+                for _ in self.loop():
+                    if orb_t.reached():
+                        break
+                    self.ui_additional()
+            here_end = getattr(getattr(self, 'minimap', None), 'position', None)
+            return arrived or (here_end is not None and math.dist(here_end, hop_stop.position) <= 2.6)
+        finally:
+            self.chest_detour = prev_detour
 
     def collect_astraxiom(self, stop) -> str:
         """
@@ -2106,7 +2137,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             f'Astraxiom at {stop}: rail-moving orb ({plane_id}:{obj_id}) with {len(rail_pts)} stops -> '
             f'triggering & chasing locally'
         )
-        first_res = self._collect_single_astraxiom_point(stop, count_collect=False)
+        first_res = self._collect_single_astraxiom_point(stop, count_collect=False, is_rail_point=True)
         if first_res != DONE:
             return first_res
         reg_id = int(getattr(target, 'region', 0) or 0) if target is not None else 0
@@ -2133,12 +2164,17 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 )
                 return FAILED
             is_final = hop_i == len(rail_pts) - 1
-            hop_res = self._collect_single_astraxiom_point(hop_stop, count_collect=is_final)
+            hop_res = self._collect_single_astraxiom_point(hop_stop, count_collect=is_final, is_rail_point=True)
             if hop_res != DONE:
                 return hop_res
         return DONE
 
-    def _collect_single_astraxiom_point(self, stop, count_collect: bool = True) -> str:
+    def _collect_single_astraxiom_point(
+        self,
+        stop,
+        count_collect: bool = True,
+        is_rail_point: bool = False,
+    ) -> str:
         """
         Collect or trigger a single 星律 (`astraxiom`, spawner 8001700, proximity interact 10040 at 1.5 m)
         coordinate, including tight pre-takeoff horizontal centering (`<= 0.55m` for floating orbs),
@@ -2146,10 +2182,11 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         """
         logger.info(f'Collect astraxiom at {stop}')
         above_m = self._target_above_ground(stop)
+        sweep_gate = 0.65 if is_rail_point else 1.5
         # 星律 auto-collects via proximity interact 10040 (range 1.5 m): center tightly (`<= 0.55m`) beneath
-        # floating orbs so vertical fly-sweep passes straight through the 1.5m sphere rather than grazing its rim.
-        center_gate = 0.55 if above_m > 1.5 else 1.2
-        center_th = 0.50 if above_m > 1.5 else 1.0
+        # floating/rail orbs so vertical fly-sweep passes straight through the trigger sphere rather than grazing it.
+        center_gate = 0.55 if above_m > sweep_gate else 1.2
+        center_th = 0.50 if above_m > sweep_gate else 1.0
         can_live_goto = (
             hasattr(getattr(self, 'device', None), 'screenshot_interval_set')
             or 'goto' in getattr(self, '__dict__', {})
@@ -2168,17 +2205,33 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         has_lower = self._target_has_lower_ground(stop)
         target = getattr(stop, 'target', None)
         stop_h = float(target.height) if (target is not None and getattr(target, 'height', None)) else None
+        if is_rail_point and stop_h is not None and self._has_nav_context() and hasattr(self, 'nav_walk'):
+            here_rail = getattr(getattr(self, 'minimap', None), 'position', None)
+            plane_rail = (
+                getattr(target, 'plane', None)
+                or getattr(getattr(self, 'minimap', None), 'plane', None)
+            )
+            walk_rail = self.nav_walk(plane_rail) if plane_rail else None
+            mesh_rail = getattr(walk_rail, 'mesh', None) if walk_rail is not None else None
+            if mesh_rail is not None and here_rail is not None and math.dist(here_rail, stop.position) <= 2.6:
+                here_ys = [
+                    float(mesh_rail.height(tr, here_rail))
+                    for tr in mesh_rail.candidates(here_rail, radius=0.6)
+                    if mesh_rail.contains(tr, here_rail) and float(mesh_rail.height(tr, here_rail)) <= stop_h + 1.5
+                ]
+                if here_ys:
+                    above_m = max(above_m, stop_h - max(here_ys))
         climbed_canopy = False
         climbed_ok = False
         need_upper_climb = False
         swept_orb = False
         if (
-            (above_m > 1.5 or has_lower)
+            (above_m > sweep_gate or has_lower)
             and self.is_in_main()
             and hasattr(self, 'nav_fly_allowed')
             and self.nav_fly_allowed()
         ):
-            if above_m > 1.5 and hasattr(self, 'fly_takeoff'):
+            if above_m > sweep_gate and hasattr(self, 'fly_takeoff'):
                 # If an upper NavMesh layer also exists below a floating orb (e.g. `丰饶谷地 2500054` floating
                 # +1.6m above a +115m belltower spire, `狼嚎平原 5400022` +3.2m above a +14m cliff, or `雾叶密林`
                 # `(-360.5, 9.8)` +14.8m above a +32m branch), climb onto that upper platform before sweeping!

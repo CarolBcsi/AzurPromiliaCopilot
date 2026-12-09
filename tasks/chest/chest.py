@@ -72,6 +72,8 @@ ENERGY_DOOR_GRAPHS = {
             'graph_id': 3600761,
             'gated_ids': (300103, 1500129, 9462056, 3600770, 3600771),
             'sealed_chests': ((-64.53, 375.39), (-71.94, 375.32)),
+            'door_centers': ((-67.84, 398.86), (-88.31, 389.19), (-46.27, 373.38)),
+            'entry_corridor': ((-68.2, 403.0, 139.0), (-68.2, 394.5, 139.1)),
             'switches': (
                 (3600762, 8004014, -78.33, 432.13, 137.45, 100005),
                 (3600763, 8004015, -53.51, 421.91, 157.38, 100005),
@@ -854,9 +856,78 @@ class ChestOpen(WorldInteract, World):
     def _energy_doors_reverified(self):
         return set()
 
+    @cached_property
+    def _energy_doors_console_tapped(self):
+        return set()
+
     def on_route_stop_begin(self, stop, record=None, plane=None):
         super().on_route_stop_begin(stop, record=record, plane=plane)
         self._ensure_energy_door_unlocked(stop, record=record, plane=plane)
+        self._stage_unlocked_energy_door_entry(stop, record=record, plane=plane)
+
+    def _clear_energy_door_blocked_cells(self, pid: int, graph: dict):
+        if not hasattr(self, 'nav_clear_blocked_near'):
+            return
+        for dc in graph.get('door_centers', ()):
+            self.nav_clear_blocked_near(pid, dc, radius=18.0)
+        for sc in graph.get('sealed_chests', ()):
+            self.nav_clear_blocked_near(pid, sc, radius=32.0)
+        switches = graph.get('switches', ())
+        if switches:
+            self.nav_clear_blocked_near(pid, (switches[-1][2], switches[-1][3]), radius=24.0)
+
+    def _stage_unlocked_energy_door_entry(self, stop, record=None, plane=None) -> bool:
+        """
+        When entering an unlocked `spawner 8004011` chamber with an explicit doorway center corridor
+        (e.g. `迹影崖谷 3600768` at `x=-67.84, z=398.86`, whose east stone jamb at `x=-65.5` otherwise gets clipped by
+        diagonal NavMesh funnel corners), align straight down the `x=-68.2` doorway axis into the chamber first.
+        """
+        if getattr(self, '_unlocking_energy_door', False) or stop is None:
+            return False
+        if not hasattr(getattr(self, 'device', None), 'stuck_record_add'):
+            return False
+        tgt = getattr(stop, 'target', None)
+        obj_id = int(getattr(tgt, 'object_id', 0) or 0) if tgt is not None else 0
+        if not obj_id:
+            return False
+        pid = int(getattr(tgt, 'plane', 0) or (MapPlane.find(plane).id if plane is not None else 0))
+        graph = energy_door_graph_for_target(pid, obj_id)
+        if graph is None or not graph.get('entry_corridor'):
+            return False
+        rec = record if record is not None else getattr(self, '_active_route_record', None)
+        if not is_energy_door_graph_unlocked(pid, graph, record=rec, unlocked_mem=self._energy_doors_unlocked):
+            return False
+        if not hasattr(self, 'world_goto') or not hasattr(self, 'goto_no_chest_detour'):
+            return False
+        self._clear_energy_door_blocked_cells(pid, graph)
+        (ox, oz, oy), (ix, iz, iy) = graph['entry_corridor']
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        cur_p = getattr(getattr(self, 'minimap', None), 'plane', None)
+        # Skip staging if already inside the chamber south of the doorway (`z <= 397.5` within `32m` of `stop`).
+        if (
+            cur_p == pid
+            and here is not None
+            and here[1] <= min(oz, iz) + 3.0
+            and math.dist(here, stop.position) <= 34.0
+        ):
+            return False
+        prev_detour = getattr(self, 'chest_detour', False)
+        self.chest_detour = True
+        try:
+            logger.info(
+                f'Energy door {graph["graph_id"]}: aligning through doorway corridor '
+                f'({ox:.1f}, {oz:.1f}) -> ({ix:.1f}, {iz:.1f}) for {stop}'
+            )
+            if self.world_goto(pid, (ox, oz), threshold=1.25, height=oy):
+                if hasattr(self, 'ensure_on_foot'):
+                    self.ensure_on_foot()
+                self.goto_no_chest_detour(
+                    Waypoint((ix, iz), threshold=1.15, speed='walk', height=iy, timeout=12.0)
+                )
+                return True
+        finally:
+            self.chest_detour = prev_detour
+        return False
 
     def on_route_stop_walk_failed(self, stop, walk_result, record=None, plane=None):
         super().on_route_stop_walk_failed(stop, walk_result, record=record, plane=plane)
@@ -871,6 +942,9 @@ class ChestOpen(WorldInteract, World):
         if graph is None:
             return
         gid = (pid, int(graph['graph_id']))
+        if gid in self._energy_doors_console_tapped:
+            self._clear_energy_door_blocked_cells(pid, graph)
+            return
         rec = record if record is not None else getattr(self, '_active_route_record', None)
         if gid in self._energy_doors_unlocked or (
             rec is not None and is_energy_door_graph_unlocked(pid, graph, record=rec)
@@ -993,7 +1067,7 @@ class ChestOpen(WorldInteract, World):
                         f'({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m)'
                     )
                     if hasattr(self, '_climb_to_upper_platform'):
-                        climbed_sw_ok = bool(self._climb_to_upper_platform(sw_stop, threshold=0.85))
+                        climbed_sw_ok = bool(self._climb_to_upper_platform(sw_stop, threshold=1.35))
                     elif hasattr(self, 'fly_takeoff') and hasattr(self, '_goto_fly'):
                         base_h = float(cur_h) if cur_h is not None else (sw_h - max(above_sw, 6.0))
                         climb_s = min(max((max(sw_h - base_h, 4.0) + 3.0) / 3.8, 1.8), 16.0)
@@ -1044,7 +1118,9 @@ class ChestOpen(WorldInteract, World):
                     elif hasattr(self.device, 'screenshot'):
                         self.device.screenshot()
                     logger.info(f'Energy switch {sw_id} ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m) activated')
-                    if int(sw_sp) != 8004013:
+                    if int(sw_sp) == 8004013:
+                        self._energy_doors_console_tapped.add(gid)
+                    else:
                         tapped_any_pillar = True
                     if rec is not None:
                         rec.done(sw_tgt)
@@ -1084,7 +1160,9 @@ class ChestOpen(WorldInteract, World):
                         logger.info(
                             f'Energy switch {sw_id} ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m) activated after facing'
                         )
-                        if int(sw_sp) != 8004013:
+                        if int(sw_sp) == 8004013:
+                            self._energy_doors_console_tapped.add(gid)
+                        else:
                             tapped_any_pillar = True
                         if rec is not None:
                             rec.done(sw_tgt)
@@ -1122,10 +1200,23 @@ class ChestOpen(WorldInteract, World):
                         taps=self.CHEST_TAPS, retap=self.CHEST_RETAP,
                     ):
                         logger.info(f'Energy console {sw_id} ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m) activated')
+                        self._energy_doors_console_tapped.add(gid)
                         if rec is not None:
                             rec.done(sw_tgt)
                         continue
-                if self.is_in_main() and climbed_sw_ok and not console_needs_tap and at_xy and at_y:
+                perch_reached_after_climb = (
+                    need_climb
+                    and here_after is not None
+                    and math.dist(here_after, sw_pos) <= 1.85
+                    and (here_sw is None or math.dist(here_sw, sw_pos) > 4.0)
+                )
+                if (
+                    self.is_in_main()
+                    and (climbed_sw_ok or perch_reached_after_climb)
+                    and not console_needs_tap
+                    and at_xy
+                    and at_y
+                ):
                     logger.info(
                         f'Energy switch {sw_id} ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m): '
                         f'no 开启 row at switch (already activated)'
@@ -1145,6 +1236,7 @@ class ChestOpen(WorldInteract, World):
 
             self._energy_doors_unlocked.add(gid)
             self._energy_doors_failed_until.pop(gid, None)
+            self._clear_energy_door_blocked_cells(pid, graph)
             if rec is not None:
                 rec.save()
             logger.info(f'Energy door {graph["graph_id"]}: all {len(graph["switches"])} switch(es) unlocked!')
@@ -1263,7 +1355,13 @@ class ChestOpen(WorldInteract, World):
         try:
             reached = False
             for _ in range(3):
-                res = self.goto(Waypoint(chest, threshold=1.5, timeout=15.))
+                here_c = getattr(getattr(self, 'minimap', None), 'position', None)
+                chest_h = (
+                    self.nav_height_here(here_c)
+                    if (here_c is not None and hasattr(self, 'nav_height_here'))
+                    else None
+                )
+                res = self.goto(Waypoint(chest, threshold=1.5, timeout=15., height=chest_h))
                 if res != ['arrive']:
                     here = self.minimap.position
                     reached = here is not None and math.dist(here, chest) <= 4.0

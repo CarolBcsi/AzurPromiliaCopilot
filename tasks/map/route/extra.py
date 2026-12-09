@@ -172,6 +172,13 @@ def facility_sign_position(plane, object_id: int) -> Optional[tuple[float, float
     return None
 
 
+# Main-Story `appearCond` gates on `弗利斯城邦 (101000)` world bosses (`worldmap_101` / `world_filter_mark`):
+BOSS_APPEAR_CONDITIONS = {
+    1011001: '12045#102030#37',
+    1011002: '12045#102035#24',
+}
+
+
 def boss_targets(plane, max_level: Optional[int] = None) -> list[RouteTarget]:
     """
     Open-World Bosses (`强敌挑战` / `头目挑战`, explore.json exploreType=3 & 8, 15 EXP + first-kill chest):
@@ -193,6 +200,7 @@ def boss_targets(plane, max_level: Optional[int] = None) -> list[RouteTarget]:
             region=int(region_id),
             ref=int(boss_id),
             reborn='',
+            appear=BOSS_APPEAR_CONDITIONS.get(int(boss_id), ''),
         ))
     return out
 

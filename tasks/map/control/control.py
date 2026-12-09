@@ -709,6 +709,43 @@ class MapControl(MountSnackMixin, NavState):
                 self._blocked_file(plane).save({'plane': plane, 'cell': walk.cell, 'origin': list(walk.origin),
                                                 'blocked': [[i, j, n] for (i, j), n in sorted(saved.items())]})
 
+    def nav_clear_blocked_near(self, plane, center, radius: float = 30.0) -> int:
+        """
+        Purge learned blocked cells within `radius` metres of `center` (both in-memory `_nav_blocked` and persisted
+        `_nav_blocked_saved`) after unlocking a dynamic barrier (e.g. `spawner 8004011` `注视能量门`), so doorways
+        that were previously bumped while sealed become immediately traversable again.
+        """
+        walk = load_walk(plane) if plane else None
+        if walk is None or center is None:
+            return 0
+        cx, cz = float(center[0]), float(center[1])
+        ox, oz = float(walk.origin[0]), float(walk.origin[1])
+        cs = float(walk.cell)
+        removed = 0
+        for d in (
+            self._nav_blocked.get(plane, {}),
+            self._nav_blocked_flushed.get(plane, {}),
+            self._nav_blocked_saved.get(plane, {}),
+        ):
+            for cell in list(d):
+                wx = ox + (float(cell[0]) + 0.5) * cs
+                wz = oz + (float(cell[1]) + 0.5) * cs
+                if math.hypot(wx - cx, wz - cz) <= radius:
+                    del d[cell]
+                    removed += 1
+        if removed:
+            saved = self._nav_blocked_saved.get(plane, {})
+            self._blocked_file(plane).save({
+                'plane': plane,
+                'cell': walk.cell,
+                'origin': list(walk.origin),
+                'blocked': [[i, j, n] for (i, j), n in sorted(saved.items())],
+            })
+            logger.info(
+                f'Walk grid {plane}: cleared {removed} learned blocked cell entries near ({cx:.1f}, {cz:.1f})'
+            )
+        return removed
+
     """
     Mount
     """
@@ -2358,19 +2395,71 @@ class MapControl(MountSnackMixin, NavState):
             return c1, c2
         return None
 
+    def _chord_clear_on_layer(self, a, b):
+        """
+        True when the straight chord `a -> b` neither crosses a 2D blocked/off-mesh edge nor cuts through a 3D
+        ground-floor wall/doorjamb hidden beneath an upper roof layer (`|y - cur_h| <= 4.5m`).
+        """
+        plane = getattr(self.minimap, 'plane', None)
+        walk = load_walk(plane) if plane else None
+        if walk is None:
+            return True
+        if walk.contains(*walk.cell_of(*a)) and walk.contains(*walk.cell_of(*b)):
+            if walk._crossings(a, b, walk.mesh_obstacles(), {tuple(a), tuple(b)}):
+                return False
+            if walk.line(a, b).is_blocked:
+                mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                if walk.mesh is None or walk.mesh.locate(mid, metres=2.) < 0:
+                    return False
+        mesh = getattr(walk, 'mesh', None)
+        cur_h = self.nav_height_here(a)
+        if mesh is not None and cur_h is not None:
+            a_ok = any(abs(float(mesh.height(tr, a)) - cur_h) <= 4.5 for tr in mesh.candidates(a, radius=0.8))
+            b_ok = any(abs(float(mesh.height(tr, b)) - cur_h) <= 4.5 for tr in mesh.candidates(b, radius=0.8))
+            if a_ok and b_ok:
+                for frac in (0.25, 0.5, 0.75):
+                    pt = (a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac)
+                    on_layer = any(
+                        abs(float(mesh.height(tr, pt)) - cur_h) <= 4.5
+                        for tr in mesh.candidates(pt, radius=0.25)
+                        if mesh.contains(tr, pt)
+                    )
+                    if not on_layer:
+                        return False
+        return True
+
+    def _doorway_via_threshold(self, prev_pt, pt, height_hint=None):
+        """
+        Tighten intermediate `3.0m` run-waypoint arrival radius to `1.15m` when stepping from open air through a
+        building/cavern doorway into a roofed space, so `GotoController` walks inside the doorway before turning.
+        """
+        plane = getattr(self.minimap, 'plane', None)
+        if not plane or prev_pt is None or pt is None:
+            return None
+        cur_h = height_hint if height_hint is not None else self.nav_height_here(prev_pt)
+        if cur_h is None:
+            return None
+        if not self.nav_has_roof_above(plane, prev_pt, cur_h) and self.nav_has_roof_above(plane, pt, cur_h):
+            return 1.15
+        return None
+
     def _should_skip_via(self, target, next_pt, threshold=None):
         """
         True if already within `target`'s arrival radius or coasted past `target` along `target -> next_pt`
-        with an unobstructed chord to `next_pt` (prevents 180-deg yo-yo U-turns).
+        with an unobstructed chord to `next_pt` (prevents 180-deg yo-yo U-turns while never cutting across
+        2.5m-thick doorway walls/pillars).
         """
         here = self.minimap.position
         if here is None or next_pt is None:
             return False
         thresh = Waypoint(target).get_threshold(False) if threshold is None else threshold
-        if distance(here, target) <= thresh:
+        d_here = distance(here, target)
+        if d_here <= 0.95:
             return True
+        if d_here <= thresh:
+            return self._chord_clear_on_layer(here, next_pt)
         seg = distance(target, next_pt)
-        if seg <= 1e-6 or distance(here, target) > self.SKIP_VIA_MAX:
+        if seg <= 1e-6 or d_here > self.SKIP_VIA_MAX:
             return False
         dx, dz = next_pt[0] - target[0], next_pt[1] - target[1]
         wx, wz = here[0] - target[0], here[1] - target[1]
@@ -2378,15 +2467,7 @@ class MapControl(MountSnackMixin, NavState):
         lat = abs(wx * dz - wz * dx) / seg
         if proj <= 0 or lat > self.SKIP_VIA_LAT or distance(here, next_pt) >= seg:
             return False
-        walk = load_walk(self.minimap.plane) if self.minimap.plane else None
-        if walk is not None and walk.contains(*walk.cell_of(*here)) and walk.contains(*walk.cell_of(*next_pt)):
-            if walk._crossings(here, next_pt, walk.mesh_obstacles(), {here, tuple(next_pt)}):
-                return False
-            if walk.line(here, next_pt).is_blocked:
-                mid = ((here[0] + next_pt[0]) / 2, (here[1] + next_pt[1]) / 2)
-                if walk.mesh is None or walk.mesh.locate(mid, metres=2.) < 0:
-                    return False
-        return True
+        return self._chord_clear_on_layer(here, next_pt)
 
     def _goto(self, waypoint: Waypoint, end=True, motion=MotionModel):
         """
@@ -2836,7 +2917,9 @@ class MapControl(MountSnackMixin, NavState):
                     self.PAD_TAKEOFF if kind == 'pad'
                     else (self.DROP_TAKEOFF if kind == 'drop' else self.LINK_TAKEOFF)
                 )
-                stop = Waypoint(target, threshold=takeoff if link else None, expected_end=waypoint.expected_end)
+                prev_via_pt = via[k - 1] if k > 0 else self.minimap.position
+                via_th = takeoff if link else self._doorway_via_threshold(prev_via_pt, target, waypoint.height)
+                stop = Waypoint(target, threshold=via_th, expected_end=waypoint.expected_end)
                 if link and self.nav_riding:
                     # A jump/pad on a mount clears nothing: ride up close, dismount, then brake onto takeoff
                     if not self._nav_dismounting:
@@ -3444,6 +3527,11 @@ class MapControl(MountSnackMixin, NavState):
                 )
                         if waypoint.threshold is None or waypoint.threshold > takeoff:
                             waypoint = replace(waypoint, threshold=takeoff)
+                    elif not end and waypoint.threshold is None:
+                        prev_wp_pt = waypoints[index - 1].position if index > 0 else self.minimap.position
+                        door_th = self._doorway_via_threshold(prev_wp_pt, waypoint.position, waypoint.height)
+                        if door_th is not None:
+                            waypoint = replace(waypoint, threshold=door_th)
                     if self.nav_riding and (end or link) and not self._nav_dismounting:
                         self._ride_to_dismount(waypoint)
                     elif link and self.nav_riding:
