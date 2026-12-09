@@ -1914,6 +1914,32 @@ class MapControl(MountSnackMixin, NavState):
                     if end and landed is not None:
                         landed_dist = distance(landed, waypoint.position)
                         logger.info(f'GotoFly {fly_wp}: drop-landed at {landed} ({landed_dist:.1f}m from target)')
+                        if mesh_g is not None and end_y is not None:
+                            landed_in_ys = [
+                                float(mesh_g.height(tr, landed))
+                                for tr in mesh_g.candidates(landed, radius=0.8)
+                                if mesh_g.contains(tr, landed)
+                            ]
+                            roof_ys = [
+                                y for y in landed_in_ys
+                                if cur_est_y is not None and end_y + 5.0 < y <= cur_est_y + 4.0
+                            ]
+                            roof_h = None
+                            if (
+                                landed_in_ys
+                                and not any(abs(y - end_y) <= 4.0 for y in landed_in_ys)
+                                and min(landed_in_ys) > end_y + 4.5
+                            ):
+                                roof_h = min(landed_in_ys)
+                            elif roof_ys:
+                                roof_h = max(roof_ys)
+                            if roof_h is not None:
+                                logger.warning(
+                                    f'GotoFly {fly_wp}: drop-landed onto overhead roof at {landed} '
+                                    f'(y={roof_h:.1f}m vs end_y={end_y:.1f}m), reporting stuck for ground approach'
+                                )
+                                self.nav_height_set(roof_h, landed)
+                                return ['stuck']
                         if landed_dist <= req_tol or (
                             target_has_drop and not target_has_upper_poly and landed_dist <= 1.1
                         ):

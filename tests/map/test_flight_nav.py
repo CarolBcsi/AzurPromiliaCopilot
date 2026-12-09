@@ -1110,3 +1110,61 @@ def test_overshoot_rearms_predictive_stop_and_drop_link_uses_wider_takeoff():
     cmd = ctrl.step((0.0, 1.05), now=10.9, age=0.25, local=True)
     assert cmd.action == 'release'
     assert ctrl.predictive_stops == 1
+
+
+def test_goto_fly_rejects_drop_landing_onto_overhead_cliff_roof(monkeypatch):
+    import tasks.map.control.control as ctrl_mod
+    from tasks.map.route.walk import load_walk
+
+    clock = [600.0]
+    monkeypatch.setattr(ctrl_mod.time, 'time', lambda: clock[0])
+
+    walk101 = load_walk(101000)
+    nav = _DummyNav()
+    nav.minimap.plane = 101000
+    nav.map_camera = 0.0
+    nav.nav_fly_has_stamina = False
+    nav.nav_walk = lambda plane=None: walk101
+    nav.is_in_main = lambda: True
+    nav.nav_interrupted = lambda: None
+    nav._walk_combat = lambda *_a: False
+    nav.is_flying = lambda: True
+    nav.mount_dash_ready = lambda: False
+    nav.fly_takeoff = lambda climb_s=1.0, heading=None: True
+    nav.fly_land = lambda **_kw: None
+    nav.nav_flight_profile = lambda plane, s, e, h: (305.0, 266.9, 305.0)
+    nav._fly_climb_pulse = lambda s: clock.__setitem__(0, clock[0] + s)
+    landed_heights = []
+    nav.nav_height_set = lambda h, pos=None: landed_heights.append((h, pos))
+
+    nav.joystick = type('J', (), {
+        'camera': 0.0,
+        'steer': lambda self, *_a, **_kw: None,
+        'dash': lambda self: None,
+        'release': lambda self: None,
+        'fly_vertical_release': lambda self: None,
+        'fly_up_hold': lambda self, *_a: None,
+        'fly_down_hold': lambda self, *_a: None,
+    })()
+
+    # Approaching 迷迹森林 wumi 400304 (-47.5, 110.0, y=266.9) from high ridge (start_y=305m),
+    # drop-landing at (-51.25, 108.2) hits the y≈298.8m cliff overhang (tri 79241) instead of y=267.5m ground!
+    fixes = [(-51.25, 80.0), (-51.25, 108.2)]
+    idx = [0]
+
+    def _shot():
+        clock[0] += 0.4
+        return clock[0]
+
+    def _upd(img, now=None, rotation=False):
+        p = fixes[min(idx[0], len(fixes) - 1)]
+        idx[0] += 1
+        nav.minimap.position = p
+        return type('R', (), {'position': p, 'local': True, 'camera': 0.0})()
+
+    nav.map_screenshot = _shot
+    nav.minimap.update = _upd
+
+    res = nav._goto_fly(Waypoint((-47.5, 110.0), threshold=4.5, height=266.9), end=True, climb_s=0.0)
+    assert res == ['stuck']
+    assert landed_heights and landed_heights[-1][0] > 290.0

@@ -36,7 +36,7 @@ from assets.base.page.asset import MENU_CLOSE
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK, ChestOpen, node_heights, reachable
-from tasks.combat.boss_catch import BossCatchMixin, is_boss_catchable
+from tasks.combat.boss_catch import BossCatchMixin, boss_hp_ratio, is_boss_catchable
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.combat.team import SIDE_PORTRAITS
 from tasks.kibo.catch import KiboCatchUI
@@ -1712,10 +1712,13 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             and self.nav_fly_allowed()
         ):
             if above_m > 1.5 and hasattr(self, 'fly_takeoff'):
-                # If an upper NavMesh layer also exists below a high midair orb (e.g. 雾叶密林 (-360.5, 9.8) floating
-                # +14.8m above a +32m tree branch), land on that upper branch first, then STILL execute the vertical
-                # fly_takeoff sweep straight up through the midair orb even if GotoFly reported spire touchup!
-                if has_lower and self._has_nav_context() and hasattr(self, '_goto_fly') and above_m > 12.0:
+                # If an upper NavMesh layer also exists below a floating orb (e.g. `丰饶谷地 2500054` floating
+                # +1.6m above a +115m belltower spire, `狼嚎平原 5400022` +3.2m above a +14m cliff, or `雾叶密林`
+                # `(-360.5, 9.8)` +14.8m above a +32m branch), climb onto that upper platform before sweeping!
+                need_upper_climb = above_m > 12.0 or (
+                    self._has_upper_platform_surface(stop) and not self._is_already_on_upper_plateau(stop)
+                )
+                if has_lower and self._has_nav_context() and hasattr(self, '_goto_fly') and need_upper_climb:
                     climbed_canopy = True
                     self._climb_to_upper_platform(stop, threshold=1.2)
                 here_pre_sweep = getattr(getattr(self, 'minimap', None), 'position', None)
@@ -3571,6 +3574,20 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             radius=25.0,
             look_around=True,
         )
+        after_boss = getattr(getattr(self, 'minimap', None), 'position', None)
+        if opened == 0 and after_boss is not None and math.dist(after_boss, chest_anchor) > 25.0:
+            logger.warning(
+                f'WorldBoss {label}: ended {math.dist(after_boss, chest_anchor):.1f}m from arena '
+                f'with 0 chests opened (likely revived after wipe), marking FAILED'
+            )
+            return FAILED
+        if (
+            opened == 0
+            and getattr(self.device, 'image', None) is not None
+            and boss_hp_ratio(self.device.image) is not None
+        ):
+            logger.warning(f'WorldBoss {label}: boss HP bar still active with 0 chests opened, marking FAILED')
+            return FAILED
         if opened > 0 and self._active_route_record is not None and stop.target is not None:
             for ct in boss_chest_targets(stop.target.plane):
                 if ct.ref == boss_id:
@@ -3808,10 +3825,23 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 # Split open-air vs covered (cave/indoor/overhang roof=True) targets within each selected
                 # sub-region so routes execute strictly sub-region by sub-region without crossing borders.
                 aerial_tps = self.world_open_sky_teleports(pid, teleports)
-                walk_mesh = None
+                walk_mesh = self.nav_walk(pid) if self._has_nav_context() else None
+                mesh_obj = getattr(walk_mesh, 'mesh', None) if walk_mesh is not None else None
+
+                def _is_covered_or_overhung(t) -> bool:
+                    if self.nav_has_roof_above(pid, t.position, t.height):
+                        return True
+                    if mesh_obj is None or not getattr(t, 'height', None):
+                        return False
+                    th = float(t.height)
+                    return any(
+                        float(mesh_obj.height(tr, t.position)) > th + 5.0
+                        for tr in mesh_obj.candidates(t.position, radius=2.2)
+                    )
+
                 for _dec, reg_targets in buckets:
-                    open_air = [t for t in reg_targets if not self.nav_has_roof_above(pid, t.position, t.height)]
-                    covered = [t for t in reg_targets if self.nav_has_roof_above(pid, t.position, t.height)]
+                    open_air = [t for t in reg_targets if not _is_covered_or_overhung(t)]
+                    covered = [t for t in reg_targets if _is_covered_or_overhung(t)]
                     if open_air:
                         p_open = plan_route(open_air, aerial_tps, plane=pid, walk=False, roads=False)
                         ordered_legs.extend(sorted(p_open.legs, key=score_fn, reverse=True))
@@ -3821,7 +3851,17 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             walk_mesh = self.nav_walk(pid)
                         p_cov = plan_route(covered, teleports, walk=walk_mesh, plane=pid)
                         ordered_legs.extend(sorted(p_cov.legs, key=score_fn, reverse=True))
-                        unreachable.extend(p_cov.unreachable)
+                        rescue_open = [
+                            t for t in p_cov.unreachable if not self.nav_has_roof_above(pid, t.position, t.height)
+                        ]
+                        truly_unreach = [
+                            t for t in p_cov.unreachable if self.nav_has_roof_above(pid, t.position, t.height)
+                        ]
+                        if rescue_open:
+                            p_res = plan_route(rescue_open, aerial_tps, plane=pid, walk=False, roads=False)
+                            ordered_legs.extend(sorted(p_res.legs, key=score_fn, reverse=True))
+                            unreachable.extend(p_res.unreachable)
+                        unreachable.extend(truly_unreach)
             else:
                 walk_mesh = self.nav_walk(pid)
                 for _dec, reg_targets in buckets:

@@ -1486,5 +1486,41 @@ class TestLiveCalibratedUpgrades:
         assert pad_400254 is not None
         assert math.dist(pad_400254[0], w_400254.position) <= 2.2
 
+        # 9. Belltower spire astraxiom (`丰饶谷地` 2500054 at y=354.5m, +1.6m above y=352.9m spire over y=239m street)
+        #    has `_has_upper_platform_surface == True` so `collect_astraxiom` climbs onto the spire before sweeping.
+        astras101 = {t.object_id: t for t in select_targets(101000, categories=('astraxiom',))}
+        a_2500054 = astras101[2500054]
+        s_2500054 = RouteStop(position=a_2500054.position, kind='astraxiom', target=a_2500054)
+        assert wc._has_upper_platform_surface(s_2500054) is True
+        wc.nav_height = 239.0
+        wc.nav_height_at = a_2500054.position
+        assert wc._is_already_on_upper_plateau(s_2500054) is False
+
+        # 10. `collect_boss` marks FAILED (never false DONE) when post-combat revive leaves player >25m from arena
+        #     with 0 chests opened.
+        from tasks.explore.collectibles import FAILED
+        from tasks.map.route.extra import boss_targets
+        boss_t = boss_targets(101000)[0]
+        boss_stop = RouteStop(position=boss_t.position, kind=boss_t.kind, target=boss_t)
+        wc_boss = WorldCollectibles.__new__(WorldCollectibles)
+        wc_boss.config = SimpleNamespace(
+            WorldExplore_CatchWorldBoss=False,
+            WorldExplore_WorldBossReserve=5,
+        )
+        wc_boss.device = SimpleNamespace(image=None)
+        wc_boss.minimap = SimpleNamespace(
+            plane=101000,
+            position=(boss_t.position[0] + 60.0, boss_t.position[1]),
+        )
+        wc_boss._active_route_record = None
+        wc_boss._kibo_box_full = True
+        wc_boss.field_special_kibo = lambda: None
+        wc_boss.ensure_on_foot = lambda: None
+        wc_boss.is_in_main = lambda: False
+        wc_boss.loop = lambda **_kw: ()
+        wc_boss.field_fight = lambda **_kw: 'win'
+        wc_boss.harvest_nearby_chests = lambda **_kw: 0
+        assert wc_boss.collect_boss(boss_stop) == FAILED
+
 
 

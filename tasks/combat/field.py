@@ -463,6 +463,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 if fought:
                     self.control_release()
                     if not idle.started():
+                        if boss is not None:
+                            # Re-lock camera once in case an agile boss (e.g. 幻域兽·阿玛尔蒂亚) leaped behind us
+                            self.field_tap(FIGHT_LOCKON)
                         idle.start()
                     if idle.reached():
                         logger.info('Nothing left on screen, the fight is over')
