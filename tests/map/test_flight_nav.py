@@ -1227,3 +1227,9 @@ def test_goto_fly_skips_hover_climb_overshoot_when_already_above_cliff_and_ignor
     res = nav._goto_fly(Waypoint((200.4, -654.3), threshold=0.85, height=194.3), end=True, climb_s=7.6)
     assert res == ['arrive']
     assert hover_climbs == []
+
+    # Ground MountMotion intermediate via points (`end=False`) widen threshold to >=5.6m to prevent 4.9m orbit
+    via_ctrl = GotoController(Waypoint((-690.4, 154.4)), end=False, camera=220.0, motion=MountMotion)
+    assert via_ctrl.threshold >= 5.6
+    end_ctrl = GotoController(Waypoint((-690.4, 154.4)), end=True, camera=220.0, motion=MountMotion)
+    assert end_ctrl.threshold == pytest.approx(1.5)

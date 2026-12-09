@@ -3188,53 +3188,59 @@ class MapControl(MountSnackMixin, NavState):
                         walk_grid = self.nav_walk()
                         mesh = getattr(walk_grid, 'mesh', None) if walk_grid is not None else None
 
-                        chosen_idx = None
-                        for allow_under_drop in (False, True):
-                            for idx in range(len(waypoints) - 2, -1, -1):
-                                cand = waypoints[idx]
-                                cand_y = wp_heights[idx]
-                                if self.nav_has_roof_above(plane_id, cand.position, cand_y):
-                                    continue
-                                if (
-                                    mesh is not None
-                                    and cand_y is not None
-                                    and any(
-                                        float(mesh.height(tr, cand.position)) > cand_y + 5.0
-                                        for tr in mesh.candidates(cand.position, radius=3.2)
-                                    )
-                                ):
-                                    continue
-                                if (
-                                    not allow_under_drop
-                                    and mesh is not None
-                                    and cand_y is not None
-                                    and any(
-                                        float(mesh.height(tr, cand.position)) < cand_y - 4.0
-                                        for tr in mesh.candidates(cand.position, radius=3.0)
-                                    )
-                                ):
-                                    continue
-                                d_cand = distance(here, cand.position)
-                                disconnected = (
-                                    mesh is not None
-                                    and not mesh.reaches(
-                                        here,
-                                        cand.position,
-                                        radius=3.0,
-                                        heights=(self.nav_height_here(here), cand_y),
-                                    )
-                                )
-                                if d_cand < 28.0 and not disconnected:
-                                    continue
-                                cand_path = None if disconnected else full_path[:idx + 1]
-                                if self._should_fly_shortcut(
-                                    here, cand.position, cand_path, walk=walk_grid, height=cand_y
-                                ):
-                                    chosen_idx = idx
-                                    break
-                            if chosen_idx is not None:
+                        for _hop in range(2):
+                            here = self.minimap.position
+                            if here is None or len(waypoints) < 2 or wp_heights is None:
                                 break
-                        if chosen_idx is not None:
+                            full_path = [wp.position for wp in waypoints]
+                            chosen_idx = None
+                            for allow_under_drop in (False, True):
+                                for idx in range(len(waypoints) - 2, -1, -1):
+                                    cand = waypoints[idx]
+                                    cand_y = wp_heights[idx]
+                                    if self.nav_has_roof_above(plane_id, cand.position, cand_y):
+                                        continue
+                                    if (
+                                        mesh is not None
+                                        and cand_y is not None
+                                        and any(
+                                            float(mesh.height(tr, cand.position)) > cand_y + 5.0
+                                            for tr in mesh.candidates(cand.position, radius=3.2)
+                                        )
+                                    ):
+                                        continue
+                                    if (
+                                        not allow_under_drop
+                                        and mesh is not None
+                                        and cand_y is not None
+                                        and any(
+                                            float(mesh.height(tr, cand.position)) < cand_y - 4.0
+                                            for tr in mesh.candidates(cand.position, radius=3.0)
+                                        )
+                                    ):
+                                        continue
+                                    d_cand = distance(here, cand.position)
+                                    disconnected = (
+                                        mesh is not None
+                                        and not mesh.reaches(
+                                            here,
+                                            cand.position,
+                                            radius=3.0,
+                                            heights=(self.nav_height_here(here), cand_y),
+                                        )
+                                    )
+                                    if d_cand < 28.0 and not disconnected:
+                                        continue
+                                    cand_path = None if disconnected else full_path[:idx + 1]
+                                    if self._should_fly_shortcut(
+                                        here, cand.position, cand_path, walk=walk_grid, height=cand_y
+                                    ):
+                                        chosen_idx = idx
+                                        break
+                                if chosen_idx is not None:
+                                    break
+                            if chosen_idx is None:
+                                break
                             idx = chosen_idx
                             cand = waypoints[idx]
                             cand_y = wp_heights[idx]
@@ -3253,20 +3259,25 @@ class MapControl(MountSnackMixin, NavState):
                             if fly_res == ['arrive']:
                                 if cand_y is not None:
                                     self.nav_height_set(cand_y, self.minimap.position or cand.position)
-                                results = ['arrive'] * (idx + 1)
+                                results.extend(['arrive'] * (idx + 1))
                                 waypoints = [
                                     replace(wp, height=wp_heights[j]) if wp.height is None else wp
                                     for j, wp in enumerate(waypoints[idx + 1:], start=idx + 1)
                                 ]
-                                wp_heights = None
+                                wp_heights = wp_heights[idx + 1:]
+                                if len(waypoints) <= 4 or self.nav_fly_has_stamina is not False:
+                                    break
                             elif fly_res == ['stuck']:
                                 # Drop stale pre-flight via points behind our landed spot and re-plan to final_wp
-                                results = ['arrive'] * (len(waypoints) - len(tail))
+                                results.extend(['arrive'] * (len(waypoints) - len(tail)))
                                 waypoints = [
                                     replace(wp, height=wp_heights[j]) if wp_heights and wp.height is None else wp
                                     for j, wp in enumerate(tail, start=len(waypoints) - len(tail))
                                 ]
                                 wp_heights = None
+                                break
+                            else:
+                                break
                 if waypoints and wp_heights is not None and len(wp_heights) == len(waypoints):
                     waypoints = [
                         replace(wp, height=wp_heights[j]) if wp.height is None else wp

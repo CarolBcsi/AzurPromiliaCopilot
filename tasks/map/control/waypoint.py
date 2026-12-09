@@ -246,6 +246,10 @@ class GotoController:
         self.waypoint = waypoint
         self.end = end
         self.threshold = waypoint.get_threshold(end)
+        if not end and waypoint.threshold is None and getattr(motion, 'WALK_SPEED', 0.) >= 6.0:
+            # Ground mounts (`MountMotion`) turn on a ~4.9m minimum radius; widen unpinned intermediate
+            # `via` thresholds from 3.0m to 5.6m so multi-waypoint riding never orbits a via point forever.
+            self.threshold = max(self.threshold, 5.6)
         self.motion = motion
         # Bearing that the joystick up pushes to; None until the minimap cone or a move tells
         self.camera = camera
