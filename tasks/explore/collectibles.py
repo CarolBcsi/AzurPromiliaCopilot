@@ -1839,13 +1839,21 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 # If an upper NavMesh layer also exists below a floating orb (e.g. `丰饶谷地 2500054` floating
                 # +1.6m above a +115m belltower spire, `狼嚎平原 5400022` +3.2m above a +14m cliff, or `雾叶密林`
                 # `(-360.5, 9.8)` +14.8m above a +32m branch), climb onto that upper platform before sweeping!
-                need_upper_climb = above_m > 12.0 or (
+                cur_h = getattr(self, 'nav_height', None)
+                floor_y_pre = (stop_h - above_m) if stop_h is not None else None
+                below_branch_floor = (
+                    above_m > 12.0
+                    and cur_h is not None
+                    and floor_y_pre is not None
+                    and float(cur_h) < floor_y_pre - 4.5
+                )
+                need_upper_climb = below_branch_floor or (
                     self._has_upper_platform_surface(stop) and not self._is_already_on_upper_plateau(stop)
                 )
                 if has_lower and self._has_nav_context() and hasattr(self, '_goto_fly') and need_upper_climb:
                     climbed_canopy = True
                     climbed_ok = bool(self._climb_to_upper_platform(stop, threshold=1.2))
-                cur_h = getattr(self, 'nav_height', None)
+                    cur_h = getattr(self, 'nav_height', None)
                 eff_above = above_m
                 if stop_h is not None and cur_h is not None and self._has_nav_context():
                     floor_y = stop_h - above_m
