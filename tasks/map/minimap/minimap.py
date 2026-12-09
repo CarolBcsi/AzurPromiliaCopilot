@@ -595,8 +595,17 @@ class MinimapTracker:
             else:
                 radius = self.MOVE_RADIUS + self.speed_max * dt
             if radius <= self.LOCAL_RADIUS_MAX:
-                fix = self._locate(crop, mask, self.predict(now), radius)
-                if self._is_local_fix(fix):
+                pred = self.predict(now)
+                fix = self._locate(crop, mask, pred, radius)
+                local_ridge_ok = (
+                    fix is not None
+                    and not fix.border
+                    and self.prior_radius is None
+                    and fix.similarity >= max(self.SIMILARITY_GLOBAL, 0.92)
+                    and fix.inlier >= max(self.INLIER_GLOBAL, 0.72)
+                    and float(np.hypot(fix.position[0] - pred[0], fix.position[1] - pred[1])) <= self.MOVE_RADIUS
+                )
+                if self._is_local_fix(fix) or local_ridge_ok:
                     self._accept(fix.position, now)
                     self.misses = 0
                     self.pending = None

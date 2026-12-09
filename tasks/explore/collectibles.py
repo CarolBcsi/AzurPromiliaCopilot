@@ -1976,26 +1976,195 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     return True
         return False
 
+    # Rail-moving Astraxioms (`ast_astraxiom_rail_move.asset` in `world_blueprint.json`, decoded from Unity
+    # `railgroup_180041..180048, 180061..180063.asset`): approaching `stop_points[0]` fires `RailTrigger`, moving
+    # the orb along its spline to each intermediate stop in `railStringParam#<rail_id>;<stops>` and only unlocking
+    # `interactOp 10040` pickup at `stop_points[-1]` (`EntityResetOnPlayerLeaveRange = 100m` forbids teleporting!).
+    ASTRAXIOM_RAIL_STOPS: dict[tuple[int, int], tuple[tuple[float, float, float], ...]] = {
+        (100000, 400302): ((379.31, 182.53, 105.39), (392.22, 164.03, 97.43)),
+        (100000, 400303): ((278.67, 244.53, 123.75), (225.24, 221.79, 104.15)),
+        (100000, 2610123): ((-325.17, 179.37, -111.41), (-315.72, 151.93, -117.83)),
+        (100000, 2610125): ((-558.74, 128.70, -110.72), (-644.70, 130.87, -134.42)),
+        (100000, 5400020): ((-2.61, 124.09, -623.79), (-83.07, 121.73, -634.46)),
+        (100000, 5400021): ((64.41, 150.49, -709.35), (74.28, 132.61, -715.81), (112.29, 142.49, -701.02)),
+        (100000, 5400022): ((63.21, 162.08, -759.33), (85.78, 170.41, -753.60), (105.05, 185.90, -740.36)),
+        (100000, 5400023): ((170.03, 176.15, -643.04), (183.91, 180.27, -595.80), (143.32, 181.21, -593.02)),
+        (101000, 1301301): ((-170.14, 266.92, 1222.94), (-179.93, 266.92, 1247.46), (-178.10, 266.92, 1272.05)),
+        (101000, 2500144): ((-195.40, 356.38, 1002.89), (-145.89, 356.51, 991.74), (-130.86, 328.77, 1062.72)),
+        (101000, 2500156): ((286.44, 249.35, 733.10), (190.31, 262.37, 712.87)),
+    }
+
+    def _chase_rail_astraxiom_hop(self, plane_id: int, hop_stop, prev_xyz: tuple[float, float, float]) -> bool:
+        """
+        Navigate locally (`allow_teleport=False` so `EntityResetOnPlayerLeaveRange` 100m never resets the rail)
+        from `prev_xyz` to the next rail control point `hop_stop` after waiting briefly for the orb to depart.
+        """
+        is_live = hasattr(getattr(self, 'device', None), 'stuck_record_add')
+        hop_h = float(hop_stop.target.height) if getattr(hop_stop, 'target', None) else None
+        dist_3d = math.sqrt(
+            (hop_stop.position[0] - prev_xyz[0]) ** 2
+            + ((hop_h or prev_xyz[1]) - prev_xyz[1]) ** 2
+            + (hop_stop.position[1] - prev_xyz[2]) ** 2
+        )
+        # Wait briefly for `RailTrigger` departure (~1.1s) before chasing, then let travel time cover rail transit.
+        if is_live:
+            dep_t = Timer(1.1, count=2).start()
+            for _ in self.loop():
+                if dep_t.reached():
+                    break
+                self.ui_additional()
+        arrived = False
+        if hasattr(self, 'world_goto'):
+            try:
+                arrived = bool(
+                    self.world_goto(
+                        plane_id,
+                        hop_stop.position,
+                        threshold=1.15,
+                        height=hop_h,
+                        allow_teleport=False,
+                    )
+                )
+            except TypeError:
+                arrived = bool(self.world_goto(plane_id, hop_stop.position, threshold=1.15, height=hop_h))
+        here_hop = getattr(getattr(self, 'minimap', None), 'position', None)
+        cur_h = getattr(self, 'nav_height', None)
+        above_hop = self._target_above_ground(hop_stop)
+        floor_hop = (hop_h - above_hop) if hop_h is not None else None
+        need_hop_climb = (
+            not arrived
+            or (here_hop is not None and math.dist(here_hop, hop_stop.position) > 2.4)
+            or (
+                cur_h is not None
+                and floor_hop is not None
+                and float(cur_h) < floor_hop - 2.6
+            )
+        )
+        if (
+            need_hop_climb
+            and self._has_nav_context()
+            and hasattr(self, 'nav_fly_allowed')
+            and self.nav_fly_allowed()
+            and hasattr(self, '_climb_to_upper_platform')
+        ):
+            # If still standing inside a covered ruin/cave (`5400022` stop 0 under y=171.4m roof), walk out to its
+            # open-air lip first so `fly_takeoff` is unobstructed!
+            here_now = getattr(getattr(self, 'minimap', None), 'position', None)
+            h_now = getattr(self, 'nav_height', None)
+            if (
+                here_now is not None
+                and h_now is not None
+                and hasattr(self, 'nav_has_roof_above')
+                and self.nav_has_roof_above(plane_id, here_now, h_now)
+                and hasattr(self, 'world_open_air_lip')
+            ):
+                lip = self.world_open_air_lip(plane_id, here_now, h_now, radius=1.8)
+                if lip is not None and hasattr(self, 'goto_no_chest_detour'):
+                    from tasks.map.control.waypoint import Waypoint
+                    lip_pt, lip_y, _ = lip
+                    logger.info(
+                        f'Rail astraxiom chase: stepping out from roof to open-air lip '
+                        f'({lip_pt[0]:.1f}, {lip_pt[1]:.1f}, y={lip_y:.1f}m) before flight'
+                    )
+                    self.goto_no_chest_detour(
+                        Waypoint(lip_pt, threshold=1.8, speed='run', height=lip_y, timeout=10.0)
+                    )
+            arrived = bool(self._climb_to_upper_platform(hop_stop, threshold=1.15))
+        # Ensure the rail orb (~7-8 m/s) has arrived at `hop_stop` if our flight shortcut got there faster!
+        if is_live and dist_3d > 12.0:
+            eta_s = min(max(dist_3d / 8.0 - 2.5, 0.8), 4.0)
+            orb_t = Timer(eta_s, count=2).start()
+            for _ in self.loop():
+                if orb_t.reached():
+                    break
+                self.ui_additional()
+        here_end = getattr(getattr(self, 'minimap', None), 'position', None)
+        return arrived or (here_end is not None and math.dist(here_end, hop_stop.position) <= 2.6)
+
     def collect_astraxiom(self, stop) -> str:
         """
         Collect a 星律 (`astraxiom`, spawner 8001700, proximity interact 10040 at 1.5 m).
-        Auto-collects on approach; for mid-air floating 星律 (76/105 float +2..15 m above ground),
-        performs a vertical hover-climb sweep directly through `target.height` so the pickup sphere
-        is physically intersected instead of falsely marking collected from the ground underneath.
+        For rail-moving 星律 (`ast_astraxiom_rail_move.asset`, 11 orbs across 新芽山谷 & 弗利斯城邦),
+        triggers `stop_points[0]` and chases each rail stop locally without teleporting until pickup at
+        `stop_points[-1]`.
+        """
+        target = getattr(stop, 'target', None)
+        plane_id = int(
+            (getattr(target, 'plane', 0) if target is not None else 0)
+            or getattr(getattr(self, 'minimap', None), 'plane', 0)
+            or 0
+        )
+        obj_id = int(getattr(target, 'object_id', 0) or 0) if target is not None else 0
+        rail_pts = self.ASTRAXIOM_RAIL_STOPS.get((plane_id, obj_id))
+        if not rail_pts or len(rail_pts) <= 1 or not self._has_nav_context():
+            return self._collect_single_astraxiom_point(stop)
+
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+
+        logger.info(
+            f'Astraxiom at {stop}: rail-moving orb ({plane_id}:{obj_id}) with {len(rail_pts)} stops -> '
+            f'triggering & chasing locally'
+        )
+        first_res = self._collect_single_astraxiom_point(stop, count_collect=False)
+        if first_res != DONE:
+            return first_res
+        reg_id = int(getattr(target, 'region', 0) or 0) if target is not None else 0
+        sp_id = int(getattr(target, 'spawner_id', 8001700) or 8001700) if target is not None else 8001700
+        for hop_i, (wx, wy, wz) in enumerate(rail_pts[1:], start=1):
+            hop_tgt = RouteTarget(
+                (float(wx), float(wz)),
+                'astraxiom',
+                obj_id,
+                sp_id,
+                plane_id,
+                height=float(wy),
+                region=reg_id,
+            )
+            hop_stop = RouteStop(position=(float(wx), float(wz)), kind='astraxiom', target=hop_tgt)
+            logger.info(
+                f'Astraxiom rail ({plane_id}:{obj_id}) hop {hop_i}/{len(rail_pts) - 1}: '
+                f'chasing to ({wx:.1f}, {wz:.1f}, y={wy:.1f}m)'
+            )
+            if not self._chase_rail_astraxiom_hop(plane_id, hop_stop, rail_pts[hop_i - 1]):
+                logger.warning(
+                    f'Astraxiom rail ({plane_id}:{obj_id}) hop {hop_i}/{len(rail_pts) - 1}: '
+                    f'failed to reach ({wx:.1f}, {wz:.1f}, y={wy:.1f}m), FAILED'
+                )
+                return FAILED
+            is_final = hop_i == len(rail_pts) - 1
+            hop_res = self._collect_single_astraxiom_point(hop_stop, count_collect=is_final)
+            if hop_res != DONE:
+                return hop_res
+        return DONE
+
+    def _collect_single_astraxiom_point(self, stop, count_collect: bool = True) -> str:
+        """
+        Collect or trigger a single 星律 (`astraxiom`, spawner 8001700, proximity interact 10040 at 1.5 m)
+        coordinate, including tight pre-takeoff horizontal centering (`<= 0.55m` for floating orbs),
+        upper-canopy over-landing recovery, and vertical fly-sweep through `target.height`.
         """
         logger.info(f'Collect astraxiom at {stop}')
-        # 星律 auto-collects via proximity interact 10040 (range 1.5 m): if we landed slightly outside
-        # 1.2 m (e.g. ASTRAXIOM_THRESHOLD=2.0 m), take one quick walk step directly under the orb.
-        if self.is_in_main():
+        above_m = self._target_above_ground(stop)
+        # 星律 auto-collects via proximity interact 10040 (range 1.5 m): center tightly (`<= 0.55m`) beneath
+        # floating orbs so vertical fly-sweep passes straight through the 1.5m sphere rather than grazing its rim.
+        center_gate = 0.55 if above_m > 1.5 else 1.2
+        center_th = 0.50 if above_m > 1.5 else 1.0
+        can_live_goto = (
+            hasattr(getattr(self, 'device', None), 'screenshot_interval_set')
+            or 'goto' in getattr(self, '__dict__', {})
+            or 'goto_no_chest_detour' in getattr(self, '__dict__', {})
+        )
+        if self.is_in_main() and can_live_goto:
             here = getattr(getattr(self, 'minimap', None), 'position', None)
-            if here is not None and 1.2 < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
+            if here is not None and center_gate < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
                 from tasks.map.control.waypoint import Waypoint
                 logger.info(
-                    f'Astraxiom at {stop}: nudging {math.dist(here, stop.position):.1f}m into 1.5m pickup radius'
+                    f'Astraxiom at {stop}: nudging {math.dist(here, stop.position):.1f}m into '
+                    f'{center_th:.2f}m pickup axis'
                 )
-                self.goto_no_chest_detour(Waypoint(tuple(stop.position), threshold=1.0, speed='walk',
+                self.goto_no_chest_detour(Waypoint(tuple(stop.position), threshold=center_th, speed='walk',
                                                    blocked_threshold=1.8, timeout=6.0))
-        above_m = self._target_above_ground(stop)
         has_lower = self._target_has_lower_ground(stop)
         target = getattr(stop, 'target', None)
         stop_h = float(target.height) if (target is not None and getattr(target, 'height', None)) else None
@@ -2061,6 +2230,25 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     cur_h = getattr(self, 'nav_height', None)
                 eff_above = above_m
                 if stop_h is not None and cur_h is not None and self._has_nav_context():
+                    if float(cur_h) > stop_h + 3.5:
+                        # Landed on an upper canopy/roof above `stop_h` (e.g. `迷迹森林 400774` at y=286.1m beneath
+                        # y=301.9m upper tree branches): climb/drop specifically to `stop_h` rather than climbing UP
+                        # away from the orb below!
+                        logger.info(
+                            f'Astraxiom at {stop}: standing on upper canopy above orb (y={float(cur_h):.1f}m > '
+                            f'target_y={stop_h:.1f}m), re-landing onto orb layer'
+                        )
+                        if hasattr(self, '_climb_to_upper_platform') and self._climb_to_upper_platform(
+                            stop, threshold=1.1
+                        ):
+                            climbed_ok = True
+                            cur_h = getattr(self, 'nav_height', None)
+                        if cur_h is not None and float(cur_h) > stop_h + 3.5:
+                            logger.warning(
+                                f'Astraxiom at {stop}: still on upper roof (y={float(cur_h):.1f}m > '
+                                f'target_y={stop_h:.1f}m), refusing false DONE -> FAILED'
+                            )
+                            return FAILED
                     floor_y = stop_h - above_m
                     if not climbed_ok and float(cur_h) < floor_y - 4.5:
                         here_now = getattr(getattr(self, 'minimap', None), 'position', None) or stop.position
@@ -2097,16 +2285,21 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         swept_orb = True
                     elif (
                         here_pre_sweep is not None
-                        and math.dist(here_pre_sweep, stop.position) <= 1.35
+                        and math.dist(here_pre_sweep, stop.position) <= 0.65
                         and (not need_upper_climb or climbed_ok or eff_above <= above_m + 1.5)
                     ):
                         swept_orb = True
                     else:
                         here_air = getattr(getattr(self, 'minimap', None), 'position', None)
                         d_air = math.dist(here_air, stop.position) if here_air is not None else math.inf
+                        can_joy_hold = (
+                            'joystick' in getattr(self, '__dict__', {})
+                            or hasattr(getattr(self, 'device', None), 'touch_send')
+                            or hasattr(getattr(self, 'device', None), 'maatouch_send')
+                        )
                         if (
-                            0.9 < d_air <= 8.5
-                            and hasattr(self, 'joystick')
+                            0.45 < d_air <= 8.5
+                            and can_joy_hold
                             and (not need_upper_climb or climbed_ok or eff_above <= above_m + 1.5)
                         ):
                             # Hover-glide horizontally at orb altitude over a 1.5-8.5m rock/canopy base instead of
@@ -2187,7 +2380,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             if not self.is_in_main():
                 if not self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.ASTRAXIOM_SETTLE):
                     return FAILED
-                self.collected_counts['astraxiom'] += 1
+                if count_collect:
+                    self.collected_counts['astraxiom'] += 1
                 return DONE
 
             if self.interact_row(ASTRAXIOM_INTERACTIONS) is not None:
@@ -2203,13 +2397,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     if not self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.ASTRAXIOM_SETTLE):
                         return FAILED
                 if ok or self.interact_row(ASTRAXIOM_INTERACTIONS) is None:
-                    self.collected_counts['astraxiom'] += 1
+                    if count_collect:
+                        self.collected_counts['astraxiom'] += 1
                     return DONE
                 logger.warning(f'Astraxiom at {stop}: interaction row stays')
                 return FAILED
 
             if wait_timer.reached():
-                self.collected_counts['astraxiom'] += 1
+                if count_collect:
+                    self.collected_counts['astraxiom'] += 1
                 return DONE
         return DONE
 
@@ -3735,8 +3931,17 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         self.ensure_on_foot()
                     if hasattr(self, '_nudge_goto'):
                         from tasks.map.control.waypoint import Waypoint
+                        here_pf = getattr(getattr(self, 'minimap', None), 'position', None)
+                        d_pf = math.dist(here_pf, stop.position) if here_pf is not None else 0.0
+                        if d_pf > 3.5 and hasattr(self, 'goto_no_chest_detour'):
+                            # Combat chased a mob up to ~25m away (e.g. `迷迹森林 (-359.5, 298.8)`): sprint back first
+                            # so a 6s slow walk nudge never times out 20m away from the puzzle trigger!
+                            run_to = min(max(d_pf / 2.2 + 6.0, 12.0), 30.0)
+                            self.goto_no_chest_detour(
+                                Waypoint(tuple(stop.position), threshold=2.0, speed='run', timeout=run_to)
+                            )
                         self._nudge_goto(
-                            Waypoint(tuple(stop.position), threshold=nudge_tol, speed='walk', timeout=6.0),
+                            Waypoint(tuple(stop.position), threshold=nudge_tol, speed='walk', timeout=7.5),
                             stop=stop,
                         )
                     if tapped_investigate and self.interact_row(PUZZLE_INTERACTIONS) is not None:
@@ -3916,7 +4121,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             self.device.screenshot()
                             still_prompt = (
                                 self.interact_row(PUZZLE_INTERACTIONS) is not None
-                                or self.puzzle_hint_present()
+                                or self._puzzle_trigger_still_present()
                             )
                             if not still_prompt:
                                 logger.info(

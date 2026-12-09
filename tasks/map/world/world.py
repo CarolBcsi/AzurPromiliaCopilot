@@ -218,7 +218,7 @@ class World(MapControl, BigmapScan):
             out.append(teleport)
         return out
 
-    def world_goto(self, plane, position, threshold=None, height=None):
+    def world_goto(self, plane, position, threshold=None, height=None, allow_teleport=True):
         """
         Go to a position: walk from where the player stands or teleport to a landing first, as world_start()
         chooses, then walk around lakes and cliffs with the via points of the walk grid.
@@ -248,11 +248,13 @@ class World(MapControl, BigmapScan):
         here = self.world_position(toward=(plane, position))
         standing = here[1] if here is not None and here[0].id == plane.id else None
         choice = self.world_start(plane, position, standing, radius=self.route_radius(threshold or self.STOP_THRESHOLD),
-                                  height=height)
+                                  height=height, allow_teleport=allow_teleport)
         if choice is None:
             # No walk grid on the plane: walk when it is close, else from the nearest activated landing
             start = standing if standing is not None and math.dist(standing, position) <= self.WALK_LIMIT else None
             if start is None:
+                if not allow_teleport:
+                    return False
                 teleport = self.teleport_nearest(plane, position)
                 if teleport is None:
                     return False
@@ -531,7 +533,8 @@ class World(MapControl, BigmapScan):
                 return lip_pt, lip_y, list(inner.points)
         return None
 
-    def world_start(self, plane, position, standing=None, radius=None, landing=False, height=None):
+    def world_start(self, plane, position, standing=None, radius=None, landing=False, height=None,
+                    allow_teleport=True):
         """
         Where the walk to a position starts, carried out (select.choose_start, the one policy of the walks in the
         world): on from where she stands, or a teleport to the usable landing of the plane whose walk gets there
@@ -569,7 +572,7 @@ class World(MapControl, BigmapScan):
         tried = set()
         was_trapped = bool(landing)
         while 1:
-            landings = [t for t in self.world_teleports(plane) if t not in tried]
+            landings = [t for t in self.world_teleports(plane) if t not in tried] if allow_teleport else []
             heights = (self.nav_height_here(standing), height) if height is not None else None
             choice = choose_start(walk, None if landing else standing, position, landings, radius=radius,
                                   heights=heights)
@@ -974,6 +977,10 @@ class World(MapControl, BigmapScan):
         except Exception as e:
             logger.debug(f'on_route_stop_done telemetry skipped: {e}')
 
+    def on_route_stop_walk_failed(self, stop, walk_result, record=None, plane=None):
+        """Hook fired when walking to a route target stop fails (e.g. `stuck` at a sealed barrier)."""
+        return
+
     def route_run(self, plan, handler, record=None, deadline=None, enough=None):
         """
         Run the legs of a RoutePlan.
@@ -1090,6 +1097,7 @@ class World(MapControl, BigmapScan):
                         dirty += 1
                     return
                 else:
+                    self.on_route_stop_walk_failed(stop, result, record=record, plane=teleport.arrival_plane)
                     outcome = self.handle_world_stuck(stop)
                 logger.info(f'Stop {stop}: {outcome}')
                 if outcome == DONE:

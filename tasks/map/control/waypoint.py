@@ -529,7 +529,8 @@ class GotoController:
         if self.last_position is not None:
             dt = max(now - self.last_time, 0.)
             jump = distance(self.last_position, position)
-            if not local or jump > speed_max * dt + self.DISCONTINUITY_MARGIN:
+            stationary_relock = not local and not self.down and jump <= self.STILL_DISTANCE
+            if not stationary_relock and (not local or jump > speed_max * dt + self.DISCONTINUITY_MARGIN):
                 logger.warning(f'Position jumped {jump:.1f}m in {dt:.2f}s, release')
                 self.last_position, self.last_time = position, now
                 self.fix_history.clear()

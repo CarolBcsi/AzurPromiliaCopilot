@@ -850,9 +850,40 @@ class ChestOpen(WorldInteract, World):
     def _energy_doors_failed_until(self):
         return {}
 
+    @cached_property
+    def _energy_doors_reverified(self):
+        return set()
+
     def on_route_stop_begin(self, stop, record=None, plane=None):
         super().on_route_stop_begin(stop, record=record, plane=plane)
         self._ensure_energy_door_unlocked(stop, record=record, plane=plane)
+
+    def on_route_stop_walk_failed(self, stop, walk_result, record=None, plane=None):
+        super().on_route_stop_walk_failed(stop, walk_result, record=record, plane=plane)
+        if walk_result != 'stuck' or stop is None:
+            return
+        tgt = getattr(stop, 'target', None)
+        obj_id = int(getattr(tgt, 'object_id', 0) or 0) if tgt is not None else 0
+        if not obj_id:
+            return
+        pid = int(getattr(tgt, 'plane', 0) or (MapPlane.find(plane).id if plane is not None else 0))
+        graph = energy_door_graph_for_target(pid, obj_id)
+        if graph is None:
+            return
+        gid = (pid, int(graph['graph_id']))
+        rec = record if record is not None else getattr(self, '_active_route_record', None)
+        if gid in self._energy_doors_unlocked or (
+            rec is not None and is_energy_door_graph_unlocked(pid, graph, record=rec)
+        ):
+            self._energy_doors_unlocked.discard(gid)
+            self._energy_doors_failed_until.pop(gid, None)
+            if rec is not None:
+                for sw_id, _sw_sp, _sx, _sz, _sy, _sr in graph['switches']:
+                    rec.entries.pop(f'{pid}:{int(sw_id)}', None)
+            logger.warning(
+                f'Energy door {graph["graph_id"]}: walk to gated {stop} stuck at barrier -> '
+                f'invalidating cached switch state for full re-verification'
+            )
 
     def _ensure_energy_door_unlocked(self, stop, record=None, plane=None) -> bool:
         """
@@ -891,7 +922,13 @@ class ChestOpen(WorldInteract, World):
             walk_ed = self.nav_walk(pid) if (hasattr(self, 'config') and hasattr(self, 'nav_walk')) else None
             mesh_ed = getattr(walk_ed, 'mesh', None) if walk_ed is not None else None
             tapped_any_pillar = False
-            for sw_id, sw_sp, sw_x, sw_z, sw_y, sw_reg in graph['switches']:
+            skipped_cached_pillars = False
+            reverified_this_call = False
+            sw_idx = 0
+            switches = list(graph['switches'])
+            while sw_idx < len(switches):
+                sw_id, sw_sp, sw_x, sw_z, sw_y, sw_reg = switches[sw_idx]
+                sw_idx += 1
                 sw_pos = (float(sw_x), float(sw_z))
                 raw_sw_y = float(sw_y)
                 sw_h = raw_sw_y
@@ -912,6 +949,8 @@ class ChestOpen(WorldInteract, World):
                     height=sw_h, region=int(sw_reg),
                 )
                 if rec is not None and rec.entries.get(sw_tgt.key, {}).get('status') == 'done':
+                    if int(sw_sp) != 8004013:
+                        skipped_cached_pillars = True
                     continue
                 sw_stop = RouteStop(position=sw_pos, kind='mechanism', target=sw_tgt)
                 logger.info(
@@ -1015,7 +1054,65 @@ class ChestOpen(WorldInteract, World):
                 h_after = getattr(self, 'nav_height', None)
                 at_xy = here_after is None or math.dist(here_after, sw_pos) <= 2.4
                 at_y = h_after is None or abs(float(h_after) - sw_h) <= 3.5
-                console_needs_tap = int(sw_sp) == 8004013 and len(graph['switches']) > 1 and tapped_any_pillar
+                # `WorldInteraction_8001` (`'开启'`, range 2.0m) has `interactHeroAngle = '0#225'`: overshooting
+                # 0.5-1.2m past `sw_pos` places the switch behind the hero's back (>112.5 deg) and hides `'开启'`.
+                if (
+                    is_live
+                    and at_xy
+                    and at_y
+                    and here_after is not None
+                    and 0.30 <= math.dist(here_after, sw_pos) <= 2.4
+                    and hasattr(self, 'joystick')
+                ):
+                    if hasattr(self.minimap, 'update') and hasattr(self.device, 'screenshot'):
+                        mm_sw = self.minimap.update(self.device.screenshot())
+                        if getattr(mm_sw, 'position', None) is not None:
+                            here_after = mm_sw.position
+                        if getattr(mm_sw, 'camera', None) is not None:
+                            self.joystick.camera = mm_sw.camera
+                    brg_sw = math.degrees(
+                        math.atan2(float(sw_pos[0] - here_after[0]), float(sw_pos[1] - here_after[1]))
+                    ) % 360.0
+                    with self.joystick:
+                        self.joystick.hold(brg_sw, 0.24, run=False)
+                    if self.interact_until_gone(
+                        ENERGY_DOOR_INTERACTIONS,
+                        wait=2.8,
+                        taps=self.CHEST_TAPS,
+                        retap=self.CHEST_RETAP,
+                    ):
+                        logger.info(
+                            f'Energy switch {sw_id} ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m) activated after facing'
+                        )
+                        if int(sw_sp) != 8004013:
+                            tapped_any_pillar = True
+                        if rec is not None:
+                            rec.done(sw_tgt)
+                        continue
+                is_multi_console = int(sw_sp) == 8004013 and len(switches) > 1
+                if (
+                    is_multi_console
+                    and skipped_cached_pillars
+                    and not reverified_this_call
+                    and gid not in self._energy_doors_reverified
+                    and rec is not None
+                ):
+                    # `8004013` console (`switchTarget#...:On:Lock`) hides `'开启'` whenever ANY `8004014..8004016`
+                    # chain pillar is still locked in-game (e.g. a stale cached `'done'` on `3600762`). Self-heal by
+                    # clearing cached pillar `'done'` entries once and re-verifying all pillars in this same pass.
+                    self._energy_doors_reverified.add(gid)
+                    reverified_this_call = True
+                    skipped_cached_pillars = False
+                    for p_id, p_sp, _px, _pz, _py, _pr in switches:
+                        if int(p_sp) != 8004013:
+                            rec.entries.pop(f'{pid}:{int(p_id)}', None)
+                    logger.info(
+                        f'Energy console {sw_id}: no 开启 row while pillars were cached done -> '
+                        f're-verifying all chain pillars of door {graph["graph_id"]}'
+                    )
+                    sw_idx = 0
+                    continue
+                console_needs_tap = is_multi_console and tapped_any_pillar
                 if is_live and console_needs_tap and at_xy and hasattr(self, 'goto_no_chest_detour'):
                     self.goto_no_chest_detour(
                         Waypoint(sw_pos, threshold=0.85, speed='walk', blocked_threshold=1.5, timeout=5.0)
@@ -1093,7 +1190,7 @@ class ChestOpen(WorldInteract, World):
                 continue
             if is_energy_door_graph_unlocked(pid, graph, record=rec, unlocked_mem=self._energy_doors_unlocked):
                 continue
-            if any(math.dist(spot, sc) <= 18.0 for sc in graph['sealed_chests']):
+            if any(math.dist(spot, sc) <= 32.0 for sc in graph['sealed_chests']):
                 return True
         try:
             challenges, openable = self._plane_challenge_vs_chest_spots(pid)

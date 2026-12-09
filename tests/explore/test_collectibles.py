@@ -2095,6 +2095,128 @@ class TestLiveCalibratedUpgrades:
         assert is_energy_door_graph_unlocked(100000, g_761, record=fake_rec) is True
         assert co._is_sealed_challenge_chest_spot((-64.5, 375.4)) is False
 
+        # Walk stuck at barrier self-heals stale unlocked state & re-verifies stale pillar 3600762!
+        co.on_route_stop_walk_failed(s_300103, 'stuck', record=fake_rec, plane=100000)
+        assert is_energy_door_graph_unlocked(100000, g_761, record=fake_rec) is False
+        assert '100000:3600761' not in fake_rec.entries
+        # Simulate stale cached 'done' on 3600762/763/764 where 3600762 wasn't actually tapped yet:
+        for stale_k in ('100000:3600762', '100000:3600763', '100000:3600764'):
+            fake_rec.entries[stale_k] = {'status': 'done'}
+        real_3600762_tapped = {'ok': False}
+
+        def _self_heal_interact(*a, **kw):
+            if math.dist(co.minimap.position, (-78.33, 432.13)) <= 1.5:
+                real_3600762_tapped['ok'] = True
+                return True
+            if math.dist(co.minimap.position, (-63.28, 406.41)) <= 1.5:
+                return real_3600762_tapped['ok']
+            return False
+
+        co.interact_until_gone = _self_heal_interact
+        co.on_route_stop_begin(s_300103, record=fake_rec, plane=100000)
+        assert real_3600762_tapped['ok'] is True
+        assert is_energy_door_graph_unlocked(100000, g_761, record=fake_rec) is True
+
+    def test_rail_astraxiom_disguised_creature_puzzle_and_ridge_waypoint(self, monkeypatch):
+        """
+        1. Rail-moving Astraxiom `5400022` (`ast_astraxiom_rail_move`, `180043;0,2,5`) chases all 3 rail stops
+           locally with `allow_teleport=False` and increments `collected_counts['astraxiom']` exactly once.
+        2. Disguised direct-reward `creature_puzzle` (`477.4, -198.5`) uses `_puzzle_trigger_still_present()`
+           and returns `DONE` without `AttributeError: puzzle_hint_present`.
+        3. `WaypointController.step` does not freeze on `Command('wait')` when a global relocalisation confirms
+           the same position (`not local` with `jump <= 3.5m`).
+        """
+        from types import SimpleNamespace
+        import numpy as np
+        from tasks.explore import collectibles as col
+        from tasks.map.control.waypoint import GotoController, Waypoint
+        from tasks.map.route.planner import RouteStop
+
+        DONE = col.DONE
+        from tasks.map.route.target import RouteTarget
+
+        # 1. Rail-moving Astraxiom 5400022 local chase
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.config = SimpleNamespace(config_name='apc')
+        wc.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), screenshot=lambda: wc.device.image)
+        wc.minimap = SimpleNamespace(plane=100000, position=(63.21, -759.33))
+        wc.nav_height = 158.85
+        wc.collected_counts = {'astraxiom': 0, 'puzzle': 0}
+        wc.is_in_main = lambda: True
+        wc.nav_fly_allowed = lambda: False
+        wc.interact_row = lambda *a, **kw: None
+        wc._target_above_ground = lambda s: 1.0
+        wc._target_has_lower_ground = lambda s: False
+        wc.loop = lambda timeout=20: iter(range(3))
+        monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
+
+        hop_calls = []
+
+        def _fake_local_goto(plane_id, pos, threshold=None, height=None, allow_teleport=True):
+            hop_calls.append((plane_id, round(pos[0], 2), round(pos[1], 2), round(float(height), 2), allow_teleport))
+            wc.minimap.position = pos
+            wc.nav_height = height
+            return True
+
+        wc.world_goto = _fake_local_goto
+        t_5400022 = RouteTarget((63.21, -759.33), 'astraxiom', 5400022, 8001700, 100000, height=162.08, region=100004)
+        s_5400022 = RouteStop(position=(63.21, -759.33), kind='astraxiom', target=t_5400022)
+        assert wc.collect_astraxiom(s_5400022) == DONE
+        assert wc.collected_counts['astraxiom'] == 1
+        assert hop_calls == [
+            (100000, 85.78, -753.6, 170.41, False),
+            (100000, 105.05, -740.36, 185.9, False),
+        ]
+
+        # 2. Disguised direct-reward creature_puzzle (`999006`, e.g. `迷迹森林 (477.4, -198.5)`)
+        wc_p = WorldCollectibles.__new__(WorldCollectibles)
+        wc_p.config = SimpleNamespace(
+            WorldExplore_PuzzleGrid='auto_setup',
+            WorldExplore_PuzzleGridOrder='火,风,地,木,冰,水,雷,光,暗',
+        )
+        wc_p.device = SimpleNamespace(
+            image=np.zeros((720, 1280, 3), dtype=np.uint8),
+            screenshot=lambda: wc_p.device.image,
+            stuck_record_add=lambda *a: None,
+        )
+        wc_p.minimap = SimpleNamespace(plane=101000, position=(477.4, -198.5))
+        wc_p.collected_counts = {'puzzle': 0}
+        wc_p.is_in_main = lambda: True
+        wc_p.ui_additional = lambda: False
+        wc_p._is_puzzle_in_battle = lambda: False
+        wc_p._nudge_goto = lambda *a, **kw: ['arrive']
+        wc_p._open_puzzle_reward_chest = lambda *a, **kw: False
+        wc_p._try_puzzle_grid_slots = lambda *a, **kw: True
+        wc_p.loop = lambda timeout=20: iter(range(4))
+        wc_p.interact_row = lambda *a, **kw: None
+        wc_p.interact_until_gone = lambda *a, **kw: True
+        hint_calls = {'n': 0}
+
+        def _fake_hint(_img):
+            hint_calls['n'] += 1
+            return '奇波解谜' if hint_calls['n'] == 1 else ''
+
+        monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: False)
+        monkeypatch.setattr(col.OCR_PUZZLE_HINT, 'ocr_single_line', _fake_hint)
+        monkeypatch.setattr(col, 'puzzle_spawner_meta', lambda sp: {'name': '拟态风灵', 'element': '风'})
+        s_cr = RouteStop(
+            position=(477.4, -198.5),
+            kind='creature_puzzle',
+            target=RouteTarget((477.4, -198.5), 'creature_puzzle', 400791, 999006, 101000, region=101003),
+        )
+        assert wc_p.collect_puzzle(s_cr) == DONE
+        assert wc_p.collected_counts['puzzle'] == 1
+        assert hint_calls['n'] >= 2
+
+        # 3. GotoController: stationary global relocalisation (`down=False, jump=0.0m, local=False`) steers out
+        ctrl = GotoController(Waypoint((-225.2, -289.2), speed='run'), end=True, camera=0.0)
+        c1 = ctrl.step((-405.2, -425.9), 10.0, local=True)
+        assert c1.action == 'steer'
+        ctrl.down = False
+        c2 = ctrl.step((-405.2, -425.9), 11.8, local=False)
+        assert c2.action == 'steer'
+
+
 
 
 
