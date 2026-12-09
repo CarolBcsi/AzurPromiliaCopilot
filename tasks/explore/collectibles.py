@@ -1914,8 +1914,11 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 self.collected_counts['wumi'] += 1
                 return DONE
         above_m = self._target_above_ground(stop)
+        need_wumi_climb = above_m > 1.8 or (
+            self._target_has_lower_ground(stop) and not self._is_already_on_upper_plateau(stop)
+        )
         if (
-            (above_m > 1.8 or self._target_has_lower_ground(stop))
+            need_wumi_climb
             and hasattr(self, 'nav_fly_allowed')
             and self.nav_fly_allowed()
             and hasattr(self, 'fly_takeoff')

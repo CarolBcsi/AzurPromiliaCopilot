@@ -1832,11 +1832,19 @@ class MapControl(MountSnackMixin, NavState):
                     # Lead dismount `spire_lead_s * v_eff` (e.g. ~2.3-2.9m on CloudWeb including stream+CDP lag)
                     # BEFORE target when closing directly onto a cliff/pillar so the ~0.6s dismount forward carry
                     # lands dead-center on top instead of overshooting the far lip (live-calibrated on wumi 400262).
+                    actual_vel_b = None
+                    if len(fly_pos_hist) >= 2 and distance(fly_pos_hist[-2][1], fly_pos_hist[-1][1]) >= 0.45:
+                        actual_vel_b = bearing(fly_pos_hist[-2][1], fly_pos_hist[-1][1])
+                    vel_aligned = (
+                        abs(angle_diff(actual_vel_b, cur_tb)) <= 24.
+                        if actual_vel_b is not None
+                        else abs(angle_diff(controller.steer_bearing or 0., cur_tb)) <= 30.
+                    )
                     if (
                         closing
                         and cur_tb is not None
                         and v_eff >= 3.0
-                        and abs(angle_diff(controller.steer_bearing or 0., cur_tb)) <= 30.
+                        and vel_aligned
                     ):
                         drop_radius = min(
                             tuning['spire_cap_m'],
