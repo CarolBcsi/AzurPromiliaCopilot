@@ -682,6 +682,14 @@ class TestRouteHeightWiring:
             cave_lip = choice_cave.path.points[0]
             assert not main.nav_has_roof_above(101000, cave_lip, cave_h)
             assert math.dist(cave_lip, cave_pos) < 35.0
+
+            # `迷迹森林 puzzle 1300576` (`(79.6, 169.6, y=221.4)` under `y=232.1m` roof) must stay on its
+            # `y~225.5m` cave-mouth layer (`<= 5.5m` vertical delta), never climbing onto the `y=230.4m` roof.
+            lip_1300576 = main.world_open_air_lip(101000, (79.6, 169.6), 221.4, radius=2.5)
+            assert lip_1300576 is not None
+            lip_xy_576, lip_y_576, _pts_576 = lip_1300576
+            assert abs(lip_y_576 - 221.4) <= 5.5
+            assert not main.nav_has_roof_above(101000, lip_xy_576, lip_y_576)
         finally:
             main.nav_fly_has_stamina = prev_stamina
 

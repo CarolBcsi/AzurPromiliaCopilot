@@ -417,13 +417,14 @@ class World(MapControl, BigmapScan):
                 start_tri = cand_tri
         if start_tri is None:
             # Target sits inside an un-meshed cave pocket beneath an overhead mountain roof
-            # (e.g. 圣树晶途 wumi 2500154 (-60.8, 947.6, y=259.6) under y=295.8m, cave mouth 29.6m SE):
-            # locate the nearest NavMesh triangle on the target's elevation layer (`h ± 3.5m`) within 36m.
+            # (e.g. 圣树晶途 wumi 2500154 (-60.8, 947.6, y=259.6) under y=295.8m, cave mouth 29.6m SE;
+            #  迷迹森林 puzzle 1300576 (79.6, 169.6, y=221.4) under y=232.1m, cave mouth 13.2m E at y=225.5m):
+            # locate the nearest NavMesh triangle on the target's elevation layer (`h ± 4.5m`) within 36m.
             wide_matches = []
             for tr in mesh.candidates(pos, radius=min(max_dist, 36.0)):
                 cx, cz = float(mesh.centres[tr, 0]), float(mesh.centres[tr, 1])
                 cy = float(mesh.height(tr, (cx, cz)))
-                if abs(cy - h) <= 3.5:
+                if abs(cy - h) <= 4.5:
                     wide_matches.append((math.dist((cx, cz), pos), tr))
             if not wide_matches:
                 return None
@@ -449,6 +450,8 @@ class World(MapControl, BigmapScan):
             if d > max_dist:
                 continue
             cy = float(mesh.height(tri, (cx, cz)))
+            if abs(cy - h) > 5.5:
+                continue
             if not self.nav_has_roof_above(plane_id, (cx, cz), cy):
                 clear_14 = True
                 wide_sky_28 = True
@@ -459,18 +462,21 @@ class World(MapControl, BigmapScan):
                         if tr_r in cands_14:
                             clear_14 = False
                             break
-                open_lips.append((not clear_14, not wide_sky_28, d, (cx, cz), cy))
+                score_d = d - (5.0 if wide_sky_28 else 0.0)
+                open_lips.append((not clear_14, score_d, d, (cx, cz), cy))
             for k in range(mesh._starts[tri], mesh._starts[tri + 1]):
                 if mesh._edge[k] >= mesh._normal:
                     continue
                 nb = mesh._links[k]
                 if nb not in seen:
-                    seen.add(nb)
-                    queue.append(nb)
+                    nb_cx, nb_cz = float(mesh.centres[nb, 0]), float(mesh.centres[nb, 1])
+                    if abs(float(mesh.height(nb, (nb_cx, nb_cz))) - h) <= 5.5:
+                        seen.add(nb)
+                        queue.append(nb)
         if not open_lips:
             return None
         open_lips.sort(key=lambda item: item[:3])
-        for _nc14, _nw28, _, lip_pt, lip_y in open_lips[:10]:
+        for _nc14, _score, _, lip_pt, lip_y in open_lips[:10]:
             if self.nav_gate_at(plane_id, lip_pt) is not None:
                 continue
             inner = walk.plan(lip_pt, pos, radius=radius, heights=(lip_y, h))

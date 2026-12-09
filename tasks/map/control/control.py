@@ -1964,8 +1964,8 @@ class MapControl(MountSnackMixin, NavState):
                     if target_has_drop:
                         # Avoid 3s FLY_DOWN drift off narrow pillars; dismount immediately via 80ms MOUNT_BUTTON
                         est_drop_m = min(est_drop_m, 3.5)
-                        if end and (not target_has_upper_poly or fly_threshold <= 1.15):
-                            # Hover-brake ~0.3s to zero horizontal momentum before dropping onto a boulder/spire
+                        if end and (not target_has_upper_poly or fly_threshold <= 1.35):
+                            # Hover-brake ~0.3s to zero horizontal momentum before dropping onto a boulder/spire/arch
                             joystick.release()
                             t_brake = time.time()
                             for _ in range(2):
@@ -2077,7 +2077,9 @@ class MapControl(MountSnackMixin, NavState):
 
                 if command.action == 'steer':
                     joystick.camera = command.camera
-                    steer_run = not (target_has_drop and not target_has_upper_poly and remain <= 7.0)
+                    steer_run = not (
+                        target_has_drop and (not target_has_upper_poly or fly_threshold <= 1.35) and remain <= 7.0
+                    )
                     joystick.steer(command.bearing, run=steer_run)
                     # Concurrent diagonal climb while flying forward (uses independent CONTACT_ACTION finger)
                     if not resting and climbed_s < climb_budget_s:

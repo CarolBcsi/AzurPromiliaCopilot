@@ -1592,5 +1592,48 @@ class TestLiveCalibratedUpgrades:
         wc_roof.nav_height_at = (102.88, 285.34)
         assert wc_roof._is_standing_on_overhead_roof(s_2610099, here=(102.88, 285.34)) is True
 
+        # 13. Wall mural `2610099` (`(103.8, 285.1, y=198.5)`) locates its open-air `y~192.5m` viewing ledge
+        #     `(105.6, 281.7)` when standing on the `y=187.9m` tunnel floor (`10.6m > 7.5m` out of range).
+        wc_roof.minimap.position = (104.0, 285.2)
+        wc_roof.nav_height = 187.91
+        wc_roof.nav_height_at = (104.0, 285.2)
+        ledge_2610099 = wc_roof._find_wall_mural_viewing_ledge(s_2610099)
+        assert ledge_2610099 is not None
+        ledge_xy, ledge_y = ledge_2610099
+        assert math.dist(ledge_xy, (105.6, 281.7)) <= 1.2
+        assert abs(ledge_y - 192.54) <= 0.8
+
+        # 14. `collect_astraxiom` refuses false-DONE when standing in the `y=140.2m` ravine beneath
+        #     `迹影崖谷 3600772` (`y=177.3m` above `y=165.4m` bridge), and scales `climb_s` from `stop_h - cur_h`
+        #     + refuses false-DONE if aerial sweep misses `狼嚎平原 3600017` (`(-198.0, -872.0, y=235.3)`).
+        orbs100 = {
+            t.object_id: t for t in select_targets(100000, categories=('astraxiom',))
+        }
+        s_3600772 = RouteStop(position=orbs100[3600772].position, kind='astraxiom', target=orbs100[3600772])
+        wc_orb = WorldCollectibles.__new__(WorldCollectibles)
+        wc_orb.config = 'apc'
+        wc_orb.collected_counts = {'astraxiom': 0}
+        wc_orb.device = SimpleNamespace(screenshot=lambda: None)
+        wc_orb.minimap = SimpleNamespace(plane=100000, position=(-54.7, 336.7))
+        wc_orb._has_nav_context = lambda: True
+        wc_orb.nav_walk = lambda plane=100000: walk100
+        wc_orb.nav_fly_allowed = lambda: True
+        wc_orb.is_in_main = lambda: True
+        wc_orb.fly_takeoff = lambda climb_s=1.5: True
+        wc_orb._goto_fly = lambda wp, end=True: ['stuck']
+        wc_orb._climb_to_upper_platform = lambda stop, threshold=1.2: False
+        wc_orb.nav_height = 140.2
+        assert wc_orb.collect_astraxiom(s_3600772) == FAILED
+
+        s_3600017 = RouteStop(position=orbs100[3600017].position, kind='astraxiom', target=orbs100[3600017])
+        wc_orb.minimap.position = (-195.4, -871.5)
+        wc_orb.nav_height = 226.8
+        wc_orb.goto_no_chest_detour = lambda wp: ['arrive']
+        wc_orb.fly_land = lambda **_kw: None
+        seen_climbs = []
+        wc_orb.fly_takeoff = lambda climb_s=1.5: (seen_climbs.append(climb_s) or True)
+        assert wc_orb.collect_astraxiom(s_3600017) == FAILED
+        assert seen_climbs and seen_climbs[0] >= 3.0
+
 
 
