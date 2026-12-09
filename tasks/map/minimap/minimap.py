@@ -168,6 +168,7 @@ class MinimapTracker:
         self.pending = None
         self.misses = 0
         self.result = MinimapResult()
+        self.observer = None
         self._disc = circle_mask(self.RADIUS, self.ARROW_RADIUS)
         self._disc_count = int(self._disc.sum())
         self._freeze_ring = circle_mask(self.RADIUS, self.FREEZE_RADIUS[0]).astype(bool)
@@ -640,6 +641,8 @@ class MinimapTracker:
             arrow = self.update_rotation(image)
             if arrow is not None:
                 result.rotation = round(self.map.screen_to_bearing(arrow), 1)
+        if self.observer is not None and result.position is not None:
+            self.observer(image, result)
         self.result = result
         return result
 

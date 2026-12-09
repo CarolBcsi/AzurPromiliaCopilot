@@ -1635,5 +1635,98 @@ class TestLiveCalibratedUpgrades:
         assert wc_orb.collect_astraxiom(s_3600017) == FAILED
         assert seen_climbs and seen_climbs[0] >= 3.0
 
+    def test_minimap_radar_eliminates_blind_cast_and_prevents_false_done(self, monkeypatch):
+        from types import SimpleNamespace
+        from tasks.explore import collectibles as col
+        from tasks.map.minimap.radar import (
+            ICON_TINT,
+            MinimapTargetObservation,
+            RADAR_SPECS,
+            _load_radar_template,
+            minimap_check_target_icon,
+        )
+        from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
+        from tasks.map.resource.resource import load_map
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+
+        # 1. Verify synthetic HUD minimap detection against real plane 100000 map texture + MapMarkerType templates
+        mp = load_map(100000)
+        player_pos = (-223.2, -614.6)
+        target_pos = (-195.8, -618.8)  # ~27.7m east (~26 px on minimap, squarely in 16.5..52 px annulus)
+        u0, v0 = mp.world_to_image(*player_pos)
+        iu0, iv0 = int(round(u0)), int(round(v0))
+        cx, cy = MINIMAP_CENTER
+        hud = np.zeros((720, 1280, 3), dtype=np.uint8)
+        rad = 70
+        hud[cy - rad:cy + rad + 1, cx - rad:cx + rad + 1] = mp.image[iv0 - rad:iv0 + rad + 1, iu0 - rad:iu0 + rad + 1]
+
+        # Without icon -> False (confirmed solved/collected) for puzzle, wumi, minigame; None for astraxiom
+        for kind in ('kibo_puzzle', 'spirit_puzzle', 'creature_puzzle', 'wumi', 'minigame'):
+            assert minimap_check_target_icon(hud, 100000, player_pos, target_pos, kind) is False
+        assert minimap_check_target_icon(hud, 100000, player_pos, target_pos, 'astraxiom') is None
+
+        # Composite each category's exact MapMarkerType icon at target_pos -> True (confirmed unfinished)
+        u, v = mp.world_to_image(*target_pos)
+        sx = int(round(cx + MINIMAP_CENTER_OFFSET[0] + (u - u0)))
+        sy = int(round(cy + MINIMAP_CENTER_OFFSET[1] + (v - v0)))
+        for kind in ('kibo_puzzle', 'wumi', 'minigame', 'astraxiom'):
+            mt, scale, _ = RADAR_SPECS[kind]
+            trgb, ta = _load_radar_template(mt.icon_files[0], scale)
+            th, tw = ta.shape
+            hh, hw = th // 2, tw // 2
+            frame = hud.copy()
+            patch = frame[sy - hh:sy - hh + th, sx - hw:sx - hw + tw].astype(np.float32)
+            a3 = ta[:, :, None]
+            frame[sy - hh:sy - hh + th, sx - hw:sx - hw + tw] = np.clip(
+                trgb * ICON_TINT * a3 + patch * (1.0 - a3), 0, 255
+            ).astype(np.uint8)
+            assert minimap_check_target_icon(frame, 100000, player_pos, target_pos, kind) is True
+
+        # Inside centre player arrow (< 16.5 px) -> None (inconclusive, never false-absent)
+        assert minimap_check_target_icon(hud, 100000, player_pos, (-221.0, -614.6), 'kibo_puzzle') is None
+
+        # 2. `collect_puzzle` skips blind-casting immediately when minimap radar confirmed `state is False`
+        blind_casts = []
+        target = RouteTarget(
+            position=target_pos, kind='kibo_puzzle', object_id=400257, spawner=6021110, plane=100000, region=100001
+        )
+        stop = RouteStop(kind='kibo_puzzle', position=target_pos, target=target)
+
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.device = SimpleNamespace(image=hud, screenshot=lambda: hud)
+        wc.config = SimpleNamespace(
+            WorldExplore=SimpleNamespace(PuzzleGrid='auto_setup', PuzzleGridOrder='火,风,地,木,冰,水,雷,光,暗')
+        )
+        wc.minimap = SimpleNamespace(plane=100000, position=target_pos)
+        wc.collected_counts = {'puzzle': 0}
+        wc.is_in_main = lambda: True
+        wc.interact_row = lambda *a, **kw: None
+        wc._try_puzzle_grid_slots = lambda *a, **kw: (blind_casts.append((a, kw)) or True)
+        wc._open_puzzle_reward_chest = lambda *a, **kw: False
+        wc.loop = lambda timeout=20: iter(range(4))
+        monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: False)
+        monkeypatch.setattr(col.OCR_PUZZLE_HINT, 'ocr_single_line', lambda img: '')
+        monkeypatch.setattr(col, 'puzzle_spawner_meta', lambda sp: {'name': '菜鸡喷泉', 'element': '水'})
+        monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
+
+        wc._minimap_target_obs = MinimapTargetObservation(
+            target_key=target.key, kind='kibo_puzzle', plane=100000, target_pos=target_pos, present=0, absent=2
+        )
+        assert wc._should_blind_cast_puzzle(stop) is False
+        assert wc.collect_puzzle(stop) == 'done'
+        assert blind_casts == []
+        assert wc.collected_counts['puzzle'] == 1
+
+        # 3. Conversely, when minimap radar confirmed `state is True` (unfinished icon WAS visible on approach)
+        #    and neither puzzle trigger nor reward chest ever activated, `collect_puzzle` refuses false-DONE -> FAILED!
+        wc._minimap_target_obs = MinimapTargetObservation(
+            target_key=target.key, kind='kibo_puzzle', plane=100000, target_pos=target_pos, present=2, absent=0
+        )
+        wc._try_puzzle_grid_slots = lambda *a, **kw: (blind_casts.append((a, kw)) or False)
+        assert wc.collect_puzzle(stop) == 'failed'
+        assert len(blind_casts) == 1
+
+
 
 

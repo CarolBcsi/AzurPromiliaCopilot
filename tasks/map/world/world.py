@@ -671,12 +671,32 @@ class World(MapControl, BigmapScan):
         """
         if height is None and stop.target is not None:
             height = stop.target.height or None
-        if height is not None:
-            plane_here = (
-                getattr(stop.target, 'plane', None) if stop.target is not None else None
-            ) or getattr(getattr(self, 'minimap', None), 'plane', None)
-            if plane_here:
-                height = self.world_walk_floor_height(plane_here, stop.position, height)
+        plane_here = (
+            getattr(stop.target, 'plane', None) if stop.target is not None else None
+        ) or getattr(getattr(self, 'minimap', None), 'plane', None)
+        if height is not None and plane_here:
+            height = self.world_walk_floor_height(plane_here, stop.position, height)
+        from tasks.map.minimap.radar import RADAR_SPECS, MinimapTargetObservation
+        stop_kind = getattr(stop, 'kind', '') or (getattr(stop.target, 'kind', '') if stop.target is not None else '')
+        stop_key = getattr(stop.target, 'key', '') if stop.target is not None else ''
+        if stop_kind in RADAR_SPECS and hasattr(self, 'minimap'):
+            prev_obs = getattr(self, '_minimap_target_obs', None)
+            if (
+                prev_obs is None
+                or (stop_key and prev_obs.target_key != stop_key)
+                or math.dist(prev_obs.target_pos, stop.position) > 1.0
+            ):
+                self._minimap_target_obs = MinimapTargetObservation(
+                    target_key=stop_key,
+                    kind=stop_kind,
+                    plane=int(plane_here or 0),
+                    target_pos=(float(stop.position[0]), float(stop.position[1])),
+                )
+            self.minimap.observer = self._minimap_target_obs.observe
+        else:
+            self._minimap_target_obs = None
+            if hasattr(self, 'minimap'):
+                self.minimap.observer = None
         threshold = threshold or self.route_threshold(stop)
         checks = [check for check, _ in self.world_interrupts()]
         # A LinkPoint of the navigation mesh stays the position of its waypoint: the walk steps, jumps or drops there
@@ -704,49 +724,53 @@ class World(MapControl, BigmapScan):
         handlers = {check.__name__: handler for check, handler in self.world_interrupts() + self.world_hud_interrupts()}
         detours = list(self.DETOUR_SIDES)
         relocations = 0
-        while waypoints:
-            results = self.goto(*waypoints)
-            reached = sum(1 for r in results if r == 'arrive')
-            last = results[-1] if results else 'arrive'
-            if last == 'arrive' and reached >= len(waypoints):
-                return 'arrive'
-            # Go on from the waypoint that stopped
-            waypoints = waypoints[reached:]
-            if last in handlers:
-                logger.info(f'World interrupt: {last}')
-                before_int = self.minimap.position
-                handled = handlers[last]()
-                after_int = self.minimap.position
-                if last == 'is_world_combat' and handled is False:
-                    return 'combat'
-                if last in ('is_world_combat', 'is_world_dead') or (
-                    before_int is not None and after_int is not None and math.dist(before_int, after_int) > 4.0
-                ):
-                    # A fight, revive, or HUD chest detour moved her (often down a cliff layer): refresh unambiguous
-                    # single-layer ground height at `after_int` and re-plan cleanly to `stop.position`.
-                    if after_int is not None and getattr(self.minimap, 'plane', None) and hasattr(self, 'nav_walk'):
-                        walk_int = self.nav_walk()
-                        mesh_int = getattr(walk_int, 'mesh', None) if walk_int is not None else None
-                        if mesh_int is not None and hasattr(self, 'nav_height_set'):
-                            int_ys = [
-                                float(mesh_int.height(tr, after_int))
-                                for tr in mesh_int.candidates(after_int, radius=2.0)
-                                if mesh_int.contains(tr, after_int)
-                            ]
-                            if int_ys and max(int_ys) - min(int_ys) <= 3.5:
-                                self.nav_height_set(int_ys[0], after_int)
-                    waypoints = [w for w in waypoints if w.position == tuple(stop.position)] or waypoints[-1:]
-                continue
-            if last == 'lost':
-                relocations += 1
-                if relocations <= self.RELOCATIONS and self.world_relocate():
+        try:
+            while waypoints:
+                results = self.goto(*waypoints)
+                reached = sum(1 for r in results if r == 'arrive')
+                last = results[-1] if results else 'arrive'
+                if last == 'arrive' and reached >= len(waypoints):
+                    return 'arrive'
+                # Go on from the waypoint that stopped
+                waypoints = waypoints[reached:]
+                if last in handlers:
+                    logger.info(f'World interrupt: {last}')
+                    before_int = self.minimap.position
+                    handled = handlers[last]()
+                    after_int = self.minimap.position
+                    if last == 'is_world_combat' and handled is False:
+                        return 'combat'
+                    if last in ('is_world_combat', 'is_world_dead') or (
+                        before_int is not None and after_int is not None and math.dist(before_int, after_int) > 4.0
+                    ):
+                        # A fight, revive, or HUD chest detour moved her (often down a cliff layer): refresh unambiguous
+                        # single-layer ground height at `after_int` and re-plan cleanly to `stop.position`.
+                        if after_int is not None and getattr(self.minimap, 'plane', None) and hasattr(self, 'nav_walk'):
+                            walk_int = self.nav_walk()
+                            mesh_int = getattr(walk_int, 'mesh', None) if walk_int is not None else None
+                            if mesh_int is not None and hasattr(self, 'nav_height_set'):
+                                int_ys = [
+                                    float(mesh_int.height(tr, after_int))
+                                    for tr in mesh_int.candidates(after_int, radius=2.0)
+                                    if mesh_int.contains(tr, after_int)
+                                ]
+                                if int_ys and max(int_ys) - min(int_ys) <= 3.5:
+                                    self.nav_height_set(int_ys[0], after_int)
+                        waypoints = [w for w in waypoints if w.position == tuple(stop.position)] or waypoints[-1:]
                     continue
-                return 'lost'
-            if last == 'stuck' and detours:
-                self.route_detour(waypoints[0].position, detours.pop(0))
-                continue
-            return last
-        return 'arrive'
+                if last == 'lost':
+                    relocations += 1
+                    if relocations <= self.RELOCATIONS and self.world_relocate():
+                        continue
+                    return 'lost'
+                if last == 'stuck' and detours:
+                    self.route_detour(waypoints[0].position, detours.pop(0))
+                    continue
+                return last
+            return 'arrive'
+        finally:
+            if hasattr(self, 'minimap'):
+                self.minimap.observer = None
 
     def route_detour(self, target, side):
         """

@@ -2040,6 +2040,18 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 return FAILED
             self.collected_counts['wumi'] += 1
             return DONE
+        if (
+            self._minimap_stop_icon_state(stop) is False
+            and not self._is_standing_on_overhead_roof(stop)
+            and self.interact_row(WUMI_INTERACTIONS) is None
+        ):
+            here_w = getattr(getattr(self, 'minimap', None), 'position', None)
+            if here_w is None or math.dist(here_w, stop.position) <= 4.5:
+                logger.info(
+                    f'Wumi at {stop}: minimap radar confirmed no unfinished icon on approach (already collected)'
+                )
+                self.collected_counts['wumi'] += 1
+                return DONE
 
         wumi_wait_s = max(self.WUMI_ROW_WAIT, 4.2) if is_live else self.WUMI_ROW_WAIT
         t0 = _time.monotonic()
@@ -2850,12 +2862,33 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             self._close_puzzle_grid()
         return False
 
+    def _minimap_stop_icon_state(self, stop) -> Optional[bool]:
+        """
+        Return the minimap radar approach verdict for `stop` (`True` = unfinished icon seen on minimap,
+        `False` = clean base-map terrain confirmed with no icon across >= 2 frames, `None` = inconclusive).
+        """
+        obs = getattr(self, '_minimap_target_obs', None)
+        if obs is None or stop is None:
+            return None
+        target = getattr(stop, 'target', None)
+        stop_key = getattr(target, 'key', '') if target is not None else ''
+        if stop_key and obs.target_key:
+            if obs.target_key != stop_key:
+                return None
+        elif math.dist(obs.target_pos, stop.position) > 1.0:
+            return None
+        return obs.state
+
     def _should_blind_cast_puzzle(self, stop) -> bool:
         """
-        Only blind-cast on `no puzzle trigger present` when the sub-region's official `探索度` puzzle counter
-        is unknown or still incomplete (`done < total`) and this target was not already verified `done`.
+        Only blind-cast on `no puzzle trigger present` when:
+        1. The minimap radar did NOT already confirm the puzzle icon is absent (`False`), AND
+        2. The sub-region's official `探索度` puzzle counter is unknown or still incomplete (`done < total`)
+           and this target was not already verified `done`.
         Prevents opening `奇波解谜网格` repeatedly at already-cleared puzzle monuments (Issue #12).
         """
+        if self._minimap_stop_icon_state(stop) is False:
+            return False
         target = getattr(stop, 'target', None)
         if target is None:
             return True
@@ -3042,9 +3075,33 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
 
         if hasattr(self, 'ensure_on_foot'):
             self.ensure_on_foot()
+        radar_state = self._minimap_stop_icon_state(stop)
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        if (
+            radar_state is False
+            and self.is_in_main()
+            and not self._is_standing_on_overhead_roof(stop)
+            and (here is None or math.dist(here, stop.position) <= 4.5)
+        ):
+            if self.interact_row(PUZZLE_REWARD_CHEST_INTERACTIONS) is not None:
+                self._open_puzzle_reward_chest(stop, desc)
+                self.collected_counts['puzzle'] += 1
+                return DONE
+            hint_fast = OCR_PUZZLE_HINT.ocr_single_line(self.device.image)
+            if (
+                not is_puzzle_button_ready(self.device.image)
+                and '奇波' not in hint_fast
+                and '解谜' not in hint_fast
+                and self.interact_row(PUZZLE_INTERACTIONS) is None
+            ):
+                logger.info(
+                    f'Puzzle {desc}: minimap radar confirmed no unfinished icon on approach '
+                    f'(already solved, skipping blind-cast)'
+                )
+                self.collected_counts['puzzle'] += 1
+                return DONE
         # If arrival stopped ~1-4m away (especially `creature_puzzle` 999004/999006/999008 where `'调查'`/`'开启'`
         # only triggers within ~1.2m), walk squarely into trigger range before checking prompts.
-        here = getattr(getattr(self, 'minimap', None), 'position', None)
         nudge_min = 0.95 if is_creature else 1.8
         nudge_tol = 0.85 if is_creature else 1.2
         if here is not None and nudge_min < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
@@ -3367,8 +3424,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 f'refusing blind-cast / false DONE -> FAILED'
             )
             return FAILED
-        logger.info(f'Puzzle {desc}: no puzzle trigger present (already solved)')
+        logger.info(f'Puzzle {desc}: no puzzle trigger present')
         blind_casted = False
+        blind_opened_chest = False
         if not grid_tried and prefer_grid_first and self.is_in_main() and self._should_blind_cast_puzzle(stop):
             # Active combat squad lacks this puzzle's element -> golden halo stays OFF and translucent
             # hint OCR can miss on bright terrain (live-verified on 丰饶谷地 冰/光/水 puzzles!).
@@ -3388,9 +3446,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     logger.info(f'Puzzle {desc}: late 调查 row surfaced at monument, tapping & re-casting {elem}')
                     if self.interact_until_gone(PUZZLE_INTERACTIONS, wait=1.8, taps=2, retap=1.5, settle=0.8):
                         self._try_puzzle_grid_slots(desc, element=elem, single_shot=True)
-                self._open_puzzle_reward_chest(stop, desc, wait_spawn=chest_wait_s)
+                blind_opened_chest = self._open_puzzle_reward_chest(stop, desc, wait_spawn=chest_wait_s)
             else:
-                self._open_puzzle_reward_chest(stop, desc)
+                blind_opened_chest = self._open_puzzle_reward_chest(stop, desc)
+        if radar_state is True and not blind_opened_chest and not (blind_casted and is_spirit):
+            logger.warning(
+                f'Puzzle {desc}: minimap radar saw unfinished icon on approach, '
+                f'but no puzzle trigger or reward chest activated -> FAILED'
+            )
+            return FAILED
         if is_spirit and is_live and cast_t0 is not None:
             rem_sp = 5.2 - (_time.monotonic() - cast_t0)
             if rem_sp > 0.2:
