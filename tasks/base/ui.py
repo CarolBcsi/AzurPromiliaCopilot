@@ -83,7 +83,7 @@ class UI(PopupHandler):
                 continue
             # Most full screen pages have the same X at the top right, sub pages have a return arrow there,
             # closing them one by one ends on a known page
-            if self.appear_then_click(MENU_CLOSE, interval=2):
+            if self.handle_ui_close():
                 timeout.reset()
                 continue
             if self.handle_ui_back():
@@ -340,6 +340,21 @@ class UI(PopupHandler):
                 self.device.click(button)
                 clicks += 1
                 timer.reset()
+
+    def handle_ui_close(self, interval=2):
+        """
+        The close X at the top right of full-screen or 3D-scene panels (e.g. 投食点, 星之旅录)
+
+        Returns:
+            bool: If clicked
+        """
+        if self.appear_then_click(MENU_CLOSE, interval=interval):
+            return True
+        # Over the 3D scene the background behind the white X changes with the place and the time of day
+        if self.match_white(MENU_CLOSE, interval=interval):
+            self.device.click(MENU_CLOSE)
+            return True
+        return False
 
     def handle_ui_back(self, interval=2):
         """

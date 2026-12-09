@@ -8,7 +8,6 @@ and collected. The quest hands over the materials of its own dishes (the reward 
 """
 from alasio.logger import logger
 
-from tasks.base.page import page_home_cook
 from tasks.home.cook import HomeCook
 from tasks.home.keywords import HomeCooking
 
@@ -83,7 +82,8 @@ class StoryCraft(HomeCook):
             logger.warning(f'Story cook: no recipe makes item {item}')
             return False
         logger.hr(f'Story cook {recipe.cn} x{count}', level=2)
-        self.ui_ensure(page_home_cook)
+        if not self.cook_open():
+            return False
         self.panel_collect()
         if not self.cook_select(recipe.cn):
             return False

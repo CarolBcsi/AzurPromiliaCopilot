@@ -52,6 +52,14 @@ class TestUnknownPage:
     @image('base/world_day.webp')
     def test_no_return_arrow_on_world(self, main: UI):
         assert not main.handle_ui_back()
+        assert not main.handle_ui_close()
+
+    @image('freebies/journey_nothing.webp')
+    def test_close_x_over_bright_scene(self, main: UI):
+        # Bright starry/3D background behind the white top-right X (like 投食点 / 星之旅录 where baked luma < 0.85)
+        assert not main.appear(MENU_CLOSE)
+        assert main.match_white(MENU_CLOSE)
+        assert main.handle_ui_close()
 
     @image('base/popup_confirm.webp')
     def test_confirm_dialog(self, main: UI):

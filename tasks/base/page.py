@@ -253,7 +253,7 @@ page_achievement.link(MENU_CLOSE, destination=page_menu)
 """
 Homestead (tasks/home)
 """
-from assets.home.cook.asset import BUILDING_CHECK, BUILDING_GOTO_COOK, COOK_CHECK  # noqa: E402
+from assets.home.cook.asset import BUILDING_CHECK, COOK_CHECK  # noqa: E402
 from assets.home.farm.asset import FARM_CHECK, FARM_GOTO_SEED, SEED_CHECK  # noqa: E402
 from assets.home.food.asset import FOOD_CHECK  # noqa: E402
 from assets.home.hatch.asset import HATCH_CHECK  # noqa: E402
@@ -283,12 +283,12 @@ page_home_farm.link(MENU_CLOSE, destination=page_home)
 page_home_seed = Page(SEED_CHECK)
 page_home_farm.link(FARM_GOTO_SEED, destination=page_home_seed)
 page_home_seed.link(MENU_CLOSE, destination=page_home_farm)
-# 建筑管理 and its 烹饪锅
+# 建筑管理 and its 烹饪锅 (烹饪锅 / 料理铺 tiles are located dynamically via HomeBuildingList in tasks/home/cook.py,
+# never via a fixed NO.5 slot template that misclicks another building such as 投食点 on other homesteads)
 page_home_building = Page(BUILDING_CHECK)
 page_home.link(HOME_GOTO_BUILDING, destination=page_home_building)
 page_home_building.link(MENU_BACK, destination=page_home)
 page_home_cook = Page(COOK_CHECK)
-page_home_building.link(BUILDING_GOTO_COOK, destination=page_home_cook)
 page_home_cook.link(MENU_CLOSE, destination=page_home_building)
 # 孵化桩, one panel per hatchery; tasks/home/hatch.py finds the tiles in the building list
 page_home_hatch = Page(HATCH_CHECK)

@@ -6,14 +6,20 @@ of the batch); the Home task feeds the table from the stock.
 """
 import math
 
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.ocr.ocr import Ocr
-from tasks.base.page import page_home_cook
+from tasks.base.page import page_home_building, page_home_cook, page_home_produce
+from tasks.home.building import BUILDING_LIST_DRAG, HomeBuildingList
 from tasks.home.feed import HomeFeed
-from tasks.home.keywords import HomeCooking, HomeFood
+from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood
 from tasks.home.needs import needs_save
-from tasks.home.panel import PanelTabs, ProductionPanel
+from tasks.home.panel import PANEL_QUEUE, PanelTabs, ProductionPanel
+
+# Cooking buildings in 建筑管理: 烹饪锅 (10001) and upgraded 料理铺 (2027, same 5-tab ProductionPanel)
+COOKING_POT_ID = 10001
+KITCHEN_ID = 2027
 
 # The tabs of the pot: 近期 全部 恢复 战斗 生存, every recipe is in 全部
 COOK_TABS = 5
@@ -46,7 +52,90 @@ def cook_recipes():
     return [r for r in HomeCooking.all() if r.materials and r.time > 0]
 
 
-class HomeCook(ProductionPanel, HomeFeed):
+class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
+    def cook_buildings(self):
+        """Return placed-candidate cooking buildings in priority order (`烹饪锅`, then `料理铺`)."""
+        out = []
+        for bid in (COOKING_POT_ID, KITCHEN_ID):
+            building = HomeBuilding.find_or_none(bid)
+            if building is not None:
+                out.append(building)
+        return out
+
+    def cook_find_tile(self):
+        """
+        Locate `烹饪锅` (or upgraded `料理铺`) in `建筑管理` regardless of `NO.x` slot order or
+        finished-dish bubbles (fixes Issue #13 where a static `NO.5` template clicked `投食点`).
+        """
+        targets = self.cook_buildings()
+        if not targets:
+            return None
+        layout = self.building_layout()
+
+        def _pick(found):
+            if not found:
+                return None
+            for wanted in targets:
+                for building, tile, _slot in found:
+                    if building.id == wanted.id:
+                        return tile
+            return found[0][1]
+
+        tile = BUILDING_LIST_DRAG.insight(
+            self,
+            find=lambda: _pick(self.building_view_scan(targets=targets, layout=layout)[0]),
+        )
+        if tile is None:
+            self.building_list_enter()
+            tile = BUILDING_LIST_DRAG.insight(
+                self,
+                find=lambda: _pick(
+                    self.building_view_scan(targets=targets, layout=layout, ocr_fallback=True)[0]
+                ),
+            )
+        layout.save()
+        if tile is None:
+            logger.warning('No 烹饪锅 or 料理铺 in the building list')
+            self.building_list_enter()
+        return tile
+
+    def cook_open(self) -> bool:
+        """
+        Open the `烹饪锅` (or `料理铺`) production panel via `HomeBuildingList` pixel-sprite & OCR scan.
+
+        Returns:
+            bool: True if the cooking panel is open, False if no cooking building is placed
+        """
+        if getattr(self, 'device', None) is None:
+            return True
+        if self.ui_page_appear(page_home_cook):
+            return True
+        self.building_list_enter()
+        self.building_collect()
+        tile = self.cook_find_tile()
+        if tile is None:
+            return False
+        wrong_panel = Timer(4.0, count=6)
+        for _ in self.loop(skip_first=False, timeout=20):
+            if self.ui_page_appear(page_home_cook) or self.ui_page_appear(page_home_produce):
+                self.wait_until_stable(PANEL_QUEUE)
+                return True
+            if self.ui_page_appear(page_home_building):
+                wrong_panel.clear()
+                self.click_interval(tile, interval=3)
+                continue
+            if self.ui_additional():
+                wrong_panel.clear()
+                continue
+            wrong_panel.start()
+            if wrong_panel.reached():
+                logger.warning('Opened non-cooking building panel from 建筑管理, closing back')
+                if not self.handle_ui_close(interval=1.5):
+                    self.handle_ui_back(interval=1.5)
+                wrong_panel.reset()
+        logger.warning('Cooking panel did not open in time')
+        return False
+
     def _max_tab_orange(self, count: int) -> int:
         image = self.device.image
         best = 0
@@ -125,9 +214,14 @@ class HomeCook(ProductionPanel, HomeFeed):
         logger.hr('Home cook', level=1)
         conf = self.config.HomeCook
         recipe = HomeCooking.find(conf.Recipe)
-        self.ui_ensure(page_home_cook)
+        if not self.cook_open():
+            return 0
         self.panel_collect()
-        self.ui_ensure(page_home_cook)
+        if getattr(self, 'device', None) is not None and not (
+            self.ui_page_appear(page_home_cook) or self.ui_page_appear(page_home_produce)
+        ):
+            if not self.cook_open():
+                return 0
         if not self.cook_select(recipe.cn):
             return 0
         card = self.panel_card([m.amount for m in recipe.materials])

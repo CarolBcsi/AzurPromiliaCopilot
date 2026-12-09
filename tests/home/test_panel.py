@@ -162,3 +162,83 @@ class TestQuantity:
         ocr = QueueRowDuration((0, 0, 10, 10), name='OCR_ROW_TIME')
         assert ocr.format_result('等待中') == timedelta(0)
         assert ocr.format_result('02:19') == timedelta(minutes=2, seconds=19)
+
+
+class TestIssue13CookBuildingLookup:
+    def test_page_home_building_has_no_static_no5_cook_link(self):
+        from tasks.base.page import page_home_building, page_home_cook
+
+        assert page_home_cook not in page_home_building.links
+        assert page_home_cook.links[page_home_building].name == 'MENU_CLOSE'
+
+    def test_cook_open_skips_no5_feeding_trough_and_scrolls_to_pot(self, clock, tmp_path):
+        import cv2
+        from tasks.home.building import BuildingLayoutRecord, building_icon
+        from tasks.home.keywords import HomeBuilding
+
+        # Build Page 1 from `building_bubble_mid.webp` (which has NO 烹饪锅; has 孵化桩/风车磨坊/制革台/纺车)
+        # and composite `13005 投食点` onto the middle tile (`NO.5` slot around (500, 465)) to reproduce
+        # Issue #13 where `NO.5` on the user's homestead was `投食点` while `烹饪锅` was on Page 2.
+        page1 = frame('building_bubble_mid').copy()
+        trough = HomeBuilding.find(13005)
+        tr_rgb, tr_mask = building_icon(trough).template(0.88)
+        th, tw = tr_rgb.shape[:2]
+        page1[460:460 + th, 495:495 + tw] = np.where(tr_mask > 0, tr_rgb, page1[460:460 + th, 495:495 + tw])
+        # Page 2 (`building_top_bubble.webp`) has `烹饪锅` at (545, 515)
+        page2 = frame('building_top_bubble')
+        cook_panel = frame('cook_idle')
+
+        class _SimIssue13(SimDevice):
+            def __init__(self):
+                self.mode = 'list_p1'
+                super().__init__(clock)
+
+            def render(self):
+                if self.mode == 'cook':
+                    return cook_panel
+                if self.mode == 'list_p2':
+                    return page2
+                return page1
+
+            def drag(self, p1, p2, *a, **kw):
+                super().drag(p1, p2, *a, **kw)
+                if self.mode == 'list_p1' and p2[1] < p1[1]:
+                    self.mode = 'list_p2'
+                elif self.mode == 'list_p2' and p2[1] > p1[1]:
+                    self.mode = 'list_p1'
+
+            def on_click(self, button):
+                if button.name == 'BUILDING_10001' and self.mode == 'list_p2':
+                    self.mode = 'cook'
+                elif button.name == 'BUILDING_GOTO_COOK':
+                    raise AssertionError('Must never click hardcoded NO.5 BUILDING_GOTO_COOK')
+
+        dev = _SimIssue13()
+        main = HomeCook(Config('template'), device=dev)
+        main._building_layout = BuildingLayoutRecord.for_config('issue13', folder=str(tmp_path))
+        # Ensure `13005 投食点` is genuinely visible on Page 1 while `10001 烹饪锅` is NOT on Page 1
+        assert building_icon(trough).find(page1) is not None
+        assert building_icon(HomeBuilding.find(10001)).find(page1) is None
+        assert cv2 is not None
+
+        assert main.cook_open() is True
+        assert dev.mode == 'cook'
+        assert 'BUILDING_10001' in names(dev)
+
+    def test_cook_without_pot_or_kitchen_returns_zero_cleanly(self, clock, tmp_path, monkeypatch):
+        from tasks.home import building as home_building
+        from tasks.home.building import BuildingLayoutRecord
+
+        page_no_pot = frame('building_bubble_mid')
+
+        class _SimNoPot(SimDevice):
+            def render(self):
+                return page_no_pot
+
+        dev = _SimNoPot(clock)
+        main = HomeCook(Config('template'), device=dev)
+        main._building_layout = BuildingLayoutRecord.for_config('nopot', folder=str(tmp_path))
+        monkeypatch.setattr(home_building.OCR_BUILDING_LIST, 'detect_and_ocr', lambda img: [])
+
+        assert main.cook() == 0
+

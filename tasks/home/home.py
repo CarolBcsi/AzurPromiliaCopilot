@@ -5,7 +5,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import getnow
 from alasio.logger import logger
 
-from tasks.base.page import page_home, page_home_cook
+from tasks.base.page import page_home, page_home_cook, page_home_produce
 from tasks.home.base import home_hours
 from tasks.home.collect import HomeCollect
 from tasks.home.construct import HomeConstruct
@@ -103,7 +103,8 @@ class HomeCookTask(HomeCook):
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
         self.device.screenshot()
-        finish = self.panel_finish_times() if self.ui_page_appear(page_home_cook) else []
+        in_cook = self.ui_page_appear(page_home_cook) or self.ui_page_appear(page_home_produce)
+        finish = self.panel_finish_times() if in_cook else []
         chore_delay(self.config, finish)
 
 

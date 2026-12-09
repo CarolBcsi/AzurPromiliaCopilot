@@ -459,7 +459,7 @@ class HomeBuildingList(HomeUI):
                 return None
         return None
 
-    def building_view_scan(self, targets=None, layout=None):
+    def building_view_scan(self, targets=None, layout=None, ocr_fallback=False):
         """
         Inspect the current page_home_building viewport via pixel sprites first, falling back to
         single-pass OCR + NO.x grid anchor resolution when needed.
@@ -467,6 +467,7 @@ class HomeBuildingList(HomeUI):
         Args:
             targets (list[HomeBuilding] | None): Buildings sought in this view (None matches all)
             layout (BuildingLayoutRecord | None): Layout cache override
+            ocr_fallback (bool): Force OCR + NO.x anchor scan when unique sprites did not match
 
         Returns:
             tuple[list[tuple[HomeBuilding, ClickButton, int]], list[tuple[int, tuple[int, int]]]]:
@@ -493,7 +494,9 @@ class HomeBuildingList(HomeUI):
                 b.pixel_icon_file and b.pixel_icon_file not in shared and b.production_group
                 for b in targets
             )
-            if all_unique_prod and (sprite_hits or not any(layout.slots_of(b.id) for b in targets)):
+            if all_unique_prod and (
+                sprite_hits or (not ocr_fallback and not any(layout.slots_of(b.id) for b in targets))
+            ):
                 sprite_hits.sort(key=lambda item: (item[1].area[1] // 120, item[1].area[0]))
                 return sprite_hits, []
 
