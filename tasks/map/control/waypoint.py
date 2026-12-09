@@ -246,10 +246,6 @@ class GotoController:
         self.waypoint = waypoint
         self.end = end
         self.threshold = waypoint.get_threshold(end)
-        if not end and waypoint.threshold is None and getattr(motion, 'WALK_SPEED', 0.) >= 6.0:
-            # Ground mounts (`MountMotion`) turn on a ~4.9m minimum radius; widen unpinned intermediate
-            # `via` thresholds from 3.0m to 5.6m so multi-waypoint riding never orbits a via point forever.
-            self.threshold = max(self.threshold, 5.6)
         self.motion = motion
         # Bearing that the joystick up pushes to; None until the minimap cone or a move tells
         self.camera = camera
@@ -293,6 +289,8 @@ class GotoController:
         self.predictive_stops = 0
         self.approach_bearing = None
         self.overshot = False
+        self.last_via_bearing = None
+        self.via_orbit_sweep = 0.
         # Position when the finger went down, and the number of times it was put down again
         self.down_position = None
         self.retouches = 0
@@ -565,9 +563,18 @@ class GotoController:
         target_bearing = bearing(position, target)
         if self.start_distance is None:
             self.start_distance = remain
+        if not self.end and remain <= 7.5:
+            if self.last_via_bearing is not None:
+                self.via_orbit_sweep += abs(angle_diff(target_bearing, self.last_via_bearing))
+            self.last_via_bearing = target_bearing
+        else:
+            self.via_orbit_sweep = 0.
+            self.last_via_bearing = None
 
-        # Arrive
-        if remain <= self.threshold:
+        # Arrive (or break out of a >=150 deg mounted orbit loop around an unpinned intermediate via point)
+        if remain <= self.threshold or (
+            not self.end and self.waypoint.threshold is None and remain <= 6.5 and self.via_orbit_sweep >= 150.
+        ):
             if not self.end:
                 return Command('arrive')
             if self.down:

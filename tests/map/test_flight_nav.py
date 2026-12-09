@@ -1228,8 +1228,12 @@ def test_goto_fly_skips_hover_climb_overshoot_when_already_above_cliff_and_ignor
     assert res == ['arrive']
     assert hover_climbs == []
 
-    # Ground MountMotion intermediate via points (`end=False`) widen threshold to >=5.6m to prevent 4.9m orbit
+    # Ground MountMotion intermediate via points (`end=False`) keep 3.0m initial threshold (so close-turn
+    # damping throttles `run=False`), then break >=150 deg circular orbit loops within 6.5m automatically.
     via_ctrl = GotoController(Waypoint((-690.4, 154.4)), end=False, camera=220.0, motion=MountMotion)
-    assert via_ctrl.threshold >= 5.6
+    assert via_ctrl.threshold == pytest.approx(3.0)
+    assert via_ctrl.step((-694.8, 155.1), 0.0).action == 'steer'
+    assert via_ctrl.step((-689.9, 150.8), 0.4).action == 'steer'
+    assert via_ctrl.step((-685.6, 153.7), 0.8).action == 'arrive'
     end_ctrl = GotoController(Waypoint((-690.4, 154.4)), end=True, camera=220.0, motion=MountMotion)
     assert end_ctrl.threshold == pytest.approx(1.5)
