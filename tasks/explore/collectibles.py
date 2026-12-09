@@ -4503,12 +4503,38 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if res in ('shiny', 'avoid'):
             logger.warning(f'WorldBoss {label}: aborted safely ({res}), never attacking special/wild kibo')
             return SKIP
-        if res == 'none' and int(boss_id or 0) in (1011001, 1011002):
-            logger.info(
-                f'WorldBoss {label}: not spawned yet (gated by Main Story quest 102030/102035), '
-                f'skipping without poisoning leg failure streak'
+        chest_anchor = tuple(stop.position)
+        if stop.target is not None:
+            for ct in boss_chest_targets(stop.target.plane):
+                if ct.ref == boss_id:
+                    chest_anchor = tuple(ct.position)
+                    break
+        if res == 'none':
+            # If the boss was already defeated in an earlier session while its Golden First-Kill Chest (`50103`,
+            # `'开启宝箱'`) remained unopened in the arena (e.g. `暗夜守望者` at `(-138.5, 1313.1)`), claim the chest
+            # before deciding whether the boss is story-gated or missing!
+            unclaimed = self.harvest_nearby_chests(
+                anchor_pos=chest_anchor,
+                max_chests=2,
+                radius=25.0,
+                look_around=True,
             )
-            return SKIP
+            if unclaimed > 0:
+                if self._active_route_record is not None and stop.target is not None:
+                    for ct in boss_chest_targets(stop.target.plane):
+                        if ct.ref == boss_id:
+                            self._active_route_record.done(ct)
+                self.collected_counts['boss'] += 1
+                logger.info(
+                    f'WorldBoss {label}: already defeated earlier, claimed {unclaimed} remaining first-kill chest(s)!'
+                )
+                return DONE
+            if int(boss_id or 0) in (1011001, 1011002):
+                logger.info(
+                    f'WorldBoss {label}: not spawned yet (gated by Main Story quest 102030/102035), '
+                    f'skipping without poisoning leg failure streak'
+                )
+                return SKIP
         if res not in ('win', 'caught'):
             logger.warning(f'WorldBoss {label}: fight did not complete (result={res!r})')
             return FAILED
@@ -4518,12 +4544,6 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         for _ in self.loop(timeout=4.0):
             if spawn_wait.reached():
                 break
-        chest_anchor = tuple(stop.position)
-        if stop.target is not None:
-            for ct in boss_chest_targets(stop.target.plane):
-                if ct.ref == boss_id:
-                    chest_anchor = tuple(ct.position)
-                    break
         opened = self.harvest_nearby_chests(
             anchor_pos=chest_anchor,
             max_chests=2,

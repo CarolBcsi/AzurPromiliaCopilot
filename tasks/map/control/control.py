@@ -2031,7 +2031,18 @@ class MapControl(MountSnackMixin, NavState):
                                     for tr in mesh_g.candidates(landed, radius=1.2)
                                     if mesh_g.contains(tr, landed)
                                 ]
-                                if landed_ys and not any(abs(y - end_y) <= 4.0 for y in landed_ys):
+                                near_upper_edge = (
+                                    landed_dist <= 3.5
+                                    and any(
+                                        abs(float(mesh_g.height(tr, landed)) - end_y) <= 4.0
+                                        for tr in mesh_g.candidates(landed, radius=2.4)
+                                    )
+                                )
+                                if (
+                                    landed_ys
+                                    and not near_upper_edge
+                                    and not any(abs(y - end_y) <= 4.0 for y in landed_ys)
+                                ):
                                     logger.warning(
                                         f'GotoFly {fly_wp}: drop-landed off upper platform at {landed} '
                                         f'(ys={[round(y, 1) for y in landed_ys]} vs end_y={end_y:.1f}), reporting stuck'
