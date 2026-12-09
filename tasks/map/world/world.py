@@ -435,17 +435,18 @@ class World(MapControl, BigmapScan):
             heights = (self.nav_height_here(standing), height) if height is not None else None
             choice = choose_start(walk, None if landing else standing, position, landings, radius=radius,
                                   heights=heights)
+            plane_id = MapPlane.find(plane).id
             if choice.kind == 'unresolved' and heights is not None and height is not None:
-                # Only fall back to height-agnostic NavMesh start when the target floats off every NavMesh
-                # layer (>3 m vertical gap); keep strict layer isolation for real multi-story floors (e.g.
-                # underground doorways directly below a surface plaza).
+                # Only fall back to height-agnostic NavMesh start when the target floats in open air off every
+                # NavMesh layer (>3 m vertical gap); never drop `heights` on covered under-roof targets (e.g.
+                # un-meshed cave grotto `丰饶谷地 wumi 2500154` at `(-60.8, 947.6, y=259.6)` under a `y=295.7 m`
+                # mountain roof), which would route onto the mountain roof instead of `world_open_air_lip`.
                 mesh = getattr(walk, 'mesh', None)
                 cands = mesh.candidates(position) if mesh is not None else ()
                 min_dy = min((abs(float(mesh.height(t, position)) - height) for t in cands), default=math.inf)
-                if min_dy > 3.0:
+                if min_dy > 3.0 and not self.nav_has_roof_above(plane_id, position, height):
                     choice = choose_start(walk, None if landing else standing, position, landings, radius=radius,
                                           heights=None)
-            plane_id = MapPlane.find(plane).id
             max_fly = self._fly_max_dist() if hasattr(self, '_fly_max_dist') else self.FLY_MAX_DIST
             if self.nav_fly_plane_allowed(plane=plane_id) and not self.nav_has_roof_above(plane_id, position, height):
                 # Evaluate open-air direct flight starts (standing or usable landing within max_fly, clear of
