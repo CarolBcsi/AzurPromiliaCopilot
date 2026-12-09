@@ -1759,6 +1759,283 @@ class TestLiveCalibratedUpgrades:
         wc_hollow.nav_height = 131.5
         assert wc_hollow._is_standing_on_overhead_roof(stop_2610144) is True
 
+    def test_puzzle_grid_visual_element_badge_shift_and_post_dissolve_resweep(self, monkeypatch):
+        import math
+        from types import SimpleNamespace
+        from tasks.explore import collectibles as col
+        from tasks.explore.collectibles import (
+            PUZZLE_GRID_CENTERS,
+            PUZZLE_GRID_SLOTS,
+            _load_petelem_templates,
+            puzzle_grid_detect_slot_elements,
+        )
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+
+        tpls = {cn: (rgb, mask) for cn, rgb, mask, _denom in _load_petelem_templates()}
+        assert set(tpls) == {'火', '风', '地', '木', '冰', '水', '雷', '光', '暗'}
+
+        # Build a 1280x720 RGB puzzle-grid frame simulating `一键装配` HomeLabour shift:
+        # slot 1 = 火, slot 2 = 风, slot 3 = 木 (shifted because 地 Kibo was busy at Home!), slot 8 = 地
+        grid_img = np.full((720, 1280, 3), 58, dtype=np.uint8)
+        shifted_map = {
+            0: '火',
+            1: '风',
+            2: '木',
+            7: '地',
+        }
+        for idx, cn in shifted_map.items():
+            cx, cy = PUZZLE_GRID_CENTERS[idx]
+            # Draw high-contrast portrait noise so puzzle_grid_populated_slots detects the slot
+            rng = np.random.default_rng(100 + idx)
+            grid_img[cy - 22:cy + 22, cx - 26:cx + 26] = rng.integers(70, 235, size=(44, 52, 3), dtype=np.uint8)
+            trgb, tmask = tpls[cn]
+            bx, by = cx + 1 - 14, cy + 6 - 14
+            m3 = (tmask[:, :, None] > 0)
+            roi = grid_img[by:by + 29, bx:bx + 29]
+            grid_img[by:by + 29, bx:bx + 29] = np.where(m3, trgb, roi)
+
+        detected = puzzle_grid_detect_slot_elements(grid_img)
+        assert detected[PUZZLE_GRID_SLOTS[0]] == ['火']
+        assert detected[PUZZLE_GRID_SLOTS[1]] == ['风']
+        assert detected[PUZZLE_GRID_SLOTS[2]] == ['木']
+        assert detected[PUZZLE_GRID_SLOTS[7]] == ['地']
+
+        # `_try_puzzle_grid_slots` must click SLOT_8 (`地`) instead of default SLOT_3 (`木`),
+        # and must require >= 2 consecutive clear frames when a puzzle trigger was active before opening the grid!
+        clicked_slots = []
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.device = SimpleNamespace(
+            image=grid_img,
+            screenshot=lambda: grid_img,
+            click=lambda btn: clicked_slots.append(btn.name),
+        )
+        wc.config = SimpleNamespace(
+            WorldExplore=SimpleNamespace(PuzzleGrid='auto_setup', PuzzleGridOrder='火,风,地,木,冰,水,雷,光,暗')
+        )
+        wc._puzzle_grid_ready = True
+        wc._puzzle_grid_empty = False
+        wc.is_in_main = lambda: True
+        wc._open_puzzle_grid = lambda hold_s=1.3: True
+        wc._close_puzzle_grid = lambda: True
+        wc._puzzle_grid_is_open = lambda img=None: False
+        wc.interact_row = lambda *a, **kw: None
+        # First verify a 1-frame transient blink followed by trigger still present does NOT falsely claim solved
+        wc.loop = lambda timeout=8.5: iter(range(3))
+        blink_only_seq = iter([True, False, True, True])
+        wc._puzzle_trigger_still_present = lambda: next(blink_only_seq, True)
+        monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
+        assert wc._try_puzzle_grid_slots('石壶嫩苗(地)', element='地', single_shot=True) is False
+        assert clicked_slots == ['PUZZLE_GRID_SLOT_8']
+
+        # Now verify 2 consecutive clear frames after an active pre-cast trigger returns True via SLOT_8
+        clicked_slots.clear()
+        wc.loop = lambda timeout=8.5: iter(range(4))
+        clear_seq = iter([True, False, False, False])
+        wc._puzzle_trigger_still_present = lambda: next(clear_seq, False)
+        assert wc._try_puzzle_grid_slots('石壶嫩苗(地)', element='地', single_shot=True) is True
+        assert clicked_slots == ['PUZZLE_GRID_SLOT_8']
+
+        # `_open_puzzle_reward_chest`: when `late_casted` fires mid-ring at `(0.0, 1.5)`, it must re-sweep
+        # from `(0.0, 0.0)` post-dissolve so the unsealed `'开启'` chest at `(0.0, 0.0)` is claimed!
+        stop_400242 = RouteStop(
+            position=(-184.3, -854.8),
+            kind='creature_puzzle',
+            target=RouteTarget((-184.3, -854.8), 'creature_puzzle', 400242, 999008, 100000, height=233.7),
+        )
+        visited_pts = []
+        unsealed = {'ok': False}
+        wc2 = WorldCollectibles.__new__(WorldCollectibles)
+        wc2.device = SimpleNamespace(image=grid_img, screenshot=lambda: grid_img)
+        wc2.minimap = SimpleNamespace(plane=100000, position=(-184.3, -854.8))
+        wc2.is_in_main = lambda: True
+        wc2.loop = lambda timeout=10.0: iter(range(2))
+        wc2._is_puzzle_in_battle = lambda: False
+
+        def _fake_nudge(wp, stop=None):
+            visited_pts.append((round(wp.position[0], 1), round(wp.position[1], 1)))
+            wc2.minimap.position = wp.position
+            return ['arrive']
+
+        wc2._nudge_goto = _fake_nudge
+        wc2._try_puzzle_grid_slots = lambda desc, element='', single_shot=False: (
+            unsealed.__setitem__('ok', True) or True
+        )
+        wc2.interact_row = lambda ints: (
+            'ROW_OPEN'
+            if (unsealed['ok'] and math.dist(wc2.minimap.position, (-184.3, -854.8)) < 0.4)
+            else None
+        )
+        wc2.interact_until_gone = lambda *a, **kw: True
+        monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: False)
+        monkeypatch.setattr(
+            col.OCR_PUZZLE_HINT,
+            'ocr_single_line',
+            lambda img: '打开奇波轮盘进行解谜' if math.dist(wc2.minimap.position, (-184.3, -853.3)) < 0.4 else '',
+        )
+        assert wc2._open_puzzle_reward_chest(stop_400242, '石壶嫩苗(地)', wait_spawn=6.5) is True
+        assert (-184.3, -853.3) in visited_pts
+        assert visited_pts[-1] == (-184.3, -854.8)
+
+    def test_unmeshed_wumi_perch_climb_hollow_rim_and_energy_doors(self, monkeypatch):
+        import math
+        from types import SimpleNamespace
+        from tasks.chest.chest import (
+            ChestOpen,
+            ENERGY_DOOR_GRAPHS,
+            energy_door_graph_for_target,
+            is_energy_door_graph_unlocked,
+        )
+        from tasks.explore import collectibles as col
+        from tasks.map.minimap.radar import MinimapTargetObservation
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+        from tasks.map.route.walk import load_walk
+
+        walk100 = load_walk(100000)
+
+        # 1. Un-meshed perch wumi `400262 (-291.0, -611.9, y=161.7)` must NOT be redirected to ground-floor y=156.5m
+        t_400262 = RouteTarget((-291.0, -611.9), 'wumi', 400262, 6021230, 100000, height=161.7, region=100004)
+        s_400262 = RouteStop(position=(-291.0, -611.9), kind='wumi', target=t_400262)
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.config = 'apc'
+        wc.minimap = SimpleNamespace(
+            plane=100000, position=(-290.5, -611.5), update=lambda img: SimpleNamespace(camera=0.0)
+        )
+        wc.device = SimpleNamespace(
+            image=np.zeros((720, 1280, 3), dtype=np.uint8),
+            screenshot=lambda: None,
+            touch_send=lambda builder=None: None,
+            stuck_record_clear=lambda: None,
+        )
+        class _DummyJoy:
+            camera = 0.0
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def hold(self, *a, **kw):
+                return None
+
+        wc.joystick = _DummyJoy()
+        wc._has_nav_context = lambda: True
+        wc.nav_walk = lambda plane=100000: walk100
+        wc.nav_height = 156.5
+        wc.nav_height_set = lambda h, pos=None: setattr(wc, 'nav_height', h)
+        wc.world_open_air_lip = lambda plane, pos, h, radius=2.5: ((-285.0, -598.7), 156.5, (0.0, 1.0))
+        wc.fly_takeoff = lambda climb_s=2.0: True
+        wc.ensure_on_foot = lambda: None
+        wc._goto = lambda wp, end=True: ['arrive']
+        fly_aims = []
+
+        def _fake_fly(wp, end=True):
+            fly_aims.append((wp.position, wp.height))
+            wc.minimap.position = wp.position
+            wc.nav_height = wp.height
+            return ['arrive']
+
+        wc._goto_fly = _fake_fly
+        assert wc._has_upper_platform_surface(s_400262) is False
+        assert wc._climb_to_upper_platform(s_400262, threshold=0.65) is True
+        assert fly_aims and fly_aims[-1] == ((-291.0, -611.9), 161.7)
+
+        # 2. Hollow wumi `2610144`: probes 72% South root-rim shelf before pit center, and refuses false DONE when
+        #    MinimapRadar saw unfinished icon (`state is True`) and 0 rows were tapped
+        t_2610144 = RouteTarget((-697.1, -34.9), 'wumi', 2610144, 6021230, 100000, height=126.2, region=100002)
+        s_2610144 = RouteStop(position=(-697.1, -34.9), kind='wumi', target=t_2610144)
+        wc_w = WorldCollectibles.__new__(WorldCollectibles)
+        wc_w.config = 'apc'
+        wc_w.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), screenshot=lambda: None)
+        wc_w.minimap = SimpleNamespace(plane=100000, position=(-697.1, -34.9))
+        wc_w.collected_counts = {'wumi': 0}
+        wc_w._has_nav_context = lambda: True
+        wc_w.nav_walk = lambda plane=100000: walk100
+        wc_w.nav_fly_allowed = lambda: False
+        wc_w.nav_height = 124.7
+        wc_w.nav_height_at = (-700.4, -40.1)
+        wc_w.nav_height_set = lambda h, pos=None: setattr(wc_w, 'nav_height', h)
+        wc_w.ensure_on_foot = lambda: None
+        wc_w.is_in_main = lambda: True
+        wc_w.interact_row = lambda ints: None
+        wc_w._minimap_target_obs = MinimapTargetObservation(
+            target_key=t_2610144.key, kind='wumi', plane=100000, target_pos=(-697.1, -34.9), present=2, absent=0
+        )
+        walked_hollow = []
+
+        def _hollow_goto(wp, end=True):
+            walked_hollow.append((round(wp.position[0], 2), round(wp.position[1], 2)))
+            wc_w.minimap.position = wp.position
+            return ['arrive']
+
+        wc_w._goto = _hollow_goto
+        wc_w.interact_until_gone = lambda *a, **kw: False
+        monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
+        assert wc_w.collect_wumi(s_2610144) == FAILED
+
+        # Now let `interact_until_gone` succeed right at the 72% rim shelf (before pit center (-697.1, -34.9))!
+        mouth_xy, _mouth_y = wc_w.world_pocket_entrance(100000, (-697.1, -34.9), 126.2)
+        expected_rim = (
+            round(mouth_xy[0] * 0.28 + (-697.1) * 0.72, 2),
+            round(mouth_xy[1] * 0.28 + (-34.9) * 0.72, 2),
+        )
+        assert expected_rim in walked_hollow
+        walked_hollow.clear()
+        wc_w.interact_until_gone = lambda *a, **kw: (
+            math.dist(wc_w.minimap.position, expected_rim) < 0.25
+        )
+        assert wc_w.collect_wumi(s_2610144) == DONE
+        assert walked_hollow[-1] == expected_rim
+
+        # 3. `ENERGY_DOOR_GRAPHS`: unlocks `Graph 3600761` switches in exact order
+        #    (3600762 -> 3600763 -> 3600764 -> 3600761) and guards sealed chests `3600770 / 3600771`
+        g_761 = energy_door_graph_for_target(100000, 300103)
+        assert g_761 is not None and g_761['graph_id'] == 3600761
+        assert energy_door_graph_for_target(100000, 9462056)['graph_id'] == 3600761
+        assert len(ENERGY_DOOR_GRAPHS[100000]) == 5
+
+        fake_rec = SimpleNamespace(
+            entries={},
+            done=lambda t: fake_rec.entries.__setitem__(t.key, {'status': 'done'}),
+            save=lambda: None,
+        )
+        co = ChestOpen.__new__(ChestOpen)
+        co.minimap = SimpleNamespace(plane=100000, position=(-78.0, 432.0))
+        co.device = SimpleNamespace(screenshot=lambda: None)
+        co._active_route_record = fake_rec
+        co.is_in_main = lambda: True
+        co.nav_fly_allowed = lambda: False
+        co.ensure_on_foot = lambda: None
+        assert co._is_sealed_challenge_chest_spot((-64.5, 375.4)) is True
+
+        visited_switches = []
+
+        def _fake_world_goto(pid, pos, threshold=1.5, height=None):
+            visited_switches.append((round(pos[0], 2), round(pos[1], 2), round(float(height), 2)))
+            co.minimap.position = pos
+            co.nav_height = height
+            return True
+
+        co.world_goto = _fake_world_goto
+        co.interact_until_gone = lambda *a, **kw: True
+        s_300103 = RouteStop(
+            position=(-63.0, 361.9),
+            kind='wumi',
+            target=RouteTarget((-63.0, 361.9), 'wumi', 300103, 6021230, 100000, height=140.6, region=100005),
+        )
+        co.on_route_stop_begin(s_300103, record=fake_rec, plane=100000)
+        assert visited_switches == [
+            (-78.33, 432.13, 137.45),
+            (-53.51, 421.91, 157.38),
+            (-88.57, 399.58, 165.71),
+            (-63.28, 406.41, 140.0),
+        ]
+        assert is_energy_door_graph_unlocked(100000, g_761, record=fake_rec) is True
+        assert co._is_sealed_challenge_chest_spot((-64.5, 375.4)) is False
+
+
 
 
 

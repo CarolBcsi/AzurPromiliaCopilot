@@ -953,12 +953,15 @@ class World(MapControl, BigmapScan):
             logger.attr('RouteRecord', record.summary(plan.targets))
         run = RouteRun()
         run.enough = enough
+        prev_record = getattr(self, '_active_route_record', None)
+        self._active_route_record = record
         try:
             for leg in plan.legs:
                 if self._route_over(run, deadline):
                     break
                 self.route_leg(leg, handler, record, deadline, run)
         finally:
+            self._active_route_record = prev_record
             if record is not None:
                 record.save()
         logger.attr('RouteRun', run)

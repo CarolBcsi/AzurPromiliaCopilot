@@ -505,6 +505,115 @@ def puzzle_grid_populated_slots(
     return out
 
 
+PETELEM_TEMPLATE_SLUGS = (
+    ('火', 'fire'),
+    ('风', 'wind'),
+    ('地', 'earth'),
+    ('木', 'wood'),
+    ('冰', 'ice'),
+    ('水', 'water'),
+    ('雷', 'thunder'),
+    ('光', 'light'),
+    ('暗', 'dark'),
+)
+_PETELEM_TEMPLATES_CACHE = None
+
+
+def _load_petelem_templates():
+    """
+    Load the 9 unpacked `29x29` RGBA `UI/Icon/PetElem/tex_icon_petelem_*.png` templates
+    (`assets/map/petelem/*.webp`, converted BGRA -> RGB + `alpha > 140` mask to match `device.image`).
+    """
+    global _PETELEM_TEMPLATES_CACHE
+    if _PETELEM_TEMPLATES_CACHE is not None:
+        return _PETELEM_TEMPLATES_CACHE
+    import os
+    import cv2
+
+    tpl_dir = os.path.normpath(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets', 'map', 'petelem')
+    )
+    loaded = []
+    for cn, slug in PETELEM_TEMPLATE_SLUGS:
+        path = os.path.join(tpl_dir, f'{slug}.webp')
+        if not os.path.isfile(path):
+            continue
+        bgra = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+        if bgra is None or bgra.ndim != 3 or bgra.shape[2] < 4:
+            continue
+        rgba = cv2.cvtColor(bgra, cv2.COLOR_BGRA2RGBA)
+        mask = (rgba[:, :, 3] > 140).astype(np.uint8)
+        denom = max(1, int(mask.sum()) * 3)
+        loaded.append((cn, rgba[:, :, :3], mask, denom))
+    _PETELEM_TEMPLATES_CACHE = tuple(loaded)
+    return _PETELEM_TEMPLATES_CACHE
+
+
+def puzzle_grid_detect_slot_elements(
+    image,
+    populated: Optional[Iterable[ClickButton]] = None,
+    rmse_max: float = 26.0,
+) -> Dict[ClickButton, list]:
+    """
+    Identify the exact element badge(s) (`火/风/地/木/冰/水/雷/光/暗`) rendered inside each populated
+    `奇波解谜网格` slot on a 1280x720 RGB screenshot (`< 0.5 ms` across all 9 slots).
+
+    `pagePetDecryptEditRoulette.lua:getAutoSetData` fills `一键装配` via `table.insert(result, v.guid)`
+    across 4 passes (non-busy primary -> non-busy secondary -> HomeLabour-busy primary -> HomeLabour-busy
+    secondary), shifting slot indices whenever any element's Kibo is stationed at Home. Matching the
+    `cellDecryptPetElementIcon` (`29x29` in 1280x720, centered near `(cx + 1, cy + 6)`) directly on the
+    live screenshot makes element targeting 100% immune to `一键装配` slot shifts.
+    """
+    if image is None or getattr(image, 'ndim', 0) < 3:
+        return {}
+    h, w = image.shape[:2]
+    if h < 520 or w < 930:
+        return {}
+    templates = _load_petelem_templates()
+    if not templates:
+        return {}
+    import cv2
+
+    pop_list = list(populated) if populated is not None else puzzle_grid_populated_slots(image)
+    if not pop_list:
+        return {}
+    pop_set = set(pop_list)
+    detected: Dict[ClickButton, list] = {}
+    for (cx, cy), btn in zip(PUZZLE_GRID_CENTERS, PUZZLE_GRID_SLOTS):
+        if btn not in pop_set:
+            continue
+        x1, y1 = max(0, cx - 42), max(0, cy - 20)
+        x2, y2 = min(w, cx + 42), min(h, cy + 32)
+        roi = image[y1:y2, x1:x2]
+        if roi.shape[0] < 29 or roi.shape[1] < 29:
+            continue
+        hits = []
+        for cn, tpl_rgb, tpl_mask, denom in templates:
+            res = cv2.matchTemplate(roi, tpl_rgb, cv2.TM_SQDIFF, mask=tpl_mask)
+            min_val, _, min_loc, _ = cv2.minMaxLoc(res)
+            if not math.isfinite(float(min_val)):
+                continue
+            rmse = math.sqrt(max(0.0, float(min_val)) / denom)
+            if rmse <= rmse_max:
+                hits.append((rmse, cn, min_loc))
+        if not hits:
+            continue
+        hits.sort(key=lambda item: item[0])
+        accepted_locs = []
+        elems = []
+        for _rmse, cn, loc in hits:
+            if any(math.hypot(loc[0] - px, loc[1] - py) < 14.0 for px, py in accepted_locs):
+                continue
+            accepted_locs.append(loc)
+            if cn not in elems:
+                elems.append(cn)
+            if len(elems) >= 2:
+                break
+        if elems:
+            detected[btn] = elems
+    return detected
+
+
 def collectible_leg_value(leg, record=None) -> float:
     """
     Estimated exploration yield per minute of a leg: prioritizes legs dense with exploration-EXP
@@ -1403,9 +1512,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         inland_pad = self._find_inland_upper_pad(stop)
         if inland_pad is None:
             inland_pad = self._find_unroofed_terrace_pad(stop)
-        if inland_pad is None and plane and stop_h is not None and hasattr(self, 'world_open_air_lip'):
+        if (
+            inland_pad is None
+            and plane
+            and stop_h is not None
+            and self._has_upper_platform_surface(stop)
+            and hasattr(self, 'world_open_air_lip')
+        ):
             lip_res = self.world_open_air_lip(plane, stop.position, stop_h, radius=2.5)
-            if lip_res is not None:
+            if lip_res is not None and abs(float(lip_res[1]) - stop_h) <= 2.6:
                 inland_pad = (lip_res[0], lip_res[1])
         aim_xy = inland_pad[0] if inland_pad is not None else stop.position
         aim_h = float(inland_pad[1]) if inland_pad is not None else stop_h
@@ -2112,6 +2227,33 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if self.interact_row(WUMI_INTERACTIONS) is not None:
             logger.warning(f'Wumi at {stop}: interaction row stays')
             return FAILED
+        # `world_interact 2/3` (`调查`) has `battleInteract = 0`: nearby aggroed mobs hide the prompt until cleared.
+        if (
+            (is_live or getattr(self, '_force_puzzle_aggro_check', False))
+            and hasattr(self, 'field_fight')
+            and self.is_in_main()
+            and self._is_puzzle_in_battle()
+        ):
+            if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+                logger.warning(f'Wumi at {stop}: special/shiny kibo nearby, zero-attack SKIP')
+                return SKIP
+            logger.info(f'Wumi at {stop}: clearing aggroed nearby mob suppressing 调查 prompt')
+            self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+            if hasattr(self, 'ensure_on_foot'):
+                self.ensure_on_foot()
+            here_af = getattr(getattr(self, 'minimap', None), 'position', None)
+            if here_af is not None and 0.9 < math.dist(here_af, stop.position) <= 8.0 and hasattr(self, 'goto'):
+                from tasks.map.control.waypoint import Waypoint
+                self._nudge_goto(Waypoint(tuple(stop.position), threshold=0.9, speed='walk', timeout=7.0), stop=stop)
+            t0 = _time.monotonic()
+            if self.interact_until_gone(
+                WUMI_INTERACTIONS, wait=wumi_wait_s, taps=self.WUMI_TAPS,
+                retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE,
+            ):
+                if not self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0):
+                    return FAILED
+                self.collected_counts['wumi'] += 1
+                return DONE
         # Nudge closer if slightly outside prompt range, and climb onto elevated roofs/branches (+1.8 m)
         here = getattr(getattr(self, 'minimap', None), 'position', None)
         if here is not None and 1.1 < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
@@ -2251,10 +2393,60 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     )
                 else:
                     step_fn(Waypoint((float(m_xy[0]), float(m_xy[1])), threshold=1.5, speed='run', timeout=8.5))
-            if hasattr(self, 'nav_height_set'):
-                self.nav_height_set(mouth_y, getattr(getattr(self, 'minimap', None), 'position', None) or mouth_pt)
+            here_m = getattr(getattr(self, 'minimap', None), 'position', None)
+            if (
+                (here_m is not None and math.dist(here_m, mouth_pt) > 2.8 or self._is_standing_on_overhead_roof(stop))
+                and hasattr(self, 'nav_fly_allowed')
+                and self.nav_fly_allowed()
+                and hasattr(self, 'fly_takeoff')
+                and hasattr(self, '_goto_fly')
+            ):
+                logger.info(
+                    f'Wumi at {stop}: air-dropping off overhead cliff to hollow mouth '
+                    f'({mouth_pt[0]:.1f}, {mouth_pt[1]:.1f}, y={mouth_y:.1f}m)'
+                )
+                if self.fly_takeoff(climb_s=1.6):
+                    self._goto_fly(Waypoint(mouth_pt, threshold=1.4, height=mouth_y), end=True)
+                here_m = getattr(getattr(self, 'minimap', None), 'position', None)
+            if hasattr(self, 'nav_height_set') and (here_m is None or math.dist(here_m, mouth_pt) <= 2.8):
+                self.nav_height_set(mouth_y, here_m or mouth_pt)
             if hasattr(self, 'ensure_on_foot'):
                 self.ensure_on_foot()
+            if (
+                (is_live or getattr(self, '_force_puzzle_aggro_check', False))
+                and hasattr(self, 'field_fight')
+                and self.is_in_main()
+                and self._is_puzzle_in_battle()
+            ):
+                if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+                    logger.warning(f'Wumi at {stop}: special/shiny kibo nearby at hollow mouth, zero-attack SKIP')
+                    return SKIP
+                logger.info(f'Wumi at {stop}: clearing aggroed forest mob at hollow mouth')
+                self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                if hasattr(self, 'ensure_on_foot'):
+                    self.ensure_on_foot()
+            # Probe the y=125.5m root-rim shelf (`72%` from mouth_pt to stop, ~1.5m 3D from 2610144) BEFORE
+            # stepping into `stop.position` (where the hollow center drops into a y=122.9m pit >3.0m below y=126.2m!).
+            rim_pt = (
+                float(mouth_pt[0] * 0.28 + stop.position[0] * 0.72),
+                float(mouth_pt[1] * 0.28 + stop.position[1] * 0.72),
+            )
+            if hasattr(self, '_goto'):
+                self._goto(
+                    Waypoint(rim_pt, threshold=0.80, speed='run', blocked_threshold=1.6, timeout=6.5, height=stop_h),
+                    end=True,
+                )
+            else:
+                self.goto(Waypoint(rim_pt, threshold=0.80, speed='run', blocked_threshold=1.6, timeout=6.5))
+            t0 = _time.monotonic()
+            if self.interact_until_gone(
+                WUMI_INTERACTIONS, wait=2.6 if is_live else self.WUMI_ROW_WAIT, taps=self.WUMI_TAPS,
+                retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE,
+            ):
+                if not self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0):
+                    return FAILED
+                self.collected_counts['wumi'] += 1
+                return DONE
             # Must use speed='run' (NOT walk) so on-foot stall jump vaults the 1.3m root into the hollow!
             if hasattr(self, '_goto'):
                 self._goto(
@@ -2283,6 +2475,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 return FAILED
         if self._is_standing_on_overhead_roof(stop):
             logger.warning(f'Wumi at {stop}: standing on overhead roof/cliff above target with no row, FAILED')
+            return FAILED
+        if self._minimap_stop_icon_state(stop) is True:
+            logger.warning(
+                f'Wumi at {stop}: minimap radar confirmed unfinished wumi icon on approach, '
+                f'but 0 interaction rows activated -> refusing false DONE -> FAILED'
+            )
             return FAILED
         logger.info(f'Wumi at {stop}: no row, auto-triggered or collected before')
         self.collected_counts['wumi'] += 1
@@ -2817,14 +3015,16 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
     def _try_puzzle_grid_slots(self, desc: str, element: str = '', single_shot: bool = False) -> bool:
         """
         Cast the matching element Kibo directly from the 9-slot `奇波解谜网格` (independent of the combat
-        squad). Tries the exact slot matching `element` first (1 tap), falling back to other populated slots
-        only if `element` is unknown or the custom grid order differs (unless `single_shot=True`).
-        Requires either a cutscene/reward chest OR two consecutive clear frames after >= 4.2 s so a transient
-        wrong-element summon-cooldown blink never falsely reports solved.
+        squad). Visually detects each slot's `PetElem` badge first (immune to `一键装配` `HomeLabour` slot
+        shifts in `pagePetDecryptEditRoulette.lua`), falling back to `PuzzleGridOrder` / remaining populated
+        slots when badges are absent or obscured.
+        Requires either a cutscene/reward chest OR two consecutive clear frames whenever a puzzle trigger was
+        active before casting so a wrong-element summon-cooldown blink never falsely reports solved.
         """
         mode = self._puzzle_grid_mode()
         if mode == 'squad_only' or getattr(self, '_puzzle_grid_empty', False):
             return False
+        had_trigger_before = self.is_in_main() and self._puzzle_trigger_still_present()
         already_open = False
         if mode == 'auto_setup' and not getattr(self, '_puzzle_grid_ready', False):
             if self.ensure_puzzle_grid_ready(keep_open=True):
@@ -2838,10 +3038,48 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             self._close_puzzle_grid()
             return False
 
+        elem = (element or '').strip()
         order = self._puzzle_grid_order()
-        preferred = puzzle_grid_slot_for_element(element, order)
+        preferred = puzzle_grid_slot_for_element(elem, order)
+        slot_elements = puzzle_grid_detect_slot_elements(self.device.image, populated=populated)
+        if slot_elements:
+            det_str = ', '.join(
+                f'{b.name.rsplit("_", 1)[-1]}:{"/".join(es)}' for b, es in slot_elements.items()
+            )
+            logger.info(f'Puzzle {desc}: detected grid slot elements [{det_str}]')
+
         ordered = []
-        if preferred is not None and (preferred in populated or getattr(self, '_puzzle_grid_ready', False)):
+        if slot_elements and elem:
+            visual_matches = sorted(
+                [b for b in populated if elem in slot_elements.get(b, ())],
+                key=lambda b: 0 if slot_elements[b][0] == elem else 1,
+            )
+            unidentified = [b for b in populated if b not in slot_elements]
+            if visual_matches:
+                ordered.extend(visual_matches)
+                if not single_shot:
+                    for b in unidentified:
+                        if b not in ordered:
+                            ordered.append(b)
+                    if preferred is not None and preferred in populated and preferred not in ordered:
+                        ordered.append(preferred)
+            else:
+                if preferred is not None and preferred in unidentified:
+                    ordered.append(preferred)
+                for b in unidentified:
+                    if b not in ordered:
+                        ordered.append(b)
+                if not ordered:
+                    if single_shot:
+                        logger.info(
+                            f'Puzzle {desc}: {elem} badge not present in any populated grid slot, closing safely'
+                        )
+                        self._close_puzzle_grid()
+                        return False
+                    if preferred is not None and preferred in populated:
+                        ordered.append(preferred)
+                    ordered.extend([b for b in populated if b not in ordered][:2])
+        elif preferred is not None and (preferred in populated or getattr(self, '_puzzle_grid_ready', False)):
             ordered.append(preferred)
             if not single_shot:
                 # When the element is known and mapped to its exact slot, only try up to 2 fallback slots
@@ -2858,15 +3096,17 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             f'(element={element or "any"}, first={ordered[0].name}, candidates={len(ordered)}'
             f'{", direct-cast" if single_shot else ""})'
         )
+        require_double_clear = had_trigger_before or not single_shot
+        settle_s = 3.6 if (single_shot and had_trigger_before) else (2.2 if single_shot else 4.0)
         for idx, slot_btn in enumerate(ordered):
             if idx > 0 and not self._open_puzzle_grid(hold_s=1.3):
                 break
             self.device.click(slot_btn)
             # Kibo summon -> cast -> puzzle break animation takes ~3.5-5.5s; poll via screenshot loop (no sleep).
-            # Return immediately on cutscene or reward chest; for halo-gone confirmation require post-cast
-            # settle (>= 4.0s or single_shot >= 2.2s) and 2 consecutive clear frames so a wrong-element
-            # Kibo's brief summon-cooldown blink never falsely claims solved.
-            settle_min = Timer(2.2 if single_shot else 4.0, count=2).start()
+            # Return immediately on cutscene or reward chest; whenever a trigger was active before casting,
+            # require post-cast settle and 2 consecutive clear frames so a wrong-element summon-cooldown blink
+            # never falsely claims solved.
+            settle_min = Timer(settle_s, count=2).start()
             cast_timeout = Timer(6.6, count=5).start()
             chest_check_wait = Timer(1.6).start()
             fade_guard = Timer(1.3, count=2).start()
@@ -2889,7 +3129,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if settle_min.reached():
                     if not self._puzzle_trigger_still_present():
                         clear_streak += 1
-                        if single_shot or clear_streak >= 2:
+                        if not require_double_clear or clear_streak >= 2:
                             logger.info(f'Puzzle {desc}: solved via {slot_btn.name}')
                             return True
                     else:
@@ -3041,6 +3281,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 (1.5, 0.0), (-1.5, 0.0), (0.0, 1.5), (0.0, -1.5),
                 (-1.2, 1.2), (1.2, -1.2), (-1.2, -1.2), (1.2, 1.2),
             )
+            restart_full_ring = False
             for dx, dz in ring_offsets:
                 pt = (float(stop.position[0] + dx), float(stop.position[1] + dz))
                 here = getattr(getattr(self, 'minimap', None), 'position', None)
@@ -3075,7 +3316,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             self.interact_until_gone(PUZZLE_INTERACTIONS, wait=1.8, taps=2, retap=1.5, settle=0.8)
                         late_casted = True
                         logger.info(f'Puzzle {desc}: re-casting mapped {elem_late} slot after clearing aggroed mob')
-                        if self._try_puzzle_grid_slots(desc, element=elem_late, single_shot=True):
+                        if self._try_puzzle_grid_slots(desc, element=elem_late, single_shot=False):
                             dissolve_t = Timer(wait_s, count=2).start()
                             for _ in self.loop(timeout=wait_s + 2.8):
                                 if self.interact_row(reward_interactions) is not None or dissolve_t.reached():
@@ -3083,6 +3324,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             if _claim_puzzle_chest_row():
                                 opened += 1
                                 break
+                            restart_full_ring = True
+                            break
                 if not late_casted and elem_late and self.is_in_main():
                     hint_now = OCR_PUZZLE_HINT.ocr_single_line(self.device.image)
                     if is_puzzle_button_ready(self.device.image) or '奇波' in hint_now or '解谜' in hint_now:
@@ -3091,7 +3334,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             f'Puzzle {desc}: on-foot nudge activated puzzle trigger at {pt}, '
                             f'casting mapped {elem_late} slot & waiting for chest'
                         )
-                        if self._try_puzzle_grid_slots(desc, element=elem_late, single_shot=True):
+                        if self._try_puzzle_grid_slots(desc, element=elem_late, single_shot=False):
                             dissolve_t = Timer(wait_s, count=2).start()
                             for _ in self.loop(timeout=wait_s + 2.8):
                                 if self.interact_row(reward_interactions) is not None:
@@ -3101,6 +3344,19 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             if _claim_puzzle_chest_row():
                                 opened += 1
                                 break
+                            restart_full_ring = True
+                            break
+            if opened == 0 and restart_full_ring:
+                # Re-sweep all ring_offsets from index 0 after late `Hero_Enter` cast + 5s rock dissolve so
+                # offsets visited before the seal broke (e.g. `(0, 0)`, `(+1.5, 0)`, `(-1.5, 0)`) are re-probed!
+                for dx2, dz2 in ring_offsets:
+                    pt2 = (float(stop.position[0] + dx2), float(stop.position[1] + dz2))
+                    here2 = getattr(getattr(self, 'minimap', None), 'position', None)
+                    if here2 is not None and math.dist(here2, pt2) > 0.9:
+                        self._nudge_goto(Waypoint(pt2, threshold=0.85, speed='walk', timeout=4.5), stop=stop)
+                    if _claim_puzzle_chest_row():
+                        opened += 1
+                        break
         if opened == 0 and hasattr(self, 'harvest_nearby_chests'):
             opened += self.harvest_nearby_chests(anchor_pos=None, max_chests=2, radius=20.0, look_around=True)
         if opened > 0:

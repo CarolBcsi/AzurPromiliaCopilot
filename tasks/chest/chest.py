@@ -36,6 +36,8 @@ from tasks.map.keywords import (
     WorldInteraction_25,
     WorldInteraction_29,
     WorldInteraction_39,
+    WorldInteraction_120,
+    WorldInteraction_123,
     WorldInteraction_8001,
 )
 from tasks.map.route.extra import boss_chest_targets, boss_targets, reborn_chest_targets, story_object_ids
@@ -53,6 +55,90 @@ CHAIN_LOCKED_CHEST_SPAWNER = 50034
 CHAIN_ANCHOR_SPAWNERS = (8004014, 8004015, 8004016)
 CHAIN_ANCHOR_RADIUS = 75.0
 CHAIN_ANCHOR_INTERACTIONS = [WorldInteraction_8001, WorldInteraction_2, WorldInteraction_39]
+ENERGY_DOOR_INTERACTIONS = [
+    WorldInteraction_8001,
+    WorldInteraction_123,
+    WorldInteraction_120,
+    WorldInteraction_2,
+    WorldInteraction_39,
+]
+
+# `spawnerId=8004011` (`注视能量门`, `netSyncVirtualState#1`) sealed chambers on `新芽山谷 (100000)`:
+# Each chamber's barriers dissolve permanently once its ordered chain-pillars (`8004014..8004016`)
+# and console (`8004012` / `8004013`) are tapped (`WorldInteraction_8001` `'开启'`, range `2.0 m`).
+ENERGY_DOOR_GRAPHS = {
+    100000: (
+        {
+            'graph_id': 3600761,
+            'gated_ids': (300103, 1500129, 9462056, 3600770, 3600771),
+            'sealed_chests': ((-64.53, 375.39), (-71.94, 375.32)),
+            'switches': (
+                (3600762, 8004014, -78.33, 432.13, 137.45, 100005),
+                (3600763, 8004015, -53.51, 421.91, 157.38, 100005),
+                (3600764, 8004016, -88.57, 399.58, 165.71, 100005),
+                (3600761, 8004013, -63.28, 406.41, 140.00, 100005),
+            ),
+        },
+        {
+            'graph_id': 3600024,
+            'gated_ids': (1500128, 9462055),
+            'sealed_chests': (),
+            'switches': (
+                (3600028, 8004014, 190.36, 598.35, 119.41, 100005),
+                (3600029, 8004015, 154.25, 555.76, 122.22, 100005),
+                (3600034, 8004016, 182.81, 503.97, 110.75, 100005),
+                (3600027, 8004013, 212.48, 548.00, 126.17, 100005),
+            ),
+        },
+        {
+            'graph_id': 3600021,
+            'gated_ids': (1500127, 9462054),
+            'sealed_chests': (),
+            'switches': (
+                (3600023, 8004012, -190.02, -886.42, 229.17, 100004),
+            ),
+        },
+        {
+            'graph_id': 3600013,
+            'gated_ids': (3600002, 3600015),
+            'sealed_chests': ((-164.62, -908.81), (-171.33, -907.71)),
+            'switches': (
+                (3600014, 8004012, -150.63, -912.56, 218.48, 100004),
+            ),
+        },
+        {
+            'graph_id': 3600039,
+            'gated_ids': (3600042, 3600047),
+            'sealed_chests': ((187.99, 607.79), (183.25, 599.97)),
+            'switches': (
+                (3600038, 8004012, 173.45, 606.34, 108.26, 100005),
+            ),
+        },
+    ),
+}
+
+
+def energy_door_graph_for_target(plane_id: int, object_id: int):
+    """Return the `ENERGY_DOOR_GRAPHS` spec gating `(plane_id, object_id)`, or None."""
+    if not plane_id or not object_id:
+        return None
+    for graph in ENERGY_DOOR_GRAPHS.get(int(plane_id), ()):
+        if int(object_id) in graph['gated_ids']:
+            return graph
+    return None
+
+
+def is_energy_door_graph_unlocked(plane_id: int, graph: dict, record=None, unlocked_mem=()) -> bool:
+    """True when every switch of `graph` is recorded `done` in `record` (or unlocked in memory)."""
+    gid = (int(plane_id), int(graph['graph_id']))
+    if gid in unlocked_mem:
+        return True
+    if record is None or not hasattr(record, 'entries'):
+        return False
+    return all(
+        record.entries.get(f'{int(plane_id)}:{int(sw[0])}', {}).get('status') == 'done'
+        for sw in graph['switches']
+    )
 
 # The weekly quest 开启10个野外随机宝箱
 WEEKLY_QUEST = 1007
@@ -756,6 +842,176 @@ class ChestOpen(WorldInteract, World):
     def world_chests_failed(self):
         return []
 
+    @cached_property
+    def _energy_doors_unlocked(self):
+        return set()
+
+    @cached_property
+    def _energy_doors_failed_until(self):
+        return {}
+
+    def on_route_stop_begin(self, stop, record=None, plane=None):
+        super().on_route_stop_begin(stop, record=record, plane=plane)
+        self._ensure_energy_door_unlocked(stop, record=record, plane=plane)
+
+    def _ensure_energy_door_unlocked(self, stop, record=None, plane=None) -> bool:
+        """
+        Before navigating into a chamber sealed by `spawner 8004011` (`注视能量门`, e.g. `迹影崖谷`
+        wumi `300103`, challenge `1500129/1500128/1500127`, or chests `3600770/3600771`), visit and
+        activate its ordered chain-pillars & console (`WorldInteraction_8001` `'开启'`).
+        """
+        if getattr(self, '_unlocking_energy_door', False) or stop is None:
+            return False
+        tgt = getattr(stop, 'target', None)
+        obj_id = int(getattr(tgt, 'object_id', 0) or 0) if tgt is not None else 0
+        if not obj_id:
+            return False
+        pid = int(getattr(tgt, 'plane', 0) or (MapPlane.find(plane).id if plane is not None else 0))
+        graph = energy_door_graph_for_target(pid, obj_id)
+        if graph is None:
+            return False
+        rec = record if record is not None else getattr(self, '_active_route_record', None)
+        if is_energy_door_graph_unlocked(pid, graph, record=rec, unlocked_mem=self._energy_doors_unlocked):
+            return False
+        gid = (pid, int(graph['graph_id']))
+        if time.time() < float(self._energy_doors_failed_until.get(gid, 0.0)):
+            return False
+        if not hasattr(self, 'world_goto') or not hasattr(self, 'interact_until_gone'):
+            return False
+
+        from tasks.map.route.target import RouteTarget
+
+        logger.hr(f'Unlock energy door {graph["graph_id"]} for {stop}', level=2)
+        prev_detour = getattr(self, 'chest_detour', False)
+        self._unlocking_energy_door = True
+        self.chest_detour = True
+        is_live = hasattr(getattr(self, 'device', None), 'stuck_record_add')
+        try:
+            can_fly = hasattr(self, 'nav_fly_allowed') and self.nav_fly_allowed()
+            for sw_id, sw_sp, sw_x, sw_z, sw_y, sw_reg in graph['switches']:
+                sw_tgt = RouteTarget(
+                    (float(sw_x), float(sw_z)), 'mechanism', int(sw_id), int(sw_sp), pid,
+                    height=float(sw_y), region=int(sw_reg),
+                )
+                if rec is not None and rec.entries.get(sw_tgt.key, {}).get('status') == 'done':
+                    continue
+                sw_pos = (float(sw_x), float(sw_z))
+                sw_h = float(sw_y)
+                sw_stop = RouteStop(position=sw_pos, kind='mechanism', target=sw_tgt)
+                logger.info(
+                    f'Energy door {graph["graph_id"]}: visiting switch {sw_id} '
+                    f'at ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m)'
+                )
+                arrived = self.world_goto(pid, sw_pos, threshold=1.5, height=sw_h)
+                here_sw = getattr(getattr(self, 'minimap', None), 'position', None)
+                cur_h = getattr(self, 'nav_height', None)
+                has_roof = hasattr(self, 'nav_has_roof_above') and self.nav_has_roof_above(pid, sw_pos, sw_h)
+                above_sw = (
+                    float(self._target_above_ground(sw_stop))
+                    if hasattr(self, '_target_above_ground')
+                    else 0.0
+                )
+                need_climb = (
+                    can_fly
+                    and not has_roof
+                    and (
+                        not arrived
+                        or (here_sw is not None and math.dist(here_sw, sw_pos) > 2.2)
+                        or (cur_h is not None and float(cur_h) < sw_h - 2.6)
+                        or (above_sw > 2.2 and (cur_h is None or float(cur_h) < sw_h - 2.2))
+                    )
+                )
+                if need_climb:
+                    logger.info(
+                        f'Energy switch {sw_id}: climbing onto elevated perch '
+                        f'({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m)'
+                    )
+                    if hasattr(self, '_climb_to_upper_platform'):
+                        self._climb_to_upper_platform(sw_stop, threshold=0.85)
+                    elif hasattr(self, 'fly_takeoff') and hasattr(self, '_goto_fly'):
+                        base_h = float(cur_h) if cur_h is not None else (sw_h - max(above_sw, 6.0))
+                        climb_s = min(max((max(sw_h - base_h, 4.0) + 3.0) / 3.8, 1.8), 16.0)
+                        if self.fly_takeoff(climb_s=climb_s):
+                            self._goto_fly(Waypoint(sw_pos, threshold=0.90, height=sw_h), end=True)
+                if hasattr(self, 'ensure_on_foot'):
+                    self.ensure_on_foot()
+                if (
+                    is_live
+                    and hasattr(self, '_is_puzzle_in_battle')
+                    and hasattr(self, 'field_fight')
+                    and self.is_in_main()
+                    and self._is_puzzle_in_battle()
+                ):
+                    if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+                        logger.warning(f'Energy switch {sw_id}: special/shiny kibo nearby, zero-attack abort')
+                        return False
+                    logger.info(f'Energy switch {sw_id}: clearing aggroed mob suppressing 开启 prompt')
+                    self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                    if hasattr(self, 'ensure_on_foot'):
+                        self.ensure_on_foot()
+                tapped_sw = self.interact_until_gone(
+                    ENERGY_DOOR_INTERACTIONS,
+                    wait=max(self.CHEST_ROW_WAIT, 3.2),
+                    taps=self.CHEST_TAPS,
+                    retap=self.CHEST_RETAP,
+                )
+                if tapped_sw:
+                    if is_live:
+                        pan_deadline = Timer(7.5, count=6).start()
+                        main_settle = Timer(1.5, count=2)
+                        for _ in self.loop(timeout=9.5):
+                            if self.is_in_main():
+                                main_settle.start()
+                                if main_settle.reached():
+                                    break
+                                continue
+                            main_settle.clear()
+                            if pan_deadline.reached():
+                                if hasattr(self, 'close_overlay_to_main'):
+                                    self.close_overlay_to_main(timeout=6.0, settle=0.8)
+                                break
+                            if self.ui_additional():
+                                continue
+                            self.handle_popup_cancel()
+                    elif hasattr(self.device, 'screenshot'):
+                        self.device.screenshot()
+                    logger.info(f'Energy switch {sw_id} ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m) activated')
+                    if rec is not None:
+                        rec.done(sw_tgt)
+                    continue
+
+                here_after = getattr(getattr(self, 'minimap', None), 'position', None)
+                h_after = getattr(self, 'nav_height', None)
+                at_xy = here_after is None or math.dist(here_after, sw_pos) <= 2.4
+                at_y = h_after is None or abs(float(h_after) - sw_h) <= 3.5
+                if self.is_in_main() and at_xy and at_y:
+                    logger.info(
+                        f'Energy switch {sw_id} ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m): '
+                        f'no 开启 row at switch (already activated)'
+                    )
+                    if rec is not None:
+                        rec.done(sw_tgt)
+                    continue
+
+                logger.warning(
+                    f'Energy switch {sw_id}: could not reach ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m) '
+                    f'(here={here_after}, y={h_after}), deferring energy door {graph["graph_id"]}'
+                )
+                self._energy_doors_failed_until[gid] = time.time() + 180.0
+                if rec is not None:
+                    rec.save()
+                return False
+
+            self._energy_doors_unlocked.add(gid)
+            self._energy_doors_failed_until.pop(gid, None)
+            if rec is not None:
+                rec.save()
+            logger.info(f'Energy door {graph["graph_id"]}: all {len(graph["switches"])} switch(es) unlocked!')
+            return True
+        finally:
+            self._unlocking_energy_door = False
+            self.chest_detour = prev_detour
+
     @staticmethod
     def _plane_challenge_vs_chest_spots(plane_id: int):
         cache = getattr(ChestOpen, '_challenge_chest_spot_cache', None)
@@ -778,14 +1034,25 @@ class ChestOpen(WorldInteract, World):
 
     def _is_sealed_challenge_chest_spot(self, spot) -> bool:
         """
-        True when `spot` estimates a locked `探索挑战` (`challenge`, spawner 6040000) reward chest
-        sitting next to an uncompleted challenge pedestal rather than an openable wild/puzzle chest.
+        True when `spot` estimates either:
+        1. A chest inside a still-locked `spawner 8004011` (`注视能量门`) chamber (`ENERGY_DOOR_GRAPHS`), OR
+        2. A locked `探索挑战` (`challenge`, spawner 6040000) reward chest sitting next to an uncompleted
+           challenge pedestal rather than an openable wild/puzzle chest.
         """
         plane = getattr(getattr(self, 'minimap', None), 'plane', None)
         if not plane:
             return False
+        pid = int(plane)
+        rec = getattr(self, '_active_route_record', None)
+        for graph in ENERGY_DOOR_GRAPHS.get(pid, ()):
+            if not graph['sealed_chests']:
+                continue
+            if is_energy_door_graph_unlocked(pid, graph, record=rec, unlocked_mem=self._energy_doors_unlocked):
+                continue
+            if any(math.dist(spot, sc) <= 9.0 for sc in graph['sealed_chests']):
+                return True
         try:
-            challenges, openable = self._plane_challenge_vs_chest_spots(int(plane))
+            challenges, openable = self._plane_challenge_vs_chest_spots(pid)
         except Exception:
             return False
         near_ch = [c for c in challenges if math.dist(spot, c) <= 11.0]

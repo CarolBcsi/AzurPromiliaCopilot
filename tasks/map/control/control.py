@@ -2036,10 +2036,14 @@ class MapControl(MountSnackMixin, NavState):
                                     )
                                     return ['stuck']
                             wp_timeout = float(waypoint.timeout) if waypoint.timeout is not None else 6.0
-                            touch_wp = (
-                                replace(waypoint, speed='walk', timeout=min(wp_timeout, 6.0))
-                                if target_has_drop else waypoint
-                            )
+                            if target_has_drop:
+                                walk_timeout = max(
+                                    min(wp_timeout, 6.0),
+                                    min(16.0, float(landed_dist) / 0.85 + 3.5),
+                                )
+                                touch_wp = replace(waypoint, speed='walk', timeout=walk_timeout)
+                            else:
+                                touch_wp = waypoint
                             touch_t0 = time.time()
                             touch_res = self._goto(touch_wp, end=end, motion=MotionModel)
                             touch_dt = time.time() - touch_t0
