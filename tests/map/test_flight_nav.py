@@ -1239,3 +1239,34 @@ def test_goto_fly_skips_hover_climb_overshoot_when_already_above_cliff_and_ignor
     assert via_ctrl.step((-685.6, 153.7), 0.8).action == 'arrive'
     end_ctrl = GotoController(Waypoint((-690.4, 154.4)), end=True, camera=220.0, motion=MountMotion)
     assert end_ctrl.threshold == pytest.approx(1.5)
+
+
+def test_fly_takeoff_waits_for_post_teleport_mount_hud_fade_in_and_map_init_clears_refused():
+    nav = _DummyNav()
+    nav.map_camera = 30.0
+    nav.nav_default_mount_is_flyer = True
+    nav.nav_fly_has_stamina = False
+    nav.nav_fly_refused = (91.1, -330.2)
+    nav.nav_learned_load = lambda: None
+    nav.map_init(100000, position=(91.1, -330.2))
+    assert nav.nav_fly_refused is None
+
+    shots = [0]
+    flying = [False]
+    nav.is_in_main = lambda: True
+    # MOUNT_BUTTON fades in on the 3rd screenshot after teleport loading clears
+    nav.is_mount_available = lambda: shots[0] >= 3
+    nav.is_mounted = lambda: False
+    nav.is_fly_up_locked = lambda: False
+    nav.is_flying = lambda: flying[0]
+    nav.device.screenshot = lambda: shots.__setitem__(0, shots[0] + 1)
+    nav._tap_mount_button_quick = lambda: flying.__setitem__(0, True)
+    nav._fly_climb_pulse = lambda _s: None
+    nav.joystick = type('J', (), {
+        'release': lambda self: None,
+        'fly_vertical_release': lambda self: None,
+        'tap': lambda self, *_a, **_kw: None,
+    })()
+
+    assert nav.fly_takeoff(climb_s=0.0, heading=30.0) is True
+    assert flying[0] is True

@@ -259,6 +259,7 @@ class MapControl(MountSnackMixin, NavState):
         """
         self.minimap.set_plane(plane, position=position, radius=radius)
         self.map_camera = None
+        self.nav_fly_refused = None
         self.nav_learned_load()
 
     def map_screenshot(self):
@@ -1180,6 +1181,18 @@ class MapControl(MountSnackMixin, NavState):
 
         plane_id = self._fly_plane_key()
         mount_avail = self.is_mount_available()
+        if (
+            not mount_avail
+            and self.is_in_main()
+            and (self.nav_default_mount_is_flyer is True or self.nav_fly_has_stamina is not None)
+        ):
+            # Right-side MOUNT_BUTTON HUD can fade in ~0.2-0.4s after `is_in_main()` clears post-teleport loading.
+            hud_fade = Timer(0.65, count=3).start()
+            while not hud_fade.reached():
+                self.device.screenshot()
+                if self.is_mount_available():
+                    mount_avail = True
+                    break
         if not _fed_retry and mount_avail and self._nav_should_feed_mount(allow_flagged=True):
             self.ensure_mount_fed()
             self.device.screenshot()
@@ -1293,7 +1306,13 @@ class MapControl(MountSnackMixin, NavState):
                             retried = True
                     return False
 
-                if not _try_triple_jump() and mount_avail:
+                tripled = _try_triple_jump()
+                if not tripled and not mount_avail and self.is_mount_available():
+                    mount_avail = True
+                    if self.nav_default_mount_is_flyer is True:
+                        if _try_default_mount() == 'locked':
+                            return False
+                if not self.is_flying() and not tripled and mount_avail:
                     # Wait out remaining cooldown if not waited above (e.g. first ground-default retry)
                     since_land = time.time() - self.nav_fly_land_time
                     if self.nav_fly_land_time > 0. and since_land < 6.0:
