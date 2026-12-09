@@ -2026,19 +2026,18 @@ class TestLiveCalibratedUpgrades:
         assert wc_w.collect_wumi(s_2610144) == FAILED
         assert faced_angles and faced_angles[0][1] == 0.18 and faced_angles[0][2] is False
 
-        # Now let `interact_until_gone` succeed right at the 72% rim shelf (before pit center (-697.1, -34.9))!
-        mouth_xy, _mouth_y = wc_w.world_pocket_entrance(100000, (-697.1, -34.9), 126.2)
-        expected_rim = (
-            round(mouth_xy[0] * 0.28 + (-697.1) * 0.72, 2),
-            round(mouth_xy[1] * 0.28 + (-34.9) * 0.72, 2),
-        )
-        assert expected_rim in walked_hollow
+        # Verify raycasted SE hollow-log mouth `(-693.1, -45.9)` + NNW walk-in corridor for `2610144`,
+        # plus underground cavern mouth `(-31.5, 931.5)` for `101000:2500154`
+        mouth_xy, mouth_y = wc_w.world_pocket_entrance(100000, (-697.1, -34.9), 126.2)
+        assert mouth_xy == (-693.1, -45.9) and mouth_y == 128.1
+        assert wc_w.world_pocket_entrance(101000, (-60.81, 947.62), 259.6) == ((-31.5, 931.5), 258.7)
+        assert (-694.9, -43.0) in walked_hollow and (-696.4, -36.2) in walked_hollow
         walked_hollow.clear()
         wc_w.interact_until_gone = lambda *a, **kw: (
-            math.dist(wc_w.minimap.position, expected_rim) < 0.25
+            len(walked_hollow) >= 4 and math.dist(wc_w.minimap.position, (-697.1, -34.9)) < 0.25
         )
         assert wc_w.collect_wumi(s_2610144) == DONE
-        assert walked_hollow[-1] == expected_rim
+        assert (-694.9, -43.0) in walked_hollow and walked_hollow[-1] == (-697.1, -34.9)
 
         # 3. `ENERGY_DOOR_GRAPHS`: unlocks `Graph 3600761` switches in exact order
         #    (3600762 -> 3600763 -> 3600764 -> 3600761), suppresses 10m angular-scatter sealed chest detours,

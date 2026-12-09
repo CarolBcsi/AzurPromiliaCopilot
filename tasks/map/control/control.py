@@ -1871,35 +1871,34 @@ class MapControl(MountSnackMixin, NavState):
                 if v_eff >= 6.0 and closing and not target_has_drop:
                     drop_radius = max(fly_threshold, min(tuning['drop_cap_m'], tuning['drop_lead_s'] * v_eff))
                 elif target_has_drop:
-                    if not target_has_upper_poly:
-                        # Un-meshed rock boulder / pillar perch (e.g. wumi 300062 / 300053): fly right over the
-                        # center (`<= 1.35m`) and hover-brake before dismounting instead of ballistic early-drop.
+                    # Lead dismount `spire_lead_s * v_eff` BEFORE target when closing directly onto a meshed cliff
+                    # OR an un-meshed rock/pillar perch (e.g. `400262`, `3600764`, `400272`): auto-gliding mounts do
+                    # not brake to 0 m/s in mid-air, so ~0.6s dismount carry lands dead-center on top instead of
+                    # overshooting ~5.5m past the crown.
+                    actual_vel_b = None
+                    if len(fly_pos_hist) >= 2 and distance(fly_pos_hist[-2][1], fly_pos_hist[-1][1]) >= 0.45:
+                        actual_vel_b = bearing(fly_pos_hist[-2][1], fly_pos_hist[-1][1])
+                    vel_aligned = False
+                    if cur_tb is not None:
+                        vel_aligned = (
+                            abs(angle_diff(actual_vel_b, cur_tb)) <= 36.
+                            if actual_vel_b is not None
+                            else abs(angle_diff(controller.steer_bearing or 0., cur_tb)) <= 36.
+                        )
+                    if (
+                        closing
+                        and cur_tb is not None
+                        and v_eff >= 3.0
+                        and vel_aligned
+                    ):
+                        drop_radius = min(
+                            tuning['spire_cap_m'],
+                            max(fly_threshold, tuning['spire_lead_s'] * v_eff),
+                        )
+                    elif not target_has_upper_poly:
                         drop_radius = max(fly_threshold, 1.35)
                     else:
-                        # Lead dismount `spire_lead_s * v_eff` BEFORE target when closing directly onto a meshed
-                        # cliff/terrace so ~0.6s dismount forward carry lands on top instead of overshooting the lip.
-                        actual_vel_b = None
-                        if len(fly_pos_hist) >= 2 and distance(fly_pos_hist[-2][1], fly_pos_hist[-1][1]) >= 0.45:
-                            actual_vel_b = bearing(fly_pos_hist[-2][1], fly_pos_hist[-1][1])
-                        vel_aligned = False
-                        if cur_tb is not None:
-                            vel_aligned = (
-                                abs(angle_diff(actual_vel_b, cur_tb)) <= 36.
-                                if actual_vel_b is not None
-                                else abs(angle_diff(controller.steer_bearing or 0., cur_tb)) <= 36.
-                            )
-                        if (
-                            closing
-                            and cur_tb is not None
-                            and v_eff >= 3.0
-                            and vel_aligned
-                        ):
-                            drop_radius = min(
-                                tuning['spire_cap_m'],
-                                max(fly_threshold, tuning['spire_lead_s'] * v_eff),
-                            )
-                        else:
-                            drop_radius = min(fly_threshold, 1.35)
+                        drop_radius = min(fly_threshold, 1.35)
                 else:
                     drop_radius = fly_threshold
                 can_drop_here = (
@@ -1964,11 +1963,12 @@ class MapControl(MountSnackMixin, NavState):
                     else:
                         est_drop_m = max(0., climbed_s * climb_rate - descended_s * descent_rate)
                     if target_has_drop:
-                        # Avoid 3s FLY_DOWN drift off narrow pillars; dismount immediately via 80ms MOUNT_BUTTON
+                        # Avoid 3s FLY_DOWN drift off narrow pillars; dismount immediately via 80ms MOUNT_BUTTON.
+                        # Only add the 0.30s hover-brake frames when we are already right over the target (`<= 1.45m`)
+                        # rather than at the `spire_lead_s * v_eff` ballistic lead point (~4.5m out).
                         est_drop_m = min(est_drop_m, 3.5)
-                        if end and (not target_has_upper_poly or fly_threshold <= 1.35):
-                            # Hover-brake ~0.3s to zero horizontal momentum before dropping onto a boulder/spire/arch
-                            joystick.release()
+                        joystick.release()
+                        if end and remain <= 1.45 and (not target_has_upper_poly or fly_threshold <= 1.35):
                             t_brake = time.time()
                             for _ in range(2):
                                 if time.time() - t_brake >= 0.30:

@@ -330,16 +330,58 @@ class World(MapControl, BigmapScan):
         below = [y for y in cands if y < h - 3.5]
         return max(below) if below else h
 
-    def world_pocket_entrance(self, plane, position, height):
+    # Un-meshed 3D hollow-trunk / underground-cavern corridors raycasted from `colliders/<scene>.npz`:
+    # `(plane_id, target_x, target_z, target_y, match_tol_m, (mouth_x, mouth_z), mouth_y, [(wx, wz), ...])`
+    WORLD_TUNNEL_CORRIDORS = (
+        # 雾叶密林 wumi `2610144` inside giant hollow fallen log (`col#11638`): West side has a solid bark wall,
+        # while the open South-East mouth at `(-693.1, -45.9, y=128.1)` leads straight NNW under a 6.5m arch.
+        (
+            100000, -697.07, -34.89, 126.2, 2.5,
+            (-693.1, -45.9), 128.1,
+            ((-694.9, -43.0), (-695.7, -39.5), (-696.4, -36.2)),
+        ),
+        # 丰饶谷地 wumi `2500154` inside un-meshed underground cavern beneath `y=295.8m` hill (`+36.2m` overhead):
+        # open-sky NavMesh cave mouth is 32m SE at `(-31.5, 931.5, y=258.7)`, snaking WNW under `y_ceil=273m` dome.
+        (
+            101000, -60.81, 947.62, 259.6, 3.0,
+            (-31.5, 931.5), 258.7,
+            ((-37.0, 940.0), (-46.0, 933.0), (-60.8, 934.0), (-64.5, 942.5)),
+        ),
+        # 丰饶谷地 chest `2500153` in the northern alcove of the same `y~260m` cavern:
+        (
+            101000, -55.40, 965.10, 260.5, 3.0,
+            (-31.5, 931.5), 258.7,
+            ((-37.0, 940.0), (-46.0, 933.0), (-60.8, 934.0), (-64.5, 945.0), (-62.0, 958.0)),
+        ),
+    )
+
+    def world_pocket_corridor(self, plane, position, height):
         """
-        When a target sits inside an un-meshed hollow tree trunk / rock alcove under an overhanging
-        upper cliff (`y > h + 3.8 m` within `4.0 m`, zero NavMesh floor `<= h + 3.5 m` within `3.8 m`,
-        e.g. `雾叶密林` wumi `2610144` at `(-697.1, -34.9, y=126.2)` backed by a `y=131.8 m` NE cliff),
-        find the closest lower/same-level NavMesh entrance pad `(ent_xy, ent_y)` within `4.0..7.2 m` so
-        3D routing approaches the hollow mouth (`(-701.0, -38.8, y=124.3)`) instead of the `+5.6 m` cliff roof.
+        Return `((mouth_x, mouth_z), mouth_y, [(wx, wz), ...])` when `(plane, position, height)` matches a
+        raycasted 3D hollow-log or underground-cavern tunnel in `WORLD_TUNNEL_CORRIDORS`, else `None`.
         """
         if height is None or not plane:
             return None
+        plane_id = MapPlane.find(plane).id
+        px, pz = float(position[0]), float(position[1])
+        py = float(height)
+        for pid, tx, tz, ty, tol, mouth_xy, mouth_y, corridor in self.WORLD_TUNNEL_CORRIDORS:
+            if pid == plane_id and math.hypot(px - tx, pz - tz) <= tol and abs(py - ty) <= 4.0:
+                return mouth_xy, float(mouth_y), [tuple(pt) for pt in corridor]
+        return None
+
+    def world_pocket_entrance(self, plane, position, height):
+        """
+        When a target sits inside an un-meshed hollow tree trunk / rock alcove / underground cavern under an
+        overhanging upper cliff (`y > h + 3.8 m` within `4.0 m`, zero NavMesh floor `<= h + 3.5 m` within `3.8 m`),
+        return `(ent_xy, ent_y)` of the open-sky NavMesh entrance pad so 3D routing approaches the cave/hollow
+        mouth instead of the overhead cliff/hill roof.
+        """
+        if height is None or not plane:
+            return None
+        tunnel = self.world_pocket_corridor(plane, position, height)
+        if tunnel is not None:
+            return tunnel[0], tunnel[1]
         plane_id = MapPlane.find(plane).id
         walk = self.nav_walk(plane_id)
         mesh = getattr(walk, 'mesh', None) if walk is not None else None
@@ -1180,8 +1222,14 @@ class World(MapControl, BigmapScan):
         """
         height = (stop.target.height or None) if stop.target is not None else None
         pocket_ent = None
+        pocket_corridor = []
         if height is not None:
-            pocket_ent = self.world_pocket_entrance(teleport.arrival_plane, stop.position, height)
+            tunnel = self.world_pocket_corridor(teleport.arrival_plane, stop.position, height)
+            if tunnel is not None:
+                pocket_ent = (tunnel[0], tunnel[1])
+                pocket_corridor = tunnel[2]
+            else:
+                pocket_ent = self.world_pocket_entrance(teleport.arrival_plane, stop.position, height)
             height = self.world_walk_floor_height(teleport.arrival_plane, stop.position, height)
         radius = self.route_radius(self.route_threshold(stop))
         aim_pos = pocket_ent[0] if pocket_ent is not None else stop.position
@@ -1201,6 +1249,7 @@ class World(MapControl, BigmapScan):
                        else (self.route_via(choice.teleport, aim_pos, height=aim_h, radius=aim_r) + [aim_pos]))
                 if not pts or math.dist(pts[-1], aim_pos) > 1.8:
                     pts.append(aim_pos)
+                pts.extend(pocket_corridor)
                 return choice.teleport, pts
             via = (list(choice.path.points[:-1])
                    if choice.path is not None and (height is not None or choice.path.reason == 'fly_fallback')
@@ -1212,6 +1261,7 @@ class World(MapControl, BigmapScan):
                    else [aim_pos])
             if not pts or math.dist(pts[-1], aim_pos) > 1.8:
                 pts.append(aim_pos)
+            pts.extend(pocket_corridor)
             return teleport, pts
         if choice.path is not None and (height is not None or choice.path.reason == 'fly_fallback'):
             return teleport, list(choice.path.points[:-1])
@@ -1225,7 +1275,10 @@ class World(MapControl, BigmapScan):
         """
         walk = self.nav_walk(teleport.arrival_plane)
         if height is not None and walk is not None:
-            pocket_ent = self.world_pocket_entrance(teleport.arrival_plane, position, height)
+            tunnel = self.world_pocket_corridor(teleport.arrival_plane, position, height)
+            pocket_ent = (tunnel[0], tunnel[1]) if tunnel is not None else (
+                self.world_pocket_entrance(teleport.arrival_plane, position, height)
+            )
             if pocket_ent is not None:
                 ent_xy, ent_y = pocket_ent
                 found_ent = walk.plan(
@@ -1238,6 +1291,8 @@ class World(MapControl, BigmapScan):
                     pts = list(found_ent.points)
                     if not pts or math.dist(pts[-1], ent_xy) > 1.8:
                         pts.append(ent_xy)
+                    if tunnel is not None:
+                        pts.extend(tunnel[2])
                     return pts
             found = walk.plan(teleport.landing, position, radius=radius or 0.,
                               heights=((getattr(teleport, 'landing_height', 0.) or None), height))

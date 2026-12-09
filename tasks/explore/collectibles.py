@@ -1942,18 +1942,25 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             )
             if here_miss is not None and self.fly_takeoff(climb_s=climb_p):
                 if hasattr(self.minimap, 'update') and hasattr(self.device, 'screenshot'):
-                    mm_p = self.minimap.update(self.device.screenshot())
-                    mm_pos = getattr(mm_p, 'position', None)
+                    mm_pos = None
+                    mm_cam = None
+                    for _ in range(3):
+                        mm_p = self.minimap.update(self.device.screenshot())
+                        mm_pos = getattr(mm_p, 'position', None)
+                        mm_cam = getattr(mm_p, 'camera', None)
+                        if mm_pos is not None:
+                            break
                     if mm_pos is not None:
                         here_miss = mm_pos
                         d_miss = math.dist(here_miss, stop.position)
-                    mm_cam = getattr(mm_p, 'camera', None)
                     if mm_cam is not None:
                         self.joystick.camera = mm_cam
                 brg_p = math.degrees(
                     math.atan2(float(stop.position[0] - here_miss[0]), float(stop.position[1] - here_miss[1]))
                 ) % 360.0
-                hold_p = min(max(d_miss / 4.9, 0.30), 3.0)
+                # Subtract ~2.2m forward dismount carry so quick `fly_land` drops onto the crown rather than past it
+                glide_m = max(0.0, d_miss - 2.2)
+                hold_p = min(max(glide_m / 4.9, 0.24), 2.5)
                 with self.joystick:
                     self.joystick.hold(brg_p, hold_p, run=False)
                 if hasattr(self, 'fly_land'):
@@ -2034,6 +2041,22 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         if mesh_pre.contains(tr, stop.position)
                     )
                 )
+                # An orb only needs an upper-platform foot landing BEFORE vertical takeoff when an actual upper
+                # NavMesh surface (bridge deck, tower spire, meshed branch) directly underlies `stop.position`
+                # (`radius <= 1.5m`, `mesh.contains`), NOT when an adjacent cliff wall 2.5..3.5m to the side
+                # (`400271`, `400272`) happens to have a triangle near `stop_h`!
+                orb_has_deck_under = self._has_upper_platform_surface(stop)
+                if mesh_pre is not None and stop_h is not None:
+                    orb_ys_in = [
+                        float(mesh_pre.height(tr, stop.position))
+                        for tr in mesh_pre.candidates(stop.position, radius=1.5)
+                        if mesh_pre.contains(tr, stop.position)
+                    ]
+                    lower_orb_ys = [y for y in orb_ys_in if y < stop_h - 2.5]
+                    min_orb_up = (min(lower_orb_ys) + 2.5) if lower_orb_ys else (stop_h - 2.6)
+                    orb_has_deck_under = any(
+                        y >= min_orb_up and (stop_h - 16.0) <= y <= (stop_h + 2.6) for y in orb_ys_in
+                    )
                 floor_y_pre = (stop_h - above_m) if stop_h is not None else None
                 below_branch_floor = (
                     above_m > 12.0
@@ -2043,10 +2066,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 )
                 need_upper_climb = (
                     not clear_vertical_column
-                    and (
-                        below_branch_floor
-                        or (self._has_upper_platform_surface(stop) and not self._is_already_on_upper_plateau(stop))
-                    )
+                    and orb_has_deck_under
+                    and (below_branch_floor or not self._is_already_on_upper_plateau(stop))
                 )
                 if has_lower and self._has_nav_context() and hasattr(self, '_goto_fly') and need_upper_climb:
                     climbed_canopy = True
@@ -2100,7 +2121,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         if (
                             0.9 < d_air <= 8.5
                             and hasattr(self, 'joystick')
-                            and (not need_upper_climb or climbed_ok or eff_above <= above_m + 1.5)
+                            and (not need_upper_climb or climbed_ok or not climbed_canopy or eff_above >= above_m)
                         ):
                             # Hover-glide horizontally at orb altitude over a 1.5-8.5m rock/canopy base instead of
                             # invoking `_goto_fly` (which re-climbs above the orb and orbits narrow perches).
@@ -2532,41 +2553,80 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 with self.joystick:
                     self.joystick.hold(brg_f, 0.18, run=False)
 
-            # Probe the y=125.5m root-rim shelf (`72%` from mouth_pt to stop, ~1.5m 3D from 2610144) BEFORE
-            # stepping into `stop.position` (where the hollow center drops into a y=122.9m pit >3.0m below y=126.2m!).
-            rim_pt = (
-                float(mouth_pt[0] * 0.28 + stop.position[0] * 0.72),
-                float(mouth_pt[1] * 0.28 + stop.position[1] * 0.72),
+            tunnel_corridor = (
+                self.world_pocket_corridor(plane, stop.position, stop_h)
+                if hasattr(self, 'world_pocket_corridor')
+                else None
             )
-            if hasattr(self, '_goto'):
-                self._goto(
-                    Waypoint(rim_pt, threshold=0.80, speed='run', blocked_threshold=1.6, timeout=6.5, height=stop_h),
-                    end=True,
-                )
+            if tunnel_corridor is not None:
+                # Walk smoothly on foot (`speed='walk'`, zero stall-jump onto outer log bark) along the raycasted
+                # 3D hollow-trunk / underground-cavern gallery straight to `stop.position`.
+                for c_xy in tunnel_corridor[2]:
+                    pt_c = (float(c_xy[0]), float(c_xy[1]))
+                    if hasattr(self, '_goto'):
+                        self._goto(
+                            Waypoint(pt_c, threshold=1.2, speed='walk', blocked_threshold=2.0, timeout=10.0),
+                            end=True,
+                        )
+                    else:
+                        self.goto(Waypoint(pt_c, threshold=1.2, speed='walk', blocked_threshold=2.0, timeout=10.0))
+                _face_wumi_inside_hollow()
+                t0 = _time.monotonic()
+                if self.interact_until_gone(
+                    WUMI_INTERACTIONS, wait=2.2 if is_live else self.WUMI_ROW_WAIT, taps=self.WUMI_TAPS,
+                    retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE,
+                ):
+                    if not self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0):
+                        return FAILED
+                    self.collected_counts['wumi'] += 1
+                    return DONE
+                if hasattr(self, '_goto'):
+                    self._goto(
+                        Waypoint(tuple(stop.position), threshold=0.85, speed='walk', blocked_threshold=1.8,
+                                 timeout=9.0, height=stop_h),
+                        end=True,
+                    )
+                else:
+                    self.goto(
+                        Waypoint(tuple(stop.position), threshold=0.85, speed='walk', blocked_threshold=1.8, timeout=9.0)
+                    )
+                _face_wumi_inside_hollow()
             else:
-                self.goto(Waypoint(rim_pt, threshold=0.80, speed='run', blocked_threshold=1.6, timeout=6.5))
-            _face_wumi_inside_hollow()
-            t0 = _time.monotonic()
-            if self.interact_until_gone(
-                WUMI_INTERACTIONS, wait=2.6 if is_live else self.WUMI_ROW_WAIT, taps=self.WUMI_TAPS,
-                retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE,
-            ):
-                if not self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0):
-                    return FAILED
-                self.collected_counts['wumi'] += 1
-                return DONE
-            # Must use speed='run' (NOT walk) so on-foot stall jump vaults the 1.3m root into the hollow!
-            if hasattr(self, '_goto'):
-                self._goto(
-                    Waypoint(tuple(stop.position), threshold=0.9, speed='run', blocked_threshold=2.0,
-                             timeout=8.5, height=stop_h),
-                    end=True,
+                # Probe the y=125.5m root-rim shelf (`72%` from mouth_pt to stop) BEFORE stepping into `stop.position`
+                rim_pt = (
+                    float(mouth_pt[0] * 0.28 + stop.position[0] * 0.72),
+                    float(mouth_pt[1] * 0.28 + stop.position[1] * 0.72),
                 )
-            else:
-                self.goto(
-                    Waypoint(tuple(stop.position), threshold=0.9, speed='run', blocked_threshold=2.0, timeout=8.5)
-                )
-            _face_wumi_inside_hollow()
+                if hasattr(self, '_goto'):
+                    self._goto(
+                        Waypoint(
+                            rim_pt, threshold=0.80, speed='run', blocked_threshold=1.6, timeout=6.5, height=stop_h
+                        ),
+                        end=True,
+                    )
+                else:
+                    self.goto(Waypoint(rim_pt, threshold=0.80, speed='run', blocked_threshold=1.6, timeout=6.5))
+                _face_wumi_inside_hollow()
+                t0 = _time.monotonic()
+                if self.interact_until_gone(
+                    WUMI_INTERACTIONS, wait=2.6 if is_live else self.WUMI_ROW_WAIT, taps=self.WUMI_TAPS,
+                    retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE,
+                ):
+                    if not self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0):
+                        return FAILED
+                    self.collected_counts['wumi'] += 1
+                    return DONE
+                if hasattr(self, '_goto'):
+                    self._goto(
+                        Waypoint(tuple(stop.position), threshold=0.9, speed='run', blocked_threshold=2.0,
+                                 timeout=8.5, height=stop_h),
+                        end=True,
+                    )
+                else:
+                    self.goto(
+                        Waypoint(tuple(stop.position), threshold=0.9, speed='run', blocked_threshold=2.0, timeout=8.5)
+                    )
+                _face_wumi_inside_hollow()
             t0 = _time.monotonic()
             if self.interact_until_gone(
                 WUMI_INTERACTIONS, wait=wumi_wait_s, taps=self.WUMI_TAPS,
@@ -3849,10 +3909,41 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         if chest_wait.reached():
                             break
                 if is_creature and is_live and not opened_chest:
-                    logger.warning(
-                        f'Puzzle {desc}: creature_puzzle finished without claiming unsealed chest/调查 -> FAILED'
-                    )
-                    return FAILED
+                    # Disguised creature puzzles (`spawner 999004 / 999006 / 999008`, e.g. `迷迹森林 400790`)
+                    # often carry `statusReward = '6005303'` directly on the puzzle (`disappearTime = 1.5..5.0s`)
+                    # with NO separate chest object: when `grid_solved` succeeded and both the `调查` row and the
+                    # puzzle hint have cleared after waiting out `disappearTime`, accept as DONE unless minimap
+                    # radar explicitly still shows an unfinished puzzle icon right at `stop.position`.
+                    if grid_solved:
+                        if cast_t0 is not None:
+                            rem_cr = 5.2 - (_time.monotonic() - cast_t0)
+                            if rem_cr > 0.2:
+                                cr_t = Timer(rem_cr, count=2).start()
+                                for _ in self.loop():
+                                    if cr_t.reached():
+                                        break
+                                    if self._open_puzzle_reward_chest(stop, desc):
+                                        opened_chest = True
+                                        break
+                                    self.ui_additional()
+                        if not opened_chest:
+                            self.device.screenshot()
+                            still_prompt = (
+                                self.interact_row(PUZZLE_INTERACTIONS) is not None
+                                or self.puzzle_hint_present()
+                            )
+                            if not still_prompt:
+                                logger.info(
+                                    f'Puzzle {desc}: direct-reward creature_puzzle solved via 9-slot grid '
+                                    f'(no secondary chest spawned)'
+                                )
+                                self.collected_counts['puzzle'] += 1
+                                return DONE
+                    if not opened_chest:
+                        logger.warning(
+                            f'Puzzle {desc}: creature_puzzle finished without claiming unsealed chest/调查 -> FAILED'
+                        )
+                        return FAILED
                 if is_spirit and is_live and cast_t0 is not None:
                     rem_sp = 5.2 - (_time.monotonic() - cast_t0)
                     if rem_sp > 0.2:

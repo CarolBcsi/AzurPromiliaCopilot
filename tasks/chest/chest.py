@@ -892,14 +892,27 @@ class ChestOpen(WorldInteract, World):
             mesh_ed = getattr(walk_ed, 'mesh', None) if walk_ed is not None else None
             tapped_any_pillar = False
             for sw_id, sw_sp, sw_x, sw_z, sw_y, sw_reg in graph['switches']:
+                sw_pos = (float(sw_x), float(sw_z))
+                raw_sw_y = float(sw_y)
+                sw_h = raw_sw_y
+                # Chain-pillar spawners (`8004014..8004016`, e.g. `3600764` at y=165.71m on a y=162.0m flat chamber
+                # roof) place `position.y` at the glowing crystal tip ~3.6m above the walkable floor; snap `sw_h`
+                # down to the adjacent upper NavMesh terrace/roof floor so `_climb_to_upper_platform` lands on the
+                # wide meshed plateau instead of aiming for a 0m tip in mid-air.
+                if mesh_ed is not None and int(sw_sp) in (8004014, 8004015, 8004016):
+                    terrace_ys = [
+                        float(mesh_ed.height(tr, sw_pos))
+                        for tr in mesh_ed.candidates(sw_pos, radius=6.5)
+                        if (raw_sw_y - 4.5) <= float(mesh_ed.height(tr, sw_pos)) <= (raw_sw_y + 1.2)
+                    ]
+                    if terrace_ys:
+                        sw_h = max(terrace_ys)
                 sw_tgt = RouteTarget(
-                    (float(sw_x), float(sw_z)), 'mechanism', int(sw_id), int(sw_sp), pid,
-                    height=float(sw_y), region=int(sw_reg),
+                    sw_pos, 'mechanism', int(sw_id), int(sw_sp), pid,
+                    height=sw_h, region=int(sw_reg),
                 )
                 if rec is not None and rec.entries.get(sw_tgt.key, {}).get('status') == 'done':
                     continue
-                sw_pos = (float(sw_x), float(sw_z))
-                sw_h = float(sw_y)
                 sw_stop = RouteStop(position=sw_pos, kind='mechanism', target=sw_tgt)
                 logger.info(
                     f'Energy door {graph["graph_id"]}: visiting switch {sw_id} '
