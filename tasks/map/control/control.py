@@ -1847,14 +1847,16 @@ class MapControl(MountSnackMixin, NavState):
                             if was_full_orbit and orbit_escapes < 2:
                                 orbit_escapes += 1
                                 esc_deg = ((cur_tb + 180.0) % 360.0) if cur_tb is not None else 0.0
+                                slow_perch = not target_has_upper_poly or fly_threshold <= 1.35
+                                esc_s = 1.25 if slow_perch else 0.9
                                 logger.info(
                                     f'GotoFly {fly_wp}: breaking narrow-cliff orbit #{orbit_escapes} at {remain:.1f}m '
-                                    f'(extending 0.9s along {esc_deg:.0f}° for straight re-approach)'
+                                    f'(extending {esc_s:.2f}s along {esc_deg:.0f}° for straight re-approach)'
                                 )
-                                joystick.hold(esc_deg, 0.9, run=True)
+                                joystick.hold(esc_deg, esc_s, run=not slow_perch)
                                 now_esc = time.time()
                                 if controller.start_time is not None:
-                                    controller.start_time += 0.9
+                                    controller.start_time += esc_s
                                 controller.last_position = None
                                 controller.last_time = now_esc
                                 controller.best_time = now_esc
@@ -2081,8 +2083,11 @@ class MapControl(MountSnackMixin, NavState):
 
                 if command.action == 'steer':
                     joystick.camera = command.camera
+                    slow_drop_radius = 13.0 if (not target_has_upper_poly and fly_threshold <= 1.35) else 7.0
                     steer_run = not (
-                        target_has_drop and (not target_has_upper_poly or fly_threshold <= 1.35) and remain <= 7.0
+                        target_has_drop
+                        and (not target_has_upper_poly or fly_threshold <= 1.35)
+                        and remain <= slow_drop_radius
                     )
                     joystick.steer(command.bearing, run=steer_run)
                     # Concurrent diagonal climb while flying forward (uses independent CONTACT_ACTION finger)

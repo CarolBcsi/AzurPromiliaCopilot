@@ -888,6 +888,9 @@ class ChestOpen(WorldInteract, World):
         is_live = hasattr(getattr(self, 'device', None), 'stuck_record_add')
         try:
             can_fly = hasattr(self, 'nav_fly_allowed') and self.nav_fly_allowed()
+            walk_ed = self.nav_walk(pid) if (hasattr(self, 'config') and hasattr(self, 'nav_walk')) else None
+            mesh_ed = getattr(walk_ed, 'mesh', None) if walk_ed is not None else None
+            tapped_any_pillar = False
             for sw_id, sw_sp, sw_x, sw_z, sw_y, sw_reg in graph['switches']:
                 sw_tgt = RouteTarget(
                     (float(sw_x), float(sw_z)), 'mechanism', int(sw_id), int(sw_sp), pid,
@@ -902,37 +905,50 @@ class ChestOpen(WorldInteract, World):
                     f'Energy door {graph["graph_id"]}: visiting switch {sw_id} '
                     f'at ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m)'
                 )
-                arrived = self.world_goto(pid, sw_pos, threshold=1.5, height=sw_h)
-                here_sw = getattr(getattr(self, 'minimap', None), 'position', None)
-                cur_h = getattr(self, 'nav_height', None)
                 has_roof = hasattr(self, 'nav_has_roof_above') and self.nav_has_roof_above(pid, sw_pos, sw_h)
                 above_sw = (
                     float(self._target_above_ground(sw_stop))
                     if hasattr(self, '_target_above_ground')
                     else 0.0
                 )
-                need_climb = (
+                sw_has_lower_floor = False
+                if mesh_ed is not None:
+                    sw_has_lower_floor = any(
+                        float(mesh_ed.height(tr, sw_pos)) < sw_h - 3.0
+                        for tr in mesh_ed.candidates(sw_pos, radius=4.0)
+                    )
+                elevated_perch_sw = can_fly and not has_roof and (sw_has_lower_floor or above_sw > 2.2)
+                # Approach elevated cliff-top switches with a 10m horizontal Staging radius first so ground
+                # `world_goto(..., height=sw_h)` blocked at the cliff base never falsely stamps `nav_height = sw_h`!
+                goto_th = 10.0 if elevated_perch_sw else 1.5
+                goto_h = None if elevated_perch_sw else sw_h
+                arrived = self.world_goto(pid, sw_pos, threshold=goto_th, height=goto_h)
+                here_sw = getattr(getattr(self, 'minimap', None), 'position', None)
+                cur_h = getattr(self, 'nav_height', None)
+                need_climb = elevated_perch_sw or (
                     can_fly
                     and not has_roof
                     and (
                         not arrived
                         or (here_sw is not None and math.dist(here_sw, sw_pos) > 2.2)
                         or (cur_h is not None and float(cur_h) < sw_h - 2.6)
-                        or (above_sw > 2.2 and (cur_h is None or float(cur_h) < sw_h - 2.2))
                     )
                 )
+                climbed_sw_ok = not elevated_perch_sw
                 if need_climb:
                     logger.info(
                         f'Energy switch {sw_id}: climbing onto elevated perch '
                         f'({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m)'
                     )
                     if hasattr(self, '_climb_to_upper_platform'):
-                        self._climb_to_upper_platform(sw_stop, threshold=0.85)
+                        climbed_sw_ok = bool(self._climb_to_upper_platform(sw_stop, threshold=0.85))
                     elif hasattr(self, 'fly_takeoff') and hasattr(self, '_goto_fly'):
                         base_h = float(cur_h) if cur_h is not None else (sw_h - max(above_sw, 6.0))
                         climb_s = min(max((max(sw_h - base_h, 4.0) + 3.0) / 3.8, 1.8), 16.0)
                         if self.fly_takeoff(climb_s=climb_s):
-                            self._goto_fly(Waypoint(sw_pos, threshold=0.90, height=sw_h), end=True)
+                            climbed_sw_ok = (
+                                self._goto_fly(Waypoint(sw_pos, threshold=0.90, height=sw_h), end=True) == ['arrive']
+                            )
                 if hasattr(self, 'ensure_on_foot'):
                     self.ensure_on_foot()
                 if (
@@ -976,6 +992,8 @@ class ChestOpen(WorldInteract, World):
                     elif hasattr(self.device, 'screenshot'):
                         self.device.screenshot()
                     logger.info(f'Energy switch {sw_id} ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m) activated')
+                    if int(sw_sp) != 8004013:
+                        tapped_any_pillar = True
                     if rec is not None:
                         rec.done(sw_tgt)
                     continue
@@ -984,7 +1002,20 @@ class ChestOpen(WorldInteract, World):
                 h_after = getattr(self, 'nav_height', None)
                 at_xy = here_after is None or math.dist(here_after, sw_pos) <= 2.4
                 at_y = h_after is None or abs(float(h_after) - sw_h) <= 3.5
-                if self.is_in_main() and at_xy and at_y:
+                console_needs_tap = int(sw_sp) == 8004013 and len(graph['switches']) > 1 and tapped_any_pillar
+                if is_live and console_needs_tap and at_xy and hasattr(self, 'goto_no_chest_detour'):
+                    self.goto_no_chest_detour(
+                        Waypoint(sw_pos, threshold=0.85, speed='walk', blocked_threshold=1.5, timeout=5.0)
+                    )
+                    if self.interact_until_gone(
+                        ENERGY_DOOR_INTERACTIONS, wait=3.5 if is_live else 0.5,
+                        taps=self.CHEST_TAPS, retap=self.CHEST_RETAP,
+                    ):
+                        logger.info(f'Energy console {sw_id} ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m) activated')
+                        if rec is not None:
+                            rec.done(sw_tgt)
+                        continue
+                if self.is_in_main() and climbed_sw_ok and not console_needs_tap and at_xy and at_y:
                     logger.info(
                         f'Energy switch {sw_id} ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m): '
                         f'no 开启 row at switch (already activated)'
@@ -1049,7 +1080,7 @@ class ChestOpen(WorldInteract, World):
                 continue
             if is_energy_door_graph_unlocked(pid, graph, record=rec, unlocked_mem=self._energy_doors_unlocked):
                 continue
-            if any(math.dist(spot, sc) <= 9.0 for sc in graph['sealed_chests']):
+            if any(math.dist(spot, sc) <= 18.0 for sc in graph['sealed_chests']):
                 return True
         try:
             challenges, openable = self._plane_challenge_vs_chest_spots(pid)

@@ -1942,8 +1942,51 @@ class TestLiveCalibratedUpgrades:
         assert wc._climb_to_upper_platform(s_400262, threshold=0.65) is True
         assert fly_aims and fly_aims[-1] == ((-291.0, -611.9), 161.7)
 
-        # 2. Hollow wumi `2610144`: probes 72% South root-rim shelf before pit center, and refuses false DONE when
-        #    MinimapRadar saw unfinished icon (`state is True`) and 0 rows were tapped
+        # 1b. When `_goto_fly` orbits and lands 4.8m away from un-meshed perch `400262`, precision slow hover-glide
+        #     recovers directly onto `(-291.0, -611.9)`
+        def _orbit_miss_fly(wp, end=True):
+            wc.minimap.position = (-287.6, -608.5)
+            wc.nav_height = 155.3
+            return ['timeout']
+
+        class _GlideJoy(_DummyJoy):
+            def hold(self, brg, dur, run=False):
+                if not run and dur >= 0.30:
+                    wc.minimap.position = (-291.0, -611.9)
+
+        wc._goto_fly = _orbit_miss_fly
+        wc.joystick = _GlideJoy()
+        wc.fly_land = lambda dismount=True, quick=True, drop_height=1.5: None
+        assert wc._climb_to_upper_platform(s_400262, threshold=0.65) is True
+        assert wc.nav_height == 161.7
+
+        # 1c. Un-meshed canopy astraxiom `400271` (`-443.53, -362.51, y=114.87`): skips `_climb_to_upper_platform`
+        #     and sweeps straight up through the orb from 0.90m underneath
+        t_400271 = RouteTarget((-443.53, -362.51), 'astraxiom', 400271, 8001700, 100000, height=114.87, region=100004)
+        s_400271 = RouteStop(position=(-443.53, -362.51), kind='astraxiom', target=t_400271)
+        wc_a = WorldCollectibles.__new__(WorldCollectibles)
+        wc_a.config = 'apc'
+        wc_a.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), screenshot=lambda: None)
+        wc_a.minimap = SimpleNamespace(plane=100000, position=(-442.73, -362.97))
+        wc_a.collected_counts = {'astraxiom': 0}
+        wc_a._has_nav_context = lambda: True
+        wc_a.nav_walk = lambda plane=100000: walk100
+        wc_a.nav_fly_allowed = lambda: True
+        wc_a.nav_height = 104.75
+        wc_a.is_in_main = lambda: True
+        wc_a.fly_takeoff = lambda climb_s=2.0: True
+        wc_a.fly_land = lambda **kw: None
+        climbed_calls = []
+        takeoff_climbs = []
+        wc_a.fly_takeoff = lambda climb_s=2.0: takeoff_climbs.append(round(float(climb_s), 2)) or True
+        wc_a._goto_fly = lambda wp, end=True: ['arrive']
+        wc_a._climb_to_upper_platform = lambda *a, **kw: climbed_calls.append(1) or False
+        assert wc_a.collect_astraxiom(s_400271) == DONE
+        assert climbed_calls == []
+        assert takeoff_climbs and takeoff_climbs[0] >= 3.3
+
+        # 2. Hollow wumi `2610144`: probes 72% South root-rim shelf, turns forward into `0#225` hero cone,
+        #    and refuses false DONE when MinimapRadar saw unfinished icon (`state is True`) and 0 rows were tapped
         t_2610144 = RouteTarget((-697.1, -34.9), 'wumi', 2610144, 6021230, 100000, height=126.2, region=100002)
         s_2610144 = RouteStop(position=(-697.1, -34.9), kind='wumi', target=t_2610144)
         wc_w = WorldCollectibles.__new__(WorldCollectibles)
@@ -1951,6 +1994,13 @@ class TestLiveCalibratedUpgrades:
         wc_w.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), screenshot=lambda: None)
         wc_w.minimap = SimpleNamespace(plane=100000, position=(-697.1, -34.9))
         wc_w.collected_counts = {'wumi': 0}
+        faced_angles = []
+
+        class _HollowJoy(_DummyJoy):
+            def hold(self, brg, dur, run=False):
+                faced_angles.append((round(float(brg), 1), round(float(dur), 2), bool(run)))
+
+        wc_w.joystick = _HollowJoy()
         wc_w._has_nav_context = lambda: True
         wc_w.nav_walk = lambda plane=100000: walk100
         wc_w.nav_fly_allowed = lambda: False
@@ -1974,6 +2024,7 @@ class TestLiveCalibratedUpgrades:
         wc_w.interact_until_gone = lambda *a, **kw: False
         monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
         assert wc_w.collect_wumi(s_2610144) == FAILED
+        assert faced_angles and faced_angles[0][1] == 0.18 and faced_angles[0][2] is False
 
         # Now let `interact_until_gone` succeed right at the 72% rim shelf (before pit center (-697.1, -34.9))!
         mouth_xy, _mouth_y = wc_w.world_pocket_entrance(100000, (-697.1, -34.9), 126.2)
@@ -1990,7 +2041,8 @@ class TestLiveCalibratedUpgrades:
         assert walked_hollow[-1] == expected_rim
 
         # 3. `ENERGY_DOOR_GRAPHS`: unlocks `Graph 3600761` switches in exact order
-        #    (3600762 -> 3600763 -> 3600764 -> 3600761) and guards sealed chests `3600770 / 3600771`
+        #    (3600762 -> 3600763 -> 3600764 -> 3600761), suppresses 10m angular-scatter sealed chest detours,
+        #    and refuses marking console `3600761` done if chain pillars were tapped but console showed no row
         g_761 = energy_door_graph_for_target(100000, 300103)
         assert g_761 is not None and g_761['graph_id'] == 3600761
         assert energy_door_graph_for_target(100000, 9462056)['graph_id'] == 3600761
@@ -2009,6 +2061,7 @@ class TestLiveCalibratedUpgrades:
         co.nav_fly_allowed = lambda: False
         co.ensure_on_foot = lambda: None
         assert co._is_sealed_challenge_chest_spot((-64.5, 375.4)) is True
+        assert co._is_sealed_challenge_chest_spot((-54.9, 378.2)) is True
 
         visited_switches = []
 
@@ -2019,14 +2072,22 @@ class TestLiveCalibratedUpgrades:
             return True
 
         co.world_goto = _fake_world_goto
-        co.interact_until_gone = lambda *a, **kw: True
         s_300103 = RouteStop(
             position=(-63.0, 361.9),
             kind='wumi',
             target=RouteTarget((-63.0, 361.9), 'wumi', 300103, 6021230, 100000, height=140.6, region=100005),
         )
+        # First pass: 3 chain pillars tap 开启, but console 3600761 returns False -> must NOT mark 3600761 done!
+        co.interact_until_gone = lambda *a, **kw: math.dist(co.minimap.position, (-63.28, 406.41)) > 2.0
         co.on_route_stop_begin(s_300103, record=fake_rec, plane=100000)
-        assert visited_switches == [
+        assert '100000:3600761' not in fake_rec.entries
+        assert is_energy_door_graph_unlocked(100000, g_761, record=fake_rec) is False
+
+        # Second pass after cooldown clears: console taps 开启 -> unlocked!
+        co._energy_doors_failed_until.clear()
+        co.interact_until_gone = lambda *a, **kw: True
+        co.on_route_stop_begin(s_300103, record=fake_rec, plane=100000)
+        assert visited_switches[:4] == [
             (-78.33, 432.13, 137.45),
             (-53.51, 421.91, 157.38),
             (-88.57, 399.58, 165.71),
@@ -2034,6 +2095,7 @@ class TestLiveCalibratedUpgrades:
         ]
         assert is_energy_door_graph_unlocked(100000, g_761, record=fake_rec) is True
         assert co._is_sealed_challenge_chest_spot((-64.5, 375.4)) is False
+
 
 
 

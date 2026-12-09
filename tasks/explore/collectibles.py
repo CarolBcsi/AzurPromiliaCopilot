@@ -1915,7 +1915,59 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             return True
 
         res = _fly_with_retry(Waypoint(tuple(stop.position), threshold=threshold, height=stop_h))
-        return res == ['arrive'] or _try_roof_to_terrace_step_down(stop.position, stop_h)
+        if res == ['arrive'] or _try_roof_to_terrace_step_down(stop.position, stop_h):
+            return True
+        # Precision low-speed hover-glide fallback for narrow un-meshed pillars/boulders (e.g. `狼嚎平原 400262`)
+        # when high-speed `_goto_fly` orbits around the 1.2m crown and lands on the surrounding base:
+        here_miss = getattr(getattr(self, 'minimap', None), 'position', None)
+        d_miss = math.dist(here_miss, stop.position) if here_miss is not None else math.inf
+        base_y_est = float(getattr(self, 'nav_height', None) or lower_y or (stop_h - 6.0 if stop_h else 0.0))
+        dh_perch = (float(stop_h) - base_y_est) if stop_h is not None else 5.0
+        if (
+            not self._has_upper_platform_surface(stop)
+            and stop_h is not None
+            and 1.2 < d_miss <= 14.5
+            and 1.5 <= dh_perch <= 16.5
+            and hasattr(self, 'fly_takeoff')
+            and hasattr(self, 'joystick')
+        ):
+            if hasattr(self, 'ensure_on_foot'):
+                self.ensure_on_foot()
+            here_miss = getattr(getattr(self, 'minimap', None), 'position', here_miss)
+            d_miss = math.dist(here_miss, stop.position) if here_miss is not None else d_miss
+            climb_p = min(max((dh_perch + 2.4) / 3.8, 1.5), 6.5)
+            logger.info(
+                f'Upper-platform climb for {stop}: precision slow hover-glide {d_miss:.1f}m '
+                f'(+{dh_perch:.1f}m, climb={climb_p:.1f}s) onto un-meshed perch'
+            )
+            if here_miss is not None and self.fly_takeoff(climb_s=climb_p):
+                if hasattr(self.minimap, 'update') and hasattr(self.device, 'screenshot'):
+                    mm_p = self.minimap.update(self.device.screenshot())
+                    mm_pos = getattr(mm_p, 'position', None)
+                    if mm_pos is not None:
+                        here_miss = mm_pos
+                        d_miss = math.dist(here_miss, stop.position)
+                    mm_cam = getattr(mm_p, 'camera', None)
+                    if mm_cam is not None:
+                        self.joystick.camera = mm_cam
+                brg_p = math.degrees(
+                    math.atan2(float(stop.position[0] - here_miss[0]), float(stop.position[1] - here_miss[1]))
+                ) % 360.0
+                hold_p = min(max(d_miss / 4.9, 0.30), 3.0)
+                with self.joystick:
+                    self.joystick.hold(brg_p, hold_p, run=False)
+                if hasattr(self, 'fly_land'):
+                    self.fly_land(dismount=True, quick=True, drop_height=1.5)
+                elif hasattr(self, 'ensure_on_foot'):
+                    self.ensure_on_foot()
+                after_p = getattr(getattr(self, 'minimap', None), 'position', None)
+                if after_p is not None and math.dist(after_p, stop.position) <= max(float(threshold) + 0.85, 1.55):
+                    if hasattr(self, 'nav_height_set'):
+                        self.nav_height_set(float(stop_h), after_p)
+                    elif hasattr(self, 'nav_height'):
+                        self.nav_height = float(stop_h)
+                    return True
+        return False
 
     def collect_astraxiom(self, stop) -> str:
         """
@@ -1955,6 +2007,33 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 # +1.6m above a +115m belltower spire, `狼嚎平原 5400022` +3.2m above a +14m cliff, or `雾叶密林`
                 # `(-360.5, 9.8)` +14.8m above a +32m branch), climb onto that upper platform before sweeping!
                 cur_h = getattr(self, 'nav_height', None)
+                here_pre_climb = getattr(getattr(self, 'minimap', None), 'position', None)
+                plane_pre = (
+                    getattr(target, 'plane', None)
+                    or getattr(getattr(self, 'minimap', None), 'plane', None)
+                )
+                walk_pre = (
+                    self.nav_walk(plane_pre)
+                    if (plane_pre and self._has_nav_context() and hasattr(self, 'nav_walk'))
+                    else None
+                )
+                mesh_pre = getattr(walk_pre, 'mesh', None) if walk_pre is not None else None
+                # If already standing within <=1.6m horizontally under the orb with clear vertical sky (no NavMesh
+                # deck/branch/cliff polygon containing `stop.position` above `cur_h + 2.5m`, e.g. `狼嚎平原 400271`
+                # floating at y=114.9m next to a y=112.5m wall while standing on y=104.8m ground 0.9m underneath),
+                # climb straight up through the orb instead of flying away onto the side cliff!
+                clear_vertical_column = (
+                    here_pre_climb is not None
+                    and math.dist(here_pre_climb, stop.position) <= 1.6
+                    and mesh_pre is not None
+                    and stop_h is not None
+                    and cur_h is not None
+                    and not any(
+                        float(cur_h) + 2.5 < float(mesh_pre.height(tr, stop.position)) <= stop_h + 1.5
+                        for tr in mesh_pre.candidates(stop.position, radius=1.2)
+                        if mesh_pre.contains(tr, stop.position)
+                    )
+                )
                 floor_y_pre = (stop_h - above_m) if stop_h is not None else None
                 below_branch_floor = (
                     above_m > 12.0
@@ -1962,8 +2041,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     and floor_y_pre is not None
                     and float(cur_h) < floor_y_pre - 4.5
                 )
-                need_upper_climb = below_branch_floor or (
-                    self._has_upper_platform_surface(stop) and not self._is_already_on_upper_plateau(stop)
+                need_upper_climb = (
+                    not clear_vertical_column
+                    and (
+                        below_branch_floor
+                        or (self._has_upper_platform_surface(stop) and not self._is_already_on_upper_plateau(stop))
+                    )
                 )
                 if has_lower and self._has_nav_context() and hasattr(self, '_goto_fly') and need_upper_climb:
                     climbed_canopy = True
@@ -2015,12 +2098,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         here_air = getattr(getattr(self, 'minimap', None), 'position', None)
                         d_air = math.dist(here_air, stop.position) if here_air is not None else math.inf
                         if (
-                            0.9 < d_air <= 4.5
+                            0.9 < d_air <= 8.5
                             and hasattr(self, 'joystick')
                             and (not need_upper_climb or climbed_ok or eff_above <= above_m + 1.5)
                         ):
-                            # Hover-glide horizontally at orb altitude over a 1.5-4.5m rock/pillar base instead of
-                            # invoking `_goto_fly` (which re-climbs above the orb and overshoots short perches).
+                            # Hover-glide horizontally at orb altitude over a 1.5-8.5m rock/canopy base instead of
+                            # invoking `_goto_fly` (which re-climbs above the orb and orbits narrow perches).
                             if hasattr(self.minimap, 'update') and hasattr(self.device, 'screenshot'):
                                 mm_air = self.minimap.update(self.device.screenshot())
                                 if mm_air.camera is not None:
@@ -2028,7 +2111,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             dx_a = float(stop.position[0] - here_air[0])
                             dz_a = float(stop.position[1] - here_air[1])
                             brg_a = math.degrees(math.atan2(dx_a, dz_a)) % 360.0
-                            hold_s = min(max(d_air / 5.0, 0.28), 0.85)
+                            hold_s = min(max(d_air / 4.9, 0.28), 1.75)
                             logger.info(
                                 f'Astraxiom at {stop}: hover-gliding {d_air:.1f}m ({brg_a:.0f} deg, {hold_s:.2f}s) '
                                 f'over perch at orb altitude'
@@ -2425,6 +2508,30 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 self.field_fight(timeout=45, provoke=False, shiny_action='abort')
                 if hasattr(self, 'ensure_on_foot'):
                     self.ensure_on_foot()
+            def _face_wumi_inside_hollow():
+                # `WorldInteraction_2/3` (`调查`) has `interactHeroAngle = 0#225` (±112.5° forward cone) and
+                # `interactRange = 2.0m`: after vaulting onto the root shelf, turn forward toward `stop.position`
+                # without stepping off into the center pit.
+                here_f = getattr(getattr(self, 'minimap', None), 'position', None)
+                if here_f is None or not hasattr(self, 'joystick'):
+                    return
+                d_f = math.dist(here_f, stop.position)
+                if not (0.20 <= d_f <= 2.4):
+                    return
+                if hasattr(self.minimap, 'update') and hasattr(self.device, 'screenshot'):
+                    mm_f = self.minimap.update(self.device.screenshot())
+                    mm_pos = getattr(mm_f, 'position', None)
+                    if mm_pos is not None:
+                        here_f = mm_pos
+                    mm_cam = getattr(mm_f, 'camera', None)
+                    if mm_cam is not None:
+                        self.joystick.camera = mm_cam
+                brg_f = math.degrees(
+                    math.atan2(float(stop.position[0] - here_f[0]), float(stop.position[1] - here_f[1]))
+                ) % 360.0
+                with self.joystick:
+                    self.joystick.hold(brg_f, 0.18, run=False)
+
             # Probe the y=125.5m root-rim shelf (`72%` from mouth_pt to stop, ~1.5m 3D from 2610144) BEFORE
             # stepping into `stop.position` (where the hollow center drops into a y=122.9m pit >3.0m below y=126.2m!).
             rim_pt = (
@@ -2438,6 +2545,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 )
             else:
                 self.goto(Waypoint(rim_pt, threshold=0.80, speed='run', blocked_threshold=1.6, timeout=6.5))
+            _face_wumi_inside_hollow()
             t0 = _time.monotonic()
             if self.interact_until_gone(
                 WUMI_INTERACTIONS, wait=2.6 if is_live else self.WUMI_ROW_WAIT, taps=self.WUMI_TAPS,
@@ -2458,6 +2566,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 self.goto(
                     Waypoint(tuple(stop.position), threshold=0.9, speed='run', blocked_threshold=2.0, timeout=8.5)
                 )
+            _face_wumi_inside_hollow()
             t0 = _time.monotonic()
             if self.interact_until_gone(
                 WUMI_INTERACTIONS, wait=wumi_wait_s, taps=self.WUMI_TAPS,
