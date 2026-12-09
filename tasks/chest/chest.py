@@ -77,7 +77,7 @@ ENERGY_DOOR_GRAPHS = {
             'switches': (
                 (3600762, 8004014, -78.33, 432.13, 137.45, 100005),
                 (3600763, 8004015, -53.51, 421.91, 157.38, 100005),
-                (3600764, 8004016, -88.57, 399.58, 165.71, 100005),
+                (3600764, 8004016, -88.15, 398.94, 165.36, 100005),
                 (3600761, 8004013, -63.28, 406.41, 140.00, 100005),
             ),
         },
@@ -1006,18 +1006,21 @@ class ChestOpen(WorldInteract, World):
                 sw_pos = (float(sw_x), float(sw_z))
                 raw_sw_y = float(sw_y)
                 sw_h = raw_sw_y
-                # Chain-pillar spawners (`8004014..8004016`, e.g. `3600764` at y=165.71m on a y=162.0m flat chamber
-                # roof) place `position.y` at the glowing crystal tip ~3.6m above the walkable floor; snap `sw_h`
-                # down to the adjacent upper NavMesh terrace/roof floor so `_climb_to_upper_platform` lands on the
-                # wide meshed plateau instead of aiming for a 0m tip in mid-air.
+                # Chain-pillar spawners (`8004014..8004016`) place `position.y` ~1.3-3.4m above the walkable terrace;
+                # only snap `sw_h` when an upper NavMesh terrace actually exists within `WorldInteraction_8001` range
+                # (`radius=2.4m`), so isolated un-meshed spires (`3600764` at `(-88.15, 398.94, y=165.36m)`, 6.4m off
+                # the y=162.0m roof) drop directly onto the spire crown instead of falling off the adjacent roof!
+                has_sw_mesh = True
                 if mesh_ed is not None and int(sw_sp) in (8004014, 8004015, 8004016):
                     terrace_ys = [
                         float(mesh_ed.height(tr, sw_pos))
-                        for tr in mesh_ed.candidates(sw_pos, radius=6.5)
-                        if (raw_sw_y - 4.5) <= float(mesh_ed.height(tr, sw_pos)) <= (raw_sw_y + 1.2)
+                        for tr in mesh_ed.candidates(sw_pos, radius=2.4)
+                        if (raw_sw_y - 4.0) <= float(mesh_ed.height(tr, sw_pos)) <= (raw_sw_y + 1.2)
                     ]
                     if terrace_ys:
                         sw_h = max(terrace_ys)
+                    else:
+                        has_sw_mesh = False
                 sw_tgt = RouteTarget(
                     sw_pos, 'mechanism', int(sw_id), int(sw_sp), pid,
                     height=sw_h, region=int(sw_reg),
@@ -1067,7 +1070,8 @@ class ChestOpen(WorldInteract, World):
                         f'({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m)'
                     )
                     if hasattr(self, '_climb_to_upper_platform'):
-                        climbed_sw_ok = bool(self._climb_to_upper_platform(sw_stop, threshold=1.35))
+                        climb_th = 1.35 if has_sw_mesh else 0.65
+                        climbed_sw_ok = bool(self._climb_to_upper_platform(sw_stop, threshold=climb_th))
                     elif hasattr(self, 'fly_takeoff') and hasattr(self, '_goto_fly'):
                         base_h = float(cur_h) if cur_h is not None else (sw_h - max(above_sw, 6.0))
                         climb_s = min(max((max(sw_h - base_h, 4.0) + 3.0) / 3.8, 1.8), 16.0)
@@ -1117,14 +1121,29 @@ class ChestOpen(WorldInteract, World):
                             self.handle_popup_cancel()
                     elif hasattr(self.device, 'screenshot'):
                         self.device.screenshot()
-                    logger.info(f'Energy switch {sw_id} ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m) activated')
-                    if int(sw_sp) == 8004013:
-                        self._energy_doors_console_tapped.add(gid)
+                    # Clicking `'开启'` on a still-locked `8004013` multi-switch console (`switchTarget#...:On:Lock`)
+                    # plays a 3.5s camera pan showing remaining locked pillars, after which `'开启'` reappears!
+                    console_still_locked = (
+                        is_live
+                        and int(sw_sp) == 8004013
+                        and len(switches) > 1
+                        and hasattr(self, 'interact_row')
+                        and self.interact_row(ENERGY_DOOR_INTERACTIONS) is not None
+                    )
+                    if console_still_locked:
+                        logger.warning(
+                            f'Energy console {sw_id}: 开启 row reappeared after camera pan -> '
+                            f'console is still locked by an unactivated chain pillar!'
+                        )
                     else:
-                        tapped_any_pillar = True
-                    if rec is not None:
-                        rec.done(sw_tgt)
-                    continue
+                        logger.info(f'Energy switch {sw_id} ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m) activated')
+                        if int(sw_sp) == 8004013:
+                            self._energy_doors_console_tapped.add(gid)
+                        else:
+                            tapped_any_pillar = True
+                        if rec is not None:
+                            rec.done(sw_tgt)
+                        continue
 
                 here_after = getattr(getattr(self, 'minimap', None), 'position', None)
                 h_after = getattr(self, 'nav_height', None)
@@ -1204,17 +1223,20 @@ class ChestOpen(WorldInteract, World):
                         if rec is not None:
                             rec.done(sw_tgt)
                         continue
+                crown_tol = 1.85 if has_sw_mesh else 0.85
+                at_xy_strict = here_after is None or math.dist(here_after, sw_pos) <= (2.4 if has_sw_mesh else 0.85)
                 perch_reached_after_climb = (
                     need_climb
                     and here_after is not None
-                    and math.dist(here_after, sw_pos) <= 1.85
+                    and math.dist(here_after, sw_pos) <= crown_tol
                     and (here_sw is None or math.dist(here_sw, sw_pos) > 4.0)
                 )
                 if (
                     self.is_in_main()
                     and (climbed_sw_ok or perch_reached_after_climb)
                     and not console_needs_tap
-                    and at_xy
+                    and int(sw_sp) != 8004013
+                    and at_xy_strict
                     and at_y
                 ):
                     logger.info(

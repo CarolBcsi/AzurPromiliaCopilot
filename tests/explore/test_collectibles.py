@@ -2089,7 +2089,7 @@ class TestLiveCalibratedUpgrades:
         assert visited_switches[:4] == [
             (-78.33, 432.13, 137.45),
             (-53.51, 421.91, 157.38),
-            (-88.57, 399.58, 165.71),
+            (-88.15, 398.94, 165.36),
             (-63.28, 406.41, 140.0),
         ]
         assert is_energy_door_graph_unlocked(100000, g_761, record=fake_rec) is True
