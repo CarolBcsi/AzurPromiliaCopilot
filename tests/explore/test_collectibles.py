@@ -1686,6 +1686,14 @@ class TestLiveCalibratedUpgrades:
         # Inside centre player arrow (< 16.5 px) -> None (inconclusive, never false-absent)
         assert minimap_check_target_icon(hud, 100000, player_pos, (-221.0, -614.6), 'kibo_puzzle') is None
 
+        # Forward camera view cone (+38 RGB translucent white tint over empty terrain) still resolves to False!
+        cone_hud = hud.copy()
+        cone_hud[sy - 14:sy + 15, sx - 14:sx + 15] = np.clip(
+            cone_hud[sy - 14:sy + 15, sx - 14:sx + 15].astype(np.int16) + 38, 0, 255
+        ).astype(np.uint8)
+        assert minimap_check_target_icon(cone_hud, 100000, player_pos, target_pos, 'kibo_puzzle') is False
+        assert minimap_check_target_icon(cone_hud, 100000, player_pos, target_pos, 'wumi') is False
+
         # 2. `collect_puzzle` skips blind-casting immediately when minimap radar confirmed `state is False`
         blind_casts = []
         target = RouteTarget(

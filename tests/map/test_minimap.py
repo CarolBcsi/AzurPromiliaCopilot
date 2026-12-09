@@ -266,3 +266,35 @@ class TestTurnedMaps:
         result = tracker.update(main.device.image, now=10.)
         assert_near(result.position, (-14.9, -57.7), 0.5)
         assert result.similarity > 0.9
+
+    def test_pending_global_candidate_confirms_on_linear_ridge_with_flying_window(self):
+        """A globally unique candidate at (-499.8, 470.7) must not ping-pong forever when 3m ridge margin < 0.03."""
+        from tasks.map.minimap.minimap import _Fix
+        from tasks.map.resource.const import MINIMAP_CENTER
+
+        mp = load_map(PLANE)
+        pos = (-499.8, 470.7)
+        u0, v0 = mp.world_to_image(*pos)
+        iu0, iv0 = int(round(u0)), int(round(v0))
+        cx, cy = MINIMAP_CENTER
+        hud = np.zeros((720, 1280, 3), dtype=np.uint8)
+        rad = 70
+        hud[cy - rad:cy + rad + 1, cx - rad:cx + rad + 1] = mp.image[iv0 - rad:iv0 + rad + 1, iu0 - rad:iu0 + rad + 1]
+        # Draw bright minimap rim so minimap_visible() passes
+        yy, xx = np.mgrid[0:720, 0:1280]
+        rim = np.abs(np.hypot(xx - cx, yy - cy) - 76.5) <= 1.2
+        hud[rim] = 245
+
+        tracker = MinimapTracker(PLANE)
+        tracker.set_speed_max(26.0)
+        tracker.pending = pos
+        orig_locate = tracker._locate
+        tracker._locate = lambda crop, mask, centre, radius: _Fix(
+            position=(-499.7, 470.8), similarity=0.85, inlier=0.72, margin=0.018, border=False
+        )
+        try:
+            res = tracker.update(hud, now=20.0, rotation=False)
+        finally:
+            tracker._locate = orig_locate
+        assert res.position == (-499.7, 470.8)
+        assert tracker.pending is None

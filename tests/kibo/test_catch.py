@@ -875,3 +875,45 @@ class TestStarlinkCardScrollAndBoxFull:
         # Sidesteps after throws 2 and 4 (NOT after throw 1): +85 deg (205), then -85 deg (35)
         assert holds == [(205, 0.7, False), (35, 0.7, False)]
         assert stub.aim_offsets == list(AIM_PATTERN_FLY[:5])
+
+    def test_five_tier_card_step_up_from_zero_rate_white_to_framed_blue(self, monkeypatch):
+        """Lv.53 wild kibos show 0.0% on white and <25% on both green tiers; cheapest steps all 4 times to slot 4."""
+        from types import SimpleNamespace
+        import tasks.kibo.catch as catch_mod
+
+        monkeypatch.setattr(catch_mod, 'Timer', _StubTimer)
+        # 5 non-boss slots: 0=white (0.0%), 1=green1 (0.7%), 2=green2 (12.0%), 3=blue1 (21.0%), 4=blue2 (82.0%)
+        rates_by_slot = {0: 0.0, 1: 0.7, 2: 12.0, 3: 21.0, 4: 100.0}
+        fams = ('white', 'green', 'green', 'blue', 'blue')
+        selected_indices = []
+
+        class _StepUpStub(_StubCatchUI):
+            def __init__(self):
+                super().__init__(aim_rate=100.0, card_counts=(172, 171))
+                self.cur_slot = 0
+                self.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+
+            def appear(self, button, *args, **kwargs):
+                return button is catch_mod.LOCK_BONUS
+
+            def starlink_card_set(self, card='cheapest', reserve=0, skip_first_screenshot=True, min_index=0):
+                self.cur_slot = min_index
+                selected_indices.append(min_index)
+                return CardSlot(index=min_index, family=fams[min_index], count=172, selected=True, button=None)
+
+            def starlink_aim(self, sweep=None, centre=False, offset=(0, 0), use_plates=True, min_rate=0.0, **kwargs):
+                rate = rates_by_slot[self.cur_slot]
+                self.aim_rate = rate
+                self.aim_low_rate = False
+                has_bonus = self.appear(catch_mod.LOCK_BONUS)
+                if min_rate > 0 and (0 < rate < min_rate or (rate <= 0 and has_bonus)):
+                    self.aim_low_rate = True
+                    return False
+                self.aim_how = 'sweep'
+                return True
+
+        stub = _StepUpStub()
+        assert stub.catch(card='cheapest', reserve=5, throws=3) == 'caught'
+        assert selected_indices == [0, 1, 2, 3, 4]
+        assert stub.last_card_min_index == 4
+        assert len(stub.throws_log) == 1 and stub.throws_log[0]['rate'] == 100.0

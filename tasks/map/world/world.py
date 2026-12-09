@@ -771,6 +771,12 @@ class World(MapControl, BigmapScan):
         finally:
             if hasattr(self, 'minimap'):
                 self.minimap.observer = None
+            obs_done = getattr(self, '_minimap_target_obs', None)
+            if obs_done is not None and (obs_done.present + obs_done.absent) > 0:
+                logger.info(
+                    f'[MinimapRadar] {obs_done.kind} ({obs_done.target_pos[0]:.1f}, {obs_done.target_pos[1]:.1f}): '
+                    f'state={obs_done.state} (present={obs_done.present}, absent={obs_done.absent})'
+                )
 
     def route_detour(self, target, side):
         """

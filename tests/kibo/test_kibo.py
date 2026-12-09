@@ -51,9 +51,16 @@ class StubKibo(KiboCatch):
     def camera_set(self, target, threshold=15, trials=5):
         return True
 
-    def catch(self, card='cheapest', reserve=0, throws=8, skip_first_screenshot=True):
+    def catch(self, card='cheapest', reserve=0, throws=8, skip_first_screenshot=True, **kwargs):
         self.catches += 1
         return self.results.pop(0) if self.results else 'none'
+
+    def _kibo_catch_plateless(self, min_idx: int = 0) -> str:
+        bearing = self.sights.pop(0) if self.sights else self.sight_default
+        if bearing is None:
+            return 'none'
+        self.approached.append(bearing)
+        return self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve)
 
     def kibo_look(self):
         bearing = self.sights.pop(0) if self.sights else self.sight_default
@@ -199,6 +206,7 @@ class TestKiboHunt:
             config=Config('template', task='KiboCatch'),
             device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)),
         )
+        main.device.screenshot = lambda: main.device.image
         states = ['away', 'out', 'out']
         set_calls = []
         shots = []
@@ -257,3 +265,79 @@ class TestKiboCodexOrder:
         monkeypatch.setattr(codex_record.CodexRecord, 'for_config', classmethod(lambda cls, config: cls(file)))
         plans = main.kibo_plans(record_at(tmp_path), need=4)
         assert plans[0].legs[0].targets[0].ref == keep
+
+    def test_plateless_and_aggroed_kibo_stop_and_approach_camera_align(self, tmp_path):
+        from types import SimpleNamespace
+        from tasks.kibo.catch import wild_fly_sweep
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+
+        # 1. `PLATELESS_SPECIES` (`小音浮 500368`, behaviorType=2) sweeps directly via `wild_fly_sweep` + 180 retry
+        main = KiboCatch(
+            config=Config('template', task='KiboCatch'),
+            device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)),
+        )
+        main.device.screenshot = lambda: main.device.image
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
+        main.kibo_record = record_at(tmp_path)
+        main.kibo_need = 5
+        main.kibo_follower_away = lambda: None
+        look_calls = []
+        turns = []
+        catch_calls = []
+        main.kibo_look = lambda: (look_calls.append(1) or None)
+        main.joystick = SimpleNamespace(camera=0, camera_turn=lambda deg: turns.append(deg))
+        catch_results = ['none', 'caught']
+
+        def _fake_catch(**kw):
+            catch_calls.append(kw)
+            main.last_card_min_index = 4
+            return catch_results.pop(0)
+
+        main.catch = _fake_catch
+        main._kibo_card_min_by_plane = {}
+        spot_500368 = RouteTarget(
+            position=(-13.4, 1176.7), kind='kibo', object_id=101, spawner=51, plane=101000, ref=500368
+        )
+        assert main.kibo_stop(RouteStop(position=(-13.4, 1176.7), kind='kibo', target=spot_500368)) == 'done'
+        assert look_calls == []
+        assert turns == [180]
+        assert len(catch_calls) == 2
+        assert catch_calls[0]['sweep'] is wild_fly_sweep and catch_calls[0]['use_plates'] is False
+        assert catch_calls[1]['card_min_index'] == 4
+        assert main._kibo_card_min_by_plane[101000] == 4
+
+        # 2. `kibo_approach` aligns camera to the UPDATED bearing after multi-step runs (`303 -> 286` deg)
+        cam_targets = []
+        app = KiboCatch(
+            config=Config('template', task='KiboCatch'),
+            device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)),
+        )
+        app.device.screenshot = lambda: app.device.image
+        app.minimap = SimpleNamespace(update=lambda img: SimpleNamespace(camera=303.0))
+        app.camera_set = lambda target, threshold=10: (cam_targets.append(round(target)) or True)
+
+        class _FakeJoy:
+            camera = 303.0
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def hold(self, brg, sec, run=False):
+                pass
+
+        app.joystick = _FakeJoy()
+        import tasks.kibo.kibo as kibo_mod
+        orig_plates = kibo_mod.kibo_plates
+        try:
+            # Plate shifted left (`x=452 < 640`, `icon_y=360 >= KIBO_FAR_Y=320` so loop exits after 1 run)
+            kibo_mod.kibo_plates = lambda img: [SimpleNamespace(body=(452, 398), icon=(465, 360))]
+            steps = app.kibo_approach(303.0, far=True)
+        finally:
+            kibo_mod.kibo_plates = orig_plates
+        assert steps == 1
+        assert cam_targets[0] == 303
+        assert cam_targets[-1] != 303 and 280 <= cam_targets[-1] <= 290

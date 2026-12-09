@@ -107,8 +107,10 @@ AIM_PATTERN = [(0, 0), (0, 14), (0, 28), (-14, 14), (14, 14), (0, -14), (-24, 28
 AIM_PATTERN_FLY = [(0, 0), (0, -12), (-12, -8), (12, -8), (0, 12)]
 # Minimum catch rate (%) before `card='cheapest'` steps up to a stronger non-boss card (white/green/blue only)
 WILD_MIN_RATE = 25.0
-# Non-boss card colour tiers eligible for automatic cheapest-mode step-up (NEVER purple/gold/chromatic)
+# Non-boss card colour tiers eligible for automatic cheapest-mode step-up (NEVER purple/gold/chromatic).
+# Up to 5 slots exist (`white` + 2 `green` + 2 `blue`), requiring up to 4 upgrades from slot 0 to slot 4.
 NON_BOSS_FAMILIES = ('white', 'green', 'blue')
+MAX_WILD_CARD_UPGRADES = 4
 
 
 class AimHold:
@@ -977,11 +979,9 @@ class KiboCatchUI(UI):
                 self.aim_how = 'plate'
             elif self.aim_find(hold, sweep, **({'move_wait': move_wait} if move_wait else {})):
                 found_offset = hold.offset
-                if not use_plates:
+                if not use_plates or offset == (0, 0):
                     # aim_find() already confirmed a settled lock via aim_probe(AIM_SETTLE); release at once
-                    # before a hovering/moving plate-less kibo drifts out of the crosshair
-                    self.aim_how = 'sweep'
-                elif offset == (0, 0) and self.aim_lock_still(hold):
+                    # before a hovering or walking kibo drifts out of the crosshair during a redundant 2nd settle
                     self.aim_how = 'sweep'
                 elif use_plates and self.aim_plate(hold, offset=offset) and self.aim_lock_still(hold):
                     self.aim_how = 'sweep+plate'
@@ -994,9 +994,10 @@ class KiboCatchUI(UI):
                         self.aim_how = 'sweep'
             if self.aim_how:
                 self.aim_rate = self.starlink_rate()
+                has_bonus = bool(hasattr(self, 'device') and self.appear(LOCK_BONUS))
                 # Reject bright-sky / glare false positives where neither OCR rate nor LOCK_BONUS confirms a target
-                if self.aim_rate > 0 or (hasattr(self, 'device') and self.appear(LOCK_BONUS)):
-                    if min_rate > 0 and 0 < self.aim_rate < min_rate:
+                if self.aim_rate > 0 or has_bonus:
+                    if min_rate > 0 and (0 < self.aim_rate < min_rate or (self.aim_rate <= 0 and has_bonus)):
                         logger.info(
                             f'Star-link rate {self.aim_rate:.1f}% < {min_rate:.0f}% on current card, '
                             f'cancelling to step up card tier'
@@ -1358,11 +1359,11 @@ class KiboCatchUI(UI):
             }
             if sweep is not None and not boss:
                 aim_kwargs['move_wait'] = 40
-            if card_can_upgrade and card_upgrades < 2:
+            if card_can_upgrade and card_upgrades < MAX_WILD_CARD_UPGRADES:
                 aim_kwargs['min_rate'] = WILD_MIN_RATE
             aimed = self.starlink_aim(**aim_kwargs)
             if not aimed:
-                if getattr(self, 'aim_low_rate', False) and card_can_upgrade and card_upgrades < 2:
+                if getattr(self, 'aim_low_rate', False) and card_can_upgrade and card_upgrades < MAX_WILD_CARD_UPGRADES:
                     card_upgrades += 1
                     card_min_index = card_slot_index + 1
                     card_checked = False

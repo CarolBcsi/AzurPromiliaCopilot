@@ -609,10 +609,21 @@ class MinimapTracker:
                 self.lost()
 
         if fix is None and self.pending is not None:
-            # Confirm the candidate of the previous global search
+            # Confirm the candidate of the previous global search. When flying (`speed_max` raised -> 17m window),
+            # a 1D linear cliff ridge (e.g. `(-499.8, 470.7)`) can score `margin < MARGIN_LOCAL` 3m along the ridge
+            # even though `pending` already passed `MARGIN_GLOBAL` (0.08) against the rest of the map; accept when
+            # the fresh frame agrees within `MOVE_RADIUS` at full Tier-2 global similarity & inlier thresholds.
             pending, self.pending = self.pending, None
             confirm = self._locate(crop, mask, pending, self.MOVE_RADIUS + self.speed_max * 0.5)
-            if self._is_local_fix(confirm):
+            ridge_confirmed = (
+                confirm is not None
+                and not confirm.border
+                and confirm.similarity >= self.SIMILARITY_GLOBAL
+                and confirm.inlier >= self.INLIER_GLOBAL
+                and float(np.hypot(confirm.position[0] - pending[0], confirm.position[1] - pending[1]))
+                <= self.MOVE_RADIUS
+            )
+            if self._is_local_fix(confirm) or ridge_confirmed:
                 fix = confirm
                 self._accept(fix.position, now, relocalised=True)
                 self.misses = 0

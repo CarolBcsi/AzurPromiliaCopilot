@@ -15,10 +15,11 @@ from alasio.logger import logger
 
 from tasks.codex.record import CodexRecord
 from tasks.combat.boss_catch import BossCatchMixin
-from tasks.combat.field import FieldCombat, FieldWorldGuard
+from tasks.combat.enemy import enemy_bars
+from tasks.combat.field import FIGHT_LOCKON, FieldCombat, FieldWorldGuard
 from tasks.home.cards import needs_card_crafting
-from tasks.kibo.catch import CROSSHAIR, KiboCatchUI
-from tasks.kibo.farm import KiboFarmMixin, load_planner_catch_queue
+from tasks.kibo.catch import CROSSHAIR, KiboCatchUI, wild_fly_sweep
+from tasks.kibo.farm import KiboFarmMixin, PLATELESS_SPECIES, load_planner_catch_queue
 from tasks.kibo.plate import kibo_plates
 from tasks.kibo.hunt import missing_species
 from tasks.kibo.keywords import KiboSpecies
@@ -76,6 +77,7 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
     # If the follower kibo was out before the hunt put it away, None before the first spot
     kibo_follower_was_out = None
     kibo_log: KiboSpotLog = None
+    _kibo_card_min_by_plane = None
 
     def kibo_missing(self):
         """
@@ -236,9 +238,9 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                 plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
                 bearing = (result.camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
                 far = plate.icon[1] < KIBO_FAR_Y
-        if steps == 0:
-            # Always turn the camera to face a nearby kibo before Star-link opens (avoids 80+ px sweep)
-            self.camera_set(bearing, threshold=10)
+        # Always align camera to the final `bearing` (even when `steps > 0` updated `bearing` on the last look),
+        # because Star-link mode aims along the camera direction rather than character facing direction.
+        self.camera_set(bearing, threshold=10)
         logger.info(f'Kibo approach: {steps} runs, then a turn to {bearing:.0f}')
         result = self.minimap.update(self.device.screenshot())
         self.joystick.camera = result.camera if result.camera is not None else bearing
@@ -246,9 +248,37 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             self.joystick.hold(bearing, KIBO_FACE_SECONDS, run=False)
         return steps
 
+    def _kibo_spot_has_aggro_bar(self) -> bool:
+        img = getattr(getattr(self, 'device', None), 'image', None)
+        return img is not None and bool(enemy_bars(img))
+
+    def _kibo_catch_plateless(self, min_idx: int = 0) -> str:
+        """
+        Catch a `behaviorType == 2` plate-less wild kibo (55 species lacking `KIBO_PLATE_ICON`) or an
+        aggroed wild kibo showing red `enemy_bars` instead of a passive cyan nameplate, using the same
+        3-row `wild_fly_sweep` (`use_plates=False`) + 180-deg retry proven in `KiboFarmMixin`.
+        """
+        if hasattr(self.device, 'screenshot'):
+            self.device.screenshot()
+        if self._kibo_spot_has_aggro_bar() and hasattr(self, 'field_tap'):
+            self.field_tap(FIGHT_LOCKON)
+        self.kibo_sighted = None
+        card = self.config.KiboCatch.Card
+        reserve = self.config.KiboCatch.CardReserve
+        extra = {'card_min_index': min_idx} if min_idx > 0 else {}
+        res = self.catch(card=card, reserve=reserve, sweep=wild_fly_sweep, use_plates=False, **extra)
+        if card == 'cheapest':
+            min_idx = max(min_idx, int(getattr(self, 'last_card_min_index', 0) or 0))
+        if res == 'none' and hasattr(self, 'joystick'):
+            self.joystick.camera_turn(180)
+            extra = {'card_min_index': min_idx} if min_idx > 0 else {}
+            res = self.catch(card=card, reserve=reserve, sweep=wild_fly_sweep, use_plates=False, **extra)
+        return res
+
     def kibo_stop(self, stop):
         """
-        Route handler at a spot: find a kibo by its name plate, run a few metres towards it, catch it; the next one.
+        Route handler at a spot: find a kibo by its name plate (or via `wild_fly_sweep` for `PLATELESS_SPECIES`
+        and aggroed wild kibos whose cyan plate turned into a red HP bar), run towards it, catch it; the next one.
 
         Returns:
             str: 'done' if a kibo was caught here, 'failed' if not
@@ -262,16 +292,37 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         """
         spot = stop.target
         kibo = target_species(spot) if spot is not None else None
+        plane = getattr(spot, 'plane', 0) if spot is not None else 0
         logger.hr(f'Kibo spot {kibo.cn if kibo else stop}', level=2)
         self.kibo_follower_away()
         caught = 0
-        for _ in range(SPOT_TRIES):
-            bearing = self.kibo_look()
+        plateless = kibo is not None and kibo.id in PLATELESS_SPECIES
+        min_by_plane = self._kibo_card_min_by_plane if isinstance(self._kibo_card_min_by_plane, dict) else {}
+        min_idx = min_by_plane.get(plane, 0) if (plane == 101000 and self.config.KiboCatch.Card == 'cheapest') else 0
+
+        def _remember_plane_card():
+            nonlocal min_idx
+            if plane == 101000 and self.config.KiboCatch.Card == 'cheapest':
+                min_idx = max(min_idx, int(getattr(self, 'last_card_min_index', 0) or 0))
+                if isinstance(self._kibo_card_min_by_plane, dict):
+                    self._kibo_card_min_by_plane[plane] = min_idx
+
+        for attempt in range(SPOT_TRIES):
+            bearing = self.kibo_look() if not plateless else None
             if bearing is None:
-                break
-            steps = self.kibo_approach(bearing, far=self.kibo_sighted['plate_y'] < KIBO_FAR_Y)
-            self.kibo_sighted['runs'] = steps
-            result = self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve)
+                if attempt == 0 and (plateless or self._kibo_spot_has_aggro_bar()):
+                    result = self._kibo_catch_plateless(min_idx=min_idx)
+                    _remember_plane_card()
+                else:
+                    break
+            else:
+                steps = self.kibo_approach(bearing, far=self.kibo_sighted['plate_y'] < KIBO_FAR_Y)
+                self.kibo_sighted['runs'] = steps
+                extra = {'card_min_index': min_idx} if min_idx > 0 else {}
+                result = self.catch(
+                    card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve, **extra
+                )
+                _remember_plane_card()
             if result == 'caught':
                 caught += 1
                 self.kibo_caught_add(spot)
@@ -320,6 +371,7 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         self.kibo_box_full = False
         self.kibo_record = record
         self.kibo_follower_was_out = None
+        self._kibo_card_min_by_plane = {}
         try:
             for plan in self.kibo_plans(record, need):
                 run = self.route_run(plan, self.kibo_stop, record=record)

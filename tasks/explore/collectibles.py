@@ -1898,11 +1898,34 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         swept_orb = True
                     else:
                         here_air = getattr(getattr(self, 'minimap', None), 'position', None)
+                        d_air = math.dist(here_air, stop.position) if here_air is not None else math.inf
                         if (
+                            0.9 < d_air <= 4.5
+                            and hasattr(self, 'joystick')
+                            and (not need_upper_climb or climbed_ok or eff_above <= above_m + 1.5)
+                        ):
+                            # Hover-glide horizontally at orb altitude over a 1.5-4.5m rock/pillar base instead of
+                            # invoking `_goto_fly` (which re-climbs above the orb and overshoots short perches).
+                            if hasattr(self.minimap, 'update') and hasattr(self.device, 'screenshot'):
+                                mm_air = self.minimap.update(self.device.screenshot())
+                                if mm_air.camera is not None:
+                                    self.joystick.camera = mm_air.camera
+                            dx_a = float(stop.position[0] - here_air[0])
+                            dz_a = float(stop.position[1] - here_air[1])
+                            brg_a = math.degrees(math.atan2(dx_a, dz_a)) % 360.0
+                            hold_s = min(max(d_air / 5.0, 0.28), 0.85)
+                            logger.info(
+                                f'Astraxiom at {stop}: hover-gliding {d_air:.1f}m ({brg_a:.0f} deg, {hold_s:.2f}s) '
+                                f'over perch at orb altitude'
+                            )
+                            with self.joystick:
+                                self.joystick.hold(brg_a, hold_s, run=False)
+                            swept_orb = True
+                        elif (
                             self._has_nav_context()
                             and hasattr(self, '_goto_fly')
                             and here_air is not None
-                            and math.dist(here_air, stop.position) > 0.9
+                            and d_air > 0.9
                         ):
                             from tasks.map.control.waypoint import Waypoint
                             fly_r = self._goto_fly(Waypoint(tuple(stop.position), threshold=1.2, height=stop_h),
@@ -1912,7 +1935,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                                 here_post_fly is not None and math.dist(here_post_fly, stop.position) <= 1.35
                             ):
                                 swept_orb = True
-                        elif here_air is not None and math.dist(here_air, stop.position) <= 1.35:
+                        elif d_air <= 1.35:
                             swept_orb = True
                     self.device.screenshot()
                     if not self.is_in_main():
@@ -2933,6 +2956,26 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 pass
         return True
 
+    def _is_puzzle_in_battle(self) -> bool:
+        """
+        Detect whether nearby wild mobs have placed the player into open-world battle
+        (`ast_level_pet_puzzle_chest_double_02` Node 77/87 `GameStateIsBattle` disables puzzle
+        and double-chest triggers until combat exits).
+        """
+        if hasattr(self, 'is_combat_executing') and self.is_combat_executing():
+            return True
+        img = getattr(getattr(self, 'device', None), 'image', None)
+        if img is None:
+            return False
+        from tasks.combat.enemy import enemy_bars
+        if enemy_bars(img):
+            return True
+        for res in OCR_EGG_PROMPT.detect_and_ocr(img):
+            txt_e = res.ocr_text.replace(' ', '')
+            if 'Lv.' in txt_e or 'LV.' in txt_e:
+                return True
+        return False
+
     def _open_puzzle_reward_chest(self, stop, desc: str, wait_spawn: float = 1.2) -> bool:
         """
         Open any freshly spawned or unsealed puzzle reward chest around `stop` (`CHEST_INTERACTIONS`
@@ -2990,6 +3033,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             # (`1.76m` off at arbitrary `0..360°` world yaw, with `interactHeroAngle='0#225'`). Sweep all 4 quadrants
             # & cardinals so every yaw is approached within `< 0.7m`, and catch late `Hero_Enter` activation too!
             late_casted = False
+            cleared_chest_aggro = False
             sp_id = stop.target.spawner if stop.target is not None else 0
             elem_late = ((puzzle_spawner_meta(sp_id) or {}).get('element') or '') if sp_id else ''
             ring_offsets = (
@@ -3005,6 +3049,40 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if _claim_puzzle_chest_row():
                     opened += 1
                     break
+                if (
+                    not cleared_chest_aggro
+                    and hasattr(self, 'field_fight')
+                    and self.is_in_main()
+                    and self._is_puzzle_in_battle()
+                ):
+                    cleared_chest_aggro = True
+                    if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+                        logger.warning(f'Puzzle {desc}: special/shiny kibo nearby during chest scan, zero-attack abort')
+                        return False
+                    logger.info(f'Puzzle {desc}: clearing aggroed mob suppressing Step-2 reward chest prompt')
+                    self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                    if hasattr(self, 'ensure_on_foot'):
+                        self.ensure_on_foot()
+                    self._nudge_goto(
+                        Waypoint(tuple(stop.position), threshold=0.85, speed='walk', timeout=5.0), stop=stop
+                    )
+                    if _claim_puzzle_chest_row():
+                        opened += 1
+                        break
+                    # `GameStateIsBattle` can cancel Step 1 (`调查` -> cast) if combat started mid-cast: re-run Step 1!
+                    if not late_casted and elem_late and self.is_in_main():
+                        if self.interact_row(PUZZLE_INTERACTIONS) is not None:
+                            self.interact_until_gone(PUZZLE_INTERACTIONS, wait=1.8, taps=2, retap=1.5, settle=0.8)
+                        late_casted = True
+                        logger.info(f'Puzzle {desc}: re-casting mapped {elem_late} slot after clearing aggroed mob')
+                        if self._try_puzzle_grid_slots(desc, element=elem_late, single_shot=True):
+                            dissolve_t = Timer(wait_s, count=2).start()
+                            for _ in self.loop(timeout=wait_s + 2.8):
+                                if self.interact_row(reward_interactions) is not None or dissolve_t.reached():
+                                    break
+                            if _claim_puzzle_chest_row():
+                                opened += 1
+                                break
                 if not late_casted and elem_late and self.is_in_main():
                     hint_now = OCR_PUZZLE_HINT.ocr_single_line(self.device.image)
                     if is_puzzle_button_ready(self.device.image) or '奇波' in hint_now or '解谜' in hint_now:
@@ -3225,6 +3303,36 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     wait_timer = Timer(2.5, count=3).start()
                     continue
             if wait_timer.reached():
+                if (
+                    not halo
+                    and not cleared_aggro
+                    and (is_live or getattr(self, '_force_puzzle_aggro_check', False))
+                    and hasattr(self, 'field_fight')
+                    and self.is_in_main()
+                    and self._is_puzzle_in_battle()
+                ):
+                    # `ast_level_pet_puzzle_chest_double_02` Node 77/87 (`GameStateIsBattle`):
+                    # `"进战了，取消解谜物件逻辑"` disables puzzle triggers (including right after `调查`, e.g. 1300847
+                    # aggroing `Lv.10 滚地犰` at 11.6m) until combat exits!
+                    cleared_aggro = True
+                    if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+                        logger.warning(f'Puzzle {desc}: special/shiny kibo nearby, skipping with zero attacks')
+                        return SKIP
+                    logger.info(f'Puzzle {desc}: clearing aggroed nearby mob suppressing puzzle trigger')
+                    self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                    if hasattr(self, 'ensure_on_foot'):
+                        self.ensure_on_foot()
+                    if hasattr(self, '_nudge_goto'):
+                        from tasks.map.control.waypoint import Waypoint
+                        self._nudge_goto(
+                            Waypoint(tuple(stop.position), threshold=nudge_tol, speed='walk', timeout=6.0),
+                            stop=stop,
+                        )
+                    if tapped_investigate and self.interact_row(PUZZLE_INTERACTIONS) is not None:
+                        tapped_investigate = False
+                        tapped = max(0, tapped - 1)
+                    wait_timer = Timer(2.8, count=3).start()
+                    continue
                 if tapped_investigate and not grid_tried and prefer_grid_first and self.is_in_main():
                     # `spawner=999006` (`creature_puzzle` 风, blueprint 300093): clicking `'调查'` reveals the
                     # disguised wind spirit without lighting a golden halo when the active Kibo is non-风;
@@ -3262,40 +3370,6 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             wait_timer = Timer(3.2, count=3).start()
                         else:
                             wait_timer = Timer(0.6, count=1).start()
-                        continue
-                if (
-                    tapped == 0
-                    and not halo
-                    and not saw_hint
-                    and not cleared_aggro
-                    and (is_live or getattr(self, '_force_puzzle_aggro_check', False))
-                    and hasattr(self, 'field_fight')
-                ):
-                    in_battle = bool(hasattr(self, 'is_combat_executing') and self.is_combat_executing())
-                    if not in_battle:
-                        for res in OCR_EGG_PROMPT.detect_and_ocr(self.device.image):
-                            txt_e = res.ocr_text.replace(' ', '')
-                            if 'Lv.' in txt_e or 'LV.' in txt_e:
-                                in_battle = True
-                                break
-                    if in_battle:
-                        # `ast_level_pet_puzzle_chest_double_02` Node 77/87 (`GameStateIsBattle`):
-                        # `"进战了，取消解谜物件逻辑"` disables puzzle triggers until combat exits!
-                        cleared_aggro = True
-                        if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
-                            logger.warning(f'Puzzle {desc}: special/shiny kibo nearby, skipping with zero attacks')
-                            return SKIP
-                        logger.info(f'Puzzle {desc}: clearing aggroed nearby mob suppressing puzzle trigger')
-                        self.field_fight(timeout=45, provoke=False, shiny_action='abort')
-                        if hasattr(self, 'ensure_on_foot'):
-                            self.ensure_on_foot()
-                        if hasattr(self, '_nudge_goto'):
-                            from tasks.map.control.waypoint import Waypoint
-                            self._nudge_goto(
-                                Waypoint(tuple(stop.position), threshold=nudge_tol, speed='walk', timeout=6.0),
-                                stop=stop,
-                            )
-                        wait_timer = Timer(2.8, count=3).start()
                         continue
                 if (
                     tapped == 0

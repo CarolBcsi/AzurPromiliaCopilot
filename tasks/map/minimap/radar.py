@@ -146,8 +146,10 @@ def minimap_check_target_icon(
 
     a3 = ta[:, :, None]
     fg = ta > 0.45
+    bg_ring = ta < 0.05
     if not np.any(fg):
         return None
+    has_ring = bool(np.any(bg_ring))
 
     best_ncc = -1.0
     best_present = False
@@ -159,15 +161,23 @@ def minimap_check_target_icon(
         for ox in range(-search, search + 1):
             sc_p = image[sy + oy - hh:sy + oy - hh + th, sx + ox - hw:sx + ox - hw + tw].astype(np.float32)
             bg_p = mp.image[iv + oy - hh:iv + oy - hh + th, iu + ox - hw:iu + ox - hw + tw].astype(np.float32)
-            exp = trgb * ICON_TINT * a3 + bg_p * (1.0 - a3)
+            # Compensate for the translucent white camera view cone over the forward approach path using strictly
+            # outer background pixels (`ta < 0.05`) so real icons stay high-contrast while empty in-cone terrain
+            # matches `bg_adj`.
+            if has_ring:
+                cone_tint = np.clip((sc_p[bg_ring] - bg_p[bg_ring]).mean(axis=0), -25.0, 65.0)
+                bg_adj = np.clip(bg_p + cone_tint, 0.0, 255.0)
+            else:
+                bg_adj = bg_p
+            exp = trgb * ICON_TINT * a3 + bg_adj * (1.0 - a3)
 
             sz = sc_p - sc_p.mean()
             ez = exp - exp.mean()
             denom = float(np.sqrt((sz * sz).sum() * (ez * ez).sum()))
             ncc = float((sz * ez).sum() / denom) if denom > 1e-3 else 0.0
-            err_bg = float(np.abs(sc_p[fg] - bg_p[fg]).mean())
+            err_bg = float(np.abs(sc_p[fg] - bg_adj[fg]).mean())
             err_ic = float(np.abs(sc_p[fg] - exp[fg]).mean())
-            contrast = float(np.abs(exp[fg] - bg_p[fg]).mean())
+            contrast = float(np.abs(exp[fg] - bg_adj[fg]).mean())
 
             if ncc > best_ncc:
                 best_ncc = ncc
