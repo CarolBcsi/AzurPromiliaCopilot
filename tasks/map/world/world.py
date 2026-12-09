@@ -311,6 +311,8 @@ class World(MapControl, BigmapScan):
             return h
         pos = (float(position[0]), float(position[1]))
         cands = [float(mesh.height(tr, pos)) for tr in mesh.candidates(pos, radius=2.5)]
+        if not cands:
+            cands = [float(mesh.height(tr, pos)) for tr in mesh.candidates(pos, radius=3.8)]
         if any(abs(y - h) <= 3.5 for y in cands):
             return h
         below = [y for y in cands if y < h - 3.5]

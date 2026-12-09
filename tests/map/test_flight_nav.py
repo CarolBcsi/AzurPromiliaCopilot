@@ -677,6 +677,16 @@ def test_per_plane_flight_lock_and_default_flyer_fast_path(monkeypatch):
     assert nav.nav_fly_plane_allowed(101000) is False
     assert nav.nav_fly_plane_allowed(100000) is True
 
+    # 4. Once flight is confirmed on plane 100000, a transient summon fade-in over red scenery must NEVER lock 100000
+    nav._flying = False
+    nav._mounted = False
+    nav.nav_flying = False
+    nav.nav_riding = False
+    nav.minimap.plane = 100000
+    locked_flag[0] = True
+    assert nav.fly_takeoff(climb_s=0.) is True
+    assert nav.nav_fly_plane_allowed(100000) is True
+
 
 def test_fly_land_descends_from_high_altitude_before_dismount(monkeypatch):
     import tasks.map.control.control as ctrl_mod

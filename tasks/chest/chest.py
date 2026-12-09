@@ -752,6 +752,52 @@ class ChestOpen(WorldInteract, World):
     # The chest is_world_chest() saw, world (x, z)
     world_chest = None
 
+    @cached_property
+    def world_chests_failed(self):
+        return []
+
+    @staticmethod
+    def _plane_challenge_vs_chest_spots(plane_id: int):
+        cache = getattr(ChestOpen, '_challenge_chest_spot_cache', None)
+        if cache is None:
+            cache = {}
+            ChestOpen._challenge_chest_spot_cache = cache
+        if plane_id in cache:
+            return cache[plane_id]
+        from tasks.map.route.target import select_targets
+        challenges = [t.position for t in select_targets(plane_id, categories=('challenge',))]
+        openable = [
+            t.position
+            for t in select_targets(
+                plane_id,
+                categories=('chest', 'kibo_puzzle', 'mechanism', 'creature_puzzle', 'spirit_puzzle'),
+            )
+        ]
+        cache[plane_id] = (challenges, openable)
+        return challenges, openable
+
+    def _is_sealed_challenge_chest_spot(self, spot) -> bool:
+        """
+        True when `spot` estimates a locked `探索挑战` (`challenge`, spawner 6040000) reward chest
+        sitting next to an uncompleted challenge pedestal rather than an openable wild/puzzle chest.
+        """
+        plane = getattr(getattr(self, 'minimap', None), 'plane', None)
+        if not plane:
+            return False
+        try:
+            challenges, openable = self._plane_challenge_vs_chest_spots(int(plane))
+        except Exception:
+            return False
+        near_ch = [c for c in challenges if math.dist(spot, c) <= 11.0]
+        if not near_ch:
+            return False
+        if any(math.dist(spot, o) <= 11.5 for o in openable):
+            return False
+        for c in near_ch:
+            if all(math.dist(c, prev) >= 4.0 for prev in self.world_chests_failed):
+                self.world_chests_failed.append(c)
+        return True
+
     def world_chest_seen(self, tried=True):
         """
         Args:
@@ -771,8 +817,13 @@ class ChestOpen(WorldInteract, World):
             chest = indicator_position(indicator, position, camera + GotoController.CONE_OFFSET)
             if chest is None:
                 continue
-            if tried and any(math.dist(chest, spot) < self.CHEST_TRIED for spot in self.world_chests_tried):
-                continue
+            if tried:
+                if any(math.dist(chest, spot) < self.CHEST_TRIED for spot in self.world_chests_tried):
+                    continue
+                if any(math.dist(chest, spot) < 36.0 for spot in self.world_chests_failed):
+                    continue
+                if self._is_sealed_challenge_chest_spot(chest):
+                    continue
             return chest
         return None
 
@@ -819,6 +870,11 @@ class ChestOpen(WorldInteract, World):
                 chest = seen
                 self.world_chests_tried.append(chest)
             result = self.chest_open(RouteStop(position=chest, kind='chest')) if reached else FAILED
+            if result == FAILED:
+                self.world_chests_failed.append(chest)
+                here_end = self.minimap.position
+                if here_end is not None:
+                    self.world_chests_failed.append(here_end)
         finally:
             self.chest_detour = False
         logger.attr('WorldChest', f'({chest[0]:.1f}, {chest[1]:.1f}) {result}')

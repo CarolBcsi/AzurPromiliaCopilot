@@ -224,18 +224,19 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=-JOYSTICK_RADIUS, duration=0.6)
         return True
 
-    def field_switch(self, hp):
+    def field_switch(self, hp, urgent=False):
         """
         The next member comes in now and then, at once when the one on the field is low
 
         Args:
             hp (float | None): hp_ratio(), None if the bar is not on screen
+            urgent (bool): Emergency low-HP swap (`hp < FIELD_RETREAT_HP`) when a healthy teammate is available
 
         Returns:
             bool: If switched
         """
         since = self._field_switch.current_time()
-        if since < 3:
+        if since < (2.0 if urgent else 3):
             return False
         low = hp is not None and hp < FIELD_SWITCH_HP
         if not low and since < SWITCH_INTERVAL:
@@ -243,6 +244,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         # The side portraits are the other two in team order: taking the top one every time swaps two members
         # and never brings the third in. The healthiest one when low, otherwise top and bottom by turns
         side_hp = self.team_side_hp()
+        if urgent and not any(h is not None and h >= FIELD_SWITCH_HP for h in side_hp):
+            return False
         if low and any(h is not None for h in side_hp):
             index = max(range(len(side_hp)), key=lambda i: -1. if side_hp[i] is None else side_hp[i])
         else:
@@ -429,8 +432,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     # By hand the controller swaps a low member itself
                     if not manual and self.field_switch(hp):
                         continue
-                    # Low right after a switch: the next member is low too
+                    # Low right after a switch (or emergency swap in manual mode if a healthy teammate remains)
                     if hp is not None and hp < FIELD_RETREAT_HP:
+                        if manual and self.field_switch(hp, urgent=True):
+                            continue
                         logger.warning(f'HP of the member on the field is {hp:.0%}')
                         self.control_release()
                         self.field_retreat()
@@ -447,7 +452,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         self._manual_locked = False
                         continue
                     throttle = bool(catch_hp > 0 and boss_hp is not None and boss_hp <= catch_hp + STAGE2_MARGIN)
-                    if catch_hp > 0:
+                    hold_burst = bool(catch_hp > 0 and (boss_hp is None or boss_hp <= catch_hp + 0.25))
+                    if hold_burst:
                         self.control_step(bars, throttle=throttle, no_burst=True)
                     else:
                         self.control_step(bars, throttle=throttle)

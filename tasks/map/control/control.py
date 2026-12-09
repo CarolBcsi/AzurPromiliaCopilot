@@ -853,10 +853,10 @@ class MapControl(MountSnackMixin, NavState):
         if self.nav_flying:
             return True
         pid = self._fly_plane_key(plane)
-        if pid in self._fly_plane_locked_set():
-            return False
         if pid in self._fly_plane_confirmed_set():
             return True
+        if pid in self._fly_plane_locked_set():
+            return False
         if self.nav_fly_fails >= self.FLY_MAX_SESSION_FAILS:
             return False
         if self._fly_plane_fails_map().get(pid, 0) >= self.FLY_MAX_SESSION_FAILS:
@@ -1196,6 +1196,34 @@ class MapControl(MountSnackMixin, NavState):
                     while not cd_timer.reached():
                         self.device.screenshot()
 
+            def _confirm_fly_up_plane_locked():
+                if not (self.is_flying() and self.is_fly_up_locked()):
+                    return False
+                # Once free flight has already succeeded on `plane_id`, regional Exploration Lv.2 flight is
+                # proven unlocked for the account; a brief summon fade-in over red foliage/flowers must never
+                # lock the entire plane. Wait briefly for `FLY_UP` to finish fading in and continue flying.
+                if plane_id in self._fly_plane_confirmed_set():
+                    fade = Timer(0.35, count=2).start()
+                    while not fade.reached():
+                        self.device.screenshot()
+                        if not self.is_flying() or not self.is_fly_up_locked():
+                            break
+                    return False
+                # Unconfirmed plane: require 3 consecutive checks across >= 0.4s so HUD summon fade-in
+                # (where FLY_DOWN appears ~0.15s before FLY_UP over red scenery) never false-locks the plane.
+                for _ in range(2):
+                    confirm = Timer(0.2, count=1).start()
+                    while not confirm.reached():
+                        self.device.screenshot()
+                    if not (self.is_flying() and self.is_fly_up_locked()):
+                        return False
+                logger.info(f'Fly takeoff: FLY_UP locked (🚫) on plane {plane_id}, locking plane flight')
+                self._fly_plane_locked_set().add(plane_id)
+                self.nav_flying = True
+                self.fly_land(dismount=True, quick=True)
+                self._nav_count('fly_plane_locked')
+                return True
+
             def _try_default_mount():
                 if not (not self.nav_riding and not self.is_mounted() and mount_avail
                         and self.nav_default_mount_is_flyer is not False
@@ -1207,20 +1235,8 @@ class MapControl(MountSnackMixin, NavState):
                 while time.time() - t0 < mount_wait:
                     self.device.screenshot()
                     if self.is_flying():
-                        if self.is_fly_up_locked():
-                            # Confirm across a second frame so summon fade-in never falsely locks an unlocked plane
-                            confirm = Timer(0.2, count=1).start()
-                            while not confirm.reached():
-                                self.device.screenshot()
-                            if self.is_flying() and self.is_fly_up_locked():
-                                logger.info(
-                                    f'Fly takeoff: FLY_UP locked (🚫) on plane {plane_id}, locking plane flight'
-                                )
-                                self._fly_plane_locked_set().add(plane_id)
-                                self.nav_flying = True
-                                self.fly_land(dismount=True, quick=True)
-                                self._nav_count('fly_plane_locked')
-                                return 'locked'
+                        if _confirm_fly_up_plane_locked():
+                            return 'locked'
                         self.nav_default_mount_is_flyer = True
                         return 'flying'
                     if self.is_mounted():
@@ -1325,13 +1341,8 @@ class MapControl(MountSnackMixin, NavState):
                             if not self.is_flying() and _try_triple_jump():
                                 break
 
-        if self.is_flying() and self.is_fly_up_locked():
-            logger.info(f'Fly takeoff: FLY_UP locked (🚫) on plane {plane_id}, locking plane flight')
-            self._fly_plane_locked_set().add(plane_id)
-            self.nav_flying = True
-            self.fly_land(dismount=True, quick=True)
-            self._nav_count('fly_plane_locked')
-            return False
+            if _confirm_fly_up_plane_locked():
+                return False
 
         if not self.is_flying():
             logger.info('Fly takeoff: flying HUD did not appear')

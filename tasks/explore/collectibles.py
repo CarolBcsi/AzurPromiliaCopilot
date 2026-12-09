@@ -1020,6 +1020,33 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         ys = [float(mesh.height(tr, stop.position)) for tr in mesh.candidates(stop.position, radius=4.0)]
         return any(y < float(target.height) - 3.0 for y in ys)
 
+    def _has_upper_platform_surface(self, stop) -> bool:
+        """
+        True when an actual walkable upper NavMesh surface exists near `stop.target.height` (`±2.6 m` and
+        `>= 2.5 m` above any lower ground floor). Returns False for vertical wall-mounted murals/mechanisms
+        (e.g. `缺损壁画` `sp=6021060` at `缘岩山地 400298` / `狼嚎平原 400253`) and un-meshed boulder perches,
+        preventing `collect_puzzle` from flying onto a `+13..+35 m` cliff roof above a ground-floor wall mural.
+        """
+        target = getattr(stop, 'target', None)
+        if target is None or not getattr(target, 'height', None):
+            return True
+        if int(getattr(target, 'spawner', 0) or 0) == 6021060:
+            return False
+        plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
+        if not plane or not hasattr(self, 'nav_walk') or not self._has_nav_context():
+            return True
+        walk = self.nav_walk(plane)
+        mesh = getattr(walk, 'mesh', None) if walk is not None else None
+        if mesh is None:
+            return True
+        stop_h = float(target.height)
+        ys = [float(mesh.height(tr, stop.position)) for tr in mesh.candidates(stop.position, radius=3.5)]
+        if not ys:
+            return False
+        lower_ys = [y for y in ys if y < stop_h - 2.5]
+        min_up = (min(lower_ys) + 2.5) if lower_ys else (stop_h - 2.6)
+        return any(y >= min_up and abs(y - stop_h) <= 2.6 for y in ys)
+
     def _find_inland_upper_pad(self, stop) -> Optional[tuple]:
         """
         For a cliff-lip target with a sheer drop underneath (`_target_has_lower_ground(stop)`), locate a
@@ -1057,6 +1084,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if not pos_up_ys:
             return None
         for ring_r in (2.7, 1.9, 0.85):
+            ring_scored = []
             for r_m in (5.5, 4.2, 2.8, 1.6):
                 if r_m < ring_r + 0.35:
                     continue
@@ -1105,14 +1133,16 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         continue
                     if hasattr(walk, 'plan') and not walk.plan(pt, pos, radius=0.72, heights=(pad_y, stop_h)).ok:
                         continue
-                    valid[deg] = (pt, pad_y)
-                if valid:
-                    scored = []
-                    for deg, val in valid.items():
-                        support = sum(1 for d2 in (-45, -30, -15, 0, 15, 30, 45) if ((deg + d2) % 360) in valid)
-                        scored.append((support, deg, val))
-                    scored.sort(key=lambda item: (-item[0], item[1]))
-                    return scored[0][2]
+                    valid[deg] = (pt, pad_y, not pt_has_underlayer)
+                for deg, (pt, pad_y, solid_no_drop) in valid.items():
+                    support = sum(1 for d2 in (-45, -30, -15, 0, 15, 30, 45) if ((deg + d2) % 360) in valid)
+                    # Wide/solid plateaus prefer deeper inland `r_m`; narrow `ring_r < 1.5` pergola planks/beams
+                    # over a drop (e.g. `弗利斯城 wumi 400254` at `(336.1, 802.4)`) prefer closer `r_m` (`1.6 m`).
+                    r_pref = r_m if (solid_no_drop or ring_r >= 1.5) else -r_m
+                    ring_scored.append((solid_no_drop, support, r_pref, -deg, (pt, pad_y)))
+            if ring_scored:
+                ring_scored.sort(reverse=True)
+                return ring_scored[0][4]
         return None
 
     def _is_already_on_upper_plateau(self, stop, here=None) -> bool:
@@ -1579,11 +1609,20 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
 
         if inland_pad is not None:
             pad_xy, pad_y = inland_pad
+            pad_thresh = 1.2
+            if mesh is not None:
+                pad_in_ys = [
+                    float(mesh.height(tr, pad_xy))
+                    for tr in mesh.candidates(pad_xy, radius=0.6)
+                    if mesh.contains(tr, pad_xy)
+                ]
+                if any(y < pad_y - 3.0 for y in pad_in_ys):
+                    pad_thresh = 0.75
             logger.info(
                 f'Upper-platform climb for {stop}: landing on inland upper plateau '
                 f'({pad_xy[0]:.1f}, {pad_xy[1]:.1f}, y={pad_y:.1f}m) before walking onto cliff lip'
             )
-            res = _fly_with_retry(Waypoint(pad_xy, threshold=1.2, height=pad_y))
+            res = _fly_with_retry(Waypoint(pad_xy, threshold=pad_thresh, height=pad_y))
             if res != ['arrive']:
                 return False
             after_pad = getattr(getattr(self, 'minimap', None), 'position', None)
@@ -1882,7 +1921,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             logger.info(f'Wumi at {stop}: elevated (+{above_m:.1f}m), hover-climbing {climb_s:.1f}s onto ledge')
             climbed_ok = False
             if hasattr(self, '_goto_fly'):
-                climbed_ok = self._climb_to_upper_platform(stop, threshold=0.95)
+                has_up_mesh = self._has_upper_platform_surface(stop)
+                climb_th = 0.85 if has_up_mesh else 0.65
+                climbed_ok = self._climb_to_upper_platform(stop, threshold=climb_th)
                 if hasattr(self, 'ensure_on_foot'):
                     self.ensure_on_foot()
             elif self.fly_takeoff(climb_s=climb_s) and hasattr(self, 'fly_land'):
@@ -1906,6 +1947,11 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     f'(>2.8m) with no row, refusing false DONE -> FAILED'
                 )
                 return FAILED
+        elif above_m > 3.2:
+            logger.warning(
+                f'Wumi at {stop}: elevated +{above_m:.1f}m above ground (>3.2m range) without flight climb, FAILED'
+            )
+            return FAILED
         here_end = getattr(getattr(self, 'minimap', None), 'position', None)
         if here_end is not None and math.dist(here_end, stop.position) > 3.2:
             if (
@@ -2054,6 +2100,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     not climbed_upper
                     and hasattr(getattr(self, 'config', None), 'config_name')
                     and (self._target_above_ground(stop) > 2.0 or self._target_has_lower_ground(stop))
+                    and self._has_upper_platform_surface(stop)
                     and hasattr(self, 'nav_fly_allowed')
                     and self.nav_fly_allowed()
                     and hasattr(self, '_goto_fly')
@@ -2578,10 +2625,11 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             settle_min = Timer(2.2 if single_shot else 4.0, count=2).start()
             cast_timeout = Timer(6.6, count=5).start()
             chest_check_wait = Timer(1.6).start()
+            fade_guard = Timer(1.3, count=2).start()
             clear_streak = 0
             for _ in self.loop(timeout=8.5):
                 if not self.is_in_main():
-                    if self._puzzle_grid_is_open(self.device.image):
+                    if self._puzzle_grid_is_open(self.device.image) or not fade_guard.reached():
                         # Grid overlay still fading out right after slot tap
                         if cast_timeout.reached():
                             break
@@ -2876,6 +2924,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     and not climbed_upper
                     and hasattr(getattr(self, 'config', None), 'config_name')
                     and (self._target_above_ground(stop) > 2.0 or self._target_has_lower_ground(stop))
+                    and self._has_upper_platform_surface(stop)
                     and hasattr(self, 'nav_fly_allowed')
                     and self.nav_fly_allowed()
                     and hasattr(self, '_goto_fly')
@@ -3345,6 +3394,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         boss = WorldBoss.instances.get(int(boss_id)) if boss_id else None
         label = f'{boss.cn} ({boss.id})' if boss is not None else str(stop)
         want_catch, card_reserve = self._should_catch_explore_boss(boss)
+        if getattr(self, '_boss_cards_below_reserve', False) or getattr(self, '_kibo_box_full', False):
+            want_catch = False
         logger.info(f'Collect world boss: {label} (catch={want_catch}, reserve={card_reserve})')
 
         if hasattr(self, 'ensure_on_foot'):
@@ -3409,6 +3460,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
 
         def _engage_once() -> str:
             """Run one weaken-and-catch (or pure fight) engagement (`'win'|'caught'|'none'|'retreat'|'shiny'`)."""
+            nonlocal want_catch
             if not want_catch:
                 return self.field_fight(timeout=180, provoke=True, boss=boss, shiny_action='abort')
             follower_was_out = False
@@ -3441,6 +3493,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     return 'shiny'
                 if outcome.status in ('none', 'retreat', 'timeout'):
                     return outcome.status
+                if outcome.status == 'no_boss_cards':
+                    self._boss_cards_below_reserve = True
+                    want_catch = False
+                elif outcome.status == 'box_full':
+                    self._kibo_box_full = True
+                    want_catch = False
                 # Out of purple/gold boss cards above reserve, box full, or escaped: finish defeating cleanly
                 logger.info(f'WorldBoss {label}: catch outcome={outcome.status!r}, finishing boss via combat')
                 return self.field_fight(timeout=150, provoke=True, boss=boss, shiny_action='abort')
@@ -3774,8 +3832,13 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
 
             prev = self._collect_aerial_pass
             prev_rec = self._active_route_record
+            prev_world_chests = self.WORLD_CHESTS
             self._collect_aerial_pass = flying
             self._active_route_record = record
+            if self.WORLD_CHESTS and hasattr(record, 'filter'):
+                all_plane_chests = select_targets(pid, categories=('chest',))
+                if not record.filter(all_plane_chests):
+                    self.WORLD_CHESTS = False
             try:
                 def _enough():
                     if flying and (not self.nav_fly_plane_allowed(plane=pid)
@@ -3789,6 +3852,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             finally:
                 self._collect_aerial_pass = prev
                 self._active_route_record = prev_rec
+                self.WORLD_CHESTS = prev_world_chests
 
         use_flight = self.collectible_flight_enabled(pid) if allow_flight is None else bool(allow_flight)
         if use_flight:

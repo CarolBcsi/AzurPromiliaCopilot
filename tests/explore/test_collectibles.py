@@ -1444,5 +1444,47 @@ class TestLiveCalibratedUpgrades:
         h_chest = mc.nav_height_here((-83.99, 400.83))
         assert h_chest is not None and 137.0 <= h_chest <= 142.0
 
+        # 5. Wall-mounted murals (`缺损壁画` 400298 / 400253) stay on floor instead of flying onto +13..+31m roof,
+        #    while true upper-cliff puzzles (`1300842`, `400288`) keep `_has_upper_platform_surface == True`.
+        from tasks.map.route.target import select_targets
+
+        puzzles100 = {t.object_id: t for t in select_targets(100000, categories=('kibo_puzzle',))}
+        for mural_id in (400298, 400253):
+            m_t = puzzles100[mural_id]
+            m_stop = RouteStop(position=m_t.position, kind='kibo_puzzle', target=m_t)
+            assert wc._has_upper_platform_surface(m_stop) is False
+        for cliff_id in (1300842, 400288):
+            c_t = puzzles100[cliff_id]
+            c_stop = RouteStop(position=c_t.position, kind='kibo_puzzle', target=c_t)
+            assert wc._has_upper_platform_surface(c_stop) is True
+
+        # 6. Narrow diagonal cliff/trunk (`倚风林地` wumi 5400010 at y=194.3m over y=174m) picks a close `<= 2.2m`
+        #    upper pad (`threshold=0.75`) instead of stepping `5.5m` down the narrow `(196.05, -659.06)` lip.
+        import math
+        wumis100 = {t.object_id: t for t in select_targets(100000, categories=('wumi',))}
+        w_5400010 = wumis100[5400010]
+        pad_5400010 = wc._find_inland_upper_pad(RouteStop(position=w_5400010.position, kind='wumi', target=w_5400010))
+        assert pad_5400010 is not None
+        p_xy, p_y = pad_5400010
+        assert abs(p_y - 194.3) <= 2.5
+        assert math.dist(p_xy, w_5400010.position) <= 2.2
+
+        # 7. Sealed `探索挑战` pedestal chests (`(423.3, 20.0)` / `(-11.4, -611.3)`) are skipped by `world_chest_seen`.
+        assert wc._is_sealed_challenge_chest_spot((423.3, 20.0)) is True
+        assert wc._is_sealed_challenge_chest_spot((-11.4, -611.3)) is True
+        chests100 = select_targets(100000, categories=('chest',))
+        assert wc._is_sealed_challenge_chest_spot(chests100[0].position) is False
+
+        # 8. Narrow 2m pergola plank (`弗利斯城` wumi 400254 at `(336.1, 802.4, y=265.8)`) picks a close `<= 2.2m`
+        #    pad on the center plank instead of stepping `5.5m` out near skylight holes.
+        walk101 = load_walk(101000)
+        wc.minimap.plane = 101000
+        wc.nav_walk = lambda plane=101000: walk101
+        wumis101 = {t.object_id: t for t in select_targets(101000, categories=('wumi',))}
+        w_400254 = wumis101[400254]
+        pad_400254 = wc._find_inland_upper_pad(RouteStop(position=w_400254.position, kind='wumi', target=w_400254))
+        assert pad_400254 is not None
+        assert math.dist(pad_400254[0], w_400254.position) <= 2.2
+
 
 
