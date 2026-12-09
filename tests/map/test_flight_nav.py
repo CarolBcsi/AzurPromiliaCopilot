@@ -1168,3 +1168,62 @@ def test_goto_fly_rejects_drop_landing_onto_overhead_cliff_roof(monkeypatch):
     res = nav._goto_fly(Waypoint((-47.5, 110.0), threshold=4.5, height=266.9), end=True, climb_s=0.0)
     assert res == ['stuck']
     assert landed_heights and landed_heights[-1][0] > 290.0
+
+
+def test_goto_fly_skips_hover_climb_overshoot_when_already_above_cliff_and_ignores_uturn_stall(monkeypatch):
+    import tasks.map.control.control as ctrl_mod
+    from tasks.map.route.walk import load_walk
+
+    clock = [700.0]
+    monkeypatch.setattr(ctrl_mod.time, 'time', lambda: clock[0])
+
+    walk100 = load_walk(100000)
+    nav = _DummyNav()
+    nav.device.is_cloud_web = True
+    nav.minimap.plane = 100000
+    nav.map_camera = 90.0
+    nav.nav_fly_has_stamina = False
+    nav.nav_walk = lambda plane=None: walk100
+    nav.is_in_main = lambda: True
+    nav.nav_interrupted = lambda: None
+    nav._walk_combat = lambda *_a: False
+    nav.is_flying = lambda: True
+    nav.mount_dash_ready = lambda: False
+    nav.fly_takeoff = lambda climb_s=1.0, heading=None: True
+    nav.fly_land = lambda **_kw: None
+    # Climb from lower slope y=173.3m to 倚风林地 5400010 pad (200.4, -654.3, y=194.3m)
+    nav.nav_flight_profile = lambda plane, s, e, h: (173.3, 194.3, 194.3)
+    hover_climbs = []
+    nav._fly_climb_pulse = lambda s: (hover_climbs.append(s), clock.__setitem__(0, clock[0] + s))
+
+    nav.joystick = type('J', (), {
+        'camera': 90.0,
+        'steer': lambda self, *_a, **_kw: None,
+        'dash': lambda self: None,
+        'release': lambda self: None,
+        'fly_vertical_release': lambda self: None,
+        'fly_up_hold': lambda self, *_a: None,
+        'fly_down_hold': lambda self, *_a: None,
+    })()
+
+    fixes = [(185.0, -654.3), (199.8, -654.3)]
+    idx = [0]
+
+    def _shot():
+        clock[0] += 0.35
+        return clock[0]
+
+    def _upd(img, now=None, rotation=False):
+        p = fixes[min(idx[0], len(fixes) - 1)]
+        idx[0] += 1
+        nav.minimap.position = p
+        return type('R', (), {'position': p, 'local': True, 'camera': 90.0})()
+
+    nav.map_screenshot = _shot
+    nav.minimap.update = _upd
+
+    # climb_s=7.6 -> cur_est_y = 173.3 + 7.6 * (3.8 * 0.85) = 197.8m (+3.5m above end_y=194.3m):
+    # must drop cleanly onto (199.8, -654.3) with ZERO hover-climb overshoot!
+    res = nav._goto_fly(Waypoint((200.4, -654.3), threshold=0.85, height=194.3), end=True, climb_s=7.6)
+    assert res == ['arrive']
+    assert hover_climbs == []

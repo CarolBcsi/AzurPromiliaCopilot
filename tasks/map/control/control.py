@@ -1682,6 +1682,7 @@ class MapControl(MountSnackMixin, NavState):
         last_stall_pos = None
         last_stall_remain = None
         prev_fly_remain = None
+        fly_pos_hist = []
         steer_since = time.time()
         prev_t = time.time()
 
@@ -1765,6 +1766,8 @@ class MapControl(MountSnackMixin, NavState):
                 if position is not None:
                     self.device.stuck_record_clear()
                     self.nav_fly_track_add(position)
+                    fly_pos_hist = [h for h in fly_pos_hist if now - h[0] <= 2.2]
+                    fly_pos_hist.append((now, position))
                 controller.camera_hint(result.camera)
                 command = controller.step(position, now, age=time.time() - now, local=local)
                 logger.info(f'[Fly] {result} -> {command.action} {command.bearing:.0f} stam={stam}'
@@ -1864,10 +1867,10 @@ class MapControl(MountSnackMixin, NavState):
                         and start_y is not None
                         and cur_est_y is not None
                         and end_y > start_y + 4.0
-                        and cur_est_y < end_y + tuning['cliff_margin_m']
+                        and cur_est_y < end_y + 1.5
                         and (climbed_s < climb_budget_s or target_has_drop)
                     ):
-                        needed_s = max(1.0, (end_y + tuning['cliff_margin_m'] + 1.0 - cur_est_y) / climb_rate)
+                        needed_s = max(1.0, (end_y + 2.2 - cur_est_y) / climb_rate)
                         budget_rem = max(0.0, climb_budget_s - climbed_s)
                         extra_s = min(max(budget_rem, 6.0 if target_has_drop else 0.0), needed_s)
                         if extra_s >= 0.4:
@@ -2021,14 +2024,17 @@ class MapControl(MountSnackMixin, NavState):
                         climbing = False
                     # Concurrent diagonal descent on final approach when high above target ground
                     # (zero extra travel time, prevents high-altitude drop fall damage and canopy landings).
-                    # Skip early descent after an obstacle climb (`climbs > 0`) so we never dive straight
-                    # back into the unmapped tree/roof/wall we just climbed over.
+                    # Skip early descent after an obstacle climb (`climbs > 0`) or when climbing onto an
+                    # elevated cliff/spire (`target_has_drop and end_y > start_y + 4.0`) so we never throw away
+                    # cliff clearance or fight the arrival elevation guard.
+                    descent_floor = max(5.0, tuning['cliff_margin_m'] + 2.0)
                     if (climbs == 0 and not climbing and not resting and position is not None
-                            and start_y is not None and end_y is not None):
+                            and start_y is not None and end_y is not None
+                            and not (target_has_drop and end_y > start_y + 4.0)):
                         est_y = start_y + climbed_s * climb_rate - descended_s * descent_rate
                         excess_m = est_y - end_y
                         glide_dist = max(20.0, min(60.0, (excess_m / descent_rate) * v_eff + 10.0))
-                        if excess_m > 7.5 and remain <= glide_dist:
+                        if excess_m > descent_floor + 2.5 and remain <= glide_dist:
                             _, _, ahead_peak = self.nav_flight_profile(
                                 self.minimap.plane, position, fly_wp.position, fly_wp.height)
                             if ahead_peak is None or est_y - ahead_peak >= 5.0:
@@ -2038,7 +2044,7 @@ class MapControl(MountSnackMixin, NavState):
                             elif descending:
                                 joystick.fly_vertical_release()
                                 descending = False
-                        elif descending and excess_m <= 5.0:
+                        elif descending and excess_m <= descent_floor:
                             joystick.fly_vertical_release()
                             descending = False
 
@@ -2070,6 +2076,19 @@ class MapControl(MountSnackMixin, NavState):
                         joystick.fly_vertical_release()
                         climbing = False
                         descending = False
+                    moved_recent = sum(
+                        distance(fly_pos_hist[k - 1][1], fly_pos_hist[k][1])
+                        for k in range(1, len(fly_pos_hist))
+                    )
+                    if position is not None and moved_recent >= 4.5:
+                        # Actively flying around a wide turning circle (not pinned against a cliff/wall):
+                        # keep steering cleanly toward the target instead of banking 105/180 deg away.
+                        controller.best_time = now
+                        target_b = bearing(position, fly_wp.position)
+                        if controller.camera is not None:
+                            joystick.camera = controller.camera
+                        joystick.steer(target_b, run=True)
+                        continue
                     remain_now = distance(position, fly_wp.position) if position is not None else math.inf
                     # Never drop early to foot when the target sits on an upper layer / bridge / floating
                     # elevation above lower ground (e.g. scenic point on a bridge over a canal).
@@ -2465,14 +2484,11 @@ class MapControl(MountSnackMixin, NavState):
                     self._nav_observe_mount_satiety()
             elif command.action == 'jump':
                 joystick.camera = command.camera
-                if self._is_low_ceiling_pocket(waypoint):
-                    # Low under-bridge / tree-root hollow (e.g. 雾叶密林 2610144 under +5.3m bridge): jumping
-                    # vaults onto the overhead bridge roof; keep steering gently on foot underneath instead.
-                    joystick.steer(command.bearing, run=False)
-                else:
-                    joystick.steer(command.bearing, run=command.run)
-                    joystick.jump()
-                    self._nav_count('jump')
+                # Always jump with `run=True` on foot so 1.3m tree roots / rock ledges (e.g. hollow trunk
+                # entrance at 雾叶密林 2610144) vault cleanly instead of stalling on a walk-speed hop.
+                joystick.steer(command.bearing, run=True if not self.nav_riding else command.run)
+                joystick.jump()
+                self._nav_count('jump')
             elif command.action == 'release':
                 joystick.release()
             if command.is_end:
@@ -3115,6 +3131,19 @@ class MapControl(MountSnackMixin, NavState):
                                 if abs(cand_layer_y - trace_y) <= 18.0:
                                     trace_y = cand_layer_y
                         wp_heights[h_idx] = trace_y
+                if (
+                    tail is not None
+                    and self.minimap.position is None
+                    and self.minimap.plane
+                    and getattr(self.device, 'image', None) is not None
+                    and self.nav_fly_allowed()
+                    and self.is_in_main()
+                ):
+                    for _ in range(2):
+                        now_fix = self.map_screenshot()
+                        self.minimap.update(self.device.image, now=now_fix, rotation=False)
+                        if self.minimap.position is not None:
+                            break
                 if tail is not None and self.nav_fly_allowed():
                     here = self.minimap.position
                     final_wp = tail[-1]
@@ -3239,11 +3268,7 @@ class MapControl(MountSnackMixin, NavState):
                 if low_pocket and self._path_length(waypoints) <= 22.0:
                     if self.nav_riding:
                         self.mount_set(False)
-                    waypoints = [
-                        replace(wp, speed='walk') if distance(wp.position, waypoints[-1].position) <= 16.0 else wp
-                        for wp in waypoints
-                    ]
-                # Skip pre-mounting a ground mount when a single-target walk is likely to fly straight off
+                # Skip pre-mounting a ground mount when entering a low-ceiling pocket or about to fly straight off
                 skip_ground_mount = low_pocket and self._path_length(waypoints) <= 22.0
                 if len(waypoints) == 1 and self.nav_fly_allowed() and self.nav_fly_has_stamina is False:
                     here = self.minimap.position
