@@ -1568,8 +1568,8 @@ class TestLiveCalibratedUpgrades:
         assert abs(wc_terrace.nav_height - 116.4) <= 1.0
 
         # 12. Overhung wall mural `2610099` (`(103.8, 285.1, y=198.5)` under `y=228.6m` overhang) snaps walk floor
-        #     to `~187.9m`, hollow tree `2610144` (`(-697.1, -34.9, y=126.2)`) resolves SW entrance `~(-699.9, -39.7)`,
-        #     and `_is_standing_on_overhead_roof` blocks false `DONE` from the NE/upper cliff roofs.
+        #     to `~187.9m`, hollow tree `2610144` (`(-697.1, -34.9, y=126.2)`) resolves SE open tunnel mouth
+        #     `(-693.1, -45.9, y=128.1)`, and `_is_standing_on_overhead_roof` blocks false `DONE` from cliff roofs.
         wc_roof = WorldCollectibles.__new__(WorldCollectibles)
         wc_roof.config = 'apc'
         wc_roof.minimap = SimpleNamespace(plane=100000, position=(-696.24, -35.01))
@@ -1579,8 +1579,8 @@ class TestLiveCalibratedUpgrades:
         ent_2610144 = wc_roof.world_pocket_entrance(100000, (-697.07, -34.89), 126.2)
         assert ent_2610144 is not None
         ent_xy, ent_y = ent_2610144
-        assert ent_xy[0] < -698.5 and ent_xy[1] < -36.5
-        assert abs(ent_y - 124.8) <= 1.5
+        assert ent_xy == (-693.1, -45.9)
+        assert abs(ent_y - 128.1) <= 0.5
         w_2610144 = wumis100[2610144]
         s_2610144 = RouteStop(position=w_2610144.position, kind='wumi', target=w_2610144)
         wc_roof.nav_height = None

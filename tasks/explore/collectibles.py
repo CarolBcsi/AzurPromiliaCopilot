@@ -2041,22 +2041,6 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         if mesh_pre.contains(tr, stop.position)
                     )
                 )
-                # An orb only needs an upper-platform foot landing BEFORE vertical takeoff when an actual upper
-                # NavMesh surface (bridge deck, tower spire, meshed branch) directly underlies `stop.position`
-                # (`radius <= 1.5m`, `mesh.contains`), NOT when an adjacent cliff wall 2.5..3.5m to the side
-                # (`400271`, `400272`) happens to have a triangle near `stop_h`!
-                orb_has_deck_under = self._has_upper_platform_surface(stop)
-                if mesh_pre is not None and stop_h is not None:
-                    orb_ys_in = [
-                        float(mesh_pre.height(tr, stop.position))
-                        for tr in mesh_pre.candidates(stop.position, radius=1.5)
-                        if mesh_pre.contains(tr, stop.position)
-                    ]
-                    lower_orb_ys = [y for y in orb_ys_in if y < stop_h - 2.5]
-                    min_orb_up = (min(lower_orb_ys) + 2.5) if lower_orb_ys else (stop_h - 2.6)
-                    orb_has_deck_under = any(
-                        y >= min_orb_up and (stop_h - 16.0) <= y <= (stop_h + 2.6) for y in orb_ys_in
-                    )
                 floor_y_pre = (stop_h - above_m) if stop_h is not None else None
                 below_branch_floor = (
                     above_m > 12.0
@@ -2066,8 +2050,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 )
                 need_upper_climb = (
                     not clear_vertical_column
-                    and orb_has_deck_under
-                    and (below_branch_floor or not self._is_already_on_upper_plateau(stop))
+                    and (
+                        below_branch_floor
+                        or (self._has_upper_platform_surface(stop) and not self._is_already_on_upper_plateau(stop))
+                    )
                 )
                 if has_lower and self._has_nav_context() and hasattr(self, '_goto_fly') and need_upper_climb:
                     climbed_canopy = True
@@ -2121,7 +2107,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         if (
                             0.9 < d_air <= 8.5
                             and hasattr(self, 'joystick')
-                            and (not need_upper_climb or climbed_ok or not climbed_canopy or eff_above >= above_m)
+                            and (not need_upper_climb or climbed_ok or eff_above <= above_m + 1.5)
                         ):
                             # Hover-glide horizontally at orb altitude over a 1.5-8.5m rock/canopy base instead of
                             # invoking `_goto_fly` (which re-climbs above the orb and orbits narrow perches).
