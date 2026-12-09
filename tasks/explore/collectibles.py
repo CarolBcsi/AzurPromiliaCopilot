@@ -1233,8 +1233,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             stop_ys.append(hy)
         if not any(y > stop_h + 3.5 for y in stop_ys):
             return None
-        for r_m in (2.6, 3.8, 5.2, 6.6, 1.5):
-            reach_r = min(1.35, r_m * 0.65)
+        for r_m in (2.6, 3.8, 5.2, 6.6, 1.4, 0.85):
+            reach_r = min(1.35, r_m * 0.72)
             cands = []
             for deg in range(0, 360, 15):
                 rad = math.radians(deg)
@@ -1248,19 +1248,16 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if not up_ys:
                     continue
                 pad_y = min(up_ys, key=lambda y: abs(y - stop_h))
-                cyl_ok = True
-                for cr, cdeg in ((0.0, 0), (1.0, 0), (1.0, 90), (1.0, 180), (1.0, 270)):
-                    crad = math.radians(cdeg)
-                    cpt = (pt[0] + cr * math.sin(crad), pt[1] + cr * math.cos(crad))
-                    cys = [
-                        float(mesh.height(tr, cpt))
-                        for tr in mesh.candidates(cpt, radius=0.4)
-                        if mesh.contains(tr, cpt)
-                    ]
-                    if any(y > pad_y + 3.5 for y in cys):
-                        cyl_ok = False
-                        break
-                if not cyl_ok:
+                # Reject roof pillar cutouts (e.g. (198.9, 599.9) under y=127m roof): no triangle within 1.3m
+                # (clamped to vertex_y) may sit > pad_y + 3.5m overhead.
+                near_roof = []
+                for tr in mesh.candidates(pt, radius=1.3):
+                    hy = float(mesh.height(tr, pt))
+                    if getattr(mesh, 'vertex_y', None) is not None and hasattr(mesh, 'triangles'):
+                        vy = mesh.vertex_y[mesh.triangles[tr]]
+                        hy = min(max(hy, float(vy.min())), float(vy.max()))
+                    near_roof.append(hy)
+                if any(y > pad_y + 3.5 for y in near_roof):
                     continue
                 if hasattr(mesh, 'reaches') and not mesh.reaches(pt, pos, radius=reach_r, heights=(pad_y, stop_h)):
                     continue
@@ -1270,10 +1267,11 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         continue
                 elif hasattr(walk, 'plan') and not walk.plan(pt, pos, radius=reach_r, heights=(pad_y, stop_h)).ok:
                     continue
+                ring_probe = min(1.0, max(0.45, r_m * 0.55))
                 solid = 0
                 for cdeg in range(0, 360, 45):
                     crad = math.radians(cdeg)
-                    cpt = (pt[0] + 1.0 * math.sin(crad), pt[1] + 1.0 * math.cos(crad))
+                    cpt = (pt[0] + ring_probe * math.sin(crad), pt[1] + ring_probe * math.cos(crad))
                     if any(
                         abs(float(mesh.height(tr, cpt)) - pad_y) <= 2.5
                         for tr in mesh.candidates(cpt, radius=0.4)
@@ -1314,8 +1312,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
         here = getattr(getattr(self, 'minimap', None), 'position', None)
 
+        inland_pad = self._find_inland_upper_pad(stop)
+        if inland_pad is None:
+            inland_pad = self._find_unroofed_terrace_pad(stop)
+        aim_xy = inland_pad[0] if inland_pad is not None else stop.position
+        aim_h = float(inland_pad[1]) if inland_pad is not None else stop_h
+
         lower_y = None
         clear_bearing = None
+        alt_clear_bearing = None
         walk = None
         mesh = None
         if plane and stop_h is not None and hasattr(self, 'nav_walk') and self._has_nav_context():
@@ -1351,11 +1356,35 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                             if frac == 1.0:
                                 end_min = min(pys)
                         if ray_ok:
+                            end_pt = (
+                                origin[0] + step_dist * math.sin(rad),
+                                origin[1] + step_dist * math.cos(rad),
+                            )
+                            chord_clear = True
+                            if aim_h is not None:
+                                for ck in range(1, 7):
+                                    ct = ck / 7.0
+                                    cm = (
+                                        end_pt[0] + (aim_xy[0] - end_pt[0]) * ct,
+                                        end_pt[1] + (aim_xy[1] - end_pt[1]) * ct,
+                                    )
+                                    for tr_c in mesh.candidates(cm, radius=1.3):
+                                        chy = float(mesh.height(tr_c, cm))
+                                        if getattr(mesh, 'vertex_y', None) is not None and hasattr(mesh, 'triangles'):
+                                            vy = mesh.vertex_y[mesh.triangles[tr_c]]
+                                            chy = min(max(chy, float(vy.min())), float(vy.max()))
+                                        if chy > aim_h + 3.5:
+                                            chord_clear = False
+                                            break
+                                    if not chord_clear:
+                                        break
                             drop_pen = abs(end_min - lower_y)
-                            best_rays.append((clean_ground, drop_pen <= 6.0, -drop_pen, float(deg)))
+                            best_rays.append((chord_clear, clean_ground, drop_pen <= 6.0, -drop_pen, float(deg)))
                     if best_rays:
                         best_rays.sort(reverse=True)
-                        clear_bearing = best_rays[0][3]
+                        clear_bearing = best_rays[0][4]
+                        if len(best_rays) >= 2:
+                            alt_clear_bearing = best_rays[1][4]
                     else:
                         # Wide overhanging sky island (e.g. 倚风林地 y=276.4m island extending 10..44m horizontally):
                         # find the shortest ground escape ray whose takeoff endpoint (`frac=1.0`) exits the overhang.
@@ -1402,7 +1431,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             min_moved = max(4.5, (step_dist * 0.55) if lower_ys else 4.5)
             before_step = here
             for step_try in range(2):
-                try_b = (step_b + 90.0 * step_try) % 360.0
+                if step_try == 0:
+                    try_b = step_b
+                elif alt_clear_bearing is not None:
+                    try_b = alt_clear_bearing
+                else:
+                    try_b = (step_b + 90.0 * step_try) % 360.0
                 with self.joystick:
                     self.joystick.hold(try_b, hold_s, run=True)
                 if hasattr(self, 'minimap'):
@@ -1437,9 +1471,6 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 r = self._goto_fly(wp, end=True)
             return r
 
-        inland_pad = self._find_inland_upper_pad(stop)
-        if inland_pad is None:
-            inland_pad = self._find_unroofed_terrace_pad(stop)
         if inland_pad is not None:
             pad_xy, pad_y = inland_pad
             logger.info(
@@ -2556,6 +2587,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         )
         wait_timer = Timer(2.5, count=3).start()
         tapped = 0
+        tapped_investigate = False
         saw_hint = False
         grid_tried = False
         grid_solved = False
@@ -2627,9 +2659,20 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             if row is not None:
                 if self.click_interval(row, interval=2.0):
                     tapped += 1
+                    tapped_investigate = True
                     wait_timer = Timer(2.5, count=3).start()
                     continue
             if wait_timer.reached():
+                if tapped_investigate and not grid_tried and prefer_grid_first and self.is_in_main():
+                    # `spawner=999006` (`creature_puzzle` 风, blueprint 300093): clicking `'调查'` reveals the
+                    # disguised wind spirit without lighting a golden halo when the active Kibo is non-风;
+                    # immediately cast `elem` from the 9-slot `奇波解谜网格` to break the seal & spawn `'开启'`.
+                    grid_tried = True
+                    cast_t0 = _time.monotonic()
+                    logger.info(f'Puzzle {desc}: post-调查 reveal, casting mapped {elem} slot via 9-slot grid')
+                    if self._try_puzzle_grid_slots(desc, element=elem, single_shot=True):
+                        grid_solved = True
+                    break
                 if not halo and saw_hint:
                     # Hint active without golden halo on active Kibo -> cast exact element via 9-slot grid first!
                     if grid_enabled and not grid_tried:

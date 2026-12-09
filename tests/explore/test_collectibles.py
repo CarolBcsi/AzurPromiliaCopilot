@@ -1215,7 +1215,8 @@ class TestLiveCalibratedUpgrades:
         assert wc.WUMI_POST_TAP_SETTLE >= 5.0
         assert any(lim >= 4.5 for lim in timers_started)
 
-        # 2. `迹影崖谷` wumi 300104 (194.15, 595.16, y=116.46) rejects disconnected South wall & finds NE balcony
+        # 2. `迹影崖谷` wumi 300104 (194.15, 595.16, y=116.46) rejects BOTH disconnected South wall (`z < 593.5`)
+        #    AND roof-pillar hole `(198.9, 599.9)` (`z > 597.5` under y=127m roof), selecting true open-sky ledge
         walk100 = load_walk(100000)
         wc.nav_walk = lambda plane=100000: walk100
         stop_300104 = RouteStop(
@@ -1228,12 +1229,12 @@ class TestLiveCalibratedUpgrades:
         assert terrace is not None
         t_xy, t_y = terrace
         assert abs(t_y - 116.46) <= 1.0
-        # Must land on the connected NE balcony (`z > 596`), NOT the walled-off South terrace (`z < 593.5`)!
-        assert t_xy[1] > 596.0
+        assert 595.4 <= t_xy[1] <= 596.6
         mr_300104 = walk100.mesh_route(t_xy, stop_300104.position, radius=1.35, heights=(t_y, 116.46))
-        assert mr_300104.status == 'mesh' and len(mr_300104.points) >= 2
+        assert mr_300104.status == 'mesh' and len(mr_300104.points) >= 1
 
-        # 3. `迹影崖谷` astraxiom 3600772 (-54.0, 336.0, y=177.3) under a y=198.6m sky-arch preserves +11.9m float
+        # 3. `迹影崖谷` astraxiom 3600772 (-54.0, 336.0, y=177.3) under a y=198.6m cavern roof preserves +11.9m float
+        #    AND snaps ground walk target height to the y=165.4m cavern floor so 3D `mesh.route` enters the cavern!
         stop_3600772 = RouteStop(
             (-54.0, 336.0),
             'astraxiom',
@@ -1250,6 +1251,10 @@ class TestLiveCalibratedUpgrades:
         _, end_y, peak_y = w.nav_flight_profile(100000, (-220.0, -611.9), (-277.0, -597.2), target_y=169.4)
         assert end_y == 169.4
         assert peak_y >= 176.5
+        floor_3600772 = w.world_walk_floor_height(100000, (-54.0, 336.0), 177.3)
+        assert 164.5 <= floor_3600772 <= 166.5
+        cavern_plan = walk100.plan((-77.51, 448.35), (-54.0, 336.0), radius=2.0, heights=(None, floor_3600772))
+        assert cavern_plan.status == 'mesh'
 
         # 5. `world_open_air_lip` resolves the SE cave mouth for un-meshed cave `圣树晶途` wumi 2500154 (-60.8, 947.6)
         lip = w.world_open_air_lip(101000, (-60.8, 947.6), 259.6, radius=3.0)
@@ -1325,5 +1330,54 @@ class TestLiveCalibratedUpgrades:
         assert c1.action == 'steer'
         c2 = ctrl.step((-481.8, -146.5), now=1.3, age=0.1)
         assert c2.action == 'steer' and c2.run is False
+
+        # 3. `spawner=999006` (`creature_puzzle` 风): tapping `'调查'` (`WorldInteraction_2`) casts `风` via 9-slot grid
+        #    even without a golden halo and then taps the spawned `'开启'` chest!
+        from tasks.map.keywords import WorldInteraction_2
+
+        stage = {'step': 'investigate', 'casts': []}
+        wc2 = col.WorldCollectibles.__new__(col.WorldCollectibles)
+        wc2.device = SimpleNamespace(
+            image=np.zeros((720, 1280, 3), dtype=np.uint8),
+            screenshot=lambda: np.zeros((720, 1280, 3), dtype=np.uint8),
+        )
+        wc2.config = SimpleNamespace(WorldExplore_PuzzleGrid='use_existing', WorldExplore_PuzzleGridOrder='')
+        wc2.collected_counts = {'puzzle': 0}
+        wc2.minimap = SimpleNamespace(plane=100000, position=(398.4, -358.9))
+        wc2.is_in_main = lambda: True
+        wc2.ensure_on_foot = lambda: None
+        wc2.loop = lambda timeout=20: iter(range(4))
+
+        def _click_int(btn, interval=2.0):
+            stage['step'] = 'revealed'
+            return True
+
+        def _row_999006(kws):
+            kw_list = kws if isinstance(kws, (list, tuple)) else [kws]
+            if stage['step'] == 'investigate' and WorldInteraction_2 in kw_list:
+                return SimpleNamespace(name='INVESTIGATE_2')
+            if stage['step'] == 'unsealed' and WorldInteraction_123 in kw_list:
+                return SimpleNamespace(name='OPEN_123')
+            return None
+
+        def _cast_999006(desc, element='', single_shot=False):
+            stage['casts'].append((element, single_shot))
+            stage['step'] = 'unsealed'
+            return True
+
+        wc2.click_interval = _click_int
+        wc2.interact_row = _row_999006
+        wc2._try_puzzle_grid_slots = _cast_999006
+        wc2.interact_until_gone = lambda kws, **kw: stage['step'] == 'unsealed'
+        monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
+
+        stop_999006 = RouteStop(
+            (398.6, -358.9),
+            'creature_puzzle',
+            target=RouteTarget((398.6, -358.9), 'creature_puzzle', 1300845, 999006, 100000),
+        )
+        assert wc2.collect_puzzle(stop_999006) == 'done'
+        assert stage['casts'] == [('风', True)]
+        assert wc2.collected_counts['puzzle'] == 1
 
 

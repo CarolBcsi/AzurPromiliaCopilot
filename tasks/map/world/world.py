@@ -290,6 +290,32 @@ class World(MapControl, BigmapScan):
         ]
         return open_sky or tps
 
+    def world_walk_floor_height(self, plane, position, height):
+        """
+        When a target floats in mid-air underneath an overhead cavern ceiling / stone arch
+        (`nav_has_roof_above(plane, position, height)` is True, e.g. `迹影崖谷` astraxiom `3600772`
+        at `(-54.0, 336.0, y=177.3)` floating `+12.0 m` above the `y=165.4 m` cavern floor beneath a
+        `y=199.0 m` mountain roof), snap the ground-walk target height down to the cavern floor
+        polygon directly underneath `(position, height)` so 3D `mesh.route` walks into the cavern
+        instead of failing with `endpoint_unknown` and falling back to 2D roof A*.
+        """
+        if height is None or not plane:
+            return height
+        h = float(height)
+        plane_id = MapPlane.find(plane).id
+        if not self.nav_has_roof_above(plane_id, position, h):
+            return h
+        walk = self.nav_walk(plane_id)
+        mesh = getattr(walk, 'mesh', None) if walk is not None else None
+        if mesh is None:
+            return h
+        pos = (float(position[0]), float(position[1]))
+        cands = [float(mesh.height(tr, pos)) for tr in mesh.candidates(pos, radius=2.5)]
+        if any(abs(y - h) <= 3.5 for y in cands):
+            return h
+        below = [y for y in cands if y < h - 3.5]
+        return max(below) if below else h
+
     def world_open_air_lip(self, plane, position, height, radius=3.0, max_dist=60.0, max_tris=400):
         """
         When a target sits under a roof/overhang on an isolated cliff balcony or cave-mouth shelf
@@ -307,7 +333,7 @@ class World(MapControl, BigmapScan):
         from collections import deque
         plane_id = MapPlane.find(plane).id
         pos = (float(position[0]), float(position[1]))
-        h = float(height)
+        h = float(self.world_walk_floor_height(plane_id, pos, height))
         cands = mesh.candidates(pos, radius=max(radius, 3.0))
         start_tri = None
         unmeshed_cave = False
@@ -546,6 +572,12 @@ class World(MapControl, BigmapScan):
         """
         if height is None and stop.target is not None:
             height = stop.target.height or None
+        if height is not None:
+            plane_here = (
+                getattr(stop.target, 'plane', None) if stop.target is not None else None
+            ) or getattr(getattr(self, 'minimap', None), 'plane', None)
+            if plane_here:
+                height = self.world_walk_floor_height(plane_here, stop.position, height)
         threshold = threshold or self.route_threshold(stop)
         checks = [check for check, _ in self.world_interrupts()]
         # A LinkPoint of the navigation mesh stays the position of its waypoint: the walk steps, jumps or drops there
@@ -994,6 +1026,8 @@ class World(MapControl, BigmapScan):
                 has a way to the stop
         """
         height = (stop.target.height or None) if stop.target is not None else None
+        if height is not None:
+            height = self.world_walk_floor_height(teleport.arrival_plane, stop.position, height)
         radius = self.route_radius(self.route_threshold(stop))
         choice = self.world_start(teleport.arrival_plane, stop.position, self.minimap.position,
                                   radius=radius, landing=trapped, height=height)
@@ -1037,6 +1071,8 @@ class World(MapControl, BigmapScan):
             return []
         self.map_init(teleport.arrival_plane, teleport.landing)
         height = (stop.target.height or None) if stop.target is not None else None
+        if height is not None:
+            height = self.world_walk_floor_height(teleport.arrival_plane, stop.position, height)
         radius = self.route_radius(self.route_threshold(stop))
         return self.route_via(teleport, stop.position, height=height, radius=radius)
 
@@ -1053,6 +1089,8 @@ class World(MapControl, BigmapScan):
             return 'lost'
         self.map_init(teleport.arrival_plane, teleport.landing)
         height = (stop.target.height or None) if stop.target is not None else None
+        if height is not None:
+            height = self.world_walk_floor_height(teleport.arrival_plane, stop.position, height)
         radius = self.route_radius(self.route_threshold(stop))
         return self.route_walk(self.route_via(teleport, stop.position, height=height, radius=radius), stop)
 
