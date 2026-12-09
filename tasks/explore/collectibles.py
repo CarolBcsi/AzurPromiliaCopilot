@@ -2593,7 +2593,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     return FAILED
                 self.collected_counts['wumi'] += 1
                 return DONE
-        # Nudge closer if slightly outside prompt range, and climb onto elevated roofs/branches (+1.8 m)
+        # Nudge closer or turn into `WorldInteraction_2/3` (`调查`, `interactHeroAngle = 0#225`) forward cone!
+        can_joy_w = (
+            'joystick' in getattr(self, '__dict__', {})
+            or hasattr(getattr(self, 'device', None), 'touch_send')
+            or hasattr(getattr(self, 'device', None), 'maatouch_send')
+        )
         here = getattr(getattr(self, 'minimap', None), 'position', None)
         if here is not None and 1.1 < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
             from tasks.map.control.waypoint import Waypoint
@@ -2603,6 +2608,27 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             if self.interact_until_gone(WUMI_INTERACTIONS, wait=2.5 if is_live else 1.5, taps=self.WUMI_TAPS,
                                         retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE):
                 self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0)
+                self.collected_counts['wumi'] += 1
+                return DONE
+            here = getattr(getattr(self, 'minimap', None), 'position', here)
+        if is_live and can_joy_w and here is not None and 0.15 <= math.dist(here, stop.position) <= 2.4:
+            if hasattr(self.minimap, 'update') and hasattr(self.device, 'screenshot'):
+                mm_w = self.minimap.update(self.device.screenshot())
+                if getattr(mm_w, 'position', None) is not None:
+                    here = mm_w.position
+                if getattr(mm_w, 'camera', None) is not None:
+                    self.joystick.camera = mm_w.camera
+            brg_w = math.degrees(
+                math.atan2(float(stop.position[0] - here[0]), float(stop.position[1] - here[1]))
+            ) % 360.0
+            with self.joystick:
+                self.joystick.hold(brg_w, 0.22, run=False)
+            t0 = _time.monotonic()
+            if self.interact_until_gone(
+                WUMI_INTERACTIONS, wait=2.6, taps=self.WUMI_TAPS, retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE
+            ):
+                if not self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0):
+                    return FAILED
                 self.collected_counts['wumi'] += 1
                 return DONE
         above_m = self._target_above_ground(stop)
@@ -2881,6 +2907,41 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             logger.warning(f'Wumi at {stop}: standing on overhead roof/cliff above target with no row, FAILED')
             return FAILED
         if self._minimap_stop_icon_state(stop) is True:
+            # Minimap radar proved the Wumi is right here (`<= 4.5m`), e.g. `迷迹森林 400308 (-9.0, 229.7)` behind a
+            # forest stump/crate: step 1.2m around the opposite side, face `stop.position`, and probe once more!
+            here_r = getattr(getattr(self, 'minimap', None), 'position', None)
+            if is_live and can_joy_w and here_r is not None and math.dist(here_r, stop.position) <= 3.5:
+                opp_brg = math.degrees(
+                    math.atan2(float(stop.position[0] - here_r[0]), float(stop.position[1] - here_r[1]))
+                ) % 360.0
+                for delta_deg in (90.0, 270.0):
+                    if hasattr(self.minimap, 'update') and hasattr(self.device, 'screenshot'):
+                        mm_r = self.minimap.update(self.device.screenshot())
+                        if getattr(mm_r, 'camera', None) is not None:
+                            self.joystick.camera = mm_r.camera
+                    with self.joystick:
+                        self.joystick.hold((opp_brg + delta_deg) % 360.0, 0.35, run=False)
+                    if hasattr(self.minimap, 'update') and hasattr(self.device, 'screenshot'):
+                        mm_r2 = self.minimap.update(self.device.screenshot())
+                        p2 = getattr(mm_r2, 'position', None) or here_r
+                        if getattr(mm_r2, 'camera', None) is not None:
+                            self.joystick.camera = mm_r2.camera
+                    else:
+                        p2 = here_r
+                    face_b = math.degrees(
+                        math.atan2(float(stop.position[0] - p2[0]), float(stop.position[1] - p2[1]))
+                    ) % 360.0
+                    with self.joystick:
+                        self.joystick.hold(face_b, 0.24, run=False)
+                    t0 = _time.monotonic()
+                    if self.interact_until_gone(
+                        WUMI_INTERACTIONS, wait=2.6, taps=self.WUMI_TAPS,
+                        retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE,
+                    ):
+                        if not self._settle_wumi_after_tap(is_live, tap_elapsed=_time.monotonic() - t0):
+                            return FAILED
+                        self.collected_counts['wumi'] += 1
+                        return DONE
             logger.warning(
                 f'Wumi at {stop}: minimap radar confirmed unfinished wumi icon on approach, '
                 f'but 0 interaction rows activated -> refusing false DONE -> FAILED'
