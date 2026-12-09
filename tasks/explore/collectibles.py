@@ -1168,9 +1168,16 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             here = getattr(getattr(self, 'minimap', None), 'position', None)
         cur_h = getattr(self, 'nav_height', None)
         h_at = getattr(self, 'nav_height_at', None)
-        if cur_h is not None and float(cur_h) > stop_h + 3.8:
-            if here is None or h_at is None or math.dist(here, h_at) <= 12.0:
+        if cur_h is not None:
+            if float(cur_h) > stop_h + 3.8 and (here is None or h_at is None or math.dist(here, h_at) <= 12.0):
                 return True
+            if (
+                abs(float(cur_h) - stop_h) <= 3.0
+                and here is not None
+                and h_at is not None
+                and math.dist(here, h_at) <= 8.0
+            ):
+                return False
         if here is None:
             return False
         plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)

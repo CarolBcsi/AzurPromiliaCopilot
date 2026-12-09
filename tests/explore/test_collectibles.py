@@ -1727,6 +1727,30 @@ class TestLiveCalibratedUpgrades:
         assert wc.collect_puzzle(stop) == 'failed'
         assert len(blind_casts) == 1
 
+        # 4. Walking into hollow pocket `2610144` (`(-697.1, -34.9, y=126.2)`) from SW mouth `(-700.4, -40.1, y=124.7)`
+        #    is NOT misflagged as standing on the `y=131.5m` NE overhead cliff, and multi-layer canyon `300103`
+        #    (`(-63.0, 361.9, y=140.6)` under `162m`/`193m` bridges) uses 3D `mesh` routing instead of 2D `'straight'`.
+        from tasks.map.route.walk import load_walk
+        walk100 = load_walk(100000)
+        plan_300103 = walk100.plan((-88.8, 385.0), (-63.0, 361.9), radius=1.8, heights=(139.6, 140.6))
+        assert plan_300103.status == 'mesh'
+        assert len(plan_300103.points) >= 3
+
+        wumi_2610144 = RouteTarget(
+            position=(-697.1, -34.9), kind='wumi', object_id=2610144, spawner=6021230, plane=100000, height=126.2
+        )
+        stop_2610144 = RouteStop(kind='wumi', position=(-697.1, -34.9), target=wumi_2610144)
+        wc_hollow = WorldCollectibles.__new__(WorldCollectibles)
+        wc_hollow.config = 'apc'
+        wc_hollow.minimap = SimpleNamespace(plane=100000, position=(-697.0, -35.0))
+        wc_hollow._has_nav_context = lambda: True
+        wc_hollow.nav_walk = lambda plane=100000: walk100
+        wc_hollow.nav_height = 124.7
+        wc_hollow.nav_height_at = (-700.4, -40.1)
+        assert wc_hollow._is_standing_on_overhead_roof(stop_2610144) is False
+        wc_hollow.nav_height = 131.5
+        assert wc_hollow._is_standing_on_overhead_roof(stop_2610144) is True
+
 
 
 

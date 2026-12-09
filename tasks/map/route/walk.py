@@ -328,7 +328,21 @@ class WalkGrid:
             WalkPath:
         """
         b = (float(b[0]), float(b[1]))
-        if self.line(a, b).is_straight:
+        allow_2d_straight = True
+        if heights is not None and self.mesh is not None:
+            ya, yb = heights
+            if ya is not None and yb is not None and abs(float(ya) - float(yb)) > 3.5:
+                allow_2d_straight = False
+            elif (
+                yb is not None
+                and math.dist(a, b) > 4.0
+                and any(
+                    abs(float(self.mesh.height(tr, b)) - float(yb)) > 4.5
+                    for tr in self.mesh.candidates(b, radius=3.5)
+                )
+            ):
+                allow_2d_straight = False
+        if allow_2d_straight and self.line(a, b).is_straight:
             return WalkPath([b], 'straight')
         found = self.mesh_route(a, b, radius=radius, heights=heights) if self.mesh is not None else None
         if found is not None and found.status == 'mesh':
