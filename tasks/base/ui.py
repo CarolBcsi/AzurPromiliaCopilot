@@ -136,9 +136,15 @@ class UI(PopupHandler):
                     self.device.click(button)
                     self.interval_reset(button)
                     # A screen can be two pages, e.g. the cooking pot is a production panel too. The other
-                    # one would be closed again while the panel fades out, closing what is under it.
-                    self.interval_reset([p.check_button for p in Page.iter_pages()
-                                         if p.check_button is not None and self.ui_page_appear(p)], interval=4)
+                    # one would be closed again while the panel fades out, closing what is under it;
+                    # conversely, while `page.parent` slides in from `page`, hold off sibling panels whose
+                    # parent is `page` (e.g. `page_home_produce` matching `PRODUCE_CHECK` 0.2s before `COOK_CHECK`).
+                    self.interval_reset([
+                        p.check_button for p in Page.iter_pages()
+                        if p.check_button is not None and (
+                            self.ui_page_appear(p) or (p is not page.parent and p.parent is page)
+                        )
+                    ], interval=4)
                     clicked = True
                     break
             if clicked:

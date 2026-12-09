@@ -127,6 +127,7 @@ class HomeCook(ProductionPanel, HomeFeed):
         recipe = HomeCooking.find(conf.Recipe)
         self.ui_ensure(page_home_cook)
         self.panel_collect()
+        self.ui_ensure(page_home_cook)
         if not self.cook_select(recipe.cn):
             return 0
         card = self.panel_card([m.amount for m in recipe.materials])
