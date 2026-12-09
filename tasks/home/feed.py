@@ -139,21 +139,67 @@ class HomeFeed(HomeStrip):
 
     def find_food(self, foods):
         """
+        Single-pass priority scan across `FOOD_STRIP`: checks all allowed `foods` on each strip view
+        so an inventory without the top-ranked foods scans the strip once instead of rewinding `len(foods)` times.
+
         Args:
             foods (list[HomeFood]): Allowed foods, in the order they are used
 
         Returns:
-            tuple[HomeFood, ClickButton] | None: The first allowed food on the table inventory
+            tuple[HomeFood, ClickButton] | None: The highest-priority allowed food present on the table inventory
                 and its stack, dragged into view
 
         Pages:
             in: page_home_food
         """
-        for food in foods:
-            button = self.strip_search(FOOD_STRIP, lambda: self.food_stack(food), OCR_FOOD_LAST)
-            if button is not None:
-                return food, button
-        return None
+        foods = list(foods)
+        if not foods:
+            return None
+        if self.strip_scrolled:
+            self.strip_rewind(FOOD_STRIP)
+
+        def _best_visible(limit):
+            for idx in range(limit):
+                food = foods[idx]
+                btn = self.food_stack(food)
+                if btn is not None:
+                    return idx, food, btn
+            return None
+
+        cur_view = 0
+        best = None
+        hit = _best_visible(len(foods))
+        if hit is not None:
+            if hit[0] == 0:
+                return hit[1], hit[2]
+            best = (*hit, 0)
+        if not OCR_FOOD_LAST.ocr_single_line(self.device.image):
+            return (best[1], best[2]) if best is not None else None
+
+        for step in range(1, 11):
+            if not self.strip_drag(FOOD_STRIP, forward=True):
+                break
+            self.strip_scrolled = True
+            cur_view = step
+            limit = best[0] if best is not None else len(foods)
+            hit = _best_visible(limit)
+            if hit is not None:
+                if hit[0] == 0:
+                    return hit[1], hit[2]
+                best = (*hit, cur_view)
+
+        if best is None:
+            return None
+        best_food, best_btn, best_view = best[1], best[2], best[3]
+        if best_view == cur_view:
+            return best_food, best_btn
+        self.strip_rewind(FOOD_STRIP)
+        for _ in range(best_view):
+            if not self.strip_drag(FOOD_STRIP, forward=True):
+                break
+            self.strip_scrolled = True
+        btn = self.food_stack(best_food)
+        return (best_food, btn) if btn is not None else None
 
     def feed_table(self, target, foods):
         """

@@ -133,6 +133,9 @@ class HomeStrip(HomeUI):
             if not self.strip_drag(strip, forward=False):
                 break
         self.strip_scrolled = False
+        if hasattr(self.device, 'click_record_remove'):
+            self.device.click_record_remove('STRIP_FORWARD')
+            self.device.click_record_remove('STRIP_BACK')
 
     def strip_search(self, strip, find, last):
         """

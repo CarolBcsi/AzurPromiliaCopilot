@@ -174,3 +174,31 @@ class TestScroll:
         assert main.food_stack(BISCUIT) is None
         # cut by the left end of the strip, a whole view of it is a drag away
         assert main.food_stack(MUSHROOM) is None
+
+    @image('home/food.webp')
+    def test_find_food_single_pass_avoids_strip_oscillation(self, main: Home, monkeypatch):
+        from tasks.home import feed as feed_mod
+
+        drags = []
+
+        def _fake_drag(strip, forward=True):
+            drags.append(forward)
+            # 3 forward drags move across views 1..3, 4th hits the end; 3 back drags rewind
+            fwd_run = 0
+            for d in reversed(drags[:-1]):
+                if d == forward:
+                    fwd_run += 1
+                else:
+                    break
+            return fwd_run < 3
+
+        monkeypatch.setattr(main, 'strip_drag', _fake_drag)
+        monkeypatch.setattr(feed_mod.OCR_FOOD_LAST, 'ocr_single_line', lambda img: 12)
+        monkeypatch.setattr(main, 'food_stack', lambda f: None)
+        main.strip_scrolled = False
+
+        foods = [BISCUIT_2] * 12
+        assert main.find_food(foods) is None
+        # Single forward pass (4 drags including end-stop), zero back-and-forth oscillation
+        assert drags == [True, True, True, True]
+
