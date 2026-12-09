@@ -346,12 +346,18 @@ class ExplorePanelStore:
         }
         self.save()
 
-    def plane_age(self, plane: int) -> Optional[float]:
+    def plane_updated_at(self, plane: int) -> Optional[float]:
         pid = str(MapPlane.find(plane).id)
         ts = self.planes.get(pid, {}).get('updated_at')
         if not isinstance(ts, (int, float)) or ts <= 0:
             return None
-        return max(0.0, time.time() - float(ts))
+        return float(ts)
+
+    def plane_age(self, plane: int) -> Optional[float]:
+        ts = self.plane_updated_at(plane)
+        if ts is None:
+            return None
+        return max(0.0, time.time() - ts)
 
     def has_plane(self, plane: int) -> bool:
         pid = str(MapPlane.find(plane).id)

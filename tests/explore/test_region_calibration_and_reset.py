@@ -126,6 +126,45 @@ def test_plane_needs_live_calibration_when_zero_open_targets_but_panel_sub100(tm
     assert plane_needs_live_calibration(record, store, 100000, open_target_count=0) is True
 
 
+def test_post_snapshot_done_is_not_wiped_by_older_cached_panel_and_triggers_live_calibration(tmp_path):
+    from tasks.explore.panel import _region_targets_for_category
+
+    record = _make_record(tmp_path)
+    store = _make_store(tmp_path)
+    wumis_100001 = _region_targets_for_category(100000, 100001, 'wumi')
+    assert len(wumis_100001) == 5
+    # 4 of 5 wumis done BEFORE panel snapshot (`time = 1000`), panel scanned at `t = 1010.0` reporting 4/5
+    for wt in wumis_100001[:-1]:
+        record.done(wt)
+        record.entries[wt.key]['time'] = 1000
+    store.save_plane_stats(
+        100000,
+        [
+            RegionExploreStats(
+                plane=100000,
+                region_id=100001,
+                region_cn='倚风林地',
+                percent=70,
+                wumi=(4, 5),
+            )
+        ],
+    )
+    snap_ts = store.plane_updated_at(100000)
+    assert snap_ts is not None
+    # 5th wumi collected AFTER panel snapshot (`time = snap_ts + 30`)
+    record.done(wumis_100001[-1])
+    record.entries[wumis_100001[-1].key]['time'] = int(snap_ts) + 30
+
+    # 1. Offline cached reconciliation MUST NOT wipe the 5 wumis using the pre-collection 4/5 snapshot!
+    reopened = reconcile_from_panel_store(record, store, planes=(100000,))
+    assert reopened == {}
+    assert all(not record.available(wt) for wt in wumis_100001)
+
+    # 2. `plane_needs_live_calibration` MUST return True (even when another region still has open_target_count > 0)
+    #    so WorldExplore refreshes the live 探索度 panel immediately!
+    assert plane_needs_live_calibration(record, store, 100000, open_target_count=6) is True
+
+
 def test_user_selectable_region_reset_and_live_scanning_indicator(tmp_path):
     cfg_name = f'ut_exp_{uuid.uuid4().hex[:10]}'
     db_path = ROOT / 'config' / f'{cfg_name}.db'

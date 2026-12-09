@@ -238,6 +238,25 @@ def _open_explore_group_count(targets, record, category: str) -> int:
     return len(avail)
 
 
+def _post_snapshot_done_count(targets, record, category: str, snap_ts: Optional[float]) -> int:
+    """
+    Count targets marked `'done'` strictly after `snap_ts + 1.5s` (`RouteRecord` stores integer seconds),
+    deduplicating shared `explore_id` (`ref`) groups for `facility`.
+    """
+    if record is None or snap_ts is None or snap_ts <= 0:
+        return 0
+    post = []
+    for t in targets:
+        entry = record.entries.get(t.key)
+        if not entry or not (entry.get('status') == 'done' or entry.get('taken')):
+            continue
+        if float(entry.get('time', 0.0) or 0.0) > float(snap_ts) + 1.5:
+            post.append(t)
+    if category == 'facility':
+        return len({t.ref if getattr(t, 'ref', 0) else t.key for t in post})
+    return len(post)
+
+
 def reconcile_route_record(
     record,
     stats_list: Iterable[RegionExploreStats],
@@ -246,6 +265,7 @@ def reconcile_route_record(
     sync_done_only: bool = False,
     reopen_done_min_age: float = 0.0,
     reopen_when_zero_open: bool = True,
+    panel_updated_at: Optional[Dict[int, float]] = None,
 ) -> Dict[str, int]:
     """
     Bidirectional closed-loop reconciliation between official in-game `探索度` counts and `RouteRecord`.
@@ -297,6 +317,12 @@ def reconcile_route_record(
             missing_in_game = official_total - official_done
             already_open = _open_explore_group_count(targets, record, cat)
             if already_open >= missing_in_game:
+                continue
+            snap_ts = panel_updated_at.get(int(st.plane)) if panel_updated_at else None
+            post_snap_done = _post_snapshot_done_count(targets, record, cat, snap_ts)
+            if post_snap_done > 0 and (already_open + post_snap_done) >= missing_in_game:
+                # Items were newly collected after this cached panel snapshot was captured; do not wipe
+                # fresh `done` records from an older snapshot — `plane_needs_live_calibration` will re-audit live.
                 continue
             cleared = 0
             # Step 1: reopen cooling-down failed/skipped/unreachable entries FIRST before touching confirmed `done`s!
@@ -373,10 +399,14 @@ def reconcile_from_panel_store(
     if record is None or panel_store is None:
         return {}
     all_stats: List[RegionExploreStats] = []
+    snap_times: Dict[int, float] = {}
     for p in planes:
         pid = MapPlane.find(p).id
         if pid in (100000, 101000):
             all_stats.extend(panel_store.plane_stats(pid))
+            ts = panel_store.plane_updated_at(pid) if hasattr(panel_store, 'plane_updated_at') else None
+            if ts is not None:
+                snap_times[pid] = ts
     if not all_stats:
         return {}
     return reconcile_route_record(
@@ -386,6 +416,7 @@ def reconcile_from_panel_store(
         region_ids=region_ids,
         sync_done_only=sync_done_only,
         reopen_done_min_age=reopen_done_min_age,
+        panel_updated_at=snap_times or None,
     )
 
 
@@ -400,6 +431,8 @@ def plane_needs_live_calibration(
     Decide whether `WorldExplore` should read the live in-game `探索度` panel on `plane` before
     planning routes:
     - True when `panel_store` has no snapshot for `plane` or is older than `max_age_seconds` (2h);
+    - True when any `(region_id, category)` collected items AFTER the cached snapshot (`post_snap_done > 0`)
+      and now has `already_open < official_missing` (so the cached snapshot predates sub-region completion);
     - True when `open_target_count == 0` in `RouteRecord` yet `panel_store` still shows ANY sub-region
       on `plane` with `< 100%` completion (catches stale snapshots or mid-run false-positive `done`s!).
     """
@@ -411,6 +444,23 @@ def plane_needs_live_calibration(
     age = panel_store.plane_age(pid)
     if age is None or age > max_age_seconds:
         return True
+    snap_ts = panel_store.plane_updated_at(pid) if hasattr(panel_store, 'plane_updated_at') else None
+    if record is not None and snap_ts is not None:
+        for st in panel_store.plane_stats(pid):
+            if st.region_id is None:
+                continue
+            for cat, field in _RECONCILE_CATEGORY_FIELDS:
+                pair = getattr(st, field)
+                if pair is None or pair[1] <= 0 or pair[0] >= pair[1]:
+                    continue
+                targets = _region_targets_for_category(pid, st.region_id, cat)
+                if not targets:
+                    continue
+                if (
+                    _post_snapshot_done_count(targets, record, cat, snap_ts) > 0
+                    and _open_explore_group_count(targets, record, cat) < (pair[1] - pair[0])
+                ):
+                    return True
     if open_target_count == 0:
         for st in panel_store.plane_stats(pid):
             if st.incomplete_collectible_categories():
