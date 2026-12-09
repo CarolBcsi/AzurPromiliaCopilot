@@ -4679,7 +4679,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             """Run one weaken-and-catch (or pure fight) engagement (`'win'|'caught'|'none'|'retreat'|'shiny'`)."""
             nonlocal want_catch
             if not want_catch:
-                return self.field_fight(timeout=180, provoke=True, boss=boss, shiny_action='abort')
+                return self.field_fight(timeout=300, provoke=True, boss=boss, shiny_action='abort')
             follower_was_out = False
             if hasattr(self, 'follower_state') and hasattr(self, 'follower_set'):
                 if hasattr(self.device, 'screenshot'):
@@ -4718,7 +4718,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     want_catch = False
                 # Out of purple/gold boss cards above reserve, box full, or escaped: finish defeating cleanly
                 logger.info(f'WorldBoss {label}: catch outcome={outcome.status!r}, finishing boss via combat')
-                return self.field_fight(timeout=150, provoke=True, boss=boss, shiny_action='abort')
+                return self.field_fight(timeout=300, provoke=True, boss=boss, shiny_action='abort')
             finally:
                 if follower_was_out and self.is_in_main():
                     self.follower_set(True)

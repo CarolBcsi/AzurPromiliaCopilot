@@ -366,6 +366,7 @@ class BossCatchMixin:
             while throws_spent < max_throws:
                 if not skip_next_weaken and not shiny_starlink:
                     fight_res = self.field_fight(
+                        timeout=300,
                         provoke=True,
                         catch_hp=target_hp,
                         boss=boss,
