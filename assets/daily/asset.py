@@ -41,6 +41,10 @@ ACTIVITY_WEEKLY_ON = Asset(
             area=(720, 29, 786, 49), color=(185, 187, 185)
             # source='~activity_weekly.webp'
         ),
+        Template(
+            lang='jp', area=(702, 23, 800, 51), color=(221, 221, 219)
+            # source='~DailyQuest.webp'
+        ),
     )
 )
 # Main menu: the label 活跃 of the activity entry

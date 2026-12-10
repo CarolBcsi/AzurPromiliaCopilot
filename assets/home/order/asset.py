@@ -15,6 +15,10 @@ ORDER_CHECK = Asset(
             area=(759, 64, 839, 83), color=(138, 131, 117)
             # source='~orders_ready.webp'
         ),
+        Template(
+            lang='jp', area=(751, 59, 826, 87), color=(126, 118, 106)
+            # source='~Home.webp'
+        ),
     )
 )
 # Order card, the label 提交材料 above the material of a card; the title, the counter and the reward are read relative to it
