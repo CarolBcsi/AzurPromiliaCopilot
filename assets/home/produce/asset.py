@@ -77,6 +77,10 @@ PRODUCE_CHECK = Asset(
             area=(1044, 600, 1111, 620), color=(107, 109, 111)
             # source='~produce_furnace.webp'
         ),
+        Template(
+            lang='jp', area=(1033, 596, 1120, 621), color=(107, 109, 110)
+            # source='~HomeProduce.webp'
+        ),
     )
 )
 # Panel of a production building: 前往查看 on a locked recipe
