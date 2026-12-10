@@ -13,6 +13,8 @@ class DeviceConfig(AlasioDeviceConfig):
         object.__setattr__(self, 'Game_Platform', 'android')
         object.__setattr__(self, 'Game_PackageName', 'auto')
         object.__setattr__(self, 'Game_CustomPackage', '')
+        object.__setattr__(self, 'CloudGame_Provider', 'official')
+        object.__setattr__(self, 'CloudGame_CustomUrl', '')
         object.__setattr__(self, 'CloudGame_BrowserPath', 'auto')
         object.__setattr__(self, 'CloudGame_Headless', True)
         object.__setattr__(self, 'CloudGame_Quality', 'raw')

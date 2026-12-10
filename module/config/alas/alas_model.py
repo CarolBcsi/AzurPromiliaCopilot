@@ -20,7 +20,7 @@ class Game(a.GroupBase):
     CustomPackage: str = ''
 
 
-LITERAL_CloudGame_Provider = t.Literal['official', 'custom']
+LITERAL_CloudGame_Provider = t.Literal['official', 'bilibili', 'custom']
 LITERAL_CloudGame_Quality = t.Literal['raw', 'uhd', 'hd', 'sd']
 LITERAL_CloudGame_Fps = t.Literal['30', '60']
 

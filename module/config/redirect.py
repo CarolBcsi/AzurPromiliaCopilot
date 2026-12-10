@@ -51,10 +51,6 @@ def _upgrade_arg_events(task, group, values):
         pkg = values.get('PackageName')
         if isinstance(pkg, str) and pkg not in VALID_GAME_PACKAGE_OPTIONS:
             events.append(ConfigSetEvent(task=task, group=group, arg='PackageName', value='auto'))
-    elif task == 'Alas' and group == 'CloudGame':
-        # Bilibili never had a web cloud game for this title: older versions offered a provider for it.
-        if values.get('Provider') == 'bilibili':
-            events.append(ConfigSetEvent(task=task, group=group, arg='Provider', value='official'))
     elif task == 'WorldExplore' and group == 'WorldExplore':
         mg = values.get('MinigameMode')
         if mg is False or mg == 'False':
