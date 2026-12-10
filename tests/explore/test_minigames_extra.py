@@ -283,3 +283,57 @@ def test_t29_pl11020_recognizes_mystery_egg_and_nudges_out_of_range_question_mar
         lambda _img: [SimpleNamespace(ocr_text='???', button=runner_mod.MG_CONFIRM_BLANK)],
     )
     assert wm.solve_t29_guarded_cage(spec) == FAILED
+
+
+def test_collect_minigame_verifies_chestless_minimap_icon_and_suppresses_fly_shortcut():
+    from types import SimpleNamespace
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.route.planner import RouteStop
+    from tasks.map.route.target import RouteTarget
+    from tasks.map.world.world import DONE, FAILED
+
+    spec = minigame_spec(62097)
+    assert spec is not None and spec.type == 38
+    tgt = RouteTarget(
+        position=(spec.pos[0], spec.pos[1]),
+        kind='minigame',
+        object_id=9462097,
+        spawner=38,
+        plane=spec.plane,
+        height=spec.pos[2],
+        region=spec.region,
+        ref=spec.id,
+    )
+    stop = RouteStop(position=tgt.position, kind='minigame', target=tgt)
+
+    wm = WorldMinigames.__new__(WorldMinigames)
+    wm.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+    wm.minimap = SimpleNamespace(position=(spec.pos[0] + 1.0, spec.pos[1] + 1.0))
+    wm.chest_count = 0
+    wm.is_in_main = lambda: True
+    wm.solver_for_type = lambda _t: (lambda _sp: DONE)
+
+    # 1. Exact 1-arg signature `(stop)`: False -> FAILED, True/None -> DONE (no unexpected `wait_s` kwarg!).
+    wm._verify_minimap_icon_cleared = lambda s: (s is stop) and False
+    assert wm.collect_minigame(stop) == FAILED
+    wm._verify_minimap_icon_cleared = lambda s: True if s is stop else False
+    assert wm.collect_minigame(stop) == DONE
+    wm._verify_minimap_icon_cleared = lambda s: None
+    assert wm.collect_minigame(stop) == DONE
+
+    # 2. `_mg_move_to(..., allow_fly=False, speed='run')` disables `NAV_FLY` during `goto_no_chest_detour`
+    #    and bypasses slow `speed='walk'` `_nudge_goto` on 4..8m flower-trail sprints.
+    wm.NAV_FLY = True
+    wm.nav_flying = False
+    wm._mg_target_above_ground = lambda *_a: 0.0
+    wm.collectible_flight_enabled = lambda _p: True
+    seen_nav_fly = []
+    nudge_called = []
+    wm._nudge_goto = lambda wp: (nudge_called.append(wp) or True)
+    wm.goto_no_chest_detour = lambda wp: (seen_nav_fly.append((wm.NAV_FLY, wp.speed)) or True)
+    wm.minimap.position = (0.0, 0.0)
+    assert wm._mg_move_to(100000, (6.5, 0.0, 100.0), threshold=1.0, allow_fly=False, speed='run') is True
+    assert nudge_called == []
+    assert seen_nav_fly == [(False, 'run')]
+    assert wm.NAV_FLY is True
+

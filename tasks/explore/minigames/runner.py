@@ -334,10 +334,20 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         ):
             if self._goto_fly(Waypoint((tx, tz), threshold=max(threshold, 1.3), height=ty), end=end_fly):
                 return True
+        if not allow_fly and getattr(self, 'nav_flying', False):
+            self._mg_dismount()
         wp = Waypoint((tx, tz), threshold=threshold, height=ty or None, speed=speed, timeout=timeout)
-        if hasattr(self, '_nudge_goto') and dist <= 8.0:
-            return bool(self._nudge_goto(wp))
-        return bool(self.goto_no_chest_detour(wp))
+        use_nudge = hasattr(self, '_nudge_goto') and (dist <= 3.2 or (speed == 'walk' and dist <= 8.0))
+        prev_nav_fly = getattr(self, 'NAV_FLY', True)
+        if not allow_fly:
+            self.NAV_FLY = False
+        try:
+            if use_nudge:
+                return bool(self._nudge_goto(wp))
+            return bool(self.goto_no_chest_detour(wp))
+        finally:
+            if not allow_fly:
+                self.NAV_FLY = prev_nav_fly
 
     def _mg_open_chest_at(self, spec: MinigameSpec, chest_pos: tuple[float, float, float]) -> str:
         """Move directly to a challenge's reward chest `(x, z, y)` and open it cleanly."""
@@ -511,6 +521,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 self._mg_settle(1.2)
             self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=1.2)
 
+        self._mg_settle(0.8)
+        if not self.is_in_main():
+            self._mg_dismiss_intro(start_drawer=True)
+
         trail = sorted(spec.objects_by_spawner(6021140, 6021400), key=lambda o: o.idx)
         if not trail:
             return FAILED
@@ -522,7 +536,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self._mg_move_to(
                 spec.plane,
                 pos,
-                threshold=1.5,
+                threshold=1.0,
                 allow_fly=need_air,
                 speed='run',
                 timeout=14.0,
@@ -847,22 +861,36 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def solve_t38_guiding_bird(self, spec: MinigameSpec) -> str:
         """
         Type 38 (`洄洇鸟`, 9 instances, `guide_pic 16501/16502`):
-        Approach `navigator` (`800022`), escort/fly straight to `target` (`800021` elemental vortex),
-        and touch the vortex to collect its elemental crystal reward.
+        Approach `navigator` (`800022`), then physically walk right through the center of `target`
+        (`800021` `元素漩涡`, collected on body contact per `guide_pic 16502: 触碰元素漩涡`).
         """
         navs = spec.objects_by_tag('navigator') or spec.objects_by_spawner(800022)
         targs = spec.objects_by_tag('target') or spec.objects_by_spawner(800021)
-        if navs:
-            self._mg_move_to(
-                spec.plane, spec.object_world_pos(navs[0]), threshold=2.0, allow_fly=not spec.forbid_fly, timeout=18.0
-            )
-            self._mg_trigger_prompt(spec, keywords=('触碰', '跟随', '洄洇鸟', '调查', '互动'), wait_s=1.5)
-            self._mg_settle(1.0)
         dest = spec.object_world_pos(targs[0]) if targs else spec.pos
-        self._mg_move_to(spec.plane, dest, threshold=1.5, allow_fly=not spec.forbid_fly, timeout=25.0)
-        self._mg_dismount()
-        self._mg_trigger_prompt(spec, keywords=('触碰', '元素漩涡', '漩涡', '调查', '开启', '互动'), wait_s=2.2)
-        self._mg_settle(1.2)
+        if navs:
+            n_pos = spec.object_world_pos(navs[0])
+            self._mg_move_to(
+                spec.plane, n_pos, threshold=1.0, allow_fly=not spec.forbid_fly, timeout=18.0
+            )
+            self._mg_dismount()
+            self._mg_trigger_prompt(spec, keywords=('触碰', '跟随', '洄洇鸟', '调查', '互动'), wait_s=1.0)
+            self._mg_settle(0.8)
+        else:
+            self._mg_dismount()
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        self._mg_move_to(spec.plane, dest, threshold=0.55, allow_fly=False, speed='walk', timeout=16.0)
+        # Walk 1.1m past the vortex center along our approach line so body collision always registers.
+        if here is not None:
+            dx = float(dest[0]) - float(here[0])
+            dz = float(dest[1]) - float(here[1])
+            norm = math.hypot(dx, dz)
+            ux, uz = (dx / norm, dz / norm) if norm > 0.2 else (1.0, 0.0)
+        else:
+            ux, uz = (1.0, 0.0)
+        through_pos = (float(dest[0]) + 1.1 * ux, float(dest[1]) + 1.1 * uz, float(dest[2]))
+        self._mg_move_to(spec.plane, through_pos, threshold=0.65, allow_fly=False, speed='walk', timeout=8.0)
+        self._mg_trigger_prompt(spec, keywords=('触碰', '元素漩涡', '漩涡', '调查', '开启', '互动'), wait_s=1.0)
+        self._mg_settle(1.6)
         return self._mg_claim_all_rewards(spec, require_chest=False)
 
     def solve_t28_chick_escort(self, spec: MinigameSpec) -> str:
@@ -1214,10 +1242,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             and hasattr(self, '_verify_minimap_icon_cleared')
         ):
             here = getattr(getattr(self, 'minimap', None), 'position', None)
-            if here is not None and math.dist(here, stop.position) > 8.0:
-                self._mg_move_to(spec.plane, spec.pos, threshold=3.5, allow_fly=not spec.forbid_fly, timeout=18.0)
+            if here is not None and math.dist(here, stop.position) > 25.0:
+                self._mg_move_to(spec.plane, spec.pos, threshold=11.5, allow_fly=not spec.forbid_fly, timeout=18.0)
                 self._mg_dismount()
-            if not self._verify_minimap_icon_cleared(stop, wait_s=1.0):
+            if self._verify_minimap_icon_cleared(stop) is False:
                 logger.warning(
                     f'Minigame T{spec.type:02d} pl={spec.id}: 0 chests opened and minimap icon still present -> FAILED'
                 )
