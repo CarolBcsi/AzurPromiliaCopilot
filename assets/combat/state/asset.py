@@ -74,6 +74,10 @@ COMBAT_CHEST_GOAL = Asset(
             area=(25, 111, 92, 132), color=(120, 133, 142)
             # source='~091.webp'
         ),
+        Template(
+            lang='jp', area=(24, 109, 151, 131), color=(111, 111, 107)
+            # source='~jp_chestgoal.webp'
+        ),
     )
 )
 # The gold COMBO counter of the hits, upper left, shows while hits land (dungeon and world HUD); matched by its gold glyph shape
