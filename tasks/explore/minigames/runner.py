@@ -312,7 +312,46 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         return True
 
     def _mg_target_above_ground(self, plane: int, tx: float, tz: float, ty: float) -> Optional[float]:
-        """Return target height above local walkable ground at `(tx, tz)`, or `None` if mesh unavailable."""
+        """
+        Return target height above the lowest surrounding walkable floor (`radius=6.0m` with clamped
+        triangle vertex heights so 5-6m wide stone pillars like `T17 PL=62061` detect the `145.0m`
+        ground floor surrounding their base).
+        """
+        if not ty or not hasattr(self, 'nav_walk'):
+            return None
+        has_ctx = getattr(self, '_has_nav_context', None)
+        if callable(has_ctx) and not has_ctx():
+            return None
+        try:
+            walk = self.nav_walk(plane)
+            mesh = getattr(walk, 'mesh', None) if walk is not None else None
+            if mesh is None:
+                return None
+            has_vy = getattr(mesh, 'vertex_y', None) is not None and hasattr(mesh, 'triangles')
+            ys = []
+            for tr in mesh.candidates((tx, tz), radius=6.0):
+                hy = float(mesh.height(tr, (tx, tz)))
+                if has_vy:
+                    vy = mesh.vertex_y[mesh.triangles[tr]]
+                    hy = min(max(hy, float(vy.min())), float(vy.max()))
+                ys.append(hy)
+            if not ys:
+                return None
+            lower = [y for y in ys if y < float(ty) - 2.5]
+            if lower:
+                return float(ty) - min(lower)
+            below = [y for y in ys if y <= float(ty) + 2.5]
+            gy = max(below) if below else min(ys)
+            return float(ty) - gy
+        except Exception:
+            return None
+
+    def _mg_target_above_surface(self, plane: int, tx: float, tz: float, ty: float) -> Optional[float]:
+        """
+        Return height of `(tx, tz, ty)` above the nearest walkable surface directly underneath it (`radius=2.5m`).
+        Ground-level trail flowers (`T06 PL=10112`) on a mountain road above a deep cave return `~0.0m` so
+        they sprint continuously on foot instead of taking off and dismounting on every flower.
+        """
         if not ty or not hasattr(self, 'nav_walk'):
             return None
         has_ctx = getattr(self, '_has_nav_context', None)
@@ -326,9 +365,6 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             ys = [float(mesh.height(tr, (tx, tz))) for tr in mesh.candidates((tx, tz), radius=2.5)]
             if not ys:
                 return None
-            lower = [y for y in ys if y < float(ty) - 2.5]
-            if lower:
-                return float(ty) - min(lower)
             below = [y for y in ys if y <= float(ty) + 2.5]
             gy = max(below) if below else min(ys)
             return float(ty) - gy
@@ -342,13 +378,16 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         threshold: float = 1.25,
     ) -> bool:
         """
-        When no world interact row appears on an elevated platform/ledge (`above_ground > 2.2m`, e.g. `T17 PL=62061`
-        at `y=161.5m` over `145.2m` ground after a drop-land near the rim falsely set `nav_height = 161.5`),
-        reset `nav_height` to the lower ground layer and fly cleanly onto `pos_3d`.
+        When no world interact row appears on an open-air elevated platform/ledge (`above > 2.2m`, e.g.
+        `T17 PL=62061` at `y=161.5m` over `145.0m` ground after a drop-land near the rim falsely set
+        `nav_height = 161.5`), reset `nav_height` to the lower ground layer and fly cleanly onto `pos_3d`.
+        Never flies onto under-roof cliff alcoves (`nav_has_roof_above == True`, e.g. `T21 PL=10149`).
         """
         if spec.forbid_fly or not self.collectible_flight_enabled(spec.plane) or not hasattr(self, '_goto_fly'):
             return False
         tx, tz, ty = pos_3d
+        if hasattr(self, 'nav_has_roof_above') and self.nav_has_roof_above(spec.plane, (tx, tz), ty):
+            return False
         above = self._mg_target_above_ground(spec.plane, tx, tz, ty)
         if above is None or above <= 2.2:
             return False
@@ -452,13 +491,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if not self.is_in_main():
                 self.close_overlay_to_main(timeout=10.0, settle=0.8)
             return DONE
-        near_ch = self.harvest_nearby_chests(anchor_pos=chest_pos[:2], max_chests=2, radius=18.0, look_around=True)
+        scan_r = 2.6 if spec.type == 17 else 18.0
+        near_ch = self.harvest_nearby_chests(anchor_pos=chest_pos[:2], max_chests=2, radius=scan_r, look_around=True)
         if near_ch > 0:
             self.chest_count += near_ch
             return DONE
         has_live_img = isinstance(getattr(getattr(getattr(self, 'device', None), 'image', None), 'ndim', None), int)
+        max_ind_d = 3 if spec.type == 17 else 15
         near_inds = (
-            [i for i in chest_indicators(self) if not i.distance or i.distance <= 15 or i.side == 'up']
+            [i for i in chest_indicators(self) if not i.distance or i.distance <= max_ind_d or i.side == 'up']
             if has_live_img else []
         )
         if near_inds and hasattr(self, 'chest_open'):
@@ -506,10 +547,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if res == DONE:
                 opened_any = True
 
+        extra_r = 2.6 if spec.type == 17 else 25.0
         extra = self.harvest_nearby_chests(
-            anchor_pos=None,
-            max_chests=3,
-            radius=25.0,
+            anchor_pos=spec.pos[:2] if spec.type == 17 else None,
+            max_chests=1 if spec.type == 17 else 3,
+            radius=extra_r,
             look_around=not opened_any,
         )
         if extra > 0:
@@ -678,10 +720,16 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         starters = spec.objects_by_spawner(6021220)
         if starters:
             s_pos = spec.object_world_pos(starters[0])
-            self._mg_move_to(spec.plane, s_pos, threshold=0.8, allow_fly=False, speed='walk', timeout=10.0)
+            self._mg_move_to(spec.plane, s_pos, threshold=1.15, allow_fly=False, speed='walk', timeout=10.0)
         else:
             s_pos = spec.pos
-        trig = self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=4.5)
+        self._t21_face_beam(spec, s_pos)
+        t06_kws = ('风铃草', '息灵', '调查', '触碰', '互动')
+        trig = self._mg_trigger_prompt(spec, keywords=t06_kws, wait_s=4.5)
+        if trig is None and starters:
+            self._mg_move_to(spec.plane, s_pos, threshold=0.85, allow_fly=False, speed='walk', timeout=6.0)
+            self._t21_face_beam(spec, s_pos)
+            trig = self._mg_trigger_prompt(spec, keywords=t06_kws, wait_s=3.2)
         if trig is None and starters:
             if hasattr(self, '_aim_at_puzzle_target'):
                 self._aim_at_puzzle_target(SimpleNamespace(position=(s_pos[0], s_pos[1])))
@@ -702,7 +750,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         batch: list[tuple[tuple[float, float, float], float]] = []
         for idx_i, node in enumerate(trail):
             pos = spec.object_world_pos(node)
-            above = self._mg_target_above_ground(spec.plane, pos[0], pos[1], pos[2])
+            above = self._mg_target_above_surface(spec.plane, pos[0], pos[1], pos[2])
             need_air = bool(not spec.forbid_fly and above is not None and above > 3.0)
             is_last = idx_i == len(trail) - 1
             th = 1.2 if is_last else 1.8
@@ -863,10 +911,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         anchor = spec.object_world_pos(locks[0]) if locks else (
             spec.object_world_pos(chests[0]) if chests else spec.pos
         )
-        # `50040 神圣宝箱` (`collisionType=64`) has a ~1.4m solid box collider while its interact range is >=2.5m;
-        # `threshold=1.55` avoids spending 30s ramming the chest box (`stuck at 1.4m`).
-        self._mg_move_to(spec.plane, anchor, threshold=1.55, allow_fly=not spec.forbid_fly, timeout=25.0)
+        # `6021400` (`world_interaction:1004`, `'调查'`) requires `<= 1.15m` range and facing into `0#225`:
+        # approach to `threshold=1.05` and align facing onto `anchor` so `'调查'` surfaces reliably.
+        self._mg_move_to(spec.plane, anchor, threshold=1.05, allow_fly=not spec.forbid_fly, timeout=25.0)
         self._mg_dismount()
+        self._t21_face_beam(spec, anchor)
         if (
             hasattr(self, 'interact_row')
             and hasattr(self.device, 'stuck_record_add')
@@ -878,7 +927,12 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             '开启挑战', '挑战', '触碰', '互动', '查看',
         )
         lock_trig = self._mg_trigger_prompt(spec, keywords=t17_kws, wait_s=5.0)
-        if lock_trig is None and self._mg_climb_upper_platform_if_needed(spec, anchor, threshold=1.4):
+        if lock_trig is None:
+            self._mg_move_to(spec.plane, anchor, threshold=0.85, allow_fly=False, speed='walk', timeout=6.0)
+            self._t21_face_beam(spec, anchor)
+            lock_trig = self._mg_trigger_prompt(spec, keywords=t17_kws, wait_s=3.5)
+        if lock_trig is None and self._mg_climb_upper_platform_if_needed(spec, anchor, threshold=1.15):
+            self._t21_face_beam(spec, anchor)
             if (
                 hasattr(self, 'interact_row')
                 and hasattr(self.device, 'stuck_record_add')
@@ -1097,7 +1151,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         """
         beams = spec.objects_by_spawner(30127)
         pos = spec.object_world_pos(beams[0]) if beams else spec.pos
-        self._mg_move_to(spec.plane, pos, threshold=0.65, allow_fly=not spec.forbid_fly, speed='walk', timeout=22.0)
+        here0 = getattr(getattr(self, 'minimap', None), 'position', None)
+        if here0 is not None and math.dist(here0, pos[:2]) <= 6.0:
+            self._mg_dismount()
+        self._mg_move_to(spec.plane, pos, threshold=0.60, allow_fly=not spec.forbid_fly, speed='walk', timeout=22.0)
         self._mg_dismount()
         self._t21_face_beam(spec, pos)
         t21_kws = (
@@ -1105,13 +1162,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             '拍照', '拍摄', '寻觅', '潜影', '挑战', '调查', '查看',
         )
         trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=5.2)
+        if trig is None:
+            self._mg_move_to(spec.plane, pos, threshold=0.50, allow_fly=False, speed='walk', timeout=7.0)
+            self._t21_face_beam(spec, pos)
+            trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=3.8)
         if trig is None and self._mg_climb_upper_platform_if_needed(spec, pos, threshold=1.0):
             self._t21_face_beam(spec, pos)
             trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=5.0)
-        if trig is None:
-            self._mg_move_to(spec.plane, pos, threshold=0.55, allow_fly=False, speed='walk', timeout=7.0)
-            self._t21_face_beam(spec, pos)
-            trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=3.8)
         if trig is None:
             return FAILED
         self._mg_dismiss_intro(start_drawer=True)
