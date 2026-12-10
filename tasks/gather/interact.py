@@ -74,7 +74,8 @@ def node_names(stop):
         return []
     if target.kind == 'kibo_egg':
         return list(EGG_NAMES)
-    return [item.cn for item in SPAWNER_ITEMS.get(target.spawner, [])]
+    # The row and the toast are in the language of the game, the item has its name in every language
+    return [name for item in SPAWNER_ITEMS.get(target.spawner, []) for name in (item.cn, item.jp) if name]
 
 
 def name_match(text, names):

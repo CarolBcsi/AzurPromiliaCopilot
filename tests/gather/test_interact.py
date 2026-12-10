@@ -22,10 +22,12 @@ def rows_of(main):
 
 
 def test_node_names():
-    assert node_names(stop_of(400680, items=[GatherItem.find('岚灵花')])) == ['岚灵花']
-    assert node_names(stop_of(401032, categories=['stone'])) == ['尘石']
+    # The name is in every language of the item, the row is read in the language of the game
+    names = node_names(stop_of(400680, items=[GatherItem.find('岚灵花')]))
+    assert names[0] == '岚灵花' and len(names) == 2
+    assert node_names(stop_of(401032, categories=['stone']))[0] == '尘石'
     # A tree yields two items
-    assert sorted(node_names(stop_of(400534, categories=['tree']))) == ['纤维', '软木']
+    assert {'纤维', '软木'} <= set(node_names(stop_of(400534, categories=['tree'])))
     assert node_names(RouteStop(position=(0., 0.), kind='via')) == []
     # Wild eggs: 神秘的蛋？？ on the row
     assert node_names(stop_of(600540, categories=['kibo_egg'])) == ['神秘的蛋', '奇波蛋']
