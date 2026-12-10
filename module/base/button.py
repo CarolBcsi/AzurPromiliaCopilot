@@ -165,8 +165,11 @@ class TemplateState:
         elif len(search) == 2:
             area = self.area.outset_xy(tuple(search))
         else:
-            area = to_area(search)
-        return area.to_positive(res).limit_in_screen(res)
+            # Only an area given by the caller may count from the far edge with a negative number
+            return to_area(search).to_positive(res).limit_in_screen(res)
+        # A search area grown around a template at the screen edge reaches below 0, that is outside, not
+        # "from the far edge": to_positive() would turn -2 into 718 and the crop would be empty
+        return area.limit_in_screen(res)
 
     def _false(self, **kwargs):
         return MatchResult(match=False, area=self.area, button=self.button, **kwargs)

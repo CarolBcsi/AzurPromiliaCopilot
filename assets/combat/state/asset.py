@@ -128,6 +128,10 @@ COMBAT_STANDBY = Asset(
             area=(625, 551, 677, 570), color=(125, 140, 190)
             # source='~d_041510.webp'
         ),
+        Template(
+            lang='jp', area=(619, 546, 681, 574), color=(112, 125, 184)
+            # source='~040_loaded.webp'
+        ),
     )
 )
 # Banner above the HP bar, 玩家接管中, the player moved the joystick and has the control for a moment

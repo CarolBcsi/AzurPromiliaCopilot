@@ -15,5 +15,9 @@ WEEKLY_CHECK = Asset(
             area=(76, 29, 162, 50), color=(119, 122, 153)
             # source='~weekly_darkflame_i.webp'
         ),
+        Template(
+            lang='jp', area=(71, 23, 188, 54), color=(92, 96, 147)
+            # source='~page_weekly_remnant.webp'
+        ),
     )
 )

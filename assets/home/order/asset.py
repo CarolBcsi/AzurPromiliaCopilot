@@ -27,6 +27,10 @@ ORDER_MATERIAL = Asset(
             area=(502, 266, 557, 280), color=(195, 189, 179)
             # source='~orders_ready.webp'
         ),
+        Template(
+            lang='jp', area=(483, 259, 575, 285), color=(215, 211, 202)
+            # source='~page_home_order.webp'
+        ),
     )
 )
 # Order board: the gold 提交订单 button of an order that can be submitted

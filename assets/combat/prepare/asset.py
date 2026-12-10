@@ -32,6 +32,10 @@ COMBAT_SOLO = Asset(
             frame=2, area=(1102, 647, 1164, 662), color=(119, 119, 119)
             # source='~weekly_darkflame_i.webp'
         ),
+        Template(
+            lang='jp', area=(1091, 557, 1196, 581), color=(90, 91, 93)
+            # source='~page_dungeon_daily.webp'
+        ),
     )
 )
 # Crisis catalog: text of the tilted 单人挑战 button
@@ -42,6 +46,10 @@ CRISIS_SOLO = Asset(
         Template(
             area=(1030, 632, 1102, 661), color=(76, 76, 76)
             # source='~crisis_herbs.webp'
+        ),
+        Template(
+            lang='jp', area=(1013, 629, 1115, 663), color=(77, 77, 76)
+            # source='~page_crisis.webp'
         ),
     )
 )

@@ -17,6 +17,10 @@ ADVENTURE_MAP_CHECK = Asset(
             area=(74, 24, 166, 54), color=(89, 87, 86)
             # source='~c1_explore.webp'
         ),
+        Template(
+            lang='jp', area=(73, 23, 188, 54), color=(107, 134, 107)
+            # source='~page_bigmap.webp'
+        ),
     )
 )
 # Reward popup: the hint text, click the blank area below to close

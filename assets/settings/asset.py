@@ -27,6 +27,10 @@ SETTINGS_BOSS_INTRO_LABEL = Asset(
             area=(88, 400, 264, 425), color=(166, 172, 171)
             # source='~settings_other_top.webp'
         ),
+        Template(
+            lang='jp', area=(87, 406, 325, 432), color=(185, 192, 180)
+            # source='~page_settings.webp'
+        ),
     )
 )
 # White selected 关闭 toggle of 野外BOSS登场演出 on the 其他 tab
@@ -107,6 +111,10 @@ SETTINGS_MINIMAP_LOCK_LABEL = Asset(
         Template(
             area=(102, 484, 243, 509), color=(174, 178, 177)
             # source='~settings_other_bottom.webp'
+        ),
+        Template(
+            lang='jp', area=(87, 468, 304, 494), color=(181, 186, 179)
+            # source='~page_settings.webp'
         ),
     )
 )

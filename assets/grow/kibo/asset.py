@@ -15,6 +15,10 @@ FEED_BUTTON = Asset(
             area=(985, 656, 1037, 681), color=(106, 108, 109)
             # source='~s32_feed_panel.webp'
         ),
+        Template(
+            lang='jp', area=(989, 645, 1061, 679), color=(88, 89, 91)
+            # source='~page_kibo.webp'
+        ),
     )
 )
 # 奇波喂食: the title
@@ -84,6 +88,10 @@ KIBO_CHECK = Asset(
             area=(76, 27, 163, 52), color=(189, 191, 185)
             # source='~s29_kibo_box.webp'
         ),
+        Template(
+            lang='jp', area=(37, 19, 170, 57), color=(185, 188, 179)
+            # source='~page_kibo.webp'
+        ),
     )
 )
 # 编队: the magnifier beside the kibo, opens 奇波喂食 of that kibo
@@ -110,6 +118,10 @@ KIBO_FEED = Asset(
             area=(1001, 651, 1055, 676), color=(103, 104, 105)
             # source='~s29_kibo_box.webp'
         ),
+        Template(
+            lang='jp', area=(989, 648, 1061, 678), color=(93, 94, 95)
+            # source='~page_kibo.webp'
+        ),
     )
 )
 # Main menu: the label 奇波 of the kibo box
@@ -132,6 +144,10 @@ TEAM_CHECK = Asset(
         Template(
             area=(76, 27, 121, 52), color=(120, 124, 116)
             # source='~s26_kibo_from_char.webp'
+        ),
+        Template(
+            lang='jp', area=(29, 16, 129, 61), color=(156, 173, 175)
+            # source='~page_team.webp'
         ),
     )
 )

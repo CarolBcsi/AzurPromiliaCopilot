@@ -26,5 +26,9 @@ MENU_GOTO_BAG = Asset(
             area=(746, 662, 783, 685), color=(98, 100, 99)
             # source='~main_menu_3.webp'
         ),
+        Template(
+            lang='jp', area=(729, 658, 798, 689), color=(53, 55, 59)
+            # source='~042_menu2.webp'
+        ),
     )
 )

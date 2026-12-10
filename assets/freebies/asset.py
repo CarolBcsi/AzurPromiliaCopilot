@@ -15,6 +15,10 @@ ACHIEVEMENT_CHECK = Asset(
             area=(76, 27, 121, 52), color=(129, 141, 130)
             # source='~a02_achievement.webp'
         ),
+        Template(
+            lang='jp', area=(71, 22, 126, 55), color=(115, 129, 117)
+            # source='~page_achievement.webp'
+        ),
     )
 )
 # Title 成就奖励 of the list of the point milestones, opened by the chest
@@ -36,6 +40,10 @@ CODEX_CHECK = Asset(
         Template(
             area=(76, 27, 164, 52), color=(182, 181, 186)
             # source='~tuzhi.webp'
+        ),
+        Template(
+            lang='jp', area=(71, 23, 167, 54), color=(196, 195, 197)
+            # source='~page_codex.webp'
         ),
     )
 )
@@ -70,6 +78,10 @@ EVENT_CHECK = Asset(
         Template(
             area=(40, 22, 120, 52), color=(203, 205, 208)
             # source='~menu_events.webp'
+        ),
+        Template(
+            lang='jp', area=(33, 18, 167, 59), color=(231, 232, 231)
+            # source='~page_event.webp'
         ),
     )
 )
@@ -106,6 +118,10 @@ JOURNEY_CHECK = Asset(
             area=(76, 26, 164, 53), color=(200, 195, 187)
             # source='~lvlu_tab1.webp'
         ),
+        Template(
+            lang='jp', area=(33, 14, 192, 61), color=(198, 191, 181)
+            # source='~page_journey.webp'
+        ),
     )
 )
 # Mailbox: the title 邮箱
@@ -117,6 +133,10 @@ MAIL_CHECK = Asset(
             area=(861, 82, 904, 104), color=(135, 137, 137)
             # source='~menu_mail.webp'
         ),
+        Template(
+            lang='jp', area=(809, 77, 957, 105), color=(71, 76, 76)
+            # source='~page_mail.webp'
+        ),
     )
 )
 # Mailbox: the button 全部领取 (claim all attachments). It looks the same whether or not anything is left
@@ -127,6 +147,10 @@ MAIL_CLAIM_ALL = Asset(
         Template(
             area=(417, 590, 477, 606), color=(116, 117, 118)
             # source='~menu_mail.webp'
+        ),
+        Template(
+            lang='jp', area=(414, 586, 480, 610), color=(87, 89, 91)
+            # source='~page_mail.webp'
         ),
     )
 )
@@ -140,6 +164,10 @@ MENU_GOTO_ACHIEVEMENT = Asset(
             area=(1184, 666, 1218, 683), color=(186, 196, 204)
             # source='~a01_menu.webp'
         ),
+        Template(
+            lang='jp', area=(1163, 659, 1235, 689), color=(141, 156, 169)
+            # source='~042_menu2.webp'
+        ),
     )
 )
 # Main menu: the label 星临图志 of the kibo codex entry
@@ -151,6 +179,10 @@ MENU_GOTO_CODEX = Asset(
         Template(
             area=(878, 667, 942, 683), color=(156, 159, 159)
             # source='~s02.webp'
+        ),
+        Template(
+            lang='jp', area=(855, 661, 961, 688), color=(99, 104, 108)
+            # source='~042_menu2.webp'
         ),
     )
 )
@@ -194,12 +226,16 @@ MENU_GOTO_MAIL = Asset(
 MENU_GOTO_SHOP = Asset(
     path=_path_, name='MENU_GOTO_SHOP',
     button=(840, 515, 950, 560),
-    similarity=0.75,
     match=Template.match_template_luma,
+    similarity=0.75,
     template=lambda: (
         Template(
             area=(868, 524, 916, 552), color=(80, 81, 82)
             # source='~s02.webp'
+        ),
+        Template(
+            lang='jp', area=(848, 522, 935, 553), color=(48, 49, 51)
+            # source='~042_menu2.webp'
         ),
     )
 )
@@ -211,6 +247,10 @@ SHOP_CHECK = Asset(
         Template(
             area=(78, 26, 120, 52), color=(205, 200, 186)
             # source='~shop_open.webp'
+        ),
+        Template(
+            lang='jp', area=(34, 18, 171, 59), color=(208, 199, 179)
+            # source='~page_shop.webp'
         ),
     )
 )
@@ -256,6 +296,10 @@ SHOP_GOTO_FEATURED = Asset(
             area=(168, 680, 220, 693), color=(96, 87, 71)
             # source='~shop_t2.webp'
         ),
+        Template(
+            lang='jp', area=(160, 677, 227, 700), color=(217, 192, 131)
+            # source='~page_shop.webp'
+        ),
     )
 )
 # Shop: the bottom tab II 甄选星品, not selected
@@ -267,6 +311,10 @@ SHOP_GOTO_GIFT = Asset(
             area=(424, 682, 478, 697), color=(80, 75, 69)
             # source='~shop_open.webp'
         ),
+        Template(
+            lang='jp', area=(420, 677, 488, 701), color=(65, 61, 57)
+            # source='~page_shop.webp'
+        ),
     )
 )
 # Shop: the bottom tab I 新星优荐, selected (gold). Above the UID at the bottom left
@@ -277,6 +325,10 @@ SHOP_TAB_FEATURED_ON = Asset(
         Template(
             area=(168, 680, 220, 693), color=(197, 169, 106)
             # source='~shop_open.webp'
+        ),
+        Template(
+            lang='jp', area=(160, 677, 227, 700), color=(217, 192, 131)
+            # source='~page_shop.webp'
         ),
     )
 )

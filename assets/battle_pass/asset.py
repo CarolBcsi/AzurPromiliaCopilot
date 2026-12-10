@@ -37,6 +37,10 @@ BATTLE_PASS_CHECK = Asset(
             area=(78, 29, 226, 51), color=(128, 138, 161)
             # source='~R2_pass_open.webp'
         ),
+        Template(
+            lang='jp', area=(69, 22, 254, 55), color=(214, 214, 210)
+            # source='~page_battle_pass.webp'
+        ),
     )
 )
 # Battle pass: the button 一键领取, shown only when something can be claimed
@@ -149,6 +153,10 @@ TAB_REWARD_ON = Asset(
             area=(500, 683, 537, 703), color=(158, 181, 205)
             # source='~menu_battle_pass.webp'
         ),
+        Template(
+            lang='jp', area=(494, 676, 543, 708), color=(136, 164, 192)
+            # source='~page_battle_pass.webp'
+        ),
     )
 )
 # Battle pass: bottom tab 任务 selected (white text on the blue pill); click to select it
@@ -159,6 +167,10 @@ TAB_TASK_ON = Asset(
         Template(
             area=(776, 683, 813, 703), color=(149, 174, 200)
             # source='~R2_pass_open.webp'
+        ),
+        Template(
+            lang='jp', area=(752, 678, 833, 705), color=(223, 228, 234)
+            # source='~page_battle_pass.webp'
         ),
     )
 )

@@ -42,6 +42,10 @@ BIGMAP_GOTO_WORLD = Asset(
             area=(1141, 667, 1221, 693), color=(113, 106, 91)
             # source='~s1_open1.webp'
         ),
+        Template(
+            lang='jp', area=(1117, 669, 1246, 695), color=(80, 74, 65)
+            # source='~page_bigmap.webp'
+        ),
     )
 )
 # Big map: title 标记点 of the panel to place a marker of one's own, opened by a tap on the empty map
@@ -99,6 +103,10 @@ BIGMAP_PLANE_HOME = Asset(
         Template(
             area=(610, 32, 668, 58), color=(112, 130, 111)
             # source='~home.webp'
+        ),
+        Template(
+            lang='jp', area=(610, 27, 668, 63), color=(94, 112, 90)
+            # source='~page_bigmap.webp'
         ),
     )
 )

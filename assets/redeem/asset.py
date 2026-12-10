@@ -80,6 +80,10 @@ SETTINGS_CHECK = Asset(
             area=(76, 26, 124, 56), color=(185, 194, 199)
             # source='~menu_settings.webp'
         ),
+        Template(
+            lang='jp', area=(70, 23, 125, 55), color=(180, 192, 199)
+            # source='~page_settings.webp'
+        ),
     )
 )
 # Icon of the tab 账户 of the settings, not selected. Tabs move with the selected one

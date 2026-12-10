@@ -15,6 +15,10 @@ FOOD_CHECK = Asset(
             area=(47, 99, 150, 129), color=(144, 143, 137)
             # source='~food_panel_ready.webp'
         ),
+        Template(
+            lang='jp', area=(50, 96, 178, 128), color=(134, 133, 129)
+            # source='~page_home_food.webp'
+        ),
     )
 )
 # Food table inventory: lower half of one quality star under a food icon, counted to tell the quality

@@ -49,6 +49,10 @@ MENU_GOTO_ACTIVITY = Asset(
             area=(1053, 59, 1084, 75), color=(70, 73, 73)
             # source='~hud_tl_spiral_open.webp'
         ),
+        Template(
+            lang='jp', area=(1048, 53, 1089, 79), color=(49, 55, 57)
+            # source='~042_menu2.webp'
+        ),
     )
 )
 # Activity quest row: white 领取 on the glowing button, the row can be claimed
