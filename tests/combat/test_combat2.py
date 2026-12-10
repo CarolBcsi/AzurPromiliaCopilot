@@ -531,3 +531,24 @@ steps:
         # When another side portrait has a visible HP bar (HUD visible), an empty `None` side bar is KO'd -> False.
         main._control_refused.clear()
         assert not main._control_can_come(2, {2: None, 3: 0.60}, 100.0)
+        # Even when BOTH off-field portraits are KO'd (`[None, None]`), if the player's bottom HP bar is visible on
+        # HUD (`is_hp_bar() == True`), neither KO'd slot may be queued (eliminating 18s of dead switch retries).
+        assert main.is_hp_bar()
+        assert not main._control_can_come(2, {2: None, 3: None}, 100.0)
+        assert not main._control_can_come(3, {2: None, 3: None}, 100.0)
+        # Urgent `field_switch` releases any held multi-touch attack finger before tapping `SIDE_PORTRAITS`.
+        from types import SimpleNamespace
+        from tasks.combat.field import FieldCombat
+        released = []
+        tapped = []
+        fc = FieldCombat.__new__(FieldCombat)
+        fc._field_switch = SimpleNamespace(current_time=lambda: 5.0, reset=lambda: None)
+        fc.team_side_hp = lambda: [None, 0.55]
+        fc._control_sides = (2, 3)
+        fc._control_refused = {}
+        fc._urgent_side_tries = {}
+        fc.control_release = lambda: released.append('release')
+        fc.field_tap = lambda btn: tapped.append(str(btn))
+        assert fc.field_switch(0.05, urgent=True) is True
+        assert released == ['release']
+        assert tapped == ['TEAM_SIDE_BOTTOM']

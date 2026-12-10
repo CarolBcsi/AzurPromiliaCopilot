@@ -391,3 +391,84 @@ def test_t06_wind_chime_kibo_trigger_and_runner_method_signatures():
     assert FIGHT_KIBO in clicked
     assert len(aimed) == 1
 
+
+def test_t21_scenic_challenge_cycles_to_valid_18064_camera_and_verifies_close(monkeypatch):
+    from types import SimpleNamespace
+    from tasks.explore.minigames import runner as runner_mod
+    from tasks.explore.minigames.data import _all_specs_index, minigame_spec
+    from tasks.map.world.world import DONE, FAILED
+
+    # 1. Every single T21 instance in `minigames.json` selects a valid `18064` camera (never `18060` slot 1).
+    _by_plane, by_id = _all_specs_index()
+    t21_specs = [s for s in by_id.values() if s.type == 21]
+    assert len(t21_specs) == 10
+    for s in t21_specs:
+        cams = [o for o in s.objects if o.tag == '1' or o.spawner in (18060, 18064)]
+        valid = runner_mod.t21_valid_camera_indices(s)
+        assert valid, f'PL={s.id} returned empty camera indices'
+        for idx1 in valid:
+            assert cams[idx1 - 1].spawner == 18064, f'PL={s.id} chose invalid camera slot {idx1}'
+
+    # 2. `PL=10149` has cameras `[18060, 18060, 18064]` -> switches 1 -> 2 -> 3 (`2x SCENIC_VIEW_NEXT`),
+    #    snaps `SCENIC_SHUTTER`, closes `pagePhotoPreview`, and verifies `pagePhotographPlayable` auto-closed.
+    spec = minigame_spec(10149)
+    assert spec is not None and runner_mod.t21_valid_camera_indices(spec) == [3]
+
+    state = {'view': 1, 'in_main': False, 'preview': False, 'viewfinder': True}
+    clicks = []
+    wm = WorldMinigames.__new__(WorldMinigames)
+    wm.device = SimpleNamespace(
+        image=np.zeros((720, 1280, 3), dtype=np.uint8),
+        click=lambda btn: clicks.append(btn),
+        drag=lambda p1, p2, name='': clicks.append((name, p1, p2)),
+        key_back=lambda: None,
+    )
+    wm._mg_move_to = lambda *_a, **_kw: True
+    wm._mg_dismount = lambda: None
+    wm._mg_trigger_prompt = lambda *_a, **_kw: '开启挑战'
+    wm._mg_dismiss_intro = lambda **_kw: None
+    wm._mg_settle = lambda _s=1.0: None
+    wm.loop = lambda timeout=9.0: iter([0])
+    wm.is_in_main = lambda: state['in_main']
+    wm._mg_claim_all_rewards = lambda _sp, require_chest=False: DONE
+    wm._mg_safe_exit = lambda: state.__setitem__('in_main', True) or True
+
+    def _on_click(btn):
+        clicks.append(btn)
+        if btn == runner_mod.SCENIC_VIEW_NEXT:
+            state['view'] = (state['view'] % 3) + 1
+        elif btn == runner_mod.SCENIC_SHUTTER:
+            state['preview'] = True
+            state['viewfinder'] = False
+
+    wm.device.click = _on_click
+    monkeypatch.setattr(runner_mod, 'is_scenic_camera_shutter', lambda _img: state['viewfinder'])
+    monkeypatch.setattr(
+        runner_mod.OCR_SCENIC_VIEW,
+        'ocr_single_line',
+        lambda _img: f'视角0{state["view"]}' if state['viewfinder'] else '',
+    )
+
+    def _on_key_back():
+        if state['preview']:
+            state['preview'] = False
+            if state['view'] == 3:
+                # Valid 18064 target hit -> `ProtoPlayableEnd` closes `pagePhotographPlayable` back to `page_main`
+                state['in_main'] = True
+            else:
+                state['viewfinder'] = True
+
+    wm.device.key_back = _on_key_back
+    assert wm.solve_t21_scenic_challenge(spec) == DONE
+    assert clicks.count(runner_mod.SCENIC_VIEW_NEXT) == 2
+    assert clicks.count(runner_mod.SCENIC_SHUTTER) == 1
+
+    # 3. If `isInTarget` never locks on (`pagePhotographPlayable` stays open after closing preview), returns FAILED.
+    state = {'view': 1, 'in_main': False, 'preview': False, 'viewfinder': True}
+    wm.device.key_back = lambda: (
+        state.__setitem__('preview', False),
+        state.__setitem__('viewfinder', True),
+    )
+    assert wm.solve_t21_scenic_challenge(spec) == FAILED
+
+

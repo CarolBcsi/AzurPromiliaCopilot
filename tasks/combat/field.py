@@ -336,6 +336,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             self._urgent_side_tries = new_tries
         text = 'unknown' if hp is None else f'{hp:.0%}'
         logger.info(f'Switch the member on the field, HP {text}, side {index} of {side_hp}')
+        if hasattr(self, 'control_release'):
+            self.control_release()
         self.field_tap(SIDE_PORTRAITS[index])
         self._field_switch.reset()
         return True
@@ -578,11 +580,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                                 low_hp_streak = 0
                                 urgent_grace.reset()
                                 continue
-                            logger.warning(f'HP of the member on the field is {hp:.0%}')
-                            self.control_release()
-                            self.field_retreat()
-                            result = 'retreat'
-                            break
+                            if boss is None or catch_hp > 0:
+                                logger.warning(f'HP of the member on the field is {hp:.0%}')
+                                self.control_release()
+                                self.field_retreat()
+                                result = 'retreat'
+                                break
                     if auto and catch_hp <= 0:
                         # Native auto battle has it (skipped in catch_hp mode so APC owns the cutoff)
                         self.control_release()
@@ -591,7 +594,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         manual = True
                         self.control_reset(keep_team=True, record_ocr=False)
                         self._control_is_boss = boss is not None
-                    if self.field_far_walk(bars):
+                    if boss is None and self.field_far_walk(bars):
                         self._manual_locked = False
                         continue
                     if boss is not None and catch_hp <= 0:

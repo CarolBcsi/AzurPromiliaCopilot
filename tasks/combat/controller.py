@@ -1411,8 +1411,11 @@ class CombatController:
                 self._control_refused[slot] = now
         if now < self._control_refused.get(slot, -math.inf):
             return False
-        if hp is None and any(v is not None for v in side_hp.values()):
-            return False
+        if hp is None and slot in side_hp:
+            if any(v is not None for v in side_hp.values()):
+                return False
+            if hasattr(self, 'is_hp_bar') and self.is_hp_bar():
+                return False
         from tasks.combat.field import FIELD_SWITCH_HP
         return hp is None or hp >= FIELD_SWITCH_HP
 

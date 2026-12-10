@@ -12,6 +12,7 @@ from typing import Callable, Iterable, Optional
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_CHALLENGE_CHECK, MG_EXIT, MG_RESTART
 from module.base.button import ClickButton
@@ -24,7 +25,12 @@ from tasks.base.popup import (
     is_minigame_start_label,
 )
 from tasks.chest.chest import CHEST_INTERACTIONS
-from tasks.explore.collectibles import SCENIC_SHUTTER, is_scenic_camera_shutter, WorldCollectibles
+from tasks.explore.collectibles import (
+    OCR_SCENIC_VIEW,
+    SCENIC_SHUTTER,
+    WorldCollectibles,
+    is_scenic_camera_shutter,
+)
 from tasks.explore.minigames.data import (
     MinigameSpec,
     best_bowling_angles,
@@ -53,7 +59,34 @@ MG_EXIT_BUTTON = ClickButton((20, 22, 64, 66), name='MG_EXIT_BUTTON')
 MG_RESTART_BUTTON = ClickButton((20, 186, 126, 218), name='MG_RESTART_BUTTON')
 MG_LAUNCH_BUTTON = ClickButton((1128, 582, 1184, 638), name='MG_LAUNCH_BUTTON')
 MG_CONFIRM_BLANK = ClickButton((580, 610, 700, 660), name='MG_CONFIRM_BLANK')
+SCENIC_VIEW_NEXT = ClickButton((734, 620, 774, 656), name='SCENIC_VIEW_NEXT')
 _PROGRESS_PAIR_RE = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
+_VIEW_IDX_RE = re.compile(r'(\d+)')
+
+
+def t21_valid_camera_indices(spec: MinigameSpec) -> list[int]:
+    """
+    Return 1-based `playableObjectIndex` camera slots (`tag == '1'`) for Type 21 (`pagePhotographPlayable`),
+    prioritizing valid `18064` virtual cameras sorted by 3D distance to the hidden `tag == '2'` target.
+    """
+    cams = [o for o in spec.objects if o.tag == '1' or o.spawner in (18060, 18064)]
+    if not cams:
+        return [1]
+    targets = [o for o in spec.objects if o.tag == '2']
+    t_obj = targets[0] if targets else None
+    valid_pairs: list[tuple[float, int]] = []
+    for idx1, cam in enumerate(cams, start=1):
+        if cam.spawner == 18064:
+            dist = (
+                math.sqrt((cam.dx - t_obj.dx) ** 2 + (cam.dz - t_obj.dz) ** 2 + (cam.dy - t_obj.dy) ** 2)
+                if t_obj is not None
+                else float(idx1)
+            )
+            valid_pairs.append((dist, idx1))
+    if valid_pairs:
+        valid_pairs.sort(key=lambda item: (item[0], item[1]))
+        return [idx1 for _d, idx1 in valid_pairs]
+    return list(range(1, len(cams) + 1))
 
 
 def parse_progress_pair(text: str) -> Optional[tuple[int, int]]:
@@ -698,24 +731,124 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self.close_overlay_to_main(timeout=8.0, settle=0.6)
         return self._mg_claim_all_rewards(spec, require_chest=False)
 
+    def _t21_read_view_index(self) -> Optional[int]:
+        img = getattr(getattr(self, 'device', None), 'image', None)
+        if img is None or not isinstance(getattr(img, 'ndim', None), int):
+            return None
+        txt = OCR_SCENIC_VIEW.ocr_single_line(img).replace(' ', '')
+        if '视角' not in txt:
+            return None
+        m = _VIEW_IDX_RE.search(txt)
+        return int(m.group(1)) if m else None
+
+    def _t21_is_viewfinder_open(self) -> bool:
+        img = getattr(getattr(self, 'device', None), 'image', None)
+        if is_scenic_camera_shutter(img):
+            return True
+        return self._t21_read_view_index() is not None
+
+    def _t21_close_photo_preview(self) -> None:
+        """Close `pagePhotoPreview` once so `pagePhotographPlayable` can fire `ProtoPlayableEnd` if `isInTarget`."""
+        if self.is_in_main() or self._t21_is_viewfinder_open():
+            return
+        if hasattr(self.device, 'stuck_record_add'):
+            if hasattr(self, 'appear_then_click') and self.appear_then_click(MENU_CLOSE):
+                self._mg_settle(1.0)
+                return
+            if hasattr(self, 'handle_ui_back') and self.handle_ui_back():
+                self._mg_settle(1.0)
+                return
+        if hasattr(self.device, 'key_back'):
+            self.device.key_back()
+            self._mg_settle(1.0)
+        elif hasattr(self.device, 'adb_shell'):
+            self.device.adb_shell(['input', 'keyevent', '4'])
+            self._mg_settle(1.0)
+
     def solve_t21_scenic_challenge(self, spec: MinigameSpec) -> str:
-        """Type 21 (`景观点拍照`, 10 instances): approach `30127` photo beam and snap camera shutter."""
+        """
+        Type 21 (`寻影拍照`, 10 instances, `pagePhotographPlayable`):
+        Approach `30127` trigger beam, wait up to 5.2s for post-landing prompt, cycle `SCENIC_VIEW_NEXT`
+        onto the valid `18064` virtual camera (`cameraValid == true`), sweep around `oriForward` until
+        snapping `SCENIC_SHUTTER` + closing `pagePhotoPreview` dispatches `ProtoPlayableEnd` and auto-closes
+        `pagePhotographPlayable` back to `page_main`.
+        """
         beams = spec.objects_by_spawner(30127)
         pos = spec.object_world_pos(beams[0]) if beams else spec.pos
-        self._mg_move_to(spec.plane, pos, threshold=0.8, allow_fly=not spec.forbid_fly, timeout=20.0)
+        self._mg_move_to(spec.plane, pos, threshold=0.75, allow_fly=not spec.forbid_fly, timeout=22.0)
         self._mg_dismount()
-        trig = self._mg_trigger_prompt(spec, keywords=('景观点', '拍照', '拍摄', '调查', '查看'), wait_s=3.0)
+        t21_kws = (
+            '开启挑战', '开始挑战', '挑战开始', '景观点', '拍照点',
+            '拍照', '拍摄', '寻觅', '潜影', '挑战', '调查', '查看',
+        )
+        trig = self._mg_trigger_prompt(spec, keywords=t21_kws, wait_s=5.2)
+        if trig is None:
+            self._mg_move_to(spec.plane, pos, threshold=0.7, allow_fly=False, speed='walk', timeout=7.0)
+            trig = self._mg_trigger_prompt(spec, keywords=t21_kws, wait_s=3.5)
         if trig is None:
             return FAILED
-        snapped = False
-        for _ in self.loop(timeout=12.0):
-            if is_scenic_camera_shutter(self.device.image):
-                self.click_interval(SCENIC_SHUTTER, interval=1.5)
-                snapped = True
+        self._mg_dismiss_intro(start_drawer=True)
+        opened = False
+        for _ in self.loop(timeout=9.0):
+            if self._t21_is_viewfinder_open():
+                opened = True
                 break
-        self._mg_settle(1.5)
+            self._mg_dismiss_intro(start_drawer=True)
+        if not opened:
+            self._mg_safe_exit()
+            return FAILED
+
+        cams = [o for o in spec.objects if o.tag == '1' or o.spawner in (18060, 18064)]
+        total_cams = max(len(cams), 1)
+        valid_indices = t21_valid_camera_indices(spec)
+        cur_idx = self._t21_read_view_index() or 1
+        pan_steps = (
+            (0, 0), (-95, 0), (190, 0), (-95, -55), (0, 110),
+            (-160, -55), (320, 0), (-160, -50), (0, 100),
+        )
+
+        for want_idx in valid_indices:
+            if total_cams > 1:
+                obs_idx = self._t21_read_view_index()
+                if obs_idx is not None and 1 <= obs_idx <= total_cams:
+                    cur_idx = obs_idx
+                steps = (want_idx - cur_idx) % total_cams
+                for _ in range(steps):
+                    logger.info(f'T21 pl={spec.id}: switching viewpoint {cur_idx} -> {(cur_idx % total_cams) + 1}')
+                    self.device.click(SCENIC_VIEW_NEXT)
+                    if hasattr(self.device, 'click_record_remove'):
+                        self.device.click_record_remove(SCENIC_VIEW_NEXT)
+                    cur_idx = (cur_idx % total_cams) + 1
+                    self._mg_settle(0.8)
+
+            for dx, dy in pan_steps:
+                if dx or dy:
+                    if not hasattr(self.device, 'drag'):
+                        continue
+                    self.device.drag((640, 360), (640 + dx, 360 + dy), name='T21_CAMERA_PAN')
+                    if hasattr(self.device, 'click_record_remove'):
+                        self.device.click_record_remove('T21_CAMERA_PAN')
+                    self._mg_settle(0.5)
+                if not self._t21_is_viewfinder_open():
+                    if self.is_in_main():
+                        return self._mg_claim_all_rewards(spec, require_chest=False)
+                    self._t21_close_photo_preview()
+                if is_scenic_camera_shutter(getattr(self.device, 'image', None)) or self._t21_is_viewfinder_open():
+                    self.device.click(SCENIC_SHUTTER)
+                    if hasattr(self.device, 'click_record_remove'):
+                        self.device.click_record_remove(SCENIC_SHUTTER)
+                    self._mg_settle(1.4)
+                    if self.is_in_main():
+                        return self._mg_claim_all_rewards(spec, require_chest=False)
+                    self._t21_close_photo_preview()
+                    if self.is_in_main():
+                        return self._mg_claim_all_rewards(spec, require_chest=False)
+                    if not self._t21_is_viewfinder_open():
+                        self._mg_safe_exit()
+                        return self._mg_claim_all_rewards(spec, require_chest=False)
+
         self._mg_safe_exit()
-        return DONE if snapped else FAILED
+        return FAILED
 
     def solve_t23_defense_wave(self, spec: MinigameSpec) -> str:
         """Type 23 (`坚守之志` / `守护稻草人`, 10 instances): activate `6040891` and clear enemy waves."""

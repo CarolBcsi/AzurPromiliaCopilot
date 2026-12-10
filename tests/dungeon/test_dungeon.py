@@ -102,3 +102,32 @@ class TestSelect:
         with pytest.raises(ScreenshotNotProvided):
             main.dungeon_select(dungeon, losses=4)
         assert str(main.device.clicks[-1]) == 'OCR_结晶萃取'
+
+    @image('dungeon/catalog.webp')
+    def test_dungeon_run_chains_grow_when_runs_completed(self, main: Dungeon):
+        called = []
+        main.config.Dungeon.Stage = 'DailyDungeon_103'
+        main.config.DungeonRunsToday.Value = 0
+        main.config.DungeonRunsToday.update = lambda: None
+        main.config.DungeonLossesToday.update = lambda: None
+        main.config.task_call = lambda name, force_call=False: called.append((name, force_call))
+        main.config.task_delay = lambda **_kw: None
+        main.dungeon_runs_left = lambda: 0 if main.config.DungeonRunsToday.Value > 0 else 2
+        main.combat_leftover = lambda: None
+        main.dungeon_weekly_reserve = lambda: 0
+        main.dungeon_weekly_sync = lambda _dg: None
+        main.dungeon_weekly = lambda _dg, _res: True
+        main.dungeon_double_drop_run = lambda _dg, _res: None
+        main.dungeon_is_auto = lambda: False
+
+        def _manual_run(_dg, _res):
+            main.config.DungeonRunsToday.Value = 2
+            return 'stamina'
+
+        main.dungeon_run = _manual_run
+        main.combat_call_quests = lambda: called.append(('quests', False))
+        main.run()
+        assert ('quests', False) in called
+        assert ('Grow', False) in called
+
+

@@ -727,6 +727,7 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
                 result = self.dungeon_run(dungeon, reserve)
         if self.config.DungeonRunsToday.Value > runs:
             self.combat_call_quests()
+            self.config.task_call('Grow', force_call=False)
         left = self.dungeon_runs_left()
         if result == 'lost' or left is not None and left <= 0:
             self.config.task_delay(server_update=True)
