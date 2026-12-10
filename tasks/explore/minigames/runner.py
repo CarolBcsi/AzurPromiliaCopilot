@@ -785,17 +785,23 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self._mg_move_to(spec.plane, s_pos, threshold=0.85, allow_fly=False, speed='walk', timeout=6.0)
             self._t21_face_beam(spec, s_pos)
             trig = self._mg_trigger_prompt(spec, keywords=t06_kws, wait_s=3.2)
-        if trig is None and starters:
+        if trig is None and starters and starters[0].tag == 'qikbo':
+            # Every T06 instance starts this way: throwing the follower Kibo at the sprite makes it answer,
+            # which only then raises its own '调查' prompt (the proximity/camera prompt above never fires).
             if hasattr(self, '_aim_at_puzzle_target'):
                 self._aim_at_puzzle_target(SimpleNamespace(position=(s_pos[0], s_pos[1])))
             if hasattr(self.device, 'click'):
                 self.device.click(FIGHT_KIBO)
+            self._mg_settle(1.2)
+            trig = self._mg_trigger_prompt(spec, keywords=t06_kws, wait_s=3.5)
 
         self._mg_settle(0.4)
         if not self.is_in_main():
             self._mg_dismiss_intro(start_drawer=True)
         if trig is None and not self._mg_is_challenge_hud():
+            logger.warning(f'T06 pl={spec.id}: the wind chime never answered, not sprinting a trail that never started')
             self._mg_diag(spec, 'no_trigger')
+            return FAILED
 
         # Only `6021140` (`tag='flc'`) are `FlowerTriggerMelody` trail flowers; `6021400` (`tag='des'`) is an
         # off-trail blueprint controller node outside `objectAoiRanges` (often 40-72m away from the finish chest).

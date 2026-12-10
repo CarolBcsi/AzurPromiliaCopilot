@@ -865,3 +865,71 @@ def test_mg_safe_exit_still_confirms_an_ordinary_exit_challenge_dialog(monkeypat
 
     assert wm._mg_safe_exit() is True
     assert ('template', mg_runner.POPUP_CONFIRM) in clicked
+
+
+def test_t06_rechecks_for_the_prompt_after_the_qikbo_throw_actually_makes_it_appear():
+    """
+    All 18 T06 instances are `tag='qikbo'`: the proximity/camera prompt never fires on its own, the sprite
+    only raises its '调查' prompt once the follower Kibo lands on it (2026-12-11 live capture). The throw
+    must be followed by one more trigger check, not just a settle-and-hope.
+    """
+    from types import SimpleNamespace
+
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.world.world import DONE
+
+    spec = minigame_spec(10098)
+    assert spec is not None and spec.type == 6
+    starter = spec.objects_by_spawner(6021220)[0]
+    assert starter.tag == 'qikbo'
+
+    wm = WorldMinigames.__new__(WorldMinigames)
+    wm.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), click=lambda _btn: None)
+    wm.minimap = SimpleNamespace(position=(spec.pos[0], spec.pos[1]))
+    wm._mg_dismount = lambda: None
+    wm._mg_settle = lambda _s=1.0: None
+    wm._mg_move_to = lambda *_a, **_kw: True
+    wm._mg_target_above_ground = lambda *_a, **_kw: 0.0
+    wm._aim_at_puzzle_target = lambda *_a, **_kw: None
+    wm.is_in_main = lambda: True
+    wm._mg_claim_all_rewards = lambda _sp, require_chest=True: DONE
+
+    # First two calls are the proximity attempts before and after stepping closer; only the 3rd call,
+    # made after the Kibo throw, is allowed to answer.
+    calls = []
+
+    def _trigger(_sp, keywords=(), wait_s=0.0):
+        calls.append(wait_s)
+        return '调查' if len(calls) == 3 else None
+
+    wm._mg_trigger_prompt = _trigger
+
+    assert wm.solve_t06_wind_chime(spec) == DONE
+    assert len(calls) == 3
+
+
+def test_t06_fails_fast_without_sprinting_a_trail_that_never_started():
+    """If the Kibo throw also gets no answer and the challenge HUD never came up, give up immediately."""
+    from types import SimpleNamespace
+
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.world.world import FAILED
+
+    spec = minigame_spec(10098)
+    wm = WorldMinigames.__new__(WorldMinigames)
+    wm.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), click=lambda _btn: None)
+    wm.minimap = SimpleNamespace(position=(spec.pos[0], spec.pos[1]))
+    wm._mg_dismount = lambda: None
+    wm._mg_settle = lambda _s=1.0: None
+    wm._mg_move_to = lambda *_a, **_kw: True
+    wm._aim_at_puzzle_target = lambda *_a, **_kw: None
+    wm._mg_trigger_prompt = lambda *_a, **_kw: None
+    wm._mg_is_challenge_hud = lambda: False
+    wm.is_in_main = lambda: True
+    wm._mg_diag = lambda *_a, **_kw: None
+    sprinted = []
+    wm._mg_sprint_batch = lambda *a, **k: sprinted.append(1)
+    wm._mg_claim_all_rewards = lambda *_a, **_kw: 'unreachable'
+
+    assert wm.solve_t06_wind_chime(spec) == FAILED
+    assert not sprinted
