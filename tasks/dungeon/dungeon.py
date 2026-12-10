@@ -7,6 +7,7 @@ from assets.dungeon.page.asset import (
     DUNGEON_TAB_MATERIAL,
     DUNGEON_TAB_WEAPON,
 )
+from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
 from module.ui.switch import Switch
@@ -172,7 +173,7 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         # Stages on screen before the last drag: the same after it is the end of the list
         before = None
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=40):
-            if self.dungeon_title() == dungeon.cn:
+            if normalize(self.dungeon_title()) in dungeon.keywords():
                 logger.info(f'Stage selected: {dungeon.cn}')
                 if dragged:
                     # Drags that repeat on purpose, out of the record of clicks
