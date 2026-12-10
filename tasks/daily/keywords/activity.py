@@ -3,7 +3,7 @@ from .classes import ActivityQuest
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 每日登录
 ActivityQuest_1 = ActivityQuest(
@@ -76,7 +76,7 @@ ActivityQuest_6 = ActivityQuest(
     name='ActivityQuest_6',
     cn='星结1只奇波',
     en='',
-    jp='キボ1匹とスターリンクする',
+    jp='キボ1体とスターリンクする',
     tab='daily',
     target=1,
     points=20,
@@ -141,7 +141,7 @@ ActivityQuest_11 = ActivityQuest(
     name='ActivityQuest_11',
     cn='击败或星结1只头目或特异体奇波',
     en='',
-    jp='ボスまたは特異体キボを1匹、倒すかスターリンクする',
+    jp='ボスまたは特異体キボを1体、倒すかスターリンクする',
     tab='daily',
     target=1,
     points=20,
@@ -206,7 +206,7 @@ ActivityQuest_1005 = ActivityQuest(
     name='ActivityQuest_1005',
     cn='星结10只奇波',
     en='',
-    jp='キボ10匹とスターリンクする',
+    jp='キボ10体とスターリンクする',
     tab='weekly',
     target=10,
     points=20,
@@ -258,7 +258,7 @@ ActivityQuest_1009 = ActivityQuest(
     name='ActivityQuest_1009',
     cn='击败或星结3只头目或特异体奇波',
     en='',
-    jp='ボスまたは特異体キボを3匹、倒すかスターリンクする',
+    jp='ボスまたは特異体キボを3体、倒すかスターリンクする',
     tab='weekly',
     target=3,
     points=20,

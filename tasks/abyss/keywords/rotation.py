@@ -3,7 +3,7 @@ from .classes import AbyssRotation
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 2026-11-26 04:00:00 - 2026-12-22 04:00:00
 AbyssRotation_1 = AbyssRotation(

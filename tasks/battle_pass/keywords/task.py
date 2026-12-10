@@ -3,7 +3,7 @@ from .classes import BattlePassTask
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 登录游戏
 BattlePassTask_1001101 = BattlePassTask(
@@ -50,7 +50,7 @@ BattlePassTask_1001104 = BattlePassTask(
     name='BattlePassTask_1001104',
     cn='星结1只奇波',
     en='',
-    jp='キボ1匹とスターリンクする',
+    jp='キボ1体とスターリンクする',
     tab='daily',
     target=1,
     exp=200,
@@ -76,7 +76,7 @@ BattlePassTask_1001202 = BattlePassTask(
     name='BattlePassTask_1001202',
     cn='完成2次往厄残影',
     en='',
-    jp='往厄の残影を2回クリアする',
+    jp='災厄の残影を2回クリアする',
     tab='weekly',
     target=2,
     exp=600,
@@ -180,7 +180,7 @@ BattlePassTask_1001210 = BattlePassTask(
     name='BattlePassTask_1001210',
     cn='星结20只奇波',
     en='',
-    jp='キボ20匹とスターリンクする',
+    jp='キボ20体とスターリンクする',
     tab='weekly',
     target=20,
     exp=600,
@@ -193,7 +193,7 @@ BattlePassTask_1001211 = BattlePassTask(
     name='BattlePassTask_1001211',
     cn='挑战或星结3只特异体奇波',
     en='',
-    jp='特異体のキボを3匹、倒すかスターリンクする',
+    jp='特異体のキボ3体に挑戦するか、スターリンクする',
     tab='weekly',
     target=3,
     exp=800,
@@ -271,7 +271,7 @@ BattlePassTask_1001306 = BattlePassTask(
     name='BattlePassTask_1001306',
     cn='累计消耗20000个「流光棱片」',
     en='',
-    jp='「流光の稜片」を20,000個消費する',
+    jp='「流光の欠片」を20,000個消費する',
     tab='season',
     target=20000,
     exp=2000,

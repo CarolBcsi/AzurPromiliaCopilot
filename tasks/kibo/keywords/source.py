@@ -3,7 +3,7 @@ from .classes import KiboSource
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 小芽狐
 KiboSource_500258 = KiboSource(
@@ -4990,7 +4990,7 @@ KiboSource_500601 = KiboSource(
     name='KiboSource_500601',
     cn='羊面悍狼',
     en='',
-    jp='メーガルム',
+    jp='メーウルフ',
     codex=130,
     codex_suffix='',
     rarity=4,

@@ -3,7 +3,7 @@ from .classes import DailyDungeon, DailyStage
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 银光闪闪 / 基础材料
 DailyDungeon_101 = DailyDungeon(
@@ -1061,7 +1061,7 @@ DailyDungeon_301 = DailyDungeon(
     name='DailyDungeon_301',
     cn='苍雷之卫',
     en='',
-    jp='蒼雷の護り',
+    jp='蒼雷の防護',
     tab=3,
     sort=301,
     difficulties=(1, 2, 3, 4, 5),
@@ -1164,7 +1164,7 @@ DailyDungeon_302 = DailyDungeon(
     name='DailyDungeon_302',
     cn='烈炎之佑',
     en='',
-    jp='烈炎の護り',
+    jp='烈炎の加護',
     tab=3,
     sort=302,
     difficulties=(1, 2, 3, 4, 5),
@@ -1357,7 +1357,7 @@ DailyDungeon_306 = DailyDungeon(
     name='DailyDungeon_306',
     cn='湍流之守',
     en='',
-    jp='急流の護り',
+    jp='急流の守護',
     tab=3,
     sort=304,
     difficulties=(2, 3, 4, 5),
@@ -1447,7 +1447,7 @@ DailyDungeon_310 = DailyDungeon(
     name='DailyDungeon_310',
     cn='丘薮之陲',
     en='',
-    jp='丘陵の辺境',
+    jp='丘陵の境界',
     tab=3,
     sort=305,
     difficulties=(2, 3, 4, 5),
@@ -1543,7 +1543,7 @@ DailyDungeon_303 = DailyDungeon(
     name='DailyDungeon_303',
     cn='长风之护',
     en='',
-    jp='大気の護り',
+    jp='大気の抱擁',
     tab=3,
     sort=306,
     difficulties=(4, 5),
@@ -1681,7 +1681,7 @@ DailyDungeon_307 = DailyDungeon(
     name='DailyDungeon_307',
     cn='严寒之屏',
     en='',
-    jp='厳寒の壁',
+    jp='厳寒の防壁',
     tab=3,
     sort=308,
     difficulties=(4, 5),
@@ -1749,7 +1749,7 @@ DailyDungeon_308 = DailyDungeon(
     name='DailyDungeon_308',
     cn='日月之捍',
     en='',
-    jp='日月の守り',
+    jp='陽月の防衛',
     tab=3,
     sort=309,
     difficulties=(4, 5),
@@ -1819,7 +1819,7 @@ DailyDungeon_309 = DailyDungeon(
     name='DailyDungeon_309',
     cn='急炽之御',
     en='',
-    jp='急熾の守り',
+    jp='急熾の障壁',
     tab=3,
     sort=310,
     difficulties=(4, 5),

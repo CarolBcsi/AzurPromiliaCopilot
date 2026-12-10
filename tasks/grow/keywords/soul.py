@@ -3,7 +3,7 @@ from .classes import Soul
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 汁石就是力量
 Soul_10001 = Soul(
@@ -693,7 +693,7 @@ Soul_10220 = Soul(
     name='Soul_10220',
     cn='捕捉「闪亮」',
     en='',
-    jp='「キラキラ」を捕まえて',
+    jp='『キラキラ』を捕まえて',
     rarity=4,
     profession=0,
     fodder_exp=0,
@@ -803,7 +803,7 @@ Soul_10241 = Soul(
     name='Soul_10241',
     cn='夜栖鸮语',
     en='',
-    jp='夜に棲む梟の囁き',
+    jp='夜に棲む梟の声',
     rarity=4,
     profession=4,
     fodder_exp=2000,
@@ -825,7 +825,7 @@ Soul_10252 = Soul(
     name='Soul_10252',
     cn='今日风平浪静',
     en='',
-    jp='今日も風は凪いでいる',
+    jp='凪いだ一日',
     rarity=3,
     profession=0,
     fodder_exp=2000,

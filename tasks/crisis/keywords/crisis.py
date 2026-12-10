@@ -3,7 +3,7 @@ from .classes import CrisisStage
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 码头大危机
 CrisisStage_20101 = CrisisStage(
@@ -11,7 +11,7 @@ CrisisStage_20101 = CrisisStage(
     name='CrisisStage_20101',
     cn='码头大危机',
     en='',
-    jp='桟橋が壊れた',
+    jp='桟橋の大ピンチ！',
     kind='surprise',
     difficulty=1,
     recommended_level=20,
@@ -113,7 +113,7 @@ CrisisStage_10201 = CrisisStage(
     name='CrisisStage_10201',
     cn='管管奇波，救救草药',
     en='',
-    jp='自然保護のしつけ',
+    jp='薬草畑を守って',
     kind='regular',
     difficulty=2,
     recommended_level=30,

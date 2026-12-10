@@ -3,7 +3,7 @@ from .classes import HomeTalent
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 种植先锋
 HomeTalent_10010310 = HomeTalent(
@@ -1145,7 +1145,7 @@ HomeTalent_30060210 = HomeTalent(
     name='HomeTalent_30060210',
     cn='磨制先锋',
     en='',
-    jp='研磨パイオニア',
+    jp='製粉パイオニア',
     group=300602,
     level=1,
     labor_type=2,
@@ -1159,7 +1159,7 @@ HomeTalent_30060220 = HomeTalent(
     name='HomeTalent_30060220',
     cn='磨制先锋',
     en='',
-    jp='研磨パイオニア',
+    jp='製粉パイオニア',
     group=300602,
     level=2,
     labor_type=2,
@@ -1173,7 +1173,7 @@ HomeTalent_30060230 = HomeTalent(
     name='HomeTalent_30060230',
     cn='磨制先锋',
     en='',
-    jp='研磨パイオニア',
+    jp='製粉パイオニア',
     group=300602,
     level=3,
     labor_type=2,

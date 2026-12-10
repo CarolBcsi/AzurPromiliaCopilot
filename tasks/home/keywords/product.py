@@ -3,7 +3,7 @@ from .classes import HomeProduct
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 地元素微粒
 HomeProduct_160002 = HomeProduct(
@@ -1412,7 +1412,7 @@ HomeProduct_501001 = HomeProduct(
     name='HomeProduct_501001',
     cn='普通的星结卡',
     en='',
-    jp='ステラカード',
+    jp='普通のステラカード',
     output=('common_item', 1000001, 1),
     materials=(('common_item', 312001, 2),),
     time=1,

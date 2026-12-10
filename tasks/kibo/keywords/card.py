@@ -3,7 +3,7 @@ from .classes import StarlinkCardKind
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 普通的星结卡
 StarlinkCardKind_1 = StarlinkCardKind(
@@ -11,7 +11,7 @@ StarlinkCardKind_1 = StarlinkCardKind(
     name='StarlinkCardKind_1',
     cn='普通的星结卡',
     en='',
-    jp='ステラカード',
+    jp='普通のステラカード',
     item=1000001,
     power=20,
     quality=0,
