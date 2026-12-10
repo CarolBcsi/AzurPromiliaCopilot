@@ -620,7 +620,15 @@ class ChestOpen(WorldInteract, World):
                         logger.info(f'Chest opened at {stop} after stepping under roof overhang')
                         self.chest_count += 1
                         return DONE
-        if sky_arch_climbable and not climbed_sky_arch:
+        already_at_target_y = (
+            getattr(self, 'nav_height', None) is not None
+            and getattr(stop.target, 'height', None)
+            and abs(float(self.nav_height) - float(stop.target.height)) <= 2.8
+            and ind.side == ''
+            and ind.distance is not None
+            and 0 <= ind.distance <= 3
+        )
+        if sky_arch_climbable and not climbed_sky_arch and not already_at_target_y:
             climbed_sky_arch = True
             logger.info(
                 f'Chest at {stop}: {ind} with no row on multi-layer stop, climbing to upper platform '
