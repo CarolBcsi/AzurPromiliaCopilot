@@ -528,3 +528,6 @@ steps:
         main._control_refused[2] = 250.0
         assert main._control_low_hp_swap_slot(0.18, 100.0) is None
         assert main._control_low_hp_swap_slot(0.10, 100.0) == 3
+        # When another side portrait has a visible HP bar (HUD visible), an empty `None` side bar is KO'd -> False.
+        main._control_refused.clear()
+        assert not main._control_can_come(2, {2: None, 3: 0.60}, 100.0)

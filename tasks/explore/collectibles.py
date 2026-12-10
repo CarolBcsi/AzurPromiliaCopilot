@@ -5119,6 +5119,18 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                                 break
                             if heal_t.reached():
                                 break
+                all_tps = [t for t in self.world_teleports(plane_id) if getattr(t, 'landing', None)]
+                if all_tps:
+                    near_tp = min(all_tps, key=lambda t: math.dist(t.landing, stop.position))
+                    cur_pos = pillar_pos or getattr(tp, 'landing', None)
+                    if (
+                        near_tp is not tp
+                        and cur_pos is not None
+                        and math.dist(near_tp.landing, stop.position) + 80.0 < math.dist(cur_pos, stop.position)
+                    ):
+                        logger.info(f'WorldBoss {label}: party healed, fast-traveling closer via {near_tp.cn}')
+                        if self.teleport(near_tp) and hasattr(self, 'map_init'):
+                            self.map_init(near_tp.arrival_plane, near_tp.landing)
 
         def _engage_once() -> str:
             """Run one weaken-and-catch (or pure fight) engagement (`'win'|'caught'|'none'|'retreat'|'shiny'`)."""
@@ -5170,7 +5182,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
 
         if (
             stop.target is not None
-            and hasattr(getattr(self, 'device', None), 'stuck_record_add')
+            and isinstance(getattr(getattr(self, 'device', None), 'image', None), np.ndarray)
             and hasattr(self, 'is_hp_bar')
             and hasattr(self, 'hp_ratio')
             and hasattr(self, 'team_side_hp')

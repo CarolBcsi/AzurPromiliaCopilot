@@ -210,3 +210,66 @@ def test_minigame_claim_all_rewards_opens_all_three_finish_chests():
     assert wm._mg_claim_all_rewards(spec, require_chest=True) == DONE
     assert len(visited) == 3
     assert wm.chest_count == 3
+
+
+def test_collect_boss_retreat_heals_at_pillar_and_fast_travels_to_nearest_waypoint():
+    wc = WorldCollectibles.__new__(WorldCollectibles)
+    wc.config = SimpleNamespace(
+        WorldExplore=SimpleNamespace(BossAction='kill_only', BossCardReserve=5),
+    )
+    wc.device = MagicMock()
+    wc.device.image = None
+    wc.collected_counts = {'boss': 0}
+    wc.nav_riding = False
+    wc._active_route_record = _empty_record()
+    wc.field_special_kibo = lambda: None
+    wc.is_in_main = lambda *a, **kw: True
+    wc.harvest_nearby_chests = MagicMock(return_value=1)
+
+    fights = ['retreat', 'win']
+    wc.field_fight = MagicMock(side_effect=lambda **kw: fights.pop(0))
+
+    bt = next(t for t in boss_targets(101000) if t.ref == 1011003)
+    stop = SimpleNamespace(target=bt, position=bt.position)
+
+    star_tp = SimpleNamespace(
+        cn='融冬湖·星脉节点',
+        kind='star_node',
+        arrival_plane=101000,
+        position=(425.0, 1215.0),
+        landing=(430.8, 1220.7),
+    )
+    near_tp = SimpleNamespace(
+        cn='执言者祭坛·简易节点',
+        kind='mini_node',
+        arrival_plane=101000,
+        position=(1260.0, 1340.0),
+        landing=(1265.0, 1345.0),
+    )
+    wc.world_teleports = lambda plane_id: [star_tp, near_tp]
+    teleported = []
+    wc.teleport = lambda tp: teleported.append(tp.cn) or True
+    wc.map_init = MagicMock()
+    gotos = []
+    wc.goto_no_chest_detour = lambda wp: gotos.append((wp.position, wp.threshold))
+    wc.is_hp_bar = lambda: True
+    wc.hp_ratio = lambda: 1.0
+    wc.team_side_hp = lambda: [1.0, 1.0]
+
+    def fake_loop(timeout=None):
+        yield 0
+
+    wc.loop = fake_loop
+
+    with patch('tasks.explore.minigames.runner.find_safe_interact_row', return_value=None):
+        with patch('tasks.explore.collectibles.Timer') as mock_timer:
+            t_inst = MagicMock()
+            t_inst.start.return_value = t_inst
+            t_inst.reached.return_value = True
+            mock_timer.return_value = t_inst
+            res = wc.collect_boss(stop)
+
+    assert res == DONE
+    assert teleported == ['融冬湖·星脉节点', '执言者祭坛·简易节点']
+    assert gotos[0] == ((425.0, 1215.0), 2.2)
+    assert gotos[1] == (tuple(bt.position), 3.5)
