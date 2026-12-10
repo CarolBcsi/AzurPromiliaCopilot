@@ -68,11 +68,27 @@ class TestBossHpBar:
         assert boss_hp_ratio(collection_image(rel)) is None
 
     def test_synthetic_ratios(self):
+        from tasks.combat.boss_catch import boss_active_layer_ratio
+
         assert boss_hp_ratio(make_boss_hp_frame(0.0)) == 0.0
         assert boss_hp_ratio(make_boss_hp_frame(0.14)) == pytest.approx(0.14, abs=0.01)
         assert boss_hp_ratio(make_boss_hp_frame(0.15)) == pytest.approx(0.15, abs=0.01)
         assert boss_hp_ratio(make_boss_hp_frame(0.30)) == pytest.approx(0.30, abs=0.01)
         assert boss_hp_ratio(make_boss_hp_frame(0.50)) == pytest.approx(0.50, abs=0.01)
+
+        # Multi-layer World Boss bar (e.g. Orange upper bar draining over Red lower bar on hpIndex="3|7" / "4|7"):
+        # `boss_hp_ratio` stays 1.0 (so `catch_hp` never triggers prematurely on an upper bar), while
+        # `boss_active_layer_ratio` tracks the exact draining upper bar so `HP-lock` never holds bursts!
+        base = collection_image('combat/field_elite.webp').copy()
+        x1, y1, _x2, y2 = BOSS_HP_BAR
+        for ratio in (0.85, 0.50, 0.20):
+            layered = base.copy()
+            split = int(round(ratio * BOSS_HP_WIDTH))
+            layered[y1:y2 + 1, x1:x1 + split] = (242, 138, 52)
+            assert boss_hp_ratio(layered) == pytest.approx(1.0, abs=0.01)
+            assert boss_active_layer_ratio(layered) == pytest.approx(ratio, abs=0.01)
+        for rel in ('combat/team_s1_start.webp', 'combat/hud_xiaoyu.webp', 'kiboduel/battle.webp'):
+            assert boss_active_layer_ratio(collection_image(rel)) is None
 
     def test_golden_boss_name_ocr(self):
         assert boss_name_ocr(collection_image('combat/field_elite.webp')) == '钻山蜥'

@@ -106,6 +106,66 @@ def boss_hp_ratio(image):
     return 0.0
 
 
+def boss_active_layer_ratio(image):
+    """
+    Measure the active top HP layer fill ratio in ``[0.0, 1.0]`` across multi-bar World Bosses
+    (e.g. ``hpIndex="4|7"`` / ``"3|7"`` where an Orange/Yellow/Green/Blue/Purple upper bar drains
+    over a colored lower bar instead of a dark empty track).
+
+    Unlike ``boss_hp_ratio`` (which intentionally stays ``1.0`` until the final Red bar exposes the
+    dark empty track so ``catch_hp`` never stops early on an upper bar), ``boss_active_layer_ratio``
+    tracks the active upper bar boundary so ``CombatController`` never falsely declares HP-lock
+    while an upper bar is actively draining.
+    """
+    if image is None or len(image.shape) < 3 or image.shape[0] < 60 or image.shape[1] < 855:
+        return None
+    cap = int(image[49:53, 428:431].max())
+    notch = float(image[49:53, 432:435].mean())
+    if cap < 120 or cap - notch < 25:
+        return None
+    stagger = float(image[57:59, 440:840].mean())
+    border_bot = float(image[55:57, 440:840].mean())
+    if stagger - border_bot < 15:
+        return None
+    x1, y1, x2, y2 = BOSS_HP_BAR
+    bar = image[y1:y2 + 1, x1:x2 + 1].astype(np.float32)
+    chroma = bar.max(axis=2) - bar.min(axis=2)
+    color_cols = ((bar.max(axis=2) > 125) & (chroma > 45)).sum(axis=0) >= 4
+    dark_cols = ((bar.max(axis=2) < 115) & (bar[..., 0] - bar[..., 2] <= 50)).sum(axis=0) >= 4
+    if int((color_cols | dark_cols).sum()) < 375:
+        return None
+    if int(dark_cols.sum()) >= 20:
+        base = boss_hp_ratio(image)
+        if base is not None:
+            return base
+        if not color_cols.any():
+            return 0.0
+        xs = np.where(color_cols)[0]
+    else:
+        left_rgb = np.median(bar[:, 4:24, :], axis=(0, 1))
+        right_rgb = np.median(bar[:, -24:-4, :], axis=(0, 1))
+        diff = left_rgb - right_rgb
+        if float(np.linalg.norm(diff)) < 32.0:
+            base = boss_hp_ratio(image)
+            return base if base is not None else 1.0
+        col_rgb = np.median(bar, axis=0)
+        mid = 0.5 * (left_rgb + right_rgb)
+        upper_cols = ((col_rgb - mid) @ diff) >= 0.0
+        if not upper_cols.any():
+            return 1.0
+        xs = np.where(upper_cols)[0]
+    if xs[0] > 25:
+        return None
+    end = int(xs[0])
+    for idx in xs[1:]:
+        idx_i = int(idx)
+        if idx_i - end <= 30:
+            end = idx_i
+        else:
+            break
+    return round(min(max((end + 1) / float(BOSS_HP_WIDTH), 0.0), 1.0), 4)
+
+
 def boss_name_ocr(image):
     """
     Read the top boss/elite name text above the boss HP bar.

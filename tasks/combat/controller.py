@@ -620,9 +620,9 @@ class CombatController:
         return detect_attack_telegraph(self.device.image)
 
     def control_boss_hp(self):
-        """Read top boss HP ratio in [0.0, 1.0], or None if no top boss HP bar is shown."""
-        from tasks.combat.boss_catch import boss_hp_ratio
-        return boss_hp_ratio(self.device.image)
+        """Read active top boss HP layer ratio in [0.0, 1.0], or None if no top boss HP bar is shown."""
+        from tasks.combat.boss_catch import boss_active_layer_ratio
+        return boss_active_layer_ratio(self.device.image)
 
     def control_boss_broken(self, boss_hp=None):
         """Return True if the top boss's break/stagger gauge is depleted."""

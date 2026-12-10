@@ -10,6 +10,7 @@ from module.base.button import ClickButton
 from tasks.combat.boss_catch import (
     SPECIAL_BOSS_KEYWORDS,
     STAGE2_MARGIN,
+    boss_active_layer_ratio,
     boss_hp_ratio,
     boss_name_is_special,
     boss_name_ocr,
@@ -458,7 +459,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     continue
 
                 boss_hp = boss_hp_ratio(self.device.image)
-                if boss_hp is not None:
+                boss_layer_hp = boss_active_layer_ratio(self.device.image) if boss_hp is None else None
+                any_boss_hp = boss_hp if boss_hp is not None else boss_layer_hp
+                if any_boss_hp is not None:
                     boss_seen += 1
                     now = time.time()
                     if boss_confirmed_normal < 2 and (
@@ -516,7 +519,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 last_plates = plates
                 if combo:
                     combo_ever_seen = True
-                boss_active = boss_hp is not None and boss_seen >= 2
+                boss_active = any_boss_hp is not None and boss_seen >= 2
                 if boss_hp is not None:
                     last_boss_hp = boss_hp
                 primary_active = bool(seen or boss_active or auto or combo)
@@ -609,11 +612,11 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             self._manual_locked = True
                         if combo:
                             boss_no_hit.clear()
-                        elif combo_ever_seen and (boss_hp is not None or boss_locked):
+                        elif combo_ever_seen and (any_boss_hp is not None or boss_locked):
                             if not boss_no_hit.started():
                                 boss_no_hit.start()
                             elif boss_no_hit.reached():
-                                hp_disp = f'{boss_hp:.1%}' if boss_hp is not None else 'phase2-locked'
+                                hp_disp = f'{any_boss_hp:.1%}' if any_boss_hp is not None else 'phase2-locked'
                                 logger.info(
                                     f'Boss HP {hp_disp} with no hits landing for >=2.4s: '
                                     f'closing gap onto target'
