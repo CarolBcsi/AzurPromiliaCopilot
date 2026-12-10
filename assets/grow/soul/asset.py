@@ -65,6 +65,10 @@ SOUL_ENHANCE = Asset(
             area=(1151, 660, 1196, 685), color=(109, 111, 113)
             # source='~s16_equip_circle.webp'
         ),
+        Template(
+            lang='jp', area=(1146, 656, 1200, 688), color=(93, 95, 97)
+            # source='~jp_replace.webp'
+        ),
     )
 )
 # Material picker of a 灵子: the - of a cell with items given, the cream badge with its bar only
@@ -109,6 +113,10 @@ SOUL_REPLACE_CHECK = Asset(
         Template(
             area=(76, 27, 166, 52), color=(184, 184, 189)
             # source='~s16_equip_circle.webp'
+        ),
+        Template(
+            lang='jp', area=(71, 23, 167, 54), color=(189, 191, 196)
+            # source='~jp_replace.webp'
         ),
     )
 )
