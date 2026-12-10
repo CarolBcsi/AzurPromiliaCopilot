@@ -89,6 +89,10 @@ SETUP_START = Asset(
             area=(1029, 658, 1096, 683), color=(216, 186, 96)
             # source='~daily_silver_setup.webp'
         ),
+        Template(
+            lang='jp', area=(1020, 657, 1103, 680), color=(207, 179, 92)
+            # source='~jp_prep.webp'
+        ),
     )
 )
 # Stamina drop icon on catalogs and setup, it moves with the digit count of the stamina
