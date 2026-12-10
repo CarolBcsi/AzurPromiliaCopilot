@@ -15,6 +15,10 @@ BAG_OPEN = Asset(
             area=(1060, 620, 1114, 646), color=(76, 77, 80)
             # source='~bag_soul_box.webp'
         ),
+        Template(
+            lang='jp', area=(1064, 620, 1107, 646), color=(86, 87, 89)
+            # source='~page_bag.webp'
+        ),
     )
 )
 # The 特别记忆礼盒 in the 道具 grid of the bag

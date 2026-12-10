@@ -38,6 +38,7 @@ VALID_GAME_PACKAGE_OPTIONS = frozenset({
     'com.manjuu.promilia',
     'com.manjuu.promilia.bilibili',
     'cn_bilibili_cloud',
+    'com.Yostar.AzurpromiliaJP',
     'custom',
 })
 

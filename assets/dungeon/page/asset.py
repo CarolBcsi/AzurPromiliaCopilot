@@ -75,5 +75,9 @@ MAIN_QUEST_CHECK = Asset(
             area=(75, 26, 163, 53), color=(202, 195, 174)
             # source='~ent_main.webp'
         ),
+        Template(
+            lang='jp', area=(66, 20, 224, 55), color=(39, 42, 46)
+            # source='~page_main_quest.webp'
+        ),
     )
 )

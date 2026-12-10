@@ -19,6 +19,10 @@ CHARACTER_CHECK = Asset(
             frame=2, area=(76, 27, 121, 52), color=(185, 164, 148)
             # source='~s02_avatar.webp'
         ),
+        Template(
+            lang='jp', area=(35, 16, 182, 59), color=(77, 117, 120)
+            # source='~page_character.webp'
+        ),
     )
 )
 # Characters: the + at the right of the level bar, opens 升级

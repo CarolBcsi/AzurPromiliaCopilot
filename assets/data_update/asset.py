@@ -14,6 +14,10 @@ BAG_CHECK = Asset(
             area=(77, 28, 121, 54), color=(99, 100, 100)
             # source='~menu_bag.webp'
         ),
+        Template(
+            lang='jp', area=(66, 21, 146, 56), color=(51, 52, 52)
+            # source='~page_bag.webp'
+        ),
     )
 )
 # Main menu: the label 背包 of the bag entry

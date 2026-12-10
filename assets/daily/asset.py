@@ -26,6 +26,10 @@ ACTIVITY_DAILY_ON = Asset(
             area=(496, 29, 561, 49), color=(179, 184, 187)
             # source='~menu_activity.webp'
         ),
+        Template(
+            lang='jp', area=(493, 23, 561, 52), color=(212, 215, 217)
+            # source='~page_activity.webp'
+        ),
     )
 )
 # Activity page: tab 周常活跃 selected (dark text on the white pill); click to select it
@@ -109,6 +113,10 @@ ROW_PROGRESS = Asset(
         Template(
             area=(1157, 288, 1213, 304), color=(196, 206, 220)
             # source='~menu_activity.webp'
+        ),
+        Template(
+            lang='jp', area=(1151, 282, 1210, 309), color=(211, 219, 229)
+            # source='~page_activity.webp'
         ),
     )
 )
