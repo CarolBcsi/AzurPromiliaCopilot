@@ -119,6 +119,10 @@ BIGMAP_TELEPORT = Asset(
             area=(1052, 643, 1097, 667), color=(96, 97, 99)
             # source='~s1_node_wolf.webp'
         ),
+        Template(
+            lang='jp', area=(1046, 644, 1104, 666), color=(80, 82, 84)
+            # source='~jp_bm.webp'
+        ),
     )
 )
 # Big map detail: the 追踪 button, shown instead of 传送 by a teleport that is not activated yet

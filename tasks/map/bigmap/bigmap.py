@@ -128,7 +128,8 @@ def is_teleport_title(text, teleport):
         text (str): OCR of the detail title
         teleport (Teleport):
     """
-    return bool(text) and normalize(text) == normalize(teleport.cn)
+    # The title is in the language of the game, the keyword has the name in every language
+    return bool(text) and normalize(text) in teleport.keywords()
 
 
 def is_icon_covered(image, view, point):
