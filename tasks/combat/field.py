@@ -1,6 +1,8 @@
 import math
 import time
 
+import cv2
+import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -74,6 +76,8 @@ ENEMY_TOP_BAR_Y = 80
 FAR_BAR_HEIGHT = 3
 # Re-check top boss name OCR every N seconds while a boss HP bar is active (plus frames 1-2)
 BOSS_NAME_OCR_INTERVAL = 1.5
+# Active golden target-lock ring share inside FIGHT_LOCKON (unlocked=0.00, locked=0.50..0.68)
+FIELD_LOCKON_GOLD_SHARE = 0.30
 
 
 def ring_fill(image, center, radius, threshold=190):
@@ -148,6 +152,27 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
 
     def is_kibo_ready(self):
         return ring_fill(self.device.image, KIBO_RING_CENTER, KIBO_RING_RADIUS) > 0.9
+
+    def is_field_locked_on(self, image=None):
+        """True when FIGHT_LOCKON shows the active golden target-lock ring onto a living enemy."""
+        image = getattr(self.device, 'image', None) if image is None else image
+        if not isinstance(getattr(image, 'ndim', None), int) or image.ndim < 3:
+            return False
+        x1, y1, x2, y2 = FIGHT_LOCKON.area
+        patch = image[y1:y2, x1:x2]
+        if patch.size == 0:
+            return False
+        p16 = patch.astype(np.int16)
+        hsv = cv2.cvtColor(patch, cv2.COLOR_RGB2HSV)
+        gold = (
+            (hsv[..., 0] >= 15)
+            & (hsv[..., 0] <= 32)
+            & (hsv[..., 1] >= 75)
+            & (hsv[..., 2] >= 120)
+            & (p16[..., 0] >= p16[..., 1] - 4)
+            & (p16[..., 0] - p16[..., 2] >= 28)
+        )
+        return float(gold.mean()) >= FIELD_LOCKON_GOLD_SHARE
 
     """
     Kibo guard
@@ -355,6 +380,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         urgent_grace = Timer(1.8, count=3)
         # Re-lock & sprint gap-close when an engaged boss leaps out of melee range (combo drops to False for >= 2.4s)
         boss_no_hit = Timer(2.4, count=5)
+        # Keep Phase-2 boss combat alive up to 12s while golden target-lock persists even if red HP bar hid
+        boss_lock_hold = Timer(12.0, count=20)
         boss_relock_at = 0.
         combo_ever_seen = False
         last_boss_hp = None
@@ -456,7 +483,22 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 boss_active = boss_hp is not None and boss_seen >= 2
                 if boss_hp is not None:
                     last_boss_hp = boss_hp
-                if seen or boss_active or auto or combo:
+                primary_active = bool(seen or boss_active or auto or combo)
+                if primary_active:
+                    boss_lock_hold.clear()
+                boss_locked = False
+                if (
+                    not primary_active
+                    and boss is not None
+                    and catch_hp <= 0
+                    and fought
+                    and not plates
+                    and self.is_field_locked_on()
+                ):
+                    if not boss_lock_hold.started():
+                        boss_lock_hold.start()
+                    boss_locked = not boss_lock_hold.reached()
+                if primary_active or boss_locked:
                     fought = True
                     idle.clear()
                     if plates and not kibo:
@@ -527,21 +569,28 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             self._manual_locked = True
                         if combo:
                             boss_no_hit.clear()
-                            if not bars and boss_hp is None and now_gap - boss_relock_at >= 2.0:
+                            if (
+                                not bars
+                                and boss_hp is None
+                                and not self.is_field_locked_on()
+                                and now_gap - boss_relock_at >= 2.0
+                            ):
                                 # Agile boss leaped behind the camera while COMBO banner is still decaying: snap lock-on
                                 boss_relock_at = now_gap
                                 self.field_tap(FIGHT_LOCKON)
                                 self._manual_locked = True
-                        elif combo_ever_seen and boss_hp is not None:
+                        elif combo_ever_seen and (boss_hp is not None or boss_locked):
                             if not boss_no_hit.started():
                                 boss_no_hit.start()
                             elif boss_no_hit.reached():
+                                hp_disp = f'{boss_hp:.1%}' if boss_hp is not None else 'phase2-locked'
                                 logger.info(
-                                    f'Boss HP {boss_hp:.1%} with no hits landing for >=2.4s: '
-                                    f're-locking & sprinting forward to close gap'
+                                    f'Boss HP {hp_disp} with no hits landing for >=2.4s: '
+                                    f'closing gap onto target'
                                 )
                                 self.control_release()
-                                self.field_tap(FIGHT_LOCKON)
+                                if not self.is_field_locked_on():
+                                    self.field_tap(FIGHT_LOCKON)
                                 self.joystick_hold(dx=0, dy=-JOYSTICK_RADIUS, duration=0.85)
                                 self._manual_locked = True
                                 self._control_hp_locked = False
@@ -569,7 +618,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 if fought:
                     self.control_release()
                     if not idle.started():
-                        if boss is not None:
+                        if boss is not None and not self.is_field_locked_on():
                             # Re-lock camera once in case an agile boss (e.g. 幻域兽·阿玛尔蒂亚) leaped behind us
                             self.field_tap(FIGHT_LOCKON)
                         idle.start()

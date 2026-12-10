@@ -120,6 +120,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     e.g. shiny kibo nearby or unsupported type), or `FAILED` (retried later).
     """
 
+    chest_count = 0
+
     def _mg_dismount(self) -> None:
         if hasattr(self, 'ensure_on_foot'):
             self.ensure_on_foot()
@@ -273,6 +275,27 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         self._mg_dr_pos = (tx, tz)
         return True
 
+    def _mg_target_above_ground(self, plane: int, tx: float, tz: float, ty: float) -> Optional[float]:
+        """Return target height above local walkable ground at `(tx, tz)`, or `None` if mesh unavailable."""
+        if not ty or not hasattr(self, 'nav_walk'):
+            return None
+        has_ctx = getattr(self, '_has_nav_context', None)
+        if callable(has_ctx) and not has_ctx():
+            return None
+        try:
+            walk = self.nav_walk(plane)
+            mesh = getattr(walk, 'mesh', None) if walk is not None else None
+            if mesh is None:
+                return None
+            ys = [float(mesh.height(tr, (tx, tz))) for tr in mesh.candidates((tx, tz), radius=2.5)]
+            if not ys:
+                return None
+            below = [y for y in ys if y <= float(ty) + 2.5]
+            gy = max(below) if below else min(ys)
+            return float(ty) - gy
+        except Exception:
+            return None
+
     def _mg_move_to(
         self,
         plane: int,
@@ -281,6 +304,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         allow_fly: bool = True,
         speed: str = 'run',
         timeout: float = 25.0,
+        end_fly: bool = True,
     ) -> bool:
         """Navigate to a sub-object `(x, z, y)` inside the active challenge area."""
         has_live_device = isinstance(getattr(getattr(getattr(self, 'device', None), 'image', None), 'ndim', None), int)
@@ -297,14 +321,18 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         tx, tz, ty = pos_3d
         here = getattr(getattr(self, 'minimap', None), 'position', None)
         dist = math.dist(here, (tx, tz)) if here is not None else 999.0
-        here_y = getattr(self, 'nav_height', None)
-        need_climb = here_y is not None and ty and float(ty) > float(here_y) + 2.8
+        above_ground = self._mg_target_above_ground(plane, tx, tz, ty)
+        if above_ground is not None:
+            need_climb = above_ground > 3.0
+        else:
+            here_y = getattr(self, 'nav_height', None)
+            need_climb = bool(here_y is not None and ty and float(ty) > float(here_y) + 3.0)
         if dist <= threshold and not need_climb:
             return True
-        if allow_fly and (dist > 10.0 or need_climb) and self.collectible_flight_enabled(plane) and hasattr(
+        if allow_fly and (dist > 22.0 or need_climb) and self.collectible_flight_enabled(plane) and hasattr(
             self, '_goto_fly'
         ):
-            if self._goto_fly(Waypoint((tx, tz), threshold=max(threshold, 1.3), height=ty), end=True):
+            if self._goto_fly(Waypoint((tx, tz), threshold=max(threshold, 1.3), height=ty), end=end_fly):
                 return True
         wp = Waypoint((tx, tz), threshold=threshold, height=ty or None, speed=speed, timeout=timeout)
         if hasattr(self, '_nudge_goto') and dist <= 8.0:
@@ -330,7 +358,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if not self.is_in_main():
                 self.close_overlay_to_main(timeout=10.0, settle=0.8)
             return DONE
-        if self.harvest_nearby_chests(anchor_pos=chest_pos[:2], max_chests=2, radius=18.0, look_around=True) > 0:
+        near_ch = self.harvest_nearby_chests(anchor_pos=chest_pos[:2], max_chests=2, radius=18.0, look_around=True)
+        if near_ch > 0:
+            self.chest_count += near_ch
             return DONE
         has_live_img = isinstance(getattr(getattr(getattr(self, 'device', None), 'image', None), 'ndim', None), int)
         near_inds = (
@@ -348,14 +378,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 region=spec.region,
             )
             if self.chest_open(RouteStop(position=(chest_pos[0], chest_pos[1]), kind='chest', target=c_tgt)) == DONE:
+                self.chest_count += 1
                 return DONE
             return FAILED
-        # Re-check whether we actually reached the chest spot with zero unopened indicator (already opened before!)
-        here = getattr(getattr(self, 'minimap', None), 'position', None)
-        if here is not None and math.dist(here, (chest_pos[0], chest_pos[1])) <= 3.5 and not near_inds:
-            if self.interact_row(CHEST_INTERACTIONS) is None:
-                logger.info(f'Minigame pl={spec.id}: reward chest at {chest_pos[:2]} already opened')
-                return DONE
         return FAILED
 
     def _mg_claim_all_rewards(self, spec: MinigameSpec, require_chest: bool = False) -> str:
@@ -374,14 +399,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             chest_objs.sort(key=lambda o: math.dist(here, spec.object_world_pos(o)[:2]))
 
         opened_any = False
-        all_spots_clear = bool(chest_objs)
         for obj in chest_objs:
             cpos = spec.object_world_pos(obj)
             res = self._mg_open_chest_at(spec, cpos)
             if res == DONE:
                 opened_any = True
-            else:
-                all_spots_clear = False
 
         extra = self.harvest_nearby_chests(
             anchor_pos=None,
@@ -390,11 +412,12 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             look_around=not opened_any,
         )
         if extra > 0:
+            self.chest_count += extra
             opened_any = True
             logger.info(f'Minigame T{spec.type:02d} pl={spec.id}: claimed {extra} HUD reward chest(s)')
 
-        if require_chest:
-            if opened_any or all_spots_clear:
+        if require_chest or chest_objs:
+            if opened_any:
                 return DONE
             if not chest_objs:
                 return self._mg_open_chest_at(spec, spec.pos)
@@ -466,24 +489,51 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def solve_t06_wind_chime(self, spec: MinigameSpec) -> str:
         """
         Type 6 (`风铃草`, 18 instances):
-        Touch the trigger (`6021220` or first `6021140`), then fly/run straight through every
-        `6021140` orb in exact `obj.idx` order and collect the completion reward.
+        Activate the starter (`6021220`, `tag='qikbo'` via prompt or aimed Kibo throw), then run
+        continuously through every `6021140` (`tag='flc'`) flower and `6021400` (`tag='des'`)
+        destination node in exact `obj.idx` order and open the spawned `50030 金质宝箱`.
         """
+        from tasks.combat.field import FIGHT_KIBO
+
         self._mg_dismount()
-        self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=2.0)
-        orbs = sorted(spec.objects_by_spawner(6021140), key=lambda o: o.idx)
-        if not orbs:
+        starters = spec.objects_by_spawner(6021220)
+        if starters:
+            s_pos = spec.object_world_pos(starters[0])
+            self._mg_move_to(spec.plane, s_pos, threshold=1.6, allow_fly=False, speed='run', timeout=10.0)
+        else:
+            s_pos = spec.pos
+        trig = self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=1.8)
+        if trig is None and starters:
+            if hasattr(self, '_aim_at_puzzle_target'):
+                self._aim_at_puzzle_target(spec.plane, (s_pos[0], s_pos[1]))
+            if hasattr(self.device, 'click'):
+                self.device.click(FIGHT_KIBO)
+                self._mg_settle(1.2)
+            self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=1.2)
+
+        trail = sorted(spec.objects_by_spawner(6021140, 6021400), key=lambda o: o.idx)
+        if not trail:
             return FAILED
-        for orb in orbs:
-            pos = spec.object_world_pos(orb)
-            self._mg_move_to(spec.plane, pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=14.0)
+        for idx_i, node in enumerate(trail):
+            pos = spec.object_world_pos(node)
+            above = self._mg_target_above_ground(spec.plane, pos[0], pos[1], pos[2])
+            need_air = bool(not spec.forbid_fly and above is not None and above > 3.0)
+            is_last = idx_i == len(trail) - 1
+            self._mg_move_to(
+                spec.plane,
+                pos,
+                threshold=1.5,
+                allow_fly=need_air,
+                speed='run',
+                timeout=14.0,
+                end_fly=is_last or not need_air,
+            )
             if not self.is_in_main():
                 self.close_overlay_to_main(timeout=6.0, settle=0.5)
-        self._mg_settle(1.2)
+        self._mg_settle(1.4)
         if not self.is_in_main():
             self.close_overlay_to_main(timeout=8.0, settle=0.6)
-        # Open completion chest if one spawned at final orb or anchor
-        return self._mg_claim_all_rewards(spec, require_chest=False)
+        return self._mg_claim_all_rewards(spec, require_chest=True)
 
     def solve_t08_one_stroke_tiles(self, spec: MinigameSpec) -> str:
         """
@@ -627,14 +677,16 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         self._mg_dismount()
         trig = self._mg_trigger_prompt(spec, keywords=('景观点', '拍照', '拍摄', '调查', '查看'), wait_s=3.0)
         if trig is None:
-            return DONE
+            return FAILED
+        snapped = False
         for _ in self.loop(timeout=12.0):
             if is_scenic_camera_shutter(self.device.image):
                 self.click_interval(SCENIC_SHUTTER, interval=1.5)
+                snapped = True
                 break
         self._mg_settle(1.5)
         self._mg_safe_exit()
-        return DONE
+        return DONE if snapped else FAILED
 
     def solve_t23_defense_wave(self, spec: MinigameSpec) -> str:
         """Type 23 (`坚守之志` / `守护稻草人`, 10 instances): activate `6040891` and clear enemy waves."""
@@ -673,8 +725,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 self.camera_set(bearing, threshold=8)
         trig = self._mg_trigger_prompt(spec, keywords=('乌咪', '挑战', '调查', '查看', '拍摄', '开始'), wait_s=3.0)
         if trig is None:
-            return DONE
+            return FAILED
         self._mg_settle(1.2)
+        snapped = False
         for sweep_dx in (0, -90, 90, -180, 180, -260, 260):
             if sweep_dx:
                 self.device.drag((640, 360), (640 - sweep_dx // 2, 360), name='WUMI_PAN')
@@ -682,11 +735,12 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 self._mg_settle(0.6)
             if is_scenic_camera_shutter(self.device.image):
                 self.device.click(SCENIC_SHUTTER)
+                snapped = True
                 self._mg_settle(1.5)
                 if self.is_in_main():
                     return self._mg_claim_all_rewards(spec, require_chest=False)
         self._mg_safe_exit()
-        return self._mg_claim_all_rewards(spec, require_chest=False)
+        return self._mg_claim_all_rewards(spec, require_chest=False) if snapped else FAILED
 
     def solve_t09_spirit_steps(self, spec: MinigameSpec) -> str:
         """
@@ -1146,11 +1200,29 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             logger.info(f'WorldMinigames: type T{spec.type:02d} (pl={spec.id}) solver not yet registered, SKIP')
             return SKIP
         logger.hr(f'Minigame T{spec.type:02d} pl={spec.id} (3★={spec.target_3star_score})', level=2)
+        before_chests = self.chest_count
+        res = FAILED
         try:
-            return solver(spec)
+            res = solver(spec)
         finally:
             if not self.is_in_main():
                 self._mg_safe_exit()
+        if (
+            res == DONE
+            and self.chest_count == before_chests
+            and spec.type != 21
+            and hasattr(self, '_verify_minimap_icon_cleared')
+        ):
+            here = getattr(getattr(self, 'minimap', None), 'position', None)
+            if here is not None and math.dist(here, stop.position) > 8.0:
+                self._mg_move_to(spec.plane, spec.pos, threshold=3.5, allow_fly=not spec.forbid_fly, timeout=18.0)
+                self._mg_dismount()
+            if not self._verify_minimap_icon_cleared(stop, wait_s=1.0):
+                logger.warning(
+                    f'Minigame T{spec.type:02d} pl={spec.id}: 0 chests opened and minimap icon still present -> FAILED'
+                )
+                return FAILED
+        return res
 
     def sweep_minigame_types(
         self,

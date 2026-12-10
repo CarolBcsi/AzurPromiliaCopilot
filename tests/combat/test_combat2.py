@@ -475,6 +475,7 @@ steps:
         main._control_grab = lambda: None
         main.control_reset()
         main._control_sides = [2, 3]
+        main.team_side_hp = lambda: (None, 1.0)
         t = 100.0
         # 1st consecutive double-refusal -> REFUSED_REST (10 s)
         main._control_pending['switch'] = Pending(name='switch', issued=t - SWITCH_ACK - 0.1, slot=2, tries=2)

@@ -135,6 +135,50 @@ def test_mg_open_chest_at_never_falsely_marks_done_when_indicator_present(monkey
     wm.chest_open = lambda stop: DONE
     assert wm._mg_open_chest_at(spec, spec.pos) == DONE
 
+    # Zero chest indicator and zero chest prompt at spot (unspawned reward chest!) -> MUST return FAILED, never DONE
+    monkeypatch.setattr('tasks.chest.indicator.chest_indicators', lambda _: [])
+    assert wm._mg_open_chest_at(spec, spec.pos) == FAILED
+
+
+def test_t06_wind_chime_runs_on_foot_up_hillside_and_rejects_unopened_chest(monkeypatch):
+    from types import SimpleNamespace
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.world.world import DONE, FAILED
+
+    spec = minigame_spec(10169)
+    assert spec is not None and spec.type == 6
+
+    wm = WorldMinigames.__new__(WorldMinigames)
+    clicked = []
+    moves = []
+    wm.device = SimpleNamespace(
+        image=np.zeros((720, 1280, 3), dtype=np.uint8),
+        click=lambda btn: clicked.append(getattr(btn, 'name', str(btn))),
+    )
+    wm.minimap = SimpleNamespace(position=(spec.pos[0], spec.pos[1]))
+    wm._mg_dismount = lambda: None
+    wm._mg_settle = lambda _s=1.0: None
+    wm._mg_trigger_prompt = lambda *_a, **_kw: None
+    wm._aim_at_puzzle_target = lambda *_a, **_kw: clicked.append('aim_kibo')
+    wm._mg_target_above_ground = lambda *_a, **_kw: 0.25
+    wm.is_in_main = lambda: True
+    wm._mg_move_to = lambda _p, pos, allow_fly=True, **_kw: moves.append((pos, allow_fly)) or True
+    wm.interact_until_gone = lambda *_a, **_kw: False
+    wm.harvest_nearby_chests = lambda **_kw: 0
+    monkeypatch.setattr('tasks.chest.indicator.chest_indicators', lambda _: [])
+
+    # Unspawned 50030 chest must return FAILED (never false-positive DONE!)
+    assert wm.solve_t06_wind_chime(spec) == FAILED
+    assert 'aim_kibo' in clicked
+    assert 'FIGHT_KIBO' in clicked
+    # Hillside trail (`above_ground=0.25m`) runs every node including 6021400 `des` on foot (`allow_fly=False`)
+    assert all(not fly for _pos, fly in moves[:-1])
+
+    # When 50030 chest spawns and opens, returns DONE and increments chest_count
+    wm.interact_until_gone = lambda *_a, **_kw: True
+    assert wm.solve_t06_wind_chime(spec) == DONE
+    assert wm.chest_count == 1
+
 
 def test_t02_clicks_challenge_start_drawer_and_never_enters_goto_on_unclosed_modal(monkeypatch):
     from types import SimpleNamespace

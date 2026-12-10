@@ -140,6 +140,7 @@ TELEGRAPH_COUNTER_COOLDOWN = 1.5
 # charging World Boss (e.g. 猎燃狂鲨 / 炎鬃霸主) that dashed out of melee range never deadlocks skills/bursts.
 HP_LOCK_SECONDS = 2.5
 HP_LOCK_MAX_SECONDS = 6.5
+HP_LOCK_REENTRY_COOLDOWN = 12.0
 HP_LOCK_EPSILON = 1e-4
 HP_LOCK_MIN_HITS = 2
 OFFENSIVE_ACTIONS = frozenset({'attack', 'hold', 'followup', 'skill', 'ultimate', 'kibo', 'counter'})
@@ -662,9 +663,18 @@ class CombatController:
             if self._control_hp_locked:
                 logger.info(f'Boss HP resumed dropping ({self._control_boss_hp:.3f} -> {boss_hp:.3f}): '
                             f'releasing HP-lock')
+                # Slow-dropping Phase-2 high-DR boss shields must not immediately re-lock 2.5s later
+                self._control_hp_lock_cooldown = now + HP_LOCK_REENTRY_COOLDOWN
             self._control_boss_hp = boss_hp
             self._control_boss_hp_flat_since = now if hit_active else None
             self._control_boss_hp_flat_hits = 1 if hit_active else 0
+            self._control_hp_locked = False
+            return False
+
+        if now < getattr(self, '_control_hp_lock_cooldown', 0.0):
+            self._control_boss_hp = boss_hp
+            self._control_boss_hp_flat_since = None
+            self._control_boss_hp_flat_hits = 0
             self._control_hp_locked = False
             return False
 
@@ -688,7 +698,8 @@ class CombatController:
                     f'releasing HP-lock to re-lock & probe gap-close skills'
                 )
                 self._control_hp_locked = False
-                self._control_boss_hp_flat_since = now
+                self._control_hp_lock_cooldown = now + HP_LOCK_REENTRY_COOLDOWN
+                self._control_boss_hp_flat_since = None
                 self._control_boss_hp_flat_hits = 0
                 self._manual_locked = False
                 return False
@@ -776,7 +787,8 @@ class CombatController:
                 return 'switch'
             if step.target in ('next', 'support') and self.field_switch(hp):
                 self.control_release()
-                self._manual_locked = False
+                if not (hasattr(self, 'is_field_locked_on') and self.is_field_locked_on()):
+                    self._manual_locked = False
                 self._control_transit = now + SWITCH_ACK
                 return 'switch'
         if kind == 'hold_attack':
@@ -854,6 +866,7 @@ class CombatController:
         self._control_boss_hp_flat_since = None
         self._control_boss_hp_flat_hits = 0
         self._control_hp_locked = False
+        self._control_hp_lock_cooldown = 0.0
         self._control_last_action = ''
         if self.control_rotation is not None:
             if self._control_rotation_runner is None or self._control_rotation_runner.profile != self.control_rotation:
@@ -1194,7 +1207,8 @@ class CombatController:
         self._control_arrived = now
         self._control_who_next = now
         self._control_transit = 0.
-        self._manual_locked = False
+        if not (hasattr(self, 'is_field_locked_on') and self.is_field_locked_on()):
+            self._manual_locked = False
         pending = self._control_pending.pop('switch', None)
         if pending is not None:
             self._control_record.count(self._control_record.acks, 'switch')
@@ -1375,7 +1389,7 @@ class CombatController:
             if slot_hp is not None and slot_hp >= 0.08:
                 rest = min(REFUSED_REST * streak, 15.0)
             else:
-                rest = REFUSED_REST if streak == 1 else (20.0 if streak == 2 else 300.0)
+                rest = REFUSED_REST if streak == 1 else (REFUSED_REST * 3.0 if streak == 2 else 300.0)
             logger.warning(f'Switch to slot {pending.slot} not taken twice (streak {streak}), it rests {rest:.1f}s')
             self._control_record.count(self._control_record.fails, 'switch')
             self._control_refused[pending.slot] = now + rest
@@ -1693,7 +1707,8 @@ class CombatController:
               or (not throttle and self._control_generic)) and self.field_switch(hp):
             # A low member goes out at once (the healthiest comes in), and the generic rotation of a team not known
             self.control_release()
-            self._manual_locked = False
+            if not (hasattr(self, 'is_field_locked_on') and self.is_field_locked_on()):
+                self._manual_locked = False
             self._control_transit = now + SWITCH_ACK
             action = 'switch'
         elif burst_window and self._control_wants('ultimate', ultimate, now):
