@@ -5074,16 +5074,51 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             return False
 
         def _heal_at_nearest_star_node(plane_id: int) -> None:
-            """Teleport once to the nearest unlocked `star_node` (`星脉节点`) for a free 100% full-team heal."""
+            """Teleport to the nearest unlocked `star_node` (`星脉节点`) and step inside its pillar aura to 100% HP."""
             if not hasattr(self, 'world_teleports') or not hasattr(self, 'teleport'):
                 return
             star_nodes = [tp for tp in self.world_teleports(plane_id) if getattr(tp, 'kind', '') == 'star_node']
             if not star_nodes:
                 return
-            tp = min(star_nodes, key=lambda t: math.dist(t.landing, stop.position))
+            real_pillars = [
+                tp
+                for tp in star_nodes
+                if getattr(tp, 'position', None)
+                and getattr(tp, 'landing', None)
+                and math.dist(tp.position, tp.landing) <= 35.0
+            ]
+            pool = real_pillars or star_nodes
+            tp = min(pool, key=lambda t: math.dist(t.landing, stop.position))
             logger.info(f'WorldBoss {label}: low HP retreat, healing party to 100% at {tp.cn}')
-            if self.teleport(tp) and hasattr(self, 'map_init'):
-                self.map_init(tp.arrival_plane, tp.landing)
+            if self.teleport(tp):
+                if hasattr(self, 'map_init'):
+                    self.map_init(tp.arrival_plane, tp.landing)
+                pillar_pos = getattr(tp, 'position', None)
+                if (
+                    pillar_pos
+                    and getattr(tp, 'landing', None)
+                    and math.dist(pillar_pos, tp.landing) <= 35.0
+                    and hasattr(self, 'goto_no_chest_detour')
+                ):
+                    prev_fly = getattr(self, 'NAV_FLY', True)
+                    self.NAV_FLY = False
+                    try:
+                        self.goto_no_chest_detour(Waypoint(tuple(pillar_pos), threshold=2.2, speed='run', timeout=12.0))
+                    finally:
+                        self.NAV_FLY = prev_fly
+                    if hasattr(self, 'loop') and hasattr(self, 'hp_ratio') and hasattr(self, 'team_side_hp'):
+                        heal_t = Timer(3.5, count=5).start()
+                        for _ in self.loop(timeout=5.0):
+                            act_hp = self.hp_ratio() if (not hasattr(self, 'is_hp_bar') or self.is_hp_bar()) else 1.0
+                            sides_hp = self.team_side_hp()
+                            if (
+                                act_hp is not None
+                                and act_hp >= 0.96
+                                and all(sh is not None and sh >= 0.96 for sh in sides_hp)
+                            ):
+                                break
+                            if heal_t.reached():
+                                break
 
         def _engage_once() -> str:
             """Run one weaken-and-catch (or pure fight) engagement (`'win'|'caught'|'none'|'retreat'|'shiny'`)."""
@@ -5132,6 +5167,30 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             finally:
                 if follower_was_out and self.is_in_main():
                     self.follower_set(True)
+
+        if (
+            stop.target is not None
+            and hasattr(getattr(self, 'device', None), 'stuck_record_add')
+            and hasattr(self, 'is_hp_bar')
+            and hasattr(self, 'hp_ratio')
+            and hasattr(self, 'team_side_hp')
+            and self.is_in_main()
+            and self.is_hp_bar()
+        ):
+            pre_hp = self.hp_ratio()
+            pre_sides = self.team_side_hp()
+            if (pre_hp is not None and pre_hp < 0.65) or any(sh is None or sh < 0.65 for sh in pre_sides):
+                logger.info(
+                    f'WorldBoss {label}: pre-fight team HP low (active={pre_hp}, sides={pre_sides}), '
+                    f'healing at Star-vein node before engaging'
+                )
+                _heal_at_nearest_star_node(stop.target.plane)
+                if hasattr(self, 'goto_no_chest_detour'):
+                    self.goto_no_chest_detour(
+                        Waypoint(tuple(stop.position), threshold=3.5, height=stop.target.height, timeout=165.0)
+                    )
+                    if hasattr(self, 'ensure_on_foot'):
+                        self.ensure_on_foot()
 
         _try_boss_pedestal_trigger()
         res = _engage_once()
