@@ -25,6 +25,10 @@ SOUL_CHECK = Asset(
             area=(930, 471, 982, 487), color=(224, 224, 223)
             # source='~s17_soul_enhance.webp'
         ),
+        Template(
+            lang='jp', area=(927, 468, 982, 488), color=(230, 230, 228)
+            # source='~jp_anima.webp'
+        ),
     )
 )
 # Level-up page of a 灵子: the X, dark on the light page
@@ -45,6 +49,10 @@ SOUL_CONFIRM = Asset(
         Template(
             area=(1122, 655, 1167, 679), color=(98, 100, 101)
             # source='~s17_soul_enhance.webp'
+        ),
+        Template(
+            lang='jp', area=(1085, 653, 1204, 679), color=(80, 82, 84)
+            # source='~jp_anima.webp'
         ),
     )
 )
@@ -77,6 +85,10 @@ SOUL_PICKER_CHECK = Asset(
         Template(
             area=(58, 72, 230, 90), color=(183, 184, 186)
             # source='~s18_soul_material_picker.webp'
+        ),
+        Template(
+            lang='jp', area=(52, 68, 291, 93), color=(215, 213, 206)
+            # source='~jp_anima.webp'
         ),
     )
 )
