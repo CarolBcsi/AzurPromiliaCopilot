@@ -15,6 +15,10 @@ HARVEST_CHECK = Asset(
             area=(592, 191, 690, 214), color=(213, 205, 192)
             # source='~home_collect_1.webp'
         ),
+        Template(
+            lang='jp', area=(568, 189, 731, 217), color=(225, 218, 206)
+            # source='~058_now7.webp'
+        ),
     )
 )
 # Receipt 收获物品: the round X
