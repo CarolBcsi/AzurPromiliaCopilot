@@ -732,6 +732,8 @@ def test_t31_shell_game_opens_each_crate_slot_in_turn_and_restarts_on_a_miss():
     restarts = []
     wm._mg_dismount = lambda: None
     wm._mg_trigger_prompt = lambda *a, **k: '深藏器中·乌咪'
+    wm._t31_is_active = lambda: True
+    wm.is_in_main = lambda: True
     wm._t31_wait_shuffle_end = lambda *a, **k: True
     wm._mg_claim_all_rewards = lambda *a, **k: 'done'
     wm._mg_settle = lambda *a, **k: None
@@ -745,3 +747,46 @@ def test_t31_shell_game_opens_each_crate_slot_in_turn_and_restarts_on_a_miss():
     # The middle slot goes first, then its neighbours; no slot repeats.
     assert opened[0] == spec.object_world_pos(crates[2])
     assert len(set(opened)) == 3
+
+
+def test_t31_wait_shuffle_end_bails_the_moment_the_hud_drops_instead_of_waiting_for_the_deadline():
+    """A wrong-crate dialog (or any early end) must be caught on the next poll, not only at the timeout."""
+    spec = minigame_specs(types=[31])[0]
+    wm = WorldMinigames.__new__(WorldMinigames)
+    actives = iter([True, True, False])
+    wm._t31_is_active = lambda: next(actives, False)
+    wm.is_in_main = lambda: True
+    polls = []
+    wm.loop = lambda timeout=None: (polls.append(1) for _ in range(10))
+
+    assert wm._t31_wait_shuffle_end(spec) is False
+    # Bailed on the 3rd poll (the drop), never ran the other 7 queued-up polls.
+    assert len(polls) == 3
+
+
+def test_t31_wait_shuffle_end_never_seeing_the_hud_also_fails_without_looping_forever():
+    spec = minigame_specs(types=[31])[0]
+    wm = WorldMinigames.__new__(WorldMinigames)
+    wm._t31_is_active = lambda: False
+    wm.is_in_main = lambda: True
+    wm.loop = lambda timeout=None: iter(range(5))
+
+    assert wm._t31_wait_shuffle_end(spec) is False
+
+
+def test_t31_wait_shuffle_end_returns_true_once_the_shuffle_timer_elapses_while_the_hud_stays_up(monkeypatch):
+    from unittest.mock import MagicMock
+
+    import tasks.explore.minigames.runner as mg_runner
+
+    spec = minigame_specs(types=[31])[0]
+    wm = WorldMinigames.__new__(WorldMinigames)
+    wm._t31_is_active = lambda: True
+    wm.is_in_main = lambda: True
+    wm.loop = lambda timeout=None: iter(range(3))
+    fake_timer = MagicMock()
+    fake_timer.start.return_value = fake_timer
+    fake_timer.reached.return_value = True
+    monkeypatch.setattr(mg_runner, 'Timer', lambda *a, **k: fake_timer)
+
+    assert wm._t31_wait_shuffle_end(spec) is True

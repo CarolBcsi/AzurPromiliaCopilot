@@ -189,7 +189,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
             folder = Path('/root/apc-captures/mg_fail') / datetime.now().strftime('%Y%m%d')
             folder.mkdir(parents=True, exist_ok=True)
-            image_save(folder / f'T{spec.type:02d}_pl{spec.id}_{tag}_{datetime.now():%H%M%S}.png', img)
+            path = folder / f'T{spec.type:02d}_pl{spec.id}_{tag}_{datetime.now():%H%M%S}.png'
+            image_save(str(path), img)
         except Exception as e:
             logger.warning(f'WorldMinigames: diag capture failed: {e}')
 
@@ -1302,14 +1303,33 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         """True while the `挑战目标 / 重新挑战` HUD of a running challenge sits under the minimap."""
         return bool(self.appear(MG_SUBMAP_CHALLENGE_CHECK))
 
-    def _t31_wait_shuffle_end(self, shuffle_s: float = 15.0) -> bool:
-        """Wait out the intro + crate shuffle (about 14 s after the trigger) while the challenge HUD stays up."""
-        shuffle = Timer(shuffle_s, count=int(shuffle_s * 2)).start()
-        for _ in self.loop(timeout=shuffle_s + 20.0):
-            if self.is_in_main() and not self._t31_is_active() and shuffle.reached():
+    def _t31_wait_shuffle_end(self, spec: MinigameSpec, shuffle_s: float = 15.0, poll_s: float = 1.0) -> bool:
+        """
+        Wait out the intro + crate shuffle (about 14 s after the trigger) while the challenge HUD stays up.
+        Polls every `poll_s` instead of checking only once at the deadline, so a HUD that never showed up
+        (an unhandled intro drawer) or one that dropped mid-shuffle (a wrong-crate dialog already closed
+        the round) is told apart and logged, rather than both looking like a plain timeout.
+        """
+        seen_active = False
+        shuffle = Timer(shuffle_s, count=int(shuffle_s / poll_s) + 3).start()
+        poll = Timer(poll_s, count=3).start()
+        for _ in self.loop(timeout=shuffle_s + 15.0):
+            active = self._t31_is_active()
+            if active and not seen_active:
+                seen_active = True
+                logger.info(f'T31 pl={spec.id}: challenge HUD confirmed active')
+            elif seen_active and not active:
+                logger.warning(
+                    f'T31 pl={spec.id}: challenge HUD dropped before the shuffle finished '
+                    f'(in_main={self.is_in_main()})'
+                )
                 return False
             if shuffle.reached():
-                return self._t31_is_active()
+                if not seen_active:
+                    logger.warning(f'T31 pl={spec.id}: challenge HUD never appeared after the trigger')
+                return active
+            if poll.reached():
+                poll.reset()
         return False
 
     def _t31_try_crate(self, spec: MinigameSpec, pos: tuple[float, float, float]) -> bool:
@@ -1339,8 +1359,12 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         trig = self._mg_trigger_prompt(spec, keywords=('深藏器中', '乌咪', '挑战', '开始', '调查'), wait_s=3.0)
         if trig is None:
             return FAILED
+        if not self.is_in_main() and not self._t31_is_active():
+            # Some instances show a right-side preview drawer first; confirm it before the crates shuffle.
+            self._mg_dismiss_intro(start_drawer=True)
         for rnd, idx in enumerate(order):
-            if not self._t31_wait_shuffle_end():
+            if not self._t31_wait_shuffle_end(spec):
+                self._mg_diag(spec, 'no_shuffle_hud')
                 break
             logger.info(f'T31 pl={spec.id}: round {rnd + 1}, opening crate slot {idx + 1}/{len(crates)}')
             solved = self._t31_try_crate(spec, crates[idx])
