@@ -524,6 +524,7 @@ steps:
         assert main._control_low_hp_swap_slot(0.41, 100.0) is None
         # Critical <24% HP prefers the healthier living dealer (33% >= 28%) over support!
         assert main._control_low_hp_swap_slot(0.18, 100.0) == 2
-        # If the other dealer is KO'd/refused, critical <24% HP evacuates to support (slot 3).
+        # If the other dealer is KO'd/refused, dealers in [0.12, 0.45) keep DPS; critical <12% evacuates to support.
         main._control_refused[2] = 250.0
-        assert main._control_low_hp_swap_slot(0.18, 100.0) == 3
+        assert main._control_low_hp_swap_slot(0.18, 100.0) is None
+        assert main._control_low_hp_swap_slot(0.10, 100.0) == 3

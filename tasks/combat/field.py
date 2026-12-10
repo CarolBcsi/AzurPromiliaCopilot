@@ -548,14 +548,15 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         self._manual_locked = False
                         last_bars, last_plates = [], []
                         continue
+                    retreat_hp = 0.08 if (boss is not None and catch_hp <= 0) else FIELD_RETREAT_HP
                     hp = self.hp_ratio() if self.is_hp_bar() else None
                     now_hp = time.time()
-                    if hp is not None and hp >= FIELD_RETREAT_HP:
+                    if hp is not None and hp >= retreat_hp:
                         low_hp_streak = 0
                         self._urgent_null_tries = 0
                         self._urgent_side_tries = {}
                         urgent_grace.clear()
-                    elif hp is not None and hp < FIELD_RETREAT_HP:
+                    elif hp is not None and hp < retreat_hp:
                         low_hp_streak += 1
                     # By hand the controller swaps a low member itself
                     if not manual and self.field_switch(hp):
@@ -563,7 +564,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         continue
                     # Require >=2 consecutive low-HP frames (outside tag-in flash) before urgent swap/retreat;
                     # during the 1.6s grace window fall through to `control_step` so dodges/ultimates keep firing!
-                    if hp is not None and hp < FIELD_RETREAT_HP and low_hp_streak >= 2:
+                    if hp is not None and hp < retreat_hp and low_hp_streak >= 2:
                         in_grace = (urgent_grace.started() and not urgent_grace.reached()) or (
                             now_hp - last_ctrl_switch_at < 1.6
                         )

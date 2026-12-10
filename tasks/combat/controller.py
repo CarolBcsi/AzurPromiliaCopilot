@@ -1434,7 +1434,7 @@ class CombatController:
         if not any(s is not None for s in sides):
             return None
         side_map = dict(zip(sides, self.team_side_hp()))
-        dealer_floor = 0.28 if hp < 0.25 else FIELD_SWITCH_HP
+        dealer_floor = 0.18 if hp < 0.25 else FIELD_SWITCH_HP
         dealer_cands = []
         support_cands = []
         for s in sides:
@@ -1447,7 +1447,7 @@ class CombatController:
                 continue
             m = self._control_members.get(s)
             if m is not None and m.profile.is_support:
-                if hp < 0.24 and sh >= 0.30:
+                if hp < 0.12 and sh >= 0.22:
                     support_cands.append(s)
             elif sh >= dealer_floor:
                 dealer_cands.append(s)
@@ -1504,7 +1504,7 @@ class CombatController:
             if (cast is not None and now - cast >= SUPPORT_STAY) or here >= SUPPORT_MAX:
                 if main != slot:
                     return main
-                # If all dealers are in [0.24, 0.45) HP, still rotate back to the healthiest living dealer
+                # If all dealers are in [0.13, 0.45) HP, still rotate back to the healthiest living dealer
                 # instead of stranding the support on field indefinitely
                 alive_dealers = [
                     s
@@ -1513,7 +1513,7 @@ class CombatController:
                     and s in sides
                     and now >= self._control_refused.get(s, -math.inf)
                     and side_hp.get(s) is not None
-                    and side_hp[s] >= 0.24
+                    and side_hp[s] >= 0.13
                 ]
                 if alive_dealers:
                     return max(alive_dealers, key=lambda s: side_hp[s])
