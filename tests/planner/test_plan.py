@@ -338,3 +338,20 @@ class TestPlanFile:
         dash = dashboard_values(plan, srcs, days)
         assert dash['PlanOverall']['Eta'] == '-'
         assert dash['PlanCharacter1']['Eta'] == '末音 -'
+
+    def test_daily_sources_unlocks_lower_tier_gear_essence_before_higher_tiers(self):
+        # At 星识 38, 千锤百炼 IV unlocks (`凝聚/涌动/萦光`, zero `普通的灵粹 1600031`).
+        # `daily_sources(38)` must include `千锤百炼 II` for `普通的灵粹`, and `farm_next` must prioritize
+        # `千锤百炼 II` while +0..+2 gear is still gated on `普通的灵粹`.
+        srcs = daily_sources(38, 'highest')
+        forge_diffs = [s.difficulty for s in srcs if s.stage is FORGE]
+        assert forge_diffs == [4, 2]
+        needs = [
+            Need(item=('common_item', 1600031), amount=30, owner='末音', part='gear', weight=0.5, short=30),
+            Need(item=('common_item', 1600032), amount=20, owner='末音', part='gear', weight=0.5, short=20),
+            Need(item=('common_item', 1600033), amount=20, owner='末音', part='gear', weight=0.5, short=20),
+            Need(item=('common_item', 1600034), amount=20, owner='末音', part='gear', weight=0.5, short=20),
+        ]
+        pick = farm_next(srcs, needs, stamina=240)
+        assert pick is not None
+        assert pick[0].stage is FORGE and pick[0].difficulty == 2

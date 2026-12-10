@@ -6,7 +6,7 @@ dungeon_auto_claimed() so the next pick of the day knows what came in; the Plann
 from alasio.logger import logger
 
 from tasks.dungeon.keywords import DailyDungeon
-from tasks.planner.farm import daily_sources, farm_next, need_reason, source_of
+from tasks.planner.farm import ROMAN, daily_sources, farm_next, need_reason, source_of
 from tasks.planner.model import item_text, plan_load, plan_save
 
 AUTO = 'auto'
@@ -16,6 +16,8 @@ AUTO_IDLE = 'DailyDungeon_101'
 
 
 class DungeonPlanner:
+    dungeon_auto_difficulty = None
+
     def dungeon_is_auto(self):
         return self.config.Dungeon.Stage == AUTO
 
@@ -30,16 +32,19 @@ class DungeonPlanner:
         """
         plan = plan_load(self.config)
         if plan is None:
+            self.dungeon_auto_difficulty = None
             logger.warning('No growth plan yet (task Planner), farm the stage of no plan')
             return DailyDungeon.find(AUTO_IDLE), 0
         sources = daily_sources(plan.player_level, self.config.Dungeon.Difficulty, lower)
         found = farm_next(sources, plan.needs, stamina=10 ** 6)
         if found is None:
+            self.dungeon_auto_difficulty = None
             short = {item_text(item): n for item, n in plan.shortfall().items()}
             logger.info(f'[DungeonPlan] nothing a stage gives is short ({short}), '
                         f'farm {DailyDungeon.find(AUTO_IDLE).cn}')
             return DailyDungeon.find(AUTO_IDLE), 0
         source, runs, first = found
+        self.dungeon_auto_difficulty = ROMAN[source.difficulty - 1]
         logger.info(f'[DungeonPlan] {need_reason(source, first)}; {runs} claims')
         return source.stage, runs
 

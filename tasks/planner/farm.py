@@ -101,13 +101,28 @@ def fight_difficulty(stage, player_level, difficulty='highest', lower=0):
 def daily_sources(player_level, difficulty='highest', lower=0):
     """
     Returns:
-        list[Source]: Every stage of 日常委托 at the difficulty it would be fought, in the order of the catalog
+        list[Source]: Every stage of 日常委托 at the difficulty it would be fought (plus the highest unlocked lower
+            difficulty for any lower-tier material that ceases dropping at `level`, e.g. `普通的灵粹` on `千锤百炼 II`
+            and `·烁` on `首领挑战 I`), in the order of the catalog
     """
     out = []
     for stage in sorted(DailyDungeon.all(), key=lambda d: (d.tab_keyword.sort, d.sort)):
         level = fight_difficulty(stage, player_level, difficulty, lower)
-        if level is not None:
-            out.append(source_of(stage, level))
+        if level is None:
+            continue
+        top_src = source_of(stage, level)
+        out.append(top_src)
+        covered = {item for item, amt in top_src.drops if amt > 0}
+        opened = [
+            d for d in stage.difficulties
+            if d < level and (player_level <= 0 or unlock_player_level(stage.stage(d).unlock) <= player_level)
+        ]
+        for d in reversed(opened):
+            src = source_of(stage, d)
+            new_items = {item for item, amt in src.drops if amt > 0} - covered
+            if new_items:
+                out.append(src)
+                covered |= new_items
     return out
 
 
@@ -147,6 +162,21 @@ def closes(source, needs):
     return out
 
 
+# Sequential gear enhancement essences (普通的灵粹 -> 凝聚 -> 涌动 -> 萦光 -> 幻彩): higher tiers cannot be spent while
+# equipped gear is still gated on a lower tier
+GEAR_ESSENCE_IDS = (1600031, 1600032, 1600033, 1600034, 1600035)
+
+
+def _prereq_factor(need, short_items):
+    """Decay higher-tier gear essences while any lower-tier prerequisite essence is still short in `needs`."""
+    item = need.item
+    if isinstance(item, tuple) and len(item) == 2 and item[0] == 'common_item' and item[1] in GEAR_ESSENCE_IDS:
+        lower_short = sum(1 for eid in GEAR_ESSENCE_IDS if eid < item[1] and ('common_item', eid) in short_items)
+        if lower_short:
+            return 0.4 ** lower_short
+    return 1.0
+
+
 def score(source, needs, price):
     """
     Returns:
@@ -154,7 +184,14 @@ def score(source, needs, price):
     """
     if source.cost <= 0:
         return 0.
-    return sum(amount * price[need.item] * need.weight for need, amount in closes(source, needs)) / source.cost
+    short_items = {n.item for n in needs if n.short > 0}
+    return (
+        sum(
+            amount * price[need.item] * need.weight * _prereq_factor(need, short_items)
+            for need, amount in closes(source, needs)
+        )
+        / source.cost
+    )
 
 
 def best_source(sources, needs, price=None):

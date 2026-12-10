@@ -297,9 +297,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             safer_known = [
                 i
                 for i, h in enumerate(side_hp)
-                if not _side_blocked(i) and h is not None and h >= max(0.14, (hp or 0.) + 0.06)
+                if not _side_blocked(i) and h is not None and h >= max(0.08, (hp or 0.) + 0.04)
             ]
-            unknown_slots = [i for i, h in enumerate(side_hp) if not _side_blocked(i) and h is None]
+            any_visible_hp = any(h is not None for h in side_hp)
+            unknown_slots = (
+                []
+                if any_visible_hp
+                else [i for i, h in enumerate(side_hp) if not _side_blocked(i) and h is None]
+            )
             if healthy_known:
                 index = max(healthy_known, key=lambda i: side_hp[i])
             elif safer_known:

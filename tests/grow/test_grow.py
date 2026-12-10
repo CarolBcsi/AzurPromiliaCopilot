@@ -414,3 +414,22 @@ class TestLivePopups:
         monkeypatch.setattr(main, 'kibo_feed', lambda plan_fn, what='': (fed_rows.append(what) or (53, 60)))
         assert main.grow_team_kibo(player_level=38) is True
         assert len(fed_rows) == 3
+
+    @image('base/world_day.webp')
+    def test_ocr_star_owned_parses_1m_and_gear_affordable_detects_count_shortfall(self, main: Grow, monkeypatch):
+        from tasks.grow import gear as gear_mod
+        from tasks.planner.stock import OcrBagUni
+
+        # 1. `OCR_STAR_OWNED` uses `OcrBagUni` so `'1m'` (`1,000,000+` 尤尼) parses as `1000000` instead of `1`.
+        assert isinstance(gear_mod.OCR_STAR_OWNED, OcrBagUni)
+        assert gear_mod.OCR_STAR_OWNED.format_result(gear_mod.OCR_STAR_OWNED.after_process('1m')) == 1_000_000
+
+        # 2. `gear_enhance_affordable` flags `owned < needed` from `counts` even when CloudWeb thin red pixels <= 15.
+        monkeypatch.setattr(main, 'appear', lambda btn, *a, **kw: btn is gear_mod.GEAR_ENHANCE_CONFIRM)
+        monkeypatch.setattr(gear_mod, 'red_pixels', lambda _img, _area: 0)
+        monkeypatch.setattr(gear_mod.OCR_GEAR_COST, 'ocr_single_line', lambda _img: 500)
+        monkeypatch.setattr(gear_mod.OCR_UNI, 'ocr_single_line', lambda _img: 1_000_000)
+        vals = iter(['0/2', '3689/8', '3456/100', ''])
+        monkeypatch.setattr(gear_mod.Ocr, 'ocr_single_line', lambda _self, _img: next(vals))
+        ok, cost, uni = main.gear_enhance_affordable(uni_reserve=100_000)
+        assert ok is False and cost == 500 and uni == 1_000_000

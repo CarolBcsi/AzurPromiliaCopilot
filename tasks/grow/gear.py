@@ -1,3 +1,5 @@
+import re
+
 import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -11,6 +13,7 @@ from module.base.button import ClickButton
 from module.ocr.ocr import Digit, Ocr
 from tasks.grow.character import OCR_UNI, POPUP_BLANK
 from tasks.grow.soul import EQUIP_TAB, GrowSoul
+from tasks.planner.stock import OcrBagUni
 
 # Tab 装备 of 角色: the five pieces above 详情 / 一键装备, left to right: earring, pants, weapon, top, ring
 GEAR_SLOTS = (
@@ -28,7 +31,7 @@ OCR_GEAR_COST = Digit((895, 610, 975, 636), name='OCR_GEAR_COST')
 # The confirm of 一键赐予: the cost bar (element particles of one or more elements, then 尤尼; its items move with
 # their number), the 尤尼 owned (top right, further right than on the other pages)
 OCR_STAR_COST = Ocr((270, 508, 1000, 533), name='OCR_STAR_COST')
-OCR_STAR_OWNED = Digit((1160, 24, 1252, 52), name='OCR_STAR_OWNED')
+OCR_STAR_OWNED = OcrBagUni((1160, 24, 1252, 52), name='OCR_STAR_OWNED')
 # 尤尼 one 一键赐予 can cost at most: 5 runes of a rank, 2000 each (talent_rune equipRuneThroughCoin + the dialog)
 STAR_UNI_BOUND = 10000
 
@@ -144,8 +147,12 @@ class GrowGear(GrowSoul):
         short = [i for i, area in enumerate(GEAR_MATERIALS) if red_pixels(image, area) > 15]
         cost = OCR_GEAR_COST.ocr_single_line(image)
         uni = OCR_UNI.ocr_single_line(image)
-        # Owned / needed of each material, for the log of what was spent
+        # Owned / needed of each material, for the log of what was spent (and thin-red CloudWeb shortfall fallback)
         counts = [Ocr(area, name='OCR_GEAR_MATERIAL').ocr_single_line(image) for area in GEAR_MATERIALS]
+        for i, c in enumerate(counts):
+            m = re.match(r'^(\d+)/(\d+)$', c.strip())
+            if m and int(m.group(1)) < int(m.group(2)) and i not in short:
+                short.append(i)
         logger.attr('GearLevelCost', f'{[c for c in counts if c]} + {cost} 尤尼')
         if short:
             logger.info(f'Materials short: cells {short}')

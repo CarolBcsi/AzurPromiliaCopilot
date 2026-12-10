@@ -291,13 +291,17 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
             if stage != dungeon:
                 logger.warning(f'{dungeon.cn} was lost on every difficulty today, '
                                f'use {stage.cn} for the rest of the day')
-            _, top = self.dungeon_difficulty_top(stage, conf.Difficulty)
-            lower = difficulty_lower(losses, conf.Fallback, conf.FallbackLosses)
+            auto_diff = getattr(self, '_dungeon_target_difficulty', None)
+            use_auto = bool(auto_diff and stage == dungeon)
+            target_diff = auto_diff if use_auto else conf.Difficulty
+            eff_losses = max(0, losses - getattr(self, '_dungeon_auto_base_losses', 0)) if use_auto else losses
+            _, top = self.dungeon_difficulty_top(stage, target_diff)
+            lower = difficulty_lower(eff_losses, conf.Fallback, conf.FallbackLosses)
             if lower <= top:
                 if lower:
                     logger.warning(f'{losses} lost fights of {stage.cn} count, use difficulty '
                                    f'{DIFFICULTY_NAMES[top - lower]} for the rest of the day')
-                difficulty = self.dungeon_difficulty_set(stage, conf.Difficulty, lower=lower)
+                difficulty = self.dungeon_difficulty_set(stage, target_diff, lower=lower)
                 return stage, difficulty
             # Every difficulty of this stage was lost, the losses beyond them go to the next stage
             losses -= conf.FallbackLosses * (top + 1)
@@ -602,7 +606,13 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         lower = difficulty_lower(self.config.DungeonLossesToday.Value, conf.Fallback, conf.FallbackLosses)
         stage, runs = self.dungeon_auto_next(lower)
         while 1:
-            result = self.dungeon_run(stage, reserve, limit=runs)
+            self._dungeon_target_difficulty = getattr(self, 'dungeon_auto_difficulty', None)
+            self._dungeon_auto_base_losses = self.config.DungeonLossesToday.Value
+            try:
+                result = self.dungeon_run(stage, reserve, limit=runs)
+            finally:
+                self._dungeon_target_difficulty = None
+                self._dungeon_auto_base_losses = 0
             if result != 'limit':
                 return result
             # The claims of that stage are made, another one is worth a look only with the stamina for it
