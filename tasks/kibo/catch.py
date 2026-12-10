@@ -201,23 +201,43 @@ class AimHold:
         self.release()
 
 
-def aim_sweep(left=300, right=210, step=12, rows=(0, 24)):
+def aim_sweep(left=300, right=210, step=15, rows=(0, 24, -24)):
     """
-    Finger offsets of the aim, one continuous stroke: from straight ahead to the right in the first row, back
-    across to the left in the second row (a bit lower, for the kibo closer to the feet), then back to the middle.
+    Finger offsets of the aim, one continuous stroke: from straight ahead to the right on the horizon row,
+    back across to the left on the lower row (for ground kibo close to the feet), back to the middle along
+    the left horizon, then across the upper row (for tall or uphill kibo above the horizon) and back to `(0, 0)`.
     The finger stays on the screen: from the throw button it reaches ~210 px to the right and ~300 px to the
     left, the camera turns ~4 px of scene per px, which with the width of the screen covers ~200 degrees.
 
     Yields:
         tuple[int, int]: (dx, dy) px from where the finger went down
     """
-    top, low = rows
+    if len(rows) == 2:
+        top, low = rows
+        for dx in range(0, right + 1, step):
+            yield dx, top
+        for dx in range(right, -left - 1, -step):
+            yield dx, low
+        for dx in range(-left, 1, step):
+            yield dx, top
+        return
+    mid, low, high = rows[0], rows[1], rows[2]
+    back_step = min(step * 2, 30)
     for dx in range(0, right + 1, step):
-        yield dx, top
+        yield dx, mid
     for dx in range(right, -left - 1, -step):
         yield dx, low
     for dx in range(-left, 1, step):
-        yield dx, top
+        yield dx, mid
+    for dx in range(0, right + 1, step):
+        yield dx, high
+    for dx in range(right - back_step, 0, -back_step):
+        yield dx, high
+    for dx in range(0, -left - 1, -step):
+        yield dx, high
+    for dx in range(-left, 0, back_step):
+        yield dx, mid
+    yield 0, mid
 
 
 def boss_aim_sweep(left=160, right=160, step=20):
@@ -243,29 +263,31 @@ def boss_aim_sweep(left=160, right=160, step=20):
     yield 0, 0
 
 
-def wild_fly_sweep(left=192, right=192, step=16):
+def wild_fly_sweep(left=192, right=192, step=24):
     """
-    Fast, dense serpentine 3-elevation crosshair sweep for hovering/flying & plate-less (`behaviorType=2`)
-    wild kibos (e.g. `小浮蝶`, `浮蝶`, `幻蝶` hovering 3-7 m up):
-    probes elevated center first (`-35`, `-60`, `0`), then sweeps `-35` (primary hover band), `-60` (high
-    hover), and `0` (horizon) at 16 px steps (~65 screen px) so the crosshair lands on the body without
-    requiring a slow post-lock centering pass.
+    Fast, dense serpentine 4-elevation crosshair sweep for plate-less (`behaviorType=2`) and aggroed
+    wild kibos (covers both ground critters like `苗鸡`/`菜鸡`/`木灵仔` at `dy=+22` and hovering species
+    like `小浮蝶`/`浮蝶`/`幻蝶` hovering 3-7 m up at `dy=-35`/`-60`):
+    probes center across all 4 elevations first (`-35`, `+22`, `-60`, `0`), then sweeps `0` (horizon),
+    `+22` (ground), `-35` (primary hover / uphill), and `-60` (high hover) at 24 px steps (~96 screen px,
+    within mobile `准心吸附` 127 px capture radius).
 
     Yields:
         tuple[int, int]: (dx, dy) finger px from throw button origin
     """
     yield 0, -35
+    yield 0, 22
     yield 0, -60
     yield 0, 0
-    # Smooth serpentine across [-left .. +right] on primary hover band (-35), then high (-60)
     for dx in range(0, right + 1, step):
-        yield dx, -35
-    for dx in range(right - step, -left - 1, -step):
-        yield dx, -35
-    for dx in range(-left, right + 1, step):
-        yield dx, -60
-    # Horizon row (0) for perched / grounded kibos
+        yield dx, 0
     for dx in range(right, -left - 1, -step):
+        yield dx, 22
+    for dx in range(-left, right + 1, step):
+        yield dx, -35
+    for dx in range(right, -left - 1, -step):
+        yield dx, -60
+    for dx in range(-left + step, 0, step):
         yield dx, 0
     yield 0, 0
 
@@ -507,18 +529,20 @@ class KiboCatchUI(UI):
                 card = (x1 - 9, y1 - 17, x2 + 8, y2 + 12)
                 count = (x1 - 4, y2 + 3, x2 + 6, y2 + 19)
             number = Digit(count, name=f'OCR_CARD_{index}').ocr_single_line(image)
-            if number <= 0 and not selected:
-                # Single digits (e.g. '2' on slot 4) can touch the bright card border at y2+3 and read as '二';
-                # retry slightly lower with 3x upscaled white-text isolation.
-                x1c, y1c = max(x1 - 4, 0), max(y2 + 5, 0)
-                x2c, y2c = min(x2 + 6, image.shape[1]), min(y2 + 21, image.shape[0])
+            if (number <= 0 and not selected) or (selected and number in (0, 1)):
+                # Single digits (e.g. '2' on slot 4) can touch the bright card border at y2+3 and read as '二',
+                # and '11' on a selected card can clip one '1' inside `x1+1..x2-1`; retry with 3x white-text isolation.
+                x1c, y1c = max(x1 - (3 if selected else 4), 0), max(y2 + 5, 0)
+                x2c, y2c = min(x2 + (4 if selected else 6), image.shape[1]), min(y2 + 21, image.shape[0])
                 crop = image[y1c:y2c, x1c:x2c]
                 if crop.size:
                     up = cv2.resize(crop, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
                     _, mask = cv2.threshold(up.min(axis=2), 185, 255, cv2.THRESH_BINARY_INV)
-                    number = Digit((0, 0, up.shape[1], up.shape[0]), name=f'OCR_CARD_{index}_UP').ocr_single_line(
+                    up_num = Digit((0, 0, up.shape[1], up.shape[0]), name=f'OCR_CARD_{index}_UP').ocr_single_line(
                         cv2.cvtColor(mask, cv2.COLOR_GRAY2RGB)
                     )
+                    if number <= 0 or up_num >= 10:
+                        number = up_num
             fam = card_family(image, card)
             if fam in FAMILIES:
                 idx = FAMILIES.index(fam)

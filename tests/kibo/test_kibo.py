@@ -67,7 +67,7 @@ class StubKibo(KiboCatch):
         self.kibo_sighted = {'plate_y': 300, 'bearing': bearing}
         return bearing
 
-    def kibo_approach(self, bearing, far=True):
+    def kibo_approach(self, bearing, far=True, plate_y=None):
         self.approached.append(bearing)
         return 0
 
@@ -341,3 +341,40 @@ class TestKiboCodexOrder:
         assert steps == 1
         assert cam_targets[0] == 303
         assert cam_targets[-1] != 303 and 280 <= cam_targets[-1] <= 290
+
+        # 3. Distance-scaled approach caps prevent 4-run overshoots on mid/near kibos and aggro transitions
+        assert app._kibo_approach_cap(306) == 0
+        assert app._kibo_approach_cap(292) == 0
+        assert app._kibo_approach_cap(241) == 1
+        assert app._kibo_approach_cap(208) == 1
+        assert app._kibo_approach_cap(180) == 2
+        assert app._kibo_approach_cap(96) == 3
+
+        # Aggroed plate -> red HP bar during approach triggers FIGHT_LOCKON + wild_fly_sweep (`use_plates=False`)
+        aggro_taps = []
+        aggro_catches = []
+        aggro = KiboCatch(
+            config=Config('template', task='KiboCatch'),
+            device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)),
+        )
+        aggro.device.screenshot = lambda: aggro.device.image
+        aggro.kibo_log = KiboSpotLog(ConfigFile('aggro', 'kibo', folder=str(tmp_path)))
+        aggro.kibo_record = record_at(tmp_path)
+        aggro.kibo_need = 5
+        aggro.kibo_follower_away = lambda: None
+        aggro.kibo_sighted = {'plate_y': 260, 'bearing': 120}
+        aggro.kibo_look = lambda: 120.0
+        aggro.kibo_approach = lambda brg, far=True, plate_y=None: 0
+        aggro._kibo_spot_has_aggro_bar = lambda: True
+        aggro.field_tap = lambda btn: aggro_taps.append(btn.name)
+        aggro.catch = lambda **kw: (aggro_catches.append(kw) or 'caught')
+        spot_500057 = RouteTarget(
+            position=(-327.2, -388.7), kind='kibo', object_id=202, spawner=52, plane=100000, ref=500057
+        )
+        try:
+            aggro.kibo_need = 1
+            aggro.kibo_stop(RouteStop(position=(-327.2, -388.7), kind='kibo', target=spot_500057))
+        except Exception:
+            pass
+        assert aggro_taps == ['FIGHT_LOCKON']
+        assert aggro_catches[0]['sweep'] is wild_fly_sweep and aggro_catches[0]['use_plates'] is False

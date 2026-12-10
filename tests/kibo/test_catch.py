@@ -175,10 +175,10 @@ class TestSweep:
     def test_one_stroke(self):
         from tasks.kibo.catch import aim_sweep
         points = list(aim_sweep())
-        # From straight ahead to the right, across to the left a row lower, back to the middle
+        # Continuous 3-elevation stroke covering horizon (0), ground (+24), and uphill/tall (-24)
         assert points[0] == (0, 0)
         assert max(p[0] for p in points) == 210 and min(p[0] for p in points) == -300
-        assert {p[1] for p in points} == {0, 24}
+        assert {p[1] for p in points} == {-24, 0, 24}
         assert points[-1] == (0, 0)
         steps = [abs(b[0] - a[0]) + abs(b[1] - a[1]) for a, b in zip(points, points[1:])]
         assert max(steps) <= 32
@@ -196,7 +196,7 @@ class TestSweep:
 
         pts = list(wild_fly_sweep())
         assert pts[0] == (0, -35)
-        assert {p[1] for p in pts} == {-60, -35, 0}
+        assert {p[1] for p in pts} == {-60, -35, 0, 22}
         assert pts[-1] == (0, 0)
 
         # card_choose with min_index steps up through non-boss tiers (white/green/blue) ONLY, NEVER purple/gold

@@ -45,8 +45,10 @@ KIBO_LOOKS = 6
 KIBO_APPROACH_STEPS = 4
 KIBO_APPROACH_SECONDS = 0.6
 KIBO_FACE_SECONDS = 0.15
-# A plate whose icon is above this screen y belongs to a kibo still >~7 m away; approach closer before star-link
-KIBO_FAR_Y = 320
+# A plate whose icon is above this screen y belongs to a kibo still >~9 m away; approach closer before star-link.
+# Note: floating plates of ~1.3-1.8 m tall wild kibos (`猪古力`, `红宝虫`, `迅狼`, `霜刃狼`) project at y=250..310
+# even at 5-8 m (ideal Star-link throw range); setting this to 320 caused 4 blind runs (~13.5 m) past every kibo.
+KIBO_FAR_Y = 250
 # Focal length of the camera in px (FOV 60 degrees over 720 px, PetCatchCameraConfig): screen x -> bearing
 FOCAL_PX = 623.5
 # Hours before the next try when the kibo near the teleports ran out
@@ -205,25 +207,44 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         logger.info('No kibo in sight')
         return None
 
-    def kibo_approach(self, bearing, far=True):
+    @staticmethod
+    def _kibo_approach_cap(plate_y):
         """
-        Close in on a kibo to ~5-8 m with it ahead, a few steps at a time: kibo walk about, a single long run ends
-        beside or past them (live 12-04: 3 of 3 runs of 5 m). Each step faces the kibo and looks for its plate again:
-        a plate high on the screen is far, a run follows; a plate low on the screen is near, the approach ends. Plates
-        of kibo at ~20 m are often missed, so a kibo that was far is run towards on its last bearing until its plate
-        shows near or the steps are used up (live 12-04: one step, then no plate, star-link at ~20 m found nothing).
+        Cap sprint steps (`~3.4 m` each) by initial plate elevation so mid-range kibos (`6-14 m`) are never
+        overshot by 4 blind runs when their passive cyan plate vanishes or turns into an aggro HP bar.
+        """
+        if plate_y is None:
+            return KIBO_APPROACH_STEPS
+        if plate_y >= KIBO_FAR_Y:
+            return 0
+        if plate_y >= 205:
+            return 1
+        if plate_y >= 155:
+            return 2
+        return 3
+
+    def kibo_approach(self, bearing, far=True, plate_y=None):
+        """
+        Close in on a kibo to ~5-9 m with it ahead, a few steps at a time: kibo walk about, a single long run ends
+        beside or past them. Each step faces the kibo and looks for its plate again: a plate high on the screen is
+        far, a run follows; a plate at/below `KIBO_FAR_Y` (`250`) is within ideal throw range, the approach ends.
+        Stops immediately if the wild kibo aggros (`enemy_bars` appears) or a mid-range plate (`y >= 185`) vanishes
+        so we never sprint past the target.
         The last step is a short walk that turns the character to the kibo, star-link mode opens facing it.
 
         Args:
             bearing (float): World bearing of the kibo when it was seen
             far (bool): If its plate was high on the screen when it was seen
+            plate_y (int | float | None): Initial screen y of the spotted plate icon, used to cap max sprint steps
 
         Pages:
             in: page_main
             out: page_main
         """
         steps = 0
-        for _ in range(KIBO_APPROACH_STEPS):
+        max_steps = self._kibo_approach_cap(plate_y) if far else 0
+        last_y = plate_y
+        for _ in range(max_steps):
             if not far:
                 break
             result = self.minimap.update(self.device.screenshot())
@@ -233,11 +254,17 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             steps += 1
             self.camera_set(bearing, threshold=10)
             result = self.minimap.update(self.device.screenshot())
+            if self._kibo_spot_has_aggro_bar():
+                break
             plates = kibo_plates(self.device.image)
             if plates and result.camera is not None:
                 plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
                 bearing = (result.camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
-                far = plate.icon[1] < KIBO_FAR_Y
+                last_y = plate.icon[1]
+                far = last_y < KIBO_FAR_Y
+            elif last_y is not None and last_y >= 185:
+                # Plate was already mid-range before this 3.4 m run and disappeared: stop before overshooting
+                break
         # Always align camera to the final `bearing` (even when `steps > 0` updated `bearing` on the last look),
         # because Star-link mode aims along the camera direction rather than character facing direction.
         self.camera_set(bearing, threshold=10)
@@ -307,18 +334,28 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                 if isinstance(self._kibo_card_min_by_plane, dict):
                     self._kibo_card_min_by_plane[plane] = min_idx
 
+        aggro_swept = False
         for attempt in range(SPOT_TRIES):
             bearing = self.kibo_look() if not plateless else None
             if bearing is None:
-                if attempt == 0 and (plateless or self._kibo_spot_has_aggro_bar()):
+                has_aggro = not plateless and not aggro_swept and self._kibo_spot_has_aggro_bar()
+                if (attempt == 0 and plateless) or has_aggro:
+                    if has_aggro:
+                        aggro_swept = True
                     result = self._kibo_catch_plateless(min_idx=min_idx)
                     _remember_plane_card()
                 else:
                     break
             else:
-                steps = self.kibo_approach(bearing, far=self.kibo_sighted['plate_y'] < KIBO_FAR_Y)
+                plate_y = self.kibo_sighted['plate_y']
+                steps = self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y, plate_y=plate_y)
                 self.kibo_sighted['runs'] = steps
                 extra = {'card_min_index': min_idx} if min_idx > 0 else {}
+                if self._kibo_spot_has_aggro_bar():
+                    if hasattr(self, 'field_tap'):
+                        self.field_tap(FIGHT_LOCKON)
+                    extra['sweep'] = wild_fly_sweep
+                    extra['use_plates'] = False
                 result = self.catch(
                     card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve, **extra
                 )
