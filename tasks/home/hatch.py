@@ -339,8 +339,13 @@ class HomeHatch(HomeBuildingList):
                 self.device.click(POPUP_ADJUST)
                 timer.reset()
             return True
-        if '孵化' in text and '消耗' in text:
-            # 本次孵化将消耗...
+        if (
+            '幻彩' not in text
+            and '秘虹' not in text
+            and ('孵化' in text or '本次孵' in text)
+            and ('消耗' in text or '将消' in text)
+        ):
+            # 本次孵化将消耗... (on CloudWeb the inline card icon can overlap 耗 -> '本次孵化将消 C普通的星卡1')
             return self.appear_then_click(POPUP_CONFIRM, interval=2)
         logger.warning(f'Unexpected dialog, cancel it: {text}')
         return self.appear_then_click(POPUP_CANCEL, interval=2)

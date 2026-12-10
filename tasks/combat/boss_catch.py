@@ -102,6 +102,12 @@ def boss_hp_ratio(image):
             edge_bot = float(image[56, x1:x2 + 1][filled].max(axis=1).mean())
             if fill_luma - max(edge_top, edge_bot) < 40:
                 return None
+        if end + 35 < BOSS_HP_WIDTH:
+            # Reject upper orange-red layers (`hpIndex="4|7"`) draining over a colored lower bar (e.g. `[52, 84, 126]`
+            # in `result.webp`), while preserving translucent empty tracks over sky (`[58, 65, 92]` in `hp_blue.webp`).
+            right_med = np.median(bar[:, end + 30:, :], axis=(0, 1))
+            if float(right_med.max()) >= 115.0 or float(right_med.max() - right_med.min()) >= 45.0:
+                return None
         return round(min(max((end + 1) / float(BOSS_HP_WIDTH), 0.0), 1.0), 4)
     return 0.0
 

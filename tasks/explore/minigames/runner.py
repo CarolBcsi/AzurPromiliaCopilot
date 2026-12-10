@@ -100,7 +100,7 @@ def parse_progress_pair(text: str) -> Optional[tuple[int, int]]:
 FORBIDDEN_DIALOG_WORDS = ('秘虹晶', '购买', '抽取', '放生', '解散', '删除', '移出编队', '星结卡', '体力')
 SAFE_TRIGGER_WORDS = (
     '奇波变身', '触摸花瓣', '触摸', '演奏', '歌唱', '挑战', '指路草', '风铃草',
-    '神圣宝箱', '景观点', '拍照点', '拍摄',
+    '神圣宝箱', '景观点', '拍照点', '拍摄', '点燃', '熄灭', '火坛', '点火', '点亮',
     '神秘的蛋', '神秘', '牢笼', '机关', '解救', '打破',
     '阅读', '调查', '查看', '互动', '开启', '打开', '对话', '触碰', '开始', '游玩',
 )
@@ -1176,8 +1176,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 return FAILED
             self._mg_trigger_prompt(
                 spec,
-                keywords=('启动', '激活', '触碰', '旋转', '交互', '互动', '调查', '开启'),
-                wait_s=2.0,
+                keywords=(
+                    '点燃', '熄灭', '火坛', '点火', '启动', '激活',
+                    '触碰', '旋转', '交互', '互动', '调查', '开启',
+                ),
+                wait_s=4.2,
             )
             self._mg_settle(0.9)
             if not self.is_in_main():
@@ -1186,8 +1189,44 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         return self._mg_claim_all_rewards(spec, require_chest=False)
 
     def solve_t01_wind_chest(self, spec: MinigameSpec) -> str:
-        """Type 1 (`风元素机关宝箱`, 1 instance): cast Anemo (`风`) puzzle skill on `6021050` and claim chest."""
+        """
+        Type 1 (`顺序星石神圣宝箱` / `风元素机关宝箱`, 1 instance `pl=62099`):
+        Activate `btn_tar` (`40010`) and touch each investigation stone in `str_stone_sequence`
+        (`stone1 -> stone2 -> stone3 -> stone4`, `40101`), or cast Anemo (`风`) on `6021050` if present,
+        then claim the `50040 神圣宝箱`.
+        """
         self._mg_dismount()
+        seq_tags = [t.strip() for t in spec.parsed_params().get('str_stone_sequence', '').split(',') if t.strip()]
+        if seq_tags:
+            starters = spec.objects_by_tag('btn_tar') or spec.objects_by_spawner(40010)
+            if starters:
+                s_pos = spec.object_world_pos(starters[0])
+                self._mg_move_to(spec.plane, s_pos, threshold=1.0, allow_fly=not spec.forbid_fly, timeout=20.0)
+                self._mg_dismount()
+                self._mg_trigger_prompt(
+                    spec,
+                    keywords=('开启', '启动', '挑战', '调查', '触碰', '激活', '互动', '开始'),
+                    wait_s=4.2,
+                )
+                self._mg_settle(1.0)
+                if not self.is_in_main():
+                    self._mg_dismiss_intro(start_drawer=True)
+            for tag in seq_tags:
+                nodes = spec.objects_by_tag(tag)
+                if not nodes:
+                    continue
+                npos = spec.object_world_pos(nodes[0])
+                self._mg_move_to(spec.plane, npos, threshold=1.0, allow_fly=not spec.forbid_fly, timeout=28.0)
+                self._mg_dismount()
+                self._mg_trigger_prompt(
+                    spec,
+                    keywords=('调查', '触碰', '点亮', '激活', '开启', '启动', '互动', '查看'),
+                    wait_s=4.0,
+                )
+                self._mg_settle(0.8)
+            self._mg_settle(1.2)
+            return self._mg_claim_all_rewards(spec, require_chest=True)
+
         altars = spec.objects_by_spawner(6021050)
         if altars:
             self._mg_move_to(spec.plane, spec.object_world_pos(altars[0]), threshold=2.0, allow_fly=False, timeout=12.0)

@@ -613,7 +613,7 @@ class KiboCatchUI(UI):
             in: star-link mode
         """
         logger.info(f'Star-link card: {card}, reserve {reserve}')
-        timeout = Timer(6, count=12).start()
+        timeout = Timer(9, count=16).start()
         scrolls = 0
         last_sig = None
         stable_sig = None
@@ -690,7 +690,7 @@ class KiboCatchUI(UI):
                     empty_confirm += 1
                     if empty_confirm < 2:
                         continue
-                if want_high and len(slots) >= 5 and scrolls < 2 and sig != last_sig:
+                if want_high and len(slots) >= 5 and scrolls < 3 and sig != last_sig:
                     # Cheaper cards can push purple/gold below the 5-slot viewport; do not let the truncated
                     # viewport we just read suppress scrolling down to check higher tiers
                     from tasks.combat.boss_catch import boss_card_families
@@ -705,10 +705,14 @@ class KiboCatchUI(UI):
                         last_sig = sig
                         scrolls += 1
                         empty_confirm = 0
+                        cx = int(round(0.5 * (slots[0].button.area[0] + slots[0].button.area[2])))
+                        cx = max(48, min(cx, 84))
                         builder = TouchBuilder(self.device, contact=0)
-                        builder.down(48, 480).commit().wait(60)
-                        builder.move(48, 220).commit().wait(120)
-                        builder.up().commit().wait(200)
+                        builder.down(cx, 520).commit().wait(45)
+                        for step_i in range(1, 11):
+                            y_pos = int(round(520 - (340 * step_i / 10.0)))
+                            builder.move(cx, y_pos).commit().wait(20)
+                        builder.wait(80).up().commit().wait(240)
                         builder.send()
                         continue
                 empty_confirm += 1

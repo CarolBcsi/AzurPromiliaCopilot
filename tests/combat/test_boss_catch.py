@@ -87,6 +87,16 @@ class TestBossHpBar:
             layered[y1:y2 + 1, x1:x1 + split] = (242, 138, 52)
             assert boss_hp_ratio(layered) == pytest.approx(1.0, abs=0.01)
             assert boss_active_layer_ratio(layered) == pytest.approx(ratio, abs=0.01)
+        # 4-bar WorldBoss (`hpIndex="4|7"`, e.g. 炎鬃霸主) Bar 4 (orange-red) draining over dark-blue Bar 3:
+        # `boss_hp_ratio` MUST return `None` (never mistaking dark-blue Bar 3 for the neutral charcoal empty track),
+        # while `boss_active_layer_ratio` tracks Bar 4 cleanly!
+        for ratio in (0.60, 0.16):
+            bar4 = base.copy()
+            split = int(round(ratio * BOSS_HP_WIDTH))
+            bar4[y1:y2 + 1, x1:x1 + split] = (232, 92, 48)
+            bar4[y1:y2 + 1, x1 + split:x1 + BOSS_HP_WIDTH] = (52, 84, 126)
+            assert boss_hp_ratio(bar4) is None
+            assert boss_active_layer_ratio(bar4) == pytest.approx(ratio, abs=0.02)
         for rel in ('combat/team_s1_start.webp', 'combat/hud_xiaoyu.webp', 'kiboduel/battle.webp'):
             assert boss_active_layer_ratio(collection_image(rel)) is None
 

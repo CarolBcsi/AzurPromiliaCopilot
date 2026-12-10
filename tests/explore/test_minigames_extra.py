@@ -612,6 +612,23 @@ def test_sacred_chest_hud_text_and_no_guardian_chamber_never_sprints_off_cliff()
     wm_ch._mg_claim_all_rewards = lambda _sp, require_chest=True: DONE
     assert wm_ch.solve_t17_sacred_chest(spec_62056) == DONE
 
+    # 4. `T01 pl=62099` (`str_stone_sequence='stone1,stone2,stone3,stone4'`) activates `btn_tar` and visits all 4
+    #    stones in exact sequence before claiming `50040 神圣宝箱`.
+    spec_62099 = minigame_spec(62099)
+    assert spec_62099 is not None and spec_62099.type == 1
+    visited_t01 = []
+    wm_t01 = WorldMinigames.__new__(WorldMinigames)
+    wm_t01.device = SimpleNamespace(image=None)
+    wm_t01._mg_dismount = lambda: None
+    wm_t01._mg_settle = lambda _s=1.0: None
+    wm_t01.is_in_main = lambda: True
+    wm_t01._mg_move_to = lambda _pl, pos, **_kw: (visited_t01.append(pos[:2]) or True)
+    wm_t01._mg_trigger_prompt = lambda *_a, **_kw: '调查'
+    wm_t01._mg_claim_all_rewards = lambda _sp, require_chest=True: DONE
+    assert wm_t01.solve_t01_wind_chest(spec_62099) == DONE
+    assert len(visited_t01) == 5
+
+
 
 
 
