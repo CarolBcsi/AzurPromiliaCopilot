@@ -337,3 +337,57 @@ def test_collect_minigame_verifies_chestless_minimap_icon_and_suppresses_fly_sho
     assert seen_nav_fly == [(False, 'run')]
     assert wm.NAV_FLY is True
 
+
+def test_t06_wind_chime_kibo_trigger_and_runner_method_signatures():
+    import ast
+    import inspect
+    from pathlib import Path
+    from types import SimpleNamespace
+    from tasks.combat.field import FIGHT_KIBO
+    from tasks.explore.minigames import runner as runner_mod
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.world.world import DONE
+
+    # 1. Static AST signature audit across every `self.<method>(...)` call in `tasks/explore/minigames/runner.py`.
+    src = Path(runner_mod.__file__).read_text(encoding='utf-8')
+    tree = ast.parse(src)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if isinstance(node.func.value, ast.Name) and node.func.value.id == 'self':
+                mname = node.func.attr
+                fn = getattr(WorldMinigames, mname, None)
+                assert fn is not None, f'Missing method on WorldMinigames at line {node.lineno}: self.{mname}'
+                sig = inspect.signature(fn)
+                has_star = any(isinstance(a, ast.Starred) for a in node.args)
+                has_dstar = any(k.arg is None for k in node.keywords)
+                if not has_star and not has_dstar:
+                    pos_args = [object()] + [object() for _ in node.args]
+                    kw_args = {k.arg: object() for k in node.keywords if k.arg is not None}
+                    sig.bind(*pos_args, **kw_args)
+
+    # 2. `solve_t06_wind_chime` (`pl=10169`) summons follower, aims 1-arg `stop` at `6021220`, clicks `FIGHT_KIBO`,
+    #    and sprints the full `flc`/`des` flower trail without `TypeError`.
+    spec = minigame_spec(10169)
+    assert spec is not None and spec.type == 6
+    wm = WorldMinigames.__new__(WorldMinigames)
+    clicked = []
+    aimed = []
+    wm.device = SimpleNamespace(
+        image=np.zeros((720, 1280, 3), dtype=np.uint8),
+        click=lambda btn: clicked.append(btn),
+    )
+    wm._mg_dismount = lambda: None
+    wm.follower_set = lambda state: clicked.append(('follower', state))
+    wm._mg_move_to = lambda *_a, **_kw: True
+    wm._mg_trigger_prompt = lambda *_a, **_kw: None
+    wm._aim_at_puzzle_target = lambda stop: aimed.append(stop.position)
+    wm._mg_settle = lambda _s=1.0: None
+    wm.is_in_main = lambda: True
+    wm._mg_target_above_ground = lambda *_a: 0.0
+    wm._mg_claim_all_rewards = lambda _sp, require_chest=True: DONE
+
+    assert wm.solve_t06_wind_chime(spec) == DONE
+    assert ('follower', True) in clicked
+    assert FIGHT_KIBO in clicked
+    assert len(aimed) == 1
+

@@ -6,6 +6,7 @@ zero-attack guard, `ChestOpen`, and screenshot-driven state machines with zero `
 """
 import math
 import re
+from types import SimpleNamespace
 from typing import Callable, Iterable, Optional
 
 from alasio.base.timer import Timer
@@ -484,11 +485,25 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         Trigger `6021150 指路草`, then fly/walk directly to the exact `50030 金质宝箱` world offset
         decoded from `playable.objectAoiRanges` and open it.
         """
+        from tasks.combat.field import FIGHT_KIBO
+
         self._mg_dismount()
         grass = spec.objects_by_spawner(6021150)
         if grass:
-            self._mg_move_to(spec.plane, spec.object_world_pos(grass[0]), threshold=1.5, allow_fly=False, timeout=10.0)
-        self._mg_trigger_prompt(spec, keywords=('指路草', '调查', '触碰', '互动', '查看'), wait_s=2.5)
+            g_pos = spec.object_world_pos(grass[0])
+            self._mg_move_to(spec.plane, g_pos, threshold=0.55, allow_fly=False, speed='walk', timeout=10.0)
+        else:
+            g_pos = spec.pos
+        trig = self._mg_trigger_prompt(spec, keywords=('指路草', '调查', '触碰', '互动', '查看'), wait_s=1.2)
+        if trig is None and grass:
+            if hasattr(self, 'follower_set') and (
+                hasattr(self.device, 'screenshot') or 'follower_set' in self.__dict__
+            ):
+                self.follower_set(True)
+            if hasattr(self, '_aim_at_puzzle_target'):
+                self._aim_at_puzzle_target(SimpleNamespace(position=(g_pos[0], g_pos[1])))
+            if hasattr(self.device, 'click'):
+                self.device.click(FIGHT_KIBO)
         self._mg_settle(1.0)
         if not self.is_in_main():
             self.close_overlay_to_main(timeout=8.0, settle=0.6)
@@ -506,22 +521,22 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         from tasks.combat.field import FIGHT_KIBO
 
         self._mg_dismount()
+        if hasattr(self, 'follower_set') and (hasattr(self.device, 'screenshot') or 'follower_set' in self.__dict__):
+            self.follower_set(True)
         starters = spec.objects_by_spawner(6021220)
         if starters:
             s_pos = spec.object_world_pos(starters[0])
-            self._mg_move_to(spec.plane, s_pos, threshold=1.6, allow_fly=False, speed='run', timeout=10.0)
+            self._mg_move_to(spec.plane, s_pos, threshold=0.8, allow_fly=False, speed='run', timeout=10.0)
         else:
             s_pos = spec.pos
-        trig = self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=1.8)
+        trig = self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=1.0)
         if trig is None and starters:
             if hasattr(self, '_aim_at_puzzle_target'):
-                self._aim_at_puzzle_target(spec.plane, (s_pos[0], s_pos[1]))
+                self._aim_at_puzzle_target(SimpleNamespace(position=(s_pos[0], s_pos[1])))
             if hasattr(self.device, 'click'):
                 self.device.click(FIGHT_KIBO)
-                self._mg_settle(1.2)
-            self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=1.2)
 
-        self._mg_settle(0.8)
+        self._mg_settle(0.6)
         if not self.is_in_main():
             self._mg_dismiss_intro(start_drawer=True)
 

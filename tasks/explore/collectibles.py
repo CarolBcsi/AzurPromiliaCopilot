@@ -5180,6 +5180,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if follower_was_out and self.is_in_main():
                     self.follower_set(True)
 
+        _try_boss_pedestal_trigger()
         if (
             stop.target is not None
             and isinstance(getattr(getattr(self, 'device', None), 'image', None), np.ndarray)
@@ -5203,8 +5204,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     )
                     if hasattr(self, 'ensure_on_foot'):
                         self.ensure_on_foot()
-
-        _try_boss_pedestal_trigger()
+                    _try_boss_pedestal_trigger()
         res = _engage_once()
         if res == 'none':
             # Outside aggro radius, pedestal-triggered `幻域兽`, or below high-peak boss (`火岩卫` y=304.5):
