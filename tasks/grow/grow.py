@@ -161,7 +161,12 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
         if not kibo:
             return False
         cap = line.level_limit(player_level) if player_level else line.max_level
-        target = min(max(kibo.values()), cap)
+        target = team_target(
+            list(kibo.values()),
+            recommended=content_level(self.config, player_level),
+            target=self.config.Grow.TargetLevel,
+        )
+        target = min(target, cap)
         logger.attr('TeamKibo', f'{kibo} -> {target}')
         leveled = False
         for row, level in sorted(kibo.items(), key=lambda x: (x[1], x[0])):

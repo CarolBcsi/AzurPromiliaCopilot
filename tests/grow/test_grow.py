@@ -398,3 +398,19 @@ class TestLivePopups:
         monkeypatch.setattr(main, 'soul_stock', lambda row: (stocked_rows.append(row) or {}))
         assert main.grow_team_soul() is False
         assert stocked_rows == [2]
+
+    @image('base/world_day.webp')
+    def test_grow_team_kibo_targets_content_cap_when_all_team_kibos_equal(self, main: Grow, monkeypatch):
+        # When all 3 combat Kibos sit at Lv53 and player_level=38 (cap=60, TargetLevel=60),
+        # grow_team_kibo raises them to Lv60 instead of stopping at max({53, 53, 53}) == 53.
+        fed_rows = []
+        monkeypatch.setattr(main.config.Grow, 'TargetLevel', 60)
+        monkeypatch.setattr(main, 'character_enter', lambda: None)
+        monkeypatch.setattr(main, 'roster_team_rows', lambda: [0, 1, 2])
+        monkeypatch.setattr(main, 'character_select', lambda row: (60, 0, 7800))
+        monkeypatch.setattr(main, 'character_kibo_level', lambda: 53)
+        monkeypatch.setattr(main, 'kibo_team_enter', lambda row: None)
+        monkeypatch.setattr(main, 'kibo_leave', lambda: None)
+        monkeypatch.setattr(main, 'kibo_feed', lambda plan_fn, what='': (fed_rows.append(what) or (53, 60)))
+        assert main.grow_team_kibo(player_level=38) is True
+        assert len(fed_rows) == 3

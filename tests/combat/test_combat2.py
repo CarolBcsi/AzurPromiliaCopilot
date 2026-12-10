@@ -494,3 +494,36 @@ steps:
         assert main._control_switch_pending(t3) is None
         assert not main._control_can_come(2, {}, t3 + 200.0)
         assert main._control_can_come(2, {}, t3 + 305.0)
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_low_hp_swap_avoids_support_ping_pong_and_lava_false_side_hp(self, main: Combat):
+        import numpy as np
+        from tasks.combat.controller import Member
+        from tasks.combat.profile import character_profile
+
+        # 1. Unframed 7px bright lava/explosion background behind a KO'd portrait must NOT read as a white HP bar.
+        lava = np.full((720, 1280, 3), 235, dtype=np.uint8)
+        orig = main.device.image
+        main.device.image = lava
+        assert main.team_side_hp() == [None, None]
+        main.device.image = orig
+        assert all(v is not None and v > 0.8 for v in main.team_side_hp())
+
+        # 2. When both dealers are in [0.24, 0.45) HP (e.g. 41% & 33%) and support is 60%,
+        #    `_control_low_hp_swap_slot` stays on the dealer instead of ping-ponging into support every 3s.
+        main._control_grab = lambda: None
+        main.control_reset()
+        main._control_members = {
+            slot: Member(slot=slot, hero=cid, profile=character_profile(cid))
+            for slot, cid in TRIO.items()
+        }
+        main._control_slot = 1
+        main._control_sides = [2, 3]
+        main._control_arrived = 90.0
+        main.team_side_hp = lambda: [0.33, 0.60]
+        assert main._control_low_hp_swap_slot(0.41, 100.0) is None
+        # Critical <24% HP prefers the healthier living dealer (33% >= 28%) over support!
+        assert main._control_low_hp_swap_slot(0.18, 100.0) == 2
+        # If the other dealer is KO'd/refused, critical <24% HP evacuates to support (slot 3).
+        main._control_refused[2] = 250.0
+        assert main._control_low_hp_swap_slot(0.18, 100.0) == 3

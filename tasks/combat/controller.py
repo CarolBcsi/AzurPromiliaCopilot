@@ -1414,6 +1414,49 @@ class CombatController:
         from tasks.combat.field import FIELD_SWITCH_HP
         return hp is None or hp >= FIELD_SWITCH_HP
 
+    def _control_low_hp_swap_slot(self, hp, now):
+        """
+        Choose a tracked (`control_switch_to`) defensive replacement when the on-field member is below `FIELD_SWITCH_HP`
+        without causing `<45%` dealer <-> `>45%` support ping-pong:
+        - Prefers a healthier off-field dealer (`>= FIELD_SWITCH_HP`, or `>= 0.28` when `hp < 0.25`).
+        - Only evacuates into a support (`is_support`) on critical `< 0.24` HP when no healthier dealer can take over.
+        """
+        from tasks.combat.field import FIELD_SWITCH_HP
+
+        if hp is None or hp >= FIELD_SWITCH_HP or self._control_generic:
+            return None
+        if 'switch' in self._control_pending or now < self._control_transit:
+            return None
+        min_stay = 1.4 if hp < 0.25 else 2.6
+        if now - self._control_arrived < min_stay:
+            return None
+        sides = list(self._control_sides)
+        if not any(s is not None for s in sides):
+            return None
+        side_map = dict(zip(sides, self.team_side_hp()))
+        dealer_floor = 0.28 if hp < 0.25 else FIELD_SWITCH_HP
+        dealer_cands = []
+        support_cands = []
+        for s in sides:
+            if s is None or s == self._control_slot:
+                continue
+            if now < self._control_refused.get(s, -math.inf):
+                continue
+            sh = side_map.get(s)
+            if sh is None or sh < hp + 0.10:
+                continue
+            m = self._control_members.get(s)
+            if m is not None and m.profile.is_support:
+                if hp < 0.24 and sh >= 0.30:
+                    support_cands.append(s)
+            elif sh >= dealer_floor:
+                dealer_cands.append(s)
+        if dealer_cands:
+            return max(dealer_cands, key=lambda s: side_map[s])
+        if support_cands:
+            return max(support_cands, key=lambda s: side_map[s])
+        return None
+
     def control_plan(self, member, now, ultimate=False):
         """
         The switch of this look:
@@ -1682,6 +1725,7 @@ class CombatController:
             and not throttle
             and (hp_dropped or (combo and now - self._control_last_evade_at >= 3.8))
         )
+        low_swap_slot = self._control_low_hp_swap_slot(hp, now) if not self._control_generic else None
         action = 'attack'
         if approach and not bars:
             self.control_release()
@@ -1718,9 +1762,12 @@ class CombatController:
             self.control_tap(FIGHT_COUNTER)
             self._control_counter_until = now + TELEGRAPH_COUNTER_COOLDOWN
             action = 'counter'
-        elif ((hp is not None and hp < FIELD_SWITCH_HP)
+        elif low_swap_slot is not None and self.control_switch_to(low_swap_slot, now):
+            logger.info(f'Low-HP tracked swap from {hp:.0%} -> slot {low_swap_slot}')
+            action = 'switch'
+        elif ((self._control_generic and hp is not None and hp < FIELD_SWITCH_HP)
               or (not throttle and self._control_generic)) and self.field_switch(hp):
-            # A low member goes out at once (the healthiest comes in), and the generic rotation of a team not known
+            # Generic rotation fallback when team slots are not resolved
             self.control_release()
             if not (hasattr(self, 'is_field_locked_on') and self.is_field_locked_on()):
                 self._manual_locked = False

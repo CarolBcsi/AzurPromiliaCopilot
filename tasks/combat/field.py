@@ -276,25 +276,45 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         # The side portraits are the other two in team order: taking the top one every time swaps two members
         # and never brings the third in. The healthiest one when low, otherwise top and bottom by turns
         side_hp = self.team_side_hp()
+        now_sw = time.time()
+        ctrl_sides = list(getattr(self, '_control_sides', ()) or ())
+        ctrl_refused = getattr(self, '_control_refused', None) or {}
+
+        def _side_blocked(idx: int) -> bool:
+            if idx < len(ctrl_sides) and ctrl_sides[idx] is not None:
+                return now_sw < ctrl_refused.get(ctrl_sides[idx], -1e18)
+            return False
+
         if urgent:
             healthy_known = [
-                i for i, h in enumerate(side_hp) if h is not None and h >= FIELD_RETREAT_HP + 0.08
+                i
+                for i, h in enumerate(side_hp)
+                if not _side_blocked(i) and h is not None and h >= FIELD_RETREAT_HP + 0.08
             ]
-            unknown_slots = [i for i, h in enumerate(side_hp) if h is None]
+            safer_known = [
+                i
+                for i, h in enumerate(side_hp)
+                if not _side_blocked(i) and h is not None and h >= max(0.14, (hp or 0.) + 0.06)
+            ]
+            unknown_slots = [i for i, h in enumerate(side_hp) if not _side_blocked(i) and h is None]
             if healthy_known:
                 index = max(healthy_known, key=lambda i: side_hp[i])
+            elif safer_known:
+                index = max(safer_known, key=lambda i: side_hp[i])
             elif unknown_slots and getattr(self, '_urgent_null_tries', 0) < len(SIDE_PORTRAITS):
                 # Glowing gold Ultimate-Ready border can occlude a healthy teammate's side HP bar (`None`);
-                # try each `None` side slot once before declaring the whole team low.
+                # try each non-refused `None` side slot once before declaring the whole team low.
                 tries = getattr(self, '_urgent_null_tries', 0)
                 self._urgent_null_tries = tries + 1
                 index = unknown_slots[tries % len(unknown_slots)]
             else:
                 return False
         elif low:
-            # Never swap out a <45% HP dealer into `[None, None]` (KO'd) or a lower-HP teammate
+            # Never swap out a <45% HP dealer into `[None, None]` (KO'd), refused, or a lower-HP teammate
             better = [
-                i for i, h in enumerate(side_hp) if h is not None and h >= max(FIELD_SWITCH_HP, (hp or 0.) + 0.08)
+                i
+                for i, h in enumerate(side_hp)
+                if not _side_blocked(i) and h is not None and h >= max(FIELD_SWITCH_HP, (hp or 0.) + 0.08)
             ]
             if not better:
                 return False
@@ -571,16 +591,6 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             self._manual_locked = True
                         if combo:
                             boss_no_hit.clear()
-                            if (
-                                not bars
-                                and boss_hp is None
-                                and not self.is_field_locked_on()
-                                and now_gap - boss_relock_at >= 2.0
-                            ):
-                                # Agile boss leaped behind the camera while COMBO banner is still decaying: snap lock-on
-                                boss_relock_at = now_gap
-                                self.field_tap(FIGHT_LOCKON)
-                                self._manual_locked = True
                         elif combo_ever_seen and (boss_hp is not None or boss_locked):
                             if not boss_no_hit.started():
                                 boss_no_hit.start()

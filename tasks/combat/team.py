@@ -55,8 +55,11 @@ class CombatTeam(UI):
         """
         out = []
         for x1, y1, x2, y2 in SIDE_HP_BARS:
-            band = self.device.image[y1:y2 + 1, x1:x2 + 1].min(axis=2) > 200
-            row = band[int(band.sum(axis=1).argmax())]
+            crop = self.device.image[y1:y2 + 1, x1:x2 + 1]
+            min_c = crop.min(axis=2)
+            band = min_c > 200
+            best_r = int(band.sum(axis=1).argmax())
+            row = band[best_r]
             if not row[:4].any():
                 out.append(None)
                 continue
@@ -68,6 +71,13 @@ class CombatTeam(UI):
                     miss += 1
                     if miss > 3:
                         break
+            # Real 2-4px white side HP fill sits inside a dark track border (top/bottom row < 175 with >= 55 contrast),
+            # rejecting unframed 7px-tall bright lava/explosion background behind a KO'd portrait.
+            border_min = min(float(min_c[0, :end].mean()), float(min_c[-1, :end].mean()))
+            bar_mean = float(min_c[best_r, :end].mean())
+            if border_min > 175.0 or (bar_mean - border_min) < 55.0:
+                out.append(None)
+                continue
             out.append(end / len(row))
         return out
 
