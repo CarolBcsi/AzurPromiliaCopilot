@@ -351,6 +351,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         boss_no_hit = Timer(2.4, count=5)
         boss_relock_at = 0.
         combo_ever_seen = False
+        last_boss_hp = None
         low_hp_streak = 0
         last_ctrl_switch_at = 0.
         self._urgent_null_tries = 0
@@ -447,6 +448,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 if combo:
                     combo_ever_seen = True
                 boss_active = boss_hp is not None and boss_seen >= 2
+                if boss_hp is not None:
+                    last_boss_hp = boss_hp
                 if seen or boss_active or auto or combo:
                     fought = True
                     idle.clear()
@@ -533,8 +536,11 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                                 continue
                         else:
                             boss_no_hit.clear()
-                    throttle = bool(catch_hp > 0 and boss_hp is not None and boss_hp <= catch_hp + STAGE2_MARGIN)
-                    hold_burst = bool(catch_hp > 0 and (boss_hp is None or boss_hp <= catch_hp + 0.25))
+                    eff_boss_hp = boss_hp if boss_hp is not None else last_boss_hp
+                    throttle = bool(
+                        catch_hp > 0 and eff_boss_hp is not None and eff_boss_hp <= catch_hp + STAGE2_MARGIN
+                    )
+                    hold_burst = bool(catch_hp > 0 and (eff_boss_hp is None or eff_boss_hp <= catch_hp + 0.25))
                     if hold_burst:
                         act = self.control_step(bars, throttle=throttle, no_burst=True)
                     else:

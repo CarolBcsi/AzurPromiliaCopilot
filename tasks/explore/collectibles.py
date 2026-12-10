@@ -5152,6 +5152,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             res = _engage_once()
 
         if res == 'retreat' and stop.target is not None:
+            want_catch = False
             _heal_at_nearest_star_node(stop.target.plane)
             if hasattr(self, 'goto_no_chest_detour') and hasattr(self, 'world_teleports'):
                 logger.info(f'WorldBoss {label}: party healed to 100%, flying back for full-HP retry')
