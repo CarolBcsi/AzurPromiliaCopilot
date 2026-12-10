@@ -250,16 +250,10 @@ class Device(StuckAndClickMixin, Screenshot, Control, AppControl):
 def create_device(config):
     """
     Instantiate the configured device backend:
-    - `Game.Platform == 'cloud_web'` & `CloudGame.Provider == 'bilibili'`
-      -> BilibiliCloudDevice (native Bilibili v2 + Haima HMCP protocol, no browser or ADB)
     - `Game.Platform == 'cloud_web'` -> CloudWebDevice (browser CDP, no ADB required)
     - `Game.Platform == 'android'` (default) -> Device (direct TCP ADB + MaaTouch)
     """
     if getattr(config, 'Game_Platform', 'android') == 'cloud_web':
-        provider = str(getattr(config, 'CloudGame_Provider', 'official') or 'official').strip().lower()
-        if provider == 'bilibili':
-            from module.device.bili_cloud import BilibiliCloudDevice
-            return BilibiliCloudDevice(config)
         from module.device.cloud_web import CloudWebDevice
         return CloudWebDevice(config)
     return Device(config)

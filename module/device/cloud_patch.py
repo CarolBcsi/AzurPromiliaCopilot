@@ -5,9 +5,10 @@ in native Android touch UI mode at exact 1280x720 with zero safe-area inset.
 import re
 
 CLOUDGAME_URL = 'https://azurpromilia.manjuu.com/cloudgame'
-BILIBILI_CLOUDGAME_URL = 'bilibili://game_center/cloud_game_v2'
-CLOUD_PROVIDERS = ('official', 'bilibili', 'custom')
-LEGACY_PROVIDER_ALIASES: dict[str, str] = {}
+CLOUD_PROVIDERS = ('official', 'custom')
+# Bilibili has no web cloud game for this title (its game-center page only offers downloads and the app-side
+# 云试玩), so a stored `bilibili` provider from older versions is read as the official one.
+LEGACY_PROVIDER_ALIASES = {'bilibili': 'official'}
 CLOUDGAME_INDEX_JS_PATTERN = '*cloudgame/assets/index-*.js*'
 
 # Matches Android Cloud App's ToolUtils.getBootStrapData() flags, but with zero horizontal inset
@@ -29,8 +30,6 @@ def resolve_cloudgame_url(provider: str = 'official', custom_url: str = '') -> t
         raise ValueError(f'Invalid CustomUrl {raw_custom!r}: must start with https:// or http://')
     if prov == 'official':
         return 'official', CLOUDGAME_URL
-    if prov == 'bilibili':
-        return 'bilibili', BILIBILI_CLOUDGAME_URL
     if not raw_custom:
         raise ValueError('请在「APC 设置 → 云游戏设置 → 自定义云游戏网址」中填写以 https:// 开头的网页云游戏地址')
     return 'custom', raw_custom

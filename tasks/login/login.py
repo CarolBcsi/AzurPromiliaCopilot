@@ -87,50 +87,25 @@ class Login(UI):
             raise RequestHumanTakeover
 
         # 1. User Agreement & Privacy Policy modal (authorized by project rules)
-        if ('协议' in joined and ('隐私' in joined or '重新阅读' in joined)) or '隐私政策' in joined:
-            agree_candidates = []
+        if '协议' in joined and '隐私' in joined:
+            agree_btn = None
             read_row = None
             for r, txt in zip(rows, texts):
                 if txt in SDK_AGREE_BTN_TEXTS or (txt.startswith('同意') and '不同意' not in txt and len(txt) <= 6):
-                    agree_candidates.append(r.button)
-                if ('已阅读' in txt or '阅读并同意' in txt or '仔细阅读' in txt) and read_row is None:
-                    read_row = (r.button, txt)
-            agree_btn = None
-            if len(agree_candidates) == 1:
-                agree_btn = agree_candidates[0]
-            elif len(agree_candidates) > 1:
-                # Secondary confirmation dialog (e.g. `重新阅读` / `同意`) sits in front of a dimmed
-                # background dialog that also has `同意`; pick the brightest (foreground) button.
-                img = getattr(self.device, 'image', None)
-                best_luma = -1.0
-                for cand in agree_candidates:
-                    luma = 0.0
-                    if img is not None and getattr(img, 'ndim', 0) >= 2:
-                        x1, y1, x2, y2 = cand.area
-                        crop = img[max(0, y1):max(y1 + 1, y2), max(0, x1):max(x1 + 1, x2)]
-                        if crop.size > 0:
-                            luma = float(crop.mean())
-                    if luma > best_luma:
-                        best_luma = luma
-                        agree_btn = cand
+                    agree_btn = r.button
+                if ('已阅读' in txt or '阅读并同意' in txt) and read_row is None:
+                    read_row = r.button
             if agree_btn is not None:
-                is_secondary_confirm = '重新阅读' in joined
                 attempts = getattr(self, '_sdk_agree_attempts', 0)
-                if not is_secondary_confirm:
-                    if read_row is not None and attempts <= 1:
-                        btn, rtxt = read_row
-                        x1, y1, _x2, y2 = btn.area
+                if attempts >= 1:
+                    if read_row is not None:
+                        x1, y1, _x2, y2 = read_row.area
                         cy = (y1 + y2) // 2
-                        # If OCR absorbed the circle/box glyph into the text bbox, tap its left edge;
-                        # otherwise tap the checkbox icon immediately to the left of the text.
-                        if rtxt and rtxt[0] in ('o', 'O', '0', '○', '◯', '口', '□', '●'):
-                            cx = min(1270, x1 + 10)
-                        else:
-                            cx = max(185, x1 - 16)
-                        self.device.click(ClickButton((cx - 8, cy - 8, cx + 8, cy + 8), name='SDK_AGREE_CHECKBOX'))
-                    if attempts >= 1 and hasattr(self.device, 'swipe'):
+                        cx = max(185, x1 - 18)
+                        self.device.click(ClickButton((cx - 10, cy - 10, cx + 10, cy + 10), name='SDK_AGREE_CHECKBOX'))
+                    if hasattr(self.device, 'swipe'):
                         self.device.swipe(SDK_AGREEMENT_SCROLL_START, SDK_AGREEMENT_SCROLL_END)
-                    self._sdk_agree_attempts = attempts + 1
+                self._sdk_agree_attempts = attempts + 1
                 logger.info('Accepting game / channel SDK User Agreement & Privacy Policy')
                 self.device.click(agree_btn)
                 return True
@@ -365,9 +340,7 @@ class Login(UI):
             # B服 (Bilibili SDK / Bilibili Cloud) & pre-login User Agreement modal
             # (skip heavy full-screen OCR on dark splash/epilepsy frames and once 开始旅程 transitions to loading)
             on_title = self.appear(LOGIN_AGE_RATING)
-            if sdk_timer.reached() and (
-                not self._login_start_clicked or on_title or self._has_bright_sdk_modal()
-            ):
+            if sdk_timer.reached() and (not self._login_start_clicked or on_title):
                 sdk_timer.reset()
                 if getattr(self.device, 'is_bilibili_cloud', False) and self.handle_bilibili_cloud_lobby():
                     title_timer.clear()
@@ -399,12 +372,6 @@ class Login(UI):
         ensure_game_settings_calibrated_once(self)
         return True
 
-    def _has_bright_sdk_modal(self) -> bool:
-        img = getattr(self.device, 'image', None)
-        if img is None or getattr(img, 'ndim', 0) < 3 or img.shape[0] < 540 or img.shape[1] < 920:
-            return False
-        return float(img[180:540, 360:920].mean()) >= 110.0
-
     def _should_run_channel_sdk_ocr(self, on_title: bool) -> bool:
         """
         Gate expensive full-screen `OCR_CHANNEL_SDK.detect_and_ocr` so dark splash / epilepsy warning /
@@ -422,7 +389,7 @@ class Login(UI):
         if img is None or getattr(img, 'ndim', 0) < 3 or img.shape[0] < 540 or img.shape[1] < 920:
             return True
         # User Agreement / age-rating modal cards render a bright dialog panel in center screen
-        return self._has_bright_sdk_modal()
+        return float(img[180:540, 360:920].mean()) >= 110.0
 
     @alasio_task('RestartGame')
     def restart_game(self):

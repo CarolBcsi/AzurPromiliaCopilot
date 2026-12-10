@@ -1,7 +1,7 @@
 """
 Unit tests for Bilibili Cloud Game dual-mode adaptation:
 1. Android / Emulator Bilibili Cloud Game (`cn_bilibili_cloud` via `tv.danmaku.bili` 游戏中心「云试玩 / 秒玩」)
-2. Cloud Game providers (`CloudGame.Provider = 'official' | 'bilibili' | 'custom'`)
+2. Web Cloud Game providers (`CloudGame.Provider = 'official' | 'custom'`; Bilibili has no web cloud game)
 """
 from types import SimpleNamespace
 
@@ -17,7 +17,6 @@ from module.config.server import (
 from module.device.app_control import AppControl
 from module.device.cloud_patch import (
     APC_RUNTIME_JS,
-    BILIBILI_CLOUDGAME_URL,
     CLOUDGAME_URL,
     resolve_cloudgame_url,
 )
@@ -171,7 +170,8 @@ class TestAndroidBilibiliCloudGame:
 class TestWebCloudProviderResolution:
     def test_resolve_cloudgame_url_providers_and_scheme_guard(self):
         assert resolve_cloudgame_url('official', '') == ('official', CLOUDGAME_URL)
-        assert resolve_cloudgame_url('bilibili', '') == ('bilibili', BILIBILI_CLOUDGAME_URL)
+        # Older configs stored `bilibili`: there is no Bilibili web cloud game, it reads as the official one.
+        assert resolve_cloudgame_url('bilibili', '') == ('official', CLOUDGAME_URL)
         assert resolve_cloudgame_url('custom', 'https://cloud.example.com/promilia') == (
             'custom',
             'https://cloud.example.com/promilia',

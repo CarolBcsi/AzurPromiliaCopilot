@@ -63,14 +63,10 @@ class DeviceCheck(UI):
         """
         logger.hr('Device', level=2)
         if self._is_cloud_web:
-            prov = getattr(self.device, 'provider', 'official')
-            if prov == 'bilibili':
-                logger.attr('Platform', 'cloud_web (Bilibili Native Cloud Protocol, no browser or ADB required)')
-            else:
-                logger.attr('Platform', 'cloud_web (Web Cloud Game, no ADB required)')
+            logger.attr('Platform', 'cloud_web (Web Cloud Game, no ADB required)')
             logger.attr(
                 'CloudProvider',
-                f'{prov} ({getattr(self.device, "target_url", "")})',
+                f'{getattr(self.device, "provider", "official")} ({getattr(self.device, "target_url", "")})',
             )
             logger.attr('Browser', self.device.browser_path)
             logger.attr('ProfileDir', self.device.profile_dir)

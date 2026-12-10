@@ -10,7 +10,7 @@ APC 是一个标准的 Alasio Mod：打开任务开关后，从启动游戏开�
 | 层 | 位置 | 说明 |
 | --- | --- | --- |
 | 框架 | `alasio`（固定提交构建的 wheel） | 调度器、配置与 i18n 生成、后端、前端、日志、素材管理器、更新器 |
-| 设备 | `module/device` | 多设备层：安卓直连 adbd（Alasio 纯 Python ADB + MaaTouch，兼容原生各渠道包与哔哩哔哩 App「云试玩」）、Web 云游戏（纯 Python CDP 驱动本机 Chrome / Edge，支持官方《云·蓝色星原》与自定义网页云游戏地址，1280×720 安卓触控 UI）以及 **B站云游戏原生协议**（`bili_cloud.py`：B 站 App 扫码认证 + B 站云游戏 v2 + 海马云 HMCP + RTMP/WS 触控，免安卓/免模拟器/免浏览器）；应用控制、卡死与连点保护 |
+| 设备 | `module/device` | 双设备层 + 哔哩哔哩云游戏双模适配：安卓直连 adbd（Alasio 纯 Python ADB + MaaTouch，兼容原生各渠道包与哔哩哔哩 App 游戏中心「云试玩 / 秒玩」竖屏进横屏流切换）与多源 Web 云游戏（纯 Python CDP 驱动本机 Chrome / Edge，支持官方《云·蓝色星原》与自定义网页云游戏地址（哔哩哔哩没有本游戏的网页云游戏，旧配置里的 `bilibili` 渠道读作官方），注入 1280×720 安卓触控 UI、`object-fit: contain` 精确触控映射与 10 指多点触控/虚拟输入法全对齐，无需 ADB）；应用控制、卡死与连点保护 |
 | 基础 | `module/base` `module/ocr` | `appear` / `appear_then_click` 状态循环、素材匹配、OCR（单行识别为主，检测为辅） |
 | 路由 | `tasks/base` | 页面图 `Page` + `ui_goto` / `ui_ensure`，弹窗统一处理 |
 | 任务 | `tasks/*` | 每个调度任务一个模块，`@alasio_task` 标记入口，读屏决定下一步，可随时重入 |

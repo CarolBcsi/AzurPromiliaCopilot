@@ -668,17 +668,11 @@ class CloudLoginManager:
         provider: str = 'official',
         custom_url: str = '',
     ) -> dict:
+        candidates = resolve_browser_candidates(configured_browser)
         with self._lock:
             old = self._sessions.pop(config_name, None)
         if old is not None:
             old.close()
-        if str(provider or 'official').strip().lower() == 'bilibili':
-            from module.device.bili_cloud import BiliCloudLoginSession
-            sess = BiliCloudLoginSession(config_name=config_name, headless=headless)
-            with self._lock:
-                self._sessions[config_name] = sess
-            return sess.start()
-        candidates = resolve_browser_candidates(configured_browser)
         last_err: Exception | None = None
         for idx, browser_path in enumerate(candidates):
             sess = CloudLoginSession(
@@ -723,12 +717,8 @@ class CloudLoginManager:
         Verify persisted credentials against the live cloud lobby in headless Chromium and refresh
         `session_meta.json` (account status, 畅玩卡 days, remaining minutes).
         """
-        # Always close any active in-app / window login session on this config first
+        # Always close any active in-app / window login browser on this config first to avoid profile lock collision
         self.stop_login(config_name)
-        if str(provider or 'official').strip().lower() == 'bilibili':
-            from module.device.bili_cloud import verify_bili_saved_session
-            verify_bili_saved_session(config_name)
-            return self.get_status(config_name, configured_browser, provider=provider, custom_url=custom_url)
         candidates = resolve_browser_candidates(configured_browser)
         last_err: Exception | None = None
         for idx, browser_path in enumerate(candidates):
