@@ -62,12 +62,13 @@ _RATIO_RE = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
 _PERCENT_RE = re.compile(r'(\d{1,3})\s*%')
 _LV_RE = re.compile(r'lv\.?\s*(\d+)', re.IGNORECASE)
 
+# The label in CN, then in JP (キボとスターリンクする【12/13】, 星脈の活性化【2/2】, ...)
 ACCORDION_LABELS = (
-    ('kibo_catch', ('星结奇波', '星结')),
-    ('teleports', ('星脉激活', '星脉')),
-    ('facilities', ('建造增效设施', '增效设施', '建造增效')),
-    ('bosses', ('强敌挑战', '强敌')),
-    ('scenic', ('拍照点', '景观点')),
+    ('kibo_catch', ('星结奇波', '星结', 'スターリンク')),
+    ('teleports', ('星脉激活', '星脉', '星脈の活性', '星脈')),
+    ('facilities', ('建造增效设施', '增效设施', '建造增效', '効率アップ設備', '設備を建設')),
+    ('bosses', ('强敌挑战', '强敌', 'エリート挑戦', 'エリート')),
+    ('scenic', ('拍照点', '景观点', '撮影スポット', '撮影')),
 )
 
 
@@ -123,15 +124,20 @@ def match_region_by_name(plane: int, title: str) -> Optional[MapRegion]:
     if not cleaned:
         return None
     regions = [r for r in MapRegion.instances.values() if r.plane_id == pid]
+    # The header is in the language of the game, the region has its name in every language
     for r in regions:
-        if r.cn == cleaned or r.cn in cleaned:
-            return r
+        for name in (r.cn, r.jp):
+            if name and (name == cleaned or name in cleaned):
+                return r
     # 1-char OCR tolerance (e.g. '狼哓平原' -> '狼嚎平原')
     best, best_score = None, 0
     for r in regions:
-        overlap = sum(1 for ch in r.cn if ch in cleaned)
-        if overlap > best_score and overlap >= max(len(r.cn) - 1, 2):
-            best, best_score = r, overlap
+        for name in (r.cn, r.jp):
+            if not name:
+                continue
+            overlap = sum(1 for ch in name if ch in cleaned)
+            if overlap > best_score and overlap >= max(len(name) - 1, 2):
+                best, best_score = r, overlap
     return best
 
 
