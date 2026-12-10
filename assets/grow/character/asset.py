@@ -20,8 +20,12 @@ CHARACTER_CHECK = Asset(
             # source='~s02_avatar.webp'
         ),
         Template(
-            lang='jp', area=(35, 16, 182, 59), color=(77, 117, 120)
+            lang='jp', area=(38, 24, 72, 53), color=(125, 151, 145)
             # source='~page_character.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(38, 24, 72, 53), color=(153, 154, 137)
+            # source='~jp_char2.webp'
         ),
     )
 )
