@@ -5859,7 +5859,12 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     try:
                         stats = audit_plane_explore_panel(self, plane)
                         panel_store = ExplorePanelStore.for_config(self.config)
-                        reopened = reconcile_route_record(record, stats, reopen_done_min_age=4 * 3600.0)
+                        reopened = reconcile_route_record(
+                            record,
+                            stats,
+                            reopen_done_min_age=4 * 3600.0,
+                            reopen_failed_min_age=900.0,
+                        )
                         reopened_cats = tuple(cat for cat in core_categories if reopened.get(cat, 0) > 0)
                         if reopened_cats and not limit.reached():
                             logger.info(

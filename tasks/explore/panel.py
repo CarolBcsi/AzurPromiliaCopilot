@@ -266,6 +266,7 @@ def reconcile_route_record(
     reopen_done_min_age: float = 0.0,
     reopen_when_zero_open: bool = True,
     panel_updated_at: Optional[Dict[int, float]] = None,
+    reopen_failed_min_age: float = 0.0,
 ) -> Dict[str, int]:
     """
     Bidirectional closed-loop reconciliation between official in-game `探索度` counts and `RouteRecord`.
@@ -325,10 +326,16 @@ def reconcile_route_record(
                 # fresh `done` records from an older snapshot — `plane_needs_live_calibration` will re-audit live.
                 continue
             cleared = 0
+            cooling_failed = 0
+            now_ts = _unix_time()
             # Step 1: reopen cooling-down failed/skipped/unreachable entries FIRST before touching confirmed `done`s!
             for t in targets:
                 entry = record.entries.get(t.key)
                 if entry and entry.get('status') in ('failed', 'skipped', 'unreachable'):
+                    ent_age = now_ts - float(entry.get('time', 0.0) or 0.0)
+                    if reopen_failed_min_age > 0.0 and ent_age < reopen_failed_min_age:
+                        cooling_failed += 1
+                        continue
                     record.entries.pop(t.key, None)
                     cleared += 1
             already_open = _open_explore_group_count(targets, record, cat)
@@ -336,9 +343,10 @@ def reconcile_route_record(
             # When `already_open == 0` while `missing_in_game > 0`, 100% of targets in this sub-region+category are
             # marked `done` even though the official in-game panel still reports missing items — bypass the age floor
             # when `reopen_when_zero_open` is True so one immediate catch-up pass can recover a fresh false `done`.
-            if already_open < missing_in_game:
-                now_ts = _unix_time()
-                eff_min_age = 0.0 if (reopen_when_zero_open and already_open == 0) else reopen_done_min_age
+            if already_open + cooling_failed < missing_in_game:
+                eff_min_age = (
+                    0.0 if (reopen_when_zero_open and already_open + cooling_failed == 0) else reopen_done_min_age
+                )
                 for t in targets:
                     entry = record.entries.get(t.key)
                     if entry and (entry.get('status') == 'done' or entry.get('taken')):
