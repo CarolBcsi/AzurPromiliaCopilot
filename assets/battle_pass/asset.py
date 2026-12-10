@@ -181,8 +181,8 @@ TAB_TASK_ON = Asset(
             # source='~R2_pass_open.webp'
         ),
         Template(
-            lang='jp', area=(752, 678, 833, 705), color=(223, 228, 234)
-            # source='~page_battle_pass.webp'
+            lang='jp', area=(752, 678, 833, 705), color=(121, 151, 183)
+            # source='~059_bp_quest.webp'
         ),
     )
 )
@@ -195,6 +195,10 @@ TASK_DAILY_ON = Asset(
             area=(89, 371, 168, 392), color=(157, 177, 204)
             # source='~battle_pass_tasks.webp'
         ),
+        Template(
+            lang='jp', area=(60, 367, 194, 392), color=(124, 151, 187)
+            # source='~bp_daily.webp'
+        ),
     )
 )
 # Battle pass tasks: side tab 本期任务 selected; click to select it
@@ -206,6 +210,10 @@ TASK_SEASON_ON = Asset(
             area=(88, 537, 168, 557), color=(160, 179, 204)
             # source='~battle_pass_tasks_season.webp'
         ),
+        Template(
+            lang='jp', area=(68, 534, 187, 558), color=(127, 152, 187)
+            # source='~bp_season.webp'
+        ),
     )
 )
 # Battle pass tasks: side tab 周常任务 selected; click to select it
@@ -216,6 +224,10 @@ TASK_WEEKLY_ON = Asset(
         Template(
             area=(88, 449, 168, 469), color=(160, 179, 204)
             # source='~R2_pass_open.webp'
+        ),
+        Template(
+            lang='jp', area=(59, 447, 196, 469), color=(118, 145, 182)
+            # source='~bp_weekly.webp'
         ),
     )
 )

@@ -49,6 +49,10 @@ DETAIL_TAB_ON = Asset(
             area=(120, 661, 172, 684), color=(208, 213, 218)
             # source='~s01_character.webp'
         ),
+        Template(
+            lang='jp', area=(134, 661, 174, 685), color=(211, 215, 220)
+            # source='~ch_detail.webp'
+        ),
     )
 )
 # Characters: the tab 装备 selected, a white pill
@@ -58,6 +62,10 @@ EQUIP_TAB_ON = Asset(
         Template(
             area=(378, 661, 437, 684), color=(217, 221, 226)
             # source='~s13_equip_tab.webp'
+        ),
+        Template(
+            lang='jp', area=(379, 660, 438, 685), color=(217, 221, 225)
+            # source='~ch_equip.webp'
         ),
     )
 )

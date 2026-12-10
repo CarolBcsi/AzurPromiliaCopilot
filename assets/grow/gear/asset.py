@@ -120,5 +120,9 @@ STAR_TAB_ON = Asset(
             area=(238, 660, 300, 684), color=(217, 221, 226)
             # source='~v50_star_current.webp'
         ),
+        Template(
+            lang='jp', area=(245, 660, 308, 685), color=(218, 222, 226)
+            # source='~ch_star.webp'
+        ),
     )
 )
