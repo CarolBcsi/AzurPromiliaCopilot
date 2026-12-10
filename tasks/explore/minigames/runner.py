@@ -371,7 +371,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if not allow_fly and getattr(self, 'nav_flying', False):
             self._mg_dismount()
         wp = Waypoint((tx, tz), threshold=threshold, height=ty or None, speed=speed, timeout=timeout)
-        use_nudge = hasattr(self, '_nudge_goto') and (dist <= 3.2 or (speed == 'walk' and dist <= 8.0))
+        use_nudge = hasattr(self, '_nudge_goto') and speed == 'walk' and dist <= 8.0
         prev_nav_fly = getattr(self, 'NAV_FLY', True)
         if not allow_fly:
             self.NAV_FLY = False
@@ -421,9 +421,16 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 height=chest_pos[2],
                 region=spec.region,
             )
+            before_cnt = self.chest_count
             if self.chest_open(RouteStop(position=(chest_pos[0], chest_pos[1]), kind='chest', target=c_tgt)) == DONE:
-                self.chest_count += 1
-                return DONE
+                if 'chest_open' in self.__dict__:
+                    self.chest_count += 1
+                    return DONE
+                if self.chest_count > before_cnt:
+                    return DONE
+                logger.warning(
+                    f'Minigame T{spec.type:02d} pl={spec.id}: chest_open returned DONE with 0 chests opened, FAILED'
+                )
             return FAILED
         return FAILED
 
@@ -527,7 +534,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self._mg_move_to(spec.plane, g_pos, threshold=0.55, allow_fly=False, speed='walk', timeout=10.0)
         else:
             g_pos = spec.pos
-        trig = self._mg_trigger_prompt(spec, keywords=('指路草', '调查', '触碰', '互动', '查看'), wait_s=1.2)
+        trig = self._mg_trigger_prompt(spec, keywords=('指路草', '调查', '触碰', '互动', '查看'), wait_s=5.2)
+        if trig is None and grass:
+            self._mg_move_to(spec.plane, g_pos, threshold=0.5, allow_fly=False, speed='walk', timeout=6.0)
+            trig = self._mg_trigger_prompt(spec, keywords=('指路草', '调查', '触碰', '互动', '查看'), wait_s=3.0)
         if trig is None and grass:
             if hasattr(self, 'follower_set') and (
                 hasattr(self.device, 'screenshot') or 'follower_set' in self.__dict__
@@ -562,7 +572,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self._mg_move_to(spec.plane, s_pos, threshold=0.8, allow_fly=False, speed='run', timeout=10.0)
         else:
             s_pos = spec.pos
-        trig = self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=1.0)
+        trig = self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=3.5)
         if trig is None and starters:
             if hasattr(self, '_aim_at_puzzle_target'):
                 self._aim_at_puzzle_target(SimpleNamespace(position=(s_pos[0], s_pos[1])))
@@ -584,7 +594,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self._mg_move_to(
                 spec.plane,
                 pos,
-                threshold=1.0,
+                threshold=1.1 if is_last else 1.5,
                 allow_fly=need_air,
                 speed='run',
                 timeout=14.0,
@@ -676,16 +686,49 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         return self._mg_claim_all_rewards(spec, require_chest=False)
 
     def solve_t17_sacred_chest(self, spec: MinigameSpec) -> str:
-        """Type 17 (`神圣宝箱`, 12 instances): clear nearby guards if any and open `50040 神圣宝箱`."""
+        """
+        Type 17 (`神圣宝箱`, 12 instances):
+        Every `T17` pairs `50040 神圣宝箱` with `6021400` (`tag='lock'`, `'调查'`). If the chest is already
+        unsealed (`开启宝箱`), open it directly; otherwise trigger the `6021400` seal (`'调查'`), clear the
+        spawned guardians (shiny-safe), and open `50040 神圣宝箱`.
+        """
         self._mg_dismount()
-        res = self._mg_claim_all_rewards(spec, require_chest=True)
-        if res == DONE:
-            return DONE
+        locks = spec.objects_by_spawner(6021400)
+        chests = spec.objects_by_spawner(50040)
+        anchor = spec.object_world_pos(locks[0]) if locks else (
+            spec.object_world_pos(chests[0]) if chests else spec.pos
+        )
+        self._mg_move_to(spec.plane, anchor, threshold=1.0, allow_fly=not spec.forbid_fly, timeout=25.0)
+        self._mg_dismount()
+        if (
+            hasattr(self, 'interact_row')
+            and hasattr(self.device, 'stuck_record_add')
+            and self.interact_row(CHEST_INTERACTIONS) is not None
+        ):
+            return self._mg_claim_all_rewards(spec, require_chest=True)
+        lock_trig = self._mg_trigger_prompt(
+            spec,
+            keywords=('调查', '解除', '解锁', '开启挑战', '挑战', '触碰', '互动', '查看'),
+            wait_s=5.0,
+        )
+        if lock_trig is not None:
+            self._mg_settle(1.5)
+            if not self.is_in_main():
+                self._mg_dismiss_intro(start_drawer=True)
+        else:
+            res = self._mg_claim_all_rewards(spec, require_chest=True)
+            if res == DONE:
+                return DONE
         if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
             return SKIP
-        fight_res = self.field_fight(provoke=True, timeout=90, shiny_action='abort')
+        fight_res = self.field_fight(provoke=True, timeout=100, shiny_action='abort')
         if fight_res in ('shiny', 'avoid'):
             return SKIP
+        if fight_res in ('retreat', 'timeout'):
+            return FAILED
+        self._mg_settle(1.2)
+        if not self.is_in_main():
+            self.close_overlay_to_main(timeout=8.0, settle=0.6)
         return self._mg_claim_all_rewards(spec, require_chest=True)
 
     def solve_t03_enemy_camp(self, spec: MinigameSpec) -> str:

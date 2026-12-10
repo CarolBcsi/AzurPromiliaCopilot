@@ -472,3 +472,54 @@ def test_t21_scenic_challenge_cycles_to_valid_18064_camera_and_verifies_close(mo
     assert wm.solve_t21_scenic_challenge(spec) == FAILED
 
 
+def test_t17_sacred_chest_unseals_6021400_lock_and_rejects_zero_open_chest_shortcut(monkeypatch):
+    from types import SimpleNamespace
+    from tasks.chest.indicator import ChestIndicator
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.world.world import DONE, FAILED
+
+    spec = minigame_spec(62056)
+    assert spec is not None and spec.type == 17
+    events = []
+    wm = WorldMinigames.__new__(WorldMinigames)
+    wm.chest_count = 0
+    wm.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+    wm.minimap = SimpleNamespace(position=(spec.pos[0], spec.pos[1]))
+    wm._mg_dismount = lambda: None
+    wm._mg_move_to = lambda *_a, **_kw: True
+    wm._mg_settle = lambda _s=1.0: None
+    wm._mg_dismiss_intro = lambda **_kw: None
+    wm.is_in_main = lambda: True
+    wm.field_special_kibo = lambda: None
+    wm._mg_trigger_prompt = lambda _sp, keywords=(), wait_s=5.0: (
+        events.append(('lock', '调查' in tuple(keywords), wait_s)) or '调查'
+    )
+    wm.field_fight = lambda **_kw: (events.append('fight') or 'win')
+    wm._mg_claim_all_rewards = lambda _sp, require_chest=True: (events.append('claim') or DONE)
+
+    assert wm.solve_t17_sacred_chest(spec) == DONE
+    assert events == [('lock', True, 5.0), 'fight', 'claim']
+
+    # Real inherited `chest_open` returning DONE without incrementing `chest_count` (neighbor/opened-before shortcut)
+    # must NOT be credited as a newly opened minigame reward chest.
+    wm2 = WorldMinigames.__new__(WorldMinigames)
+    wm2.chest_count = 0
+    wm2.CHEST_ROW_WAIT = 0.5
+    wm2.CHEST_TAPS = 1
+    wm2.CHEST_RETAP = 0.5
+    wm2.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+    wm2.minimap = SimpleNamespace(position=(spec.pos[0], spec.pos[1]))
+    wm2._mg_move_to = lambda *_a, **_kw: True
+    wm2._mg_dismount = lambda: None
+    wm2.interact_until_gone = lambda *_a, **_kw: False
+    wm2.harvest_nearby_chests = lambda **_kw: 0
+    monkeypatch.setattr(
+        'tasks.chest.indicator.chest_indicators',
+        lambda _s: [ChestIndicator((1052, 388), 5, 'right')],
+    )
+    monkeypatch.setattr(WorldMinigames, 'chest_open', lambda self, _stop: DONE)
+    assert wm2._mg_open_chest_at(spec, spec.pos) == FAILED
+    assert wm2.chest_count == 0
+
+
+
