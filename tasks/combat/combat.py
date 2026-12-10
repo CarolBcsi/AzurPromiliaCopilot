@@ -75,6 +75,8 @@ class Combat(FieldCombat, CombatStamina):
     combat_defeated = False
     # A stage won by hand is left at its chest goal (打开宝箱), the next run with auto battle opens it
     combat_leave_at_chest = True
+    # The stage was left at its chest after a win by hand in this call
+    combat_cleared_by_hand = False
     # Why a fight is taken by hand when its HUD shows no auto toggle
     combat_manual_reason = 'No auto battle on this stage, it was never cleared: fight by hand'
     # False for stages known to have no auto battle: the fight by hand starts at once, without 3 s looking for the
@@ -248,6 +250,16 @@ class Combat(FieldCombat, CombatStamina):
         self.device.screenshot_interval_set()
         return win
 
+    def combat_manual_confirm(self):
+        """
+        Fighting by hand again on a stage that was won by hand and left at its chest in this call means a win
+        does not bring the auto toggle on this client (JP 1.0.0 has none on the daily stages): leaving before
+        the chest would repeat the fight for ever, so open the chest by hand from now on.
+        """
+        if self.combat_cleared_by_hand and self.combat_leave_at_chest:
+            logger.warning('Still no auto battle after a win by hand: the chest is opened by hand from now on')
+            self.combat_leave_at_chest = False
+
     def _combat_execute_loop(self, skip_first_screenshot, stuck_timer, fight_timeout, no_toggle):
         win = True
         for _ in self.loop(skip_first=skip_first_screenshot):
@@ -277,6 +289,7 @@ class Combat(FieldCombat, CombatStamina):
                         logger.info(self.combat_manual_reason)
                         self.combat_manual = True
                         self.combat_manual_reset()
+                        self.combat_manual_confirm()
                     elif self.appear(COMBAT_AUTO_ON) or self.appear(COMBAT_AUTO_OFF):
                         self.combat_manual = False
                     else:
@@ -285,6 +298,7 @@ class Combat(FieldCombat, CombatStamina):
                             logger.warning(self.combat_manual_reason)
                             self.combat_manual = True
                             self.combat_manual_reset()
+                            self.combat_manual_confirm()
                 if self.combat_manual:
                     if self.combat_leave_at_chest and self.appear(COMBAT_CHEST_GOAL):
                         # 打开宝箱，领取任务奖励: every wave beaten, the stage is cleared (live 12-04: 银光闪闪 III,
@@ -633,6 +647,7 @@ class Combat(FieldCombat, CombatStamina):
         self.combat_claimed = 0
         self.combat_resource = None
         self.combat_defeated = False
+        self.combat_cleared_by_hand = False
 
         while 1:
             logger.hr('Combat', level=2)
@@ -643,6 +658,7 @@ class Combat(FieldCombat, CombatStamina):
             result = self.combat_execute()
             if result == 'cleared':
                 # Out of the arena the way of a defeat, then the run again, with auto battle now
+                self.combat_cleared_by_hand = True
                 self.combat_defeat_exit()
                 continue
             if not result:
