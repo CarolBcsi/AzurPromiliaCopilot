@@ -40,6 +40,9 @@ class Waypoint:
     # Height (y) of the position where known, e.g. a quest's target: the plan keeps to the mesh layer nearest it
     # (the 灯炭矿场 entrance at 208.7 m under a cliff at 300 m); None plans in 2D as before
     height: float = None
+    # True when this waypoint is an explicit open-sky cliff-balcony / cave-mouth landing lip (`world_open_air_lip`)
+    # whose inner shelf is narrower than 2.2m (`nav_has_roof_above == False` directly overhead).
+    fly_lip: bool = False
 
     def __str__(self):
         return f'Waypoint(({self.position[0]:.1f}, {self.position[1]:.1f}), {self.speed})'

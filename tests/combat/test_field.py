@@ -512,3 +512,31 @@ class TestMultiBarBossCatch:
         assert (False, False) in step_flags
         assert step_flags[-1] == (True, True)
 
+    def test_field_fight_disables_hp_lock_burst_holding(self, clock, monkeypatch):
+        """
+        Open-world WorldBosses (`炎鬃霸主`) have no invulnerability HP-lock phases; `field_fight`
+        must keep `_control_disable_hp_lock = True` while active so flat HP readings never suppress
+        Ultimate / Kibo burst i-frames, and restore the flag on exit.
+        """
+        import tasks.combat.field as field_module
+
+        monkeypatch.setattr(field_module, 'boss_hp_ratio', lambda _img: None)
+        monkeypatch.setattr(field_module, 'boss_active_layer_ratio', lambda _img: None)
+
+        main = field(clock, lambda: frame('kibo/plate_world_night'))
+        observed = []
+
+        orig_loop = main.loop
+
+        def spy_loop(**kw):
+            for item in orig_loop(**kw):
+                observed.append(main._control_update_hp_lock(0.422, True, 100.0))
+                yield item
+
+        main.loop = spy_loop
+        res = main.field_fight(timeout=10, provoke=True)
+        assert res == 'none'
+        assert observed and all(v is False for v in observed)
+        assert main._control_disable_hp_lock is False
+
+

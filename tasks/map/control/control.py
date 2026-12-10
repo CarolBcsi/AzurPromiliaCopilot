@@ -1144,7 +1144,7 @@ class MapControl(MountSnackMixin, NavState):
                 return True
         return False
 
-    def _should_fly_shortcut(self, here, target, path, walk=None, height=None):
+    def _should_fly_shortcut(self, here, target, path, walk=None, height=None, allow_narrow_lip=False):
         """
         Universal ETA-based decision to fly directly from `here` to `target`:
         adapts automatically to every player's measured mount speeds and mount class —
@@ -1170,8 +1170,12 @@ class MapControl(MountSnackMixin, NavState):
             return False
         if plane and not self.nav_flight_clear_of_gates(plane, here, target):
             return False
-        if plane and self._nav_target_has_roof(plane, target, height=height, start=here):
-            return False
+        if plane:
+            if allow_narrow_lip and height is not None:
+                if self.nav_has_roof_above(plane, target, height):
+                    return False
+            elif self._nav_target_has_roof(plane, target, height=height, start=here):
+                return False
         if path is None:
             return True
         points = list(path)
@@ -1547,19 +1551,36 @@ class MapControl(MountSnackMixin, NavState):
                 logger.info(f'Fly land: descending {descend_s:.1f}s from ~{drop_height:.0f}m before dismount')
                 self.joystick.fly_down_hold(True)
                 t_desc = time.time()
+                prev_desc_pos = None
                 try:
                     while time.time() - t_desc < descend_s:
                         self.device.screenshot()
                         if not self.is_flying():
                             break
+                        if hasattr(self.joystick, 'action_keepalive'):
+                            self.joystick.action_keepalive()
                         if target_pos is not None and hasattr(self, 'minimap') and hasattr(self.minimap, 'update'):
                             res = self.minimap.update(self.device.image, rotation=False)
                             if res.position is not None:
-                                if res.camera is not None:
-                                    self.map_camera = res.camera
+                                if prev_desc_pos is not None and distance(prev_desc_pos, res.position) >= 0.8:
+                                    vel_cam = bearing(prev_desc_pos, res.position)
+                                    self.joystick.camera = vel_cam
+                                    self.map_camera = vel_cam
+                                elif res.camera is not None:
+                                    cone_cam = (res.camera + GotoController.CONE_OFFSET) % 360.
+                                    self.joystick.camera = cone_cam
+                                    self.map_camera = cone_cam
+                                prev_desc_pos = res.position
                                 d_tgt = distance(res.position, target_pos)
-                                if d_tgt > 3.2:
-                                    self.joystick.steer(bearing(res.position, target_pos), run=False)
+                                if d_tgt > 3.5:
+                                    tgt_b = bearing(res.position, target_pos)
+                                    joy_cam = getattr(self.joystick, 'camera', 0.0) or 0.0
+                                    # Flying mounts ignore 180-deg pull-back; bank +110 deg to carve a tight ~6m spiral.
+                                    if abs(angle_diff(tgt_b, joy_cam)) > 135.:
+                                        steer_b = (joy_cam + 110.) % 360.
+                                    else:
+                                        steer_b = tgt_b
+                                    self.joystick.steer(steer_b, run=True)
                                 elif d_tgt < 1.8:
                                     self.joystick.release()
                 finally:
@@ -2214,16 +2235,18 @@ class MapControl(MountSnackMixin, NavState):
                     # elevated cliff/spire (`target_has_drop and end_y > start_y + 4.0`) so we never throw away
                     # cliff clearance or fight the arrival elevation guard.
                     descent_floor = max(5.0, tuning['cliff_margin_m'] + 2.0)
-                    if (climbs == 0 and not climbing and not resting and position is not None
+                    if (not climbing and not resting and position is not None
                             and start_y is not None and end_y is not None
                             and not (target_has_drop and end_y > start_y + 4.0)):
                         est_y = start_y + climbed_s * climb_rate - descended_s * descent_rate
                         excess_m = est_y - end_y
-                        glide_dist = max(20.0, min(60.0, (excess_m / descent_rate) * v_eff + 10.0))
+                        max_glide = 45.0 if climbs > 0 else 180.0
+                        peak_clear = 8.0 if climbs > 0 else 5.0
+                        glide_dist = max(20.0, min(max_glide, (excess_m / descent_rate) * v_eff + 12.0))
                         if excess_m > descent_floor + 2.5 and remain <= glide_dist:
                             _, _, ahead_peak = self.nav_flight_profile(
                                 self.minimap.plane, position, fly_wp.position, fly_wp.height)
-                            if ahead_peak is None or est_y - ahead_peak >= 5.0:
+                            if ahead_peak is None or est_y - ahead_peak >= peak_clear:
                                 if not descending:
                                     joystick.fly_down_hold(True)
                                     descending = True
@@ -2896,7 +2919,8 @@ class MapControl(MountSnackMixin, NavState):
                                                             heights=heights) is False:
                     # No mesh way to the waypoint's layer: try aerial flight if open-air & clear of closed gates
                     if _can_try_fly(here) and self._should_fly_shortcut(
-                            here, waypoint.position, None, walk=walk, height=waypoint.height):
+                            here, waypoint.position, None, walk=walk, height=waypoint.height,
+                            allow_narrow_lip=getattr(waypoint, 'fly_lip', False)):
                         fly_tried_at = here
                         fly_attempts += 1
                         fly_res = self._goto_fly(waypoint, end=end)
@@ -2928,7 +2952,8 @@ class MapControl(MountSnackMixin, NavState):
                 if not plan.ok:
                     # Neither the mesh nor the grid has a way: try aerial flight before giving up as unreachable
                     if _can_try_fly(here) and self._should_fly_shortcut(
-                            here, waypoint.position, None, walk=walk, height=waypoint.height):
+                            here, waypoint.position, None, walk=walk, height=waypoint.height,
+                            allow_narrow_lip=getattr(waypoint, 'fly_lip', False)):
                         fly_tried_at = here
                         fly_attempts += 1
                         fly_res = self._goto_fly(waypoint, end=end)
@@ -3483,8 +3508,10 @@ class MapControl(MountSnackMixin, NavState):
                                             hy_c = min(max(hy_c, float(vy_c.min())), float(vy_c.max()))
                                         return hy_c
 
+                                    is_lip_wp = bool(getattr(cand, 'fly_lip', False))
                                     if (
-                                        mesh is not None
+                                        not is_lip_wp
+                                        and mesh is not None
                                         and cand_y is not None
                                         and any(
                                             _cand_clamped_h(tr, cand.position) > cand_y + 5.0
@@ -3493,7 +3520,8 @@ class MapControl(MountSnackMixin, NavState):
                                     ):
                                         continue
                                     if (
-                                        not allow_under_drop
+                                        not is_lip_wp
+                                        and not allow_under_drop
                                         and mesh is not None
                                         and cand_y is not None
                                         and any(
@@ -3512,11 +3540,12 @@ class MapControl(MountSnackMixin, NavState):
                                             heights=(self.nav_height_here(here), cand_y),
                                         )
                                     )
-                                    if d_cand < 28.0 and not disconnected:
+                                    if d_cand < 28.0 and not disconnected and not is_lip_wp:
                                         continue
-                                    cand_path = None if disconnected else full_path[:idx + 1]
+                                    cand_path = None if (disconnected or is_lip_wp) else full_path[:idx + 1]
                                     if self._should_fly_shortcut(
-                                        here, cand.position, cand_path, walk=walk_grid, height=cand_y
+                                        here, cand.position, cand_path, walk=walk_grid, height=cand_y,
+                                        allow_narrow_lip=is_lip_wp,
                                     ):
                                         chosen_idx = idx
                                         break
@@ -3533,10 +3562,15 @@ class MapControl(MountSnackMixin, NavState):
                                 f'({d_cand:.0f}m air -> {len(waypoints) - idx - 1} indoor wps)'
                             )
                             self._nav_count('fly_shortcut')
+                            is_lip_cand = bool(getattr(cand, 'fly_lip', False))
                             approach_wp = replace(
                                 cand,
                                 height=cand_y,
-                                threshold=max(cand.get_threshold(True), 3.0),
+                                threshold=(
+                                    min(cand.get_threshold(True), 1.35)
+                                    if is_lip_cand
+                                    else max(cand.get_threshold(True), 3.0)
+                                ),
                             )
                             fly_res = self._goto_fly(approach_wp, end=True)
                             if fly_res == ['arrive']:

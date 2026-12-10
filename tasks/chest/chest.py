@@ -415,6 +415,9 @@ class ChestOpen(WorldInteract, World):
             out: page_main
         """
         logger.info(f'Chest at {stop}')
+        if self.is_stop_blocked_by_energy_door(stop):
+            logger.warning(f'Chest at {stop}: gated energy door is still locked, returning FAILED')
+            return FAILED
         if hasattr(self, 'ensure_on_foot'):
             self.ensure_on_foot()
         if self.interact_until_gone(CHEST_INTERACTIONS, wait=self.CHEST_ROW_WAIT, taps=self.CHEST_TAPS,
@@ -862,10 +865,32 @@ class ChestOpen(WorldInteract, World):
     def _energy_doors_console_tapped(self):
         return set()
 
+    def is_stop_blocked_by_energy_door(self, stop, record=None, plane=None) -> bool:
+        """True when `stop` lies inside an `8004011` energy-door chamber whose unlock attempt failed."""
+        if stop is None:
+            return False
+        tgt = getattr(stop, 'target', None)
+        obj_id = int(getattr(tgt, 'object_id', 0) or 0) if tgt is not None else 0
+        if not obj_id:
+            return False
+        pid = int(getattr(tgt, 'plane', 0) or (MapPlane.find(plane).id if plane is not None else 0))
+        graph = energy_door_graph_for_target(pid, obj_id)
+        if graph is None:
+            return False
+        rec = record if record is not None else getattr(self, '_active_route_record', None)
+        if is_energy_door_graph_unlocked(pid, graph, record=rec, unlocked_mem=self._energy_doors_unlocked):
+            return False
+        gid = (pid, int(graph['graph_id']))
+        return gid in self._energy_doors_failed_until
+
     def on_route_stop_begin(self, stop, record=None, plane=None):
         super().on_route_stop_begin(stop, record=record, plane=plane)
         self._ensure_energy_door_unlocked(stop, record=record, plane=plane)
+        if self.is_stop_blocked_by_energy_door(stop, record=record, plane=plane):
+            logger.warning(f'Energy door still locked for {stop}; skipping sealed target navigation')
+            return False
         self._stage_unlocked_energy_door_entry(stop, record=record, plane=plane)
+        return True
 
     def _clear_energy_door_blocked_cells(self, pid: int, graph: dict):
         if not hasattr(self, 'nav_clear_blocked_near'):

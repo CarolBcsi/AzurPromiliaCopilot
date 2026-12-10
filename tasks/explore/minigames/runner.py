@@ -692,7 +692,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if not self.is_in_main():
             self._mg_dismiss_intro(start_drawer=True)
 
-        trail = sorted(spec.objects_by_spawner(6021140, 6021400), key=lambda o: o.idx)
+        # Only `6021140` (`tag='flc'`) are `FlowerTriggerMelody` trail flowers; `6021400` (`tag='des'`) is an
+        # off-trail blueprint controller node outside `objectAoiRanges` (often 40-72m away from the finish chest).
+        trail = sorted(spec.objects_by_spawner(6021140), key=lambda o: o.idx)
+        if not trail:
+            trail = sorted(spec.objects_by_spawner(6021400), key=lambda o: o.idx)
         if not trail:
             return FAILED
         batch: list[tuple[tuple[float, float, float], float]] = []
@@ -821,6 +825,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         for _ in self.loop(timeout=wait_s + 3.0):
             if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
                 return True
+            if not self.is_in_main():
+                if wait.reached():
+                    break
+                continue
             cur = self.device.image
             if (
                 enemy_bars(cur)
@@ -1707,6 +1715,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def collect_minigame(self, stop) -> str:
         """Dispatch a `RouteStop(kind='minigame')` to its type-specific solver."""
+        if hasattr(self, 'is_stop_blocked_by_energy_door') and self.is_stop_blocked_by_energy_door(stop):
+            logger.warning(f'WorldMinigames: {stop} is inside a still-locked energy door, returning FAILED')
+            return FAILED
         tgt = getattr(stop, 'target', None)
         if tgt is not None and getattr(tgt, 'plane', 0):
             sig = (int(tgt.plane), int(getattr(tgt, 'region', 0) or 0))

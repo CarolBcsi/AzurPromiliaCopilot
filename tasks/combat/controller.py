@@ -639,7 +639,7 @@ class CombatController:
         When summoned adds/totems are on screen alongside the boss (`adds_present`), release HP-lock
         immediately so AoE skills/ultimates/Kibo skills clear the adds shielding the boss.
         """
-        if boss_hp is None or boss_hp <= 0.0:
+        if boss_hp is None or boss_hp <= 0.0 or getattr(self, '_control_disable_hp_lock', False):
             self._control_boss_hp = None
             self._control_boss_hp_flat_since = None
             self._control_boss_hp_flat_hits = 0

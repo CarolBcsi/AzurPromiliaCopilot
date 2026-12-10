@@ -5094,8 +5094,19 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if hasattr(self, 'map_init'):
                     self.map_init(tp.arrival_plane, tp.landing)
                 pillar_pos = getattr(tp, 'position', None)
+                already_full = False
+                if hasattr(self, 'hp_ratio') and hasattr(self, 'team_side_hp'):
+                    act_hp = self.hp_ratio() if (not hasattr(self, 'is_hp_bar') or self.is_hp_bar()) else 1.0
+                    sides_hp = self.team_side_hp()
+                    already_full = bool(
+                        act_hp is not None
+                        and act_hp >= 0.96
+                        and all(sh is not None and sh >= 0.96 for sh in sides_hp)
+                    )
+                walked_to_pillar = False
                 if (
-                    pillar_pos
+                    not already_full
+                    and pillar_pos
                     and getattr(tp, 'landing', None)
                     and math.dist(pillar_pos, tp.landing) <= 35.0
                     and hasattr(self, 'goto_no_chest_detour')
@@ -5103,7 +5114,13 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     prev_fly = getattr(self, 'NAV_FLY', True)
                     self.NAV_FLY = False
                     try:
-                        self.goto_no_chest_detour(Waypoint(tuple(pillar_pos), threshold=2.2, speed='run', timeout=12.0))
+                        if hasattr(self, '_nudge_goto') and math.dist(pillar_pos, tp.landing) <= 16.0:
+                            self._nudge_goto(Waypoint(tuple(pillar_pos), threshold=3.2, speed='run', timeout=8.0))
+                        else:
+                            self.goto_no_chest_detour(
+                                Waypoint(tuple(pillar_pos), threshold=3.2, speed='run', timeout=10.0)
+                            )
+                        walked_to_pillar = True
                     finally:
                         self.NAV_FLY = prev_fly
                     if hasattr(self, 'loop') and hasattr(self, 'hp_ratio') and hasattr(self, 'team_side_hp'):
@@ -5119,10 +5136,18 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                                 break
                             if heal_t.reached():
                                 break
+                    # Step back onto the open-sky `tp.landing` pad so takeoff is never trapped inside the pillar shrine
+                    if walked_to_pillar and hasattr(self, '_nudge_goto') and getattr(tp, 'landing', None):
+                        prev_fly = getattr(self, 'NAV_FLY', True)
+                        self.NAV_FLY = False
+                        try:
+                            self._nudge_goto(Waypoint(tuple(tp.landing), threshold=2.0, speed='run', timeout=6.0))
+                        finally:
+                            self.NAV_FLY = prev_fly
                 all_tps = [t for t in self.world_teleports(plane_id) if getattr(t, 'landing', None)]
                 if all_tps:
                     near_tp = min(all_tps, key=lambda t: math.dist(t.landing, stop.position))
-                    cur_pos = pillar_pos or getattr(tp, 'landing', None)
+                    cur_pos = getattr(tp, 'landing', None) or pillar_pos
                     if (
                         near_tp is not tp
                         and cur_pos is not None

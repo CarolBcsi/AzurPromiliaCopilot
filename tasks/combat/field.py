@@ -425,6 +425,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         self._urgent_null_tries = 0
         # The controller fights by hand from the first look that needs it on (tasks/combat/controller.py)
         manual = False
+        prev_disable_hp_lock = getattr(self, '_control_disable_hp_lock', False)
+        self._control_disable_hp_lock = True
         try:
             for _ in self.loop(skip_first=skip_first_screenshot and self.device.has_cached_screenshot()):
                 if time.time() - start > timeout:
@@ -687,6 +689,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 engage = Timer(3.5 if provoke else 6, count=2 if provoke else 3).start()
                 continue
         finally:
+            self._control_disable_hp_lock = prev_disable_hp_lock
             if manual:
                 self.control_end()
         self.device.screenshot_interval_set()

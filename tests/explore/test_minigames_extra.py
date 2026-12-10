@@ -629,6 +629,64 @@ def test_sacred_chest_hud_text_and_no_guardian_chamber_never_sprints_off_cliff()
     assert len(visited_t01) == 5
 
 
+def test_t06_ignores_off_trail_6021400_and_locked_energy_door_fast_skips(monkeypatch):
+    from types import SimpleNamespace
+    from tasks.chest.chest import ChestOpen
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.route.planner import RouteStop
+    from tasks.map.route.target import RouteTarget
+    from tasks.map.world.world import DONE, FAILED
+
+    # 1. `T06 pl=10114` (`FlowerTriggerMelody` = 15 notes = 15 `6021140` flowers) must NOT sprint 40m backward
+    #    to off-trail blueprint controller `6021400` (`(7.7, 732.9)`).
+    spec_10114 = minigame_spec(10114)
+    assert spec_10114 is not None and spec_10114.type == 6
+    sprinted = []
+    wm = WorldMinigames.__new__(WorldMinigames)
+    wm.device = SimpleNamespace(image=None)
+    wm._mg_dismount = lambda: None
+    wm._mg_settle = lambda _s=1.0: None
+    wm.is_in_main = lambda: True
+    wm._mg_move_to = lambda *_a, **_kw: True
+    wm._mg_trigger_prompt = lambda *_a, **_kw: '调查'
+    wm._mg_target_above_ground = lambda *_a: 0.0
+    wm._mg_sprint_batch = lambda _pl, batch, **_kw: sprinted.extend(pos[:2] for pos, _th in batch)
+    wm._mg_claim_all_rewards = lambda _sp, require_chest=False: DONE
+    assert wm.solve_t06_wind_chime(spec_10114) == DONE
+    assert len(sprinted) == 15
+    assert all(abs(x - 7.7) > 1.5 or abs(z - 732.9) > 1.5 for x, z in sprinted)
+
+    # 2. `_t17_wait_for_spawned_guardians` ignores colored bars while a non-main QTE overlay (`pageQTECircle`) is open.
+    wm_qte = WorldMinigames.__new__(WorldMinigames)
+    wm_qte.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+    wm_qte.is_in_main = lambda: False
+    wm_qte.field_special_kibo = lambda: None
+    wm_qte.loop = lambda timeout=5.0: iter([0, 1])
+    assert wm_qte._t17_wait_for_spawned_guardians(wait_s=0.0) is False
+
+    # 3. `T17 pl=62055` (`object_id=9462055`, gated by energy door `3600024`) fast-skips when `3600024` failed unlock.
+    spec_62055 = minigame_spec(62055)
+    assert spec_62055 is not None
+    tgt = RouteTarget(
+        position=(spec_62055.pos[0], spec_62055.pos[1]),
+        kind='minigame',
+        object_id=9462055,
+        spawner=17,
+        plane=100000,
+        height=spec_62055.pos[2],
+        region=spec_62055.region,
+        ref=62055,
+    )
+    stop = RouteStop(position=tgt.position, kind='minigame', target=tgt)
+    wm_ed = WorldMinigames.__new__(WorldMinigames)
+    wm_ed._energy_doors_unlocked = set()
+    wm_ed._energy_doors_failed_until = {(100000, 3600024): 1e18}
+    wm_ed._ensure_energy_door_unlocked = lambda *_a, **_kw: False
+    assert ChestOpen.is_stop_blocked_by_energy_door(wm_ed, stop) is True
+    assert wm_ed.collect_minigame(stop) == FAILED
+
+
+
 
 
 

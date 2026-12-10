@@ -515,10 +515,14 @@ class World(MapControl, BigmapScan):
             if abs(cy - h) > 5.5:
                 continue
             if not self.nav_has_roof_above(plane_id, (cx, cz), cy):
+                clear_08 = True
+                clear_11 = True
                 clear_14 = True
                 clear_22 = not self._nav_target_has_roof(plane_id, (cx, cz), height=cy)
                 clear_32 = clear_22
                 wide_sky_28 = True
+                cands_08 = set(mesh.candidates((cx, cz), radius=0.8))
+                cands_11 = set(mesh.candidates((cx, cz), radius=1.1))
                 cands_14 = set(mesh.candidates((cx, cz), radius=1.4))
                 cands_28 = set(mesh.candidates((cx, cz), radius=2.8))
                 for tr_r in mesh.candidates((cx, cz), radius=3.25):
@@ -529,8 +533,14 @@ class World(MapControl, BigmapScan):
                         wide_sky_28 = False
                         if tr_r in cands_14:
                             clear_14 = False
+                        if tr_r in cands_11:
+                            clear_11 = False
+                        if tr_r in cands_08:
+                            clear_08 = False
                 score_d = d - (5.0 if wide_sky_28 else 0.0)
-                open_lips.append((not clear_32, not clear_22, not clear_14, score_d, d, (cx, cz), cy))
+                open_lips.append(
+                    (not clear_32, not clear_22, not clear_14, not clear_11, not clear_08, score_d, d, (cx, cz), cy)
+                )
             for k in range(mesh._starts[tri], mesh._starts[tri + 1]):
                 if mesh._edge[k] >= mesh._normal:
                     continue
@@ -544,8 +554,8 @@ class World(MapControl, BigmapScan):
             return None
         if any(not item[1] for item in open_lips):
             open_lips = [item for item in open_lips if not item[1]]
-        open_lips.sort(key=lambda item: item[:5])
-        for _nc32, _nc22, _nc14, _score, _, lip_pt, lip_y in open_lips[:10]:
+        open_lips.sort(key=lambda item: item[:7])
+        for _nc32, _nc22, _nc14, _nc11, _nc08, _score, _, lip_pt, lip_y in open_lips[:10]:
             if self.nav_gate_at(plane_id, lip_pt) is not None:
                 continue
             inner = walk.plan(lip_pt, pos, radius=radius, heights=(lip_y, h))
@@ -583,6 +593,7 @@ class World(MapControl, BigmapScan):
             in: page_main
             out: page_main
         """
+        self._last_fly_lip_target = None
         walk = self.nav_walk(plane)
         if walk is None:
             return None
@@ -704,6 +715,7 @@ class World(MapControl, BigmapScan):
                             f'open-air balcony lip ({lip_pt[0]:.1f}, {lip_pt[1]:.1f}, y={lip_y:.1f}, '
                             f'{math.dist(lip_pt, position):.1f}m walk-in)'
                         )
+                        self._last_fly_lip_target = (lip_pt, float(lip_y))
                         choice = StartChoice(ckind, ctp, WalkPath(walk_pts, 'grid', 'fly_fallback'), secs)
                         self._nav_count('world_fly_fallback')
             if choice.kind == 'unresolved' and landing and standing is not None:
@@ -776,19 +788,24 @@ class World(MapControl, BigmapScan):
             if tun is not None:
                 tunnel_y = float(tun[1])
                 tunnel_corridor_pts = {tun[0], *tun[2]}
+        lip_tgt = getattr(self, '_last_fly_lip_target', None)
+        self._last_fly_lip_target = None
         # A LinkPoint of the navigation mesh stays the position of its waypoint: the walk steps, jumps or drops there
-        waypoints = [
-            Waypoint(
-                p if isinstance(p, tuple) else tuple(p),
-                expected_end=checks,
-                height=(
-                    tunnel_y
-                    if tunnel_y is not None and (p if isinstance(p, tuple) else tuple(p)) in tunnel_corridor_pts
-                    else None
-                ),
-            )
-            for p in via
-        ]
+        waypoints = []
+        for p in via:
+            pt = p if isinstance(p, tuple) else tuple(p)
+            if lip_tgt is not None and math.dist(pt, lip_tgt[0]) <= 0.05:
+                waypoints.append(
+                    Waypoint(pt, threshold=1.35, expected_end=checks, height=lip_tgt[1], fly_lip=True)
+                )
+            else:
+                waypoints.append(
+                    Waypoint(
+                        pt,
+                        expected_end=checks,
+                        height=(tunnel_y if tunnel_y is not None and pt in tunnel_corridor_pts else None),
+                    )
+                )
         low_pocket = hasattr(self, '_is_low_ceiling_pocket') and self._is_low_ceiling_pocket(
             Waypoint(tuple(stop.position), height=height)
         )
@@ -1105,7 +1122,13 @@ class World(MapControl, BigmapScan):
                     via = []
                     run.skipped += 1
                     continue
-                self.on_route_stop_begin(stop, record=record, plane=teleport.arrival_plane)
+                if self.on_route_stop_begin(stop, record=record, plane=teleport.arrival_plane) is False:
+                    via, trapped = [], False
+                    run.unresolved += 1
+                    if record is not None:
+                        record.failed(stop.target, reached=False)
+                        dirty += 1
+                    continue
                 # On from where the stop before left her, or at a landing: where the mesh has no way on (a rock top,
                 # below a one-way drop; bench 12-03: 5 of 7 failed walks), where a landing is sooner, and after stuck
                 begin = self.route_start(teleport, stop, trapped=trapped)
