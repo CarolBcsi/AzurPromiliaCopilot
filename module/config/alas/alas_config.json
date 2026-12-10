@@ -36,7 +36,7 @@
         "arg": "Provider",
         "dt": "select",
         "value": "official",
-        "option": ["official", "custom"]
+        "option": ["official", "bilibili", "custom"]
       },
       "CustomUrl": {
         "task": "Alas",

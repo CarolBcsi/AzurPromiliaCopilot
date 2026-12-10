@@ -97,8 +97,8 @@ def test_seamless_sqlite_migration_across_merged_navs():
         # Legacy YAML 1.1 `off -> False` boolean is upgraded seamlessly to `'off'`
         assert cfg.WorldExplore.MinigameMode == 'off'
         assert cfg.cross_get('Alas', 'Game', 'PackageName') == 'auto'
-        # The removed Bilibili web cloud provider reads as the official one
-        assert cfg.cross_get('Alas', 'CloudGame', 'Provider') == 'official'
+        # Bilibili native cloud provider is preserved intact
+        assert cfg.cross_get('Alas', 'CloudGame', 'Provider') == 'bilibili'
 
         assert cfg.cross_get('Chest', 'Scheduler', 'Enable') is True
         assert cfg.cross_get('Chest', 'Chest', 'AllOneTime') is False

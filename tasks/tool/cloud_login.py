@@ -25,37 +25,51 @@ class CloudLogin:
     @alasio_task('CloudLogin')
     def run(self):
         logger.hr('Cloud login', level=1)
-        candidates = resolve_browser_candidates(getattr(self.config.CloudGame, 'BrowserPath', 'auto'))
-        provider = str(getattr(self.config.CloudGame, 'Provider', 'official') or 'official')
+        provider = str(getattr(self.config.CloudGame, 'Provider', 'official') or 'official').strip().lower()
         custom_url = str(getattr(self.config.CloudGame, 'CustomUrl', '') or '')
-        logger.attr('Browser', candidates[0])
         logger.attr('CloudProvider', provider)
-        logger.info('Opening Cloud Game login window; complete sign-in in the browser window...')
 
-        sess: CloudLoginSession | None = None
-        last_err: Exception | None = None
-        for idx, browser_path in enumerate(candidates):
-            candidate = CloudLoginSession(
-                config_name=self.config.config_name,
-                browser_path=browser_path,
-                headless=False,
-                provider=provider,
-                custom_url=custom_url,
-            )
-            try:
-                candidate.start()
-                sess = candidate
-                break
-            except Exception as e:
-                last_err = e
-                logger.warning(f'CloudLogin browser launch failed ({browser_path}): {type(e).__name__}: {e}')
-                candidate.close()
-                if idx + 1 < len(candidates):
-                    logger.info(f'Retrying CloudLogin with fallback browser: {candidates[idx + 1]}')
-                    continue
-                raise
-        if sess is None:
-            raise last_err if last_err is not None else RuntimeError('Failed to launch CloudLogin browser')
+        if provider == 'bilibili':
+            from module.device.bili_cloud import BiliCloudLoginSession, render_qr_ascii
+            sess = BiliCloudLoginSession(config_name=self.config.config_name, headless=True)
+            snap = sess.start()
+            qr_url = snap.get('qr_url') or ''
+            logger.info('Please scan the QR code below with the Bilibili mobile App and confirm login:')
+            if qr_url:
+                logger.info(f'QR URL: {qr_url}')
+                try:
+                    logger.info('\n' + render_qr_ascii(qr_url))
+                except Exception:
+                    pass
+        else:
+            candidates = resolve_browser_candidates(getattr(self.config.CloudGame, 'BrowserPath', 'auto'))
+            logger.attr('Browser', candidates[0])
+            logger.info('Opening Cloud Game login window; complete sign-in in the browser window...')
+
+            sess = None
+            last_err: Exception | None = None
+            for idx, browser_path in enumerate(candidates):
+                candidate = CloudLoginSession(
+                    config_name=self.config.config_name,
+                    browser_path=browser_path,
+                    headless=False,
+                    provider=provider,
+                    custom_url=custom_url,
+                )
+                try:
+                    candidate.start()
+                    sess = candidate
+                    break
+                except Exception as e:
+                    last_err = e
+                    logger.warning(f'CloudLogin browser launch failed ({browser_path}): {type(e).__name__}: {e}')
+                    candidate.close()
+                    if idx + 1 < len(candidates):
+                        logger.info(f'Retrying CloudLogin with fallback browser: {candidates[idx + 1]}')
+                        continue
+                    raise
+            if sess is None:
+                raise last_err if last_err is not None else RuntimeError('Failed to launch CloudLogin browser')
 
         try:
             deadline = time.monotonic() + self.LOGIN_TIMEOUT

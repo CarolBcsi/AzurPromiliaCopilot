@@ -67,27 +67,29 @@
     "_info": {
       "zh-CN": {
         "name": "云游戏设置",
-        "help": "运行平台设为「云·蓝色星原（网页端）」时生效。支持蛮啾官方网页云游戏及自定义网页云游戏地址，自动调用本机 Chrome / Edge 浏览器以 1280×720 触控模式运行，会话凭证保存在本机配置目录中"
+        "help": "运行平台设为「云·蓝色星原（云游戏）」时生效。支持蛮啾官方网页云游戏、B站云游戏原生协议（无需安卓、模拟器或浏览器，直接 B 站 App 扫码登录）以及自定义网页云游戏地址，凭证保存在本机配置目录中"
       },
       "en-US": {
         "name": "Cloud Game Settings",
-        "help": "Used when Platform is set to Cloud Game (Web Browser). Supports Manjuu Official Web Cloud Game and custom WebRTC cloud game URLs in 1280x720 touch mode"
+        "help": "Used when Platform is set to Cloud Game. Supports Manjuu Official Web Cloud Game, Bilibili Cloud Game native protocol (no Android, emulator, or browser required; QR scan login via Bilibili App), and custom WebRTC cloud game URLs"
       }
     },
     "Provider": {
       "zh-CN": {
-        "name": "网页云游戏渠道",
-        "help": "选择网页云游戏入口：官服玩家选「官方《云·蓝色星原》」（用蛮啾账号手机号登录）。哔哩哔哩没有本游戏的网页云游戏，B服账号请将上方运行平台设为「安卓模拟器」，渠道包名选「B服哔哩哔哩游戏中心客户端」或「B服云游戏（哔哩哔哩App云试玩）」。",
+        "name": "云游戏渠道",
+        "help": "选择云游戏入口：官服选「官方《云·蓝色星原》」（蛮啾账号登录）；B服选「B站云游戏（原生协议）」（直接对接 B 站云游戏 v2 + 海马云协议，无需安装模拟器、安卓系统或浏览器，用手机哔哩哔哩 App 扫码登录即可）。",
         "option_i18n": {
           "official": "官方《云·蓝色星原》（蛮啾官服）",
+          "bilibili": "B站云游戏（B服原生协议 · 免模拟器）",
           "custom": "自定义网页云游戏地址"
         }
       },
       "en-US": {
-        "name": "Web Cloud Provider",
-        "help": "Select the Web Cloud Game entry: Manjuu Official Cloud Game (sign in with a Manjuu account phone number) or a custom Web Cloud URL. Bilibili has no web cloud game for this title: for a Bilibili account use the Android platform with the CN Bilibili client or Bilibili App Cloud Trial channel.",
+        "name": "Cloud Game Provider",
+        "help": "Select the Cloud Game provider: Manjuu Official Web Cloud Game (Manjuu account) or Bilibili Cloud Game (native Bilibili v2 + Haima protocol, no Android/emulator/browser required; sign in by scanning QR with Bilibili App).",
         "option_i18n": {
           "official": "Manjuu Official Web Cloud Game",
+          "bilibili": "Bilibili Cloud Game (Native Protocol, No Emulator)",
           "custom": "Custom Web Cloud URL"
         }
       }
