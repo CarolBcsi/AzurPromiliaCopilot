@@ -100,7 +100,7 @@ def parse_progress_pair(text: str) -> Optional[tuple[int, int]]:
 FORBIDDEN_DIALOG_WORDS = ('秘虹晶', '购买', '抽取', '放生', '解散', '删除', '移出编队', '星结卡', '体力')
 SAFE_TRIGGER_WORDS = (
     '奇波变身', '触摸花瓣', '触摸', '演奏', '歌唱', '挑战', '指路草', '风铃草',
-    '神圣宝箱', '景观点', '拍照点', '拍摄', '点燃', '熄灭', '火坛', '点火', '点亮',
+    '神圣宝箱', '寻觅潜影', '景观点', '拍照点', '拍摄', '点燃', '熄灭', '火坛', '点火', '点亮',
     '神秘的蛋', '神秘', '牢笼', '机关', '解救', '打破',
     '阅读', '调查', '查看', '互动', '开启', '打开', '对话', '触碰', '开始', '游玩',
 )
@@ -334,6 +334,36 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return float(ty) - gy
         except Exception:
             return None
+
+    def _mg_climb_upper_platform_if_needed(
+        self,
+        spec: MinigameSpec,
+        pos_3d: tuple[float, float, float],
+        threshold: float = 1.25,
+    ) -> bool:
+        """
+        When no world interact row appears on an elevated platform/ledge (`above_ground > 2.2m`, e.g. `T17 PL=62061`
+        at `y=161.5m` over `145.2m` ground after a drop-land near the rim falsely set `nav_height = 161.5`),
+        reset `nav_height` to the lower ground layer and fly cleanly onto `pos_3d`.
+        """
+        if spec.forbid_fly or not self.collectible_flight_enabled(spec.plane) or not hasattr(self, '_goto_fly'):
+            return False
+        tx, tz, ty = pos_3d
+        above = self._mg_target_above_ground(spec.plane, tx, tz, ty)
+        if above is None or above <= 2.2:
+            return False
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        lower_y = float(ty) - float(above)
+        if hasattr(self, 'nav_height_set') and here is not None:
+            self.nav_height_set(lower_y, here)
+        else:
+            self.nav_height = lower_y
+        logger.info(
+            f'Minigame T{spec.type:02d} pl={spec.id}: no row on lower layer, flying +{above:.1f}m onto upper platform'
+        )
+        fly_res = self._goto_fly(Waypoint((tx, tz), threshold=max(threshold, 1.25), height=ty), end=True)
+        self._mg_dismount()
+        return bool(fly_res == ['arrive'] or fly_res is True)
 
     def _mg_move_to(
         self,
@@ -825,7 +855,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         anchor = spec.object_world_pos(locks[0]) if locks else (
             spec.object_world_pos(chests[0]) if chests else spec.pos
         )
-        self._mg_move_to(spec.plane, anchor, threshold=0.95, allow_fly=not spec.forbid_fly, timeout=25.0)
+        # `50040 神圣宝箱` (`collisionType=64`) has a ~1.4m solid box collider while its interact range is >=2.5m;
+        # `threshold=1.55` avoids spending 30s ramming the chest box (`stuck at 1.4m`).
+        self._mg_move_to(spec.plane, anchor, threshold=1.55, allow_fly=not spec.forbid_fly, timeout=25.0)
         self._mg_dismount()
         if (
             hasattr(self, 'interact_row')
@@ -833,14 +865,19 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             and self.interact_row(CHEST_INTERACTIONS) is not None
         ):
             return self._mg_claim_all_rewards(spec, require_chest=True)
-        lock_trig = self._mg_trigger_prompt(
-            spec,
-            keywords=(
-                '神圣宝箱', '开启宝箱', '宝箱', '调查', '解除', '解锁',
-                '开启挑战', '挑战', '触碰', '互动', '查看',
-            ),
-            wait_s=5.0,
+        t17_kws = (
+            '神圣宝箱', '开启宝箱', '宝箱', '调查', '解除', '解锁',
+            '开启挑战', '挑战', '触碰', '互动', '查看',
         )
+        lock_trig = self._mg_trigger_prompt(spec, keywords=t17_kws, wait_s=5.0)
+        if lock_trig is None and self._mg_climb_upper_platform_if_needed(spec, anchor, threshold=1.4):
+            if (
+                hasattr(self, 'interact_row')
+                and hasattr(self.device, 'stuck_record_add')
+                and self.interact_row(CHEST_INTERACTIONS) is not None
+            ):
+                return self._mg_claim_all_rewards(spec, require_chest=True)
+            lock_trig = self._mg_trigger_prompt(spec, keywords=t17_kws, wait_s=5.0)
         if lock_trig is not None and '宝箱' in lock_trig:
             self._mg_settle(1.0)
             if not self.is_in_main():
@@ -988,24 +1025,56 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         keywords: tuple[str, ...],
         wait_s: float = 5.2,
     ) -> Optional[str]:
-        """Trigger `T21` via `_mg_trigger_prompt` or full-height `SCENIC_INTERACTIONS` (`y=110..620`)."""
+        """
+        Trigger `T21` (`寻觅潜影`) and keep re-tapping every `1.3s` (up to 4 taps) until `page_main` transitions
+        into the challenge drawer/viewfinder, preventing single-tap slide-in swallow (`PL=10148`).
+        """
         if not (hasattr(self, 'interact_row') and hasattr(self.device, 'stuck_record_add')):
             return self._mg_trigger_prompt(spec, keywords=keywords, wait_s=wait_s)
         wait = Timer(wait_s, count=4).start()
-        for _ in self.loop(timeout=wait_s + 4.0):
+        retap = Timer(1.3)
+        post_tap = Timer(2.4, count=3)
+        taps = 0
+        last_txt: Optional[str] = None
+        for _ in self.loop(timeout=wait_s + 7.0):
             if not self.is_in_main() or self._t21_is_viewfinder_open():
-                return 'overlay'
+                return last_txt or 'overlay'
             hit = find_safe_interact_row(self.device.image, keywords=keywords)
             if hit is not None:
+                post_tap.clear()
+                if taps and not retap.reached():
+                    continue
+                if taps >= 4:
+                    break
                 txt, btn = hit
-                logger.info(f'Minigame T21 pl={spec.id}: clicking trigger {txt!r}')
+                taps += 1
+                last_txt = txt
+                logger.info(f'Minigame T21 pl={spec.id}: clicking trigger {txt!r} (tap {taps}/4)')
                 self.device.click(btn)
-                return txt
+                if hasattr(self.device, 'click_record_remove'):
+                    self.device.click_record_remove(btn)
+                retap.reset()
+                continue
             row = self.interact_row(SCENIC_INTERACTIONS)
             if row is not None:
-                logger.info(f'Minigame T21 pl={spec.id}: clicking SCENIC_INTERACTIONS row {row}')
+                post_tap.clear()
+                if taps and not retap.reached():
+                    continue
+                if taps >= 4:
+                    break
+                taps += 1
+                last_txt = 'scenic_row'
+                logger.info(f'Minigame T21 pl={spec.id}: clicking SCENIC_INTERACTIONS row {row} (tap {taps}/4)')
                 self.device.click(row)
-                return 'scenic_row'
+                if hasattr(self.device, 'click_record_remove'):
+                    self.device.click_record_remove(row)
+                retap.reset()
+                continue
+            if taps:
+                post_tap.start()
+                if post_tap.reached():
+                    return last_txt
+                continue
             if wait.reached():
                 break
         return None
@@ -1028,6 +1097,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             '拍照', '拍摄', '寻觅', '潜影', '挑战', '调查', '查看',
         )
         trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=5.2)
+        if trig is None and self._mg_climb_upper_platform_if_needed(spec, pos, threshold=1.0):
+            self._t21_face_beam(spec, pos)
+            trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=5.0)
         if trig is None:
             self._mg_move_to(spec.plane, pos, threshold=0.55, allow_fly=False, speed='walk', timeout=7.0)
             self._t21_face_beam(spec, pos)

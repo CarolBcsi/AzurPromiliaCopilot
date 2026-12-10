@@ -1530,17 +1530,18 @@ class MapControl(MountSnackMixin, NavState):
     def _tap_mount_button_quick(self):
         self.joystick.tap(MOUNT_BUTTON, wait_ms=80)
 
-    def fly_land(self, dismount=True, quick=False, drop_height=0.):
+    def fly_land(self, dismount=True, quick=False, drop_height=0., target_pos=None):
         """
         Cleanly exit flight: release controls, descend first whenever high above the ground
-        (`drop_height > 8.5 m`, preventing fall damage and landing atop canopies/poles), and
-        dismount to foot.
+        (`drop_height > 8.5 m`, preventing fall damage and landing atop canopies/poles) while
+        spiraling tightly over `target_pos` so auto-gliding mounts (~5.4 m/s) never drift 30-58 m
+        off target, and dismount to foot.
         """
         if dismount and quick and self.nav_flying:
             self.joystick.fly_vertical_release()
             if drop_height > 8.5:
                 # High-altitude arrival (after climbing over a ridge/canopy): descend safely on the mount
-                # before dismounting so the character never takes fatal fall damage or lands atop tall props.
+                # while banking back over `target_pos` so auto-gliding mounts never drift far away.
                 self.joystick.release()
                 descend_s = min(12.0, max(0.6, (drop_height - 5.5) / 6.5))
                 logger.info(f'Fly land: descending {descend_s:.1f}s from ~{drop_height:.0f}m before dismount')
@@ -1551,8 +1552,19 @@ class MapControl(MountSnackMixin, NavState):
                         self.device.screenshot()
                         if not self.is_flying():
                             break
+                        if target_pos is not None and hasattr(self, 'minimap') and hasattr(self.minimap, 'update'):
+                            res = self.minimap.update(self.device.image, rotation=False)
+                            if res.position is not None:
+                                if res.camera is not None:
+                                    self.map_camera = res.camera
+                                d_tgt = distance(res.position, target_pos)
+                                if d_tgt > 3.2:
+                                    self.joystick.steer(bearing(res.position, target_pos), run=False)
+                                elif d_tgt < 1.8:
+                                    self.joystick.release()
                 finally:
                     self.joystick.fly_vertical_release()
+                    self.joystick.release()
                 if self.is_flying() or self.is_mounted():
                     self._tap_mount_button_quick()
             else:
@@ -1715,6 +1727,14 @@ class MapControl(MountSnackMixin, NavState):
                     if mesh_g.contains(tr, waypoint.position)
                 ]
                 target_has_upper_poly = any(abs(y - end_y) <= 3.5 for y in upper_ys)
+                if not target_has_upper_poly and target_has_drop:
+                    # Chest/mechanism box colliders (e.g. T17 PL=62061 Sacred Chest at y=161.5m) carve a ~1.4m hole
+                    # right under `waypoint.position` even when surrounded by an upper NavMesh platform within 2.2m.
+                    ring_upper = [
+                        float(mesh_g.height(tr, waypoint.position))
+                        for tr in mesh_g.candidates(waypoint.position, radius=2.2)
+                    ]
+                    target_has_upper_poly = sum(1 for y in ring_upper if abs(y - end_y) <= 3.2) >= 2
 
         def _over_upper_platform(pt) -> bool:
             if not target_has_drop or pt is None or end_y is None:
@@ -2039,7 +2059,12 @@ class MapControl(MountSnackMixin, NavState):
                                 if time.time() - t_brake >= 0.30:
                                     break
                                 self.map_screenshot()
-                    self.fly_land(dismount=end, quick=True, drop_height=est_drop_m)
+                    self.fly_land(
+                        dismount=end,
+                        quick=True,
+                        drop_height=est_drop_m,
+                        target_pos=waypoint.position if end else None,
+                    )
                     landed = self.minimap.position
                     req_tol = waypoint.get_threshold(end)
                     fallback_tol = max(req_tol, waypoint.blocked_threshold, 2.5)
