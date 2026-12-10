@@ -17,6 +17,7 @@ Mod:
   # The shared assets ('') are always tried first
   asset_lang:
   - cn
+  - jp
   # Languages of the GUI, the generated i18n files carry these
   # Use the tags of the frontend, e.g. 'zh-CN', 'en-US', 'ja-JP', 'zh-TW', 'es-ES'
   gui_language:

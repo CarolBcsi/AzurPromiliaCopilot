@@ -25,11 +25,19 @@ from alasio.base.op import Area, Point
 from alasio.ext import env
 from alasio.logger import logger
 
+from module.base.lang import game_lang, on_lang_change
+
 DEFAULT_SIMILARITY = 0.85
 DEFAULT_COLORDIFF = 30
 DEFAULT_SEARCH_OUTSET = 20
-# Languages of the templates to load, '' is the shared one
-ASSET_LANG = ('', 'cn')
+def asset_lang():
+    """
+    Languages of the templates to load: the shared ones ('') and the ones of the current game.
+
+    Returns:
+        tuple[str, str]:
+    """
+    return '', game_lang()
 
 
 def to_area(value):
@@ -324,7 +332,8 @@ class Button:
         self.name = asset.name
         func = asset._template_lambda
         templates = func if type(func) is tuple else func()
-        self.templates = [TemplateState(asset, t) for t in templates if t.lang in ASSET_LANG]
+        langs = asset_lang()
+        self.templates = [TemplateState(asset, t) for t in templates if t.lang in langs]
         if not self.templates:
             logger.warning(f'Asset {asset} has no template')
         self.interval = asset.interval
@@ -485,3 +494,12 @@ def release_buttons():
     """
     for button in _BUTTONS.values():
         button.release()
+
+
+@on_lang_change
+def _drop_buttons(lang):
+    """
+    A Button built before the language changed holds the templates of the previous language
+    """
+    release_buttons()
+    _BUTTONS.clear()

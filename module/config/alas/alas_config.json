@@ -16,7 +16,7 @@
         "arg": "PackageName",
         "dt": "select",
         "value": "auto",
-        "option": ["auto", "com.manjuu.promilia", "com.manjuu.promilia.bilibili", "cn_bilibili_cloud", "custom"]
+        "option": ["auto", "com.manjuu.promilia", "com.manjuu.promilia.bilibili", "cn_bilibili_cloud", "com.Yostar.AzurpromiliaJP", "custom"]
       },
       "CustomPackage": {
         "task": "Alas",
