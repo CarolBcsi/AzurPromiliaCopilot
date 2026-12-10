@@ -270,15 +270,17 @@ class ChestOpen(WorldInteract, World):
     # An indicator this close without a row: the chest is right there but above or below, out of reach
     CHEST_NEAR = 6
 
-    def goto_no_chest_detour(self, waypoint, **kwargs):
+    def goto_no_chest_detour(self, *waypoints, **kwargs):
         """
-        Execute `self.goto(waypoint, **kwargs)` with `chest_detour=True` so `is_world_chest`
+        Execute `self.goto(*waypoints, **kwargs)` with `chest_detour=True` so `is_world_chest`
         never interrupts a direct walk toward a boss chest, puzzle chest, or minigame target.
         """
         prev = self.chest_detour
         self.chest_detour = True
         try:
-            return self.goto(waypoint, **kwargs)
+            if len(waypoints) == 1 and isinstance(waypoints[0], list):
+                return self.goto(*waypoints[0], **kwargs)
+            return self.goto(*waypoints, **kwargs)
         finally:
             self.chest_detour = prev
 

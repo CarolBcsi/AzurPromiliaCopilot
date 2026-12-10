@@ -432,3 +432,24 @@ class TestKits:
         assert main._control_seen == {}
         now = clock.perf_counter()
         assert all(m.bench_full(now) < 0 for m in main._control_members.values())
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_main_dealer_reclaims_field_between_20_and_45_percent_hp(self, main: Combat, clock, monkeypatch):
+        game = FakeGame(main, clock, monkeypatch, TRIO)
+        game.run(12)
+        assert main._control_resolved
+        now = clock.perf_counter()
+        # Sub-DPS 末音 (slot 2) visited and spent her skill while main DPS 涂山小玉 (slot 1) sits at 36% HP (<45%):
+        # control_plan must still return slot 1 so sub-DPS/support never camps on field for 60s.
+        main._control_slot = 2
+        main._control_sides = [1, 3]
+        main._control_arrived = now - 7.0
+        monkeypatch.setattr(main, 'team_side_hp', lambda: [0.36, 0.80])
+        assert main.control_plan(main._control_members[2], now, ultimate=False) == 1
+        # Support 星临者 (slot 3) after Support_MAX also returns slot 1 at 36% HP
+        main._control_slot = 3
+        main._control_sides = [1, 2]
+        main._control_arrived = now - 6.0
+        monkeypatch.setattr(main, 'team_side_hp', lambda: [0.36, 0.28])
+        assert main.control_plan(main._control_members[3], now, ultimate=False) == 1
+

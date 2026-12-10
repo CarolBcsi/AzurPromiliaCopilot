@@ -324,6 +324,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             ys = [float(mesh.height(tr, (tx, tz))) for tr in mesh.candidates((tx, tz), radius=2.5)]
             if not ys:
                 return None
+            lower = [y for y in ys if y < float(ty) - 2.5]
+            if lower:
+                return float(ty) - min(lower)
             below = [y for y in ys if y <= float(ty) + 2.5]
             gy = max(below) if below else min(ys)
             return float(ty) - gy
@@ -356,17 +359,18 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         here = getattr(getattr(self, 'minimap', None), 'position', None)
         dist = math.dist(here, (tx, tz)) if here is not None else 999.0
         above_ground = self._mg_target_above_ground(plane, tx, tz, ty)
-        if above_ground is not None:
-            need_climb = above_ground > 3.0
-        else:
-            here_y = getattr(self, 'nav_height', None)
-            need_climb = bool(here_y is not None and ty and float(ty) > float(here_y) + 3.0)
+        here_y = getattr(self, 'nav_height', None)
+        need_climb = bool(
+            (above_ground is not None and above_ground > 3.0)
+            or (here_y is not None and ty and float(ty) > float(here_y) + 3.0)
+        )
         if dist <= threshold and not need_climb:
             return True
         if allow_fly and (dist > 22.0 or need_climb) and self.collectible_flight_enabled(plane) and hasattr(
             self, '_goto_fly'
         ):
-            if self._goto_fly(Waypoint((tx, tz), threshold=max(threshold, 1.3), height=ty), end=end_fly):
+            fly_res = self._goto_fly(Waypoint((tx, tz), threshold=max(threshold, 1.3), height=ty), end=end_fly)
+            if fly_res == ['arrive'] or fly_res is True:
                 return True
         if not allow_fly and getattr(self, 'nav_flying', False):
             self._mg_dismount()
@@ -519,11 +523,45 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return FAILED
         return self._mg_claim_all_rewards(spec, require_chest=True)
 
+    def _mg_sprint_batch(
+        self,
+        plane: int,
+        batch: list[tuple[tuple[float, float, float], float]],
+        timeout: float = 25.0,
+    ):
+        """
+        Sprint through consecutive ground checkpoints as a single multi-waypoint `goto_no_chest_detour`
+        pass (`end=False` on intermediate nodes inside `goto()`) so timed flower/grass trails never waste
+        2-3s braking to a stop at every intermediate node. Falls back to `_mg_move_to` on minimal stubs.
+        """
+        if not batch:
+            return
+        can_multi = 'goto_no_chest_detour' in self.__dict__ or (
+            '_mg_move_to' not in self.__dict__
+            and hasattr(self, 'goto_no_chest_detour')
+            and hasattr(getattr(self, 'device', None), 'screenshot_interval_set')
+        )
+        if len(batch) >= 2 and can_multi:
+            wps = [
+                Waypoint((p[0], p[1]), threshold=th, height=p[2] or None, speed='run', timeout=timeout)
+                for p, th in batch
+            ]
+            prev_nav_fly = getattr(self, 'NAV_FLY', True)
+            self.NAV_FLY = False
+            try:
+                self.goto_no_chest_detour(wps)
+            finally:
+                self.NAV_FLY = prev_nav_fly
+            return
+        for pos, th in batch:
+            self._mg_move_to(plane, pos, threshold=th, allow_fly=False, speed='run', timeout=timeout)
+
     def solve_t11_pointing_grass(self, spec: MinigameSpec) -> str:
         """
         Type 11 (`指路草引路`, 32 instances):
-        Trigger `6021150 指路草`, then fly/walk directly to the exact `50030 金质宝箱` world offset
-        decoded from `playable.objectAoiRanges` and open it.
+        Touch `6021150` (`world_interaction:1004` 7.5m proximity trigger), follow intermediate `30060` ->
+        `6040730` trail checkpoints in `obj.idx` order so curved paths never bypass intermediate triggers,
+        and open the spawned `50030 金质宝箱`.
         """
         from tasks.combat.field import FIGHT_KIBO
 
@@ -531,14 +569,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         grass = spec.objects_by_spawner(6021150)
         if grass:
             g_pos = spec.object_world_pos(grass[0])
-            self._mg_move_to(spec.plane, g_pos, threshold=0.55, allow_fly=False, speed='walk', timeout=10.0)
+            self._mg_move_to(spec.plane, g_pos, threshold=0.8, allow_fly=False, speed='run', timeout=10.0)
         else:
             g_pos = spec.pos
-        trig = self._mg_trigger_prompt(spec, keywords=('指路草', '调查', '触碰', '互动', '查看'), wait_s=5.2)
-        if trig is None and grass:
-            self._mg_move_to(spec.plane, g_pos, threshold=0.5, allow_fly=False, speed='walk', timeout=6.0)
-            trig = self._mg_trigger_prompt(spec, keywords=('指路草', '调查', '触碰', '互动', '查看'), wait_s=3.0)
-        if trig is None and grass:
+        trig = self._mg_trigger_prompt(spec, keywords=('指路草', '调查', '触碰', '互动', '查看'), wait_s=1.2)
+        if trig is None and grass and grass[0].tag == 'qikbo':
             if hasattr(self, 'follower_set') and (
                 hasattr(self.device, 'screenshot') or 'follower_set' in self.__dict__
             ):
@@ -547,9 +582,37 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 self._aim_at_puzzle_target(SimpleNamespace(position=(g_pos[0], g_pos[1])))
             if hasattr(self.device, 'click'):
                 self.device.click(FIGHT_KIBO)
-        self._mg_settle(1.0)
+        self._mg_settle(0.5)
         if not self.is_in_main():
             self.close_overlay_to_main(timeout=8.0, settle=0.6)
+
+        waypoints = sorted(spec.objects_by_spawner(30060, 6040730), key=lambda o: o.idx)
+        batch: list[tuple[tuple[float, float, float], float]] = []
+        prev_pt = g_pos
+        for idx_w, node in enumerate(waypoints):
+            npos = spec.object_world_pos(node)
+            step_dist = math.hypot(npos[0] - prev_pt[0], npos[1] - prev_pt[1])
+            dy = npos[2] - prev_pt[2]
+            above = self._mg_target_above_ground(spec.plane, npos[0], npos[1], npos[2])
+            need_air = bool(
+                not spec.forbid_fly
+                and ((above is not None and above > 3.5) or dy > 4.0 or step_dist > 55.0)
+            )
+            is_last = idx_w == len(waypoints) - 1
+            th = 1.4 if is_last else 2.2
+            if need_air:
+                if batch:
+                    self._mg_sprint_batch(spec.plane, batch, timeout=18.0)
+                    batch.clear()
+                self._mg_move_to(
+                    spec.plane, npos, threshold=th, allow_fly=True, speed='run', timeout=22.0, end_fly=is_last
+                )
+            else:
+                batch.append((npos, th))
+            prev_pt = npos
+        if batch:
+            self._mg_sprint_batch(spec.plane, batch, timeout=20.0)
+
         if not spec.objects_by_spawner(50030, 50040, 50010):
             return FAILED
         return self._mg_claim_all_rewards(spec, require_chest=True)
@@ -557,8 +620,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def solve_t06_wind_chime(self, spec: MinigameSpec) -> str:
         """
         Type 6 (`风铃草`, 18 instances):
-        Activate the starter (`6021220`, `tag='qikbo'` via prompt or aimed Kibo throw), then run
-        continuously through every `6021140` (`tag='flc'`) flower and `6021400` (`tag='des'`)
+        Activate the starter (`6021220`, `world_interaction:1004` 7.5m proximity or `tag='qikbo'` Kibo throw),
+        then sprint continuously through every `6021140` (`tag='flc'`) flower and `6021400` (`tag='des'`)
         destination node in exact `obj.idx` order and open the spawned `50030 金质宝箱`.
         """
         from tasks.combat.field import FIGHT_KIBO
@@ -572,37 +635,44 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self._mg_move_to(spec.plane, s_pos, threshold=0.8, allow_fly=False, speed='run', timeout=10.0)
         else:
             s_pos = spec.pos
-        trig = self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=3.5)
+        trig = self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=1.2)
         if trig is None and starters:
             if hasattr(self, '_aim_at_puzzle_target'):
                 self._aim_at_puzzle_target(SimpleNamespace(position=(s_pos[0], s_pos[1])))
             if hasattr(self.device, 'click'):
                 self.device.click(FIGHT_KIBO)
 
-        self._mg_settle(0.6)
+        self._mg_settle(0.4)
         if not self.is_in_main():
             self._mg_dismiss_intro(start_drawer=True)
 
         trail = sorted(spec.objects_by_spawner(6021140, 6021400), key=lambda o: o.idx)
         if not trail:
             return FAILED
+        batch: list[tuple[tuple[float, float, float], float]] = []
         for idx_i, node in enumerate(trail):
             pos = spec.object_world_pos(node)
             above = self._mg_target_above_ground(spec.plane, pos[0], pos[1], pos[2])
             need_air = bool(not spec.forbid_fly and above is not None and above > 3.0)
             is_last = idx_i == len(trail) - 1
-            self._mg_move_to(
-                spec.plane,
-                pos,
-                threshold=1.1 if is_last else 1.5,
-                allow_fly=need_air,
-                speed='run',
-                timeout=14.0,
-                end_fly=is_last or not need_air,
-            )
-            if not self.is_in_main():
-                self.close_overlay_to_main(timeout=6.0, settle=0.5)
-        self._mg_settle(1.4)
+            th = 1.2 if is_last else 1.8
+            if need_air:
+                if batch:
+                    self._mg_sprint_batch(spec.plane, batch, timeout=16.0)
+                    batch.clear()
+                self._mg_move_to(
+                    spec.plane,
+                    pos,
+                    threshold=th,
+                    allow_fly=True,
+                    speed='run',
+                    timeout=14.0,
+                    end_fly=is_last,
+                )
+            else:
+                batch.append((pos, th))
+        if batch:
+            self._mg_sprint_batch(spec.plane, batch, timeout=22.0)
         if not self.is_in_main():
             self.close_overlay_to_main(timeout=8.0, settle=0.6)
         return self._mg_claim_all_rewards(spec, require_chest=True)

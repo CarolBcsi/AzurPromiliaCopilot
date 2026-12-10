@@ -522,4 +522,52 @@ def test_t17_sacred_chest_unseals_6021400_lock_and_rejects_zero_open_chest_short
     assert wm2.chest_count == 0
 
 
+def test_t06_and_t11_batch_continuous_sprint_and_elevated_platform_fly_guard():
+    from types import SimpleNamespace
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.route.walk import load_walk
+    from tasks.map.world.world import DONE
+
+    # 1. Elevated platform T17 PL=62061 (215.18, -292.50, y=161.46) above y=144.3m ground reports >14m above_ground
+    #    even though it has an upper NavMesh polygon, and `_mg_move_to` does not treat `['stuck']` as `True`.
+    spec_t17 = minigame_spec(62061)
+    assert spec_t17 is not None
+    wm = WorldMinigames.__new__(WorldMinigames)
+    wm.nav_walk = lambda plane=None: load_walk(100000)
+    above = wm._mg_target_above_ground(100000, spec_t17.pos[0], spec_t17.pos[1], spec_t17.pos[2])
+    assert above is not None and above > 14.0
+
+    wm.device = SimpleNamespace(image=None)
+    wm.minimap = SimpleNamespace(position=(212.8, -292.7))
+    wm.nav_height = 144.4
+    wm.collectible_flight_enabled = lambda _p: True
+    wm._goto_fly = lambda *_a, **_kw: ['stuck']
+    ground_calls = []
+    wm.goto_no_chest_detour = lambda wp: (ground_calls.append(wp) or True)
+    assert wm._mg_move_to(100000, spec_t17.pos, threshold=1.2, allow_fly=True) is True
+    assert len(ground_calls) == 1
+
+    # 2. T06 PL=10113 batches its 15 ground flower/destination checkpoints into one continuous multi-waypoint sprint
+    #    and T11 PL=12072 follows its curved intermediate 30060 -> 6040730 checkpoints before claiming 50030.
+    for pl_id, solver_name, min_batch in ((10113, 'solve_t06_wind_chime', 14), (12072, 'solve_t11_pointing_grass', 3)):
+        sp = minigame_spec(pl_id)
+        assert sp is not None
+        runner = WorldMinigames.__new__(WorldMinigames)
+        runner.device = SimpleNamespace(image=None, click=lambda *_a, **_kw: None)
+        runner.minimap = SimpleNamespace(position=(sp.pos[0], sp.pos[1]))
+        runner.NAV_FLY = True
+        runner._mg_dismount = lambda: None
+        runner._mg_settle = lambda _s=1.0: None
+        runner._mg_trigger_prompt = lambda *_a, **_kw: None
+        runner._mg_target_above_ground = lambda *_a, **_kw: 0.0
+        runner._mg_move_to = lambda *_a, **_kw: True
+        runner.is_in_main = lambda: True
+        batches = []
+        runner.goto_no_chest_detour = lambda wps: (batches.append(wps) or True)
+        runner._mg_claim_all_rewards = lambda _sp, require_chest=True: DONE
+        assert getattr(runner, solver_name)(sp) == DONE
+        assert any(isinstance(b, list) and len(b) >= min_batch for b in batches)
+
+
+
 

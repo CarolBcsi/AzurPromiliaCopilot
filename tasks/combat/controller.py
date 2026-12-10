@@ -1397,7 +1397,7 @@ class CombatController:
             return None
         return pending.slot
 
-    def _control_can_come(self, slot, side_hp, now):
+    def _control_can_come(self, slot, side_hp, now, min_hp=None):
         """
         Returns:
             bool: If the member of a slot may come on the field: shown at the side, not low, not refused a moment ago
@@ -1417,7 +1417,8 @@ class CombatController:
             if hasattr(self, 'is_hp_bar') and self.is_hp_bar():
                 return False
         from tasks.combat.field import FIELD_SWITCH_HP
-        return hp is None or hp >= FIELD_SWITCH_HP
+        floor = FIELD_SWITCH_HP if min_hp is None else min_hp
+        return hp is None or hp >= floor
 
     def _control_low_hp_swap_slot(self, hp, now):
         """
@@ -1503,14 +1504,19 @@ class CombatController:
         supports = [s for s, m in sorted(members.items()) if m.profile.is_support]
         dealers = [s for s, m in sorted(members.items()) if not m.profile.is_support]
         able = [s for s in dealers if s == slot or (s in sides and self._control_can_come(s, side_hp, now))]
-        main = self.control_main(able) if able else slot
+        reclaim_able = [
+            s
+            for s in dealers
+            if s == slot or (s in sides and self._control_can_come(s, side_hp, now, min_hp=0.20))
+        ]
+        main = self.control_main(reclaim_able) if reclaim_able else slot
         if member.profile.is_support:
             cast = member.cast_here
             if (cast is not None and now - cast >= SUPPORT_STAY) or here >= SUPPORT_MAX:
                 if main != slot:
                     return main
-                # If all dealers are in [0.13, 0.45) HP, still rotate back to the healthiest living dealer
-                # instead of stranding the support on field indefinitely
+                # If all dealers are in [0.14, 0.20) HP, still rotate back to the healthiest living dealer
+                # (above the <0.12 support emergency floor) instead of stranding the support on field indefinitely
                 alive_dealers = [
                     s
                     for s in dealers
@@ -1518,7 +1524,7 @@ class CombatController:
                     and s in sides
                     and now >= self._control_refused.get(s, -math.inf)
                     and side_hp.get(s) is not None
-                    and side_hp[s] >= 0.13
+                    and side_hp[s] >= 0.14
                 ]
                 if alive_dealers:
                     return max(alive_dealers, key=lambda s: side_hp[s])
