@@ -14,7 +14,13 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.explore.asset import MG_CHALLENGE_CHECK, MG_EXIT, MG_RESTART
+from assets.explore.asset import (
+    MG_CHALLENGE_CHECK,
+    MG_EXIT,
+    MG_RESTART,
+    MG_SUBMAP_CHALLENGE_CHECK,
+    MG_SUBMAP_RESTART,
+)
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.base.popup import (
@@ -174,7 +180,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         """True when top-left active challenge HUD (`MG_EXIT` / `MG_CHALLENGE_CHECK`) replaces `MAIN_GOTO_MENU`."""
         return bool(
             hasattr(self, 'appear')
-            and (self.appear(MG_EXIT) or self.appear(MG_CHALLENGE_CHECK))
+            and (
+                self.appear(MG_EXIT)
+                or self.appear(MG_CHALLENGE_CHECK)
+                or self.appear(MG_SUBMAP_CHALLENGE_CHECK)
+            )
         )
 
     def _mg_try_start_intro_drawer(self) -> bool:
@@ -1256,37 +1266,59 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self.close_overlay_to_main(timeout=8.0, settle=0.6)
         return self._mg_claim_all_rewards(spec, require_chest=False)
 
+    def _t31_is_active(self) -> bool:
+        """True while the `挑战目标 / 重新挑战` HUD of a running challenge sits under the minimap."""
+        return bool(self.appear(MG_SUBMAP_CHALLENGE_CHECK))
+
+    def _t31_wait_shuffle_end(self, shuffle_s: float = 15.0) -> bool:
+        """Wait out the intro + crate shuffle (about 14 s after the trigger) while the challenge HUD stays up."""
+        shuffle = Timer(shuffle_s, count=int(shuffle_s * 2)).start()
+        for _ in self.loop(timeout=shuffle_s + 20.0):
+            if self.is_in_main() and not self._t31_is_active() and shuffle.reached():
+                return False
+            if shuffle.reached():
+                return self._t31_is_active()
+        return False
+
+    def _t31_try_crate(self, spec: MinigameSpec, pos: tuple[float, float, float]) -> bool:
+        """Walk to one crate and open it (an interact row if the game shows one, else normal attacks)."""
+        self._mg_move_to(spec.plane, pos, threshold=1.3, allow_fly=False, speed='walk', timeout=14.0)
+        words = ('乌咪', '箱', '容器', '翻开', '搜寻', '寻找', '打开', '开启', '调查', '查看', '互动', '触碰')
+        trig = self._mg_trigger_prompt(spec, keywords=words, wait_s=2.0)
+        if trig is None:
+            # No prompt: the crates are broken open by hitting them.
+            self.field_attack(taps=3)
+        self._mg_settle(2.0)
+        return not self._t31_is_active() or not self.is_in_main()
+
     def solve_t31_hidden_wumi_photo(self, spec: MinigameSpec) -> str:
         """
-        Type 31 (`寻觅潜影·乌咪`, 5 instances):
-        Trigger camera viewfinder, pan toward the exact 3D hidden Wumi offset (`60`/`30050`),
-        and press `SCENIC_SHUTTER` once the center finder locks on.
+        Type 31 (`深藏器中·乌咪`, 5 instances): shell game. A wumi dives into one of five crates that
+        then shuffle along the slot line (`30050` objects); after the shuffle one crate hides it.
+        Which crate hides the wumi is not in the data, so the crates are opened one by one; a wrong crate
+        ends the round and `重新挑战` reshuffles (restart is allowed), so a few rounds always find it.
         """
         self._mg_dismount()
-        wumis = spec.objects_by_spawner(60, 30050)
-        if wumis:
-            wx, wz, _wy = spec.object_world_pos(wumis[0])
-            bearing = math.degrees(math.atan2(wx - spec.pos[0], wz - spec.pos[1])) % 360.0
-            if hasattr(self, 'camera_set'):
-                self.camera_set(bearing, threshold=8)
-        trig = self._mg_trigger_prompt(spec, keywords=('乌咪', '挑战', '调查', '查看', '拍摄', '开始'), wait_s=3.0)
+        crates = [spec.object_world_pos(o) for o in spec.objects_by_spawner(30050)]
+        if not crates:
+            return FAILED
+        # Middle slots first: they are closest to the trigger and least often a dead end for the walk.
+        order = sorted(range(len(crates)), key=lambda i: abs(i - (len(crates) - 1) / 2))
+        trig = self._mg_trigger_prompt(spec, keywords=('深藏器中', '乌咪', '挑战', '开始', '调查'), wait_s=3.0)
         if trig is None:
             return FAILED
-        self._mg_settle(1.2)
-        snapped = False
-        for sweep_dx in (0, -90, 90, -180, 180, -260, 260):
-            if sweep_dx:
-                self.device.drag((640, 360), (640 - sweep_dx // 2, 360), name='WUMI_PAN')
-                self.device.click_record_remove('WUMI_PAN')
-                self._mg_settle(0.6)
-            if is_scenic_camera_shutter(self.device.image):
-                self.device.click(SCENIC_SHUTTER)
-                snapped = True
-                self._mg_settle(1.5)
-                if self.is_in_main():
-                    return self._mg_claim_all_rewards(spec, require_chest=False)
+        for rnd, idx in enumerate(order):
+            if not self._t31_wait_shuffle_end():
+                break
+            logger.info(f'T31 pl={spec.id}: round {rnd + 1}, opening crate slot {idx + 1}/{len(crates)}')
+            solved = self._t31_try_crate(spec, crates[idx])
+            if solved:
+                return self._mg_claim_all_rewards(spec, require_chest=False)
+            if not (self.appear_then_click(MG_SUBMAP_RESTART) or self.appear_then_click(MG_RESTART)):
+                self.device.click(MG_RESTART_BUTTON)
+            self._mg_settle(1.0)
         self._mg_safe_exit()
-        return self._mg_claim_all_rewards(spec, require_chest=False) if snapped else FAILED
+        return FAILED
 
     def solve_t09_spirit_steps(self, spec: MinigameSpec) -> str:
         """

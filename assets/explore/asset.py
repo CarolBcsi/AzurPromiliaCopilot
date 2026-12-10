@@ -55,3 +55,28 @@ MG_RESTART = Asset(
         ),
     )
 )
+# 挑战目标 left HUD header below minimap during an active open-world challenge
+MG_SUBMAP_CHALLENGE_CHECK = Asset(
+    path=_path_, name='MG_SUBMAP_CHALLENGE_CHECK',
+    search=(16, 210, 120, 256),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(26, 221, 102, 244), color=(100, 118, 112)
+            # source='~T31_pl20242_f47.webp'
+        ),
+    )
+)
+# 重新挑战 left HUD button below minimap during an active open-world challenge
+MG_SUBMAP_RESTART = Asset(
+    path=_path_, name='MG_SUBMAP_RESTART',
+    search=(16, 282, 130, 324),
+    button=(20, 286, 126, 318),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(27, 292, 117, 314), color=(63, 106, 108)
+            # source='~T31_pl20242_f47.webp'
+        ),
+    )
+)

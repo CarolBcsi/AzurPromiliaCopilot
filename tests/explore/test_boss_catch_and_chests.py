@@ -252,8 +252,11 @@ def test_collect_boss_retreat_heals_at_pillar_and_fast_travels_to_nearest_waypoi
     wc.map_init = MagicMock()
     gotos = []
     wc.goto_no_chest_detour = lambda wp: gotos.append((wp.position, wp.threshold))
+    wc._nudge_goto = wc.goto_no_chest_detour
     wc.is_hp_bar = lambda: True
-    wc.hp_ratio = lambda: 1.0
+    # Hurt on arrival (so the pillar walk is needed), healed to full once inside its aura.
+    hp_reads = iter([0.4])
+    wc.hp_ratio = lambda: next(hp_reads, 1.0)
     wc.team_side_hp = lambda: [1.0, 1.0]
 
     def fake_loop(timeout=None):
@@ -271,5 +274,6 @@ def test_collect_boss_retreat_heals_at_pillar_and_fast_travels_to_nearest_waypoi
 
     assert res == DONE
     assert teleported == ['融冬湖·星脉节点', '执言者祭坛·简易节点']
-    assert gotos[0] == ((425.0, 1215.0), 2.2)
-    assert gotos[1] == (tuple(bt.position), 3.5)
+    assert gotos[0] == ((425.0, 1215.0), 3.2)
+    assert gotos[1] == ((430.8, 1220.7), 2.0)
+    assert gotos[-1] == (tuple(bt.position), 3.5)

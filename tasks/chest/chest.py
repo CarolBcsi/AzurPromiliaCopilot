@@ -1294,7 +1294,7 @@ class ChestOpen(WorldInteract, World):
                     self.is_in_main()
                     and (climbed_sw_ok or perch_reached_after_climb)
                     and not console_needs_tap
-                    and int(sw_sp) != 8004013
+                    and (int(sw_sp) != 8004013 or not skipped_cached_pillars)
                     and at_xy_strict
                     and at_y
                 ):

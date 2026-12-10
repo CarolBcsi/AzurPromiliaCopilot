@@ -691,3 +691,29 @@ def test_t06_ignores_off_trail_6021400_and_locked_energy_door_fast_skips(monkeyp
 
 
 
+
+
+def test_t31_shell_game_opens_each_crate_slot_in_turn_and_restarts_on_a_miss():
+    """T31 `深藏器中·乌咪`: five crates on a slot line; a wrong crate restarts the round, the right one claims."""
+    spec = minigame_specs(types=[31])[0]
+    crates = spec.objects_by_spawner(30050)
+    assert len(crates) == 5
+
+    wm = WorldMinigames.__new__(WorldMinigames)
+    opened = []
+    restarts = []
+    wm._mg_dismount = lambda: None
+    wm._mg_trigger_prompt = lambda *a, **k: '深藏器中·乌咪'
+    wm._t31_wait_shuffle_end = lambda *a, **k: True
+    wm._mg_claim_all_rewards = lambda *a, **k: 'done'
+    wm._mg_settle = lambda *a, **k: None
+    wm._mg_safe_exit = lambda: None
+    wm.appear_then_click = lambda asset: restarts.append(asset.name) or True
+    wm._t31_try_crate = lambda sp, pos: opened.append(pos) or len(opened) == 3
+
+    assert wm.solve_t31_hidden_wumi_photo(spec) == 'done'
+    assert len(opened) == 3
+    assert len(restarts) == 2
+    # The middle slot goes first, then its neighbours; no slot repeats.
+    assert opened[0] == spec.object_world_pos(crates[2])
+    assert len(set(opened)) == 3
