@@ -108,6 +108,10 @@ POPUP_CANCEL = Asset(
             area=(621, 450, 660, 473), color=(110, 110, 112)
             # source='~after_camera_back.webp'
         ),
+        Template(
+            lang='jp', area=(592, 448, 689, 474), color=(86, 86, 88)
+            # source='~jp_popup.webp'
+        ),
     )
 )
 # 确认 of the confirm dialog 提示, the right one of its two buttons
@@ -119,6 +123,10 @@ POPUP_CONFIRM = Asset(
         Template(
             area=(869, 450, 909, 473), color=(101, 102, 103)
             # source='~after_camera_back.webp'
+        ),
+        Template(
+            lang='jp', area=(866, 447, 911, 474), color=(104, 105, 106)
+            # source='~jp_popup.webp'
         ),
     )
 )
