@@ -103,7 +103,14 @@ def parse_progress_pair(text: str) -> Optional[tuple[int, int]]:
         return None
     return int(m.group(1)), int(m.group(2))
 
-FORBIDDEN_DIALOG_WORDS = ('秘虹晶', '购买', '抽取', '放生', '解散', '删除', '移出编队', '星结卡', '体力')
+FORBIDDEN_DIALOG_WORDS = (
+    '秘虹晶', '购买', '抽取', '放生', '解散', '删除', '移出编队', '星结卡', '体力',
+    # A stuck overlay-close retry must never confirm its way into logging the account out: these dialogs
+    # reuse the same generic '确认'/'退出' button text as a harmless "exit this challenge" prompt, so they
+    # can only be told apart by their title/body (2026-12-10: a stuck T11 cleanup confirmed exactly this
+    # dialog and the game logged out to the login screen).
+    '退出游戏', '返回登录', '登录界面', '退出账号', '切换账号', '注销',
+)
 SAFE_TRIGGER_WORDS = (
     '奇波变身', '触摸花瓣', '触摸', '演奏', '歌唱', '挑战', '指路草', '风铃草',
     '神圣宝箱', '寻觅潜影', '景观点', '拍照点', '拍摄', '点燃', '熄灭', '火坛', '点火', '点亮',
@@ -284,6 +291,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             joined = ' '.join(r.ocr_text for r in rows)
             if any(bad in joined for bad in FORBIDDEN_DIALOG_WORDS):
                 logger.warning(f'Minigame exit saw protected keyword in {joined[:80]!r}, stopping exit taps')
+                # Dismiss it with 取消/Cancel if there is one, never with 确认/退出: leaving it open just
+                # cascades into more stuck overlay-close attempts, but confirming it can log the account out.
+                for r in rows:
+                    if str(r.ocr_text or '').replace(' ', '') in ('取消', 'Cancel'):
+                        self.device.click(r.button)
+                        self._mg_settle(1.0)
+                        break
                 break
             clicked = False
             if has_confirm and hasattr(self, 'appear_then_click') and self.appear_then_click(POPUP_CONFIRM):

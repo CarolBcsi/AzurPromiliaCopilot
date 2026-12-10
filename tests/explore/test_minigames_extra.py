@@ -790,3 +790,78 @@ def test_t31_wait_shuffle_end_returns_true_once_the_shuffle_timer_elapses_while_
     monkeypatch.setattr(mg_runner, 'Timer', lambda *a, **k: fake_timer)
 
     assert wm._t31_wait_shuffle_end(spec) is True
+
+
+def _stub_safe_exit_device(monkeypatch, rows, clicked):
+    """Common `_mg_safe_exit` rig: stuck overlay, a confirm-looking button template, and fixed OCR rows."""
+    from types import SimpleNamespace
+
+    import tasks.explore.minigames.runner as mg_runner
+
+    wm = WorldMinigames.__new__(WorldMinigames)
+    wm.is_in_main = lambda: False
+    wm.close_overlay_to_main = lambda **_kw: False
+    wm.ui_goto_main = lambda: None
+    wm.appear = lambda asset: asset is mg_runner.POPUP_CONFIRM
+    wm.appear_then_click = lambda asset: clicked.append(('template', asset)) or True
+    wm.device = SimpleNamespace(
+        image=np.zeros((720, 1280, 3), dtype=np.uint8),
+        key_back=lambda: None,
+        click=lambda btn, **_kw: clicked.append(('click', btn)),
+    )
+    wm._mg_settle = lambda *_a, **_kw: None
+    monkeypatch.setattr(mg_runner.OCR_MG_DIALOG, 'detect_and_ocr', lambda _img: rows)
+    return wm
+
+
+def test_mg_safe_exit_never_confirms_a_return_to_login_dialog_only_cancels_it(monkeypatch):
+    """
+    A stuck overlay-close retry must never click Confirm on a dialog that actually means
+    "log the account out to the login screen", even though it reuses the generic 确认/退出 button text of a
+    harmless "exit this challenge" prompt (2026-12-10: this exact dialog logged a live account out).
+    """
+    from types import SimpleNamespace
+
+    cancel_btn, confirm_btn = object(), object()
+    rows = [
+        SimpleNamespace(ocr_text='退出游戏', button=object()),
+        SimpleNamespace(ocr_text='是否确认返回登录界面?', button=object()),
+        SimpleNamespace(ocr_text='取消', button=cancel_btn),
+        SimpleNamespace(ocr_text='确认', button=confirm_btn),
+    ]
+    clicked = []
+    wm = _stub_safe_exit_device(monkeypatch, rows, clicked)
+
+    assert wm._mg_safe_exit() is False
+    assert ('click', cancel_btn) in clicked
+    assert ('click', confirm_btn) not in clicked
+    assert not any(kind == 'template' for kind, _ in clicked)
+
+
+def test_mg_safe_exit_still_confirms_an_ordinary_exit_challenge_dialog(monkeypatch):
+    """A plain "退出挑战 / 是否放弃本次挑战?" prompt is unrelated to the login dialog and still auto-confirms."""
+    from types import SimpleNamespace
+
+    import tasks.explore.minigames.runner as mg_runner
+
+    confirm_btn = object()
+    rows = [
+        SimpleNamespace(ocr_text='退出挑战', button=object()),
+        SimpleNamespace(ocr_text='是否放弃本次挑战?', button=object()),
+        SimpleNamespace(ocr_text='取消', button=object()),
+        SimpleNamespace(ocr_text='确定', button=confirm_btn),
+    ]
+    clicked = []
+    wm = _stub_safe_exit_device(monkeypatch, rows, clicked)
+    state = {'in_main': False}
+    wm.is_in_main = lambda: state['in_main']
+
+    def _confirm(asset):
+        clicked.append(('template', asset))
+        state['in_main'] = True
+        return True
+
+    wm.appear_then_click = _confirm
+
+    assert wm._mg_safe_exit() is True
+    assert ('template', mg_runner.POPUP_CONFIRM) in clicked
