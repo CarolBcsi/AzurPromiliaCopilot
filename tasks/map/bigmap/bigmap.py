@@ -390,13 +390,15 @@ class BigMap(UI):
         Pages:
             in: page_worldmap
         """
-        name = normalize(plane.cn)
+        # The area is named in the language of the game, the keyword has the name in every language
+        names = plane.keywords()
         for result in OCR_WORLDMAP.detect_and_ocr(self.device.image):
             # '新芽山谷NEW' when the area has something new; an icon before the name may be read as a glyph (live 12-04:
             # '人新芽山谷' seen from 弗利斯城邦, so 新芽山谷 was "not on the world map"). No area name contains another
             text = normalize(result.ocr_text).replace('new', '')
-            if text == name or (name in text and len(text) - len(name) <= 2):
-                return ClickButton(result.box, name=f'WORLDMAP_{plane.id}')
+            for name in names:
+                if text == name or (name in text and len(text) - len(name) <= 2):
+                    return ClickButton(result.box, name=f'WORLDMAP_{plane.id}')
         return None
 
     def bigmap_plane_set(self, plane):
