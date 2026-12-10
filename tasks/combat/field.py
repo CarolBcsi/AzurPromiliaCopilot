@@ -50,7 +50,9 @@ FIELD_ENGAGE = 8
 # anything is pressed. Near a special kibo nothing is pressed at all, skills and ultimates reach it too.
 # Plates are looked for around the character; the skill cluster and the side portraits carry round icons like theirs
 KIBO_GUARD_AREA = (150, 60, 1100, 600)
-KIBO_GUARD_HUD = (800, 320, 1280, 720)
+KIBO_GUARD_HUD = (800, 290, 1280, 720)
+KIBO_GUARD_MINIMAP = (0, 0, 245, 205)
+KIBO_PLATE_PERSIST_PX = 160
 # A run away from a kibo, seconds; after this many runs the fight is left to it ('avoid')
 KIBO_AWAY_RUN = 2.5
 KIBO_AWAY_TRIES = 3
@@ -178,8 +180,13 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 creature that is not fighting: the plate of a kibo enemy gives way to its HP bar once it fights
         """
         x1, y1, x2, y2 = KIBO_GUARD_HUD
-        return [plate for plate in kibo_plates(self.device.image, area=KIBO_GUARD_AREA)
-                if not (x1 <= plate.icon[0] <= x2 and y1 <= plate.icon[1] <= y2)]
+        mx1, my1, mx2, my2 = KIBO_GUARD_MINIMAP
+        return [
+            plate
+            for plate in kibo_plates(self.device.image, area=KIBO_GUARD_AREA)
+            if not (x1 <= plate.icon[0] <= x2 and y1 <= plate.icon[1] <= y2)
+            and not (mx1 <= plate.icon[0] <= mx2 and my1 <= plate.icon[1] <= my2)
+        ]
 
     def field_special_kibo(self):
         """
@@ -325,6 +332,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         result = 'timeout'
         # Native auto battle fights without a click, the stuck detector must not count it as stuck
         stuck_timer = Timer(10).start()
+        # Grace window after an emergency low-HP tag-in swap so the HUD HP bar can update before deciding to retreat
+        urgent_grace = Timer(1.6, count=3)
+        # Re-lock & sprint gap-close when an engaged boss leaps out of melee range (combo drops to False for >= 2.4s)
+        boss_no_hit = Timer(2.4, count=5)
+        boss_relock_at = 0.
+        combo_ever_seen = False
         # The controller fights by hand from the first look that needs it on (tasks/combat/controller.py)
         manual = False
         try:
@@ -405,7 +418,18 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 auto = self.is_auto_fighting()
                 combo = self.is_combo()
                 seen, last_bars = bars and last_bars, bars
-                kibo, last_plates = plates and last_plates, plates
+                kibo = bool(
+                    plates
+                    and last_plates
+                    and any(
+                        math.hypot(p.icon[0] - lp.icon[0], p.icon[1] - lp.icon[1]) <= KIBO_PLATE_PERSIST_PX
+                        for p in plates
+                        for lp in last_plates
+                    )
+                )
+                last_plates = plates
+                if combo:
+                    combo_ever_seen = True
                 boss_active = boss_hp is not None and boss_seen >= 2
                 if seen or boss_active or auto or combo:
                     fought = True
@@ -429,12 +453,17 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         last_bars, last_plates = [], []
                         continue
                     hp = self.hp_ratio() if self.is_hp_bar() else None
+                    if hp is not None and hp >= FIELD_RETREAT_HP:
+                        urgent_grace.clear()
                     # By hand the controller swaps a low member itself
                     if not manual and self.field_switch(hp):
                         continue
                     # Low right after a switch (or emergency swap in manual mode if a healthy teammate remains)
                     if hp is not None and hp < FIELD_RETREAT_HP:
+                        if urgent_grace.started() and not urgent_grace.reached():
+                            continue
                         if manual and self.field_switch(hp, urgent=True):
+                            urgent_grace.reset()
                             continue
                         logger.warning(f'HP of the member on the field is {hp:.0%}')
                         self.control_release()
@@ -451,6 +480,34 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if self.field_far_walk(bars):
                         self._manual_locked = False
                         continue
+                    if boss is not None and catch_hp <= 0:
+                        now_gap = time.time()
+                        if combo:
+                            boss_no_hit.clear()
+                            if not bars and boss_hp is None and now_gap - boss_relock_at >= 2.0:
+                                # Agile boss leaped behind the camera while COMBO banner is still decaying: snap lock-on
+                                boss_relock_at = now_gap
+                                self.field_tap(FIGHT_LOCKON)
+                                self._manual_locked = True
+                        elif combo_ever_seen and boss_hp is not None:
+                            if not boss_no_hit.started():
+                                boss_no_hit.start()
+                            elif boss_no_hit.reached():
+                                logger.info(
+                                    f'Boss HP {boss_hp:.1%} with no hits landing for >=2.4s: '
+                                    f're-locking & sprinting forward to close gap'
+                                )
+                                self.control_release()
+                                self.field_tap(FIGHT_LOCKON)
+                                self.joystick_hold(dx=0, dy=-JOYSTICK_RADIUS, duration=0.85)
+                                self._manual_locked = True
+                                self._control_hp_locked = False
+                                self._control_boss_hp_flat_since = None
+                                self._control_boss_hp_flat_hits = 0
+                                boss_no_hit.reset()
+                                continue
+                        else:
+                            boss_no_hit.clear()
                     throttle = bool(catch_hp > 0 and boss_hp is not None and boss_hp <= catch_hp + STAGE2_MARGIN)
                     hold_burst = bool(catch_hp > 0 and (boss_hp is None or boss_hp <= catch_hp + 0.25))
                     if hold_burst:

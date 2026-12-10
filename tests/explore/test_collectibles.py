@@ -2027,10 +2027,13 @@ class TestLiveCalibratedUpgrades:
         assert faced_angles and faced_angles[0][1] == 0.18 and faced_angles[0][2] is False
 
         # Verify raycasted SE hollow-log mouth `(-693.1, -45.9)` + NNW walk-in corridor for `2610144`,
-        # plus underground cavern mouth `(-31.5, 931.5)` for `101000:2500154`
+        # plus strict open-sky underground cavern mouth `(-24.0, 930.0)` + <=7.5m tunnel hops for `101000:2500154`
         mouth_xy, mouth_y = wc_w.world_pocket_entrance(100000, (-697.1, -34.9), 126.2)
         assert mouth_xy == (-693.1, -45.9) and mouth_y == 128.1
-        assert wc_w.world_pocket_entrance(101000, (-60.81, 947.62), 259.6) == ((-31.5, 931.5), 258.7)
+        assert wc_w.world_pocket_entrance(101000, (-60.81, 947.62), 259.6) == ((-24.0, 930.0), 258.74)
+        c_mouth, c_my, c_pts = wc_w.world_pocket_corridor(101000, (-60.81, 947.62), 259.6)
+        chain = [c_mouth, *c_pts, (-60.81, 947.62)]
+        assert all(math.dist(chain[i], chain[i + 1]) <= 8.0 for i in range(len(chain) - 1))
         assert (-694.9, -43.0) in walked_hollow and (-696.4, -36.2) in walked_hollow
         walked_hollow.clear()
         wc_w.interact_until_gone = lambda *a, **kw: (
@@ -2311,6 +2314,111 @@ class TestLiveCalibratedUpgrades:
         }
         assert 1011001 not in open_refs and 1011002 not in open_refs
         assert 1011003 in open_refs and 1011004 in open_refs
+
+    def test_archway_astraxiom_strict_open_lips_and_boss_combat_guards(self, monkeypatch):
+        from collections import defaultdict
+        from types import SimpleNamespace
+        from tasks.explore import collectibles as col
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+        from tasks.map.world.world import World
+
+        monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
+
+        # 1. `world_open_air_lip` resolves a strict `_nav_target_has_roof == False` lip + 3D mesh walk-in
+        #    for `2500144 (-195.4, 1002.9, y=356.4)` (`max_tris=900`)
+        w = World.__new__(World)
+        w.config = '__nonexistent_test__'
+        lip_144 = w.world_open_air_lip(101000, (-195.4, 1002.9), 356.4, radius=3.0)
+        assert lip_144 is not None
+        lip_xy_144, lip_y_144, pts_144 = lip_144
+        assert not w._nav_target_has_roof(101000, lip_xy_144, height=lip_y_144)
+        assert len(pts_144) >= 2
+
+        # 2. `ARCHWAY_FLY_ASTRAXIOMS` stages `(101000, 400774)` on open-sky bridge roof `(285.2, 224.0, y=300.44)`
+        #    and flies level Westbound through `(285.3, 218.4, y=286.1)`
+        assert not w._nav_target_has_roof(101000, (285.2, 224.0), height=300.44)
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.config = '__nonexistent_test__'
+        wc.collected_counts = defaultdict(int)
+        wc.device = SimpleNamespace(image=object(), stuck_record_add=lambda *a: None)
+        wc.minimap = SimpleNamespace(
+            plane=101000,
+            position=(285.2, 224.0),
+            update=lambda img, now=0.0, rotation=False: SimpleNamespace(
+                position=(285.3, 218.4), local=True, camera=270.0
+            ),
+        )
+        wc.is_in_main = lambda: True
+        wc._has_nav_context = lambda: True
+        wc.nav_fly_allowed = lambda: True
+        wc.is_flying = lambda: True
+        wc.fly_takeoff = lambda climb_s=0.3: True
+        wc._goto_fly = lambda wp, climb_s=0.0, end=True: ['arrive']
+        down_calls = []
+        wc.joystick = SimpleNamespace(
+            camera=None,
+            release=lambda: None,
+            fly_vertical_release=lambda: down_calls.append('rel'),
+            fly_down_hold=lambda v: down_calls.append(('down', v)),
+            steer=lambda b, run=False: down_calls.append(('steer', run)),
+            action_keepalive=lambda: None,
+        )
+        wc.fly_land = lambda dismount=True: down_calls.append(('land', dismount))
+        wc.loop = lambda **kw: range(2)
+        s_400774 = RouteStop(
+            position=(285.3, 218.4),
+            kind='astraxiom',
+            target=RouteTarget((285.3, 218.4), 'astraxiom', 400774, 8001700, 101000, height=286.1, region=101003),
+        )
+        staged = wc._archway_stage_stop(s_400774)
+        assert staged is not None and staged[0].position == (285.2, 224.0) and staged[0].target.height == 300.44
+        assert wc.collect_astraxiom(s_400774) == DONE
+        assert ('down', True) in down_calls and ('land', True) in down_calls
+        assert wc.collected_counts['astraxiom'] == 1
+
+        # 3. `collect_boss` post-drift (>16m) arena re-engagement prevents false `DONE` when `opened == 0`
+        import tasks.explore.minigames.runner as mg_runner
+
+        monkeypatch.setattr(mg_runner, 'find_safe_interact_row', lambda img, keywords=(): None)
+        wc_b = WorldCollectibles.__new__(WorldCollectibles)
+        wc_b.config = SimpleNamespace(
+            config_name='__nonexistent_test__',
+            WorldExplore_CatchWorldBoss=False,
+            WorldExplore_BossCardReserve=5,
+        )
+        wc_b._should_catch_explore_boss = lambda boss: (False, 5)
+        wc_b.collected_counts = defaultdict(int)
+        wc_b._active_route_record = None
+        wc_b.device = SimpleNamespace(image=None)
+        wc_b.minimap = SimpleNamespace(plane=101000, position=(1365.0, 1394.2))
+        wc_b.is_in_main = lambda: True
+        wc_b.loop = lambda **kw: range(1)
+        wc_b.field_special_kibo = lambda: None
+        fights = []
+
+        def _fake_fight(**kw):
+            fights.append(wc_b.minimap.position)
+            return 'win' if len(fights) == 1 else 'win'
+
+        wc_b.field_fight = _fake_fight
+
+        def _fake_harvest(anchor_pos=None, **kw):
+            wc_b.minimap.position = (1344.3, 1415.0)
+            return 0 if len(fights) == 1 else 1
+
+        wc_b.harvest_nearby_chests = _fake_harvest
+        s_boss = RouteStop(
+            position=(1344.2, 1415.5),
+            kind='boss',
+            target=RouteTarget(
+                (1344.2, 1415.5), 'boss', 10311003, 400072, 101000, height=171.6, region=101002, ref=1011003
+            ),
+        )
+        assert wc_b.collect_boss(s_boss) == DONE
+        assert len(fights) == 2
+        assert wc_b.collected_counts['boss'] == 1
+
 
 
 

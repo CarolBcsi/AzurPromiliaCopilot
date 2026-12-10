@@ -674,14 +674,15 @@ class TestRouteHeightWiring:
             assert math.dist(lip, pos) < 15.0
 
             # Un-meshed cave grotto under a +36m mountain roof (`丰饶谷地 wumi 2500154` at `(-60.8, 947.6, y=259.6)`)
-            # must NOT drop `heights` onto the `y=295.7m` roof; resolves via `(-35.8, 931.8, y=258.7)` cave mouth.
+            # must NOT drop `heights` onto the `y=295.7m` roof; resolves via open-sky SE cave mouth clear of overhang.
             cave_pos, cave_h = (-60.8, 947.6), 259.6
             choice_cave = main.world_start(101000, cave_pos, standing=None, radius=2.5, height=cave_h)
             assert choice_cave.kind == 'teleport'
             assert choice_cave.path is not None and choice_cave.path.reason == 'fly_fallback'
             cave_lip = choice_cave.path.points[0]
             assert not main.nav_has_roof_above(101000, cave_lip, cave_h)
-            assert math.dist(cave_lip, cave_pos) < 35.0
+            assert not main._nav_target_has_roof(101000, cave_lip, height=258.74)
+            assert math.dist(cave_lip, cave_pos) < 42.0
 
             # `迷迹森林 puzzle 1300576` (`(79.6, 169.6, y=221.4)` under `y=232.1m` roof) must stay on its
             # `y~225.5m` cave-mouth layer (`<= 5.5m` vertical delta), never climbing onto the `y=230.4m` roof.

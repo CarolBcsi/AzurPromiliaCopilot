@@ -343,17 +343,35 @@ class World(MapControl, BigmapScan):
             ((-694.9, -43.0), (-695.7, -39.5), (-696.4, -36.2)),
         ),
         # 丰饶谷地 wumi `2500154` inside un-meshed underground cavern beneath `y=295.8m` hill (`+36.2m` overhead):
-        # open-sky NavMesh cave mouth is 32m SE at `(-31.5, 931.5, y=258.7)`, snaking WNW under `y_ceil=273m` dome.
+        # open-sky NavMesh cave mouth (`>=3.3m` clear of overhang) is SE at `(-24.0, 930.0, y=258.74)`, running West
+        # in <=7.5m hops down the `z=934` tunnel (`101.npz`) and entering `2500154`'s open NE boulder niche.
         (
             101000, -60.81, 947.62, 259.6, 3.0,
-            (-31.5, 931.5), 258.7,
-            ((-37.0, 940.0), (-46.0, 933.0), (-60.8, 934.0), (-64.5, 942.5)),
+            (-24.0, 930.0), 258.74,
+            (
+                (-31.0, 932.5),
+                (-38.0, 934.0),
+                (-45.0, 934.0),
+                (-52.0, 934.5),
+                (-57.5, 937.5),
+                (-58.8, 944.0),
+                (-59.2, 948.2),
+            ),
         ),
-        # 丰饶谷地 chest `2500153` in the northern alcove of the same `y~260m` cavern:
+        # 丰饶谷地 chest `2500153` in the northern alcove of the same `y~260m` cavern (<=7.6m un-meshed hops):
         (
             101000, -55.40, 965.10, 260.5, 3.0,
-            (-31.5, 931.5), 258.7,
-            ((-37.0, 940.0), (-46.0, 933.0), (-60.8, 934.0), (-64.5, 945.0), (-62.0, 958.0)),
+            (-24.0, 930.0), 258.74,
+            (
+                (-31.0, 932.5),
+                (-38.0, 934.0),
+                (-45.0, 934.0),
+                (-52.0, 934.5),
+                (-57.5, 937.5),
+                (-58.5, 945.0),
+                (-58.0, 952.5),
+                (-56.8, 959.5),
+            ),
         ),
     )
 
@@ -434,7 +452,7 @@ class World(MapControl, BigmapScan):
         best.sort(reverse=True)
         return best[0][3], best[0][4]
 
-    def world_open_air_lip(self, plane, position, height, radius=3.0, max_dist=60.0, max_tris=400):
+    def world_open_air_lip(self, plane, position, height, radius=3.0, max_dist=60.0, max_tris=900):
         """
         When a target sits under a roof/overhang on an isolated cliff balcony or cave-mouth shelf
         that no ground teleport reaches, BFS walkable NavMesh triangles from the target's elevation
@@ -498,16 +516,21 @@ class World(MapControl, BigmapScan):
                 continue
             if not self.nav_has_roof_above(plane_id, (cx, cz), cy):
                 clear_14 = True
+                clear_22 = not self._nav_target_has_roof(plane_id, (cx, cz), height=cy)
+                clear_32 = clear_22
                 wide_sky_28 = True
                 cands_14 = set(mesh.candidates((cx, cz), radius=1.4))
-                for tr_r in mesh.candidates((cx, cz), radius=2.8):
-                    if _clamped_h(tr_r, (cx, cz)) > cy + 4.5:
+                cands_28 = set(mesh.candidates((cx, cz), radius=2.8))
+                for tr_r in mesh.candidates((cx, cz), radius=3.25):
+                    hy_r = _clamped_h(tr_r, (cx, cz))
+                    if hy_r > cy + 5.0:
+                        clear_32 = False
+                    if tr_r in cands_28 and hy_r > cy + 4.5:
                         wide_sky_28 = False
                         if tr_r in cands_14:
                             clear_14 = False
-                            break
                 score_d = d - (5.0 if wide_sky_28 else 0.0)
-                open_lips.append((not clear_14, score_d, d, (cx, cz), cy))
+                open_lips.append((not clear_32, not clear_22, not clear_14, score_d, d, (cx, cz), cy))
             for k in range(mesh._starts[tri], mesh._starts[tri + 1]):
                 if mesh._edge[k] >= mesh._normal:
                     continue
@@ -519,8 +542,10 @@ class World(MapControl, BigmapScan):
                         queue.append(nb)
         if not open_lips:
             return None
-        open_lips.sort(key=lambda item: item[:3])
-        for _nc14, _score, _, lip_pt, lip_y in open_lips[:10]:
+        if any(not item[1] for item in open_lips):
+            open_lips = [item for item in open_lips if not item[1]]
+        open_lips.sort(key=lambda item: item[:5])
+        for _nc32, _nc22, _nc14, _score, _, lip_pt, lip_y in open_lips[:10]:
             if self.nav_gate_at(plane_id, lip_pt) is not None:
                 continue
             inner = walk.plan(lip_pt, pos, radius=radius, heights=(lip_y, h))
@@ -744,8 +769,26 @@ class World(MapControl, BigmapScan):
                 self.minimap.observer = None
         threshold = threshold or self.route_threshold(stop)
         checks = [check for check, _ in self.world_interrupts()]
+        tunnel_corridor_pts = set()
+        tunnel_y = None
+        if height is not None and plane_here:
+            tun = self.world_pocket_corridor(plane_here, stop.position, height)
+            if tun is not None:
+                tunnel_y = float(tun[1])
+                tunnel_corridor_pts = {tun[0], *tun[2]}
         # A LinkPoint of the navigation mesh stays the position of its waypoint: the walk steps, jumps or drops there
-        waypoints = [Waypoint(p if isinstance(p, tuple) else tuple(p), expected_end=checks) for p in via]
+        waypoints = [
+            Waypoint(
+                p if isinstance(p, tuple) else tuple(p),
+                expected_end=checks,
+                height=(
+                    tunnel_y
+                    if tunnel_y is not None and (p if isinstance(p, tuple) else tuple(p)) in tunnel_corridor_pts
+                    else None
+                ),
+            )
+            for p in via
+        ]
         low_pocket = hasattr(self, '_is_low_ceiling_pocket') and self._is_low_ceiling_pocket(
             Waypoint(tuple(stop.position), height=height)
         )

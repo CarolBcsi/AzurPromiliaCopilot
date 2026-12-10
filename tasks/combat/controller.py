@@ -627,13 +627,21 @@ class CombatController:
         """Return True if elemental marks above the player HP bar are primed."""
         return detect_elemental_mark(self.device.image)
 
-    def _control_update_hp_lock(self, boss_hp, hit_active, now):
+    def _control_update_hp_lock(self, boss_hp, hit_active, now, adds_present=False):
         """
         Track boss HP deltas across looks: if hits are landing while boss HP stays strictly flat
         for >= HP_LOCK_SECONDS, enter HP-lock and hold back Ultimate and burst skills until HP drops.
+        When summoned adds/totems are on screen alongside the boss (`adds_present`), release HP-lock
+        immediately so AoE skills/ultimates/Kibo skills clear the adds shielding the boss.
         """
         if boss_hp is None or boss_hp <= 0.0:
             self._control_boss_hp = None
+            self._control_boss_hp_flat_since = None
+            self._control_boss_hp_flat_hits = 0
+            self._control_hp_locked = False
+            return False
+        if adds_present:
+            self._control_boss_hp = boss_hp
             self._control_boss_hp_flat_since = None
             self._control_boss_hp_flat_hits = 0
             self._control_hp_locked = False
@@ -750,7 +758,7 @@ class CombatController:
             self.control_tap(FIGHT_KIBO)
             self._control_sent('kibo', now)
             return 'kibo'
-        if kind == 'skill' and not hp_locked:
+        if kind == 'skill' and (not hp_locked or (member is not None and member.profile.is_support)):
             self.control_release()
             if member is not None:
                 self.control_skill_tap(member, reading, now)
@@ -1566,7 +1574,7 @@ class CombatController:
         telegraph = 'none' if approach else self.control_detect_telegraph()
         boss_hp = None if approach else self.control_boss_hp()
         hit_active = bool(combo or self._control_last_action in OFFENSIVE_ACTIONS)
-        hp_locked = self._control_update_hp_lock(boss_hp, hit_active, now)
+        hp_locked = self._control_update_hp_lock(boss_hp, hit_active, now, adds_present=len(bars) >= 2)
         boss_broken = (not approach) and (not hp_locked) and self.control_boss_broken(boss_hp=boss_hp)
         mark_primed = (not approach) and (not hp_locked) and hp is not None and self.control_elemental_mark()
         suppress_burst = bool(no_burst or hp_locked)
@@ -1592,7 +1600,8 @@ class CombatController:
             # The HUD shown: no HP bar is an animation over it, its skill button too
             reading = self.control_skill_reading(member) if hp is not None else None
             member.reading = reading
-            skill = self.control_skill_due(member, reading, now) if (not throttle and not hp_locked) else False
+            allow_skill = not throttle and (not hp_locked or member.profile.is_support)
+            skill = self.control_skill_due(member, reading, now) if allow_skill else False
         else:
             skill = (not throttle and not hp_locked and self._field_skill.reached()
                      and now - self._control_arrived >= IDENTIFY_WAIT and now >= self._control_transit)

@@ -3406,11 +3406,22 @@ class MapControl(MountSnackMixin, NavState):
                                     cand_y = wp_heights[idx]
                                     if self.nav_has_roof_above(plane_id, cand.position, cand_y):
                                         continue
+                                    has_vy_c = getattr(mesh, 'vertex_y', None) is not None and hasattr(
+                                        mesh, 'triangles'
+                                    )
+
+                                    def _cand_clamped_h(tr_c, pt_c):
+                                        hy_c = float(mesh.height(tr_c, pt_c))
+                                        if has_vy_c:
+                                            vy_c = mesh.vertex_y[mesh.triangles[tr_c]]
+                                            hy_c = min(max(hy_c, float(vy_c.min())), float(vy_c.max()))
+                                        return hy_c
+
                                     if (
                                         mesh is not None
                                         and cand_y is not None
                                         and any(
-                                            float(mesh.height(tr, cand.position)) > cand_y + 5.0
+                                            _cand_clamped_h(tr, cand.position) > cand_y + 5.0
                                             for tr in mesh.candidates(cand.position, radius=3.2)
                                         )
                                     ):

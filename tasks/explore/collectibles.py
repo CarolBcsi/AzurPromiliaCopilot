@@ -2020,6 +2020,161 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         (101000, 2500156): ((286.44, 249.35, 733.10), (190.31, 262.37, 712.87)),
     }
 
+    # Mid-air archway 星律 floating inside an open East-West aqueduct arch beneath a sealed stone bridge deck
+    # (`101.npz idx=268`: 4.0m wide x 13.6m tall arch window at z=216.2..220.2, y=280.0..293.6, sealed above by
+    #  y=294.9..300.5m bridge deck and 6.3m above broken y=279.8m lower cap):
+    # `(plane_id, object_id): (rooftop_stage_xy, rooftop_y, east_entry_xy, west_exit_xy, arch_y)`
+    ARCHWAY_FLY_ASTRAXIOMS: dict[
+        tuple[int, int],
+        tuple[tuple[float, float], float, tuple[float, float], tuple[float, float], float],
+    ] = {
+        (101000, 400774): ((285.2, 224.0), 300.44, (295.0, 218.4), (275.0, 218.4), 286.1),
+    }
+
+    def _archway_stage_stop(self, stop, plane_hint: int = 0):
+        """Return a rooftop open-sky staging `(RouteStop, arch_spec)` when `stop` is in `ARCHWAY_FLY_ASTRAXIOMS`."""
+        tgt = getattr(stop, 'target', None)
+        if tgt is None:
+            return None
+        pid = int(getattr(tgt, 'plane', 0) or plane_hint or getattr(getattr(self, 'minimap', None), 'plane', 0) or 0)
+        oid = int(getattr(tgt, 'object_id', 0) or 0)
+        spec = self.ARCHWAY_FLY_ASTRAXIOMS.get((pid, oid))
+        if spec is None:
+            return None
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+
+        stage_xy, stage_y, _, _, _ = spec
+        stage_tgt = RouteTarget(
+            stage_xy,
+            'astraxiom',
+            oid,
+            int(getattr(tgt, 'spawner_id', 8001700) or 8001700),
+            pid,
+            height=float(stage_y),
+            region=int(getattr(tgt, 'region', 0) or 0),
+        )
+        return RouteStop(position=stage_xy, kind='astraxiom', target=stage_tgt), spec
+
+    def _collect_archway_astraxiom(self, stop, arch_spec) -> str:
+        """
+        Collect a mid-air bridge-archway 星律 (e.g. `101000:400774` at `(285.3, 218.4, y=286.1)`) by launching
+        from the open-sky bridge deck (`y=300.44m`), flying out to `east_entry_xy` (`end=False`), descending to
+        `arch_y` (`286.1m` inside the `y=280.0..293.6m` arch window), and cruising level West-to-East through
+        `stop.position` without climbing back over the bridge deck.
+        """
+        from tasks.map.control.waypoint import FlyMotion, GotoController, Waypoint
+        import time
+
+        stage_xy, stage_y, east_xy, west_xy, arch_y = arch_spec
+        can_fly = (
+            self.is_in_main()
+            and self._has_nav_context()
+            and hasattr(self, '_goto_fly')
+            and hasattr(self, 'fly_takeoff')
+            and hasattr(self, 'nav_fly_allowed')
+            and self.nav_fly_allowed()
+        )
+        if not can_fly:
+            return self._collect_single_astraxiom_point(stop)
+
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        plane_id = int(
+            (getattr(stop.target, 'plane', 0) if getattr(stop, 'target', None) is not None else 0)
+            or getattr(getattr(self, 'minimap', None), 'plane', 0)
+            or 0
+        )
+        cur_y = float(stage_y)
+        if here is not None and plane_id and hasattr(self, 'nav_walk'):
+            walk = self.nav_walk(plane_id)
+            mesh = getattr(walk, 'mesh', None) if walk is not None else None
+            if mesh is not None:
+                in_ys = [
+                    float(mesh.height(tr, here))
+                    for tr in mesh.candidates(here, radius=1.2)
+                    if mesh.contains(tr, here)
+                ]
+                if in_ys:
+                    ref_h = getattr(self, 'nav_height', None)
+                    cur_y = min(in_ys, key=lambda y: abs(y - float(ref_h if ref_h is not None else stage_y)))
+
+        logger.info(
+            f'Archway astraxiom at {stop}: staging from ({(here or stage_xy)[0]:.1f}, {(here or stage_xy)[1]:.1f}, '
+            f'y={cur_y:.1f}m) -> east window entry ({east_xy[0]:.1f}, {east_xy[1]:.1f}, arch_y={arch_y:.1f}m)'
+        )
+        if not (hasattr(self, 'is_flying') and self.is_flying()):
+            if not self.fly_takeoff(climb_s=0.3):
+                return FAILED
+
+        fly_entry = self._goto_fly(Waypoint(east_xy, threshold=2.0, height=cur_y, speed='run'), climb_s=0.0, end=False)
+        if fly_entry != ['arrive'] and not (hasattr(self, 'is_flying') and self.is_flying()):
+            if not self.fly_takeoff(climb_s=0.3):
+                return FAILED
+
+        air_y = cur_y + 2.8
+        dy = arch_y - air_y
+        joystick = getattr(self, 'joystick', None)
+        if joystick is not None:
+            joystick.release()
+            joystick.fly_vertical_release()
+        if dy < -1.2 and joystick is not None:
+            desc_s = min(max((-dy) / 4.0, 0.5), 8.5)
+            logger.info(f'Archway astraxiom at {stop}: descending {desc_s:.2f}s ({air_y:.1f}m -> {arch_y:.1f}m)')
+            desc_t = Timer(desc_s, count=2).start()
+            joystick.fly_down_hold(True)
+            try:
+                for _ in self.loop(timeout=desc_s + 3.5):
+                    if hasattr(joystick, 'action_keepalive'):
+                        joystick.action_keepalive()
+                    if desc_t.reached():
+                        break
+            finally:
+                joystick.fly_vertical_release()
+        elif dy > 1.2 and hasattr(self, '_fly_climb_pulse'):
+            climb_s = min(max(dy / 4.0, 0.5), 24.0)
+            logger.info(f'Archway astraxiom at {stop}: hover-climbing {climb_s:.2f}s ({air_y:.1f}m -> {arch_y:.1f}m)')
+            self._fly_climb_pulse(climb_s)
+
+        min_orb_dist = math.inf
+        for pass_idx, goal_xy in enumerate((west_xy, east_xy), start=1):
+            ctrl = GotoController(
+                Waypoint(goal_xy, threshold=2.0, speed='walk'),
+                end=False,
+                camera=getattr(self, 'map_camera', None),
+                motion=FlyMotion,
+            )
+            pass_t = Timer(9.0, count=6).start()
+            for _ in self.loop(timeout=10.5):
+                if not (hasattr(self, 'is_flying') and self.is_flying()):
+                    break
+                now_p = time.time()
+                res_mm = self.minimap.update(self.device.image, now=now_p, rotation=False)
+                pos = res_mm.position
+                if pos is not None:
+                    min_orb_dist = min(min_orb_dist, math.dist(pos, stop.position))
+                    if math.dist(pos, goal_xy) <= 2.2:
+                        break
+                ctrl.camera_hint(res_mm.camera)
+                cmd = ctrl.step(pos, now_p, age=0.0, local=res_mm.local)
+                if joystick is not None and cmd.action == 'steer':
+                    joystick.camera = cmd.camera
+                    joystick.steer(cmd.bearing, run=False)
+                if pass_t.reached():
+                    break
+            if joystick is not None:
+                joystick.release()
+            logger.info(f'Archway astraxiom pass #{pass_idx} to {goal_xy}: min_orb_dist={min_orb_dist:.2f}m')
+            if min_orb_dist <= 1.85:
+                break
+
+        if hasattr(self, 'fly_land'):
+            self.fly_land(dismount=True)
+        if min_orb_dist <= 2.35:
+            self.collected_counts['astraxiom'] += 1
+            return DONE
+        logger.warning(f'Archway astraxiom at {stop}: closest pass {min_orb_dist:.2f}m > 2.35m, marking FAILED')
+        return FAILED
+
     def _chase_rail_astraxiom_hop(self, plane_id: int, hop_stop, prev_xyz: tuple[float, float, float]) -> bool:
         """
         Navigate locally (`allow_teleport=False` so `EntityResetOnPlayerLeaveRange` 100m never resets the rail)
@@ -2126,6 +2281,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             or 0
         )
         obj_id = int(getattr(target, 'object_id', 0) or 0) if target is not None else 0
+        arch_spec = self.ARCHWAY_FLY_ASTRAXIOMS.get((plane_id, obj_id))
+        if arch_spec is not None and self._has_nav_context():
+            return self._collect_archway_astraxiom(stop, arch_spec)
         rail_pts = self.ASTRAXIOM_RAIL_STOPS.get((plane_id, obj_id))
         if not rail_pts or len(rail_pts) <= 1 or not self._has_nav_context():
             return self._collect_single_astraxiom_point(stop)
@@ -4859,6 +5017,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             return FAILED
 
         # Wait 1.2s for the boss death/capture animation to spawn `spawner=50103 金质宝箱`, then harvest cleanly
+        fight_end_pos = getattr(getattr(self, 'minimap', None), 'position', None)
         spawn_wait = Timer(1.2, count=2).start()
         for _ in self.loop(timeout=4.0):
             if spawn_wait.reached():
@@ -4870,6 +5029,44 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             look_around=True,
         )
         after_boss = getattr(getattr(self, 'minimap', None), 'position', None)
+        if (
+            opened == 0
+            and fight_end_pos is not None
+            and 16.0 < math.dist(fight_end_pos, chest_anchor) <= 55.0
+            and (after_boss is None or math.dist(after_boss, chest_anchor) <= 55.0)
+        ):
+            if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+                logger.warning(f'WorldBoss {label}: special/shiny kibo nearby after arena return, aborting')
+                return SKIP
+            if (
+                after_boss is not None
+                and math.dist(after_boss, chest_anchor) > 12.0
+                and hasattr(self, 'goto_no_chest_detour')
+            ):
+                self.goto_no_chest_detour(Waypoint(chest_anchor, threshold=4.5, timeout=20.0))
+            logger.info(
+                f'WorldBoss {label}: fight ended {math.dist(fight_end_pos, chest_anchor):.1f}m from arena '
+                f'with 0 chests opened -> verifying / re-engaging boss at arena center'
+            )
+            retry_res = _engage_once()
+            if retry_res in ('shiny', 'avoid'):
+                return SKIP
+            if retry_res not in ('win', 'caught', 'none'):
+                logger.warning(f'WorldBoss {label}: post-drift arena re-engagement failed (result={retry_res!r})')
+                return FAILED
+            if retry_res in ('win', 'caught'):
+                res = retry_res
+                spawn_wait_2 = Timer(1.2, count=2).start()
+                for _ in self.loop(timeout=4.0):
+                    if spawn_wait_2.reached():
+                        break
+                opened = self.harvest_nearby_chests(
+                    anchor_pos=chest_anchor,
+                    max_chests=2,
+                    radius=25.0,
+                    look_around=True,
+                )
+                after_boss = getattr(getattr(self, 'minimap', None), 'position', None)
         if opened == 0 and after_boss is not None and math.dist(after_boss, chest_anchor) > 25.0:
             logger.warning(
                 f'WorldBoss {label}: ended {math.dist(after_boss, chest_anchor):.1f}m from arena '
@@ -4892,9 +5089,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         logger.info(f'WorldBoss {label}: {res} and credited (first-kill chest opened={opened})!')
         return DONE
 
+    def route_start(self, teleport, stop, trapped=False):
+        staged = self._archway_stage_stop(stop, plane_hint=getattr(teleport, 'arrival_plane', 0))
+        if staged is not None:
+            return super().route_start(teleport, staged[0], trapped=trapped)
+        return super().route_start(teleport, stop, trapped=trapped)
+
     def route_walk(self, via, stop, threshold=None, height=None):
         """
-        Precision aerial approach for cliff-lip & pinnacle Scenic Photo Points:
+        Precision aerial approach for cliff-lip & pinnacle Scenic Photo Points (and archway Astraxioms):
         - When a cliff-lip scenic point has a flat inland upper plateau (`_find_inland_upper_pad`, e.g.
           `400305` and `400339`), flies directly onto the safe inland plateau (`threshold=2.0`) first and
           walks 2.5 m onto `stop.position` so dismount carry never falls off the sheer cliff lip.
@@ -4902,6 +5105,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
           `y=335.3m`), flies directly to `threshold=0.95` with `end=True` instead of splitting into a
           `3.0 m` pre-waypoint that would dismount off the pinnacle edge.
         """
+        staged = self._archway_stage_stop(stop)
+        if staged is not None:
+            return super().route_walk(via, staged[0], threshold=threshold, height=staged[0].target.height)
         if getattr(self, '_collect_aerial_pass', False) and getattr(stop, 'kind', '') in ('scenic', 'wumi'):
             from tasks.map.control.waypoint import Waypoint
             from tasks.map.route.planner import RouteStop
