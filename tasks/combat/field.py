@@ -464,7 +464,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     boss_seen = 0
 
                 bars = enemy_bars(self.device.image)
-                plates = self.field_kibo_plates()
+                # Dedicated WorldBoss arenas already enforce 40m census (`field_special_kibo`) and shiny-name OCR;
+                # skip 0.70 `kibo_plates` false positives on boss fire orbs so `field_kibo_away` never leashes a 3% boss
+                plates = [] if boss is not None else self.field_kibo_plates()
                 auto = self.is_auto_fighting()
                 combo = self.is_combo()
                 seen, last_bars = bars and last_bars, bars

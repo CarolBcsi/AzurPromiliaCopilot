@@ -1459,7 +1459,22 @@ class CombatController:
         if member.profile.is_support:
             cast = member.cast_here
             if (cast is not None and now - cast >= SUPPORT_STAY) or here >= SUPPORT_MAX:
-                return main if main != slot else None
+                if main != slot:
+                    return main
+                # If all dealers are in [0.24, 0.45) HP, still rotate back to the healthiest living dealer
+                # instead of stranding the support on field indefinitely
+                alive_dealers = [
+                    s
+                    for s in dealers
+                    if s != slot
+                    and s in sides
+                    and now >= self._control_refused.get(s, -math.inf)
+                    and side_hp.get(s) is not None
+                    and side_hp[s] >= 0.24
+                ]
+                if alive_dealers:
+                    return max(alive_dealers, key=lambda s: side_hp[s])
+                return None
             return None
         for s in supports:
             support = members[s]
