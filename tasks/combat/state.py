@@ -143,23 +143,40 @@ class CombatState(UI):
     def hp_ratio(self):
         """
         Returns:
-            float: HP of the member on the field, 0 to 1, from the length of the white fill
+            float: HP of the member on the field, 0 to 1, from the length of the white/blue fill
         """
         x1, y1, x2, y2 = HP_BAR
         band = self.device.image[y1:y2 + 1, x1:x2 + 1].astype(int)
-        # A column of the lost part, text strokes over it allowed
-        lost = (band.min(axis=2) < 150).sum(axis=0) >= (y2 - y1 + 1) - 2
-        end, miss = len(lost), 0
-        for i in range(len(lost) - 1, -1, -1):
+        min_c = band.min(axis=2)
+        lost_outer = (min_c < 150).sum(axis=0) >= (y2 - y1 + 1) - 2
+        n = len(lost_outer)
+        # 1. Left-of-text scan (cols 5..104, 0%..37.4% HP): zero HP digit text sits here, so >=4 consecutive
+        #    dark lost columns immediately measures low HP without ever getting stopped by wide digits ("8"/"9").
+        streak = 0
+        for i in range(5, min(105, n)):
+            if lost_outer[i]:
+                streak += 1
+                if streak >= 4:
+                    return (i - streak + 1) / n
+            else:
+                streak = 0
+        # 2. Right-to-left scan across right side & centered HP text zone (cols 105..175):
+        #    filled bar behind digit drop-shadows stays >= 80 on rows 0..5, whereas empty bar drops < 80 between digits.
+        lost_text = (min_c[:6] < 80).sum(axis=0) >= 3
+        idx = np.arange(n)
+        lost = np.where((idx >= 105) & (idx <= 175), lost_text, lost_outer)
+        end, miss = n, 0
+        for i in range(n - 1, -1, -1):
             if lost[i]:
                 end, miss = i, 0
             else:
                 miss += 1
-                if miss > 3:
+                max_miss = 12 if 100 <= i <= 178 else 3
+                if miss > max_miss:
                     break
         if x1 + end >= HP_BAR_BADGE:
             return 1.
-        return end / len(lost)
+        return end / n
 
     def is_combat_auto_on(self):
         """

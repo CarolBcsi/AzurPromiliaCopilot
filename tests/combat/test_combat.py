@@ -367,6 +367,20 @@ class TestHudState:
         assert main.is_hp_bar()
         assert main.hp_ratio() == 1.
 
+    @image('combat/abyss_v_wave2.webp')
+    def test_hp_ratio_reads_through_wide_centered_hp_digits_and_low_hp(self, main: CombatState):
+        # 2525/4835 = 52.2%: wide digits ("4835") sit over cols 110..170 and must not freeze hp_ratio at 0.59!
+        assert main.is_hp_bar()
+        assert abs(main.hp_ratio() - (2525 / 4835)) < 0.02
+        base = main.device.image.copy()
+        empty_col = base[651:658, 501 + 210:501 + 211].copy()
+        for target_hp in (0.12, 0.24, 0.35):
+            sim = base.copy()
+            cut = int(round(target_hp * 278))
+            sim[651:658, 501 + cut:501 + 112] = empty_col
+            main.device.image = sim
+            assert abs(main.hp_ratio() - target_hp) < 0.015
+
     @image('combat/defeat.webp')
     def test_no_bar_defeat(self, main: CombatState):
         # DUEL DEFEAT: bright art where the bar would be, no dark edges around it

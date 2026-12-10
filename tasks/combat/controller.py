@@ -1372,8 +1372,8 @@ class CombatController:
         if pending is None or now - pending.issued < SWITCH_ACK:
             return None
         if pending.slot not in self._control_sides:
-            # On the field already, or not shown at the side any more
-            if self._control_refuse_streak is not None:
+            # Only clear refuse streak if `pending.slot` actually took the field (not on 1-frame `[None, None]` cut-in)
+            if self._control_refuse_streak is not None and pending.slot == self._control_slot:
                 self._control_refuse_streak.pop(pending.slot, None)
             del self._control_pending['switch']
             return None
