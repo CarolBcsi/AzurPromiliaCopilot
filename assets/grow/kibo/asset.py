@@ -34,6 +34,10 @@ FEED_CHECK = Asset(
             frame=2, area=(76, 27, 163, 52), color=(122, 134, 131)
             # source='~s50_magnifier.webp'
         ),
+        Template(
+            lang='jp', area=(76, 26, 186, 52), color=(145, 152, 136)
+            # source='~jp_feed.webp'
+        ),
     )
 )
 # 奇波喂食, the fruits: 确认喂食
