@@ -33,6 +33,10 @@ GET_REWARD = Asset(
             area=(569, 577, 710, 591), color=(127, 126, 123)
             # source='~7e4427c730e2c285a7bbd6a0c51edb39010d32d72b80d5bf20b1d4a156fc5ef8.webp'
         ),
+        Template(
+            lang='jp', area=(516, 572, 762, 595), color=(81, 89, 91)
+            # source='~jp_reward.webp'
+        ),
     )
 )
 # 请点击左右箭头翻页，阅读完成后即可关闭, the hint under a guide card (a mini-game's rules, shown on the way by an area)

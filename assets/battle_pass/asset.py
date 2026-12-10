@@ -45,6 +45,14 @@ BATTLE_PASS_CHECK = Asset(
             lang='jp', area=(69, 22, 254, 55), color=(214, 214, 210)
             # source='~page_battle_pass.webp'
         ),
+        Template(
+            lang='jp', frame=2, area=(41, 24, 74, 52), color=(207, 205, 199)
+            # source='~page_battle_pass.webp'
+        ),
+        Template(
+            lang='jp', frame=3, area=(41, 24, 74, 52), color=(123, 129, 148)
+            # source='~jp_bp_dark.webp'
+        ),
     )
 )
 # Battle pass: the button 一键领取, shown only when something can be claimed
