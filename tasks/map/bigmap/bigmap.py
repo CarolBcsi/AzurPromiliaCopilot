@@ -1025,21 +1025,27 @@ class BigMap(UI):
                 return True
         return False
 
-    def _teleport_confirm(self):
+    def _teleport_confirm(self, max_clicks=3):
         """
         Pages:
             in: page_bigmap_detail of an activated teleport
-            out: page_main, at the landing point
+            out: page_main if True, else still on bigmap (refused while in combat aggro)
         """
         logger.info('Teleport confirm')
+        clicks = 0
         for _ in self.loop():
             if self.is_in_main():
-                break
-            if self.appear_then_click(BIGMAP_TELEPORT, interval=5):
+                return True
+            if self.appear(BIGMAP_TELEPORT) and clicks >= max_clicks:
+                logger.warning(f'Teleport confirm refused after {clicks} taps (likely still in combat aggro)')
+                return False
+            if self.appear_then_click(BIGMAP_TELEPORT, interval=4):
+                clicks += 1
                 continue
             # Loading screen in between
             if self.ui_additional():
                 continue
+        return False
 
     def _teleport_state(self, teleport, centre=None):
         """
@@ -1115,7 +1121,24 @@ class BigMap(UI):
             raise ScriptError(f'{teleport} is a scene gate, not a teleport')
         if not self._teleport_state(teleport):
             return False
-        self._teleport_confirm()
+        if not self._teleport_confirm():
+            logger.info(f'Teleport {teleport.cn}: breaking combat aggro on page_main before retry')
+            if hasattr(self.device, 'click_record_clear'):
+                self.device.click_record_clear()
+            self.ui_goto_main()
+            if hasattr(self, 'joystick') and (
+                hasattr(self.device, 'touch_send') or hasattr(self.device, 'maatouch_send')
+            ):
+                if hasattr(self.device, 'stuck_record_clear'):
+                    self.device.stuck_record_clear()
+                with self.joystick:
+                    self.joystick.hold(180.0, 5.5, run=True)
+                self.device.screenshot()
+            if not self._teleport_state(teleport):
+                return False
+            if not self._teleport_confirm(max_clicks=4):
+                self.ui_goto_main()
+                return False
         self.view = None
         logger.info(f'Teleport arrived: {teleport.cn}, landing {teleport.landing} on {teleport.arrival_plane.cn}')
         return True
