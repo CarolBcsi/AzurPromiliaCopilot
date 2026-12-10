@@ -69,5 +69,9 @@ LEVEL_UP_POPUP = Asset(
             area=(606, 301, 674, 320), color=(193, 191, 190)
             # source='~s10_lvup_d.webp'
         ),
+        Template(
+            lang='jp', area=(589, 296, 692, 322), color=(208, 208, 209)
+            # source='~jp_lvpop.webp'
+        ),
     )
 )
