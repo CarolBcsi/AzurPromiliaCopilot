@@ -266,8 +266,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 index = unknown_slots[tries % len(unknown_slots)]
             else:
                 return False
-        elif low and any(h is not None for h in side_hp):
-            index = max(range(len(side_hp)), key=lambda i: -1. if side_hp[i] is None else side_hp[i])
+        elif low:
+            # Never swap out a <45% HP dealer into `[None, None]` (KO'd) or a lower-HP teammate
+            better = [
+                i for i, h in enumerate(side_hp) if h is not None and h >= max(FIELD_SWITCH_HP, (hp or 0.) + 0.08)
+            ]
+            if not better:
+                return False
+            index = max(better, key=lambda i: side_hp[i])
         else:
             index = self._field_rotation % len(SIDE_PORTRAITS)
             self._field_rotation += 1
@@ -505,11 +511,20 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if not manual:
                         manual = True
                         self.control_reset(keep_team=True, record_ocr=False)
+                        self._control_is_boss = boss is not None
                     if self.field_far_walk(bars):
                         self._manual_locked = False
                         continue
                     if boss is not None and catch_hp <= 0:
                         now_gap = time.time()
+                        if (
+                            len(bars) >= 2
+                            and getattr(self, '_control_hp_locked', False)
+                            and now_gap - boss_relock_at >= 4.5
+                        ):
+                            boss_relock_at = now_gap
+                            self.field_tap(FIGHT_LOCKON)
+                            self._manual_locked = True
                         if combo:
                             boss_no_hit.clear()
                             if not bars and boss_hp is None and now_gap - boss_relock_at >= 2.0:

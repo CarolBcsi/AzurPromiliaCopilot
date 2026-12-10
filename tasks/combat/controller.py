@@ -567,7 +567,11 @@ class CombatController:
     _control_throttle_next = 0.
     # Combat 2.0: telegraph cooldowns and boss HP-lock tracking
     _control_evade_until = 0.
+    _control_last_evade_at = 0.
     _control_counter_until = 0.
+    _control_is_boss = False
+    _control_prev_hp = None
+    _control_prev_slot = None
     _control_boss_hp = None
     _control_boss_hp_flat_since = None
     _control_boss_hp_flat_hits = 0
@@ -841,7 +845,11 @@ class CombatController:
         self._control_last = 0.
         self._control_throttle_next = 0.
         self._control_evade_until = 0.
+        self._control_last_evade_at = 0.
         self._control_counter_until = 0.
+        self._control_is_boss = False
+        self._control_prev_hp = None
+        self._control_prev_slot = None
         self._control_boss_hp = None
         self._control_boss_hp_flat_since = None
         self._control_boss_hp_flat_hits = 0
@@ -1360,14 +1368,14 @@ class CombatController:
             streak = streaks.get(pending.slot, 0) + 1
             streaks[pending.slot] = streak
             self._control_refuse_streak = streaks
-            # Cap switch backoff at 12s while the side slot is alive/unknown (swap-locked during ultimate/stagger),
-            # reserving 300s only when the side HP bar explicitly reads near-zero (KO'd).
+            # A KO'd side portrait turns gray and reads `slot_hp is None`; 3 consecutive double-refusals (6 taps)
+            # confirms KO -> rest 300s so living dealers stay on field instead of spamming a dead slot.
             side_map = dict(zip(self._control_sides, self.team_side_hp()))
             slot_hp = side_map.get(pending.slot)
-            if slot_hp is not None and slot_hp < 0.05:
-                rest = REFUSED_REST if streak == 1 else (REFUSED_REST * 3.0 if streak == 2 else 300.0)
+            if slot_hp is not None and slot_hp >= 0.08:
+                rest = min(REFUSED_REST * streak, 15.0)
             else:
-                rest = min(REFUSED_REST * streak, 12.0)
+                rest = REFUSED_REST if streak == 1 else (20.0 if streak == 2 else 300.0)
             logger.warning(f'Switch to slot {pending.slot} not taken twice (streak {streak}), it rests {rest:.1f}s')
             self._control_record.count(self._control_record.fails, 'switch')
             self._control_refused[pending.slot] = now + rest
@@ -1380,9 +1388,15 @@ class CombatController:
         Returns:
             bool: If the member of a slot may come on the field: shown at the side, not low, not refused a moment ago
         """
+        hp = side_hp.get(slot)
+        if hp is not None and hp >= 0.08:
+            # Visible colored HP bar proves this teammate is alive: clear any 300s KO ban once short 15s cooldown passed
+            if self._control_refuse_streak is not None:
+                self._control_refuse_streak.pop(slot, None)
+            if self._control_refused.get(slot, -math.inf) - now > 15.0:
+                self._control_refused[slot] = now
         if now < self._control_refused.get(slot, -math.inf):
             return False
-        hp = side_hp.get(slot)
         from tasks.combat.field import FIELD_SWITCH_HP
         return hp is None or hp >= FIELD_SWITCH_HP
 
@@ -1625,6 +1639,20 @@ class CombatController:
         if not hold and self._control_rotation_runner is None:
             self.control_release()
 
+        hp_dropped = (
+            self._control_slot is not None
+            and self._control_slot == self._control_prev_slot
+            and hp is not None
+            and self._control_prev_hp is not None
+            and (self._control_prev_hp - hp) >= 0.03
+        )
+        self._control_prev_slot = self._control_slot
+        self._control_prev_hp = hp
+        want_boss_evade = bool(
+            self._control_is_boss
+            and not throttle
+            and (hp_dropped or (combo and now - self._control_last_evade_at >= 3.8))
+        )
         action = 'attack'
         if approach and not bars:
             self.control_release()
@@ -1648,11 +1676,12 @@ class CombatController:
             action = self._control_exec_rotation(
                 step, member, reading, hp, ultimate, kibo, skill, suppress_burst, hp_locked, now,
             )
-        elif telegraph == 'red' and now >= self._control_evade_until:
-            # Red telegraph flash: trigger evade / sprint-dodge for limit evade (极限闪避)
+        elif (telegraph == 'red' or want_boss_evade) and now >= self._control_evade_until:
+            # Red telegraph flash or boss reactive/i-frame dodge: trigger limit evade (极限闪避)
             self.control_release()
             self.control_tap(FIGHT_EVADE)
             self._control_evade_until = now + TELEGRAPH_EVADE_COOLDOWN
+            self._control_last_evade_at = now
             action = 'evade'
         elif telegraph == 'gold' and not throttle and now >= self._control_counter_until:
             # Gold telegraph flash: trigger counter / parry (反制)
