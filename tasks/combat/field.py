@@ -243,7 +243,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             bool: If switched
         """
         since = self._field_switch.current_time()
-        if since < (2.0 if urgent else 3):
+        if since < (1.4 if urgent else 3):
             return False
         low = hp is not None and hp < FIELD_SWITCH_HP
         if not low and since < SWITCH_INTERVAL:
@@ -251,9 +251,22 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         # The side portraits are the other two in team order: taking the top one every time swaps two members
         # and never brings the third in. The healthiest one when low, otherwise top and bottom by turns
         side_hp = self.team_side_hp()
-        if urgent and not any(h is not None and h >= FIELD_SWITCH_HP for h in side_hp):
-            return False
-        if low and any(h is not None for h in side_hp):
+        if urgent:
+            healthy_known = [
+                i for i, h in enumerate(side_hp) if h is not None and h >= FIELD_RETREAT_HP + 0.08
+            ]
+            unknown_slots = [i for i, h in enumerate(side_hp) if h is None]
+            if healthy_known:
+                index = max(healthy_known, key=lambda i: side_hp[i])
+            elif unknown_slots and getattr(self, '_urgent_null_tries', 0) < len(SIDE_PORTRAITS):
+                # Glowing gold Ultimate-Ready border can occlude a healthy teammate's side HP bar (`None`);
+                # try each `None` side slot once before declaring the whole team low.
+                tries = getattr(self, '_urgent_null_tries', 0)
+                self._urgent_null_tries = tries + 1
+                index = unknown_slots[tries % len(unknown_slots)]
+            else:
+                return False
+        elif low and any(h is not None for h in side_hp):
             index = max(range(len(side_hp)), key=lambda i: -1. if side_hp[i] is None else side_hp[i])
         else:
             index = self._field_rotation % len(SIDE_PORTRAITS)
@@ -333,11 +346,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         # Native auto battle fights without a click, the stuck detector must not count it as stuck
         stuck_timer = Timer(10).start()
         # Grace window after an emergency low-HP tag-in swap so the HUD HP bar can update before deciding to retreat
-        urgent_grace = Timer(1.6, count=3)
+        urgent_grace = Timer(1.8, count=3)
         # Re-lock & sprint gap-close when an engaged boss leaps out of melee range (combo drops to False for >= 2.4s)
         boss_no_hit = Timer(2.4, count=5)
         boss_relock_at = 0.
         combo_ever_seen = False
+        low_hp_streak = 0
+        last_ctrl_switch_at = 0.
+        self._urgent_null_tries = 0
         # The controller fights by hand from the first look that needs it on (tasks/combat/controller.py)
         manual = False
         try:
@@ -453,16 +469,25 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         last_bars, last_plates = [], []
                         continue
                     hp = self.hp_ratio() if self.is_hp_bar() else None
+                    now_hp = time.time()
                     if hp is not None and hp >= FIELD_RETREAT_HP:
+                        low_hp_streak = 0
+                        self._urgent_null_tries = 0
                         urgent_grace.clear()
+                    elif hp is not None and hp < FIELD_RETREAT_HP:
+                        low_hp_streak += 1
                     # By hand the controller swaps a low member itself
                     if not manual and self.field_switch(hp):
+                        low_hp_streak = 0
                         continue
-                    # Low right after a switch (or emergency swap in manual mode if a healthy teammate remains)
-                    if hp is not None and hp < FIELD_RETREAT_HP:
-                        if urgent_grace.started() and not urgent_grace.reached():
+                    # Require >=2 consecutive low-HP frames (outside controller tag-in flash) before urgent swap/retreat
+                    if hp is not None and hp < FIELD_RETREAT_HP and low_hp_streak >= 2:
+                        if (urgent_grace.started() and not urgent_grace.reached()) or (
+                            now_hp - last_ctrl_switch_at < 1.6
+                        ):
                             continue
                         if manual and self.field_switch(hp, urgent=True):
+                            low_hp_streak = 0
                             urgent_grace.reset()
                             continue
                         logger.warning(f'HP of the member on the field is {hp:.0%}')
@@ -511,9 +536,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     throttle = bool(catch_hp > 0 and boss_hp is not None and boss_hp <= catch_hp + STAGE2_MARGIN)
                     hold_burst = bool(catch_hp > 0 and (boss_hp is None or boss_hp <= catch_hp + 0.25))
                     if hold_burst:
-                        self.control_step(bars, throttle=throttle, no_burst=True)
+                        act = self.control_step(bars, throttle=throttle, no_burst=True)
                     else:
-                        self.control_step(bars, throttle=throttle)
+                        act = self.control_step(bars, throttle=throttle)
+                    if act == 'switch':
+                        last_ctrl_switch_at = time.time()
+                        low_hp_streak = 0
                     continue
 
                 # Nothing fights on screen: nothing is pressed, what attacks shows up again with its bar or the counter

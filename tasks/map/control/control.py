@@ -197,9 +197,9 @@ class MapControl(MountSnackMixin, NavState):
     FLY_CRUISE_SPEED_DEFAULT = 4.2
     # Reference effective ground speed (m/s) for ETA comparisons (foot + dash)
     GROUND_SPEED_DEFAULT = 5.5
-    # Maximum direct aerial hop distance (m): 400m default, 850m for stamina-free true flying mounts
+    # Maximum direct aerial hop distance (m): 400m default, 1000m for stamina-free true flying mounts
     FLY_MAX_DIST = 400.
-    FLY_MAX_DIST_TRUE = 850.
+    FLY_MAX_DIST_TRUE = 1000.
     # Minimum remaining distance (m) to trigger mid-air mount dash when ready
     FLY_DASH_REMAIN = 12.
     # Minimum remaining distance (m) to trigger ground mount dash when ready on clear land

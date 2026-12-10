@@ -1360,8 +1360,14 @@ class CombatController:
             streak = streaks.get(pending.slot, 0) + 1
             streaks[pending.slot] = streak
             self._control_refuse_streak = streaks
-            # Exponential backoff for repeatedly refused (e.g. KO'd) side slots: 10s -> 30s -> 300s
-            rest = REFUSED_REST if streak == 1 else (REFUSED_REST * 3.0 if streak == 2 else 300.0)
+            # Cap switch backoff at 12s while the side slot is alive/unknown (swap-locked during ultimate/stagger),
+            # reserving 300s only when the side HP bar explicitly reads near-zero (KO'd).
+            side_map = dict(zip(self._control_sides, self.team_side_hp()))
+            slot_hp = side_map.get(pending.slot)
+            if slot_hp is not None and slot_hp < 0.05:
+                rest = REFUSED_REST if streak == 1 else (REFUSED_REST * 3.0 if streak == 2 else 300.0)
+            else:
+                rest = min(REFUSED_REST * streak, 12.0)
             logger.warning(f'Switch to slot {pending.slot} not taken twice (streak {streak}), it rests {rest:.1f}s')
             self._control_record.count(self._control_record.fails, 'switch')
             self._control_refused[pending.slot] = now + rest

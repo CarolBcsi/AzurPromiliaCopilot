@@ -949,7 +949,7 @@ class TestLiveCalibratedUpgrades:
         mc.nav_fly_has_stamina = None
         assert mc._fly_max_dist() == mc.FLY_MAX_DIST
         mc.nav_fly_has_stamina = False
-        assert mc._fly_max_dist() == mc.FLY_MAX_DIST_TRUE == 850.0
+        assert mc._fly_max_dist() == mc.FLY_MAX_DIST_TRUE == 1000.0
 
         # collect_plane splits open-air vs roof=True targets into flight vs NavMesh planning
         calls = []
@@ -2361,6 +2361,7 @@ class TestLiveCalibratedUpgrades:
             release=lambda: None,
             fly_vertical_release=lambda: down_calls.append('rel'),
             fly_down_hold=lambda v: down_calls.append(('down', v)),
+            fly_up_hold=lambda v: down_calls.append(('up', v)),
             steer=lambda b, run=False: down_calls.append(('steer', run)),
             action_keepalive=lambda: None,
         )

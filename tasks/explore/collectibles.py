@@ -2117,55 +2117,77 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if joystick is not None:
             joystick.release()
             joystick.fly_vertical_release()
-        if dy < -1.2 and joystick is not None:
-            desc_s = min(max((-dy) / 4.0, 0.5), 8.5)
-            logger.info(f'Archway astraxiom at {stop}: descending {desc_s:.2f}s ({air_y:.1f}m -> {arch_y:.1f}m)')
-            desc_t = Timer(desc_s, count=2).start()
-            joystick.fly_down_hold(True)
+
+        def _hold_fly_vertical(down: bool, sec: float) -> None:
+            fn = getattr(joystick, 'fly_down_hold' if down else 'fly_up_hold', None) if joystick is not None else None
+            if fn is None or sec <= 0.15:
+                return
+            dt = Timer(sec, count=2).start()
+            fn(True)
             try:
-                for _ in self.loop(timeout=desc_s + 3.5):
+                for _ in self.loop(timeout=sec + 3.0):
                     if hasattr(joystick, 'action_keepalive'):
                         joystick.action_keepalive()
-                    if desc_t.reached():
+                    if dt.reached():
                         break
             finally:
                 joystick.fly_vertical_release()
-        elif dy > 1.2 and hasattr(self, '_fly_climb_pulse'):
+
+        base_desc_s = min(max((-dy) / 4.0, 1.2), 7.5) if dy < -1.2 else 0.0
+        # 4-pass multi-altitude bracket inside the 13.6m-tall archway window (y=280.0..293.6m around y=286.1m)
+        # so actual mount descent-rate variation (2.8..5.8 m/s) still intersects the 0.6m orb hitbox cleanly.
+        pass_plan = (
+            (west_xy, -0.60 * base_desc_s if base_desc_s > 0 else 0.0),
+            (east_xy, -0.32 * base_desc_s if base_desc_s > 0 else 0.0),
+            (west_xy, -0.30 * base_desc_s if base_desc_s > 0 else 0.0),
+            (east_xy, +0.46 * base_desc_s if base_desc_s > 0 else 0.0),
+        )
+        if dy > 1.2 and hasattr(self, '_fly_climb_pulse'):
             climb_s = min(max(dy / 4.0, 0.5), 24.0)
             logger.info(f'Archway astraxiom at {stop}: hover-climbing {climb_s:.2f}s ({air_y:.1f}m -> {arch_y:.1f}m)')
             self._fly_climb_pulse(climb_s)
 
+        if hasattr(self.device, 'screenshot_interval_set'):
+            self.device.screenshot_interval_set(0.1)
         min_orb_dist = math.inf
-        for pass_idx, goal_xy in enumerate((west_xy, east_xy), start=1):
-            ctrl = GotoController(
-                Waypoint(goal_xy, threshold=2.0, speed='walk'),
-                end=False,
-                camera=getattr(self, 'map_camera', None),
-                motion=FlyMotion,
-            )
-            pass_t = Timer(9.0, count=6).start()
-            for _ in self.loop(timeout=10.5):
-                if not (hasattr(self, 'is_flying') and self.is_flying()):
-                    break
-                now_p = time.time()
-                res_mm = self.minimap.update(self.device.image, now=now_p, rotation=False)
-                pos = res_mm.position
-                if pos is not None:
-                    min_orb_dist = min(min_orb_dist, math.dist(pos, stop.position))
-                    if math.dist(pos, goal_xy) <= 2.2:
+        try:
+            for pass_idx, (goal_xy, v_pulse_s) in enumerate(pass_plan, start=1):
+                if v_pulse_s < -0.15:
+                    logger.info(f'Archway astraxiom at {stop}: pass #{pass_idx} descending {-v_pulse_s:.2f}s')
+                    _hold_fly_vertical(True, -v_pulse_s)
+                elif v_pulse_s > 0.15:
+                    logger.info(f'Archway astraxiom at {stop}: pass #{pass_idx} climbing {v_pulse_s:.2f}s')
+                    _hold_fly_vertical(False, v_pulse_s)
+                ctrl = GotoController(
+                    Waypoint(goal_xy, threshold=1.8, speed='walk'),
+                    end=False,
+                    camera=getattr(self, 'map_camera', None),
+                    motion=FlyMotion,
+                )
+                pass_t = Timer(8.5, count=6).start()
+                for _ in self.loop(timeout=10.0):
+                    if not (hasattr(self, 'is_flying') and self.is_flying()):
                         break
-                ctrl.camera_hint(res_mm.camera)
-                cmd = ctrl.step(pos, now_p, age=0.0, local=res_mm.local)
-                if joystick is not None and cmd.action == 'steer':
-                    joystick.camera = cmd.camera
-                    joystick.steer(cmd.bearing, run=False)
-                if pass_t.reached():
-                    break
-            if joystick is not None:
-                joystick.release()
-            logger.info(f'Archway astraxiom pass #{pass_idx} to {goal_xy}: min_orb_dist={min_orb_dist:.2f}m')
-            if min_orb_dist <= 1.85:
-                break
+                    now_p = time.time()
+                    res_mm = self.minimap.update(self.device.image, now=now_p, rotation=False)
+                    pos = res_mm.position
+                    if pos is not None:
+                        min_orb_dist = min(min_orb_dist, math.dist(pos, stop.position))
+                        if math.dist(pos, goal_xy) <= 2.0:
+                            break
+                    ctrl.camera_hint(res_mm.camera)
+                    cmd = ctrl.step(pos, now_p, age=0.0, local=res_mm.local)
+                    if joystick is not None and cmd.action == 'steer':
+                        joystick.camera = cmd.camera
+                        joystick.steer(cmd.bearing, run=False)
+                    if pass_t.reached():
+                        break
+                if joystick is not None:
+                    joystick.release()
+                logger.info(f'Archway astraxiom pass #{pass_idx} to {goal_xy}: min_orb_dist={min_orb_dist:.2f}m')
+        finally:
+            if hasattr(self.device, 'screenshot_interval_set'):
+                self.device.screenshot_interval_set()
 
         if hasattr(self, 'fly_land'):
             self.fly_land(dismount=True)
@@ -5067,7 +5089,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             """Run one weaken-and-catch (or pure fight) engagement (`'win'|'caught'|'none'|'retreat'|'shiny'`)."""
             nonlocal want_catch
             if not want_catch:
-                return self.field_fight(timeout=300, provoke=True, boss=boss, shiny_action='abort')
+                return self.field_fight(timeout=420, provoke=True, boss=boss, shiny_action='abort')
             follower_was_out = False
             if hasattr(self, 'follower_state') and hasattr(self, 'follower_set'):
                 if hasattr(self.device, 'screenshot'):
@@ -5106,7 +5128,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     want_catch = False
                 # Out of purple/gold boss cards above reserve, box full, or escaped: finish defeating cleanly
                 logger.info(f'WorldBoss {label}: catch outcome={outcome.status!r}, finishing boss via combat')
-                return self.field_fight(timeout=300, provoke=True, boss=boss, shiny_action='abort')
+                return self.field_fight(timeout=420, provoke=True, boss=boss, shiny_action='abort')
             finally:
                 if follower_was_out and self.is_in_main():
                     self.follower_set(True)
@@ -5134,7 +5156,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             if hasattr(self, 'goto_no_chest_detour') and hasattr(self, 'world_teleports'):
                 logger.info(f'WorldBoss {label}: party healed to 100%, flying back for full-HP retry')
                 self.goto_no_chest_detour(
-                    Waypoint(tuple(stop.position), threshold=3.5, height=stop.target.height, timeout=130.0)
+                    Waypoint(tuple(stop.position), threshold=3.5, height=stop.target.height, timeout=165.0)
                 )
                 _try_boss_pedestal_trigger()
                 if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
