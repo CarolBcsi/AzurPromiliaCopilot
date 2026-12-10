@@ -279,8 +279,11 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         now_sw = time.time()
         ctrl_sides = list(getattr(self, '_control_sides', ()) or ())
         ctrl_refused = getattr(self, '_control_refused', None) or {}
+        urgent_tries = getattr(self, '_urgent_side_tries', None) or {}
 
         def _side_blocked(idx: int) -> bool:
+            if urgent and urgent_tries.get(idx, 0) >= 2:
+                return True
             if idx < len(ctrl_sides) and ctrl_sides[idx] is not None:
                 return now_sw < ctrl_refused.get(ctrl_sides[idx], -1e18)
             return False
@@ -322,6 +325,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         else:
             index = self._field_rotation % len(SIDE_PORTRAITS)
             self._field_rotation += 1
+        if urgent:
+            new_tries = dict(urgent_tries)
+            new_tries[index] = new_tries.get(index, 0) + 1
+            self._urgent_side_tries = new_tries
         text = 'unknown' if hp is None else f'{hp:.0%}'
         logger.info(f'Switch the member on the field, HP {text}, side {index} of {side_hp}')
         self.field_tap(SIDE_PORTRAITS[index])
@@ -546,6 +553,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if hp is not None and hp >= FIELD_RETREAT_HP:
                         low_hp_streak = 0
                         self._urgent_null_tries = 0
+                        self._urgent_side_tries = {}
                         urgent_grace.clear()
                     elif hp is not None and hp < FIELD_RETREAT_HP:
                         low_hp_streak += 1
@@ -553,21 +561,22 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if not manual and self.field_switch(hp):
                         low_hp_streak = 0
                         continue
-                    # Require >=2 consecutive low-HP frames (outside controller tag-in flash) before urgent swap/retreat
+                    # Require >=2 consecutive low-HP frames (outside tag-in flash) before urgent swap/retreat;
+                    # during the 1.6s grace window fall through to `control_step` so dodges/ultimates keep firing!
                     if hp is not None and hp < FIELD_RETREAT_HP and low_hp_streak >= 2:
-                        if (urgent_grace.started() and not urgent_grace.reached()) or (
+                        in_grace = (urgent_grace.started() and not urgent_grace.reached()) or (
                             now_hp - last_ctrl_switch_at < 1.6
-                        ):
-                            continue
-                        if manual and self.field_switch(hp, urgent=True):
-                            low_hp_streak = 0
-                            urgent_grace.reset()
-                            continue
-                        logger.warning(f'HP of the member on the field is {hp:.0%}')
-                        self.control_release()
-                        self.field_retreat()
-                        result = 'retreat'
-                        break
+                        )
+                        if not in_grace:
+                            if manual and self.field_switch(hp, urgent=True):
+                                low_hp_streak = 0
+                                urgent_grace.reset()
+                                continue
+                            logger.warning(f'HP of the member on the field is {hp:.0%}')
+                            self.control_release()
+                            self.field_retreat()
+                            result = 'retreat'
+                            break
                     if auto and catch_hp <= 0:
                         # Native auto battle has it (skipped in catch_hp mode so APC owns the cutoff)
                         self.control_release()
