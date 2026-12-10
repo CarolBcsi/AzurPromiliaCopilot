@@ -26,8 +26,8 @@ from tasks.base.ui import UI
 INTERACT_AREA = (735, 110, 1010, 620)
 # Texts the HUD shows instead of the one of the interaction
 HUD_TEXTS = {
-    # The random chests of the field (chest/row.webp)
-    '开启宝箱': ('宝箱',),
+    # The random chests of the field (chest/row.webp) and blueprint chests (puzzle_interact_1 / 25)
+    '开启宝箱': ('宝箱', '木制宝箱', '铜质宝箱', '银质宝箱', '金质宝箱', '神圣宝箱'),
 }
 
 

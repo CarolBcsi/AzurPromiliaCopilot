@@ -461,3 +461,54 @@ class TestProvoke:
         main = field(clock, frame('combat/team_s1_start'), special=(310., -140.))
         assert main.field_fight(timeout=12, provoke=True) == 'avoid'
         assert all(kind == 'hold' for kind, *_ in main.inputs)
+
+
+class TestMultiBarBossCatch:
+    def test_multibar_upper_layer_never_crashes_or_leashes_and_stops_on_final_bar(self, clock, monkeypatch):
+        """
+        Regression for 4-bar WorldBoss (`炎鬃霸主`, `hpIndex="4|7"`, `catch_hp=0.21`):
+        - Upper non-red layers (`boss_hp_ratio=None`, `boss_active_layer_ratio=0.90 -> 0.12`) must NOT raise
+          `TypeError`, must NOT throttle/suppress bursts prematurely, and must NOT run out of the arena on `hp=0.15`.
+        - Once the final red bar appears (`boss_hp_ratio=0.42 -> 0.19`), `throttle` and `no_burst` engage and
+          `field_fight` returns `'catch_ready'` cleanly at `0.19 <= 0.21`.
+        """
+        import tasks.combat.field as field_module
+        from tasks.world.keywords import WorldBoss
+
+        boss = WorldBoss.find('WorldBoss_1011004')
+        seq = iter([
+            (None, 0.90),
+            (None, 0.45),
+            (None, 0.12),
+            (0.42, None),
+            (0.19, None),
+        ])
+        state = {'cur': (None, 0.90)}
+        step_flags = []
+
+        def next_frame():
+            state['cur'] = next(seq, (0.19, None))
+            return frame('combat/field_elite')
+
+        monkeypatch.setattr(field_module, 'boss_hp_ratio', lambda _img: state['cur'][0])
+        monkeypatch.setattr(field_module, 'boss_active_layer_ratio', lambda _img: state['cur'][1])
+        monkeypatch.setattr(field_module, 'boss_name_ocr', lambda _img: '炎鬃霸主')
+
+        main = field(clock, next_frame)
+        main.is_hp_bar = lambda: True
+        main.hp_ratio = lambda: 0.15
+        main.field_switch = lambda *_a, **_kw: False
+        retreats = []
+        main.field_retreat = lambda: retreats.append(True)
+        main.control_step = lambda _bars, throttle=False, no_burst=False: (
+            step_flags.append((throttle, no_burst)) or 'attack'
+        )
+
+        res = main.field_fight(timeout=30, boss=boss, catch_hp=0.21)
+        assert res == 'catch_ready'
+        assert retreats == []
+        # Upper layer frames (even at 0.12 of Bar 4) keep full DPS (`throttle=False, no_burst=False`),
+        # while final red bar at 0.42 engages both `throttle=True` and `no_burst=True`.
+        assert (False, False) in step_flags
+        assert step_flags[-1] == (True, True)
+

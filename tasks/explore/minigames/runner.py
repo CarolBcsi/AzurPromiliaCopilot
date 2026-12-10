@@ -27,6 +27,7 @@ from tasks.base.popup import (
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.explore.collectibles import (
     OCR_SCENIC_VIEW,
+    SCENIC_INTERACTIONS,
     SCENIC_SHUTTER,
     WorldCollectibles,
     is_scenic_camera_shutter,
@@ -99,6 +100,7 @@ def parse_progress_pair(text: str) -> Optional[tuple[int, int]]:
 FORBIDDEN_DIALOG_WORDS = ('秘虹晶', '购买', '抽取', '放生', '解散', '删除', '移出编队', '星结卡', '体力')
 SAFE_TRIGGER_WORDS = (
     '奇波变身', '触摸花瓣', '触摸', '演奏', '歌唱', '挑战', '指路草', '风铃草',
+    '神圣宝箱', '景观点', '拍照点', '拍摄',
     '神秘的蛋', '神秘', '牢笼', '机关', '解救', '打破',
     '阅读', '调查', '查看', '互动', '开启', '打开', '对话', '触碰', '开始', '游玩',
 )
@@ -360,10 +362,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         dist = math.dist(here, (tx, tz)) if here is not None else 999.0
         above_ground = self._mg_target_above_ground(plane, tx, tz, ty)
         here_y = getattr(self, 'nav_height', None)
-        need_climb = bool(
-            (above_ground is not None and above_ground > 3.0)
-            or (here_y is not None and ty and float(ty) > float(here_y) + 3.0)
-        )
+        if here_y is not None and ty:
+            need_climb = float(ty) > float(here_y) + 3.0
+        else:
+            need_climb = bool(dist > threshold and above_ground is not None and above_ground > 3.0)
         if dist <= threshold and not need_climb:
             return True
         if allow_fly and (dist > 22.0 or need_climb) and self.collectible_flight_enabled(plane) and hasattr(
@@ -393,7 +395,21 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         from tasks.map.route.planner import RouteStop
         from tasks.map.route.target import RouteTarget
 
-        self._mg_move_to(spec.plane, chest_pos, threshold=1.2, allow_fly=not spec.forbid_fly, timeout=30.0)
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        here_y = getattr(self, 'nav_height', None)
+        same_layer_close = bool(
+            here is not None
+            and math.dist(here, chest_pos[:2]) <= 6.0
+            and (here_y is None or not chest_pos[2] or abs(float(chest_pos[2]) - float(here_y)) <= 3.0)
+        )
+        self._mg_move_to(
+            spec.plane,
+            chest_pos,
+            threshold=1.0 if same_layer_close else 1.2,
+            allow_fly=False if same_layer_close else (not spec.forbid_fly),
+            speed='walk' if same_layer_close else 'run',
+            timeout=30.0,
+        )
         self._mg_dismount()
         opened = self.interact_until_gone(
             CHEST_INTERACTIONS,
@@ -632,10 +648,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         starters = spec.objects_by_spawner(6021220)
         if starters:
             s_pos = spec.object_world_pos(starters[0])
-            self._mg_move_to(spec.plane, s_pos, threshold=0.8, allow_fly=False, speed='run', timeout=10.0)
+            self._mg_move_to(spec.plane, s_pos, threshold=0.8, allow_fly=False, speed='walk', timeout=10.0)
         else:
             s_pos = spec.pos
-        trig = self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=1.2)
+        trig = self._mg_trigger_prompt(spec, keywords=('风铃草', '息灵', '调查', '触碰', '互动'), wait_s=4.5)
         if trig is None and starters:
             if hasattr(self, '_aim_at_puzzle_target'):
                 self._aim_at_puzzle_target(SimpleNamespace(position=(s_pos[0], s_pos[1])))
@@ -755,12 +771,53 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self.close_overlay_to_main(timeout=10.0, settle=0.6)
         return self._mg_claim_all_rewards(spec, require_chest=False)
 
+    def _t17_wait_for_spawned_guardians(self, wait_s: float = 2.8) -> bool:
+        """
+        Poll up to `wait_s` after triggering a `6021400` seal to check whether hostile guardians
+        actually spawned before invoking `field_fight`, preventing blind `WALK_SPIRAL` sprints off
+        elevated pillars (`PL=62061`) or out of unlocked chambers (`PL=62056`) when no enemies exist.
+        """
+        if 'field_fight' in self.__dict__:
+            return True
+        img = getattr(getattr(self, 'device', None), 'image', None)
+        if img is None or not isinstance(getattr(img, 'ndim', None), int):
+            return False
+        from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
+        from tasks.combat.enemy import enemy_bars
+        from tasks.combat.field import FIGHT_LOCKON
+
+        wait = Timer(wait_s, count=3).start()
+        lock_tapped = False
+        for _ in self.loop(timeout=wait_s + 3.0):
+            if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+                return True
+            cur = self.device.image
+            if (
+                enemy_bars(cur)
+                or (hasattr(self, 'is_auto_fighting') and self.is_auto_fighting())
+                or (hasattr(self, 'is_combo') and self.is_combo())
+                or boss_hp_ratio(cur) is not None
+                or boss_active_layer_ratio(cur) is not None
+            ):
+                return True
+            if (
+                not lock_tapped
+                and hasattr(self, 'field_tap')
+                and not (hasattr(self, 'field_kibo_plates') and self.field_kibo_plates())
+            ):
+                lock_tapped = True
+                self.field_tap(FIGHT_LOCKON)
+            if wait.reached():
+                break
+        return False
+
     def solve_t17_sacred_chest(self, spec: MinigameSpec) -> str:
         """
         Type 17 (`神圣宝箱`, 12 instances):
-        Every `T17` pairs `50040 神圣宝箱` with `6021400` (`tag='lock'`, `'调查'`). If the chest is already
-        unsealed (`开启宝箱`), open it directly; otherwise trigger the `6021400` seal (`'调查'`), clear the
-        spawned guardians (shiny-safe), and open `50040 神圣宝箱`.
+        Every `T17` pairs `50040 神圣宝箱` (`btnName='神圣宝箱'`) with `6021400` (`tag='lock'`, `'调查'`).
+        If the chest is already unsealed (`神圣宝箱` / `开启宝箱`), open it directly; otherwise trigger the
+        `6021400` seal (`'调查'`), fight only if guardians actually spawn (never blind `provoke=True` sprints
+        off elevated pillars or out of unlocked chambers), and open `50040 神圣宝箱`.
         """
         self._mg_dismount()
         locks = spec.objects_by_spawner(6021400)
@@ -768,7 +825,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         anchor = spec.object_world_pos(locks[0]) if locks else (
             spec.object_world_pos(chests[0]) if chests else spec.pos
         )
-        self._mg_move_to(spec.plane, anchor, threshold=1.0, allow_fly=not spec.forbid_fly, timeout=25.0)
+        self._mg_move_to(spec.plane, anchor, threshold=0.95, allow_fly=not spec.forbid_fly, timeout=25.0)
         self._mg_dismount()
         if (
             hasattr(self, 'interact_row')
@@ -778,27 +835,38 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return self._mg_claim_all_rewards(spec, require_chest=True)
         lock_trig = self._mg_trigger_prompt(
             spec,
-            keywords=('调查', '解除', '解锁', '开启挑战', '挑战', '触碰', '互动', '查看'),
+            keywords=(
+                '神圣宝箱', '开启宝箱', '宝箱', '调查', '解除', '解锁',
+                '开启挑战', '挑战', '触碰', '互动', '查看',
+            ),
             wait_s=5.0,
         )
+        if lock_trig is not None and '宝箱' in lock_trig:
+            self._mg_settle(1.0)
+            if not self.is_in_main():
+                self.close_overlay_to_main(timeout=8.0, settle=0.6)
+            return self._mg_claim_all_rewards(spec, require_chest=True)
         if lock_trig is not None:
             self._mg_settle(1.5)
             if not self.is_in_main():
                 self._mg_dismiss_intro(start_drawer=True)
+            if not self.is_in_main():
+                self.close_overlay_to_main(timeout=6.0, settle=0.5)
         else:
             res = self._mg_claim_all_rewards(spec, require_chest=True)
             if res == DONE:
                 return DONE
         if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
             return SKIP
-        fight_res = self.field_fight(provoke=True, timeout=100, shiny_action='abort')
-        if fight_res in ('shiny', 'avoid'):
-            return SKIP
-        if fight_res in ('retreat', 'timeout'):
-            return FAILED
-        self._mg_settle(1.2)
-        if not self.is_in_main():
-            self.close_overlay_to_main(timeout=8.0, settle=0.6)
+        if self._t17_wait_for_spawned_guardians(wait_s=2.8):
+            fight_res = self.field_fight(provoke=False, timeout=100, shiny_action='abort')
+            if fight_res in ('shiny', 'avoid'):
+                return SKIP
+            if fight_res in ('retreat', 'timeout'):
+                return FAILED
+            self._mg_settle(1.2)
+            if not self.is_in_main():
+                self.close_overlay_to_main(timeout=8.0, settle=0.6)
         return self._mg_claim_all_rewards(spec, require_chest=True)
 
     def solve_t03_enemy_camp(self, spec: MinigameSpec) -> str:
@@ -878,26 +946,92 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self.device.adb_shell(['input', 'keyevent', '4'])
             self._mg_settle(1.0)
 
+    def _t21_face_beam(self, spec: MinigameSpec, pos: tuple[float, float, float]) -> None:
+        """
+        Decelerate and turn hero forward into `world_interact:72/6/36`'s `interactHeroAngle='0#225'`
+        (`±112.5°`) cone so overshooting `30127` by 0.4m never leaves the beam behind the character's back.
+        """
+        if not (hasattr(self.device, 'stuck_record_add') and hasattr(self, 'joystick')):
+            return
+        self._mg_settle(0.35)
+        if (
+            hasattr(self, 'minimap')
+            and hasattr(self.minimap, 'update')
+            and getattr(self.device, 'image', None) is not None
+        ):
+            self.minimap.update(self.device.image)
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        if here is None:
+            return
+        dist = math.dist(here, pos[:2])
+        if dist > 0.22:
+            tx, tz = pos[0], pos[1]
+            hold_s = min(max(dist * 0.32, 0.15), 0.28)
+        else:
+            targets = [o for o in spec.objects if o.tag == '2']
+            if not targets:
+                return
+            t_pos = spec.object_world_pos(targets[0])
+            tx, tz = t_pos[0], t_pos[1]
+            hold_s = 0.14
+        if math.hypot(tx - here[0], tz - here[1]) < 1e-3:
+            return
+        deg = math.degrees(math.atan2(tx - here[0], tz - here[1])) % 360.0
+        self.device.stuck_record_clear()
+        with self.joystick:
+            self.joystick.hold(deg, hold_s, run=False)
+        self._mg_settle(0.35)
+
+    def _t21_wait_and_trigger(
+        self,
+        spec: MinigameSpec,
+        keywords: tuple[str, ...],
+        wait_s: float = 5.2,
+    ) -> Optional[str]:
+        """Trigger `T21` via `_mg_trigger_prompt` or full-height `SCENIC_INTERACTIONS` (`y=110..620`)."""
+        if not (hasattr(self, 'interact_row') and hasattr(self.device, 'stuck_record_add')):
+            return self._mg_trigger_prompt(spec, keywords=keywords, wait_s=wait_s)
+        wait = Timer(wait_s, count=4).start()
+        for _ in self.loop(timeout=wait_s + 4.0):
+            if not self.is_in_main() or self._t21_is_viewfinder_open():
+                return 'overlay'
+            hit = find_safe_interact_row(self.device.image, keywords=keywords)
+            if hit is not None:
+                txt, btn = hit
+                logger.info(f'Minigame T21 pl={spec.id}: clicking trigger {txt!r}')
+                self.device.click(btn)
+                return txt
+            row = self.interact_row(SCENIC_INTERACTIONS)
+            if row is not None:
+                logger.info(f'Minigame T21 pl={spec.id}: clicking SCENIC_INTERACTIONS row {row}')
+                self.device.click(row)
+                return 'scenic_row'
+            if wait.reached():
+                break
+        return None
+
     def solve_t21_scenic_challenge(self, spec: MinigameSpec) -> str:
         """
         Type 21 (`寻影拍照`, 10 instances, `pagePhotographPlayable`):
-        Approach `30127` trigger beam, wait up to 5.2s for post-landing prompt, cycle `SCENIC_VIEW_NEXT`
-        onto the valid `18064` virtual camera (`cameraValid == true`), sweep around `oriForward` until
-        snapping `SCENIC_SHUTTER` + closing `pagePhotoPreview` dispatches `ProtoPlayableEnd` and auto-closes
-        `pagePhotographPlayable` back to `page_main`.
+        Approach `30127` trigger beam (`1.0m` range, `interactHeroAngle='0#225'`), align facing onto the beam,
+        wait up to 5.2s for post-landing prompt, cycle `SCENIC_VIEW_NEXT` onto the valid `18064` virtual camera
+        (`cameraValid == true`), sweep around `oriForward` until snapping `SCENIC_SHUTTER` + closing
+        `pagePhotoPreview` dispatches `ProtoPlayableEnd` and auto-closes `pagePhotographPlayable` to `page_main`.
         """
         beams = spec.objects_by_spawner(30127)
         pos = spec.object_world_pos(beams[0]) if beams else spec.pos
-        self._mg_move_to(spec.plane, pos, threshold=0.75, allow_fly=not spec.forbid_fly, timeout=22.0)
+        self._mg_move_to(spec.plane, pos, threshold=0.65, allow_fly=not spec.forbid_fly, speed='walk', timeout=22.0)
         self._mg_dismount()
+        self._t21_face_beam(spec, pos)
         t21_kws = (
             '开启挑战', '开始挑战', '挑战开始', '景观点', '拍照点',
             '拍照', '拍摄', '寻觅', '潜影', '挑战', '调查', '查看',
         )
-        trig = self._mg_trigger_prompt(spec, keywords=t21_kws, wait_s=5.2)
+        trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=5.2)
         if trig is None:
-            self._mg_move_to(spec.plane, pos, threshold=0.7, allow_fly=False, speed='walk', timeout=7.0)
-            trig = self._mg_trigger_prompt(spec, keywords=t21_kws, wait_s=3.5)
+            self._mg_move_to(spec.plane, pos, threshold=0.55, allow_fly=False, speed='walk', timeout=7.0)
+            self._t21_face_beam(spec, pos)
+            trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=3.8)
         if trig is None:
             return FAILED
         self._mg_dismiss_intro(start_drawer=True)

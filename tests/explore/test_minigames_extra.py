@@ -569,5 +569,50 @@ def test_t06_and_t11_batch_continuous_sprint_and_elevated_platform_fly_guard():
         assert any(isinstance(b, list) and len(b) >= min_batch for b in batches)
 
 
+def test_sacred_chest_hud_text_and_no_guardian_chamber_never_sprints_off_cliff():
+    from types import SimpleNamespace
+    from tasks.chest.chest import CHEST_INTERACTIONS
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.interact import interact_ocr
+    from tasks.map.world.world import DONE
+
+    # 1. `world_blueprint:300208` (`50040 神圣宝箱`) and `300200` (`木制宝箱`) map cleanly to `'开启宝箱'`
+    ocr = interact_ocr(CHEST_INTERACTIONS)
+    assert ocr.after_process('神圣宝箱') == '开启宝箱'
+    assert ocr.after_process('木制宝箱') == '开启宝箱'
+
+    # 2. When already standing ON TOP of an elevated T17 platform (`here_y == ty`), `_mg_move_to` does NOT re-trigger
+    #    `_goto_fly` just because lower ground exists 17m below.
+    spec_62061 = minigame_spec(62061)
+    assert spec_62061 is not None
+    wm_top = WorldMinigames.__new__(WorldMinigames)
+    wm_top.device = SimpleNamespace(image=None)
+    wm_top.minimap = SimpleNamespace(position=(spec_62061.pos[0], spec_62061.pos[1]))
+    wm_top.nav_height = spec_62061.pos[2]
+    fly_calls = []
+    wm_top._goto_fly = lambda *_a, **_kw: (fly_calls.append(True) or ['arrive'])
+    assert wm_top._mg_move_to(100000, spec_62061.pos, threshold=1.0, allow_fly=True) is True
+    assert fly_calls == []
+
+    # 3. In an unlocked chamber with 0 guardians (`PL=62056`), `solve_t17_sacred_chest` does NOT invoke inherited
+    #    `field_fight` (preventing 25m `WALK_SPIRAL` sprints out of the chamber) and opens `50040` on foot.
+    spec_62056 = minigame_spec(62056)
+    assert spec_62056 is not None
+    wm_ch = WorldMinigames.__new__(WorldMinigames)
+    wm_ch.chest_count = 0
+    wm_ch.device = SimpleNamespace(image=None)
+    wm_ch.minimap = SimpleNamespace(position=(spec_62056.pos[0], spec_62056.pos[1]))
+    wm_ch._mg_dismount = lambda: None
+    wm_ch._mg_move_to = lambda *_a, **_kw: True
+    wm_ch._mg_settle = lambda _s=1.0: None
+    wm_ch._mg_dismiss_intro = lambda **_kw: None
+    wm_ch.is_in_main = lambda: True
+    wm_ch.field_special_kibo = lambda: None
+    wm_ch._mg_trigger_prompt = lambda *_a, **_kw: '调查'
+    wm_ch._mg_claim_all_rewards = lambda _sp, require_chest=True: DONE
+    assert wm_ch.solve_t17_sacred_chest(spec_62056) == DONE
+
+
+
 
 

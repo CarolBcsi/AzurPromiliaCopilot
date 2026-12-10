@@ -489,7 +489,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         elif boss_name:
                             boss_shiny_hits = 0
                             boss_confirmed_normal += 1
-                    if catch_hp > 0 and 0.0 < boss_hp <= catch_hp:
+                    if catch_hp > 0 and boss_hp is not None and 0.0 < boss_hp <= catch_hp:
                         self.control_release()
                         if self.is_auto_fighting():
                             # Take control from native auto battle without hitting the boss
@@ -522,6 +522,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 boss_active = any_boss_hp is not None and boss_seen >= 2
                 if boss_hp is not None:
                     last_boss_hp = boss_hp
+                elif boss_layer_hp is not None:
+                    # Upper HP layer of a multi-bar WorldBoss (`hpIndex="4|7"`): >=1 full red bar remains below
+                    last_boss_hp = 1.0
+                eff_final_hp = boss_hp if boss_hp is not None else (1.0 if boss_layer_hp is not None else last_boss_hp)
                 primary_active = bool(seen or boss_active or auto or combo)
                 if primary_active:
                     boss_lock_hold.clear()
@@ -529,7 +533,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 if (
                     not primary_active
                     and boss is not None
-                    and catch_hp <= 0
+                    and (catch_hp <= 0 or (eff_final_hp is not None and eff_final_hp > catch_hp + 0.05))
                     and fought
                     and not plates
                     and self.is_field_locked_on()
@@ -558,7 +562,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         self._manual_locked = False
                         last_bars, last_plates = [], []
                         continue
-                    retreat_hp = 0.08 if (boss is not None and catch_hp <= 0) else FIELD_RETREAT_HP
+                    retreat_hp = 0.08 if boss is not None else FIELD_RETREAT_HP
                     hp = self.hp_ratio() if self.is_hp_bar() else None
                     now_hp = time.time()
                     if hp is not None and hp >= retreat_hp:
@@ -583,7 +587,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                                 low_hp_streak = 0
                                 urgent_grace.reset()
                                 continue
-                            if boss is None or catch_hp > 0:
+                            if boss is None:
                                 logger.warning(f'HP of the member on the field is {hp:.0%}')
                                 self.control_release()
                                 self.field_retreat()
@@ -600,7 +604,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if boss is None and self.field_far_walk(bars):
                         self._manual_locked = False
                         continue
-                    if boss is not None and catch_hp <= 0:
+                    if boss is not None and (catch_hp <= 0 or eff_final_hp is None or eff_final_hp > catch_hp + 0.05):
                         now_gap = time.time()
                         if (
                             len(bars) >= 2
@@ -633,7 +637,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                                 continue
                         else:
                             boss_no_hit.clear()
-                    eff_boss_hp = boss_hp if boss_hp is not None else last_boss_hp
+                    eff_boss_hp = eff_final_hp
                     throttle = bool(
                         catch_hp > 0 and eff_boss_hp is not None and eff_boss_hp <= catch_hp + STAGE2_MARGIN
                     )
