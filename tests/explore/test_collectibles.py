@@ -2419,6 +2419,42 @@ class TestLiveCalibratedUpgrades:
         assert len(fights) == 2
         assert wc_b.collected_counts['boss'] == 1
 
+        # 4. Aimed blind-cast (`_aim_at_puzzle_target`) + direct-reward minimap radar verification
+        #    (`_verify_minimap_icon_cleared` for `ast_level_pet_puzzle_area` `花苞(木)` `2500164`)
+        import tasks.map.minimap.radar as radar_mod
+
+        wc_p = WorldCollectibles.__new__(WorldCollectibles)
+        wc_p.config = '__nonexistent_test__'
+        wc_p.device = SimpleNamespace(image=object(), stuck_record_add=lambda *a: None)
+        wc_p.minimap = SimpleNamespace(
+            plane=101000,
+            position=(328.52, 1004.56),
+            update=lambda img: SimpleNamespace(position=(339.0, 1005.5)),
+        )
+        wc_p.is_in_main = lambda: True
+        wc_p._has_nav_context = lambda: False
+        wc_p.loop = lambda **kw: range(3)
+        cam_set = []
+        steered = []
+        wc_p.camera_set = lambda b, threshold=18, trials=4: cam_set.append(round(b, 1)) or True
+        wc_p.joystick = SimpleNamespace(
+            steer=lambda b, run=False: steered.append(round(b, 1)),
+            release=lambda: steered.append('rel'),
+        )
+        wc_p.goto_no_chest_detour = lambda wp: ['arrive']
+        s_2500164 = RouteStop(
+            position=(327.424, 1004.43),
+            kind='kibo_puzzle',
+            target=RouteTarget(
+                (327.424, 1004.43), 'kibo_puzzle', 2500164, 6020290, 101000, height=285.924, region=101001
+            ),
+        )
+        wc_p._aim_at_puzzle_target(s_2500164)
+        assert cam_set and 260.0 <= cam_set[0] <= 266.0
+        assert 'rel' in steered
+        monkeypatch.setattr(radar_mod, 'minimap_check_target_icon', lambda *a, **kw: False)
+        assert wc_p._verify_minimap_icon_cleared(s_2500164) is True
+
 
 
 

@@ -29,7 +29,7 @@ from alasio.ext import env
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.home.scene.asset import (
     BUILD_CHECK, BUILD_CONFIRM, EXPAND_SUBMIT, FARM_GUIDE_CLOSE, FARM_MODE_ENTER, FARM_MODE_EXIT, FARM_SNAP_OFF,
     FARM_SNAP_ON, FIELD_HOE_ON, RARE_BUY, RARE_COIN, SCENE_CHECK, SEED_SHOP_CHECK, SHORTCUT_BAR)
@@ -159,6 +159,9 @@ class HomeScene(World, HomeUI):
             if self.scene_dialog('进入'):
                 self.appear_then_click(POPUP_CONFIRM, interval=3)
                 continue
+            if self.scene_dialog('离开'):
+                self.appear_then_click(POPUP_CANCEL, interval=3)
+                continue
             if self.is_in_main():
                 self.click_interval(SCENE_TOGGLE, interval=5)
                 continue
@@ -179,6 +182,9 @@ class HomeScene(World, HomeUI):
                 break
             if self.scene_dialog('离开'):
                 self.appear_then_click(POPUP_CONFIRM, interval=3)
+                continue
+            if self.scene_dialog('进入'):
+                self.appear_then_click(POPUP_CANCEL, interval=3)
                 continue
             if self.is_in_scene():
                 self.click_interval(SCENE_TOGGLE, interval=5)

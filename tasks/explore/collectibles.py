@@ -3763,6 +3763,121 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             self._close_puzzle_grid()
         return False
 
+    def _aim_at_puzzle_target(self, stop) -> None:
+        """
+        Align both camera forward and character facing toward `stop.position` before blind-casting a
+        directional Kibo puzzle skill (e.g. `ast_level_pet_puzzle_area` `花苞(木)` `2500164` at `(327.4, 1004.4)`),
+        so `PuzzleTriggerNode` (`解谜技能命中`) never whiffs when arrival left the camera facing 180° away.
+        """
+        if not hasattr(getattr(self, 'device', None), 'stuck_record_add'):
+            return
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        if here is None or not self.is_in_main():
+            return
+        dx = float(stop.position[0] - here[0])
+        dz = float(stop.position[1] - here[1])
+        dist = math.hypot(dx, dz)
+        if dist < 0.75 and hasattr(self, '_nudge_goto'):
+            from tasks.map.control.waypoint import Waypoint
+
+            cam = getattr(self, 'map_camera', None)
+            rad = math.radians((float(cam) + 180.0) % 360.0) if cam is not None else 0.0
+            back_pt = (float(stop.position[0] + 1.65 * math.sin(rad)), float(stop.position[1] + 1.65 * math.cos(rad)))
+            self._nudge_goto(Waypoint(back_pt, threshold=0.8, speed='walk', timeout=4.0), stop=stop)
+            here = getattr(getattr(self, 'minimap', None), 'position', None) or here
+            dx = float(stop.position[0] - here[0])
+            dz = float(stop.position[1] - here[1])
+            dist = math.hypot(dx, dz)
+        if dist < 0.25:
+            return
+        bearing = math.degrees(math.atan2(dx, dz)) % 360.0
+        if hasattr(self, 'camera_set'):
+            self.camera_set(bearing, threshold=18, trials=4)
+        if hasattr(self, 'joystick') and hasattr(self.joystick, 'steer'):
+            flick_t = Timer(0.22, count=1).start()
+            try:
+                for _ in self.loop(timeout=1.2):
+                    if not self.is_in_main() or flick_t.reached():
+                        break
+                    self.joystick.steer(bearing, run=False)
+            finally:
+                if hasattr(self.joystick, 'release'):
+                    self.joystick.release()
+
+    def _verify_minimap_icon_cleared(self, stop) -> Optional[bool]:
+        """
+        Verify whether an `ast_level_pet_puzzle_area` direct-reward (`ResultRewardUpload`, chestless) puzzle's
+        unfinished HUD minimap marker (`MapMarkerType_23`) vanished after blind-casting:
+        steps ~11.5m outside the centre player arrow (`MIN_RADAR_RADIUS_PX = 16.5`, ~9.5m) onto walkable terrain
+        and samples `minimap_check_target_icon` across up to 4 frames.
+        Returns `True` if confirmed vanished (`icon is False`), `False` if still present (`icon is True`),
+        or `None` if inconclusive.
+        """
+        if not hasattr(getattr(self, 'device', None), 'stuck_record_add') or not self.is_in_main():
+            return None
+        plane = (
+            getattr(stop.target, 'plane', None) if getattr(stop, 'target', None) is not None else None
+        ) or getattr(getattr(self, 'minimap', None), 'plane', None)
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        if not plane or here is None:
+            return None
+        from tasks.map.control.waypoint import Waypoint
+        from tasks.map.minimap.radar import minimap_check_target_icon
+
+        stop_kind = getattr(stop, 'kind', '') or (
+            getattr(stop.target, 'kind', '') if getattr(stop, 'target', None) is not None else 'kibo_puzzle'
+        )
+        base_rad = math.atan2(here[0] - stop.position[0], here[1] - stop.position[1])
+        probe_pt = None
+        walk = self.nav_walk(plane) if hasattr(self, 'nav_walk') and self._has_nav_context() else None
+        mesh = getattr(walk, 'mesh', None) if walk is not None else None
+        stop_h = getattr(stop.target, 'height', None) if getattr(stop, 'target', None) is not None else None
+        for deg_off in (0, 45, -45, 90, -90, 135, -135, 180):
+            ang = base_rad + math.radians(deg_off)
+            cand = (float(stop.position[0] + 11.8 * math.sin(ang)), float(stop.position[1] + 11.8 * math.cos(ang)))
+            if mesh is not None and stop_h is not None:
+                near_y = [
+                    abs(float(mesh.height(tr, cand)) - float(stop_h))
+                    for tr in mesh.candidates(cand, radius=2.2)
+                ]
+                if not near_y or min(near_y) > 4.0:
+                    continue
+            probe_pt = cand
+            break
+        if probe_pt is None:
+            probe_pt = (
+                float(stop.position[0] + 11.8 * math.sin(base_rad)),
+                float(stop.position[1] + 11.8 * math.cos(base_rad)),
+            )
+        if hasattr(self, 'goto_no_chest_detour'):
+            self.goto_no_chest_detour(Waypoint(probe_pt, threshold=2.0, speed='run', timeout=10.0))
+        absent_hits = 0
+        present_hits = 0
+        sample_t = Timer(1.6, count=4).start()
+        for _ in self.loop(timeout=3.0):
+            if not self.is_in_main():
+                break
+            upd = self.minimap.update(self.device.image) if hasattr(self.minimap, 'update') else None
+            p_now = getattr(upd, 'position', None) or getattr(self.minimap, 'position', None)
+            verdict = minimap_check_target_icon(
+                self.device.image, int(plane), p_now, tuple(stop.position), stop_kind
+            )
+            if verdict is False:
+                absent_hits += 1
+                if absent_hits >= 2:
+                    return True
+            elif verdict is True:
+                present_hits += 1
+                if present_hits >= 2:
+                    return False
+            if sample_t.reached():
+                break
+        if absent_hits > 0 and present_hits == 0:
+            return True
+        if present_hits > 0 and absent_hits == 0:
+            return False
+        return None
+
     def _minimap_stop_icon_state(self, stop) -> Optional[bool]:
         """
         Return the minimap radar approach verdict for `stop` (`True` = unfinished icon seen on minimap,
@@ -4454,9 +4569,29 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         blind_opened_chest = False
         if not grid_tried and prefer_grid_first and self.is_in_main() and self._should_blind_cast_puzzle(stop):
             # Active combat squad lacks this puzzle's element -> golden halo stays OFF and translucent
-            # hint OCR can miss on bright terrain (live-verified on 丰饶谷地 冰/光/水 puzzles!).
-            # Cast the exact mapped element once from the 9-slot grid WHILE STILL AT THE MONUMENT
-            # before scanning 20m around for reward chests.
+            # hint OCR can miss on bright terrain (live-verified on 丰饶谷地 冰/光/水/木 puzzles!).
+            # Clear any aggroed nearby mob and align camera + facing toward `stop.position` first so
+            # directional Kibo skills (`花苞(木)` `2500164`) hit `PuzzleTriggerNode` dead-on.
+            if (
+                is_live
+                and not cleared_aggro
+                and hasattr(self, 'field_fight')
+                and self._is_puzzle_in_battle()
+            ):
+                if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
+                    logger.warning(f'Puzzle {desc}: special/shiny kibo nearby before blind-cast, skipping safely')
+                    return SKIP
+                logger.info(f'Puzzle {desc}: clearing aggroed nearby mob before aimed blind-cast')
+                self.field_fight(timeout=45, provoke=False, shiny_action='abort')
+                if hasattr(self, 'ensure_on_foot'):
+                    self.ensure_on_foot()
+                if hasattr(self, 'goto_no_chest_detour'):
+                    from tasks.map.control.waypoint import Waypoint
+
+                    self.goto_no_chest_detour(
+                        Waypoint(tuple(stop.position), threshold=1.6, speed='run', timeout=16.0)
+                    )
+            self._aim_at_puzzle_target(stop)
             logger.info(f'Puzzle {desc}: blind-casting mapped {elem} slot via 9-slot grid to guarantee solve')
             cast_t0 = _time.monotonic()
             blind_casted = bool(self._try_puzzle_grid_slots(desc, element=elem, single_shot=True))
@@ -4474,7 +4609,41 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 blind_opened_chest = self._open_puzzle_reward_chest(stop, desc, wait_spawn=chest_wait_s)
             else:
                 blind_opened_chest = self._open_puzzle_reward_chest(stop, desc)
-        if radar_state is True and not blind_opened_chest and not (blind_casted and is_spirit):
+        radar_cleared_direct = False
+        if (
+            radar_state is True
+            and not blind_opened_chest
+            and blind_casted
+            and not is_creature
+            and not is_spirit
+            and self.is_in_main()
+        ):
+            # `ast_level_pet_puzzle_area.asset` (`花苞(木)` `6020290`, `空洞石碑(光)`, `菜鸡喷泉(冰)`, etc.)
+            # grants `statusReward` directly via `ResultRewardUpload` without spawning a chest; verify solve
+            # directly on the unoccluded HUD minimap radar ring (and retry 1 aimed shot if still present).
+            cleared = self._verify_minimap_icon_cleared(stop)
+            if cleared is False and hasattr(self, 'goto_no_chest_detour'):
+                from tasks.map.control.waypoint import Waypoint
+
+                logger.info(f'Puzzle {desc}: minimap icon still present after first cast -> aimed retry shot')
+                self.goto_no_chest_detour(
+                    Waypoint(tuple(stop.position), threshold=1.6, speed='walk', timeout=12.0)
+                )
+                self._aim_at_puzzle_target(stop)
+                if self._try_puzzle_grid_slots(desc, element=elem, single_shot=True):
+                    self.device.screenshot()
+                    if not self.is_in_main():
+                        self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
+                    cleared = self._verify_minimap_icon_cleared(stop)
+            if cleared is True:
+                logger.info(f'Puzzle {desc}: minimap radar confirmed unfinished icon vanished (direct-reward solved)')
+                radar_cleared_direct = True
+        if (
+            radar_state is True
+            and not blind_opened_chest
+            and not radar_cleared_direct
+            and not (blind_casted and is_spirit)
+        ):
             logger.warning(
                 f'Puzzle {desc}: minimap radar saw unfinished icon on approach, '
                 f'but no puzzle trigger or reward chest activated -> FAILED'
