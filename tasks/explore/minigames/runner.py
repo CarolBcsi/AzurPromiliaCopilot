@@ -176,8 +176,28 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if wait.reached():
                 break
 
+    def _mg_diag(self, spec: MinigameSpec, tag: str) -> None:
+        """Keep the current frame of a failed challenge under the private captures (never committed)."""
+        img = getattr(getattr(self, 'device', None), 'image', None)
+        if img is None or not isinstance(getattr(img, 'ndim', None), int):
+            return
+        try:
+            from datetime import datetime
+            from pathlib import Path
+
+            from alasio.base.image.imfile import image_save
+
+            folder = Path('/root/apc-captures/mg_fail') / datetime.now().strftime('%Y%m%d')
+            folder.mkdir(parents=True, exist_ok=True)
+            image_save(folder / f'T{spec.type:02d}_pl{spec.id}_{tag}_{datetime.now():%H%M%S}.png', img)
+        except Exception as e:
+            logger.warning(f'WorldMinigames: diag capture failed: {e}')
+
     def _mg_is_challenge_hud(self) -> bool:
         """True when top-left active challenge HUD (`MG_EXIT` / `MG_CHALLENGE_CHECK`) replaces `MAIN_GOTO_MENU`."""
+        img = getattr(getattr(self, 'device', None), 'image', None)
+        if img is None or not isinstance(getattr(img, 'ndim', None), int):
+            return False
         return bool(
             hasattr(self, 'appear')
             and (
@@ -670,7 +690,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             self._mg_move_to(spec.plane, g_pos, threshold=0.8, allow_fly=False, speed='run', timeout=10.0)
         else:
             g_pos = spec.pos
-        trig = self._mg_trigger_prompt(spec, keywords=('指路草', '调查', '触碰', '互动', '查看'), wait_s=1.2)
+        t11_kws = ('指路草', '调查', '触碰', '互动', '查看')
+        trig = self._mg_trigger_prompt(spec, keywords=t11_kws, wait_s=2.0)
+        if trig is None and grass and not self._mg_is_challenge_hud():
+            # The prompt needs the 7.5 m trigger ring and a facing: close in and look at the grass again.
+            self._mg_move_to(spec.plane, g_pos, threshold=0.5, allow_fly=False, speed='walk', timeout=6.0)
+            self._t21_face_beam(spec, g_pos)
+            trig = self._mg_trigger_prompt(spec, keywords=t11_kws, wait_s=3.0)
         if trig is None and grass and grass[0].tag == 'qikbo':
             if hasattr(self, 'follower_set') and (
                 hasattr(self.device, 'screenshot') or 'follower_set' in self.__dict__
@@ -683,6 +709,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         self._mg_settle(0.5)
         if not self.is_in_main():
             self.close_overlay_to_main(timeout=8.0, settle=0.6)
+        if trig is None and not self._mg_is_challenge_hud():
+            logger.warning(f'T11 pl={spec.id}: the grass never answered, not following a trail that does not exist')
+            self._mg_diag(spec, 'no_trigger')
+            return FAILED
 
         waypoints = sorted(spec.objects_by_spawner(30060, 6040730), key=lambda o: o.idx)
         batch: list[tuple[tuple[float, float, float], float]] = []
@@ -749,6 +779,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         self._mg_settle(0.4)
         if not self.is_in_main():
             self._mg_dismiss_intro(start_drawer=True)
+        if trig is None and not self._mg_is_challenge_hud():
+            self._mg_diag(spec, 'no_trigger')
 
         # Only `6021140` (`tag='flc'`) are `FlowerTriggerMelody` trail flowers; `6021400` (`tag='des'`) is an
         # off-trail blueprint controller node outside `objectAoiRanges` (often 40-72m away from the finish chest).
@@ -1839,6 +1871,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         try:
             res = solver(spec)
         finally:
+            if res == FAILED:
+                self._mg_diag(spec, 'failed')
             if not self.is_in_main():
                 self._mg_safe_exit()
         if (

@@ -138,6 +138,40 @@ def test_auto_calibrate_runs_once_per_device_fingerprint(monkeypatch, tmp_path):
     assert len(calls) == 1
 
 
+def test_auto_calibrate_gives_up_after_repeated_partial_results(monkeypatch, tmp_path):
+    """A row the stream never shows must not cost a settings walk at every login."""
+    orig_state_file = gs_mod.settings_state_file
+    monkeypatch.setattr(gs_mod, 'settings_state_file', lambda name: orig_state_file(name, folder=str(tmp_path)))
+    calls = []
+
+    def _partial(self, **_kw):
+        calls.append(1)
+        fp = device_settings_fingerprint(self.config, self.device)
+        st_file = gs_mod.settings_state_file(self.config.config_name)
+        data = st_file.load()
+        attempts = dict(data.get('attempts', {}))
+        attempts[fp] = int(attempts.get(fp, 0)) + 1
+        data['attempts'] = attempts
+        st_file.save(data)
+        return {'boss_intro_off': True, 'minimap_lock_dir': False}
+
+    monkeypatch.setattr(GameSettings, 'calibrate_in_game_settings', _partial)
+    ui = SimpleNamespace(
+        config=SimpleNamespace(config_name='apc', GameSettings=SimpleNamespace(AutoCalibrate=True)),
+        device=SimpleNamespace(
+            is_cloud_web=True,
+            serial='cloud',
+            package='com.manjuu.promilia',
+            stuck_record_add=lambda _b: None,
+            swipe=lambda *_a, **_kw: None,
+        ),
+        ui_goto_main=lambda: None,
+    )
+    for _ in range(5):
+        ensure_game_settings_calibrated_once(ui)
+    assert len(calls) == gs_mod.AUTO_CALIBRATE_MAX_ATTEMPTS
+
+
 def test_stuck_mixin_logs_near_miss_watched_template_hint(monkeypatch):
     from alasio.logger import logger
 

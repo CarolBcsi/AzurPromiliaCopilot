@@ -50,6 +50,10 @@ FORBIDDEN_SETTINGS_WORDS = (
 )
 
 
+# The automatic run after login tries a device this many times, then leaves it to the manual tool.
+AUTO_CALIBRATE_MAX_ATTEMPTS = 2
+
+
 def settings_state_file(config_name: str, folder: str | None = None) -> ConfigFile:
     return ConfigFile(config_name, 'game_settings', folder=folder)
 
@@ -295,13 +299,20 @@ class GameSettings(UI):
         if return_to_main:
             self.ui_goto_main()
 
-        if results and all(results.values()):
+        if results:
             fp = device_settings_fingerprint(self.config, self.device)
             st_file = settings_state_file(self.config.config_name)
             data = st_file.load()
-            calibrated = dict(data.get('calibrated', {}))
-            calibrated[fp] = {'time': int(time.time()), 'results': results}
-            data['calibrated'] = calibrated
+            if all(results.values()):
+                calibrated = dict(data.get('calibrated', {}))
+                calibrated[fp] = {'time': int(time.time()), 'results': results}
+                data['calibrated'] = calibrated
+            else:
+                # A row that cannot be found (e.g. a stream without that option) must not cost a full
+                # settings walk at every login: count the attempt, the automatic run gives up after a few.
+                attempts = dict(data.get('attempts', {}))
+                attempts[fp] = int(attempts.get(fp, 0)) + 1
+                data['attempts'] = attempts
             st_file.save(data)
         return results
 
@@ -357,6 +368,8 @@ def ensure_game_settings_calibrated_once(ui_task: UI) -> bool:
         fp = device_settings_fingerprint(cfg, dev)
         data = settings_state_file(cfg.config_name).load()
         if fp in (data.get('calibrated') or {}):
+            return False
+        if int((data.get('attempts') or {}).get(fp, 0)) >= AUTO_CALIBRATE_MAX_ATTEMPTS:
             return False
 
         gs = GameSettings(config=cfg, device=dev)

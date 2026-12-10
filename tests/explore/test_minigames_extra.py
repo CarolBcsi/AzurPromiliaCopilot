@@ -159,6 +159,7 @@ def test_t06_wind_chime_runs_on_foot_up_hillside_and_rejects_unopened_chest(monk
     wm._mg_dismount = lambda: None
     wm._mg_settle = lambda _s=1.0: None
     wm._mg_trigger_prompt = lambda *_a, **_kw: None
+    wm._mg_is_challenge_hud = lambda: True
     wm._aim_at_puzzle_target = lambda *_a, **_kw: clicked.append('aim_kibo')
     wm._mg_target_above_ground = lambda *_a, **_kw: 0.25
     wm.is_in_main = lambda: True
@@ -380,6 +381,7 @@ def test_t06_wind_chime_kibo_trigger_and_runner_method_signatures():
     wm.follower_set = lambda state: clicked.append(('follower', state))
     wm._mg_move_to = lambda *_a, **_kw: True
     wm._mg_trigger_prompt = lambda *_a, **_kw: None
+    wm._mg_is_challenge_hud = lambda: True
     wm._aim_at_puzzle_target = lambda stop: aimed.append(stop.position)
     wm._mg_settle = lambda _s=1.0: None
     wm.is_in_main = lambda: True
@@ -559,6 +561,7 @@ def test_t06_and_t11_batch_continuous_sprint_and_elevated_platform_fly_guard():
         runner._mg_dismount = lambda: None
         runner._mg_settle = lambda _s=1.0: None
         runner._mg_trigger_prompt = lambda *_a, **_kw: None
+        runner._mg_is_challenge_hud = lambda: True
         runner._mg_target_above_ground = lambda *_a, **_kw: 0.0
         runner._mg_move_to = lambda *_a, **_kw: True
         runner.is_in_main = lambda: True
@@ -567,6 +570,31 @@ def test_t06_and_t11_batch_continuous_sprint_and_elevated_platform_fly_guard():
         runner._mg_claim_all_rewards = lambda _sp, require_chest=True: DONE
         assert getattr(runner, solver_name)(sp) == DONE
         assert any(isinstance(b, list) and len(b) >= min_batch for b in batches)
+
+
+def test_t11_does_not_follow_a_trail_when_the_grass_never_answered():
+    from types import SimpleNamespace
+
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.world.world import FAILED
+
+    sp = minigame_spec(12072)
+    runner = WorldMinigames.__new__(WorldMinigames)
+    runner.device = SimpleNamespace(image=None, click=lambda *_a, **_kw: None)
+    runner.NAV_FLY = True
+    runner._mg_dismount = lambda: None
+    runner._mg_settle = lambda _s=1.0: None
+    runner._mg_trigger_prompt = lambda *_a, **_kw: None
+    runner._mg_is_challenge_hud = lambda: False
+    runner._mg_diag = lambda *_a, **_kw: None
+    runner._t21_face_beam = lambda *_a, **_kw: None
+    moves = []
+    runner._mg_move_to = lambda *a, **kw: moves.append(a[1]) or True
+    runner.is_in_main = lambda: True
+    assert runner.solve_t11_pointing_grass(sp) == FAILED
+    # Only the grass itself is visited (twice: approach and the closer retry), never the trail nodes.
+    grass = sp.object_world_pos(sp.objects_by_spawner(6021150)[0])
+    assert moves == [grass, grass]
 
 
 def test_sacred_chest_hud_text_and_no_guardian_chamber_never_sprints_off_cliff():
