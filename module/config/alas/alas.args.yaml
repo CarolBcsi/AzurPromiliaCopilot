@@ -19,7 +19,7 @@ CloudGame:
   args:
     Provider:
       value: official
-      option: [ official, bilibili, custom ]
+      option: [ official, custom ]
     CustomUrl:
       dt: input
       value: ""

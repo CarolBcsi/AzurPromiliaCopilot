@@ -125,9 +125,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             getattr(config, 'CloudGame_Provider', 'official'),
             getattr(config, 'CloudGame_CustomUrl', ''),
         )
-        if self.provider == 'bilibili':
-            self.package = 'cloud.bilibili.promilia'
-        elif self.provider == 'custom':
+        if self.provider == 'custom':
             self.package = 'cloud.custom.promilia'
         else:
             self.package = 'cloud.manjuu.promilia'
@@ -335,7 +333,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         self._eval(js)
 
     def _check_provider_cookie_auth(self) -> tuple[bool, str]:
-        """Inspect browser cookies via CDP (including HttpOnly SESSDATA on Bilibili)."""
+        """Inspect browser cookies via CDP (custom cloud game pages have no APC-readable token)."""
         cdp = self._cdp
         if cdp is None or not cdp.is_connected:
             return False, ''
@@ -344,18 +342,6 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             cookies = res.get('cookies') or []
         except Exception:
             return False, ''
-        if self.provider == 'bilibili':
-            dede_uid = ''
-            has_sess = False
-            for c in cookies:
-                dom = str(c.get('domain') or '')
-                if 'bilibili' not in dom and 'biligame' not in dom:
-                    continue
-                if c.get('name') == 'DedeUserID' and c.get('value'):
-                    dede_uid = str(c['value'])
-                elif c.get('name') == 'SESSDATA' and c.get('value'):
-                    has_sess = True
-            return bool(dede_uid and has_sess), (f'bili_{dede_uid}' if dede_uid else '')
         if self.provider == 'custom':
             return bool(cookies), 'custom_user'
         return False, ''
@@ -365,7 +351,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             return {'logged_in': False, 'provider': self.provider}
         has_token = bool(st.get('hasToken'))
         uid = str(st.get('uid') or '')
-        if not has_token and self.provider in ('bilibili', 'custom'):
+        if not has_token and self.provider == 'custom':
             cookie_ok, cookie_uid = self._check_provider_cookie_auth()
             if cookie_ok:
                 has_token = True
@@ -545,11 +531,6 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         if not st.get('hasVideo'):
             started = self._click_dom_text(_LOBBY_START_LABELS, exact=False)
             if not started:
-                if self.provider == 'bilibili':
-                    raise RequestHumanTakeover(
-                        '当前 Bilibili 网页未显示网页云试玩按钮：请在「APC 设置 → 云游戏设置」填写您的 B站网页云试玩'
-                        '直链，或将运行平台切换为「安卓模拟器」并在渠道包名中选择「B服云游戏（哔哩哔哩App云试玩）」'
-                    )
                 raise GameNotRunningError('CloudWeb lobby start button not found')
             logger.info(f'CloudWeb clicked launch button: {started}')
 

@@ -77,6 +77,7 @@ def test_seamless_sqlite_migration_across_merged_navs():
         table = AlasioConfigTable(cfg_name)
         seed_rows = [
             ('Alas', 'Game', {'PackageName': 'com.manjuu.promilia.huawei'}),
+            ('Alas', 'CloudGame', {'Provider': 'bilibili'}),
             ('Chest', 'Scheduler', {'Enable': True}),
             ('Chest', 'Chest', {'AllOneTime': False, 'WeeklyTarget': 25, 'RegionMode': 'custom'}),
             ('Gather', 'Scheduler', {'Enable': True}),
@@ -96,6 +97,8 @@ def test_seamless_sqlite_migration_across_merged_navs():
         # Legacy YAML 1.1 `off -> False` boolean is upgraded seamlessly to `'off'`
         assert cfg.WorldExplore.MinigameMode == 'off'
         assert cfg.cross_get('Alas', 'Game', 'PackageName') == 'auto'
+        # The removed Bilibili web cloud provider reads as the official one
+        assert cfg.cross_get('Alas', 'CloudGame', 'Provider') == 'official'
 
         assert cfg.cross_get('Chest', 'Scheduler', 'Enable') is True
         assert cfg.cross_get('Chest', 'Chest', 'AllOneTime') is False

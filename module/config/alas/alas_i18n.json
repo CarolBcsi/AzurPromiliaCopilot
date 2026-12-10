@@ -67,29 +67,27 @@
     "_info": {
       "zh-CN": {
         "name": "云游戏设置",
-        "help": "运行平台设为「云·蓝色星原（网页端）」时生效。支持蛮啾官方网页云游戏、Bilibili 网页云游戏及自定义网页云游戏地址，自动调用本机 Chrome / Edge 浏览器以 1280×720 触控模式运行，会话凭证保存在本机配置目录中"
+        "help": "运行平台设为「云·蓝色星原（网页端）」时生效。支持蛮啾官方网页云游戏及自定义网页云游戏地址，自动调用本机 Chrome / Edge 浏览器以 1280×720 触控模式运行，会话凭证保存在本机配置目录中"
       },
       "en-US": {
         "name": "Cloud Game Settings",
-        "help": "Used when Platform is set to Cloud Game (Web Browser). Supports Manjuu Official Web Cloud Game, Bilibili Web Cloud Game, and custom WebRTC cloud game URLs in 1280x720 touch mode"
+        "help": "Used when Platform is set to Cloud Game (Web Browser). Supports Manjuu Official Web Cloud Game and custom WebRTC cloud game URLs in 1280x720 touch mode"
       }
     },
     "Provider": {
       "zh-CN": {
         "name": "网页云游戏渠道",
-        "help": "选择网页云游戏入口：官服玩家选「官方《云·蓝色星原》」；B服网页云试玩玩家选「Bilibili 网页云游戏」（若在模拟器内用哔哩哔哩安卓 App 玩云试玩，请将上方运行平台设为「安卓模拟器」并在渠道包名中选择「B服云游戏（哔哩哔哩App云试玩）」）。",
+        "help": "选择网页云游戏入口：官服玩家选「官方《云·蓝色星原》」（用蛮啾账号手机号登录）。哔哩哔哩没有本游戏的网页云游戏，B服账号请将上方运行平台设为「安卓模拟器」，渠道包名选「B服哔哩哔哩游戏中心客户端」或「B服云游戏（哔哩哔哩App云试玩）」。",
         "option_i18n": {
           "official": "官方《云·蓝色星原》（蛮啾官服）",
-          "bilibili": "Bilibili 网页云游戏（B服云试玩）",
           "custom": "自定义网页云游戏地址"
         }
       },
       "en-US": {
         "name": "Web Cloud Provider",
-        "help": "Select Web Cloud Game provider: Manjuu Official Cloud Game, Bilibili Web Cloud Game (for Android Bilibili App Cloud Trial, use Android platform + CN Bilibili Cloud channel instead), or a custom Web Cloud URL.",
+        "help": "Select the Web Cloud Game entry: Manjuu Official Cloud Game (sign in with a Manjuu account phone number) or a custom Web Cloud URL. Bilibili has no web cloud game for this title: for a Bilibili account use the Android platform with the CN Bilibili client or Bilibili App Cloud Trial channel.",
         "option_i18n": {
           "official": "Manjuu Official Web Cloud Game",
-          "bilibili": "Bilibili Web Cloud Game (B服)",
           "custom": "Custom Web Cloud URL"
         }
       }
@@ -97,11 +95,11 @@
     "CustomUrl": {
       "zh-CN": {
         "name": "自定义云游戏网址",
-        "help": "当上方选择「自定义网页云游戏地址」时必填；选择「Bilibili 网页云游戏」时留空则使用默认 B站云游戏入口，也可在此填写指定的 B站云试玩活动直链。"
+        "help": "当上方选择「自定义网页云游戏地址」时必填，填写以 https:// 开头的网页云游戏地址。"
       },
       "en-US": {
         "name": "Custom Cloud Game URL",
-        "help": "Required when Web Cloud Provider is set to Custom; optional override direct URL for Bilibili Web Cloud Game."
+        "help": "Required when Web Cloud Provider is set to Custom: an https:// web cloud game address."
       }
     },
     "BrowserPath": {

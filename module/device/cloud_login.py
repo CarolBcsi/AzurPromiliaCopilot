@@ -30,7 +30,6 @@ from module.device.browser import (
 from module.device.cloud_cdp import CDPClient
 from module.device.cloud_patch import (
     APC_RUNTIME_JS,
-    BILIBILI_PASSPORT_LOGIN_URL,
     CLOUDGAME_INDEX_JS_PATTERN,
     CLOUDGAME_URL,
     mask_uid,
@@ -65,7 +64,6 @@ class CloudLoginSession:
         self._state = 'idle'  # idle | starting | ready | logged_in | error | closed
         self._message = ''
         self._meta: dict = read_session_meta(config_name)
-        self._redirected_to_bili_login = False
 
     @property
     def is_active(self) -> bool:
@@ -167,27 +165,6 @@ class CloudLoginSession:
             raise RuntimeError('Login browser is not connected')
         return cdp.evaluate(js, timeout=timeout)
 
-    def _check_bili_cookies_locked(self) -> tuple[bool, str]:
-        cdp = self._cdp
-        if cdp is None or not cdp.is_connected:
-            return False, ''
-        try:
-            res = cdp.call('Network.getCookies', timeout=5.0)
-            cookies = res.get('cookies') or []
-        except Exception:
-            return False, ''
-        dede_uid = ''
-        has_sess = False
-        for c in cookies:
-            dom = str(c.get('domain') or '')
-            if 'bilibili' not in dom and 'biligame' not in dom:
-                continue
-            if c.get('name') == 'DedeUserID' and c.get('value'):
-                dede_uid = str(c['value'])
-            elif c.get('name') == 'SESSDATA' and c.get('value'):
-                has_sess = True
-        return bool(dede_uid and has_sess), dede_uid
-
     def poll_login(self, auto_open_dialog: bool = False) -> dict:
         """
         Inspect live page state. If authenticated on the lobby, persist non-secret summary
@@ -210,36 +187,6 @@ class CloudLoginSession:
                 return self.snapshot_locked()
 
             if not isinstance(st, dict):
-                return self.snapshot_locked()
-
-            if self.provider == 'bilibili':
-                bili_ok, bili_uid = self._check_bili_cookies_locked()
-                if bili_ok and bili_uid:
-                    meta = {
-                        'logged_in': True,
-                        'provider': 'bilibili',
-                        'uid_masked': f'bili-{mask_uid(bili_uid)}',
-                        'unlimited_card': False,
-                        'unlimited_days': 0.0,
-                        'free_minutes': 0,
-                        'paid_minutes': 0,
-                        'browser_path': self.browser_path,
-                    }
-                    write_session_meta(self.config_name, meta)
-                    self._meta = meta
-                    self._state = 'logged_in'
-                    self._message = f'Logged in ({meta["uid_masked"]})'
-                    logger.info(f'Bilibili CloudLogin succeeded for "{self.config_name}": {meta["uid_masked"]}')
-                    time.sleep(1.0)
-                    self._close_locked()
-                    return self.snapshot_locked()
-                if not self._redirected_to_bili_login and 'passport.bilibili.com' not in str(st.get('url') or ''):
-                    self._redirected_to_bili_login = True
-                    try:
-                        self._cdp.call('Page.navigate', {'url': BILIBILI_PASSPORT_LOGIN_URL})
-                    except Exception:
-                        pass
-                self._message = '请使用哔哩哔哩 App 扫码、短信或密码完成 B站账号登录'
                 return self.snapshot_locked()
 
             body = st.get('bodyText', '')
