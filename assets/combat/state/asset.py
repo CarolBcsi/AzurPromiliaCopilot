@@ -39,6 +39,10 @@ COMBAT_APPROACH = Asset(
             lang='jp', area=(23, 111, 98, 131), color=(135, 131, 116)
             # source='~jp_hud.webp'
         ),
+        Template(
+            lang='jp', frame=2, area=(23, 111, 98, 131), color=(136, 152, 158)
+            # source='~jp_hud2.webp'
+        ),
     )
 )
 # Dungeon HUD: the auto battle toggle in its off look
@@ -127,6 +131,10 @@ COMBAT_GOAL = Asset(
         Template(
             lang='jp', area=(21, 79, 101, 107), color=(150, 146, 129)
             # source='~jp_hud.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(21, 79, 101, 107), color=(147, 165, 173)
+            # source='~jp_hud2.webp'
         ),
     )
 )
