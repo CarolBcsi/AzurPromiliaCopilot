@@ -197,9 +197,9 @@ class MapControl(MountSnackMixin, NavState):
     FLY_CRUISE_SPEED_DEFAULT = 4.2
     # Reference effective ground speed (m/s) for ETA comparisons (foot + dash)
     GROUND_SPEED_DEFAULT = 5.5
-    # Maximum direct aerial hop distance (m): 400m default, 650m for stamina-free true flying mounts
+    # Maximum direct aerial hop distance (m): 400m default, 850m for stamina-free true flying mounts
     FLY_MAX_DIST = 400.
-    FLY_MAX_DIST_TRUE = 650.
+    FLY_MAX_DIST_TRUE = 850.
     # Minimum remaining distance (m) to trigger mid-air mount dash when ready
     FLY_DASH_REMAIN = 12.
     # Minimum remaining distance (m) to trigger ground mount dash when ready on clear land
@@ -613,10 +613,30 @@ class MapControl(MountSnackMixin, NavState):
         """
         return ConfigFile(self.config, f'nav_{plane}')
 
+    def _nav_mount_profile_save(self):
+        cfg = getattr(self, 'config', None)
+        cname = cfg if isinstance(cfg, str) else getattr(cfg, 'config_name', '')
+        if not cname or str(cname).startswith('__') or self.nav_fly_has_stamina is None:
+            return
+        try:
+            ConfigFile(cfg, 'mount_profile').save({'fly_has_stamina': bool(self.nav_fly_has_stamina)})
+        except Exception:
+            pass
+
     def nav_learned_load(self):
         """
         Load the walked cells of this config into the walk grid of the current plane, once per plane
         """
+        if self.nav_fly_has_stamina is None:
+            cfg = getattr(self, 'config', None)
+            cname = cfg if isinstance(cfg, str) else getattr(cfg, 'config_name', '')
+            if cname and not str(cname).startswith('__'):
+                try:
+                    prof = ConfigFile(cfg, 'mount_profile').load()
+                    if isinstance(prof, dict) and isinstance(prof.get('fly_has_stamina'), bool):
+                        self.nav_fly_has_stamina = prof['fly_has_stamina']
+                except Exception:
+                    pass
         plane = self.minimap.plane
         if not plane or plane in self._nav_learned_planes:
             return
@@ -1455,6 +1475,7 @@ class MapControl(MountSnackMixin, NavState):
                     s_hits = 0
                     break
             self.nav_fly_has_stamina = s_hits >= 3
+            self._nav_mount_profile_save()
         self._nav_sync_speed_max(FlyMotion)
         self._nav_count('fly_takeoff')
         if not _fed_retry and self._nav_should_feed_mount():
@@ -1490,6 +1511,7 @@ class MapControl(MountSnackMixin, NavState):
                         if no_stam_streak >= 3:
                             logger.info('Fly climb: 3 airborne frames with no stamina bar -> stamina-free true flyer')
                             self.nav_fly_has_stamina = False
+                            self._nav_mount_profile_save()
                             check_stam = False
                     else:
                         no_stam_streak = 0
