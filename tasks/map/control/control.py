@@ -1069,12 +1069,18 @@ class MapControl(MountSnackMixin, NavState):
         if start_y is None:
             hs = _heights_at(start)
             if not hs:
+                # Pressed against a cliff base / wall inside Recast's ~0.5-1.5m erosion margin:
+                # sample nearest clamped triangle heights so takeoff still pre-climbs the full cliff.
+                hs = _heights_at(start, radius=4.5, exact=False)
+            if not hs:
                 return None, None, None
             start_y = min(hs)
         if target_y is not None:
             end_y = float(target_y)
         else:
             hs = _heights_at(target)
+            if not hs:
+                hs = _heights_at(target, radius=4.5, exact=False)
             # When caller omits target_y (e.g. a 2D ground waypoint or nearby chest indicator), select the
             # mesh layer nearest our starting elevation rather than an unrelated overhead cliff/sky-island.
             end_y = min(hs, key=lambda h: abs(h - start_y)) if hs else start_y
@@ -2287,6 +2293,19 @@ class MapControl(MountSnackMixin, NavState):
                         clear_b = (bearing(position, fly_wp.position) + 150.) % 360.
                         joystick.camera = controller.camera or self.map_camera or 0.
                         joystick.hold(clear_b, 1.6, run=True)
+                        for _ in range(2):
+                            now_fix = self.map_screenshot()
+                            self.minimap.update(self.device.image, now=now_fix, rotation=False)
+                        landed_pt = self.minimap.position or position
+                        walk_floor = self.nav_walk() if self.minimap.plane else None
+                        mesh_floor = mesh_g or (getattr(walk_floor, 'mesh', None) if walk_floor is not None else None)
+                        if mesh_floor is not None and landed_pt is not None:
+                            floor_ys = [
+                                float(mesh_floor.height(tr, landed_pt))
+                                for tr in mesh_floor.candidates(landed_pt, radius=4.5)
+                            ]
+                            if floor_ys:
+                                self.nav_height_set(min(floor_ys), landed_pt)
                         return ['stuck']
                     if climbs < max_climbs:
                         climbs += 1

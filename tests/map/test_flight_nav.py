@@ -1301,3 +1301,67 @@ def test_multilayer_bridge_detour_guard_and_unmeshed_perch_miss_reject():
     nav.minimap.plane = 100000
     nav.nav_walk = lambda plane=None: walk100
     assert nav._nav_target_has_roof(100000, (103.8, 285.1), height=198.5) is True
+
+
+def test_nav_flight_profile_wall_erosion_start_and_overhang_drop_floor_anchor(monkeypatch):
+    import tasks.map.control.control as ctrl_mod
+    from tasks.map.route.walk import load_walk
+
+    walk100 = load_walk(100000)
+    nav = _DummyNav()
+    nav.minimap.plane = 100000
+    nav.nav_fly_has_stamina = False
+    nav.nav_walk = lambda plane=None: walk100
+
+    # 1. Takeoff from (225.94, 436.36) pressed into Recast's ~0.7m rock-wall erosion (`exact=[]`)
+    #    toward y=147.5 plateau T11 (49.85, 417.821) resolves start_y ~ 103.7m -> >=50m pre-climb.
+    start_y, end_y, peak_y = nav.nav_flight_profile(100000, (225.94, 436.36), (49.85, 417.821), target_y=147.5)
+    assert start_y is not None and 100.0 < start_y < 108.0
+    assert end_y == pytest.approx(147.5)
+    assert peak_y is not None and peak_y >= 152.0
+    assert nav.nav_flight_climb_need(100000, (225.94, 436.36), (49.85, 417.821), target_y=147.5) >= 48.0
+
+    # 2. If pinned under the (72.7, 430.8) 38m cliff overhang (roof y=147.3m over valley y=109.25m),
+    #    dropping to foot + stepping clear refreshes minimap to (75.6, 435.9) and anchors nav_height to ~111m.
+    clock = [900.0]
+    monkeypatch.setattr(ctrl_mod.time, 'time', lambda: clock[0])
+    nav.map_camera = 240.0
+    nav.is_in_main = lambda: True
+    nav.nav_interrupted = lambda: None
+    nav._walk_combat = lambda *_a: False
+    nav.is_flying = lambda: True
+    nav.mount_dash_ready = lambda: False
+    nav.fly_takeoff = lambda climb_s=1.0, heading=None: True
+    nav.fly_land = lambda **_kw: None
+    nav._fly_climb_pulse = lambda s: clock.__setitem__(0, clock[0] + s)
+    stepped = [False]
+    nav.joystick = type('J', (), {
+        'camera': 240.0,
+        'steer': lambda self, *_a, **_kw: None,
+        'hold': lambda self, *_a, **_kw: stepped.__setitem__(0, True),
+        'dash': lambda self: None,
+        'release': lambda self: None,
+        'fly_vertical_release': lambda self: None,
+        'fly_up_hold': lambda self, *_a: None,
+        'fly_down_hold': lambda self, *_a: None,
+    })()
+
+    def _shot():
+        clock[0] += 0.45
+        return clock[0]
+
+    def _upd(img, now=None, rotation=False):
+        p = (75.6, 435.9) if stepped[0] else (72.7, 430.8)
+        nav.minimap.position = p
+        return type('R', (), {'position': p, 'local': True, 'camera': 240.0})()
+
+    nav.map_screenshot = _shot
+    nav.minimap.update = _upd
+    nav.minimap.position = (72.7, 430.8)
+
+    res = nav._goto_fly(Waypoint((49.85, 417.821), height=147.5), end=True, climb_s=0.0)
+    assert res == ['stuck']
+    assert nav.minimap.position == (75.6, 435.9)
+    assert nav.nav_height is not None and 108.0 < nav.nav_height < 115.0
+    assert nav.nav_flight_climb_need(100000, nav.minimap.position, (49.85, 417.821), target_y=147.5) >= 40.0
+
