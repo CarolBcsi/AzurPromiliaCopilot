@@ -1250,8 +1250,32 @@ class ChestOpen(WorldInteract, World):
                         if rec is not None:
                             rec.done(sw_tgt)
                         continue
-                crown_tol = 1.85 if has_sw_mesh else 0.85
-                at_xy_strict = here_after is None or math.dist(here_after, sw_pos) <= (2.4 if has_sw_mesh else 0.85)
+                if (
+                    is_live
+                    and not console_needs_tap
+                    and int(sw_sp) != 8004013
+                    and at_y
+                    and here_after is not None
+                    and 1.35 < math.dist(here_after, sw_pos) <= 3.6
+                    and hasattr(self, 'goto_no_chest_detour')
+                ):
+                    self.goto_no_chest_detour(
+                        Waypoint(sw_pos, threshold=1.05, speed='walk', blocked_threshold=1.45, timeout=5.0)
+                    )
+                    if self.interact_until_gone(
+                        ENERGY_DOOR_INTERACTIONS,
+                        wait=2.4,
+                        taps=self.CHEST_TAPS,
+                        retap=self.CHEST_RETAP,
+                    ):
+                        logger.info(f'Energy switch {sw_id} ({sw_x:.1f}, {sw_z:.1f}, y={sw_y:.1f}m) activated on step')
+                        tapped_any_pillar = True
+                        if rec is not None:
+                            rec.done(sw_tgt)
+                        continue
+                    here_after = getattr(getattr(self, 'minimap', None), 'position', None)
+                crown_tol = 1.55 if has_sw_mesh else 0.85
+                at_xy_strict = here_after is None or math.dist(here_after, sw_pos) <= (1.55 if has_sw_mesh else 0.85)
                 perch_reached_after_climb = (
                     need_climb
                     and here_after is not None

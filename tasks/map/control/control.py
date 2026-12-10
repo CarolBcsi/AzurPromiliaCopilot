@@ -1954,7 +1954,7 @@ class MapControl(MountSnackMixin, NavState):
                                 orbit_escapes += 1
                                 esc_deg = ((cur_tb + 180.0) % 360.0) if cur_tb is not None else 0.0
                                 slow_perch = not target_has_upper_poly or fly_threshold <= 1.35
-                                esc_s = 1.25 if slow_perch else 0.9
+                                esc_s = 1.65 if not slow_perch else 1.45
                                 logger.info(
                                     f'GotoFly {fly_wp}: breaking narrow-cliff orbit #{orbit_escapes} at {remain:.1f}m '
                                     f'(extending {esc_s:.2f}s along {esc_deg:.0f}° for straight re-approach)'
@@ -2205,12 +2205,13 @@ class MapControl(MountSnackMixin, NavState):
 
                 if command.action == 'steer':
                     joystick.camera = command.camera
-                    slow_drop_radius = 13.0 if (not target_has_upper_poly and fly_threshold <= 1.35) else 7.0
-                    steer_run = not (
-                        target_has_drop
-                        and (not target_has_upper_poly or fly_threshold <= 1.35)
-                        and remain <= slow_drop_radius
+                    slow_mode = not target_has_upper_poly or fly_threshold <= 1.35 or orbit_escapes >= 1
+                    slow_drop_radius = (
+                        16.0 if orbit_escapes >= 1 else (
+                            13.0 if (not target_has_upper_poly and fly_threshold <= 1.35) else 7.0
+                        )
                     )
+                    steer_run = not (target_has_drop and slow_mode and remain <= slow_drop_radius)
                     joystick.steer(command.bearing, run=steer_run)
                     # Concurrent diagonal climb while flying forward (uses independent CONTACT_ACTION finger)
                     if not resting and climbed_s < climb_budget_s:
