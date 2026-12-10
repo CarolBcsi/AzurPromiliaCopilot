@@ -78,6 +78,12 @@ BILI_USER_AGENT = (
 BILI_SECRET_AES_KEY = b'EXBWRP8TVtLh8CheF5myxA=='
 BILI_SECRET_AES_IV = b'16-Bytes--String'
 BILI_SECRET_KV_ID = '1'
+# Bilibili Cloud Game SDK (`HmyLandActivity`) RSA public key for `init` -> `rsa_key` handshake
+BILI_CLOUD_RSA_PUBKEY = (
+    'MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDqEKWMNnzMHOPDbslsHlRmC1VFKk3UKohPh18v9bQ4'
+    'lsGCFQ2YGgO40B/RvyNkopLNocgwIKSGQn0gdFkgBigAtNWrGv2qkfrD/JS3RciAha52u1op7qrkMyzXU'
+    'RMni4LEQLCHVhSl2gtIGpxDJClyXopoKYamqL4udX+QHLhPoQIDAQAB'
+)
 
 # Haima HMCP SaaS control plane
 HAIMA_SAAS_URL = 'https://saas-rel.haimawan.com/s/rest/api'
@@ -92,6 +98,10 @@ HAIMA_ACT_GET_DEVICE_ID = 104
 HAIMA_ACT_GET_CONFIGURE = 108
 HAIMA_ACT_STOP_SERVICE = 202
 HAIMA_ACT_GET_CLOUD_SERVICE_V2 = 211
+
+# Haima Access WS message envelope types (`com.haima.hmcp.beans.Message`)
+HAIMA_MSG_TYPE_PAY = 1
+HAIMA_MSG_TYPE_SYSTEM = 2
 
 # Haima Access WS operation codes
 HAIMA_OP_QUEUE = 1
@@ -1041,6 +1051,61 @@ class BiliCloudLoginSession:
             return self.snapshot_locked()
 
 
+def _read_der_tlv(data: bytes, pos: int) -> tuple[int, bytes, int]:
+    tag = data[pos]
+    pos += 1
+    length = data[pos]
+    pos += 1
+    if length & 0x80:
+        nbytes = length & 0x7F
+        length = int.from_bytes(data[pos:pos + nbytes], 'big')
+        pos += nbytes
+    end = pos + length
+    return tag, data[pos:end], end
+
+
+def _parse_rsa_spki_public_key(spki_b64: str) -> tuple[int, int]:
+    """Parse a base64 X.509 SubjectPublicKeyInfo RSA public key into `(n, e)` without external libs."""
+    der = base64.b64decode(spki_b64)
+    tag, seq, _ = _read_der_tlv(der, 0)
+    if tag != 0x30:
+        raise ValueError('Invalid SPKI DER: expected SEQUENCE')
+    # Skip AlgorithmIdentifier SEQUENCE, read BIT STRING containing RSAPublicKey
+    _, _, pos = _read_der_tlv(seq, 0)
+    tag, bitstr, _ = _read_der_tlv(seq, pos)
+    if tag != 0x03 or not bitstr or bitstr[0] != 0:
+        raise ValueError('Invalid SPKI DER: expected BIT STRING')
+    tag, pubseq, _ = _read_der_tlv(bitstr[1:], 0)
+    if tag != 0x30:
+        raise ValueError('Invalid RSAPublicKey DER')
+    tag_n, n_bytes, pos2 = _read_der_tlv(pubseq, 0)
+    tag_e, e_bytes, _ = _read_der_tlv(pubseq, pos2)
+    if tag_n != 0x02 or tag_e != 0x02:
+        raise ValueError('Invalid RSAPublicKey INTEGER fields')
+    return int.from_bytes(n_bytes, 'big'), int.from_bytes(e_bytes, 'big')
+
+
+def rsa_pkcs1_v15_encrypt_b64(plaintext: str, spki_b64: str = BILI_CLOUD_RSA_PUBKEY) -> str:
+    """Encrypt UTF-8 plaintext with RSA/ECB/PKCS1Padding (RFC 8017) and return base64 string."""
+    n, e = _parse_rsa_spki_public_key(spki_b64)
+    k = (n.bit_length() + 7) // 8
+    msg = plaintext.encode('utf-8')
+    if len(msg) > k - 11:
+        raise ValueError(f'Plaintext too long for RSA key ({len(msg)} > {k - 11})')
+    ps_len = k - len(msg) - 3
+    ps = bytearray()
+    while len(ps) < ps_len:
+        chunk = os.urandom(ps_len - len(ps) + 8)
+        for b in chunk:
+            if b != 0:
+                ps.append(b)
+                if len(ps) >= ps_len:
+                    break
+    em = b'\x00\x02' + bytes(ps) + b'\x00' + msg
+    c = pow(int.from_bytes(em, 'big'), e, n)
+    return base64.b64encode(c.to_bytes(k, 'big')).decode('ascii')
+
+
 # ---------------------------------------------------------------------------
 # Thread-safe RFC 6455 WebSocket Client (stdlib ssl/socket + wsproto)
 # ---------------------------------------------------------------------------
@@ -1546,6 +1611,11 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         self._haima: HaimaSaasClient | None = None
         self._session_id = ''
         self._cid = ''
+        self._bili_mid = ''
+        self._bili_access_key = ''
+        self._bili_buvid = ''
+        self._cloud_aes_key = ''
+        self._cloud_login_sent = False
         self._video_url = ''
         self._input_url = ''
         self._access_ws: _HaimaWS | None = None
@@ -1663,6 +1733,11 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
 
         api = BiliCloudApiClient(tok['mid'], tok['access_token'])
         self._bili_api = api
+        self._bili_mid = str(tok['mid'])
+        self._bili_access_key = str(tok['access_token'])
+        self._bili_buvid = api.buvid
+        self._cloud_aes_key = ''
+        self._cloud_login_sent = False
 
         # Check balance & VIP status to pick the right channel priority (1 for 畅玩卡, 0 for normal)
         bal = api.get_balance()
@@ -1674,6 +1749,8 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             self._session_id = str(acq.get('session_id') or '')
             if not self._session_id:
                 raise RuntimeError('Bilibili acquire returned empty session_id')
+            if acq.get('buvid'):
+                self._bili_buvid = str(acq['buvid'])
 
             # Handle Bilibili-side queue if schedule_status == QUEUEING
             q_deadline = time.monotonic() + QUEUE_WAIT_TIMEOUT
@@ -1846,6 +1923,8 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                     logger.warning(f'Bilibili v2/game/exit failed: {e}')
 
             self._video_url = ''
+            self._cloud_aes_key = ''
+            self._cloud_login_sent = False
             self._input_url = ''
             self._ime_open = False
             with self._touch_lock:
@@ -1901,6 +1980,13 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                 if not payload_raw:
                     continue
                 payload = json.loads(payload_raw) if isinstance(payload_raw, str) else payload_raw
+                if not isinstance(payload, dict):
+                    continue
+                msg_type = int(env.get('type') or 0)
+                if msg_type == HAIMA_MSG_TYPE_PAY:
+                    if int(env.get('ack') or 0) == 0:
+                        self._handle_cloud_app_message(payload)
+                    continue
                 op = int(payload.get('operation') or 0)
                 data = payload.get('data') or {}
                 if op == HAIMA_OP_QUEUE and isinstance(data, dict):
@@ -1932,6 +2018,56 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                     logger.warning(f'Haima Access WS warning: session pausing soon ({payload.get("msg")})')
             except Exception as e:
                 logger.warning(f'Haima Access WS parse error: {e}')
+
+    def _send_access_app_message(self, payload_obj: dict) -> None:
+        ws = self._access_ws
+        if ws is None or not ws.is_open or not self._cid:
+            return
+        envelope = {
+            'from': self._cid,
+            'to': f'm_{self._cid}',
+            'payload': json.dumps(payload_obj, separators=(',', ':'), ensure_ascii=False),
+            'mid': f'A{int(time.time() * 1000)}',
+            'uid': self._bili_mid,
+            'ack': 0,
+            'type': HAIMA_MSG_TYPE_PAY,
+        }
+        try:
+            ws.send_text(json.dumps(envelope, separators=(',', ':'), ensure_ascii=False))
+        except Exception as e:
+            logger.warning(f'Haima Access WS send app message failed: {e}')
+
+    def _handle_cloud_app_message(self, payload: dict) -> None:
+        """
+        Handle Bilibili Cloud Game SDK (`HmyLandActivity`) channel messages from the cloud Android instance:
+        - `init`: reply with RSA-encrypted 16-char AES session key (`rsa_key`).
+        - `initLogin`: reply with user's Bilibili `access_key` + `buvid` (`login`) for automatic B服 SSO.
+        - `pay`: intentionally ignored (automation never performs payment).
+        """
+        mtype = str(payload.get('type') or '')
+        if mtype == 'init':
+            if not self._cloud_aes_key:
+                alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+                self._cloud_aes_key = ''.join(random.choices(alphabet, k=16))
+            enc_key = rsa_pkcs1_v15_encrypt_b64(self._cloud_aes_key)
+            self._send_access_app_message({'type': 'rsa_key', 'data': enc_key})
+            logger.info('Bilibili Cloud SDK init -> rsa_key handshake sent')
+        elif mtype == 'initLogin':
+            if not self._bili_access_key:
+                return
+            self._send_access_app_message(
+                {
+                    'type': 'login',
+                    'bilibili_gamecenter_yyx_access_key': self._bili_access_key,
+                    'buvid': self._bili_buvid,
+                    'bilibili_gamecenter_yyx_enable_pay': '0',
+                }
+            )
+            if not self._cloud_login_sent:
+                self._cloud_login_sent = True
+                logger.info('Bilibili Cloud SDK initLogin -> SSO login token sent')
+        elif mtype == 'login':
+            logger.info('Bilibili Cloud SDK confirmed SSO login')
 
     def _connect_input_ws(self) -> None:
         if not self._input_url:

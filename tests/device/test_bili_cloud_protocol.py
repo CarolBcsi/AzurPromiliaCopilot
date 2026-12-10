@@ -155,6 +155,49 @@ class TestBilibiliCloudDeviceAndTouch:
         assert dc.CloudGame_Provider == 'official'
         assert dc.CloudGame_CustomUrl == ''
 
+    def test_cloud_sdk_init_and_init_login_handshake(self, tmp_path, monkeypatch):
+        import base64
+        import json
+        from module.device.bili_cloud import BILI_CLOUD_RSA_PUBKEY, rsa_pkcs1_v15_encrypt_b64
+
+        # 1. Pure-Python RSA PKCS#1 v1.5 encryption against Bilibili's 1024-bit SPKI public key
+        ct1 = base64.b64decode(rsa_pkcs1_v15_encrypt_b64('0123456789abcdef', BILI_CLOUD_RSA_PUBKEY))
+        ct2 = base64.b64decode(rsa_pkcs1_v15_encrypt_b64('0123456789abcdef', BILI_CLOUD_RSA_PUBKEY))
+        assert len(ct1) == 128 and len(ct2) == 128
+        assert ct1 != ct2  # fresh random PKCS#1 v1.5 padding each call
+
+        # 2. Access WS PAY_TYPE app-message handshake: init -> rsa_key, initLogin -> login, pay -> ignored
+        dev = self._make_dev(tmp_path, monkeypatch)
+        sent_access = []
+        dev._cid = '4385423356'
+        dev._bili_mid = '87834187'
+        dev._bili_access_key = 'mock_access_key_xyz'
+        dev._bili_buvid = 'XYTESTBUVID123456'
+        dev._access_ws = SimpleNamespace(is_open=True, send_text=lambda s: sent_access.append(json.loads(s)))
+
+        dev._handle_cloud_app_message({'type': 'init'})
+        assert len(sent_access) == 1
+        env1 = sent_access[0]
+        assert env1['from'] == '4385423356' and env1['to'] == 'm_4385423356'
+        assert env1['type'] == 1 and env1['ack'] == 0 and env1['uid'] == '87834187'
+        p1 = json.loads(env1['payload'])
+        assert p1['type'] == 'rsa_key' and len(base64.b64decode(p1['data'])) == 128
+
+        dev._handle_cloud_app_message({'type': 'initLogin'})
+        assert len(sent_access) == 2
+        p2 = json.loads(sent_access[1]['payload'])
+        assert p2 == {
+            'type': 'login',
+            'bilibili_gamecenter_yyx_access_key': 'mock_access_key_xyz',
+            'buvid': 'XYTESTBUVID123456',
+            'bilibili_gamecenter_yyx_enable_pay': '0',
+        }
+        assert dev._cloud_login_sent is True
+
+        # Safety invariant: payment requests from cloud instance are strictly ignored
+        dev._handle_cloud_app_message({'type': 'pay', 'pay_type': '1', 'data': 'encrypted'})
+        assert len(sent_access) == 2
+
 
 class TestBiliCloudLoginFlow:
     def test_qr_login_session_and_api_endpoints_without_browser(self, tmp_path, monkeypatch):
