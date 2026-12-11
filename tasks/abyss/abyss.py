@@ -12,6 +12,7 @@ from alasio.logger import logger
 
 from assets.abyss.combat.asset import (
     ABYSS_APPROACH, ABYSS_BUFF_CLOSE, ABYSS_DEFEAT, ABYSS_EXIT, ABYSS_GOAL, ABYSS_RESULT_BACK, ABYSS_RESULT_WON,
+    ABYSS_ROOM_CLEAR,
 )
 from assets.abyss.page.asset import (
     ABYSS_PRESET, ABYSS_PRESET_CHECK, ABYSS_REWARDS_CHECK, ABYSS_STAGES_CHECK, ABYSS_START, ABYSS_TEAM_EMPTY,
@@ -82,6 +83,8 @@ TEAM_TABS = (
     ClickButton((775, 245, 825, 285), name='ABYSS_TEAM_1'),
     ClickButton((775, 425, 825, 465), name='ABYSS_TEAM_2'),
 )
+# 继续 / 続ける of the page QUEST CLEARED, right of 一时离脱 and 再挑战
+ABYSS_ROOM_NEXT = ClickButton((790, 610, 1010, 662), name='ABYSS_ROOM_NEXT')
 # The question before a fight with a team that is not full, CN then JP (現在の編成が満員ではありません)
 OCR_ABYSS_CONFIRM_BODY = Ocr((240, 320, 1040, 390), name='OCR_ABYSS_CONFIRM_BODY')
 TEAM_NOT_FULL_WORDS = ('未满', '未滿', '満員ではありません')
@@ -552,6 +555,13 @@ class AbyssUI(Combat):
     def handle_combat_popup(self):
         # The buff of the stage when its fight begins, 点击任意处关闭
         if self.appear_then_click(ABYSS_BUFF_CLOSE, interval=2):
+            return True
+        # QUEST CLEARED between the two rooms of a stage of two teams: 一时离脱 / 再挑战 / 继续, the gold one on the right
+        # goes on to the room of the second team (live on JP 12-11); the other two are never touched
+        if self.appear(ABYSS_ROOM_CLEAR, interval=3):
+            logger.info('Room cleared, on to the next room')
+            self.device.click(ABYSS_ROOM_NEXT)
+            self.interval_reset(ABYSS_ROOM_CLEAR, interval=3)
             return True
         # A team that is not full (a member without its kibo, a slot empty): the game asks once before it starts.
         # Only that question is confirmed, the dialog is told by its text

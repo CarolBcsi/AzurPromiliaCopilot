@@ -108,3 +108,14 @@ ABYSS_RESULT_WON = Asset(
         ),
     )
 )
+# 日渡尘影 QUEST CLEARED between the rooms of a stage of two teams: the gold English title, the same on every server
+ABYSS_ROOM_CLEAR = Asset(
+    path=_path_, name='ABYSS_ROOM_CLEAR',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(440, 108, 832, 164), color=(112, 93, 57)
+            # source='~jp_roomclear.webp'
+        ),
+    )
+)

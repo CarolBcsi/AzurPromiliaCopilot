@@ -1,6 +1,7 @@
 from alasio.testing.screenshot import image
 
 from module.base.lang import set_game_lang
+from assets.abyss.combat.asset import ABYSS_ROOM_CLEAR
 from tasks.abyss.abyss import Abyss
 from tasks.abyss.keywords import AbyssMode
 from tasks.base.page import page_abyss
@@ -67,5 +68,17 @@ class TestAbyssJP:
         try:
             assert main.handle_combat_popup() is True
             assert [str(getattr(b, 'name', b)) for b in main.device.clicks] == ['POPUP_CONFIRM']
+        finally:
+            set_game_lang('cn')
+
+    @image('abyss/jp_room_clear.webp')
+    def test_room_clear_goes_on_to_the_next_room(self, main: Abyss):
+        set_game_lang('jp')
+        try:
+            assert main.handle_combat_popup() is True
+            assert [str(getattr(b, 'name', b)) for b in main.device.clicks] == ['ABYSS_ROOM_NEXT']
+            # the same page matches without the JP language: the title is English
+            set_game_lang('cn')
+            assert main.appear(ABYSS_ROOM_CLEAR)
         finally:
             set_game_lang('cn')
