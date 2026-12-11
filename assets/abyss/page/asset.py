@@ -33,6 +33,10 @@ ABYSS_PRESET = Asset(
             area=(748, 651, 838, 678), color=(107, 108, 110)
             # source='~a13_stage1.webp'
         ),
+        Template(
+            lang='jp', area=(717, 649, 871, 678), color=(92, 93, 95)
+            # source='~jp_astage.webp'
+        ),
     )
 )
 # Preset list over the stage panel: its title 预设编队
@@ -80,6 +84,10 @@ ABYSS_START = Asset(
             area=(1028, 651, 1119, 678), color=(207, 178, 92)
             # source='~a13_stage1.webp'
         ),
+        Template(
+            lang='jp', area=(1027, 649, 1120, 679), color=(202, 174, 90)
+            # source='~jp_astage.webp'
+        ),
     )
 )
 # 日渡尘影 stage panel: a member slot without a character (silhouette and +), the three slots are 150 px apart
@@ -91,6 +99,10 @@ ABYSS_TEAM_EMPTY = Asset(
         Template(
             area=(775, 337, 809, 363), color=(162, 170, 187)
             # source='~a13_stage1.webp'
+        ),
+        Template(
+            lang='jp', area=(774, 243, 812, 274), color=(145, 155, 175)
+            # source='~jp_astage.webp'
         ),
     )
 )
