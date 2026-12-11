@@ -129,11 +129,11 @@ COMBAT_GOAL = Asset(
             # source='~daily_silver_arena.webp'
         ),
         Template(
-            lang='jp', area=(21, 79, 101, 107), color=(150, 146, 129)
+            lang='jp', area=(21, 79, 101, 107), color=(150, 146, 129), similarity=0.78
             # source='~jp_hud.webp'
         ),
         Template(
-            lang='jp', frame=2, area=(21, 79, 101, 107), color=(147, 165, 173)
+            lang='jp', frame=2, area=(21, 79, 101, 107), color=(147, 165, 173), similarity=0.78
             # source='~jp_hud2.webp'
         ),
     )

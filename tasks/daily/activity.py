@@ -157,6 +157,10 @@ class ActivityUI(UI):
                 title = Ocr((650, y - 21, 1090, y + 1), name='OCR_QUEST_TITLE').ocr_single_line(self.device.image)
                 progress = Ocr((655, y + 4, 745, y + 23), name='OCR_QUEST_PROGRESS').ocr_single_line(
                     self.device.image)
+                if '/' not in progress:
+                    # a long JP title wraps to a second line, the counter is under it
+                    progress = Ocr((655, y + 16, 745, y + 38), name='OCR_QUEST_PROGRESS').ocr_single_line(
+                        self.device.image)
             else:
                 title, progress = '', ''
             quest = None
