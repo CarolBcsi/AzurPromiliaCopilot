@@ -18,7 +18,7 @@ from assets.abyss.page.asset import (
     ABYSS_PRESET, ABYSS_PRESET_CHECK, ABYSS_REWARDS_CHECK, ABYSS_STAGES_CHECK, ABYSS_START, ABYSS_TEAM_EMPTY,
 )
 from assets.abyss.stage.asset import ABYSS_STAGE_LOCK
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.base.page.asset import MENU_BACK
 from assets.combat.finish.asset import DEFEAT_EXIT
 from module.base.button import ClickButton
@@ -88,6 +88,10 @@ ABYSS_ROOM_NEXT = ClickButton((790, 610, 1010, 662), name='ABYSS_ROOM_NEXT')
 # The question before a fight with a team that is not full, CN then JP (現在の編成が満員ではありません)
 OCR_ABYSS_CONFIRM_BODY = Ocr((240, 320, 1040, 390), name='OCR_ABYSS_CONFIRM_BODY')
 TEAM_NOT_FULL_WORDS = ('未满', '未滿', '満員ではありません')
+# The question when the stage is left: keep its progress, CN then JP
+SAVE_PROGRESS_WORDS = ('进度', '進度', '進行度')
+# The right button of that dialog (保存并退出 / 保存して終了), where the confirm button of every dialog is
+ABYSS_SAVE_EXIT = ClickButton((765, 447, 990, 477), name='ABYSS_SAVE_EXIT')
 # Boss level boxes on dual-team stage panel (Team 1 top row, Team 2 bottom row)
 OCR_ABYSS_BOSS_LEVEL_DUAL = (
     (512, 260, 600, 295),
@@ -664,6 +668,14 @@ class AbyssUI(Combat):
                 break
             if self.appear(ABYSS_DEFEAT) and self.appear_then_click(DEFEAT_EXIT, interval=3):
                 continue
+            # 退出挑战 asks whether to keep the progress of the stage (JP: 現在の進行度を保存しますか？, buttons
+            # キャンセル / 保存して終了): leaving is what was asked, the right button, told by the question
+            if self.appear(POPUP_CANCEL, interval=3):
+                body = OCR_ABYSS_CONFIRM_BODY.ocr_single_line(self.device.image).replace(' ', '')
+                if any(word in body for word in SAVE_PROGRESS_WORDS):
+                    logger.info(f'Leave the stage, keep its progress: {body!r}')
+                    self.device.click(ABYSS_SAVE_EXIT)
+                    self.interval_reset(POPUP_CANCEL, interval=3)
 
     def combat_leftover(self, skip_first_screenshot=True):
         """

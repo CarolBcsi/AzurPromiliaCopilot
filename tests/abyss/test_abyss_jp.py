@@ -2,7 +2,8 @@ from alasio.testing.screenshot import image
 
 from module.base.lang import set_game_lang
 from assets.abyss.combat.asset import ABYSS_ROOM_CLEAR
-from tasks.abyss.abyss import Abyss
+from assets.base.popup.asset import POPUP_CANCEL
+from tasks.abyss.abyss import OCR_ABYSS_CONFIRM_BODY, SAVE_PROGRESS_WORDS, Abyss
 from tasks.abyss.keywords import AbyssMode
 from tasks.base.page import page_abyss
 
@@ -88,5 +89,15 @@ class TestAbyssJP:
         set_game_lang('jp')
         try:
             assert main.combat_execute_end() is False
+        finally:
+            set_game_lang('cn')
+
+    @image('abyss/jp_save_progress.webp')
+    def test_leaving_the_stage_keeps_its_progress(self, main: Abyss):
+        set_game_lang('jp')
+        try:
+            assert main.appear(POPUP_CANCEL)
+            text = OCR_ABYSS_CONFIRM_BODY.ocr_single_line(main.device.image)
+            assert any(word in text for word in SAVE_PROGRESS_WORDS)
         finally:
             set_game_lang('cn')
