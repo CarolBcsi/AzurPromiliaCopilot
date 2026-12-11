@@ -79,6 +79,10 @@ DUEL_EDITOR_SAVE = Asset(
             area=(1081, 668, 1150, 686), color=(119, 120, 122)
             # source='~k07_dragged2.webp'
         ),
+        Template(
+            lang='jp', area=(1066, 662, 1164, 692), color=(91, 93, 95)
+            # source='~jp_duel_editor.webp'
+        ),
     )
 )
 # 退出挑战 of the duel result page, back to the world
