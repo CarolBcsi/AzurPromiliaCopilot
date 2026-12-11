@@ -26,6 +26,10 @@ REDEEM_CHECK = Asset(
             area=(304, 266, 350, 285), color=(174, 179, 179)
             # source='~r04_dialog.webp'
         ),
+        Template(
+            lang='jp', area=(300, 262, 412, 288), color=(206, 208, 207)
+            # source='~jp_redeem_dlg.webp'
+        ),
     )
 )
 # 点击兑换 of the row 兑换码, first row of the tab 账户
@@ -37,6 +41,10 @@ REDEEM_ENTER = Asset(
         Template(
             area=(1086, 165, 1156, 183), color=(147, 160, 173)
             # source='~settings_tab5.webp'
+        ),
+        Template(
+            lang='jp', area=(1040, 160, 1200, 188), color=(171, 179, 182)
+            # source='~jp_acc_tab.webp'
         ),
     )
 )
@@ -59,6 +67,10 @@ REDEEM_INPUT_EMPTY = Asset(
             area=(592, 335, 691, 353), color=(191, 192, 191)
             # source='~r04_dialog.webp'
         ),
+        Template(
+            lang='jp', area=(500, 331, 778, 357), color=(204, 204, 202)
+            # source='~jp_redeem_dlg.webp'
+        ),
     )
 )
 # Tab 账户 of the settings, selected
@@ -68,6 +80,10 @@ SETTINGS_ACCOUNT_ON = Asset(
         Template(
             area=(812, 640, 848, 660), color=(118, 117, 116)
             # source='~settings_tab5.webp'
+        ),
+        Template(
+            lang='jp', area=(728, 634, 900, 668), color=(95, 94, 93)
+            # source='~jp_acc_tab.webp'
         ),
     )
 )
