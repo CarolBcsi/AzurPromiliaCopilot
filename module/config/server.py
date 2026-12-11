@@ -82,7 +82,7 @@ SERVERS: Dict[str, ServerSpec] = {
         asset_lang='jp',
         utc_offset=9,
         timezone_name='UTC+9',
-        shop_ready=False,
+        shop_ready=True,
     ),
 }
 

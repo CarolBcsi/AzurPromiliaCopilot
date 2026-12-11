@@ -285,6 +285,10 @@ SHOP_FREE_CLAIM = Asset(
             area=(690, 252, 752, 270), color=(185, 164, 101)
             # source='~shop_t2_s3.webp'
         ),
+        Template(
+            lang='jp', area=(1066, 249, 1152, 270), color=(199, 176, 100)
+            # source='~jp_shopfree.webp'
+        ),
     )
 )
 # Shop: the bottom tab I 新星优荐, not selected. Above the UID at the bottom left
