@@ -27,6 +27,10 @@ ABYSS_BUFF_CLOSE = Asset(
             area=(581, 674, 700, 697), color=(69, 73, 62)
             # source='~b02_now.webp'
         ),
+        Template(
+            lang='jp', area=(524, 673, 754, 696), color=(62, 67, 60)
+            # source='~jp_buff.webp'
+        ),
     )
 )
 # 日渡尘影: DUEL DEFEAT, a stage lost (its timer ran out or the team fell), 退出挑战 / 重新挑战 under it
