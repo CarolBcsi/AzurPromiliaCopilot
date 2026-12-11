@@ -150,6 +150,10 @@ DUEL_START = Asset(
             area=(606, 668, 680, 691), color=(213, 183, 95)
             # source='~k08_saved.webp'
         ),
+        Template(
+            lang='jp', area=(598, 666, 684, 692), color=(218, 189, 98)
+            # source='~jp_duel_start.webp'
+        ),
     )
 )
 # Duel prep bottom button text 编成8只奇波开启对决 when squad has < 8 kibo
