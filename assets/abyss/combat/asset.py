@@ -16,6 +16,10 @@ ABYSS_APPROACH = Asset(
             area=(28, 252, 92, 267), color=(105, 107, 112)
             # source='~b03_now.webp'
         ),
+        Template(
+            lang='jp', area=(25, 249, 120, 272), color=(130, 124, 117)
+            # source='~jp_abhud.webp'
+        ),
     )
 )
 # 日渡尘影: the buff of the stage (星沙颂痕：迅岚) shown when its fight begins, 点击任意处关闭
@@ -64,6 +68,10 @@ ABYSS_GOAL = Asset(
         Template(
             area=(28, 224, 98, 241), color=(126, 130, 139)
             # source='~b03_now.webp'
+        ),
+        Template(
+            lang='jp', area=(24, 221, 98, 244), color=(155, 152, 150)
+            # source='~jp_abhud.webp'
         ),
     )
 )
