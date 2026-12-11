@@ -127,6 +127,11 @@ HOME_GOTO_ORDER = Asset(
             area=(925, 647, 1004, 671), color=(93, 100, 84)
             # source='~hub_after_trade.webp'
         ),
+        Template(
+            lang='jp', area=(917, 652, 1011, 670), color=(65, 76, 60),
+            button=(927, 588, 1001, 670)
+            # source='~jp_home_hub.webp'
+        ),
     )
 )
 # Main menu: the 家园中枢 entry of the bottom bar (icon and label, below the red badge)
