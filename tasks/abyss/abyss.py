@@ -78,11 +78,9 @@ TEAM_SLOTS_DUAL = (
 )
 # Click targets to focus Team 1 / Team 2 before opening 预设编队 in dual-team modes
 TEAM_TABS = (
-    ClickButton((640, 240, 740, 280), name='ABYSS_TEAM_1'),
-    ClickButton((640, 440, 740, 480), name='ABYSS_TEAM_2'),
+    ClickButton((775, 245, 825, 285), name='ABYSS_TEAM_1'),
+    ClickButton((775, 425, 825, 465), name='ABYSS_TEAM_2'),
 )
-# OCR search area on page_abyss_prepare for team/room tabs (第1间 / 第2间 / 队伍1 / 队伍2)
-OCR_ABYSS_TEAM_TABS = (460, 120, 1220, 580)
 # Boss level boxes on dual-team stage panel (Team 1 top row, Team 2 bottom row)
 OCR_ABYSS_BOSS_LEVEL_DUAL = (
     (512, 260, 600, 295),
@@ -1090,8 +1088,9 @@ class AbyssUI(Combat):
 
     def abyss_team_select(self, team_index, teams=2, skip_first_screenshot=True):
         """
-        Focus Team 1 or Team 2 on a dual-team stage panel before opening 预设编队.
-        Tries OCR tab labels (第{n}间 / 队伍{n}) first, falling back to calibrated TEAM_TABS coordinates.
+        Focus Team 1 or Team 2 on a dual-team stage panel before opening 预设编队: a preset goes to the row that was
+        touched last, and the row is touched by tapping its first member slot (live on JP 12-11: the tap opens the
+        panel of characters on the left, the 预设编队 button and the start button stay where they are).
 
         Args:
             team_index (int): 1 or 2
@@ -1104,16 +1103,6 @@ class AbyssUI(Combat):
             return True
         if not skip_first_screenshot:
             self.device.screenshot()
-        patterns = (f'第{team_index}间', f'队伍{team_index}')
-        try:
-            for result in Ocr(OCR_ABYSS_TEAM_TABS, name='AbyssTeamTabs').detect_and_ocr(self.device.image):
-                clean = result.ocr_text.replace(' ', '')
-                if any(pat in clean for pat in patterns):
-                    logger.info(f'Select dual-team tab {clean} (team {team_index})')
-                    self.device.click(result.button)
-                    return True
-        except Exception as e:
-            logger.warning(f'AbyssTeamTabs OCR fallback to coordinates: {e}')
         idx = max(0, min(team_index - 1, len(TEAM_TABS) - 1))
         button = TEAM_TABS[idx]
         logger.info(f'Select dual-team row {team_index} via {button.name}')
