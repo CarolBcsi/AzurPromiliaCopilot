@@ -1521,18 +1521,19 @@ class Abyss(AbyssUI):
                 known = sum(r for r in read if r is not None)
                 left = stars - known
                 unread = [i for i, r in enumerate(read) if r is None]
-                if left == 0 or (len(unread) == 1 and 0 <= left <= 3):
+                if left in (0, 3 * len(unread)) or (len(unread) == 1 and 0 <= left <= 3):
                     logger.info(f'Stars of stages {[i + 1 for i in unread]} not readable, '
                                 f'the mode counter leaves {left}')
                     for i in unread:
-                        read[i] = left if len(unread) == 1 else 0
+                        # Nothing left for them, all of it for them, or the one card left a number it can have
+                        read[i] = left // len(unread)
                         if stages[i].index in cards:
                             cards[stages[i].index].stars = read[i]
                         else:
                             # Beyond the end the list scrolled to: the stages unlock one after another, a stage
                             # after one without stars is locked
                             cards[stages[i].index] = AbyssCard(
-                                index=stages[i].index, label=(0, 0, 0, 0), locked=True, stars=read[i])
+                                index=stages[i].index, label=(0, 0, 0, 0), locked=read[i] == 0, stars=read[i])
             if stars is None or None in read or sum(read) != stars:
                 logger.warning(f'Stars of the stages {read} do not add up to {stars}, read again next time')
                 break
