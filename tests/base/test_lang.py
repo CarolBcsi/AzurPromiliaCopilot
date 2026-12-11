@@ -41,13 +41,17 @@ def test_search_area_at_screen_edge_is_clamped():
     assert area[1] == 0 and area[3] <= 720 and area[3] > area[1]
 
 
-def test_jp_shop_is_not_ready_cn_is():
+def test_shop_ready_flag_follows_the_server():
+    from dataclasses import replace
+
     from module.config.server import SERVERS
-    assert SERVERS['jp_official'].shop_ready is False
-    assert all(spec.shop_ready for sid, spec in SERVERS.items() if sid != 'jp_official')
+    # The JP shop is on: its exchanges spend in-game currency and a pack is only claimed on its exact free text
+    assert all(spec.shop_ready for spec in SERVERS.values())
+    # A server whose payment words are not known keeps the shop tasks off
+    assert replace(SERVERS['jp_official'], shop_ready=False).shop_ready is False
     app = AppControl.__new__(AppControl)
     app.config = SimpleNamespace(Game_PackageName='com.Yostar.AzurpromiliaJP', Game_CustomPackage='')
     try:
-        assert app.shop_ready is False
+        assert app.shop_ready is True
     finally:
         set_game_lang('cn')
