@@ -699,7 +699,28 @@ class AbyssUI(Combat):
             logger.info(f'A stage is in progress, go on from it: {body!r}')
             self.device.click(ABYSS_SAVE_EXIT)
             self.interval_reset(ABYSS_SAVE_EXIT, interval=3)
+            # The game loads into the room saved, the task fights it before it reads the mode page
+            self.abyss_resumed = True
         return True
+
+    abyss_resumed = False
+
+    def abyss_resume_fight(self):
+        """
+        The room of a stage resumed: wait for it to load, then fight it to its end.
+
+        Pages:
+            in: the loading after 挑戦再開
+            out: page_abyss_stages
+        """
+        self.abyss_resumed = False
+        logger.hr('Abyss resumed stage', level=1)
+        for _ in self.loop(timeout=90):
+            if self.is_combat_executing() or self.appear(ABYSS_BUFF_CLOSE) or self.appear(ABYSS_ROOM_CLEAR):
+                break
+            if self.handle_combat_popup():
+                continue
+        return self.combat_leftover(skip_first_screenshot=True)
 
     def ui_additional(self):
         if self.handle_abyss_resume():
@@ -1647,6 +1668,9 @@ class Abyss(AbyssUI):
                 logger.info('A stage was lost today, stop before entering next Abyss mode')
                 break
             self.ui_ensure(page_abyss)
+            if self.abyss_resumed:
+                self.abyss_resume_fight()
+                self.ui_ensure(page_abyss)
             result = self.abyss_mode_run(mode)
             if not result['entered'] or not result['cleared_last']:
                 # Next mode unlocks only after clearing the final stage (VII) of the previous mode
