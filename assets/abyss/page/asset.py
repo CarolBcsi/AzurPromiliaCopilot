@@ -100,9 +100,5 @@ ABYSS_TEAM_EMPTY = Asset(
             area=(775, 337, 809, 363), color=(162, 170, 187)
             # source='~a13_stage1.webp'
         ),
-        Template(
-            lang='jp', area=(774, 243, 812, 274), color=(145, 155, 175)
-            # source='~jp_astage.webp'
-        ),
     )
 )
