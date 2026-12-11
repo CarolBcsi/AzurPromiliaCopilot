@@ -14,6 +14,10 @@ CHEST_CHECK = Asset(
             area=(177, 148, 261, 176), color=(192, 192, 191)
             # source='~daily_silver_retry_progress.webp'
         ),
+        Template(
+            lang='jp', area=(176, 147, 296, 175), color=(185, 185, 184)
+            # source='~jp_chestpop.webp'
+        ),
     )
 )
 # Chest popup: 领取结算, claims the chest for stamina
@@ -25,6 +29,10 @@ CHEST_CLAIM = Asset(
             area=(966, 519, 1046, 547), color=(99, 101, 101)
             # source='~daily_silver_retry_progress.webp'
         ),
+        Template(
+            lang='jp', area=(964, 520, 1044, 546), color=(113, 114, 114)
+            # source='~jp_chestpop.webp'
+        ),
     )
 )
 # Chest popup: 不领取结算, leaves without the reward and costs nothing
@@ -35,6 +43,10 @@ CHEST_DECLINE = Asset(
         Template(
             area=(708, 520, 806, 547), color=(104, 104, 105)
             # source='~daily_silver_retry_progress.webp'
+        ),
+        Template(
+            lang='jp', area=(716, 519, 797, 546), color=(115, 116, 117)
+            # source='~jp_chestpop.webp'
         ),
     )
 )
