@@ -18,6 +18,10 @@ ABYSS_CHECK = Asset(
             lang='jp', area=(1085, 638, 1207, 666), color=(77, 81, 84)
             # source='~jp_abyss.webp'
         ),
+        Template(
+            lang='jp', frame=2, area=(1083, 594, 1209, 621), color=(78, 81, 84)
+            # source='~jp_abyss_mode.webp'
+        ),
     )
 )
 # 日渡尘影 stage panel: 预设编队, opens the preset list
