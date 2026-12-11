@@ -5,20 +5,24 @@ from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
 import cv2
+import numpy as np
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.abyss.combat.asset import (
     ABYSS_APPROACH, ABYSS_BUFF_CLOSE, ABYSS_DEFEAT, ABYSS_EXIT, ABYSS_GOAL, ABYSS_RESULT_BACK, ABYSS_RESULT_WON,
+    ABYSS_ROOM_CLEAR,
 )
 from assets.abyss.page.asset import (
     ABYSS_PRESET, ABYSS_PRESET_CHECK, ABYSS_REWARDS_CHECK, ABYSS_STAGES_CHECK, ABYSS_START, ABYSS_TEAM_EMPTY,
 )
 from assets.abyss.stage.asset import ABYSS_STAGE_LOCK
+from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.base.page.asset import MENU_BACK
 from assets.combat.finish.asset import DEFEAT_EXIT
 from module.base.button import ClickButton
+from module.base.lang import game_lang
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from module.ui.draggable_list import DragList
 from tasks.abyss.keywords import AbyssBuff, AbyssMode, AbyssStage, AbyssText
@@ -76,11 +80,22 @@ TEAM_SLOTS_DUAL = (
 )
 # Click targets to focus Team 1 / Team 2 before opening 预设编队 in dual-team modes
 TEAM_TABS = (
-    ClickButton((640, 240, 740, 280), name='ABYSS_TEAM_1'),
-    ClickButton((640, 440, 740, 480), name='ABYSS_TEAM_2'),
+    ClickButton((775, 245, 825, 285), name='ABYSS_TEAM_1'),
+    ClickButton((775, 425, 825, 465), name='ABYSS_TEAM_2'),
 )
-# OCR search area on page_abyss_prepare for team/room tabs (第1间 / 第2间 / 队伍1 / 队伍2)
-OCR_ABYSS_TEAM_TABS = (460, 120, 1220, 580)
+# 继续 / 続ける of the page QUEST CLEARED, right of 一时离脱 and 再挑战
+ABYSS_ROOM_NEXT = ClickButton((790, 610, 1010, 662), name='ABYSS_ROOM_NEXT')
+# The question before a fight with a team that is not full, CN then JP (現在の編成が満員ではありません)
+OCR_ABYSS_CONFIRM_BODY = Ocr((240, 320, 1040, 390), name='OCR_ABYSS_CONFIRM_BODY')
+TEAM_NOT_FULL_WORDS = ('未满', '未滿', '満員ではありません')
+# The question when the stage is left: keep its progress, CN then JP
+SAVE_PROGRESS_WORDS = ('进度', '進度', '進行度')
+# The question on entering with a stage in progress, CN then JP
+RESUME_WORDS = ('进行中的挑战', '進行中のチャレンジ')
+# The right button of that dialog (保存并退出 / 保存して終了), where the confirm button of every dialog is
+ABYSS_SAVE_EXIT = ClickButton((765, 447, 990, 477), name='ABYSS_SAVE_EXIT')
+# The X at the top right of a dialog
+ABYSS_DIALOG_CLOSE = ClickButton((1008, 246, 1052, 280), name='ABYSS_DIALOG_CLOSE')
 # Boss level boxes on dual-team stage panel (Team 1 top row, Team 2 bottom row)
 OCR_ABYSS_BOSS_LEVEL_DUAL = (
     (512, 260, 600, 295),
@@ -324,21 +339,84 @@ def misses_dump(misses):
     return ';'.join(f'{stage}:{times}:{level}:{day}' for stage, (times, level, day) in sorted(misses.items()))
 
 
-def mode_text(text, mode):
+def mode_match(text, mode):
     """
     Args:
         text (str): OCR of a label, e.g. '·塑流圜影V' (the dot of the label pill comes first)
         mode (AbyssMode):
 
     Returns:
-        str | None: The text from the mode name on, None if it is not about the mode.
-            The third character of the name comes back as 圜 園 圆 圈, the first two are read right
+        tuple[str, str] | None: The name of the language the label is in, and the text from the mode name on,
+            None if it is not about the mode.
+            The third character of the CN name comes back as 圜 園 圆 圈, the first two are read right
     """
     text = text.replace(' ', '')
-    start = text.find(mode.cn[:2])
-    if not 0 <= start <= 2:
+    for name in (mode.cn, mode.jp):
+        if not name:
+            continue
+        start = text.find(name[:2])
+        if 0 <= start <= 2:
+            return name, text[start:]
+    return None
+
+
+def mode_text(text, mode):
+    """
+    Returns:
+        str | None: The text from the mode name on, None if it is not about the mode.
+    """
+    match = mode_match(text, mode)
+    return match[1] if match else None
+
+
+# The big white numeral over the top of a stage card, from the top left of its label: where it is searched
+CARD_NUMERAL = (5, -300, 115, -225)
+# Columns of the glyph of a numeral are separated by gaps: a bar of I is 4 to 6 px wide, the left arm of a V 8 or more
+CARD_NUMERAL_BRIGHT = 225
+CARD_NUMERAL_ARM = 8
+
+
+def card_numeral_glyph(image, label):
+    """
+    The numeral of a stage card read from the big white glyph over the card, by its strokes: I II III are bars,
+    V is a wide left arm and a thin right arm, IV has a bar before the V, VI and VII bars after it.
+
+    Args:
+        image (np.ndarray): Screenshot, RGB
+        label (tuple[int, int, int, int]): OCR box of the card label
+
+    Returns:
+        int | None: 1 to 7, None if the glyph is not whole on the screen or its strokes are not those of a numeral
+    """
+    x, y = label[:2]
+    x1, y1, x2, y2 = x + CARD_NUMERAL[0], y + CARD_NUMERAL[1], x + CARD_NUMERAL[2], y + CARD_NUMERAL[3]
+    if x1 < 0 or y1 < 0 or x2 > image.shape[1] or y2 > image.shape[0]:
         return None
-    return text[start:]
+    gray = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY)
+    mask = (gray >= CARD_NUMERAL_BRIGHT).astype(np.uint8)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    filled = (mask.sum(axis=0) >= 4).tolist() + [False]
+    widths = []
+    start = None
+    for i, column in enumerate(filled):
+        if column and start is None:
+            start = i
+        elif not column and start is not None:
+            widths.append(i - start)
+            start = None
+    arm = next((i for i, w in enumerate(widths) if w >= CARD_NUMERAL_ARM), None)
+    if arm is None:
+        # Bars only: I II III
+        return len(widths) if 1 <= len(widths) <= 3 else None
+    before, after = arm, len(widths) - arm - 2
+    if len(widths) < arm + 2:
+        return None
+    if before == 1 and after == 0:
+        return 4
+    if before == 0 and 0 <= after <= 2:
+        return 5 + after
+    return None
+
 
 
 def card_numeral(text, mode):
@@ -350,10 +428,12 @@ def card_numeral(text, mode):
     Returns:
         int | None: 1 to 7, None if the text is no stage of the mode or its numeral is not readable
     """
-    text = mode_text(text, mode)
-    if text is None:
+    match = mode_match(text, mode)
+    if match is None:
         return None
-    _, sep, suffix = text.partition('影')
+    # The numeral follows the last character of the name: 塑流圜影IV, 創流の円環Ⅳ
+    name, text = match
+    _, sep, suffix = text.partition(name[-1])
     if not sep:
         return None
     suffix = suffix.translate(NUMERAL_TABLE)
@@ -484,6 +564,22 @@ class AbyssUI(Combat):
         # The buff of the stage when its fight begins, 点击任意处关闭
         if self.appear_then_click(ABYSS_BUFF_CLOSE, interval=2):
             return True
+        # QUEST CLEARED between the two rooms of a stage of two teams: 一时离脱 / 再挑战 / 继续, the gold one on
+        # the right goes on to the room of the second team (live on JP 12-11); the other two are never touched
+        if self.appear(ABYSS_ROOM_CLEAR, interval=3):
+            logger.info('Room cleared, on to the next room')
+            self.device.click(ABYSS_ROOM_NEXT)
+            self.interval_reset(ABYSS_ROOM_CLEAR, interval=3)
+            return True
+        # A team that is not full (a member without its kibo, a slot empty): the game asks once before it starts.
+        # Only that question is confirmed, the dialog is told by its text
+        if self.appear(POPUP_CONFIRM, interval=2):
+            body = OCR_ABYSS_CONFIRM_BODY.ocr_single_line(self.device.image).replace(' ', '')
+            if any(word in body for word in TEAM_NOT_FULL_WORDS):
+                logger.info(f'The team is not full, start anyway: {body!r}')
+                self.device.click(POPUP_CONFIRM)
+                self.interval_reset(POPUP_CONFIRM, interval=2)
+                return True
         if self._abyss_stage is not None:
             room_idx = self._abyss_room_index
             if 0 <= room_idx < len(self._abyss_stage.rooms) and self._abyss_stage.rooms[room_idx].buff_choices:
@@ -576,6 +672,75 @@ class AbyssUI(Combat):
                 break
             if self.appear(ABYSS_DEFEAT) and self.appear_then_click(DEFEAT_EXIT, interval=3):
                 continue
+            # 退出挑战 asks whether to keep the progress of the stage (JP: 現在の進行度を保存しますか？, buttons
+            # キャンセル / 保存して終了): leaving is what was asked, the right button, told by the question
+            if self.appear(POPUP_CANCEL, interval=3):
+                body = OCR_ABYSS_CONFIRM_BODY.ocr_single_line(self.device.image).replace(' ', '')
+                if any(word in body for word in SAVE_PROGRESS_WORDS):
+                    logger.info(f'Leave the stage, keep its progress: {body!r}')
+                    self.device.click(ABYSS_SAVE_EXIT)
+                    self.interval_reset(POPUP_CANCEL, interval=3)
+
+    def handle_abyss_resume(self):
+        """
+        The question on entering 日渡尘影 when a stage was left with its progress kept (JP: 進行中のチャレンジが
+        あります。保存されている進行状況から再開しますか？ with 挑戦放棄 / 挑戦再開): the right button goes on from
+        the room saved, nothing already won is thrown away. Told by its text, once the white panel of a dialog is
+        on screen.
+
+        Returns:
+            bool: If clicked
+        """
+        panel = self.device.image[330:400, 330:950]
+        if float(panel.mean()) < 175.:
+            return False
+        body = OCR_ABYSS_CONFIRM_BODY.ocr_single_line(self.device.image).replace(' ', '')
+        if not any(word in body for word in RESUME_WORDS):
+            return False
+        if self.get_interval_timer(ABYSS_SAVE_EXIT, interval=3).reached():
+            if self.abyss_lost_today():
+                # A stage was lost today: no new try before tomorrow, the question is closed, the progress stays
+                logger.info('A stage is in progress and the next try is tomorrow, close the question')
+                self.device.click(ABYSS_DIALOG_CLOSE)
+            else:
+                logger.info(f'A stage is in progress, go on from it: {body!r}')
+                self.device.click(ABYSS_SAVE_EXIT)
+                # The game loads into the room saved, the task fights it before it reads the mode page
+                self.abyss_resumed = True
+            self.interval_reset(ABYSS_SAVE_EXIT, interval=3)
+        return True
+
+    abyss_resumed = False
+
+    def abyss_lost_today(self):
+        """
+        Returns:
+            bool: If a stage was lost today, the next try is tomorrow
+        """
+        self.config.AbyssLossesToday.update()
+        return self.config.AbyssLossesToday.Value > 0
+
+    def abyss_resume_fight(self):
+        """
+        The room of a stage resumed: wait for it to load, then fight it to its end.
+
+        Pages:
+            in: the loading after 挑戦再開
+            out: page_abyss_stages
+        """
+        self.abyss_resumed = False
+        logger.hr('Abyss resumed stage', level=1)
+        for _ in self.loop(timeout=90):
+            if self.is_combat_executing() or self.appear(ABYSS_BUFF_CLOSE) or self.appear(ABYSS_ROOM_CLEAR):
+                break
+            if self.handle_combat_popup():
+                continue
+        return self.combat_leftover(skip_first_screenshot=True)
+
+    def ui_additional(self):
+        if self.handle_abyss_resume():
+            return True
+        return super().ui_additional()
 
     def combat_leftover(self, skip_first_screenshot=True):
         """
@@ -596,7 +761,10 @@ class AbyssUI(Combat):
         if end:
             self.combat_finish()
         else:
+            # A fight lost counts like any other of the day: the next try is tomorrow, not the same minute
             self.combat_defeat_exit()
+            self.config.AbyssLossesToday.add(1)
+            logger.warning('A stage left on screen was lost, the next try is tomorrow')
         return True
 
     def abyss_end_outdoors(self):
@@ -613,8 +781,9 @@ class AbyssUI(Combat):
             out: page_main, where the big map opens
         """
         from tasks.map.world.world import World
+        # Out of the abyss with this class, its popups are known here (the question of a stage in progress)
+        self.ui_goto_main()
         world = World(config=self.config, device=self.device)
-        world.ui_goto_main()
         world.device.screenshot()
         if not world.is_indoors():
             return False
@@ -682,7 +851,9 @@ class AbyssUI(Combat):
             in: page_abyss
         """
         toast = Ocr(OCR_ABYSS_TOAST, name='AbyssToast').ocr_single_line(self.device.image)
-        return AbyssText.find(944379185).cn in toast.replace(' ', '')
+        locked = AbyssText.find(944379185)
+        toast = toast.replace(' ', '')
+        return any(name and name in toast for name in (locked.cn, locked.jp))
 
     def abyss_mode_enter(self, mode, skip_first_screenshot=True):
         """
@@ -755,6 +926,29 @@ class AbyssUI(Combat):
             return None
         return current
 
+    def abyss_card_origins(self, labels):
+        """
+        Where the first card of the list would be, from the labels whose numeral is read right.
+        CN: IV to VII are read right, I II III come back as one another. JP: the text reads Ⅱ and Ⅲ right but
+        Ⅳ Ⅵ Ⅶ come back as V, Ⅱ or Ⅴ, so the numeral is read from the big white one drawn over the top of
+        the card instead, which is the same on both servers.
+
+        Args:
+            labels (list[tuple[BoxedResult, int | None]]): The label and the numeral read from it
+
+        Returns:
+            list[int]: One origin per label that places the cards
+        """
+        if game_lang() == 'jp':
+            origins = []
+            for result, _ in labels:
+                index = card_numeral_glyph(self.device.image, result.box)
+                if index is not None:
+                    origins.append(result.box[0] - (index - 1) * CARD_SPACING)
+            return origins
+        return [result.box[0] - (index - 1) * CARD_SPACING for result, index in labels
+                if index is not None and index >= 4]
+
     def abyss_cards(self, mode):
         """
         The cards of the stage list on this screenshot. Numerals with a V (IV-VII) are read right, I II and III come
@@ -773,10 +967,9 @@ class AbyssUI(Combat):
         for result in Ocr(OCR_ABYSS_CARDS, name='AbyssCards').detect_and_ocr(self.device.image):
             if mode_text(result.ocr_text, mode) is not None:
                 labels.append((result, card_numeral(result.ocr_text, mode)))
-        origins = [result.box[0] - (index - 1) * CARD_SPACING for result, index in labels
-                   if index is not None and index >= 4]
+        origins = self.abyss_card_origins(labels)
         if not origins:
-            logger.warning('No card label with a V read')
+            logger.warning('No card label to place the cards by')
             return {}
         origins.sort()
         origin = origins[len(origins) // 2]
@@ -999,8 +1192,9 @@ class AbyssUI(Combat):
 
     def abyss_team_select(self, team_index, teams=2, skip_first_screenshot=True):
         """
-        Focus Team 1 or Team 2 on a dual-team stage panel before opening 预设编队.
-        Tries OCR tab labels (第{n}间 / 队伍{n}) first, falling back to calibrated TEAM_TABS coordinates.
+        Focus Team 1 or Team 2 on a dual-team stage panel before opening 预设编队: a preset goes to the row that was
+        touched last, and the row is touched by tapping its first member slot (live on JP 12-11: the tap opens the
+        panel of characters on the left, the 预设编队 button and the start button stay where they are).
 
         Args:
             team_index (int): 1 or 2
@@ -1013,16 +1207,6 @@ class AbyssUI(Combat):
             return True
         if not skip_first_screenshot:
             self.device.screenshot()
-        patterns = (f'第{team_index}间', f'队伍{team_index}')
-        try:
-            for result in Ocr(OCR_ABYSS_TEAM_TABS, name='AbyssTeamTabs').detect_and_ocr(self.device.image):
-                clean = result.ocr_text.replace(' ', '')
-                if any(pat in clean for pat in patterns):
-                    logger.info(f'Select dual-team tab {clean} (team {team_index})')
-                    self.device.click(result.button)
-                    return True
-        except Exception as e:
-            logger.warning(f'AbyssTeamTabs OCR fallback to coordinates: {e}')
         idx = max(0, min(team_index - 1, len(TEAM_TABS) - 1))
         button = TEAM_TABS[idx]
         logger.info(f'Select dual-team row {team_index} via {button.name}')
@@ -1159,7 +1343,7 @@ class AbyssUI(Combat):
             logger.info(f'{stage.cn} room {room_index + 1} buff choice planned: {buff.cn} ({buff.id})')
             return buff
         for result in Ocr(OCR_ABYSS_BUFF_CHOICE, name='AbyssBuffChoice').detect_and_ocr(self.device.image):
-            if buff.cn and buff.cn in result.ocr_text.replace(' ', ''):
+            if any(name and name in result.ocr_text.replace(' ', '') for name in (buff.cn, buff.jp)):
                 logger.info(f'{stage.cn} room {room_index + 1}: select buff {buff.cn}')
                 self.device.click(result.button)
                 self.device.click(ABYSS_BUFF_CONFIRM)
@@ -1423,6 +1607,26 @@ class Abyss(AbyssUI):
             if stars is not None and mode.id == 1:
                 self.config.AbyssStars.set(stars)
             read = [cards[s.index].stars if s.index in cards else None for s in stages]
+            if stars is not None and None in read:
+                # Cards that never showed their three stars whole (cut by the edge of the screen, or beyond the end
+                # the list scrolled to): the counter of the mode says what is left for them, none if it is all read,
+                # or the one card left a number it can have
+                known = sum(r for r in read if r is not None)
+                left = stars - known
+                unread = [i for i, r in enumerate(read) if r is None]
+                if left in (0, 3 * len(unread)) or (len(unread) == 1 and 0 <= left <= 3):
+                    logger.info(f'Stars of stages {[i + 1 for i in unread]} not readable, '
+                                f'the mode counter leaves {left}')
+                    for i in unread:
+                        # Nothing left for them, all of it for them, or the one card left a number it can have
+                        read[i] = left // len(unread)
+                        if stages[i].index in cards:
+                            cards[stages[i].index].stars = read[i]
+                        else:
+                            # Beyond the end the list scrolled to: the stages unlock one after another, a stage
+                            # after one without stars is locked
+                            cards[stages[i].index] = AbyssCard(
+                                index=stages[i].index, label=(0, 0, 0, 0), locked=read[i] == 0, stars=read[i])
             if stars is None or None in read or sum(read) != stars:
                 logger.warning(f'Stars of the stages {read} do not add up to {stars}, read again next time')
                 break
@@ -1475,13 +1679,17 @@ class Abyss(AbyssUI):
 
     @alasio_task('Abyss')
     def run(self):
-        self.combat_leftover()
+        # A fight left on screen is finished first: look at the screen now, not at a frame of before the task
+        self.combat_leftover(skip_first_screenshot=False)
         for mode in self.abyss_modes_to_run():
             self.config.AbyssLossesToday.update()
             if self.config.AbyssLossesToday.Value > 0:
                 logger.info('A stage was lost today, stop before entering next Abyss mode')
                 break
             self.ui_ensure(page_abyss)
+            if self.abyss_resumed:
+                self.abyss_resume_fight()
+                self.ui_ensure(page_abyss)
             result = self.abyss_mode_run(mode)
             if not result['entered'] or not result['cleared_last']:
                 # Next mode unlocks only after clearing the final stage (VII) of the previous mode

@@ -9,6 +9,7 @@ import math
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from module.base.words import has_word
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_home_building, page_home_cook, page_home_produce
 from tasks.home.building import BUILDING_LIST_DRAG, HomeBuildingList
@@ -160,10 +161,10 @@ class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):
             return COOK_TABS_NO_RECENT, COOK_TAB_ALL_NO_RECENT
 
         labels = OCR_COOK_TABS.detect_and_ocr(self.device.image)
-        if any('近期' in label.ocr_text for label in labels):
+        if any(has_word(label.ocr_text, '近期') for label in labels):
             return COOK_TABS, COOK_TAB_ALL
         for label in labels:
-            if '全部' in label.ocr_text:
+            if has_word(label.ocr_text, '全部'):
                 x = (label.box[0] + label.box[2]) / 2
                 if x < 465:
                     return COOK_TABS_NO_RECENT, COOK_TAB_ALL_NO_RECENT

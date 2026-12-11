@@ -16,6 +16,10 @@ ABYSS_APPROACH = Asset(
             area=(28, 252, 92, 267), color=(105, 107, 112)
             # source='~b03_now.webp'
         ),
+        Template(
+            lang='jp', area=(25, 249, 120, 272), color=(130, 124, 117)
+            # source='~jp_abhud.webp'
+        ),
     )
 )
 # 日渡尘影: the buff of the stage (星沙颂痕：迅岚) shown when its fight begins, 点击任意处关闭
@@ -26,6 +30,10 @@ ABYSS_BUFF_CLOSE = Asset(
         Template(
             area=(581, 674, 700, 697), color=(69, 73, 62)
             # source='~b02_now.webp'
+        ),
+        Template(
+            lang='jp', area=(524, 673, 754, 696), color=(62, 67, 60)
+            # source='~jp_buff.webp'
         ),
     )
 )
@@ -61,6 +69,10 @@ ABYSS_GOAL = Asset(
             area=(28, 224, 98, 241), color=(126, 130, 139)
             # source='~b03_now.webp'
         ),
+        Template(
+            lang='jp', area=(24, 221, 98, 244), color=(155, 152, 150)
+            # source='~jp_abhud.webp'
+        ),
     )
 )
 # 日渡尘影 BATTLE RESULTS (TRIAL COMPLETED): 返回, back to the stage
@@ -93,6 +105,17 @@ ABYSS_RESULT_WON = Asset(
         Template(
             area=(758, 273, 900, 289), color=(147, 114, 110)
             # source='~b04_now.webp'
+        ),
+    )
+)
+# 日渡尘影 QUEST CLEARED between the rooms of a stage of two teams: the gold English title, the same on every server
+ABYSS_ROOM_CLEAR = Asset(
+    path=_path_, name='ABYSS_ROOM_CLEAR',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(440, 108, 832, 164), color=(112, 93, 57)
+            # source='~jp_roomclear.webp'
         ),
     )
 )

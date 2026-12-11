@@ -30,6 +30,7 @@ SEED_CARD_PLUS = (74, 452, 118, 478)
 SEED_STRIP = (60, 550, 1160, 680)
 # y range of the stars under a seed icon
 SEED_STAR_BAND = (640, 654)
+SEED_STAR_PITCH = 8.7
 # Count bar of a stack, x relative to the middle of the cell
 SEED_STOCK = (-43, 652, 45, 674)
 # Count of the last whole slot of the strip at its start, the 8th
@@ -284,7 +285,7 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         # The qualities of a crop share the picture, their stars tell them apart
         qualities = [s for s in seed_options() if seed_item(s).icon == path]
         for button in self.strip_stacks(icons[path], list(icons.values()), SEED_STRIP):
-            if len(qualities) > 1 and self.strip_stars(SEED_STAR, button, SEED_STAR_BAND) != seed.star:
+            if len(qualities) > 1 and self.strip_stars(SEED_STAR, button, SEED_STAR_BAND, SEED_STAR_PITCH) != seed.star:
                 continue
             return button
         return None
@@ -385,7 +386,7 @@ class HomeFarm(HomeStrip, HomeSeedShop):
             # the qualities of a crop share the picture, their stars tell them apart
             qualities = {s.star: s for s in seed_options() if seed_item(s).icon == path}
             for button in self.strip_stacks(icon, family, SEED_STRIP):
-                star = self.strip_stars(SEED_STAR, button, SEED_STAR_BAND) if len(qualities) > 1 else \
+                star = self.strip_stars(SEED_STAR, button, SEED_STAR_BAND, SEED_STAR_PITCH) if len(qualities) > 1 else \
                     next(iter(qualities))
                 seed = qualities.get(star)
                 if seed is not None:
@@ -494,7 +495,8 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         Buy at 栗栗花小铺 the seeds the plan would plant beyond the stock, within the daily cap and the coin reserve.
 
         Returns:
-            int: Coins spent
+            bool: If the trip to the shop was made, the warehouse is left then (coins spent or not: a pack
+                bought out today is no purchase, the trip was made all the same)
 
         Pages:
             in: page_home_seed
@@ -513,11 +515,11 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         logger.attr('SeedPurchases',
                     f'{[(g.cn, n) for g, n in purchases]}, spent {spent} of {conf.DailySpend} today (lv {level})')
         if not purchases:
-            return 0
+            return False
         cost = self.seed_shop_trip(purchases, conf.CoinReserve)
         if cost:
             record.set(spent + cost)
-        return cost
+        return True
 
     def farm_plant(self):
         """

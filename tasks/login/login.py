@@ -16,6 +16,8 @@ OCR_CHANNEL_SDK = Ocr((180, 70, 1100, 660), name='OCR_CHANNEL_SDK')
 SDK_AGREEMENT_SCROLL_START = (640, 390)
 SDK_AGREEMENT_SCROLL_END = (640, 220)
 
+# The start label of the title page, CN then JP
+TITLE_START_WORDS = ('开始旅程', '旅を始める')
 SDK_FORBIDDEN_WORDS = ('秘虹晶', '购买', '支付', '充值', '金额', '抽取', '放生', '解散', '注销')
 SDK_REALNAME_WORDS = ('实名认证', '身份证号', '真实姓名')
 SDK_MANUAL_INPUT_WORDS = ('请输入手机号', '请输入密码', '请输入账号', '获取验证码', '扫码登录')
@@ -175,7 +177,7 @@ class Login(UI):
         # 4. Title-screen `开始旅程` text fallback (when fade animation or CloudWeb stream compression
         # causes `LOGIN_START` template matching to miss on the first frame)
         for _r, txt in zip(rows, texts):
-            if txt == '开始旅程' or ('开始旅程' in txt and len(txt) <= 8):
+            if txt in TITLE_START_WORDS or (any(w in txt for w in TITLE_START_WORDS) and len(txt) <= 8):
                 logger.info('Clicking title-screen 开始旅程 via OCR')
                 self.device.click(LOGIN_START)
                 self._login_start_clicked = True
@@ -233,7 +235,7 @@ class Login(UI):
 
         # 2. Bilibili App not logged in on cloud trial gate
         if ('请先登录' in joined or '登录后即可' in joined or '登录哔哩哔哩' in joined) and not any(
-            k in joined for k in ('开始旅程', '切换账号', '欢迎回来')
+            k in joined for k in (*TITLE_START_WORDS, '切换账号', '欢迎回来')
         ):
             logger.critical('哔哩哔哩客户端尚未登录账号，请先在哔哩哔哩 App 中完成登录后再启动')
             raise RequestHumanTakeover('请先在哔哩哔哩 App 中登录账号')
@@ -285,6 +287,8 @@ class Login(UI):
         app_timer = Timer(8).start()
         start_timeout = Timer(25).start()
         start_seen = False
+        # How long a live process may stay out of the front before the game counts as lost
+        behind = Timer(60)
         sdk_timer = Timer(2.5).start()
         self._sdk_agree_attempts = 0
         self._sdk_unauth_frames = 0
@@ -325,6 +329,7 @@ class Login(UI):
             if app_timer.reached():
                 if self.device.app_is_running():
                     start_seen = True
+                    behind.clear()
                 elif (
                     hasattr(self.device, 'is_channel_sdk_focused')
                     and self.device.is_channel_sdk_focused()
@@ -333,11 +338,13 @@ class Login(UI):
                 ):
                     logger.info(f'Channel SDK overlay active ({self.device.app_current()}), waiting for SDK login')
                 elif (
-                    not start_seen
-                    and not start_timeout.reached()
-                    and hasattr(self.device, 'app_process_alive')
+                    hasattr(self.device, 'app_process_alive')
                     and self.device.app_process_alive()
+                    and ((not start_seen and not start_timeout.reached()) or not behind.reached())
                 ):
+                    # A process that is there but not in front for a moment: the system is busy loading the world,
+                    # the window query answers nothing (JP 12-11, load 14), the process list does not lie
+                    behind.start()
                     logger.info('Game process alive, waiting for foreground window')
                 else:
                     logger.error('Game died during launch')

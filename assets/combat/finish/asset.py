@@ -14,6 +14,10 @@ CHEST_CHECK = Asset(
             area=(177, 148, 261, 176), color=(192, 192, 191)
             # source='~daily_silver_retry_progress.webp'
         ),
+        Template(
+            lang='jp', area=(176, 147, 296, 175), color=(185, 185, 184)
+            # source='~jp_chestpop.webp'
+        ),
     )
 )
 # Chest popup: 领取结算, claims the chest for stamina
@@ -25,6 +29,10 @@ CHEST_CLAIM = Asset(
             area=(966, 519, 1046, 547), color=(99, 101, 101)
             # source='~daily_silver_retry_progress.webp'
         ),
+        Template(
+            lang='jp', area=(964, 520, 1044, 546), color=(113, 114, 114)
+            # source='~jp_chestpop.webp'
+        ),
     )
 )
 # Chest popup: 不领取结算, leaves without the reward and costs nothing
@@ -35,6 +43,10 @@ CHEST_DECLINE = Asset(
         Template(
             area=(708, 520, 806, 547), color=(104, 104, 105)
             # source='~daily_silver_retry_progress.webp'
+        ),
+        Template(
+            lang='jp', area=(716, 519, 797, 546), color=(115, 116, 117)
+            # source='~jp_chestpop.webp'
         ),
     )
 )
@@ -79,6 +91,10 @@ DEFEAT_EXIT = Asset(
         Template(
             area=(420, 563, 491, 588), color=(99, 100, 102)
             # source='~daily_silver_auto_result.webp'
+        ),
+        Template(
+            lang='jp', area=(423, 564, 511, 589), color=(101, 103, 104)
+            # source='~jp_defeat.webp'
         ),
     )
 )
@@ -126,6 +142,10 @@ RESULT_AGAIN = Asset(
             area=(1046, 654, 1127, 681), color=(95, 96, 98)
             # source='~daily_silver_settlement.webp'
         ),
+        Template(
+            lang='jp', area=(1053, 653, 1117, 680), color=(104, 105, 107)
+            # source='~jp_result.webp'
+        ),
     )
 )
 # Result page: 返回, back to the catalog
@@ -136,6 +156,10 @@ RESULT_BACK = Asset(
         Template(
             area=(783, 657, 821, 677), color=(119, 121, 122)
             # source='~daily_silver_settlement.webp'
+        ),
+        Template(
+            lang='jp', area=(778, 652, 823, 681), color=(90, 91, 94)
+            # source='~jp_result.webp'
         ),
     )
 )

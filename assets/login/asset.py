@@ -26,6 +26,10 @@ LOGIN_START = Asset(
             area=(560, 545, 693, 568), color=(228, 235, 197)
             # source='~4016a8a4eb7be1638db270a00f2f6a4f3dc7d93c2ef2f39c19aa7bc1f979b832.webp'
         ),
+        Template(
+            lang='jp', area=(565, 539, 711, 574), color=(139, 166, 144)
+            # source='~jp_title.webp'
+        ),
     )
 )
 # 需要更新…的游戏资源: a game resource update before login, the size in the text moves its start

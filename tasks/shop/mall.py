@@ -43,7 +43,7 @@ class LabelSwitch(Switch):
     (194-207) on whatever the page shows behind the bar.
     """
 
-    def __init__(self, name, area, labels, dark=False, drag=None):
+    def __init__(self, name, area, labels, dark=False, drag=None, aliases=None):
         """
         Args:
             name (str):
@@ -51,10 +51,13 @@ class LabelSwitch(Switch):
             labels (list[str]): The labels of the tabs, the states
             dark (bool): True if the selected label is darker than its background, False if it is the brightest
             drag (DragList): The bar itself, if it scrolls
+            aliases (dict[str, tuple[str, ...]]): The label of a state in the other languages of the game
         """
         super().__init__(name, is_selector=True)
         self.ocr = Ocr(area, name=f'OCR_{name}')
         self.labels = list(labels)
+        # Every text a tab can carry, and the state it stands for
+        self.alias_state = {alias: state for state, names in (aliases or {}).items() for alias in names}
         self.dark = dark
         self.drag = drag
         for label in self.labels:
@@ -71,9 +74,10 @@ class LabelSwitch(Switch):
         if image is not self._image:
             self._image = image
             self._read = {}
-            results = self.ocr.matched_ocr(image, self.labels)
+            results = self.ocr.matched_ocr(image, self.labels + list(self.alias_state))
             for result in results:
-                self._read.setdefault(result.matched_keyword, (result.box, label_luma(image, result.box)))
+                state = self.alias_state.get(result.matched_keyword, result.matched_keyword)
+                self._read.setdefault(state, (result.box, label_luma(image, result.box)))
             # Cross-platform OCR resilience: a 1-char glyph drift on a 4-char tab (e.g. 星轨兑撞 for 星轨兑换)
             # still matches uniquely when >= len(label) - 1 characters appear in order.
             missing = [lb for lb in self.labels if lb not in self._read and len(lb) >= 4]
@@ -117,10 +121,13 @@ class LabelSwitch(Switch):
 # Bottom tabs of the 商城; the bar scrolls, 资源交换 is its last tab (y2=699 stays above the y=700..719 UID bar)
 MALL_TAB = LabelSwitch(
     'MallTab', area=(0, 660, 1280, 699), labels=('资源交换', '星轨兑换'), dark=True,
+    aliases={'资源交换': ('資源交換',), '星轨兑换': ('星軌交換',)},
     drag=DragList('MALL_TAB_BAR', area=(150, 660, 1130, 699), direction='right'))
 # Sub tabs along the top
 MALL_SUB_TAB = LabelSwitch('MallSubTab', area=(430, 80, 1240, 116),
-                           labels=(Shop_502.cn, Shop_504.cn, Shop_401.cn, Shop_402.cn))
+                           labels=(Shop_502.cn, Shop_504.cn, Shop_401.cn, Shop_402.cn),
+                           aliases={shop.cn: (shop.jp,) for shop in (Shop_502, Shop_504, Shop_401, Shop_402)
+                                    if shop.jp})
 # Shop -> its bottom tab
 MALL_SHOP_TAB = {Shop_502: '资源交换', Shop_504: '资源交换', Shop_401: '星轨兑换', Shop_402: '星轨兑换'}
 # Two rows of cards scrolling to the right; a drag starts between the rows

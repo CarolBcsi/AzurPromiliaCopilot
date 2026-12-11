@@ -12,6 +12,7 @@ from alasio.logger import logger
 
 from assets.home.produce.asset import BUILDING_COLLECT
 from module.base.button import ClickButton
+from module.base.lang import game_lang
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
@@ -494,8 +495,12 @@ class HomeBuildingList(HomeUI):
                 b.pixel_icon_file and b.pixel_icon_file not in shared and b.production_group
                 for b in targets
             )
+            # the JP sprites score lower on some buildings (the forge 0.62 against 0.65), a building not found by its
+            # sprite is looked for by its name there
+            sprites_trusted = game_lang() != 'jp'
             if all_unique_prod and (
-                sprite_hits or (not ocr_fallback and not any(layout.slots_of(b.id) for b in targets))
+                sprite_hits or (
+                    sprites_trusted and not ocr_fallback and not any(layout.slots_of(b.id) for b in targets))
             ):
                 sprite_hits.sort(key=lambda item: (item[1].area[1] // 120, item[1].area[0]))
                 return sprite_hits, []

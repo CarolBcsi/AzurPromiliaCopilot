@@ -14,6 +14,14 @@ ABYSS_CHECK = Asset(
             area=(1104, 596, 1189, 621), color=(94, 96, 95)
             # source='~a04_abyss_main.webp'
         ),
+        Template(
+            lang='jp', area=(1085, 638, 1207, 666), color=(77, 81, 84)
+            # source='~jp_abyss.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(1083, 594, 1209, 621), color=(78, 81, 84)
+            # source='~jp_abyss_mode.webp'
+        ),
     )
 )
 # 日渡尘影 stage panel: 预设编队, opens the preset list
@@ -25,6 +33,10 @@ ABYSS_PRESET = Asset(
             area=(748, 651, 838, 678), color=(107, 108, 110)
             # source='~a13_stage1.webp'
         ),
+        Template(
+            lang='jp', area=(717, 649, 871, 678), color=(92, 93, 95)
+            # source='~jp_astage.webp'
+        ),
     )
 )
 # Preset list over the stage panel: its title 预设编队
@@ -34,6 +46,10 @@ ABYSS_PRESET_CHECK = Asset(
         Template(
             area=(29, 89, 93, 113), color=(187, 187, 183)
             # source='~a14_preset.webp'
+        ),
+        Template(
+            lang='jp', area=(28, 88, 135, 113), color=(190, 190, 187)
+            # source='~jp_preset.webp'
         ),
     )
 )
@@ -57,6 +73,10 @@ ABYSS_STAGES_CHECK = Asset(
             area=(830, 640, 912, 665), color=(96, 98, 97)
             # source='~a06_mode1.webp'
         ),
+        Template(
+            lang='jp', area=(829, 638, 913, 666), color=(98, 100, 98)
+            # source='~jp_abyss.webp'
+        ),
     )
 )
 # 日渡尘影 stage panel: 开始挑战
@@ -67,6 +87,10 @@ ABYSS_START = Asset(
         Template(
             area=(1028, 651, 1119, 678), color=(207, 178, 92)
             # source='~a13_stage1.webp'
+        ),
+        Template(
+            lang='jp', area=(1027, 649, 1120, 679), color=(202, 174, 90)
+            # source='~jp_astage.webp'
         ),
     )
 )

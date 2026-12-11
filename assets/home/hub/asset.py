@@ -157,5 +157,9 @@ UPGRADE_CHECK = Asset(
             area=(574, 256, 706, 275), color=(217, 206, 192)
             # source='~home_upgrade.webp'
         ),
+        Template(
+            lang='jp', area=(552, 252, 730, 278), color=(228, 219, 208)
+            # source='~jp_home_upgrade.webp'
+        ),
     )
 )

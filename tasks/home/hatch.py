@@ -8,6 +8,7 @@ from assets.home.hatch.asset import (
     HATCH_CARD_SHORT, HATCH_CARDS_CHECK, HATCH_CARDS_USE, HATCH_COLLECT, HATCH_EGG, HATCH_IDLE, HATCH_NEST,
     HATCH_READY, HATCH_SLOTTED, HATCH_START, HATCH_TILE, SHOWCASE_CLOSE)
 from module.base.button import ClickButton
+from module.base.words import has_word
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import HATCH_CARDS_CLOSE, page_home_building, page_home_hatch
@@ -25,7 +26,8 @@ HATCHERY = HomeBuilding.find(3023)
 # Name of the building on its panel, "孵化桩"
 OCR_HATCH_NAME = Ocr((100, 122, 330, 156), name='OCR_HATCH_NAME')
 # Question of a 提示 dialog
-OCR_POPUP_TEXT = Ocr((280, 335, 1000, 382), name='OCR_POPUP_TEXT')
+# The JP text wraps to a second line, 今回の孵化には…消費します。孵化を確定しますか？
+OCR_POPUP_TEXT = Ocr((280, 315, 1000, 376), name='OCR_POPUP_TEXT')
 # Name of the selected egg on the card at the right, e.g. 普通奇波蛋·火
 OCR_EGG_TITLE = Ocr((862, 144, 1010, 172), name='OCR_EGG_TITLE')
 # Name of a hatched kibo on its showcase, e.g. 火花雀
@@ -86,7 +88,8 @@ def egg_candidates(text):
     if not name:
         return []
     if text.endswith(('..', '…')):
-        return [e for e in KiboEgg.instances.values() if normalize(e.cn).startswith(name)]
+        return [e for e in KiboEgg.instances.values()
+                if any(normalize(n).startswith(name) for n in (e.cn, e.jp) if n)]
     found = KiboEgg.find_all(text)
     if found:
         return found
@@ -328,8 +331,8 @@ class HomeHatch(HomeBuildingList):
         """
         if not self.appear(POPUP_CANCEL):
             return False
-        text = OCR_POPUP_TEXT.ocr_single_line(self.device.image)
-        if '用尽' in text:
+        text = ''.join(result.ocr_text for result in OCR_POPUP_TEXT.detect_and_ocr(self.device.image))
+        if has_word(text, '用尽'):
             # 原本选定的星结卡已在游戏中被用尽，是否调整本次孵化使用的星结卡？ 取消 / 去调整
             if self.hatch_cards_out:
                 return self.appear_then_click(POPUP_CANCEL, interval=2)
@@ -342,8 +345,8 @@ class HomeHatch(HomeBuildingList):
         if (
             '幻彩' not in text
             and '秘虹' not in text
-            and ('孵化' in text or '本次孵' in text)
-            and ('消耗' in text or '将消' in text)
+            and ('孵化' in text or has_word(text, '本次孵'))
+            and (has_word(text, '消耗') or has_word(text, '将消'))
         ):
             # 本次孵化将消耗... (on CloudWeb the inline card icon can overlap 耗 -> '本次孵化将消 C普通的星卡1')
             return self.appear_then_click(POPUP_CONFIRM, interval=2)
@@ -559,8 +562,12 @@ class HomeHatch(HomeBuildingList):
         """
         idle = self.hatch_idle_rows()
         started = False
+        # the button turns into 孵化キャンセル a moment after the cost is confirmed: another tap on it
+        # within that moment asks to cancel the egg just started (JP live)
+        settle = Timer(8)
         for _ in self.loop(skip_first=False, timeout=30):
             if self.handle_hatch_popup():
+                settle.reset()
                 continue
             # the card chooser covers the panel, its check does not match under it (live)
             if self.appear(HATCH_CARDS_CHECK):
@@ -573,6 +580,8 @@ class HomeHatch(HomeBuildingList):
                 return True
             if self.appear(HATCH_CARD_SHORT):
                 self.click_interval(HATCH_CARD_SWAP, interval=3)
+                continue
+            if settle.started() and not settle.reached():
                 continue
             if self.appear_then_click(HATCH_START, interval=3):
                 if not started:
@@ -702,9 +711,9 @@ class HomeHatch(HomeBuildingList):
                 logger.attr('HatchState', f'NO.{number} {state}')
                 # 待收取: kibo to take; 空闲中: free rows for new eggs; 工作中: an egg hatches, the other rows may be
                 # free (live: 1 of 4 rows busy shows 工作中), the visit ends at once if none is
-                fill = (incubate and ('空闲' in state or '工作' in state)
+                fill = (incubate and (has_word(state, '空闲') or has_word(state, '工作'))
                         and not self.hatch_cards_out and not self.hatch_eggs_out)
-                if '待收取' in state or fill:
+                if has_word(state, '待收取') or fill:
                     got, eggs, used, queue = self.hatchery_visit(tile)
                     taken += got
                     if not number and queue in queues:

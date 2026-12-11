@@ -1,5 +1,6 @@
 from alasio.testing.screenshot import image
 
+from assets.home.order.asset import ORDER_SUBMIT
 from tasks.home.home import Home
 from tasks.home.ocr import NeedCounter
 
@@ -104,3 +105,19 @@ class TestOrderDisambiguation:
         assert kw.cn == '烟花工坊大采购'
         assert kw.reward[0][2] == 18000
         assert have == (10, 30) and need == (25, 83)
+
+
+class TestOrderCardsJP:
+    @image('home/jp_order_ready.webp')
+    def test_ready_counter_of_three_digits(self, main: Home):
+        # the JP counter 167/167 is wider than the CN one: the last digit was cut by the region
+        from module.base.lang import set_game_lang
+        set_game_lang('jp')
+        try:
+            cards = main.order_cards()
+            # 納品: the gold button of every order that can be handed in
+            submits = len(main.match_multi(ORDER_SUBMIT, search=(420, 100, 1250, 630)))
+        finally:
+            set_game_lang('cn')
+        assert [(card[2].cn, card[3], card[4]) for card in cards] == [('闪锡海量收购', 167, 167)]
+        assert submits == 4

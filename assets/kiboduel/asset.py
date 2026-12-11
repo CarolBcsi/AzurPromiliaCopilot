@@ -38,6 +38,10 @@ DUEL_CHECK = Asset(
             area=(78, 28, 163, 51), color=(116, 103, 110)
             # source='~k08_saved.webp'
         ),
+        Template(
+            lang='jp', area=(74, 26, 207, 54), color=(78, 58, 69)
+            # source='~jp_duel_prep.webp'
+        ),
     )
 )
 # DUEL DEFEAT, the result page of a lost or given up duel
@@ -60,6 +64,10 @@ DUEL_EDIT = Asset(
             area=(1193, 652, 1252, 702), color=(117, 118, 130)
             # source='~k08_saved.webp'
         ),
+        Template(
+            lang='jp', area=(1190, 648, 1256, 704), color=(110, 111, 131)
+            # source='~jp_duel_prep.webp'
+        ),
     )
 )
 # 保存修改 of the duel team editor
@@ -70,6 +78,10 @@ DUEL_EDITOR_SAVE = Asset(
         Template(
             area=(1081, 668, 1150, 686), color=(119, 120, 122)
             # source='~k07_dragged2.webp'
+        ),
+        Template(
+            lang='jp', area=(1066, 662, 1164, 692), color=(91, 93, 95)
+            # source='~jp_duel_editor.webp'
         ),
     )
 )
@@ -92,6 +104,10 @@ DUEL_FORFEIT_CHECK = Asset(
             area=(581, 347, 687, 366), color=(180, 184, 184)
             # source='~k12_pause.webp'
         ),
+        Template(
+            lang='jp', area=(546, 344, 728, 370), color=(201, 203, 203)
+            # source='~jp_duel_forfeit.webp'
+        ),
     )
 )
 # 放弃对决, the right button of the dialog 是否放弃对决？
@@ -102,6 +118,10 @@ DUEL_FORFEIT_CONFIRM = Asset(
         Template(
             area=(852, 452, 924, 471), color=(118, 120, 120)
             # source='~k12_pause.webp'
+        ),
+        Template(
+            lang='jp', area=(812, 448, 962, 474), color=(101, 103, 101)
+            # source='~jp_duel_forfeit.webp'
         ),
     )
 )
@@ -138,16 +158,24 @@ DUEL_START = Asset(
             area=(606, 668, 680, 691), color=(213, 183, 95)
             # source='~k08_saved.webp'
         ),
+        Template(
+            lang='jp', area=(598, 666, 684, 692), color=(218, 189, 98)
+            # source='~jp_duel_start.webp'
+        ),
     )
 )
 # Duel prep bottom button text 编成8只奇波开启对决 when squad has < 8 kibo
 DUEL_TEAM_SHORT = Asset(
     path=_path_, name='DUEL_TEAM_SHORT',
-    search=(560, 660, 724, 700),
+    search=(480, 660, 800, 700),
     template=lambda: (
         Template(
             area=(578, 671, 706, 690), color=(154, 178, 214)
             # source='~prep_team_short.webp'
+        ),
+        Template(
+            lang='jp', area=(506, 670, 774, 694), color=(158, 181, 215)
+            # source='~jp_duel_prep.webp'
         ),
     )
 )

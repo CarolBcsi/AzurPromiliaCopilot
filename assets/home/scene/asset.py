@@ -195,6 +195,10 @@ SEED_SHOP_CHECK = Asset(
             area=(232, 105, 362, 135), color=(100, 114, 113)
             # source='~shop.webp'
         ),
+        Template(
+            lang='jp', area=(200, 104, 392, 138), color=(125, 123, 115)
+            # source='~jp_seed_shop.webp'
+        ),
     )
 )
 # 全部购买 of a selected pack
@@ -205,6 +209,10 @@ SHOP_BUY = Asset(
         Template(
             area=(1120, 648, 1196, 671), color=(201, 172, 89)
             # source='~shop_card.webp'
+        ),
+        Template(
+            lang='jp', area=(1112, 646, 1196, 673), color=(213, 183, 95)
+            # source='~jp_seed_pack.webp'
         ),
     )
 )

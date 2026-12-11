@@ -5,6 +5,7 @@ from alasio.logger import logger
 
 from assets.home.order.asset import ORDER_MATERIAL, ORDER_SUBMIT
 from module.base.button import ClickButton
+from module.base.lang import game_lang
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home_order
 from tasks.home.base import HomeUI, known_player_level
@@ -126,7 +127,9 @@ class HomeOrder(HomeUI):
         max_needs = max(len(o.needs) for o in candidates)
         if max_needs <= 1:
             all_needs = sorted({o.needs[0][2] for o in candidates if o.needs})
-            have, _, need = NeedCounter((x - 15, y + 60, x + 70, y + 84), needs=all_needs,
+            # the JP counter is wider (167/167)
+            right = 95 if game_lang() == 'jp' else 70
+            have, _, need = NeedCounter((x - 15, y + 60, x + right, y + 84), needs=all_needs,
                                         name='OCR_ORDER_COUNTER').ocr_single_line(image)
             return [(have, need)] if need in all_needs else []
         hits = sorted(

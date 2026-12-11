@@ -122,7 +122,7 @@ class CombatStamina(UI):
             int:
         """
         text = Ocr(OCR_CHEST_COST, name='ChestCost').ocr_single_line(self.device.image)
-        res = re.search(r'消耗\D*(\d+)', text.replace(' ', ''))
+        res = re.search(r'(?:消耗|獲得には)\D*(\d+)', text.replace(' ', ''))
         if res:
             cost = int(res.group(1))
             # The inline icon may be read as a leading 6, e.g. "630"

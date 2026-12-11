@@ -80,9 +80,10 @@ SERVERS: Dict[str, ServerSpec] = {
         packages=('com.Yostar.AzurpromiliaJP',),
         ocr_lang='ja-JP',
         asset_lang='jp',
-        utc_offset=9,
-        timezone_name='UTC+9',
-        shop_ready=False,
+        # The game runs on one server clock for every server, UTC+8: the tables say 04:00 and the JP texts say the
+        # login bonus comes at 05:00 (JST), the abyss countdown of the JP client agrees with 04:00 UTC+8
+        utc_offset=8,
+        timezone_name='UTC+8 (05:00 JST)',
     ),
 }
 

@@ -138,6 +138,10 @@ MENU_GOTO_KIBO = Asset(
             area=(1106, 58, 1140, 76), color=(58, 66, 69)
             # source='~s58_menu.webp'
         ),
+        Template(
+            lang='jp', area=(1105, 58, 1142, 77), color=(47, 48, 44)
+            # source='~jp_menu_labels.webp'
+        ),
     )
 )
 # 编队, here the kibo of a team member: the title

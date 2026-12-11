@@ -1,8 +1,12 @@
+import difflib
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from alasio.base.timer import Timer
 
+from module.base.lang import game_lang
+from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_weekly_remnant
 from tasks.combat.combat import Combat
@@ -21,7 +25,25 @@ WEEKLY_TOTAL = 3
 # Boss cards at the bottom left, one per unlocked boss
 OCR_WEEKLY_CARDS = (30, 560, 330, 665)
 # Boss name in the detail panel
-OCR_WEEKLY_TITLE = (930, 155, 1120, 200)
+# the JP names are wider: シャドウブレイズ
+OCR_WEEKLY_TITLE = (890, 150, 1170, 200)
+
+
+def boss_named(title, boss):
+    """
+    Args:
+        title (str): The title of the boss on screen, in the language of the game
+        boss (WeeklyBoss):
+
+    Returns:
+        bool: If it is this boss. A JP title may lose a glyph to the OCR (シャドウブレイズ -> ャドウブレイ).
+    """
+    text = normalize(title)
+    names = names_of(boss.cn)
+    if text in names:
+        return True
+    return game_lang() == 'jp' and len(text) >= 4 and any(
+        difflib.SequenceMatcher(None, text, name).ratio() >= 0.8 for name in names[1:])
 
 
 class WeeklyRemainCounter(DigitCounter):
@@ -74,7 +96,7 @@ class Weekly(Combat, CombatDifficulty):
         click_timer = Timer(2, count=3)
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=15):
             title = Ocr(OCR_WEEKLY_TITLE, name='WeeklyTitle').ocr_single_line(self.device.image)
-            if title.replace(' ', '') == boss.cn:
+            if boss_named(title, boss):
                 logger.info(f'Boss selected: {boss.cn}')
                 return True
             if click_timer.reached():

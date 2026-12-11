@@ -31,7 +31,7 @@ def test_server_registry_has_only_real_servers():
     assert detect_server_from_package('com.bilibili.promilia').id == 'cn_bilibili'
     assert detect_server_from_package('cn_bilibili_cloud').id == 'cn_bilibili_cloud'
     jp = detect_server_from_package('com.Yostar.AzurpromiliaJP')
-    assert jp.id == 'jp_official' and jp.asset_lang == 'jp' and jp.utc_offset == 9
+    assert jp.id == 'jp_official' and jp.asset_lang == 'jp' and jp.utc_offset == 8 and jp.reset_hour == 4
 
     alas_cfg = json.loads((ROOT / 'module/config/alas/alas_config.json').read_text(encoding='utf-8'))
     pkg_options = alas_cfg['card-Alas-Game']['Game']['PackageName']['option']

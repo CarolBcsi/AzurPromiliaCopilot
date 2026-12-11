@@ -26,6 +26,7 @@ class ShopTabSwitch(LabelSwitch):
             'ShopTab',
             area=(0, 660, 1280, 699),
             labels=('新星优荐', '甄选星品'),
+            aliases={'新星优荐': ('おすすめ', 'おススメ'), '甄选星品': ('厳選星品',)},
             dark=True,
             drag=DragList('SHOP_TAB_BAR', area=(150, 660, 1130, 699), direction='right'),
         )
@@ -76,8 +77,9 @@ SHOP_TAB = ShopTabSwitch()
 # The NEW tags above the labels are at y ~86, the labels at y ~96.
 OCR_SHOP_SUB_TABS = Ocr((430, 80, 1240, 116), name='OCR_SHOP_SUB_TABS')
 SHOP_GRID = ClickButton((430, 140, 1220, 630), name='SHOP_GRID')
-# The only text a free pack is ever opened and confirmed with, a price (¥68.00, 300) never reads like this
-FREE_CLAIM_TEXT = '免费领取'
+# The only texts a free pack is ever opened and confirmed with (CN, JP), a price (¥68.00, 300) never reads like this
+FREE_CLAIM_TEXTS = ('免费领取', '無料受け取り')
+FREE_CLAIM_TEXT = FREE_CLAIM_TEXTS[0]
 # The confirm button of a pack dialog, under the item list or the quantity selector
 OCR_SHOP_DIALOG_CONFIRM = Ocr((700, 460, 970, 490), name='OCR_SHOP_DIALOG_CONFIRM')
 SHOP_DIALOG_CONFIRM = ClickButton((690, 458, 980, 492), name='SHOP_DIALOG_CONFIRM')
@@ -93,7 +95,7 @@ class ShopReward(UI):
         tabs = []
         for result in OCR_SHOP_SUB_TABS.detect_and_ocr(self.device.image):
             x, y = result.center
-            if y < 92 or not re.search(r'[\u4e00-\u9fff]{2}', result.ocr_text):
+            if y < 92 or not re.search(r'[\u4e00-\u9fff\u3040-\u30ff]{2}', result.ocr_text):
                 continue
             tabs.append((x, result.ocr_text[:3], ClickButton((x - 50, 84, x + 50, 112), name='SHOP_SUB_TAB')))
         tabs.sort(key=lambda tab: tab[0])
@@ -148,7 +150,7 @@ class ShopReward(UI):
         for button in self.match_multi(SHOP_FREE_CLAIM, search=None):
             x1, y1, x2, y2 = button.area
             text = Ocr((x1 - 20, y1 - 5, x2 + 20, y2 + 5), name='OCR_SHOP_CARD').ocr_single_line(self.device.image)
-            if text == FREE_CLAIM_TEXT:
+            if text in FREE_CLAIM_TEXTS:
                 buttons.append(ClickButton((x1 - 30, y1 - 5, x2 + 30, y2 + 5), name='SHOP_FREE_PACK'))
         return buttons
 
@@ -164,7 +166,7 @@ class ShopReward(UI):
             return False
         text = OCR_SHOP_DIALOG_CONFIRM.ocr_single_line(self.device.image)
         timer = self.get_interval_timer(SHOP_DIALOG_CONFIRM, interval=6)
-        if text == FREE_CLAIM_TEXT:
+        if text in FREE_CLAIM_TEXTS:
             if timer.reached():
                 logger.info('Shop dialog confirm 免费领取')
                 self.device.click(SHOP_DIALOG_CONFIRM)

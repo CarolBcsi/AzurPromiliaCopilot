@@ -39,6 +39,10 @@ COOK_CHECK = Asset(
             area=(118, 128, 188, 152), color=(191, 189, 175)
             # source='~cooking_finished.webp'
         ),
+        Template(
+            lang='jp', area=(118, 125, 190, 154), color=(196, 194, 182)
+            # source='~0012.webp'
+        ),
     )
 )
 # Cooking queue: 制作完成! of a finished row, the click is the basket of that row
@@ -64,6 +68,10 @@ COOK_IDLE = Asset(
             area=(227, 461, 273, 480), color=(83, 81, 77)
             # source='~cooking_finished.webp'
         ),
+        Template(
+            lang='jp', area=(226, 394, 276, 416), color=(75, 75, 71)
+            # source='~0012.webp'
+        ),
     )
 )
 # Cooking pot: the + of the quantity row
@@ -84,6 +92,10 @@ COOK_START = Asset(
         Template(
             area=(1044, 599, 1111, 619), color=(107, 109, 110)
             # source='~cooking_finished.webp'
+        ),
+        Template(
+            lang='jp', area=(1034, 596, 1122, 622), color=(104, 106, 107)
+            # source='~0012.webp'
         ),
     )
 )

@@ -18,7 +18,8 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_CLOSE
 from assets.home.scene.asset import SEED_SHOP_CHECK, SHOP_BUY, SHOP_COIN, TALK_SHOP_ROW
 from module.base.button import ClickButton, get_button
-from module.ocr.keyword import normalize
+from module.base.lang import game_lang
+from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
 from tasks.home.keywords import HomeSeed, HomeShopGoods
@@ -50,6 +51,26 @@ SHOP_CURRENCY = ('currency', 103)
 # 栗栗花小铺 on the map of the homestead (world_markers 701301)
 SEED_SHOP_PLANE = 701001
 SEED_SHOP_POSITION = (-69.33, -2.98)
+
+
+def pack_named(text, goods):
+    """
+    Args:
+        text (str): The name of a pack as the shop shows it, normalised
+        goods (HomeShopGoods):
+
+    Returns:
+        bool: If it is this pack, in the language of the game. A JP name is cut with … when long.
+    """
+    names = names_of(goods.cn)
+    if text in names:
+        return True
+    if game_lang() != 'jp' or len(text) < 6:
+        return False
+    # cut with … in a card, or one glyph misread (…10個 as …101)
+    # (the last glyph only: 金麦の種10個 is not 金麦の種1個)
+    return any(name.startswith(text) or (len(text) == len(name) and text[:-1] == name[:-1])
+               for name in names[1:])
 
 
 def seed_packs(level=999):
@@ -206,14 +227,14 @@ class HomeSeedShop(HomeScene):
         Pages:
             in: SEED_SHOP_CHECK
         """
-        target = normalize(goods.cn)
+        names = names_of(goods.cn)
         for result in OCR_SHOP_GRID.detect_and_ocr(self.device.image):
             raw = result.ocr_text.strip()
             truncated = raw.endswith(('.', '…'))
             text = normalize(raw.rstrip('.…'))
             # Only allow prefix matching when the title is genuinely ellipsized ('丰盈玉米种子*1...');
             # exact match otherwise so '金麦种子' (1x) never false-matches '金麦种子*10' (10x).
-            if not ((len(text) >= 3 and target.startswith(text)) if truncated else (text == target)):
+            if not (len(text) >= 3 and any(name.startswith(text) for name in names) if truncated else text in names):
                 continue
             x1, y1, x2, y2 = result.box
             # the picture under the title; a card cut by the bottom of the grid does not count, a tap there
@@ -265,6 +286,9 @@ class HomeSeedShop(HomeScene):
         still = Timer(3, count=6)
         for _ in self.loop(skip_first=False, timeout=eff_timeout):
             read = self.seed_shop_panel()
+            if pack_named(read[0], goods):
+                # the name in the language of the game is the pack
+                read = (expected[0], *read[1:])
             same = (read == last)
             if same:
                 if read[:3] == expected:
@@ -306,9 +330,8 @@ class HomeSeedShop(HomeScene):
         Pages:
             in: SEED_SHOP_CHECK, the card of the pack tapped
         """
-        target = normalize(goods.cn)
         for _ in self.loop(skip_first=False, timeout=4):
-            if normalize(OCR_PACK_NAME.ocr_single_line(self.device.image)) != target:
+            if not pack_named(normalize(OCR_PACK_NAME.ocr_single_line(self.device.image)), goods):
                 continue
             # "本日限购: 5"; none of it read keeps the plan
             text = OCR_PACK_LIMIT_TEXT.ocr_single_line(self.device.image)

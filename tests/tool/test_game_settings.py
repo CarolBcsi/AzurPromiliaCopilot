@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from alasio.testing.screenshot import image
 
 from assets.settings.asset import (
@@ -16,6 +17,8 @@ from assets.settings.asset import (
     SETTINGS_OTHER_ON,
     SETTINGS_QUALITY_PERF,
 )
+from module.base.button import get_button
+from module.base.lang import set_game_lang
 from module.device.device import StuckAndClickMixin
 from tasks.base.ui import UI
 from tasks.tool import game_settings as gs_mod
@@ -221,3 +224,54 @@ def test_stuck_mixin_logs_near_miss_watched_template_hint(monkeypatch):
     assert any('FAKE_NEAR_MISS=' in w for w in warnings)
     assert any('SETTINGS_QUALITY_PERF=' in w for w in warnings)
     assert any('Graphics Quality = Performance' in w for w in warnings)
+
+
+class TestSettingsTemplatesJP:
+    """The JP client: same layout, its own words (パフォーマンス / OFF / 非表示 / 閉じる / 方向固定)."""
+
+    @pytest.fixture(autouse=True)
+    def jp(self):
+        set_game_lang('jp')
+        yield
+        set_game_lang('cn')
+
+    @image('settings/jp_graphics_set.webp')
+    def test_graphics_tab_calibrated(self, main: UI):
+        assert main.appear(SETTINGS_GRAPHICS_ON) is True
+        assert main.appear(SETTINGS_QUALITY_PERF) is True
+        assert main.appear(SETTINGS_ADAPTIVE_OFF) is True
+        assert main.appear(SETTINGS_DAMAGE_NUM_OFF) is True
+        assert main.appear(SETTINGS_GOTO_OTHER) is True
+
+    @image('settings/jp_graphics_default.webp')
+    def test_graphics_tab_default_is_not_calibrated(self, main: UI):
+        assert main.appear(SETTINGS_GRAPHICS_ON) is True
+        assert main.appear(SETTINGS_QUALITY_PERF) is False
+        assert main.appear(SETTINGS_ADAPTIVE_OFF) is False
+        assert main.appear(SETTINGS_DAMAGE_NUM_OFF) is False
+
+    @image('settings/jp_other_top_off.webp')
+    def test_other_tab_boss_intro_off(self, main: UI):
+        assert main.appear(SETTINGS_OTHER_ON) is True
+        assert main.appear(SETTINGS_GOTO_GRAPHICS) is True
+        assert main.appear(SETTINGS_BOSS_INTRO_LABEL) is True
+        assert main.appear(SETTINGS_BOSS_INTRO_OFF) is True
+
+    @image('settings/jp_other_top_on.webp')
+    def test_other_tab_boss_intro_on_is_not_off(self, main: UI):
+        assert main.appear(SETTINGS_BOSS_INTRO_LABEL) is True
+        # other rows of the page show a selected 閉じる too, only the boss intro row counts
+        row = get_button(SETTINGS_BOSS_INTRO_LABEL).area
+        search = (970, row[1] - 12, 1090, row[3] + 12)
+        assert not get_button(SETTINGS_BOSS_INTRO_OFF).match(main.device.image, search=search)
+
+    @image('settings/jp_other_bottom.webp')
+    def test_other_tab_minimap_lock(self, main: UI):
+        assert main.appear(SETTINGS_OTHER_ON) is True
+        assert main.appear(SETTINGS_MINIMAP_LOCK_LABEL) is True
+        assert main.appear(SETTINGS_MINIMAP_LOCK_DIR) is True
+
+    def test_option_words_follow_the_language(self):
+        assert gs_mod.option_words('性能', 'パフォーマンス') == ('パフォーマンス',)
+        set_game_lang('cn')
+        assert gs_mod.option_words('性能', 'パフォーマンス') == ('性能',)

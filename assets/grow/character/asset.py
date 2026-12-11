@@ -79,6 +79,10 @@ MENU_GOTO_CHARACTER = Asset(
             area=(1158, 58, 1194, 76), color=(55, 63, 67)
             # source='~s58_menu.webp'
         ),
+        Template(
+            lang='jp', area=(1152, 58, 1200, 77), color=(38, 39, 35)
+            # source='~jp_menu_labels.webp'
+        ),
     )
 )
 # Characters: the digit 1 on the dark disc of the first team slot's badge, right of a roster portrait

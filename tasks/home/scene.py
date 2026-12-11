@@ -34,6 +34,8 @@ from assets.home.scene.asset import (
     BUILD_CHECK, BUILD_CONFIRM, EXPAND_SUBMIT, FARM_GUIDE_CLOSE, FARM_MODE_ENTER, FARM_MODE_EXIT, FARM_SNAP_OFF,
     FARM_SNAP_ON, FIELD_HOE_ON, RARE_BUY, RARE_COIN, SCENE_CHECK, SEED_SHOP_CHECK, SHORTCUT_BAR)
 from module.base.button import ClickButton
+from module.base.number import AMOUNT, scale
+from module.base.words import has_word
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home, page_home_rare_shop, page_main
 from tasks.home.base import HomeUI
@@ -137,7 +139,7 @@ class HomeScene(World, HomeUI):
         Returns:
             bool: If the dialog 是否要进入家园？ / 是否要离开家园？ asks for `word` ('进入' or '离开')
         """
-        return self.appear(POPUP_CONFIRM) and word in OCR_SCENE_DIALOG.ocr_single_line(self.device.image)
+        return self.appear(POPUP_CONFIRM) and has_word(OCR_SCENE_DIALOG.ocr_single_line(self.device.image), word)
 
     def scene_enter(self):
         """
@@ -768,11 +770,10 @@ def parse_wan(text):
         int: "10万" -> 100000, "5000" -> 5000, 0 when unreadable
     """
     text = text.replace(' ', '')
-    res = re.search(r'(\d+(?:\.\d+)?)(万?)', text)
+    res = re.search(AMOUNT, text)
     if not res:
         return 0
-    value = float(res.group(1))
-    return int(value * 10000) if res.group(2) else int(value)
+    return int(float(res.group(1)) * scale(res.group(2)))
 
 
 class HomeExpand(HomeBuild):
@@ -799,7 +800,7 @@ class HomeExpand(HomeBuild):
         card = None
         state = 'failed'
         for result in results:
-            if PERMIT in result.ocr_text:
+            if has_word(result.ocr_text, PERMIT):
                 x1, y1, x2, y2 = result.box
                 card = ClickButton((x1 - 40, y1 - 110, x2 + 20, y1 - 10), name='PERMIT_CARD')
                 # the state of the card: 已售罄 or the lock of the level over its picture, else its price
@@ -807,9 +808,9 @@ class HomeExpand(HomeBuild):
                          .detect_and_ocr(self.device.image)]
                 below += [r.ocr_text for r in Ocr((x1 - 20, y1 - 75, x2 + 20, y1 - 45), name='OCR_PERMIT_STATE')
                           .detect_and_ocr(self.device.image)]
-                if any('售罄' in t for t in below):
+                if any(has_word(t, '售罄') for t in below):
                     state = 'owned'
-                elif any('解锁' in t for t in below):
+                elif any(has_word(t, '解锁') for t in below):
                     state = 'locked'
                 else:
                     state = 'open'
@@ -826,7 +827,7 @@ class HomeExpand(HomeBuild):
     def expand_buy_card(self, card):
         price = 0
         for _ in self.loop(skip_first=False, timeout=6):
-            if PERMIT in OCR_RARE_CARD_TITLE.ocr_single_line(self.device.image):
+            if has_word(OCR_RARE_CARD_TITLE.ocr_single_line(self.device.image), PERMIT):
                 # the price fades in with the card
                 price = parse_wan(OCR_RARE_PRICE.ocr_single_line(self.device.image))
                 if price == PERMIT_PRICE:
@@ -882,13 +883,14 @@ class HomeExpand(HomeBuild):
                     self.ui_additional()
                     continue
                 texts = OCR_TALK_MENU.detect_and_ocr(self.device.image)
-                if any('小铺' in r.ocr_text for r in texts) and not any(TALK_EXPAND in r.ocr_text for r in texts):
+                has_expand = any(has_word(r.ocr_text, TALK_EXPAND) for r in texts)
+                if any(has_word(r.ocr_text, '小铺') for r in texts) and not has_expand:
                     # her menu without 家园扩建: handed in before
                     logger.info('No 家园扩建 at 栗栗花, the homestead is expanded already')
                     done = True
                     break
                 for result in texts:
-                    if TALK_EXPAND in result.ocr_text:
+                    if has_word(result.ocr_text, TALK_EXPAND):
                         button = ClickButton(result.box, name='TALK_EXPAND')
                         self.click_interval(button, interval=3)
                         break
