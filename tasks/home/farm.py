@@ -495,7 +495,8 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         Buy at 栗栗花小铺 the seeds the plan would plant beyond the stock, within the daily cap and the coin reserve.
 
         Returns:
-            int: Coins spent
+            bool: If the trip to the shop was made, the warehouse is left then (coins spent or not: a pack
+                bought out today is no purchase, the trip was made all the same)
 
         Pages:
             in: page_home_seed
@@ -514,11 +515,11 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         logger.attr('SeedPurchases',
                     f'{[(g.cn, n) for g, n in purchases]}, spent {spent} of {conf.DailySpend} today (lv {level})')
         if not purchases:
-            return 0
+            return False
         cost = self.seed_shop_trip(purchases, conf.CoinReserve)
         if cost:
             record.set(spent + cost)
-        return cost
+        return True
 
     def farm_plant(self):
         """

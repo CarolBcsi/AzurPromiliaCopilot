@@ -30,6 +30,10 @@ FORGE_CHECK = Asset(
             area=(650, 66, 724, 86), color=(170, 161, 147)
             # source='~s5_forge_panel.webp'
         ),
+        Template(
+            lang='jp', area=(646, 62, 730, 88), color=(182, 174, 161)
+            # source='~jp_forge.webp'
+        ),
     )
 )
 # 锻造铺: 空闲中 of an idle row of the forging queue
@@ -42,6 +46,10 @@ FORGE_IDLE = Asset(
             area=(125, 460, 171, 479), color=(77, 76, 72)
             # source='~s5_forge_panel.webp'
         ),
+        Template(
+            lang='jp', area=(122, 458, 176, 482), color=(73, 72, 68)
+            # source='~jp_forge.webp'
+        ),
     )
 )
 # 锻造铺: 开始生产 of the forging panel
@@ -52,6 +60,10 @@ FORGE_START = Asset(
         Template(
             area=(1102, 641, 1166, 660), color=(112, 113, 115)
             # source='~s5_forge_panel.webp'
+        ),
+        Template(
+            lang='jp', area=(1092, 638, 1178, 664), color=(104, 106, 108)
+            # source='~jp_forge.webp'
         ),
     )
 )

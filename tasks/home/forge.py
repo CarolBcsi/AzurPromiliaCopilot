@@ -15,7 +15,7 @@ from alasio.logger import logger
 from assets.home.cook.asset import COOK_FINISHED
 from assets.home.produce.asset import FORGE_CHECK, FORGE_IDLE, FORGE_START
 from module.base.button import ClickButton
-from module.ocr.keyword import normalize
+from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_home_building
 from tasks.home.building import HomeBuildingList
@@ -44,7 +44,7 @@ class HomeForge(HomeBuildingList):
             HomeForging | None: The recipe of the panel, the lowest tier of its set (selected when it opens)
         """
         name = normalize(OCR_FORGE_NAME.ocr_single_line(self.device.image))
-        recipes = [f for f in HomeForging.instances.values() if normalize(f.cn) == name]
+        recipes = [f for f in HomeForging.instances.values() if name in names_of(f.cn)]
         return min(recipes, key=lambda f: f.difficulty) if recipes else None
 
     def forge_materials(self, recipe):

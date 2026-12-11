@@ -9,6 +9,7 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from module.base.button import ClickButton, get_button
+from module.base.number import AMOUNT, scale
 from module.ocr.models import OCR_MODEL
 
 
@@ -361,9 +362,10 @@ class DigitCounter(Ocr):
         """
         result = result.replace(',', '').replace(' ', '')
         result = result.replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1')
-        res = re.search(r'(\d+)/(\d+)', result)
+        # the owned part may be abbreviated: 2.1万 (CN), 1.7K (JP)
+        res = re.search(AMOUNT + r'/(\d+)', result)
         if res:
-            current, total = int(res.group(1)), int(res.group(2))
+            current, total = int(float(res.group(1)) * scale(res.group(2))), int(res.group(3))
             return current, total - current, total
         logger.warning(f'No digit counter found in {result!r}')
         return 0, 0, 0
