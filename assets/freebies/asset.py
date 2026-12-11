@@ -196,6 +196,10 @@ MENU_GOTO_EVENT = Asset(
             area=(893, 59, 923, 75), color=(74, 77, 77)
             # source='~hud_tl_spiral_open.webp'
         ),
+        Template(
+            lang='jp', area=(880, 58, 940, 77), color=(37, 41, 40)
+            # source='~jp_menu_labels.webp'
+        ),
     )
 )
 # Main menu: the label 旅录 of the journey record entry
@@ -207,6 +211,10 @@ MENU_GOTO_JOURNEY = Asset(
         Template(
             area=(838, 58, 874, 76), color=(67, 72, 67)
             # source='~s02.webp'
+        ),
+        Template(
+            lang='jp', area=(838, 58, 876, 77), color=(65, 68, 65)
+            # source='~jp_menu_labels.webp'
         ),
     )
 )

@@ -89,6 +89,10 @@ MENU_GOTO_BATTLE_PASS = Asset(
             area=(946, 59, 976, 75), color=(73, 76, 77)
             # source='~hud_tl_spiral_open.webp'
         ),
+        Template(
+            lang='jp', area=(940, 58, 992, 77), color=(68, 70, 69)
+            # source='~jp_menu_labels.webp'
+        ),
     )
 )
 # 编队 of the main menu
