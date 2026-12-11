@@ -265,7 +265,7 @@ class ProductionPanel(HomeUI):
             found = self._match_recipe_cell_text(name, target, cells, grid=grid)
             if found is not None:
                 return found
-        if grid and game_lang() == 'jp':
+        if game_lang() == 'jp':
             return self._match_recipe_cell_fuzzy(name, names[1:], cells)
         return None
 
@@ -277,8 +277,13 @@ class ProductionPanel(HomeUI):
         """
         scored = []
         for text, button, *_ in cells:
-            score = max((difflib.SequenceMatcher(None, _plain_kana(text), _plain_kana(target)).ratio()
-                         for target in targets), default=0)
+            plain = _plain_kana(text)
+            score = max((difflib.SequenceMatcher(None, plain, _plain_kana(target)).ratio() for target in targets),
+                        default=0)
+            if len(plain) >= 5:
+                # a long name is cut with … in a list: its head
+                score = max(score, max((difflib.SequenceMatcher(None, plain, _plain_kana(target)[:len(plain)]).ratio()
+                                        for target in targets), default=0))
             scored.append((score, button))
         scored.sort(key=lambda item: -item[0])
         if scored and scored[0][0] >= 0.74 and (len(scored) == 1 or scored[0][0] - scored[1][0] >= 0.1):
