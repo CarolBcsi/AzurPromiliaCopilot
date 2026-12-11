@@ -55,7 +55,8 @@ SPAWNER_ITEMS = _spawner_items()
 
 
 # Names of a wild egg on its row and its toast, e.g. 神秘的蛋？？, 普通的恩赞奇波蛋x1
-EGG_NAMES = ['神秘的蛋', '奇波蛋']
+# The row of a wild egg, CN then JP (謎のタマゴ？？)
+EGG_NAMES = ['神秘的蛋', '奇波蛋', '謎のタマゴ', 'キボのタマゴ']
 # Tools of the categories whose rows are not named after their items: a single row of that tool is theirs
 NODE_TOOLS = {'stone': ('hit',), 'ore': ('hit',), 'tree': ('chop',), 'fruit': ('hit', 'chop')}
 # Rows of these tools go on dropping after the first toast

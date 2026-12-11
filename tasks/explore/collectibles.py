@@ -3451,7 +3451,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             row = self.interact_row(EGG_INTERACTIONS)
             if row is None:
                 for res in OCR_EGG_PROMPT.detect_and_ocr(self.device.image):
-                    if '神秘的蛋' in res.ocr_text or '奇波蛋' in res.ocr_text:
+                    if any(name in res.ocr_text for name in ('神秘的蛋', '奇波蛋', '謎のタマゴ', 'キボのタマゴ')):
                         row = res.button
                         break
             if row is not None:
