@@ -20,6 +20,7 @@ from alasio.logger import logger
 
 from assets.freebies.asset import SHOP_DIALOG_CLOSE
 from module.base.button import ClickButton
+from module.base.number import AMOUNT, scale
 from module.ocr.ocr import Ocr, OcrResultButton, to_halfwidth
 from tasks.base.ui import UI
 from tasks.shop.keywords import ShopGoods
@@ -77,11 +78,10 @@ def parse_price(text):
     if '免费' in text:
         return 0
     text = next((token for token in text.replace(',', '').split() if re.search(r'\d', token)), '')
-    res = re.search(r'(\d+(?:\.\d+)?)(万?)', text)
+    res = re.search(AMOUNT, text)
     if not res:
         return -1
-    value = float(res.group(1))
-    return int(round(value * 10000)) if res.group(2) else int(value)
+    return int(round(float(res.group(1)) * scale(res.group(2))))
 
 
 def parse_limit(text):

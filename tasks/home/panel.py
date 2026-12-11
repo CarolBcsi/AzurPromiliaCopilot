@@ -12,7 +12,9 @@ The production panel of 建筑管理: one screen for the cooking pot, the 工作
 - The card: the quantity between MIN - and + is a number field, a tap opens the input box of Android. The card of a
   dish has its quality and effects above it, its quantity row is 12 px higher than the one of goods: PANEL_MIN tells.
 """
+import difflib
 import re
+import unicodedata
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -20,7 +22,9 @@ from alasio.logger import logger
 from assets.home.cook.asset import COOK_FINISHED, COOK_IDLE, COOK_START
 from assets.home.produce.asset import PANEL_MIN, PRODUCE_LOCKED
 from module.base.button import ClickButton, get_button
-from module.ocr.keyword import normalize
+from module.base.lang import game_lang
+from module.base.number import AMOUNT, scale
+from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Digit, Duration, Ocr
 from module.ui.draggable_list import DragList
 from module.ui.switch import Switch
@@ -35,18 +39,27 @@ PANEL_RECIPES = DragList('PANEL_RECIPES', (345, 175, 825, 640))
 OCR_PANEL_NAME = Ocr((866, 146, 1001, 169), name='OCR_PANEL_NAME')
 OCR_PANEL_STOCK = Digit((865, 171, 977, 193), name='OCR_PANEL_STOCK')
 OCR_PANEL_MATERIALS = Ocr((845, 255, 1060, 385), name='OCR_PANEL_MATERIALS')
-REGEX_MATERIAL = re.compile(r'(\d+(?:\.\d+)?)(万?)/(\d+)')
+REGEX_MATERIAL = re.compile(AMOUNT + r'/(\d+)')
 # The qualities a dish is named with on its card, 1 to 5
-DISH_QUALITIES = ('普通', '优质', '卓越', '完美', '臻品')
+DISH_QUALITIES = ('普通', '优质', '卓越', '完美', '臻品', '普通の', '上質な', '極上の', '逸品の', '至高の')
 # The queue: 空闲中 of the first row at y=395, a working row shows made/total and the time left
 PANEL_QUEUE = ClickButton((150, 370, 345, 645), name='PANEL_QUEUE')
 PANEL_ROWS = 4
 PANEL_ROW_Y = 395
 PANEL_ROW_PITCH = 66
+# The columns of the recipe grid: the centre of the first, the distance to the next
+PANEL_GRID_COLUMNS = 4
+PANEL_GRID_X0 = 432
+PANEL_GRID_PITCH = 98
 # Tabs, centred on x=585 above the recipes, the selected one orange
 PANEL_TAB_CENTRE = 585
 PANEL_TAB_PITCH = 96
 PANEL_TAB_Y = (115, 170)
+
+
+def _plain_kana(text):
+    """The kana without their voicing marks: OCR drops or adds them (ポ <-> ホ)."""
+    return ''.join(c for c in unicodedata.normalize('NFD', text) if c not in '\u3099\u309a')
 
 
 def parse_material(text):
@@ -60,7 +73,7 @@ def parse_material(text):
     result = REGEX_MATERIAL.search(text.replace(',', '').replace(' ', ''))
     if result is None:
         return None
-    owned = float(result.group(1)) * (10000 if result.group(2) else 1)
+    owned = float(result.group(1)) * scale(result.group(2))
     return int(owned), int(result.group(3))
 
 
@@ -174,13 +187,60 @@ class ProductionPanel(HomeUI):
         Args:
             name (str): Name of a recipe, a dish is shown with its quality in front (普通小份波波饼)
         """
-        text, target = normalize(OCR_PANEL_NAME.ocr_single_line(self.device.image)), normalize(name)
-        return text == target or (text.endswith(target) and text[:-len(target)] in DISH_QUALITIES)
+        text = normalize(OCR_PANEL_NAME.ocr_single_line(self.device.image))
+        names = names_of(name)
+        for target in names:
+            if text == target or (text.endswith(target) and text[:-len(target)] in DISH_QUALITIES):
+                return True
+        # JP: a long name wraps in the card, the line read holds its head (普通のコーンクラッ|カー)
+        for target in names[1:]:
+            for quality in DISH_QUALITIES:
+                head = text[len(quality):]
+                if text.startswith(quality) and len(head) >= 5 and (
+                        target.startswith(head)
+                        or difflib.SequenceMatcher(None, _plain_kana(head), _plain_kana(target[:len(head)])).ratio()
+                        >= 0.8):
+                    return True
+        return False
+
+    def _panel_recipe_cells_by_column(self):
+        """
+        The JP captions wrap to two lines inside their cell and the lines of neighbours glue into one
+        another when the panel is read at once: each column of the grid is read on its own and the lines of
+        one caption (a gap under 14 px) are joined.
+        """
+        cells = []
+        for column in range(PANEL_GRID_COLUMNS):
+            cx = PANEL_GRID_X0 + PANEL_GRID_PITCH * column
+            lines = []
+            for result in Ocr((cx - 56, 175, cx + 56, 640), name='OCR_PANEL_COLUMN').detect_and_ocr(
+                    self.device.image):
+                text = result.ocr_text.strip()
+                # the NEW tag of a recipe not seen yet and its decoration
+                if not re.sub(r'[newv十+]', '', normalize(text)):
+                    continue
+                lines.append((result.box, text))
+            lines.sort(key=lambda line: line[0][1])
+            groups = []
+            for box, text in lines:
+                if groups and box[1] - groups[-1][1][3] < 14:
+                    groups[-1][0].append(text)
+                    head = groups[-1][1]
+                    groups[-1][1] = (min(head[0], box[0]), head[1], max(head[2], box[2]), box[3])
+                else:
+                    groups.append([[text], box])
+            for texts, box in groups:
+                x1, y1, x2, y2 = box
+                button = ClickButton((cx - 30, y1 - 70, cx + 30, y1 - 20), name=f'RECIPE_{"".join(texts)}')
+                cells.append((normalize(''.join(texts)), button, cx, y1, cx - 48, cx + 48))
+        return cells
 
     def _panel_recipe_cells(self, grid=True):
         """
         Read the recipe cells in the current view as `(normalized_text, click_button, cx, y1)`.
         """
+        if grid and game_lang() == 'jp':
+            return self._panel_recipe_cells_by_column()
         cells = []
         for result in OCR_PANEL_RECIPES.detect_and_ocr(self.device.image):
             # neighbouring captions may come back as one line, "大块头炭烤肉 红萝排骨汤"
@@ -200,7 +260,32 @@ class ProductionPanel(HomeUI):
         return cells
 
     def _match_recipe_cell(self, name, cells, grid=True):
-        target = normalize(name)
+        names = names_of(name)
+        for target in names:
+            found = self._match_recipe_cell_text(name, target, cells, grid=grid)
+            if found is not None:
+                return found
+        if grid and game_lang() == 'jp':
+            return self._match_recipe_cell_fuzzy(name, names[1:], cells)
+        return None
+
+    @staticmethod
+    def _match_recipe_cell_fuzzy(name, targets, cells):
+        """
+        A JP caption is read with a glyph wrong or lost now and then (製 cut by the edge of its column, カー read as
+        力一): the cell whose text is clearly the closest to the name, and clearly closer than the next one.
+        """
+        scored = []
+        for text, button, *_ in cells:
+            score = max((difflib.SequenceMatcher(None, _plain_kana(text), _plain_kana(target)).ratio()
+                         for target in targets), default=0)
+            scored.append((score, button))
+        scored.sort(key=lambda item: -item[0])
+        if scored and scored[0][0] >= 0.74 and (len(scored) == 1 or scored[0][0] - scored[1][0] >= 0.1):
+            return ClickButton(scored[0][1].area, name=f'RECIPE_{name}')
+        return None
+
+    def _match_recipe_cell_text(self, name, target, cells, grid=True):
         for text, button, _, _, _, _ in cells:
             if text == target:
                 return ClickButton(button.area, name=f'RECIPE_{name}')
@@ -402,7 +487,7 @@ class ProductionPanel(HomeUI):
         out = []
         for result in sorted(OCR_PANEL_MATERIALS.detect_and_ocr(self.device.image), key=lambda r: r.box[0]):
             text = result.ocr_text
-            if '万' in text or not re.search(r'\d', text):
+            if re.search(r'[万萬KkMm]', text) or not re.search(r'\d', text):
                 counter = parse_material(text)
             elif '/' not in text and len(re.findall(r'\d', text)) < 2:
                 # Ignore stray single-digit labels (e.g. quantity spinner '1') that cannot be an owned/need ratio
@@ -489,7 +574,7 @@ class ProductionPanel(HomeUI):
                     ):
                         logger.info(f'Panel batch accepted (materials {materials_before} -> {materials_now})')
                         return True
-            if self.appear_then_click(COOK_START, interval=3):
+            if self.appear_then_click(COOK_START, interval=6):
                 clicked = True
                 continue
             if self.ui_additional():

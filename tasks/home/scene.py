@@ -34,6 +34,7 @@ from assets.home.scene.asset import (
     BUILD_CHECK, BUILD_CONFIRM, EXPAND_SUBMIT, FARM_GUIDE_CLOSE, FARM_MODE_ENTER, FARM_MODE_EXIT, FARM_SNAP_OFF,
     FARM_SNAP_ON, FIELD_HOE_ON, RARE_BUY, RARE_COIN, SCENE_CHECK, SEED_SHOP_CHECK, SHORTCUT_BAR)
 from module.base.button import ClickButton
+from module.base.number import AMOUNT, scale
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home, page_home_rare_shop, page_main
 from tasks.home.base import HomeUI
@@ -768,11 +769,10 @@ def parse_wan(text):
         int: "10万" -> 100000, "5000" -> 5000, 0 when unreadable
     """
     text = text.replace(' ', '')
-    res = re.search(r'(\d+(?:\.\d+)?)(万?)', text)
+    res = re.search(AMOUNT, text)
     if not res:
         return 0
-    value = float(res.group(1))
-    return int(value * 10000) if res.group(2) else int(value)
+    return int(float(res.group(1)) * scale(res.group(2)))
 
 
 class HomeExpand(HomeBuild):

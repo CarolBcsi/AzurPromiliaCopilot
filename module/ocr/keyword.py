@@ -43,6 +43,42 @@ def normalize(text):
     return ''.join(c for c in text if not unicodedata.category(c).startswith(('P', 'S', 'Z', 'C')))
 
 
+_NAMES = {'size': -1, 'index': {}}
+
+
+def _all_subclasses(cls):
+    for sub in cls.__subclasses__():
+        yield sub
+        yield from _all_subclasses(sub)
+
+
+def names_of(cn):
+    """
+    A thing the code names by its CN text is shown by the game in its own language: the texts of it in every
+    language, normalised, from every keyword that has this CN text.
+
+    Args:
+        cn (str): The CN text, e.g. a recipe name
+
+    Returns:
+        tuple[str, ...]: normalize(cn) first, then the other languages (JP names of the keywords of that name)
+    """
+    classes = list(_all_subclasses(Keyword))
+    size = sum(len(c.instances) for c in classes)
+    if size != _NAMES['size']:
+        index = {}
+        for c in classes:
+            for kw in c.instances.values():
+                names = index.setdefault(normalize(kw.cn), [])
+                for lang in LANGUAGES[1:]:
+                    text = normalize(getattr(kw, lang, ''))
+                    if text and text not in names:
+                        names.append(text)
+        _NAMES.update(size=size, index=index)
+    key = normalize(cn)
+    return (key, *_NAMES['index'].get(key, ()))
+
+
 class KeywordNotFound(ScriptError):
     pass
 
