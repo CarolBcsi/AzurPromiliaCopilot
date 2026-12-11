@@ -31,6 +31,7 @@ from alasio.logger import logger
 import module.notify as apc_notify
 from assets.base.page.asset import MENU_BACK, MENU_CLOSE
 from module.base.button import ClickButton
+from module.base.words import has_word
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_menu
 from tasks.base.ui import UI
@@ -467,7 +468,7 @@ class PamiLetterReward(UI):
         """True when the 帕米邮局 screen (with 同伴来信 / 交游来信 / 旅途来信 sidebar) is visible."""
         texts = [r.ocr_text for r in Ocr(OCR_PAMI_TABS, name='OCR_PAMI_TABS').detect_and_ocr(self.device.image)]
         joined = ''.join(texts)
-        hits = sum(1 for tok in ('同伴', '交游', '旅途') if tok in joined)
+        hits = sum(1 for tok in ('同伴', '交游', '旅途') if has_word(joined, tok))
         return hits >= 2
 
     def pami_post_open(self) -> bool:
@@ -487,7 +488,7 @@ class PamiLetterReward(UI):
                 continue
             # Inside the MORE radial drawer, tap 帕米邮局
             drawer = Ocr(OCR_MORE_DRAWER, name='OCR_MORE_DRAWER').detect_and_ocr(self.device.image)
-            pami_hit = next((r for r in drawer if '帕米' in r.ocr_text or '邮局' in r.ocr_text), None)
+            pami_hit = next((r for r in drawer if has_word(r.ocr_text, '帕米') or has_word(r.ocr_text, '邮局')), None)
             if pami_hit is not None:
                 if self.click_interval(MORE_PAMI_POST_BUTTON, interval=2.5):
                     continue
