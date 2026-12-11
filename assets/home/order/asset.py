@@ -48,7 +48,9 @@ ORDER_SUBMIT = Asset(
             # source='~orders_ready.webp'
         ),
         Template(
-            lang='jp', area=(503, 471, 563, 495), color=(227, 197, 102)
+            lang='jp', area=(503, 471, 563, 495), color=(227, 197, 102),
+            # the button of this template when it sits where it was cut (a match elsewhere moves it)
+            button=(459, 467, 609, 495)
             # source='~jp_order_board.webp'
         ),
     )
