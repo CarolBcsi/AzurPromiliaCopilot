@@ -1,7 +1,7 @@
 import pytest
 from alasio.testing.screenshot import image
 
-from assets.home.cook.asset import COOK_CHECK, COOK_IDLE, COOK_START
+from assets.home.cook.asset import COOK_CHECK, COOK_START
 from module.base.lang import set_game_lang
 from tasks.home.home import HomeCookTask
 from tasks.home.panel import parse_material
@@ -30,7 +30,8 @@ class TestCookJP:
         assert 'コーンクラッ' in ''.join(names)
         assert main.panel_recipe_cell('友爱团子') is not None
         # a glyph lost or wrong in a caption still finds it, an unseen recipe is not guessed
-        assert main.panel_recipe_cell('红萝排骨汤') is None
+        assert main.panel_recipe_cell('红萝排骨汤') is not None  # 紅あまコンソメスープ
+        assert main.panel_recipe_cell('大块头炭烤肉') is None
 
     @image('home/jp_cook_queue.webp')
     def test_queue_rows(self, main: HomeCookTask):
