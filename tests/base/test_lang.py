@@ -39,3 +39,15 @@ def test_search_area_at_screen_edge_is_clamped():
     image = np.zeros((720, 1280, 3), dtype=np.uint8)
     area = state._search_area(image)
     assert area[1] == 0 and area[3] <= 720 and area[3] > area[1]
+
+
+def test_jp_shop_is_not_ready_cn_is():
+    from module.config.server import SERVERS
+    assert SERVERS['jp_official'].shop_ready is False
+    assert all(spec.shop_ready for sid, spec in SERVERS.items() if sid != 'jp_official')
+    app = AppControl.__new__(AppControl)
+    app.config = SimpleNamespace(Game_PackageName='com.Yostar.AzurpromiliaJP', Game_CustomPackage='')
+    try:
+        assert app.shop_ready is False
+    finally:
+        set_game_lang('cn')

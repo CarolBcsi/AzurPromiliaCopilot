@@ -38,6 +38,8 @@ class ServerSpec:
     reset_minute: int = 0
     timezone_name: str = 'UTC+8'
     is_cloud_host: bool = False
+    # Shop prices of the server are real money until the words that guard a payment exist in its language
+    shop_ready: bool = True
 
     @property
     def primary_package(self) -> str:
@@ -80,6 +82,7 @@ SERVERS: Dict[str, ServerSpec] = {
         asset_lang='jp',
         utc_offset=9,
         timezone_name='UTC+9',
+        shop_ready=False,
     ),
 }
 

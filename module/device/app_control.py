@@ -75,6 +75,16 @@ class AppControl(Connection):
         _ = self.package
         return self._server
 
+    @property
+    def shop_ready(self):
+        """
+        Whether the shop tasks may run: the shop of a server whose payment words are not known buys with real money.
+
+        Returns:
+            bool:
+        """
+        return self.server.shop_ready
+
     def _detect_package(self):
         """
         Package name of the game, from Game.PackageName / Game.CustomPackage or auto-detected on the device.

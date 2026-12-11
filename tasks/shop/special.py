@@ -146,6 +146,10 @@ class SpecialExchangeUI(ShopClerk, WorldInteract, World):
 class SpecialExchange(SpecialExchangeUI):
     @alasio_task('SpecialExchange')
     def run(self):
+        if not getattr(self.device, 'shop_ready', True):
+            logger.warning('The shop of this server is not supported yet: its prices are real money, nothing is bought')
+            self.config.task_delay(server_update='weekday1-04:00')
+            return
         if self.special_trade() < 0:
             # the village chief was not reached, try again later today
             self.config.task_delay(minute=120)

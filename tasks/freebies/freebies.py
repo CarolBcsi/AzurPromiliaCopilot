@@ -1,4 +1,5 @@
 from alasio.base.scheduler.task_entry import alasio_task
+from alasio.logger import logger
 
 from tasks.freebies.achievement import AchievementReward
 from tasks.freebies.codex import CodexReward
@@ -29,5 +30,8 @@ class Freebies(Mail, SignIn, JourneyReward, EventReward, CodexReward, Achievemen
         if self.config.Freebies.Achievement:
             self.achievement_claim()
         if self.config.Freebies.Shop:
-            self.shop_claim_all()
+            if getattr(self.device, 'shop_ready', True):
+                self.shop_claim_all()
+            else:
+                logger.warning('The shop of this server is not supported yet: its free packs are not claimed')
         self.config.task_delay(server_update=True)

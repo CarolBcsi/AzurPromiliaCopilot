@@ -47,5 +47,9 @@ class Shop(MallShop, ShinyShop):
 
     @alasio_task('Shop')
     def run(self):
+        if not getattr(self.device, 'shop_ready', True):
+            logger.warning('The shop of this server is not supported yet: its prices are real money, nothing is bought')
+            self.config.task_delay(server_update=True)
+            return
         self.shop_run()
         self.config.task_delay(server_update=True)
