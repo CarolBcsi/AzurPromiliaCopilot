@@ -73,8 +73,8 @@ SEED_DEPOSIT = Asset(
             # source='~farm_wheat_add.webp'
         ),
         Template(
-            lang='jp', area=(609, 501, 679, 529), color=(101, 102, 104)
-            # source='~jp_seed_card.webp'
+            lang='jp', area=(130, 501, 200, 527), color=(104, 106, 107)
+            # source='~jp_seed_card1.webp'
         ),
     )
 )
