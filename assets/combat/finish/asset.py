@@ -92,6 +92,10 @@ DEFEAT_EXIT = Asset(
             area=(420, 563, 491, 588), color=(99, 100, 102)
             # source='~daily_silver_auto_result.webp'
         ),
+        Template(
+            lang='jp', area=(423, 564, 511, 589), color=(101, 103, 104)
+            # source='~jp_defeat.webp'
+        ),
     )
 )
 # Open-world defeat page: centered 复苏 button (no 退出挑战 / 再次挑战)

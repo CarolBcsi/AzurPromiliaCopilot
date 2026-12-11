@@ -82,3 +82,11 @@ class TestAbyssJP:
             assert main.appear(ABYSS_ROOM_CLEAR)
         finally:
             set_game_lang('cn')
+
+    @image('abyss/jp_duel_defeat.webp')
+    def test_duel_defeat_is_left_with_the_exit_button(self, main: Abyss):
+        set_game_lang('jp')
+        try:
+            assert main.combat_execute_end() is False
+        finally:
+            set_game_lang('cn')
