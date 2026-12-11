@@ -766,8 +766,9 @@ class AbyssUI(Combat):
             out: page_main, where the big map opens
         """
         from tasks.map.world.world import World
+        # Out of the abyss with this class, its popups are known here (the question of a stage in progress)
+        self.ui_goto_main()
         world = World(config=self.config, device=self.device)
-        world.ui_goto_main()
         world.device.screenshot()
         if not world.is_indoors():
             return False
