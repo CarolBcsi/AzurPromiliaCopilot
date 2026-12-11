@@ -13,6 +13,10 @@ COMMISSION_GOTO_MAIN = Asset(
             area=(762, 154, 838, 173), color=(196, 193, 187)
             # source='~wf3_after_back.webp'
         ),
+        Template(
+            lang='jp', area=(762, 142, 942, 166), color=(222, 221, 218)
+            # source='~jp_commission_hub.webp'
+        ),
     )
 )
 # Daily commission catalog: the title 日常委托

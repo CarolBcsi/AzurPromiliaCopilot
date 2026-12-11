@@ -60,6 +60,10 @@ COMMISSION_GOTO_DAILY = Asset(
             area=(850, 474, 918, 498), color=(202, 199, 192)
             # source='~commission_resources_ready.webp'
         ),
+        Template(
+            lang='jp', area=(843, 466, 968, 494), color=(221, 216, 209)
+            # source='~jp_commission_hub.webp'
+        ),
     )
 )
 # Commission hub: label of the 往厄残影 card
