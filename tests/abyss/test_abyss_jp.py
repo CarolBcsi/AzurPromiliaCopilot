@@ -60,3 +60,12 @@ class TestAbyssJP:
             assert [found[x] for x in sorted(found)][:4] == [1, 2, 3, 4]
         finally:
             set_game_lang('cn')
+
+    @image('abyss/jp_team_not_full.webp')
+    def test_team_not_full_question_is_confirmed(self, main: Abyss):
+        set_game_lang('jp')
+        try:
+            assert main.handle_combat_popup() is True
+            assert [str(getattr(b, 'name', b)) for b in main.device.clicks] == ['POPUP_CONFIRM']
+        finally:
+            set_game_lang('cn')

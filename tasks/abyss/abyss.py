@@ -17,6 +17,7 @@ from assets.abyss.page.asset import (
     ABYSS_PRESET, ABYSS_PRESET_CHECK, ABYSS_REWARDS_CHECK, ABYSS_STAGES_CHECK, ABYSS_START, ABYSS_TEAM_EMPTY,
 )
 from assets.abyss.stage.asset import ABYSS_STAGE_LOCK
+from assets.base.popup.asset import POPUP_CONFIRM
 from assets.base.page.asset import MENU_BACK
 from assets.combat.finish.asset import DEFEAT_EXIT
 from module.base.button import ClickButton
@@ -81,6 +82,9 @@ TEAM_TABS = (
     ClickButton((775, 245, 825, 285), name='ABYSS_TEAM_1'),
     ClickButton((775, 425, 825, 465), name='ABYSS_TEAM_2'),
 )
+# The question before a fight with a team that is not full, CN then JP (現在の編成が満員ではありません)
+OCR_ABYSS_CONFIRM_BODY = Ocr((240, 320, 1040, 390), name='OCR_ABYSS_CONFIRM_BODY')
+TEAM_NOT_FULL_WORDS = ('未满', '未滿', '満員ではありません')
 # Boss level boxes on dual-team stage panel (Team 1 top row, Team 2 bottom row)
 OCR_ABYSS_BOSS_LEVEL_DUAL = (
     (512, 260, 600, 295),
@@ -549,6 +553,15 @@ class AbyssUI(Combat):
         # The buff of the stage when its fight begins, 点击任意处关闭
         if self.appear_then_click(ABYSS_BUFF_CLOSE, interval=2):
             return True
+        # A team that is not full (a member without its kibo, a slot empty): the game asks once before it starts.
+        # Only that question is confirmed, the dialog is told by its text
+        if self.appear(POPUP_CONFIRM, interval=2):
+            body = OCR_ABYSS_CONFIRM_BODY.ocr_single_line(self.device.image).replace(' ', '')
+            if any(word in body for word in TEAM_NOT_FULL_WORDS):
+                logger.info(f'The team is not full, start anyway: {body!r}')
+                self.device.click(POPUP_CONFIRM)
+                self.interval_reset(POPUP_CONFIRM, interval=2)
+                return True
         if self._abyss_stage is not None:
             room_idx = self._abyss_room_index
             if 0 <= room_idx < len(self._abyss_stage.rooms) and self._abyss_stage.rooms[room_idx].buff_choices:
