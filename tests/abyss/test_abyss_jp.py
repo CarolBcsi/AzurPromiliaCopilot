@@ -101,3 +101,21 @@ class TestAbyssJP:
             assert any(word in text for word in SAVE_PROGRESS_WORDS)
         finally:
             set_game_lang('cn')
+
+    @image('abyss/jp_resume_prompt.webp')
+    def test_stage_in_progress_is_resumed(self, main: Abyss):
+        set_game_lang('jp')
+        try:
+            assert main.handle_abyss_resume() is True
+            assert [str(getattr(b, 'name', b)) for b in main.device.clicks] == ['ABYSS_SAVE_EXIT']
+        finally:
+            set_game_lang('cn')
+
+    @image('abyss/jp_modes.webp')
+    def test_mode_page_is_not_a_resume_prompt(self, main: Abyss):
+        set_game_lang('jp')
+        try:
+            assert main.handle_abyss_resume() is False
+            assert main.device.clicks == []
+        finally:
+            set_game_lang('cn')

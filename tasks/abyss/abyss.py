@@ -90,6 +90,8 @@ OCR_ABYSS_CONFIRM_BODY = Ocr((240, 320, 1040, 390), name='OCR_ABYSS_CONFIRM_BODY
 TEAM_NOT_FULL_WORDS = ('未满', '未滿', '満員ではありません')
 # The question when the stage is left: keep its progress, CN then JP
 SAVE_PROGRESS_WORDS = ('进度', '進度', '進行度')
+# The question on entering with a stage in progress, CN then JP
+RESUME_WORDS = ('进行中的挑战', '進行中のチャレンジ')
 # The right button of that dialog (保存并退出 / 保存して終了), where the confirm button of every dialog is
 ABYSS_SAVE_EXIT = ClickButton((765, 447, 990, 477), name='ABYSS_SAVE_EXIT')
 # Boss level boxes on dual-team stage panel (Team 1 top row, Team 2 bottom row)
@@ -676,6 +678,33 @@ class AbyssUI(Combat):
                     logger.info(f'Leave the stage, keep its progress: {body!r}')
                     self.device.click(ABYSS_SAVE_EXIT)
                     self.interval_reset(POPUP_CANCEL, interval=3)
+
+    def handle_abyss_resume(self):
+        """
+        The question on entering 日渡尘影 when a stage was left with its progress kept (JP: 進行中のチャレンジが
+        あります。保存されている進行状況から再開しますか？ with 挑戦放棄 / 挑戦再開): the right button goes on from
+        the room saved, nothing already won is thrown away. Told by its text, once the white panel of a dialog is
+        on screen.
+
+        Returns:
+            bool: If clicked
+        """
+        panel = self.device.image[330:400, 330:950]
+        if float(panel.mean()) < 175.:
+            return False
+        body = OCR_ABYSS_CONFIRM_BODY.ocr_single_line(self.device.image).replace(' ', '')
+        if not any(word in body for word in RESUME_WORDS):
+            return False
+        if self.get_interval_timer(ABYSS_SAVE_EXIT, interval=3).reached():
+            logger.info(f'A stage is in progress, go on from it: {body!r}')
+            self.device.click(ABYSS_SAVE_EXIT)
+            self.interval_reset(ABYSS_SAVE_EXIT, interval=3)
+        return True
+
+    def ui_additional(self):
+        if self.handle_abyss_resume():
+            return True
+        return super().ui_additional()
 
     def combat_leftover(self, skip_first_screenshot=True):
         """
