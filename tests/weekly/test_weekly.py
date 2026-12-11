@@ -32,6 +32,6 @@ class TestWeeklyJP:
         set_game_lang('jp')
         try:
             # 暗焰兽 is シャドウブレイズ, already the boss of the page
-            assert main.weekly_boss_set(WeeklyBoss.find('暗焰兽'), skip_first_screenshot=False)
+            assert main.weekly_boss_set(WeeklyBoss.find('暗焰兽'))
         finally:
             set_game_lang('cn')

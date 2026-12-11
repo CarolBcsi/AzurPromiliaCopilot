@@ -36,6 +36,10 @@ COMBAT_SOLO = Asset(
             lang='jp', area=(1091, 557, 1196, 581), color=(90, 91, 93)
             # source='~page_dungeon_daily.webp'
         ),
+        Template(
+            lang='jp', frame=2, area=(1082, 642, 1186, 668), color=(84, 84, 84)
+            # source='~jp_weekly_page.webp'
+        ),
     )
 )
 # Crisis catalog: text of the tilted 单人挑战 button
