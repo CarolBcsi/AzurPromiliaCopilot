@@ -72,6 +72,10 @@ SEED_DEPOSIT = Asset(
             area=(130, 503, 200, 527), color=(71, 73, 75)
             # source='~farm_wheat_add.webp'
         ),
+        Template(
+            lang='jp', area=(609, 501, 679, 529), color=(101, 102, 104)
+            # source='~jp_seed_card.webp'
+        ),
     )
 )
 # Seed warehouse: 待添加 under the first queue slot, the queue is empty
@@ -82,6 +86,10 @@ SEED_SLOT_EMPTY = Asset(
         Template(
             area=(292, 281, 340, 299), color=(209, 202, 183)
             # source='~farm_wheat_deposit.webp'
+        ),
+        Template(
+            lang='jp', area=(284, 279, 346, 300), color=(212, 205, 187)
+            # source='~jp_seed_queue.webp'
         ),
     )
 )
