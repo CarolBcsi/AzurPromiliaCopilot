@@ -746,7 +746,10 @@ class AbyssUI(Combat):
         if end:
             self.combat_finish()
         else:
+            # A fight lost counts like any other of the day: the next try is tomorrow, not the same minute
             self.combat_defeat_exit()
+            self.config.AbyssLossesToday.add(1)
+            logger.warning('A stage left on screen was lost, the next try is tomorrow')
         return True
 
     def abyss_end_outdoors(self):
