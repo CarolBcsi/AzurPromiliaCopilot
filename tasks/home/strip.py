@@ -70,18 +70,25 @@ class HomeStrip(HomeUI):
                 stacks.append(button)
         return stacks
 
-    def strip_stars(self, star, button, band):
+    def strip_stars(self, star, button, band, pitch=0):
         """
         Args:
             star: The template of one star, SEED_STAR or FOOD_STAR
             button (ClickButton): Icon of a stack
             band (tuple[int, int]): (y1, y2) of the stars in the strip
+            pitch (float): Distance between two stars. A star hidden under its neighbour is not matched on the JP
+                client, the count is then read off the span of the stars found
 
         Returns:
             int: Stars under the icon, 0 for an item without qualities
         """
         x = stack_center(button)
-        return len(self.match_multi(star, search=(x - 48, band[0], x + 48, band[1])))
+        found = self.match_multi(star, search=(x - 48, band[0], x + 48, band[1]))
+        if pitch and len(found) >= 2:
+            left = min(r.area[0] for r in found)
+            right = max(r.area[0] for r in found)
+            return max(len(found), round((right - left) / pitch) + 1)
+        return len(found)
 
     @staticmethod
     def stack_area(button, offset):

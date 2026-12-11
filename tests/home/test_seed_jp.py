@@ -44,3 +44,14 @@ def test_pack_names_in_both_languages():
     assert pack_named(normalize(goods.jp)[:-1] + '1', goods)
     assert pack_named(normalize(goods.jp)[:7], goods)
     assert not pack_named(normalize('云棉种子*1'), goods)
+
+
+class TestSeedStarsJP:
+    @image('home/jp_seed_card.webp')
+    def test_stack_of_a_quality_by_its_stars(self, main: Home):
+        # the JP stars overlap: one of four is not matched alone, the count is read off their span
+        from tasks.home.keywords import HomeSeed
+        for seed_id, x in ((1, 123), (4, 253), (5, 383)):
+            button = main.seed_stack(HomeSeed.find(seed_id))
+            assert button is not None and abs((button.area[0] + button.area[2]) // 2 - x) < 20, seed_id
+        assert main.seed_stack(HomeSeed.find(3)) is None
