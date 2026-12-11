@@ -154,6 +154,10 @@ SOUL_GET = Asset(
             area=(1172, 630, 1228, 652), color=(218, 205, 170)
             # source='~soul_get.webp'
         ),
+        Template(
+            lang='jp', area=(1163, 633, 1222, 654), color=(226, 213, 175)
+            # source='~jp_soulget.webp'
+        ),
     )
 )
 # Battle pass: bottom tab 奖励 selected (white text on the blue pill); click to select it
