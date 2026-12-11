@@ -10,6 +10,7 @@ _path_ = 'assets/planner'
 BAG_SUB_1 = Asset(
     path=_path_, name='BAG_SUB_1',
     button=(260, 94, 354, 126),
+    similarity=0.95,
     template=lambda: (
         Template(
             area=(290, 96, 326, 123), color=(84, 78, 66)
