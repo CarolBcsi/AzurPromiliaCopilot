@@ -40,6 +40,30 @@ _STATE_BRIGHT_MEAN = 135.0
 _STATE_BRIGHT_P95 = 225.0
 
 
+# The texts of the cards in JP, said in CN: the rest of this module reads CN. Every JP form of a limit line is there
+# (the words table of the game), 売り切れ for a sold out card is the usual JP word and could not be seen yet
+_SHOP_JP = (
+    ('購入制限（通算）', '永久限购'), ('通算購入制限', '永久限购'), ('累計購入制限', '永久限购'),
+    ('本日の購入制限', '本日限购'), ('今日の購入制限', '本日限购'), ('今週の購入制限', '本周限购'),
+    ('毎週購入制限', '本周限购'), ('今月の購入制限', '本月限购'), ('毎月購入制限', '本月限购'),
+    ('今期の購入制限', '本期限购'), ('購入制限', '限购'), ('無料', '免费'), ('解放', '解锁'),
+    ('売り切れ', '售罄'), ('完売', '售罄'), ('売切', '售罄'), ('品切れ', '售罄'),
+)
+
+
+def shop_cn(text):
+    """
+    Args:
+        text (str): OCR text of a card of the shop, in any language of the game
+
+    Returns:
+        str: The same with the JP words of a limit, a lock, a sold out and a free price in CN
+    """
+    for jp, cn in _SHOP_JP:
+        text = text.replace(jp, cn)
+    return text
+
+
 def parse_price(text):
     """
     Args:
@@ -49,6 +73,7 @@ def parse_price(text):
     Returns:
         int: The price, 0 if free, -1 without a number
     """
+    text = shop_cn(text)
     if '免费' in text:
         return 0
     text = next((token for token in text.replace(',', '').split() if re.search(r'\d', token)), '')
@@ -67,7 +92,7 @@ def parse_limit(text):
     Returns:
         tuple[str, int]: The period of the limit ('' if not read) and the purchases left, -1 if no limit is read
     """
-    text = text.replace(' ', '').replace('：', ':')
+    text = shop_cn(text).replace(' ', '').replace('：', ':')
     if '售罄' in text:
         return '', 0
     if '限购' not in text:
@@ -123,7 +148,7 @@ def _boxes_in(det_results, area, pad_x=4, pad_y=2):
 
 
 def _apply_limit_replace(text):
-    text = to_halfwidth(text).strip()
+    text = shop_cn(to_halfwidth(text)).strip()
     for pat, rep in LimitOcr.OCR_REPLACE['cn']:
         text = re.sub(pat, rep, text)
     return text
@@ -157,12 +182,12 @@ def _det_state(det_results, image, state_area):
         return ''
     boxes = _boxes_in(det_results, state_area, pad_x=4, pad_y=4)
     if boxes:
-        text = ' '.join(r.ocr_text for r in boxes)
+        text = shop_cn(' '.join(r.ocr_text for r in boxes))
         if LOCK_TEXT in text or SOLD_TEXT in text:
             return text
     if _is_bright_empty(image, state_area):
         return ''
-    return Ocr(state_area, name='OCR_SHOP_STATE').ocr_single_line(image)
+    return shop_cn(Ocr(state_area, name='OCR_SHOP_STATE').ocr_single_line(image))
 
 
 @dataclass
@@ -400,7 +425,7 @@ class ShopUI(UI):
             else:
                 period, left = '', -1
                 for area in limit_areas:
-                    text = LimitOcr(area, name='OCR_SHOP_LIMIT').ocr_single_line(image)
+                    text = shop_cn(LimitOcr(area, name='OCR_SHOP_LIMIT').ocr_single_line(image))
                     if LIMIT_TEXT in text:
                         period, left = parse_limit(text)
                         break
