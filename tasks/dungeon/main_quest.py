@@ -4,6 +4,7 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MENU_BACK
 from assets.combat.prepare.asset import SETUP_CHECK
+from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_main_quest
@@ -63,7 +64,7 @@ class MainQuest(Combat):
                 logger.info(f'Main quest chapter {chapter} {name}')
                 return True
             for result in Ocr(OCR_MAIN_QUEST_CHAPTERS, name='MainQuestChapters').detect_and_ocr(self.device.image):
-                if name in result.ocr_text:
+                if any(n in normalize(result.ocr_text) for n in names_of(name)):
                     self.click_interval(result.button, interval=2)
                     break
         logger.warning(f'Main quest chapter {chapter} {name} not shown')
