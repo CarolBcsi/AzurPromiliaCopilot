@@ -6,15 +6,14 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/planner'
 
-# Bag 道具 sub-tab 1 (boxes, potions, cards) active
+# Bag 道具 sub-tab 1 active, the diamond only (the clock beside it shows while timed items are held)
 BAG_SUB_1 = Asset(
     path=_path_, name='BAG_SUB_1',
     button=(260, 94, 354, 126),
-    similarity=0.95,
     template=lambda: (
         Template(
-            area=(290, 96, 326, 123), color=(84, 78, 66)
-            # source='~bag_sub_1.webp'
+            area=(292, 97, 312, 119), color=(122, 118, 105)
+            # source='~bag_fail.webp'
         ),
     )
 )
