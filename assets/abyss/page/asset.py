@@ -47,6 +47,10 @@ ABYSS_PRESET_CHECK = Asset(
             area=(29, 89, 93, 113), color=(187, 187, 183)
             # source='~a14_preset.webp'
         ),
+        Template(
+            lang='jp', area=(28, 88, 135, 113), color=(190, 190, 187)
+            # source='~jp_preset.webp'
+        ),
     )
 )
 # Star milestones of a mode (奖励馈赠): the 晦影星沙 counter sits further right than on the other pages (no ? button)
