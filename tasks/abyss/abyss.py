@@ -1588,7 +1588,8 @@ class Abyss(AbyssUI):
 
     @alasio_task('Abyss')
     def run(self):
-        self.combat_leftover()
+        # A fight left on screen is finished first: look at the screen now, not at a frame of before the task
+        self.combat_leftover(skip_first_screenshot=False)
         for mode in self.abyss_modes_to_run():
             self.config.AbyssLossesToday.update()
             if self.config.AbyssLossesToday.Value > 0:
