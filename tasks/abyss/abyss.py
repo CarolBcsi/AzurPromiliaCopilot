@@ -324,21 +324,34 @@ def misses_dump(misses):
     return ';'.join(f'{stage}:{times}:{level}:{day}' for stage, (times, level, day) in sorted(misses.items()))
 
 
-def mode_text(text, mode):
+def mode_match(text, mode):
     """
     Args:
         text (str): OCR of a label, e.g. '·塑流圜影V' (the dot of the label pill comes first)
         mode (AbyssMode):
 
     Returns:
-        str | None: The text from the mode name on, None if it is not about the mode.
-            The third character of the name comes back as 圜 園 圆 圈, the first two are read right
+        tuple[str, str] | None: The name of the language the label is in, and the text from the mode name on,
+            None if it is not about the mode.
+            The third character of the CN name comes back as 圜 園 圆 圈, the first two are read right
     """
     text = text.replace(' ', '')
-    start = text.find(mode.cn[:2])
-    if not 0 <= start <= 2:
-        return None
-    return text[start:]
+    for name in (mode.cn, mode.jp):
+        if not name:
+            continue
+        start = text.find(name[:2])
+        if 0 <= start <= 2:
+            return name, text[start:]
+    return None
+
+
+def mode_text(text, mode):
+    """
+    Returns:
+        str | None: The text from the mode name on, None if it is not about the mode.
+    """
+    match = mode_match(text, mode)
+    return match[1] if match else None
 
 
 def card_numeral(text, mode):
@@ -350,10 +363,12 @@ def card_numeral(text, mode):
     Returns:
         int | None: 1 to 7, None if the text is no stage of the mode or its numeral is not readable
     """
-    text = mode_text(text, mode)
-    if text is None:
+    match = mode_match(text, mode)
+    if match is None:
         return None
-    _, sep, suffix = text.partition('影')
+    # The numeral follows the last character of the name: 塑流圜影IV, 創流の円環Ⅳ
+    name, text = match
+    _, sep, suffix = text.partition(name[-1])
     if not sep:
         return None
     suffix = suffix.translate(NUMERAL_TABLE)
@@ -682,7 +697,9 @@ class AbyssUI(Combat):
             in: page_abyss
         """
         toast = Ocr(OCR_ABYSS_TOAST, name='AbyssToast').ocr_single_line(self.device.image)
-        return AbyssText.find(944379185).cn in toast.replace(' ', '')
+        locked = AbyssText.find(944379185)
+        toast = toast.replace(' ', '')
+        return any(name and name in toast for name in (locked.cn, locked.jp))
 
     def abyss_mode_enter(self, mode, skip_first_screenshot=True):
         """
@@ -1159,7 +1176,7 @@ class AbyssUI(Combat):
             logger.info(f'{stage.cn} room {room_index + 1} buff choice planned: {buff.cn} ({buff.id})')
             return buff
         for result in Ocr(OCR_ABYSS_BUFF_CHOICE, name='AbyssBuffChoice').detect_and_ocr(self.device.image):
-            if buff.cn and buff.cn in result.ocr_text.replace(' ', ''):
+            if any(name and name in result.ocr_text.replace(' ', '') for name in (buff.cn, buff.jp)):
                 logger.info(f'{stage.cn} room {room_index + 1}: select buff {buff.cn}')
                 self.device.click(result.button)
                 self.device.click(ABYSS_BUFF_CONFIRM)
