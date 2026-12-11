@@ -22,3 +22,16 @@ class TestWeekly:
         assert main.weekly_remain_get() == 1
         assert main.stamina_read_top() == 9
         assert main.weekly_boss_set(WeeklyBoss.find('WeeklyBoss_1'))
+
+
+class TestWeeklyJP:
+    @image('weekly/jp_boss_page.webp')
+    def test_selected_boss_in_japanese(self, main: Weekly):
+        from module.base.lang import set_game_lang
+        from tasks.weekly.keywords import WeeklyBoss
+        set_game_lang('jp')
+        try:
+            # 暗焰兽 is シャドウブレイズ, already the boss of the page
+            assert main.weekly_boss_set(WeeklyBoss.find('暗焰兽'), skip_first_screenshot=False)
+        finally:
+            set_game_lang('cn')
