@@ -138,6 +138,10 @@ RESULT_AGAIN = Asset(
             area=(1046, 654, 1127, 681), color=(95, 96, 98)
             # source='~daily_silver_settlement.webp'
         ),
+        Template(
+            lang='jp', area=(1053, 653, 1117, 680), color=(104, 105, 107)
+            # source='~jp_result.webp'
+        ),
     )
 )
 # Result page: 返回, back to the catalog
@@ -148,6 +152,10 @@ RESULT_BACK = Asset(
         Template(
             area=(783, 657, 821, 677), color=(119, 121, 122)
             # source='~daily_silver_settlement.webp'
+        ),
+        Template(
+            lang='jp', area=(778, 652, 823, 681), color=(90, 91, 94)
+            # source='~jp_result.webp'
         ),
     )
 )
