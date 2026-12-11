@@ -556,8 +556,8 @@ class AbyssUI(Combat):
         # The buff of the stage when its fight begins, 点击任意处关闭
         if self.appear_then_click(ABYSS_BUFF_CLOSE, interval=2):
             return True
-        # QUEST CLEARED between the two rooms of a stage of two teams: 一时离脱 / 再挑战 / 继续, the gold one on the right
-        # goes on to the room of the second team (live on JP 12-11); the other two are never touched
+        # QUEST CLEARED between the two rooms of a stage of two teams: 一时离脱 / 再挑战 / 继续, the gold one on
+        # the right goes on to the room of the second team (live on JP 12-11); the other two are never touched
         if self.appear(ABYSS_ROOM_CLEAR, interval=3):
             logger.info('Room cleared, on to the next room')
             self.device.click(ABYSS_ROOM_NEXT)
