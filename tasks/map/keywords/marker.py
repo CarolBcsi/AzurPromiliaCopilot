@@ -3,7 +3,7 @@ from .classes import MapMarkerType
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 全部
 MapMarkerType_1 = MapMarkerType(
@@ -606,7 +606,7 @@ MapMarkerType_97 = MapMarkerType(
     name='MapMarkerType_97',
     cn='珍迹奇波',
     en='',
-    jp='珍跡キボ',
+    jp='珍種のキボ',
     icons=('UI/Icon/MapNode/tex_icon_mapnode_1001.png',),
     icon_files=('assets/map/icons/6e46fc376680dfb1.webp',),
     filter_icon='UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_1001.png',

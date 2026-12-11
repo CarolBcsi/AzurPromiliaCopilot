@@ -38,6 +38,10 @@ QUEST_CHECK = Asset(
             area=(40, 20, 122, 58), color=(151, 168, 170)
             # source='~menu_quest_log.webp'
         ),
+        Template(
+            lang='jp', area=(33, 18, 168, 58), color=(140, 159, 163)
+            # source='~page_quest.webp'
+        ),
     )
 )
 # 查看目标 of the main quest on tab 星之旅谣
@@ -72,6 +76,10 @@ QUEST_TAB_MAIN = Asset(
         Template(
             area=(440, 638, 516, 662), color=(111, 111, 110)
             # source='~menu_quest_log.webp'
+        ),
+        Template(
+            lang='jp', area=(438, 635, 518, 663), color=(110, 109, 108)
+            # source='~page_quest.webp'
         ),
     )
 )

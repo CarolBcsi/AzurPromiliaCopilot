@@ -15,6 +15,10 @@ COMMISSION_CHECK = Asset(
             area=(75, 26, 124, 54), color=(99, 103, 101)
             # source='~commission_resources_ready.webp'
         ),
+        Template(
+            lang='jp', area=(71, 22, 125, 56), color=(106, 110, 103)
+            # source='~page_commission_star.webp'
+        ),
     )
 )
 # Commission hub, tab 星协集会: label of the 日渡尘影 card
@@ -26,6 +30,10 @@ COMMISSION_GOTO_ABYSS = Asset(
             area=(1100, 336, 1190, 372), color=(223, 220, 214)
             # source='~a02_star_tab.webp'
         ),
+        Template(
+            lang='jp', area=(1077, 322, 1197, 383), color=(217, 214, 208)
+            # source='~page_commission_star.webp'
+        ),
     )
 )
 # Commission hub, tab 星协集会: label of the 危机讨伐 card
@@ -36,6 +44,10 @@ COMMISSION_GOTO_CRISIS = Asset(
         Template(
             area=(802, 525, 882, 551), color=(192, 194, 195)
             # source='~hub_star.webp'
+        ),
+        Template(
+            lang='jp', area=(792, 515, 887, 555), color=(209, 210, 210)
+            # source='~page_commission_star.webp'
         ),
     )
 )
@@ -59,6 +71,10 @@ COMMISSION_GOTO_WEEKLY = Asset(
             area=(1058, 386, 1130, 412), color=(199, 202, 197)
             # source='~commission_resources_ready.webp'
         ),
+        Template(
+            lang='jp', area=(1038, 376, 1153, 427), color=(224, 223, 218)
+            # source='~page_commission.webp'
+        ),
     )
 )
 # Commission hub: tab 地区委托 selected (white text on the dark pill)
@@ -70,6 +86,10 @@ COMMISSION_REGIONAL_ON = Asset(
             area=(470, 677, 538, 697), color=(125, 127, 128)
             # source='~commission_resources_ready.webp'
         ),
+        Template(
+            lang='jp', area=(459, 676, 553, 696), color=(88, 91, 94)
+            # source='~page_commission.webp'
+        ),
     )
 )
 # Commission hub: tab 星协集会 selected (white text on the dark pill)
@@ -80,6 +100,10 @@ COMMISSION_STAR_ON = Asset(
         Template(
             area=(737, 679, 803, 695), color=(142, 144, 145)
             # source='~hub_star.webp'
+        ),
+        Template(
+            lang='jp', area=(705, 669, 811, 700), color=(107, 109, 111)
+            # source='~page_commission_star.webp'
         ),
     )
 )

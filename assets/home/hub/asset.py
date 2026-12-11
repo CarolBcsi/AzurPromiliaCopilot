@@ -15,6 +15,10 @@ HARVEST_CHECK = Asset(
             area=(592, 191, 690, 214), color=(213, 205, 192)
             # source='~home_collect_1.webp'
         ),
+        Template(
+            lang='jp', area=(568, 189, 731, 217), color=(225, 218, 206)
+            # source='~058_now7.webp'
+        ),
     )
 )
 # Receipt 收获物品: the round X
@@ -36,6 +40,10 @@ HOME_CHECK = Asset(
         Template(
             area=(41, 24, 164, 54), color=(120, 121, 121)
             # source='~hub_after_trade.webp'
+        ),
+        Template(
+            lang='jp', area=(72, 23, 167, 54), color=(116, 119, 121)
+            # source='~page_home.webp'
         ),
     )
 )
@@ -71,6 +79,10 @@ HOME_GOTO_BUILDING = Asset(
             area=(146, 402, 228, 428), color=(191, 185, 179)
             # source='~hub_after_trade.webp'
         ),
+        Template(
+            lang='jp', area=(143, 402, 228, 429), color=(192, 186, 180)
+            # source='~page_home.webp'
+        ),
     )
 )
 # Hub: label 耕作小屋
@@ -83,6 +95,10 @@ HOME_GOTO_FARM = Asset(
             area=(716, 647, 795, 671), color=(90, 97, 81)
             # source='~hub_after_trade.webp'
         ),
+        Template(
+            lang='jp', area=(722, 647, 785, 674), color=(88, 94, 79)
+            # source='~page_home.webp'
+        ),
     )
 )
 # Hub: label 奇波餐桌, colored when food is low so shape only
@@ -94,6 +110,10 @@ HOME_GOTO_FOOD = Asset(
         Template(
             area=(820, 647, 900, 671), color=(99, 93, 71)
             # source='~hub_after_trade.webp'
+        ),
+        Template(
+            lang='jp', area=(811, 647, 907, 672), color=(84, 92, 76)
+            # source='~page_home.webp'
         ),
     )
 )
@@ -121,6 +141,10 @@ MENU_GOTO_HOME = Asset(
         Template(
             frame=2, area=(338, 636, 412, 687), color=(40, 37, 34)
             # source='~home_menu_ready.webp'
+        ),
+        Template(
+            lang='jp', area=(319, 660, 426, 688), color=(67, 67, 67)
+            # source='~042_menu2.webp'
         ),
     )
 )

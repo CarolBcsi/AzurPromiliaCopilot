@@ -35,6 +35,14 @@ COMBAT_APPROACH = Asset(
             area=(25, 111, 92, 132), color=(80, 93, 108)
             # source='~daily_silver_arena.webp'
         ),
+        Template(
+            lang='jp', area=(23, 111, 98, 131), color=(135, 131, 116)
+            # source='~jp_hud.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(23, 111, 98, 131), color=(136, 152, 158)
+            # source='~jp_hud2.webp'
+        ),
     )
 )
 # Dungeon HUD: the auto battle toggle in its off look
@@ -69,6 +77,10 @@ COMBAT_CHEST_GOAL = Asset(
         Template(
             area=(25, 111, 92, 132), color=(120, 133, 142)
             # source='~091.webp'
+        ),
+        Template(
+            lang='jp', area=(24, 109, 151, 131), color=(111, 111, 107)
+            # source='~jp_chestgoal.webp'
         ),
     )
 )
@@ -116,6 +128,14 @@ COMBAT_GOAL = Asset(
             area=(27, 86, 95, 102), color=(129, 135, 143)
             # source='~daily_silver_arena.webp'
         ),
+        Template(
+            lang='jp', area=(21, 79, 101, 107), color=(150, 146, 129)
+            # source='~jp_hud.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(21, 79, 101, 107), color=(147, 165, 173)
+            # source='~jp_hud2.webp'
+        ),
     )
 )
 # Dungeon HUD: the status banner 待机中 under the character, native auto battle waits with no enemy in reach
@@ -127,6 +147,10 @@ COMBAT_STANDBY = Asset(
         Template(
             area=(625, 551, 677, 570), color=(125, 140, 190)
             # source='~d_041510.webp'
+        ),
+        Template(
+            lang='jp', area=(619, 546, 681, 574), color=(112, 125, 184)
+            # source='~040_loaded.webp'
         ),
     )
 )

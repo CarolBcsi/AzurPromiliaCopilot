@@ -3,7 +3,7 @@ from .classes import Gear, GearQuality
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 见习猎人短刀
 Gear_1010211 = Gear(
@@ -531,7 +531,7 @@ Gear_1370111 = Gear(
     name='Gear_1370111',
     cn='流光之音',
     en='',
-    jp='流光の音',
+    jp='流光の音色',
     rarity=3,
     slot=2,
     set=7,
@@ -1263,7 +1263,7 @@ Gear_1460211 = Gear(
     name='Gear_1460211',
     cn='心之回响',
     en='',
-    jp='心の回響',
+    jp='心の共鳴',
     rarity=4,
     slot=3,
     set=7,
@@ -1725,7 +1725,7 @@ Gear_1461711 = Gear(
     name='Gear_1461711',
     cn='勇者的锐意',
     en='',
-    jp='勇者の鋭意',
+    jp='勇者の決意',
     rarity=4,
     slot=2,
     set=9,
@@ -3139,7 +3139,7 @@ Gear_1466311 = Gear(
     name='Gear_1466311',
     cn='圣辉回响',
     en='',
-    jp='聖なる輝きの残響',
+    jp='聖輝の残響',
     rarity=4,
     slot=4,
     set=15,

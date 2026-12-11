@@ -68,12 +68,16 @@ MENU_BACK = Asset(
 # Main menu: the label of the commission entry
 MENU_CHECK = Asset(
     path=_path_, name='MENU_CHECK',
-    similarity=0.78,
     match=Template.match_template_luma,
+    similarity=0.78,
     template=lambda: (
         Template(
             area=(1060, 522, 1120, 550), color=(66, 68, 70)
             # source='~c3cbaeb8774cb4777a8239b506c78c50d65fc50afbee1411b9a00a9238db1438.webp'
+        ),
+        Template(
+            lang='jp', area=(1060, 522, 1120, 550), color=(72, 74, 76)
+            # source='~jp_menu.webp'
         ),
     )
 )

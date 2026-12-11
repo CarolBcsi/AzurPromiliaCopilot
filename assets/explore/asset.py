@@ -15,6 +15,10 @@ EXPLORE_PANEL_CHECK = Asset(
             area=(808, 212, 986, 233), color=(222, 219, 210)
             # source='~c1_explore.webp'
         ),
+        Template(
+            lang='jp', area=(797, 211, 880, 231), color=(217, 213, 204)
+            # source='~jp_explore.webp'
+        ),
     )
 )
 # 挑战目标 top-left HUD header during an active open-world challenge

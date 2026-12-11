@@ -19,6 +19,10 @@ CRISIS_CHECK = Asset(
             frame=2, area=(75, 25, 167, 54), color=(204, 200, 194)
             # source='~crisis_catalog_1.webp'
         ),
+        Template(
+            lang='jp', area=(71, 21, 167, 55), color=(207, 203, 197)
+            # source='~page_crisis.webp'
+        ),
     )
 )
 # Crisis catalog: the thumbs-up of the level badge under the selected tier

@@ -3,7 +3,7 @@ from .classes import Quest
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 见习骑士的邂逅
 Quest_102010 = Quest(
@@ -1082,7 +1082,7 @@ Quest_106010 = Quest(
     name='Quest_106010',
     cn='初见新芽山谷',
     en='',
-    jp='芽吹の谷との出会い',
+    jp='はじめての芽吹の谷',
     type=1,
     tab=1,
     prev=(106009,),
@@ -3706,7 +3706,7 @@ Quest_400205 = Quest(
     name='Quest_400205',
     cn='群星的试炼·五',
     en='',
-    jp='群星の試練・五',
+    jp='群星の試練・5',
     type=2,
     tab=2,
     prev=(400204,),
@@ -3727,7 +3727,7 @@ Quest_400206 = Quest(
     name='Quest_400206',
     cn='群星的试炼·六',
     en='',
-    jp='群星の試練・六',
+    jp='群星の試練・6',
     type=2,
     tab=2,
     prev=(400205,),
@@ -3769,7 +3769,7 @@ Quest_403002 = Quest(
     name='Quest_403002',
     cn='「星冕杯」 大赛',
     en='',
-    jp='「星冠杯」大会',
+    jp='『星冠杯』大会',
     type=2,
     tab=4,
     prev=(),

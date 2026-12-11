@@ -25,11 +25,13 @@ def _ocr_row(text: str, box=(560, 460, 720, 510)):
 
 
 def test_server_registry_has_only_real_servers():
-    assert set(SERVERS.keys()) == {'cn_official', 'cn_bilibili', 'cn_bilibili_cloud'}
+    assert set(SERVERS.keys()) == {'cn_official', 'cn_bilibili', 'cn_bilibili_cloud', 'jp_official'}
     assert detect_server_from_package('com.manjuu.promilia').id == 'cn_official'
     assert detect_server_from_package('com.manjuu.promilia.bilibili').id == 'cn_bilibili'
     assert detect_server_from_package('com.bilibili.promilia').id == 'cn_bilibili'
     assert detect_server_from_package('cn_bilibili_cloud').id == 'cn_bilibili_cloud'
+    jp = detect_server_from_package('com.Yostar.AzurpromiliaJP')
+    assert jp.id == 'jp_official' and jp.asset_lang == 'jp' and jp.utc_offset == 9
 
     alas_cfg = json.loads((ROOT / 'module/config/alas/alas_config.json').read_text(encoding='utf-8'))
     pkg_options = alas_cfg['card-Alas-Game']['Game']['PackageName']['option']
@@ -38,6 +40,7 @@ def test_server_registry_has_only_real_servers():
         'com.manjuu.promilia',
         'com.manjuu.promilia.bilibili',
         'cn_bilibili_cloud',
+        'com.Yostar.AzurpromiliaJP',
         'custom',
     ]
 

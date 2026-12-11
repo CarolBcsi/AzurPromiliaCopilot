@@ -19,6 +19,14 @@ CHARACTER_CHECK = Asset(
             frame=2, area=(76, 27, 121, 52), color=(185, 164, 148)
             # source='~s02_avatar.webp'
         ),
+        Template(
+            lang='jp', area=(38, 24, 72, 53), color=(125, 151, 145)
+            # source='~page_character.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(38, 24, 72, 53), color=(153, 154, 137)
+            # source='~jp_char2.webp'
+        ),
     )
 )
 # Characters: the + at the right of the level bar, opens 升级
@@ -41,6 +49,10 @@ DETAIL_TAB_ON = Asset(
             area=(120, 661, 172, 684), color=(208, 213, 218)
             # source='~s01_character.webp'
         ),
+        Template(
+            lang='jp', area=(134, 661, 174, 685), color=(211, 215, 220)
+            # source='~ch_detail.webp'
+        ),
     )
 )
 # Characters: the tab 装备 selected, a white pill
@@ -50,6 +62,10 @@ EQUIP_TAB_ON = Asset(
         Template(
             area=(378, 661, 437, 684), color=(217, 221, 226)
             # source='~s13_equip_tab.webp'
+        ),
+        Template(
+            lang='jp', area=(379, 660, 438, 685), color=(217, 221, 225)
+            # source='~ch_equip.webp'
         ),
     )
 )

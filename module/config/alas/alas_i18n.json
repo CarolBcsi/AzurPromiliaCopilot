@@ -33,10 +33,11 @@
         "name": "服务器 / 客户端包名",
         "help": "选择安卓端服务器（仅安卓平台生效）。推荐「自动检测」：自动识别国服官服、B服客户端与哔哩哔哩 App 云试玩；若同一模拟器同时安装了官服与 B服，可在此直接指定。",
         "option_i18n": {
-          "auto": "自动检测（官服 / B服）",
+          "auto": "自动检测（官服 / B服 / 日服）",
           "com.manjuu.promilia": "国服官服（官网 / TapTap / 好游快爆）",
           "com.manjuu.promilia.bilibili": "B服（哔哩哔哩游戏中心客户端）",
           "cn_bilibili_cloud": "B服云游戏（哔哩哔哩App云试玩）",
+          "com.Yostar.AzurpromiliaJP": "日服（Yostar）",
           "custom": "自定义包名"
         }
       },
@@ -44,10 +45,11 @@
         "name": "Server / Package",
         "help": "Android server package (Android platform only). Auto detect supports CN Official, CN Bilibili (B服), and Bilibili App Cloud Trial; specify explicitly if Official and Bilibili clients are installed side-by-side.",
         "option_i18n": {
-          "auto": "Auto detect (Official / Bilibili)",
+          "auto": "Auto detect (Official / Bilibili / JP)",
           "com.manjuu.promilia": "CN Official (Manjuu / TapTap)",
           "com.manjuu.promilia.bilibili": "CN Bilibili (B服 Native APK)",
           "cn_bilibili_cloud": "CN Bilibili Cloud (Bilibili App Cloud Trial)",
+          "com.Yostar.AzurpromiliaJP": "JP Official (Yostar)",
           "custom": "Custom Package"
         }
       }

@@ -1,5 +1,5 @@
 """
-Server registry for Azur Promilia (国服官服 / B服 / B服云游戏).
+Server registry for Azur Promilia (国服官服 / B服 / B服云游戏 / 日服).
 
 Centralizes real Android package names, server display names, Bilibili SDK overlay package prefixes,
 OCR/asset language metadata, and daily 04:00 server reset metadata.
@@ -38,6 +38,8 @@ class ServerSpec:
     reset_minute: int = 0
     timezone_name: str = 'UTC+8'
     is_cloud_host: bool = False
+    # Shop prices of the server are real money until the words that guard a payment exist in its language
+    shop_ready: bool = True
 
     @property
     def primary_package(self) -> str:
@@ -71,6 +73,17 @@ SERVERS: Dict[str, ServerSpec] = {
         packages=BILIBILI_CLOUD_HOST_PACKAGES,
         is_cloud_host=True,
     ),
+    'jp_official': ServerSpec(
+        id='jp_official',
+        name='日服（Yostar）',
+        name_en='JP Official (Yostar)',
+        packages=('com.Yostar.AzurpromiliaJP',),
+        ocr_lang='ja-JP',
+        asset_lang='jp',
+        utc_offset=9,
+        timezone_name='UTC+9',
+        shop_ready=False,
+    ),
 }
 
 CN_CUSTOM_SERVER = ServerSpec(
@@ -91,7 +104,8 @@ PACKAGE_TO_SERVER['cn_bilibili_cloud'] = SERVERS['cn_bilibili_cloud']
 
 # Pattern matching official / Bilibili / custom Azur Promilia Android package names
 _PROMILIA_PKG_RE = re.compile(
-    r'^com\.(?:[\w.]+\.)?(?:manjuu\.promilia|bilibili\.promilia|jimi\.azurpromilia)(?:\.[\w.]+)?$',
+    r'^com\.(?:[\w.]+\.)?(?:manjuu\.promilia|bilibili\.promilia|jimi\.azurpromilia|yostar\.azurpromiliajp)'
+    r'(?:\.[\w.]+)?$',
     re.IGNORECASE,
 )
 
@@ -145,6 +159,8 @@ def detect_server_from_package(pkg: Optional[str]) -> Optional[ServerSpec]:
         return direct
     if not _PROMILIA_PKG_RE.match(norm):
         return None
+    if 'yostar' in norm or norm.endswith('jp'):
+        return SERVERS['jp_official']
     if 'bilibili' in norm or norm.endswith('.bili') or 'bili' in norm.split('.'):
         return SERVERS['cn_bilibili']
     return CN_CUSTOM_SERVER

@@ -40,6 +40,10 @@ LEVEL_CHECK = Asset(
             frame=2, area=(76, 27, 121, 52), color=(108, 139, 140)
             # source='~s46_capped_panel.webp'
         ),
+        Template(
+            lang='jp', area=(78, 25, 176, 52), color=(83, 120, 123)
+            # source='~055_level_panel2.webp'
+        ),
     )
 )
 # Level-up panel: the text 升级 on the yellow button
@@ -51,6 +55,10 @@ LEVEL_CONFIRM = Asset(
             area=(1072, 629, 1128, 653), color=(207, 177, 91)
             # source='~s03_levelup_panel.webp'
         ),
+        Template(
+            lang='jp', area=(1032, 625, 1165, 655), color=(223, 191, 99)
+            # source='~jp_level.webp'
+        ),
     )
 )
 # LEVEL UP after a level-up of a character or a 灵子: 属性提升, closed by a tap
@@ -60,6 +68,10 @@ LEVEL_UP_POPUP = Asset(
         Template(
             area=(606, 301, 674, 320), color=(193, 191, 190)
             # source='~s10_lvup_d.webp'
+        ),
+        Template(
+            lang='jp', area=(589, 296, 692, 322), color=(208, 208, 209)
+            # source='~jp_lvpop.webp'
         ),
     )
 )

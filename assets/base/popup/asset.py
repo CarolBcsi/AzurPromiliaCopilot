@@ -17,6 +17,10 @@ ADVENTURE_MAP_CHECK = Asset(
             area=(74, 24, 166, 54), color=(89, 87, 86)
             # source='~c1_explore.webp'
         ),
+        Template(
+            lang='jp', area=(73, 23, 188, 54), color=(107, 134, 107)
+            # source='~page_bigmap.webp'
+        ),
     )
 )
 # Reward popup: the hint text, click the blank area below to close
@@ -28,6 +32,10 @@ GET_REWARD = Asset(
         Template(
             area=(569, 577, 710, 591), color=(127, 126, 123)
             # source='~7e4427c730e2c285a7bbd6a0c51edb39010d32d72b80d5bf20b1d4a156fc5ef8.webp'
+        ),
+        Template(
+            lang='jp', area=(516, 572, 762, 595), color=(81, 89, 91)
+            # source='~jp_reward.webp'
         ),
     )
 )
@@ -100,6 +108,10 @@ POPUP_CANCEL = Asset(
             area=(621, 450, 660, 473), color=(110, 110, 112)
             # source='~after_camera_back.webp'
         ),
+        Template(
+            lang='jp', area=(592, 448, 689, 474), color=(86, 86, 88)
+            # source='~jp_popup.webp'
+        ),
     )
 )
 # 确认 of the confirm dialog 提示, the right one of its two buttons
@@ -111,6 +123,10 @@ POPUP_CONFIRM = Asset(
         Template(
             area=(869, 450, 909, 473), color=(101, 102, 103)
             # source='~after_camera_back.webp'
+        ),
+        Template(
+            lang='jp', area=(866, 447, 911, 474), color=(104, 105, 106)
+            # source='~jp_popup.webp'
         ),
     )
 )

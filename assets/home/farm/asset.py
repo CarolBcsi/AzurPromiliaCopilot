@@ -15,6 +15,10 @@ FARM_CHECK = Asset(
             area=(78, 58, 178, 86), color=(110, 109, 110)
             # source='~farm_ready.webp'
         ),
+        Template(
+            lang='jp', area=(76, 51, 160, 87), color=(106, 104, 106)
+            # source='~page_home_farm.webp'
+        ),
     )
 )
 # Farm: label 一键收取 above the harvest chest, only when there is a harvest
@@ -26,6 +30,10 @@ FARM_COLLECT = Asset(
         Template(
             area=(972, 565, 1042, 586), color=(185, 153, 124)
             # source='~farm_live_harvest_ready.webp'
+        ),
+        Template(
+            lang='jp', area=(947, 557, 1061, 587), color=(185, 152, 119)
+            # source='~page_home_farm.webp'
         ),
     )
 )
@@ -47,6 +55,10 @@ SEED_CHECK = Asset(
         Template(
             area=(588, 99, 696, 129), color=(192, 182, 162)
             # source='~farm_wheat_deposit.webp'
+        ),
+        Template(
+            lang='jp', area=(597, 95, 685, 131), color=(190, 180, 160)
+            # source='~page_home_seed.webp'
         ),
     )
 )

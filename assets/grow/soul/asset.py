@@ -25,6 +25,10 @@ SOUL_CHECK = Asset(
             area=(930, 471, 982, 487), color=(224, 224, 223)
             # source='~s17_soul_enhance.webp'
         ),
+        Template(
+            lang='jp', area=(927, 468, 982, 488), color=(230, 230, 228)
+            # source='~jp_anima.webp'
+        ),
     )
 )
 # Level-up page of a 灵子: the X, dark on the light page
@@ -46,6 +50,10 @@ SOUL_CONFIRM = Asset(
             area=(1122, 655, 1167, 679), color=(98, 100, 101)
             # source='~s17_soul_enhance.webp'
         ),
+        Template(
+            lang='jp', area=(1085, 653, 1204, 679), color=(80, 82, 84)
+            # source='~jp_anima.webp'
+        ),
     )
 )
 # 装备替换: 强化, opens the level-up page of the selected 灵子
@@ -56,6 +64,10 @@ SOUL_ENHANCE = Asset(
         Template(
             area=(1151, 660, 1196, 685), color=(109, 111, 113)
             # source='~s16_equip_circle.webp'
+        ),
+        Template(
+            lang='jp', area=(1146, 656, 1200, 688), color=(93, 95, 97)
+            # source='~jp_replace.webp'
         ),
     )
 )
@@ -78,6 +90,10 @@ SOUL_PICKER_CHECK = Asset(
             area=(58, 72, 230, 90), color=(183, 184, 186)
             # source='~s18_soul_material_picker.webp'
         ),
+        Template(
+            lang='jp', area=(52, 68, 291, 93), color=(215, 213, 206)
+            # source='~jp_anima.webp'
+        ),
     )
 )
 # 装备替换: the return arrow, dark on the light page
@@ -97,6 +113,10 @@ SOUL_REPLACE_CHECK = Asset(
         Template(
             area=(76, 27, 166, 52), color=(184, 184, 189)
             # source='~s16_equip_circle.webp'
+        ),
+        Template(
+            lang='jp', area=(71, 23, 167, 54), color=(189, 191, 196)
+            # source='~jp_replace.webp'
         ),
     )
 )

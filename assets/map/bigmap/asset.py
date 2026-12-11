@@ -42,6 +42,10 @@ BIGMAP_GOTO_WORLD = Asset(
             area=(1141, 667, 1221, 693), color=(113, 106, 91)
             # source='~s1_open1.webp'
         ),
+        Template(
+            lang='jp', area=(1117, 669, 1246, 695), color=(80, 74, 65)
+            # source='~page_bigmap.webp'
+        ),
     )
 )
 # Big map: title 标记点 of the panel to place a marker of one's own, opened by a tap on the empty map
@@ -100,6 +104,10 @@ BIGMAP_PLANE_HOME = Asset(
             area=(610, 32, 668, 58), color=(112, 130, 111)
             # source='~home.webp'
         ),
+        Template(
+            lang='jp', area=(610, 27, 668, 63), color=(94, 112, 90)
+            # source='~page_bigmap.webp'
+        ),
     )
 )
 # Big map detail of an activated teleport: the 传送 button
@@ -110,6 +118,10 @@ BIGMAP_TELEPORT = Asset(
         Template(
             area=(1052, 643, 1097, 667), color=(96, 97, 99)
             # source='~s1_node_wolf.webp'
+        ),
+        Template(
+            lang='jp', area=(1046, 644, 1104, 666), color=(80, 82, 84)
+            # source='~jp_bm.webp'
         ),
     )
 )

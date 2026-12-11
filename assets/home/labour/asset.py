@@ -15,6 +15,10 @@ HOME_GOTO_LABOUR = Asset(
             area=(1136, 648, 1210, 671), color=(100, 108, 92)
             # source='~hub.webp'
         ),
+        Template(
+            lang='jp', area=(1133, 647, 1213, 674), color=(93, 101, 86)
+            # source='~page_home.webp'
+        ),
     )
 )
 # The minus at the top left of a kibo of the grid that is in the labour pool
@@ -35,6 +39,10 @@ LABOUR_CHECK = Asset(
         Template(
             area=(74, 25, 166, 53), color=(166, 172, 157)
             # source='~labour_open_0.webp'
+        ),
+        Template(
+            lang='jp', area=(71, 23, 167, 54), color=(169, 175, 160)
+            # source='~page_home_labour.webp'
         ),
     )
 )

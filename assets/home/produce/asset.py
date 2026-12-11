@@ -16,6 +16,10 @@ BUILDING_COLLECT = Asset(
             area=(36, 496, 106, 518), color=(233, 209, 180)
             # source='~building_list_top_bubble.webp'
         ),
+        Template(
+            lang='jp', area=(13, 494, 125, 522), color=(230, 211, 187)
+            # source='~page_home_building.webp'
+        ),
     )
 )
 # 锻造铺: the title 装备制作 of the forging panel
@@ -72,6 +76,10 @@ PRODUCE_CHECK = Asset(
         Template(
             area=(1044, 600, 1111, 620), color=(107, 109, 111)
             # source='~produce_furnace.webp'
+        ),
+        Template(
+            lang='jp', area=(1033, 596, 1120, 621), color=(107, 109, 110)
+            # source='~HomeProduce.webp'
         ),
     )
 )

@@ -3,7 +3,7 @@ from .classes import WorldInteraction
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 对话
 WorldInteraction_1 = WorldInteraction(
@@ -674,7 +674,7 @@ WorldInteraction_72 = WorldInteraction(
     name='WorldInteraction_72',
     cn='景观点',
     en='',
-    jp='絶景スポット',
+    jp='撮影スポット',
     action=72,
     ability='conversation',
     priority=0,
@@ -713,7 +713,7 @@ WorldInteraction_75 = WorldInteraction(
     name='WorldInteraction_75',
     cn='委托发布',
     en='',
-    jp='依頼を出す',
+    jp='依頼',
     action=8,
     ability='conversation',
     priority=0,
@@ -1168,7 +1168,7 @@ WorldInteraction_123 = WorldInteraction(
     name='WorldInteraction_123',
     cn='开启',
     en='',
-    jp='ON',
+    jp='開く',
     action=77,
     ability='',
     priority=0,
@@ -1220,7 +1220,7 @@ WorldInteraction_136 = WorldInteraction(
     name='WorldInteraction_136',
     cn='进入试炼',
     en='',
-    jp='試練に入る',
+    jp='試練開始',
     action=135,
     ability='conversation',
     priority=0,
@@ -1324,7 +1324,7 @@ WorldInteraction_501 = WorldInteraction(
     name='WorldInteraction_501',
     cn='委托发布',
     en='',
-    jp='依頼を出す',
+    jp='依頼',
     action=8,
     ability='conversation',
     priority=0,
@@ -1883,7 +1883,7 @@ WorldInteraction_4119 = WorldInteraction(
     name='WorldInteraction_4119',
     cn='开吊桥',
     en='',
-    jp='吊り橋を開ける',
+    jp='跳ね橋を開ける',
     action=101,
     ability='conversation',
     priority=0,
@@ -2130,7 +2130,7 @@ WorldInteraction_6000 = WorldInteraction(
     name='WorldInteraction_6000',
     cn='与{0}互动',
     en='',
-    jp='{0}とインタラクト',
+    jp='{0}と交流',
     action=6000,
     ability='conversation',
     priority=0,
@@ -2143,7 +2143,7 @@ WorldInteraction_8001 = WorldInteraction(
     name='WorldInteraction_8001',
     cn='开启',
     en='',
-    jp='ON',
+    jp='開く',
     action=82,
     ability='conversation',
     priority=10,

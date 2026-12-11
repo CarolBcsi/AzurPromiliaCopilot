@@ -3,7 +3,7 @@ from .classes import HomeTechnology
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 工业
 HomeTechnology_1000201 = HomeTechnology(
@@ -238,7 +238,7 @@ HomeTechnology_1100501 = HomeTechnology(
     name='HomeTechnology_1100501',
     cn='基础工业I',
     en='',
-    jp='基本工業I',
+    jp='基礎工業I',
     level=1,
     type=11005,
     point=1,

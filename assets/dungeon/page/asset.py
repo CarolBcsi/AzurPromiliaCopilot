@@ -24,6 +24,10 @@ DAILY_CHECK = Asset(
             area=(75, 25, 167, 54), color=(203, 203, 201)
             # source='~daily_resource_catalog_ready.webp'
         ),
+        Template(
+            lang='jp', area=(34, 16, 212, 58), color=(198, 198, 196)
+            # source='~page_dungeon_daily.webp'
+        ),
     )
 )
 # Daily catalog: the arrow over the selected tab 首领挑战
@@ -70,6 +74,10 @@ MAIN_QUEST_CHECK = Asset(
         Template(
             area=(75, 26, 163, 53), color=(202, 195, 174)
             # source='~ent_main.webp'
+        ),
+        Template(
+            lang='jp', area=(66, 20, 224, 55), color=(39, 42, 46)
+            # source='~page_main_quest.webp'
         ),
     )
 )

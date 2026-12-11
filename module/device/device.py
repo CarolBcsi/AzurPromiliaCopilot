@@ -219,6 +219,9 @@ class Device(StuckAndClickMixin, Screenshot, Control, AppControl):
         self.stuck_timer = Timer(60, count=60).start()
         self.stuck_timer_long = Timer(300, count=300).start()
         self.screenshot_interval_set()
+        # The package is the server, the server is the language of the game's own words:
+        # every template and word read before this would be the wrong language
+        _ = self.package
 
     def screenshot(self):
         """

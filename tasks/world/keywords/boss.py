@@ -3,7 +3,7 @@ from .classes import WorldBoss
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
 
 # 巨刺凶鸟 / boss
 WorldBoss_1001001 = WorldBoss(
@@ -784,7 +784,7 @@ WorldBoss_1011007 = WorldBoss(
     name='WorldBoss_1011007',
     cn='羊面悍狼',
     en='',
-    jp='メーガルム',
+    jp='メーウルフ',
     kind='elite',
     plane_id=101000,
     region_id=101001,

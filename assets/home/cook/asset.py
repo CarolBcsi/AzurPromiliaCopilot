@@ -14,6 +14,10 @@ BUILDING_CHECK = Asset(
             area=(41, 25, 165, 55), color=(209, 205, 198)
             # source='~production_buildings.webp'
         ),
+        Template(
+            lang='jp', area=(70, 21, 167, 56), color=(209, 206, 199)
+            # source='~page_home_building.webp'
+        ),
     )
 )
 # Building management: label NO.5 烹饪锅 of the cooking pot tile

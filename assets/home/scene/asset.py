@@ -60,6 +60,10 @@ FARM_MODE_ENTER = Asset(
             area=(1150, 327, 1224, 349), color=(103, 124, 103)
             # source='~scene_area.webp'
         ),
+        Template(
+            lang='jp', area=(1139, 324, 1251, 349), color=(113, 110, 98)
+            # source='~040_loaded.webp'
+        ),
     )
 )
 # 耕作模式, the pill 退出耕作
@@ -115,6 +119,10 @@ HOME_GOTO_RARE_SHOP = Asset(
             area=(290, 620, 352, 646), color=(207, 201, 195)
             # source='~hub.webp'
         ),
+        Template(
+            lang='jp', area=(315, 619, 413, 646), color=(200, 194, 188)
+            # source='~page_home.webp'
+        ),
     )
 )
 # The card of an item of 闪亮奇珍, 购买
@@ -157,6 +165,10 @@ RARE_SHOP_CHECK = Asset(
             area=(78, 28, 162, 52), color=(182, 183, 186)
             # source='~tab4_0.webp'
         ),
+        Template(
+            lang='jp', area=(70, 22, 188, 55), color=(200, 200, 200)
+            # source='~page_home_rare_shop.webp'
+        ),
     )
 )
 # The homestead scene, 的家园 of the level banner at the top left
@@ -167,6 +179,10 @@ SCENE_CHECK = Asset(
         Template(
             area=(318, 33, 366, 51), color=(116, 142, 166)
             # source='~scene.webp'
+        ),
+        Template(
+            lang='jp', area=(280, 30, 368, 51), color=(135, 159, 171)
+            # source='~040_loaded.webp'
         ),
     )
 )

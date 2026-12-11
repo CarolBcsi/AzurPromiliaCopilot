@@ -3,8 +3,10 @@ import re
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
+from module.base.lang import set_game_lang
 from module.config.server import (
     BILIBILI_CLOUD_HOST_PACKAGES,
+    CN_CUSTOM_SERVER,
     BILIBILI_GAME_CENTER_DETAIL_URI,
     all_valid_packages,
     detect_server_from_package,
@@ -21,6 +23,7 @@ VALID_PACKAGE = all_valid_packages()
 
 class AppControl(Connection):
     _is_bilibili_cloud = False
+    _server = None
 
     @property
     def is_bilibili_cloud(self) -> bool:
@@ -45,6 +48,44 @@ class AppControl(Connection):
 
     @cached_property
     def package(self):
+        """
+        Package name of the game, resolved once, and the server it belongs to.
+
+        Resolving the package decides the server, and the server decides which language's
+        templates the Buttons load, so the game's own words are only ever matched in the
+        language the game is actually showing.
+
+        Returns:
+            str:
+        """
+        package = self._detect_package()
+        spec = detect_server_from_package('cn_bilibili_cloud' if self._is_bilibili_cloud else package)
+        self._server = spec if spec is not None else CN_CUSTOM_SERVER
+        set_game_lang(self._server.asset_lang)
+        return package
+
+    @property
+    def server(self):
+        """
+        The server of the connected game, resolving the package if it is not resolved yet.
+
+        Returns:
+            ServerSpec:
+        """
+        _ = self.package
+        return self._server
+
+    @property
+    def shop_ready(self):
+        """
+        Whether the shop tasks may run: the shop of a server whose payment words are not known buys with real money.
+
+        Returns:
+            bool:
+        """
+        return self.server.shop_ready
+
+    def _detect_package(self):
         """
         Package name of the game, from Game.PackageName / Game.CustomPackage or auto-detected on the device.
 
