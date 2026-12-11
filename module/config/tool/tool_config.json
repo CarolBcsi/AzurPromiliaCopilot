@@ -55,6 +55,78 @@
       }
     }
   },
+  "card-TeamSet-TeamSet": {
+    "_info": {"group": "TeamSet", "arg": "_info", "card": "card-TeamSet-TeamSet", "tool": "TeamSet"},
+    "TeamSet": {
+      "Mode": {
+        "task": "TeamSet",
+        "group": "TeamSet",
+        "arg": "Mode",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "custom"]
+      },
+      "Squads": {
+        "task": "TeamSet",
+        "group": "TeamSet",
+        "arg": "Squads",
+        "dt": "input-int",
+        "value": 2,
+        "ge": 1,
+        "le": 3
+      },
+      "Squad1": {
+        "task": "TeamSet",
+        "group": "TeamSet",
+        "arg": "Squad1",
+        "dt": "input",
+        "value": ""
+      },
+      "Squad2": {
+        "task": "TeamSet",
+        "group": "TeamSet",
+        "arg": "Squad2",
+        "dt": "input",
+        "value": ""
+      },
+      "Squad3": {
+        "task": "TeamSet",
+        "group": "TeamSet",
+        "arg": "Squad3",
+        "dt": "input",
+        "value": ""
+      },
+      "Exclude": {
+        "task": "TeamSet",
+        "group": "TeamSet",
+        "arg": "Exclude",
+        "dt": "input",
+        "value": ""
+      },
+      "Kibo": {
+        "task": "TeamSet",
+        "group": "TeamSet",
+        "arg": "Kibo",
+        "dt": "checkbox",
+        "value": true
+      },
+      "ActiveSquad": {
+        "task": "TeamSet",
+        "group": "TeamSet",
+        "arg": "ActiveSquad",
+        "dt": "select",
+        "value": "lagging",
+        "option": ["lagging", "squad1", "keep"]
+      },
+      "DryRun": {
+        "task": "TeamSet",
+        "group": "TeamSet",
+        "arg": "DryRun",
+        "dt": "checkbox",
+        "value": false
+      }
+    }
+  },
   "card-CloudLogin-CloudLogin": {
     "_info": {"group": "CloudLogin", "arg": "_info", "card": "card-CloudLogin-CloudLogin", "tool": "CloudLogin"}
   },

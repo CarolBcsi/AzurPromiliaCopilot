@@ -17,6 +17,13 @@ GameSettings:
   displays:
     - [ GameSettings ]
 
+TeamSet:
+  tool: true
+  groups:
+    TeamSet:
+  displays:
+    - [ TeamSet ]
+
 CloudLogin:
   tool: true
   displays:

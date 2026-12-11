@@ -135,6 +135,10 @@
     "zh-CN": "GameSettings",
     "en-US": "GameSettings"
   },
+  "TeamSet": {
+    "zh-CN": "TeamSet",
+    "en-US": "TeamSet"
+  },
   "CloudLogin": {
     "zh-CN": "云游戏登录",
     "en-US": "Cloud Login"

@@ -16,6 +16,40 @@ GameSettings:
 
 CloudLogin:
 
+# 编队配置: fills the squads of 编队 from the roster and the game data (tasks/tool/team_plan.py), no names in the code
+TeamSet:
+  args:
+    # auto: planned from the roster every run; custom: the names typed below
+    Mode:
+      value: auto
+      option: [ auto, custom ]
+    # how many squads to fill (the strongest characters keep the last squad free for the daily runs)
+    Squads:
+      value: 2
+      range: 1~3
+    # custom lineups, names separated by commas; an empty or unknown slot falls back to the plan
+    Squad1:
+      dt: input
+      value: ""
+    Squad2:
+      dt: input
+      value: ""
+    Squad3:
+      dt: input
+      value: ""
+    # characters never placed by the plan
+    Exclude:
+      dt: input
+      value: ""
+    # also put the planned kibo (by element and level) on each member
+    Kibo: true
+    # the squad the game fights with: the planned squad that is furthest from its level goal
+    ActiveSquad:
+      value: lagging
+      option: [ lagging, squad1, keep ]
+    DryRun:
+      value: false
+
 # 一键方案配置: applies a curated onboarding task preset without touching device or spending settings
 PresetApply:
   args:

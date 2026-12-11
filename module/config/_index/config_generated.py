@@ -237,6 +237,9 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- GameSettings -----
     GameSettings: "tool.GameSettings"
 
+    # ----- TeamSet -----
+    TeamSet: "tool.TeamSet"
+
     # ----- Stroll -----
     # Scheduler: "alasio.Scheduler"
     Stroll: "tool.Stroll"

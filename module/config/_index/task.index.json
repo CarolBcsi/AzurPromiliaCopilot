@@ -359,6 +359,12 @@
     },
     "config": {"task": ["GameSettings"], "group": []}
   },
+  "TeamSet": {
+    "group": {
+      "TeamSet": {"file": "tool/tool_model.py", "cls": "TeamSet", "task": "TeamSet"}
+    },
+    "config": {"task": ["TeamSet"], "group": []}
+  },
   "Stroll": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "Scheduler", "task": "Stroll"},

@@ -1,0 +1,50 @@
+"""Kibo for a squad from the marks the squad spends."""
+from tasks.planner.model import AVATAR
+from tasks.tool.team import parse_names, resolve_card_names
+from tasks.tool.team_kibo import kibo_assign, kibo_score, squad_needs
+
+OWNED = ['森彩灵蝶', '小浮蝶', '摩空球', '驮驮龙', '浮云', '音霸蛙', '雷灵苞', '电音花', '水岩卫', '蓬尾狐']
+
+
+def test_missing_marks_are_the_ones_the_damage_dealer_spends_and_nobody_makes():
+    # 末音 spends thunder and wind; 莉莉 makes wind, nobody makes thunder
+    needs = squad_needs(('末音', '兰香子', '莉莉'))
+    assert needs['missing'] == {'thunder'}
+    # 涂山小玉's light comes from 枫糖 and its wind from 米砂: nothing is missing
+    assert squad_needs(('涂山小玉', '米砂', '枫糖'))['missing'] == set()
+
+
+def test_the_kibo_that_brings_a_missing_mark_wins_for_the_damage_dealer():
+    squad = ('末音', '兰香子', '莉莉')
+    assert kibo_score('音霸蛙', '末音', squad) > kibo_score('驮驮龙', '末音', squad)
+    assignment = kibo_assign(squad, OWNED)
+    assert assignment['末音'] in ('音霸蛙', '雷灵苞', '电音花')
+    assert len({v for v in assignment.values() if v}) == len([v for v in assignment.values() if v])
+
+
+def test_a_damage_dealer_with_both_marks_covered_takes_the_kibo_of_those_elements():
+    assignment = kibo_assign(('涂山小玉', '米砂', '枫糖'), OWNED)
+    assert assignment['涂山小玉'] == '森彩灵蝶'
+
+
+def test_unknown_kibo_and_empty_pools_leave_a_member_without_one():
+    assert kibo_score('不存在的奇波', '末音', ('末音',)) < 0
+    assert kibo_assign(('末音', '兰香子'), []) == {'末音': None, '兰香子': None}
+
+
+def test_names_are_read_forgivingly():
+    assert parse_names('涂山小玉，米砂, 枫糖、 ') == ['涂山小玉', '米砂', '枫糖']
+    # The stream slips a character (夏儿 -> 复儿), the one text of no character is the player's avatar
+    names = resolve_card_names(['末音', 'Ellye', '涂山小王', '复儿', '米蒂', ''])
+    assert names == ['末音', AVATAR, '涂山小玉', '夏儿', '米蒂', '']
+    # Two cards that read the same character are not both given to it
+    assert resolve_card_names(['末音', '末音']).count('末音') == 1
+
+
+def test_kibo_labels_resolve_to_species():
+    from tasks.tool.team import resolve_kibo_name
+    assert resolve_kibo_name('森彩灵蝶') == '森彩灵蝶'
+    # one wrong character of the stream, a kibo at work in the homestead and a blank have no species
+    assert resolve_kibo_name('森彩灵碟') == '森彩灵蝶'
+    assert resolve_kibo_name('家园中') == ''
+    assert resolve_kibo_name('') == ''

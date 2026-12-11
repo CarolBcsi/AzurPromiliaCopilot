@@ -491,6 +491,12 @@
         "en-US": "Game Settings Calibration"
       }
     },
+    "card-TeamSet-TeamSet": {
+      "i18n": {
+        "zh-CN": "编队配置",
+        "en-US": "Team Setup"
+      }
+    },
     "card-CloudLogin-CloudLogin": {
       "i18n": {
         "zh-CN": "云游戏登录（桌面窗口）",

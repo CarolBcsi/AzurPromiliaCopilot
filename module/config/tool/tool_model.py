@@ -15,6 +15,22 @@ class GameSettings(a.GroupBase):
     HideDamageNumbers: bool = False
 
 
+LITERAL_TeamSet_Mode = t.Literal['auto', 'custom']
+LITERAL_TeamSet_ActiveSquad = t.Literal['lagging', 'squad1', 'keep']
+
+
+class TeamSet(a.GroupBase):
+    Mode: LITERAL_TeamSet_Mode = 'auto'
+    Squads: e.Annotated[int, m.Meta(ge=1, le=3)] = 2
+    Squad1: str = ''
+    Squad2: str = ''
+    Squad3: str = ''
+    Exclude: str = ''
+    Kibo: bool = True
+    ActiveSquad: LITERAL_TeamSet_ActiveSquad = 'lagging'
+    DryRun: bool = False
+
+
 LITERAL_PresetApply_Profile = t.Literal['casual', 'full_auto', 'shiny_hunter']
 
 

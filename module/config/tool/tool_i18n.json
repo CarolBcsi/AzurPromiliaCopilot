@@ -75,6 +75,126 @@
       }
     }
   },
+  "TeamSet": {
+    "_info": {
+      "zh-CN": {
+        "name": "编队配置",
+        "help": "按你已拥有的角色和游戏数据自动配出战斗小队：每队一名主C，搭配产出其所需印记的队友、治疗与全队增益；并给每名成员配上合适的奇波。不写死任何角色名，新角色上线后重新运行即可纳入。只在「编队」页内操作，点「确认编队」才保存；飞行中游戏不允许改编队，会先自动降落并下坐骑；绝不放生奇波、不动抽卡与付费货币。运行时把角色名单与当前一队记在 config/<配置名>.team.json，可对照着手动改回。"
+      },
+      "en-US": {
+        "name": "Team Setup",
+        "help": "Builds battle squads from the characters you own and the game data: one main damage dealer per squad, partners that make the marks it spends, a healer and a team buff, plus a fitting kibo for each member. No character names are hard-coded, so a new character is picked up on the next run. Works only inside the Team page and saves with Confirm; the game refuses squad changes in flight, so it lands and dismounts first; never releases kibo or touches gacha or premium currency. The roster and the squad it found are written to config/<name>.team.json."
+      }
+    },
+    "Mode": {
+      "zh-CN": {
+        "name": "模式",
+        "help": "自动：每次按当前角色与数据重新规划；自定义：使用下方填写的名单，填错或留空的位置回退为自动规划。",
+        "option_i18n": {
+          "auto": "自动规划",
+          "custom": "自定义名单"
+        }
+      },
+      "en-US": {
+        "name": "Mode",
+        "help": "Auto re-plans from your roster and the data every run; Custom uses the lineups typed below, and an empty or unknown slot falls back to the plan.",
+        "option_i18n": {
+          "auto": "Auto",
+          "custom": "Custom"
+        }
+      }
+    },
+    "Squads": {
+      "zh-CN": {
+        "name": "配几个小队",
+        "help": "从最强的主C开始依次配队，每队用不同的角色。"
+      },
+      "en-US": {
+        "name": "Squads to fill",
+        "help": "Squads are built one after another, each from characters the earlier ones did not take."
+      }
+    },
+    "Squad1": {
+      "zh-CN": {
+        "name": "第一小队名单",
+        "help": "自定义模式用，角色名用逗号隔开，如：涂山小玉,米砂,枫糖。"
+      },
+      "en-US": {
+        "name": "Squad 1 lineup",
+        "help": "For Custom mode, names separated by commas."
+      }
+    },
+    "Squad2": {
+      "zh-CN": {
+        "name": "第二小队名单",
+        "help": "同上。"
+      },
+      "en-US": {
+        "name": "Squad 2 lineup",
+        "help": "Same."
+      }
+    },
+    "Squad3": {
+      "zh-CN": {
+        "name": "第三小队名单",
+        "help": "同上。"
+      },
+      "en-US": {
+        "name": "Squad 3 lineup",
+        "help": "Same."
+      }
+    },
+    "Exclude": {
+      "zh-CN": {
+        "name": "不要上场的角色",
+        "help": "自动规划不会使用这里的角色（逗号隔开），例如你想留着不练的角色。"
+      },
+      "en-US": {
+        "name": "Never place",
+        "help": "Characters the plan never uses, separated by commas."
+      }
+    },
+    "Kibo": {
+      "zh-CN": {
+        "name": "同时配奇波",
+        "help": "给每名成员配奇波：队伍里主C消耗而队友都不产出的印记，优先配带这种元素印记的奇波；正在家园工作的奇波不动，不放生。奇波等级由奇波养成任务负责。"
+      },
+      "en-US": {
+        "name": "Set kibo too",
+        "help": "Pick a kibo for every member: the marks the damage dealer spends that no teammate makes come first; kibo at work in the homestead are left alone, nothing is released. Kibo levels are the kibo planner's job."
+      }
+    },
+    "ActiveSquad": {
+      "zh-CN": {
+        "name": "出战小队",
+        "help": "落后优先：平均等级最低的规划小队设为出战，养成跟着它走（再次运行会重新选）；第一队：固定第一小队；不改：保持游戏里当前的出战小队。",
+        "option_i18n": {
+          "lagging": "落后优先",
+          "squad1": "第一小队",
+          "keep": "不改"
+        }
+      },
+      "en-US": {
+        "name": "Active squad",
+        "help": "Lagging first makes the planned squad with the lowest average level the active one, so growth follows it (run again to re-pick); Squad 1 keeps it fixed; Keep leaves the game as it is.",
+        "option_i18n": {
+          "lagging": "Lagging first",
+          "squad1": "Squad 1",
+          "keep": "Keep"
+        }
+      }
+    },
+    "DryRun": {
+      "zh-CN": {
+        "name": "仅预览（不保存）",
+        "help": "只读取角色并在日志里列出将要配成的队伍，不会点「确认编队」。"
+      },
+      "en-US": {
+        "name": "Preview only",
+        "help": "Read the roster and log the squads that would be set without pressing Confirm."
+      }
+    }
+  },
   "PresetApply": {
     "_info": {
       "zh-CN": {

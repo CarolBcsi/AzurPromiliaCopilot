@@ -157,6 +157,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.stroll.stroll import Stroll
         Stroll(config=self.config, device=self.device).run()
 
+    def TeamSet(self):
+        from tasks.tool.team import TeamSet
+        TeamSet(config=self.config, device=self.device).run()
+
     def Weekly(self):
         from tasks.weekly.weekly import Weekly
         Weekly(config=self.config, device=self.device).run()
