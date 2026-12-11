@@ -23,6 +23,7 @@ from assets.settings.asset import (
     SETTINGS_QUALITY_PERF,
 )
 from module.base.button import ClickButton, get_button
+from module.base.lang import game_lang
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
@@ -47,7 +48,14 @@ OTHER_SETTINGS_LIST = DragList(
 
 FORBIDDEN_SETTINGS_WORDS = (
     '秘虹晶', '购买', '支付', '充值', '注销', '退出登录', '切换账号', '恢复默认', '删除', '放生',
+    # JP: 購入 / 支払い / チャージ / ログアウト / アカウント削除 / 初期設定に戻す / 逃がす
+    '購入', '支払', 'チャージ', 'ログアウト', '削除', '初期設定', '逃が',
 )
+
+
+def option_words(cn: str, jp: str) -> tuple[str, ...]:
+    """The words of a dropdown option as the connected game shows them."""
+    return (jp,) if game_lang() == 'jp' else (cn,)
 
 
 # The automatic run after login tries a device this many times, then leaves it to the manual tool.
@@ -200,20 +208,20 @@ class GameSettings(UI):
         results['graphics_performance'] = self._ensure_dropdown_option(
             SETTINGS_QUALITY_PERF,
             SETTINGS_QUALITY_DROPDOWN,
-            ('性能',),
+            option_words('性能', 'パフォーマンス'),
             'GraphicsQuality',
         )
         results['adaptive_graphics_off'] = self._ensure_dropdown_option(
             SETTINGS_ADAPTIVE_OFF,
             SETTINGS_ADAPTIVE_DROPDOWN,
-            ('关闭',),
+            option_words('关闭', 'OFF'),
             'AdaptiveGraphics',
         )
         if hide_damage:
             results['damage_numbers_off'] = self._ensure_dropdown_option(
                 SETTINGS_DAMAGE_NUM_OFF,
                 SETTINGS_DAMAGE_DROPDOWN,
-                ('不显示',),
+                option_words('不显示', '非表示'),
                 'DamageNumbers',
             )
         return results
@@ -264,7 +272,7 @@ class GameSettings(UI):
                 results['minimap_lock_dir'] = self._ensure_dropdown_option(
                     SETTINGS_MINIMAP_LOCK_DIR,
                     dd_btn,
-                    ('锁定方向',),
+                    option_words('锁定方向', '方向固定'),
                     'MinimapLockMode',
                     row_bounds=(my1, my2),
                 )
