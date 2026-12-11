@@ -47,5 +47,9 @@ ORDER_SUBMIT = Asset(
             area=(906, 382, 968, 402), color=(213, 184, 95)
             # source='~orders_ready.webp'
         ),
+        Template(
+            lang='jp', area=(503, 471, 563, 495), color=(227, 197, 102)
+            # source='~jp_order_board.webp'
+        ),
     )
 )

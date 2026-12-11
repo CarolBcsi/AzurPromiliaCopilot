@@ -1,5 +1,6 @@
 from alasio.testing.screenshot import image
 
+from assets.home.order.asset import ORDER_SUBMIT
 from tasks.home.home import Home
 from tasks.home.ocr import NeedCounter
 
@@ -114,6 +115,9 @@ class TestOrderCardsJP:
         set_game_lang('jp')
         try:
             cards = main.order_cards()
+            # 納品: the gold button of every order that can be handed in
+            submits = len(main.match_multi(ORDER_SUBMIT, search=(420, 100, 1250, 630)))
         finally:
             set_game_lang('cn')
         assert [(card[2].cn, card[3], card[4]) for card in cards] == [('闪锡海量收购', 167, 167)]
+        assert submits == 4
