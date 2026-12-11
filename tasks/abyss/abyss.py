@@ -19,6 +19,7 @@ from assets.abyss.stage.asset import ABYSS_STAGE_LOCK
 from assets.base.page.asset import MENU_BACK
 from assets.combat.finish.asset import DEFEAT_EXIT
 from module.base.button import ClickButton
+from module.base.lang import game_lang
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from module.ui.draggable_list import DragList
 from tasks.abyss.keywords import AbyssBuff, AbyssMode, AbyssStage, AbyssText
@@ -772,6 +773,30 @@ class AbyssUI(Combat):
             return None
         return current
 
+    @staticmethod
+    def abyss_card_origins(labels):
+        """
+        Where the first card of the list would be, from the labels whose numeral is read right.
+        CN: IV to VII are read right, I II III come back as one another. JP draws the numerals as the Unicode
+        Ⅰ Ⅱ Ⅲ, those are read right and a Ⅳ comes back as V, so the labels with Ⅱ or Ⅲ place the cards.
+
+        Args:
+            labels (list[tuple[BoxedResult, int | None]]): The label and the numeral read from it
+
+        Returns:
+            list[int]: One origin per label that places the cards
+        """
+        if game_lang() == 'jp':
+            index_of = {'Ⅱ': 2, 'Ⅲ': 3}
+            origins = []
+            for result, _ in labels:
+                index = next((i for glyph, i in index_of.items() if glyph in result.ocr_text), None)
+                if index is not None:
+                    origins.append(result.box[0] - (index - 1) * CARD_SPACING)
+            return origins
+        return [result.box[0] - (index - 1) * CARD_SPACING for result, index in labels
+                if index is not None and index >= 4]
+
     def abyss_cards(self, mode):
         """
         The cards of the stage list on this screenshot. Numerals with a V (IV-VII) are read right, I II and III come
@@ -790,10 +815,9 @@ class AbyssUI(Combat):
         for result in Ocr(OCR_ABYSS_CARDS, name='AbyssCards').detect_and_ocr(self.device.image):
             if mode_text(result.ocr_text, mode) is not None:
                 labels.append((result, card_numeral(result.ocr_text, mode)))
-        origins = [result.box[0] - (index - 1) * CARD_SPACING for result, index in labels
-                   if index is not None and index >= 4]
+        origins = self.abyss_card_origins(labels)
         if not origins:
-            logger.warning('No card label with a V read')
+            logger.warning('No card label to place the cards by')
             return {}
         origins.sort()
         origin = origins[len(origins) // 2]
