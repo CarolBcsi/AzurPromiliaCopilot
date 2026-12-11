@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
 import cv2
+import numpy as np
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -353,6 +354,56 @@ def mode_text(text, mode):
     """
     match = mode_match(text, mode)
     return match[1] if match else None
+
+
+# The big white numeral over the top of a stage card, from the top left of its label: where it is searched
+CARD_NUMERAL = (5, -300, 115, -225)
+# Columns of the glyph of a numeral are separated by gaps: a bar of I is 4 to 6 px wide, the left arm of a V 8 or more
+CARD_NUMERAL_BRIGHT = 225
+CARD_NUMERAL_ARM = 8
+
+
+def card_numeral_glyph(image, label):
+    """
+    The numeral of a stage card read from the big white glyph over the card, by its strokes: I II III are bars,
+    V is a wide left arm and a thin right arm, IV has a bar before the V, VI and VII bars after it.
+
+    Args:
+        image (np.ndarray): Screenshot, RGB
+        label (tuple[int, int, int, int]): OCR box of the card label
+
+    Returns:
+        int | None: 1 to 7, None if the glyph is not whole on the screen or its strokes are not those of a numeral
+    """
+    x, y = label[:2]
+    x1, y1, x2, y2 = x + CARD_NUMERAL[0], y + CARD_NUMERAL[1], x + CARD_NUMERAL[2], y + CARD_NUMERAL[3]
+    if x1 < 0 or y1 < 0 or x2 > image.shape[1] or y2 > image.shape[0]:
+        return None
+    gray = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY)
+    mask = (gray >= CARD_NUMERAL_BRIGHT).astype(np.uint8)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    filled = (mask.sum(axis=0) >= 4).tolist() + [False]
+    widths = []
+    start = None
+    for i, column in enumerate(filled):
+        if column and start is None:
+            start = i
+        elif not column and start is not None:
+            widths.append(i - start)
+            start = None
+    arm = next((i for i, w in enumerate(widths) if w >= CARD_NUMERAL_ARM), None)
+    if arm is None:
+        # Bars only: I II III
+        return len(widths) if 1 <= len(widths) <= 3 else None
+    before, after = arm, len(widths) - arm - 2
+    if len(widths) < arm + 2:
+        return None
+    if before == 1 and after == 0:
+        return 4
+    if before == 0 and 0 <= after <= 2:
+        return 5 + after
+    return None
+
 
 
 def card_numeral(text, mode):
@@ -773,12 +824,12 @@ class AbyssUI(Combat):
             return None
         return current
 
-    @staticmethod
-    def abyss_card_origins(labels):
+    def abyss_card_origins(self, labels):
         """
         Where the first card of the list would be, from the labels whose numeral is read right.
-        CN: IV to VII are read right, I II III come back as one another. JP draws the numerals as the Unicode
-        Ⅰ Ⅱ Ⅲ, those are read right and a Ⅳ comes back as V, so the labels with Ⅱ or Ⅲ place the cards.
+        CN: IV to VII are read right, I II III come back as one another. JP: the text reads Ⅱ and Ⅲ right but
+        Ⅳ Ⅵ Ⅶ come back as V, Ⅱ or Ⅴ, so the numeral is read from the big white one drawn over the top of
+        the card instead, which is the same on both servers.
 
         Args:
             labels (list[tuple[BoxedResult, int | None]]): The label and the numeral read from it
@@ -787,10 +838,9 @@ class AbyssUI(Combat):
             list[int]: One origin per label that places the cards
         """
         if game_lang() == 'jp':
-            index_of = {'Ⅱ': 2, 'Ⅲ': 3}
             origins = []
             for result, _ in labels:
-                index = next((i for glyph, i in index_of.items() if glyph in result.ocr_text), None)
+                index = card_numeral_glyph(self.device.image, result.box)
                 if index is not None:
                     origins.append(result.box[0] - (index - 1) * CARD_SPACING)
             return origins

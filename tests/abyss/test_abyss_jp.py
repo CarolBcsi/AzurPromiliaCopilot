@@ -33,3 +33,30 @@ class TestAbyssJP:
             assert 5 in cards
         finally:
             set_game_lang('cn')
+
+    @image('abyss/jp_stages_scrolled_end.webp')
+    def test_cards_of_the_list_scrolled_to_its_end(self, main: Abyss):
+        # III to VII, Ⅶ is read as ⅤⅡ: the Ⅱ inside it must not place the cards
+        set_game_lang('jp')
+        try:
+            cards = main.abyss_cards(HIKYU)
+            assert {3, 4, 5, 6, 7} <= set(cards)
+            assert all(cards[i].locked for i in (3, 4, 5, 6, 7))
+            assert cards[7].label[0] > cards[3].label[0]
+        finally:
+            set_game_lang('cn')
+
+    @image('abyss/jp_stages_mode2.webp')
+    def test_numerals_read_from_the_big_glyph(self, main: Abyss):
+        from module.ocr.ocr import Ocr
+        from tasks.abyss.abyss import OCR_ABYSS_CARDS, card_numeral_glyph
+        set_game_lang('jp')
+        try:
+            found = {}
+            for result in Ocr(OCR_ABYSS_CARDS, name='AbyssCards').detect_and_ocr(main.device.image):
+                if '円環' in result.ocr_text:
+                    found[result.box[0]] = card_numeral_glyph(main.device.image, result.box)
+            # I II III IV from the left, the fifth card is cut by the edge of the screen
+            assert [found[x] for x in sorted(found)][:4] == [1, 2, 3, 4]
+        finally:
+            set_game_lang('cn')
