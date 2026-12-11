@@ -31,6 +31,7 @@ from alasio.logger import logger
 import module.notify as apc_notify
 from assets.base.page.asset import MENU_BACK, MENU_CLOSE
 from module.base.button import ClickButton
+from module.base.lang import game_lang
 from module.base.words import has_word
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_menu
@@ -490,7 +491,11 @@ class PamiLetterReward(UI):
             drawer = Ocr(OCR_MORE_DRAWER, name='OCR_MORE_DRAWER').detect_and_ocr(self.device.image)
             pami_hit = next((r for r in drawer if has_word(r.ocr_text, '帕米') or has_word(r.ocr_text, '邮局')), None)
             if pami_hit is not None:
-                if self.click_interval(MORE_PAMI_POST_BUTTON, interval=2.5):
+                # the entry where it is read: the JP drawer lays its two entries out in another place
+                x1, y1, x2, y2 = pami_hit.box
+                entry = ClickButton((x1, y1 - 40, x2, y2), name='MORE_PAMI_POST') if game_lang() == 'jp' \
+                    else MORE_PAMI_POST_BUTTON
+                if self.click_interval(entry, interval=2.5):
                     continue
                 continue
             if self.ui_additional():
