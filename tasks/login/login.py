@@ -287,6 +287,8 @@ class Login(UI):
         app_timer = Timer(8).start()
         start_timeout = Timer(25).start()
         start_seen = False
+        # How long a live process may stay out of the front before the game counts as lost
+        behind = Timer(60)
         sdk_timer = Timer(2.5).start()
         self._sdk_agree_attempts = 0
         self._sdk_unauth_frames = 0
@@ -327,6 +329,7 @@ class Login(UI):
             if app_timer.reached():
                 if self.device.app_is_running():
                     start_seen = True
+                    behind.clear()
                 elif (
                     hasattr(self.device, 'is_channel_sdk_focused')
                     and self.device.is_channel_sdk_focused()
@@ -335,11 +338,13 @@ class Login(UI):
                 ):
                     logger.info(f'Channel SDK overlay active ({self.device.app_current()}), waiting for SDK login')
                 elif (
-                    not start_seen
-                    and not start_timeout.reached()
-                    and hasattr(self.device, 'app_process_alive')
+                    hasattr(self.device, 'app_process_alive')
                     and self.device.app_process_alive()
+                    and ((not start_seen and not start_timeout.reached()) or not behind.reached())
                 ):
+                    # A process that is there but not in front for a moment: the system is busy loading the world,
+                    # the window query answers nothing (JP 12-11, load 14), the process list does not lie
+                    behind.start()
                     logger.info('Game process alive, waiting for foreground window')
                 else:
                     logger.error('Game died during launch')
