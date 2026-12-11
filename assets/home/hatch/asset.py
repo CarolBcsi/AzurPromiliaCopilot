@@ -51,6 +51,14 @@ HATCH_CHECK = Asset(
             frame=2, area=(120, 127, 188, 152), color=(192, 189, 175)
             # source='~hatch18_open.webp'
         ),
+        Template(
+            lang='jp', area=(146, 329, 210, 350), color=(188, 182, 170)
+            # source='~hatch_panel.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(118, 125, 232, 154), color=(169, 177, 152)
+            # source='~hatch_nokibo.webp'
+        ),
     )
 )
 # Hatchery egg card, the button 完成孵化 of a hatched egg
@@ -85,6 +93,10 @@ HATCH_IDLE = Asset(
         Template(
             area=(231, 595, 277, 612), color=(83, 82, 79)
             # source='~hatch_close_1.webp'
+        ),
+        Template(
+            lang='jp', area=(226, 394, 276, 416), color=(75, 75, 71)
+            # source='~hatch_panel.webp'
         ),
     )
 )
@@ -131,6 +143,10 @@ HATCH_START = Asset(
         Template(
             area=(1046, 601, 1109, 617), color=(131, 133, 134)
             # source='~hatch_select_idle_0.webp'
+        ),
+        Template(
+            lang='jp', area=(1074, 597, 1112, 621), color=(112, 115, 116)
+            # source='~hatch_panel.webp'
         ),
     )
 )
