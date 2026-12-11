@@ -1464,16 +1464,25 @@ class Abyss(AbyssUI):
             if stars is not None and mode.id == 1:
                 self.config.AbyssStars.set(stars)
             read = [cards[s.index].stars if s.index in cards else None for s in stages]
-            if stars is not None and read.count(None) == 1:
-                # One card never showed its three stars whole (cut by the edge of the screen): the counter of the
-                # mode says how many it has, as long as that is a number a card can have
+            if stars is not None and None in read:
+                # Cards that never showed their three stars whole (cut by the edge of the screen, or beyond the end
+                # the list scrolled to): the counter of the mode says what is left for them, none if it is all read,
+                # or the one card left a number it can have
                 known = sum(r for r in read if r is not None)
-                if 0 <= stars - known <= 3:
-                    index = read.index(None)
-                    logger.info(f'Stars of stage {index + 1} not readable, the mode counter leaves {stars - known}')
-                    read[index] = stars - known
-                    if stages[index].index in cards:
-                        cards[stages[index].index].stars = stars - known
+                left = stars - known
+                unread = [i for i, r in enumerate(read) if r is None]
+                if left == 0 or (len(unread) == 1 and 0 <= left <= 3):
+                    logger.info(f'Stars of stages {[i + 1 for i in unread]} not readable, '
+                                f'the mode counter leaves {left}')
+                    for i in unread:
+                        read[i] = left if len(unread) == 1 else 0
+                        if stages[i].index in cards:
+                            cards[stages[i].index].stars = read[i]
+                        else:
+                            # Beyond the end the list scrolled to: the stages unlock one after another, a stage
+                            # after one without stars is locked
+                            cards[stages[i].index] = AbyssCard(
+                                index=stages[i].index, label=(0, 0, 0, 0), locked=True, stars=read[i])
             if stars is None or None in read or sum(read) != stars:
                 logger.warning(f'Stars of the stages {read} do not add up to {stars}, read again next time')
                 break
