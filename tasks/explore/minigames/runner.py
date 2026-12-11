@@ -9,10 +9,11 @@ import re
 from types import SimpleNamespace
 from typing import Callable, Iterable, Optional
 
+from alasio.base.exception import GameStuckError, GameTooManyClickError
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.page.asset import MENU_CLOSE
+from assets.base.page.asset import MENU_BACK, MENU_CLOSE
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import (
     MG_CHALLENGE_CHECK,
@@ -1097,9 +1098,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if hasattr(self.device, 'stuck_record_add'):
             if hasattr(self, 'appear_then_click') and self.appear_then_click(MENU_CLOSE):
                 self._mg_settle(1.0)
+                if hasattr(self.device, 'click_record_remove'):
+                    self.device.click_record_remove(MENU_CLOSE)
                 return
             if hasattr(self, 'handle_ui_back') and self.handle_ui_back():
                 self._mg_settle(1.0)
+                # These preview-close taps are deliberate recovery, not a stuck loop: don't let them
+                # pile up toward GameTooManyClickError (2026-12-11: a stuck preview spammed MENU_BACK).
+                if hasattr(self.device, 'click_record_remove'):
+                    self.device.click_record_remove(MENU_BACK)
                 return
         if hasattr(self.device, 'key_back'):
             self.device.key_back()
@@ -1254,7 +1261,12 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             (-160, -55), (320, 0), (-160, -50), (0, 100),
         )
 
+        # Hard wall-clock bound: if the composition never locks, bail cleanly instead of spinning the
+        # pan/shutter/close cycle until the scheduler kills the task (2026-12-11 T21 click-spam incident).
+        t21_budget = Timer(150.0).start()
         for want_idx in valid_indices:
+            if t21_budget.reached():
+                break
             if total_cams > 1:
                 obs_idx = self._t21_read_view_index()
                 if obs_idx is not None and 1 <= obs_idx <= total_cams:
@@ -1269,6 +1281,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     self._mg_settle(0.8)
 
             for dx, dy in pan_steps:
+                if t21_budget.reached():
+                    break
                 if dx or dy:
                     if not hasattr(self.device, 'drag'):
                         continue
@@ -1914,11 +1928,26 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         res = FAILED
         try:
             res = solver(spec)
+        except (GameTooManyClickError, GameStuckError) as e:
+            # A single stuck/click-spammed challenge must never kill the whole WorldExplore task
+            # (2026-12-11: T21 hammered MENU_BACK, tripped GameTooManyClickError 3x and halted all
+            # exploration until human takeover). Clear the click record, recover, and fail just this stop.
+            logger.warning(f'Minigame T{spec.type:02d} pl={spec.id}: {type(e).__name__}, failing this stop only')
+            res = FAILED
+            if hasattr(self.device, 'click_record_clear'):
+                self.device.click_record_clear()
+            self._mg_diag(spec, 'stuck')
         finally:
             if res == FAILED:
                 self._mg_diag(spec, 'failed')
             if not self.is_in_main():
-                self._mg_safe_exit()
+                try:
+                    self._mg_safe_exit()
+                except (GameTooManyClickError, GameStuckError):
+                    if hasattr(self.device, 'click_record_clear'):
+                        self.device.click_record_clear()
+                    if hasattr(self, 'ui_goto_main'):
+                        self.ui_goto_main()
         if (
             res == DONE
             and self.chest_count == before_chests

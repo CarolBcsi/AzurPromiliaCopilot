@@ -933,3 +933,37 @@ def test_t06_fails_fast_without_sprinting_a_trail_that_never_started():
 
     assert wm.solve_t06_wind_chime(spec) == FAILED
     assert not sprinted
+
+
+def test_collect_minigame_catches_click_spam_and_fails_only_that_stop(monkeypatch):
+    """A single stuck minigame (GameTooManyClickError) must fail just its stop, never kill the whole task."""
+    from types import SimpleNamespace
+
+    from alasio.base.exception import GameTooManyClickError
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.world.world import FAILED
+
+    spec = minigame_spec(10147)  # a real T21 playable
+    wm = WorldMinigames.__new__(WorldMinigames)
+    cleared = []
+    wm.device = SimpleNamespace(
+        image=np.zeros((720, 1280, 3), dtype=np.uint8),
+        click_record_clear=lambda: cleared.append(1),
+    )
+    wm.chest_count = 0
+    wm.is_in_main = lambda: True
+    wm._mg_diag = lambda *_a, **_kw: None
+    wm.is_stop_blocked_by_energy_door = lambda _s: False
+    def _raising_solver(_spec):
+        raise GameTooManyClickError('spam')
+
+    wm.solver_for_type = lambda _t: _raising_solver
+
+    stop = SimpleNamespace(
+        target=SimpleNamespace(ref=spec.id, plane=spec.plane, region=spec.region),
+        position=(spec.pos[0], spec.pos[1]),
+        kind='minigame',
+    )
+    # Must return FAILED (not raise) and have cleared the click record.
+    assert wm.collect_minigame(stop) == FAILED
+    assert cleared
