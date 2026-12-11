@@ -104,6 +104,10 @@ DUEL_FORFEIT_CHECK = Asset(
             area=(581, 347, 687, 366), color=(180, 184, 184)
             # source='~k12_pause.webp'
         ),
+        Template(
+            lang='jp', area=(546, 344, 728, 370), color=(201, 203, 203)
+            # source='~jp_duel_forfeit.webp'
+        ),
     )
 )
 # 放弃对决, the right button of the dialog 是否放弃对决？
@@ -114,6 +118,10 @@ DUEL_FORFEIT_CONFIRM = Asset(
         Template(
             area=(852, 452, 924, 471), color=(118, 120, 120)
             # source='~k12_pause.webp'
+        ),
+        Template(
+            lang='jp', area=(812, 448, 962, 474), color=(101, 103, 101)
+            # source='~jp_duel_forfeit.webp'
         ),
     )
 )
