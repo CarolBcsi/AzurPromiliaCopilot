@@ -204,6 +204,7 @@ class TestAbyssIndoors:
         from tasks.map.world.world import World
         calls = []
         monkeypatch.setattr(World, 'ui_goto_main', lambda self: None)
+        monkeypatch.setattr(Abyss, 'ui_goto_main', lambda self: None)
         monkeypatch.setattr(World, 'world_leave_indoors',
                             lambda self, plane=None, position=None: calls.append('out') or True)
         abyss = Abyss(config=Config('template', task='Abyss'),

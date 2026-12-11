@@ -94,6 +94,8 @@ SAVE_PROGRESS_WORDS = ('进度', '進度', '進行度')
 RESUME_WORDS = ('进行中的挑战', '進行中のチャレンジ')
 # The right button of that dialog (保存并退出 / 保存して終了), where the confirm button of every dialog is
 ABYSS_SAVE_EXIT = ClickButton((765, 447, 990, 477), name='ABYSS_SAVE_EXIT')
+# The X at the top right of a dialog
+ABYSS_DIALOG_CLOSE = ClickButton((1008, 246, 1052, 280), name='ABYSS_DIALOG_CLOSE')
 # Boss level boxes on dual-team stage panel (Team 1 top row, Team 2 bottom row)
 OCR_ABYSS_BOSS_LEVEL_DUAL = (
     (512, 260, 600, 295),
@@ -696,14 +698,27 @@ class AbyssUI(Combat):
         if not any(word in body for word in RESUME_WORDS):
             return False
         if self.get_interval_timer(ABYSS_SAVE_EXIT, interval=3).reached():
-            logger.info(f'A stage is in progress, go on from it: {body!r}')
-            self.device.click(ABYSS_SAVE_EXIT)
+            if self.abyss_lost_today():
+                # A stage was lost today: no new try before tomorrow, the question is closed, the progress stays
+                logger.info('A stage is in progress and the next try is tomorrow, close the question')
+                self.device.click(ABYSS_DIALOG_CLOSE)
+            else:
+                logger.info(f'A stage is in progress, go on from it: {body!r}')
+                self.device.click(ABYSS_SAVE_EXIT)
+                # The game loads into the room saved, the task fights it before it reads the mode page
+                self.abyss_resumed = True
             self.interval_reset(ABYSS_SAVE_EXIT, interval=3)
-            # The game loads into the room saved, the task fights it before it reads the mode page
-            self.abyss_resumed = True
         return True
 
     abyss_resumed = False
+
+    def abyss_lost_today(self):
+        """
+        Returns:
+            bool: If a stage was lost today, the next try is tomorrow
+        """
+        self.config.AbyssLossesToday.update()
+        return self.config.AbyssLossesToday.Value > 0
 
     def abyss_resume_fight(self):
         """
