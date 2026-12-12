@@ -119,6 +119,10 @@ MAIN_RESULT_AGAIN = Asset(
             area=(887, 658, 961, 677), color=(119, 120, 122)
             # source='~mq2_stuck.webp'
         ),
+        Template(
+            lang='jp', area=(892, 653, 955, 681), color=(102, 104, 105)
+            # source='~jp_main_result.webp'
+        ),
     )
 )
 # Result page of 主线委托: 返回, left of 再次挑战 and 下一关
@@ -130,6 +134,10 @@ MAIN_RESULT_BACK = Asset(
         Template(
             area=(729, 658, 766, 677), color=(125, 126, 127)
             # source='~mq2_stuck.webp'
+        ),
+        Template(
+            lang='jp', area=(723, 652, 770, 683), color=(86, 87, 89)
+            # source='~jp_main_result.webp'
         ),
     )
 )
