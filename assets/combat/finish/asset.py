@@ -59,6 +59,10 @@ CRISIS_RESULT_BACK = Asset(
             area=(1107, 633, 1150, 662), color=(216, 186, 96)
             # source='~crisis_reward_exit.webp'
         ),
+        Template(
+            lang='jp', area=(1105, 633, 1149, 661), color=(215, 186, 96)
+            # source='~jp_crisis_result.webp'
+        ),
     )
 )
 # Crisis MVP / score / result pages: the 战斗统计 button at the top right
@@ -69,6 +73,10 @@ CRISIS_STATISTICS = Asset(
         Template(
             area=(1160, 88, 1226, 113), color=(49, 49, 42)
             # source='~crisis_final.webp'
+        ),
+        Template(
+            lang='jp', area=(1158, 87, 1226, 112), color=(58, 51, 46)
+            # source='~jp_crisis_result.webp'
         ),
     )
 )

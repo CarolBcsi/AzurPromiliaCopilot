@@ -596,3 +596,18 @@ class TestOpenWorldDefeatJP:
             assert main.appear(DEFEAT_EXIT) is False
         finally:
             set_game_lang('cn')
+
+
+class TestCrisisResultJP:
+    @image('combat/jp_crisis_result.webp')
+    def test_result_page(self, main: Combat):
+        # the SS / MVP page of a won crisis stage: 戻る at the bottom right, 戦闘統計 at the top right
+        from assets.combat.finish.asset import CRISIS_RESULT_BACK, CRISIS_STATISTICS, MAIN_RESULT_BACK
+        from module.base.lang import set_game_lang
+        set_game_lang('jp')
+        try:
+            assert main.appear(CRISIS_RESULT_BACK) is True
+            assert main.appear(CRISIS_STATISTICS) is True
+            assert main.appear(MAIN_RESULT_BACK) is False
+        finally:
+            set_game_lang('cn')
