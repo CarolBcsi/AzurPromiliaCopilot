@@ -118,16 +118,17 @@ class Crisis(Combat):
             out: page_crisis, stage selected
         """
         logger.hr('Crisis stage set', level=2)
-        name = normalize_name(stage.cn.strip())
+        names = [normalize_name(n.strip()) for n in (stage.cn, stage.jp) if n]
         click_timer = Timer(2, count=3)
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=30):
             title = Ocr(OCR_CRISIS_TITLE, name='CrisisTitle').detect_and_ocr(self.device.image)
-            if any(name in normalize_name(r.ocr_text) for r in title):
+            if any(name in normalize_name(r.ocr_text) for r in title for name in names):
                 logger.info(f'Stage selected: {stage.name}')
                 return True
             if click_timer.reached():
                 for row in Ocr(OCR_CRISIS_ROWS, name='CrisisRows').detect_and_ocr(self.device.image):
-                    if name in normalize_name(row.ocr_text) or normalize_name(row.ocr_text) in name:
+                    text = normalize_name(row.ocr_text)
+                    if any(name in text or (len(text) >= 4 and text in name) for name in names):
                         self.device.click(row.button)
                         click_timer.reset()
                         break

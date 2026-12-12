@@ -1,3 +1,6 @@
+from alasio.testing.screenshot import image
+from tasks.base.ui import UI
+from tasks.kibo.box_inspector import kibo_read_release_count
 import numpy as np
 
 from tasks.kibo.box_inspector import (
@@ -202,3 +205,18 @@ def test_box_safe_release_triple_safety_gates(clock, monkeypatch):
     assert released2 == 1
     assert dev.confirmed is True
     assert dev.in_release is False
+
+
+class TestReleaseModeJP:
+    @image('kibo/jp_release_mode.webp')
+    def test_selected_count_in_the_release_button(self, main: UI):
+        from module.base.lang import set_game_lang
+        set_game_lang('jp')
+        try:
+            assert kibo_read_release_count(main.device.image) == 0
+        finally:
+            set_game_lang('cn')
+
+    @image('kibo/jp_box.webp')
+    def test_no_count_outside_release_mode(self, main: UI):
+        assert kibo_read_release_count(main.device.image) is None
