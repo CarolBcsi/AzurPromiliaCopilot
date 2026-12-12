@@ -249,6 +249,19 @@ def test_record(tmp_path):
     assert kept.available(ore, unix(2026, 12, 3, 5, 0)) and kept.entries[ore.key]['taken'] == 1
 
 
+def test_a_stop_that_keeps_failing_waits_longer_each_time(tmp_path):
+    record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+    now = unix(2026, 12, 2, 10, 0)
+    stop = target(7, 7, 7, kind='chest', reborn='')
+    record.failed(stop, now)
+    assert not record.available(stop, now + 1799) and record.available(stop, now + 1801)
+    record.failed(stop, now)
+    assert not record.available(stop, now + 3500) and record.available(stop, now + 3601)
+    # A target that never respawns is looked at again the next day, not every half hour
+    record.failed(stop, now)
+    assert not record.available(stop, now + 86000) and record.available(stop, now + 86401)
+
+
 def test_record_learns(tmp_path, monkeypatch):
     import tasks.map.route.record as module
     data = {'version': 'resources 1'}

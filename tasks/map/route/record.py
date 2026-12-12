@@ -33,6 +33,8 @@ DAILY_RESET_HOUR = 4
 # A failed target is tried again after this many seconds; after MAX_FAILS failures in a row it waits until it
 # would have respawned
 FAILED_RETRY = 1800
+# After MAX_FAILS in a row, for a target that does not respawn: the next day brings another look
+FAILED_RETRY_LONG = 86400
 # A skipped target (e.g. map puzzle needing a different element Kibo) rests this long before retry so
 # marathon runs do not loop on it endlessly, without counting toward unreachable days
 SKIPPED_RETRY = 3600
@@ -153,9 +155,10 @@ class RouteRecord:
                            f'unreachable for {UNREACHABLE_SECONDS // 86400} days or until the game data changes')
         elif fails >= MAX_FAILS:
             until = respawn_time(target.reborn, now, target.kind)
-            out['until'] = int(now + FAILED_RETRY if until == NEVER else until)
+            out['until'] = int(now + FAILED_RETRY_LONG if until == NEVER else until)
         else:
-            out['until'] = int(now + FAILED_RETRY)
+            # 30 min, then an hour: a stop that keeps failing costs minutes of every pass
+            out['until'] = int(now + FAILED_RETRY * 2 ** (fails - 1))
         self.entries[target.key] = out
 
     def skipped(self, target, now=None, cooldown=None):
