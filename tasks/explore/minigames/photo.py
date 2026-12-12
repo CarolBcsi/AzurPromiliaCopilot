@@ -150,6 +150,26 @@ def _chick(image):
     return hits[0] if len(hits) == 1 else None
 
 
+def _river_crate(image):
+    """Recheck the dark openings separated by the wooden brace across lighting changes."""
+    # PL20248 camera 02 scored .970/.910 at night but only .833/.773 at dawn
+    # before/after a drag. A .76 match alone also occurs on unrelated grass.
+    hit = get_button(MG_PHOTO_RIVER_CRATE).match(image, similarity=.72)
+    if not hit:
+        return None
+    x1, y1, x2, y2 = hit.area
+    face = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY)
+    if face.shape != (19, 18):
+        return None
+    left = face[8:11, 4:7]
+    right = face[8:12, 10:14]
+    diagonal = face[8:13, 8:13].diagonal()
+    if ((left < 32).sum() < 6 or (right < 32).sum() < 4
+            or np.median(diagonal) < 38 or face[:4, 3:15].mean() < 50):
+        return None
+    return (x1 + x2) / 2., (y1 + y2) / 2.
+
+
 def _offset(spec, image):
     targets = spec.objects_by_tag('2')
     if not targets or getattr(image, 'shape', ()) != (720, 1280, 3):
@@ -158,13 +178,10 @@ def _offset(spec, image):
         subject = _alert(image)
         sx, sy = 1.55, 2.55
         if subject is None:
-            river = get_button(MG_PHOTO_RIVER_CRATE).match(image)
-            if river:
-                # PL20248, camera 2: dragging (-100,55) moves the 18px crate
-                # from (645,491) to (721,402). The far views have a different zoom.
-                x1, y1, x2, y2 = river.area
-                subject = (x1 + x2) / 2., (y1 + y2) / 2.
-                sx, sy = .76, 1.62
+            # PL20248, camera 2: dragging (-100,55) moves the 18px crate
+            # from (645,491) to (721,402). The far views have a different zoom.
+            subject = _river_crate(image)
+            sx, sy = .76, 1.62
         if subject is None:
             subject = _braced_crate(image)
             sx, sy = 1.35, 2.62
@@ -190,8 +207,25 @@ def _offset(spec, image):
     return None
 
 
-def photo_pan_steps(spec, image, *, latest=None):
+def photo_pan_steps(spec, image, *, latest=None, supplemental=False):
     """The exclamation mark can appear mid-pan. Insert bounded corrections, then resume the scan."""
+    if supplemental:
+        # A second look in the closer camera can recover a missed opening match.
+        # Once the subject is visible, correct only a decreasing residual.
+        yield (0, 0)
+        first = _offset(spec, image)
+        dx, dy = first or _GRID[1]
+        if max(abs(dx), abs(dy)) < 5 or abs(dx) > 350 or abs(dy) > 180:
+            return
+        yield dx, dy
+        delta = _offset(spec, latest()) if latest else None
+        if not delta or max(map(abs, delta)) < 5:
+            return
+        if first and max(map(abs, delta)) >= max(map(abs, first)):
+            return
+        if abs(dx + delta[0]) <= 350 and abs(dy + delta[1]) <= 180:
+            yield delta
+        return
     current = (0, 0)
     visited = set()
     corrections = 0

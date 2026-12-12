@@ -42,7 +42,7 @@ def inspect_totem(ui):
     return None
 
 
-OCR_STACK_CURRENT = Ocr((1090, 84, 1158, 133), name='OCR_STACK_CURRENT')
+OCR_STACK_CURRENT = Ocr((1097, 79, 1152, 140), name='OCR_STACK_CURRENT')
 OCR_STACK_MAX = Ocr((1180, 82, 1247, 136), name='OCR_STACK_MAX')
 
 
@@ -83,22 +83,31 @@ def crossing_delay(previous, sample, lag):
     t0, x0, _ = previous
     t, x, y = sample
     dt = t - t0
-    if not .09 <= dt <= .95 or not .0 <= lag <= .75:
+    if not .09 <= dt <= .95 or not .0 <= lag <= 1.05:
         return None
     # PL10220 swings from x=457 to x=832 in about 1.95 seconds. At the same
     # horizontal position the bird travels out on the high arc and back on the low arc.
     offset = x - 645
-    if not 45 <= abs(offset) <= 187 or offset * (x - x0) >= 0 or abs(x - x0) < 8:
+    if not 45 <= abs(offset) <= 205 or abs(x - x0) < 8:
         return None
-    if y < 112:
+    if abs(offset) >= 173:
+        # Near the turn, horizontal speed is close to zero. Use the bird's
+        # downward motion, e.g. (788,64) -> (840,124) on the first PL10220 block.
+        if y - previous[2] < 12:
+            return None
+        phase = math.asin(max(-1., min(1., (y - 115.) / 65.))) / 2.
+        angle = math.pi / 2 - phase
+    elif y >= 112 and offset * (x - x0) < 0:
+        angle = math.asin(abs(offset) / 188.)
+    else:
         return None
-    angle = math.asin(abs(offset) / 188.)
     # Account for the measured age of this frame and the forward carry of a falling block.
     delay = angle * 3.9 / (2 * math.pi) - lag
     return max(0., delay) if -.045 <= delay <= .52 else None
 
 
 def stack_count(ui, total):
+    # Crop inside the right-hand bevel. At x=1158 the first '01' read as '011'.
     text = OCR_STACK_CURRENT.ocr_single_line(ui.device.image).strip()
     if not text.isdecimal() or len(text) > 2 or int(text) > total:
         return None
@@ -153,7 +162,10 @@ def play_totem(ui, spec):
                 previous = None
                 continue
             sample = (now - interval / 2, *point)
-            delay = crossing_delay(previous, sample, min(.42, interval / 2) + .20)
+            # At the old .20s lead the head was still at x=624 at release, yet
+            # the block landed at x=498 on a 647px base. Allow the extra 126px
+            # of flight at the measured 315px/s horizontal speed.
+            delay = crossing_delay(previous, sample, min(.42, interval / 2) + .60)
             previous = sample
             if delay is None:
                 continue

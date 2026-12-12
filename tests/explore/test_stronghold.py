@@ -130,3 +130,35 @@ def test_t29_never_provokes_wild_kibo(monkeypatch, guard):
     assert stronghold.clear_stronghold(ui, spec) == SKIP
     ui.field_fight.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+def test_pl11018_missing_hud_reapproaches_actual_nest_once_without_input(monkeypatch):
+    ui, spec, fix, _ = _scene(monkeypatch, 11018)
+    fix.position = (429.87, -381.28)
+    ui.nav_height_here.return_value = 102.
+    ui.loop.side_effect = lambda **kw: range(14)
+    monkeypatch.setattr(stronghold, 'progress', lambda *args: None)
+    assert stronghold.clear_stronghold(ui, spec) == FAILED
+    ui._mg_move_to.assert_called_once()
+    assert not ui._mg_move_to.call_args.kwargs['allow_fly']
+    ui.device.click.assert_not_called()
+    ui.field_fight.assert_not_called()
+
+
+def test_pl11021_rechecks_guard_after_detour_before_last_walk(monkeypatch):
+    ui, spec, fix, _ = _scene(monkeypatch, 11021)
+    target = fix.position
+    fix.position = spec.pos[:2]
+    attempts = []
+
+    def step(plane, point, **kw):
+        attempts.append(kw['speed'])
+        fix.position = (target[0] - 3., target[1] - 4.)
+        ui.field_special_kibo.return_value = 'protected'
+        return False
+
+    ui._mg_move_to.side_effect = step
+    assert stronghold.clear_stronghold(ui, spec) == SKIP
+    assert attempts == ['run']
+    ui.device.click.assert_not_called()
+    ui.field_fight.assert_not_called()

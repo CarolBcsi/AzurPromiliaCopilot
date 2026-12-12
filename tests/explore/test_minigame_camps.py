@@ -269,3 +269,25 @@ def test_t12_check_plates_again_after_stepping_away(monkeypatch):
     assert ui.solve_t12_guarded_chest(spec) == SKIP
     ui.field_fight.assert_not_called()
     assert not ui.chest_count and ui._mg_move_to.call_count == 1
+
+
+def test_pl10254_guard_appears_during_last_chest_row_wait(monkeypatch):
+    ui, spec = _camp(10254, monkeypatch)
+    chest = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
+    ui.minimap.position = (chest[0] + 4., chest[1])
+    ui.interact_until_gone.side_effect = [False, True]
+    ui.is_combo = lambda: ui.interact_until_gone.call_count == 1 and not ui.field_fight.called
+    assert camps.clear_camp(ui, spec) == DONE
+    ui.field_fight.assert_called_once()
+    assert ui.field_fight.call_args.kwargs['provoke'] is False
+    assert ui.chest_count == 1
+
+
+def test_pl10254_special_guard_after_empty_chest_row_is_protected(monkeypatch):
+    ui, spec = _camp(10254, monkeypatch)
+    ui.interact_until_gone.return_value = False
+    ui.field_special_kibo = lambda: 'special' if ui.interact_until_gone.called else None
+    ui.is_combo = lambda: ui.interact_until_gone.called
+    assert camps.clear_camp(ui, spec) == SKIP
+    ui.field_fight.assert_not_called()
+    assert not ui.chest_count

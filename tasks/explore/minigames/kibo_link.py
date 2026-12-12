@@ -8,9 +8,36 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.explore.asset import MG_LINK_RESULT_EXIT, MG_LINK_RESULT_HEADER, MG_LINK_RESULT_THREE
+from assets.explore.asset import (
+    MG_DRAWER_CHECKED, MG_DRAWER_GOLD, MG_DRAWER_START,
+    MG_LINK_RESULT_EXIT, MG_LINK_RESULT_HEADER, MG_LINK_RESULT_THREE,
+)
 from module.base.button import ClickButton
 from tasks.map.world.world import FAILED
+
+
+def _link_retry_drawer(ui):
+    """PL20276: the silver tick obscures the silver chest, while gold is still unclaimed."""
+    if ui.is_in_main() or ui.appear(POPUP_CONFIRM):
+        return False
+    if not ui.appear(MG_DRAWER_GOLD) or not ui.appear(MG_DRAWER_START):
+        return False
+    rows = ui.match_multi(MG_DRAWER_CHECKED, search=(820, 300, 866, 412))
+    # T35 tick origins are y=325,357,389. Require exactly silver and bronze,
+    # rejecting an already-complete challenge or a different drawer layout.
+    return len(rows) == 2 and all(
+        abs(row.area[0] - 835) <= 3 and abs(row.area[1] - y) <= 3
+        for row, y in zip(rows, (357, 389))
+    )
+
+
+def start_link_retry(ui):
+    """After the ordinary intro handler, confirm a remaining two-star drawer twice."""
+    if not _link_retry_drawer(ui):
+        return False
+    for _ in ui.loop(skip_first=False, timeout=2.):
+        return _link_retry_drawer(ui) and ui.appear_then_click(MG_DRAWER_START, interval=2.)
+    return False
 
 
 def _selected_texture(current, expected):
@@ -277,6 +304,11 @@ def play_board(ui, spec, roi):
             logger.warning(f'T35 pl={spec.id}: selection at {pair[0]} not confirmed')
             return FAILED
         last = index + 1 == len(plan)
+        # A full-board match already verifies both recesses and every other icon.
+        # Recheck those recesses with the next green selection before tapping its
+        # partner. Only the last pair lacks a following selection (PL20276: 32 pairs
+        # in 80s, so waiting for 31 extra screenshots can cost the third star).
+        required = 2 if last else 1
         confirmed = 0
         for _ in ui.loop(skip_first=False, timeout=5.):
             if ui.appear(POPUP_CONFIRM):
@@ -286,7 +318,7 @@ def play_board(ui, spec, roi):
             if last and ui.appear(MG_LINK_RESULT_HEADER) and ui.appear(MG_LINK_RESULT_EXIT):
                 return _result(ui, spec, elapsed, gold_limit)
             confirmed = confirmed + 1 if board.matches(ui.device.image, removed=pair) else 0
-            if confirmed >= 2:
+            if confirmed >= required:
                 for r, c in pair:
                     board.grid[r][c] = 0
                 logger.info(f'T35 pl={spec.id}: pair {index + 1} cleared {pair}')

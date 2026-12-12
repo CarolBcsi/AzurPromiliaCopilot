@@ -470,7 +470,7 @@ class ExtraMinigameSolversMixin:
     def solve_t18_flower_music(self, spec: MinigameSpec) -> str:
         """Touch the petal, wait through the cutscene/guide and synchronise with the moving staff."""
         from tasks.explore.minigames.flower_music import (
-            adjust_origin, controls_visible, input_lead, note_heads, play_due,
+            SongClock, controls_visible, input_lead, opening_heads, play_due,
         )
 
         # PL20213 and PL20357 both specify the same P3 track and audio event.
@@ -497,6 +497,7 @@ class ExtraMinigameSolversMixin:
             track, origin, frame_time = match
             notes = charts[track]
             chords = group_music_chords(notes)
+            clock = SongClock(origin, frame_time)
             lead = input_lead(frame_time)
             logger.info(f'T18 pl={spec.id}: {len(chords)} notes, synced at {_time.monotonic() - origin:.3f}s '
                         f'with {lead:.3f}s input lead')
@@ -523,7 +524,7 @@ class ExtraMinigameSolversMixin:
                 lost = 0
                 if 0.05 <= now - start <= 1.4:
                     frame_time = 0.7 * frame_time + 0.3 * (now - start)
-                    origin = adjust_origin(origin, (start + now) / 2, note_heads(self.device.image), notes)
+                    origin = clock.update(now, opening_heads(self.device.image), notes)
                 index = play_due(self.device, chords, index, _time.monotonic() - origin + lead, frame_time,
                                  timing=timing)
                 if index == len(chords):
@@ -532,7 +533,8 @@ class ExtraMinigameSolversMixin:
             else:
                 return FAILED
             logger.info(f'T18 pl={spec.id}: skipped {timing["skipped"]}/{len(chords)} late notes, '
-                        f'{animated} frames without controls, phase shift {origin - initial_origin:+.3f}s')
+                        f'{animated} frames without controls, phase shift {origin - initial_origin:+.3f}s, '
+                        f'dispatch cost {timing.get("overhead_ms", 0.):.1f}ms')
         finally:
             self.device.screenshot_interval_set()
 
@@ -546,7 +548,7 @@ class ExtraMinigameSolversMixin:
 
     def solve_t35_kibo_link(self, spec: MinigameSpec) -> str:
         """奇波好伙伴. Validate the board before touching cards and recheck after each pair."""
-        from tasks.explore.minigames.kibo_link import play_board
+        from tasks.explore.minigames.kibo_link import play_board, start_link_retry
         from tasks.explore.minigames.runner import find_safe_interact_row
 
         starts = spec.objects_by_spawner(30054)
@@ -570,6 +572,9 @@ class ExtraMinigameSolversMixin:
             return FAILED
         self._mg_settle(1.0)
         self._mg_dismiss_intro()
+        if start_link_retry(self):
+            logger.info(f'T35 pl={spec.id}: silver and bronze already checked, retrying for gold')
+            self._mg_settle(2.4)
         self.device.screenshot_interval_set(0.1)
         try:
             return play_board(self, spec, T35_BOARD_ROI)

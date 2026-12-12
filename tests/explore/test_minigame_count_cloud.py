@@ -150,11 +150,39 @@ def test_t41_ignores_progress_mascot_white_kibo_and_scenery():
     assert not cloud_targets(frame[::2, ::2])
 
 
+def test_t41_pl20404_moonlight_still_requires_the_face_or_horn():
+    frame = _pasture()
+    cv2.circle(frame, (570, 330), 40, (176, 172, 182), -1)
+    assert not cloud_targets(frame)
+    _stamp(frame, count_cloud.MG_CLOUD_MUZZLE, (570, 330))
+    cloud, = cloud_targets(frame)
+    assert abs(cloud.x - 570) < 10 and abs(cloud.y - 330) < 10
+
+
+def test_t41_pl20404_avoid_the_lamb_below_the_target_as_the_camera_moves():
+    frame = _pasture()
+    cloud = Cloud(945, 427, 18, .90)
+    assert not count_cloud._crowded(frame, cloud, (968, 422))
+    _stamp(frame, count_cloud.MG_CLOUD_DECOY, (940, 448))
+    assert count_cloud._crowded(frame, cloud, (968, 422))
+    tracker = CloudTracker()
+    assert tracker.pick([Cloud(926, 429, 18, .91)], 0., 32, image=frame) is None
+    assert tracker.pick([cloud], .4, 32, image=frame) is None
+
+
+@pytest.mark.parametrize('value, expected', [
+    ('02/16', 2), ('12 / 16', 12), ('16/16', 16), ('17/16', None), ('10/10', None), ('12', None), ('', None),
+])
+def test_t41_result_count_must_fit_the_total_and_the_board_goal(monkeypatch, value, expected):
+    monkeypatch.setattr(count_cloud.OCR_CLOUD_RESULT, 'ocr_single_line', lambda _: value)
+    assert count_cloud._result_count(_pasture(), 12) == expected
+
+
 def test_t41_waits_for_a_second_sighting_and_limits_motion_compensation():
     tracker = CloudTracker()
     assert tracker.pick([Cloud(360, 310, 29, .88)], 0., 32) is None
     x, y = tracker.pick([Cloud(420, 310, 29, .82)], .5, 32)
-    assert 420 < x <= 436 and y == 310
+    assert 420 < x <= 452 and y == 310
     assert tracker.pick([Cloud(480, 310, 29, .92)], 1., 32) is None
     assert tracker.pick([], 1.4, 32) is None
     assert tracker.pick([Cloud(574, 310, 29, .94)], 1.8, 32) is None
@@ -169,7 +197,7 @@ def test_t41_rejects_camera_cuts_and_weak_unconfirmed_marks():
 
 
 @pytest.mark.parametrize('text, expected', [
-    ('第1/5波', 1), ('第 3 / 5 波', 3), ('第6/5波', None), ('第3/4波', None), ('1/5', None), ('', None),
+    ('第1/5波', 1), ('第 3 / 5 波', 3), ('第575波', 5), ('第6/5波', None), ('第3/4波', None), ('1/5', None), ('', None),
 ])
 def test_t41_wave_must_match_this_camera_path(monkeypatch, text, expected):
     ui = _session(monkeypatch, [])
@@ -251,11 +279,12 @@ def test_t41_pause_requires_both_templates_after_active_challenge(monkeypatch):
 def _settlement(*, star=True, doorway=True, heading=True):
     frame = _pasture()
     if heading:
-        _stamp(frame, count_cloud.MG_LINK_RESULT_HEADER, (640, 210))
+        _stamp(frame, count_cloud.MG_LINK_RESULT_HEADER, (640, 196))
+    _stamp(frame, count_cloud.MG_CLOUD_RESULT_FACE, (511, 468))
     if doorway:
-        _stamp(frame, count_cloud.MG_LINK_RESULT_EXIT, (380, 530))
+        _stamp(frame, count_cloud.MG_CLOUD_RESULT_EXIT, (386, 583))
     if star:
-        _stamp(frame, count_cloud.MG_LINK_RESULT_THREE, (730, 165))
+        _stamp(frame, count_cloud.MG_LINK_RESULT_THREE, (737, 146))
     return frame
 
 
@@ -264,7 +293,7 @@ def test_t41_shared_settlement_requires_both_anchors_and_follows_the_actual_door
     assert count_cloud._result_panel(_settlement(heading=False)) is None
     button, star = count_cloud._result_panel(_settlement(star=False))
     assert not star
-    assert 505 < button[1] < button[3] < 555
+    assert 552 < button[1] < button[3] < 610
     assert count_cloud._result_panel(_settlement()) == (button, True)
 
 
@@ -279,6 +308,7 @@ def test_t41_result_waits_for_stars_and_requires_gold_chest(monkeypatch, count, 
     ui = _session(monkeypatch, [])
     ui.now = 0.
     monkeypatch.setattr(count_cloud, 'time', SimpleNamespace(monotonic=lambda: ui.now))
+    monkeypatch.setattr(count_cloud.OCR_CLOUD_RESULT, 'ocr_single_line', lambda _: '')
     ui._mg_claim_all_rewards = Mock(return_value=chest)
     pages = ['anim', 'anim', 'star' if lit else 'anim', 'star' if lit else 'anim', 'anim', 'world', 'world']
 
@@ -309,3 +339,24 @@ def test_t41_no_finish_after_early_exit_or_unknown_result(monkeypatch):
     ui = _rail(monkeypatch, ['other', 'other', 'popup'])
     assert count_cloud._finish(ui, minigame_spec(20404), 12, 14, 4, 12) == FAILED
     ui.device.click.assert_not_called()
+
+
+def test_t41_pl20404_terminal_fraction_has_priority_over_stale_counter(monkeypatch):
+    ui = _session(monkeypatch, [])
+    ui._mg_claim_all_rewards = Mock()
+    ui.appear = lambda a: False
+    ui.now = 0.
+    monkeypatch.setattr(count_cloud, 'time', SimpleNamespace(monotonic=lambda: ui.now))
+    monkeypatch.setattr(count_cloud.OCR_CLOUD_RESULT, 'ocr_single_line', lambda _: '02/16')
+
+    def loop(**kw):
+        for page in ['result'] * 6 + ['world', 'world']:
+            ui.page = page
+            ui.now += 1.
+            ui.device.image = _settlement(star=False)
+            yield None
+
+    ui.loop = loop
+    assert count_cloud._finish(ui, minigame_spec(20404), 12, 14, 4, 12) == FAILED
+    ui.device.click.assert_called_once()
+    ui._mg_claim_all_rewards.assert_not_called()

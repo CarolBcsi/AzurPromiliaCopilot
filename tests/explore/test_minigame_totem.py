@@ -109,3 +109,16 @@ def test_stack_pause_only_ends_after_both_verified_controls():
     active.remove(POPUP_CONFIRM)
     assert totem.close_paused_challenge(ui)
     ui.appear_then_click.assert_called_once_with(totem.MG_TOTEM_END, interval=2.)
+
+
+def test_pl10220_must_account_for_horizontal_carry_before_the_downstroke():
+    from tasks.explore.minigames.totem import crossing_delay
+
+    before = (13.73, 788, 64)
+    turn = (14.13, 840, 124)
+    late = (14.52, 802, 184)
+    # This first shot overshot the tower by 149px at the old 234ms delay.
+    assert crossing_delay(turn, late, .779) is None
+    assert crossing_delay(before, turn, .794) == pytest.approx(.138, abs=.005)
+    assert crossing_delay((13.73, 495, 64), (14.13, 458, 124), .794) == pytest.approx(.138, abs=.005)
+    assert crossing_delay((13.73, 788, 124), (14.13, 840, 124), .794) is None

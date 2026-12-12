@@ -58,6 +58,19 @@ MG_CLOUD_COUNTER = Asset(
         ),
     )
 )
+# 咩嗷仔 beside a cloud, never a scoring target
+MG_CLOUD_DECOY = Asset(
+    path=_path_, name='MG_CLOUD_DECOY',
+    search=(838, 398, 1085, 486),
+    match=Template.match_template_luma,
+    similarity=0.84,
+    template=lambda: (
+        Template(
+            area=(915, 432, 966, 464), color=(168, 159, 144)
+            # source='~cloud_decoy_masked.webp'
+        ),
+    )
+)
 # 浮云 curled horn, scaled by the rail camera
 MG_CLOUD_HORN = Asset(
     path=_path_, name='MG_CLOUD_HORN',
@@ -106,6 +119,32 @@ MG_CLOUD_PROFILE = Asset(
         Template(
             area=(631, 428, 660, 462), color=(177, 159, 143)
             # source='~cloud_profile_masked.webp'
+        ),
+    )
+)
+# Cloud summary exit, left of the restart button
+MG_CLOUD_RESULT_EXIT = Asset(
+    path=_path_, name='MG_CLOUD_RESULT_EXIT',
+    search=(342, 538, 428, 630),
+    button=(425, 570, 540, 596),
+    match=Template.match_template_luma,
+    similarity=0.87,
+    template=lambda: (
+        Template(
+            area=(363, 555, 409, 611), color=(144, 152, 182)
+            # source='~cloud_result_masked.webp'
+        ),
+    )
+)
+# 浮云 portrait beside the final fraction
+MG_CLOUD_RESULT_FACE = Asset(
+    path=_path_, name='MG_CLOUD_RESULT_FACE',
+    search=(452, 413, 559, 521),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(478, 431, 546, 503), color=(208, 198, 189)
+            # source='~cloud_result_masked.webp'
         ),
     )
 )

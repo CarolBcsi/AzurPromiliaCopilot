@@ -138,13 +138,51 @@ def test_dim_alert_requires_a_matching_shaded_crate(playable, pos, width, marker
     assert _steps(playable, frame)[1] == (-100, 55)
 
 
-def test_pl20248_river_camera_matches_shaded_crate_at_measured_zoom(monkeypatch):
-    from types import SimpleNamespace
+def _river_frame(x=636, y=482, light=0):
     from tasks.explore.minigames import photo
 
-    def button(asset):
-        assert asset == photo.MG_PHOTO_RIVER_CRATE
-        return SimpleNamespace(match=lambda image: SimpleNamespace(area=(636, 482, 654, 501)))
+    frame = _frame()
+    face = photo.get_button(photo.MG_PHOTO_RIVER_CRATE).templates[0].image
+    frame[y:y + 19, x:x + 18] = face
+    frame[y:y + 8, x:x + 18] += light
+    return frame
 
-    monkeypatch.setattr(photo, 'get_button', button)
-    assert _steps(20248, _frame())[1] == (7, 81)
+
+@pytest.mark.parametrize('light', [0, 30, 40])
+def test_pl20248_river_camera_matches_shaded_crate_at_measured_zoom(light):
+    from tasks.explore.minigames import photo
+
+    image = _river_frame(light=light)
+    if light:
+        assert not photo.get_button(photo.MG_PHOTO_RIVER_CRATE).match(image)
+    assert _steps(20248, image)[1] == (7, 81)
+
+
+@pytest.mark.parametrize('damage', ['brace', 'left', 'right'])
+def test_pl20248_lookalike_must_retain_two_recesses_and_brace(damage):
+    from tasks.explore.minigames import photo
+
+    image = _river_frame()
+    face = image[482:501, 636:654]
+    if damage == 'brace':
+        face[range(8, 13), range(8, 13)] = 9
+    elif damage == 'left':
+        face[8:11, 4:7] = 45
+    else:
+        face[8:12, 10:14] = 45
+    assert photo.get_button(photo.MG_PHOTO_RIVER_CRATE).match(image, similarity=.72)
+    assert photo._river_crate(image) is None
+
+
+def test_pl20248_recheck_closer_camera_after_drag_before_advancing():
+    def steps(first, second):
+        return list(photo_pan_steps(minigame_spec(20248), first, latest=lambda: second, supplemental=True))
+
+    opening = _river_frame(light=30)
+    # 05:46: a missed opening caused (-100,55). The crate remained visible
+    # at (723,411) but the old runner switched to the plaza without rechecking.
+    shifted = _river_frame(714, 402, light=40)
+    assert steps(_frame(), shifted) == [(0, 0), (-100, 55), (109, 32)]
+    assert steps(opening, _river_frame(631, 370)) == [(0, 0), (7, 81), (0, 12)]
+    for frame in (opening, _frame(), shifted, _river_frame(631, 351)):
+        assert steps(opening, frame) == [(0, 0), (7, 81)]

@@ -54,9 +54,9 @@ def test_t18_sustained_note_uses_the_leading_circle_and_drift_is_bounded():
     frame[321:361, 790:1110] = (244, 98, 144)
     [(colour, observed)] = music.note_heads(frame)
     assert colour == 2 and observed == pytest.approx(790, abs=1)
-    assert music.adjust_origin(1, 1.7, [(2, 779)], [(1, 2, 0)]) == pytest.approx(1.035)
-    assert music.adjust_origin(1, 1.7, [(1, 779)], [(1, 2, 0)]) == 1
-    assert music.adjust_origin(1, 1.7, [(2, 779)], [(1, 2, 0), (1.1, 2, 0)]) == 1
+    assert music._observed_shift(1, 1.7, [(2, 779)], [(1, 2, 0)]) == pytest.approx(.1)
+    assert music._observed_shift(1, 1.7, [(1, 779)], [(1, 2, 0)]) is None
+    assert music._observed_shift(1, 1.7, [(2, 779)], [(1, 2, 0), (1.1, 2, 0)]) is None
 
 
 def test_t18_legacy_audio_aliases_do_not_overwrite_the_beatgame_charts():
@@ -388,3 +388,44 @@ def test_t18_dusk_score_label_keeps_the_exit_confirmation_strict(monkeypatch):
     assert wm._t18_result(spec) == 'done'
     wm.device.click.assert_called_once_with(MG_MUSIC_RESULT_END)
     wm._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
+
+
+def test_t18_62067_static_capture_delay_is_not_song_drift():
+    # The first four observations of a 62067 run scored consecutive PERFECTs.
+    # The same timing around the middle and end must not push the clock 179 ms later.
+    notes = load_minigames()['music']['beatgame_04']['notes']
+    starts = [
+        (11.312, [(2, 973)]), (14.691, [(2, 923)]), (17.043, [(1, 693)]),
+        (24.191, [(3, 896)]), (28.874, [(1, 911)]), (32.539, [(2, 1105), (1, 863)]),
+        (34.844, [(3, 965)]), (38.603, [(2, 839)]), (43.757, [(1, 930)]), (46.657, [(1, 909)]),
+        (51.159, [(2, 962)]), (55.435, [(1, 850)]), (64.740, [(2, 915)]), (69.132, [(2, 919)]),
+        (71.992, [(3, 1009)]), (76.558, [(2, 755)]), (78.951, [(2, 916)]), (85.69, [(1, 703)]),
+        (88.758, [(2, 671)]), (91.134, [(3, 908)]), (97.728, [(2, 883)]),
+    ]
+    clock = music.SongClock(6.483, .299)
+    shifts = [clock.update(t, heads, notes) - clock.origin for t, heads in starts]
+    assert clock.baseline is not None
+    assert max(map(abs, shifts)) <= .055
+    assert abs(shifts[-1]) <= .03
+
+
+def test_t18_chart_clock_corrects_only_sustained_drift_and_limits_each_step():
+    clock = music.SongClock(1., .25)
+    notes = [(1., 1, 0)]
+    for _ in range(5):
+        assert clock.update(1.8, [(1, 779)], notes) == 1.
+    for _ in range(2):
+        assert clock.update(1.92, [(1, 779)], notes) == 1.
+    assert clock.update(1.92, [(1, 779)], notes) == pytest.approx(1.015)
+    assert clock.update(1.92, [(2, 779)], notes) == pytest.approx(1.015)
+
+
+def test_t18_batch_cost_is_measured_but_stalls_are_not_learned(monkeypatch):
+    stamps = iter([1., 1.07, 2., 2.8])
+    monkeypatch.setattr(music, 'time', SimpleNamespace(monotonic=lambda: next(stamps)))
+    device = SimpleNamespace(stuck_record_clear=lambda: None, touch_send=lambda builder: None)
+    timing = {'skipped': 0}
+    chords = group_music_chords([(0., 1, 0)])
+    for _ in range(2):
+        assert music.play_due(device, chords, 0, 0, timing=timing) == 1
+        assert timing['overhead_ms'] == pytest.approx(3.)

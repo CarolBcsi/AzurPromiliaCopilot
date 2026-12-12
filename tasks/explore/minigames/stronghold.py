@@ -121,8 +121,25 @@ def _combat(ui):
 def _claim(ui, spec, target, groups):
     obstacles = _other_interactions(spec, target)
     point = approach_point(target, obstacles)
-    if not ui._mg_move_to(spec.plane, point, threshold=0.65, speed='walk', allow_fly=False, timeout=16.):
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.position is None or fix.plane != spec.plane or not fix.local
+            or fix.similarity < .68 or fix.inlier < .42):
         return FAILED
+    # PL11021: the detour around a tree ended 6m from the treasure, after spending
+    # the whole timeout walking to the first bend. Approach the nest in two stages.
+    if math.dist(fix.position, point[:2]) > 8.:
+        ui._mg_move_to(spec.plane, point, threshold=3.0, speed='run', allow_fly=False, timeout=24.)
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or _combat(ui):
+            return FAILED
+        if ui.field_special_kibo() is not None or ui.field_kibo_plates():
+            return SKIP
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(fix.position, point[:2]) > 8.):
+            return FAILED
+    if not ui._mg_move_to(spec.plane, point, threshold=0.65, speed='walk', allow_fly=False, timeout=12.):
+        if not ui.is_in_main() or _position(ui, spec, target, obstacles) is None:
+            return FAILED
     previous = None
     for _ in ui.loop(skip_first=False, timeout=8.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or _combat(ui):
@@ -169,6 +186,7 @@ def clear_stronghold(ui, spec):
     deadline = time.monotonic() + 220
     previous = None
     missed = 0
+    approached = False
     for _ in ui.loop(skip_first=False, timeout=220.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
@@ -178,6 +196,22 @@ def clear_stronghold(ui, spec):
         if state is None:
             previous = None
             missed += 1
+            if missed == 4 and not approached and not _combat(ui):
+                # The landing marker on PL11018 is outside the challenge trigger.
+                # Walk to the actual nest on this layer, then require both objectives.
+                approached = True
+                fix = ui.minimap.update(ui.device.image, rotation=False)
+                if (fix.position is None or not fix.local or fix.plane != spec.plane
+                        or fix.similarity < .68 or fix.inlier < .42
+                        or not 2.5 < math.dist(fix.position, target[:2]) <= 8.):
+                    return FAILED
+                height = ui.nav_height_here(fix.position)
+                if height is None or abs(height - target[2]) > 3.:
+                    return FAILED
+                point = approach_point(target, _other_interactions(spec, target))
+                ui._mg_move_to(spec.plane, point, threshold=1.5, speed='walk', allow_fly=False, timeout=9.)
+                missed = 0
+                continue
             if missed >= 6:
                 return FAILED
             continue

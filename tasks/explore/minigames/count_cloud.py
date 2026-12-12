@@ -13,16 +13,18 @@ from alasio.logger import logger
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.asset import (
     MG_CLOUD_COUNTER,
+    MG_CLOUD_DECOY,
     MG_CLOUD_HORN,
     MG_CLOUD_MUZZLE,
     MG_CLOUD_PAUSED,
     MG_CLOUD_PROFILE,
+    MG_CLOUD_RESULT_EXIT,
+    MG_CLOUD_RESULT_FACE,
     MG_CLOUD_RESUME,
     MG_CLOUD_RUNNING,
     MG_DRAWER_GOLD,
     MG_DRAWER_SILVER,
     MG_DRAWER_START,
-    MG_LINK_RESULT_EXIT,
     MG_LINK_RESULT_HEADER,
     MG_LINK_RESULT_THREE,
 )
@@ -35,6 +37,7 @@ from tasks.map.world.world import FAILED
 OCR_CLOUD_LINE = Ocr((260, 501, 1030, 636), name='OCR_CLOUD_LINE')
 OCR_CLOUD_CHOICES = Ocr((780, 180, 1250, 491), name='OCR_CLOUD_CHOICES')
 OCR_CLOUD_WAVE = Ocr((583, 638, 706, 695), name='OCR_CLOUD_WAVE')
+OCR_CLOUD_RESULT = Ocr((575, 446, 729, 491), name='OCR_CLOUD_RESULT')
 
 
 class Cloud(NamedTuple):
@@ -95,7 +98,7 @@ def _faces(image, wool):
             # Pale castle walls and bales can correlate with small templates. Require
             # a dark centre for the face and real local contrast for both views.
             low, high = np.quantile(image[cy-radius:cy+radius, cx-radius:cx+radius, 1], [.08, .9])
-            if high - low < 65 or high < 172:
+            if high - low < 65 or high < 156:
                 continue
             if asset == MG_CLOUD_MUZZLE and image[cy-3:cy+3, cx-4:cx+4, 1].min() > 90:
                 continue
@@ -109,7 +112,7 @@ def _backs(red, green, blue, wool):
     """PL20404 wave 2 faces away. The hanging violet feet sit at the base of a round fleece."""
     red, green, blue = red[186:587], green[186:587], blue[186:587]
     violet = ((cv2.subtract(blue, green) >= 13) & (cv2.subtract(blue, red) >= 4)
-              & (green < 170) & (green > 52) & (red >= green) & (red > 70)).astype(np.uint8)
+              & (green < 138) & (green > 52) & (red >= green) & (red > 70)).astype(np.uint8)
     violet = cv2.morphologyEx(violet, cv2.MORPH_CLOSE, np.ones((4, 3), np.uint8))
     _, _, stats, _ = cv2.connectedComponentsWithStats(violet)
     for x, y, w, h, area in stats[1:].tolist():
@@ -140,8 +143,13 @@ def cloud_targets(image) -> list[Cloud]:
         return []
     red, green, blue = cv2.split(image)
     rg, gb = cv2.subtract(red, green), cv2.subtract(green, blue)
-    wool = ((blue >= 130) & (green >= 140) & (rg >= 11) & (rg <= 38) & (gb <= 20)
-            & (cv2.subtract(blue, green) < 10) & (rg + 1 >= gb)).astype(np.uint8)
+    # PL20404 can change from moonlight (176,172,182) to sunlight (209,190,181)
+    # within the same camera pass. Neither colour is sufficient without the features.
+    warm = ((blue >= 130) & (green >= 140) & (rg >= 11) & (rg <= 38) & (gb <= 20)
+            & (cv2.subtract(blue, green) < 10) & (rg + 1 >= gb))
+    cool = ((blue >= 140) & (green >= 126) & (red >= 126) & (rg <= 22) & (cv2.subtract(green, red) <= 6)
+            & (gb <= 8) & (cv2.subtract(blue, green) <= 22) & (cv2.subtract(blue, red) <= 22))
+    wool = (warm | cool).astype(np.uint8)
     wool[:150] = wool[573:] = 0
     hits = [*_faces(image, wool), *_backs(red, green, blue, wool)]
     clouds = []
@@ -157,6 +165,25 @@ def cloud_targets(image) -> list[Cloud]:
         if all(math.dist(c[:2], (x, y)) > max(c.size, radius, 18) * 2 for c in clouds):
             clouds.append(Cloud(x, y, radius, confidence))
     return clouds
+
+
+@lru_cache(maxsize=1)
+def _decoy_templates():
+    face = cv2.cvtColor(get_button(MG_CLOUD_DECOY).templates[0].image, cv2.COLOR_RGB2GRAY)
+    return tuple(cv2.resize(face, (w, round(w * face.shape[0] / face.shape[1])), interpolation=cv2.INTER_AREA)
+                 for w in (17, 22, 26, 32))
+
+
+def _crowded(image, cloud, point):
+    """PL20404: a 咩嗷仔 immediately below the adult cost a point as the camera moved."""
+    x, y = point
+    if not (45 < x < 1235 and 155 < y < 570):
+        return True
+    x1, x2 = max(0, min(cloud.x, x) - 70), max(cloud.x, x) + 70
+    y1, y2 = min(cloud.y, y) - 60, max(cloud.y, y) + 60
+    area = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY)
+    small = cv2.resize(area, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)
+    return any(cv2.matchTemplate(small, tile, cv2.TM_CCOEFF_NORMED).max() >= .80 for tile in _decoy_templates())
 
 
 @dataclass
@@ -177,7 +204,7 @@ class CloudTracker:
         self.tracks = []
         self.last = None
 
-    def pick(self, hits, now, tolerance, *, observe_only=False):
+    def pick(self, hits, now, tolerance, *, observe_only=False, image=None):
         # A tapped cloud can reappear after crossing a flock. Keep its identity briefly
         # through occlusion but never use a stale position for a new tap.
         pairs = []
@@ -212,13 +239,18 @@ class CloudTracker:
         self.last = now
         if not ready or observe_only:
             return None
-        target = max(ready, key=lambda t: t.cloud.confidence - math.hypot(*t.velocity) * .0005)
-        target.tapped = True
-        # Compensate a fraction of a frame, bounded by the fleece and half the client's
-        # clickTolerancePixels. Never chase a predicted position into a neighbouring kibo.
-        limit = min(tolerance / 2, target.cloud.size * .8)
-        lead = min(.2, limit / max(1., math.hypot(*target.velocity)))
-        return tuple(round(v) for v in target.predict(lead))
+        for target in sorted(ready, key=lambda t: math.hypot(*t.velocity) * .0005 - t.cloud.confidence):
+            # PL20404 the camera travelled ~50 pixels between click and feedback.
+            # Bound horizontal compensation by the configured pixel tolerance, and
+            # vertical compensation by the fleece as the floating motion reverses.
+            vx, vy = target.velocity
+            lead = min(.45, tolerance / max(1., math.hypot(vx, vy)))
+            point = (round(target.cloud.x + lead * vx), round(target.cloud.y + min(.18, lead) * vy))
+            if image is not None and _crowded(image, target.cloud, point):
+                continue
+            target.tapped = True
+            return point
+        return None
 
 
 def _text(raw):
@@ -321,6 +353,9 @@ def start_cloud_challenge(ui, spec):
 
 def _read_wave(ui, total):
     text = OCR_CLOUD_WAVE.ocr_single_line(ui.device.image).replace(' ', '')
+    # PL20404: over the moving fill, 第5/5波 alternated with 第575波.
+    if total == 5 and text == '第575波':
+        return 5
     match = re.fullmatch(r'第([1-9])/([1-9])波', text)
     if match and int(match[2]) == total and int(match[1]) <= total:
         return int(match[1])
@@ -328,19 +363,21 @@ def _read_wave(ui, total):
 
 
 def _result_panel(image):
-    """The common settlement and Kibo Link share the CHALLENGE art and exit door.
-
-    Their button groups have different vertical anchors. Use the actual matched
-    door's offset and leave the normal Kibo Link template offsets untouched.
-    """
-    header = get_button(MG_LINK_RESULT_HEADER).templates[0].match(image, search=(530, 135, 750, 260))
-    if not header:
+    """PL20404 shares the CHALLENGE label with Kibo Link but uses its own portrait and exit icon."""
+    if not get_button(MG_CLOUD_RESULT_FACE).match(image) or not get_button(MG_LINK_RESULT_HEADER).match(image):
         return None
-    door = get_button(MG_LINK_RESULT_EXIT).templates[0].match(image, search=(310, 450, 462, 650))
+    door = get_button(MG_CLOUD_RESULT_EXIT).match(image)
     if not door:
         return None
-    star = get_button(MG_LINK_RESULT_THREE).templates[0].match(image, search=(680, 80, 805, 235))
-    return door.button, bool(star)
+    return door.button, bool(get_button(MG_LINK_RESULT_THREE).match(image))
+
+
+def _result_count(image, gold):
+    text = OCR_CLOUD_RESULT.ocr_single_line(image).replace(' ', '')
+    match = re.fullmatch(r'([0-9]{1,2})/([0-9]{1,2})', text)
+    if match and int(match[1]) <= int(match[2]) and int(match[2]) >= gold:
+        return int(match[1])
+    return None
 
 
 def _count(ui, spec, total, gold, tolerance):
@@ -358,7 +395,10 @@ def _count(ui, spec, total, gold, tolerance):
     start = time.monotonic()
     for _ in ui.loop(skip_first=False, timeout=24 + 16 * total):
         now = time.monotonic()
-        if (last_seen is None and now - start > 24) or (last_seen is not None and now - last_seen > 10):
+        # The rail flies back and counts every sheep after the final wave. PL20404
+        # took over eight seconds for 16 animals, and PL20406 requires 21 for gold.
+        delay = 20 if wave == total else 10
+        if (last_seen is None and now - start > 24) or (last_seen is not None and now - last_seen > delay):
             return None
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD):
             return None
@@ -410,7 +450,8 @@ def _count(ui, spec, total, gold, tolerance):
         hits = cloud_targets(image)
         # OCR frames still aid motion tracking. Do not send an input based on a
         # position measured before a slow read of the moving scene.
-        point = tracker.pick(hits, now, tolerance, observe_only=not confirmed or time.monotonic() - now >= .3)
+        point = tracker.pick(hits, now, tolerance, image=image,
+                             observe_only=not confirmed or time.monotonic() - now >= .3)
         if point:
             x, y = point
             ui.device.click(ClickButton((x - 3, y - 3, x + 3, y + 3), name=f'T41_{x // 32}_{y // 32}'))
@@ -431,10 +472,10 @@ def _finish(ui, spec, score, taps, bronze, gold):
                 continue
             # A tap is not a point. Only a stable count or the actual third star
             # permits a gold claim, and the chest collector must still confirm it.
-            if taps < bronze or (score < bronze and stars < 2):
+            if taps < bronze or score < bronze:
                 return FAILED
             reward = ui._mg_claim_all_rewards(spec, require_chest=True)
-            return reward if taps >= gold and (score >= gold or stars >= 2) else FAILED
+            return reward if taps >= gold and score >= gold else FAILED
         world = 0
         if exited:
             continue
@@ -444,13 +485,19 @@ def _finish(ui, spec, score, taps, bronze, gold):
             stars = 0
             continue
         button, three = result
-        if previous != button:
+        count = _result_count(ui.device.image, gold)
+        if previous != (button, count):
             revealed = time.monotonic()
-            previous = button
+            previous = button, count
             stars = int(three)
             continue
         stars = stars + 1 if three else 0
         if stars >= 2 or (not three and time.monotonic() - revealed >= 3.2):
+            if count is not None:
+                score = count
+            elif stars >= 2:
+                score = gold
+            logger.info(f'T41 pl={spec.id}: settlement {count}, third star={stars >= 2}')
             ui.device.click(ClickButton(button, name='T41_RESULT_EXIT'))
             exited = True
     ui._mg_diag(spec, 'cloud_result')

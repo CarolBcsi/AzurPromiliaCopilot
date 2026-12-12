@@ -133,6 +133,7 @@ def clear_camp(ui, spec):
     checked = set()
     fights = 0
     returned = False
+    rechecked = False
     while time.monotonic() < deadline:
         state, cleared = _observe(ui, waves, bool(waves and not fights and not checked))
         progress = f', waves={cleared}/{waves}' if cleared is not None else ''
@@ -167,6 +168,13 @@ def clear_camp(ui, spec):
             if ui.interact_until_gone(CHEST_INTERACTIONS, wait=3., settle=0.6):
                 ui.chest_count += 1
                 return DONE
+            # PL10254: combat began during the final 3s chest-row wait. The chest
+            # was still sealed. Return to the ordinary two-frame guarded observation
+            # instead of walking away from a fight or forcing a lock.
+            if (spec.type == 12 and not rechecked and ui.is_in_main()
+                    and (ui.is_field_combat() or ui.is_combo() or ui.is_auto_fighting())):
+                rechecked = True
+                continue
             if returned:
                 return FAILED
 

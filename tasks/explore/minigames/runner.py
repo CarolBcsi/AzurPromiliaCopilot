@@ -177,6 +177,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def route_threshold(self, stop):
         target = getattr(stop, 'target', None)
         if getattr(target, 'kind', '') == 'minigame':
+            # PL10236: the solid chest blocked the final walk 2.93m away. The
+            # camp solver approaches the lid itself after checking its guards.
+            if target.spawner == 12:
+                return 3.5
             # The NPC and the cage are solid. Approach the interaction area first, then
             # require the actual dialogue or rescue objective before doing anything there.
             if target.spawner == 26:
@@ -1334,12 +1338,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     continue
                 break
 
-            steps = photo_pan_steps(spec, self.device.image, latest=lambda: self.device.image)
-            for attempt, (dx, dy) in enumerate(steps):
-                # Check the closer camera and one correction. Reserve the full grid
-                # for the view designated by the challenge data.
-                if want_idx not in valid_indices and attempt >= 2:
-                    break
+            supplemental = want_idx not in valid_indices
+            steps = photo_pan_steps(spec, self.device.image, latest=lambda: self.device.image,
+                                    supplemental=supplemental)
+            for dx, dy in steps:
                 if t21_budget.reached():
                     break
                 if dx or dy:
@@ -1348,7 +1350,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     self.device.drag((640, 360), (640 + dx, 360 + dy), name='T21_CAMERA_PAN')
                     if hasattr(self.device, 'click_record_remove'):
                         self.device.click_record_remove('T21_CAMERA_PAN')
-                    self._mg_settle(0.5)
+                    self._mg_settle(0.9 if supplemental else 0.5)
                 if not self._t21_is_viewfinder_open():
                     return FAILED
                 if self._t21_target_framed():

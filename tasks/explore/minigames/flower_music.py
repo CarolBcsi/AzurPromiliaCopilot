@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import time
+from collections import deque
 
 import cv2
 import numpy as np
@@ -136,19 +138,47 @@ def input_lead(frame_time):
     return max(0., min(frame_time * 0.40, 0.32))
 
 
-def adjust_origin(origin, captured, heads, notes):
-    """Correct small phase drift from the next visible note, never jump a whole beat."""
+def _observed_shift(expected, captured, heads, notes):
+    """Only unambiguous future notes supply timing. Long tails and particles are excluded."""
     offsets = []
     for kind, x in heads:
-        if x < HIT_X or x > 1130:
+        if x < HIT_X + 30 or x > 1130:
             continue
         crossing = captured + (x - HIT_X) / SCROLL_SPEED
-        candidates = [crossing - hit for hit, typ, _ in notes if typ == kind and abs(crossing - origin - hit) < 0.18]
+        candidates = [crossing - hit for hit, typ, _ in notes if typ == kind and abs(crossing - expected - hit) < .24]
         if len(candidates) == 1:
-            offsets.append(candidates[0] - origin)
+            offsets.append(candidates[0] - expected)
     if offsets:
-        origin += float(np.clip(np.median(offsets) * 0.35, -0.035, 0.035))
-    return origin
+        return float(np.median(offsets))
+    return None
+
+
+class SongClock:
+    """Separate the video delay from actual drift relative to the opening beat."""
+
+    def __init__(self, origin, frame_time):
+        self.origin = origin
+        self.expected = origin + min(.34, frame_time * .8)
+        self.baseline = None
+        self.samples = deque(maxlen=5)
+        self.shift = 0.
+
+    def update(self, received, heads, notes):
+        # PL62067: a free-running midpoint correction added 179 ms to a clock
+        # that was already hitting PERFECT. Received-frame timestamps contain
+        # a persistent display delay. Estimate its median before adjusting.
+        delta = _observed_shift(self.expected, received, heads, notes)
+        if delta is not None:
+            self.samples.append(delta)
+        if delta is None or len(self.samples) < self.samples.maxlen:
+            return self.origin + self.shift
+        centre = float(np.median(self.samples))
+        if self.baseline is None:
+            self.baseline = centre
+        target = float(np.clip(centre - self.baseline, -.055, .055))
+        if abs(target - self.shift) > .035:
+            self.shift += float(np.clip(target - self.shift, -.015, .015))
+        return self.origin + self.shift
 
 
 def group_end(chords, index, window):
@@ -187,12 +217,14 @@ def play_due(device, chords, index, elapsed, frame_time=0.0, *, timing=None):
     # 261 ms. After a hold, do not request a slow screenshot in such a narrow gap.
     stop = group_end(chords, index, window)
     cursor = round(elapsed * 1000)
+    overhead = timing.get('overhead_ms', 0.) if timing is not None else 0.
+    commands = 0
     while index < stop:
         when, left, right, duration = chords[index]
-        wait = max(0, round(when * 1000) - cursor)
+        wait = max(0, round(when * 1000 - cursor))
         if wait:
             touch.wait(wait)
-        hold = max(50, round(duration * 1000))
+        hold = max(50, round(duration * 1000 - overhead))
         if left:
             touch.down(*BLUE_BUTTON)
         if right:
@@ -203,8 +235,18 @@ def play_due(device, chords, index, elapsed, frame_time=0.0, *, timing=None):
         if right:
             touch.up(contact=1 if left else 0)
         touch.commit()
-        cursor += wait + hold
+        cursor += wait + hold + 2 * overhead
+        commands += 2
         index += 1
     device.stuck_record_clear()
+    delay = touch.delay
+    before = time.monotonic()
     touch.send()
+    if timing is not None:
+        # Each down/up pair in a dense run incurs a dispatch cost. Do not
+        # compound it across the following notes, or learn a one-off stall.
+        elapsed_ms = (time.monotonic() - before) * 1000
+        extra = (elapsed_ms - delay) / commands
+        if 0 < extra <= 25:
+            timing['overhead_ms'] = .7 * overhead + .3 * extra
     return index

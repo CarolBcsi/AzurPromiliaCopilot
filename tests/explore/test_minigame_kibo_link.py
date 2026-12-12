@@ -135,6 +135,46 @@ def _runner(frames):
     return ui
 
 
+def _retry_frame(checks=(357, 389), *, gold=True, start=True):
+    from module.base.button import get_button
+    from tasks.explore.minigames import kibo_link as link
+
+    image = np.full((720, 1280, 3), 218, np.uint8)
+    if start:
+        image[655:681, 978:1026] = get_button(link.MG_DRAWER_START).templates[0].image
+    if gold:
+        image[316:340, 818:848] = get_button(link.MG_DRAWER_GOLD).templates[0].image
+    for y in checks:
+        image[y:y + 16, 835:851] = get_button(link.MG_DRAWER_CHECKED).templates[0].image
+    return image
+
+
+@pytest.mark.parametrize('case', [
+    'retry', 'empty', 'single', 'gold', 'complete', 'different_layout', 'no_gold', 'no_start', 'popup', 'main',
+])
+def test_pl20276_retry_requires_silver_and_bronze_ticks_twice(case):
+    from module.base.button import get_button
+    from tasks.explore.minigames import kibo_link as link
+
+    checks = {
+        'empty': (), 'single': (389,), 'gold': (325, 357),
+        'complete': (325, 357, 389), 'different_layout': (340, 372),
+    }
+    second = _retry_frame(checks.get(case, (357, 389)), gold=case != 'no_gold', start=case != 'no_start')
+    ui = _runner([second, second])
+    ui.device.image = _retry_frame()
+    ui.is_in_main = lambda: ui.device.image is second and case == 'main'
+    ui.appear = lambda a: ((ui.device.image is second and case == 'popup') if a == link.POPUP_CONFIRM
+                           else bool(get_button(a).match(ui.device.image)))
+    ui.appear_then_click = Mock(return_value=True)
+    assert link.start_link_retry(ui) is (case == 'retry')
+    if case == 'retry':
+        ui.appear_then_click.assert_called_once_with(link.MG_DRAWER_START, interval=2.)
+    else:
+        ui.appear_then_click.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
 def test_t35_requires_two_stable_frames_before_any_tap():
     image, _ = _deal()
     ui = _runner([image, np.zeros_like(image), None])
@@ -212,6 +252,37 @@ def test_t35_no_next_tap_until_both_cards_disappear(change, taps):
     ui._mg_claim_all_rewards.assert_not_called()
 
 
+@pytest.mark.parametrize('change, taps', [
+    ('clear', 4), ('stale', 3), ('returned', 3), ('shuffled', 2), ('dimmed', 2), ('popup', 2),
+])
+def test_t35_next_green_selection_rechecks_previous_pair(change, taps):
+    image, args = _deal(20276)
+    board = read_board(image, *args)
+    first, second = _plan_pairs(board.grid)[:2]
+    after = _clear(image, board, first)
+    if change == 'shuffled':
+        # Both requested cards disappeared, but a different pair of icons swapped places.
+        a = second[0]
+        b = next(cell for cell in board.centers if cell not in first and
+                 board.grid[cell[0]][cell[1]] not in (0, board.grid[a[0]][a[1]]))
+        x1, y1 = board.centers[a]
+        x2, y2 = board.centers[b]
+        one = after[y1 - 20:y1 + 20, x1 - 20:x1 + 20]
+        two = after[y2 - 20:y2 + 20, x2 - 20:x2 + 20]
+        one[:], two[:] = two.copy(), one.copy()
+    if change == 'dimmed':
+        after = after // 2
+    selected = _select(image if change == 'returned' else after, board, second[0])
+    if change == 'stale':
+        selected = after
+    ui = _runner([image, image, _select(image, board, first[0]), after, selected])
+    if change == 'popup':
+        ui.appear = lambda *a, **k: ui.device.image is after
+    assert play_board(ui, minigame_spec(20276), T35_BOARD_ROI) == FAILED
+    assert ui.device.click.call_count == taps
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
 @pytest.mark.parametrize('pl, elapsed, expected', [
     (20278, 80., DONE), (20278, 80.1, FAILED), (20280, 119.5, DONE), (20280, 121., FAILED),
 ])
@@ -241,7 +312,12 @@ def test_t35_result_waits_for_actual_third_star(lights, expected):
         ui.device.click.assert_not_called()
 
 
-def test_t35_complete_deal_still_needs_gold_confirmation():
+@pytest.mark.parametrize('lights, reward, expected', [
+    (0, DONE, FAILED), (1, DONE, FAILED), (2, FAILED, FAILED), (2, DONE, DONE),
+])
+def test_t35_complete_deal_still_needs_gold_confirmation(lights, reward, expected):
+    from tasks.explore.minigames import kibo_link as link
+
     # PL20275 at 02:20:53. The same anonymised pattern was visible for eleven full frames.
     # Use synthetic textures for the nine groups and no game images in the repository.
     arrangement = [
@@ -257,13 +333,15 @@ def test_t35_complete_deal_still_needs_gold_confirmation():
         image = _clear(image, board, pair)
         for r, c in pair:
             board.grid[r][c] = 0
-        frames.extend([image, image])
+        frames.append(image)
     assert not any(v for row in board.grid for v in row)
-    ui = _runner([*frames, None])
-    ui._mg_claim_all_rewards.return_value = FAILED
+    ui = _runner([*frames, image, *([True] * lights), None])
+    ui.appear = lambda a: ui.device.image is True and a in (
+        link.MG_LINK_RESULT_HEADER, link.MG_LINK_RESULT_EXIT, link.MG_LINK_RESULT_THREE)
+    ui._mg_claim_all_rewards.return_value = reward
     spec = minigame_spec(20275)
-    assert play_board(ui, spec, T35_BOARD_ROI) == FAILED
-    assert ui.device.click.call_count == sum(args[-1])
+    assert play_board(ui, spec, T35_BOARD_ROI) == expected
+    assert ui.device.click.call_count == sum(args[-1]) + (lights >= 2)
     ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
 
 
