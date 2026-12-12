@@ -214,3 +214,58 @@ def test_t12_20323_new_hostile_evidence_required_to_extend_fight(monkeypatch):
     ui.field_fight.side_effect = ('timeout', 'win')
     assert ui.solve_t12_guarded_chest(spec) == DONE
     assert ui.field_fight.call_count == 2 and ui.chest_count == 1
+
+
+def test_t12_pl10168_moves_off_the_lid_and_requires_real_interaction(monkeypatch):
+    from tasks.chest.indicator import ChestIndicator
+
+    ui, spec = _camp(10168, monkeypatch)
+    ui.minimap.position = (238.71, -165.39)
+    ui.device.image = object()
+    ui.interact_until_gone.side_effect = [False, True]
+    guard = camps._guards(spec)[0]
+    chest = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
+    monkeypatch.setattr('tasks.chest.indicator.chest_indicators', lambda _: [ChestIndicator((878, 555), 1)])
+    assert ui.solve_t12_guarded_chest(spec) == DONE
+    moves = ui._mg_move_to.call_args_list
+    assert [move.args[1] for move in moves] == [guard, chest]
+    assert moves[0].kwargs['threshold'] == .85 and moves[0].kwargs['timeout'] == 5.
+    assert ui.chest_count == 1 and ui.interact_until_gone.call_count == 2
+    ui.field_fight.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['distance', 'missing', 'ambiguous', 'cross', 'height', 'combat'])
+def test_t12_cannot_move_off_an_unconfirmed_lid(monkeypatch, bad):
+    from tasks.chest.indicator import ChestIndicator
+
+    ui, spec = _camp(10168, monkeypatch)
+    ui.device.image = object()
+    here = (238.71, -165.39)
+    reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
+    guard = camps._guards(spec)[0]
+    markers = [ChestIndicator((878, 555), 0 if bad == 'distance' else 1)]
+    if bad == 'missing':
+        markers.clear()
+    if bad == 'ambiguous':
+        markers.append(ChestIndicator((385, 314), 2))
+    if bad == 'cross':
+        guard = (240.69, -167.1, reward[2])
+    if bad == 'height':
+        guard = (*guard[:2], reward[2] + 8)
+    ui.is_field_combat = lambda: bad == 'combat'
+    monkeypatch.setattr('tasks.chest.indicator.chest_indicators', lambda _: markers)
+    assert not camps._t12_lid_blocks_view(ui, here, reward, guard)
+
+
+def test_t12_check_plates_again_after_stepping_away(monkeypatch):
+    from tasks.chest.indicator import ChestIndicator
+
+    ui, spec = _camp(10168, monkeypatch)
+    ui.minimap.position = (238.71, -165.39)
+    ui.device.image = object()
+    ui.interact_until_gone.return_value = False
+    ui.field_kibo_plates = lambda: [object()] if ui._mg_move_to.called else []
+    monkeypatch.setattr('tasks.chest.indicator.chest_indicators', lambda _: [ChestIndicator((878, 555), 1)])
+    assert ui.solve_t12_guarded_chest(spec) == SKIP
+    ui.field_fight.assert_not_called()
+    assert not ui.chest_count and ui._mg_move_to.call_count == 1

@@ -100,6 +100,25 @@ def _guards(spec):
     return guards
 
 
+def _t12_lid_blocks_view(ui, here, reward, guard):
+    """A closed chest can hide its own interact row and the guard directly behind it."""
+    from tasks.chest.indicator import chest_indicators
+
+    # PL10168: standing 1.1–1.3 m from the chest and 2.1 m from the guard left
+    # the camera inside the lid. Only step away when the guard lies on our side
+    # of the chest and the known approach is on this layer.
+    chest_gap = math.dist(here, reward[:2])
+    guard_gap = math.dist(here, guard[:2])
+    separation = math.dist(reward[:2], guard[:2])
+    if not (.4 <= chest_gap <= 1.8 and 1.3 < guard_gap <= 3.0 and separation > 2.8
+            and abs(reward[2] - guard[2]) < 1.5 and separation > guard_gap):
+        return False
+    if ui.device.image is None or ui.is_field_combat():
+        return False
+    near = [marker for marker in chest_indicators(ui) if marker.distance <= 3]
+    return len(near) == 1 and near[0].distance in (1, 2) and abs(near[0].distance - chest_gap) <= 1.
+
+
 def clear_camp(ui, spec):
     guards = _guards(spec)
     chests = spec.objects_by_spawner(50030)
@@ -162,7 +181,12 @@ def clear_camp(ui, spec):
                     return FAILED
                 if not ui.is_in_main() or _protected(ui):
                     return SKIP
-                if math.dist(here, point[:2]) > 3.:
+                if spec.type == 12 and _t12_lid_blocks_view(ui, here, reward, point):
+                    logger.info(f'T12 pl={spec.id}: stepping away from the closed chest towards the guard')
+                    ui._mg_move_to(spec.plane, point, threshold=.85, speed='walk', allow_fly=False, timeout=5.)
+                    if not ui.is_in_main() or _protected(ui):
+                        return SKIP
+                elif math.dist(here, point[:2]) > 3.:
                     ui._mg_move_to(spec.plane, point, threshold=2.5, speed='walk', allow_fly=False, timeout=12.)
                 elif math.dist(here, point[:2]) > 0.5:
                     ui.camera_set(bearing(here, point), threshold=25, trials=2)

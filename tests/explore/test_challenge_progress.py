@@ -302,3 +302,17 @@ def test_pl10220_matches_build_twice_before_clicking(monkeypatch, labels, succes
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: (next(text), 'row'))
     assert ui._t16_start(spec, spec.pos) is success
     assert clicks == (['row'] if success else [])
+
+
+def test_misty_forest_one_discrepancy_keeps_confirmed_music_and_other_clears(tmp_path):
+    rec = record(tmp_path)
+    ids = [20220, 20205, 20261, 20262, 20265, 20410, 20357, 20245, 20259, 20320, 20083]
+    targets = [minigame_spec(i).to_route_target() for i in ids]
+    for i, t in enumerate(targets):
+        rec.done(t, now=1000 + i)
+    stats = RegionExploreStats(101000, 101003, '迷迹森林', challenge=(10, 33))
+    assert not reconcile_route_record(rec, [stats], panel_updated_at={101000: 1002})
+    assert len(rec.entries) == 11
+    assert reconcile_route_record(rec, [stats], panel_updated_at={101000: 1050}) == {'minigame': 1}
+    assert [t.ref for t in targets if rec.available(t)] == [20259]
+    assert not reconcile_route_record(rec, [stats])

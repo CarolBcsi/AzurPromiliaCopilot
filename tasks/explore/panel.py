@@ -362,6 +362,10 @@ def reconcile_route_record(
                 continue
             snap_ts = panel_updated_at.get(int(st.plane)) if panel_updated_at else None
             post_snap_done = _post_snapshot_done_count(targets, record, cat, snap_ts)
+            if cat == 'minigame' and post_snap_done:
+                # The panel may have been captured before both the last success and
+                # several retries. Wait for a new scan, even if those retries are cooling.
+                continue
             if post_snap_done > 0 and (already_open + post_snap_done) >= missing_in_game:
                 # Items were newly collected after this cached panel snapshot was captured; do not wipe
                 # fresh `done` records from an older snapshot — `plane_needs_live_calibration` will re-audit live.
@@ -391,10 +395,22 @@ def reconcile_route_record(
                 eff_min_age = (
                     0.0 if (reopen_when_zero_open and already_open + cooling_failed == 0) else reopen_done_min_age
                 )
+                if cat == 'minigame':
+                    # PL101003: 11 local vs 10 in-game. Reopen just the discrepancy.
+                    # Older stronghold runs could count an egg instead of the treasure.
+                    # Check scored challenges last, only if no other entry can explain the gap.
+                    targets = sorted(targets, key=lambda t: (
+                        minigame_spec(t.ref).is_three_star,
+                        t.spawner != 29,
+                        record.entries.get(t.key, {}).get('time', 0),
+                    ))
                 for t in targets:
                     entry = record.entries.get(t.key)
-                    if cat == 'minigame' and (not entry or entry.get('status') != 'done'):
-                        continue
+                    if cat == 'minigame':
+                        if already_open + cooling_failed + cleared >= missing_in_game:
+                            break
+                        if not entry or entry.get('status') != 'done':
+                            continue
                     if entry and (entry.get('status') == 'done' or entry.get('taken')):
                         ent_age = now_ts - float(entry.get('time', 0.0) or 0.0)
                         if eff_min_age > 0.0 and ent_age < eff_min_age:
