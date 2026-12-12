@@ -179,6 +179,10 @@ def test_minigame_claim_all_rewards_opens_all_three_finish_chests():
     wm = WorldMinigames.__new__(WorldMinigames)
     wm.chest_count = 0
     wm.minimap = SimpleNamespace(position=(100.0, 200.0))
+    wm.minimap.update = lambda *a, **k: SimpleNamespace(position=wm.minimap.position, similarity=.98, inlier=.8)
+    wm.device = SimpleNamespace(image=None)
+    wm.loop = lambda **kwargs: range(3)
+    wm.interact_rows = lambda _: []
     wm.is_in_main = lambda: True
     wm._mg_settle = lambda s=1.0: None
     wm._mg_dismount = lambda: None

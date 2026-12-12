@@ -6,6 +6,7 @@ from tasks.explore.panel import (
     find_claimable_explore_reward_card,
     match_region_by_name,
     parse_accordion_rows,
+    parse_challenge_ratio,
     parse_percent,
     parse_ratio,
     reconcile_route_record,
@@ -26,6 +27,16 @@ class TestExplorePanelParsers:
         assert parse_percent('53%') == 53
         assert parse_percent('探索度 100 %') == 100
         assert parse_percent('150%') is None
+
+    def test_challenge_missing_slash_needs_exact_region_and_denominator(self):
+        assert parse_challenge_ratio('9133', 101000, 101003) == (9, 33)
+        assert parse_challenge_ratio('10126', 100000, 100003) == (10, 26)
+        assert parse_challenge_ratio('33133', 101000, 101003) == (33, 33)
+        assert parse_challenge_ratio('9／34', 101000, 101003) == (9, 34)
+        for invalid in ('9132', '933', '919', '09133', '34133', 'x9133', '9133/1'):
+            assert parse_challenge_ratio(invalid, 101000, 101003) is None
+        assert parse_challenge_ratio('9133', 101000, 101001) is None
+        assert parse_challenge_ratio('9133', 101000, None) is None
 
     def test_parse_accordion_rows(self):
         rows = [

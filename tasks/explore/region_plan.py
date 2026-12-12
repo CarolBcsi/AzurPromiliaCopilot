@@ -321,10 +321,12 @@ class ExplorePanelStore:
         prev_regs = self.planes.get(pid, {}).get('regions', {})
         if isinstance(prev_regs, dict):
             reg_map.update(prev_regs)
+        refreshed_challenges = set()
         for st in stats_list or ():
             rid = getattr(st, 'region_id', None)
             if rid is None:
                 continue
+            previous = reg_map.get(str(int(rid)), {})
             entry = {
                 'region_id': int(rid),
                 'region_cn': str(getattr(st, 'region_cn', '') or ''),
@@ -335,12 +337,21 @@ class ExplorePanelStore:
                 'kibo_catch', 'teleports', 'facilities', 'bosses', 'scenic',
             ):
                 pair = getattr(st, key, None)
-                entry[key] = [int(pair[0]), int(pair[1])] if pair is not None else None
+                if pair is None or not 0 <= pair[0] <= pair[1] or pair[1] <= 0:
+                    entry[key] = previous.get(key)
+                    continue
+                entry[key] = [int(pair[0]), int(pair[1])]
+                if key == 'challenge':
+                    refreshed_challenges.add(str(int(rid)))
             reg_map[str(int(rid))] = entry
         if not reg_map:
             return
+        # A partial scan may retain older counters. Do not advance the reconciliation
+        # cutoff past route successes that those counters have not observed yet.
+        stale = any(reg.get('challenge') and rid not in refreshed_challenges for rid, reg in reg_map.items())
+        previous_time = self.planes.get(pid, {}).get('updated_at')
         self.planes[pid] = {
-            'updated_at': round(time.time(), 1),
+            'updated_at': previous_time if stale and previous_time else round(time.time(), 1),
             'explore_lv': explore_lv if explore_lv is not None else self.planes.get(pid, {}).get('explore_lv'),
             'regions': reg_map,
         }

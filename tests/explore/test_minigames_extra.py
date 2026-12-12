@@ -70,15 +70,41 @@ def test_t18_music_chart_resolution_and_chord_grouping():
     assert chords[1] == (2.5, True, True, 0.8)
 
 
-def test_t24_yellow_wumi_detector_rejects_green_decoys():
+def test_t24_yellow_patch_and_green_leaf_decoy_never_trigger_blind_attacks(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from assets.explore.asset import MG_CHALLENGE_CHECK, MG_EXIT
+    from tasks.explore.minigames import runner
+    from tasks.map.world.world import FAILED
+
     img = np.full((720, 1280, 3), 50, dtype=np.uint8)
     img[340:380, 460:500] = (245, 205, 80)
     img[345:375, 765:795] = (240, 200, 80)
     img[320:352, 758:802] = (70, 200, 65)
-
-    blobs = mg33.detect_t24_yellow_wumi_blobs(img)
-    assert len(blobs) == 1
-    assert abs(blobs[0][0] - 480) <= 5 and abs(blobs[0][1] - 360) <= 5
+    spec = minigame_specs(types=[24])[0]
+    sign = spec.object_world_pos(spec.objects_by_tag('entry')[0])
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui.device = SimpleNamespace(click=Mock(), image=img)
+    ui.loop = lambda **kw: range(4)
+    ui._mg_dismount = Mock()
+    ui._mg_move_to = Mock(return_value=True)
+    ui._mg_diag = Mock()
+    ui._mg_claim_all_rewards = Mock()
+    ui.is_in_main = lambda: True
+    ui.is_field_combat = lambda: False
+    ui.field_special_kibo = lambda: None
+    ui.field_kibo_plates = lambda: []
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
+        position=sign[:2], similarity=.96, inlier=.67))
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **kw: ('阅读', 'sign'))
+    for hud in (False, True):
+        ui.appear = lambda b: hud and b in (MG_CHALLENGE_CHECK, MG_EXIT)
+        assert ui.solve_t24_pot_whack_wumi(spec) == FAILED
+        ui.device.click.assert_called_once_with('sign')
+        ui.device.click.reset_mock()
+    ui._mg_diag.assert_called_once_with(spec, 'mole_hud')
+    ui._mg_claim_all_rewards.assert_not_called()
 
 
 def test_t35_lianliankan_two_bend_and_outer_border_solver():

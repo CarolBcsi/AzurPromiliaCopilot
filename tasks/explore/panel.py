@@ -95,6 +95,26 @@ def parse_ratio(text: str) -> Optional[Tuple[int, int]]:
     return None
 
 
+def parse_challenge_ratio(text: str, plane: int, region_id: Optional[int]) -> Optional[Tuple[int, int]]:
+    """Recover a '/' read as '1' only with an independently known regional denominator."""
+    raw = str(text or '').strip()
+    if _RATIO_RE.search(raw):
+        # A visible slash is authoritative even when a patch changes the catalogue.
+        return parse_ratio(raw)
+    if not region_id or not raw.isascii() or not raw.isdigit():
+        return None
+    expected = sum(t.region == region_id for t in exploration_challenge_targets(plane))
+    if expected <= 0:
+        return None
+    prefix = raw.removesuffix(f'1{expected}')
+    if not prefix or prefix == raw or len(prefix) > len(str(expected)):
+        return None
+    done = int(prefix)
+    if str(done) == prefix and done <= expected:
+        return done, expected
+    return None
+
+
 def parse_percent(text: str) -> Optional[int]:
     """Extract integer percentage `0..100` from OCR text like `'53%'`."""
     m = _PERCENT_RE.search(str(text or ''))
@@ -514,7 +534,7 @@ def read_explore_region_panel(image, plane: int, *, title: Optional[str] = None)
 
     percent = parse_percent(OCR_EXPLORE_PERCENT.ocr_single_line(image))
     puzzle = parse_ratio(OCR_EXPLORE_PUZZLE.ocr_single_line(image))
-    challenge = parse_ratio(OCR_EXPLORE_CHALLENGE.ocr_single_line(image))
+    challenge = parse_challenge_ratio(OCR_EXPLORE_CHALLENGE.ocr_single_line(image), plane, region_id)
     wumi = parse_ratio(OCR_EXPLORE_WUMI.ocr_single_line(image))
     astraxiom = parse_ratio(OCR_EXPLORE_ASTRAXIOM.ocr_single_line(image))
 

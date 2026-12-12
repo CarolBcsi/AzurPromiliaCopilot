@@ -1,5 +1,7 @@
 """Plan relative drags for a selected 寻觅潜影 camera on the 1280×720 viewfinder."""
 
+import math
+
 import cv2
 import numpy as np
 
@@ -11,6 +13,55 @@ _GRID = (
 )
 _LOW = ((195, -35), (195, 40), (195, 100), (100, 100), (0, 100), (-100, 100),
         (-195, 100), (-195, 40), (-195, -35))
+
+
+def camera_order(spec, valid, total):
+    """Try a much closer view of a crate at the same elevation angle, retaining the original views."""
+    cameras = spec.objects_by_tag('1')
+    targets = spec.objects_by_tag('2')
+    if len(cameras) != total or len(valid) != 1 or len(targets) != 1 or targets[0].spawner != 30050:
+        return valid
+    target = spec.object_world_pos(targets[0])
+
+    def geometry(cam):
+        pos = spec.object_world_pos(cam)
+        tilt = math.degrees(math.atan2(pos[2] - target[2], math.dist(pos[:2], target[:2])))
+        return math.dist(pos, target), tilt
+
+    # PL20248 camera 03 points south across the plaza. Camera 02 actually sees
+    # the riverside crate, 16.6 m from it at 25°, versus 29.4 m at 25°.
+    distance, angle = geometry(cameras[valid[0] - 1])
+    alternatives = []
+    for i, cam in enumerate(cameras, 1):
+        if i not in valid and cam.spawner == 18060:
+            length, tilt = geometry(cam)
+            if length < 0.65 * distance and abs(tilt - angle) < 3.:
+                alternatives.append(i)
+    return [*alternatives, *valid] if len(alternatives) == 1 else valid
+
+
+def _braced_crate(image):
+    """A shaded crate with a diagonal brace separating two dark openings (PL20248 view 02)."""
+    gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    _, _, stats, _ = cv2.connectedComponentsWithStats((gray < 40).astype(np.uint8))
+    hits = []
+    for x, y, w, h, area in stats[1:].tolist():
+        if not (32 <= x <= 1000 and 195 <= y <= 645 and 7 <= w <= 13 and 5 <= h <= w and area >= w * h * .30):
+            continue
+        # The second triangular shadow is smaller and starts just above the lower left notch.
+        right = gray[y:y + h, x + round(.8 * w):x + round(1.35 * w)]
+        if (right < 40).mean() < .18:
+            continue
+        cap = image[y - round(.72 * w):y - 1, x - 1:x + round(1.4 * w)]
+        sides = gray[y:y + h, [x - 1, x + round(1.4 * w)]]
+        r, g, b = cap.mean(axis=(0, 1))
+        if min(r, g) < 80 or g - b < 10 or abs(r - g) > 22 or sides.mean() < 65:
+            continue
+        # A continuous light diagonal, rather than a single black rectangle or foliage.
+        diagonal = [gray[y + j, x + round(w * .50) + j] for j in range(min(h - 1, 5))]
+        if min(diagonal) >= 65:
+            hits.append((x + w * .67, y + h * .12))
+    return hits[0] if len(hits) == 1 else None
 
 
 def _alert(image):
@@ -99,6 +150,9 @@ def _offset(spec, image):
         subject = _alert(image)
         sx, sy = 1.55, 2.55
         if subject is None:
+            subject = _braced_crate(image)
+            sx, sy = 1.35, 2.62
+        if subject is None:
             # 20245: (-100, 55) moved the crate from (454,575) to (589,431).
             subject = _crate(image)
             sx, sy = 1.35, 2.62
@@ -147,3 +201,104 @@ def photo_pan_steps(spec, image, *, latest=None):
         corrections += 1
         visited.add((x, y))
         current = x, y
+
+
+def _floors(mesh, point):
+    from tasks.map.route.navmesh import WATER_TAG
+
+    return [float(mesh.height(t, point)) for t in mesh.candidates(point, radius=.35)
+            if mesh.tags[t] != WATER_TAG and mesh.contains(t, point)]
+
+
+def terrace_approach(mesh, target):
+    """Choose a dry takeoff spot and an unobstructed line to the beam on the balcony."""
+    x, z, height = target
+    if not any(abs(h - height) < 1. for h in _floors(mesh, (x, z))):
+        return None
+    # A tiny balcony above ground, with roof triangles covering its inner edge. Skip
+    # open plateaus and unmeshed targets. PL10149: 219 m balcony, 224 m roof, 101 m water.
+    nearby = [float(mesh.vertex_y[mesh.triangles[t]].mean()) for t in mesh.candidates((x, z), radius=3.)]
+    if not any(height + 3. < h < height + 12. for h in nearby):
+        return None
+    candidates = []
+    for deg in range(0, 360, 15):
+        dx, dz = math.sin(math.radians(deg)), math.cos(math.radians(deg))
+
+        def at(r):
+            return x + dx * r, z + dz * r
+
+        # Do not fly across the roof on the way in.
+        if any(max(_floors(mesh, at(r)), default=0.) > height + 2. for r in (.4, 1., 2., 4., 6.)):
+            continue
+        for radius in (8., 10., 12.):
+            start = at(radius)
+            heights = _floors(mesh, start)
+            if not heights or not 4. < height - max(heights) <= 21.:
+                continue
+            surface = max(heights)
+            # Sample in both axes so the takeoff does not sit on a lip or under a second deck.
+            if any(not hs or max(hs) - min(hs) > 2. or abs(max(hs) - surface) > 1.5
+                   for a, b in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))
+                   for hs in [_floors(mesh, (start[0] + a, start[1] + b))]):
+                continue
+            if any(max(_floors(mesh, at(r)), default=0.) > height + 2. for r in (7., 8., 9., 10.) if r < radius):
+                continue
+            candidates.append((radius + .3 * (height - surface), (*start, surface)))
+            break
+    return min(candidates)[1] if candidates else None
+
+
+def approach_terrace(ui, spec, target):
+    """Retry a roofed beam from the exposed side. None means the layout does not apply."""
+    from alasio.logger import logger
+
+    from tasks.map.resource.resource import bearing
+
+    if not ui._has_nav_context() or ui.nav_fly_has_stamina is not False:
+        return None
+    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    if mesh is None or mesh.vertex_y is None:
+        return None
+    launch = terrace_approach(mesh, target)
+    if launch is None:
+        return None
+    logger.info(f'T21 pl={spec.id}: approach the terrace from {launch[:2]}, floor={launch[2]:.1f}m')
+    if not ui._mg_move_to(spec.plane, launch, threshold=.8, allow_fly=False, speed='walk', timeout=12.):
+        return False
+
+    def fix():
+        for _ in ui.loop(skip_first=False, timeout=3.):
+            if not ui.is_in_main() or ui.is_field_combat():
+                return None
+            sample = ui.minimap.update(ui.device.image, rotation=False)
+            if sample.position is not None and sample.similarity >= .68 and sample.inlier >= .42 and sample.local:
+                return sample
+        return None
+
+    here = fix()
+    if here is None or math.dist(here.position, launch[:2]) > 1.2:
+        return False
+    heights = _floors(mesh, here.position)
+    if not heights or any(abs(h - launch[2]) > 1.5 for h in heights):
+        return False
+    # Match the short low-speed approach used by the collectible perch solver. The
+    # normal flyer overshot this 1m-wide landing by 8m in both earlier passes.
+    climb = (target[2] - max(heights) + 2.4) / 3.8
+    if not 1. <= climb <= 6.5 or not ui.fly_takeoff(climb_s=climb, heading=bearing(here.position, target)):
+        return False
+    try:
+        air = fix()
+        if air is None or air.camera is None:
+            return False
+        distance = math.dist(air.position, target[:2])
+        if not 3.5 <= distance <= 14.:
+            return False
+        with ui.joystick as stick:
+            stick.camera = air.camera
+            stick.hold(bearing(air.position, target), (distance - 2.2) / 4.9, run=False)
+    finally:
+        ui.fly_land(dismount=True, quick=True, drop_height=2.4)
+    landed = fix()
+    if landed is None or math.dist(landed.position, target[:2]) > 3.0:
+        return False
+    return ui._mg_move_to(spec.plane, target, threshold=.60, allow_fly=False, speed='walk', timeout=6.)

@@ -134,6 +134,23 @@ def test_t05_waits_for_matching_total_and_two_zeroes(monkeypatch):
     ui._mg_move_to.assert_not_called()
 
 
+@pytest.mark.parametrize('reply, times', [
+    ('我就不能辜负菜鸡的期待了。', 1), ('帮助呱呱', 0), ('购买', 0),
+])
+def test_t05_only_takes_the_seed_challenge_reply_twice_seen(monkeypatch, reply, times):
+    ui = _ui()
+    ui.is_in_main.return_value = False
+    ui.appear.side_effect = lambda btn: btn in (chick.STORY_HIDE, chick.STORY_SKIP)
+    ui.loop.side_effect = lambda **kwargs: range(2)
+    rows = [SimpleNamespace(ocr_text='抱歉，我还有点事...', button='leave'),
+            SimpleNamespace(ocr_text=reply, button='accept')]
+    monkeypatch.setattr(chick.OCR_REPLIES, 'detect_and_ocr', lambda image: rows)
+    assert not chick._start(ui, 18)
+    assert ui.click_interval.call_count == times
+    if times:
+        ui.click_interval.assert_called_once_with('accept', interval=2)
+
+
 def test_t05_no_minimap_means_no_dead_reckoning_or_loot():
     ui = _ui()
     ui.is_in_main.return_value = False

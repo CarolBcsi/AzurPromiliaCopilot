@@ -83,6 +83,18 @@ def tile_portals(spec):
     return {start: end for pair in pairs.values() if len(pair) == 2 for start, end in (pair, pair[::-1])}
 
 
+def _toward_next(here, tile, following):
+    """Already past this centre but still following the next segment, before the next centre."""
+    dx, dz = following[0] - tile[0], following[1] - tile[1]
+    length = math.hypot(dx, dz)
+    if not 1.2 <= length <= 1.8:
+        return False
+    px, pz = here[0] - tile[0], here[1] - tile[1]
+    along = (px * dx + pz * dz) / length
+    lateral = abs(px * dz - pz * dx) / length
+    return 0.1 <= along <= length * 0.70 and lateral <= 0.55
+
+
 def claim_tile_chest(ui, spec, *, resume=False):
     """A late chest can survive a teleport. Never replay a cleared board just to open it."""
     from tasks.chest.chest import CHEST_INTERACTIONS
@@ -135,6 +147,8 @@ class TileWalk:
         self._hud = False
         self._last_fix = None
         self._last_heading = None
+        self._following = None
+        self._retry_starter = False
 
     def _pulse(self, heading, seconds, *, hop=False):
         walk_pulse(self.ui.device, heading, round(seconds * 1000), hop=hop)
@@ -170,6 +184,12 @@ class TileWalk:
             if dist <= 0.58:
                 if portal:
                     continue
+                return True
+            # PL20082: 8/18 was lit and the player had already travelled 0.90 m
+            # towards tile 9. Backtracking to the centre would risk a second touch.
+            # _progress still requires the correct count on this and another frame.
+            if pulses and self._following and dist <= 1.10 and _toward_next(here, target, self._following):
+                logger.info(f'T08 pl={self.spec.id}: coasted towards next tile, checking counter at {here}')
                 return True
             if previous is not None and (dist > 2.4 or math.dist(here, previous[:2]) > 2.25):
                 logger.warning(f'T08 pl={self.spec.id}: off path at {here}, expected {target[:2]}')
@@ -220,6 +240,10 @@ class TileWalk:
             if (previous is not None and not pulses and self._last_heading is not None
                     and abs(angle_diff(direction, self._last_heading)) >= 60.):
                 seconds = min(seconds, 0.95)
+            if previous is not None and pulses and dist < 1.:
+                # The last half-step is affected by minimap pixel rounding. At 0.83 m
+                # remaining, another 0.72 s push passed the centre by a full metre.
+                seconds = min(seconds, max(0.20, (dist - 0.28) / MotionModel.WALK_SPEED))
             self._last_heading = direction
             logger.info(f'T08 pl={self.spec.id}: {here} -> {target[:2]}, camera={fix.camera:.0f}, '
                         f'stick={heading:.0f}, walk {seconds:.2f}s')
@@ -313,26 +337,31 @@ class TileWalk:
         # appear, triggering both the starter and its neighbour (PL10172, 21:42:50).
         if self._walk(path):
             return True
-        return self._restart_entry() and self._walk(path)
+        return (self._retry_starter or self._restart_entry()) and self._walk(path)
 
     def _walk(self, path):
         ui = self.ui
         self._last_fix = self._last_heading = None
+        self._retry_starter = False
         here = ui.minimap.position
         entry = path[0]
         approach = entry_approach(path, self.spec.plane)
         on_start = here is not None and math.dist(here, entry[:2]) <= 0.6
-        if approach and not (on_start and (self._count() or (0,))[0] == 1):
+        started = self._count() == (1, self.total)
+        if approach and not (on_start and started):
             # PL10172: entering from a neighbouring cell lit 2/14 on the first step, then
             # cancelled the run as soon as the path came back across that neighbour.
             if not ui._mg_move_to(self.spec.plane, approach, threshold=0.75, allow_fly=False, speed='walk', timeout=12):
                 return False
+            started = started and self._count() == (1, self.total)
         elif here is None or math.dist(here, entry[:2]) > 2.4:
             if not ui._mg_move_to(self.spec.plane, entry, threshold=1.5, allow_fly=False, speed='walk', timeout=12):
                 return False
         visited = []
         previous = None
         for index, tile in enumerate(path, 1):
+            self._following = (path[index] if 1 < index < len(path) and tile not in self.portals
+                               and path.count(tile) == 1 else None)
             if not self._step(tile, previous):
                 logger.warning(f'T08 pl={self.spec.id}: stopped at step {index}/{len(path)}')
                 return False
@@ -341,6 +370,11 @@ class TileWalk:
             if previous != tile:
                 visited.append(previous)
             if not self._progress(visited, path, index == len(path)):
+                # PL20208: flying over the board triggered 1/10 before approaching
+                # from shore. Returning to the lit starter reset the whole board.
+                # Once the HUD is gone, leave the starter and re-enter from dry land.
+                if index == 1 and approach and started and not self._hud and ui.is_in_main():
+                    self._retry_starter = True
                 logger.warning(f'T08 pl={self.spec.id}: unconfirmed tile {index}/{len(path)}')
                 return False
             logger.info(f'T08 pl={self.spec.id}: reached tile {index}/{len(path)}')

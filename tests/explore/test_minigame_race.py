@@ -293,3 +293,28 @@ def test_t02_stops_a_close_orbit_instead_of_chasing_around_the_seed(clock):
     ui.loop.side_effect = frames
     assert race._race(ui, course, Timer(120).start())
     ui.joystick.__enter__.return_value.release.assert_called_once()
+
+
+def test_t02_boost_past_counter_window_rechecks_after_stall(monkeypatch, clock):
+    ui = _ui()
+    course = race.Course((0, 0, 0), (0, 0, 0), ((0, 9, 0), (0, 44, 0)), 0, 60, 120)
+    # A boost covers more than the maximum trusted interpolation gap in one frame.
+    # No 6m proximity sample and no orbit. The HUD is the only evidence of pickup.
+    fixes = [0, 29, 32, 33, 33, 33, 33, 33, 33, 44]
+    ui.minimap.update.side_effect = [_fix(0, z) for z in fixes]
+    samples = []
+
+    def score(image):
+        samples.append(clock.now)
+        return 1, 1, 2
+
+    def frames(**kw):
+        for _ in fixes:
+            clock.tick(.8)
+            yield None
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', score)
+    assert race._race(ui, course, Timer(120).start())
+    assert len(samples) >= 2
+    ui.joystick.__enter__.return_value.release.assert_called()

@@ -195,11 +195,20 @@ class MonumentSquare:
         self.ui._mg_settle(0.45)
         return True
 
-    def _pose(self, step, actions):
+    def _pose(self, step, actions, *, click=True):
         ui = self.ui
         flank = approach_flank(ui.minimap.position, step)
         if flank:
-            self._walk(flank, threshold=0.9)
+            # PL10182: after the third push the next stance for the same tablet is
+            # directly across its solid centre. Use both corners of the clearer side.
+            if click:
+                self._walk(flank, threshold=.9)
+            else:
+                bypass = pillar_bypass(ui.minimap.position, step['stand_pos'],
+                                       [*self.tablets, *self.raised], self.floor)
+                for via in bypass or (flank,):
+                    if not self._walk(via, threshold=.65) or not ui.is_in_main() or not self._active():
+                        return False
         box = step['box_pos']
         facing = bearing(box, step['to_pos'])
         # If outside interaction range, close the gap along the same axis. Never walk onto the
@@ -221,10 +230,29 @@ class MonumentSquare:
             # A timeout 1 m off the waypoint may still have the correct angle and prompt.
             # Conversely, a reported arrival after coasting may now face the wrong side.
             here = ui.minimap.result.position
-            if push_aligned(here, step) and self._row(actions, click=True, push=step if actions == PUSH else None):
+            if push_aligned(here, step) and self._row(actions, click=click, push=step if actions == PUSH else None):
                 return True
             logger.info(f'T13 pl={self.spec.id}: no aligned {actions} at {here}, expected {point[:2]}')
         return False
+
+    def _verify_landing(self, target, remaining):
+        """Check the moved tablet before touching another one. Reacquire from the next push side, read-only."""
+        self._walk(target, threshold=1.8)
+        if not self.ui.is_in_main() or not self._active():
+            return False
+        here = self.ui.minimap.position
+        if here is None or math.dist(here, target[:2]) > 4:
+            return False
+        # A nearby tablet may have an identical row. Do not use it as evidence of this slide.
+        close = math.dist(here, target[:2]) <= 2.45
+        isolated = all(p == target or math.dist(here, p[:2]) > 2.45 for p in self.tablets)
+        if close and isolated and self._row(PUSH):
+            return True
+        later = next((s for s in remaining if s.get('box_pos') == target), None)
+        if not later or not self.ui.is_in_main() or not self._active():
+            return False
+        logger.info(f'T13 pl={self.spec.id}: verifying moved tablet from its next stance {later["stand_pos"][:2]}')
+        return self._pose(later, PUSH, click=False)
 
     def _toggle(self, point):
         # PL10173 opens the board while standing directly behind the tablet. Going
@@ -326,14 +354,7 @@ class MonumentSquare:
             # location. If changing tablets or operating a pillar, verify this landing now.
             target = step['to_pos']
             if target[:2] not in self.goals and (i + 1 == len(plan) or plan[i + 1].get('box_pos') != target):
-                if not self._walk(target, threshold=1.8):
-                    logger.warning(f'T13: no tablet at predicted stop {target}')
+                if not self._verify_landing(target, plan[i + 1:]):
+                    logger.warning(f'T13: no verified push prompt at predicted stop {target}')
                     return FAILED
-                if not self._row(PUSH):
-                    # PL20386: no action row 1.6 m from the second stop. Reacquire from the
-                    # side needed for the next push of this tablet without moving it yet.
-                    later = next((s for s in plan[i + 1:] if s.get('box_pos') == target), None)
-                    if not later or not self._walk(later['stand_pos'], threshold=0.5) or not self._row(PUSH):
-                        logger.warning(f'T13: no push prompt at predicted stop {target}')
-                        return FAILED
         return self._reward() if self.solved == len(self.goals) else FAILED

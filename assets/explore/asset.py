@@ -93,6 +93,40 @@ MG_EXIT = Asset(
         ),
     )
 )
+MG_LINK_RESULT_EXIT = Asset(
+    path=_path_, name='MG_LINK_RESULT_EXIT',
+    search=(347, 546, 433, 625),
+    button=(420, 568, 545, 598),
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(362, 555, 414, 610), color=(164, 166, 192)
+            # source='~link_result_masked.webp'
+        ),
+    )
+)
+MG_LINK_RESULT_HEADER = Asset(
+    path=_path_, name='MG_LINK_RESULT_HEADER',
+    search=(548, 172, 735, 221),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(557, 185, 720, 207), color=(113, 129, 140)
+            # source='~link_result_masked.webp'
+        ),
+    )
+)
+MG_LINK_RESULT_THREE = Asset(
+    path=_path_, name='MG_LINK_RESULT_THREE',
+    search=(683, 100, 793, 190),
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(699, 112, 775, 181), color=(222, 189, 113)
+            # source='~link_result_masked.webp'
+        ),
+    )
+)
 MG_MUSIC_BLUE = Asset(
     path=_path_, name='MG_MUSIC_BLUE',
     search=(146, 565, 247, 670),
@@ -101,6 +135,18 @@ MG_MUSIC_BLUE = Asset(
         Template(
             area=(163, 588, 232, 655), color=(166, 211, 250)
             # source='~music_notes_masked.webp'
+        ),
+    )
+)
+MG_MUSIC_BLUE_HELD = Asset(
+    path=_path_, name='MG_MUSIC_BLUE_HELD',
+    search=(146, 565, 247, 670),
+    match=Template.match_template_color,
+    similarity=0.78,
+    template=lambda: (
+        Template(
+            area=(163, 588, 232, 655), color=(203, 227, 250)
+            # source='~music_held_masked.webp'
         ),
     )
 )
@@ -123,6 +169,18 @@ MG_MUSIC_PINK = Asset(
         Template(
             area=(1042, 588, 1108, 655), color=(251, 191, 211)
             # source='~music_notes_masked.webp'
+        ),
+    )
+)
+MG_MUSIC_PINK_HELD = Asset(
+    path=_path_, name='MG_MUSIC_PINK_HELD',
+    search=(1025, 565, 1128, 670),
+    match=Template.match_template_color,
+    similarity=0.78,
+    template=lambda: (
+        Template(
+            area=(1042, 588, 1108, 655), color=(250, 217, 228)
+            # source='~music_held_masked.webp'
         ),
     )
 )

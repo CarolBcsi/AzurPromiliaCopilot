@@ -72,7 +72,9 @@ class MinigameSpec:
 
     @property
     def target_3star_score(self) -> Optional[int]:
-        return self.scores[-1] if self.scores else None
+        # 花灵演奏 encodes the right edge of the last interval too (10100 = 101%).
+        # There are three rewards. The start of the gold interval is 5000, not 10100.
+        return self.scores[2] if len(self.scores) >= 3 else None
 
     def object_world_pos(self, obj: MinigameObject) -> tuple[float, float, float]:
         """Convert a relative `MinigameObject` offset to absolute world `(x, z, y)`."""

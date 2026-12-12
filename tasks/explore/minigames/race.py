@@ -241,7 +241,8 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     if elapsed - braking > 3.5:
                         logger.warning(f'T02: mount kept moving after release at seed {index + 1}')
                         return False
-                    if previous is None or math.dist(previous, here) > .45 or elapsed - braking < .45:
+                    pending_pickup = last_score == index + 1 and elapsed - braking < 2.0
+                    if pending_pickup or previous is None or math.dist(previous, here) > .45 or elapsed - braking < .45:
                         previous = here
                         continue
                     # Two stable fixes after release. Recompute the heading from the stopped
@@ -270,8 +271,10 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                         continue
                 controller.camera_hint(fix.camera)
                 command = controller.step(here, elapsed, local=fix.local)
-                orbit = command.action == 'stuck' and controller.via_orbit_sweep >= 170
-                if course.kind == 0 and (overshot or orbit) and brakes.get(index, 0) < 2:
+                # PL10039: the boost crossed seed 6 and carried the mount another 23.8 m.
+                # The controller reported a stall outside the 6 m OCR window, but the
+                # player's counter already read 6/15. Release and sample through the drift.
+                if course.kind == 0 and (overshot or command.action == 'stuck') and brakes.get(index, 0) < 2:
                     # PL10039 ran 12.7 m past seed 4, then circled 6–14 m to either side.
                     logger.info(f'T02: braking before retrying seed {index + 1} from {math.dist(here, seed[:2]):.1f}m')
                     stick.release()

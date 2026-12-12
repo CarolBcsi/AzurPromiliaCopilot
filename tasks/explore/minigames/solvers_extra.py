@@ -3,7 +3,7 @@ Remaining Open-World Exploration Challenge (`探索挑战`) 3-Star Solvers:
 - `T14` (`辉印祭坛` & child `type=39` `列序石柱` / `T08` / `T09` / `T13` / guard camp / dark crystal)
 - `T07` & `T16` (`祖赞卡之梯` / 图腾叠叠乐, `pageDieDieLe` predictive Lissajous drop-lead solver)
 - `T18` (`花灵演奏`, `pageMusicGame` chart-driven single/dual/hold rhythm player)
-- `T24` (`深藏器中·乌咪`, 3D world pot whack-a-wumi with green-decoy rejection)
+- `T24` (mole game, sign and HUD observation)
 - `T35` (`奇波好伙伴`, `pageKiboLinkGame` `<=2`-bend BFS 连连看 solver on `10×8` & `11×8` boards)
 - `T41` (`数绵羊`, `PageCountCloud` rail-camera white `浮云` detector with distractor rejection)
 
@@ -32,8 +32,6 @@ from tasks.map.world.world import FAILED, SKIP
 T16_PLACE_BTN = ClickButton((886, 435, 991, 540), name='T16_PLACE_BTN')
 T16_FINISH_EXIT_BTN = ClickButton((436, 508, 605, 548), name='T16_FINISH_EXIT_BTN')
 T16_FINISH_RETRY_BTN = ClickButton((680, 508, 849, 548), name='T16_FINISH_RETRY_BTN')
-
-T24_BASIC_ATTACK_BTN = ClickButton((1128, 582, 1184, 638), name='T24_BASIC_ATTACK_BTN')
 
 # Interior of the board frame, excluding the clock and the reset control. Card centres are measured.
 T35_BOARD_ROI = (270, 78, 1010, 644)
@@ -196,49 +194,6 @@ def group_music_chords(
     return events
 
 
-def detect_t24_yellow_wumi_blobs(image: np.ndarray) -> list[tuple[int, int, int]]:
-    """
-    Detect popped-up cream/yellow real Wumi in `T24 深藏器中·乌咪` (`(x, y, area)` sorted by area desc)
-    while strictly rejecting green leafy `fake` decoys (`H_cv in [37, 88]`).
-    """
-    if image is None or getattr(image, 'ndim', 0) < 3 or image.shape[0] < 650:
-        return []
-    x1, y1, x2, y2 = 220, 150, 1020, 590
-    roi = image[y1:y2, x1:x2]
-    hsv = cv2.cvtColor(roi, cv2.COLOR_RGB2HSV)
-    yellow_mask = (
-        (hsv[:, :, 0] >= 12)
-        & (hsv[:, :, 0] <= 34)
-        & (hsv[:, :, 1] >= 58)
-        & (hsv[:, :, 2] >= 165)
-    ).astype(np.uint8)
-    green_mask = (
-        (hsv[:, :, 0] >= 37)
-        & (hsv[:, :, 0] <= 88)
-        & (hsv[:, :, 1] >= 65)
-        & (hsv[:, :, 2] >= 95)
-    ).astype(np.uint8)
-    num, _labels, stats, centroids = cv2.connectedComponentsWithStats(yellow_mask, connectivity=8)
-    hits: list[tuple[int, int, int]] = []
-    for idx in range(1, num):
-        area = int(stats[idx, cv2.CC_STAT_AREA])
-        if area < 140 or area > 12000:
-            continue
-        bx = int(stats[idx, cv2.CC_STAT_LEFT])
-        by = int(stats[idx, cv2.CC_STAT_TOP])
-        bw = int(stats[idx, cv2.CC_STAT_WIDTH])
-        bh = int(stats[idx, cv2.CC_STAT_HEIGHT])
-        top_y1 = max(0, by - 28)
-        green_above = int(
-            green_mask[top_y1:by + bh // 2, max(0, bx - 8):min(roi.shape[1], bx + bw + 8)].sum()
-        )
-        if green_above > area * 0.65:
-            continue
-        cx = int(round(x1 + centroids[idx][0]))
-        cy = int(round(y1 + centroids[idx][1]))
-        hits.append((cx, cy, area))
-    hits.sort(key=lambda item: item[2], reverse=True)
-    return hits
 
 
 def solve_lianliankan_pair(grid: list[list[int]]) -> Optional[tuple[tuple[int, int], tuple[int, int]]]:
@@ -372,120 +327,34 @@ def detect_t41_white_sheep_blobs(image: np.ndarray) -> list[tuple[int, int, int]
 class ExtraMinigameSolversMixin:
     """Solvers for `T07`, `T14`, `T16`, `T18`, `T24`, `T35`, and `T41`."""
 
-    def _solve_t14_rotary_pillar(self, child_spec: MinigameSpec) -> bool:
-        """
-        Solve a `bp=300732` `列序石柱` (`altar_organ_num`) 3-ring rotary pillar using the exact
-        26-step Hamiltonian cycle `T14_PILLAR_HAMILTONIAN` over Z_3^3.
-        Stops the instant the `上层 / 中层 / 下层` interact rows vanish (puzzle solved!).
-        """
-        from tasks.explore.minigames.runner import FORBIDDEN_DIALOG_WORDS, OCR_MG_INTERACT
-
-        self._mg_move_to(child_spec.plane, child_spec.pos, threshold=1.6, allow_fly=True, timeout=22.0)
-        self._mg_dismount()
-        self._mg_settle(1.0)
-
-        ring_names = ('上层', '中层', '下层')
-
-        def _read_rings() -> dict[int, ClickButton]:
-            found: dict[int, ClickButton] = {}
-            for res in OCR_MG_INTERACT.detect_and_ocr(self.device.image):
-                txt = str(res.ocr_text or '').replace(' ', '').strip()
-                if any(bad in txt for bad in FORBIDDEN_DIALOG_WORDS):
-                    continue
-                for idx, rname in enumerate(ring_names):
-                    if rname in txt and idx not in found:
-                        found[idx] = res.button
-            return found
-
-        rings = _read_rings()
-        if not rings:
-            logger.info(f'T14 rotary pillar child={child_spec.id}: no 上层/中层/下层 rows (already solved)')
-            return True
-
-        logger.info(f'T14 rotary pillar child={child_spec.id}: stepping Z_3^3 Hamiltonian sequence')
-        for step_i, ring_idx in enumerate(T14_PILLAR_HAMILTONIAN):
-            rings = _read_rings()
-            if not rings:
-                logger.info(f'T14 rotary pillar child={child_spec.id}: solved at step {step_i}!')
-                return True
-            btn = rings.get(ring_idx) or next(iter(rings.values()))
-            self.device.click(btn)
-            self._mg_settle(1.15)
-            if not self.is_in_main():
-                self.close_overlay_to_main(timeout=6.0, settle=0.6)
-                return True
-        return not _read_rings()
-
     def solve_t14_altar(self, spec: MinigameSpec) -> str:
-        """
-        Type 14 (`辉印祭坛`, 7 instances on `100000`, 3★ = complete 3 sub-organs + claim 3 chests):
-        Resolves each `PlayableId01..03` child challenge (`T08` tiles, `T09` pillars, `T13` monument
-        chess, `99010` guard waves, `6021530` dark crystals, `6040900` spirit pad, `300732` rotary
-        pillar), then returns to `spec.pos` to claim all 3 spawned altar chests!
-        """
-        from tasks.map.route.planner import RouteStop
+        """T14 辉印祭坛. Only the parent has rewards, after all three pillars are repaired."""
+        from tasks.explore.minigames.altar import altar
 
-        for cid in parse_t14_child_ids(spec):
-            cspec = child_playable_spec(spec, cid)
-            if cspec is None:
-                continue
-            spawners = {o.spawner for o in cspec.objects}
-            logger.info(f'T14 pl={spec.id}: solving sub-challenge child={cid} spawners={sorted(spawners)}')
-            if 6040720 in spawners:
-                self.solve_t08_one_stroke_tiles(cspec)
-            elif 6021523 in spawners:
-                self.solve_t09_spirit_steps(cspec)
-            elif 6021490 in spawners:
-                self.solve_t13_monument_square(cspec)
-            elif 99010 in spawners:
-                self._mg_move_to(cspec.plane, cspec.pos, threshold=2.5, allow_fly=True, timeout=22.0)
-                self._mg_dismount()
-                if self.field_special_kibo() is not None:
-                    return SKIP
-                self.field_fight(timeout=90, provoke=True, shiny_action='abort')
-            elif 6021530 in spawners:
-                for node in cspec.objects_by_spawner(6021530):
-                    wp = cspec.object_world_pos(node)
-                    self._mg_move_to(cspec.plane, wp, threshold=2.0, allow_fly=True, timeout=18.0)
-                    self._mg_dismount()
-                    if self.field_special_kibo() is not None:
-                        return SKIP
-                    for _ in range(6):
-                        self.device.click(T24_BASIC_ATTACK_BTN)
-                        self._mg_settle(0.45)
-            elif 6040900 in spawners:
-                for pad in cspec.objects_by_spawner(6040900):
-                    wp = cspec.object_world_pos(pad)
-                    self._mg_move_to(cspec.plane, wp, threshold=1.5, allow_fly=True, timeout=18.0)
-                    self._mg_dismount()
-                    self.collect_puzzle(RouteStop(position=(wp[0], wp[1]), kind='puzzle'))
-            else:
-                self._solve_t14_rotary_pillar(cspec)
-
-        self._mg_move_to(spec.plane, spec.pos, threshold=2.2, allow_fly=True, timeout=22.0)
-        self._mg_dismount()
-        return self._mg_claim_all_rewards(spec, require_chest=True)
+        return altar(self, spec)
 
     def solve_t16_zuzanka_stack(self, spec: MinigameSpec) -> str:
-        """
-        Type 7 & Type 16 (`祖赞卡之梯` / 图腾叠叠乐, 9 instances total, `pageDieDieLe` `bid=337878`):
-        Approaches the exact `base` (`6040970`/`6044001`) coordinate, verifies zero `秘虹晶` on
-        `pageDieDieLeJoin` (when `IsActiveJenga` is not pre-active), and drops totems at `(938, 487)`
-        using predictive Lissajous center-crossing lead until `target_3star_score`!
-        """
-        from tasks.explore.minigames.runner import FORBIDDEN_DIALOG_WORDS
+        """Start only from the build row. An existing tower offers a single-tap teardown."""
+        from tasks.explore.minigames.runner import FORBIDDEN_DIALOG_WORDS, find_safe_interact_row
 
         bases = spec.objects_by_tag('base') or spec.objects_by_spawner(6044001, 6040970, 6044000)
-        base_pos = spec.object_world_pos(bases[0]) if bases else spec.pos
-        offset_pos = (base_pos[0] + 1.8, base_pos[1], base_pos[2])
-        self._mg_move_to(spec.plane, offset_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=22.0)
+        if len(bases) != 1:
+            return SKIP
+        base = spec.object_world_pos(bases[0])
         self._mg_dismount()
-        trig = self._mg_trigger_prompt(
-            spec,
-            keywords=('祖赞卡', '图腾', '搭建', '修复', '挑战', '开启', '开始', '互动', '调查', '对话'),
-            wait_s=3.8,
-        )
-        if not trig or trig == 'overlay':
+        if not self._mg_move_to(spec.plane, base, threshold=2.2, allow_fly=False, timeout=12.):
+            return FAILED
+        ready = False
+        for _ in self.loop(skip_first=False, timeout=5.):
+            if not self.is_in_main() or self.appear(POPUP_CONFIRM):
+                return FAILED
+            row = find_safe_interact_row(self.device.image, keywords=('搭建祖赞卡之梯',))
+            build = bool(row and row[0] == '搭建祖赞卡之梯')
+            if build and ready:
+                self.device.click(row[1])
+                break
+            ready = build
+        else:
             return FAILED
         self._mg_settle(1.4)
 
@@ -603,17 +472,24 @@ class ExtraMinigameSolversMixin:
     def _t18_result(self, spec):
         from assets.explore.asset import MG_MUSIC_RESULT_CHECK, MG_MUSIC_RESULT_END
         from tasks.explore.minigames.flower_music import OCR_MUSIC_COMPLETION, completion_percent
+        from tasks.map.world.world import DONE
 
         previous = None
-        exited = False
+        completion = None
         for _ in self.loop(skip_first=False, timeout=18.0):
             if self.is_in_main():
-                return self._mg_claim_all_rewards(spec, require_chest=True)
+                # Claim unlocked lower tiers, but do not let an iron chest picked
+                # from near the gold slot override the actual result (PL20357 B).
+                reward = self._mg_claim_all_rewards(spec, require_chest=True)
+                required = spec.target_3star_score
+                if reward == DONE and completion is not None and required and completion >= required / 100:
+                    return DONE
+                return FAILED
             if self.appear(POPUP_CONFIRM):
                 return FAILED
             if self.appear_then_click(GET_REWARD):
                 continue
-            if exited:
+            if completion is not None:
                 continue
             if self.appear(MG_MUSIC_RESULT_CHECK) and self.appear(MG_MUSIC_RESULT_END):
                 value = completion_percent(OCR_MUSIC_COMPLETION.ocr_single_line(self.device.image))
@@ -622,7 +498,7 @@ class ExtraMinigameSolversMixin:
                     # highest-tier chests. The reward collector verifies gold.
                     logger.info(f'T18 pl={spec.id}: completion {value:.2f}%')
                     self.device.click(MG_MUSIC_RESULT_END)
-                    exited = True
+                    completion = value
                 previous = value
             else:
                 previous = None
@@ -662,6 +538,9 @@ class ExtraMinigameSolversMixin:
             index = 0
             start = _time.monotonic()
             lost = 0
+            timing = {'skipped': 0}
+            animated = 0
+            initial_origin = origin
             for _ in self.loop(timeout=chords[-1][0] + chords[-1][3] + 1):
                 now = _time.monotonic()
                 if self.is_in_main() or self.appear(POPUP_CONFIRM):
@@ -670,6 +549,7 @@ class ExtraMinigameSolversMixin:
                     # A pressed key can briefly be animated. Do not send further input
                     # until both controls have been independently reacquired.
                     lost += 1
+                    animated += 1
                     if lost >= 4:
                         logger.warning(f'T18 pl={spec.id}: lost controls at note {index}/{len(chords)}')
                         return FAILED
@@ -679,83 +559,25 @@ class ExtraMinigameSolversMixin:
                 if 0.05 <= now - start <= 1.4:
                     frame_time = 0.7 * frame_time + 0.3 * (now - start)
                     origin = adjust_origin(origin, (start + now) / 2, note_heads(self.device.image), notes)
-                index = play_due(self.device, chords, index, _time.monotonic() - origin + lead, frame_time)
+                index = play_due(self.device, chords, index, _time.monotonic() - origin + lead, frame_time,
+                                 timing=timing)
                 if index == len(chords):
                     break
                 start = _time.monotonic()
             else:
                 return FAILED
+            logger.info(f'T18 pl={spec.id}: skipped {timing["skipped"]}/{len(chords)} late notes, '
+                        f'{animated} frames without controls, phase shift {origin - initial_origin:+.3f}s')
         finally:
             self.device.screenshot_interval_set()
 
         return self._t18_result(spec)
 
     def solve_t24_pot_whack_wumi(self, spec: MinigameSpec) -> str:
-        """
-        Type 24 (`深藏器中·乌咪`, 7 instances, 3D world pot whack-a-wumi):
-        Reads `entry` (`6040761`), enforces 40 m shiny zero-attack guard, stands at the pot cluster
-        centroid, and whacks real yellow/cream Wumi while skipping green leafy decoys until `tier3`!
-        """
-        from tasks.explore.minigames.runner import OCR_MG_TOP_LEFT_GOAL, parse_progress_pair
+        """Observe the timed mole challenge at its entry sign."""
+        from tasks.explore.minigames.mole import observe_mole
 
-        entries = spec.objects_by_tag('entry') or spec.objects_by_spawner(6040761)
-        holes = spec.objects_by_tag('hole') or spec.objects_by_spawner(6040770)
-        start_pos = spec.object_world_pos(entries[0]) if entries else spec.pos
-        self._mg_move_to(spec.plane, start_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=22.0)
-        self._mg_dismount()
-        if self.field_special_kibo() is not None:
-            logger.warning(f'T24 pl={spec.id}: special/shiny kibo within 40m, skipping with zero attacks')
-            return SKIP
-
-        trig = self._mg_trigger_prompt(
-            spec,
-            keywords=('阅读', '调查', '查看', '挑战', '开启', '开始', '互动', '对话'),
-            wait_s=3.8,
-        )
-        if not trig or trig == 'overlay':
-            return FAILED
-        self._mg_settle(1.5)
-        self._mg_dismiss_intro()
-        if not self._mg_is_challenge_hud() or self.appear(POPUP_CONFIRM):
-            return FAILED
-
-        if holes:
-            hx = sum(spec.pos[0] + h.dx for h in holes) / len(holes)
-            hz = sum(spec.pos[1] + h.dz for h in holes) / len(holes)
-            hy = sum(spec.pos[2] + h.dy for h in holes) / len(holes)
-            self._mg_move_to(spec.plane, (hx, hz, hy), threshold=1.5, allow_fly=False, speed='run', timeout=10.0)
-
-        params = spec.parsed_params()
-        tier3 = int(params.get('tier3', spec.target_3star_score or 10) or 10)
-        dur_s = min(float(params.get('challengeTime', 80) or 80) + 6.0, 96.0)
-        deadline = Timer(dur_s, count=20).start()
-        atk_cd = Timer(0.35).start()
-
-        for _ in self.loop(timeout=dur_s + 4.0):
-            if deadline.reached():
-                break
-            if not self._mg_is_challenge_hud() or self.appear(POPUP_CONFIRM):
-                break
-            if self.field_special_kibo() is not None:
-                logger.warning(f'T24 pl={spec.id}: special/shiny kibo detected mid-game, aborting attacks!')
-                return SKIP
-            goal_txt = ' '.join(r.ocr_text for r in OCR_MG_TOP_LEFT_GOAL.detect_and_ocr(self.device.image))
-            prog = parse_progress_pair(goal_txt)
-            if prog is not None and prog[0] >= tier3:
-                logger.info(f'T24 pl={spec.id}: reached 3★ score {prog[0]}/{tier3}!')
-                break
-            blobs = detect_t24_yellow_wumi_blobs(self.device.image)
-            if blobs and atk_cd.reached():
-                bx, _by, _area = blobs[0]
-                if abs(bx - 640) > 130 and hasattr(self, 'joystick'):
-                    turn_deg = max(-35.0, min(35.0, (bx - 640) * 0.06))
-                    self.joystick.camera_turn(turn_deg)
-                self.device.click(T24_BASIC_ATTACK_BTN)
-                atk_cd.reset()
-
-        self._mg_settle(2.0)
-        self._mg_safe_exit()
-        return self._mg_claim_all_rewards(spec, require_chest=True)
+        return observe_mole(self, spec)
 
     def solve_t35_kibo_link(self, spec: MinigameSpec) -> str:
         """奇波好伙伴. Validate the board before touching cards and recheck after each pair."""
@@ -790,51 +612,19 @@ class ExtraMinigameSolversMixin:
             self.device.screenshot_interval_set()
 
     def solve_t41_count_cloud(self, spec: MinigameSpec) -> str:
-        """
-        Type 41 (`数绵羊` / `PageCountCloud`, 4 instances on `101000`):
-        Triggers wooden sign/NPC (`6041161`/`6043370`), then taps pure-white `浮云` wool blobs
-        (`clickTolerance=32px`) along the rail-camera waves while rejecting brown/grey distractors,
-        and claims all spawned chests!
-        """
-        starts = spec.objects_by_tag('npc', 'board') or spec.objects_by_spawner(6041161, 6043370)
-        start_pos = spec.object_world_pos(starts[0]) if starts else spec.pos
-        self._mg_move_to(spec.plane, start_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=22.0)
-        self._mg_dismount()
-        trig = self._mg_trigger_prompt(
-            spec,
-            keywords=('数浮云', '数绵羊', '开始挑战', '阅读', '调查', '对话'),
-            wait_s=3.8,
-        )
-        if not trig or trig == 'overlay':
+        """数浮云. A numeric score and a white shape alone cannot identify a floating cloud."""
+        from tasks.explore.minigames.count_cloud import start_cloud_challenge
+
+        if not start_cloud_challenge(self, spec):
             return FAILED
-        self._mg_settle(2.0)
-        self._mg_dismiss_intro()
-
-        recent_taps: list[tuple[float, int, int]] = []
-        rail_deadline = Timer(85.0, count=20).start()
-        for _ in self.loop(timeout=90.0):
-            if self.is_in_main() or rail_deadline.reached():
-                break
+        # The guide (21401/21402) prohibits tapping other kibo. Collect a view of
+        # the moving scene before adding any interaction with its targets.
+        for _ in self.loop(skip_first=False, timeout=15.):
             if self.appear(POPUP_CONFIRM) or self.appear(GET_REWARD):
-                break
-            # A conversation, loading screen or unrecognised overlay may also have white
-            # shapes. Only a numeric score on the rail-camera HUD permits a tap.
-            score = OCR_T41_SCORE.ocr_single_line(self.device.image).strip()
-            if not score.isdecimal():
+                return FAILED
+            if self.handle_guide_card(interval=1.):
                 continue
-            now = _time.monotonic()
-            recent_taps = [(t, x, y) for t, x, y in recent_taps if now - t < 0.85]
-            blobs = detect_t41_white_sheep_blobs(self.device.image)
-            tapped_this_frame = 0
-            for cx, cy, _area in blobs:
-                if any(math.hypot(cx - rx, cy - ry) < 46.0 for _rt, rx, ry in recent_taps):
-                    continue
-                self.device.click(ClickButton((cx - 10, cy - 10, cx + 10, cy + 10), name='T41_CLOUD_SHEEP'))
-                recent_taps.append((now, cx, cy))
-                tapped_this_frame += 1
-                if tapped_this_frame >= 3:
-                    break
-
-        self._mg_settle(2.0)
-        self._mg_safe_exit()
-        return self._mg_claim_all_rewards(spec, require_chest=True)
+            if self.is_in_main():
+                break
+        self._mg_diag(spec, 'cloud_view')
+        return FAILED

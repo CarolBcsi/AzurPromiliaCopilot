@@ -40,9 +40,11 @@ def test_t18_motion_fit_and_colour_controls():
         assert origin == pytest.approx(6.54, abs=0.03) and index == 0
     assert music.sync_origin(3.079, 8.523, [(2, 1012)], chart) is None
     assert music.sync_origin(3.079, 5.2, [(1, 1012)], chart) is None
-    ui = SimpleNamespace(appear=lambda btn: btn == music.MG_MUSIC_BLUE)
+    ui = SimpleNamespace(appear=lambda btn, **kw: btn == music.MG_MUSIC_BLUE)
     assert not music.controls_visible(ui)
-    ui.appear = lambda btn: btn in (music.MG_MUSIC_BLUE, music.MG_MUSIC_PINK)
+    ui.appear = lambda btn, **kw: btn in (music.MG_MUSIC_BLUE, music.MG_MUSIC_PINK)
+    assert music.controls_visible(ui)
+    ui.appear = lambda btn, **kw: btn in (music.MG_MUSIC_BLUE_HELD, music.MG_MUSIC_PINK_HELD)
     assert music.controls_visible(ui)
 
 
@@ -98,7 +100,7 @@ def test_t18_only_enters_after_touching_the_petal_and_never_blind_plays(prompt, 
     wm._mg_trigger_prompt = MagicMock(return_value=prompt)
     wm._mg_claim_all_rewards = MagicMock()
     wm.device = MagicMock(image=np.full((720, 1280, 3), 100, dtype=np.uint8))
-    wm.appear = wm.is_in_main = lambda *a: False
+    wm.appear = wm.is_in_main = lambda *a, **k: False
     wm.loop = lambda **kwargs: range(5)
     assert wm.solve_t18_flower_music(spec) == FAILED
     assert wm._mg_trigger_prompt.call_args.kwargs['keywords'] == ('触摸花瓣',)
@@ -158,3 +160,53 @@ def test_t18_result_requires_both_templates_and_repeated_percentage(monkeypatch,
     else:
         wm.device.click.assert_not_called()
         wm._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('percent, claim, result', [
+    ('30.63%', 'done', FAILED),  # B result adjacent to an iron chest
+    ('49.99%', 'done', FAILED),
+    ('50.00%', 'done', 'done'),
+    ('100%', FAILED, FAILED),
+])
+def test_t18_both_the_gold_percentage_and_reward_are_required(monkeypatch, percent, claim, result):
+    from assets.explore.asset import MG_MUSIC_RESULT_CHECK, MG_MUSIC_RESULT_END
+
+    wm = ExtraMinigameSolversMixin()
+    spec = minigame_spec(20357)
+    wm.device = MagicMock(image=object())
+    wm.loop = lambda **kw: range(4)
+    wm.appear = lambda button: button in (MG_MUSIC_RESULT_CHECK, MG_MUSIC_RESULT_END)
+    wm.appear_then_click = lambda *a, **k: False
+    monkeypatch.setattr(music.OCR_MUSIC_COMPLETION, 'ocr_single_line', lambda _: percent)
+    wm.is_in_main = lambda: wm.device.click.called
+    wm._mg_claim_all_rewards = MagicMock(return_value=claim)
+    assert wm._t18_result(spec) == result
+    wm.device.click.assert_called_once_with(MG_MUSIC_RESULT_END)
+    wm._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
+
+
+def test_t18_no_completion_without_the_result_screen():
+    wm = ExtraMinigameSolversMixin()
+    wm.loop = lambda **kw: range(4)
+    wm.is_in_main = lambda: True
+    wm._mg_claim_all_rewards = MagicMock(return_value='done')
+    assert wm._t18_result(minigame_spec(20357)) == FAILED
+
+
+def test_t18_group_boundary_preserves_a_usable_screenshot_gap():
+    # Long notes at 26.35/27.65/28.96 leave .52 and .26 s gaps. A .45 s
+    # screenshot between the second and third would lose the 2.35 s dual hold.
+    chart = load_minigames()['music']['beatgame_01']['notes']
+    chords = group_music_chords(chart)
+    boundary = music.group_end(chords, 19, .78)
+    assert boundary == 22
+    assert music.group_end(chords, 36, .85) == 38
+    assert music.group_end(chords, 38, .85) == 40
+    assert chords[21][1:3] == (True, True)
+    sent = []
+    device = SimpleNamespace(stuck_record_clear=lambda: None,
+                             touch_send=lambda builder: sent.append(list(builder.commands)))
+    timing = {'skipped': 0}
+    assert music.play_due(device, chords, 18, 26.25, frame_time=.45, timing=timing) == 22
+    assert timing['skipped'] == 1
+    assert sent[0][-4:] == ['w 2348\n', 'u 0\n', 'u 1\n', 'c\n']

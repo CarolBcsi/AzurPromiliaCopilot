@@ -50,7 +50,7 @@ def _clear(image, board, cells):
     out = image.copy()
     for cell in cells:
         x, y = board.centers[cell]
-        out[y - 30:y + 30, x - 30:x + 30] = (203, 173, 121)
+        out[y - 30:y + 30, x - 30:x + 30] = (186, 159, 106)
     return out
 
 
@@ -124,6 +124,48 @@ def test_t35_no_second_tap_on_stale_or_wrong_selection():
         assert ui.device.click.call_count == 1
 
 
+def test_t35_small_blue_icon_survives_green_background_but_an_unrelated_patch_does_not():
+    image, args = _deal()
+    board = read_board(image, *args)
+    first, _ = solve_lianliankan_pair(board.grid)
+    x, y = board.centers[first]
+    changed = image.copy()
+    changed[y - 26:y + 26, x - 26:x + 26] = (131, 219, 176)
+    assert not board.matches(changed, selected=first)
+    changed[y - 12:y + 12, x - 12:x + 12] = image[y - 12:y + 12, x - 12:x + 12]
+    assert board.matches(changed, selected=first)
+
+
+def test_t35_cleared_recess_and_disabled_slot_have_different_backgrounds():
+    image, args = _deal(20278)
+    board = read_board(image, *args)
+    pair = solve_lianliankan_pair(board.grid)
+    both = _clear(image, board, pair)
+    assert board.matches(both, removed=pair)
+    for cell in pair:
+        x, y = board.centers[cell]
+        both[y - 10:y + 10, x - 10:x + 10] = (203, 173, 121)
+    assert not board.matches(both, removed=pair)
+
+
+@pytest.mark.parametrize('pl, arrangement, expected', [
+    (20275, ['..AB..CD..', '..EF..GE..', 'GHCF..BHCD', 'CHEGBGGDDI',
+             'AHEFABFAAI', 'HHAI..CFCE', '..EF..IG..', '..BI..BI..'], 26),
+    (20278, ['..A....B..', '.CDE..DCA.', 'FGEDHBCBAG', 'CHFEDBFHGG',
+             '.EAHDDFEF.', '..EHGBAH..', '...BACC...', '....FG....'], 24),
+])
+def test_t35_replay_complete_plans_from_second_deal(pl, arrangement, expected):
+    image, args = _deal(pl, arrangement=arrangement)
+    board = read_board(image, *args)
+    assert board.grid == [['.ABCDEFGHI'.index(c) for c in row] for row in arrangement]
+    cleared = 0
+    while pair := solve_lianliankan_pair(board.grid):
+        cleared += 1
+        for r, c in pair:
+            board.grid[r][c] = 0
+    assert cleared == expected
+
+
 @pytest.mark.parametrize('change, taps', [('blocked', 1), ('same', 2), ('single', 2), ('main', 2), ('pair', 3)])
 def test_t35_no_next_tap_until_both_cards_disappear(change, taps):
     image, args = _deal()
@@ -138,6 +180,35 @@ def test_t35_no_next_tap_until_both_cards_disappear(change, taps):
     assert play_board(ui, minigame_spec(20275), T35_BOARD_ROI) == FAILED
     assert ui.device.click.call_count == taps
     ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('pl, elapsed, expected', [
+    (20278, 80., DONE), (20278, 80.1, FAILED), (20280, 119.5, DONE), (20280, 121., FAILED),
+])
+def test_t35_gold_requires_the_correct_board_time(pl, elapsed, expected):
+    from tasks.explore.minigames.kibo_link import _finish
+
+    spec = minigame_spec(pl)
+    ui = _runner([])
+    ui._mg_claim_all_rewards.return_value = DONE
+    assert _finish(ui, spec, elapsed, int(spec.parsed_params()['tier3']), three=True) == expected
+    ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
+
+
+@pytest.mark.parametrize('lights, expected', [
+    ((False, False, False, True, True), DONE), ((True, False, True), FAILED), ((False, False), FAILED),
+])
+def test_t35_result_waits_for_actual_third_star(lights, expected):
+    from tasks.explore.minigames import kibo_link as link
+
+    ui = _runner([*lights, None])
+    ui.appear = lambda a: a in (link.MG_LINK_RESULT_EXIT, link.MG_LINK_RESULT_HEADER) or (
+        a == link.MG_LINK_RESULT_THREE and ui.device.image is True)
+    assert link._result(ui, minigame_spec(20278), 45., 80) == expected
+    if expected == DONE:
+        ui.device.click.assert_called_once_with(link.MG_LINK_RESULT_EXIT)
+    else:
+        ui.device.click.assert_not_called()
 
 
 def test_t35_complete_deal_still_needs_gold_confirmation():

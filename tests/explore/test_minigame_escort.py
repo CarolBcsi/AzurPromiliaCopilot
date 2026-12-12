@@ -18,6 +18,7 @@ def _ui(spec):
     ui.minimap.update = lambda *a, **kw: SimpleNamespace(position=ui.minimap.position, similarity=.95, inlier=.8)
     ui.device = SimpleNamespace(image=None)
     ui.is_in_main = lambda: True
+    ui.is_field_combat = lambda: False
     ui.appear = lambda button: button == MG_SUBMAP_CHALLENGE_CHECK
     ui.match_white = lambda *a, **kw: False
     ui.loop = lambda **kwargs: range(4)

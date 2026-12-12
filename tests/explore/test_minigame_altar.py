@@ -1,0 +1,200 @@
+"""T14 child puzzle isolation and parent repair proof."""
+import math
+from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+
+from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
+from tasks.explore.minigames import altar
+from tasks.explore.minigames.data import minigame_spec, minigame_specs
+from tasks.explore.minigames.runner import OCR_MG_INTERACT, WorldMinigames
+from tasks.explore.minigames.solvers_extra import child_playable_spec, parse_t14_child_ids
+from tasks.map.world.world import DONE, FAILED, SKIP
+
+
+def _row(text, centre=(805, 364)):
+    return SimpleNamespace(ocr_text=text, center=centre, button=text)
+
+
+def _ui(spec):
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui.moves = []
+    ui.clicks = []
+    ui.device = SimpleNamespace(click=ui.clicks.append, image=None)
+    ui.loop = lambda **kwargs: range(4)
+    ui.is_in_main = lambda: True
+    ui.appear = lambda b, **kwargs: b == MG_SUBMAP_CHALLENGE_CHECK
+    ui.minimap = SimpleNamespace(position=spec.pos[:2])
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(position=ui.minimap.position, similarity=.93, inlier=.78)
+    ui.is_field_combat = lambda: False
+    ui.field_special_kibo = lambda: None
+    ui.field_fight = MagicMock(return_value='win')
+    ui.nav_height_here = lambda here: None
+    ui._mg_settle = lambda *a: None
+    ui._mg_dismount = lambda: None
+    ui._mg_claim_all_rewards = MagicMock(return_value=DONE)
+
+    def move(plane, pos, **kw):
+        ui.moves.append(pos)
+        ui.minimap.position = pos[:2]
+        return True
+
+    ui._mg_move_to = move
+    return ui
+
+
+def test_t14_child_indices_are_playable_ids_not_dense_offsets():
+    spec = child_playable_spec(minigame_spec(10200), 10174)
+    plan = altar.fire_child_plan(spec)
+    assert [o.idx for o in plan] == [3, 5, 6, 8, 9, 10]
+    active = {1, 2, 9, 10}
+    for obj in plan:
+        active.symmetric_difference_update({obj.idx})
+        if obj.idx not in (5, 10):
+            active.symmetric_difference_update({obj.idx + 1})
+    assert active == set(range(1, 11))
+
+
+def test_t14_bad_child_or_unknown_links_cannot_be_solved():
+    spec = child_playable_spec(minigame_spec(10200), 10174)
+    assert not altar.fire_child_plan(replace(spec, id=1))
+    assert not altar.fire_child_plan(replace(spec, str_param='mutualExclusionStr#4:19|defaultActiveIndexStr#0'))
+
+
+def test_t09_child_has_no_chest_or_local_reward_sweep(monkeypatch):
+    child = child_playable_spec(minigame_spec(10200), 10174)
+    ui = _ui(child)
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('调查')])
+    assert ui.solve_t09_spirit_steps(child) == DONE
+    assert ui.moves == [child.object_world_pos(o) for o in altar.fire_child_plan(child)]
+    assert ui.clicks == ['调查'] * 6 and not ui.chest_count
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t09_standalone_chestless_altar_is_not_a_child(monkeypatch):
+    spec = minigame_spec(20237)
+    ui = _ui(spec)
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('调查')])
+    assert ui.solve_t09_spirit_steps(replace(spec, objects=tuple(spec.objects_by_tag('sz')))) == SKIP
+    assert not ui.moves and not ui.clicks
+
+
+def test_t09_rejects_moving_investigate_row(monkeypatch):
+    spec = minigame_spec(20237)
+    ui = _ui(spec)
+    ys = iter((340, 390) * 4)
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('调查', (805, next(ys)))])
+    assert ui.solve_t09_spirit_steps(spec) == FAILED
+    assert not ui.clicks
+
+
+def test_t14_10215_rectangular_board_uses_real_tiles_and_exact_push_direction():
+    child = child_playable_spec(minigame_spec(10202), 10215)
+    plan = altar.altar_board_plan(child)
+    floor = {child.object_world_pos(o) for o in child.objects_by_spawner(6021490, 6021500)}
+    boxes = {child.object_world_pos(o)[:2] for o in child.objects_by_tag('box')}
+    for step in plan:
+        if step['action'] == 'toggle_za':
+            assert step['pos'] in floor
+            continue
+        assert step['box_pos'] in floor and step['to_pos'] in floor
+        start = step['box_pos'][:2]
+        stop = step['to_pos'][:2]
+        behind = step['stand_pos'][:2]
+        assert math.dist(behind, start) == pytest.approx(1.75)
+        assert math.dist(behind, stop) == pytest.approx(1.75 + math.dist(start, stop))
+        boxes.remove(start)
+        boxes.add(stop)
+    assert boxes == {child.object_world_pos(o)[:2] for o in child.objects_by_tag('des')}
+
+
+@pytest.mark.parametrize('text, result', [
+    ('修复石柱 0/3', 0), ('击败守卫怪物修复石柱 1/1', None), ('修复残破的石柱 2／3', 2),
+    ('点燃火坛 3/3', None), ('修复石柱 13/3', None), ('修复石柱 1/30', None),
+])
+def test_t14_progress_is_specific_to_the_altar(text, result):
+    assert altar.repaired([_row(text)]) == result
+
+
+@pytest.mark.parametrize('status', [FAILED, SKIP, None])
+def test_t14_failed_child_does_not_run_the_rest_or_visit_parent_rewards(monkeypatch, status):
+    spec = minigame_spec(10200)
+    ui = _ui(spec)
+    ui.solve_t09_spirit_steps = MagicMock(return_value=status)
+    monkeypatch.setattr(altar, '_count', lambda *a, **k: 0)
+    assert ui.solve_t14_altar(spec) == (SKIP if status == SKIP else FAILED)
+    ui.solve_t09_spirit_steps.assert_called_once()
+    ui.field_fight.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t14_unresolved_child_blocks_inputs(monkeypatch):
+    spec = minigame_spec(10200)
+    ui = _ui(spec)
+    monkeypatch.setattr(altar, 'child_playable_spec', lambda *a: None)
+    assert ui.solve_t14_altar(spec) == SKIP
+    assert not ui.moves and not ui.clicks
+
+
+@pytest.mark.parametrize('progress', [None, 1, 2])
+def test_t14_unknown_or_ambiguous_partial_progress_never_replays_puzzles(monkeypatch, progress):
+    spec = minigame_spec(10200)
+    ui = _ui(spec)
+    monkeypatch.setattr(altar, '_count', lambda *a, **k: progress)
+    assert ui.solve_t14_altar(spec) == FAILED
+    assert len(ui.moves) == 1 and not ui.clicks
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t14_all_parent_layouts_need_a_real_gold_chest(monkeypatch):
+    for spec in minigame_specs(types=[14]):
+        ui = _ui(spec)
+        ui._mg_claim_all_rewards.return_value = FAILED
+        monkeypatch.setattr(altar, '_count', lambda *a, **kw: 3)
+        assert ui.solve_t14_altar(spec) == FAILED
+        ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
+        assert len(parse_t14_child_ids(spec)) == 3
+
+
+def test_t14_parent_owns_the_only_reward_after_three_repairs(monkeypatch):
+    spec = minigame_spec(10200)
+    ui = _ui(spec)
+    ui.solve_t09_spirit_steps = MagicMock(return_value=DONE)
+    monkeypatch.setattr(altar, '_count', lambda *a, **kw: len(ui.clicks))
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('修复石柱')])
+    assert ui.solve_t14_altar(spec) == DONE
+    assert ui.clicks == ['修复石柱'] * 3 and ui.moves[0] == ui.moves[-1]
+    ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
+
+
+def test_t14_unconfirmed_repair_never_visits_second_child(monkeypatch):
+    spec = minigame_spec(10200)
+    ui = _ui(spec)
+    ui.solve_t09_spirit_steps = MagicMock(return_value=DONE)
+    monkeypatch.setattr(altar, '_count', lambda *a, **kw: 0)
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('修复')])
+    assert ui.solve_t14_altar(spec) == FAILED
+    assert ui.clicks == ['修复']
+    ui.field_fight.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('owner, child_id', [(10145, 10203), (10194, 10218)])
+def test_t14_no_blind_attacks_or_puzzle_casts_at_rotary_pillars(owner, child_id, monkeypatch):
+    spec = minigame_spec(owner)
+    ui = _ui(spec)
+    child = child_playable_spec(spec, child_id)
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('上层'), _row('中层')])
+    assert altar._child(ui, child, 0) == FAILED
+    assert not ui.clicks
+
+
+@pytest.mark.parametrize('result, expected', [('none', FAILED), ('timeout', FAILED), ('avoid', SKIP), ('shiny', SKIP)])
+def test_t14_guard_result_is_checked(result, expected):
+    spec = minigame_spec(10200)
+    ui = _ui(spec)
+    ui.field_fight.return_value = result
+    assert altar._child(ui, child_playable_spec(spec, 10208), 1) == expected
+    ui.field_fight.assert_called_once_with(timeout=90, provoke=False, shiny_action='abort')

@@ -144,3 +144,43 @@ def test_t21_non_wumi_subject_needs_the_lock_ring_and_shutter_on_both_frames(mon
     shutter = iter([True, False])
     monkeypatch.setattr(runner, 'is_scenic_camera_shutter', lambda _: next(shutter))
     assert not ui._t21_target_framed()
+
+
+def test_t21_pl10149_takeoff_uses_exposed_terrain_not_deep_water():
+    import math
+
+    from tasks.explore.minigames.photo import _floors, terrace_approach
+    from tasks.map.route.walk import load_walk
+
+    mesh = load_walk(100000).mesh
+    spec = minigame_spec(10149)
+    pos = spec.object_world_pos(spec.objects_by_spawner(30127)[0])
+    pad = terrace_approach(mesh, pos)
+    assert pad is not None
+    assert 7.9 <= math.dist(pos[:2], pad[:2]) <= 12.1
+    assert 198. <= pad[2] <= 216.
+    assert all(abs(h - pad[2]) < 1.5 for h in _floors(mesh, pad[:2]))
+    assert terrace_approach(mesh, minigame_spec(10148).pos) is None
+
+
+def test_t21_losing_fix_midair_lands_without_horizontal_input(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from tasks.explore.minigames import photo
+
+    spec = minigame_spec(10149)
+    ui = MagicMock()
+    ui.nav_fly_has_stamina = False
+    ui.is_field_combat.return_value = False
+    ui.loop.side_effect = lambda **kwargs: range(1)
+    pad = (619., -255., 214.)
+    monkeypatch.setattr(photo, 'terrace_approach', lambda *args: pad)
+    monkeypatch.setattr(photo, '_floors', lambda *args: [214.])
+    ui.minimap.update.side_effect = [
+        SimpleNamespace(position=pad[:2], similarity=.95, inlier=.8, local=True),
+        SimpleNamespace(position=None),
+    ]
+    assert photo.approach_terrace(ui, spec, spec.pos) is False
+    ui.fly_takeoff.assert_called_once()
+    ui.fly_land.assert_called_once()
+    ui.joystick.__enter__.assert_not_called()

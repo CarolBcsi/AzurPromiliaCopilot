@@ -210,6 +210,25 @@ def finish_bowling(ui, spec, total, knocked):
     return FAILED
 
 
+def _enter(ui, spec, entrance, heading):
+    # PL20009: a nominal arrival 1.58 m short coasted to 1.0 m and still showed
+    # no prompt. PL12036 displayed 奇波变身 at 0.43 m. Approach the sign on foot.
+    for radius in (0.62, 0.40):
+        if not ui._mg_move_to(spec.plane, entrance, threshold=radius, speed='walk', allow_fly=False, timeout=12.):
+            continue
+        if not ui.camera_set(heading, threshold=8):
+            return False
+        trigger = ui._mg_trigger_prompt(spec, keywords=('奇波变身', '滚地飞犰'), wait_s=3.)
+        if trigger == 'overlay':
+            return False
+        if trigger:
+            return True
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
+            return False
+        ui._mg_face_nearby(entrance)
+    return False
+
+
 def play_bowling(ui, spec):
     lanes = bowling_lanes(spec)
     entrances = spec.objects_by_tag('npc')
@@ -217,13 +236,7 @@ def play_bowling(ui, spec):
         return SKIP
     entrance = spec.object_world_pos(entrances[0])
     ui._mg_dismount()
-    if not ui._mg_move_to(spec.plane, entrance, threshold=2., allow_fly=False, timeout=15.):
-        return FAILED
-    heading = lanes[0][0]
-    if not ui.camera_set(heading, threshold=8):
-        return FAILED
-    trigger = ui._mg_trigger_prompt(spec, keywords=('奇波变身', '滚地飞犰'), wait_s=4.)
-    if not trigger or trigger == 'overlay':
+    if not _enter(ui, spec, entrance, lanes[0][0]):
         return FAILED
     ui._mg_settle(1.5)
     ui._mg_dismiss_intro()

@@ -142,3 +142,25 @@ def test_t19_marker_can_only_certify_the_specific_gold_chest(monkeypatch):
         point = spec.object_world_pos(spec.objects_by_tag(tag)[0])[:2]
         monkeypatch.setattr(indicator, 'indicator_position', lambda *a, p=point: p)
         assert bowling._gold_marker(ui, spec) == (tag == 'chest_2')
+
+
+def test_t19_20009_reapproaches_the_sign_on_foot_without_firing():
+    spec = minigame_spec(20009)
+    ui = Mock()
+    ui.is_in_main.return_value = True
+    ui.appear.return_value = False
+    ui._mg_trigger_prompt.side_effect = [None, '奇波变身']
+    assert bowling._enter(ui, spec, spec.pos, 4.)
+    assert [c.kwargs['threshold'] for c in ui._mg_move_to.call_args_list] == [0.62, 0.40]
+    assert all(c.kwargs['speed'] == 'walk' and not c.kwargs['allow_fly'] for c in ui._mg_move_to.call_args_list)
+    ui._mg_face_nearby.assert_called_once_with(spec.pos)
+    ui.device.touch.down.assert_not_called()
+
+
+def test_t19_never_repositions_after_an_unknown_overlay():
+    spec = minigame_spec(20009)
+    ui = Mock()
+    ui._mg_trigger_prompt.return_value = 'overlay'
+    assert not bowling._enter(ui, spec, spec.pos, 4.)
+    ui._mg_move_to.assert_called_once()
+    ui._mg_face_nearby.assert_not_called()

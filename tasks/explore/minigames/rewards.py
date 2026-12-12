@@ -14,7 +14,28 @@ if TYPE_CHECKING:
     from tasks.explore.minigames.runner import WorldMinigames
 
 
-def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str) -> bool:
+def _cluster_size(ui, positions, here):
+    """Two consistent lists of distinct chest rows at the tier locations (PL20357)."""
+    nearby = sum(math.dist(here, point[:2]) <= 3.0 for point in positions)
+    if nearby < 2:
+        return 1
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=2.):
+        if not ui.is_in_main() or ui.is_field_combat():
+            return 1
+        rows = ui.interact_rows(CHEST_INTERACTIONS)
+        if not 2 <= len(rows) <= nearby:
+            return 1
+        ys = sorted(row.center[1] for row in rows)
+        if any(b - a < 25 for a, b in zip(ys, ys[1:])):
+            return 1
+        if previous and len(previous) == len(ys) and all(abs(a - b) <= 6 for a, b in zip(previous, ys)):
+            return len(ys)
+        previous = ys
+    return 1
+
+
+def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=()) -> bool:
     """Only credit the row at this reward slot. A nearby field chest cannot complete the challenge."""
     matches = spec.objects_by_tag(tag)
     if len(matches) != 1:
@@ -27,30 +48,38 @@ def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str) -> bool:
         others = [spec.object_world_pos(obj)[:2] for obj in spec.objects_by_tag('chest_1', 'chest_0')]
         if len(others) != 2:
             return False
-        ring = [(pos[0] + math.cos(i * math.pi / 12), pos[1] + math.sin(i * math.pi / 12), pos[2])
+        ring = [(pos[0] + 1.4 * math.cos(i * math.pi / 12), pos[1] + 1.4 * math.sin(i * math.pi / 12), pos[2])
                 for i in range(24)]
         dest = max(ring, key=lambda p: min(math.dist(p[:2], other) for other in others))
     # PL11006 grants the chest at 1.5 m. Its solid centre stops the player before 0.8 m.
     # Scored challenges keep tighter separation from adjacent lower-tier chests.
-    radius = 1.6 if spec.type == 28 else 0.8
+    radius = 1.6 if spec.type == 28 else (0.5 if tag == 'chest_2' else 0.8)
     arrived = ui._mg_move_to(spec.plane, dest, threshold=radius, allow_fly=False, speed='walk', timeout=12.0)
-    if not arrived and spec.type != 28:
+    if not arrived and not (spec.type in (23, 28) or spec.is_three_star):
         return False
     here = ui.minimap.position
-    if not arrived:
+    if not arrived or tag == 'chest_2' or cluster:
+        # The last walking fix can be a full stride behind the player after release.
+        # PL20357: a lower tier was interactable from the presumed gold approach.
+        previous = None
         for _ in ui.loop(skip_first=False, timeout=3.0):
             if not ui.is_in_main() or ui.is_field_combat():
                 return False
             fix = ui.minimap.update(ui.device.image, rotation=False)
             if fix.position is not None and fix.similarity >= 0.68 and fix.inlier >= 0.42:
                 here = fix.position
-                break
+                if previous is not None and math.dist(previous, here) <= 0.3:
+                    break
+                previous = here
+            else:
+                previous = None
         else:
             return False
     if here is None or math.dist(here, pos[:2]) > 1.8:
         return False
-    if tag == 'chest_2' and any(math.dist(here, other) <= 2.0 for other in others):
+    if tag == 'chest_2' and any(math.dist(here, other) <= 2.3 for other in others):
         return False
+    quantity = _cluster_size(ui, cluster, here) if cluster else 1
     if not ui.interact_until_gone(CHEST_INTERACTIONS, wait=4.0, settle=0.6):
         if spec.type != 28 or not ui.is_in_main() or ui.is_field_combat():
             return False
@@ -72,7 +101,7 @@ def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str) -> bool:
             return False
         if not ui.interact_until_gone(CHEST_INTERACTIONS, wait=3.0, settle=0.6):
             return False
-    ui.chest_count += 1
+    ui.chest_count += quantity
     return True
 
 
@@ -100,10 +129,16 @@ def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
         if not ui._mg_move_to(spec.plane, positions['chest_2'], threshold=3.0, allow_fly=False, timeout=16.0):
             return FAILED
     opened = []
+    before = ui.chest_count
     for tag in tags:
         if not ui.is_in_main() or ui.is_field_combat():
             break
-        if open_reward(ui, spec, tag):
+        # A single interact_until_gone() can clear two rows in succession. A partial
+        # group cannot identify gold, but three verified chests account for every tier.
+        if open_reward(ui, spec, tag, cluster=tuple(positions.values()) if tag != 'chest_2' else ()):
             opened.append(tag)
-    logger.info(f'T{spec.type:02d} pl={spec.id}: opened reward slots {opened}')
-    return DONE if 'chest_2' in opened else FAILED
+            if ui.chest_count - before >= 3:
+                break
+    total = ui.chest_count - before
+    logger.info(f'T{spec.type:02d} pl={spec.id}: {total} chests opened from {opened}')
+    return DONE if 'chest_2' in opened or total == 3 else FAILED

@@ -147,6 +147,63 @@ def test_20082_turn_rejects_bad_camera_and_retouch_of_tile_9(monkeypatch, drifte
     assert -93. < heading < -89. and seconds == 0.95
 
 
+@pytest.mark.parametrize('count, confirmed', [(7, False), (8, True), (9, False)])
+def test_20082_coast_onward_from_tile_8_requires_matching_counter(monkeypatch, count, confirmed):
+    walk, path = _board(20082)
+    walk._following = path[8]
+    walk._last_heading = 41.
+    # 03:16:21-26. At the end of the second pulse the counter read 8/18, feet
+    # 0.90 m along the next path and 0.47 m to its side.
+    points = [(117.95, 1154.57), (117.08, 1154.58), (115.48, 1155.32)]
+    samples = iter(SimpleNamespace(position=p, similarity=.98, inlier=.54, camera=108.)
+                   for p in points for _ in range(2))
+    walk.ui.loop = lambda **kw: range(6)
+    walk.ui.minimap.update = lambda *a, **k: next(samples)
+    walk._pulse = Mock()
+    monkeypatch.setattr('tasks.explore.minigames.tiles.Timer.reached', lambda self: True)
+    assert walk._step(path[7], path[6])
+    assert walk._pulse.call_count == 2
+    assert walk._pulse.call_args.args[1] < 0.45
+    walk.ui.minimap.update = lambda *a, **k: SimpleNamespace(position=points[-1], similarity=.98, inlier=.54)
+    walk._count = lambda: (count, 18)
+    assert walk._progress(path[:8], path, False) is confirmed
+
+
+def test_20208_starter_lit_before_approach_must_reenter_after_reset():
+    walk, path = _board(20208)
+    ui = walk.ui
+    ui.minimap.position = (475.27, 1215.90)
+    approaches = []
+
+    def move(_plane, stage, **kw):
+        approaches.append(stage)
+        ui.minimap.position = stage[:2]
+        return True
+
+    ui._mg_move_to = move
+    walk._count = lambda: (1, 10) if len(approaches) < 2 else None
+    steps = []
+
+    def step(tile, previous):
+        assert tile == path[0] and previous is None
+        ui.minimap.position = tile[:2]
+        steps.append(tile)
+        return True
+
+    walk._step = step
+
+    def progress(*args):
+        walk._hud = False
+        walk._count = lambda: None
+        return False
+
+    walk._progress = progress
+    assert not walk.walk(path)
+    assert steps == [path[0], path[0]]
+    assert approaches == [entry_approach(path, walk.spec.plane)] * 2
+    ui.appear_then_click.assert_not_called()
+
+
 def test_counter_ignores_lag_and_does_not_confuse_ocr_failure_with_a_hidden_hud():
     walk, path = _board(10172)
     counts = iter([(1, 14), (1, 14), (2, 14), (2, 14)])

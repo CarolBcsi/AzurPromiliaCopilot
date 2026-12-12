@@ -7,7 +7,7 @@ import re
 import cv2
 import numpy as np
 
-from assets.explore.asset import MG_MUSIC_BLUE, MG_MUSIC_PINK
+from assets.explore.asset import MG_MUSIC_BLUE, MG_MUSIC_BLUE_HELD, MG_MUSIC_PINK, MG_MUSIC_PINK_HELD
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Ocr
 
@@ -30,7 +30,9 @@ def completion_percent(text):
 
 
 def controls_visible(ui):
-    return ui.appear(MG_MUSIC_BLUE) and ui.appear(MG_MUSIC_PINK)
+    # Blue briefly tints cyan on a normal hit (PL20357, 0.845 at matching colour).
+    return ((ui.appear(MG_MUSIC_BLUE, similarity=0.82) or ui.appear(MG_MUSIC_BLUE_HELD))
+            and (ui.appear(MG_MUSIC_PINK) or ui.appear(MG_MUSIC_PINK_HELD)))
 
 
 def note_heads(image):
@@ -89,19 +91,43 @@ def adjust_origin(origin, captured, heads, notes):
     return origin
 
 
-def play_due(device, chords, index, elapsed, frame_time=0.0):
+def group_end(chords, index, window):
+    """Leave a screenshot gap after a release, not halfway through a dense run."""
+    horizon = chords[index][0] + 3.2
+    gaps = []
+    for i in range(index, len(chords)):
+        hit, _, _, duration = chords[i]
+        if i + 1 == len(chords):
+            return i + 1
+        following = chords[i + 1][0]
+        gap = following - hit - max(0.05, duration)
+        if gap >= window:
+            return i + 1
+        # A long closing chord scores continuously. Given equal gaps, leave
+        # the camera check before a short tap rather than before that hold.
+        gaps.append((round(gap, 3), chords[i + 1][3] < 1.0, i + 1))
+        if following > horizon:
+            break
+    # If there is no completely safe gap, prefer the longest available one.
+    return max(gaps)[2]
+
+
+def play_due(device, chords, index, elapsed, frame_time=0.0, *, timing=None):
     """Batch dense groups on the touch clock. Never compress overdue events into a burst."""
+    start = index
     while index < len(chords) and chords[index][0] < elapsed - 0.10:
         index += 1
-    window = min(max(0.65, frame_time + 0.18), 1.22)
+    if timing is not None:
+        timing['skipped'] += index - start
+    window = min(max(0.65, frame_time * 1.35 + 0.16), 1.22)
     if index == len(chords) or chords[index][0] > elapsed + window:
         return index
     touch = TouchBuilder(device, contact=0)
     # The 115 BPM chart includes a 261 ms blue/pink pair and long notes separated by
     # 261 ms. After a hold, do not request a slow screenshot in such a narrow gap.
-    horizon = chords[index][0] + 2.25
+    stop = group_end(chords, index, window)
     cursor = round(elapsed * 1000)
-    while index < len(chords) and chords[index][0] <= horizon:
+    while index < stop:
         when, left, right, duration = chords[index]
         wait = max(0, round(when * 1000) - cursor)
         if wait:
@@ -119,8 +145,6 @@ def play_due(device, chords, index, elapsed, frame_time=0.0):
         touch.commit()
         cursor += wait + hold
         index += 1
-        if index < len(chords) and chords[index][0] - cursor / 1000 > window:
-            break
     device.stuck_record_clear()
     touch.send()
     return index

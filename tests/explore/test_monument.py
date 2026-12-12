@@ -243,3 +243,75 @@ def test_pl10173_pillar_approach_cannot_go_through_the_first_tablet():
             p = tuple(x + (y - x) * i / 20 for x, y in zip(a, b))
             assert math.dist(p[:2], push['box_pos'][:2]) > 1.5
     assert not monument.pillar_bypass(path[-1][:2], toggle['pos'], board.tablets, board.floor)
+
+
+def _pl10182_after_push(monkeypatch, *, blocked=False):
+    """The third push lands on the north edge. Its next use is five steps later from the north."""
+    spec = minigame_spec(10182)
+    plan = solve_t13_monument_square(spec)
+    target = plan[3]['to_pos']
+    ui = Board(monkeypatch)
+    ui.active = True
+    board = monument.MonumentSquare(ui, spec)
+    board.raised.remove(plan[0]['pos'])
+    board.tablets[1] = target
+    ui.tablet = target
+    ui.minimap.position = (225.86, 344.51)
+    ui.moves = []
+
+    def walk(point, threshold=.65):
+        ui.moves.append(point)
+        if point == target:
+            # 03:26:46.552. No 推动 from this side, even 1.4 m from the stone.
+            ui.minimap.position = (227.4, 350.82)
+            return True
+        if blocked:
+            return False
+        ui.minimap.position = point[:2]
+        return True
+
+    board._walk = walk
+    return board, target, plan[4:]
+
+
+def test_pl10182_landing_walks_around_the_tablet_for_read_only_verification(monkeypatch):
+    board, target, remaining = _pl10182_after_push(monkeypatch)
+    ui = board.ui
+    last = remaining[-1]
+    reads = []
+
+    def row(image, keywords):
+        if monument.push_aligned(ui.minimap.position, last):
+            reads.append(ui.minimap.position)
+            return '推动', '推动'
+        return None
+
+    monkeypatch.setattr(runner, 'find_safe_interact_row', row)
+    assert board._verify_landing(target, remaining)
+    assert len(ui.moves) == 4 and len(reads) == 2
+    assert ui.moves[-1] == pytest.approx(last['stand_pos'])
+    # Sample the path from the logged front stop through both flanks, not through the stone.
+    points = [(227.4, 350.82), *(p[:2] for p in ui.moves[1:])]
+    for a, b in zip(points, points[1:]):
+        for i in range(31):
+            pos = tuple(x + (y - x) * i / 30 for x, y in zip(a, b))
+            assert math.dist(target[:2], pos) >= 1.35
+    assert not ui.clicks and not ui.tried_reward
+
+
+def test_pl10182_blocked_landing_never_pushes_or_skips_ahead(monkeypatch):
+    board, target, remaining = _pl10182_after_push(monkeypatch, blocked=True)
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: None)
+    assert not board._verify_landing(target, remaining)
+    assert len(board.ui.moves) == 2
+    assert remaining[-1]['stand_pos'] not in board.ui.moves
+    assert not board.ui.clicks
+
+
+def test_pl10182_no_usable_later_pose_or_missing_prompt_is_not_a_landing(monkeypatch):
+    board, target, remaining = _pl10182_after_push(monkeypatch)
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: None)
+    assert not board._verify_landing(target, remaining[:-1])
+    assert board.ui.moves == [target]
+    assert not board._verify_landing(target, remaining)
+    assert not board.ui.clicks

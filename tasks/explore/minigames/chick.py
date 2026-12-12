@@ -12,7 +12,7 @@ from tasks.explore.minigames.data import MinigameSpec
 from tasks.map.keywords import WorldInteraction_4101, WorldInteraction_4104
 from tasks.map.world.world import FAILED, SKIP
 
-OCR_REPLIES = Ocr((490, 180, 1250, 558), name='OCR_T05_REPLIES')
+OCR_REPLIES = Ocr((790, 255, 1250, 492), name='OCR_T05_REPLIES')
 OCR_SEEDS = DigitCounter((22, 120, 236, 148), name='OCR_T05_SEEDS')
 OCR_WORLD_SEEDS = DigitCounter((22, 247, 236, 274), name='OCR_T05_WORLD_SEEDS')
 
@@ -118,14 +118,16 @@ def _start(ui, total):
             # 10101 goes through Guagua's dialogue before the actual challenge drawer.
             # Advance the dialogue line only, never click SKIP or an unrecognised reply.
             rows = OCR_REPLIES.detect_and_ocr(ui.device.image)
-            choices = {r.ocr_text.replace(' ', '').rstrip('。.'): r for r in rows}
-            if '帮助呱呱' in choices and '我还有事' in choices:
+            choices = {r.ocr_text.replace(' ', '').replace('，', ',').rstrip('。.…'): r for r in rows}
+            # story_convenient 90001504. The first reply leads to 90001505.
+            accept = '我就不能辜负菜鸡的期待了'
+            if len(rows) == 2 and set(choices) == {accept, '抱歉,我还有点事'}:
                 if reply_seen:
-                    ui.click_interval(choices['帮助呱呱'].button, interval=2)
+                    ui.click_interval(choices[accept].button, interval=2)
                 reply_seen = True
             else:
                 reply_seen = False
-                if not any(r.center[0] > 765 for r in rows):
+                if not rows:
                     ui.click_interval(STORY_SCENE_LINE, interval=1.8)
             continue
         reply_seen = False

@@ -8,6 +8,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
+from assets.explore.asset import MG_LINK_RESULT_EXIT, MG_LINK_RESULT_HEADER, MG_LINK_RESULT_THREE
 from module.base.button import ClickButton
 from tasks.map.world.world import FAILED
 
@@ -71,6 +72,7 @@ class LinkBoard:
     radius: int
     features: tuple
     holes: set
+    centers_texture: np.ndarray
 
     def matches(self, image, removed=(), selected=None):
         """Check the green selection on exactly the first pick, then two empty card slots."""
@@ -94,7 +96,12 @@ class LinkBoard:
                 rim = np.concatenate((card[:4], card[-4:])).astype(np.int16)
                 red, green, blue = cv2.split(rim)
                 highlighted = (green > 150) & (green - red > 36) & (green - blue > 7)
-                if highlighted.mean() < 0.6 or correlation[i] < 0.60:
+                if highlighted.mean() < 0.6:
+                    return False
+                # The green background overwhelms small icons (PL20275: full-card
+                # correlation 0.53, centre 0.70). Require the picture to persist.
+                inner = _features(image, {cell: (x, y)}, self.radius // 2 - 1)
+                if correlation[i] < 0.60 and inner[1][0] @ self.centers_texture[i] < 0.65:
                     return False
                 continue
             if self.grid[r][c] and cell not in removed:
@@ -104,7 +111,10 @@ class LinkBoard:
                 # The selected card's glow overlaps the edge of the adjacent empty slot.
                 x, y = self.centers[cell]
                 middle = image[y - 10:y + 10, x - 10:x + 10]
-                if np.mean(np.abs(middle - background)) > 15.:
+                # Disabled cells are plain wood. Removed cards leave a darker recess
+                # (PL20278: RGB 186/159/106 versus 203/173/121).
+                expected = background if cell in self.holes else background - (17., 14., 15.)
+                if np.mean(np.abs(middle - expected)) > 10.:
                     return False
         return True
 
@@ -146,12 +156,44 @@ def read_board(image, width, height, disabled, roi, amounts=None):
         labels[group] = len(sizes)
     if len(sizes) < 2 or (amounts is not None and sorted(sizes) != sorted(amounts)):
         return None
-    return LinkBoard(labels.reshape(height, width).tolist(), centers, radius, features, holes)
+    inner = _features(image, centers, radius // 2 - 1)
+    return LinkBoard(labels.reshape(height, width).tolist(), centers, radius, features, holes, inner[1])
 
 
 def _click(ui, board, cell):
     x, y = board.centers[cell]
     ui.device.click(ClickButton((x - 6, y - 6, x + 6, y + 6), name=f'T35_{cell[0]}_{cell[1]}'))
+
+
+def _finish(ui, spec, elapsed, gold_limit, *, three=False):
+    logger.info(f'T35 pl={spec.id}: last pair at {elapsed:.1f}s, gold limit {gold_limit}s, three stars={three}')
+    reward = ui._mg_claim_all_rewards(spec, require_chest=True)
+    return reward if three and elapsed <= gold_limit else FAILED
+
+
+def _result(ui, spec, elapsed, gold_limit):
+    # PL20278: the exit button appears three frames before the third star lights up.
+    # Require the lit rightmost star twice. An early exit forfeits that observation.
+    seen = 0
+    exited = False
+    animation = Timer(3.2)
+    for _ in ui.loop(skip_first=False, timeout=14.):
+        if ui.appear(POPUP_CONFIRM):
+            return FAILED
+        if ui.is_in_main():
+            return _finish(ui, spec, elapsed, gold_limit, three=seen >= 2)
+        if exited:
+            continue
+        if not ui.appear(MG_LINK_RESULT_HEADER) or not ui.appear(MG_LINK_RESULT_EXIT):
+            seen = 0
+            animation.clear()
+            continue
+        animation.start()
+        seen = seen + 1 if ui.appear(MG_LINK_RESULT_THREE) else 0
+        if seen >= 2 or (seen == 0 and animation.reached()):
+            ui.device.click(MG_LINK_RESULT_EXIT)
+            exited = True
+    return FAILED
 
 
 def play_board(ui, spec, roi):
@@ -163,9 +205,12 @@ def play_board(ui, spec, roi):
         amounts = [int(n) for n in params['cardAmountsStr'].split(',') if int(n)]
         disabled = parse_t35_disabled_cells(params['disabledCells'])
         limit = int(params['timeLimit'])
+        gold_limit = int(params['tier3'])
     except (KeyError, ValueError):
         return FAILED
-    if not amounts or any(n <= 0 or n % 2 for n in amounts) or sum(amounts) + len(disabled) != width * height:
+    if not 0 < gold_limit <= limit or not amounts or any(n <= 0 or n % 2 for n in amounts):
+        return FAILED
+    if sum(amounts) + len(disabled) != width * height:
         return FAILED
     budget = Timer(limit).start()
     board = None
@@ -192,8 +237,10 @@ def play_board(ui, spec, roi):
                 return FAILED
             if board.matches(ui.device.image, selected=pair[0]):
                 _click(ui, board, pair[1])
+                elapsed = budget.current_time()
                 break
         else:
+            logger.warning(f'T35 pl={spec.id}: selection at {pair[0]} not confirmed')
             return FAILED
         last = index + 1 == sum(amounts) // 2
         confirmed = 0
@@ -201,7 +248,9 @@ def play_board(ui, spec, roi):
             if ui.appear(POPUP_CONFIRM):
                 return FAILED
             if ui.is_in_main():
-                return ui._mg_claim_all_rewards(spec, require_chest=True) if last else FAILED
+                return _finish(ui, spec, elapsed, gold_limit) if last else FAILED
+            if last and ui.appear(MG_LINK_RESULT_HEADER) and ui.appear(MG_LINK_RESULT_EXIT):
+                return _result(ui, spec, elapsed, gold_limit)
             confirmed = confirmed + 1 if board.matches(ui.device.image, removed=pair) else 0
             if confirmed >= 2:
                 for r, c in pair:
@@ -211,8 +260,4 @@ def play_board(ui, spec, roi):
         else:
             logger.warning(f'T35 pl={spec.id}: pair {pair} did not clear')
             return FAILED
-    # Returning to the world alone never proves a three-star result. Verify the actual gold reward.
-    for _ in ui.loop(skip_first=False, timeout=8.):
-        if ui.is_in_main():
-            return ui._mg_claim_all_rewards(spec, require_chest=True)
-    return FAILED
+    return _result(ui, spec, elapsed, gold_limit)

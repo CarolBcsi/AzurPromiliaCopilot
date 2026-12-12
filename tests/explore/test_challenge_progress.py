@@ -36,10 +36,15 @@ def test_partial_challenge_scan_cannot_shrink_a_plane(tmp_path):
     totals = (22, 20, 26, 25, 34)
     stats = [RegionExploreStats(100000, 100001 + i, str(i), challenge=(total, total))
              for i, total in enumerate(totals)]
+    panel.save_plane_stats(100000, stats[:2] + [RegionExploreStats(100000, 100003, '缘岩山地')] + stats[3:])
+    assert 'challenge' not in panel.plane_official_totals(100000)
     panel.save_plane_stats(100000, stats)
     assert panel.plane_official_totals(100000)['challenge'] == (127, 127)
-    panel.save_plane_stats(100000, [RegionExploreStats(100000, 100003, '缘岩山地')])
-    assert 'challenge' not in panel.plane_official_totals(100000)
+    panel.planes['100000']['updated_at'] = 123.0
+    panel.save_plane_stats(100000, [RegionExploreStats(100000, 100003, '缘岩山地', puzzle=(2, 19))])
+    assert panel.plane_official_totals(100000)['challenge'] == (127, 127)
+    assert panel.plane_updated_at(100000) == 123.0
+    assert panel.region_stats(100000, 100003).puzzle == (2, 19)
 
 
 def test_optional_activities_stay_available_after_panel_types(tmp_path):
@@ -58,6 +63,10 @@ def test_optional_activities_stay_available_after_panel_types(tmp_path):
 def scored_board(spec):
     ui = WorldMinigames.__new__(WorldMinigames)
     ui.minimap = SimpleNamespace(position=spec.pos[:2])
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(position=ui.minimap.position, similarity=.98, inlier=.8)
+    ui.device = SimpleNamespace(image=None)
+    ui.loop = lambda **kwargs: range(4)
+    ui.interact_rows = lambda _: []
     ui.is_in_main = lambda: True
     ui._mg_is_challenge_hud = ui.is_field_combat = lambda: False
     ui._mg_settle = lambda *_: None
@@ -83,6 +92,29 @@ def test_three_star_credit_needs_gold_not_any_reward(received, expected):
     ui.interact_until_gone = lambda *a, **k: next(results)
     assert ui._mg_claim_all_rewards(spec, require_chest=True) == expected
     assert ui.chest_count == sum(received)
+
+
+def test_stacked_rows_only_count_distinct_stable_nearby_chests():
+    from tasks.explore.minigames.rewards import _cluster_size
+
+    ui = scored_board(minigame_spec(20357))
+    positions = [(0., 0.), (2.3, 0.), (4.4, 0.)]
+    ui.interact_rows = lambda _: [SimpleNamespace(center=(825, y)) for y in (344, 397)]
+    assert _cluster_size(ui, positions, (0., 0.)) == 2
+    assert _cluster_size(ui, positions, (-1., 0.)) == 1
+    ui.interact_rows = lambda _: [SimpleNamespace(center=(825, y)) for y in (344, 347)]
+    assert _cluster_size(ui, positions, (0., 0.)) == 1
+
+
+def test_music_gold_uses_start_of_third_interval_and_a_settled_position():
+    from tasks.explore.minigames.rewards import open_reward
+
+    spec = minigame_spec(20357)
+    assert spec.target_3star_score == 5000
+    ui = scored_board(spec)
+    ui.interact_until_gone = lambda *a, **kw: pytest.fail('lower chest still in interaction range')
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(position=(378.26, -166.37), similarity=.98, inlier=.8)
+    assert not open_reward(ui, spec, 'chest_2')
 
 
 def test_scored_rejects_missing_reward_data_and_unreached_finish():
@@ -187,3 +219,31 @@ def test_partial_challenge_panel_never_clears_the_retry_delay(tmp_path):
     assert reconcile_route_record(rec, [contradicted]) == {'minigame': 1}
     assert rec.available(targets[0])
     assert not rec.available(targets[1]) and not rec.available(targets[2])
+
+
+def test_scenic_prompt_vanishing_in_world_is_not_a_viewfinder(monkeypatch):
+    from tasks.explore.minigames import runner
+
+    ui = WorldMinigames.__new__(WorldMinigames)
+    taps = []
+    ui.device = SimpleNamespace(image=None, click=taps.append, stuck_record_add=lambda *a: None)
+    ui.loop = lambda **kwargs: range(5)
+    ui.is_in_main = lambda: True
+    ui._t21_is_viewfinder_open = lambda: False
+    ui.interact_row = lambda *_: None
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: None if taps else ('寻觅潜影', 'start'))
+    monkeypatch.setattr(runner.Timer, 'reached', lambda self: True)
+    assert ui._t21_wait_and_trigger(minigame_spec(20247), ('寻觅潜影',)) is None
+    assert taps == ['start']
+
+
+def test_standing_tower_cannot_match_the_build_action(monkeypatch):
+    from tasks.explore.minigames import runner
+
+    def read(labels):
+        rows = [SimpleNamespace(ocr_text=name, button=name) for name in labels]
+        monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda image: rows)
+        return runner.find_safe_interact_row(None, keywords=('祖赞卡',))
+
+    assert read(['拆除祖赞卡之梯']) is None
+    assert read(['拆除祖赞卡之梯', '搭建祖赞卡之梯']) == ('搭建祖赞卡之梯', '搭建祖赞卡之梯')
