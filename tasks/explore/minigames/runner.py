@@ -1891,9 +1891,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         try:
             res = solver(spec)
             # T04 checks transfer to the opposite gate. T21 checks the found banner twice,
-            # then a shutter press and automatic return to the world (direct reward).
+            # then a shutter press and automatic return to the world. T29 verifies both
+            # objectives and the 0/1 -> 1/1 change at the treasure itself (PL11018).
             checked = spec.type in (7, 16) and self._mg_checked_totem == spec.id
-            if res == DONE and self.chest_count == before_chests and spec.type not in (4, 21) and not checked:
+            if res == DONE and self.chest_count == before_chests and spec.type not in (4, 21, 29) and not checked:
                 here = getattr(getattr(self, 'minimap', None), 'position', None)
                 if here is not None and math.dist(here, stop.position) > 25.0:
                     self._mg_move_to(spec.plane, spec.pos, threshold=11.5, allow_fly=not spec.forbid_fly, timeout=18.0)

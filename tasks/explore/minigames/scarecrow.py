@@ -3,22 +3,74 @@ import math
 import re
 import time
 
+import cv2
+import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from module.device.control import TouchBuilder
 from module.ocr.ocr import Ocr
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
-from tasks.combat.enemy import enemy_bars
+from tasks.combat.enemy import EnemyBar, enemy_bars
 from tasks.combat.field import FIELD_RETREAT_HP
 from tasks.explore.minigames.camps import _position, _protected
 from tasks.explore.minigames.rewards import open_reward
+from tasks.map.control.joystick import CAMERA_DRAG_START, CONTACT_CAMERA
 from tasks.map.control.waypoint import GotoController
-from tasks.map.resource.resource import bearing
+from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 OCR_GUARD_TIMER = Ocr((548, 12, 716, 50), name='OCR_T23_TIMER')
 OCR_GUARD_HP = Ocr((50, 269, 118, 293), name='OCR_T23_HP')
+
+
+def _wave_bars(image):
+    """The airborne elite has a white secondary gauge even when the timer hides its level."""
+    bars = enemy_bars(image)
+    if bars:
+        return bars
+    top = image[:330]
+    r, g, b = cv2.split(top)
+    mask = ((r > 130) & (cv2.subtract(r, g) > 51) & (cv2.subtract(r, b) > 32)).astype(np.uint8)
+    mask[:65, 472:802] = 0  # Orange timer. PL20396's red gauge starts at y=65.
+    mask[:205, :240] = mask[205:, :330] = mask[160:, 1080:] = 0
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((1, 27), np.uint8))
+    _, _, stats, _ = cv2.connectedComponentsWithStats(mask)
+    for x, y, w, h, area in stats[1:].tolist():
+        if y < 10 or y + h + 10 >= 330 or not (2 <= h <= 10 and w >= max(30, 8 * h) and area >= .75 * w * h):
+            continue
+        fill = top[y:y+h, x:x+w]
+        if fill[..., 0].max(axis=0).mean() < 165:
+            continue
+        # A nearby regular enemy's red bar can be 10 px tall, with the Lv. text
+        # above it and a pronounced light-to-dark vertical gradient in the fill.
+        if 9 <= h <= 10 and w >= 80 and area >= .9 * w * h:
+            text = top[max(0, y-38):y-4, x:x+w//2]
+            gradient = fill[:2, :, 1].mean() - fill[-2:, :, 1].mean()
+            if gradient > 55 and (text.min(axis=2) > 210).sum() >= 32:
+                bars.append(EnemyBar(x, y, w, h))
+                continue
+        # A streak from a skill lacks the narrow white gauge between darker rows.
+        band = top[y+h-1:y+h+10, x:x+w].min(axis=2)
+        light = band.mean(axis=1)
+        peak = int(light.argmax())
+        if not 2 <= peak <= 7 or light[peak] < 147 or (band[peak] > 145).mean() < .58:
+            continue
+        if light[peak] - max(light[peak-2:peak].min(), light[peak+1:peak+3].min()) >= 45:
+            bars.append(EnemyBar(x, y, w, h))
+    return sorted(bars, key=lambda bar: -bar.w)
+
+
+def _lift_view(ui):
+    """Raise the view once to bring a flying attacker's overhead bar below the timer."""
+    x, y = CAMERA_DRAG_START
+    touch = TouchBuilder(ui.device, contact=CONTACT_CAMERA)
+    touch.down(x, y).commit().wait(30)
+    for offset in (18, 36, 54, 72):
+        touch.move(x, y - offset).commit().wait(15)
+    touch.wait(80).up().commit().send()
+    ui.device.stuck_record_clear()
 
 
 def _remaining(ui):
@@ -104,6 +156,10 @@ def defend_scarecrow(ui, spec):
     missing = seen = 0
     last_step = start - 1
     lost_at = None
+    last_bar = None
+    quiet = 0
+    lifted = False
+    next_turn = start + interval
     try:
         for _ in ui.loop(skip_first=False, timeout=guard + interval + 24):
             now = time.monotonic()
@@ -114,10 +170,15 @@ def defend_scarecrow(ui, spec):
                     ui.control_release()
                 if deadline is None:
                     previous = None
-                missing = seen = 0
+                missing = seen = quiet = 0
+                last_bar = None
                 if deadline is None and not ui.handle_guide_card(interval=1):
                     ui._mg_try_start_intro_drawer()
                 continue
+            # Refresh the census position once, before both kibo guards, using the
+            # same screenshot that will be inspected for a possible controller step.
+            frame = ui.device.image
+            fix = ui.minimap.update(frame, rotation=False)
             if _protected(ui):
                 return SKIP
             if not _active(ui):
@@ -125,7 +186,8 @@ def defend_scarecrow(ui, spec):
                     ui.control_release()
                 if deadline is None:
                     previous = None
-                seen = 0
+                seen = quiet = 0
+                last_bar = None
                 if deadline is not None:
                     if not missing:
                         lost_at = now
@@ -146,7 +208,8 @@ def defend_scarecrow(ui, spec):
                         previous = None
                     if manual:
                         ui.control_release()
-                    seen = 0
+                    seen = quiet = 0
+                    last_bar = None
                     continue
                 valid = previous and left < previous[1] and abs(now + left - (previous[0] + previous[1])) <= 2.
                 previous = (now, left)
@@ -164,25 +227,23 @@ def defend_scarecrow(ui, spec):
 
             # PL20396: field_fight pursued a distant bird, then continued for 12 seconds
             # after FAILED. Use the same team controller for one verified frame at a time.
-            frame = ui.device.image
             if boss_hp_ratio(frame) is not None or boss_active_layer_ratio(frame) is not None:
                 return SKIP
-            fix = ui.minimap.update(frame, rotation=False)
             if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or now >= deadline
                     or not ui.is_hp_bar()):
-                seen = 0
+                seen = quiet = 0
+                last_bar = None
                 if manual:
                     ui.control_release()
                 continue
-            if ui.field_special_kibo() is not None:
-                return SKIP
             if ui.hp_ratio() < FIELD_RETREAT_HP:
                 return FAILED
             distance = math.dist(fix.position, anchor[:2])
             if distance > spec.range:
                 return FAILED
             if distance > radius:
-                seen = 0
+                seen = quiet = 0
+                last_bar = None
                 if manual:
                     ui.control_release()
                 if fix.camera is not None and now - last_step >= 1:
@@ -193,11 +254,36 @@ def defend_scarecrow(ui, spec):
                         stick.hold(bearing(fix.position, anchor), min(.55, (distance - 2.) / 10.), run=True)
                     last_step = now
                 continue
-            bars = enemy_bars(frame)
-            seen = seen + 1 if bars and not ui.is_auto_fighting() else 0
-            if seen < 2:
+            auto = ui.is_auto_fighting()
+            bars = [] if auto else _wave_bars(frame)
+            if not bars:
+                seen = 0
                 if manual:
                     ui.control_release()
+                if auto:
+                    quiet = 0
+                    last_bar = None
+                    continue
+                quiet += 1
+                # PL20396: at close range a wing filled the view and the elite's
+                # bar disappeared above the clock for 10 s. Change only the view.
+                if quiet >= 2 and manual and not lifted and now >= next_turn:
+                    _lift_view(ui)
+                    lifted = True
+                    next_turn = now + 2.
+                elif quiet >= 3 and fix.camera is not None and now >= next_turn:
+                    delta = angle_diff(bearing(fix.position, anchor), fix.camera)
+                    turn = delta if distance > 1. and abs(delta) > 40. else 90.
+                    ui.joystick.camera_turn(max(-90., min(90., turn)))
+                    next_turn = now + 2.
+                continue
+            quiet = 0
+            seen += 1
+            # A brief flash can cover one frame. A live combo only connects two
+            # recent bar sightings, and can never authorise input without a bar.
+            linked = seen == 1 and manual and last_bar is not None and now - last_bar <= 2. and ui.is_combo()
+            last_bar = now
+            if seen < 2 and not linked:
                 continue
             if not manual:
                 manual = True

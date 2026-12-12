@@ -1,5 +1,6 @@
 """T24 阻止捣乱的地息灵. Only an exposed mole at a known hole can be a target."""
 import math
+import re
 import time
 
 import cv2
@@ -10,7 +11,7 @@ from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.asset import MG_CHALLENGE_CHECK, MG_EXIT, MG_SUBMAP_CHALLENGE_CHECK
 from assets.explore.mole.asset import MG_MOLE_GOAL, MG_MOLE_MOUND, MG_MOLE_QUESTION, MG_MOLE_TIMER
 from module.base.button import get_button
-from module.ocr.ocr import DigitCounter
+from module.ocr.ocr import DigitCounter, Ocr
 from tasks.combat.enemy import enemy_bars
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
@@ -18,6 +19,7 @@ from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
 
 OCR_MOLE_GOAL = DigitCounter((153, 247, 219, 272), name='OCR_MOLE_GOAL')
+OCR_MOLE_CLOCK = Ocr((564, 36, 717, 75), name='OCR_MOLE_CLOCK')
 
 
 def mole_targets(image):
@@ -72,6 +74,34 @@ def _visible_hole(image, fix, holes):
     return matches[0] if len(matches) == 1 else None
 
 
+def _view_hole(fix, holes):
+    """Look towards the most nearby holes at once. This never selects a strike target."""
+    nearby = []
+    for point in holes:
+        distance = math.dist(fix.position, point[:2])
+        if .8 <= distance <= 8.:
+            nearby.append((bearing(fix.position, point), distance, point))
+    if not nearby:
+        return None
+
+    def rank(candidate):
+        direction, distance, _ = candidate
+        covered = sum(abs(angle_diff(direction, other[0])) <= 32 for other in nearby)
+        return -covered, distance
+
+    return min(nearby, key=rank)[2]
+
+
+def _clock_sample(image, limit):
+    """MM:SS:hundredths, independent of the static centre slash and the 0/10 goal."""
+    text = OCR_MOLE_CLOCK.ocr_single_line(image).replace(' ', '').replace('：', ':')
+    if not re.fullmatch(r'\d{2}:[0-5]\d:\d{2}', text):
+        return None
+    minutes, seconds, hundredths = map(int, text.split(':'))
+    left = minutes * 60 + seconds + hundredths / 100
+    return left if 0 < left <= limit else None
+
+
 def _protected(ui):
     return ui.field_special_kibo() is not None or bool(ui.field_kibo_plates())
 
@@ -86,13 +116,18 @@ def _play(ui, spec, holes):
     """The normal world menu disappears while the timed HUD owns the screen."""
     params = spec.parsed_params()
     goal = int(params['tier3'])
+    limit = int(params['challengeTime'])
     score = 0
     previous = None
     attempted = False
     confirmed = False
     moves = 0
+    turns = 0
+    last_pan = None
+    next_sample = time.monotonic() + 4.
+    clock = None
     end_frames = 0
-    for _ in ui.loop(skip_first=False, timeout=int(params['challengeTime']) + 12):
+    for _ in ui.loop(skip_first=False, timeout=limit + 12):
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_field_combat():
             return FAILED
         if not (ui.appear(MG_MOLE_GOAL) and ui.appear(MG_MOLE_TIMER)):
@@ -105,6 +140,15 @@ def _play(ui, spec, holes):
             continue
         end_frames = 0
         now = time.monotonic()
+        if now >= next_sample:
+            # The 70–90 s round outlasts the device's 60 s wait limit. Require real
+            # countdown progress at wall-clock speed even while waiting for a score.
+            next_sample = now + 4.
+            left = _clock_sample(ui.device.image, limit)
+            if left is not None:
+                if clock and left < clock[1] and abs(now + left - sum(clock)) < 1.5:
+                    ui.device.stuck_record_clear()
+                clock = now, left
         fix = ui.minimap.update(ui.device.image)
         if fix.position is None or fix.similarity < .68 or fix.inlier < .42 or fix.camera is None:
             previous = None
@@ -120,6 +164,7 @@ def _play(ui, spec, holes):
         if current > score:
             if previous == ('score', current):
                 logger.info(f'T24 pl={spec.id}: score {score} -> {current}/{goal}')
+                ui.device.stuck_record_clear()
                 confirmed = confirmed or attempted
                 attempted = False
                 previous = None
@@ -134,6 +179,32 @@ def _play(ui, spec, holes):
             continue
         visible = _visible_hole(ui.device.image, fix, holes)
         if not visible:
+            # PL12055 arrived facing the stalls at 289 degrees. The nearest three
+            # holes were at 344, 13 and 42 degrees, all outside the visible cone.
+            point = _view_hole(fix, holes)
+            if not point or turns >= 4 or time.monotonic() - now > .55:
+                previous = None
+                continue
+            direction = bearing(fix.position, point)
+            error = angle_diff(direction, fix.camera)
+            if abs(error) <= 14:
+                previous = None
+                continue
+            if (not previous or previous[:2] != ('pan', point)
+                    or abs(angle_diff(previous[2], fix.camera)) > 7
+                    or math.dist(previous[3], fix.position) > .5):
+                previous = ('pan', point, fix.camera, fix.position)
+                continue
+            damping = .5
+            if last_pan:
+                gain = abs(angle_diff(fix.camera, last_pan[0]) / last_pan[1])
+                damping = .8 / max(1.3, min(gain, 3.5))
+            drag = error * damping
+            logger.info(f'T24 pl={spec.id}: camera {fix.camera:.0f} -> {direction:.0f}, turn {drag:.1f}')
+            ui.joystick.camera_turn(drag)
+            ui._mg_settle(.7)
+            turns += 1
+            last_pan = fix.camera, drag
             previous = None
             continue
         dist, point = visible
@@ -153,6 +224,8 @@ def _play(ui, spec, holes):
             logger.info(f'T24 pl={spec.id}: approach verified hole {point[:2]}, {dist:.1f}m')
             walk_pulse(ui.device, heading, round(duration * 1000))
             moves += 1
+            turns = 0
+            last_pan = None
             continue
         if _protected(ui) or ui.is_field_combat():
             return SKIP

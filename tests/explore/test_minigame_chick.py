@@ -289,3 +289,48 @@ def test_t05_never_returns_to_login_during_a_live_seed_countdown(monkeypatch, cl
     ui.device.click.assert_not_called()
     ui.device.key_back.assert_not_called()
     assert ui.device.stuck_record_clear.call_count == 2
+
+
+def test_t05_10101_low_stack_bypasses_the_chick_and_the_market_stall():
+    import math
+
+    spec = minigame_spec(10101)
+    first, stack = (-362.46, -347.89), (-368.548, -357.542)
+    path = [first, *chick._bypass_pair(spec, first, stack), stack]
+    assert len(path) == 4
+    assert path[1][0] > first[0]  # 06:29:48: screen-left of the chick, opposite the stall
+    assert chick.bearing(first, path[1]) - 218 == pytest.approx(-50, abs=2)
+    for start, end in zip(path, path[1:]):
+        for obj in spec.objects_by_tag('npc', 'qb'):
+            point = spec.object_world_pos(obj)[:2]
+            for i in range(21):
+                here = tuple(a + (b - a) * i / 20 for a, b in zip(start, end))
+                assert math.dist(here, point) > 2
+    assert chick._bypass_pair(spec, (-363.22, -352.16), (-362.349, -348.236)) == []
+    assert chick._bypass_pair(spec, stack, (-368.548, -357.542)) == []
+
+
+def test_t05_10101_bypass_rechecks_the_position_and_does_not_count_a_detour(monkeypatch, clock):
+    ui = _transformed()
+    spec = minigame_spec(10101)
+    first, stack = (-362.46, -347.89), (-368.548, -357.542, 105.774)
+    via = chick._bypass_pair(spec, first, stack)
+    frames = [first, first, via[0], via[0], via[1], via[1], stack[:2], stack[:2]]
+
+    def advance(**kwargs):
+        for p in frames:
+            clock.tick(.65)
+            ui.minimap.update.return_value = SimpleNamespace(plane=100000, position=p, local=True,
+                                                            inlier=.75, similarity=.95, camera=218.)
+            yield p
+
+    ui.loop.side_effect = advance
+    scores = iter((1, 1, 1, 1, 1, 1, 2, 2))
+    monkeypatch.setattr(chick, '_score', lambda *_: next(scores))
+    pulses = []
+    monkeypatch.setattr(chick, 'walk_pulse', lambda _device, angle, ms: pulses.append((angle, ms)))
+    count = chick._pick_up(ui, spec, stack, 18, 1, 106.098, chick.Timer(150).start(), via=via)
+    assert count == 2 and len(pulses) == 3
+    assert pulses[0][0] < -40 and pulses[-1][0] > 30
+    assert all(100 <= ms <= 1150 for _, ms in pulses)
+    ui.device.click.assert_not_called()

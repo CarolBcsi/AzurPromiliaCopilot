@@ -116,6 +116,9 @@ def test_12055_question_and_raised_target_must_be_present_together():
 def _playback(monkeypatch, scores):
     ui, spec = _session(monkeypatch)
     ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.device.stuck_record_clear = Mock()
+    ui.joystick = SimpleNamespace(camera_turn=Mock())
+    ui._mg_settle = Mock()
     ui.field_attack = Mock()
     ui.is_field_locked_on = ui.is_mounted = ui.is_flying = lambda: False
     ui._mg_claim_all_rewards = Mock(return_value=DONE)
@@ -135,6 +138,77 @@ def _playback(monkeypatch, scores):
     monkeypatch.setattr(mole, '_visible_hole', lambda *args: (2., hole))
     monkeypatch.setattr(mole, 'walk_pulse', Mock())
     return ui, spec, [hole], fix
+
+
+def test_12055_turn_from_market_to_holes_does_not_authorise_movement(monkeypatch):
+    ui, spec, _, fix = _playback(monkeypatch, [0, 0, 0])
+    holes = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    fix.position = (-215.71, -575.59)
+    fix.camera = 289.
+    assert mole._view_hole(fix, holes) == holes[3]
+    monkeypatch.setattr(mole, '_visible_hole', lambda *a: None)
+    ui.joystick.camera_turn.side_effect = lambda _: setattr(fix, 'camera', 8.)
+    assert mole._play(ui, spec, holes) == FAILED
+    ui.joystick.camera_turn.assert_called_once_with(pytest.approx(41.8, abs=1.))
+    mole.walk_pulse.assert_not_called()
+    ui.field_attack.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['single', 'unstable', 'lost', 'off_course', 'special', 'enemy'])
+def test_12055_no_camera_input_without_two_safe_stable_readings(monkeypatch, bad):
+    ui, spec, holes, fix = _playback(monkeypatch, [0] if bad == 'single' else [0, 0])
+    fix.camera = 289.
+    monkeypatch.setattr(mole, '_visible_hole', lambda *a: None)
+    if bad == 'unstable':
+        fixes = [SimpleNamespace(**vars(fix)), fix]
+        fix.camera = 264.
+        ui.minimap.update = Mock(side_effect=fixes)
+    elif bad == 'lost':
+        fix.similarity = .45
+    elif bad == 'off_course':
+        fix.position = (0., 0.)
+    elif bad == 'special':
+        ui.field_special_kibo = Mock(side_effect=[None, ('shiny',)])
+    elif bad == 'enemy':
+        monkeypatch.setattr(mole, 'enemy_bars', Mock(side_effect=[[], [object()]]))
+    assert mole._play(ui, spec, holes) != DONE
+    ui.joystick.camera_turn.assert_not_called()
+    mole.walk_pulse.assert_not_called()
+    ui.field_attack.assert_not_called()
+
+
+def test_12055_camera_correction_is_bounded_even_if_lost_input(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 16)
+    fix.camera = 289.
+    monkeypatch.setattr(mole, '_visible_hole', lambda *a: None)
+    assert mole._play(ui, spec, holes) == FAILED
+    assert ui.joystick.camera_turn.call_count == 4
+    ui.field_attack.assert_not_called()
+    mole.walk_pulse.assert_not_called()
+
+
+@pytest.mark.parametrize('second, clears', [
+    ('00:59:10', 1), ('00：59：83', 1), ('01:03:10', 0), ('01:07:10', 0),
+    ('00:15:05', 0), ('00:00:00', 0), ('00:69:21', 0), ('01:59:10', 0), ('0/10', 0),
+])
+def test_12055_only_real_clock_progress_extends_wait(monkeypatch, second, clears):
+    ui, spec, holes, _ = _playback(monkeypatch, [])
+    fake_clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=lambda: fake_clock.now))
+    monkeypatch.setattr(mole, '_visible_hole', lambda *a: None)
+    monkeypatch.setattr(mole.OCR_MOLE_CLOCK, 'ocr_single_line', Mock(side_effect=['01:03:10', second]))
+
+    def frames(**kw):
+        ui.score = 0
+        for fake_clock.now in (4., 8.):
+            yield None
+
+    ui.loop = frames
+    assert mole._play(ui, spec, holes) == FAILED
+    assert ui.device.stuck_record_clear.call_count == clears
+    ui.field_attack.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
 
 
 @pytest.mark.parametrize('bad', ['special', 'plate', 'enemy', 'lock', 'flying', 'missing', 'wrong_score', 'dialog'])

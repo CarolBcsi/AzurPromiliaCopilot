@@ -162,3 +162,20 @@ def test_pl11021_rechecks_guard_after_detour_before_last_walk(monkeypatch):
     assert attempts == ['run']
     ui.device.click.assert_not_called()
     ui.field_fight.assert_not_called()
+
+
+@pytest.mark.parametrize('after, active, expected', [
+    ([(3, 1), None], False, DONE),
+    ([(3, 1), (3, 1)], True, DONE),
+    ([(3, 1), (3, 0)], True, FAILED),
+    ([(3, 1), None], True, FAILED),
+    ([None, None], False, FAILED),
+])
+def test_pl11018_one_frame_green_completion_then_quest_tracker(monkeypatch, after, active, expected):
+    ui, spec, *_ = _scene(monkeypatch)
+    ui._mg_is_challenge_hud.return_value = active
+    readings = iter(after)
+    monkeypatch.setattr(stronghold, 'progress',
+                        lambda *args: next(readings, None) if ui.device.click.called else (3, 0))
+    assert stronghold.clear_stronghold(ui, spec) == expected
+    ui.device.click.assert_called_once_with('treasure')

@@ -204,16 +204,48 @@ def _wait_for_end(ui):
             previous = seconds
 
 
-def _pick_up(ui, spec, target, total, collected, height, budget):
+def _bypass_pair(spec, origin, destination):
+    """Keep the stick clear of Guagua and the original chick when returning from the first seed."""
+    dx, dz = destination[0] - origin[0], destination[1] - origin[1]
+    distance = math.hypot(dx, dz)
+    if distance < 5:
+        return []
+    ux, uz = dx / distance, dz / distance
+    pair = [spec.object_world_pos(o) for o in spec.objects_by_tag('npc', 'qb')]
+    obstacles = []
+    for x, z, _ in pair:
+        x -= origin[0]
+        z -= origin[1]
+        forward = x * ux + z * uz
+        lateral = z * ux - x * uz
+        if 1.5 < forward < distance - 1.5 and abs(lateral) < 2.:
+            obstacles.append((forward, lateral))
+    if not obstacles:
+        return []
+    # PL10101: both characters block the direct segment to the low stack. With
+    # that stack ahead, the screen-left side is open, the market stall is right.
+    left = max(v for _, v in obstacles) + 2.9
+    right = min(v for _, v in obstacles) - 2.9
+    offset = left if left <= abs(right) or (spec.id == 10101 and dz < 0 and dx < 0) else right
+    first = min(t for t, _ in obstacles)
+    last = max(t for t, _ in obstacles)
+    points = [first] if last - first < 1.2 else [first, last + .6]
+    return [(origin[0] + ux * t - uz * offset, origin[1] + uz * t + ux * offset) for t in points]
+
+
+def _pick_up(ui, spec, target, total, collected, height, budget, *, via=()):
     """Use only the transformed HUD. A pulse has its own release, even if a frame stalls."""
     last = None
     origin = None
     duration = 0.
-    speed = 3.0
+    # 10101: a clean 1.15 s pulse travelled 4.8 m. Start slightly conservatively.
+    speed = 4.2
     settling = None
     ascending = False
     pulses = 0
-    for _ in ui.loop(skip_first=False, timeout=16.):
+    blocked = 0
+    waypoints = list(via)
+    for _ in ui.loop(skip_first=False, timeout=24. if via else 16.):
         if budget.reached() or ui.appear(POPUP_CONFIRM):
             return None
         if settling is not None and not settling.reached():
@@ -236,7 +268,7 @@ def _pick_up(ui, spec, target, total, collected, height, budget):
         distance = math.dist(fix.position, target[:2])
         if count > collected:
             return count if distance <= 2.0 else None
-        if pulses >= 6 or ascending:
+        if pulses >= 6 + 2 * len(via) or ascending:
             return None
         if distance <= .7:
             if target[2] <= height + 1.3:
@@ -254,17 +286,27 @@ def _pick_up(ui, spec, target, total, collected, height, budget):
             continue
         if fix.camera is None or prior[0].camera is None or abs(angle_diff(fix.camera, prior[0].camera)) > 15.:
             continue
+        if waypoints and math.dist(waypoints[0], fix.position) <= 1.0:
+            waypoints.pop(0)
+            origin = None
+            blocked = 0
+        aim = waypoints[0] if waypoints else target[:2]
+        remaining = math.dist(fix.position, aim)
         if origin is not None:
             moved = math.dist(origin, fix.position)
-            if moved > .35:
-                speed = max(1.0, min(7.5, moved / duration))
-            if pulses >= 2 and math.dist(origin, target[:2]) - distance < .12:
+            gain = math.dist(origin, aim) - remaining
+            if moved > .65 and gain > .5:
+                # Do not learn speed from a collision or a short turn in place.
+                speed = max(2.5, min(7.5, (speed + moved / duration) / 2))
+            blocked = blocked + 1 if gain < .2 else 0
+            if blocked >= 2:
+                logger.info(f'T05 pl={spec.id}: stalled at {fix.position}, next waypoint {aim}')
                 return None
-        heading = bearing(fix.position, target) - fix.camera - GotoController.CONE_OFFSET
+        heading = bearing(fix.position, aim) - fix.camera - GotoController.CONE_OFFSET
         if budget.reached():
             return None
-        duration = min(.45 if not pulses else 1.15, max(.10, (distance - .25) / speed))
-        logger.info(f'T05 pl={spec.id}: {fix.position} -> {target[:2]}, {distance:.2f}m, '
+        duration = min(.45 if not pulses and not collected else 1.15, max(.10, (remaining - .25) / speed))
+        logger.info(f'T05 pl={spec.id}: {fix.position} -> {aim}, {remaining:.2f}m, '
                     f'camera={fix.camera:.0f}, stick={heading:.0f}, duration={duration:.2f}s')
         walk_pulse(ui.device, heading, round(duration * 1000))
         pulses += 1
@@ -297,7 +339,10 @@ def _collect(ui, spec, seeds):
         here = (*fix.position, height)
         dest = min(seeds, key=lambda p: math.dist(here, p))
         collected = total - len(seeds)
-        count = _pick_up(ui, spec, dest, total, collected, height, budget)
+        via = _bypass_pair(spec, fix.position, dest) if collected else []
+        if via:
+            logger.info(f'T05 pl={spec.id}: bypassing transformation pair via {via}')
+        count = _pick_up(ui, spec, dest, total, collected, height, budget, via=via)
         stack = sorted((p for p in seeds if p[:2] == dest[:2]), key=lambda p: abs(p[2] - height))
         if count is None or not 1 <= count - collected <= len(stack):
             logger.warning(f'T05 pl={spec.id}: no verified seed after {dest} at {collected}/{total}')

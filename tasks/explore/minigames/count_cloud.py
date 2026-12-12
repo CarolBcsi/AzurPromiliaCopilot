@@ -20,13 +20,14 @@ from assets.explore.asset import (
     MG_CLOUD_PROFILE,
     MG_CLOUD_RESULT_EXIT,
     MG_CLOUD_RESULT_FACE,
+    MG_CLOUD_RESULT_GOLD,
+    MG_CLOUD_RESULT_THREE,
     MG_CLOUD_RESUME,
     MG_CLOUD_RUNNING,
     MG_DRAWER_GOLD,
     MG_DRAWER_SILVER,
     MG_DRAWER_START,
     MG_LINK_RESULT_HEADER,
-    MG_LINK_RESULT_THREE,
 )
 from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_SKIP
 from module.base.button import ClickButton, get_button
@@ -369,7 +370,10 @@ def _result_panel(image):
     door = get_button(MG_CLOUD_RESULT_EXIT).match(image)
     if not door:
         return None
-    return door.button, bool(get_button(MG_LINK_RESULT_THREE).match(image))
+    # PL20404 at 12/16: the green gold-tier tick appears a frame before the third
+    # star finishes lighting. The generic link-game star differs in colour.
+    three = get_button(MG_CLOUD_RESULT_GOLD).match(image) and get_button(MG_CLOUD_RESULT_THREE).match(image)
+    return door.button, bool(three)
 
 
 def _result_count(image, gold):

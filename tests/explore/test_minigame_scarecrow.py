@@ -2,6 +2,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
+import numpy as np
 import pytest
 
 from tasks.explore.minigames import runner, scarecrow
@@ -26,7 +27,10 @@ def _scene(monkeypatch, spec, frames):
     ui.hp_ratio = lambda: .94
     ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
         position=spec.pos[:2], similarity=.95, inlier=.8, camera=0.))
+    ui.joystick = MagicMock()
     monkeypatch.setattr(scarecrow, 'enemy_bars', lambda img: ['enemy'] if img == 'wave' else [])
+    monkeypatch.setattr(scarecrow, '_wave_bars', lambda img: scarecrow.enemy_bars(img))
+    monkeypatch.setattr(scarecrow, '_lift_view', Mock())
     monkeypatch.setattr(scarecrow, 'boss_hp_ratio', lambda _: None)
     monkeypatch.setattr(scarecrow, 'boss_active_layer_ratio', lambda _: None)
     ui.now = 0.
@@ -219,3 +223,53 @@ def test_scarecrow_rechecks_clock_until_guard_end_and_cleans_up_on_error(monkeyp
     assert ui.device.stuck_record_clear.call_count == 2
     ui.control_end.assert_called_once_with()
     ui.device.screenshot_interval_set.assert_called_once_with()
+
+
+def test_scarecrow_flying_elite_below_timer_needs_both_gauges(monkeypatch):
+    # PL20396 06:42:21, three rows of muted red and a one-pixel white secondary gauge.
+    monkeypatch.setattr(scarecrow, 'enemy_bars', lambda _: [])
+    frame = np.full((720, 1280, 3), (83, 91, 126), np.uint8)
+    red = [(221, 125, 131), (167, 71, 79), (141, 73, 86)]
+    frame[66:69, 623:682] = np.asarray(red, np.uint8)[:, None]
+    assert not scarecrow._wave_bars(frame)
+    frame[72, 623:682] = (247, 243, 255)
+    assert scarecrow._wave_bars(frame) == [scarecrow.EnemyBar(623, 66, 59, 3)]
+    frame[70:77, 623:682] = 235  # Flash rather than a thin secondary gauge.
+    assert not scarecrow._wave_bars(frame)
+    frame[70:77, 623:682] = (83, 91, 126)
+    frame[72, 623:682] = 255
+    for dx, dy in ((0, -30), (-570, 0), (490, 150)):
+        assert not scarecrow._wave_bars(np.roll(frame, (dy, dx), axis=(0, 1)))
+
+
+def test_scarecrow_close_attacker_needs_level_and_shaded_fill(monkeypatch):
+    monkeypatch.setattr(scarecrow, 'enemy_bars', lambda _: [])
+    frame = np.full((720, 1280, 3), (45, 70, 90), np.uint8)
+    frame[134:144, 864:976] = (230, 68, 87)
+    frame[134:136, 864:976] = (249, 156, 154)
+    assert not scarecrow._wave_bars(frame)
+    frame[112:118, 893:900] = 246
+    assert scarecrow._wave_bars(frame) == [scarecrow.EnemyBar(864, 134, 112, 10)]
+    frame[134:136, 864:976] = (230, 68, 87)
+    assert not scarecrow._wave_bars(frame)
+
+
+def test_scarecrow_combo_can_link_fresh_bars_but_never_replace_them(monkeypatch):
+    spec = minigame_spec(20396)
+    frames = ['prompt'] * 2 + ['wave'] * 3 + ['quiet', 'wave', 'quiet', 'quiet', 'wave']
+    ui = _scene(monkeypatch, spec, frames)
+    ui.is_combo = lambda: True
+    assert ui.solve_t23_defense_wave(spec) == FAILED
+    assert ui.actions == ['repair', 'wave', 'wave']
+
+
+def test_scarecrow_reacquires_by_camera_only_and_checks_protection_again(monkeypatch):
+    spec = minigame_spec(20396)
+    frames = ['prompt'] * 2 + ['wave'] * 3 + ['quiet'] * 10 + ['special', 'wave', 'wave']
+    ui = _scene(monkeypatch, spec, frames)
+    ui.is_combo = lambda: True
+    assert ui.solve_t23_defense_wave(spec) == SKIP
+    scarecrow._lift_view.assert_called_once_with(ui)
+    ui.joystick.camera_turn.assert_called_once()
+    ui.joystick.__enter__.return_value.hold.assert_not_called()
+    assert ui.actions == ['repair', 'wave']

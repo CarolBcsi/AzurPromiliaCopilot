@@ -284,7 +284,8 @@ def _settlement(*, star=True, doorway=True, heading=True):
     if doorway:
         _stamp(frame, count_cloud.MG_CLOUD_RESULT_EXIT, (386, 583))
     if star:
-        _stamp(frame, count_cloud.MG_LINK_RESULT_THREE, (737, 146))
+        _stamp(frame, count_cloud.MG_CLOUD_RESULT_THREE, (738, 146))
+        _stamp(frame, count_cloud.MG_CLOUD_RESULT_GOLD, (708, 420))
     return frame
 
 
@@ -295,6 +296,9 @@ def test_t41_shared_settlement_requires_both_anchors_and_follows_the_actual_door
     assert not star
     assert 552 < button[1] < button[3] < 610
     assert count_cloud._result_panel(_settlement()) == (button, True)
+    transition = _settlement(star=False)
+    _stamp(transition, count_cloud.MG_CLOUD_RESULT_GOLD, (708, 420))
+    assert count_cloud._result_panel(transition) == (button, False)
 
 
 @pytest.mark.parametrize('count, taps, lit, chest, expected', [
@@ -341,22 +345,28 @@ def test_t41_no_finish_after_early_exit_or_unknown_result(monkeypatch):
     ui.device.click.assert_not_called()
 
 
-def test_t41_pl20404_terminal_fraction_has_priority_over_stale_counter(monkeypatch):
+@pytest.mark.parametrize('terminal, lit, expected', [
+    ('02/16', False, FAILED),  # PL20404 first complete run
+    ('02/16', True, FAILED),
+    ('12/16', True, DONE),  # PL20404 after night lighting and overlapping kibo handling
+])
+def test_t41_pl20404_terminal_fraction_has_priority_over_stale_counter(monkeypatch, terminal, lit, expected):
     ui = _session(monkeypatch, [])
-    ui._mg_claim_all_rewards = Mock()
+    ui._mg_claim_all_rewards = Mock(return_value=DONE)
     ui.appear = lambda a: False
     ui.now = 0.
     monkeypatch.setattr(count_cloud, 'time', SimpleNamespace(monotonic=lambda: ui.now))
-    monkeypatch.setattr(count_cloud.OCR_CLOUD_RESULT, 'ocr_single_line', lambda _: '02/16')
+    monkeypatch.setattr(count_cloud.OCR_CLOUD_RESULT, 'ocr_single_line', lambda _: terminal)
 
     def loop(**kw):
         for page in ['result'] * 6 + ['world', 'world']:
             ui.page = page
             ui.now += 1.
-            ui.device.image = _settlement(star=False)
+            ui.device.image = _settlement(star=lit)
             yield None
 
     ui.loop = loop
-    assert count_cloud._finish(ui, minigame_spec(20404), 12, 14, 4, 12) == FAILED
+    old_score = 10 if expected == DONE else 12
+    assert count_cloud._finish(ui, minigame_spec(20404), old_score, 14, 4, 12) == expected
     ui.device.click.assert_called_once()
-    ui._mg_claim_all_rewards.assert_not_called()
+    assert ui._mg_claim_all_rewards.call_count == int(expected == DONE)

@@ -148,6 +148,32 @@ MG_CLOUD_RESULT_FACE = Asset(
         ),
     )
 )
+# PL20404 checked gold chest on the completion panel
+MG_CLOUD_RESULT_GOLD = Asset(
+    path=_path_, name='MG_CLOUD_RESULT_GOLD',
+    search=(689, 405, 727, 437),
+    match=Template.match_template_luma,
+    similarity=0.9,
+    template=lambda: (
+        Template(
+            area=(694, 409, 722, 432), color=(132, 160, 119)
+            # source='~cloud_gold_masked.webp'
+        ),
+    )
+)
+# PL20404 illuminated rightmost star
+MG_CLOUD_RESULT_THREE = Asset(
+    path=_path_, name='MG_CLOUD_RESULT_THREE',
+    search=(682, 94, 795, 190),
+    match=Template.match_template_luma,
+    similarity=0.95,
+    template=lambda: (
+        Template(
+            area=(699, 110, 778, 183), color=(159, 145, 93)
+            # source='~cloud_gold_masked.webp'
+        ),
+    )
+)
 # 继续挑战
 MG_CLOUD_RESUME = Asset(
     path=_path_, name='MG_CLOUD_RESUME',

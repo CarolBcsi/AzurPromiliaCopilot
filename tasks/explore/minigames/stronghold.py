@@ -162,13 +162,18 @@ def _claim(ui, spec, target, groups):
     else:
         return FAILED
 
-    # One click only. Neither an egg reward nor a disappearing HUD counts.
+    # One click only. PL11018 showed the green 1/1 for only one captured frame
+    # before the quest tracker replaced it. Require both green ticks and a second
+    # reading or a clean HUD transition after the verified 0/1 -> 1/1 change.
+    completed = False
     for _ in ui.loop(skip_first=False, timeout=8.):
         if ui.appear(POPUP_CONFIRM) or not ui.is_in_main():
             return FAILED
-        if progress(ui, groups) == (groups, 1):
+        state = progress(ui, groups)
+        if completed and (state == (groups, 1) or (state is None and not ui._mg_is_challenge_hud())):
             logger.info(f'T29 pl={spec.id}: treasure counter confirmed 1/1')
             return DONE
+        completed = state == (groups, 1)
     return FAILED
 
 
