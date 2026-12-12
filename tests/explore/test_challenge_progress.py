@@ -139,3 +139,34 @@ def test_pl20275_requires_both_medals_and_start_button_before_entering(monkeypat
     matches.add(runner.POPUP_CONFIRM)
     assert not ui._mg_try_start_intro_drawer()
     assert clicked == [runner.MG_DRAWER_START]
+
+
+def test_slow_panel_ocr_never_double_advances_from_a_stale_frame(monkeypatch):
+    from tasks.explore import panel
+
+    names = ('倚风林地', '雾叶密林', '缘岩山地', '狼嚎平原', '迹影崖谷')
+    pairs = ((15, 22), (9, 20), (10, 26), (14, 25), (9, 34))
+    titles = iter([name for name in names for _ in range(3)])
+    clicks = []
+    readings = []
+    ui = SimpleNamespace(
+        device=SimpleNamespace(image=object(), click=clicks.append),
+        loop=lambda **kw: range(14), interval_reset=lambda *_: None,
+        click_interval=lambda *a, **k: pytest.fail('must not retap a frame captured before the retry timer'),
+        close_overlay_to_main=lambda **kw: True, ui_goto_main=lambda: None,
+    )
+
+    def read(_image, pid, *, title):
+        readings.append(title)
+        i = names.index(title)
+        return RegionExploreStats(pid, 100001 + i, title, challenge=pairs[i], wumi=(1, 1),
+                                  puzzle=(3, 3), astraxiom=(4, 4), facilities=(2, 2))
+
+    monkeypatch.setattr(panel, '_open_explore_panel_from_bigmap', lambda *args: True)
+    monkeypatch.setattr(panel.OCR_EXPLORE_REGION_TITLE, 'ocr_single_line', lambda _: next(titles))
+    monkeypatch.setattr(panel, 'read_explore_region_panel', read)
+    monkeypatch.setattr(panel.Timer, 'reached', lambda self: False)
+    result = panel.audit_plane_explore_panel(ui, 100000)
+    assert [st.challenge for st in result] == list(pairs)
+    assert readings == [name for name in names for _ in range(2)]
+    assert clicks == [panel.EXPLORE_REGION_NEXT] * 4

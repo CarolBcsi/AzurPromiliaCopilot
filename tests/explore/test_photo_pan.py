@@ -79,3 +79,24 @@ def test_20247_alert_seen_only_after_several_drags_inserts_correction():
     assert steps[:8] == base[:8]
     assert steps[8] == pytest.approx((-47, 91), abs=3)
     assert np.array_equal(np.cumsum(steps, axis=0)[9:], np.cumsum(base, axis=0)[8:])
+
+
+@pytest.mark.parametrize('playable, pos, width, marker, colour, expected', [
+    (20247, (582, 467), 28, (580, 428, 4, 8), (178, 107, 58), (-37, 42)),
+    (20245, (453, 576), 15, (451, 553, 5, 15), (210, 105, 103), (-139, 82)),
+])
+def test_dim_alert_requires_a_matching_shaded_crate(playable, pos, width, marker, colour, expected):
+    frame = _frame()
+    x, y, w, h = marker
+    frame[y:y + h, x:x + w] = colour
+    assert _steps(playable, frame)[1] == (-100, 55)
+    cx, cy = pos
+    half = width // 2
+    region = frame[cy - half:cy + half, cx - half:cx + half]
+    region[:] = (58, 61, 58)
+    region[:width // 4] = (120, 97, 77)
+    assert _steps(playable, frame)[1] == (-100, 55)
+    region[half:half + 3, half:half + 4] = (20, 15, 10)
+    assert _steps(playable, frame)[1] == pytest.approx(expected, abs=1)
+    frame[cy + half:cy + width, cx - half:cx + half] = 50
+    assert _steps(playable, frame)[1] == (-100, 55)

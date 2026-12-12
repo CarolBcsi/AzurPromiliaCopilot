@@ -27,6 +27,35 @@ def _alert(image):
     return hits[0] if len(hits) == 1 else None
 
 
+def _shaded_crate(image):
+    """A pale or partly occluded alert is only a clue. Verify the crate under it."""
+    r, g, b = cv2.split(image[195:635, :1020].astype(np.int16))
+    mask = ((r > 120) & (r - g > 46) & (r - b > 55) & (g < 150)).astype(np.uint8)
+    _, _, stats, _ = cv2.connectedComponentsWithStats(mask)
+    gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    hits = []
+    for x, y, w, h, area in stats[1:].tolist():
+        if not (2 <= w <= 11 and 5 <= h <= 25 and 1.15 <= h / w <= 6 and area >= 0.50 * w * h):
+            continue
+        if not 45 <= x < 975:
+            continue
+        # PL20245 has a 15 px crate in shade. PL20247 has a 28 px crate with
+        # the alert partly obscured by the viewfinder. Check both apparent sizes.
+        cx = x + w // 2
+        for width, drop in ((15, 15), (28, 35)):
+            cy = 195 + round(y + h / 2) + drop
+            half = width // 2
+            region = gray[cy - half:cy + half, cx - half:cx + half]
+            floor = gray[cy + half:cy + width, cx - half:cx + half]
+            cap = region[:width // 4]
+            face = region[width // 4:3 * width // 4]
+            if cap.mean() < 85 or face.mean() > 78 or (face < 40).sum() < 8:
+                continue
+            if cap.mean() - face.mean() >= 27 and floor.mean() - face.mean() >= 25:
+                hits.append((cx, cy, width))
+    return hits[0] if len(hits) == 1 else None
+
+
 def _crate(image):
     """Look for the two dark openings of the small wood-coloured moving target."""
     gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
@@ -73,6 +102,12 @@ def _offset(spec, image):
             # 20245: (-100, 55) moved the crate from (454,575) to (589,431).
             subject = _crate(image)
             sx, sy = 1.35, 2.62
+        if subject is None:
+            shaded = _shaded_crate(image)
+            if shaded:
+                subject = shaded[:2]
+                if shaded[2] == 28:
+                    sx, sy = 1.55, 2.55
     elif targets[0].spawner == 6040020:
         # 62053 camera 4: (419,687) to (556,507) under that same drag.
         subject = _chick(image)

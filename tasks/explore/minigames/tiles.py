@@ -69,6 +69,46 @@ def tile_portals(spec):
     return {start: end for pair in pairs.values() if len(pair) == 2 for start, end in (pair, pair[::-1])}
 
 
+def claim_tile_chest(ui, spec, *, resume=False):
+    """A late chest can survive a teleport. Never replay a cleared board just to open it."""
+    from tasks.chest.chest import CHEST_INTERACTIONS
+    from tasks.chest.indicator import chest_indicators
+
+    chests = spec.objects_by_spawner(50030)
+    if len(chests) != 1 or not ui.is_in_main() or ui._mg_is_challenge_hud() or ui.is_field_combat():
+        return False
+    pos = spec.object_world_pos(chests[0])
+    if resume:
+        # Only detour from the entrance for a visible reward close to the actual chest slot.
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if fix.position is None or fix.similarity < 0.68 or fix.inlier < 0.42:
+            return False
+        distance = math.dist(fix.position, pos[:2])
+        if distance > 14 or not any(abs((i.distance or 0) - distance) < 2 for i in chest_indicators(ui)):
+            return False
+    for attempt in range(3):
+        if not ui.is_in_main() or ui.is_field_combat() or ui._mg_is_challenge_hud():
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if fix.position is None or fix.similarity < 0.68 or fix.inlier < 0.42:
+            return False
+        distance = math.dist(fix.position, pos[:2])
+        # PL10172: the row was legible at 2 m. At 1 m the world's black chest
+        # indicator covered the first character. Turn to separate it from the row.
+        if distance <= 2.45 and ui.interact_until_gone(CHEST_INTERACTIONS, wait=2.0, settle=0.6):
+            ui.chest_count += 1
+            return True
+        if attempt == 2:
+            break
+        if distance <= 1.8 and fix.camera is not None:
+            ui.joystick.camera_turn(65.)
+            ui._mg_settle(0.7)
+            ui._mg_face_nearby(pos)
+        else:
+            ui._mg_move_to(spec.plane, pos, threshold=1.5, allow_fly=False, speed='walk', timeout=15.)
+    return False
+
+
 class TileWalk:
     def __init__(self, ui, spec):
         self.ui = ui

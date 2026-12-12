@@ -2,6 +2,8 @@
 import math
 import time
 
+import cv2
+
 from alasio.logger import logger
 
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
@@ -16,14 +18,26 @@ OCR_WAVE_CURRENT = Ocr((128, 247, 146, 276), name='OCR_WAVE_CURRENT')
 OCR_WAVE_TOTAL = Ocr((154, 247, 173, 276), name='OCR_WAVE_TOTAL')
 
 
-def _observe(ui, waves):
+def _protected(ui):
+    if ui.field_special_kibo() is not None:
+        logger.warning('Camp: special kibo in the protection radius, leaving')
+        return True
+    if ui.field_kibo_plates():
+        logger.warning('Camp: wild kibo plate visible, leaving')
+        return True
+    return False
+
+
+def _observe(ui, waves, opening=False):
     """Wait for two agreeing HUD reads. Return the number of waves cleared, or None off the challenge."""
     previous = None
-    for _ in ui.loop(skip_first=False, timeout=5.):
+    started = time.monotonic()
+    turns = 0
+    for _ in ui.loop(skip_first=False, timeout=18. if opening else 5.):
         if not ui.is_in_main():
             previous = None
             continue
-        if ui.field_special_kibo() is not None or ui.field_kibo_plates():
+        if _protected(ui):
             return SKIP, None
         combat = bool(ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image))
         cleared = None
@@ -35,6 +49,12 @@ def _observe(ui, waves):
                 previous = None
                 continue
             cleared = int(current)
+            if not combat and ui.device.image is not None:
+                # The grey purification field compresses the contrast of enemy health bars.
+                # Only enhance the detector's input inside a verified wave HUD. The plate
+                # guards and FieldCombat always use the untouched screenshot.
+                enhanced = cv2.addWeighted(ui.device.image, 1.5, ui.device.image, 0., -85.)
+                combat = bool(enemy_bars(enhanced))
         elif waves and combat:
             # A nearby encounter with a red bar is not evidence that the camp has started
             # (PL10044, revisited after opening its chest). Wait for the wave objective.
@@ -42,6 +62,19 @@ def _observe(ui, waves):
             continue
         state = ('combat' if combat else 'quiet', cleared)
         if previous == state:
+            elapsed = time.monotonic() - started
+            if opening and not combat and cleared == 0 and elapsed < 14.:
+                # PL20122 still showed 0/3 after 8.27 s. Its first spawn is at the player's
+                # feet, so facing the spawn point does not look behind the shield.
+                if turns < 2 and elapsed >= 4. + turns * 5.:
+                    fix = ui.minimap.update(ui.device.image, rotation=False)
+                    if (fix.position is not None and fix.camera is not None
+                            and fix.similarity >= 0.68 and fix.inlier >= 0.42):
+                        turns += 1
+                        logger.info(f'Camp: quiet opening after {elapsed:.1f}s, look around ({turns}/2)')
+                        ui.camera_set((fix.camera + 120.) % 360., threshold=20, trials=2)
+                        previous = None
+                continue
             return state
         previous = state
     return FAILED, None
@@ -82,7 +115,7 @@ def clear_camp(ui, spec):
     fights = 0
     returned = False
     while time.monotonic() < deadline:
-        state, cleared = _observe(ui, waves)
+        state, cleared = _observe(ui, waves, bool(waves and not fights and not checked))
         progress = f', waves={cleared}/{waves}' if cleared is not None else ''
         logger.info(f'T{spec.type:02d} pl={spec.id}: {state}{progress}')
         if state in (FAILED, SKIP):
@@ -127,7 +160,7 @@ def clear_camp(ui, spec):
                 point = guards[index]
                 if abs(point[2] - reward[2]) > 4.:
                     return FAILED
-                if not ui.is_in_main() or ui.field_special_kibo() is not None or ui.field_kibo_plates():
+                if not ui.is_in_main() or _protected(ui):
                     return SKIP
                 if math.dist(here, point[:2]) > 3.:
                     ui._mg_move_to(spec.plane, point, threshold=2.5, speed='walk', allow_fly=False, timeout=12.)
@@ -143,7 +176,7 @@ def clear_camp(ui, spec):
         returned = True
         # T03 core 6021280 triggers by proximity (interaction 1007). Return directly to
         # the tagged golden chest. Unrelated 调查/开启 rows and distant loot do not count.
-        if not ui.is_in_main() or ui.field_special_kibo() is not None or ui.field_kibo_plates():
+        if not ui.is_in_main() or _protected(ui):
             return SKIP
         ui._mg_move_to(spec.plane, reward, threshold=1.4, allow_fly=False, timeout=20.)
         if ui.is_in_main() and not ui.is_field_combat():

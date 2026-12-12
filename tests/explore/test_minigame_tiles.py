@@ -214,3 +214,34 @@ def test_pl10172_dry_starter_accepts_sideways_slide_before_hud(monkeypatch):
     monkeypatch.setattr('tasks.explore.minigames.tiles.Timer.reached', lambda self: True)
     assert walk._step(path[0], None)
     assert [c.kwargs.get('hop', False) for c in walk._pulse.call_args_list] == [False, False, True]
+
+
+def test_pl10172_opens_visible_chest_before_walking_inside_its_indicator():
+    from tasks.explore.minigames.tiles import claim_tile_chest
+
+    walk, _ = _board(10172)
+    ui = walk.ui
+    ui.chest_count = 0
+    ui.is_field_combat = ui._mg_is_challenge_hud = lambda: False
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(position=(-533.05, 191.21), similarity=.96, inlier=.75)
+    ui.interact_until_gone = Mock(return_value=True)
+    ui._mg_move_to = Mock()
+    assert claim_tile_chest(ui, walk.spec)
+    assert ui.chest_count == 1
+    ui._mg_move_to.assert_not_called()
+
+
+def test_tile_claim_cannot_use_an_unrelated_prompt_or_active_board(monkeypatch):
+    from tasks.explore.minigames.tiles import claim_tile_chest
+
+    walk, _ = _board(10172)
+    ui = walk.ui
+    ui.is_field_combat = lambda: False
+    ui._mg_is_challenge_hud = lambda: True
+    ui.interact_until_gone = Mock()
+    assert not claim_tile_chest(ui, walk.spec, resume=True)
+    ui._mg_is_challenge_hud = lambda: False
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(position=(-539., 190.3), similarity=.96, inlier=.75)
+    monkeypatch.setattr('tasks.chest.indicator.chest_indicators', lambda ui: [SimpleNamespace(distance=11)])
+    assert not claim_tile_chest(ui, walk.spec, resume=True)
+    ui.interact_until_gone.assert_not_called()

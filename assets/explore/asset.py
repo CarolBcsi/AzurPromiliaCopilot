@@ -21,6 +21,19 @@ EXPLORE_PANEL_CHECK = Asset(
         ),
     )
 )
+# Rolling armadillo transformation control
+MG_BOWLING_ROLL = Asset(
+    path=_path_, name='MG_BOWLING_ROLL',
+    search=(1080, 535, 1230, 684),
+    match=Template.match_template_color,
+    similarity=0.8,
+    template=lambda: (
+        Template(
+            area=(1100, 557, 1210, 665), color=(245, 192, 162)
+            # source='~bowling_masked.webp'
+        ),
+    )
+)
 # 挑战目标 top-left HUD header during an active open-world challenge
 MG_CHALLENGE_CHECK = Asset(
     path=_path_, name='MG_CHALLENGE_CHECK',

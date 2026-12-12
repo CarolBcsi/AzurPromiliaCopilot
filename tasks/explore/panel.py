@@ -492,9 +492,10 @@ def plane_needs_live_calibration(
     return False
 
 
-def read_explore_region_panel(image, plane: int) -> RegionExploreStats:
+def read_explore_region_panel(image, plane: int, *, title: Optional[str] = None) -> RegionExploreStats:
     """OCR a single 1280x720 screenshot of the official 探索度 sub-region panel."""
-    title = OCR_EXPLORE_REGION_TITLE.ocr_single_line(image).strip()
+    if title is None:
+        title = OCR_EXPLORE_REGION_TITLE.ocr_single_line(image).strip()
     region = match_region_by_name(plane, title)
     region_id = region.id if region is not None else None
     region_cn = region.cn if region is not None else (title or f'plane_{plane}')
@@ -655,10 +656,17 @@ def audit_plane_explore_panel(wc, plane: int) -> List[RegionExploreStats]:
     pending_key = None
     pending_stats: Optional[RegionExploreStats] = None
     stall_timer = Timer(14.0, count=10).start()
+    next_retry = Timer(2.8, count=2).start()
     for _ in wc.loop(timeout=90):
-        st = read_explore_region_panel(wc.device.image, pid)
-        key = st.region_id if st.region_id is not None else st.region_cn
-        if st.region_id is not None and key not in seen_keys:
+        # A previous-tab image captured immediately after a click may cost 3 s to OCR.
+        # Check its title *before* processing the counters. Never use OCR elapsed time as
+        # evidence that a click was lost (PL100003 was skipped twice on a slow stream).
+        can_retry = next_retry.reached()
+        title = OCR_EXPLORE_REGION_TITLE.ocr_single_line(wc.device.image).strip()
+        region = match_region_by_name(pid, title)
+        if region is not None and region.id not in seen_keys:
+            st = read_explore_region_panel(wc.device.image, pid, title=title)
+            key = region.id
             # Wait for the sub-region ratio counters & accordion to finish fading in AND stabilize across
             # two consecutive reads so tab transitions never record half-rendered `?` fields.
             panel_ready = (
@@ -682,14 +690,14 @@ def audit_plane_explore_panel(wc, plane: int) -> List[RegionExploreStats]:
                 if pending_stats is not None
                 else None
             )
-            if not panel_ready or pending_key != key or sig != prev_sig:
+            consistent = pending_key == key and sig == prev_sig
+            if not consistent or not panel_ready:
                 pending_key = key
                 pending_stats = st
-                if stall_timer.reached() and (st.astraxiom is not None or st.challenge is not None):
-                    # Fallback after 6s if one row genuinely isn't displayed in this region
-                    pass
-                elif not stall_timer.reached():
+                if not stall_timer.reached() or not consistent:
                     continue
+                if st.astraxiom is None and st.challenge is None:
+                    break
             seen_keys.add(key)
             pending_key = None
             pending_stats = None
@@ -704,12 +712,13 @@ def audit_plane_explore_panel(wc, plane: int) -> List[RegionExploreStats]:
                 break
             wc.device.click(EXPLORE_REGION_NEXT)
             wc.interval_reset(EXPLORE_REGION_NEXT)
+            next_retry.reset()
             continue
 
-        # Still on the previous tab (animation or swallowed click): retry next-tab button with >=2.8s interval
-        # so 2 full OCR cycles complete before concluding the previous click was swallowed
-        if len(results) < max_tabs:
-            wc.click_interval(EXPLORE_REGION_NEXT, interval=2.8)
+        pending_key = pending_stats = None
+        if region is not None and can_retry and len(results) < max_tabs:
+            if wc.click_interval(EXPLORE_REGION_NEXT, interval=2.8):
+                next_retry.reset()
         if stall_timer.reached():
             break
 

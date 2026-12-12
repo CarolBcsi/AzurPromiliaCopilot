@@ -22,7 +22,7 @@ from tasks.map.control.waypoint import FlyMotion, GotoController, Waypoint
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
 
-OCR_SEEDS = DigitCounter((111, 250, 169, 272), name='OCR_T02_SEEDS')
+OCR_SEEDS = DigitCounter((108, 247, 175, 275), name='OCR_T02_SEEDS')
 
 
 def _active(ui):
@@ -81,6 +81,15 @@ def crossed(previous, here, target, radius=2.4):
         return False
     closest = previous[0] + t * dx, previous[1] + t * dz
     return math.dist(closest, target[:2]) <= radius
+
+
+def _overshot(previous, here, target):
+    """The seed is now behind the moving mount. Do not drag a full turn around it."""
+    if previous is None or math.dist(previous, here) < 1:
+        return False
+    remaining = math.dist(here, target[:2])
+    return (2.4 < remaining < 18 and remaining > math.dist(previous, target[:2]) + .5
+            and abs(angle_diff(bearing(previous, here), bearing(here, target))) > 105)
 
 
 def _start(ui, spec, course):
@@ -147,6 +156,8 @@ def _race(ui, course: Course, timer: Timer) -> bool:
     last_score = confirmed = 0
     missed = Timer(1.3)
     retried = set()
+    brakes = {}
+    braking = None
     altitude = course.start[2]
     last_time = timer.current_time()
     try:
@@ -196,7 +207,8 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     previous = None
                 # Only sample around crossings. A cloud frame may miss a 2.4 m seed even on a
                 # straight line. Confirm the game count before driving past a missed seed.
-                if active and (confirmed < index or math.dist(here, course.seeds[index][:2]) <= 6):
+                if active and (braking is not None or confirmed < index
+                               or math.dist(here, course.seeds[index][:2]) <= 6):
                     score = _score(ui, len(course.seeds))
                     if score is not None and score == last_score and confirmed <= score <= index + 1:
                         confirmed = score
@@ -214,15 +226,28 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     last_score = score
                 seed = course.seeds[index]
                 passed = crossed(previous, here, seed) and (not flying or abs(seed[2] - altitude) <= 2.4)
-                if passed or confirmed == index + 1:
+                advanced = passed or confirmed == index + 1
+                if advanced:
                     index += 1
                     logger.info(f'T02: passed seed location {index}/{len(course.seeds)} in {elapsed:.1f}s')
                     if index == len(course.seeds):
                         return True
                     seed = course.seeds[index]
                     controller = None
+                    braking = None
                 if not active:
                     return False
+                if braking is not None:
+                    if elapsed - braking > 3.5:
+                        logger.warning(f'T02: mount kept moving after release at seed {index + 1}')
+                        return False
+                    if previous is None or math.dist(previous, here) > .45 or elapsed - braking < .45:
+                        previous = here
+                        continue
+                    # Two stable fixes after release. Recompute the heading from the stopped
+                    # mount rather than carrying a turn from the previous leg into the retry.
+                    braking = controller = previous = None
+                overshot = not advanced and _overshot(previous, here, seed)
                 travel = bearing(previous, here) if previous and math.dist(previous, here) > 1 else None
                 previous = here
                 if controller is None:
@@ -245,12 +270,21 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                         continue
                 controller.camera_hint(fix.camera)
                 command = controller.step(here, elapsed, local=fix.local)
+                orbit = command.action == 'stuck' and controller.via_orbit_sweep >= 170
+                if course.kind == 0 and (overshot or orbit) and brakes.get(index, 0) < 2:
+                    # PL10039 ran 12.7 m past seed 4, then circled 6–14 m to either side.
+                    logger.info(f'T02: braking before retrying seed {index + 1} from {math.dist(here, seed[:2]):.1f}m')
+                    stick.release()
+                    braking = elapsed
+                    brakes[index] = brakes.get(index, 0) + 1
+                    continue
                 if command.action == 'steer':
                     stick.camera = command.camera
                     stick.steer(command.bearing, run=command.run)
                     # PL20018 is 432 m in 40 seconds. Save the mount sprint for straight
                     # approaches and retain the standard terrain, food and cooldown checks.
                     if (course.kind == 0 and command.run and travel is not None
+                            and math.dist(here, seed[:2]) >= 30 and index not in brakes
                             and controller.start_distance - math.dist(here, seed[:2]) > 2
                             and abs(angle_diff(command.bearing, travel)) < 10
                             and dash.reached() and ui._nav_mount_dash_due(waypoint, here)):

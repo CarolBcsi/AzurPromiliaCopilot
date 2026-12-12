@@ -2,8 +2,10 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 
+from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames import camps
 from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.explore.minigames.runner import WorldMinigames
@@ -60,6 +62,67 @@ def test_wave_counter_needs_two_agreeing_reads(monkeypatch):
     monkeypatch.setattr(camps.OCR_WAVE_CURRENT, 'ocr_single_line', lambda _: '')
     monkeypatch.setattr(camps.OCR_WAVE_TOTAL, 'ocr_single_line', lambda _: '3')
     assert camps._observe(ui, 3) == (FAILED, None)
+
+
+def _opening(ui, monkeypatch):
+    clock = SimpleNamespace(seconds=0.)
+    monkeypatch.setattr(camps, 'time', SimpleNamespace(monotonic=lambda: clock.seconds))
+    ui.appear = lambda *a, **k: True
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, camera=30. + ui.camera_set.call_count * 120., similarity=0.98, inlier=0.75)
+    monkeypatch.setattr(camps.OCR_WAVE_CURRENT, 'ocr_single_line', lambda _: '0')
+    monkeypatch.setattr(camps.OCR_WAVE_TOTAL, 'ocr_single_line', lambda _: '3')
+
+    def frames(**kw):
+        while clock.seconds < kw['timeout']:
+            clock.seconds += 1.
+            yield None
+
+    ui.loop = frames
+    return clock
+
+
+def test_20122_opening_waits_for_hostile_activity_and_turns_on_measured_camera(monkeypatch):
+    ui, _ = _camp(20122, monkeypatch)
+    clock = _opening(ui, monkeypatch)
+    ui.is_combo = lambda: clock.seconds >= 11.
+    assert camps._observe(ui, 3, opening=True) == ('combat', 0)
+    assert clock.seconds == 12.
+    assert [c.args[0] for c in ui.camera_set.call_args_list] == [150., 270.]
+    ui.field_fight.assert_not_called()
+
+
+def test_20122_opening_times_out_quietly_or_stops_immediately_for_a_kibo(monkeypatch):
+    ui, _ = _camp(20122, monkeypatch)
+    clock = _opening(ui, monkeypatch)
+    assert camps._observe(ui, 3, opening=True) == ('quiet', 0)
+    assert 8.27 < clock.seconds <= 18.
+    clock.seconds = 0.
+    ui.camera_set.reset_mock()
+    ui.field_kibo_plates = lambda: [object()] if clock.seconds >= 6. else []
+    assert camps._observe(ui, 3, opening=True) == (SKIP, None)
+    assert clock.seconds == 6. and ui.camera_set.call_count == 1
+    ui.field_fight.assert_not_called()
+
+
+def test_20126_grey_shield_does_not_hide_bar_or_change_the_image_seen_by_guards(monkeypatch):
+    ui, _ = _camp(20126, monkeypatch)
+    _opening(ui, monkeypatch)
+    # Measured 01:47:04. The 72x2 core has a red peak of 203 over a 172-bright edge.
+    image = np.full((720, 1280, 3), 172, np.uint8)
+    image[272:274, 854:926] = (203, 105, 115)
+    image[259:265, 858:878] = 220
+    ui.device.image = image.copy()
+    assert not enemy_bars(image)
+    monkeypatch.setattr(camps, 'enemy_bars', enemy_bars)
+    assert camps._observe(ui, 3, opening=True) == ('combat', 0)
+    assert np.array_equal(ui.device.image, image)
+    # The same scene outside an active wave must not trigger the additional detector.
+    ui.appear = lambda *a, **k: False
+    assert camps._observe(ui, 3) == ('quiet', None)
+    ui.appear = lambda *a, **k: True
+    ui.field_special_kibo = lambda: ('shiny',)
+    assert camps._observe(ui, 3) == (SKIP, None)
 
 
 def test_t03_20126_single_win_or_timeout_is_not_the_end(monkeypatch):

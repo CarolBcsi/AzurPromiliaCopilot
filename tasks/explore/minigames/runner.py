@@ -28,7 +28,6 @@ from assets.explore.asset import (
     MG_MUSIC_RESUME,
     MG_PHOTO_FOUND,
     MG_PHOTO_LOCK,
-    MG_RESTART,
     MG_SUBMAP_CHALLENGE_CHECK,
     MG_SUBMAP_RESTART,
 )
@@ -50,7 +49,6 @@ from tasks.explore.collectibles import (
 )
 from tasks.explore.minigames.data import (
     MinigameSpec,
-    best_bowling_angles,
     minigame_spec,
     minigame_specs,
     minigame_targets,
@@ -75,8 +73,6 @@ OCR_MG_DIALOG = Ocr((290, 220, 990, 520), name='OCR_MG_DIALOG')
 
 # Live-calibrated common minigame HUD buttons (verified on 1280x720 T19)
 MG_EXIT_BUTTON = ClickButton((20, 22, 64, 66), name='MG_EXIT_BUTTON')
-MG_RESTART_BUTTON = ClickButton((20, 186, 126, 218), name='MG_RESTART_BUTTON')
-MG_LAUNCH_BUTTON = ClickButton((1128, 582, 1184, 638), name='MG_LAUNCH_BUTTON')
 MG_CONFIRM_BLANK = ClickButton((580, 610, 700, 660), name='MG_CONFIRM_BLANK')
 SCENIC_VIEW_NEXT = ClickButton((734, 620, 774, 656), name='SCENIC_VIEW_NEXT')
 _PROGRESS_PAIR_RE = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
@@ -912,21 +908,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if not path_wps:
             logger.warning(f'T08 pl={spec.id}: no valid tile path found')
             return FAILED
-        from tasks.explore.minigames.tiles import TileWalk
+        from tasks.explore.minigames.tiles import TileWalk, claim_tile_chest
 
+        self._mg_dismount()
+        if claim_tile_chest(self, spec, resume=True):
+            return DONE
         if not TileWalk(self, spec).walk(path_wps):
             return FAILED
         self._mg_settle(1.5)
-        chests = spec.objects_by_spawner(50030)
-        if not chests or not self.is_in_main():
-            return FAILED
-        pos = spec.object_world_pos(chests[0])
-        if not self._mg_move_to(spec.plane, pos, threshold=1.3, allow_fly=False, speed='walk', timeout=15):
-            return FAILED
-        if not self.interact_until_gone(CHEST_INTERACTIONS, wait=4.0, settle=0.6):
-            return FAILED
-        self.chest_count += 1
-        return DONE
+        return DONE if claim_tile_chest(self, spec) else FAILED
 
     def solve_t29_guarded_cage(self, spec: MinigameSpec) -> str:
         """
@@ -1816,82 +1806,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     # ------------------------------------------------------------------
 
     def solve_t19_armadillo_bowling(self, spec: MinigameSpec) -> str:
-        """
-        Type 19 (`滚地飞犰`击倒木桶, 6 instances, 3★ target = `spec.target_3star_score` = 4..6):
-        Computes exact top-3 angular barrel lanes from launch anchor `spec.pos` -> `6040750` barrels,
-        transforms via `'奇波变身'`, aims camera along each lane bearing, holds `MG_LAUNCH_BUTTON`
-        (`(1156, 610)`) proportional to lane range, and auto-retries via `MG_RESTART_BUTTON`
-        until `knocked >= target_3star_score`!
-        """
-        barrels = spec.objects_by_spawner(6040750)
-        if not barrels:
-            return SKIP
-        barrel_xz = [(spec.pos[0] + b.dx, spec.pos[1] + b.dz) for b in barrels]
-        shots = best_bowling_angles((spec.pos[0], spec.pos[1]), barrel_xz, cone_deg=11.5, shots=3)
-        if not shots:
-            return SKIP
-        goal_3star = spec.target_3star_score or 6
+        """T19 滚地飞犰."""
+        from tasks.explore.minigames.bowling import play_bowling
 
-        self._mg_move_to(spec.plane, spec.pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0)
-        self._mg_dismount()
-        # Pre-align world camera to first shot bearing before entering transform HUD
-        if hasattr(self, 'camera_set'):
-            self.camera_set(shots[0][0], threshold=6)
-        trig = self._mg_trigger_prompt(spec, keywords=('奇波变身', '挑战', '开始', '互动', '调查'), wait_s=3.5)
-        if trig is None:
-            return FAILED
-        self._mg_settle(1.8)
-        self._mg_dismiss_intro()
-
-        for retry_idx in range(3):
-            jitter = (0.0, -4.0, 4.0)[retry_idx]
-            cur_angle = shots[0][0]
-            best_knocked = 0
-            for shot_i, (target_deg, mean_dist, _cnt) in enumerate(shots):
-                desired = (target_deg + jitter) % 360.0
-                delta_deg = ((desired - cur_angle + 180.0) % 360.0) - 180.0
-                if abs(delta_deg) >= 2.0 and hasattr(self, 'joystick'):
-                    self.joystick.camera_turn(delta_deg)
-                    self._mg_settle(0.5)
-                cur_angle = desired
-
-                hold_ms = int(max(650, min(1650, round(mean_dist * 95.0))))
-                cx, cy = 1156, 610
-                logger.info(
-                    f'T19 pl={spec.id} retry={retry_idx + 1} shot={shot_i + 1}: '
-                    f'bearing={desired:.1f}° dist={mean_dist:.1f}m hold={hold_ms}ms'
-                )
-                tb = self.device.touch
-                tb.down(cx, cy).commit().wait(hold_ms).up().commit()
-                tb.send()
-                self._mg_settle(3.8)
-
-                goal_txt = ' '.join(r.ocr_text for r in OCR_MG_TOP_LEFT_GOAL.detect_and_ocr(self.device.image))
-                prog = parse_progress_pair(goal_txt)
-                if prog is not None:
-                    best_knocked = max(best_knocked, prog[0])
-                    logger.info(f'T19 pl={spec.id}: progress {prog[0]}/{prog[1]} (3★ need {goal_3star})')
-                    if best_knocked >= goal_3star:
-                        self._mg_settle(2.0)
-                        self._mg_safe_exit()
-                        return self._mg_claim_all_rewards(spec, require_chest=False)
-                if self.is_in_main():
-                    if best_knocked >= goal_3star:
-                        return self._mg_claim_all_rewards(spec, require_chest=False)
-                    return FAILED
-
-            if best_knocked >= goal_3star:
-                self._mg_safe_exit()
-                return self._mg_claim_all_rewards(spec, require_chest=False)
-            if retry_idx < 2:
-                logger.info(f'T19 pl={spec.id}: got {best_knocked}/{goal_3star}, clicking 重新挑战 for 3★ retry')
-                if not (hasattr(self, 'appear_then_click') and self.appear_then_click(MG_RESTART)):
-                    self.device.click(MG_RESTART_BUTTON)
-                self._mg_settle(1.8)
-        self._mg_dismiss_intro()
-
-        self._mg_safe_exit()
-        return FAILED
+        return play_bowling(self, spec)
 
     def solve_t26_dulu_herding(self, spec: MinigameSpec) -> str:
         """T26 嘟噜回巢. Start the timed challenge and drive the actual qibo into the pen."""
@@ -1907,65 +1825,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         return mount_race(self, spec)
 
     def solve_t05_chick_seeds(self, spec: MinigameSpec) -> str:
-        """
-        Type 5 (`变身菜鸡`, 7 instances, 3★ collect all `tag='zz'` seeds, spawns 3 chests):
-        Transform via `'奇波变身'` at `npc` (`6041161`), sweep every `tag='zz'` (`6021410`) seed in
-        nearest-neighbor order (including elevated seeds via jump/glide), exit cleanly, and claim all 3 chests!
-        """
-        seeds = list(spec.objects_by_tag('zz') or spec.objects_by_spawner(6021410))
-        if not seeds:
-            return SKIP
-        starts = spec.objects_by_tag('npc') or spec.objects_by_spawner(6041161)
-        start_pos = spec.object_world_pos(starts[0]) if starts else spec.pos
-        self._mg_move_to(spec.plane, start_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0)
-        self._mg_dismount()
-        first_seed = min(
-            seeds,
-            key=lambda o: math.hypot((spec.pos[0] + o.dx) - start_pos[0], (spec.pos[1] + o.dz) - start_pos[1]),
-        )
-        first_wp = spec.object_world_pos(first_seed)
-        first_deg = math.degrees(math.atan2(first_wp[0] - start_pos[0], first_wp[1] - start_pos[1])) % 360.0
-        if hasattr(self, 'camera_set'):
-            self.camera_set(first_deg, threshold=8)
-        here_pre = getattr(getattr(self, 'minimap', None), 'position', None) or (start_pos[0], start_pos[1])
-        self._mg_dr_pos = (float(here_pre[0]), float(here_pre[1]))
-        self._mg_dr_cam = first_deg
-        self._mg_dr_speed_mps = 6.2
-        trig = self._mg_trigger_prompt(spec, keywords=('奇波变身', '变身', '挑战', '对话', '开始', '互动'), wait_s=3.5)
-        if trig is None:
-            return self._mg_claim_all_rewards(spec, require_chest=True)
-        self._mg_settle(2.2)
-        self._mg_dismiss_intro(start_drawer=True)
-        has_live_device = isinstance(getattr(getattr(getattr(self, 'device', None), 'image', None), 'ndim', None), int)
-        if has_live_device and not self.is_in_main() and not self._mg_is_challenge_hud():
-            logger.warning(f'T05 pl={spec.id}: challenge drawer did not transition to active HUD, exiting safely')
-            self._mg_safe_exit()
-            return FAILED
+        """T05 变身菜鸡. Collect the tagged seeds and verify the actual tier before claiming rewards."""
+        from tasks.explore.minigames.chick import chick_seeds
 
-        cur_xz = (start_pos[0], start_pos[1])
-        remaining = list(seeds)
-        while remaining:
-            nxt = min(
-                remaining,
-                key=lambda o: math.hypot((spec.pos[0] + o.dx) - cur_xz[0], (spec.pos[1] + o.dz) - cur_xz[1]),
-            )
-            remaining.remove(nxt)
-            wp = spec.object_world_pos(nxt)
-            if not self._mg_move_to(spec.plane, wp, threshold=1.6, allow_fly=False, speed='run', timeout=12.0):
-                if has_live_device and not self.is_in_main() and not self._mg_is_challenge_hud():
-                    self._mg_safe_exit()
-                    return FAILED
-            if nxt.dy > 1.6 and hasattr(self, 'joystick'):
-                self.joystick.jump()
-                self._mg_settle(0.6)
-                if nxt.dy > 3.5:
-                    self.joystick.jump()
-                    self._mg_settle(0.6)
-            cur_xz = (wp[0], wp[1])
-
-        self._mg_settle(2.0)
-        self._mg_safe_exit()
-        return self._mg_claim_all_rewards(spec, require_chest=True)
+        return chick_seeds(self, spec)
 
     def mg_stats(self) -> MinigameStats:
         stats = getattr(self, '_mg_stats', None)

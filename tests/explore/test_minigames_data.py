@@ -222,7 +222,7 @@ def test_reconcile_reopens_failed_before_done():
 
 
 def test_regional_explore_kibos_and_t19_bowling_angles():
-    from tasks.explore.minigames.data import best_bowling_angles
+    from tasks.explore.minigames.bowling import bowling_lanes
     from tasks.explore.minigames.runner import parse_progress_pair
     from tasks.map.route.extra import load_explore_extra, regional_explore_kibos
 
@@ -240,14 +240,10 @@ def test_regional_explore_kibos_and_t19_bowling_angles():
     t19 = minigame_specs(types=[19])
     assert len(t19) == 6
     for spec in t19:
-        barrels = spec.objects_by_spawner(6040750)
-        assert len(barrels) >= 6
-        shots = best_bowling_angles(
-            (spec.pos[0], spec.pos[1]),
-            [(spec.pos[0] + b.dx, spec.pos[1] + b.dz) for b in barrels],
-            cone_deg=11.5,
-            shots=3,
-        )
+        barrels = spec.objects_by_spawner(6021640)
+        assert barrels == spec.objects_by_tag('blq')
+        assert len(barrels) in (6, 10)
+        shots = bowling_lanes(spec)
         assert 1 <= len(shots) <= 3
-        # 3 angular shots from launch anchor cover way above the 3-star requirement on all 6 T19 challenges
+        # Nominal angular coverage, independent of collisions with the Rebound0 rails.
         assert sum(cnt for _deg, _dist, cnt in shots) >= (spec.target_3star_score or 6)

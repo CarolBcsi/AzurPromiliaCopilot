@@ -228,3 +228,68 @@ def test_t02_pl10039_rechecks_missed_seed_from_the_counter(monkeypatch, clock):
     assert not race._race(ui, course, Timer(50).start())
     assert ui.joystick.__enter__.return_value.steer.call_args.args[0] == 180
     ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t02_pl10039_brakes_at_missed_fourth_seed_and_reacquires_from_rest(clock):
+    ui = _ui()
+    actual = race.Course.from_spec(minigame_spec(10039))
+    seed = actual.seeds[3]
+    course = replace(actual, seeds=(seed,))
+    # Trace the missed fourth seed from the water side. The first moving fix after
+    # braking is still drifting. Re-steer only when both following fixes agree.
+    coords = [
+        (-391.55, -416.96), (-390.7, -404.1), (-388.7, -396.0), (-387.0, -389.7),
+        (-386.6, -388.9), (-386.55, -388.9), seed[:2],
+    ]
+    ui.minimap.update.side_effect = [_fix(*point) for point in coords]
+    log = []
+    stick = ui.joystick.__enter__.return_value
+    stick.steer.side_effect = lambda angle, **kw: log.append((clock.now, angle))
+    stick.release.side_effect = lambda: log.append((clock.now, 'brake'))
+
+    def frames(**kw):
+        for _ in coords:
+            clock.tick(.8)
+            yield None
+
+    ui.loop.side_effect = frames
+    assert race._race(ui, course, Timer(50).start())
+    assert [action for _, action in log].count('brake') == 1
+    assert log[-2][1] == 'brake'
+    assert log[-1][0] - log[-2][0] == pytest.approx(2.4)
+    assert log[-1][1] == pytest.approx(180, abs=3)
+    stick.dash.assert_not_called()
+
+
+def test_t02_pl10039_short_straights_need_no_extra_dash(clock):
+    ui = _ui()
+    course = race.Course((0, 0, 0), (0, 0, 0), ((0, 25, 0),), 0, 60, 120)
+    ui.minimap.update.side_effect = [_fix(0, z) for z in (0, 5, 12, 20, 25)]
+    ui._nav_mount_dash_due.return_value = True
+
+    def frames(**kw):
+        for _ in range(5):
+            clock.tick(.5)
+            yield None
+
+    ui.loop.side_effect = frames
+    assert race._race(ui, course, Timer(120).start())
+    ui.joystick.__enter__.return_value.dash.assert_not_called()
+
+
+def test_t02_stops_a_close_orbit_instead_of_chasing_around_the_seed(clock):
+    ui = _ui()
+    course = race.Course((5, 0, 0), (5, 0, 0), ((0, 0, 0),), 0, 60, 120)
+    # A perfect half circle keeps the distance constant. The overshoot heuristic alone
+    # will not catch this case. The mount controller identifies the orbit at 180 degrees.
+    positions = [(5, 0), (0, 5), (-5, 0), (-5.1, 0), (0, 0)]
+    ui.minimap.update.side_effect = [_fix(*p) for p in positions]
+
+    def frames(**kw):
+        for _ in positions:
+            clock.tick(.5)
+            yield None
+
+    ui.loop.side_effect = frames
+    assert race._race(ui, course, Timer(120).start())
+    ui.joystick.__enter__.return_value.release.assert_called_once()
