@@ -40,7 +40,6 @@ T35_BOARD_ROI = (270, 78, 1010, 644)
 T41_PLAYFIELD_ROI = (80, 115, 1200, 635)
 OCR_T41_SCORE = Ocr((1060, 18, 1245, 92), name='OCR_T41_SCORE')
 # Compact join/result regions for T16 DieDieLe & T18 MusicGame (never run full-screen OCR inside real-time loops)
-OCR_T16_JOIN = Ocr((320, 180, 1215, 625), name='OCR_T16_JOIN')
 OCR_T16_RESULT = Ocr((380, 120, 900, 565), name='OCR_T16_RESULT')
 
 # Exact 26-step Hamiltonian path on Z_3^3 visiting all 27 (上层=0, 中层=1, 下层=2) states without repeats
@@ -365,7 +364,10 @@ class ExtraMinigameSolversMixin:
 
     def solve_t16_zuzanka_stack(self, spec: MinigameSpec) -> str:
         """Start only from the build row. An existing tower offers a single-tap teardown."""
+        from assets.explore.asset import MG_DRAWER_START
         from tasks.explore.minigames.runner import FORBIDDEN_DIALOG_WORDS
+        from tasks.explore.minigames.totem import inspect_totem
+        from tasks.map.world.world import DONE
 
         bases = spec.objects_by_tag('base') or spec.objects_by_spawner(6044001, 6040970, 6044000)
         if len(bases) != 1:
@@ -373,37 +375,27 @@ class ExtraMinigameSolversMixin:
         self._mg_dismount()
         if not self._t16_start(spec, spec.object_world_pos(bases[0])):
             return FAILED
-        self._mg_settle(1.4)
-
-        params = spec.parsed_params()
-        is_active_jenga = params.get('IsActiveJenga') == '1'
-        rows = OCR_T16_JOIN.detect_and_ocr(self.device.image)
-        joined = ' '.join(r.ocr_text for r in rows)
-        if any(bad in joined for bad in FORBIDDEN_DIALOG_WORDS):
-            logger.warning(f'T{spec.type:02d} pl={spec.id}: forbidden keyword in join page {joined[:80]!r}, aborting')
-            self._mg_safe_exit()
-            return SKIP
-        if '不足' in joined:
-            logger.info(f'T{spec.type:02d} pl={spec.id}: insufficient Yuni/totems ({joined[:60]!r}), skipping')
-            self._mg_safe_exit()
-            return SKIP
-        if self.appear(POPUP_CONFIRM):
+        tiers = inspect_totem(self)
+        if tiers is None:
             return FAILED
-        if not is_active_jenga:
-            if self.is_in_main() or '祖赞卡' not in joined:
-                return FAILED
-            clicked_join = False
-            for r in rows:
-                t = str(r.ocr_text or '').replace(' ', '')
-                if t in ('搭建祖赞卡之梯', '搭建', '开始挑战', '开始'):
-                    self.device.click(r.button)
-                    clicked_join = True
-                    break
-            if not clicked_join:
-                return FAILED
-            self._mg_settle(1.8)
+        if tiers == (0, 1, 2):
+            # The green ticks persist when the physical tower has been taken down.
+            # Do not start a new round to check a previously completed challenge.
+            logger.info(f'T16 pl={spec.id}: all three rewards checked on the challenge panel')
+            self.device.key_back()
+            for _ in self.loop(skip_first=False, timeout=5.):
+                if self.appear(POPUP_CONFIRM):
+                    return FAILED
+                if self.is_in_main():
+                    self._mg_checked_totem = spec.id
+                    return DONE
+            return FAILED
+        if not self.appear_then_click(MG_DRAWER_START):
+            return FAILED
+        self._mg_settle(1.8)
         self._mg_dismiss_intro()
 
+        params = spec.parsed_params()
         target_max = int(params.get('TargetMaxCount', 20) or 20)
         max_drops = max(target_max + 4, (spec.target_3star_score or 12) + 4)
         is_cloud = getattr(getattr(self.config, 'Alas', None), 'Game', None) is not None and (
@@ -459,11 +451,15 @@ class ExtraMinigameSolversMixin:
         self._mg_safe_exit()
         return self._mg_claim_all_rewards(spec, require_chest=True)
 
-    def _t18_sync(self, notes):
+    def _t18_sync(self, charts):
         from assets.base.popup.asset import GUIDE_CARD_CHECK
-        from tasks.explore.minigames.flower_music import controls_visible, note_heads, sync_origin
+        from tasks.explore.minigames.flower_music import (
+            HIT_X, SCROLL_SPEED, controls_visible, identify_chart, opening_heads,
+        )
 
         controls_at = None
+        observations = []
+        intervals = []
         start = _time.monotonic()
         for _ in self.loop(skip_first=False, timeout=24.0):
             end = _time.monotonic()
@@ -473,17 +469,26 @@ class ExtraMinigameSolversMixin:
             if self.appear(GUIDE_CARD_CHECK):
                 self.handle_guide_card()
                 controls_at = None
+                observations.clear()
+                intervals.clear()
                 continue
             if self.is_in_main() or not controls_visible(self):
                 continue
             if controls_at is None:
                 controls_at = captured
                 continue
-            match = sync_origin(controls_at, captured, note_heads(self.device.image), notes)
+            intervals.append(frame_time)
+            if self.appear(POPUP_CONFIRM):
+                return None
+            for kind, x in opening_heads(self.device.image):
+                observations.append((captured + (x - HIT_X) / SCROLL_SPEED, kind))
+            match = identify_chart(charts, controls_at, observations)
             if match:
-                origin, index = match
-                logger.info(f'T18: acquired chart note {index + 1}, frame interval {frame_time:.3f}s')
-                return origin, frame_time
+                track, origin = match
+                interval = float(np.median(intervals[-5:]))
+                logger.info(f'T18: matched {track} on {len(observations)} note observations, '
+                            f'frame interval {interval:.3f}s')
+                return track, origin, interval
         return None
 
     def _t18_result(self, spec):
@@ -527,12 +532,12 @@ class ExtraMinigameSolversMixin:
             adjust_origin, controls_visible, input_lead, note_heads, play_due,
         )
 
-        params = spec.parsed_params()
-        track = params.get('noteTrackName', '')
-        notes = resolve_music_chart(load_minigames().get('music', {}), track, params.get('musicName', ''))
-        chords = group_music_chords(notes)
+        # PL20213 and PL20357 both specify the same P3 track and audio event.
+        # The former actually plays beatgame_08, the latter beatgame_01.
+        db = load_minigames().get('music', {})
+        charts = {k: resolve_music_chart(db, k) for k in db if k.startswith('beatgame_')}
         starts = spec.objects_by_tag('base') or spec.objects_by_spawner(6021180)
-        if not chords or len(starts) != 1:
+        if not any(charts.values()) or len(starts) != 1:
             return SKIP
         start_pos = spec.object_world_pos(starts[0])
         if not self._mg_move_to(spec.plane, start_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=22.0):
@@ -544,11 +549,13 @@ class ExtraMinigameSolversMixin:
 
         self.device.screenshot_interval_set(0.1)
         try:
-            match = self._t18_sync(notes)
+            match = self._t18_sync(charts)
             if match is None:
-                logger.warning(f'T18 pl={spec.id}: could not synchronise with {track}')
+                logger.warning(f'T18 pl={spec.id}: missing or ambiguous song opening')
                 return FAILED
-            origin, frame_time = match
+            track, origin, frame_time = match
+            notes = charts[track]
+            chords = group_music_chords(notes)
             lead = input_lead(frame_time)
             logger.info(f'T18 pl={spec.id}: {len(chords)} notes, synced at {_time.monotonic() - origin:.3f}s '
                         f'with {lead:.3f}s input lead')

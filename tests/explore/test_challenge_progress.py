@@ -68,6 +68,7 @@ def scored_board(spec):
     ui.loop = lambda **kwargs: range(4)
     ui.interact_rows = lambda _: []
     ui.is_in_main = lambda: True
+    ui.appear = lambda *a, **k: False
     ui._mg_is_challenge_hud = ui.is_field_combat = lambda: False
     ui._mg_settle = lambda *_: None
     ui._mg_dismount = lambda: None
@@ -316,3 +317,28 @@ def test_misty_forest_one_discrepancy_keeps_confirmed_music_and_other_clears(tmp
     assert reconcile_route_record(rec, [stats], panel_updated_at={101000: 1050}) == {'minigame': 1}
     assert [t.ref for t in targets if rec.available(t)] == [20259]
     assert not reconcile_route_record(rec, [stats])
+
+
+def test_pl20275_claim_modal_cannot_hide_the_final_row(monkeypatch):
+    from tasks.explore.minigames import rewards
+
+    ui = scored_board(minigame_spec(20275))
+    clicks = []
+    ui.device.click = clicks.append
+    ui.appear = lambda asset: asset == rewards.GET_REWARD and ui.device.image == 'reward'
+    ui.appear_then_click = lambda *a, **k: clicks.append('dismiss')
+    ui.is_in_main = lambda: ui.device.image != 'reward'
+    ui.interact_rows = lambda _: [
+        SimpleNamespace(center=(810, y), button='open') for y in (320, 365, 415)[:ui.device.image]
+    ]
+
+    def loop(**kwargs):
+        for frame in [3, 3, 2, 2, 1, 1, 0, 'reward', 1, 1, 0, 0]:
+            ui.device.image = frame
+            yield None
+
+    ui.loop = loop
+    monkeypatch.setattr(rewards.Timer, 'reached', lambda self: True)
+    assert rewards._collect_cluster(ui, 3, ui.minimap.position)
+    assert clicks == ['open', 'open', 'open', 'dismiss', 'open']
+    assert ui.chest_count == 3

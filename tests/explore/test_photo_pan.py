@@ -136,3 +136,15 @@ def test_dim_alert_requires_a_matching_shaded_crate(playable, pos, width, marker
     assert _steps(playable, frame)[1] == pytest.approx(expected, abs=1)
     frame[cy + half:cy + width, cx - half:cx + half] = 50
     assert _steps(playable, frame)[1] == (-100, 55)
+
+
+def test_pl20248_river_camera_matches_shaded_crate_at_measured_zoom(monkeypatch):
+    from types import SimpleNamespace
+    from tasks.explore.minigames import photo
+
+    def button(asset):
+        assert asset == photo.MG_PHOTO_RIVER_CRATE
+        return SimpleNamespace(match=lambda image: SimpleNamespace(area=(636, 482, 654, 501)))
+
+    monkeypatch.setattr(photo, 'get_button', button)
+    assert _steps(20248, _frame())[1] == (7, 81)

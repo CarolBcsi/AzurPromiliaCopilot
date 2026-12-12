@@ -265,3 +265,18 @@ def test_t35_complete_deal_still_needs_gold_confirmation():
     assert play_board(ui, spec, T35_BOARD_ROI) == FAILED
     assert ui.device.click.call_count == sum(args[-1])
     ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
+
+
+def test_pl20276_selected_blue_icon_requires_green_texture_and_overall_similarity():
+    from tasks.explore.minigames.kibo_link import _selected_texture
+
+    # Synthetic orthogonal colour changes with .60 whole-patch similarity
+    # and .90 green-channel similarity, including a green highlight negative.
+    spectrum = np.array([.38, .90, .52])
+    expected = np.tile([1., 1., 1., 0., 0., 0.], 2) / np.sqrt(6)
+    picked = np.tile(np.r_[spectrum, np.sqrt(1 - spectrum ** 2)], 2) / np.sqrt(6)
+    assert _selected_texture(picked, expected)
+    assert not _selected_texture(-np.roll(picked, 3), expected)
+    assert not _selected_texture(np.zeros_like(picked), expected)
+    picked[::3] = 0.
+    assert not _selected_texture(picked, expected)

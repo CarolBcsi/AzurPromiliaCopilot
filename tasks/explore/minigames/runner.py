@@ -1869,12 +1869,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return SKIP
         logger.hr(f'Minigame T{spec.type:02d} pl={spec.id} (3★={spec.target_3star_score})', level=2)
         before_chests = self.chest_count
+        self._mg_checked_totem = None
         res = FAILED
         try:
             res = solver(spec)
             # T04 checks transfer to the opposite gate. T21 checks the found banner twice,
             # then a shutter press and automatic return to the world (direct reward).
-            if res == DONE and self.chest_count == before_chests and spec.type not in (4, 21):
+            checked = spec.type in (7, 16) and self._mg_checked_totem == spec.id
+            if res == DONE and self.chest_count == before_chests and spec.type not in (4, 21) and not checked:
                 here = getattr(getattr(self, 'minimap', None), 'position', None)
                 if here is not None and math.dist(here, stop.position) > 25.0:
                     self._mg_move_to(spec.plane, spec.pos, threshold=11.5, allow_fly=not spec.forbid_fly, timeout=18.0)

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.explore.minigames.data import MinigameSpec
 from tasks.map.world.world import DONE, FAILED, SKIP
@@ -45,7 +46,22 @@ def _collect_cluster(ui, size, here):
     tapped = False
     attempts = 0
     previous = None
+    dismissed = False
     for _ in ui.loop(skip_first=False, timeout=9. * size):
+        # PL20275: the silver reward appeared over the still-visible chest list.
+        # The final tap landed on the animation. Do not treat the covered row as gone.
+        if ui.appear(POPUP_CONFIRM):
+            return False
+        if ui.appear(GET_REWARD):
+            if not tapped:
+                return False
+            ui.appear_then_click(GET_REWARD, interval=1.5)
+            previous = None
+            dismissed = True
+            continue
+        if dismissed and not ui.is_in_main():
+            continue
+        dismissed = False
         if not ui.is_in_main() or ui.is_field_combat():
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)

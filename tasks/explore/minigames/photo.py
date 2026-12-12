@@ -5,6 +5,9 @@ import math
 import cv2
 import numpy as np
 
+from assets.explore.asset import MG_PHOTO_RIVER_CRATE
+from module.base.button import get_button
+
 # Absolute offsets from the selected view. The runner checks the actual framing
 # before touching the shutter, including on the opening frame.
 _GRID = (
@@ -154,6 +157,14 @@ def _offset(spec, image):
     if targets[0].spawner == 30050:
         subject = _alert(image)
         sx, sy = 1.55, 2.55
+        if subject is None:
+            river = get_button(MG_PHOTO_RIVER_CRATE).match(image)
+            if river:
+                # PL20248, camera 2: dragging (-100,55) moves the 18px crate
+                # from (645,491) to (721,402). The far views have a different zoom.
+                x1, y1, x2, y2 = river.area
+                subject = (x1 + x2) / 2., (y1 + y2) / 2.
+                sx, sy = .76, 1.62
         if subject is None:
             subject = _braced_crate(image)
             sx, sy = 1.35, 2.62

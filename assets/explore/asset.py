@@ -46,6 +46,17 @@ MG_CHALLENGE_CHECK = Asset(
         ),
     )
 )
+MG_DRAWER_CHECKED = Asset(
+    path=_path_, name='MG_DRAWER_CHECKED',
+    search=(820, 269, 865, 470),
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(835, 308, 851, 324), color=(168, 190, 172)
+            # source='~drawer_checked_masked.webp'
+        ),
+    )
+)
 MG_DRAWER_GOLD = Asset(
     path=_path_, name='MG_DRAWER_GOLD',
     search=(804, 275, 859, 354),
@@ -244,6 +255,17 @@ MG_PHOTO_LOCK = Asset(
         ),
     )
 )
+MG_PHOTO_RIVER_CRATE = Asset(
+    path=_path_, name='MG_PHOTO_RIVER_CRATE',
+    search=(400, 245, 922, 632),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(636, 482, 654, 501), color=(47, 51, 41)
+            # source='~river_masked.webp'
+        ),
+    )
+)
 # 重新挑战 top-left HUD button during an active open-world challenge
 MG_RESTART = Asset(
     path=_path_, name='MG_RESTART',
@@ -291,6 +313,17 @@ MG_SUBMAP_RESTART = Asset(
         Template(
             area=(27, 292, 117, 314), color=(63, 106, 108)
             # source='~T31_pl20242_f47.webp'
+        ),
+    )
+)
+MG_TOTEM_TITLE = Asset(
+    path=_path_, name='MG_TOTEM_TITLE',
+    search=(910, 47, 1111, 108),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(935, 60, 1086, 86), color=(173, 182, 187)
+            # source='~drawer_checked_masked.webp'
         ),
     )
 )

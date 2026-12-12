@@ -13,6 +13,16 @@ from module.base.button import ClickButton
 from tasks.map.world.world import FAILED
 
 
+def _selected_texture(current, expected):
+    if current @ expected >= .65:
+        return True
+    # PL20276, pair 16: the green rim changes the red/blue contrast of a small
+    # light-blue icon. Its green channel retains the shape (.90, other faces < .34).
+    a, b = current[1::3], expected[1::3]
+    norm = np.linalg.norm(a) * np.linalg.norm(b)
+    return norm > .05 and a @ b >= .84 * norm and current @ expected >= .50
+
+
 def _layout(image, width, height, disabled, roi):
     """Fit the white card faces to the actual grid. PL20280 has a fully empty middle column."""
     if not isinstance(image, np.ndarray) or image.ndim != 3 or image.shape[2] != 3:
@@ -101,7 +111,7 @@ class LinkBoard:
                 # The green background overwhelms small icons (PL20275: full-card
                 # correlation 0.53, centre 0.70). Require the picture to persist.
                 inner = _features(image, {cell: (x, y)}, self.radius // 2 - 1)
-                if correlation[i] < 0.60 and inner[1][0] @ self.centers_texture[i] < 0.65:
+                if correlation[i] < 0.60 and not _selected_texture(inner[1][0], self.centers_texture[i]):
                     return False
                 continue
             if self.grid[r][c] and cell not in removed:
@@ -253,7 +263,7 @@ def play_board(ui, spec, roi):
         if budget.reached():
             return FAILED
         _click(ui, board, pair[0])
-        for _ in ui.loop(skip_first=False, timeout=2.):
+        for _ in ui.loop(skip_first=False, timeout=3.5):
             if ui.is_in_main() or ui.appear(POPUP_CONFIRM):
                 return FAILED
             if board.matches(ui.device.image, selected=pair[0]):

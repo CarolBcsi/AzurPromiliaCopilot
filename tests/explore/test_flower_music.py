@@ -34,12 +34,12 @@ def test_t18_motion_fit_and_colour_controls():
         [(colour, observed)] = music.note_heads(frame)
         assert colour == 1
         samples.append((t, observed))
-    chart = load_minigames()['music']['beatgame_01']['notes']
-    for captured, observed in samples:
-        origin, index = music.sync_origin(3.079, captured, [(1, observed)], chart)
-        assert origin == pytest.approx(6.54, abs=0.03) and index == 0
-    assert music.sync_origin(3.079, 8.523, [(2, 1012)], chart) is None
-    assert music.sync_origin(3.079, 5.2, [(1, 1012)], chart) is None
+    charts = {k: v['notes'] for k, v in load_minigames()['music'].items() if k.startswith('beatgame_')}
+    raw = [(t + (x - 515) / 660, 1) for t, x in samples]
+    assert music.identify_chart(charts, 3.079, raw) is None  # the same note twice is not enough
+    raw.append((9.233 + (933 - 515) / 660, 1))
+    track, origin = music.identify_chart(charts, 3.079, raw)
+    assert track == 'beatgame_01' and origin == pytest.approx(6.54, abs=0.03)
     ui = SimpleNamespace(appear=lambda btn, **kw: btn == music.MG_MUSIC_BLUE)
     assert not music.controls_visible(ui)
     ui.appear = lambda btn, **kw: btn in (music.MG_MUSIC_BLUE, music.MG_MUSIC_PINK)
@@ -59,7 +59,7 @@ def test_t18_sustained_note_uses_the_leading_circle_and_drift_is_bounded():
     assert music.adjust_origin(1, 1.7, [(2, 779)], [(1, 2, 0), (1.1, 2, 0)]) == 1
 
 
-def test_t18_actual_audio_event_resolves_the_observed_chart():
+def test_t18_legacy_audio_aliases_do_not_overwrite_the_beatgame_charts():
     db = load_minigames()['music']
     for spec in minigame_specs(types=[18]):
         params = spec.parsed_params()
@@ -113,13 +113,13 @@ def test_t18_only_enters_after_touching_the_petal_and_never_blind_plays(prompt, 
 def test_t18_slow_capture_never_treats_the_sixth_note_as_the_first():
     # 02:22 at PL20357: each of the opening five notes appeared in just one frame.
     # The pair from the sixth note was incorrectly used to start the whole chart.
-    chart = load_minigames()['music']['beatgame_01']['notes']
+    charts = {k: v['notes'] for k, v in load_minigames()['music'].items() if k.startswith('beatgame_')}
     samples = [(8.708, 868, 1), (9.656, 856, 1), (10.741, 966, 1), (11.853, 714, 2),
                (12.758, 846, 2), (13.422, 813, 1), (13.94, 508, 1)]
-    for index, (captured, x, kind) in enumerate(samples):
-        origin, matched = music.sync_origin(3.037, captured, [(kind, x)], chart)
-        assert matched == min(5, index)
-        assert 6.35 < origin < 6.56
+    observed = [(t + (x - 515) / 660, kind) for t, x, kind in samples]
+    track, origin = music.identify_chart(charts, 3.037, observed[:2])
+    assert track == 'beatgame_01' and 6.35 < origin < 6.56
+    assert music.identify_chart(charts, 3.037, observed[-2:]) is None
     assert music.input_lead(0.94) == music.input_lead(1.23) == .32
     assert music.input_lead(0.1) == pytest.approx(.04)
 
@@ -210,3 +210,110 @@ def test_t18_group_boundary_preserves_a_usable_screenshot_gap():
     assert music.play_due(device, chords, 18, 26.25, frame_time=.45, timing=timing) == 22
     assert timing['skipped'] == 1
     assert sent[0][-4:] == ['w 2348\n', 'u 0\n', 'u 1\n', 'c\n']
+
+
+def test_t18_all_counted_boards_have_an_executable_chart_and_three_reward_slots():
+    db = load_minigames()['music']
+    boards = [spec for spec in minigame_specs(types=[18]) if spec.counts_for_exploration]
+    lengths = []
+    for spec in boards:
+        params = spec.parsed_params()
+        chart = resolve_music_chart(db, params['noteTrackName'], params['musicName'])
+        lengths.append(len(chart))
+        assert len(spec.objects_by_tag('base')) == 1
+        for index, spawner in enumerate((50000, 50010, 50030)):
+            assert [o.spawner for o in spec.objects_by_tag(f'chest_{index}')] == [spawner]
+        assert spec.target_3star_score == 5000
+    assert lengths.count(40) == 7 and lengths.count(66) == 3
+
+
+@pytest.mark.parametrize('track, duration, holds, dual, shortest_gap', [
+    ('beatgame_01', 56.3478, 22, 7, .2109),
+    ('beatgame_06', 84.4117, 22, 11, .2941),
+])
+def test_t18_complete_charts_dispatch_on_the_ss_capture_clock(track, duration, holds, dual, shortest_gap):
+    from itertools import cycle
+
+    notes = load_minigames()['music'][track]['notes']
+    chords = group_music_chords(notes)
+    assert len(chords) == len(notes)
+    assert chords[-1][0] + chords[-1][3] == pytest.approx(duration)
+    assert sum(hold > 0 for _, _, _, hold in chords) == holds
+    assert sum(left and right for _, left, right, _ in chords) == dual
+    gaps = [b[0] - a[0] - max(.05, a[3]) for a, b in zip(chords, chords[1:])]
+    assert min(gaps) == pytest.approx(shortest_gap, abs=.0001)
+
+    # PL20357 SS: first control frame 3.254 s, previous frame 2.760 s. Replay
+    # the observed opening capture gaps as a synthetic trace for both tracks.
+    # This tests command timing and held-contact balance, not a live score.
+    controls = (3.254 + 2.760) / 2
+    measured = (.362, .387, .382, .363, .358, .585, .513, .494, .567, .647, .525, .533, .522, .629)
+    for offset in range(len(measured)):
+        intervals = cycle(measured[offset:] + measured[:offset])
+        origin = 6.5
+        now = 6.677
+        observations = []
+        charts = {k: v['notes'] for k, v in load_minigames()['music'].items() if k.startswith('beatgame_')}
+        for _ in range(30):
+            dt = next(intervals)
+            now += dt
+            captured = now - dt / 2
+            for hit, kind, _ in notes:
+                x = music.HIT_X + music.SCROLL_SPEED * (origin + hit - captured)
+                if music.HIT_X - 20 <= x <= 1130:
+                    observations.append((captured + (x - music.HIT_X) / music.SCROLL_SPEED, kind))
+            match = music.identify_chart(charts, controls, observations)
+            if match is not None:
+                break
+        assert match is not None and match[0] == track
+        assert abs(match[1] - origin) < 0.1 and now < 24
+        clock = now - match[1] + music.input_lead(dt)
+        frame_time = dt
+        timing = {'skipped': 0}
+        downs = []
+        pressed = set()
+
+        def dispatch(builder):
+            nonlocal clock
+            for line in builder.commands:
+                op, *args = line.split()
+                if op == 'd':
+                    assert args[0] not in pressed
+                    pressed.add(args[0])
+                    downs.append(tuple(map(int, args[1:3])))
+                elif op == 'u':
+                    pressed.remove(args[0])
+            assert not pressed
+            clock += builder.delay / 1000 + .01
+
+        ui = SimpleNamespace(stuck_record_clear=lambda: None, touch_send=dispatch)
+        index = 0
+        while index < len(chords):
+            index = music.play_due(ui, chords, index, clock, frame_time, timing=timing)
+            interval = next(intervals)
+            frame_time = .7 * frame_time + .3 * interval
+            clock += interval
+            assert clock < duration + 2
+        assert timing['skipped'] <= 3
+        assert len(downs) >= len(chords) + dual - 2 * timing['skipped']
+        assert set(downs) == {music.BLUE_BUTTON, music.PINK_BUTTON}
+
+
+def test_t18_20213_and_20357_are_distinct_despite_identical_declared_tracks():
+    assert minigame_spec(20357).parsed_params() == minigame_spec(20213).parsed_params()
+    charts = {k: v['notes'] for k, v in load_minigames()['music'].items() if k.startswith('beatgame_')}
+    # Three actual observations of PL20213 relative to the measured countdown
+    # origin. The blue and pink notes in the second frame are 324 px apart.
+    raw = [(2.187 + (719 - 515) / 660, 1), (2.982 + (701 - 515) / 660, 2), (2.982 + (1025 - 515) / 660, 1)]
+    track, origin = music.identify_chart(charts, -3.4, raw)
+    assert track == 'beatgame_08' and len(charts[track]) == 81
+    assert abs(origin) < 0.1
+    assert music.identify_chart({'a': charts[track], 'b': charts[track]}, -3.4, raw) is None
+
+
+def test_t18_opening_requires_a_white_music_glyph_not_a_glowing_blue_particle():
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    cv2.circle(frame, (954, 340), 28, (87, 190, 245), -1)
+    assert music.opening_heads(frame) == []
+    cv2.circle(frame, (955, 340), 6, (255, 255, 255), -1)
+    assert len(music.opening_heads(frame)) == 1

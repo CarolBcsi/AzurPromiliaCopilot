@@ -52,23 +52,63 @@ def note_heads(image):
     return sorted(heads, key=lambda hit: hit[1])
 
 
-def sync_origin(controls_at, captured, heads, notes):
-    """Anchor a visible note to its chart time, even if the opening beats were skipped."""
-    # PL20357: the controls appear as the three-second countdown begins. Its
-    # START animation adds ~0.4 s. This alone never authorises any touches.
-    expected = controls_at + 3.4
-    for kind, x in heads:
+def opening_heads(image):
+    """Reject the blue particles in the opening animation. Notes contain a white music glyph."""
+    out = []
+    for kind, x in note_heads(image):
         if not HIT_X - 20 <= x <= 1130:
             continue
-        crossing = captured + (x - HIT_X) / SCROLL_SPEED
-        # At ~1 fps the first two blues can both be seen just once. The first
-        # moving pair seen in two frames can actually be the sixth note.
-        matches = [(i, crossing - hit) for i, (hit, typ, _) in enumerate(notes)
-                   if typ == kind and abs(crossing - hit - expected) < 0.365]
-        if len(matches) == 1:
-            index, observed = matches[0]
-            return expected + 0.35 * (observed - expected), index
-    return None
+        glyph = image[300:370, round(x) - 17:round(x) + 17]
+        if np.count_nonzero(glyph.min(axis=2) > 227) >= 52:
+            out.append((kind, x))
+    return out
+
+
+def _opening_fit(observations, chart):
+    """Match distinct chart indices by colour and crossing time, allowing missed early notes."""
+    offsets = {round(at - hit, 3) for at, colour in observations for hit, typ, _ in chart
+               if typ == colour and abs(at - hit) <= .45}
+    best = None
+    for shift in offsets:
+        indices = set()
+        residuals = []
+        for at, colour in observations:
+            options = [(abs(at - hit - shift), i) for i, (hit, typ, _) in enumerate(chart)
+                       if colour == typ and abs(at - hit - shift) <= .23]
+            if options:
+                error, index = min(options)
+                indices.add(index)
+                residuals.append(error)
+        if len(indices) < 2 or min(indices) > 1 or len(residuals) < .62 * len(observations):
+            continue
+        # A denser chart may contain a near-match for every visible event. Penalise
+        # missing notes between the first and last matched indices, not just residuals.
+        skipped = max(indices) + 1 - len(indices)
+        score = len(residuals) - 2.35 * sum(residuals) - .65 * skipped - .7 * abs(shift)
+        if best is None or score > best[0]:
+            best = score, shift
+    return best
+
+
+def identify_chart(charts, controls_at, observations):
+    """The same quest parameters can play different tracks. Match the rendered opening."""
+    if len(observations) < 2:
+        return None
+    expected = controls_at + 3.4
+    relative = [(crossing - expected, kind) for crossing, kind in observations]
+    matches = []
+    for name, chart in charts.items():
+        fit = _opening_fit(relative, chart)
+        if fit is not None:
+            score, shift = fit
+            matches.append((score, name, shift))
+    if not matches:
+        return None
+    matches.sort(reverse=True)
+    score, name, shift = matches[0]
+    if score < 1.0 or (len(matches) > 1 and score - matches[1][0] < .45):
+        return None
+    return name, expected + .35 * shift
 
 
 def input_lead(frame_time):
