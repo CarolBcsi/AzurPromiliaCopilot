@@ -120,9 +120,9 @@ def test_t09_pillars_t13_sokoban_and_hidden_minigame_chests():
         sol = solve_t09_pillar_toggles(spec)
         assert sol is not None and 1 <= len(sol) <= 6
 
-    # All 8 populated T13 遗碑方阵 chessboards solve in 3..8 moves
-    t13 = [s for s in minigame_specs(types=[13]) if s.objects_by_tag('des')]
-    assert len(t13) == 8
+    # Every T13 遗碑方阵 chessboard has a destination and a plan.
+    t13 = minigame_specs(types=[13])
+    assert len(t13) == 9
     for spec in t13:
         plan = solve_t13_monument_square(spec)
         assert plan is not None and 2 <= len(plan) <= 10

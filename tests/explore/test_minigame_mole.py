@@ -1,4 +1,5 @@
 """Verify that T24 only opens at the actual sign and never attacks unidentified targets."""
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -30,12 +31,27 @@ def _session(monkeypatch, pl=12055):
     return ui, spec
 
 
-@pytest.mark.parametrize('pl', [20267, 20268])
-def test_unmapped_board_cannot_guess_entry_or_collect_rewards(monkeypatch, pl):
-    ui, spec = _session(monkeypatch, pl)
-    assert ui.solve_t24_pot_whack_wumi(spec) == SKIP
+@pytest.mark.parametrize('missing', [6040761, 6040770])
+def test_unmapped_board_cannot_guess_entry_or_collect_rewards(monkeypatch, missing):
+    ui, spec = _session(monkeypatch, 20267)
+    broken = replace(spec, objects=tuple(o for o in spec.objects if o.spawner != missing))
+    assert ui.solve_t24_pot_whack_wumi(broken) == SKIP
     ui._mg_move_to.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('pl, sign', [
+    (20267, (446.64, 1016.71, 252.084)),
+    (20268, (330.53, 312.59, 204.855)),
+])
+def test_t24_recovered_sign_requires_arrival_before_reading(monkeypatch, pl, sign):
+    ui, spec = _session(monkeypatch, pl)
+    assert ui.solve_t24_pot_whack_wumi(spec) == FAILED
+    assert ui._mg_move_to.call_args.args == (spec.plane, sign)
+    ui.device.click.assert_not_called()
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(position=sign[:2], similarity=.96, inlier=.67)
+    assert ui.solve_t24_pot_whack_wumi(spec) == FAILED
+    ui.device.click.assert_called_once_with('sign')
 
 
 @pytest.mark.parametrize('guard', ['special', 'plate', 'dialog', 'unrelated', 'one_frame', 'offsign', 'lost'])

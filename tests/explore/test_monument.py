@@ -1,6 +1,7 @@
 """T13 遗碑方阵. Only the world HUD and its interaction rows are simulated."""
 
 import math
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -12,9 +13,8 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 
 def test_monument_plans_leave_completed_tablets_and_clear_the_push_side():
     for spec in minigame_specs(types=[13]):
-        if not spec.objects_by_tag('des'):
-            continue
         goals = {spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('des')}
+        assert goals
         raised = {spec.object_world_pos(o) for o in spec.objects_by_spawner(6021500)}
         solved = set()
         for step in solve_t13_monument_square(spec):
@@ -126,7 +126,14 @@ def test_monument_activation_and_verified_reward(monkeypatch):
     assert runner.WorldMinigames.solve_t13_monument_square(ui, ui.spec) == DONE
     assert ui.clicks == ['开启玩法', '按压', '推动', '推动', '推动']
     assert ui.tried_reward and ui.chest_count == 1
-    assert runner.WorldMinigames.solve_t13_monument_square(ui, minigame_spec(10179)) == SKIP
+
+
+def test_monument_without_a_destination_does_not_start(monkeypatch):
+    ui = Board(monkeypatch)
+    spec = minigame_spec(10179)
+    broken = replace(spec, objects=tuple(o for o in spec.objects if o.tag != 'des'))
+    assert runner.WorldMinigames.solve_t13_monument_square(ui, broken) == SKIP
+    assert not ui.clicks and not ui.tried_reward
 
 
 @pytest.mark.parametrize('failure, clicks', [

@@ -9,7 +9,7 @@ Every entry carries:
 - `rewards`: `statusReward` / `stepRewards` strings (non-empty for exploration-counting challenges)
 - `flags`: `[isForbidFly, isForbidMount, canRestart, range]`
 - `appear`: `worldmap.appearCond`
-- `objects`: merged relative sub-object list `[obj_idx, spawner_id, dx, dz, dy, expand_id]` from both
+- `objects`: merged relative sub-object list `[obj_idx, spawner_id, dx, dz, dy, expand_id, tag?]` from both
   `playable.objectAoiRanges` and `playable_object.json` (deduplicated by `(obj_idx, spawner_id)`), enabling
   exact 3D coordinate guidance for `指路草`, `风铃草`, `巡灵踏板` Hamiltonian paths, `守护宝箱` camps,
   `坐骑挑战` / `变身菜鸡` / `变身滚地犰` / `变身绵羊` courses, and `花灵演奏`.
@@ -18,6 +18,7 @@ Run:
     .venv/bin/python -m dev_tools.minigames_extract
 """
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -27,6 +28,7 @@ DATA_ROOT = Path('/root/AzurPromiliaData/output/tables-3325092/tables')
 OUT_PATH = Path('assets/map/minigames.json')
 EXPLORATION_PATH = OUT_PATH.with_name('minigames_exploration.json')
 SCENE_TO_PLANE = {100: 100000, 101: 101000}
+PLAYABLE_PATH = re.compile(r'Assets/ResourcesAssets/Config/World/Playable/Item/playable_([0-9]+)\.asset', re.I)
 
 
 def _parse_pos(raw: str) -> tuple[float, float, float]:
@@ -72,45 +74,76 @@ def _parse_objects(pl_row: dict, po_rows: list[dict]) -> list[list]:
     return [merged[k] for k in sorted(merged)]
 
 
+def _index_playables(playables: dict) -> dict[int, dict]:
+    """Key rich records by container path. Several distinct assets share a MonoBehaviour m_Name.
+
+    Prefer full asset paths as keys so a duplicate name cannot erase a record before import.
+    Existing numeric keys remain supported. An explicit path takes precedence over a name-derived ID.
+    """
+    indexed = {}
+    for key, record in playables.items():
+        path = str(record.get('path', key))
+        if 'path' not in record and path.isdecimal():
+            pid = int(path)
+        else:
+            match = PLAYABLE_PATH.fullmatch(path)
+            if not match:
+                raise ValueError(f'Invalid playable asset path: {path!r}')
+            if PLAYABLE_PATH.fullmatch(str(key)) and path.lower() != str(key).lower():
+                raise ValueError(f'Conflicting playable asset paths: {key!r} and {path!r}')
+            pid = int(match[1])
+        if pid in indexed:
+            raise ValueError(f'Duplicate playable asset for {pid}')
+        indexed[pid] = record
+    return indexed
+
+
 def _merge_monobehaviour(entry: dict, mb: dict) -> None:
     """
     Enrich a static table entry with full `MonoBehaviour` `playable_<id>.asset` sub-objects & params
     (recovering all `addPlayableAoiItem=0` reward chests, race checkpoints, chick seeds, and tags).
     """
-    if mb.get('str'):
-        entry['str_param'] = mb['str']
-    if mb.get('flt'):
-        entry['flt_param'] = mb['flt']
-    if mb.get('int'):
-        entry['int_param'] = mb['int']
+    params = {f'{key}_param': mb[key] for key in ('str', 'flt', 'int') if mb.get(key)}
     mb_objs = mb.get('objects') or []
     if not mb_objs:
+        entry.update(params)
         return
     # Preserve exact MonoBehaviour array order (crucial for T02 race rings, T06 orbs, T09 sz indices!)
-    existing_eid = {(o[0], o[1]): o[5] for o in entry.get('objects', ()) if len(o) > 5 and o[5]}
+    static = {(o[0], o[1]): o for o in entry.get('objects', ())}
+    offsets = []
     merged_list = []
     seen_coords = set()
     for seq_i, mo in enumerate(mb_objs):
         oidx, sid, dx, dz, dy = int(mo[0]), int(mo[1]), float(mo[2]), float(mo[3]), float(mo[4])
         tag = str(mo[5] or '') if len(mo) > 5 else ''
-        eid = existing_eid.get((oidx, sid), 0)
+        obj = static.get((oidx, sid))
+        eid = obj[5] if obj and len(obj) > 5 else 0
+        if oidx and obj:
+            offsets.append(max(abs(dx - obj[2]), abs(dz - obj[3])))
         sig = (sid, round(dx, 2), round(dz, 2), round(dy, 2), tag)
         if sig in seen_coords:
             continue
         seen_coords.add(sig)
         merged_list.append([oidx if oidx else seq_i, sid, dx, dz, dy, eid, tag])
+    # A legacy name-based export can map 10179 to 10173. When every shared
+    # indexed object disagrees with the table, do not splice two boards together.
+    if offsets and min(offsets) > 0.15:
+        raise ValueError(f'Playable {entry["id"]} has no matching indexed positions, check its asset path')
     for o in entry.get('objects', ()):
         sig = (int(o[1]), round(float(o[2]), 2), round(float(o[3]), 2), round(float(o[4]), 2), '')
         if not any(m[1] == sig[0] and abs(m[2] - sig[1]) <= 0.15 and abs(m[3] - sig[2]) <= 0.15 for m in merged_list):
             eid_val = int(o[5]) if len(o) > 5 else 0
             merged_list.append([int(o[0]), int(o[1]), float(o[2]), float(o[3]), float(o[4]), eid_val, ''])
     entry['objects'] = merged_list
+    entry.update(params)
 
 
 def extract(tables_dir: Path = DATA_ROOT, rich_data: dict | None = None, existing_path: Path = OUT_PATH) -> dict:
+    rich_by_id = _index_playables((rich_data or {}).get('playables', {}))
     prev_by_id: dict[int, dict] = {}
     prev_payload: dict = {}
-    if rich_data is None and existing_path and Path(existing_path).exists():
+    # A partial import must retain the other boards' tags, music and embedded puzzles.
+    if existing_path and Path(existing_path).exists():
         prev_payload = json.loads(Path(existing_path).read_text(encoding='utf-8'))
         for rows in prev_payload.get('planes', {}).values():
             for row in rows:
@@ -188,8 +221,8 @@ def extract(tables_dir: Path = DATA_ROOT, rich_data: dict | None = None, existin
                 ],
                 'objects': _parse_objects(pl, po_by_pl.get(pid, [])),
             }
-            if rich_data and str(pid) in rich_data.get('playables', {}):
-                _merge_monobehaviour(entry, rich_data['playables'][str(pid)])
+            if pid in rich_by_id:
+                _merge_monobehaviour(entry, rich_by_id[pid])
             elif pid in prev_by_id:
                 prev_row = prev_by_id[pid]
                 for pkey in ('str_param', 'flt_param', 'int_param'):
