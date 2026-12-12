@@ -372,7 +372,9 @@ def test_t26_visible_animal_at_radius_094_and_clamped_arrow_are_distinct(monkeyp
     monkeypatch.setattr(dulu, 'marker_centres', lambda _: [(371, 220), (1021, 265)])
     monkeypatch.setattr(dulu, 'arrow_side', lambda *_: '')
     monkeypatch.setattr(dulu.Digit, 'ocr_single_line', lambda *_: 11)
-    animal, clamped = list(dulu._markers(None))
+    animal, = list(dulu._markers(None))
+    monkeypatch.setattr(dulu, 'marker_centres', lambda _: [(1021, 265)])
+    clamped, = list(dulu._markers(None))
     assert animal.side == '' and clamped.side == 'right'
     assert dulu._track([clamped], (434.33, 185.75), 303, (430.96, 195.44)) == (None, 36)
     pos, aim = dulu._track([animal], (434.33, 185.75), 22, (430.96, 195.44))
@@ -388,6 +390,66 @@ def test_t26_conflicting_arrows_and_multiple_visible_animals_are_not_targets():
     a = dulu.ChestIndicator((610, 245), 8)
     b = dulu.ChestIndicator((750, 256), 10)
     assert dulu._track([a, b], (0, 0), 0, (0, 9)) == (None, None)
+
+
+def test_t26_pl12039_recentres_before_spurious_sidestep(monkeypatch):
+    from alasio.base.timer import Timer
+    from tasks.explore.minigames import dulu
+
+    ui = _ui(minigame_spec(12039))
+    ui.minimap.position = (433.70, 186.26)
+    ui.map_camera = 19
+    readings = iter([((434.40, 197.24), None), ((431.06, 195.29), None)])
+    monkeypatch.setattr(dulu, '_observe', lambda *args: next(readings))
+    turns = []
+    ui.camera_set = lambda aim, threshold, trials: turns.append((aim, trials))
+    point = dulu._reacquire(ui, (430.96, 195.44), Timer(10).start())
+    assert point == (431.06, 195.29)
+    assert len(turns) == 1 and turns[0][1] == 0
+    assert turns[0][0] == pytest.approx(343, abs=1)
+    assert not ui.moves
+
+
+def test_t26_pl12039_oscillation_rechecks_instead_of_undoing_last_step(monkeypatch):
+    from alasio.base.timer import Timer
+    from tasks.explore.minigames import dulu
+
+    ui = _ui(minigame_spec(12039))
+    ui.minimap.position = (433.70, 186.26)
+    readings = iter([(434.40, 197.24), (431.06, 195.29)])
+    monkeypatch.setattr(dulu, '_reacquire', lambda *args: next(readings))
+    monkeypatch.setattr(dulu, '_observe', lambda *args: (None, 305))
+
+    def step(ui, here, dest):
+        ui.moves.append(dest)
+        ui.minimap.position = (439., 189.22)
+
+    monkeypatch.setattr(dulu, '_step', step)
+    assert not dulu.drive_dulu(ui, (430.96, 195.44, 0), (424.96, 213.25, 0),
+                               budget=Timer(30).start(), delivered=lambda: False)
+    assert len(ui.moves) == 1
+
+
+def test_t26_flank_and_rear_use_a_single_on_foot_batch(monkeypatch):
+    ui = _ui(minigame_spec(12039))
+    spec = minigame_spec(12039)
+    monkeypatch.setattr(escort, '_start_herd', lambda *args: True)
+    batches = []
+    ui._mg_sprint_batch = lambda plane, batch, **kwargs: batches.append(batch) or False
+    assert ui.solve_t26_dulu_herding(spec) == FAILED
+    assert len(batches) == 1 and len(batches[0]) == 2
+    assert batches[0][0][1] > batches[0][1][1]
+    assert len(ui.moves) == 1
+
+
+def test_t26_pl12039_chooses_flank_clear_of_the_pen_exit():
+    spec = minigame_spec(12039)
+    obstacles = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850, 112)]
+    animal = spec.object_world_pos(spec.objects_by_tag('qibo')[0])
+    pen = spec.object_world_pos(spec.objects_by_tag('trigger')[0])
+    for here in ((423.15, 211.58), (423.11, 211.6)):
+        side, _ = escort.herd_approach(here, animal, pen, obstacles)
+        assert side[0] > animal[0]
 
 
 def test_t26_pl12039_nearer_second_animal_does_not_reverse_the_camera():

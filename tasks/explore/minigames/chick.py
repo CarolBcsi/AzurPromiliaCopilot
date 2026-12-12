@@ -28,12 +28,9 @@ def _score(ui, total):
     return count if expected == total and 0 <= count <= total else None
 
 
-def _engage(ui, spec, npc):
-    ui._mg_dismount()
-    if not ui._mg_move_to(spec.plane, npc, threshold=2.3, allow_fly=False, timeout=16):
-        return False
+def _tap_transform(ui, spec):
     previous = None
-    for _ in ui.loop(skip_first=False, timeout=Timer(5)):
+    for _ in ui.loop(skip_first=False, timeout=Timer(2.6)):
         if not ui.is_in_main():
             return False
         rows = ui.interact_rows([WorldInteraction_4101, WorldInteraction_4104])
@@ -47,6 +44,57 @@ def _engage(ui, spec, npc):
             return True
         previous = row.center
     return False
+
+
+def _entry_pose(npc, chick):
+    """Stand on Guagua's side of the pair, facing both within the interaction cone."""
+    dx, dz = npc[0] - chick[0], npc[1] - chick[1]
+    distance = math.hypot(dx, dz)
+    if not .5 < distance < WorldInteraction_4101.range:
+        return None
+    ux, uz = dx / distance, dz / distance
+    # 10101: the observed working pose was 0.67 m beyond Guagua, 2.43 m from the chick.
+    # The opposite pose left the chick behind the player and gave no row for seven frames.
+    offset = min(.8, WorldInteraction_4101.range - distance - .25)
+    if offset < .45:
+        return None
+    outside = (npc[0] + offset * ux, npc[1] + offset * uz, npc[2])
+    face = (npc[0] - .25 * ux, npc[1] - .25 * uz, npc[2])
+    return outside, face
+
+
+def _engage(ui, spec, npc):
+    ui._mg_dismount()
+    here = ui.minimap.position
+    if here is not None and math.dist(here, npc[:2]) <= 4:
+        height = ui.nav_height_here(here)
+        if height is not None and abs(height - npc[2]) > 3:
+            logger.info(f'T05 pl={spec.id}: wrong height for the transformation row')
+            return False
+    if not ui._mg_move_to(spec.plane, npc, threshold=2.3, allow_fly=False, timeout=10):
+        return False
+    if _tap_transform(ui, spec):
+        return True
+
+    chicks = spec.objects_by_tag('qb')
+    if len(chicks) != 1 or not ui.is_in_main() or ui.is_field_combat():
+        return False
+    pose = _entry_pose(npc, spec.object_world_pos(chicks[0]))
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (pose is None or fix.position is None or fix.similarity < .68 or fix.inlier < .42
+            or math.dist(fix.position, npc[:2]) > 3.0):
+        return False
+    height = ui.nav_height_here(fix.position)
+    if height is not None and abs(height - npc[2]) > 3:
+        return False
+    outside, face = pose
+    logger.info(f'T05 pl={spec.id}: no transformation row, approaching Guagua from {outside[:2]}')
+    if math.dist(fix.position, outside[:2]) > .45:
+        ui._mg_move_to(spec.plane, outside, threshold=.45, speed='walk', allow_fly=False, timeout=4.5)
+    if not ui.is_in_main() or ui.is_field_combat():
+        return False
+    ui._mg_face_nearby(face)
+    return _tap_transform(ui, spec)
 
 
 def _start(ui, total):

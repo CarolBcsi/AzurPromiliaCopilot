@@ -14,6 +14,7 @@ from tasks.explore.minigames.tiles import (
     entry_approach,
     tile_route_target,
 )
+from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.walk import load_walk
 
 
@@ -33,6 +34,13 @@ def test_staging_side_has_solid_ground_at_both_distances():
             # be on the same western approach even with a second layer at +199 m.
             assert target.position[0] < stage[0] < path[0][0]
             assert target.position[1] > stage[1] > path[0][1]
+        if spec.id == 20208:
+            # The west staging point is in water and blocks the first hop; the south side
+            # would approach another tile too closely. The northern lane stays on dry land.
+            assert target.position[1] > stage[1] > path[0][1]
+            for p in (stage[:2], target.position):
+                assert any(mesh.tags[t] != WATER_TAG and mesh.contains(t, p)
+                           for t in mesh.candidates(p, height=path[0][2]))
 
 
 def _board(pl):
@@ -68,7 +76,7 @@ def test_double_tile_only_counts_when_complete_and_portal_only_moves(pl):
     assert len(completed) == total
 
 
-@pytest.mark.parametrize('pl', [10172, 10193, 20205, 20208])
+@pytest.mark.parametrize('pl', [10157, 10172, 10176, 10193, 20082, 20205, 20208])
 def test_walk_stops_at_each_cell_and_does_not_walk_across_a_portal(monkeypatch, pl):
     walk, path = _board(pl)
     ui = walk.ui
@@ -105,6 +113,7 @@ def test_walk_stops_at_each_cell_and_does_not_walk_across_a_portal(monkeypatch, 
 
     ui._mg_move_to = move
     walk._pulse = pulse
+
     def count():
         return (sum(cells[p] == 0 for p in cells if p not in walk.portals), walk.total) if visits else None
 
@@ -112,6 +121,30 @@ def test_walk_stops_at_each_cell_and_does_not_walk_across_a_portal(monkeypatch, 
     assert walk.walk(path)
     assert all(value == 0 for value in cells.values())
     ui.appear_then_click.assert_not_called()
+
+
+@pytest.mark.parametrize('drifted', [False, True])
+def test_20082_turn_rejects_bad_camera_and_retouch_of_tile_9(monkeypatch, drifted):
+    walk, path = _board(20082)
+    walk._last_heading = 277.
+    # Turn at tile 11. The old controller accepted a lateral slide to tile 9 because both
+    # axis endpoints were still within 2.25 m, then steered back after the game reset.
+    start = (112.98, 1153.76)
+    end = (114.61, 1154.60) if drifted else path[11][:2]
+
+    def fix(pos, camera):
+        return SimpleNamespace(position=pos, similarity=0.98, inlier=0.54, camera=camera)
+
+    walk._last_fix = fix(start, 108.)
+    frames = iter([fix(start, 60.), fix(start, 108.), fix(start, 109.), fix(end, 108.), fix(end, 108.)])
+    walk.ui.loop = lambda **kw: range(5)
+    walk.ui.minimap.update = lambda *a, **k: next(frames)
+    walk._pulse = Mock()
+    monkeypatch.setattr('tasks.explore.minigames.tiles.Timer.reached', lambda self: True)
+    assert walk._step(path[11], path[10]) is not drifted
+    walk._pulse.assert_called_once()
+    heading, seconds = walk._pulse.call_args.args
+    assert -93. < heading < -89. and seconds == 0.95
 
 
 def test_counter_ignores_lag_and_does_not_confuse_ocr_failure_with_a_hidden_hud():

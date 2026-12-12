@@ -346,8 +346,14 @@ def herd_approach(here, animal, pen, obstacles):
             for ox, oz in obstacles:
                 rx, rz = ox - start[0], oz - start[1]
                 along = (rx * vx + rz * vz) / max(vx * vx + vz * vz, 0.01)
-                t = max(0.0, min(1.0, along))
-                penalty += max(0.0, 3.5 - math.hypot(rx - t * vx, rz - t * vz))
+                if along <= 0:
+                    continue
+                t = min(1.0, along)
+                gap = math.hypot(rx - t * vx, rz - t * vz)
+                # Twice on 12039, the exit line passed within 0.23 m of the same prop
+                # and cost 12 s of stall recovery. Penalise a direct collision over
+                # several glancing passes, and don't penalise an obstacle left behind.
+                penalty += max(0.0, 3.5 - gap) + 8 * max(0.0, .8 - gap)
         return math.dist(here[:2], side[:2]) + 4 * penalty
 
     return min(sides, key=cost), behind
@@ -391,11 +397,13 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         route = herd_approach(ui.minimap.position or pen, animal, pen, obstacles)
         if not route:
             return FAILED
-        for pos in route:
-            if budget.reached() or not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
-                return FAILED
-            if not ui._mg_move_to(spec.plane, pos, threshold=1.3, allow_fly=False, timeout=14.0):
-                return FAILED
+        if budget.reached() or not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
+            return FAILED
+        # Braking at the flank and starting a second walk cost 38 s on 12039. Keep the
+        # flank as a via point and stop only behind the animal, before measuring its marker.
+        side, behind = route
+        if not ui._mg_sprint_batch(spec.plane, [(side, 2.0), (behind, 1.5)], timeout=14.0):
+            return FAILED
         delivered = lambda goal=i + 1: _herd_advanced(ui, goal, total)
         if not drive_dulu(ui, animal, pen, budget=budget, delivered=delivered):
             logger.warning(f'T26 pl={spec.id}: missing progress after animal {i + 1}/{total}')

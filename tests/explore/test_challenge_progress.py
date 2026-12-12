@@ -170,3 +170,20 @@ def test_slow_panel_ocr_never_double_advances_from_a_stale_frame(monkeypatch):
     assert [st.challenge for st in result] == list(pairs)
     assert readings == [name for name in names for _ in range(2)]
     assert clicks == [panel.EXPLORE_REGION_NEXT] * 4
+
+
+def test_partial_challenge_panel_never_clears_the_retry_delay(tmp_path):
+    rec = record(tmp_path)
+    targets = [t for t in exploration_challenge_targets(100000) if t.region == 100001]
+    rec.done(targets[0])
+    rec.failed(targets[1], reached=True)
+    rec.skipped(targets[2])
+    before = dict(rec.entries)
+    stats = RegionExploreStats(100000, 100001, '倚风林地', challenge=(1, 22))
+    assert not reconcile_route_record(rec, [stats])
+    assert rec.entries == before
+    # In a genuine contradiction, only stale completions can account for the difference.
+    contradicted = RegionExploreStats(100000, 100001, '倚风林地', challenge=(0, 22))
+    assert reconcile_route_record(rec, [contradicted]) == {'minigame': 1}
+    assert rec.available(targets[0])
+    assert not rec.available(targets[1]) and not rec.available(targets[2])

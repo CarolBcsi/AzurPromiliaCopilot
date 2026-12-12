@@ -51,3 +51,94 @@ def test_missing_transformation_never_sends_touch():
     assert bowling.play_bowling(ui, minigame_spec(12036)) == FAILED
     ui.device.touch.down.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
+
+
+def _camera_frame(x=None, *, side=1.0, overhead=False):
+    import cv2
+    import numpy as np
+    from pathlib import Path
+
+    img = np.full((720, 1280, 3), (37, 73, 99), dtype=np.uint8)
+    if x is not None:
+        path = Path(__file__).resolve().parents[2] / 'assets' / 'explore' / 'MG_BOWLING_BARREL.webp'
+        face = cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB)
+        h, w = round(60 * side), round(68 * side)
+        img[390:390 + h, x - w // 2:x - w // 2 + w] = cv2.resize(face, (w, h))
+    if overhead:
+        img[552:590, 530:722] = (246, 93, 56)  # MISS
+    else:
+        img[600:638, 593:687] = (248, 154, 77)
+    return img
+
+
+def _lane_ui(frames):
+    ui = Mock()
+    ui.appear.side_effect = lambda button: button == MG_BOWLING_ROLL
+    ui._mg_is_challenge_hud.return_value = True
+    ui.is_in_main.return_value = False
+
+    def loop(**kw):
+        for frame in frames:
+            ui.device.image = frame
+            yield None
+
+    ui.loop = loop
+    return ui
+
+
+@pytest.mark.parametrize('position,scale', [(1056, 1.0), (645, 0.8), (877, 0.5)])
+def test_t19_barrel_shape_at_different_scales(position, scale):
+    lane = bowling._visible_lane(_camera_frame(position, side=scale))
+    assert lane is not None and abs(lane[0] - position) <= 3
+    assert bowling._visible_lane(_camera_frame(position, side=scale, overhead=True)) is None
+    assert bowling._visible_lane(_camera_frame()) is None
+
+
+def test_t19_rechecks_camera_before_each_roll(monkeypatch):
+    # PL12036 opening barrel at x=1056, target is far to the right of the roll.
+    # A single transient near-centre frame after a pan must not authorize a roll.
+    frames = [_camera_frame(x) for x in (1056, 1056, 630, 801, 801, 645, 645)]
+    ui = _lane_ui(frames)
+    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (0, 3))
+    knocked, x, _ = bowling.aim_roll(ui, 10, 3, 0)
+    assert knocked == 0 and abs(x - 645) <= 3
+    angles = [call.args[0] for call in ui.joystick.camera_turn.call_args_list]
+    assert len(angles) == 2 and angles[0] > angles[1] > 0
+
+
+def test_t19_never_launches_at_a_wall_or_if_camera_ignores_the_turn(monkeypatch):
+    monkeypatch.setattr(bowling, 'wait_for_roll', lambda *args: (0, 3))
+    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (0, 3))
+    for frame in (_camera_frame(), _camera_frame(1056), _camera_frame(646, overhead=True)):
+        ui = _lane_ui([frame] * 14)
+        ui._mg_trigger_prompt.return_value = '奇波变身'
+        assert bowling.play_bowling(ui, minigame_spec(12036)) == FAILED
+        ui.device.touch.down.assert_not_called()
+        ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('counts, rewarded', [([0, 0], False), ([6, 5], False), ([6, 6], True)])
+def test_t19_no_reward_search_without_confirmed_threshold_or_gold(monkeypatch, counts, rewarded):
+    ui = _lane_ui([None] * 3)
+    ui._mg_is_challenge_hud.side_effect = [True, True, False]
+    ui.is_in_main.return_value = True
+    ui._mg_claim_all_rewards.return_value = 'done'
+    readings = iter(counts)
+    monkeypatch.setattr(bowling.OCR_BARRELS, 'ocr_single_line', lambda _: (next(readings), 0, 10))
+    monkeypatch.setattr(bowling, '_gold_marker', lambda *args: False)
+    assert bowling.finish_bowling(ui, minigame_spec(12036), 10, 0) == ('done' if rewarded else FAILED)
+    assert ui._mg_claim_all_rewards.called == rewarded
+
+
+def test_t19_marker_can_only_certify_the_specific_gold_chest(monkeypatch):
+    from tasks.chest import indicator
+
+    spec = minigame_spec(12036)
+    ui = _lane_ui([None] * 3)
+    ui.minimap.update.return_value = SimpleNamespace(position=spec.pos[:2], camera=42, inlier=.8,
+                                                    similarity=.93, local=True)
+    monkeypatch.setattr(indicator, 'chest_indicators', lambda _: [SimpleNamespace(side='')])
+    for tag in ('chest_0', 'chest_1', 'chest_2'):
+        point = spec.object_world_pos(spec.objects_by_tag(tag)[0])[:2]
+        monkeypatch.setattr(indicator, 'indicator_position', lambda *a, p=point: p)
+        assert bowling._gold_marker(ui, spec) == (tag == 'chest_2')

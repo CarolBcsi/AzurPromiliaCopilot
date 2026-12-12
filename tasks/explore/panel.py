@@ -330,6 +330,13 @@ def reconcile_route_record(
             if sync_done_only:
                 continue
             missing_in_game = official_total - official_done
+            if cat == 'minigame':
+                # A failed or skipped challenge is outstanding even during its cooldown.
+                # Comparing only *available* targets cleared all cooldowns and made whole
+                # regions replay old failures on every panel refresh.
+                unfinished = sum(record.entries.get(t.key, {}).get('status') != 'done' for t in targets)
+                if unfinished >= missing_in_game:
+                    continue
             already_open = _open_explore_group_count(targets, record, cat)
             if already_open >= missing_in_game:
                 continue
@@ -346,6 +353,9 @@ def reconcile_route_record(
             for t in targets:
                 entry = record.entries.get(t.key)
                 if entry and entry.get('status') in ('failed', 'skipped', 'unreachable'):
+                    if cat == 'minigame':
+                        cooling_failed += int(not record.available(t))
+                        continue
                     ent_age = now_ts - float(entry.get('time', 0.0) or 0.0)
                     if reopen_failed_min_age > 0.0 and ent_age < reopen_failed_min_age:
                         cooling_failed += 1
@@ -363,6 +373,8 @@ def reconcile_route_record(
                 )
                 for t in targets:
                     entry = record.entries.get(t.key)
+                    if cat == 'minigame' and (not entry or entry.get('status') != 'done'):
+                        continue
                     if entry and (entry.get('status') == 'done' or entry.get('taken')):
                         ent_age = now_ts - float(entry.get('time', 0.0) or 0.0)
                         if eff_min_age > 0.0 and ent_age < eff_min_age:

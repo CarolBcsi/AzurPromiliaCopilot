@@ -40,6 +40,8 @@ def marker_centres(image):
 
 def _markers(image):
     """Distinguish clamped edge hints from markers whose screen X carries a bearing."""
+    clipped = []
+    visible = False
     for x, y in marker_centres(image):
         side = arrow_side(image, (x, y))
         # 12039's 11 m on-screen Dulu is at (371,220), radius .936. Clamped markers
@@ -49,9 +51,18 @@ def _markers(image):
             if abs(x - 640) < 280:
                 continue
             side = 'left' if x < 640 else 'right'
+        if side:
+            clipped.append((x, y, side))
+            continue
         distance = Digit((x - 18, y + 16, x + 18, y + 36), name='OCR_T26_RANGE').ocr_single_line(image)
         if 2 <= distance <= 15:
-            yield ChestIndicator((x, y), distance, side)
+            visible = True
+            yield ChestIndicator((x, y), distance)
+    if not visible:
+        for x, y, side in clipped:
+            distance = Digit((x - 18, y + 16, x + 18, y + 36), name='OCR_T26_RANGE').ocr_single_line(image)
+            if 2 <= distance <= 15:
+                yield ChestIndicator((x, y), distance, side)
 
 
 def _track(markers, position, camera, expected):
@@ -95,7 +106,7 @@ def locate_dulu(image, position, camera, expected):
 def _observe(ui, expected):
     """Two consistent positions for a walk, two consistent edge hints for a camera correction."""
     last = last_turn = last_camera = None
-    for _ in ui.loop(skip_first=False, timeout=Timer(3.2)):
+    for _ in ui.loop(skip_first=False, timeout=Timer(3.2, count=3)):
         if not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
             return None, None
         fix = ui.minimap.update(ui.device.image, rotation=False)
@@ -119,7 +130,15 @@ def _reacquire(ui, expected, budget):
             break
         point, aim = _observe(ui, expected)
         if point:
-            return point
+            here = ui.minimap.position
+            # At PL12039 a marker near the edge projected 3.9 m sideways. After centring,
+            # it was 0.2 m from the original position. Confirm the location before sidestepping.
+            if (not attempt and here and math.dist(point, expected[:2]) > 2.5
+                    and abs(math.dist(here, point) - math.dist(here, expected[:2])) < 2
+                    and abs(angle_diff(bearing(here, point), ui.map_camera)) >= 12):
+                aim = bearing(here, expected)
+            else:
+                return point
         if attempt == 3 or not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
             break
         if aim is None:
@@ -127,9 +146,9 @@ def _reacquire(ui, expected, budget):
                 break
             aim = bearing(ui.minimap.position, expected)
         logger.info(f'T26: looking for the moving Dulu at {aim:.0f}°')
-        # Inspect the next frame even when the turn undershot. Repeating the same correction
-        # on delayed video moved the camera from 22° to 294° past a 341° target on PL12039.
-        ui.camera_set(aim, threshold=10, trials=1)
+        # camera_set runs trials+1 iterations. Two consecutive 25° commands on delayed
+        # video moved the camera from 22° through the target to 313°. Allow one per reading.
+        ui.camera_set(aim, threshold=10, trials=0)
     return None
 
 
@@ -182,6 +201,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered):
     """Reacquire after each sidestep or push. Only the game counter can confirm arrival."""
     expected = spawn[:2]
     last = None
+    last_circle = False
     stalls = 0
     for _ in range(15):
         if budget.reached():
@@ -198,8 +218,23 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered):
                 return False
         else:
             stalls = 0
-        expected = animal
         rear = _lineup(here, animal, pen)
+        if rear is not None and last_circle and math.dist(rear, last) < 2.0:
+            # Opposite sidesteps on successive sightings indicate projection disagreement.
+            # Centre the actual marker, then require a fresh double reading before moving.
+            ui.camera_set(bearing(here, animal), threshold=8, trials=0)
+            centred, _ = _observe(ui, animal)
+            if not centred or budget.reached():
+                return delivered()
+            here, animal = ui.minimap.position, centred
+            rear = _lineup(here, animal, pen)
+            if rear is not None and math.dist(rear, last) < 2.0:
+                # Do not undo the entire previous sidestep. Use both projections to make
+                # a smaller correction and close in on the line behind the animal.
+                midpoint = tuple((a + b) / 2 for a, b in zip(expected, animal))
+                rear = _drive_target(here, midpoint, pen)
+        expected = animal
+        last_circle = rear is not None
         if rear is not None:
             destination = rear
             action = 'circle'

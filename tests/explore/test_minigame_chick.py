@@ -20,7 +20,10 @@ def _ui():
     ui._mg_move_to.return_value = True
     ui._mg_claim_all_rewards.return_value = DONE
     ui._mg_is_challenge_hud.return_value = False
+    ui.minimap.position = None
     ui.minimap.update.return_value = SimpleNamespace(position=(0, 0), similarity=.9, inlier=.8)
+    ui.nav_height_here.return_value = None
+    ui.is_field_combat.return_value = False
     return ui
 
 
@@ -71,6 +74,52 @@ def test_t05_unknown_dialog_never_confirms_or_chases_rewards():
     ui._mg_try_start_intro_drawer.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
     assert ui._mg_move_to.call_count == 1
+
+
+def test_t05_pl10101_realign_outside_the_pair_before_two_identical_reads():
+    spec = minigame_spec(10101)
+    ui = _ui()
+    ui.minimap.position = (-364.73, -351.90)
+    ui.minimap.update.return_value.position = ui.minimap.position
+    ui.nav_height_here.return_value = 105.3
+    row = SimpleNamespace(center=(825, 365), button='奇波变身')
+    ui.interact_rows.side_effect = [[], [], [], [], [], [row], [row]]
+    assert chick._engage(ui, spec, spec.pos)
+    assert ui._mg_move_to.call_count == 2
+    alternate = ui._mg_move_to.call_args.args[1]
+    assert alternate[0] > spec.pos[0] and alternate[1] > spec.pos[1]
+    assert ui._mg_move_to.call_args.kwargs['speed'] == 'walk'
+    assert ui._mg_move_to.call_args.kwargs['timeout'] <= 5
+    ui._mg_face_nearby.assert_called_once()
+    assert ui.interact_rows.call_count == 7
+    ui.device.click.assert_called_once_with('奇波变身')
+
+
+def test_t05_no_extra_movement_on_wrong_layer_or_missing_fix():
+    spec = minigame_spec(10101)
+    ui = _ui()
+    ui.minimap.position = spec.pos[:2]
+    ui.nav_height_here.return_value = spec.pos[2] + 8
+    assert not chick._engage(ui, spec, spec.pos)
+    ui._mg_move_to.assert_not_called()
+    ui.nav_height_here.return_value = spec.pos[2]
+    ui.minimap.update.return_value.position = None
+    ui.interact_rows.return_value = []
+    assert not chick._engage(ui, spec, spec.pos)
+    assert ui._mg_move_to.call_count == 1
+    ui._mg_face_nearby.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
+def test_t05_reposition_alone_never_confirms_missing_prompt():
+    spec = minigame_spec(10101)
+    ui = _ui()
+    ui.minimap.update.return_value.position = (-364.73, -351.90)
+    ui.interact_rows.return_value = []
+    assert not chick._engage(ui, spec, spec.pos)
+    assert ui._mg_move_to.call_count == 2
+    assert ui.interact_rows.call_count == 10
+    ui.device.click.assert_not_called()
 
 
 def test_t05_waits_for_matching_total_and_two_zeroes(monkeypatch):

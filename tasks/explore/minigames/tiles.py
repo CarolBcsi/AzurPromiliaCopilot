@@ -10,7 +10,8 @@ from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
 from module.ocr.ocr import DigitCounter
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
-from tasks.map.resource.resource import bearing
+from tasks.map.resource.resource import angle_diff, bearing
+from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.walk import load_walk
 
 OCR_TILE_COUNT = DigitCounter((187, 249, 266, 274), name='OCR_TILE_COUNT')
@@ -25,6 +26,7 @@ def entry_approach(path, plane=None):
     dx, dz = x - path[1][0], z - path[1][1]
     walk = load_walk(plane) if plane else None
     mesh = walk.mesh if walk is not None else None
+    fallback = None
     for ax, az in ((dx, dz), (dz, -dx), (-dz, dx)):
         if any(math.hypot(x + ax - a, z + az - b) < 1.15 for a, b, _ in path[1:]):
             continue
@@ -36,8 +38,20 @@ def entry_approach(path, plane=None):
             if any(not any(mesh.contains(tr, p) for tr in mesh.candidates(p, height=y))
                    for p in (stage[:2], outside)):
                 continue
+            if min(math.dist(outside, p[:2]) for p in path) < 2.5:
+                continue
+            # PL20208: the exposed western approach is in a pond and stops 1.76 m
+            # from the starter. Its northern approach has ground at every sample.
+            if mesh.tags is not None and any(
+                not any(mesh.contains(tr, p) and mesh.tags[tr] != WATER_TAG
+                        for tr in mesh.candidates(p, height=y))
+                for p in (stage[:2], outside, (x + ax, z + az))
+            ):
+                if fallback is None:
+                    fallback = stage
+                continue
         return stage
-    return None
+    return fallback
 
 
 def _outside(entry, stage):
@@ -119,6 +133,8 @@ class TileWalk:
                          for o in spec.objects)
         self.speed = MotionModel.WALK_SPEED
         self._hud = False
+        self._last_fix = None
+        self._last_heading = None
 
     def _pulse(self, heading, seconds, *, hop=False):
         walk_pulse(self.ui.device, heading, round(seconds * 1000), hop=hop)
@@ -126,7 +142,9 @@ class TileWalk:
     def _step(self, target, previous):
         ui = self.ui
         portal = self.portals.get(target)
-        last = None
+        # Reuse the last counter frame as the first of two fixes. The new frame must
+        # still agree before the next pulse. No extra screenshots just for a turn.
+        last, self._last_fix = self._last_fix, None
         origin = None
         seconds = 0.
         pulses = 0
@@ -143,8 +161,8 @@ class TileWalk:
                 last = None
                 continue
             # Do not steer off a single frame of coasting, a frozen global fix or an occluded minimap.
-            prior, last = last, here
-            if prior is None or math.dist(prior, here) > 0.45:
+            prior, last = last, fix
+            if prior is None or math.dist(prior.position, here) > 0.45:
                 continue
             if portal and math.dist(here, portal[:2]) <= 0.70:
                 return True
@@ -156,6 +174,14 @@ class TileWalk:
             if previous is not None and (dist > 2.4 or math.dist(here, previous[:2]) > 2.25):
                 logger.warning(f'T08 pl={self.spec.id}: off path at {here}, expected {target[:2]}')
                 return False
+            if previous is not None:
+                # The player must stay on the one-cell segment. PL20082 slid onto tile 9
+                # during turn 11 -> 12. Both endpoint distances alone still looked legal.
+                dx, dz = target[0] - previous[0], target[1] - previous[1]
+                lateral = abs(dx * (here[1] - previous[1]) - dz * (here[0] - previous[0]))
+                if lateral > 0.72 * math.hypot(dx, dz):
+                    logger.warning(f'T08 pl={self.spec.id}: left tile segment at {here}, expected {target[:2]}')
+                    return False
             # PL10172: the hop uses the third pulse but ends 0.60 m from the centre with
             # 1/14 lit. Spend one short step centring on the starter before the first turn.
             if pulses >= 3:
@@ -163,7 +189,7 @@ class TileWalk:
                 if not hopped or count != (1, self.total) or dist > 1.35 or pulses >= 4:
                     logger.info(f'T08 pl={self.spec.id}: stopped at {here}, {dist:.2f}m off, count={count}')
                     return False
-            if fix.camera is None:
+            if fix.camera is None or prior.camera is None or abs(angle_diff(fix.camera, prior.camera)) > 15.:
                 continue
             hop = False
             if origin is not None:
@@ -186,9 +212,17 @@ class TileWalk:
                 if gain > 0.45 and not hopped:
                     observed = max(0.9, min(moved / seconds, 2.0))
                     self.speed = (self.speed + observed) / 2
-            heading = bearing(here, target) - (fix.camera + GotoController.CONE_OFFSET)
+            direction = bearing(here, target)
+            heading = direction - (fix.camera + GotoController.CONE_OFFSET)
             seconds = min(max((dist - 0.12) / self.speed, 0.2), 1.3)
-            logger.info(f'T08 pl={self.spec.id}: {here} -> {target[:2]}, walk {seconds:.2f}s')
+            # On sharp turns one bad long pulse can cross an already lit diagonal. Cut
+            # the first stride and let fresh fixes decide if a correction is still needed.
+            if (previous is not None and not pulses and self._last_heading is not None
+                    and abs(angle_diff(direction, self._last_heading)) >= 60.):
+                seconds = min(seconds, 0.95)
+            self._last_heading = direction
+            logger.info(f'T08 pl={self.spec.id}: {here} -> {target[:2]}, camera={fix.camera:.0f}, '
+                        f'stick={heading:.0f}, walk {seconds:.2f}s')
             if hop:
                 logger.info(f'T08 pl={self.spec.id}: stepping up onto the raised starter')
                 self._pulse(heading, min(dist / MotionModel.RUN_SPEED, 0.42), hop=True)
@@ -220,10 +254,16 @@ class TileWalk:
         completed = sum(passed[p] == n for p, n in required.items())
         previous = None
         absent = 0
-        for _ in self.ui.loop(skip_first=False, timeout=4.0):
+        # _step has just captured the second stationary frame. Read its counter and
+        # one subsequent screenshot instead of spending two more frames on each cell.
+        for _ in self.ui.loop(timeout=4.0):
             count = self._count()
             absent = absent + 1 if not self._hud and count is None else 0
             if count == previous == (completed, self.total):
+                if not final and hasattr(self.ui, 'minimap'):
+                    fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
+                    if fix.position is not None and fix.similarity >= 0.68 and fix.inlier >= 0.42:
+                        self._last_fix = fix
                 return True
             previous = count
         # Completion can dismiss the goal before the last read. A chest at its own position
@@ -277,6 +317,7 @@ class TileWalk:
 
     def _walk(self, path):
         ui = self.ui
+        self._last_fix = self._last_heading = None
         here = ui.minimap.position
         entry = path[0]
         approach = entry_approach(path, self.spec.plane)
