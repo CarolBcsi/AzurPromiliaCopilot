@@ -1396,9 +1396,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def _t31_select(self, crates, pos):
         """Keep the same slot and row through two fresh frames before tapping."""
+        from tasks.explore.minigames.wumi_shuffle import facing_crate
         from tasks.map.control.joystick import walk_pulse
         from tasks.map.control.waypoint import GotoController
-        from tasks.map.resource.resource import angle_diff, bearing
+        from tasks.map.resource.resource import bearing
 
         previous = None
         faced = False
@@ -1415,7 +1416,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 logger.info(f'T31: drifted away from {pos[:2]} to {here}')
                 return False
             heading = bearing(here, pos)
-            aligned = fix.rotation is None or abs(angle_diff(heading, fix.rotation)) < 70
+            aligned = facing_crate(here, fix.rotation, crates, pos)
             row = find_safe_interact_row(self.device.image, keywords=('藏在这里',))
             if aligned and row and row[0].rstrip('?？') == '藏在这里':
                 if previous is not None and math.dist(previous, here) < 0.35:

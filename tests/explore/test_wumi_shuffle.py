@@ -19,6 +19,59 @@ def test_t31_slot_order_on_all_boards():
             assert index == np.argmin(np.linalg.norm(np.array(slots) - stand, axis=1))
 
 
+def test_022838_raised_face_confirms_entry_before_any_pair():
+    """The first crate shifts (-22,-51) in the sole airborne frame, then lands before the next."""
+    idle = np.random.default_rng(42).integers(20, 85, (720, 1280, 1), dtype=np.uint8).repeat(3, axis=2)
+    airborne = idle.copy()
+    airborne[450:560, 245:323] = 90
+    airborne[441:492, 237:295] = idle[492:543, 259:317]
+    track = WumiShuffle()
+    for now, frame in ((0., idle), (3.11, idle), (3.57, airborne), (4.12, idle)):
+        track.observe(frame, now)
+    assert track.raised and track.jump == 0 and track.landed
+    assert track.slot() is None
+    for pair in ((2, 3), (1, 3), (0, 1), (2, 3), (0, 4), ()):
+        track.update(pair)
+    assert track.slot() == 1
+
+
+def test_022838_nearest_position_may_be_facing_a_different_crate():
+    from tasks.explore.minigames.wumi_shuffle import facing_crate
+
+    slots = ordered_crates(minigame_spec(20242))
+    # 02:29:13, same world position as the actual pick. Facing 18 degrees, the
+    # highlighted foreground box was beyond the two boxes behind it.
+    here = (240.72, 1113.91)
+    assert not facing_crate(here, 18., slots, slots[1])
+    assert not facing_crate(here, None, slots, slots[1])
+    assert facing_crate(here, 334., slots, slots[1])
+
+
+def test_004711_last_two_exchanges_survive_camera_return():
+    """Frame 21 shows both right-hand slots moving. The next frame has slot 3 back on the ground."""
+    idle = np.random.default_rng(31).integers(20, 85, (720, 1280, 1), dtype=np.uint8).repeat(3, axis=2)
+    track = WumiShuffle()
+    track.observe(idle, 0)
+    track.observe(idle, 3)
+    for moved in ((1,), (1,), (), (0, 1), (0, 2), (0, 4), (0, 2), (3, 4), (2, 4), ()):
+        track.update(moved)
+    track.observe(100 - idle, 13.04)
+    shifted = idle.copy()
+    shifted[450:560, 240:510] = 100 - shifted[450:560, 240:510]
+    track.observe(shifted, 13.4)
+    assert track.returned
+    assert track.swaps[-2:] == [(3, 4), (2, 4)]
+    assert track.slot() == 0
+
+
+def test_215033_sparse_single_pair_before_camera_return_is_not_a_complete_shuffle():
+    track = WumiShuffle()
+    for moved in ((1,), (1,), (), (2, 3), ()):
+        track.update(moved)
+    track.returned = True
+    assert track.slot() is None
+
+
 def test_t31_slot_replay_pl20242():
     """Recreate the visible changes at f16..37 without private frames."""
     idle = np.random.default_rng(42).integers(20, 85, (720, 1280, 1), dtype=np.uint8).repeat(3, axis=2)

@@ -8,13 +8,29 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
 from module.ocr.ocr import Ocr
+from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import enemy_bars
+from tasks.combat.field import FIELD_RETREAT_HP
 from tasks.explore.minigames.camps import _position, _protected
 from tasks.explore.minigames.rewards import open_reward
+from tasks.map.control.waypoint import GotoController
+from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 OCR_GUARD_TIMER = Ocr((548, 12, 716, 50), name='OCR_T23_TIMER')
 OCR_GUARD_HP = Ocr((50, 269, 118, 293), name='OCR_T23_HP')
+
+
+def _remaining(ui):
+    """MM:SS:hundredths. PL20396 froze at 00:53:04 after the scarecrow's HP disappeared."""
+    timer = OCR_GUARD_TIMER.ocr_single_line(ui.device.image).replace(' ', '')
+    if not re.fullmatch(r'(?:00:[0-5]\d|01:[0-2]\d):\d{2}', timer) or timer == '00:00:00':
+        return None
+    hp = OCR_GUARD_HP.ocr_single_line(ui.device.image).replace(' ', '')
+    if not re.fullmatch(r'(?:[1-9]\d?|100)%', hp):
+        return None
+    minutes, seconds, hundredths = map(int, timer.split(':'))
+    return minutes * 60 + seconds + hundredths / 100
 
 
 def _active(ui):
@@ -22,13 +38,7 @@ def _active(ui):
         return True
     # PL20351: on yellow wheat the objective header scored .746 and there was no restart
     # row. The timer appears before the objective, so require both live numbers as well.
-    if not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.68):
-        return False
-    timer = OCR_GUARD_TIMER.ocr_single_line(ui.device.image).replace(' ', '')
-    if not re.fullmatch(r'(?:00:[0-5]\d|01:[0-2]\d):\d{2}', timer) or timer == '00:00:00':
-        return False
-    hp = OCR_GUARD_HP.ocr_single_line(ui.device.image).replace(' ', '')
-    return bool(re.fullmatch(r'(?:[1-9]\d?|100)%', hp))
+    return ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.68) and _remaining(ui) is not None
 
 
 def _start(ui, spec, dummy):
@@ -67,72 +77,141 @@ def defend_scarecrow(ui, spec):
     if len(dummy) != 1 or dummy[0].spawner != 6040891 or len(chest) != 1 or chest[0].spawner != 50030:
         return SKIP
     params = spec.parsed_params()
-    guard = int(params['GuardTime'])
-    interval = int(params['SpawnIntervals'])
+    # world_enemy_group: 23108 is the friendly objective, 23110 is one hostile trio.
+    friendly = spec.objects_by_tag('guard')
+    if len(friendly) != 1 or friendly[0].spawner != 99010 or friendly[0].expand_id != 23108:
+        return SKIP
+    indexes = params.get('MonsterGroupIndexes', '').split(',')
+    attackers = [o for o in spec.objects if str(o.idx) in indexes]
+    if (len(attackers) != 4 or len(indexes) != 4 or len({o.idx for o in attackers}) != 4
+            or any(o.spawner != 99010 or o.expand_id != 23110 for o in attackers)):
+        return SKIP
+    if not all(params.get(k, '').isdecimal() and int(params[k]) > 0 for k in ('GuardTime', 'SpawnIntervals')):
+        return SKIP
+    guard, interval = int(params['GuardTime']), int(params['SpawnIntervals'])
     anchor = spec.object_world_pos(dummy[0])
+    # Stay in the central quarter of the distance to the nearest spawn (~4.2 m).
+    radius = min(math.dist(spec.object_world_pos(o)[:2], anchor[:2]) for o in attackers) / 4
+    if radius <= 2 or math.dist(spec.object_world_pos(friendly[0])[:2], anchor[:2]) > 1:
+        return SKIP
     state = _start(ui, spec, anchor)
     if state in (FAILED, SKIP):
         return state
 
     start = time.monotonic()
-    active = False
-    activated_at = None
-    missing = 0
-    engaged = False
-    for _ in ui.loop(skip_first=False, timeout=guard + interval + 24):
-        if ui.appear(POPUP_CONFIRM):
-            return FAILED
-        now = time.monotonic()
-        if activated_at is None and now - start > 20:
-            return FAILED
-        if not ui.is_in_main():
-            active = engaged = False
+    deadline = previous = None
+    manual = False
+    missing = seen = 0
+    last_step = start - 1
+    lost_at = None
+    try:
+        for _ in ui.loop(skip_first=False, timeout=guard + interval + 24):
+            now = time.monotonic()
+            if ui.appear(POPUP_CONFIRM) or (deadline is None and now - start > 20):
+                return FAILED
+            if not ui.is_in_main():
+                if manual:
+                    ui.control_release()
+                if deadline is None:
+                    previous = None
+                missing = seen = 0
+                if deadline is None and not ui.handle_guide_card(interval=1):
+                    ui._mg_try_start_intro_drawer()
+                continue
+            if _protected(ui):
+                return SKIP
+            if not _active(ui):
+                if manual:
+                    ui.control_release()
+                if deadline is None:
+                    previous = None
+                seen = 0
+                if deadline is not None:
+                    if not missing:
+                        lost_at = now
+                    missing += 1
+                    if missing >= 3:
+                        if lost_at < deadline:
+                            logger.warning(f'T23 pl={spec.id}: guard lost with {deadline - lost_at:.1f}s left')
+                            return FAILED
+                        break
+                continue
             missing = 0
-            if activated_at is None and not ui.handle_guide_card(interval=1):
-                ui._mg_try_start_intro_drawer()
-            continue
-        if _protected(ui):
-            return SKIP
-        if not _active(ui):
-            active = engaged = False
-            if activated_at is not None:
-                missing += 1
-                if missing >= 3:
-                    break
-            continue
-        missing = 0
-        if not active:
-            active = True
-            continue
-        if activated_at is None:
-            activated_at = now
-            logger.info(f'T23 pl={spec.id}: guarding for {guard}s, spawn interval {interval}s')
-        # A wave gap is not a win. Only engage visible enemies on a confirmed objective,
-        # then read the HUD again. No speculative attack or wandering out of the field.
-        if not (ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image)):
-            engaged = False
-            continue
-        if not engaged:
-            engaged = True
-            continue
-        here = _position(ui)
-        if here is None:
-            continue
-        if math.dist(here, anchor[:2]) > spec.range:
+            if deadline is None or now - previous[0] >= interval:
+                # Require the defence HP and a ticking clock before the first input. Also
+                # permits resuming a defence already in progress when arriving at the dummy.
+                left = _remaining(ui)
+                if left is None or left > guard:
+                    if deadline is None:
+                        previous = None
+                    if manual:
+                        ui.control_release()
+                    seen = 0
+                    continue
+                valid = previous and left < previous[1] and abs(now + left - (previous[0] + previous[1])) <= 2.
+                previous = (now, left)
+                if not valid:
+                    if deadline is not None:
+                        logger.warning(f'T23 pl={spec.id}: clock no longer consistent')
+                        return FAILED
+                    continue
+                if deadline is None:
+                    deadline = max(now + left, start + guard) if state == 'triggered' else now + left
+                    logger.info(f'T23 pl={spec.id}: guarding for {left:.1f}s, spawn interval {interval}s')
+                # The guard lasts longer than the ordinary stuck timer. Only reset it
+                # when the actual countdown has advanced and HP is still positive.
+                ui.device.stuck_record_clear()
+
+            # PL20396: field_fight pursued a distant bird, then continued for 12 seconds
+            # after FAILED. Use the same team controller for one verified frame at a time.
+            frame = ui.device.image
+            if boss_hp_ratio(frame) is not None or boss_active_layer_ratio(frame) is not None:
+                return SKIP
+            fix = ui.minimap.update(frame, rotation=False)
+            if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or now >= deadline
+                    or not ui.is_hp_bar()):
+                seen = 0
+                if manual:
+                    ui.control_release()
+                continue
+            if ui.field_special_kibo() is not None:
+                return SKIP
+            if ui.hp_ratio() < FIELD_RETREAT_HP:
+                return FAILED
+            distance = math.dist(fix.position, anchor[:2])
+            if distance > spec.range:
+                return FAILED
+            if distance > radius:
+                seen = 0
+                if manual:
+                    ui.control_release()
+                if fix.camera is not None and now - last_step >= 1:
+                    # PL20396 went from 1.4 to 15.1 m away after a pair of outward runs.
+                    # Return in short pulses, remeasuring between them.
+                    with ui.joystick as stick:
+                        stick.camera = (fix.camera + GotoController.CONE_OFFSET) % 360
+                        stick.hold(bearing(fix.position, anchor), min(.55, (distance - 2.) / 10.), run=True)
+                    last_step = now
+                continue
+            bars = enemy_bars(frame)
+            seen = seen + 1 if bars and not ui.is_auto_fighting() else 0
+            if seen < 2:
+                if manual:
+                    ui.control_release()
+                continue
+            if not manual:
+                manual = True
+                ui.control_reset(keep_team=True, record_ocr=False)
+            ui.control_step(bars)
+        else:
             return FAILED
-        remaining = guard + interval - (now - activated_at)
-        if remaining <= 0:
-            return FAILED
-        result = ui.field_fight(provoke=False, timeout=min(remaining, 2 * interval), shiny_action='abort')
-        if result in ('shiny', 'shiny_starlink', 'avoid'):
-            return SKIP
-        if result not in ('win', 'none', 'timeout'):
-            return FAILED
-        active = engaged = False
-    else:
-        return FAILED
+    finally:
+        if manual:
+            ui.control_end()
+            ui.device.screenshot_interval_set()
 
     here = _position(ui)
-    if here is None or math.dist(here, anchor[:2]) > spec.range or ui.is_field_combat():
+    if (here is None or math.dist(here, anchor[:2]) > spec.range or ui.is_field_combat()
+            or enemy_bars(ui.device.image)):
         return FAILED
     return DONE if open_reward(ui, spec, 'chest') else FAILED

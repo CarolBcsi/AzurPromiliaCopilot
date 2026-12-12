@@ -1,4 +1,6 @@
+from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -14,27 +16,40 @@ def _scene(monkeypatch, spec, frames):
     ui._mg_face_nearby = lambda *a: None
     ui.is_in_main = lambda: True
     ui.actions = []
-    ui.device = SimpleNamespace(click=ui.actions.append, image=None)
+    ui.device = SimpleNamespace(click=ui.actions.append, image=None, screenshot_interval_set=Mock(),
+                                stuck_record_clear=Mock())
     ui.field_special_kibo = lambda: 'special' if ui.device.image == 'special' else None
     ui.field_kibo_plates = lambda: []
     ui.appear = lambda a, **kw: a == scarecrow.MG_SUBMAP_CHALLENGE_CHECK and ui.device.image in ('quiet', 'wave')
-    ui.is_field_combat = ui.is_auto_fighting = ui.is_combo = lambda: ui.device.image == 'wave'
+    ui.is_field_combat = ui.is_auto_fighting = ui.is_combo = lambda: False
+    ui.is_hp_bar = lambda: True
+    ui.hp_ratio = lambda: .94
     ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
-        position=spec.pos[:2], similarity=.95, inlier=.8))
-    monkeypatch.setattr(scarecrow, 'enemy_bars', lambda img: [])
+        position=spec.pos[:2], similarity=.95, inlier=.8, camera=0.))
+    monkeypatch.setattr(scarecrow, 'enemy_bars', lambda img: ['enemy'] if img == 'wave' else [])
+    monkeypatch.setattr(scarecrow, 'boss_hp_ratio', lambda _: None)
+    monkeypatch.setattr(scarecrow, 'boss_active_layer_ratio', lambda _: None)
+    ui.now = 0.
+    monkeypatch.setattr(scarecrow, 'time', SimpleNamespace(monotonic=lambda: ui.now))
+    monkeypatch.setattr(scarecrow.OCR_GUARD_TIMER, 'ocr_single_line', lambda _: f'01:{30 - int(ui.now):02}:00')
+    monkeypatch.setattr(scarecrow.OCR_GUARD_HP, 'ocr_single_line', lambda _: '100%')
     monkeypatch.setattr(runner, 'find_safe_interact_row',
                         lambda img, **kw: ('修复稻草人', 'repair') if img == 'prompt' else None)
 
-    def combat(*, provoke, timeout, shiny_action):
-        assert not provoke and timeout <= 20 and shiny_action == 'abort'
+    def combat(bars):
+        assert bars == ['enemy'] and ui.device.image == 'wave'
         ui.actions.append('wave')
-        return 'win'
 
-    ui.field_fight = combat
+    ui.control_reset = Mock()
+    ui.control_release = Mock()
+    ui.control_end = Mock()
+    ui.control_step = combat
+    ui.field_fight = Mock(side_effect=AssertionError('Do not leave the scarecrow to chase a distant target'))
     stream = iter(frames)
 
     def loop(**kw):
         for frame in stream:
+            ui.now = max(100. if frame == 'end' else 0., ui.now + 1.)
             ui.device.image = frame
             yield frame
 
@@ -48,6 +63,9 @@ def test_scarecrow_requires_prompt_and_waits_for_later_waves(monkeypatch):
         ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['wave'] * 3 + ['quiet'] * 5 + ['wave'] * 2 + ['end'] * 3)
         assert ui.solve_t23_defense_wave(spec) == DONE
         assert ui.actions == ['repair', 'wave', 'wave', 'chest']
+        ui.control_reset.assert_called_once_with(keep_team=True, record_ocr=False)
+        ui.control_end.assert_called_once_with()
+        ui.device.screenshot_interval_set.assert_called_once_with()
 
 
 @pytest.mark.parametrize('frames, actions, expected', [
@@ -94,3 +112,110 @@ def test_scarecrow_pl20351_verified_timer_and_visible_plate_still_stop_immediate
     ui.field_kibo_plates = lambda: [(594, 190)] if ui.device.image == 'plate' else []
     assert ui.solve_t23_defense_wave(minigame_spec(20351)) == SKIP
     assert ui.actions == ['repair']
+
+
+def test_scarecrow_pl20396_failed_at_53_seconds_left_never_goes_to_chest(monkeypatch):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['wave'] * 3 + ['failed'] * 3 + ['wave'] * 5)
+    clock = iter(['01:26:88', '01:25:81'])
+    monkeypatch.setattr(scarecrow.OCR_GUARD_TIMER, 'ocr_single_line', lambda _: next(clock))
+    assert ui.solve_t23_defense_wave(spec) == FAILED
+    assert ui.actions == ['repair', 'wave']
+    assert ui.control_release.called
+    ui.control_end.assert_called_once_with()
+
+
+@pytest.mark.parametrize('danger', ['special', 'plate', 'boss', 'layer', 'dialog', 'low_hp'])
+def test_scarecrow_interrupts_the_current_wave_before_another_input(monkeypatch, danger):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['wave'] * 7)
+    if danger == 'special':
+        ui.field_special_kibo = lambda: 'special' if ui.now >= 6 else None
+    elif danger == 'plate':
+        ui.field_kibo_plates = lambda: ['wild'] if ui.now >= 6 else []
+    elif danger in ('boss', 'layer'):
+        key = 'boss_hp_ratio' if danger == 'boss' else 'boss_active_layer_ratio'
+        monkeypatch.setattr(scarecrow, key, lambda _: .8 if ui.now >= 6 else None)
+    elif danger == 'dialog':
+        appear = ui.appear
+        ui.appear = lambda a, **kw: (a == scarecrow.POPUP_CONFIRM and ui.now >= 6) or appear(a, **kw)
+    else:
+        ui.hp_ratio = lambda: .15 if ui.now >= 6 else .85
+    expected = FAILED if danger in ('dialog', 'low_hp') else SKIP
+    assert ui.solve_t23_defense_wave(spec) == expected
+    assert ui.actions == ['repair', 'wave']
+    ui.control_end.assert_called_once_with()
+    ui.device.screenshot_interval_set.assert_called_once_with()
+
+
+@pytest.mark.parametrize('reason', ['frozen_clock', 'no_hp', 'combo_only', 'auto', 'lost_position'])
+def test_scarecrow_unverified_target_never_starts_manual_input(monkeypatch, reason):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['wave'] * 7)
+    if reason == 'frozen_clock':
+        monkeypatch.setattr(scarecrow.OCR_GUARD_TIMER, 'ocr_single_line', lambda _: '00:53:04')
+    elif reason == 'no_hp':
+        monkeypatch.setattr(scarecrow.OCR_GUARD_HP, 'ocr_single_line', lambda _: '')
+    elif reason == 'combo_only':
+        ui.is_combo = lambda: True
+        monkeypatch.setattr(scarecrow, 'enemy_bars', lambda _: [])
+    elif reason == 'auto':
+        ui.is_auto_fighting = lambda: True
+    else:
+        ui.minimap.update = lambda *a, **k: SimpleNamespace(
+            position=None if ui.now >= 5 else spec.pos[:2], similarity=.95, inlier=.8)
+    assert ui.solve_t23_defense_wave(spec) == FAILED
+    assert ui.actions == ['repair']
+    ui.control_reset.assert_not_called()
+
+
+def test_scarecrow_drifts_away_then_returns_towards_dummy_without_chasing(monkeypatch):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['wave'] * 4 + ['failed'] * 3)
+    anchor = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(anchor[0], anchor[1] + 8) if ui.now >= 6 else anchor[:2], similarity=.9, inlier=.8, camera=3.)
+    ui.joystick = MagicMock()
+    assert ui.solve_t23_defense_wave(spec) == FAILED
+    assert ui.actions == ['repair', 'wave']
+    stick = ui.joystick.__enter__.return_value
+    assert stick.camera == 0.
+    stick.hold.assert_called_once_with(180., .55, run=True)
+
+
+@pytest.mark.parametrize('idx', [2, 6])
+def test_scarecrow_rejects_unknown_wave_before_opening(monkeypatch, idx):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['wave'] * 3)
+    spec = replace(spec, objects=tuple(replace(o, expand_id=0) if o.idx == idx else o for o in spec.objects))
+    assert ui.solve_t23_defense_wave(spec) == SKIP
+    assert not ui.actions
+
+
+def test_scarecrow_resumes_from_ticking_clock_without_reopening(monkeypatch):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['quiet', 'wave', 'wave', 'wave', 'quiet'] + ['finished'] * 3)
+    clock = iter(['00:03:00', '00:02:00'])
+    monkeypatch.setattr(scarecrow.OCR_GUARD_TIMER, 'ocr_single_line', lambda _: next(clock))
+    assert ui.solve_t23_defense_wave(spec) == DONE
+    assert ui.actions == ['wave', 'chest']
+
+
+def test_scarecrow_does_not_count_debounce_time_towards_survival(monkeypatch):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['quiet', 'wave', 'wave', 'wave'] + ['failed'] * 3)
+    clock = iter(['00:05:00', '00:04:00'])
+    monkeypatch.setattr(scarecrow.OCR_GUARD_TIMER, 'ocr_single_line', lambda _: next(clock))
+    assert ui.solve_t23_defense_wave(spec) == FAILED
+    assert ui.actions == ['wave']
+
+
+def test_scarecrow_rechecks_clock_until_guard_end_and_cleans_up_on_error(monkeypatch):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['quiet'] * 13 + ['wave'] * 3)
+    ui.control_step = Mock(side_effect=RuntimeError('lost connection'))
+    with pytest.raises(RuntimeError, match='lost connection'):
+        ui.solve_t23_defense_wave(spec)
+    assert ui.device.stuck_record_clear.call_count == 2
+    ui.control_end.assert_called_once_with()
+    ui.device.screenshot_interval_set.assert_called_once_with()

@@ -34,6 +34,37 @@ def crate_approach(spec, crates, index):
     return (x + dz * normal, z - dx * normal, y)
 
 
+def facing_crate(here, rotation, crates, target):
+    """A generic 藏在这里 row can belong to a neighbour, even from the intended stand point."""
+    from tasks.map.resource.resource import angle_diff, bearing
+
+    if math.dist(here, target[:2]) < 0.22:
+        return True
+    if rotation is None:
+        return False
+    error = abs(angle_diff(bearing(here, target), rotation))
+    if error > 35.:
+        return False
+    return all(abs(angle_diff(bearing(here, other), rotation)) >= error + 8.
+               for other in crates if other != target and math.dist(here, other[:2]) < 2.)
+
+
+def _raised_face(reference, image, index):
+    """A single airborne frame can establish the jump if the same face returns to its slot."""
+    if index >= 3:
+        # The rightmost two front faces are partly hidden by skill controls.
+        return False
+    x = SLOT_X[index]
+    template = cv2.cvtColor(reference[33:84, 14:72], cv2.COLOR_RGB2GRAY)
+    if template.std() < 5:
+        return False
+    scene = cv2.cvtColor(image[390:546, x - 62:x + 65], cv2.COLOR_RGB2GRAY)
+    _, score, _, (dx, dy) = cv2.minMaxLoc(cv2.matchTemplate(scene, template, cv2.TM_CCOEFF_NORMED))
+    # PL20242 at 02:28: only one frame of the initial jump. The crate rose 51 px,
+    # then landed before the next image. Slot 0 also shifts 22 px left in perspective.
+    return score >= 0.68 and abs(dx - 34) <= 27 and 30 <= 102 - dy <= 88
+
+
 def _patches(image):
     # The scene is fixed during the shuffle. Crop each front face from this round's image.
     # The rightmost crate is mostly covered by the skill controls, so use its shadow edge.
@@ -123,13 +154,15 @@ class WumiShuffle:
         self.background = None
         self.jump = None
         self.jump_frames = 0
+        self.raised = False
         self.landed = False
         self.swaps = []
         self._last_pair = None
         self.settled = False
+        self.returned = False
 
     def observe(self, image, now):
-        if image is None or image.shape[:2] != (720, 1280):
+        if self.returned or image is None or image.shape[:2] != (720, 1280):
             return
         if self.started is None:
             self.started = now
@@ -145,7 +178,16 @@ class WumiShuffle:
             return
         scores = [_similarity(old, cur) for old, cur in zip(self.reference, _patches(image))]
         moved = tuple(i for i, score in enumerate(scores) if score < 0.62)
-        if self.jump_frames == 1 and not moved and _entry_stars(image, self.jump):
+        if self.settled and self.swaps and len(moved) >= 4:
+            # The return pan removes the entire row together. HUD remnants during
+            # the pan must not be interpreted as another pair crossing.
+            self.returned = True
+            return
+        if len(moved) == 1 and self.jump_frames < 2:
+            self.raised = _raised_face(self.reference[moved[0]], image, moved[0])
+        if self.jump_frames == 1 and not moved and (
+            (self.raised and scores[self.jump] > .7) or _entry_stars(image, self.jump)
+        ):
             # At 1-2 fps the jump may span just one captured frame (pl=20242).
             self.jump_frames += 1
         if len(moved) == 1 and self.jump_frames >= 2:
@@ -176,7 +218,9 @@ class WumiShuffle:
             self.settled = True
 
     def slot(self):
-        if not self.settled or not self.swaps:
+        if not self.settled or not self.swaps or (self.returned and len(self.swaps) == 1):
+            # PL20242 at 21:50: the camera returned after just one visible swap.
+            # The gaps swallowed several exchanges. Do not select from this track.
             return None
         slot = self.jump
         for left, right in self.swaps:
