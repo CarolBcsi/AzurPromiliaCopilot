@@ -420,6 +420,82 @@ def test_t18_chart_clock_corrects_only_sustained_drift_and_limits_each_step():
     assert clock.update(1.92, [(2, 779)], notes) == pytest.approx(1.015)
 
 
+@pytest.mark.parametrize('lead, samples', [
+    (.145, [(1, 0), (2, 9)]),   # PL20357: first visible 1% at x=261..263
+    (.213, [(1, 0), (3, 34)]),  # PL20102
+    (.173, [(1, 0), (9, 60)]),  # PL62101: intervening frames lack both controls
+])
+def test_t18_early_progress_preserves_the_original_lead(lead, samples):
+    calibration = music.OpeningCalibration(lead)
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    frame[620:639, 259:276] = (195, 101, 199)
+    for played, pixels in samples:
+        for i in range(pixels):
+            frame[642 + i % 4, 261 + i // 4] = (150, 113, 151)
+        assert music.score_started(frame) == bool(pixels)
+        assert calibration.update(frame, played) == lead
+    frame[:] = 0
+    assert calibration.update(frame, 12) == lead
+    assert calibration.update(frame, 18) == lead
+
+
+@pytest.mark.parametrize('frame_time', [.430, .726])
+def test_t18_zero_score_retimes_only_after_distinct_played_batches(frame_time):
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    lead = music.input_lead(frame_time)
+    calibration = music.OpeningCalibration(lead)
+    for played in [0, 0, 1, 1, 2, 2]:
+        assert calibration.update(frame, played) == lead
+    early = calibration.update(frame, 3)
+    assert early == pytest.approx(lead + .18)
+    for played in [3, 3, 4, 4, 5]:
+        assert calibration.update(frame, played) == early
+    frame[642:645, 260:263] = (195, 101, 199)
+    assert calibration.update(frame, 6) == early
+    frame[:] = 0
+    assert calibration.update(frame, 10) == early
+
+
+def test_t18_a_single_dense_batch_and_repeated_frames_never_exhaust_the_calibration():
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    calibration = music.OpeningCalibration(.21)
+    for _ in range(10):
+        assert calibration.update(frame, 6) == .21
+    for _ in range(10):
+        assert calibration.update(frame, 9) == pytest.approx(.39)
+    assert calibration.update(frame, 13) == pytest.approx(.39)
+    assert calibration.update(frame, 14) == pytest.approx(.06)
+    assert calibration.update(frame, 22) == pytest.approx(.06)
+    assert calibration.update(frame, 30) == pytest.approx(.06)
+
+
+def test_t18_skipped_notes_and_missing_controls_are_not_score_feedback(monkeypatch):
+    from tasks.explore.minigames import solvers_extra
+
+    ui = ExtraMinigameSolversMixin()
+    ui.device = MagicMock(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+    ui._mg_dismount = MagicMock()
+    ui._mg_trigger_prompt = MagicMock(return_value='触摸花瓣')
+    ui._t18_sync = MagicMock(return_value=('beatgame_01', 10., .43))
+    ui._t18_result = MagicMock(return_value=FAILED)
+    ui.loop = lambda **kw: range(6)
+    ui.is_in_main = ui.appear = lambda *a, **kw: False
+    controls = iter([True, True, False, True, True, True])
+    monkeypatch.setattr(music, 'controls_visible', lambda _ui: next(controls))
+    monkeypatch.setattr(solvers_extra, '_time', SimpleNamespace(monotonic=lambda: 13.))
+    offsets = []
+
+    def dispatch(device, chords, index, elapsed, frame_time, *, timing):
+        offsets.append(elapsed - 3.)
+        timing['skipped'] = 5
+        return {0: 5, 5: 6, 6: 7, 7: 8, 8: len(chords)}[index]
+
+    monkeypatch.setattr(music, 'play_due', dispatch)
+    assert ui.solve_t18_flower_music(minigame_spec(62044)) == FAILED
+    assert offsets == pytest.approx([.172, .172, .172, .172, .352])
+    ui._t18_result.assert_called_once()
+
+
 def test_t18_batch_cost_is_measured_but_stalls_are_not_learned(monkeypatch):
     stamps = iter([1., 1.07, 2., 2.8])
     monkeypatch.setattr(music, 'time', SimpleNamespace(monotonic=lambda: next(stamps)))

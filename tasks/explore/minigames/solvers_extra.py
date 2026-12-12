@@ -470,7 +470,7 @@ class ExtraMinigameSolversMixin:
     def solve_t18_flower_music(self, spec: MinigameSpec) -> str:
         """Touch the petal, wait through the cutscene/guide and synchronise with the moving staff."""
         from tasks.explore.minigames.flower_music import (
-            SongClock, controls_visible, input_lead, opening_heads, play_due,
+            OpeningCalibration, SongClock, controls_visible, input_lead, opening_heads, play_due,
         )
 
         # PL20213 and PL20357 both specify the same P3 track and audio event.
@@ -505,6 +505,7 @@ class ExtraMinigameSolversMixin:
             chords = group_music_chords(notes)
             clock = SongClock(origin, frame_time)
             lead = input_lead(frame_time)
+            calibration = OpeningCalibration(lead)
             logger.info(f'T18 pl={spec.id}: {len(chords)} notes, synced at {_time.monotonic() - origin:.3f}s '
                         f'with {lead:.3f}s input lead')
             index = 0
@@ -531,6 +532,12 @@ class ExtraMinigameSolversMixin:
                 if 0.05 <= now - start <= 1.4:
                     frame_time = 0.7 * frame_time + 0.3 * (now - start)
                     origin = clock.update(now, opening_heads(self.device.image), notes)
+                sent = index - timing['skipped']
+                adjusted = calibration.update(self.device.image, sent)
+                if adjusted != lead:
+                    logger.info(f'T18 pl={spec.id}: empty score bar after {sent} played notes, '
+                                f'input lead {lead:.3f}s -> {adjusted:.3f}s')
+                    lead = adjusted
                 index = play_due(self.device, chords, index, _time.monotonic() - origin + lead, frame_time,
                                  timing=timing)
                 if index == len(chords):

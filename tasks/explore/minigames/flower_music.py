@@ -138,6 +138,39 @@ def input_lead(frame_time):
     return max(0., min(frame_time * 0.40, 0.32))
 
 
+def score_started(image):
+    """The first percent fills a few magenta pixels at the left of the curved score bar."""
+    start = cv2.cvtColor(image[640:649, 259:276], cv2.COLOR_RGB2HSV)
+    filled = cv2.inRange(start, (135, 38, 90), (165, 255, 255))
+    return cv2.countNonZero(filled) >= 6
+
+
+class OpeningCalibration:
+    """Recover a constant input offset when the first several played notes all miss."""
+
+    def __init__(self, lead):
+        self.lead = lead
+        # PL12038: the blue press appeared on the pink note 261 ms later.
+        # PL62044 also stayed at 0% after 38 dispatched notes. Try an earlier
+        # press first, then test the other side once if the bar is still empty.
+        self.trials = deque((lead + .18, lead - .15))
+        self.attempted = 0
+        self.last_batch = 0
+
+    def update(self, image, sent):
+        if not self.trials or sent <= self.attempted:
+            return self.lead
+        if score_started(image):
+            self.trials.clear()
+        elif sent - self.attempted >= 3 and self.attempted < self.last_batch < sent:
+            # Two distinct batches with visible controls. Repeated screenshots
+            # of the same batch and skipped chart entries are not attempts.
+            self.lead = self.trials.popleft()
+            self.attempted = sent
+        self.last_batch = sent
+        return self.lead
+
+
 def _observed_shift(expected, captured, heads, notes):
     """Only unambiguous future notes supply timing. Long tails and particles are excluded."""
     offsets = []
