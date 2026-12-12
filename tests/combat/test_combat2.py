@@ -552,3 +552,16 @@ steps:
         assert fc.field_switch(0.05, urgent=True) is True
         assert released == ['release']
         assert tapped == ['TEAM_SIDE_BOTTOM']
+
+
+class TestSetupPageJP:
+    @image('combat/jp_setup_page.webp')
+    def test_single_challenge_setup(self, main: Combat):
+        from assets.combat.prepare.asset import SETUP_CHECK, SETUP_START
+        from module.base.lang import set_game_lang
+        set_game_lang('jp')
+        try:
+            assert main.appear(SETUP_CHECK) is True
+            assert main.appear(SETUP_START) is True
+        finally:
+            set_game_lang('cn')
