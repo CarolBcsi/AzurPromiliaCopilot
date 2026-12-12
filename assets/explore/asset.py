@@ -126,6 +126,29 @@ MG_MUSIC_PINK = Asset(
         ),
     )
 )
+MG_MUSIC_RESULT_CHECK = Asset(
+    path=_path_, name='MG_MUSIC_RESULT_CHECK',
+    search=(543, 449, 667, 598),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(558, 462, 648, 580), color=(207, 213, 199)
+            # source='~music_result_masked.webp'
+        ),
+    )
+)
+MG_MUSIC_RESULT_END = Asset(
+    path=_path_, name='MG_MUSIC_RESULT_END',
+    search=(390, 630, 520, 682),
+    button=(352, 642, 550, 667),
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(403, 642, 503, 669), color=(104, 105, 107)
+            # source='~music_result_masked.webp'
+        ),
+    )
+)
 MG_MUSIC_RESUME = Asset(
     path=_path_, name='MG_MUSIC_RESUME',
     search=(816, 580, 950, 635),

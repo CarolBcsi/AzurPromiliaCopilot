@@ -1524,6 +1524,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
         returned = 0
         zeros = 0
+        self._t31_missed = False
         for _ in self.loop(skip_first=False, timeout=11):
             if self.appear(GET_REWARD):
                 return 'reward'
@@ -1536,6 +1537,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             elif self.is_in_main():
                 # On a wrong pick, 0/1 stays up for ~7 s. Only retry if the original
                 # challenge has actually returned. Never use the abandon dialog.
+                if zeros >= 2:
+                    self._t31_missed = True
                 zeros = 0
                 hit = find_safe_interact_row(self.device.image, keywords=('深藏器中',))
                 returned = returned + 1 if hit and hit[0].replace('·', '') == '深藏器中乌咪' else 0
@@ -1544,6 +1547,23 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             else:
                 returned = zeros = 0
         return 'active' if zeros >= 2 else 'unknown'
+
+    def _t31_reacquire_start(self, spec):
+        """The world trigger can be outside interaction range at the end of the crate row."""
+        if not self.is_in_main() or self.is_field_combat() or self._t31_is_active():
+            return False
+        if not self._mg_move_to(spec.plane, spec.pos, threshold=0.8, allow_fly=False, speed='walk', timeout=9.0):
+            return False
+        previous = None
+        for _ in self.loop(skip_first=False, timeout=4.0):
+            if not self.is_in_main() or self.appear(POPUP_CONFIRM) or self._t31_is_active():
+                return False
+            hit = find_safe_interact_row(self.device.image, keywords=('深藏器中',))
+            label = hit[0].replace('·', '') if hit else ''
+            if label == previous == '深藏器中乌咪':
+                return True
+            previous = label
+        return False
 
     def _t31_try_crate(self, spec: MinigameSpec, pos: tuple[float, float, float]) -> bool:
         """A missing row, a dialog and an unchanged 0/1 cannot establish completion."""
@@ -1565,6 +1585,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 return True
             if result != 'active':
                 self._t31_retry_available = result == 'restart'
+                if result == 'unknown' and getattr(self, '_t31_missed', False):
+                    self._t31_retry_available = self._t31_reacquire_start(spec)
                 return False
             # The pick was swallowed (PL20242: an intact crate and 0/1 after 16 s).
             # Require two fresh prompt frames at this same crate before another tap.

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
+
 import cv2
 import numpy as np
 
 from assets.explore.asset import MG_MUSIC_BLUE, MG_MUSIC_PINK
 from module.device.control import TouchBuilder
+from module.ocr.ocr import Ocr
 
 # PL20357: the staff waves vertically but its grey judgement circle stays at x=515.
 # During the opening measure the note heads travel 261/284 px in 389/435 ms.
@@ -14,6 +17,16 @@ HIT_X = 515
 SCROLL_SPEED = 660.0
 BLUE_BUTTON = (198, 622)
 PINK_BUTTON = (1076, 622)
+OCR_MUSIC_COMPLETION = Ocr((305, 475, 501, 533), name='OCR_MUSIC_COMPLETION')
+
+
+def completion_percent(text):
+    match = re.fullmatch(r'(\d{1,3}(?:\.\d{1,2})?)%', text.replace(' ', '').replace('％', '%'))
+    if match:
+        value = float(match[1])
+        if 0 <= value <= 100:
+            return value
+    return None
 
 
 def controls_visible(ui):
@@ -37,23 +50,28 @@ def note_heads(image):
     return sorted(heads, key=lambda hit: hit[1])
 
 
-def predict_crossing(samples):
-    """Two captures are often all that arrive before the first note has already passed."""
-    if len(samples) < 2:
-        return None
-    (t0, x0), (t1, x1) = samples[-2:]
-    if not (0.055 <= t1 - t0 <= 0.9 and x0 > x1 >= HIT_X - 35):
-        return None
-    # A new note appears on the right while its predecessor disappears on the left.
-    # Require consistent estimates of both the velocity and the actual crossing.
-    speed = (x0 - x1) / (t1 - t0)
-    if not 400 <= speed <= 950:
-        return None
-    first = t0 + (x0 - HIT_X) / SCROLL_SPEED
-    second = t1 + (x1 - HIT_X) / SCROLL_SPEED
-    if abs(second - first) <= 0.14:
-        return (first + second) / 2
+def sync_origin(controls_at, captured, heads, notes):
+    """Anchor a visible note to its chart time, even if the opening beats were skipped."""
+    # PL20357: the controls appear as the three-second countdown begins. Its
+    # START animation adds ~0.4 s. This alone never authorises any touches.
+    expected = controls_at + 3.4
+    for kind, x in heads:
+        if not HIT_X - 20 <= x <= 1130:
+            continue
+        crossing = captured + (x - HIT_X) / SCROLL_SPEED
+        # At ~1 fps the first two blues can both be seen just once. The first
+        # moving pair seen in two frames can actually be the sixth note.
+        matches = [(i, crossing - hit) for i, (hit, typ, _) in enumerate(notes)
+                   if typ == kind and abs(crossing - hit - expected) < 0.365]
+        if len(matches) == 1:
+            index, observed = matches[0]
+            return expected + 0.35 * (observed - expected), index
     return None
+
+
+def input_lead(frame_time):
+    """Compensate for part of the observed capture/input delay, bounded on very slow devices."""
+    return max(0., min(frame_time * 0.40, 0.32))
 
 
 def adjust_origin(origin, captured, heads, notes):
@@ -71,11 +89,12 @@ def adjust_origin(origin, captured, heads, notes):
     return origin
 
 
-def play_due(device, chords, index, elapsed):
+def play_due(device, chords, index, elapsed, frame_time=0.0):
     """Batch dense groups on the touch clock. Never compress overdue events into a burst."""
     while index < len(chords) and chords[index][0] < elapsed - 0.10:
         index += 1
-    if index == len(chords) or chords[index][0] > elapsed + 0.65:
+    window = min(max(0.65, frame_time + 0.18), 1.22)
+    if index == len(chords) or chords[index][0] > elapsed + window:
         return index
     touch = TouchBuilder(device, contact=0)
     # The 115 BPM chart includes a 261 ms blue/pink pair and long notes separated by
@@ -100,7 +119,7 @@ def play_due(device, chords, index, elapsed):
         touch.commit()
         cursor += wait + hold
         index += 1
-        if index < len(chords) and chords[index][0] - cursor / 1000 > 0.6:
+        if index < len(chords) and chords[index][0] - cursor / 1000 > window:
             break
     device.stuck_record_clear()
     touch.send()

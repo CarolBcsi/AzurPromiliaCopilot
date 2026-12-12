@@ -34,10 +34,12 @@ def test_t18_motion_fit_and_colour_controls():
         [(colour, observed)] = music.note_heads(frame)
         assert colour == 1
         samples.append((t, observed))
-    assert music.predict_crossing(samples) == pytest.approx(9.27, abs=.02)
-    assert music.predict_crossing(samples[:1]) is None
-    assert music.predict_crossing([(1, 700), (1.3, 700)]) is None
-    assert music.predict_crossing([(1, 500), (1.3, 700)]) is None
+    chart = load_minigames()['music']['beatgame_01']['notes']
+    for captured, observed in samples:
+        origin, index = music.sync_origin(3.079, captured, [(1, observed)], chart)
+        assert origin == pytest.approx(6.54, abs=0.03) and index == 0
+    assert music.sync_origin(3.079, 8.523, [(2, 1012)], chart) is None
+    assert music.sync_origin(3.079, 5.2, [(1, 1012)], chart) is None
     ui = SimpleNamespace(appear=lambda btn: btn == music.MG_MUSIC_BLUE)
     assert not music.controls_visible(ui)
     ui.appear = lambda btn: btn in (music.MG_MUSIC_BLUE, music.MG_MUSIC_PINK)
@@ -104,3 +106,55 @@ def test_t18_only_enters_after_touching_the_petal_and_never_blind_plays(prompt, 
     wm.device.touch_send.assert_not_called()
     wm.device.click.assert_not_called()
     wm._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t18_slow_capture_never_treats_the_sixth_note_as_the_first():
+    # 02:22 at PL20357: each of the opening five notes appeared in just one frame.
+    # The pair from the sixth note was incorrectly used to start the whole chart.
+    chart = load_minigames()['music']['beatgame_01']['notes']
+    samples = [(8.708, 868, 1), (9.656, 856, 1), (10.741, 966, 1), (11.853, 714, 2),
+               (12.758, 846, 2), (13.422, 813, 1), (13.94, 508, 1)]
+    for index, (captured, x, kind) in enumerate(samples):
+        origin, matched = music.sync_origin(3.037, captured, [(kind, x)], chart)
+        assert matched == min(5, index)
+        assert 6.35 < origin < 6.56
+    assert music.input_lead(0.94) == music.input_lead(1.23) == .32
+    assert music.input_lead(0.1) == pytest.approx(.04)
+
+
+def test_t18_low_frame_rate_groups_two_opening_blues():
+    sent = []
+    device = SimpleNamespace(stuck_record_clear=lambda: None,
+                             touch_send=lambda builder: sent.append(list(builder.commands)))
+    chords = group_music_chords(load_minigames()['music']['beatgame_01']['notes'])
+    assert music.play_due(device, chords, 0, 2.4, frame_time=.93) == 2
+    assert len(sent) == 1
+    assert [int(cmd.split()[1]) for cmd in sent[0] if cmd.startswith('w ')] == [209, 50, 732, 50]
+
+
+@pytest.mark.parametrize('text, expected', [('15.76 %', 15.76), ('100％', 100), ('110%', None), ('11/45', None)])
+def test_t18_result_is_a_percentage(text, expected):
+    assert music.completion_percent(text) == expected
+
+
+@pytest.mark.parametrize('end_button, summary', [(True, True), (False, True), (True, False)])
+def test_t18_result_requires_both_templates_and_repeated_percentage(monkeypatch, end_button, summary):
+    from assets.explore.asset import MG_MUSIC_RESULT_CHECK, MG_MUSIC_RESULT_END
+
+    wm = ExtraMinigameSolversMixin()
+    spec = minigame_spec(20357)
+    wm.device = MagicMock(image=object())
+    wm.loop = lambda **kw: range(4)
+    wm.appear = lambda b: {MG_MUSIC_RESULT_CHECK: summary, MG_MUSIC_RESULT_END: end_button}.get(b, False)
+    wm.appear_then_click = lambda *a, **k: False
+    readings = iter(['1.76%', '15.76%', '15.76%'])
+    monkeypatch.setattr(music.OCR_MUSIC_COMPLETION, 'ocr_single_line', lambda _: next(readings))
+    wm.is_in_main = lambda: wm.device.click.called
+    wm._mg_claim_all_rewards = MagicMock(return_value=FAILED)
+    assert wm._t18_result(spec) == FAILED
+    if end_button and summary:
+        wm.device.click.assert_called_once_with(MG_MUSIC_RESULT_END)
+        wm._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
+    else:
+        wm.device.click.assert_not_called()
+        wm._mg_claim_all_rewards.assert_not_called()

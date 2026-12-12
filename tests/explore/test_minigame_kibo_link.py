@@ -18,23 +18,30 @@ from tasks.explore.minigames.solvers_extra import (
 from tasks.map.world.world import DONE, FAILED
 
 
-def _deal(pl=20275, flip=False):
+def _deal(pl=20275, flip=False, arrangement=None):
     params = minigame_spec(pl).parsed_params()
     w, h = int(params['boardWidth']), int(params['boardHeight'])
     disabled = parse_t35_disabled_cells(params['disabledCells'])
     holes = {(h - 1 - r, c) for r, c in disabled} if flip else disabled
     amounts = [int(n) for n in params['cardAmountsStr'].split(',') if int(n)]
-    img = np.full((720, 1280, 3), 60, np.uint8)
+    img = np.full((720, 1280, 3), (203, 173, 121), np.uint8)
     rng = np.random.default_rng(pl)
     pictures = [rng.integers(10, 240, (8, 8, 3)).repeat(5, axis=0).repeat(5, axis=1) for _ in amounts]
-    cards = iter(pic for n, pic in zip(amounts, pictures) for _ in range(n))
-    x1, y1, x2, y2 = T35_BOARD_ROI
+    if arrangement:
+        cards = iter(pictures[ord(c) - ord('A')] for row in arrangement for c in row if c != '.')
+    else:
+        cards = iter(pic for n, pic in zip(amounts, pictures) for _ in range(n))
+    # 20275 measures 59-60 px faces at 65.3 px spacing. Also exercise a smaller
+    # centred board with an unused column, so the 11-column solver cannot hardcode that pitch.
+    pitch = 65.3 if w == 10 else 59.7
+    half = int(round(0.45 * pitch))
     for r in range(h):
         for c in range(w):
             if (r, c) in holes:
                 continue
-            x = round(x1 + (c + 0.5) * (x2 - x1) / w)
-            y = round(y1 + (r + 0.5) * (y2 - y1) / h)
+            x = round(640 + (c - (w - 1) / 2) * pitch)
+            y = round(356 + (r - (h - 1) / 2) * pitch)
+            img[y - half:y + half, x - half:x + half] = (255, 254, 242)
             img[y - 20:y + 20, x - 20:x + 20] = next(cards) + rng.integers(-4, 5, (40, 40, 3))
     return img, (w, h, disabled, T35_BOARD_ROI, amounts)
 
@@ -43,7 +50,15 @@ def _clear(image, board, cells):
     out = image.copy()
     for cell in cells:
         x, y = board.centers[cell]
-        out[y - 20:y + 20, x - 20:x + 20] = 60
+        out[y - 30:y + 30, x - 30:x + 30] = (203, 173, 121)
+    return out
+
+
+def _select(image, board, cell):
+    out = image.copy()
+    x, y = board.centers[cell]
+    card = out[y - 30:y + 30, x - 30:x + 30]
+    card[np.min(card, axis=2) > 225] = (131, 219, 176)
     return out
 
 
@@ -98,6 +113,17 @@ def test_t35_requires_two_stable_frames_before_any_tap():
     ui._mg_claim_all_rewards.assert_not_called()
 
 
+def test_t35_no_second_tap_on_stale_or_wrong_selection():
+    image, args = _deal()
+    board = read_board(image, *args)
+    pair = solve_lianliankan_pair(board.grid)
+    assert board.matches(_select(image, board, pair[0]), selected=pair[0])
+    for frame in (image, _select(image, board, pair[1])):
+        ui = _runner([image, image, frame, frame])
+        assert play_board(ui, minigame_spec(20275), T35_BOARD_ROI) == FAILED
+        assert ui.device.click.call_count == 1
+
+
 @pytest.mark.parametrize('change, taps', [('blocked', 1), ('same', 2), ('single', 2), ('main', 2), ('pair', 3)])
 def test_t35_no_next_tap_until_both_cards_disappear(change, taps):
     image, args = _deal()
@@ -106,7 +132,7 @@ def test_t35_no_next_tap_until_both_cards_disappear(change, taps):
     after = _clear(image, board, pair if change == 'pair' else pair[:1] if change == 'single' else [])
     if change == 'main':
         after = None
-    ui = _runner([image, image, np.zeros_like(image) if change == 'blocked' else image, after, after])
+    ui = _runner([image, image, _select(image, board, pair[0]), after, after])
     if change == 'blocked':
         ui.appear = lambda *a, **k: ui.device.click.called
     assert play_board(ui, minigame_spec(20275), T35_BOARD_ROI) == FAILED
@@ -115,11 +141,18 @@ def test_t35_no_next_tap_until_both_cards_disappear(change, taps):
 
 
 def test_t35_complete_deal_still_needs_gold_confirmation():
-    image, args = _deal()
+    # PL20275 at 02:20:53. The same anonymised pattern was visible for eleven full frames.
+    # Use synthetic textures for the nine groups and no game images in the repository.
+    arrangement = [
+        '..AB..CD..', '..EF..FB..', 'CEGH..IAFG', 'ACHDGHDFDE',
+        'IHCGBBDIHI', 'EGHB..FABG', '..CE..CE..', '..II..FD..',
+    ]
+    image, args = _deal(arrangement=arrangement)
     board = read_board(image, *args)
+    assert board.grid == [['.ABCDEFGHI'.index(c) for c in row] for row in arrangement]
     frames = [image, image]
     while pair := solve_lianliankan_pair(board.grid):
-        frames.append(image)
+        frames.append(_select(image, board, pair[0]))
         image = _clear(image, board, pair)
         for r, c in pair:
             board.grid[r][c] = 0

@@ -35,8 +35,8 @@ T16_FINISH_RETRY_BTN = ClickButton((680, 508, 849, 548), name='T16_FINISH_RETRY_
 
 T24_BASIC_ATTACK_BTN = ClickButton((1128, 582, 1184, 638), name='T24_BASIC_ATTACK_BTN')
 
-# pageKiboLinkGame (bid=337916): pathLine centered at (640, 360), size (585, 490) -> (347, 115, 933, 605)
-T35_BOARD_ROI = (340, 110, 940, 610)
+# Interior of the board frame, excluding the clock and the reset control. Card centres are measured.
+T35_BOARD_ROI = (270, 78, 1010, 644)
 
 # PageCountCloud (bid=336972): img_score top-right (1014..1180, 12..88), img_Slider bottom (352..928, 652..720)
 T41_PLAYFIELD_ROI = (80, 115, 1200, 635)
@@ -573,37 +573,66 @@ class ExtraMinigameSolversMixin:
         self._mg_safe_exit()
         return self._mg_claim_all_rewards(spec, require_chest=True)
 
-    def _t18_sync(self, first_chord):
+    def _t18_sync(self, notes):
         from assets.base.popup.asset import GUIDE_CARD_CHECK
-        from tasks.explore.minigames.flower_music import controls_visible, note_heads, predict_crossing
+        from tasks.explore.minigames.flower_music import controls_visible, note_heads, sync_origin
 
-        samples = []
-        first_colour = 1 if first_chord[1] else 2
+        controls_at = None
         start = _time.monotonic()
         for _ in self.loop(skip_first=False, timeout=24.0):
             end = _time.monotonic()
             captured = (start + end) / 2
+            frame_time = end - start
             start = end
             if self.appear(GUIDE_CARD_CHECK):
                 self.handle_guide_card()
-                samples.clear()
+                controls_at = None
                 continue
             if self.is_in_main() or not controls_visible(self):
-                samples.clear()
                 continue
-            heads = note_heads(self.device.image)
-            if not heads or heads[0][0] != first_colour:
+            if controls_at is None:
+                controls_at = captured
                 continue
-            samples.append((captured, heads[0][1]))
-            crossing = predict_crossing(samples)
-            if crossing is not None:
-                return crossing - first_chord[0]
+            match = sync_origin(controls_at, captured, note_heads(self.device.image), notes)
+            if match:
+                origin, index = match
+                logger.info(f'T18: acquired chart note {index + 1}, frame interval {frame_time:.3f}s')
+                return origin, frame_time
         return None
+
+    def _t18_result(self, spec):
+        from assets.explore.asset import MG_MUSIC_RESULT_CHECK, MG_MUSIC_RESULT_END
+        from tasks.explore.minigames.flower_music import OCR_MUSIC_COMPLETION, completion_percent
+
+        previous = None
+        exited = False
+        for _ in self.loop(skip_first=False, timeout=18.0):
+            if self.is_in_main():
+                return self._mg_claim_all_rewards(spec, require_chest=True)
+            if self.appear(POPUP_CONFIRM):
+                return FAILED
+            if self.appear_then_click(GET_REWARD):
+                continue
+            if exited:
+                continue
+            if self.appear(MG_MUSIC_RESULT_CHECK) and self.appear(MG_MUSIC_RESULT_END):
+                value = completion_percent(OCR_MUSIC_COMPLETION.ocr_single_line(self.device.image))
+                if value is not None and value == previous:
+                    # PL20357: the result is a percentage, not a count of the
+                    # highest-tier chests. The reward collector verifies gold.
+                    logger.info(f'T18 pl={spec.id}: completion {value:.2f}%')
+                    self.device.click(MG_MUSIC_RESULT_END)
+                    exited = True
+                previous = value
+            else:
+                previous = None
+        return FAILED
 
     def solve_t18_flower_music(self, spec: MinigameSpec) -> str:
         """Touch the petal, wait through the cutscene/guide and synchronise with the moving staff."""
-        from tasks.explore.minigames.flower_music import adjust_origin, controls_visible, note_heads, play_due
-        from tasks.map.world.world import FAILED
+        from tasks.explore.minigames.flower_music import (
+            adjust_origin, controls_visible, input_lead, note_heads, play_due,
+        )
 
         params = spec.parsed_params()
         track = params.get('noteTrackName', '')
@@ -622,11 +651,14 @@ class ExtraMinigameSolversMixin:
 
         self.device.screenshot_interval_set(0.1)
         try:
-            origin = self._t18_sync(chords[0])
-            if origin is None:
+            match = self._t18_sync(notes)
+            if match is None:
                 logger.warning(f'T18 pl={spec.id}: could not synchronise with {track}')
                 return FAILED
-            logger.info(f'T18 pl={spec.id}: {len(chords)} notes, synced at {_time.monotonic() - origin:.3f}s')
+            origin, frame_time = match
+            lead = input_lead(frame_time)
+            logger.info(f'T18 pl={spec.id}: {len(chords)} notes, synced at {_time.monotonic() - origin:.3f}s '
+                        f'with {lead:.3f}s input lead')
             index = 0
             start = _time.monotonic()
             lost = 0
@@ -644,9 +676,10 @@ class ExtraMinigameSolversMixin:
                     start = now
                     continue
                 lost = 0
-                if 0.05 <= now - start <= 0.8:
+                if 0.05 <= now - start <= 1.4:
+                    frame_time = 0.7 * frame_time + 0.3 * (now - start)
                     origin = adjust_origin(origin, (start + now) / 2, note_heads(self.device.image), notes)
-                index = play_due(self.device, chords, index, _time.monotonic() - origin)
+                index = play_due(self.device, chords, index, _time.monotonic() - origin + lead, frame_time)
                 if index == len(chords):
                     break
                 start = _time.monotonic()
@@ -655,11 +688,7 @@ class ExtraMinigameSolversMixin:
         finally:
             self.device.screenshot_interval_set()
 
-        for _ in self.loop(skip_first=False, timeout=12.0):
-            if self.is_in_main():
-                return self._mg_claim_all_rewards(spec, require_chest=True)
-            self.appear_then_click(GET_REWARD)
-        return FAILED
+        return self._t18_result(spec)
 
     def solve_t24_pot_whack_wumi(self, spec: MinigameSpec) -> str:
         """

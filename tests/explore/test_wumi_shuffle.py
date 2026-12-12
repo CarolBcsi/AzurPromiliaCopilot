@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from tasks.explore.minigames import runner
-from tasks.explore.minigames.data import minigame_specs
+from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.explore.minigames.wumi_shuffle import OCR_WUMI_COUNT, WumiShuffle, crate_approach, ordered_crates
 
 
@@ -230,3 +230,24 @@ def test_t31_sunlit_wood_can_settle_without_a_cool_colour_mask():
     cloud = np.full_like(face, (238, 195, 119))
     assert _similarity(cloud, cloud) == 0
     assert _similarity(face[:, :42], sunlit[:, :42]) == 0
+
+
+@pytest.mark.parametrize('labels, verified', [
+    (['乌咪', '深藏器中·乌咪'], False),
+    (['深藏器中·乌咪', '深藏器中·乌咪'], True),
+    (['深藏器中购买', '深藏器中购买'], False),
+])
+def test_pl20242_requires_a_returned_start_trigger_at_the_anchor(monkeypatch, labels, verified):
+    ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
+    spec = minigame_spec(20242)
+    ui.device = SimpleNamespace(image=object())
+    ui.is_in_main = lambda: True
+    ui.is_field_combat = ui._t31_is_active = lambda: False
+    ui.appear = lambda _: False
+    ui.loop = lambda **kw: range(2)
+    visits = []
+    ui._mg_move_to = lambda plane, pos, **kw: visits.append(pos) or True
+    responses = iter(labels)
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: (next(responses), None))
+    assert ui._t31_reacquire_start(spec) == verified
+    assert visits == [spec.pos]

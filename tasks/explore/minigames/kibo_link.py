@@ -12,6 +12,41 @@ from module.base.button import ClickButton
 from tasks.map.world.world import FAILED
 
 
+def _layout(image, width, height, disabled, roi):
+    """Fit the white card faces to the actual grid. PL20280 has a fully empty middle column."""
+    if not isinstance(image, np.ndarray) or image.ndim != 3 or image.shape[2] != 3:
+        return None
+    left, top, right, bottom = roi
+    if image.shape[0] < bottom or image.shape[1] < right:
+        return None
+    mask = cv2.inRange(image[top:bottom, left:right], (225, 225, 225), (255, 255, 255))
+    _, _, stats, _ = cv2.connectedComponentsWithStats(mask)
+    faces = [(int(left + x + w // 2), int(top + y + h // 2))
+             for x, y, w, h, area in stats[1:]
+             if 44 <= w <= 67 and 44 <= h <= 67 and abs(w - h) <= 3 and area > w * h * 0.30]
+    if not faces or len(faces) != width * height - len(disabled):
+        return None
+    # All five layouts have cards at both ends of each axis. Interpolate through gaps,
+    # but take each observed face's centre directly to avoid one-pixel sampling errors.
+    xs, ys = zip(*faces)
+    dx = (max(xs) - min(xs)) / (width - 1)
+    dy = (max(ys) - min(ys)) / (height - 1)
+    if not (48 <= dx <= 70 and 48 <= dy <= 70 and abs(dx - dy) <= 3):
+        return None
+    x0, y0 = min(xs), min(ys)
+    centers = {(r, c): (round(x0 + c * dx), round(y0 + r * dy)) for r in range(height) for c in range(width)}
+    holes = set(centers)
+    for x, y in faces:
+        cell = round((y - y0) / dy), round((x - x0) / dx)
+        if cell not in holes or any(abs(a - b) > 2 for a, b in zip(centers[cell], (x, y))):
+            return None
+        centers[cell] = (x, y)
+        holes.remove(cell)
+    if holes != disabled and holes != {(height - 1 - r, c) for r, c in disabled}:
+        return None
+    return centers, holes, round(min(dx, dy) * 0.40)
+
+
 def _features(image, centers, radius):
     if not isinstance(image, np.ndarray) or image.ndim != 3 or image.shape[2] != 3:
         return None
@@ -38,69 +73,80 @@ class LinkBoard:
     holes: set
 
     def matches(self, image, removed=(), selected=None):
-        """Only the selected pair may disappear. A highlight on the first pick can cover its icon."""
+        """Check the green selection on exactly the first pick, then two empty card slots."""
         features = _features(image, self.centers, self.radius)
         if features is None:
             return False
-        colors, texture, contrast = features
+        colors, texture, _ = features
         original, icons, _ = self.features
-        similar = ((texture * icons).sum(axis=1) >= 0.80) & (np.abs(colors - original).max(axis=1) <= 25.)
+        correlation = (texture * icons).sum(axis=1)
+        similar = (correlation >= 0.85) & (np.abs(colors - original).max(axis=1) <= 15.)
+        # A dimmed board under a popup or an unrelated flat screen is not a cleared pair.
+        background = original[[cell in self.holes for cell in self.centers]].mean(axis=0)
         for i, cell in enumerate(self.centers):
             r, c = cell
-            if cell in self.holes or cell == selected:
+            if cell == selected:
+                # PL20275: the selected face changes from ivory to green. Wait for the
+                # video stream to acknowledge the tap before touching its partner.
+                x, y = self.centers[cell]
+                d = self.radius
+                card = image[y - d:y + d, x - d:x + d]
+                rim = np.concatenate((card[:4], card[-4:])).astype(np.int16)
+                red, green, blue = cv2.split(rim)
+                highlighted = (green > 150) & (green - red > 36) & (green - blue > 7)
+                if highlighted.mean() < 0.6 or correlation[i] < 0.60:
+                    return False
                 continue
             if self.grid[r][c] and cell not in removed:
                 if not similar[i]:
                     return False
-            elif similar[i] or contrast[i] > 18.:
-                return False
+            else:
+                # The selected card's glow overlaps the edge of the adjacent empty slot.
+                x, y = self.centers[cell]
+                middle = image[y - 10:y + 10, x - 10:x + 10]
+                if np.mean(np.abs(middle - background)) > 15.:
+                    return False
         return True
 
 
 def read_board(image, width, height, disabled, roi, amounts=None):
-    """Use the prefab grid and the deal's exact disabled cells and multiplicities.
+    """Use the observed grid and the deal's exact disabled cells and multiplicities.
 
     A picture belongs to a species only when every other member agrees. An unmatched,
     ambiguous or missing picture invalidates this frame instead of creating an extra pair.
     """
     if not (2 <= width <= 12 and 2 <= height <= 10):
         return None
-    if any(not (0 <= r < height and 0 <= c < width) for r, c in disabled):
+    if not disabled or any(not (0 <= r < height and 0 <= c < width) for r, c in disabled):
         return None
-    x1, y1, x2, y2 = roi
-    dx, dy = (x2 - x1) / width, (y2 - y1) / height
-    radius = round(min(dx, dy) * 0.30)
-    if radius < 8:
+    layout = _layout(image, width, height, disabled, roi)
+    if layout is None:
         return None
-    centers = {(r, c): (round(x1 + (c + 0.5) * dx), round(y1 + (r + 0.5) * dy))
-               for r in range(height) for c in range(width)}
+    centers, holes, radius = layout
     features = _features(image, centers, radius)
     if features is None:
         return None
     colors, texture, contrast = features
-    similar = (texture @ texture.T >= 0.85) & (np.abs(colors[:, None, :] - colors).max(axis=2) <= 20.)
-    layout = set(centers)
-    for holes in (disabled, {(height - 1 - r, c) for r, c in disabled}):
-        active = sorted(r * width + c for r, c in layout - holes)
-        if not active or len(active) % 2 or np.any(contrast[active] < 16.):
+    # PL20275: minimum within-species correlation 0.911, maximum across species 0.806.
+    similar = (texture @ texture.T >= 0.85) & (np.abs(colors[:, None, :] - colors).max(axis=2) <= 15.)
+    active = [i for i, cell in enumerate(centers) if cell not in holes]
+    if len(active) % 2 or np.any(contrast[active] < 16.):
+        return None
+    if any(similar[r * width + c, active].any() for r, c in holes):
+        return None
+    labels = np.zeros(width * height, dtype=int)
+    sizes = []
+    for i in active:
+        if labels[i]:
             continue
-        if any(similar[r * width + c, active].any() for r, c in holes):
-            continue
-        labels = np.zeros(width * height, dtype=int)
-        sizes = []
-        for i in active:
-            if labels[i]:
-                continue
-            group = np.flatnonzero(similar[i])
-            if not len(group) or len(group) % 2 or not (similar[group] == similar[i]).all():
-                break
-            sizes.append(len(group))
-            labels[group] = len(sizes)
-        else:
-            if len(sizes) < 2 or (amounts is not None and sorted(sizes) != sorted(amounts)):
-                continue
-            return LinkBoard(labels.reshape(height, width).tolist(), centers, radius, features, holes)
-    return None
+        group = np.flatnonzero(similar[i])
+        if not len(group) or len(group) % 2 or not (similar[group] == similar[i]).all():
+            return None
+        sizes.append(len(group))
+        labels[group] = len(sizes)
+    if len(sizes) < 2 or (amounts is not None and sorted(sizes) != sorted(amounts)):
+        return None
+    return LinkBoard(labels.reshape(height, width).tolist(), centers, radius, features, holes)
 
 
 def _click(ui, board, cell):
