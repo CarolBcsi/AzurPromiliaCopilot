@@ -66,3 +66,14 @@ class TestBattlePassJP:
             assert main.appear(CLAIM_ALL) is True
         finally:
             set_game_lang('cn')
+
+
+class TestBattlePassLevelUpJP:
+    @image('battle_pass/jp_levelup.webp')
+    def test_level_up_popup(self, main: BattlePass):
+        from module.base.lang import set_game_lang
+        set_game_lang('jp')
+        try:
+            assert main.appear(LEVEL_UP) is True
+        finally:
+            set_game_lang('cn')

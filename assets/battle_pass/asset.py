@@ -81,6 +81,10 @@ LEVEL_UP = Asset(
             area=(580, 428, 702, 448), color=(156, 175, 207)
             # source='~R2_pass_claimed_tasks.webp'
         ),
+        Template(
+            lang='jp', area=(578, 423, 704, 452), color=(125, 150, 193)
+            # source='~jp_bp_levelup.webp'
+        ),
     )
 )
 # Main menu: the label 游记 of the battle pass entry
