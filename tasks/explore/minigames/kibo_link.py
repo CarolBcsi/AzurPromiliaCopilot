@@ -160,6 +160,24 @@ def read_board(image, width, height, disabled, roi, amounts=None):
     return LinkBoard(labels.reshape(height, width).tolist(), centers, radius, features, holes, inner[1])
 
 
+def _plan_pairs(grid):
+    """Keep the original two-bend plan when complete. Retry different tie orders before any tap."""
+    from tasks.explore.minigames.solvers_extra import solve_lianliankan_board
+
+    count = sum(bool(v) for row in grid for v in row)
+    if not count or count % 2:
+        return []
+    height, width = len(grid), len(grid[0])
+    # A greedy deal can leave a crossed 2x2 square with no legal moves. Reflecting the
+    # board changes which pairs are chosen first but preserves every legal connection.
+    for rows, cols in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+        moves = solve_lianliankan_board([row[::cols] for row in grid[::rows]])
+        if len(moves) * 2 == count:
+            return [tuple((r if rows == 1 else height - 1 - r, c if cols == 1 else width - 1 - c)
+                          for r, c in pair) for pair in moves]
+    return []
+
+
 def _click(ui, board, cell):
     x, y = board.centers[cell]
     ui.device.click(ClickButton((x - 6, y - 6, x + 6, y + 6), name=f'T35_{cell[0]}_{cell[1]}'))
@@ -197,7 +215,7 @@ def _result(ui, spec, elapsed, gold_limit):
 
 
 def play_board(ui, spec, roi):
-    from tasks.explore.minigames.solvers_extra import parse_t35_disabled_cells, solve_lianliankan_pair
+    from tasks.explore.minigames.solvers_extra import parse_t35_disabled_cells
 
     params = spec.parsed_params()
     try:
@@ -227,9 +245,12 @@ def play_board(ui, spec, roi):
         logger.warning(f'T35 pl={spec.id}: no verified {width}x{height} deal')
         return FAILED
 
-    for index in range(sum(amounts) // 2):
-        pair = solve_lianliankan_pair(board.grid)
-        if not pair or budget.reached():
+    plan = _plan_pairs(board.grid)
+    if not plan:
+        logger.warning(f'T35 pl={spec.id}: no complete plan, leaving this deal untouched')
+        return FAILED
+    for index, pair in enumerate(plan):
+        if budget.reached():
             return FAILED
         _click(ui, board, pair[0])
         for _ in ui.loop(skip_first=False, timeout=2.):
@@ -242,7 +263,7 @@ def play_board(ui, spec, roi):
         else:
             logger.warning(f'T35 pl={spec.id}: selection at {pair[0]} not confirmed')
             return FAILED
-        last = index + 1 == sum(amounts) // 2
+        last = index + 1 == len(plan)
         confirmed = 0
         for _ in ui.loop(skip_first=False, timeout=5.):
             if ui.appear(POPUP_CONFIRM):

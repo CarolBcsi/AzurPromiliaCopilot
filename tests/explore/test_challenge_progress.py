@@ -101,7 +101,7 @@ def test_stacked_rows_only_count_distinct_stable_nearby_chests():
     positions = [(0., 0.), (2.3, 0.), (4.4, 0.)]
     ui.interact_rows = lambda _: [SimpleNamespace(center=(825, y)) for y in (344, 397)]
     assert _cluster_size(ui, positions, (0., 0.)) == 2
-    assert _cluster_size(ui, positions, (-1., 0.)) == 1
+    assert _cluster_size(ui, positions, (-1.5, 0.)) == 1
     ui.interact_rows = lambda _: [SimpleNamespace(center=(825, y)) for y in (344, 347)]
     assert _cluster_size(ui, positions, (0., 0.)) == 1
 
@@ -247,3 +247,58 @@ def test_standing_tower_cannot_match_the_build_action(monkeypatch):
 
     assert read(['拆除祖赞卡之梯']) is None
     assert read(['拆除祖赞卡之梯', '搭建祖赞卡之梯']) == ('搭建祖赞卡之梯', '搭建祖赞卡之梯')
+
+
+def test_pl20278_three_visible_chests_allow_a_swallowed_second_tap(monkeypatch):
+    spec = minigame_spec(20278)
+    ui = scored_board(spec)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(position=(50.01, 793.02), similarity=.97, inlier=.60)
+    counts = iter([3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 0, 0])
+    ui.loop = lambda **kwargs: range(20)
+    ui.interact_rows = lambda _: [
+        SimpleNamespace(center=(810, y), button='chest') for y in (315, 364, 412)[:next(counts)]
+    ]
+    clicks = []
+    ui.device.click = clicks.append
+    ui.interact_until_gone = lambda *a, **kw: pytest.fail('must verify each stacked reward separately')
+    from tasks.explore.minigames import rewards
+
+    monkeypatch.setattr(rewards.Timer, 'reached', lambda self: True)
+    assert ui._mg_claim_all_rewards(spec, require_chest=True) == DONE
+    assert clicks == ['chest'] * 4
+    assert ui.chest_count == 3
+
+
+def test_pl20278_losing_all_three_rows_after_one_tap_cannot_credit_gold():
+    from tasks.explore.minigames.rewards import _collect_cluster
+
+    ui = scored_board(minigame_spec(20278))
+    counts = iter([3, 3, 0, 0])
+    ui.interact_rows = lambda _: [
+        SimpleNamespace(center=(810, y), button='chest') for y in (315, 364, 412)[:next(counts)]
+    ]
+    clicks = []
+    ui.device.click = clicks.append
+    assert not _collect_cluster(ui, 3, ui.minimap.position)
+    assert clicks == ['chest'] and ui.chest_count == 0
+
+
+@pytest.mark.parametrize('labels, success', [
+    (['搭建祖赞卡之梯', '搭建祖赞卡之梯'], True),
+    (['拆除祖赞卡之梯', '拆除祖赞卡之梯'], False),
+    (['搭建祖赞卡之梯', '', '搭建祖赞卡之梯'], False),
+    (['确认搭建祖赞卡之梯', '确认搭建祖赞卡之梯'], False),
+])
+def test_pl10220_matches_build_twice_before_clicking(monkeypatch, labels, success):
+    from tasks.explore.minigames import runner
+
+    spec = minigame_spec(10220)
+    ui = scored_board(spec)
+    clicks = []
+    ui.device.click = clicks.append
+    ui.appear = lambda *a: False
+    ui.loop = lambda **kwargs: range(len(labels))
+    text = iter(labels)
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: (next(text), 'row'))
+    assert ui._t16_start(spec, spec.pos) is success
+    assert clicks == (['row'] if success else [])

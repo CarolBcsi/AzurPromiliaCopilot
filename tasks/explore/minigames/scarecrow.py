@@ -1,19 +1,34 @@
 """T23 守护稻草人. The scarecrow must survive multiple waves until the timer runs out."""
 import math
+import re
 import time
 
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.camps import _position, _protected
 from tasks.explore.minigames.rewards import open_reward
 from tasks.map.world.world import DONE, FAILED, SKIP
 
+OCR_GUARD_TIMER = Ocr((548, 12, 716, 50), name='OCR_T23_TIMER')
+OCR_GUARD_HP = Ocr((50, 269, 118, 293), name='OCR_T23_HP')
+
 
 def _active(ui):
-    return ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75) or ui.appear(MG_SUBMAP_RESTART, similarity=.78)
+    if ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75) or ui.appear(MG_SUBMAP_RESTART, similarity=.78):
+        return True
+    # PL20351: on yellow wheat the objective header scored .746 and there was no restart
+    # row. The timer appears before the objective, so require both live numbers as well.
+    if not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.68):
+        return False
+    timer = OCR_GUARD_TIMER.ocr_single_line(ui.device.image).replace(' ', '')
+    if not re.fullmatch(r'(?:00:[0-5]\d|01:[0-2]\d):\d{2}', timer) or timer == '00:00:00':
+        return False
+    hp = OCR_GUARD_HP.ocr_single_line(ui.device.image).replace(' ', '')
+    return bool(re.fullmatch(r'(?:[1-9]\d?|100)%', hp))
 
 
 def _start(ui, spec, dummy):

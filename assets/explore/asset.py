@@ -257,6 +257,18 @@ MG_RESTART = Asset(
         ),
     )
 )
+MG_STRONGHOLD_TREASURE = Asset(
+    path=_path_, name='MG_STRONGHOLD_TREASURE',
+    search=(48, 276, 142, 308),
+    match=Template.match_template_luma,
+    similarity=0.78,
+    template=lambda: (
+        Template(
+            area=(54, 282, 136, 302), color=(79, 87, 80)
+            # source='~stronghold_treasure_masked.webp'
+        ),
+    )
+)
 # 挑战目标 left HUD header below minimap during an active open-world challenge
 MG_SUBMAP_CHALLENGE_CHECK = Asset(
     path=_path_, name='MG_SUBMAP_CHALLENGE_CHECK',

@@ -285,53 +285,18 @@ def test_t02_clicks_challenge_start_drawer_and_never_enters_goto_on_unclosed_mod
     assert 'mount_True' not in clicked
 
 
-def test_t29_pl11020_recognizes_mystery_egg_and_nudges_out_of_range_question_marks(monkeypatch):
+def test_t29_rejects_an_egg_even_when_it_is_the_only_named_interaction(monkeypatch):
     from types import SimpleNamespace
-    from tasks.explore.minigames import runner as runner_mod
-    from tasks.explore.minigames.data import minigame_spec
-    from tasks.map.world.world import DONE, FAILED
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+    from tasks.explore.minigames.stronghold import _treasure_row
 
-    spec = minigame_spec(11020)
-    assert spec is not None and spec.type == 29
-
-    wm = WorldMinigames.__new__(WorldMinigames)
-    wm.device = SimpleNamespace(
-        image=np.zeros((720, 1280, 3), dtype=np.uint8),
-        click=lambda _b: None,
-        screenshot=lambda: None,
-    )
-    wm.minimap = SimpleNamespace(position=(116.1, -359.7), result=SimpleNamespace(camera=0.0))
-    wm._mg_dismount = lambda: None
-    wm._mg_settle = lambda _s=1.0: None
-    wm.field_special_kibo = lambda: None
-    wm.field_fight = lambda **_kw: 'clear'
-    wm.is_in_main = lambda: True
-    wm._mg_claim_all_rewards = lambda _sp, require_chest=False: DONE
-    moves = []
-    wm._mg_move_to = lambda _p, pos, threshold=1.8, **_kw: (
-        moves.append((round(pos[0], 1), round(pos[1], 1), threshold)) or True
-    )
-
-    # First prompt check sees '???' out of range; after nudging to threshold=0.75m, '神秘的蛋' is clicked!
-    calls = {'n': 0}
-
-    def _fake_ocr(_img):
-        calls['n'] += 1
-        txt = '???' if calls['n'] <= 2 else '神秘的蛋'
-        return [SimpleNamespace(ocr_text=txt, button=runner_mod.MG_CONFIRM_BLANK)]
-
-    monkeypatch.setattr(runner_mod.OCR_MG_INTERACT, 'detect_and_ocr', _fake_ocr)
-    wm.loop = lambda timeout=5.0: iter([0])
-    assert wm.solve_t29_guarded_cage(spec) == DONE
-    assert any(th <= 0.75 for _, _, th in moves)
-
-    # If prompt stays '???' permanently without interaction, refuses false DONE -> FAILED
-    monkeypatch.setattr(
-        runner_mod.OCR_MG_INTERACT,
-        'detect_and_ocr',
-        lambda _img: [SimpleNamespace(ocr_text='???', button=runner_mod.MG_CONFIRM_BLANK)],
-    )
-    assert wm.solve_t29_guarded_cage(spec) == FAILED
+    question = SimpleNamespace(ocr_text='???', center=(810, 364), button='treasure')
+    egg = SimpleNamespace(ocr_text='神秘的蛋??', center=(820, 364), button='egg')
+    for rows in ([egg], [question, egg], [egg, question], []):
+        monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda image, value=rows: value)
+        assert _treasure_row(None) is None
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda image: [question])
+    assert _treasure_row(None) == (124, 'treasure')
 
 
 def test_collect_minigame_verifies_chestless_minimap_icon_and_suppresses_fly_shortcut():

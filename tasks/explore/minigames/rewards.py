@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from tasks.chest.chest import CHEST_INTERACTIONS
@@ -16,7 +17,9 @@ if TYPE_CHECKING:
 
 def _cluster_size(ui, positions, here):
     """Two consistent lists of distinct chest rows at the tier locations (PL20357)."""
-    nearby = sum(math.dist(here, point[:2]) <= 3.0 for point in positions)
+    # PL20278 showed all three rows with the two outer centres 3.05 and 3.22 m away.
+    # The interaction volume extends past the mesh centre of the chest.
+    nearby = sum(math.dist(here, point[:2]) <= 3.5 for point in positions)
     if nearby < 2:
         return 1
     previous = None
@@ -33,6 +36,47 @@ def _cluster_size(ui, positions, here):
             return len(ys)
         previous = ys
     return 1
+
+
+def _collect_cluster(ui, size, here):
+    """Open one row at a time. Reward animation or lost OCR must not count as several taps."""
+    retry = Timer(2.6)
+    remaining = size
+    tapped = False
+    attempts = 0
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=9. * size):
+        if not ui.is_in_main() or ui.is_field_combat():
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(here, fix.position) > .6):
+            return False
+        rows = ui.interact_rows(CHEST_INTERACTIONS)
+        ys = sorted(row.center[1] for row in rows)
+        stable = (previous is not None and len(ys) == len(previous)
+                  and all(abs(a - b) <= 6 for a, b in zip(previous, ys)))
+        previous = ys
+        if not stable or any(b - a < 25 for a, b in zip(ys, ys[1:])):
+            continue
+        if len(rows) == remaining - 1 and tapped:
+            remaining -= 1
+            ui.chest_count += 1
+            logger.info(f'Challenge rewards: {remaining}/{size} chest rows left')
+            if remaining == 0:
+                return True
+            tapped = False
+            attempts = 0
+        if len(rows) != remaining or (tapped and not retry.reached()):
+            continue
+        if attempts >= 2:
+            return False
+        ui.device.click(rows[0].button)
+        tapped = True
+        attempts += 1
+        retry.reset()
+        previous = None
+    return False
 
 
 def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=()) -> bool:
@@ -77,9 +121,13 @@ def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=())
             return False
     if here is None or math.dist(here, pos[:2]) > 1.8:
         return False
-    if tag == 'chest_2' and any(math.dist(here, other) <= 2.3 for other in others):
-        return False
     quantity = _cluster_size(ui, cluster, here) if cluster else 1
+    if tag == 'chest_2' and quantity < 3 and any(math.dist(here, other) <= 2.3 for other in others):
+        return False
+    # Each successful tap can leave another identical row. On PL20278 the second
+    # input landed during the first opening animation. Allow a retry per row.
+    if quantity > 1:
+        return _collect_cluster(ui, quantity, here)
     if not ui.interact_until_gone(CHEST_INTERACTIONS, wait=4.0, settle=0.6):
         if spec.type != 28 or not ui.is_in_main() or ui.is_field_combat():
             return False
@@ -135,7 +183,7 @@ def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
             break
         # A single interact_until_gone() can clear two rows in succession. A partial
         # group cannot identify gold, but three verified chests account for every tier.
-        if open_reward(ui, spec, tag, cluster=tuple(positions.values()) if tag != 'chest_2' else ()):
+        if open_reward(ui, spec, tag, cluster=tuple(positions.values())):
             opened.append(tag)
             if ui.chest_count - before >= 3:
                 break

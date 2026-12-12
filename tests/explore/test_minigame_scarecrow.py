@@ -63,3 +63,34 @@ def test_scarecrow_never_provokes_or_claims_without_verified_guard(monkeypatch, 
     ui = _scene(monkeypatch, spec, frames)
     assert ui.solve_t23_defense_wave(spec) == expected
     assert ui.actions == actions
+
+
+@pytest.mark.parametrize('similarity, timer, hp, expected', [
+    (.746, '01:27:65', '100%', True),  # PL20351, timer MM:SS:hundredths
+    (.746, '00:56:40', '48%', True),
+    (.105, '01:28:62', '', False),  # entrance, timer alone before the objectives
+    (.746, '01:27:65', '', False),
+    (.746, '', '100%', False),
+    (.746, '01:55:65', '99%', False),
+    (.746, '00:00:00', '80%', False),
+    (.746, '01:27:65', '0%', False),
+    (.746, '01:27:65', '110%', False),
+    (.132, '01:27:65', '100%', False),
+])
+def test_scarecrow_pl20351_faint_heading_requires_timer_and_hp(monkeypatch, similarity, timer, hp, expected):
+    ui = _scene(monkeypatch, minigame_spec(20351), [])
+    ui.appear = lambda a, **kw: a == scarecrow.MG_SUBMAP_CHALLENGE_CHECK and similarity >= kw['similarity']
+    monkeypatch.setattr(scarecrow.OCR_GUARD_TIMER, 'ocr_single_line', lambda _: timer)
+    monkeypatch.setattr(scarecrow.OCR_GUARD_HP, 'ocr_single_line', lambda _: hp)
+    assert scarecrow._active(ui) is expected
+
+
+def test_scarecrow_pl20351_verified_timer_and_visible_plate_still_stop_immediately(monkeypatch):
+    ui = _scene(monkeypatch, minigame_spec(20351), ['prompt', 'prompt', 'wheat', 'plate', 'wave', 'wave'])
+    ui.appear = lambda a, **kw: (a == scarecrow.MG_SUBMAP_CHALLENGE_CHECK and ui.device.image != 'prompt'
+                               and .746 >= kw['similarity'])
+    monkeypatch.setattr(scarecrow.OCR_GUARD_TIMER, 'ocr_single_line', lambda _: '01:27:65')
+    monkeypatch.setattr(scarecrow.OCR_GUARD_HP, 'ocr_single_line', lambda _: '100%')
+    ui.field_kibo_plates = lambda: [(594, 190)] if ui.device.image == 'plate' else []
+    assert ui.solve_t23_defense_wave(minigame_spec(20351)) == SKIP
+    assert ui.actions == ['repair']

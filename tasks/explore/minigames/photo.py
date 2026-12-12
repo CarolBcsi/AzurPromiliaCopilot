@@ -19,7 +19,8 @@ def camera_order(spec, valid, total):
     """Try a much closer view of a crate at the same elevation angle, retaining the original views."""
     cameras = spec.objects_by_tag('1')
     targets = spec.objects_by_tag('2')
-    if len(cameras) != total or len(valid) != 1 or len(targets) != 1 or targets[0].spawner != 30050:
+    if (len(cameras) != total or len(valid) != 1 or not 1 <= valid[0] <= total
+            or len(targets) != 1 or targets[0].spawner != 30050):
         return valid
     target = spec.object_world_pos(targets[0])
 
@@ -117,6 +118,10 @@ def _crate(image):
             continue
         x, y = round(cx), round(cy)
         if not (40 <= x < 1010 and 192 < y < 665):
+            continue
+        # A sunflower centre in the plaza (PL20248) matched the wood colour and
+        # the notch but its darkest pixel was 48. True crate openings reach 14–19.
+        if gray[y - h:y + h, x - w:x + w].min() >= 40:
             continue
         # A smaller notch diagonally down and left of the largest opening,
         # and a warm wooden surround. Branches or sunflowers alone fail one of these.

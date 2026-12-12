@@ -4,8 +4,9 @@ import cv2
 import numpy as np
 import pytest
 
-from tasks.explore.minigames.data import minigame_spec
-from tasks.explore.minigames.photo import photo_pan_steps
+from tasks.explore.minigames.data import minigame_spec, minigame_specs
+from tasks.explore.minigames.photo import camera_order, photo_pan_steps
+from tasks.explore.minigames.runner import t21_valid_camera_indices
 
 
 def _frame():
@@ -43,6 +44,41 @@ def test_t21_priority_wooden_crate_reproduces_20245():
     assert _steps(20245, image)[1] == (-100, 55)  # one opening only
     image[580:582, 449:452] = (26, 19, 16)
     assert _steps(20245, image)[1] == pytest.approx((-138, 82), abs=2)
+
+
+def test_20248_checks_riverside_camera_then_original_without_changing_other_boards():
+    for spec in minigame_specs(types=[21]):
+        valid = t21_valid_camera_indices(spec)
+        total = len(spec.objects_by_tag('1'))
+        assert camera_order(spec, valid, total) == ([2, 3] if spec.id == 20248 else valid)
+    spec = minigame_spec(20248)
+    assert camera_order(spec, [3], 2) == [3]
+    assert camera_order(spec, [2, 3], 3) == [2, 3]
+
+
+def test_20248_riverside_crate_needs_both_openings_and_diagonal_brace():
+    image = _frame()
+    image[484:498, 637:653] = (96, 93, 73)
+    # PL20248 camera 02. Dark openings at x=639 and x=646 under a wooden rim.
+    for j in range(7):
+        image[490 + j, 639 + max(0, j - 2):643 + j] = (23, 16, 11)
+    assert _steps(20248, image)[1] == (-100, 55)
+    for j in range(5):
+        image[490 + j, 646 + min(j, 3):649 + min(j, 2)] = (20, 15, 11)
+    assert _steps(20248, image)[1] == pytest.approx((4, 50), abs=2)
+    moved = np.roll(image, shift=(24, -120), axis=(0, 1))
+    assert _steps(20248, moved)[1] == pytest.approx((-85, 59), abs=2)
+    # A missing brace merges the openings, leaving no reliable subject.
+    image[490:497, 639:651] = (23, 16, 11)
+    assert _steps(20248, image)[1] == (-100, 55)
+
+
+def test_20248_plaza_sunflower_is_not_the_crate():
+    image = _frame()
+    image[210:228, 968:982] = (165, 133, 95)
+    image[218:222, 975:980] = (56, 53, 31)
+    image[223:225, 971:974] = (56, 53, 31)
+    assert _steps(20248, image)[1] == (-100, 55)
 
 
 def test_t21_lime_chick_near_bottom_reproduces_62053():

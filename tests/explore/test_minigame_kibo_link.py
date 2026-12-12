@@ -1,5 +1,6 @@
 """Synthetic icon grids exercise recognition and pair feedback independently of game recordings."""
 from collections import Counter
+import random
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -7,15 +8,44 @@ import numpy as np
 import pytest
 
 from tasks.explore.minigames.data import minigame_spec
-from tasks.explore.minigames.kibo_link import play_board, read_board
+from tasks.explore.minigames.kibo_link import _plan_pairs, play_board, read_board
 from tasks.explore.minigames.runner import WorldMinigames
 from tasks.explore.minigames.solvers_extra import (
     T35_BOARD_ROI,
     cluster_t35_board_icons,
     parse_t35_disabled_cells,
+    solve_lianliankan_board,
     solve_lianliankan_pair,
 )
 from tasks.map.world.world import DONE, FAILED
+
+
+@pytest.mark.parametrize('pl, seed', [(20276, 5), (20276, 61), (20276, 79), (20279, 66), (20280, 108)])
+def test_t35_greedy_dead_end_is_avoided_before_first_tap(pl, seed):
+    p = minigame_spec(pl).parsed_params()
+    w, h = int(p['boardWidth']), int(p['boardHeight'])
+    holes = parse_t35_disabled_cells(p['disabledCells'])
+    cards = [i for i, n in enumerate(p['cardAmountsStr'].split(','), 1) for _ in range(int(n))]
+    random.Random(pl * 10000 + seed).shuffle(cards)
+    count = len(cards)
+    grid = [[0 if (r, c) in holes else cards.pop() for c in range(w)] for r in range(h)]
+    assert len(solve_lianliankan_board(grid)) * 2 < count
+    plan = _plan_pairs(grid)
+    assert len(plan) * 2 == count
+    for a, b in plan:
+        assert grid[a[0]][a[1]] == grid[b[0]][b[1]] != 0
+        # Check each unreflected pair independently against the existing solver. Negative
+        # numbers are solid obstacles, leaving just these two cards available for matching.
+        check = [[-1 if v else 0 for v in row] for row in grid]
+        for r, c in (a, b):
+            check[r][c] = 1
+            grid[r][c] = 0
+        assert set(solve_lianliankan_pair(check)) == {a, b}
+    assert not any(v for row in grid for v in row)
+
+
+def test_t35_unresolvable_square_does_not_return_a_partial_plan():
+    assert _plan_pairs([[1, 2, 0, 3], [2, 1, 0, 3]]) == []
 
 
 def _deal(pl=20275, flip=False, arrangement=None):

@@ -134,17 +134,6 @@ def _mg_arrived(result) -> bool:
     return result is True or (isinstance(result, list) and result[-1:] == ['arrive'])
 
 
-def has_out_of_range_interact_row(image) -> bool:
-    """True when `OCR_MG_INTERACT` shows an out-of-range `'???'` prompt row."""
-    if image is None or not isinstance(getattr(image, 'ndim', None), int):
-        return False
-    for res in OCR_MG_INTERACT.detect_and_ocr(image):
-        txt = str(res.ocr_text or '').replace(' ', '').strip()
-        if '??' in txt or '？？' in txt:
-            return True
-    return False
-
-
 def find_safe_interact_row(image, keywords: Iterable[str] = SAFE_TRIGGER_WORDS) -> Optional[tuple[str, ClickButton]]:
     """
     OCR the right-side world interact prompt column `(730, 210, 995, 510)` and return
@@ -895,52 +884,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         return DONE if claim_tile_chest(self, spec) else FAILED
 
     def solve_t29_guarded_cage(self, spec: MinigameSpec) -> str:
-        """
-        Type 29 (`守卫牢笼/机关/神秘的蛋`, 17 instances):
-        Clear guarding enemy waves (shiny-safe), then approach `6040908` / `6040909` closely (`<=1.1m`
-        so `'???'` resolves into `'神秘的蛋'` / `'打开'`) and activate it.
-        """
-        self._mg_dismount()
-        if hasattr(self, 'field_special_kibo') and self.field_special_kibo() is not None:
-            return SKIP
-        fight_res = self.field_fight(provoke=True, timeout=110, shiny_action='abort')
-        if fight_res in ('shiny', 'avoid'):
-            return SKIP
-        if fight_res in ('retreat', 'timeout'):
-            return FAILED
-        cages = spec.objects_by_spawner(6040908, 6040909)
-        target_pos = spec.object_world_pos(cages[0]) if cages else spec.pos
-        t29_keywords = (
-            '神秘的蛋', '神秘', '奇波蛋', '蛋', '牢笼', '机关',
-            '打开', '开启', '解救', '打破', '触碰', '调查', '查看', '互动',
-        )
-        self._mg_move_to(spec.plane, target_pos, threshold=1.1, allow_fly=not spec.forbid_fly, timeout=25.0)
-        self._mg_dismount()
-        trig = self._mg_trigger_prompt(spec, keywords=t29_keywords, wait_s=3.0)
-        if trig is None and has_out_of_range_interact_row(getattr(self.device, 'image', None)):
-            logger.info(f'T29 pl={spec.id}: interact row shows out-of-range "???", nudging closer to {target_pos[:2]}')
-            self._mg_move_to(spec.plane, target_pos, threshold=0.75, allow_fly=False, speed='walk', timeout=8.0)
-            if trig is None and hasattr(self, 'joystick') and (
-                hasattr(self.device, 'touch_send') or hasattr(self.device, 'maatouch_send')
-            ):
-                cam = getattr(getattr(getattr(self, 'minimap', None), 'result', None), 'camera', None)
-                here = getattr(getattr(self, 'minimap', None), 'position', None)
-                step_deg = (
-                    math.degrees(math.atan2(target_pos[0] - here[0], target_pos[1] - here[1])) % 360.0
-                    if here is not None
-                    else (float(cam) if cam is not None else 0.0)
-                )
-                with self.joystick:
-                    self.joystick.hold(step_deg, 0.45, run=False)
-                self.device.screenshot()
-            trig = self._mg_trigger_prompt(spec, keywords=t29_keywords, wait_s=2.5)
-        if trig is None and has_out_of_range_interact_row(getattr(self.device, 'image', None)):
-            logger.warning(f'T29 pl={spec.id}: target prompt stayed "???" without interaction, returning FAILED')
-            return FAILED
-        self._mg_settle(1.5)
-        if not self.is_in_main():
-            self.close_overlay_to_main(timeout=10.0, settle=0.6)
-        return self._mg_claim_all_rewards(spec, require_chest=False)
+        """奇波群落. A wild egg and the challenge treasure can share the same nest."""
+        from tasks.explore.minigames.stronghold import clear_stronghold
+
+        return clear_stronghold(self, spec)
 
     def _t17_wait_for_spawned_guardians(self, wait_s: float = 2.8) -> bool:
         """

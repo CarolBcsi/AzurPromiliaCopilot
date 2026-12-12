@@ -333,28 +333,45 @@ class ExtraMinigameSolversMixin:
 
         return altar(self, spec)
 
-    def solve_t16_zuzanka_stack(self, spec: MinigameSpec) -> str:
-        """Start only from the build row. An existing tower offers a single-tap teardown."""
-        from tasks.explore.minigames.runner import FORBIDDEN_DIALOG_WORDS, find_safe_interact_row
+    def _t16_start(self, spec, base):
+        """Check the prompt before turning. PL10220 has separate build and demolition states."""
+        from tasks.explore.minigames.runner import find_safe_interact_row
+        from tasks.map.resource.resource import bearing
 
-        bases = spec.objects_by_tag('base') or spec.objects_by_spawner(6044001, 6040970, 6044000)
-        if len(bases) != 1:
-            return SKIP
-        base = spec.object_world_pos(bases[0])
-        self._mg_dismount()
+        # PL10220: at (65.84,-376.33) the row was already available. A subsequent
+        # walk around the tower left the player facing away, hiding the interaction.
         if not self._mg_move_to(spec.plane, base, threshold=2.2, allow_fly=False, timeout=12.):
-            return FAILED
+            return False
         ready = False
-        for _ in self.loop(skip_first=False, timeout=5.):
-            if not self.is_in_main() or self.appear(POPUP_CONFIRM):
-                return FAILED
+        turned = False
+        wait = Timer(1.6).start()
+        for _ in self.loop(skip_first=False, timeout=7.):
+            if not self.is_in_main() or self.appear(POPUP_CONFIRM) or self.is_field_combat():
+                return False
             row = find_safe_interact_row(self.device.image, keywords=('搭建祖赞卡之梯',))
             build = bool(row and row[0] == '搭建祖赞卡之梯')
             if build and ready:
                 self.device.click(row[1])
-                break
+                return True
             ready = build
-        else:
+            if not build and not turned and wait.reached():
+                fix = self.minimap.update(self.device.image, rotation=False)
+                if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                        or math.dist(fix.position, base[:2]) > 2.5):
+                    return False
+                self.camera_set(bearing(fix.position, base), threshold=18, trials=3)
+                turned = True
+        return False
+
+    def solve_t16_zuzanka_stack(self, spec: MinigameSpec) -> str:
+        """Start only from the build row. An existing tower offers a single-tap teardown."""
+        from tasks.explore.minigames.runner import FORBIDDEN_DIALOG_WORDS
+
+        bases = spec.objects_by_tag('base') or spec.objects_by_spawner(6044001, 6040970, 6044000)
+        if len(bases) != 1:
+            return SKIP
+        self._mg_dismount()
+        if not self._t16_start(spec, spec.object_world_pos(bases[0])):
             return FAILED
         self._mg_settle(1.4)
 
