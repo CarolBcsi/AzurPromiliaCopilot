@@ -46,7 +46,8 @@ KIBO_ORGANIZE_BUTTON = ClickButton((640, 652, 770, 686), name='KIBO_ORGANIZE_BUT
 # Release selection mode controls (live-calibrated on 1280x720 page_kibo 放生 mode)
 KIBO_RELEASE_QUICK = ClickButton((520, 650, 690, 686), name='KIBO_RELEASE_QUICK')
 KIBO_RELEASE_RESET = ClickButton((785, 650, 825, 686), name='KIBO_RELEASE_RESET')
-OCR_KIBO_RELEASE_COUNT = (860, 650, 965, 685)
+# (the JP client puts 選択済み：N further right, in the button of お別れする)
+OCR_KIBO_RELEASE_COUNT = (860, 650, 1160, 685)
 KIBO_RELEASE_CONFIRM = ClickButton((850, 646, 1172, 688), name='KIBO_RELEASE_CONFIRM')
 KIBO_RELEASE_CANCEL = ClickButton((1190, 650, 1230, 688), name='KIBO_RELEASE_CANCEL')
 PROTECTED_STATUS_PILLS = ('特殊', '家园中', '出战中', '编队中', '骑乘中')
@@ -72,7 +73,7 @@ OCR_KIBO_RADAR_AREAS = {
 
 _GRADE_RE = re.compile(r'^(SSS|SS|S|A|B|C|D|E|F)\b|^(SSS|SS|S|A|B|C|D|E|F)(?=\d)', re.IGNORECASE)
 _LEVEL_RE = re.compile(r'(\d+)\s*/\s*(\d+)')
-_RELEASE_COUNT_RE = re.compile(r'已选\s*[:：]?\s*(\d+)')
+_RELEASE_COUNT_RE = re.compile(r'(?:已选|選択済み)\s*[:：]?\s*(\d+)')
 _SPECIAL_SHINY_TOKENS = ('异色', '闪光')
 _SPECIAL_STARLIGHT_TOKENS = ('星彩',)
 _SPECIAL_RARE_TOKENS = ('珍迹',)
