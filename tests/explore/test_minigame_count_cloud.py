@@ -1,23 +1,28 @@
 """T41 must not tap scenery on a dialogue page or on a false numeric score."""
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import cv2
 import numpy as np
 import pytest
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_DRAWER_GOLD, MG_DRAWER_SILVER, MG_DRAWER_START
 from assets.story.asset import STORY_HIDE, STORY_SKIP
+from module.base.button import get_button
 from tasks.explore.minigames import count_cloud, runner, solvers_extra
+from tasks.explore.minigames.count_cloud import Cloud, CloudTracker, cloud_targets
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.runner import WorldMinigames
-from tasks.map.world.world import FAILED
+from tasks.map.world.world import DONE, FAILED
 from tasks.story.story import STORY_SCENE_LINE
 
 
 def _session(monkeypatch, scenes):
     ui = WorldMinigames.__new__(WorldMinigames)
-    ui.device = SimpleNamespace(click=Mock(), image=np.full((720, 1280, 3), 255, np.uint8))
+    ui.device = SimpleNamespace(click=Mock(), image=np.full((720, 1280, 3), 255, np.uint8),
+                                stuck_record_clear=Mock(), screenshot_interval_set=Mock())
     ui._mg_dismount = Mock()
     ui._mg_move_to = Mock(return_value=True)
     ui._mg_face_nearby = Mock()
@@ -106,3 +111,201 @@ def test_t41_white_blob_and_integer_cannot_trigger_clicks_or_rewards(monkeypatch
     assert ui.solve_t41_count_cloud(minigame_spec(20404)) == FAILED
     ui.device.click.assert_called_once_with('trigger')
     ui._mg_claim_all_rewards.assert_not_called()
+
+
+def _pasture():
+    return np.full((720, 1280, 3), (102, 111, 58), np.uint8)
+
+
+def _stamp(frame, asset, center):
+    tile = get_button(asset).templates[0].image
+    h, w = tile.shape[:2]
+    x, y = center[0] - w // 2, center[1] - h // 2
+    frame[y:y+h, x:x+w] = tile
+
+
+@pytest.mark.parametrize('feature', [
+    count_cloud.MG_CLOUD_HORN, count_cloud.MG_CLOUD_MUZZLE, count_cloud.MG_CLOUD_PROFILE, None,
+])
+def test_t41_measured_wool_features_and_rear_view(feature):
+    frame = _pasture()
+    cv2.circle(frame, (570, 330), 40, (224, 206, 194), -1)
+    if feature:
+        _stamp(frame, feature, (570, 330))
+    else:
+        cv2.line(frame, (577, 352), (578, 368), (106, 92, 147), 5)
+    hit, = cloud_targets(frame)
+    assert abs(hit.x - 570) < 10 and abs(hit.y - 330) < 10
+
+
+def test_t41_ignores_progress_mascot_white_kibo_and_scenery():
+    frame = _pasture()
+    for x, color in [(145, (218, 228, 223)), (412, (239, 230, 222)), (692, (215, 198, 180))]:
+        cv2.circle(frame, (x, 405), 40, color, -1)
+    cv2.line(frame, (150, 425), (153, 441), (110, 93, 141), 4)
+    cv2.circle(frame, (390, 612), 35, (224, 206, 194), -1)
+    _stamp(frame, count_cloud.MG_CLOUD_HORN, (390, 612))
+    _stamp(frame, count_cloud.MG_CLOUD_MUZZLE, (1026, 70))
+    assert not cloud_targets(frame)
+    assert not cloud_targets(frame[::2, ::2])
+
+
+def test_t41_waits_for_a_second_sighting_and_limits_motion_compensation():
+    tracker = CloudTracker()
+    assert tracker.pick([Cloud(360, 310, 29, .88)], 0., 32) is None
+    x, y = tracker.pick([Cloud(420, 310, 29, .82)], .5, 32)
+    assert 420 < x <= 436 and y == 310
+    assert tracker.pick([Cloud(480, 310, 29, .92)], 1., 32) is None
+    assert tracker.pick([], 1.4, 32) is None
+    assert tracker.pick([Cloud(574, 310, 29, .94)], 1.8, 32) is None
+
+
+def test_t41_rejects_camera_cuts_and_weak_unconfirmed_marks():
+    tracker = CloudTracker()
+    for frame, x in enumerate((255, 430, 445, 455, 460)):
+        assert tracker.pick([Cloud(x, 310, 20, .66)], frame * .2, 32) is None
+    assert tracker.pick([Cloud(930, 310, 20, .95)], 1.2, 32) is None
+    assert tracker.pick([Cloud(935, 310, 20, .92)], 3., 32) is None
+
+
+@pytest.mark.parametrize('text, expected', [
+    ('第1/5波', 1), ('第 3 / 5 波', 3), ('第6/5波', None), ('第3/4波', None), ('1/5', None), ('', None),
+])
+def test_t41_wave_must_match_this_camera_path(monkeypatch, text, expected):
+    ui = _session(monkeypatch, [])
+    monkeypatch.setattr(count_cloud.OCR_CLOUD_WAVE, 'ocr_single_line', lambda _: text)
+    assert count_cloud._read_wave(ui, 5) == expected
+
+
+def _rail(monkeypatch, scenes, *, score='00', wave='第1/5波', frozen=False):
+    ui = _session(monkeypatch, [])
+    ui.now = 0.
+    monkeypatch.setattr(count_cloud, 'time', SimpleNamespace(monotonic=lambda: ui.now))
+    monkeypatch.setattr(count_cloud.OCR_CLOUD_WAVE, 'ocr_single_line', lambda _: wave)
+    monkeypatch.setattr(solvers_extra.OCR_T41_SCORE, 'ocr_single_line', lambda _: score)
+    pages = {
+        'running': (count_cloud.MG_CLOUD_COUNTER, count_cloud.MG_CLOUD_RUNNING),
+        'countdown': (count_cloud.MG_CLOUD_COUNTER,),
+        'pause': (count_cloud.MG_CLOUD_PAUSED, count_cloud.MG_CLOUD_RESUME),
+        'other': (count_cloud.MG_CLOUD_RESUME,),
+        'popup': (POPUP_CONFIRM,),
+    }
+    ui.appear = lambda a: a in pages.get(ui.page, ())
+    stream = iter(scenes)
+
+    def loop(**kw):
+        for scene in stream:
+            ui.page = scene
+            ui.now += .35
+            frame = _pasture()
+            x = 570 if frozen else 570 + round(15 * ui.now)
+            cv2.circle(frame, (x, 330), 40, (224, 206, 194), -1)
+            _stamp(frame, count_cloud.MG_CLOUD_MUZZLE, (x, 330))
+            ui.device.image = frame
+            yield None
+
+    ui.loop = loop
+    return ui
+
+
+def test_t41_skip_unrecognised_board_before_opening(monkeypatch):
+    ui = _session(monkeypatch, ['drawer'])
+    spec = minigame_spec(20404)
+    assert not count_cloud.start_cloud_challenge(ui, replace(spec, int_param='kiboConfigId_1#9'))
+    ui.device.click.assert_not_called()
+
+
+def test_t41_moving_cloud_clicked_once_while_challenge_confirmed(monkeypatch):
+    ui = _rail(monkeypatch, ['countdown'] * 2 + ['running'] * 6 + ['world'])
+    assert count_cloud._count(ui, minigame_spec(20404), 5, 12, 32) == (1, 0, 1)
+    ui.device.click.assert_called_once()
+    left, top, right, bottom = ui.device.click.call_args.args[0].area
+    x, y = (left + right) / 2, (top + bottom) / 2
+    assert 589 < x < 608 and abs(y - 330) < 10
+    ui.device.stuck_record_clear.assert_called_once()
+
+
+@pytest.mark.parametrize('scenes, options', [
+    (['countdown'] * 4, {}),
+    (['running', 'popup', 'running'], {}),
+    (['running', 'other', 'running'], {}),
+    (['running'] * 5, {'score': '12'}),
+    (['running'] * 5, {'score': '?'}),
+    (['running'] * 5, {'wave': '第3/4波'}),
+    (['running'] * 5, {'frozen': True}),
+])
+def test_t41_cloud_alone_does_not_authorise_a_tap(monkeypatch, scenes, options):
+    ui = _rail(monkeypatch, scenes, **options)
+    assert count_cloud._count(ui, minigame_spec(20404), 5, 12, 32) is None
+    ui.device.click.assert_not_called()
+    ui.click_interval.assert_not_called()
+
+
+def test_t41_pause_requires_both_templates_after_active_challenge(monkeypatch):
+    ui = _rail(monkeypatch, ['pause', 'pause', 'running', 'pause', 'pause', 'pause'])
+    assert count_cloud._count(ui, minigame_spec(20404), 5, 12, 32) is None
+    ui.device.click.assert_not_called()
+    ui.click_interval.assert_called_once_with(count_cloud.MG_CLOUD_RESUME, interval=2.)
+
+
+def _settlement(*, star=True, doorway=True, heading=True):
+    frame = _pasture()
+    if heading:
+        _stamp(frame, count_cloud.MG_LINK_RESULT_HEADER, (640, 210))
+    if doorway:
+        _stamp(frame, count_cloud.MG_LINK_RESULT_EXIT, (380, 530))
+    if star:
+        _stamp(frame, count_cloud.MG_LINK_RESULT_THREE, (730, 165))
+    return frame
+
+
+def test_t41_shared_settlement_requires_both_anchors_and_follows_the_actual_door():
+    assert count_cloud._result_panel(_settlement(doorway=False)) is None
+    assert count_cloud._result_panel(_settlement(heading=False)) is None
+    button, star = count_cloud._result_panel(_settlement(star=False))
+    assert not star
+    assert 505 < button[1] < button[3] < 555
+    assert count_cloud._result_panel(_settlement()) == (button, True)
+
+
+@pytest.mark.parametrize('count, taps, lit, chest, expected', [
+    (11, 12, True, DONE, DONE),  # The last tap scored during the transition.
+    (12, 12, True, FAILED, FAILED),
+    (3, 10, False, DONE, FAILED),
+    (8, 14, False, DONE, FAILED),
+    (12, 2, False, DONE, FAILED),  # Inconsistent with the number of taps.
+])
+def test_t41_result_waits_for_stars_and_requires_gold_chest(monkeypatch, count, taps, lit, chest, expected):
+    ui = _session(monkeypatch, [])
+    ui.now = 0.
+    monkeypatch.setattr(count_cloud, 'time', SimpleNamespace(monotonic=lambda: ui.now))
+    ui._mg_claim_all_rewards = Mock(return_value=chest)
+    pages = ['anim', 'anim', 'star' if lit else 'anim', 'star' if lit else 'anim', 'anim', 'world', 'world']
+
+    def loop(**kw):
+        for page in pages:
+            ui.page = page
+            ui.now += 1.
+            ui.device.image = _settlement(star=page == 'star')
+            yield None
+
+    ui.loop = loop
+    ui.appear = lambda a: False
+    spec = minigame_spec(20404)
+    assert count_cloud._finish(ui, spec, count, taps, 4, 12) == expected
+    ui.device.click.assert_called_once()
+    if count < 4 and not lit or taps < 4:
+        ui._mg_claim_all_rewards.assert_not_called()
+    else:
+        ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
+
+
+def test_t41_no_finish_after_early_exit_or_unknown_result(monkeypatch):
+    ui = _rail(monkeypatch, ['running'] * 6 + ['world', 'world', 'world'])
+    ui._mg_claim_all_rewards = Mock()
+    assert count_cloud.play_cloud_challenge(ui, minigame_spec(20404)) == FAILED
+    ui.device.screenshot_interval_set.assert_called_with()
+    ui._mg_claim_all_rewards.assert_not_called()
+    ui = _rail(monkeypatch, ['other', 'other', 'popup'])
+    assert count_cloud._finish(ui, minigame_spec(20404), 12, 14, 4, 12) == FAILED
+    ui.device.click.assert_not_called()

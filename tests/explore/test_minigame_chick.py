@@ -151,44 +151,141 @@ def test_t05_only_takes_the_seed_challenge_reply_twice_seen(monkeypatch, reply, 
         ui.click_interval.assert_called_once_with('accept', interval=2)
 
 
-def test_t05_no_minimap_means_no_dead_reckoning_or_loot():
+def _transformed():
     ui = _ui()
     ui.is_in_main.return_value = False
-    assert chick._collect(ui, minigame_spec(10101), [(0, 0, 2)]) == FAILED
+    ui.appear.side_effect = lambda button: button in (
+        chick.MG_SUBMAP_CHALLENGE_CHECK, chick.MG_SUBMAP_RESTART, chick.CHICK_SEED_LABEL, chick.CHICK_FLIGHT,
+    )
+    ui.minimap.update.return_value = SimpleNamespace(plane=100000, position=(-362.7, -352.), local=True,
+                                                    inlier=.75, similarity=.95, camera=257.)
+    return ui
+
+
+@pytest.mark.parametrize('digits, expected', [
+    ('0118', 0), ('0718', 0), ('0/18', 0), ('10／18', 10), ('18118', 18),
+    ('19118', None), ('0119', None), ('118', None), ('0/1', None), ('1O/18', None),
+])
+def test_t05_validates_the_total_before_repairing_the_slash(digits, expected):
+    assert chick._parse_seeds(digits, 18) == expected
+
+
+def test_t05_transformation_starts_directly_after_story_without_a_drawer(monkeypatch):
+    ui = _transformed()
+    values = iter(['0119', '0118', '0/18'])
+    monkeypatch.setattr(chick.OCR_WORLD_SEEDS, 'ocr_single_line', lambda _: next(values))
+    assert chick._start(ui, 18)
+    ui._mg_try_start_intro_drawer.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['missing_map', 'missing_ability', 'stale', 'no_heading', 'wrong_plane', 'popup'])
+def test_t05_no_dead_reckoning_or_loot(monkeypatch, bad):
+    ui = _transformed()
+    fix = ui.minimap.update.return_value
+    if bad == 'missing_map':
+        fix.position = None
+    if bad == 'stale':
+        fix.local = False
+    if bad == 'missing_ability':
+        ui.appear.side_effect = lambda btn: btn in (chick.MG_SUBMAP_RESTART, chick.CHICK_SEED_LABEL)
+    if bad == 'no_heading':
+        fix.camera = None
+    if bad == 'wrong_plane':
+        fix.plane = 101000
+    if bad == 'popup':
+        ui.appear.side_effect = lambda btn: True
+    monkeypatch.setattr(chick, 'walk_pulse', lambda *args: pytest.fail('unverified movement'))
+    monkeypatch.setattr(chick, '_score', lambda *args: 0)
+    assert chick._collect(ui, minigame_spec(10101), [(-362.349, -348.236, 106.098)]) == FAILED
     ui._mg_move_to.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
-
-
-@pytest.mark.parametrize('bad', ['unchanged', 'unknown', 'incorrect_total', 'moved', 'lost'])
-def test_t05_never_runs_the_whole_path_without_confirmed_pickup(monkeypatch, bad):
-    spec = minigame_spec(10101)
-    ui = _ui()
-    if bad == 'lost':
-        ui.minimap.update.return_value.position = None
-    if bad == 'moved':
-        ui._mg_move_to.return_value = False
-    score = {'unchanged': (0, 2, 2), 'incorrect_total': (1, 2, 3)}.get(bad, (0, 0, 0))
-    monkeypatch.setattr(chick.OCR_WORLD_SEEDS, 'ocr_single_line', lambda _: score)
-    assert chick._collect(ui, spec, [(1, 1, 100), (3, 5, 101)]) == FAILED
-    assert ui._mg_move_to.call_count == (0 if bad == 'lost' else 1)
-    ui._mg_claim_all_rewards.assert_not_called()
+    ui.device.click.assert_not_called()
 
 
 @pytest.mark.parametrize('reward', [DONE, FAILED])
 def test_t05_stacked_seeds_need_matching_count_then_gold_reward(monkeypatch, reward):
     spec = minigame_spec(10101)
-    ui = _ui()
+    ui = _transformed()
     ui._mg_claim_all_rewards.return_value = reward
-    samples = iter([(2, 1, 3)] * 2 + [(3, 0, 3)] * 2)
-    monkeypatch.setattr(chick.OCR_WORLD_SEEDS, 'ocr_single_line', lambda _: next(samples))
-    seeds = [(1, 0, 109), (1, 0, 106), (4, 0, 109)]
-    assert chick._collect(ui, spec, seeds) == reward
-    assert [c.args[1] for c in ui._mg_move_to.call_args_list] == [(1, 0, 106), (4, 0, 109)]
+    samples = iter([2, 2, 3, 3])
+    seed_points = [(1, 0, 109), (1, 0, 106), (4, 0, 109)]
+    ui.minimap.update.side_effect = [
+        SimpleNamespace(plane=100000, position=(x, 0), local=True, similarity=.95, inlier=.7, camera=10)
+        for x in (1, 1, 1, 1, 4, 4)
+    ]
+    ui.is_in_main.return_value = True
+    monkeypatch.setattr(chick, '_score', lambda *_: next(samples))
+    assert chick._collect(ui, spec, seed_points) == reward
+    assert seed_points == []
+    ui._mg_move_to.assert_not_called()
     ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
 
 
-def test_t05_watchdog_prevents_stale_input_after_timeout(clock):
-    ui = _ui()
-    ui._mg_move_to.side_effect = lambda *a, **k: clock.tick(181) or True
-    assert chick._collect(ui, minigame_spec(10101), [(1, 0, 106)]) == FAILED
+def test_t05_pl10101_first_seed_uses_current_cone_and_auto_release(monkeypatch):
+    spec = minigame_spec(10101)
+    ui = _transformed()
+    seeds = [spec.object_world_pos(o) for o in spec.objects_by_tag('zz')]
+    pulses = []
+    monkeypatch.setattr(chick, 'walk_pulse', lambda *args: pulses.append(args))
+    monkeypatch.setattr(chick.OCR_WORLD_SEEDS, 'ocr_single_line', lambda _: '0118')
+    assert chick._collect(ui, spec, seeds) == FAILED
+    assert pulses[0][1] % 360 == pytest.approx(111, abs=1.)
+    assert pulses[0][2] == 450
+    assert len(seeds) == 18
+    ui._mg_move_to.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t05_wrong_seed_increment_cannot_skip_unrelated_stacks(monkeypatch):
+    ui = _transformed()
+    first = (-362.7, -352., 106.)
+    seeds = [first, (-368., -357., 109.)]
+    monkeypatch.setattr(chick, '_score', lambda *_: 2)
+    assert chick._collect(ui, minigame_spec(10101), seeds) == FAILED
+    assert len(seeds) == 2
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t05_watchdog_prevents_stale_input_after_timeout(monkeypatch, clock):
+    ui = _transformed()
+    ui.loop.side_effect = lambda **kwargs: clock.tick(181) or range(3)
+    monkeypatch.setattr(chick, 'walk_pulse', lambda *a: pytest.fail('expired challenge'))
+    assert chick._collect(ui, minigame_spec(10101), [(-362.349, -348.236, 106.098)]) == FAILED
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t05_column_flight_only_after_two_stable_fixes_and_score_reads(monkeypatch, clock):
+    ui = _transformed()
+    spec = minigame_spec(10101)
+    pulses = []
+
+    def advance(**kwargs):
+        for i in range(5):
+            clock.tick(.8)
+            yield i
+
+    ui.loop.side_effect = advance
+    samples = iter([1, 1, 2, 2])
+    monkeypatch.setattr(chick, '_score', lambda *_: next(samples))
+    monkeypatch.setattr(chick, 'walk_pulse', lambda *args: pulses.append(args))
+    result = chick._pick_up(ui, spec, (-362.7, -352., 109.), 18, 1, 106., chick.Timer(150).start())
+    assert result == 2 and not pulses
+    ui.device.click.assert_called_once_with(chick.CHICK_FLIGHT)
+
+
+def test_t05_never_returns_to_login_during_a_live_seed_countdown(monkeypatch, clock):
+    ui = _transformed()
+
+    def advance(**kwargs):
+        for _ in range(3):
+            clock.tick(3.2)
+            yield None
+
+    ui.loop.side_effect = advance
+    times = iter(('01:02', '00:59', '00:56'))
+    monkeypatch.setattr(chick.OCR_CHICK_TIME, 'ocr_single_line', lambda _: next(times))
+    chick._wait_for_end(ui)
+    ui.device.click.assert_not_called()
+    ui.device.key_back.assert_not_called()
+    assert ui.device.stuck_record_clear.call_count == 2

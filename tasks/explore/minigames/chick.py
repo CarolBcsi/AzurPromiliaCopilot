@@ -1,25 +1,45 @@
 """T05 变身菜鸡. Only advance through the seed course on observed collection progress."""
 import math
+import re
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.explore.asset import MG_CHALLENGE_CHECK, MG_EXIT, MG_SUBMAP_CHALLENGE_CHECK
+from assets.explore.asset import MG_CHALLENGE_CHECK, MG_EXIT, MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from assets.explore.chick.asset import CHICK_FLIGHT, CHICK_SEED_LABEL
 from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_SKIP
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.explore.minigames.data import MinigameSpec
+from tasks.map.control.joystick import walk_pulse
+from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import WorldInteraction_4101, WorldInteraction_4104
+from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
 
 OCR_REPLIES = Ocr((790, 255, 1250, 492), name='OCR_T05_REPLIES')
 OCR_SEEDS = DigitCounter((22, 120, 236, 148), name='OCR_T05_SEEDS')
-OCR_WORLD_SEEDS = DigitCounter((22, 247, 236, 274), name='OCR_T05_WORLD_SEEDS')
+OCR_WORLD_SEEDS = Ocr((112, 247, 181, 274), name='OCR_T05_WORLD_SEEDS')
+OCR_CHICK_TIME = Ocr((559, 35, 656, 73), name='OCR_T05_TIME')
+
+
+def _active(ui):
+    return (ui.appear(CHICK_SEED_LABEL) and ui.appear(CHICK_FLIGHT)
+            and (ui.appear(MG_SUBMAP_RESTART) or ui.appear(MG_SUBMAP_CHALLENGE_CHECK)))
+
+
+def _parse_seeds(text, total):
+    # PL10101 0/18 reads as 0118 or 0718 on the moving background.
+    # Only repair the slash immediately before the exact goal from this course.
+    match = re.fullmatch(rf'(0|[1-9]\d?)[/／17]{total}', text.replace(' ', ''))
+    if match and int(match[1]) <= total:
+        return int(match[1])
+    return None
 
 
 def _score(ui, total):
-    if ui.is_in_main() and ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
-        counter = OCR_WORLD_SEEDS
+    if _active(ui):
+        return _parse_seeds(OCR_WORLD_SEEDS.ocr_single_line(ui.device.image), total)
     elif ui.appear(MG_EXIT) and ui.appear(MG_CHALLENGE_CHECK):
         counter = OCR_SEEDS
     else:
@@ -106,16 +126,20 @@ def _start(ui, total):
     for _ in ui.loop(skip_first=False, timeout=Timer(45.0)):
         if ui.appear(POPUP_CONFIRM):
             return False
-        if started:
+        if started or _active(ui):
             score = _score(ui, total)
             if score == previous == 0:
                 return True
             previous = score
+            if _active(ui):
+                continue
+        else:
+            previous = None
         if ui.is_in_main() or ui.handle_guide_card(interval=1):
             reply_seen = False
             continue
         if ui.appear(STORY_SKIP) and (ui.appear(STORY_AUTO) or ui.appear(STORY_HIDE)):
-            # 10101 goes through Guagua's dialogue before the actual challenge drawer.
+            # 10101 goes directly from Guagua's dialogue into the transformation.
             # Advance the dialogue line only, never click SKIP or an unrecognised reply.
             rows = OCR_REPLIES.detect_and_ocr(ui.device.image)
             choices = {r.ocr_text.replace(' ', '').replace('，', ',').rstrip('。.…'): r for r in rows}
@@ -143,52 +167,145 @@ def chick_seeds(ui, spec: MinigameSpec):
     if (len(npc) != 1 or not seeds or len(set(seeds)) != len(seeds) or not params.get('tier3', '').isdigit()
             or params.get('maxGoals') != str(len(seeds)) or int(params['tier3']) != len(seeds)):
         return SKIP
-    if not _engage(ui, spec, spec.object_world_pos(npc[0])) or not _start(ui, len(seeds)):
-        logger.warning(f'T05 pl={spec.id}: missing transformation or confirmed seed counter 0/{len(seeds)}')
+    if not _engage(ui, spec, spec.object_world_pos(npc[0])):
         return FAILED
-    return _collect(ui, spec, seeds)
+    if not _start(ui, len(seeds)):
+        logger.warning(f'T05 pl={spec.id}: missing transformation or confirmed seed counter 0/{len(seeds)}')
+        if ui.appear(CHICK_SEED_LABEL):
+            _wait_for_end(ui)
+        return FAILED
+    ui.device.screenshot_interval_set(0.1)
+    try:
+        result = _collect(ui, spec, seeds)
+    finally:
+        ui.device.screenshot_interval_set()
+    if result == FAILED and ui.appear(CHICK_SEED_LABEL):
+        _wait_for_end(ui)
+    return result
+
+
+def _wait_for_end(ui):
+    # On a transformed character, BACK can open the account's exit-to-login dialog.
+    # Let the game clock expire. Reset the no-progress timer only on a real decrement.
+    previous = None
+    sample = Timer(3.)
+    for _ in ui.loop(skip_first=False, timeout=165.):
+        if ui.appear(POPUP_CONFIRM) or not ui.appear(CHICK_SEED_LABEL):
+            return
+        if not sample.reached():
+            continue
+        sample.reset()
+        text = OCR_CHICK_TIME.ocr_single_line(ui.device.image).replace(' ', '')
+        match = re.fullmatch(r'0?([0-2])[:：]([0-5]\d)', text)
+        if match:
+            seconds = int(match[1]) * 60 + int(match[2])
+            if previous is not None and seconds < previous:
+                ui.device.stuck_record_clear()
+            previous = seconds
+
+
+def _pick_up(ui, spec, target, total, collected, height, budget):
+    """Use only the transformed HUD. A pulse has its own release, even if a frame stalls."""
+    last = None
+    origin = None
+    duration = 0.
+    speed = 3.0
+    settling = None
+    ascending = False
+    pulses = 0
+    for _ in ui.loop(skip_first=False, timeout=16.):
+        if budget.reached() or ui.appear(POPUP_CONFIRM):
+            return None
+        if settling is not None and not settling.reached():
+            continue
+        if not _active(ui):
+            last = None
+            continue
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or fix.plane != spec.plane or not fix.local
+                or fix.similarity < .68 or fix.inlier < .42):
+            last = None
+            continue
+        count = _score(ui, total)
+        if count is None or count < collected:
+            last = None
+            continue
+        prior, last = last, (fix, count)
+        if prior is None or prior[1] != count or math.dist(prior[0].position, fix.position) > .5:
+            continue
+        distance = math.dist(fix.position, target[:2])
+        if count > collected:
+            return count if distance <= 2.0 else None
+        if pulses >= 6 or ascending:
+            return None
+        if distance <= .7:
+            if target[2] <= height + 1.3:
+                # Close on the right layer: let a delayed pickup settle without moving.
+                continue
+            # Guide 7002 confirms chick flight. Ascend once at the measured column
+            # only, then require a fresh score increase before another input.
+            if budget.reached() or not ui.appear(CHICK_FLIGHT):
+                return None
+            logger.info(f'T05 pl={spec.id}: rising at {fix.position}, target={target}')
+            ui.device.click(CHICK_FLIGHT)
+            ascending = True
+            last = None
+            settling = Timer(.65).start()
+            continue
+        if fix.camera is None or prior[0].camera is None or abs(angle_diff(fix.camera, prior[0].camera)) > 15.:
+            continue
+        if origin is not None:
+            moved = math.dist(origin, fix.position)
+            if moved > .35:
+                speed = max(1.0, min(7.5, moved / duration))
+            if pulses >= 2 and math.dist(origin, target[:2]) - distance < .12:
+                return None
+        heading = bearing(fix.position, target) - fix.camera - GotoController.CONE_OFFSET
+        if budget.reached():
+            return None
+        duration = min(.45 if not pulses else 1.15, max(.10, (distance - .25) / speed))
+        logger.info(f'T05 pl={spec.id}: {fix.position} -> {target[:2]}, {distance:.2f}m, '
+                    f'camera={fix.camera:.0f}, stick={heading:.0f}, duration={duration:.2f}s')
+        walk_pulse(ui.device, heading, round(duration * 1000))
+        pulses += 1
+        origin, last = fix.position, None
+        settling = Timer(.4).start()
+    return None
 
 
 def _collect(ui, spec, seeds):
-    # maxGoals and tier3 are counts, not seconds. This is a local watchdog, independent
-    # of the live challenge timer. A missing HUD or non-increasing counter stops much earlier.
-    budget = Timer(180).start()
+    budget = Timer(150).start()
     total = len(seeds)
     height = spec.pos[2]
     while seeds:
-        if budget.reached() or not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
-            logger.info(f'T05 pl={spec.id}: cannot locate the next seed on the world HUD')
+        if budget.reached() or ui.appear(POPUP_CONFIRM) or not _active(ui):
             return FAILED
         fix = ui.minimap.update(ui.device.image, rotation=False)
-        if fix.position is None or fix.similarity < .68 or fix.inlier < .42:
-            return FAILED
-        # 10101 has three vertical stacks, with the highest seed sometimes first in the
-        # data. Pick the nearest layer instead of considering all three to be a single spot.
+        if (fix.position is None or fix.plane != spec.plane or not fix.local
+                or fix.similarity < .68 or fix.inlier < .42):
+            # The opening dialogue can last long enough to force a global fix.
+            # Wait for the next local frame before choosing the first destination.
+            for _ in ui.loop(skip_first=False, timeout=4.):
+                if ui.appear(POPUP_CONFIRM) or not _active(ui):
+                    return FAILED
+                fix = ui.minimap.update(ui.device.image, rotation=False)
+                if (fix.position is not None and fix.plane == spec.plane and fix.local
+                        and fix.similarity >= .68 and fix.inlier >= .42):
+                    break
+            else:
+                return FAILED
         here = (*fix.position, height)
         dest = min(seeds, key=lambda p: math.dist(here, p))
-        if not ui._mg_move_to(spec.plane, dest, threshold=1.0, allow_fly=False, timeout=8.):
-            return FAILED
-        previous = None
         collected = total - len(seeds)
-        for _ in ui.loop(skip_first=False, timeout=Timer(3.0)):
-            if budget.reached():
-                return FAILED
-            count = _score(ui, total)
-            if count is not None and count == previous and count > collected:
-                # The HUD can advance by several seeds on one vertical pass. Do not remove
-                # unrelated positions if the increment cannot be explained by this stack.
-                stack = sorted((p for p in seeds if p[:2] == dest[:2]), key=lambda p: abs(p[2] - height))
-                if count - collected > len(stack):
-                    return FAILED
-                for pickup in stack[:count - collected]:
-                    seeds.remove(pickup)
-                    height = pickup[2]
-                logger.info(f'T05 pl={spec.id}: seeds {count}/{total}')
-                break
-            previous = count
-        else:
+        count = _pick_up(ui, spec, dest, total, collected, height, budget)
+        stack = sorted((p for p in seeds if p[:2] == dest[:2]), key=lambda p: abs(p[2] - height))
+        if count is None or not 1 <= count - collected <= len(stack):
             logger.warning(f'T05 pl={spec.id}: no verified seed after {dest} at {collected}/{total}')
             return FAILED
+        for pickup in stack[:count - collected]:
+            seeds.remove(pickup)
+            height = pickup[2]
+        logger.info(f'T05 pl={spec.id}: seeds {count}/{total}')
     returned = 0
     for _ in ui.loop(skip_first=False, timeout=Timer(8)):
         if ui.is_in_main() and not ui._mg_is_challenge_hud():

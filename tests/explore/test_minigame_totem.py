@@ -52,3 +52,60 @@ def test_totem_popup_not_a_build_screen():
     assert WorldMinigames.solve_t16_zuzanka_stack(ui, minigame_spec(10220)) == FAILED
     ui.appear_then_click.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+def test_pl10220_bird_uses_head_and_attached_statue_not_wings():
+    import numpy as np
+    from tasks.explore.minigames.totem import carrier
+
+    frame = np.full((720, 1280, 3), 134, dtype=np.uint8)
+    frame[143:177, 490:508] = (243, 181, 108)
+    assert carrier(frame) is None
+    frame[182:268, 467:536] = 37
+    assert carrier(frame) == (498, 160)
+    frame[143:177, 750:768] = (243, 181, 108)
+    frame[182:268, 727:796] = 37
+    assert carrier(frame) is None
+
+
+def test_pl10220_waits_for_inward_pass_and_accounts_for_latency():
+    from tasks.explore.minigames.totem import crossing_delay
+
+    assert crossing_delay((9.92, 459, 86), (10.44, 528, 169), .375) == pytest.approx(.042, abs=.002)
+    assert crossing_delay((13.89, 457, 106), (14.34, 500, 167), .440) == pytest.approx(.107, abs=.002)
+    assert crossing_delay((0., 794, 44), (.6, 830, 144), .26) is None
+    assert crossing_delay((0., 830, 144), (.4, 773, 57), .26) is None
+    assert crossing_delay((0., 830, 144), (1.1, 773, 160), .26) is None
+    assert crossing_delay((0., 830, 144), (.5, 649, 112), .26) is None
+
+
+def test_stack_never_places_again_before_count_has_advanced(monkeypatch):
+    from tasks.explore.minigames import totem
+
+    ui = MagicMock()
+    ui.is_in_main.return_value = False
+    ui.appear.side_effect = lambda a: a in (totem.MG_TOTEM_CHECK, totem.MG_TOTEM_PLACE)
+    ui.loop.side_effect = lambda **kw: range(11)
+    monkeypatch.setattr(totem, 'stack_count', lambda *args: 0)
+    monkeypatch.setattr(totem, 'carrier', lambda image: (500, 167))
+    monkeypatch.setattr(totem, 'crossing_delay', lambda *args: .17)
+    assert totem.play_totem(ui, minigame_spec(10220)) == FAILED
+    ui.device.touch_send.assert_called_once()
+    commands = ui.device.touch_send.call_args.kwargs['builder'].commands
+    assert commands[:2] == ['w 170\n', 'd 0 1039 531 100\n']
+    ui.device.screenshot_interval_set.assert_called_with()
+
+
+def test_stack_pause_only_ends_after_both_verified_controls():
+    from tasks.explore.minigames import totem
+
+    ui = MagicMock()
+    active = {totem.MG_TOTEM_PAUSED}
+    ui.appear.side_effect = lambda a: a in active
+    assert not totem.close_paused_challenge(ui)
+    active.add(POPUP_CONFIRM)
+    active.add(totem.MG_TOTEM_END)
+    assert not totem.close_paused_challenge(ui)
+    active.remove(POPUP_CONFIRM)
+    assert totem.close_paused_challenge(ui)
+    ui.appear_then_click.assert_called_once_with(totem.MG_TOTEM_END, interval=2.)

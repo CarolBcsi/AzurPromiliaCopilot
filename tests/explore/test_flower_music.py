@@ -147,7 +147,7 @@ def test_t18_result_requires_both_templates_and_repeated_percentage(monkeypatch,
     spec = minigame_spec(20357)
     wm.device = MagicMock(image=object())
     wm.loop = lambda **kw: range(4)
-    wm.appear = lambda b: {MG_MUSIC_RESULT_CHECK: summary, MG_MUSIC_RESULT_END: end_button}.get(b, False)
+    wm.appear = lambda b, **kw: {MG_MUSIC_RESULT_CHECK: summary, MG_MUSIC_RESULT_END: end_button}.get(b, False)
     wm.appear_then_click = lambda *a, **k: False
     readings = iter(['1.76%', '15.76%', '15.76%'])
     monkeypatch.setattr(music.OCR_MUSIC_COMPLETION, 'ocr_single_line', lambda _: next(readings))
@@ -175,7 +175,7 @@ def test_t18_both_the_gold_percentage_and_reward_are_required(monkeypatch, perce
     spec = minigame_spec(20357)
     wm.device = MagicMock(image=object())
     wm.loop = lambda **kw: range(4)
-    wm.appear = lambda button: button in (MG_MUSIC_RESULT_CHECK, MG_MUSIC_RESULT_END)
+    wm.appear = lambda button, **kw: button in (MG_MUSIC_RESULT_CHECK, MG_MUSIC_RESULT_END)
     wm.appear_then_click = lambda *a, **k: False
     monkeypatch.setattr(music.OCR_MUSIC_COMPLETION, 'ocr_single_line', lambda _: percent)
     wm.is_in_main = lambda: wm.device.click.called
@@ -315,5 +315,76 @@ def test_t18_opening_requires_a_white_music_glyph_not_a_glowing_blue_particle():
     frame = np.zeros((720, 1280, 3), dtype=np.uint8)
     cv2.circle(frame, (954, 340), 28, (87, 190, 245), -1)
     assert music.opening_heads(frame) == []
-    cv2.circle(frame, (955, 340), 6, (255, 255, 255), -1)
+    cv2.rectangle(frame, (951, 324), (957, 350), (255, 255, 255), -1)
+    cv2.rectangle(frame, (954, 324), (966, 331), (255, 255, 255), -1)
+    cv2.circle(frame, (947, 350), 7, (255, 255, 255), -1)
     assert len(music.opening_heads(frame)) == 1
+
+
+def test_t18_all_catalogue_openings_are_distinguishable_with_ss_frame_gaps():
+    from itertools import cycle
+
+    charts = {k: v['notes'] for k, v in load_minigames()['music'].items() if k.startswith('beatgame_')}
+    measured = (.362, .387, .382, .363, .358, .585, .513, .494, .567, .647, .525, .533, .522, .629)
+    assert len(charts) >= 11
+    for name, chart in charts.items():
+        for offset in range(len(measured)):
+            intervals = cycle(measured[offset:] + measured[:offset])
+            observations = []
+            now = 3.0
+            for _ in range(35):
+                dt = next(intervals)
+                now += dt
+                captured = now - dt * .5
+                for hit, kind, _hold in chart:
+                    x = round(music.HIT_X + music.SCROLL_SPEED * (hit + 6.5 - captured))
+                    if not music.HIT_X - 20 <= x <= 1130:
+                        continue
+                    observations.append((captured + (x - music.HIT_X) / music.SCROLL_SPEED, kind))
+                match = music.identify_chart(charts, 3.0, observations)
+                if match is not None:
+                    break
+            assert match is not None and match[0] == name, (name, offset, match)
+            assert abs(match[1] - 6.5) <= .1
+            assert now < 24
+
+
+@pytest.mark.parametrize('track, observations', [
+    ('beatgame_09', [(5.0, 1), (5.31, 2)]),  # PL62101's compact pair
+    ('beatgame_06', [(4.58, 1), (9.21, 1), (11.64, 1)]),  # PL20102 with missing frames
+    ('beatgame_04', [(1.55, 1), (1.60, 1), (2.34, 2), (3.17, 3)]),
+    ('beatgame_05', [(4.01, 3), (4.03, 3), (4.78, 1), (5.54, 2)]),
+])
+def test_t18_trusts_the_actual_track_over_the_quest_label(track, observations):
+    charts = {k: v['notes'] for k, v in load_minigames()['music'].items() if k.startswith('beatgame_')}
+    selected, phase = music.identify_chart(charts, -3.4, observations)
+    assert selected == track
+    assert abs(phase) < 0.1
+
+
+def test_t18_dusk_score_label_keeps_the_exit_confirmation_strict(monkeypatch):
+    from assets.explore.asset import MG_MUSIC_RESULT_CHECK, MG_MUSIC_RESULT_END
+
+    wm = ExtraMinigameSolversMixin()
+    spec = minigame_spec(20213)
+    wm.device = MagicMock(image=object())
+    wm.loop = lambda **kw: range(4)
+    wm.appear_then_click = lambda *a, **k: False
+    wm.is_in_main = lambda: wm.device.click.called
+    wm._mg_claim_all_rewards = MagicMock(return_value='done')
+    percentages = iter(['57.72 %', '57.72%'])
+    monkeypatch.setattr(music.OCR_MUSIC_COMPLETION, 'ocr_single_line', lambda _: next(percentages))
+    labels = iter([.691, .835, .838])
+
+    def appear(button, similarity=None):
+        if button == MG_MUSIC_RESULT_CHECK:
+            return next(labels) >= (similarity or .85)
+        if button == MG_MUSIC_RESULT_END:
+            assert similarity is None
+            return True
+        return False
+
+    wm.appear = appear
+    assert wm._t18_result(spec) == 'done'
+    wm.device.click.assert_called_once_with(MG_MUSIC_RESULT_END)
+    wm._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)

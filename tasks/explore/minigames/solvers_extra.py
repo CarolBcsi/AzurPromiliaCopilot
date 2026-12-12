@@ -23,24 +23,16 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.data import MinigameObject, MinigameSpec, load_minigames
 from tasks.map.world.world import FAILED, SKIP
-
-# Exact 1280x720 UI coordinates extracted from client 3325092 Unity prefabs (2560x1440 Canvas * 0.5)
-T16_PLACE_BTN = ClickButton((886, 435, 991, 540), name='T16_PLACE_BTN')
-T16_FINISH_EXIT_BTN = ClickButton((436, 508, 605, 548), name='T16_FINISH_EXIT_BTN')
-T16_FINISH_RETRY_BTN = ClickButton((680, 508, 849, 548), name='T16_FINISH_RETRY_BTN')
 
 # Interior of the board frame, excluding the clock and the reset control. Card centres are measured.
 T35_BOARD_ROI = (270, 78, 1010, 644)
 
 # PageCountCloud (bid=336972): img_score top-right (1014..1180, 12..88), img_Slider bottom (352..928, 652..720)
 T41_PLAYFIELD_ROI = (80, 115, 1200, 635)
-OCR_T41_SCORE = Ocr((1060, 18, 1245, 92), name='OCR_T41_SCORE')
-# Compact join/result regions for T16 DieDieLe & T18 MusicGame (never run full-screen OCR inside real-time loops)
-OCR_T16_RESULT = Ocr((380, 120, 900, 565), name='OCR_T16_RESULT')
+OCR_T41_SCORE = Ocr((1114, 44, 1187, 88), name='OCR_T41_SCORE')
 
 # Exact 26-step Hamiltonian path on Z_3^3 visiting all 27 (上层=0, 中层=1, 下层=2) states without repeats
 _S9 = (2, 2, 1, 2, 2, 1, 2, 2)
@@ -365,8 +357,7 @@ class ExtraMinigameSolversMixin:
     def solve_t16_zuzanka_stack(self, spec: MinigameSpec) -> str:
         """Start only from the build row. An existing tower offers a single-tap teardown."""
         from assets.explore.asset import MG_DRAWER_START
-        from tasks.explore.minigames.runner import FORBIDDEN_DIALOG_WORDS
-        from tasks.explore.minigames.totem import inspect_totem
+        from tasks.explore.minigames.totem import inspect_totem, play_totem
         from tasks.map.world.world import DONE
 
         bases = spec.objects_by_tag('base') or spec.objects_by_spawner(6044001, 6040970, 6044000)
@@ -392,64 +383,7 @@ class ExtraMinigameSolversMixin:
             return FAILED
         if not self.appear_then_click(MG_DRAWER_START):
             return FAILED
-        self._mg_settle(1.8)
-        self._mg_dismiss_intro()
-
-        params = spec.parsed_params()
-        target_max = int(params.get('TargetMaxCount', 20) or 20)
-        max_drops = max(target_max + 4, (spec.target_3star_score or 12) + 4)
-        is_cloud = getattr(getattr(self.config, 'Alas', None), 'Game', None) is not None and (
-            getattr(self.config.Alas.Game, 'Platform', '') == 'cloud_web'
-        )
-        lead_s = 0.23 if is_cloud else 0.19
-
-        for retry in range(3):
-            drops = 0
-            samples: list[tuple[float, float]] = []
-            prev_img = None
-            drop_cd = Timer(0.85).start()
-            game_deadline = Timer(75.0, count=20).start()
-
-            for _ in self.loop(timeout=80.0):
-                if self.is_in_main() or game_deadline.reached() or drops >= max_drops:
-                    break
-                if hasattr(self, 'appear') and self.appear(GET_REWARD):
-                    break
-                cur_img = self.device.image
-                now = _time.monotonic()
-                cx = detect_t16_carrier_x(prev_img, cur_img) if prev_img is not None else None
-                prev_img = cur_img.copy()
-                if cx is not None:
-                    samples.append((now, cx))
-                    if len(samples) > 5:
-                        samples = samples[-5:]
-                if self.appear(POPUP_CONFIRM):
-                    return FAILED
-                if drop_cd.reached() and should_drop_t16_block(samples, x_tower=640.0, lead_s=lead_s, tol_px=22.0):
-                    self.device.click(T16_PLACE_BTN)
-                    drops += 1
-                    samples.clear()
-                    drop_cd.reset()
-
-            if self.is_in_main():
-                break
-            f_rows = OCR_T16_RESULT.detect_and_ocr(self.device.image)
-            f_txt = ' '.join(r.ocr_text for r in f_rows)
-            if self.appear(POPUP_CONFIRM) or any(bad in f_txt for bad in FORBIDDEN_DIALOG_WORDS):
-                return FAILED
-            if ('挑战失败' in f_txt or '未达成' in f_txt) and retry < 2:
-                logger.info(f'T{spec.type:02d} pl={spec.id}: retry #{retry + 1} via T16_FINISH_RETRY_BTN')
-                self.device.click(T16_FINISH_RETRY_BTN)
-                self._mg_settle(1.8)
-                continue
-            if not any(t in f_txt for t in ('挑战失败', '未达成', '挑战成功', '挑战完成')):
-                return FAILED
-            self.device.click(T16_FINISH_EXIT_BTN)
-            self._mg_settle(1.5)
-            break
-
-        self._mg_safe_exit()
-        return self._mg_claim_all_rewards(spec, require_chest=True)
+        return play_totem(self, spec)
 
     def _t18_sync(self, charts):
         from assets.base.popup.asset import GUIDE_CARD_CHECK
@@ -463,8 +397,10 @@ class ExtraMinigameSolversMixin:
         start = _time.monotonic()
         for _ in self.loop(skip_first=False, timeout=24.0):
             end = _time.monotonic()
-            captured = (start + end) / 2
             frame_time = end - start
+            # A long interruption is not the age of the next screenshot. When
+            # frames are sparse, use half of a normal 360 ms capture instead.
+            captured = end - (frame_time / 2 if frame_time < 1.6 else 0.18)
             start = end
             if self.appear(GUIDE_CARD_CHECK):
                 self.handle_guide_card()
@@ -477,7 +413,10 @@ class ExtraMinigameSolversMixin:
             if controls_at is None:
                 controls_at = captured
                 continue
-            intervals.append(frame_time)
+            if frame_time <= 1.4:
+                intervals.append(frame_time)
+            if captured - controls_at < 2.8:
+                continue
             if self.appear(POPUP_CONFIRM):
                 return None
             for kind, x in opening_heads(self.device.image):
@@ -485,7 +424,7 @@ class ExtraMinigameSolversMixin:
             match = identify_chart(charts, controls_at, observations)
             if match:
                 track, origin = match
-                interval = float(np.median(intervals[-5:]))
+                interval = float(np.median(intervals[-5:])) if intervals else .36
                 logger.info(f'T18: matched {track} on {len(observations)} note observations, '
                             f'frame interval {interval:.3f}s')
                 return track, origin, interval
@@ -513,7 +452,9 @@ class ExtraMinigameSolversMixin:
                 continue
             if completion is not None:
                 continue
-            if self.appear(MG_MUSIC_RESULT_CHECK) and self.appear(MG_MUSIC_RESULT_END):
+            # PL20213 at dusk: translucent score labels match at 0.835–0.842
+            # even on a settled frame. Keep the opaque exit button at full confidence.
+            if self.appear(MG_MUSIC_RESULT_END) and self.appear(MG_MUSIC_RESULT_CHECK, similarity=.80):
                 value = completion_percent(OCR_MUSIC_COMPLETION.ocr_single_line(self.device.image))
                 if value is not None and value == previous:
                     # PL20357: the result is a percentage, not a count of the
@@ -598,7 +539,7 @@ class ExtraMinigameSolversMixin:
         return self._t18_result(spec)
 
     def solve_t24_pot_whack_wumi(self, spec: MinigameSpec) -> str:
-        """Observe the timed mole challenge at its entry sign."""
+        """阻止捣乱的地息灵. Track raised targets and verify score changes during the timed challenge."""
         from tasks.explore.minigames.mole import observe_mole
 
         return observe_mole(self, spec)
@@ -637,18 +578,8 @@ class ExtraMinigameSolversMixin:
 
     def solve_t41_count_cloud(self, spec: MinigameSpec) -> str:
         """数浮云. A numeric score and a white shape alone cannot identify a floating cloud."""
-        from tasks.explore.minigames.count_cloud import start_cloud_challenge
+        from tasks.explore.minigames.count_cloud import play_cloud_challenge, start_cloud_challenge
 
         if not start_cloud_challenge(self, spec):
             return FAILED
-        # The guide (21401/21402) prohibits tapping other kibo. Collect a view of
-        # the moving scene before adding any interaction with its targets.
-        for _ in self.loop(skip_first=False, timeout=15.):
-            if self.appear(POPUP_CONFIRM) or self.appear(GET_REWARD):
-                return FAILED
-            if self.handle_guide_card(interval=1.):
-                continue
-            if self.is_in_main():
-                break
-        self._mg_diag(spec, 'cloud_view')
-        return FAILED
+        return play_cloud_challenge(self, spec)

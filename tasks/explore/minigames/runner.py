@@ -303,12 +303,26 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         """Exit an active minigame or challenge modal cleanly back to `page_main` (zero sleep, zero full-screen OCR)."""
         if self.is_in_main():
             return True
+        from tasks.explore.minigames.totem import close_paused_challenge, running
+
+        if running(self):
+            self.device.key_back()
+            self._mg_settle(1.)
+        if close_paused_challenge(self):
+            self._mg_settle(1.2)
+            if self.is_in_main():
+                return True
         music_end = self._mg_music_end()
         if music_end and self.is_in_main():
             return True
         if not music_end and self.close_overlay_to_main(timeout=6.0, settle=0.6):
             return True
         for attempt in range(3):
+            if close_paused_challenge(self):
+                self._mg_settle(1.2)
+                if self.is_in_main():
+                    return True
+                continue
             if music_end or self.appear(POPUP_CONFIRM):
                 # Inspect a pending confirmation before issuing another back press.
                 music_end = False

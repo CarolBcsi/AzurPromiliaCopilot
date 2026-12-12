@@ -194,7 +194,10 @@ def _click(ui, board, cell):
 
 
 def _finish(ui, spec, elapsed, gold_limit, *, three=False):
-    logger.info(f'T35 pl={spec.id}: last pair at {elapsed:.1f}s, gold limit {gold_limit}s, three stars={three}')
+    if gold_limit:
+        logger.info(f'T35 pl={spec.id}: last pair at {elapsed:.1f}s, gold limit {gold_limit}s, three stars={three}')
+    else:
+        logger.info(f'T{spec.type:02d} pl={spec.id}: three stars={three}')
     reward = ui._mg_claim_all_rewards(spec, require_chest=True)
     return reward if three and elapsed <= gold_limit else FAILED
 

@@ -53,14 +53,34 @@ def note_heads(image):
 
 
 def opening_heads(image):
-    """Reject the blue particles in the opening animation. Notes contain a white music glyph."""
+    """Find the white glyph inside a coloured head, even against a matching backdrop."""
+    # PL20212: pink petals merge into the purple and blue note edges. The white
+    # glyph stays visible. Conversely, blue scenery particles have no glyph.
+    staff = cv2.cvtColor(image[280:400, 460:1188], cv2.COLOR_RGB2HSV)
+    white = cv2.inRange(staff, (0, 0, 229), (179, 50, 255))
+    _, _, stats, _ = cv2.connectedComponentsWithStats(white)
     out = []
-    for kind, x in note_heads(image):
-        if not HIT_X - 20 <= x <= 1130:
+    for x, y, w, h, area in stats[1:].tolist():
+        if not (20 <= w <= 55 and 27 <= h <= 47 and 210 <= area <= 1120):
             continue
-        glyph = image[300:370, round(x) - 17:round(x) + 17]
-        if np.count_nonzero(glyph.min(axis=2) > 227) >= 52:
-            out.append((kind, x))
+        cx, cy = x + w // 2, y + h // 2
+        if not (HIT_X - 20 <= cx + 460 <= 1130 and 312 <= cy + 280 <= 364):
+            continue
+        patch = staff[cy - 22:cy + 22, cx - 22:cx + 22]
+        colour = (patch[:, :, 1] > 35) & (patch[:, :, 2] > 179)
+        if colour.mean() < .27:
+            continue
+        hue = np.median(patch[:, :, 0][colour])
+        if 88 <= hue <= 114 and w <= 30 and h <= 38:
+            kind = 1
+        elif 145 <= hue <= 176 and w >= 30:
+            kind = 2
+        elif 115 <= hue < 145 and w >= 24:
+            kind = 3
+        else:
+            continue
+        if not any(abs(cx + 460 - px) < 22 for _, px in out):
+            out.append((kind, cx + 460))
     return out
 
 
@@ -84,7 +104,7 @@ def _opening_fit(observations, chart):
         # A denser chart may contain a near-match for every visible event. Penalise
         # missing notes between the first and last matched indices, not just residuals.
         skipped = max(indices) + 1 - len(indices)
-        score = len(residuals) - 2.35 * sum(residuals) - .65 * skipped - .7 * abs(shift)
+        score = len(residuals) - 2.35 * sum(residuals) - .28 * skipped - .7 * abs(shift)
         if best is None or score > best[0]:
             best = score, shift
     return best

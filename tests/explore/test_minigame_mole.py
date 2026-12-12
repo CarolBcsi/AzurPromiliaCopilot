@@ -3,10 +3,13 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from tasks.explore.minigames import runner
+from assets.explore.mole.asset import MG_MOLE_GOAL, MG_MOLE_MOUND, MG_MOLE_QUESTION, MG_MOLE_TIMER
+from module.base.button import get_button
+from tasks.explore.minigames import mole, runner
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.runner import WorldMinigames
 from tasks.map.world.world import DONE, FAILED, SKIP
@@ -88,3 +91,99 @@ def test_t24_countdown_is_not_active_play(monkeypatch):
     assert ui.solve_t24_pot_whack_wumi(spec) == FAILED
     ui.device.click.assert_called_once_with('sign')
     ui._mg_diag.assert_not_called()
+
+
+def test_12055_question_and_raised_target_must_be_present_together():
+    image = np.full((720, 1280, 3), 85, np.uint8)
+    # The scene includes a yellow flower, a leafy decoy and a real question mark.
+    image[305:320, 420:440] = (215, 72, 39)
+    image[320:338, 405:445] = (73, 162, 63)
+    image[280:312, 790:820] = (245, 196, 74)
+    image[288:319, 419:452] = get_button(MG_MOLE_QUESTION).templates[0].image
+    assert not mole.mole_targets(image)
+    image[319:382, 380:451] = get_button(MG_MOLE_MOUND).templates[0].image
+    hits = mole.mole_targets(image)
+    assert len(hits) == 1
+    assert hits[0][:2] == pytest.approx((415, 350), abs=3)
+    spec = minigame_spec(12055)
+    holes = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    fix = SimpleNamespace(position=(-214.88, -575.64), camera=0.)
+    assert mole._visible_hole(image, fix, holes)[1] == holes[4]
+    fix.camera = 180.
+    assert mole._visible_hole(image, fix, holes) is None
+
+
+def _playback(monkeypatch, scores):
+    ui, spec = _session(monkeypatch)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.field_attack = Mock()
+    ui.is_field_locked_on = ui.is_mounted = ui.is_flying = lambda: False
+    ui._mg_claim_all_rewards = Mock(return_value=DONE)
+    ui._mg_is_challenge_hud = lambda: False
+    ui.appear = lambda a: a in (MG_MOLE_GOAL, MG_MOLE_TIMER) and ui.score is not None
+    hole = spec.object_world_pos(spec.objects_by_tag('hole')[0])
+    fix = SimpleNamespace(position=(hole[0], hole[1] - 2.), rotation=0., camera=0., similarity=.95, inlier=.75)
+    ui.minimap.update = lambda *a, **k: fix
+
+    def frames(**kw):
+        for score in scores:
+            ui.score = score
+            yield None
+
+    ui.loop = frames
+    monkeypatch.setattr(mole.OCR_MOLE_GOAL, 'ocr_single_line', lambda _: (ui.score, 10 - ui.score, 10))
+    monkeypatch.setattr(mole, '_visible_hole', lambda *args: (2., hole))
+    monkeypatch.setattr(mole, 'walk_pulse', Mock())
+    return ui, spec, [hole], fix
+
+
+@pytest.mark.parametrize('bad', ['special', 'plate', 'enemy', 'lock', 'flying', 'missing', 'wrong_score', 'dialog'])
+def test_midgame_guards_prevent_unverified_strike(monkeypatch, bad):
+    ui, spec, holes, _ = _playback(monkeypatch, [0, 0, 0])
+    if bad == 'special':
+        ui.field_special_kibo = lambda: ('shiny',)
+    elif bad == 'plate':
+        ui.field_kibo_plates = lambda: [object()]
+    elif bad == 'enemy':
+        monkeypatch.setattr(mole, 'enemy_bars', lambda _: [object()])
+    elif bad == 'lock':
+        ui.is_field_locked_on = lambda: True
+    elif bad == 'flying':
+        ui.is_flying = lambda: True
+    elif bad == 'missing':
+        monkeypatch.setattr(mole, '_visible_hole', lambda *a: None)
+    elif bad == 'wrong_score':
+        monkeypatch.setattr(mole.OCR_MOLE_GOAL, 'ocr_single_line', lambda _: (0, 0, 0))
+    else:
+        ui.appear = lambda asset: asset == POPUP_CONFIRM
+    assert mole._play(ui, spec, holes) != DONE
+    mole.walk_pulse.assert_not_called()
+    ui.field_attack.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_12055_far_target_or_misalignment_requires_another_observation(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0, 0])
+    fix.rotation = 90.
+    assert mole._play(ui, spec, holes) == FAILED
+    mole.walk_pulse.assert_called_once()
+    ui.field_attack.assert_not_called()
+    fix.rotation = 0.
+    monkeypatch.setattr(mole, '_visible_hole', lambda *a: (6.3, holes[0]))
+    assert mole._play(ui, spec, holes) == FAILED
+    ui.field_attack.assert_not_called()
+
+
+def test_no_repeat_on_miss_or_transient_score_and_no_unearned_chest(monkeypatch):
+    ui, spec, holes, _ = _playback(monkeypatch, [0, 0, 0, 1, 0, 0, 0, None, None])
+    assert mole._play(ui, spec, holes) == FAILED
+    ui.field_attack.assert_called_once_with(taps=1)
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_full_score_must_be_confirmed_and_gold_reward_claimed(monkeypatch):
+    ui, spec, holes, _ = _playback(monkeypatch, [8, 8, 8, 8, 9, 9, 9, 9, 10, 10, None, None])
+    ui._mg_claim_all_rewards.return_value = FAILED
+    assert mole._play(ui, spec, holes) == FAILED
+    assert ui.field_attack.call_count == 2
+    ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)

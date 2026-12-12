@@ -46,6 +46,95 @@ MG_CHALLENGE_CHECK = Asset(
         ),
     )
 )
+# T41 target portrait next to the live count
+MG_CLOUD_COUNTER = Asset(
+    path=_path_, name='MG_CLOUD_COUNTER',
+    search=(977, 12, 1084, 116),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(996, 28, 1066, 99), color=(213, 203, 195)
+            # source='~cloud_play_masked.webp'
+        ),
+    )
+)
+# 浮云 curled horn, scaled by the rail camera
+MG_CLOUD_HORN = Asset(
+    path=_path_, name='MG_CLOUD_HORN',
+    search=(575, 275, 714, 401),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(615, 316, 670, 365), color=(195, 172, 158)
+            # source='~cloud_features_masked.webp'
+        ),
+    )
+)
+# 浮云 face surrounded by wool, frontal view
+MG_CLOUD_MUZZLE = Asset(
+    path=_path_, name='MG_CLOUD_MUZZLE',
+    search=(461, 264, 562, 354),
+    match=Template.match_template_luma,
+    similarity=0.9,
+    template=lambda: (
+        Template(
+            area=(500, 295, 536, 326), color=(164, 148, 144)
+            # source='~cloud_features_masked.webp'
+        ),
+    )
+)
+# 挑战已暂停
+MG_CLOUD_PAUSED = Asset(
+    path=_path_, name='MG_CLOUD_PAUSED',
+    search=(568, 318, 710, 389),
+    match=Template.match_template_luma,
+    similarity=0.87,
+    template=lambda: (
+        Template(
+            area=(596, 342, 683, 361), color=(196, 196, 199)
+            # source='~cloud_pause_masked.webp'
+        ),
+    )
+)
+# 浮云 horn seen edge-on
+MG_CLOUD_PROFILE = Asset(
+    path=_path_, name='MG_CLOUD_PROFILE',
+    search=(589, 381, 698, 481),
+    match=Template.match_template_luma,
+    similarity=0.87,
+    template=lambda: (
+        Template(
+            area=(631, 428, 660, 462), color=(177, 159, 143)
+            # source='~cloud_profile_masked.webp'
+        ),
+    )
+)
+# 继续挑战
+MG_CLOUD_RESUME = Asset(
+    path=_path_, name='MG_CLOUD_RESUME',
+    search=(827, 436, 943, 488),
+    match=Template.match_template_luma,
+    similarity=0.87,
+    template=lambda: (
+        Template(
+            area=(849, 449, 925, 474), color=(107, 108, 109)
+            # source='~cloud_pause_masked.webp'
+        ),
+    )
+)
+# Exit icon visible after the count-in
+MG_CLOUD_RUNNING = Asset(
+    path=_path_, name='MG_CLOUD_RUNNING',
+    search=(18, 15, 76, 71),
+    match=Template.match_template_luma,
+    similarity=0.87,
+    template=lambda: (
+        Template(
+            area=(30, 27, 63, 59), color=(171, 158, 148)
+            # source='~cloud_play_masked.webp'
+        ),
+    )
+)
 MG_DRAWER_CHECKED = Asset(
     path=_path_, name='MG_DRAWER_CHECKED',
     search=(820, 269, 865, 470),
