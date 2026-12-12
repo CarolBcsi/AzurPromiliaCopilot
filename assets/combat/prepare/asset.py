@@ -82,6 +82,10 @@ SETUP_CHECK = Asset(
             area=(75, 26, 163, 53), color=(135, 136, 132)
             # source='~daily_silver_setup.webp'
         ),
+        Template(
+            lang='jp', area=(71, 20, 210, 55), color=(77, 78, 75)
+            # source='~jp_setup_page.webp'
+        ),
     )
 )
 # Setup page: text of the yellow 开始委托 button
@@ -96,6 +100,10 @@ SETUP_START = Asset(
         Template(
             lang='jp', area=(1020, 657, 1103, 680), color=(207, 179, 92)
             # source='~jp_prep.webp'
+        ),
+        Template(
+            lang='jp', frame=2, area=(1020, 657, 1104, 680), color=(208, 179, 93)
+            # source='~jp_setup_page.webp'
         ),
     )
 )

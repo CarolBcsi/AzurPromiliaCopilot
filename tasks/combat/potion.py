@@ -167,6 +167,9 @@ class StaminaPotion(UI):
         logger.info(f'Potion use enter: {icon.item.cn}')
         # The dialog slides in, its name is cut on the first frames
         settle = Timer(0.6, count=2)
+        # The selected cell is drawn with its frame and no longer matches its icon, the panel names it a moment later:
+        # not finding it right after the tap is not "not in the bag"
+        tapped = Timer(3, count=6)
         for _ in self.loop():
             if self.appear(USE_CHECK):
                 if not settle.started():
@@ -192,9 +195,12 @@ class StaminaPotion(UI):
                 continue
             button = icon.find(self.device.image, tuple(BAG_GRID.area), SCALE_BAG)
             if button is None:
+                if tapped.started() and not tapped.reached():
+                    continue
                 logger.info(f'No {icon.item.cn} in the bag')
                 return False
-            self.click_interval(button, interval=2)
+            if self.click_interval(button, interval=2):
+                tapped.reset()
         return False
 
     def potion_use_read(self):
