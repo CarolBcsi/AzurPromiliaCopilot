@@ -581,3 +581,18 @@ class TestMainQuestResultJP:
             assert main.appear(RESULT_BACK) is False
         finally:
             set_game_lang('cn')
+
+
+class TestOpenWorldDefeatJP:
+    @image('combat/jp_defeat_world.webp')
+    def test_revive_page(self, main: Combat):
+        # CHALLENGE FAILED with only 復活 (no 退出 / 再挑戦): the open-world defeat
+        from assets.combat.finish.asset import DEFEAT_CHECK, DEFEAT_EXIT, DEFEAT_REVIVE
+        from module.base.lang import set_game_lang
+        set_game_lang('jp')
+        try:
+            assert main.appear(DEFEAT_CHECK) is True
+            assert main.appear(DEFEAT_REVIVE) is True
+            assert main.appear(DEFEAT_EXIT) is False
+        finally:
+            set_game_lang('cn')

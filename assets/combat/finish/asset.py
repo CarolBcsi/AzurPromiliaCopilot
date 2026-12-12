@@ -107,6 +107,10 @@ DEFEAT_REVIVE = Asset(
             area=(607, 564, 647, 587), color=(201, 202, 198)
             # source='~world_defeat_revive.webp'
         ),
+        Template(
+            lang='jp', area=(605, 562, 648, 589), color=(204, 205, 201)
+            # source='~jp_defeat_world.webp'
+        ),
     )
 )
 # Result page of 主线委托: 再次挑战, between 返回 and 下一关
