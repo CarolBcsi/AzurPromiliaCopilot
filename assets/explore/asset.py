@@ -33,6 +33,40 @@ MG_CHALLENGE_CHECK = Asset(
         ),
     )
 )
+MG_DRAWER_GOLD = Asset(
+    path=_path_, name='MG_DRAWER_GOLD',
+    search=(804, 275, 859, 354),
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(818, 316, 848, 340), color=(218, 191, 153)
+            # source='~mg_drawer_masked.webp'
+        ),
+    )
+)
+MG_DRAWER_SILVER = Asset(
+    path=_path_, name='MG_DRAWER_SILVER',
+    search=(804, 317, 859, 396),
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(818, 348, 848, 372), color=(174, 175, 185)
+            # source='~mg_drawer_masked.webp'
+        ),
+    )
+)
+MG_DRAWER_START = Asset(
+    path=_path_, name='MG_DRAWER_START',
+    search=(954, 642, 1052, 694),
+    button=(948, 651, 1059, 679),
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(978, 655, 1026, 681), color=(102, 103, 105)
+            # source='~mg_drawer_masked.webp'
+        ),
+    )
+)
 # Top-left exit button inside an active open-world minigame HUD
 MG_EXIT = Asset(
     path=_path_, name='MG_EXIT',
@@ -46,6 +80,50 @@ MG_EXIT = Asset(
         ),
     )
 )
+MG_MUSIC_BLUE = Asset(
+    path=_path_, name='MG_MUSIC_BLUE',
+    search=(146, 565, 247, 670),
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(163, 588, 232, 655), color=(166, 211, 250)
+            # source='~music_notes_masked.webp'
+        ),
+    )
+)
+MG_MUSIC_END = Asset(
+    path=_path_, name='MG_MUSIC_END',
+    search=(323, 580, 467, 635),
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(350, 590, 445, 620), color=(87, 88, 90)
+            # source='~music_pause_masked.webp'
+        ),
+    )
+)
+MG_MUSIC_PINK = Asset(
+    path=_path_, name='MG_MUSIC_PINK',
+    search=(1025, 565, 1128, 670),
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(1042, 588, 1108, 655), color=(251, 191, 211)
+            # source='~music_notes_masked.webp'
+        ),
+    )
+)
+MG_MUSIC_RESUME = Asset(
+    path=_path_, name='MG_MUSIC_RESUME',
+    search=(816, 580, 950, 635),
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(836, 590, 928, 620), color=(220, 191, 99)
+            # source='~music_pause_masked.webp'
+        ),
+    )
+)
 # 寻觅潜影 target framed, 发现乌咪了！
 MG_PHOTO_FOUND = Asset(
     path=_path_, name='MG_PHOTO_FOUND',
@@ -56,6 +134,19 @@ MG_PHOTO_FOUND = Asset(
         Template(
             area=(615, 144, 723, 171), color=(228, 242, 234)
             # source='~photo_found_masked.webp'
+        ),
+    )
+)
+# Photo challenge target lock ring
+MG_PHOTO_LOCK = Asset(
+    path=_path_, name='MG_PHOTO_LOCK',
+    search=(605, 325, 675, 395),
+    match=Template.match_template_luma,
+    similarity=0.73,
+    template=lambda: (
+        Template(
+            area=(610, 330, 670, 390), color=(71, 95, 102)
+            # source='~photo_reticle_masked.webp'
         ),
     )
 )

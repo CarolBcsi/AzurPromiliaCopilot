@@ -13,8 +13,10 @@ from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
 from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_SKIP
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
+from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.explore.minigames.data import MinigameSpec
 from tasks.explore.minigames.dulu import drive_dulu
+from tasks.explore.minigames.rewards import open_reward as _open_reward
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import WorldInteraction_120
 from tasks.map.resource.resource import angle_diff, bearing
@@ -27,7 +29,9 @@ if TYPE_CHECKING:
 # Both goals are under the minimap on the normal world HUD. Only read their counters.
 OCR_RESCUED = DigitCounter((111, 252, 149, 274), name='OCR_T28_RESCUED')
 OCR_ESCORTED = DigitCounter((151, 282, 190, 303), name='OCR_T28_ESCORTED')
-OCR_HERD = DigitCounter((96, 250, 142, 272), name='OCR_T26_HERD')
+# With the task line included, the slash stays legible at night (narrow crop read 0/3 as 013).
+OCR_HERD = DigitCounter((23, 248, 147, 274), name='OCR_T26_HERD')
+OCR_HERD_SCORE = DigitCounter((555, 94, 720, 159), name='OCR_T26_HERD_SCORE')
 OCR_REPLIES = Ocr((490, 180, 1250, 558), name='OCR_T26_REPLIES')
 
 
@@ -43,68 +47,18 @@ def on_foot(ui: WorldMinigames):
         ui.map_mount = mount
 
 
-def _open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str) -> bool:
-    """Only credit the row at this reward slot. A nearby field chest cannot complete the challenge."""
-    pos = spec.object_world_pos(spec.objects_by_tag(tag)[0])
-    dest = pos
-    if tag == 'chest_2':
-        # All three rows say 宝箱. They can be as close as 1.76 m, and gold can be in the
-        # middle. Stand on the side furthest from both lower tiers and verify separation.
-        others = [spec.object_world_pos(obj)[:2] for obj in spec.objects_by_tag('chest_1', 'chest_0')]
-        ring = [(pos[0] + math.cos(i * math.pi / 12), pos[1] + math.sin(i * math.pi / 12), pos[2])
-                for i in range(24)]
-        dest = max(ring, key=lambda p: min(math.dist(p[:2], other) for other in others))
-    # PL11006 grants the chest at 1.5 m. Its solid centre stops the player before 0.8 m.
-    # T26 keeps tighter separation from adjacent lower-tier chests.
-    radius = 1.6 if spec.type == 28 else 0.8
-    arrived = ui._mg_move_to(spec.plane, dest, threshold=radius, allow_fly=False, speed='walk', timeout=12.0)
-    if not arrived and spec.type != 28:
-        return False
-    here = ui.minimap.position
-    if not arrived:
-        for _ in ui.loop(skip_first=False, timeout=3.0):
-            if not ui.is_in_main() or ui.is_field_combat():
-                return False
-            fix = ui.minimap.update(ui.device.image, rotation=False)
-            if fix.position is not None and fix.similarity >= 0.68 and fix.inlier >= 0.42:
-                here = fix.position
-                break
-        else:
-            return False
-    if here is None or math.dist(here, pos[:2]) > 1.8:
-        return False
-    if tag == 'chest_2' and any(math.dist(here, other) <= 2.0 for other in others):
-        return False
-    if not ui.interact_until_gone(CHEST_INTERACTIONS, wait=4.0, settle=0.6):
-        if spec.type != 28 or not ui.is_in_main() or ui.is_field_combat():
-            return False
-        # A route can arrive on the lid with the character facing away (0 m indicator,
-        # no row). Approach from the safe zone, where the chest spawned during delivery.
-        end = spec.object_world_pos(spec.objects_by_tag('trigger03')[0])
-        distance = math.dist(pos[:2], end[:2])
-        if distance < 1:
-            return False
-        side = tuple(a + (b - a) * 2.4 / distance for a, b in zip(pos, end))
-        if not ui._mg_move_to(spec.plane, side, threshold=0.65, speed='walk', allow_fly=False, timeout=7.):
-            return False
-        ui._mg_move_to(spec.plane, pos, threshold=1.35, speed='walk', allow_fly=False, timeout=6.)
-        if not ui.is_in_main():
-            return False
-        fix = ui.minimap.update(ui.device.image, rotation=False)
-        if (fix.position is None or fix.similarity < 0.68 or fix.inlier < 0.42
-                or math.dist(fix.position, pos[:2]) > 1.8):
-            return False
-        if not ui.interact_until_gone(CHEST_INTERACTIONS, wait=3.0, settle=0.6):
-            return False
-    ui.chest_count += 1
-    return True
+def _escort_hud(ui: WorldMinigames) -> bool:
+    """Bright sky and grass behind the heading lower its luma score on 20084/20087/20400."""
+    return ui.appear(MG_SUBMAP_CHALLENGE_CHECK) or ui.match_white(
+        MG_SUBMAP_CHALLENGE_CHECK, similarity=.83, threshold=215,
+    )
 
 
 def _escort_progress(ui: WorldMinigames, wait_s=3.0, wait_rescue=False) -> tuple[int, int] | None:
     """Require two matching frames. Unknown, awaiting rescue, following and delivered are distinct."""
     previous = None
     for _ in ui.loop(skip_first=False, timeout=Timer(wait_s)):
-        if not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
+        if not ui.is_in_main() or not _escort_hud(ui):
             previous = None
             continue
         rescued, _, total = OCR_RESCUED.ocr_single_line(ui.device.image)
@@ -144,8 +98,10 @@ def _cage_position(ui: WorldMinigames):
     previous = None
     last_camera = None
     for _ in ui.loop(skip_first=False, timeout=Timer(5.0)):
-        if not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
-            return None
+        if not ui.is_in_main() or not _escort_hud(ui):
+            # The first frame after combat (20087) may still show the last skill effect.
+            previous = last_camera = None
+            continue
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if fix.position is None or fix.similarity < 0.68 or fix.inlier < 0.42:
             previous = last_camera = None
@@ -194,8 +150,11 @@ def _open_cage(ui: WorldMinigames, points) -> bool:
         return False
     previous = None
     for _ in ui.loop(skip_first=False, timeout=Timer(5.0)):
-        if not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK) or ui.is_auto_fighting():
+        if not ui.is_in_main() or ui.is_auto_fighting():
             return False
+        if not _escort_hud(ui):
+            previous = None
+            continue
         rows = [r for r in ui.interact_rows(WorldInteraction_120)
                 if r.ocr_text.strip() in (WorldInteraction_120.cn, WorldInteraction_120.jp)]
         if len(rows) != 1:
@@ -223,6 +182,48 @@ def _close_cage_gap(ui: WorldMinigames, spec: MinigameSpec, points) -> bool:
     if here is None or math.dist(here, cage[:2]) > 2.0 or math.dist(here, out[:2]) > 1.5:
         return False
     return ui.camera_set(bearing(here, cage), threshold=15) and _escort_progress(ui) == (0, 0)
+
+
+def claim_escort_chest(ui: WorldMinigames, spec: MinigameSpec) -> bool:
+    """Claim the single gold chest at an already delivered T28 stop, including a solid chest rim."""
+    chests = spec.objects_by_tag('chest')
+    if spec.type != 28 or len(chests) != 1 or chests[0].spawner != 50030:
+        return False
+    if _open_reward(ui, spec, 'chest'):
+        return True
+    # PL11008 stopped against the chest at 2.43 m. The 2 m indicator projected to within
+    # 0.75 m of its known reward position. A single active 宝箱 row was already available.
+    target = spec.object_world_pos(chests[0])[:2]
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(5.0)):
+        if not ui.is_in_main() or ui.is_field_combat() or _escort_hud(ui):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(fix.position, target) > 3.0):
+            return False
+        if fix.camera is None:
+            previous = None
+            continue
+        near = [i for i in chest_indicators(ui) if i.distance <= 3]
+        if len(near) != 1 or not near[0].distance or near[0].side:
+            return False
+        projected = indicator_position(near[0], fix.position, fix.camera + GotoController.CONE_OFFSET)
+        if not projected or math.dist(projected, target) > 1.0:
+            return False
+        rows = ui.interact_rows(CHEST_INTERACTIONS)
+        if len(rows) != 1:
+            return False
+        if previous is not None:
+            here, centre = previous
+            if math.dist(here, fix.position) <= .35 and math.dist(centre, rows[0].center) < 8:
+                logger.info(f'T28 pl={spec.id}: confirmed gold chest at {near[0].distance} m')
+                if not ui.interact_until_gone(CHEST_INTERACTIONS, wait=2.0, settle=.6):
+                    return False
+                ui.chest_count += 1
+                return True
+        previous = fix.position, rows[0].center
+    return False
 
 
 def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
@@ -273,17 +274,18 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
                 break
         # The panel may disappear on completion. A still-open objective blocks credit, and
         # disappearance alone cannot earn credit without the specific golden chest.
-        if progress not in (None, (1, 1)) or (progress is None and ui.appear(MG_SUBMAP_CHALLENGE_CHECK)):
+        if progress not in (None, (1, 1)) or (progress is None and _escort_hud(ui)):
             return FAILED
-    return DONE if _open_reward(ui, spec, 'chest') else FAILED
+    return DONE if claim_escort_chest(ui, spec) else FAILED
 
 
 def _herd_count(ui: WorldMinigames, total: int) -> int | None:
     if not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
         return None
-    found, _, expected = OCR_HERD.ocr_single_line(ui.device.image)
-    if expected == total and 0 <= found <= total:
-        return found
+    for counter in (OCR_HERD, OCR_HERD_SCORE):
+        found, _, expected = counter.ocr_single_line(ui.device.image)
+        if expected == total and 0 <= found <= total:
+            return found
     return None
 
 
@@ -332,8 +334,9 @@ def herd_approach(here, animal, pen, obstacles):
     if length < 1:
         return ()
     ux, uz = dx / length, dz / length
-    behind = (x + 6 * ux, z + 6 * uz, y)
-    sides = [(x - sign * 7 * uz, z + sign * 7 * ux, y) for sign in (-1, 1)]
+    # 12039's first animal was already moving away by the time the player stopped 6 m behind it.
+    behind = (x + 10 * ux, z + 10 * uz, y)
+    sides = [(x - sign * 10 * uz, z + sign * 10 * ux, y) for sign in (-1, 1)]
 
     def cost(side):
         # Prefer the short, clear approach. Avoid cutting through other starting animals or barrels.
@@ -347,7 +350,21 @@ def herd_approach(here, animal, pen, obstacles):
                 penalty += max(0.0, 3.5 - math.hypot(rx - t * vx, rz - t * vz))
         return math.dist(here[:2], side[:2]) + 4 * penalty
 
-    return min(sides, key=cost), behind, pen
+    return min(sides, key=cost), behind
+
+
+def _herd_advanced(ui, goal, total):
+    """A stable increase ends the drive. The final HUD may vanish before the gold chest appears."""
+    previous = None
+    for _ in ui.loop(timeout=Timer(2.5)):
+        count = _herd_count(ui, total)
+        if count is not None:
+            if count < goal:
+                return False
+            if count == previous:
+                return count == goal
+        previous = count
+    return goal == total and not ui.appear(MG_SUBMAP_CHALLENGE_CHECK)
 
 
 def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
@@ -374,24 +391,16 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         route = herd_approach(ui.minimap.position or pen, animal, pen, obstacles)
         if not route:
             return FAILED
-        for pos in route[:-1]:
+        for pos in route:
             if budget.reached() or not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
                 return FAILED
             if not ui._mg_move_to(spec.plane, pos, threshold=1.3, allow_fly=False, timeout=14.0):
                 return FAILED
-        if budget.reached() or not drive_dulu(ui, animal, pen):
+        delivered = lambda goal=i + 1: _herd_advanced(ui, goal, total)
+        if not drive_dulu(ui, animal, pen, budget=budget, delivered=delivered):
+            logger.warning(f'T26 pl={spec.id}: missing progress after animal {i + 1}/{total}')
             return FAILED
-        # Never continue a stale plan when the last animal did not make it into the pen.
-        progress = None
-        for _ in ui.loop(skip_first=False, timeout=Timer(4.0)):
-            count = _herd_count(ui, total)
-            if count == i + 1 and count == progress:
-                break
-            progress = count
-        else:
-            if i + 1 < total or ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
-                logger.warning(f'T26 pl={spec.id}: missing progress after animal {i + 1}/{total}')
-                return FAILED
+        logger.info(f'T26 pl={spec.id}: checking delivery {i + 1}/{total}')
     within_tier = budget.current_time() <= float(params['tier3'])
     if not ui.is_in_main() and not ui._mg_safe_exit():
         return FAILED

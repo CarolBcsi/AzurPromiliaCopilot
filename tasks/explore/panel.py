@@ -29,7 +29,9 @@ from tasks.explore.collectibles import (
     BIGMAP_EXPLORE_BUTTON,
     PUZZLE_OBJECT_KINDS,
 )
-from tasks.explore.minigames.data import GUARDED_CHEST_CHALLENGE_TYPES, minigame_targets
+from tasks.explore.minigames.data import (
+    GUARDED_CHEST_CHALLENGE_TYPES, exploration_challenge_targets, minigame_spec, minigame_targets,
+)
 from tasks.map.keywords import MapPlane, MapRegion
 from tasks.map.route.extra import boss_chest_targets, boss_targets, facility_targets, scenic_targets, story_object_ids
 from tasks.map.route.target import select_targets
@@ -198,7 +200,7 @@ def _region_targets_for_category(plane: int, region_id: int, category: str) -> l
     if category == 'boss':
         return [t for t in boss_targets(pid) if t.region == region_id]
     if category == 'minigame':
-        return [t for t in minigame_targets(pid) if t.region == region_id]
+        return [t for t in exploration_challenge_targets(pid) if t.region == region_id]
     if category == 'puzzle':
         return [
             t for t in select_targets(pid, categories=list(PUZZLE_OBJECT_KINDS))
@@ -307,9 +309,15 @@ def reconcile_route_record(
             targets = _region_targets_for_category(st.plane, st.region_id, cat)
             if not targets:
                 continue
+            if cat == 'minigame' and (len(targets) != official_total or not 0 <= official_done <= official_total):
+                # A partial list or an OCR error must not mass-complete a different-sized catalogue.
+                continue
             if official_done >= official_total:
                 synced = 0
                 for t in targets:
+                    if cat == 'minigame' and minigame_spec(t.ref).is_three_star:
+                        # The regional total does not identify a player's best tier on each board.
+                        continue
                     if record.available(t):
                         record.done(t)
                         synced += 1

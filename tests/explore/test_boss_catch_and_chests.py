@@ -183,7 +183,14 @@ def test_minigame_claim_all_rewards_opens_all_three_finish_chests():
     wm._mg_settle = lambda s=1.0: None
     wm._mg_dismount = lambda: None
     visited = []
-    wm._mg_move_to = lambda plane, pos, **kw: visited.append(pos) or True
+    wm._mg_is_challenge_hud = wm.is_field_combat = lambda: False
+
+    def approach(plane, pos, **kw):
+        visited.append(pos)
+        wm.minimap.position = pos[:2]
+        return True
+
+    wm._mg_move_to = approach
     wm.interact_until_gone = lambda *a, **kw: True
     wm.harvest_nearby_chests = lambda **kw: 0
 
@@ -202,9 +209,9 @@ def test_minigame_claim_all_rewards_opens_all_three_finish_chests():
         can_restart=True,
         range=60.0,
         objects=(
-            MinigameObject(idx=1, spawner=50010, dx=2.0, dz=0.0, dy=0.0),
-            MinigameObject(idx=2, spawner=50030, dx=4.0, dz=0.0, dy=0.0),
-            MinigameObject(idx=3, spawner=50040, dx=6.0, dz=0.0, dy=0.0),
+            MinigameObject(idx=1, spawner=50010, tag='chest_1', dx=2.0, dz=0.0, dy=0.0),
+            MinigameObject(idx=2, spawner=50030, tag='chest_2', dx=4.0, dz=0.0, dy=0.0),
+            MinigameObject(idx=3, spawner=50000, tag='chest_0', dx=6.0, dz=0.0, dy=0.0),
         ),
     )
     assert wm._mg_claim_all_rewards(spec, require_chest=True) == DONE

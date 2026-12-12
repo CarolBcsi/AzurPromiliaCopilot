@@ -1,5 +1,6 @@
 """One-stroke tiles. A single cell is only about 1.5 m, less than one jump."""
 import math
+from collections import Counter
 from dataclasses import replace
 
 from alasio.base.timer import Timer
@@ -10,20 +11,37 @@ from module.ocr.ocr import DigitCounter
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import bearing
+from tasks.map.route.walk import load_walk
 
 OCR_TILE_COUNT = DigitCounter((187, 249, 266, 274), name='OCR_TILE_COUNT')
+OCR_TILE_COUNT_TIGHT = DigitCounter((184, 248, 255, 276), name='OCR_TILE_COUNT_TIGHT')
 
 
-def entry_approach(path):
-    """Prefer a straight approach opposite the first move. Some starts are surrounded on all sides."""
+def entry_approach(path, plane=None):
+    """Choose an exposed side with floor under both the staging point and the route endpoint."""
     if len(path) < 2:
         return None
     x, z, y = path[0]
     dx, dz = x - path[1][0], z - path[1][1]
+    walk = load_walk(plane) if plane else None
+    mesh = walk.mesh if walk is not None else None
     for ax, az in ((dx, dz), (dz, -dx), (-dz, dx)):
-        if all(math.hypot(x + ax - a, z + az - b) >= 1.15 for a, b, _ in path[1:]):
-            return x + ax * 1.5, z + az * 1.5, y
+        if any(math.hypot(x + ax - a, z + az - b) < 1.15 for a, b, _ in path[1:]):
+            continue
+        stage = x + ax * 1.5, z + az * 1.5, y
+        if mesh is not None:
+            # PL10172: the southern point is in a hole. Snapping it to the mesh costs a detour
+            # around a wall. The west side is open, below a second layer 199 m higher.
+            outside = _outside(path[0], stage)
+            if any(not any(mesh.contains(tr, p) for tr in mesh.candidates(p, height=y))
+                   for p in (stage[:2], outside)):
+                continue
+        return stage
     return None
+
+
+def _outside(entry, stage):
+    return tuple(round(a + 1.65 * (b - a), 3) for a, b in zip(entry[:2], stage[:2]))
 
 
 def tile_route_target(target):
@@ -33,14 +51,13 @@ def tile_route_target(target):
     spec = minigame_spec(target.ref)
     if spec is None or spec.type != 8:
         return target
-    stage = entry_approach(solve_t08_tile_walk(spec) or [])
+    path = solve_t08_tile_walk(spec)
+    stage = entry_approach(path or [], spec.plane)
     if stage is None:
         return target
     # Leave room for the route's stopping radius. Crossing the entry to get to the
     # staging point can already light two tiles on the route in (PL10172, 22:47:56).
-    entry = spec.object_world_pos(spec.objects_by_tag('entry')[0])
-    outside = tuple(round(a + 1.65 * (b - a), 3) for a, b in zip(entry[:2], stage[:2]))
-    return replace(target, position=outside, height=stage[2])
+    return replace(target, position=_outside(path[0], stage), height=stage[2])
 
 
 def tile_portals(spec):
@@ -57,7 +74,11 @@ class TileWalk:
         self.ui = ui
         self.spec = spec
         self.portals = tile_portals(spec)
+        # PL20208 shows 1/10. The two teleport pads move the player but neither counts.
+        self.total = sum(o.spawner in (6040720, 8001520) and not o.tag.startswith('transmit')
+                         for o in spec.objects)
         self.speed = MotionModel.WALK_SPEED
+        self._hud = False
 
     def _pulse(self, heading, seconds, *, hop=False):
         walk_pulse(self.ui.device, heading, round(seconds * 1000), hop=hop)
@@ -69,8 +90,9 @@ class TileWalk:
         origin = None
         seconds = 0.
         pulses = 0
+        hopped = False
         settling = None
-        for _ in ui.loop(skip_first=False, timeout=14.0 if previous is None else 10.0):
+        for _ in ui.loop(skip_first=False, timeout=18.0 if previous is None else 10.0):
             if not ui.is_in_main():
                 return False
             if settling is not None and not settling.reached():
@@ -94,22 +116,34 @@ class TileWalk:
             if previous is not None and (dist > 2.4 or math.dist(here, previous[:2]) > 2.25):
                 logger.warning(f'T08 pl={self.spec.id}: off path at {here}, expected {target[:2]}')
                 return False
+            # PL10172: the hop uses the third pulse but ends 0.60 m from the centre with
+            # 1/14 lit. Spend one short step centring on the starter before the first turn.
+            if pulses >= 3:
+                count = self._count() if hopped else None
+                if not hopped or count != (1, self.total) or dist > 1.35 or pulses >= 4:
+                    logger.info(f'T08 pl={self.spec.id}: stopped at {here}, {dist:.2f}m off, count={count}')
+                    return False
             if fix.camera is None:
                 continue
-            if pulses >= 3:
-                return False
             hop = False
             if origin is not None:
                 moved = math.dist(here, origin)
                 # The raised starter of PL10172 stopped two approaches 1.2 m away. A hop
                 # is allowed only at its blocked edge. The first tile can light on the way
                 # to the approach point, leaving 1/14 even while standing below the rim.
-                if previous is None and pulses == 2 and moved < 0.25 and 0.8 <= dist <= 1.6:
+                # PL20208: sliding 0.81 m sideways along the bank closed only 0.10 m of the
+                # gap. Check forward progress, with the wider water-to-tile hop gated by the HUD.
+                gain = math.dist(origin, target[:2]) - dist
+                if previous is None and pulses == 2 and abs(gain) < 0.25 and 0.8 <= dist <= 1.9:
                     count = self._count()
-                    if (count and count[0] != 1) or ui.is_mounted() or ui.is_flying():
+                    # At a dry starter the HUD can remain hidden until the hop. PL10172
+                    # slid 0.52 m along the edge without getting closer, at 1.40 m range.
+                    if (count or dist > 1.6 or self._hud) and count != (1, self.total):
+                        return False
+                    if ui.is_mounted() or ui.is_flying():
                         return False
                     hop = True
-                if moved > 0.45:
+                if gain > 0.45 and not hopped:
                     observed = max(0.9, min(moved / seconds, 2.0))
                     self.speed = (self.speed + observed) / 2
             heading = bearing(here, target) - (fix.camera + GotoController.CONE_OFFSET)
@@ -117,7 +151,8 @@ class TileWalk:
             logger.info(f'T08 pl={self.spec.id}: {here} -> {target[:2]}, walk {seconds:.2f}s')
             if hop:
                 logger.info(f'T08 pl={self.spec.id}: stepping up onto the raised starter')
-                self._pulse(heading, min(dist / MotionModel.RUN_SPEED, 0.32), hop=True)
+                self._pulse(heading, min(dist / MotionModel.RUN_SPEED, 0.42), hop=True)
+                hopped = True
             else:
                 self._pulse(heading, seconds)
             settling = Timer(0.55).start()
@@ -127,38 +162,84 @@ class TileWalk:
 
     def _count(self):
         ui = self.ui
-        if not (ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.78)
-                or ui.appear(MG_SUBMAP_RESTART, similarity=0.78)):
+        self._hud = (ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.78)
+                     or ui.appear(MG_SUBMAP_RESTART, similarity=0.78))
+        if not self._hud:
             return None
         count, _, total = OCR_TILE_COUNT.ocr_single_line(ui.device.image)
-        return (count, total) if 0 < count <= total else None
+        if total != self.total or not 0 < count <= total:
+            # PL20208: a bright bank behind the counter turns the slash into a V in the wider crop.
+            count, _, total = OCR_TILE_COUNT_TIGHT.ocr_single_line(ui.device.image)
+        return (count, total) if total == self.total and 0 < count <= total else None
 
     def _progress(self, visited, path, final):
         """Positions alone can look perfect after an early reset. Check the actual number lit."""
-        visits = len(path) + len(self.portals) // 2
-        cells = len(set(path)) + len(self.portals) // 2
+        # PL20205 displays 11 cells for 12 visits. Only the second pass completes a double tile.
+        required = Counter(p for p in path if p not in self.portals)
+        passed = Counter(visited)
+        completed = sum(passed[p] == n for p, n in required.items())
         previous = None
-        for _ in self.ui.loop(timeout=3.0):
+        absent = 0
+        for _ in self.ui.loop(skip_first=False, timeout=4.0):
             count = self._count()
-            if count and count == previous:
-                # Double tiles may count visits or completed cells, depending on the objective.
-                if count[1] == visits:
-                    return count[0] == len(visited)
-                if count[1] == cells:
-                    completed = sum(visited.count(p) >= path.count(p) for p in set(visited))
-                    return count[0] == completed
+            absent = absent + 1 if not self._hud and count is None else 0
+            if count == previous == (completed, self.total):
+                return True
             previous = count
         # Completion can dismiss the goal before the last read. A chest at its own position
         # must still be opened before the challenge can be credited.
-        return final and previous is None
+        return final and absent >= 2
+
+    def _restart_entry(self):
+        """Recover one contaminated start without walking back across already lit tiles."""
+        ui = self.ui
+        if not self.spec.can_restart or not ui.is_in_main():
+            return False
+        before = self._count()
+        if not before or before[1] != self.total or not 1 < before[0] < before[1]:
+            return False
+        for _ in ui.loop(skip_first=False, timeout=3.):
+            if not ui.is_in_main() or self._count() != before:
+                return False
+            if ui.appear_then_click(MG_SUBMAP_RESTART, similarity=0.78):
+                logger.info(f'T08 pl={self.spec.id}: restart after entering at {before[0]}/{before[1]}')
+                break
+        else:
+            return False
+        # No blind confirmation on an overlay. Resume only from a new start or a cleared board.
+        previous = None
+        for _ in ui.loop(skip_first=False, timeout=6.):
+            if not ui.is_in_main():
+                previous = None
+                continue
+            count = self._count()
+            reset = not self._hud or count == (1, before[1])
+            fix = ui.minimap.update(ui.device.image, rotation=False)
+            if not reset or fix.position is None or fix.similarity < 0.68 or fix.inlier < 0.42:
+                previous = None
+                continue
+            if previous is not None and math.dist(previous, fix.position) <= 0.45:
+                return True
+            previous = fix.position
+        return False
 
     def walk(self, path):
         ui = self.ui
         ui._mg_dismount()
         ui.joystick.release()
+        if ui.is_mounted() or ui.is_flying():
+            return False
+        # At most one restart. The character can arrive over the board before the new tiles
+        # appear, triggering both the starter and its neighbour (PL10172, 21:42:50).
+        if self._walk(path):
+            return True
+        return self._restart_entry() and self._walk(path)
+
+    def _walk(self, path):
+        ui = self.ui
         here = ui.minimap.position
         entry = path[0]
-        approach = entry_approach(path)
+        approach = entry_approach(path, self.spec.plane)
         on_start = here is not None and math.dist(here, entry[:2]) <= 0.6
         if approach and not (on_start and (self._count() or (0,))[0] == 1):
             # PL10172: entering from a neighbouring cell lit 2/14 on the first step, then

@@ -22,30 +22,21 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.popup.asset import GET_REWARD
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from module.base.button import ClickButton
-from module.device.control import TouchBuilder
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.data import MinigameObject, MinigameSpec, load_minigames
-from tasks.map.world.world import SKIP
+from tasks.map.world.world import FAILED, SKIP
 
 # Exact 1280x720 UI coordinates extracted from client 3325092 Unity prefabs (2560x1440 Canvas * 0.5)
-T16_JOIN_SUBMIT_BTN = ClickButton((940, 569, 1205, 619), name='T16_JOIN_SUBMIT_BTN')
 T16_PLACE_BTN = ClickButton((886, 435, 991, 540), name='T16_PLACE_BTN')
 T16_FINISH_EXIT_BTN = ClickButton((436, 508, 605, 548), name='T16_FINISH_EXIT_BTN')
 T16_FINISH_RETRY_BTN = ClickButton((680, 508, 849, 548), name='T16_FINISH_RETRY_BTN')
-
-T18_LEFT_BLUE_BTN = ClickButton((120, 540, 210, 630), name='T18_LEFT_BLUE_BTN')
-T18_RIGHT_PINK_BTN = ClickButton((1070, 540, 1160, 630), name='T18_RIGHT_PINK_BTN')
-T18_PAUSE_BTN = ClickButton((1186, 14, 1226, 54), name='T18_PAUSE_BTN')
-T18_SETTLE_EXIT_BTN = ClickButton((367, 518, 637, 568), name='T18_SETTLE_EXIT_BTN')
-T18_SETTLE_RETRY_BTN = ClickButton((651, 518, 921, 568), name='T18_SETTLE_RETRY_BTN')
 
 T24_BASIC_ATTACK_BTN = ClickButton((1128, 582, 1184, 638), name='T24_BASIC_ATTACK_BTN')
 
 # pageKiboLinkGame (bid=337916): pathLine centered at (640, 360), size (585, 490) -> (347, 115, 933, 605)
 T35_BOARD_ROI = (340, 110, 940, 610)
-T35_RESET_BTN = ClickButton((1133, 305, 1233, 405), name='T35_RESET_BTN')
 
 # PageCountCloud (bid=336972): img_score top-right (1014..1180, 12..88), img_Slider bottom (352..928, 652..720)
 T41_PLAYFIELD_ROI = (80, 115, 1200, 635)
@@ -151,23 +142,33 @@ def should_drop_t16_block(
     return approaching and abs(pred_x - x_tower) <= tol_px
 
 
-def resolve_music_chart(music_db: dict, track_name: str) -> list[tuple[float, int, float]]:
+def resolve_music_chart(music_db: dict, track_name: str, music_name: str = '') -> list[tuple[float, int, float]]:
     """
     Resolve a `T18 花灵演奏` `noteTrackName` to its sorted `[(hit_s, note_type, duration_s), ...]` list.
     Handles `Jenga_BPM102` (empty stub asset) -> `jenga` (`beatgame_06`, 66 notes @ BPM 102) per
     `music_game_config.asset` (`bid=198590`).
     """
+    # PL20357 shows blue/blue/blue/pink/pink, with 783/1304/783/1304 ms gaps.
+    # The active BeatGame_01 audio event selects the 40-note chart. The raw P3
+    # track asset has 75 notes including an extra blue 188 ms after the first.
+    if music_name == 'Play_Music_GamePlay_BeatGame_01' and track_name == 'P3_BeatGame_T_115':
+        track_name = 'beatgame_01'
     candidates = [track_name]
     if track_name == 'Jenga_BPM102':
         candidates.extend(['jenga', 'beatgame_06'])
     elif track_name:
         candidates.append(track_name.lower())
-    candidates.append('P3_BeatGame_T_115')
     for key in candidates:
         entry = music_db.get(key)
         notes = entry.get('notes') if isinstance(entry, dict) else None
         if notes:
-            return sorted((float(n[0]), int(n[1]), float(n[2])) for n in notes)
+            try:
+                chart = sorted((float(t), int(kind), float(hold)) for t, kind, hold in notes)
+            except (TypeError, ValueError, OverflowError):
+                return []
+            if all(kind in (1, 2, 3) and math.isfinite(t) and t >= 0 and math.isfinite(hold) and hold >= 0
+                   for t, kind, hold in chart):
+                return chart
     return []
 
 
@@ -328,102 +329,13 @@ def cluster_t35_board_icons(
     roi: tuple[int, int, int, int] = T35_BOARD_ROI,
     n_species: int = 8,
 ) -> tuple[list[list[int]], dict[tuple[int, int], tuple[int, int]]]:
-    """
-    Map active tiles of a `height × width` `pageKiboLinkGame` board to `(cx, cy)` screen centers
-    and cluster their inner icon patches into `1..n_species` even-parity species IDs.
-    Automatically checks top-down vs bottom-up row indexing against `disabled`.
-    """
-    x1, y1, x2, y2 = roi
-    cell_w = (x2 - x1) / float(width)
-    cell_h = (y2 - y1) / float(height)
+    """Only return a grid for a verified complete deal. Never invent pairs for odd or unknown images."""
+    from tasks.explore.minigames.kibo_link import read_board
 
-    def _tile_score(r_screen: int, c_screen: int) -> float:
-        cx = int(round(x1 + (c_screen + 0.5) * cell_w))
-        cy = int(round(y1 + (r_screen + 0.5) * cell_h))
-        patch = image[max(0, cy - 12):cy + 12, max(0, cx - 12):cx + 12]
-        return float(patch.mean()) + float(patch.std())
-
-    flip_y = False
-    if disabled:
-        score_normal = sum(_tile_score(r, c) for r, c in disabled if 0 <= r < height and 0 <= c < width)
-        score_flip = sum(_tile_score(height - 1 - r, c) for r, c in disabled if 0 <= r < height and 0 <= c < width)
-        if score_flip < score_normal - 15.0:
-            flip_y = True
-
-    centers: dict[tuple[int, int], tuple[int, int]] = {}
-    active_cells: list[tuple[int, int]] = []
-    feats: list[np.ndarray] = []
-    for r in range(height):
-        sr = (height - 1 - r) if flip_y else r
-        for c in range(width):
-            cx = int(round(x1 + (c + 0.5) * cell_w))
-            cy = int(round(y1 + (sr + 0.5) * cell_h))
-            centers[(r, c)] = (cx, cy)
-            if (r, c) in disabled:
-                continue
-            crop = image[max(0, cy - 11):cy + 11, max(0, cx - 11):cx + 11]
-            if crop.size == 0 or float(crop.std()) < 14.0:
-                continue
-            lab = cv2.cvtColor(crop, cv2.COLOR_RGB2LAB).astype(np.float32)
-            small = cv2.resize(lab, (8, 8), interpolation=cv2.INTER_AREA).reshape(-1)
-            active_cells.append((r, c))
-            feats.append(small)
-
-    grid = [[0] * width for _ in range(height)]
-    if len(active_cells) < 2:
-        return grid, centers
-    if len(active_cells) % 2 == 1:
-        active_cells.pop()
-        feats.pop()
-
-    mat = np.stack(feats, axis=0)
-    k_groups = max(1, min(int(n_species), len(active_cells) // 2))
-    used = [False] * len(active_cells)
-    pairs: list[tuple[int, int, np.ndarray]] = []
-    dists = np.linalg.norm(mat[:, None, :] - mat[None, :, :], axis=2)
-    np.fill_diagonal(dists, np.inf)
-    order = np.argsort(dists, axis=None)
-    for flat_idx in order:
-        i = int(flat_idx // len(active_cells))
-        j = int(flat_idx % len(active_cells))
-        if i >= j or used[i] or used[j]:
-            continue
-        used[i] = True
-        used[j] = True
-        pairs.append((i, j, 0.5 * (mat[i] + mat[j])))
-        if len(pairs) * 2 == len(active_cells):
-            break
-
-    pair_vecs = np.stack([p[2] for p in pairs], axis=0)
-    labels = list(range(len(pairs)))
-    if len(pairs) > k_groups:
-        clusters = [[idx] for idx in range(len(pairs))]
-        while len(clusters) > k_groups:
-            best_d = math.inf
-            best_ab = (0, 1)
-            c_means = [pair_vecs[idxs].mean(axis=0) for idxs in clusters]
-            for a in range(len(clusters)):
-                for b in range(a + 1, len(clusters)):
-                    d = float(np.linalg.norm(c_means[a] - c_means[b]))
-                    if d < best_d:
-                        best_d = d
-                        best_ab = (a, b)
-            a, b = best_ab
-            clusters[a].extend(clusters[b])
-            clusters.pop(b)
-        for cid, idxs in enumerate(clusters, start=1):
-            for p_idx in idxs:
-                labels[p_idx] = cid
-    else:
-        labels = [idx + 1 for idx in range(len(pairs))]
-
-    for p_idx, (i, j, _vec) in enumerate(pairs):
-        sp_id = int(labels[p_idx])
-        r1, c1 = active_cells[i]
-        r2, c2 = active_cells[j]
-        grid[r1][c1] = sp_id
-        grid[r2][c2] = sp_id
-    return grid, centers
+    board = read_board(image, width, height, disabled, roi)
+    if board is None or max(max(row) for row in board.grid) != n_species:
+        return [[0] * width for _ in range(height)], {}
+    return board.grid, board.centers
 
 
 def detect_t41_white_sheep_blobs(image: np.ndarray) -> list[tuple[int, int, int]]:
@@ -573,8 +485,8 @@ class ExtraMinigameSolversMixin:
             keywords=('祖赞卡', '图腾', '搭建', '修复', '挑战', '开启', '开始', '互动', '调查', '对话'),
             wait_s=3.8,
         )
-        if trig is None:
-            return self._mg_claim_all_rewards(spec, require_chest=True)
+        if not trig or trig == 'overlay':
+            return FAILED
         self._mg_settle(1.4)
 
         params = spec.parsed_params()
@@ -589,16 +501,20 @@ class ExtraMinigameSolversMixin:
             logger.info(f'T{spec.type:02d} pl={spec.id}: insufficient Yuni/totems ({joined[:60]!r}), skipping')
             self._mg_safe_exit()
             return SKIP
+        if self.appear(POPUP_CONFIRM):
+            return FAILED
         if not is_active_jenga:
+            if self.is_in_main() or '祖赞卡' not in joined:
+                return FAILED
             clicked_join = False
             for r in rows:
                 t = str(r.ocr_text or '').replace(' ', '')
-                if any(k in t for k in ('搭建', '开始', '提交', '确认', '挑战')) and len(t) <= 8:
+                if t in ('搭建祖赞卡之梯', '搭建', '开始挑战', '开始'):
                     self.device.click(r.button)
                     clicked_join = True
                     break
-            if not clicked_join and not self.is_in_main():
-                self.device.click(T16_JOIN_SUBMIT_BTN)
+            if not clicked_join:
+                return FAILED
             self._mg_settle(1.8)
         self._mg_dismiss_intro()
 
@@ -614,7 +530,6 @@ class ExtraMinigameSolversMixin:
             samples: list[tuple[float, float]] = []
             prev_img = None
             drop_cd = Timer(0.85).start()
-            fallback_drop = Timer(2.35).start()
             game_deadline = Timer(75.0, count=20).start()
 
             for _ in self.loop(timeout=80.0):
@@ -630,25 +545,27 @@ class ExtraMinigameSolversMixin:
                     samples.append((now, cx))
                     if len(samples) > 5:
                         samples = samples[-5:]
-                if drop_cd.reached() and (
-                    should_drop_t16_block(samples, x_tower=640.0, lead_s=lead_s, tol_px=22.0)
-                    or fallback_drop.reached()
-                ):
+                if self.appear(POPUP_CONFIRM):
+                    return FAILED
+                if drop_cd.reached() and should_drop_t16_block(samples, x_tower=640.0, lead_s=lead_s, tol_px=22.0):
                     self.device.click(T16_PLACE_BTN)
                     drops += 1
                     samples.clear()
                     drop_cd.reset()
-                    fallback_drop.reset()
 
             if self.is_in_main():
                 break
             f_rows = OCR_T16_RESULT.detect_and_ocr(self.device.image)
             f_txt = ' '.join(r.ocr_text for r in f_rows)
+            if self.appear(POPUP_CONFIRM) or any(bad in f_txt for bad in FORBIDDEN_DIALOG_WORDS):
+                return FAILED
             if ('挑战失败' in f_txt or '未达成' in f_txt) and retry < 2:
                 logger.info(f'T{spec.type:02d} pl={spec.id}: retry #{retry + 1} via T16_FINISH_RETRY_BTN')
                 self.device.click(T16_FINISH_RETRY_BTN)
                 self._mg_settle(1.8)
                 continue
+            if not any(t in f_txt for t in ('挑战失败', '未达成', '挑战成功', '挑战完成')):
+                return FAILED
             self.device.click(T16_FINISH_EXIT_BTN)
             self._mg_settle(1.5)
             break
@@ -656,92 +573,93 @@ class ExtraMinigameSolversMixin:
         self._mg_safe_exit()
         return self._mg_claim_all_rewards(spec, require_chest=True)
 
+    def _t18_sync(self, first_chord):
+        from assets.base.popup.asset import GUIDE_CARD_CHECK
+        from tasks.explore.minigames.flower_music import controls_visible, note_heads, predict_crossing
+
+        samples = []
+        first_colour = 1 if first_chord[1] else 2
+        start = _time.monotonic()
+        for _ in self.loop(skip_first=False, timeout=24.0):
+            end = _time.monotonic()
+            captured = (start + end) / 2
+            start = end
+            if self.appear(GUIDE_CARD_CHECK):
+                self.handle_guide_card()
+                samples.clear()
+                continue
+            if self.is_in_main() or not controls_visible(self):
+                samples.clear()
+                continue
+            heads = note_heads(self.device.image)
+            if not heads or heads[0][0] != first_colour:
+                continue
+            samples.append((captured, heads[0][1]))
+            crossing = predict_crossing(samples)
+            if crossing is not None:
+                return crossing - first_chord[0]
+        return None
+
     def solve_t18_flower_music(self, spec: MinigameSpec) -> str:
-        """
-        Type 18 (`花灵演奏`, 12 instances, 3★ score = `10100`):
-        Plays the exact game-data beatmap (`P3_BeatGame_T_115` or `Jenga_BPM102 -> jenga`) using
-        frame-synced `TouchBuilder` single/dual/hold taps on `(165, 585)` & `(1115, 585)`.
-        """
-        starts = spec.objects_by_tag('base') or spec.objects_by_spawner(6021180, 6041161, 6040100)
-        start_pos = spec.object_world_pos(starts[0]) if starts else spec.pos
-        self._mg_move_to(spec.plane, start_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=22.0)
-        self._mg_dismount()
-        trig = self._mg_trigger_prompt(
-            spec,
-            keywords=('演奏', '歌唱', '花灵', '挑战', '开启', '开始', '对话', '互动'),
-            wait_s=3.8,
-        )
-        if trig is None:
-            return self._mg_claim_all_rewards(spec, require_chest=True)
-        self._mg_settle(1.6)
-        self._mg_dismiss_intro()
+        """Touch the petal, wait through the cutscene/guide and synchronise with the moving staff."""
+        from tasks.explore.minigames.flower_music import adjust_origin, controls_visible, note_heads, play_due
+        from tasks.map.world.world import FAILED
 
-        track_name = spec.parsed_params().get('noteTrackName', 'P3_BeatGame_T_115')
-        notes = resolve_music_chart(load_minigames().get('music', {}), track_name)
+        params = spec.parsed_params()
+        track = params.get('noteTrackName', '')
+        notes = resolve_music_chart(load_minigames().get('music', {}), track, params.get('musicName', ''))
         chords = group_music_chords(notes)
-        if not chords:
-            self._mg_safe_exit()
+        starts = spec.objects_by_tag('base') or spec.objects_by_spawner(6021180)
+        if not chords or len(starts) != 1:
             return SKIP
+        start_pos = spec.object_world_pos(starts[0])
+        if not self._mg_move_to(spec.plane, start_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=22.0):
+            return FAILED
+        self._mg_dismount()
+        # PL20357 shows 触摸花瓣. A missing prompt or a non-world overlay is not a start.
+        if self._mg_trigger_prompt(spec, keywords=('触摸花瓣',), wait_s=3.8) != '触摸花瓣':
+            return FAILED
 
-        if hasattr(self.device, 'screenshot_interval_set'):
-            self.device.screenshot_interval_set(0.1)
+        self.device.screenshot_interval_set(0.1)
         try:
-            first_hit_s = chords[0][0]
-            wait_spawn = Timer(8.5, count=12).start()
-            t0 = None
-            baseline_patch = None
-            for _ in self.loop(timeout=10.0):
-                img = self.device.image
-                staff = img[230:350, 720:1180]
-                if baseline_patch is None:
-                    baseline_patch = staff.astype(np.int16)
+            origin = self._t18_sync(chords[0])
+            if origin is None:
+                logger.warning(f'T18 pl={spec.id}: could not synchronise with {track}')
+                return FAILED
+            logger.info(f'T18 pl={spec.id}: {len(chords)} notes, synced at {_time.monotonic() - origin:.3f}s')
+            index = 0
+            start = _time.monotonic()
+            lost = 0
+            for _ in self.loop(timeout=chords[-1][0] + chords[-1][3] + 1):
+                now = _time.monotonic()
+                if self.is_in_main() or self.appear(POPUP_CONFIRM):
+                    return FAILED
+                if not controls_visible(self):
+                    # A pressed key can briefly be animated. Do not send further input
+                    # until both controls have been independently reacquired.
+                    lost += 1
+                    if lost >= 4:
+                        logger.warning(f'T18 pl={spec.id}: lost controls at note {index}/{len(chords)}')
+                        return FAILED
+                    start = now
                     continue
-                diff = float(np.abs(staff.astype(np.int16) - baseline_patch).mean())
-                if diff >= 14.0:
-                    t0 = _time.monotonic() - max(0.0, first_hit_s - 1.72)
+                lost = 0
+                if 0.05 <= now - start <= 0.8:
+                    origin = adjust_origin(origin, (start + now) / 2, note_heads(self.device.image), notes)
+                index = play_due(self.device, chords, index, _time.monotonic() - origin)
+                if index == len(chords):
                     break
-                if wait_spawn.reached():
-                    break
-            if t0 is None:
-                t0 = _time.monotonic()
-
-            lx, ly = 165, 585
-            rx, ry = 1115, 585
-            idx = 0
-            total_dur = chords[-1][0] + chords[-1][3] + 3.5
-            song_end = _time.monotonic() + total_dur
-            while idx < len(chords) and _time.monotonic() < song_end:
-                hit_s, do_l, do_r, hold_s = chords[idx]
-                now = _time.monotonic() - t0
-                rem = hit_s - now
-                if rem > 0.32:
-                    self.device.screenshot()
-                    continue
-                wait_ms = max(0, int(round(rem * 1000)))
-                hold_ms = max(55, int(round(hold_s * 1000))) if hold_s > 0.05 else 50
-                if hasattr(self.device, 'stuck_record_clear'):
-                    self.device.stuck_record_clear()
-                tb = TouchBuilder(self.device, contact=0)
-                if wait_ms > 0:
-                    tb.wait(wait_ms)
-                if do_l and do_r:
-                    tb.down(lx, ly).down(rx, ry, contact=1).commit().wait(hold_ms).up().up(contact=1).commit().send()
-                elif do_l:
-                    tb.down(lx, ly).commit().wait(hold_ms).up().commit().send()
-                elif do_r:
-                    tb.down(rx, ry).commit().wait(hold_ms).up().commit().send()
-                idx += 1
+                start = _time.monotonic()
+            else:
+                return FAILED
         finally:
-            if hasattr(self.device, 'screenshot_interval_set'):
-                self.device.screenshot_interval_set()
+            self.device.screenshot_interval_set()
 
-        self._mg_settle(2.8)
-        if not self.is_in_main():
-            if not (hasattr(self, 'appear_then_click') and self.appear_then_click(GET_REWARD)):
-                self.device.click(T18_SETTLE_EXIT_BTN)
-            self._mg_settle(1.6)
-        self._mg_safe_exit()
-        return self._mg_claim_all_rewards(spec, require_chest=True)
+        for _ in self.loop(skip_first=False, timeout=12.0):
+            if self.is_in_main():
+                return self._mg_claim_all_rewards(spec, require_chest=True)
+            self.appear_then_click(GET_REWARD)
+        return FAILED
 
     def solve_t24_pot_whack_wumi(self, spec: MinigameSpec) -> str:
         """
@@ -765,10 +683,12 @@ class ExtraMinigameSolversMixin:
             keywords=('阅读', '调查', '查看', '挑战', '开启', '开始', '互动', '对话'),
             wait_s=3.8,
         )
-        if trig is None:
-            return self._mg_claim_all_rewards(spec, require_chest=True)
+        if not trig or trig == 'overlay':
+            return FAILED
         self._mg_settle(1.5)
         self._mg_dismiss_intro()
+        if not self._mg_is_challenge_hud() or self.appear(POPUP_CONFIRM):
+            return FAILED
 
         if holes:
             hx = sum(spec.pos[0] + h.dx for h in holes) / len(holes)
@@ -784,6 +704,8 @@ class ExtraMinigameSolversMixin:
 
         for _ in self.loop(timeout=dur_s + 4.0):
             if deadline.reached():
+                break
+            if not self._mg_is_challenge_hud() or self.appear(POPUP_CONFIRM):
                 break
             if self.field_special_kibo() is not None:
                 logger.warning(f'T24 pl={spec.id}: special/shiny kibo detected mid-game, aborting attacks!')
@@ -807,60 +729,36 @@ class ExtraMinigameSolversMixin:
         return self._mg_claim_all_rewards(spec, require_chest=True)
 
     def solve_t35_kibo_link(self, spec: MinigameSpec) -> str:
-        """
-        Type 35 (`奇波好伙伴` / 连连看, 5 instances on `101000`, `10×8` and `11×8`):
-        Clusters active Kibo tiles on `pageKiboLinkGame` and executes exact `<=2`-bend BFS matches
-        in ~15s (`<< tier3 = 80..120s`), re-reading remaining tiles if any pair did not clear.
-        """
-        starts = spec.objects_by_spawner(30054, 6041161, 6040100)
-        start_pos = spec.object_world_pos(starts[0]) if starts else spec.pos
-        self._mg_move_to(spec.plane, start_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=22.0)
+        """奇波好伙伴. Validate the board before touching cards and recheck after each pair."""
+        from tasks.explore.minigames.kibo_link import play_board
+        from tasks.explore.minigames.runner import find_safe_interact_row
+
+        starts = spec.objects_by_spawner(30054)
+        if len(starts) != 1:
+            return FAILED
+        start = spec.object_world_pos(starts[0])
         self._mg_dismount()
-        trig = self._mg_trigger_prompt(
-            spec,
-            keywords=('奇波', '伙伴', '连连', '挑战', '开启', '开始', '对话', '互动', '调查'),
-            wait_s=3.8,
-        )
-        if trig is None:
-            return self._mg_claim_all_rewards(spec, require_chest=True)
-        self._mg_settle(2.4)
+        if not self._mg_move_to(spec.plane, start, threshold=1.8, allow_fly=False, timeout=15.):
+            return FAILED
+        actions = ('奇波好伙伴', '连连看', '挑战开始', '开始挑战', '调查')
+        previous = None
+        for _ in self.loop(skip_first=False, timeout=5.):
+            if not self.is_in_main() or self.appear(POPUP_CONFIRM):
+                return FAILED
+            row = find_safe_interact_row(self.device.image, keywords=actions)
+            if row and row[0] in actions and row[0] == previous:
+                self.device.click(row[1])
+                break
+            previous = row[0] if row else None
+        else:
+            return FAILED
+        self._mg_settle(1.0)
         self._mg_dismiss_intro()
-
-        params = spec.parsed_params()
-        bw = int(params.get('boardWidth', 10) or 10)
-        bh = int(params.get('boardHeight', 8) or 8)
-        disabled = parse_t35_disabled_cells(params.get('disabledCells', ''))
-        amounts = [int(x) for x in params.get('cardAmountsStr', '').split(',') if x.strip().isdigit() and int(x) > 0]
-        n_species = len(amounts) if amounts else 8
-
-        for pass_idx in range(6):
-            self.device.screenshot()
-            if self.is_in_main():
-                break
-            grid, centers = cluster_t35_board_icons(
-                self.device.image, width=bw, height=bh, disabled=disabled, n_species=n_species
-            )
-            active_cnt = sum(1 for row in grid for v in row if v > 0)
-            if active_cnt == 0:
-                break
-            moves = solve_lianliankan_board(grid)
-            logger.info(f'T35 pl={spec.id} pass={pass_idx + 1}: active={active_cnt}, planned_moves={len(moves)}')
-            if not moves:
-                self.device.click(T35_RESET_BTN)
-                self._mg_settle(1.2)
-                continue
-            for (r1, c1), (r2, c2) in moves:
-                x1, y1 = centers[(r1, c1)]
-                x2, y2 = centers[(r2, c2)]
-                self.device.click(ClickButton((x1 - 8, y1 - 8, x1 + 8, y1 + 8), name=f'T35_{r1}_{c1}'))
-                self._mg_settle(0.18)
-                self.device.click(ClickButton((x2 - 8, y2 - 8, x2 + 8, y2 + 8), name=f'T35_{r2}_{c2}'))
-                self._mg_settle(0.22)
-            self._mg_settle(0.8)
-
-        self._mg_settle(2.0)
-        self._mg_safe_exit()
-        return self._mg_claim_all_rewards(spec, require_chest=True)
+        self.device.screenshot_interval_set(0.1)
+        try:
+            return play_board(self, spec, T35_BOARD_ROI)
+        finally:
+            self.device.screenshot_interval_set()
 
     def solve_t41_count_cloud(self, spec: MinigameSpec) -> str:
         """
@@ -875,11 +773,11 @@ class ExtraMinigameSolversMixin:
         self._mg_dismount()
         trig = self._mg_trigger_prompt(
             spec,
-            keywords=('绵羊', '浮云', '数', '挑战', '开启', '开始', '阅读', '调查', '对话', '互动'),
+            keywords=('数浮云', '数绵羊', '开始挑战', '阅读', '调查', '对话'),
             wait_s=3.8,
         )
-        if trig is None:
-            return self._mg_claim_all_rewards(spec, require_chest=True)
+        if not trig or trig == 'overlay':
+            return FAILED
         self._mg_settle(2.0)
         self._mg_dismiss_intro()
 
@@ -888,6 +786,13 @@ class ExtraMinigameSolversMixin:
         for _ in self.loop(timeout=90.0):
             if self.is_in_main() or rail_deadline.reached():
                 break
+            if self.appear(POPUP_CONFIRM) or self.appear(GET_REWARD):
+                break
+            # A conversation, loading screen or unrecognised overlay may also have white
+            # shapes. Only a numeric score on the rail-camera HUD permits a tap.
+            score = OCR_T41_SCORE.ocr_single_line(self.device.image).strip()
+            if not score.isdecimal():
+                continue
             now = _time.monotonic()
             recent_taps = [(t, x, y) for t, x, y in recent_taps if now - t < 0.85]
             blobs = detect_t41_white_sheep_blobs(self.device.image)

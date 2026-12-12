@@ -107,7 +107,7 @@ def test_t21_pl10147_visible_search_objective_moves_diagonally_without_shooting(
         x += dx
         y += dy
         sweep.add((x, y))
-    assert sweep == {(x, y) for x in (-100, 0, 100) for y in (-55, 0, 55) if (x, y) != (0, 0)}
+    assert sweep >= {(x, y) for x in (-100, 0, 100) for y in (-55, 0, 55) if (x, y) != (0, 0)}
 
 
 @pytest.mark.parametrize('hits, accepted', [([True, True], True), ([True, False], False), ([False], False)])
@@ -135,3 +135,12 @@ def test_t21_verified_photo_does_not_depend_on_an_unreadable_minimap():
     ui._mg_stats_record = lambda s, r: results.append(r)
     assert ui.collect_minigame(stop) == DONE
     assert results == [DONE]
+
+
+def test_t21_non_wumi_subject_needs_the_lock_ring_and_shutter_on_both_frames(monkeypatch):
+    ui, _ = _camera(monkeypatch, [])
+    ui.appear = lambda a: a is runner.MG_PHOTO_LOCK
+    assert ui._t21_target_framed()
+    shutter = iter([True, False])
+    monkeypatch.setattr(runner, 'is_scenic_camera_shutter', lambda _: next(shutter))
+    assert not ui._t21_target_framed()

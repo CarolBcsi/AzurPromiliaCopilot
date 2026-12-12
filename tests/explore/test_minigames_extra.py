@@ -190,8 +190,10 @@ def test_t06_wind_chime_runs_on_foot_up_hillside_and_rejects_unopened_chest(monk
 
 
 def test_t02_clicks_challenge_start_drawer_and_never_enters_goto_on_unclosed_modal(monkeypatch):
+    from contextlib import nullcontext
     from types import SimpleNamespace
     from tasks.base import popup as popup_mod
+    from tasks.explore.minigames import race
     from tasks.explore.minigames.data import minigame_spec
     from tasks.map.world.world import DONE, FAILED
 
@@ -221,6 +223,17 @@ def test_t02_clicks_challenge_start_drawer_and_never_enters_goto_on_unclosed_mod
     wm._mg_claim_all_rewards = lambda _sp, require_chest=True: DONE
     wm.collectible_flight_enabled = lambda _p: False
     wm.goto_no_chest_detour = lambda _wp: True
+    points = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('point')]
+    wm.loop = lambda **kw: range(20)
+    wm._mg_is_challenge_hud = lambda: 'MINIGAME_START_BUTTON' in clicked and bool(points)
+    wm.minimap.update = lambda *_a, **_kw: SimpleNamespace(
+        position=points.pop(0) if 'mount_True' in clicked else spec.pos[:2], camera=30,
+        similarity=.95, inlier=.8, local=True
+    )
+    wm.device.screenshot_interval_set = lambda *_a: None
+    wm.is_mounted = lambda: 'mount_True' in clicked
+    wm.match_white = lambda *a, **kw: False
+    wm.joystick = nullcontext(SimpleNamespace(steer=lambda *a, **kw: None))
 
     def _fake_trigger(_sp, keywords=(), wait_s=3.5):
         state['in_main'] = False
@@ -230,6 +243,7 @@ def test_t02_clicks_challenge_start_drawer_and_never_enters_goto_on_unclosed_mod
     wm._mg_trigger_prompt = _fake_trigger
     monkeypatch.setattr(popup_mod.OCR_MINIGAME_REWARD, 'ocr_single_line', lambda _img: '奖动条30s内收')
     monkeypatch.setattr(popup_mod.OCR_MINIGAME_START, 'ocr_single_line', lambda _img: '开始')
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (13 - len(points), len(points), 13))
 
     # Case 1: Drawer opens -> clicks MINIGAME_START_BUTTON -> returns to main HUD -> mounts & finishes race!
     assert wm.solve_t02_mount_race(spec) == DONE

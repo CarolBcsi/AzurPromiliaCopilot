@@ -61,12 +61,41 @@ def approach_flank(here, step):
     return (x + side * dz * 1.45, z - side * dx * 1.45, y)
 
 
+def pillar_bypass(here, point, tablets, floor):
+    """Walk around a tablet blocking the line to a switch, favouring the side with more floor."""
+    if here is None:
+        return ()
+    dx, dz = point[0] - here[0], point[1] - here[1]
+    length = math.hypot(dx, dz)
+    if length <= 2.5:
+        return ()
+    ux, uz = dx / length, dz / length
+    for box in sorted(tablets, key=lambda p: math.dist(here, p[:2])):
+        x, z, y = box
+        along = (x - here[0]) * ux + (z - here[1]) * uz
+        if not (0 < along < length - 1.5) or abs((x - here[0]) * uz - (z - here[1]) * ux) > 1.45:
+            continue
+        options = []
+        for side in (-2.45, 2.45):
+            path = [(x + dist * ux + side * uz, z + dist * uz - side * ux, y)
+                    for dist in (-min(1.7, along), min(2., length - along))]
+            if any(math.dist(p[:2], b[:2]) < 1.7 for p in path for b in tablets):
+                continue
+            deviation = sum(min(math.dist(p[:2], tile[:2]) for tile in floor) for p in path)
+            options.append((deviation, path))
+        if options:
+            return min(options)[1]
+    return ()
+
+
 class MonumentSquare:
     def __init__(self, ui, spec):
         self.ui = ui
         self.spec = spec
         self.goals = {spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('des')}
         self.raised = {spec.object_world_pos(o) for o in spec.objects_by_spawner(6021500)}
+        self.tablets = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021480)]
+        self.floor = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021490, 6021500)]
         self.solved = 0
 
     def _active(self):
@@ -198,6 +227,11 @@ class MonumentSquare:
         return False
 
     def _toggle(self, point):
+        # PL10173 opens the board while standing directly behind the tablet. Going
+        # straight to the first pillar stalls against it, even with an automatic jump.
+        for via in pillar_bypass(self.ui.minimap.position, point, self.tablets, self.floor):
+            if not self._walk(via, threshold=0.8):
+                return False
         if not self._walk(point, threshold=1.5):
             return False
         before = point in self.raised
@@ -286,6 +320,8 @@ class MonumentSquare:
             if not self._pose(step, PUSH) or not self._check_slide(step):
                 logger.warning('T13: unconfirmed push, abandoning plan')
                 return FAILED
+            moved = min(range(len(self.tablets)), key=lambda j: math.dist(self.tablets[j][:2], step['box_pos'][:2]))
+            self.tablets[moved] = step['to_pos']
             # The next push will independently reacquire the moved tablet at its expected
             # location. If changing tablets or operating a pillar, verify this landing now.
             target = step['to_pos']

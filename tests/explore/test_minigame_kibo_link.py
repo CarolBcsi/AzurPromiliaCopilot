@@ -1,0 +1,133 @@
+"""Synthetic icon grids exercise recognition and pair feedback independently of game recordings."""
+from collections import Counter
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import numpy as np
+import pytest
+
+from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.kibo_link import play_board, read_board
+from tasks.explore.minigames.runner import WorldMinigames
+from tasks.explore.minigames.solvers_extra import (
+    T35_BOARD_ROI,
+    cluster_t35_board_icons,
+    parse_t35_disabled_cells,
+    solve_lianliankan_pair,
+)
+from tasks.map.world.world import DONE, FAILED
+
+
+def _deal(pl=20275, flip=False):
+    params = minigame_spec(pl).parsed_params()
+    w, h = int(params['boardWidth']), int(params['boardHeight'])
+    disabled = parse_t35_disabled_cells(params['disabledCells'])
+    holes = {(h - 1 - r, c) for r, c in disabled} if flip else disabled
+    amounts = [int(n) for n in params['cardAmountsStr'].split(',') if int(n)]
+    img = np.full((720, 1280, 3), 60, np.uint8)
+    rng = np.random.default_rng(pl)
+    pictures = [rng.integers(10, 240, (8, 8, 3)).repeat(5, axis=0).repeat(5, axis=1) for _ in amounts]
+    cards = iter(pic for n, pic in zip(amounts, pictures) for _ in range(n))
+    x1, y1, x2, y2 = T35_BOARD_ROI
+    for r in range(h):
+        for c in range(w):
+            if (r, c) in holes:
+                continue
+            x = round(x1 + (c + 0.5) * (x2 - x1) / w)
+            y = round(y1 + (r + 0.5) * (y2 - y1) / h)
+            img[y - 20:y + 20, x - 20:x + 20] = next(cards) + rng.integers(-4, 5, (40, 40, 3))
+    return img, (w, h, disabled, T35_BOARD_ROI, amounts)
+
+
+def _clear(image, board, cells):
+    out = image.copy()
+    for cell in cells:
+        x, y = board.centers[cell]
+        out[y - 20:y + 20, x - 20:x + 20] = 60
+    return out
+
+
+@pytest.mark.parametrize('pl', [20275, 20276, 20278, 20279, 20280])
+@pytest.mark.parametrize('flip', [False, True])
+def test_t35_matches_exact_deal_in_both_orientations(pl, flip):
+    image, args = _deal(pl, flip)
+    board = read_board(image, *args)
+    assert board is not None
+    counts = Counter(v for row in board.grid for v in row if v)
+    assert sorted(counts.values()) == sorted(args[-1])
+    assert board.matches(image)
+    assert sum(v == 0 for row in board.grid for v in row) == len(args[2])
+
+
+def test_t35_unknown_partial_and_mismatched_deals_are_not_forced_into_pairs():
+    image, args = _deal()
+    board = read_board(image, *args)
+    pair = solve_lianliankan_pair(board.grid)
+    assert read_board(_clear(image, board, pair[:1]), *args) is None
+    assert read_board(_clear(image, board, pair), *args) is None
+    assert read_board(image, *args[:4], [4] * 13) is None
+    assert read_board(image[:330], *args) is None
+    for unknown in (None, np.zeros_like(image), np.random.default_rng(42).integers(256, size=image.shape, dtype='u1')):
+        assert read_board(unknown, *args) is None
+        _, centers = cluster_t35_board_icons(unknown, *args[:3], n_species=len(args[-1]))
+        assert not centers
+
+
+def _runner(frames):
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui.device = SimpleNamespace(click=Mock(), image=None)
+    ui.appear = lambda *a, **k: False
+    ui.is_in_main = lambda: ui.device.image is None
+    ui._mg_claim_all_rewards = Mock(return_value=DONE)
+    sequence = iter(frames)
+
+    def loop(**kw):
+        for frame in sequence:
+            ui.device.image = frame
+            yield None
+
+    ui.loop = loop
+    return ui
+
+
+def test_t35_requires_two_stable_frames_before_any_tap():
+    image, _ = _deal()
+    ui = _runner([image, np.zeros_like(image), None])
+    assert play_board(ui, minigame_spec(20275), T35_BOARD_ROI) == FAILED
+    ui.device.click.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('change, taps', [('blocked', 1), ('same', 2), ('single', 2), ('main', 2), ('pair', 3)])
+def test_t35_no_next_tap_until_both_cards_disappear(change, taps):
+    image, args = _deal()
+    board = read_board(image, *args)
+    pair = solve_lianliankan_pair(board.grid)
+    after = _clear(image, board, pair if change == 'pair' else pair[:1] if change == 'single' else [])
+    if change == 'main':
+        after = None
+    ui = _runner([image, image, np.zeros_like(image) if change == 'blocked' else image, after, after])
+    if change == 'blocked':
+        ui.appear = lambda *a, **k: ui.device.click.called
+    assert play_board(ui, minigame_spec(20275), T35_BOARD_ROI) == FAILED
+    assert ui.device.click.call_count == taps
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t35_complete_deal_still_needs_gold_confirmation():
+    image, args = _deal()
+    board = read_board(image, *args)
+    frames = [image, image]
+    while pair := solve_lianliankan_pair(board.grid):
+        frames.append(image)
+        image = _clear(image, board, pair)
+        for r, c in pair:
+            board.grid[r][c] = 0
+        frames.extend([image, image])
+    assert not any(v for row in board.grid for v in row)
+    ui = _runner([*frames, None])
+    ui._mg_claim_all_rewards.return_value = FAILED
+    spec = minigame_spec(20275)
+    assert play_board(ui, spec, T35_BOARD_ROI) == FAILED
+    assert ui.device.click.call_count == sum(args[-1])
+    ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)

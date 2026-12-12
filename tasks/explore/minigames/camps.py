@@ -1,0 +1,151 @@
+"""苏亚净化 and guarded golden chests. A pause between waves does not unlock the chest."""
+import math
+import time
+
+from alasio.logger import logger
+
+from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
+from module.ocr.ocr import Ocr
+from tasks.chest.chest import CHEST_INTERACTIONS
+from tasks.combat.enemy import enemy_bars
+from tasks.map.resource.resource import bearing
+from tasks.map.world.world import DONE, FAILED, SKIP
+
+# 清除凶兽波次 2/3. The narrow slash frequently reads as a 1 on the grey screen (PL10096, PL20122).
+OCR_WAVE_CURRENT = Ocr((128, 247, 146, 276), name='OCR_WAVE_CURRENT')
+OCR_WAVE_TOTAL = Ocr((154, 247, 173, 276), name='OCR_WAVE_TOTAL')
+
+
+def _observe(ui, waves):
+    """Wait for two agreeing HUD reads. Return the number of waves cleared, or None off the challenge."""
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=5.):
+        if not ui.is_in_main():
+            previous = None
+            continue
+        if ui.field_special_kibo() is not None or ui.field_kibo_plates():
+            return SKIP, None
+        combat = bool(ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image))
+        cleared = None
+        if waves and ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.75):
+            current = OCR_WAVE_CURRENT.ocr_single_line(ui.device.image).strip()
+            total = OCR_WAVE_TOTAL.ocr_single_line(ui.device.image).strip()
+            if total != str(waves) or not current.isdecimal() or int(current) > waves:
+                # Never interpret a lost digit as the end of the challenge.
+                previous = None
+                continue
+            cleared = int(current)
+        elif waves and combat:
+            # A nearby encounter with a red bar is not evidence that the camp has started
+            # (PL10044, revisited after opening its chest). Wait for the wave objective.
+            previous = None
+            continue
+        state = ('combat' if combat else 'quiet', cleared)
+        if previous == state:
+            return state
+        previous = state
+    return FAILED, None
+
+
+def _position(ui):
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if fix.position is None or fix.similarity < 0.68 or fix.inlier < 0.42:
+        return None
+    return fix.position
+
+
+def _guards(spec):
+    if spec.type == 12:
+        return [spec.object_world_pos(o) for o in spec.objects_by_spawner(99010, 99016)]
+    # PL10044 also has untagged copies of the spawn groups. Use the ordered tags only.
+    guards = []
+    for tag in spec.parsed_params().get('waveTags', '').split(','):
+        group = spec.objects_by_tag(tag)
+        if not tag or len(group) != 1 or group[0].spawner not in (99010, 99016):
+            return []
+        guards.append(spec.object_world_pos(group[0]))
+    return guards
+
+
+def clear_camp(ui, spec):
+    guards = _guards(spec)
+    chests = spec.objects_by_spawner(50030)
+    if not guards or len(chests) != 1:
+        return FAILED
+    reward = spec.object_world_pos(chests[0])
+    waves = len(guards) if spec.type == 3 else 0
+    interval = float(spec.parsed_params().get('waveIntervals', 0))
+    ui._mg_dismount()
+    # PL10096 and PL20122 were still at 2/3 after 100 s. PL20323 was fighting an elite at 90 s.
+    deadline = time.monotonic() + (300 if waves else 180)
+    checked = set()
+    fights = 0
+    returned = False
+    while time.monotonic() < deadline:
+        state, cleared = _observe(ui, waves)
+        progress = f', waves={cleared}/{waves}' if cleared is not None else ''
+        logger.info(f'T{spec.type:02d} pl={spec.id}: {state}{progress}')
+        if state in (FAILED, SKIP):
+            return state
+        if state == 'combat':
+            if fights >= max(2, waves + 1):
+                return FAILED
+            remaining = deadline - time.monotonic()
+            if remaining < 1:
+                return FAILED
+            fights += 1
+            returned = False
+            # No lock-on or speculative attack in an empty camp. FieldCombat rechecks special
+            # kibo, plates and boss names during the fight and owns all combat actions.
+            result = ui.field_fight(provoke=False, timeout=min(100, remaining), shiny_action='abort')
+            if result in ('shiny', 'shiny_starlink', 'avoid'):
+                return SKIP
+            if result not in ('win', 'none', 'timeout'):
+                return FAILED
+            # PL20126: field_fight returned win at 1/3. Re-read the goal after the spawn gap.
+            if result != 'timeout' and interval:
+                ui._mg_settle(interval + 0.5)
+            continue
+
+        here = _position(ui)
+        if here is None or math.dist(here, spec.pos[:2]) > spec.range:
+            return FAILED
+        incomplete = cleared is not None and cleared < waves
+        if not incomplete and math.dist(here, reward[:2]) <= 1.8:
+            if ui.interact_until_gone(CHEST_INTERACTIONS, wait=3., settle=0.6):
+                ui.chest_count += 1
+                return DONE
+            if returned:
+                return FAILED
+
+        if incomplete or not fights:
+            # Face the actual spawn, then recheck the battle state. If out of range take
+            # one short approach per group. No flight into a different layer (PL10047).
+            index = cleared if incomplete else 0
+            if index not in checked:
+                checked.add(index)
+                point = guards[index]
+                if abs(point[2] - reward[2]) > 4.:
+                    return FAILED
+                if not ui.is_in_main() or ui.field_special_kibo() is not None or ui.field_kibo_plates():
+                    return SKIP
+                if math.dist(here, point[:2]) > 3.:
+                    ui._mg_move_to(spec.plane, point, threshold=2.5, speed='walk', allow_fly=False, timeout=12.)
+                elif math.dist(here, point[:2]) > 0.5:
+                    ui.camera_set(bearing(here, point), threshold=25, trials=2)
+                ui._mg_settle(max(1., interval))
+                continue
+            if incomplete:
+                return FAILED
+
+        if returned:
+            return FAILED
+        returned = True
+        # T03 core 6021280 triggers by proximity (interaction 1007). Return directly to
+        # the tagged golden chest. Unrelated 调查/开启 rows and distant loot do not count.
+        if not ui.is_in_main() or ui.field_special_kibo() is not None or ui.field_kibo_plates():
+            return SKIP
+        ui._mg_move_to(spec.plane, reward, threshold=1.4, allow_fly=False, timeout=20.)
+        if ui.is_in_main() and not ui.is_field_combat():
+            ui._mg_face_nearby(reward)
+    return FAILED

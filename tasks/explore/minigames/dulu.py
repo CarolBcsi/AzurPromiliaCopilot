@@ -7,10 +7,12 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
+from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit
 from tasks.chest.indicator import ChestIndicator, arrow_side, indicator_position
-from tasks.map.control.waypoint import GotoController, Waypoint
-from tasks.map.resource.resource import bearing
+from tasks.map.control.joystick import CONTACT_JOYSTICK, JOYSTICK_CENTER, RADIUS_RUN, angle_to_point, walk_pulse
+from tasks.map.control.waypoint import GotoController, MotionModel
+from tasks.map.resource.resource import angle_diff, bearing
 
 
 _y, _x = np.ogrid[-12:13, -12:13]
@@ -36,81 +38,180 @@ def marker_centres(image):
             yield x + 180, y + 120
 
 
+def _markers(image):
+    """Distinguish clamped edge hints from markers whose screen X carries a bearing."""
+    for x, y in marker_centres(image):
+        side = arrow_side(image, (x, y))
+        # 12039's 11 m on-screen Dulu is at (371,220), radius .936. Clamped markers
+        # were at .99–1.07. Even when their green arrow fades, use them only to turn.
+        edge = math.hypot((x - 640) / 420, (y - 360) / 205) >= .97
+        if edge and not side:
+            if abs(x - 640) < 280:
+                continue
+            side = 'left' if x < 640 else 'right'
+        distance = Digit((x - 18, y + 16, x + 18, y + 36), name='OCR_T26_RANGE').ocr_single_line(image)
+        if 2 <= distance <= 15:
+            yield ChestIndicator((x, y), distance, side)
+
+
+def _track(markers, position, camera, expected):
+    visible, edges = [], []
+    expected_offset = angle_diff(bearing(position, expected), camera + GotoController.CONE_OFFSET)
+    for marker in markers:
+        if marker.side:
+            if marker.side in ('left', 'right'):
+                edges.append(marker)
+            continue
+        point = indicator_position(marker, position, camera + GotoController.CONE_OFFSET)
+        if math.dist(point, expected[:2]) <= 9:
+            visible.append((math.dist(point, expected[:2]), point))
+    if len(visible) == 1:
+        return visible[0][1], None
+    if len(visible) > 1:
+        # A second Dulu crossed the view on the return to the pen. Only accept the old
+        # position again when one reading is clearly distinct from all other candidates.
+        visible.sort()
+        if visible[0][0] <= 2 and visible[1][0] >= 6:
+            return visible[0][1], None
+    if not visible and edges:
+        # PL12039: going around the first animal brought the player next to the second.
+        # The nearest arrow was on the left but the tracked animal was 59° to the right.
+        # Correct the camera toward its last known side, then measure it again on screen.
+        if 35 <= abs(expected_offset) < 150:
+            return None, 36 if expected_offset > 0 else -36
+        # 12039: both the 9 m and 14 m arrows point right after the first sidestep.
+        # Turn towards the nearest hint. A clamped coordinate never becomes a walking target.
+        edges.sort(key=lambda m: m.distance)
+        if all(m.side == edges[0].side or m.distance >= edges[0].distance + 3 for m in edges):
+            return None, 36 if edges[0].side == 'right' else -36
+    return None, None
+
+
 def locate_dulu(image, position, camera, expected):
     """Project a nearby on-screen marker, rejecting edge arrows and ambiguous targets."""
-    animals = []
-    for x, y in marker_centres(image):
-        # The HUD clamps off-screen tags to an ellipse. The small green direction arrow can
-        # disappear against foliage, so also reject the edge geometrically.
-        if math.hypot((x - 640) / 420, (y - 360) / 205) >= .9 or arrow_side(image, (x, y)):
-            continue
-        distance = Digit((x - 18, y + 16, x + 18, y + 36), name='OCR_T26_RANGE').ocr_single_line(image)
-        if not 2 <= distance <= 15:
-            continue
-        point = indicator_position(ChestIndicator((x, y), distance), position, camera + GotoController.CONE_OFFSET)
-        if math.dist(point, expected[:2]) <= 9:
-            animals.append(point)
-    return animals[0] if len(animals) == 1 else None
+    return _track(_markers(image), position, camera, expected)[0]
 
 
 def _observe(ui, expected):
-    last = None
+    """Two consistent positions for a walk, two consistent edge hints for a camera correction."""
+    last = last_turn = last_camera = None
     for _ in ui.loop(skip_first=False, timeout=Timer(3.2)):
         if not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
-            return None
+            return None, None
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if fix.position is None or fix.camera is None or fix.similarity < .68 or fix.inlier < .42:
-            last = None
+            last = last_turn = last_camera = None
             continue
-        observed = locate_dulu(ui.device.image, fix.position, fix.camera, expected)
-        if observed and last and math.dist(observed, last) <= 1.6:
-            return observed
-        last = observed
+        point, turn = _track(_markers(ui.device.image), fix.position, fix.camera, expected)
+        if last_camera is not None and abs(angle_diff(last_camera, fix.camera)) < 8:
+            ui.map_camera = (fix.camera + GotoController.CONE_OFFSET) % 360
+            if point and last and math.dist(point, last) <= 1.6:
+                return point, None
+            if turn and turn == last_turn:
+                return None, (fix.camera + turn) % 360
+        last, last_turn, last_camera = point, turn, fix.camera
+    return None, None
+
+
+def _reacquire(ui, expected, budget):
+    for attempt in range(4):
+        if budget.reached():
+            break
+        point, aim = _observe(ui, expected)
+        if point:
+            return point
+        if attempt == 3 or not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
+            break
+        if aim is None:
+            if not ui.minimap.position or attempt:
+                break
+            aim = bearing(ui.minimap.position, expected)
+        logger.info(f'T26: looking for the moving Dulu at {aim:.0f}°')
+        # Inspect the next frame even when the turn undershot. Repeating the same correction
+        # on delayed video moved the camera from 22° to 294° past a 341° target on PL12039.
+        ui.camera_set(aim, threshold=10, trials=1)
     return None
 
 
 def _lineup(here, animal, pen):
-    """A player already behind the moving animal needs no further sidestep."""
+    """Return a point behind the animal, following an arc when a direct move crosses its flight zone."""
     dx, dz = animal[0] - pen[0], animal[1] - pen[1]
     length = max(math.hypot(dx, dz), .01)
     ux, uz = dx / length, dz / length
     rx, rz = here[0] - animal[0], here[1] - animal[1]
     if rx * ux + rz * uz > 1 and abs(rx * uz - rz * ux) <= 1.7:
         return None
-    return animal[0] + ux * 5.5, animal[1] + uz * 5.5
+    # The 5.5 m rear approach made 12039's first animal flee before the player lined up.
+    # Stay about 9 m away and advance in at most 45 degree arcs until directly behind it.
+    current = bearing(animal, here)
+    delta = angle_diff(bearing(pen, animal), current)
+    angle = math.radians(current + max(-45., min(delta, 45.)))
+    return animal[0] + math.sin(angle) * 9, animal[1] + math.cos(angle) * 9
 
 
-def drive_dulu(ui, spawn, pen):
-    """Drive through the observed position. Route planning around a via point misses the animal."""
-    here = ui.minimap.position
-    if not here:
-        return False
-    animal = _observe(ui, spawn)
-    if animal is None and ui.camera_set(bearing(here, spawn), threshold=12):
-        animal = _observe(ui, spawn)
-    if animal is None:
-        logger.info('T26: no stable Dulu marker from the rear approach')
-        return False
+def _drive_target(here, animal, pen):
+    """Aim for the line behind the animal before it flees. Running at its side bends the drive away."""
+    dx, dz = animal[0] - pen[0], animal[1] - pen[1]
+    distance = math.hypot(dx, dz)
+    if distance < 1:
+        return animal
+    ux, uz = dx / distance, dz / distance
+    behind = (here[0] - animal[0]) * ux + (here[1] - animal[1]) * uz
+    correction = min(3.0, behind * .4) if behind >= 4 else 0
+    return animal[0] + ux * correction, animal[1] + uz * correction
 
-    detour = ui.chest_detour
-    ui.chest_detour = True
-    ui.device.screenshot_interval_set(ui.GOTO_SCREENSHOT_INTERVAL)
-    try:
-        with ui.joystick:
-            rear = _lineup(ui.minimap.position, animal, pen)
-            if rear is not None:
-                if ui._goto(Waypoint(rear, threshold=1.2, timeout=7.0), end=True) != ['arrive']:
-                    return False
-                if not ui.camera_set(bearing(ui.minimap.position, animal), threshold=12):
-                    return False
-                animal = _observe(ui, animal)
-                if not animal or _lineup(ui.minimap.position, animal, pen) is not None:
-                    logger.info('T26: Dulu moved out of the drive line')
-                    return False
-            logger.info(f'T26: driving through ({animal[0]:.1f}, {animal[1]:.1f}) to {pen[:2]}')
-            if ui._goto(Waypoint(animal, threshold=1.6, timeout=7.0), end=False) != ['arrive']:
+
+def _step(ui, here, dest):
+    """Release within the same touch sequence. A delayed cloud frame must never extend the drive."""
+    heading = bearing(here, dest) - ui.map_camera
+    distance = math.dist(here, dest)
+    if distance < 2:
+        walk_pulse(ui.device, heading, round(1000 * max(.15, distance - .25) / MotionModel.WALK_SPEED))
+    else:
+        touch = TouchBuilder(ui.device, contact=CONTACT_JOYSTICK)
+        touch.down(*JOYSTICK_CENTER).commit().wait(30)
+        for scale in (.35, .7, 1.):
+            touch.move(*angle_to_point(heading, scale * RADIUS_RUN)).commit().wait(15)
+        travel = min(6., distance - .65)
+        touch.wait(round(1000 * travel / MotionModel.RUN_SPEED)).up().commit().send()
+        ui.device.stuck_record_clear()
+    ui._mg_settle(.55)
+
+
+def drive_dulu(ui, spawn, pen, *, budget, delivered):
+    """Reacquire after each sidestep or push. Only the game counter can confirm arrival."""
+    expected = spawn[:2]
+    last = None
+    stalls = 0
+    for _ in range(15):
+        if budget.reached():
+            break
+        animal = _reacquire(ui, expected, budget)
+        if not animal or budget.reached():
+            logger.info('T26: no stable Dulu marker, checking the pen counter')
+            return delivered()
+        here = ui.minimap.position
+        if last is not None and math.dist(here, last) < .45:
+            stalls += 1
+            if stalls >= 2:
+                logger.warning('T26: no movement during two successive drives')
                 return False
-            return ui._goto(Waypoint(pen[:2], threshold=3.0, timeout=14.0), end=True) == ['arrive']
-    finally:
-        ui.chest_detour = detour
-        ui.device.screenshot_interval_set()
+        else:
+            stalls = 0
+        expected = animal
+        rear = _lineup(here, animal, pen)
+        if rear is not None:
+            destination = rear
+            action = 'circle'
+        else:
+            # Approach along the line through this animal. Recheck before taking another step
+            # even if it runs off to one side or the fence blocks the rest of the line.
+            destination = _drive_target(here, animal, pen)
+            action = 'drive'
+        logger.info(f'T26: {action} from {here} towards {destination}, Dulu={animal}, pen={pen[:2]}')
+        _step(ui, here, destination)
+        last = here
+        if delivered():
+            return True
+    logger.warning('T26: drive budget exhausted')
+    return False

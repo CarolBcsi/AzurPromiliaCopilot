@@ -10,6 +10,7 @@ import numpy as np
 from module.ocr.ocr import Ocr
 
 OCR_WUMI_COUNT = Ocr((18, 248, 230, 276), name='OCR_WUMI_COUNT')
+SLOT_X = (287, 462, 647, 824, 1004)
 
 
 def ordered_crates(spec):
@@ -36,9 +37,12 @@ def crate_approach(spec, crates, index):
 def _patches(image):
     # The scene is fixed during the shuffle. Crop each front face from this round's image.
     # The rightmost crate is mostly covered by the skill controls, so use its shadow edge.
-    for x in (287, 462, 647, 824):
+    for x in SLOT_X[:3]:
         yield image[459:553, x - 42:x + 36].copy()
-    yield image[454:543, 932:971].copy()
+    # The skill icons change with the active character. The last two crates
+    # need the exposed left edges rather than the heads-up controls over them.
+    yield image[452:510, 780:823].copy()
+    yield image[455:545, 956:976].copy()
 
 
 def _similarity(old, current):
@@ -47,14 +51,30 @@ def _similarity(old, current):
     red, _, blue = cv2.split(current)
     mask = ((red < 140) & (red.astype(np.int16) - blue < 12)).astype(np.uint8)
     if mask.mean() < 0.15:
-        return 0.0
+        # Sunlit wood can be as warm as the dust. PL20243: the first crate's
+        # colour mask even rejected its own reference. On full faces, compare
+        # the edges of the wood and openings after removing slow lighting changes.
+        # The narrow skill-covered patches contain too few edges for this test.
+        if current.shape[1] < 60:
+            return 0.0
+
+        def detail(patch):
+            gray = cv2.cvtColor(patch, cv2.COLOR_RGB2GRAY).astype(np.float32)
+            return gray - cv2.GaussianBlur(gray, (11, 11), 3)
+
+        a, b = detail(old), detail(current)
+        if min(a.std(), b.std()) < 2:
+            return 0.0
+        # Replayed high-pass scores: 0.50–0.77 resting, at most 0.07 airborne.
+        score = cv2.matchTemplate(a, b, cv2.TM_CCOEFF_NORMED)[0, 0]
+        return min(1.0, 1.5 * float(score))
     score = cv2.matchTemplate(current, old, cv2.TM_CCOEFF_NORMED, mask=mask)[0, 0]
     return float(score) if np.isfinite(score) else 0.0
 
 
 def _entry_stars(image, index):
     """The occupied crate lands with two large gold stars, before the smaller shuffle dust."""
-    x = (287, 462, 647, 824, 1004)[index]
+    x = SLOT_X[index]
     red, green, blue = cv2.split(image[400:570, x - 116:x + 116])
     mask = ((red > 222) & (green > 176) & (blue < 190) & (red.astype(np.int16) - blue > 45))
     _, _, stats, centres = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
@@ -63,14 +83,47 @@ def _entry_stars(image, index):
     return len(stars) == 2 and math.dist(*stars) > 40 and abs((stars[0][0] + stars[1][0]) / 2 - 116) < 40
 
 
+def _missed_neighbour_swap(reference, image, moved, previous):
+    """Recover a brief swap that finished between frames, from both trails left behind.
+
+    PL20242 at 22:49: the last two pairs exchange in 609 ms. When the third and fourth
+    crates are airborne the first two have already settled, with dust at both ends and
+    all along the gap. A passing cloud, the preceding swap and the skill HUD must not
+    count as another exchange.
+    """
+    if previous is None or len(moved) not in (0, 2):
+        return None
+    pairs = []
+    red, green, blue = cv2.split(image[400:570].astype(np.int16))
+    plume = ((red > 114) & (red - blue > 30) & (red - green > 10) & (green - blue > 8)
+             & (red - reference > 55))
+    # The skill controls occlude the rightmost gap, so never infer that pair from dust.
+    for i in range(3):
+        pair = i, i + 1
+        if pair == previous or i in moved or i + 1 in moved:
+            continue
+        x, y = SLOT_X[i:i + 2]
+        dust = plume[:, x - 47:y + 52]
+        # A previous pair sharing an endpoint can leave a residual trail.
+        # When all slots are stationary require clean gaps on both sides.
+        if not moved and max(plume[:, x - 125:x - 47].sum(), plume[:, y + 52:y + 130].sum()) > 350:
+            continue
+        if (dust[:, :99].sum() >= 200 and dust[:, 99:-99].sum() >= (1600 if moved else 1000)
+                and dust[:, -99:].sum() >= 200):
+            pairs.append(pair)
+    return pairs[0] if len(pairs) == 1 else None
+
+
 class WumiShuffle:
     """One crate jumps as the Wumi dives in, then two slots at a time exchange occupants."""
 
     def __init__(self):
         self.started = None
         self.reference = None
+        self.background = None
         self.jump = None
         self.jump_frames = 0
+        self.landed = False
         self.swaps = []
         self._last_pair = None
         self.settled = False
@@ -88,6 +141,7 @@ class WumiShuffle:
             # The pan ends by ~2 s, and the first jump can already begin at 3.8 s.
             if elapsed <= 3.75:
                 self.reference = list(_patches(image))
+                self.background = image[400:570, :, 0].copy()
             return
         scores = [_similarity(old, cur) for old, cur in zip(self.reference, _patches(image))]
         moved = tuple(i for i, score in enumerate(scores) if score < 0.62)
@@ -100,6 +154,10 @@ class WumiShuffle:
             a, b, c, *_ = sorted(scores)
             if a < 0.55 and b < 0.73 and c - b > 0.13:
                 moved = tuple(i for i, score in enumerate(scores) if score <= b)
+        if moved != self._last_pair:
+            hidden = _missed_neighbour_swap(self.background, image, moved, self._last_pair)
+            if hidden is not None:
+                self.update(hidden)
         self.update(moved)
 
     def update(self, moved):
@@ -107,12 +165,13 @@ class WumiShuffle:
             if self.jump != moved[0]:
                 self.jump, self.jump_frames = moved[0], 0
             self.jump_frames += 1
-        elif len(moved) == 2 and self.jump_frames >= 2:
+        elif len(moved) == 2 and self.landed:
             if moved != self._last_pair:
                 self.swaps.append(moved)
                 self._last_pair = moved
             self.settled = False
         elif not moved:
+            self.landed = self.jump_frames >= 2
             self._last_pair = None
             self.settled = True
 

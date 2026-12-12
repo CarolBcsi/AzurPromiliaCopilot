@@ -1,0 +1,298 @@
+"""T02 ride courses. Guide 3202 requires every seed within the time limit."""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from assets.base.popup.asset import POPUP_CONFIRM
+from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from module.ocr.ocr import DigitCounter
+from tasks.base.popup import (
+    MINIGAME_START_BUTTON,
+    OCR_MINIGAME_REWARD,
+    OCR_MINIGAME_START,
+    is_minigame_reward_header,
+)
+from tasks.explore.minigames.data import MinigameSpec
+from tasks.map.control.control import MountMotion
+from tasks.map.control.waypoint import FlyMotion, GotoController, Waypoint
+from tasks.map.resource.resource import angle_diff, bearing
+from tasks.map.world.world import FAILED, SKIP
+
+OCR_SEEDS = DigitCounter((111, 250, 169, 272), name='OCR_T02_SEEDS')
+
+
+def _active(ui):
+    return (ui._mg_is_challenge_hud() or ui.match_white(MG_SUBMAP_CHALLENGE_CHECK, similarity=.83)
+            or ui.appear(MG_SUBMAP_RESTART))
+
+
+def _score(ui, total):
+    current, _, required = OCR_SEEDS.ocr_single_line(ui.device.image)
+    if required == total and 0 <= current <= total:
+        return current
+    return None
+
+
+@dataclass(frozen=True)
+class Course:
+    entrance: tuple
+    start: tuple
+    seeds: tuple
+    kind: int
+    gold: int
+    limit: int
+
+    @classmethod
+    def from_spec(cls, spec: MinigameSpec):
+        # The entrance starts the dialogue. "start" is the actual race spawn, sometimes
+        # 17 m away. Array order is the course order. "acc" is a boost, not a second seed.
+        params = spec.parsed_params()
+        seeds = tuple(spec.object_world_pos(o) for o in spec.objects_by_tag('point'))
+        entrances, starts = spec.objects_by_tag('entrance'), spec.objects_by_tag('start')
+        if not seeds or len(entrances) != 1 or len(starts) != 1 or spec.forbid_mount:
+            return None
+        try:
+            kind = int(params.get('MountType', '0'))
+            limit = int(params.get('challengeTime', params['tier1']))
+            gold = int(params['tier3'])
+        except (ValueError, KeyError):
+            return None
+        if kind not in (0, 1, 2) or (kind == 1 and spec.forbid_fly) or not 0 < gold <= limit:
+            return None
+        return cls(spec.object_world_pos(entrances[0]), spec.object_world_pos(starts[0]), seeds, kind, gold, limit)
+
+
+def crossed(previous, here, target, radius=2.4):
+    """The mount can cross a seed between two frames. Reject long gaps and side passes."""
+    if math.dist(here, target[:2]) <= radius:
+        return True
+    if previous is None:
+        return False
+    dx, dz = here[0] - previous[0], here[1] - previous[1]
+    length_sq = dx * dx + dz * dz
+    if not 0 < length_sq <= 12 ** 2:
+        return False
+    t = ((target[0] - previous[0]) * dx + (target[1] - previous[1]) * dz) / length_sq
+    if not 0 < t < 1:
+        return False
+    closest = previous[0] + t * dx, previous[1] + t * dz
+    return math.dist(closest, target[:2]) <= radius
+
+
+def _start(ui, spec, course):
+    if not ui._mg_move_to(spec.plane, course.entrance, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0):
+        return False
+    ui._mg_dismount()
+    if not ui.is_in_main():
+        return False
+    ui.camera_set(bearing(course.start, course.seeds[0]), threshold=8)
+    trigger = ui._mg_trigger_prompt(spec, keywords=('坐骑挑战', '开启挑战', '挑战开始', '开始挑战'), wait_s=3.5)
+    if not trigger or trigger == 'overlay':
+        return False
+    ui._mg_settle(1.4)
+    previous = None
+    started = False
+    # 10039 showed a 12 s fly-through of the race *after* 开始, followed by 3-2-1.
+    # Keep the race clock separate from the preview and check the seed total on two frames.
+    for _ in ui.loop(skip_first=False, timeout=Timer(35.0)):
+        if ui.appear(POPUP_CONFIRM):
+            break
+        on_map = ui.is_in_main()
+        if started and on_map and _active(ui):
+            score = _score(ui, len(course.seeds))
+            if score == previous == 0:
+                return True
+            previous = score
+            continue
+        previous = None
+        if on_map or ui.handle_guide_card(interval=1.0) or started:
+            continue
+        header = OCR_MINIGAME_REWARD.ocr_single_line(ui.device.image).replace(' ', '')
+        if not is_minigame_reward_header(header):
+            continue
+        label = OCR_MINIGAME_START.ocr_single_line(ui.device.image).replace(' ', '')
+        if label in ('开始', '开启挑战', '开始挑战'):
+            ui.device.click(MINIGAME_START_BUTTON)
+            started = True
+    logger.warning(f'T02 pl={spec.id}: race HUD missing after the entrance')
+    return False
+
+
+def _race(ui, course: Course, timer: Timer) -> bool:
+    """Hold the mount through the course without routing around seeds or dismounting at each point."""
+    flying = course.kind == 1
+    motion = FlyMotion if flying else MountMotion
+    if ui.is_mounted() and (not flying or ui.is_flying()):
+        # 10039 started on the player's winged mount, even on a 奔腾 course.
+        ui.nav_riding = True
+        ui.nav_flying = ui.is_flying()
+        logger.info('T02: already mounted at countdown')
+    elif flying:
+        if not ui.fly_takeoff(climb_s=0, heading=bearing(course.start, course.seeds[0])):
+            return False
+    elif not ui.mount_set(True):
+        return False
+    ui._nav_sync_speed_max(motion)
+    ui.device.screenshot_interval_set(ui.GOTO_SCREENSHOT_INTERVAL)
+    previous = None
+    index = 0
+    controller = None
+    lost = Timer(2.5)
+    vertical = 0
+    dash = Timer(1.5)
+    last_score = confirmed = 0
+    missed = Timer(1.3)
+    retried = set()
+    altitude = course.start[2]
+    last_time = timer.current_time()
+    try:
+        with ui.joystick as stick:
+            for _ in ui.loop(skip_first=False):
+                elapsed = timer.current_time()
+                if timer.reached():
+                    logger.warning(f'T02: timed out at {index}/{len(course.seeds)} after {elapsed:.1f}s')
+                    return False
+                # Flight-height estimates guide the two vertical controls only. They never prove
+                # the seed was picked up or that the race cleared.
+                altitude += vertical * min(elapsed - last_time, 1.0)
+                last_time = elapsed
+                if not ui.is_in_main():
+                    return False
+                active = _active(ui)
+                if not active:
+                    # The HUD and mount may both disappear on contact with the final seed.
+                    # Release immediately and require an independent final position fix.
+                    if index != len(course.seeds) - 1:
+                        return False
+                    stick.release()
+                    stick.fly_vertical_release()
+                elif flying:
+                    if not ui.is_flying() or ui.is_fly_up_locked():
+                        return False
+                    stamina = ui.flight_stamina()
+                    if stamina is not None and stamina < ui.FLY_STAMINA_LAND_MIN:
+                        return False
+                elif not ui.is_mounted():
+                    return False
+                fix = ui.minimap.update(ui.device.image, rotation=False)
+                if fix.position is None or fix.camera is None or fix.similarity < .68 or fix.inlier < .42:
+                    if not active:
+                        return False
+                    stick.release()
+                    stick.fly_vertical_release()
+                    controller = previous = None
+                    vertical = 0
+                    if lost.start().reached():
+                        return False
+                    continue
+                lost.clear()
+                here = fix.position
+                ui.device.stuck_record_clear()
+                if not fix.local:
+                    previous = None
+                # Only sample around crossings. A cloud frame may miss a 2.4 m seed even on a
+                # straight line. Confirm the game count before driving past a missed seed.
+                if active and (confirmed < index or math.dist(here, course.seeds[index][:2]) <= 6):
+                    score = _score(ui, len(course.seeds))
+                    if score is not None and score == last_score and confirmed <= score <= index + 1:
+                        confirmed = score
+                        if confirmed < index and missed.start().reached():
+                            if confirmed in retried:
+                                logger.warning(f'T02: seed {confirmed + 1} still missing on the HUD')
+                                return False
+                            logger.info(f'T02: HUD {confirmed}/{len(course.seeds)}, returning for seed {confirmed + 1}')
+                            retried.add(confirmed)
+                            index = confirmed
+                            controller = previous = None
+                            missed.clear()
+                        elif confirmed >= index:
+                            missed.clear()
+                    last_score = score
+                seed = course.seeds[index]
+                passed = crossed(previous, here, seed) and (not flying or abs(seed[2] - altitude) <= 2.4)
+                if passed or confirmed == index + 1:
+                    index += 1
+                    logger.info(f'T02: passed seed location {index}/{len(course.seeds)} in {elapsed:.1f}s')
+                    if index == len(course.seeds):
+                        return True
+                    seed = course.seeds[index]
+                    controller = None
+                if not active:
+                    return False
+                travel = bearing(previous, here) if previous and math.dist(previous, here) > 1 else None
+                previous = here
+                if controller is None:
+                    waypoint = Waypoint(seed[:2], threshold=2.4, height=seed[2], precise=True, timeout=15.0)
+                    controller = GotoController(waypoint, end=False, motion=motion)
+                if flying:
+                    delta = seed[2] - altitude
+                    rate = 4.0 if delta > 1.5 else -6.5 if delta < -1.5 else 0
+                    if rate != vertical:
+                        stick.fly_vertical_release()
+                        if rate > 0:
+                            stick.fly_up_hold()
+                        elif rate < 0:
+                            stick.fly_down_hold()
+                        vertical = rate
+                    if vertical:
+                        stick.action_keepalive()
+                    if math.dist(here, seed[:2]) <= 2.4:
+                        stick.release()
+                        continue
+                controller.camera_hint(fix.camera)
+                command = controller.step(here, elapsed, local=fix.local)
+                if command.action == 'steer':
+                    stick.camera = command.camera
+                    stick.steer(command.bearing, run=command.run)
+                    # PL20018 is 432 m in 40 seconds. Save the mount sprint for straight
+                    # approaches and retain the standard terrain, food and cooldown checks.
+                    if (course.kind == 0 and command.run and travel is not None
+                            and controller.start_distance - math.dist(here, seed[:2]) > 2
+                            and abs(angle_diff(command.bearing, travel)) < 10
+                            and dash.reached() and ui._nav_mount_dash_due(waypoint, here)):
+                        stick.dash()
+                        dash.reset()
+                elif command.action == 'release':
+                    stick.release()
+                elif command.is_end:
+                    logger.warning(f'T02: stopped before seed {index + 1} ({command.action})')
+                    return False
+    finally:
+        ui.device.screenshot_interval_set()
+    return False
+
+
+def mount_race(ui, spec: MinigameSpec) -> str:
+    course = Course.from_spec(spec)
+    if not course:
+        return SKIP
+    if not _start(ui, spec, course):
+        if not ui.is_in_main():
+            ui._mg_safe_exit()
+        return FAILED
+    logger.info(f'T02 pl={spec.id}: {len(course.seeds)} seeds, gold {course.gold}s, course limit {course.limit}s')
+    timer = Timer(course.limit).start()
+    try:
+        passed = _race(ui, course, timer)
+        finish_time = timer.current_time()
+    finally:
+        if ui.is_in_main():
+            ui._mg_dismount()
+    if not passed:
+        return FAILED
+    # Collect only after all the course locations and a natural transition back to the world.
+    # Exiting an unfinished race and walking to a random nearby chest is never a completion.
+    world = 0
+    for _ in ui.loop(skip_first=False, timeout=Timer(6.0)):
+        if ui.is_in_main() and not _active(ui):
+            world += 1
+            if world >= 2:
+                result = ui._mg_claim_all_rewards(spec, require_chest=True)
+                return result if finish_time <= course.gold else FAILED
+        else:
+            world = 0
+    return FAILED

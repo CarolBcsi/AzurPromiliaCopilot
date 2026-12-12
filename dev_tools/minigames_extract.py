@@ -1,6 +1,6 @@
 """
 Extract all open-world Exploration Challenges (`探索挑战`, objectType=101 -> playable.json) from AzurPromiliaData
-into `assets/map/minigames.json`.
+into `assets/map/minigames.json` and `assets/map/minigames_exploration.json`.
 
 Every entry carries:
 - `plane` (100000 / 101000), `region_id` (sub-region MapRegion id), `worldmap_id`, `playable_id`, `type`
@@ -25,6 +25,7 @@ from tasks.map.keywords import MapRegion
 
 DATA_ROOT = Path('/root/AzurPromiliaData/output/tables-3325092/tables')
 OUT_PATH = Path('assets/map/minigames.json')
+EXPLORATION_PATH = OUT_PATH.with_name('minigames_exploration.json')
 SCENE_TO_PLANE = {100: 100000, 101: 101000}
 
 
@@ -223,10 +224,45 @@ def extract(tables_dir: Path = DATA_ROOT, rich_data: dict | None = None, existin
     return out
 
 
+def extract_exploration(catalogue: dict, tables_dir: Path = DATA_ROOT) -> dict:
+    """Find reward-only encounters without removing them from the playable catalogue.
+
+    The non-story encounters offering 星识经验 match the 探索挑战 denominator in all nine regions.
+    This is an observed correlation, not an explicit field of RegionAreaPlayAbleTimes (13126).
+    Only exclude known IDs with fully resolved status rewards. Leave unfamiliar rewards eligible.
+    """
+    groups = set()
+    experience = set()
+    for row in json.loads((tables_dir / 'drop.json').read_text(encoding='utf-8'))['rows']:
+        group = int(row['dropId'])
+        groups.add(group)
+        # reward_type 10 (currency), currency 10 (星识经验).
+        if int(row['type']) == 10 and int(row['itemId']) == 10 and row['maxValue'] > 0:
+            experience.add(group)
+
+    rewards = {int(r['id']): str(r.get('statusReward') or '').strip()
+               for r in json.loads((tables_dir / 'playable.json').read_text(encoding='utf-8'))['rows']}
+    extra = defaultdict(list)
+    for rows in catalogue['planes'].values():
+        for row in rows:
+            pid = int(row['id'])
+            reward = rewards.get(pid, '')
+            if not reward or reward != row['reward']:
+                continue
+            parts = reward.split('|')
+            if all(p.isdigit() and int(p) in groups and int(p) not in experience for p in parts):
+                extra[int(row['type'])].append(pid)
+    return {'extra_by_type': {str(t): sorted(extra[t]) for t in sorted(extra)}}
+
+
 def main():
     payload = extract()
+    exploration = extract_exploration(payload)
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUT_PATH.write_text(json.dumps(payload, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
+    for path, data in ((OUT_PATH, payload), (EXPLORATION_PATH, exploration)):
+        text = json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n'
+        if not path.exists() or path.read_text(encoding='utf-8') != text:
+            path.write_text(text, encoding='utf-8')
     scored_total = sum(v['scored'] for v in payload['type_summary'].values())
     all_total = sum(v['total'] for v in payload['type_summary'].values())
     print(
@@ -235,6 +271,7 @@ def main():
         f'planes={{100000: {len(payload["planes"]["100000"])}, 101000: {len(payload["planes"]["101000"])}}}, '
         f'types={len(payload["type_summary"])}'
     )
+    print(f'{EXPLORATION_PATH}: {sum(map(len, exploration["extra_by_type"].values()))} extra encounters')
 
 
 if __name__ == '__main__':

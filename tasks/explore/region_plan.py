@@ -405,6 +405,9 @@ class ExplorePanelStore:
                     d_sum += int(pair[0])
                     t_sum += int(pair[1])
                     valid_any = True
+            if cat == 'challenge' and any(not regs[str(rid)].get(field_name) for rid in expected):
+                # A partial scan is not a smaller map. Use the complete candidate list below.
+                continue
             if valid_any and t_sum > 0:
                 out[cat] = (d_sum, t_sum)
         return out
@@ -782,8 +785,8 @@ def sync_explore_dashboard(
             totals['challenge'][0] += official['challenge'][0]
             totals['challenge'][1] += official['challenge'][1]
         elif pid in (100000, 101000):
-            from tasks.explore.minigames.data import minigame_targets
-            mgs = minigame_targets(pid)
+            from tasks.explore.minigames.data import exploration_challenge_targets
+            mgs = exploration_challenge_targets(pid)
             if mgs:
                 totals['challenge'][0] += record.summary(mgs)['known'] if record is not None else 0
                 totals['challenge'][1] += len(mgs)
@@ -911,7 +914,9 @@ def compute_all_region_summaries(
     Compute player-readable exploration progress, per-category ratios, and official `探索度`
     discrepancy diagnostics across all 10 open-world sub-regions (`新芽山谷` × 5, `弗利斯城邦` × 4, `夏露露村`).
     """
-    from tasks.explore.minigames.data import GUARDED_CHEST_CHALLENGE_TYPES, minigame_targets
+    from tasks.explore.minigames.data import (
+        GUARDED_CHEST_CHALLENGE_TYPES, exploration_challenge_targets, minigame_targets,
+    )
 
     if active_scan is None and panel_store is not None:
         active_scan = panel_store.get_active_scan()
@@ -1035,7 +1040,7 @@ def compute_all_region_summaries(
 
         # 7. Exploration Challenges & Minigames
         if pid in (100000, 101000):
-            mgs = _in_reg(minigame_targets(pid))
+            mgs = _in_reg(exploration_challenge_targets(pid))
             mg_open = sum(1 for t in mgs if record is None or record.available(t))
             open_remaining += mg_open
             off_mg = _off_pair('challenge')

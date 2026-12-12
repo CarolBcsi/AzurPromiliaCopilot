@@ -1,0 +1,141 @@
+"""Exploration panel and reward tiers answer different questions."""
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from module.config.config_file import ConfigFile
+from tasks.explore.minigames.data import exploration_challenge_targets, minigame_spec, minigame_specs
+from tasks.explore.minigames.runner import WorldMinigames
+from tasks.explore.minigames.stats import MinigameStats
+from tasks.explore.panel import RegionExploreStats, reconcile_route_record
+from tasks.explore.region_plan import ExplorePanelStore
+from tasks.map.route.record import RouteRecord
+from tasks.map.world.world import DONE, FAILED, SKIP
+
+
+def record(tmp_path):
+    return RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+
+
+def test_full_panel_does_not_invent_three_star_claims_or_extra_rewards(tmp_path):
+    rec = record(tmp_path)
+    for count in (21, 23):
+        stats = RegionExploreStats(100000, 100001, '倚风林地', challenge=(count, count))
+        reconcile_route_record(rec, [stats])
+        assert not rec.entries
+    stats = RegionExploreStats(100000, 100001, '倚风林地', challenge=(22, 22))
+    reconcile_route_record(rec, [stats])
+    for spec in minigame_specs(100000):
+        if spec.region == 100001:
+            assert rec.available(spec.to_route_target()) == (not spec.counts_for_exploration or spec.is_three_star)
+
+
+def test_partial_challenge_scan_cannot_shrink_a_plane(tmp_path):
+    panel = ExplorePanelStore(ConfigFile('apc', 'explore_panel', folder=str(tmp_path)))
+    totals = (22, 20, 26, 25, 34)
+    stats = [RegionExploreStats(100000, 100001 + i, str(i), challenge=(total, total))
+             for i, total in enumerate(totals)]
+    panel.save_plane_stats(100000, stats)
+    assert panel.plane_official_totals(100000)['challenge'] == (127, 127)
+    panel.save_plane_stats(100000, [RegionExploreStats(100000, 100003, '缘岩山地')])
+    assert 'challenge' not in panel.plane_official_totals(100000)
+
+
+def test_optional_activities_stay_available_after_panel_types(tmp_path):
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui._mg_stats = MinigameStats()
+    for _ in range(10):
+        ui._mg_stats.record(4, True, time.time())
+    calls = []
+    ui.sweep_minigame_types = lambda types, **kw: calls.extend(types)
+    ui.sweep_easy_to_hard(record=record(tmp_path))
+    candidates = {t.spawner for plane in (100000, 101000) for t in exploration_challenge_targets(plane)}
+    assert set(calls[:len(candidates)]) == candidates
+    assert 4 in calls[len(candidates):]
+
+
+def scored_board(spec):
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui.minimap = SimpleNamespace(position=spec.pos[:2])
+    ui.is_in_main = lambda: True
+    ui._mg_is_challenge_hud = ui.is_field_combat = lambda: False
+    ui._mg_settle = lambda *_: None
+    ui._mg_dismount = lambda: None
+    ui.harvest_nearby_chests = lambda **kw: pytest.fail('must not credit an arbitrary field chest')
+    ui.chest_count = 0
+
+    def go(_pid, pos, **kw):
+        ui.minimap.position = pos[:2]
+        return True
+
+    ui._mg_move_to = go
+    return ui
+
+
+@pytest.mark.parametrize('received, expected', [
+    ((False, True, True), FAILED), ((True, False, False), DONE), ((True, True, True), DONE),
+])
+def test_three_star_credit_needs_gold_not_any_reward(received, expected):
+    spec = minigame_spec(20275)
+    ui = scored_board(spec)
+    results = iter(received)
+    ui.interact_until_gone = lambda *a, **k: next(results)
+    assert ui._mg_claim_all_rewards(spec, require_chest=True) == expected
+    assert ui.chest_count == sum(received)
+
+
+def test_scored_rejects_missing_reward_data_and_unreached_finish():
+    spec = minigame_spec(10039)
+    ui = scored_board(spec)
+    ui.interact_until_gone = lambda *a, **k: pytest.fail('no confirmed finish')
+    assert ui._mg_claim_all_rewards(spec) == FAILED
+    assert ui._mg_claim_all_rewards(minigame_spec(62071)) == SKIP
+    ui._mg_is_challenge_hud = lambda: True
+    assert ui._mg_claim_all_rewards(minigame_spec(20275)) == FAILED
+
+
+def test_music_exit_requires_both_pause_controls_and_never_blindly_confirms():
+    from tasks.explore.minigames import runner
+
+    ui = WorldMinigames.__new__(WorldMinigames)
+    visible = {runner.MG_MUSIC_BLUE, runner.MG_MUSIC_PINK}
+    tapped = []
+
+    def pause():
+        visible.clear()
+        visible.update([runner.MG_MUSIC_RESUME, runner.MG_MUSIC_END])
+
+    ui.device = SimpleNamespace(key_back=pause)
+    ui.appear = lambda a: a in visible
+    ui.appear_then_click = lambda a: a in visible and (tapped.append(a) or True)
+    ui._mg_settle = lambda *_: None
+    ui.is_in_main = lambda: False
+    assert ui._mg_music_end()
+    visible.add(runner.POPUP_CONFIRM)
+    assert not ui._mg_music_end()
+    visible.clear()
+    visible.add(runner.MG_MUSIC_END)
+    assert not ui._mg_music_end()
+    assert tapped == [runner.MG_MUSIC_END]
+
+
+def test_pl20275_requires_both_medals_and_start_button_before_entering(monkeypatch):
+    import numpy as np
+    from tasks.explore.minigames import runner
+
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+    ui.is_in_main = lambda: False
+    matches = {runner.MG_DRAWER_GOLD, runner.MG_DRAWER_START}
+    ui.appear = lambda a: a in matches
+    clicked = []
+    ui.appear_then_click = lambda a, **kw: clicked.append(a) or True
+    monkeypatch.setattr(runner.OCR_MINIGAME_REWARD, 'ocr_single_line', lambda _: '奖国条件')
+    monkeypatch.setattr(runner.OCR_MINIGAME_START, 'ocr_single_line', lambda _: '开始')
+    assert not ui._mg_try_start_intro_drawer()
+    matches.add(runner.MG_DRAWER_SILVER)
+    assert ui._mg_try_start_intro_drawer()
+    matches.add(runner.POPUP_CONFIRM)
+    assert not ui._mg_try_start_intro_drawer()
+    assert clicked == [runner.MG_DRAWER_START]

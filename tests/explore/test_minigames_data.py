@@ -1,5 +1,11 @@
+import json
+from collections import Counter
+from dataclasses import replace
+
+from dev_tools.minigames_extract import extract_exploration
 from tasks.explore.minigames.data import (
     MINIGAME_ID_BASE,
+    exploration_challenge_targets,
     load_minigames,
     minigame_spec,
     minigame_specs,
@@ -31,6 +37,48 @@ def test_minigames_catalog_integrity():
         assert rt.object_id == MINIGAME_ID_BASE + s.id
         assert rt.plane in (100000, 101000)
         assert minigame_spec(s.id) == s
+
+
+def test_exploration_challenges_match_regional_panel_without_changing_raw_catalogue():
+    # Denominators read from the nine regional 探索挑战 rows, independently of the drop tables.
+    expected = {
+        100001: 22, 100002: 20, 100003: 26, 100004: 25, 100005: 34,
+        101001: 84, 101002: 28, 101003: 33, 101004: 20,
+    }
+    planes = (100000, 101000)
+    all_targets = [t for p in planes for t in minigame_targets(p)]
+    candidates = [t for p in planes for t in exploration_challenge_targets(p)]
+    assert len(all_targets) == len({t.key for t in all_targets}) == 330
+    assert len(candidates) == 292
+    assert Counter(t.region for t in candidates) == expected
+    assert candidates == [t for t in all_targets if minigame_spec(t.ref).counts_for_exploration]
+    assert sum(minigame_spec(t.ref).is_three_star for t in candidates) == 83
+    story = [s for s in minigame_specs() if s.is_story]
+    assert len(story) == 4 and all(not s.counts_for_exploration for s in story)
+    assert any(s.reward for s in story)  # A quest can have an ordinary-looking challenge reward.
+    extra = [s for s in minigame_specs() if not s.is_story and not s.counts_for_exploration]
+    assert Counter(s.type for s in extra) == {1: 1, 4: 12, 17: 12, 38: 9}
+    # A new playable of a known type is not excluded by its type alone.
+    assert replace(extra[0], id=999999, wm_id=999999).counts_for_exploration
+
+
+def test_exploration_extractor_keeps_unresolved_and_mixed_drop_groups(tmp_path):
+    def write(name, rows):
+        (tmp_path / f'{name}.json').write_text(json.dumps({'rows': rows}), encoding='utf-8')
+
+    rewards = ('2|3', '2|1', '2|9', '2|?', '', '1', '4')
+    write('playable', [{'id': i, 'statusReward': r} for i, r in enumerate(rewards, 1)])
+    write('drop', [
+        {'dropId': 1, 'type': 10, 'itemId': 1, 'maxValue': 5},
+        {'dropId': 1, 'type': 10, 'itemId': 10, 'maxValue': 20},
+        {'dropId': 2, 'type': 3, 'itemId': 10, 'maxValue': 1},
+        {'dropId': 3, 'type': 10, 'itemId': 2, 'maxValue': 30},
+        {'dropId': 4, 'type': 10, 'itemId': 10, 'maxValue': 0},
+    ])
+    catalogue = {'planes': {'100000': [
+        {'id': i, 'type': 55, 'reward': r or '2'} for i, r in enumerate(rewards, 1)
+    ]}}
+    assert extract_exploration(catalogue, tmp_path) == {'extra_by_type': {'55': [1, 7]}}
 
 
 def test_pointing_grass_and_wind_chime_have_exact_subobjects():

@@ -1,0 +1,230 @@
+"""T02 race geometry, timed travel and challenge-state boundaries."""
+from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+from alasio.base.timer import Timer
+
+from tasks.explore.minigames import race
+from tasks.explore.minigames.data import minigame_spec, minigame_specs
+from tasks.map.world.world import DONE, FAILED
+
+
+@pytest.fixture(autouse=True)
+def _dialog_and_counter(monkeypatch):
+    monkeypatch.setattr(race.OCR_MINIGAME_REWARD, 'ocr_single_line', lambda _: '奖励条件')
+    monkeypatch.setattr(race.OCR_MINIGAME_START, 'ocr_single_line', lambda _: '开始')
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (0, 13, 13))
+
+
+def test_t02_all_courses_keep_asset_order_and_independent_time_limits():
+    specs = minigame_specs(types=[2])
+    assert len(specs) == 19
+    for spec in specs:
+        course = race.Course.from_spec(spec)
+        assert course.seeds == tuple(spec.object_world_pos(o) for o in spec.objects_by_spawner(6040700))
+        assert course.start == spec.object_world_pos(spec.objects_by_tag('start')[0])
+        entrance = spec.objects_by_spawner(6040100, 6040110, 6040200, 6040210, 6040300, 6040310)
+        assert course.entrance == spec.object_world_pos(entrance[0])
+        assert course.gold == int(spec.parsed_params()['tier3'])
+        assert course.gold <= course.limit
+    course = race.Course.from_spec(minigame_spec(10053))
+    assert course.kind == 0 and course.gold == 30 and course.limit == 50 and len(course.seeds) == 13
+    # Ground course 10053 descends 16 m. A large delta from the entrance does not request flight.
+    assert min(p[2] for p in course.seeds) < course.start[2] - 15
+    assert race.Course.from_spec(minigame_spec(20039)).kind == 2
+    assert race.Course.from_spec(minigame_spec(10117)).limit == 180
+    assert race.Course.from_spec(minigame_spec(20017)).limit == 70
+
+
+def test_t02_invalid_course_skips_without_input():
+    spec = minigame_spec(10053)
+    for version in (replace(spec, int_param='tier3#99|tier1#50'), replace(spec, int_param=''),
+                    replace(spec, forbid_mount=True), replace(spec, objects=())):
+        assert race.Course.from_spec(version) is None
+
+
+def test_t02_interpolates_short_crossing_but_not_teleport_or_parallel_pass():
+    seed = (0, 0, 200)
+    assert race.crossed((-4, 0), (4, 0), seed)
+    assert not race.crossed((-4, 3), (4, 3), seed)
+    assert not race.crossed((-14, 0), (14, 0), seed)
+    assert not race.crossed(None, (4, 0), seed)
+
+
+def _ui():
+    ui = MagicMock()
+    ui.is_in_main.side_effect = lambda: not ui._mg_trigger_prompt.called or ui.device.click.called
+    ui.appear.return_value = False
+    ui.match_white.return_value = False
+    ui.loop.side_effect = lambda **kwargs: range(20)
+    ui._mg_move_to.return_value = True
+    ui._mg_trigger_prompt.return_value = '坐骑挑战'
+    ui._mg_is_challenge_hud.return_value = True
+    ui.handle_guide_card.return_value = False
+    ui.mount_set.return_value = True
+    ui.is_mounted.side_effect = lambda: ui.mount_set.called or ui.fly_takeoff.called
+    ui._mg_claim_all_rewards.return_value = DONE
+    ui.is_flying.return_value = True
+    ui.is_fly_up_locked.return_value = False
+    ui.flight_stamina.return_value = None
+    return ui
+
+
+@pytest.mark.parametrize('trigger', [None, 'overlay'])
+def test_t02_no_entrance_never_walks_to_finish_chests(trigger):
+    ui = _ui()
+    ui._mg_trigger_prompt.return_value = trigger
+    assert race.mount_race(ui, minigame_spec(10053)) == FAILED
+    ui.mount_set.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t02_pl10039_long_preview_and_automatic_mount(monkeypatch, clock):
+    spec = minigame_spec(10039)
+    ui = _ui()
+    remaining = [False] * 16 + [True, True]
+    ui.is_in_main.side_effect = lambda: not ui._mg_trigger_prompt.called or remaining.pop(0)
+    ui.is_mounted.side_effect = lambda: True
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (0, 15, 15))
+
+    def frames(timeout=None, **kw):
+        if timeout:
+            timeout.start()
+        for _ in range(25):
+            clock.tick(.8)
+            if timeout and timeout.reached():
+                break
+            yield None
+
+    ui.loop.side_effect = frames
+    course = race.Course.from_spec(spec)
+    assert race._start(ui, spec, course)
+    ui.device.click.assert_called_once_with(race.MINIGAME_START_BUTTON)
+    ui.is_in_main.side_effect = None
+    ui.is_in_main.return_value = True
+    ui._mg_is_challenge_hud.return_value = False
+    assert not race._race(ui, course, Timer(course.limit).start())
+    ui.mount_set.assert_not_called()
+    ui.fly_takeoff.assert_not_called()
+
+
+def test_t02_mismatched_course_total_is_not_a_valid_start():
+    ui = _ui()
+    assert not race._start(ui, minigame_spec(10039), race.Course.from_spec(minigame_spec(10039)))
+    ui.mount_set.assert_not_called()
+
+
+def test_t02_unconfirmed_hud_or_mount_failure_never_counts():
+    for hud, mount in ((False, True), (True, False)):
+        ui = _ui()
+        ui._mg_is_challenge_hud.return_value = hud
+        ui.mount_set.return_value = mount
+        assert race.mount_race(ui, minigame_spec(10053)) == FAILED
+        ui._mg_claim_all_rewards.assert_not_called()
+        ui.minimap.update.assert_not_called()
+
+
+def test_t02_start_pill_without_race_header_is_not_a_valid_drawer(monkeypatch):
+    ui = _ui()
+    ui.is_in_main.side_effect = [True] + [False] * 50
+    monkeypatch.setattr(race.OCR_MINIGAME_REWARD, 'ocr_single_line', lambda _: '')
+    monkeypatch.setattr(race.OCR_MINIGAME_START, 'ocr_single_line', lambda _: '开始')
+    assert race.mount_race(ui, minigame_spec(10053)) == FAILED
+    ui.device.click.assert_not_called()
+
+
+def _fix(x, z):
+    return SimpleNamespace(position=(x, z), camera=3, local=True, similarity=.93, inlier=.8)
+
+
+def test_t02_mid_race_hud_loss_or_localization_failure_releases_stick():
+    for fail_hud in (True, False):
+        ui = _ui()
+        ui._mg_is_challenge_hud.side_effect = [True] * 3 + [not fail_hud] * 20
+        ui.minimap.update.side_effect = [_fix(220, -395)] + [SimpleNamespace(position=None)] * 20
+        assert race.mount_race(ui, minigame_spec(10053)) == FAILED
+        ui.joystick.__exit__.assert_called_once()
+        ui.device.screenshot_interval_set.assert_called_with()
+        ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('at_finish', [True, False])
+def test_t02_disappearing_hud_requires_measured_final_seed(at_finish):
+    ui = _ui()
+    course = race.Course((0, 0, 0), (0, 0, 0), ((0, 8, 0), (0, 16, 0)), 0, 30, 50)
+    ui._mg_is_challenge_hud.side_effect = [True, False]
+    ui.minimap.update.side_effect = [_fix(0, 8), _fix(0, 16 if at_finish else 12)]
+    assert race._race(ui, course, Timer(50).start()) is at_finish
+
+
+def test_t02_flying_seeds_use_vertical_controls_without_repeated_mounting(clock):
+    ui = _ui()
+    course = race.Course((0, 0, 0), (0, 0, 0), ((0, 8, 4), (0, 16, -2.5)), 1, 30, 50)
+    ui.minimap.update.side_effect = [_fix(0, 0), _fix(0, 8), _fix(0, 16)]
+
+    def frames(**kwargs):
+        for _ in range(3):
+            clock.tick(1)
+            yield None
+
+    ui.loop.side_effect = frames
+    assert race._race(ui, course, Timer(50).start())
+    ui.fly_takeoff.assert_called_once()
+    ui.mount_set.assert_not_called()
+    stick = ui.joystick.__enter__.return_value
+    stick.fly_up_hold.assert_called_once()
+    stick.fly_down_hold.assert_called_once()
+    ui.joystick.__exit__.assert_called_once()
+
+
+def test_t02_timeout_cannot_open_rewards(clock):
+    ui = _ui()
+    ui.mount_set.side_effect = lambda _: clock.tick(51) or True
+    assert race.mount_race(ui, minigame_spec(10053)) == FAILED
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t02_partial_finish_cannot_claim_gold(monkeypatch, clock):
+    ui = _ui()
+    ui._mg_is_challenge_hud.side_effect = [True, True, False, False]
+    monkeypatch.setattr(race, '_race', lambda *args: clock.tick(36) or True)
+    assert race.mount_race(ui, minigame_spec(10053)) == FAILED
+    ui._mg_claim_all_rewards.assert_called_once()
+
+
+@pytest.mark.parametrize('safe, dashes', [(False, 0), (True, 1)])
+def test_t02_straight_sprint_only_with_navigation_clearance(safe, dashes, clock):
+    ui = _ui()
+    course = race.Course((0, 0, 0), (0, 0, 0), ((0, 40, 0),), 0, 30, 50)
+    ui.minimap.update.side_effect = [_fix(0, 0), _fix(0, 4), _fix(0, 8), _fix(0, 40)]
+    ui._nav_mount_dash_due.return_value = safe
+
+    def frames(**kw):
+        for _ in range(4):
+            clock.tick(.5)
+            yield None
+
+    ui.loop.side_effect = frames
+    assert race._race(ui, course, Timer(50).start())
+    assert ui.joystick.__enter__.return_value.dash.call_count == dashes
+
+
+def test_t02_pl10039_rechecks_missed_seed_from_the_counter(monkeypatch, clock):
+    ui = _ui()
+    course = race.Course((0, 0, 0), (0, 0, 0), ((0, 8, 0), (0, 25, 0)), 0, 30, 50)
+    # The minimap crossed the first seed but the two-frame count remained zero for more
+    # than the HUD update allowance. The controller must turn around before reaching seed 2.
+    ui.minimap.update.side_effect = [_fix(0, z) for z in (8, 12, 14, 16)]
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (0, 2, 2))
+
+    def frames(**kw):
+        for _ in range(4):
+            clock.tick(.8)
+            yield None
+
+    ui.loop.side_effect = frames
+    assert not race._race(ui, course, Timer(50).start())
+    assert ui.joystick.__enter__.return_value.steer.call_args.args[0] == 180
+    ui._mg_claim_all_rewards.assert_not_called()

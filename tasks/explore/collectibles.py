@@ -944,8 +944,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 selected.extend(reborn_egg_targets(pid))
             elif cat == 'minigame':
                 if pid in (100000, 101000):
-                    from tasks.explore.minigames.data import minigame_targets
-                    selected.extend(minigame_targets(pid))
+                    from tasks.explore.minigames.data import minigame_specs
+                    selected.extend(s.to_route_target() for s in minigame_specs(pid) if not s.is_story)
             else:
                 obj_cats.append(cat)
         if obj_cats:

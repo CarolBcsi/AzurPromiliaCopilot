@@ -165,10 +165,10 @@ def test_sync_explore_dashboard_uses_official_panel_and_live_focus(tmp_path):
     assert summary['facility'] == (19, 35)
     assert summary['scenic'] == (9, 18)
     assert summary['chest'] == (1, 83)
-    assert summary['challenge'][1] == 330
+    assert summary['challenge'][1] == 292
     assert cfg.ExploreChest.pair == (1, 83)
     assert cfg.ExploreFacility.pair == (19, 35)
-    assert cfg.ExploreChallenge.pair[1] == 330
+    assert cfg.ExploreChallenge.pair[1] == 292
     assert cfg.ExploreOverall.Eta == '进行中: 雾叶密林(49% 剩6项)'
     assert cfg.ExploreOverall.Value > 0 and cfg.ExploreOverall.Total > 0
 

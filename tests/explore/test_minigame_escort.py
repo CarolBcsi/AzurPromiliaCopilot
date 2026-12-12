@@ -19,6 +19,7 @@ def _ui(spec):
     ui.device = SimpleNamespace(image=None)
     ui.is_in_main = lambda: True
     ui.appear = lambda button: button == MG_SUBMAP_CHALLENGE_CHECK
+    ui.match_white = lambda *a, **kw: False
     ui.loop = lambda **kwargs: range(4)
     ui._mg_dismount = lambda: None
     ui.field_special_kibo = lambda: None
@@ -58,6 +59,32 @@ def test_t28_two_valid_reads_required(monkeypatch):
     monkeypatch.setattr(escort.OCR_RESCUED, 'ocr_single_line', lambda _: (0, 1, 1))
     monkeypatch.setattr(escort.OCR_ESCORTED, 'ocr_single_line', lambda _: (1, 0, 1))
     assert escort._escort_progress(ui) is None
+
+
+@pytest.mark.parametrize('pl', [20084, 20087, 20400])
+def test_t28_bright_background_keeps_double_counter_gate(pl, monkeypatch):
+    spec = minigame_spec(pl)
+    ui = _ui(spec)
+    assert spec.objects_by_tag('qibo01')[0].spawner == 279
+    assert spec.objects_by_tag('qibo02')[0].spawner == 281
+    ui.appear = lambda _btn: False
+    ui.match_white = lambda btn, **kw: btn == MG_SUBMAP_CHALLENGE_CHECK and kw['threshold'] == 215
+    rows = iter([(0, 0, 0), (0, 1, 1), (0, 1, 1)])
+    monkeypatch.setattr(escort.OCR_RESCUED, 'ocr_single_line', lambda _: next(rows))
+    monkeypatch.setattr(escort.OCR_ESCORTED, 'ocr_single_line', lambda _: (0, 1, 1))
+    assert escort._escort_progress(ui) == (0, 0)
+    ui.match_white = lambda *a, **kw: False
+    assert escort._escort_progress(ui) is None
+
+
+def test_t28_pl20087_waits_for_two_fresh_fixes_after_fight():
+    ui = _ui(minigame_spec(20087))
+    ui.appear = lambda _: False
+    headings = iter([True, False, True, True])
+    ui.match_white = lambda *a, **kw: next(headings)
+    positions = iter([(255.0, 371.7), (254.9, 371.6), (254.8, 371.5)])
+    ui.minimap.update = lambda *a, **kw: SimpleNamespace(position=next(positions), similarity=.96, inlier=.8)
+    assert escort._cage_position(ui) == (254.8, 371.5)
 
 
 def test_t28_waits_for_rescue_after_cage_interaction(monkeypatch):
@@ -209,6 +236,7 @@ def test_t26_accept_exact_reply_then_read_delayed_objective(monkeypatch):
     monkeypatch.setattr(escort.OCR_REPLIES, 'detect_and_ocr', lambda _: rows)
     goals = iter(((0, 5, 5), (0, 3, 3), (0, 3, 3)))
     monkeypatch.setattr(escort.OCR_HERD, 'ocr_single_line', lambda _: next(goals))
+    monkeypatch.setattr(escort.OCR_HERD_SCORE, 'ocr_single_line', lambda _: (0, 0, 0))
     assert escort._start_herd(ui, spec, 3)
     assert clicks == ['help']
 
@@ -217,15 +245,24 @@ def test_t26_no_confirmed_goal_never_walks_to_decorations(monkeypatch):
     spec = minigame_spec(12039)
     ui = _ui(spec)
     monkeypatch.setattr(escort.OCR_HERD, 'ocr_single_line', lambda _: (0, 0, 0))
+    monkeypatch.setattr(escort.OCR_HERD_SCORE, 'ocr_single_line', lambda _: (0, 0, 0))
     assert ui.solve_t26_dulu_herding(spec) == FAILED
     assert ui.moves == [spec.pos]
     assert not ui.chest_count and not ui.fights
 
 
-def _mock_drive(ui, animal, pen):
+def test_t26_night_counter_uses_large_score_when_slash_blends_into_grass(monkeypatch):
+    ui = _ui(minigame_spec(12039))
+    monkeypatch.setattr(escort.OCR_HERD, 'ocr_single_line', lambda _: (0, 0, 0))
+    monkeypatch.setattr(escort.OCR_HERD_SCORE, 'ocr_single_line', lambda _: (1, 2, 3))
+    assert escort._herd_count(ui, 3) == 1
+    assert escort._herd_count(ui, 5) is None
+
+
+def _mock_drive(ui, animal, pen, *, budget, delivered):
     ui.moves.append(pen)
     ui.minimap.position = pen[:2]
-    return True
+    return delivered()
 
 
 def test_t26_pen_and_herd_are_tagged_not_props(monkeypatch):
@@ -243,7 +280,7 @@ def test_t26_pen_and_herd_are_tagged_not_props(monkeypatch):
             side, rear, goal = ui.moves[1 + i * 3:4 + i * 3]
             assert goal == pen
             assert math.dist(side[:2], animal[:2]) > 5
-            assert math.dist(rear[:2], goal[:2]) == pytest.approx(math.dist(animal[:2], goal[:2]) + 6)
+            assert math.dist(rear[:2], goal[:2]) == pytest.approx(math.dist(animal[:2], goal[:2]) + 10)
         assert ui.chest_count == 3 and not ui.fights and ui.map_mount
 
 
@@ -303,21 +340,122 @@ def test_t26_rear_view_rejects_side_arrows_and_projects_live_dulu(monkeypatch):
     assert dulu.locate_dulu(image, here, 21, spawn) is None
 
 
-@pytest.mark.parametrize('status', ['stuck', 'arrive'])
-def test_t26_direct_drive_no_via_or_unchecked_stuck(monkeypatch, status):
-    from contextlib import nullcontext
+def test_t26_edge_markers_turn_the_camera_only_after_two_consistent_frames(monkeypatch):
+    from alasio.base.timer import Timer
+    from tasks.explore.minigames import dulu
+
+    ui = _ui(minigame_spec(12039))
+    ui.minimap.position = here = (441.27, 192.17)
+    expected = (438.6, 196.8)
+    hud = [
+        dulu.ChestIndicator((965, 213), 9, 'right'),
+        dulu.ChestIndicator((1050, 320), 14, 'right'),
+    ]
+    assert dulu._track(hud, here, 304, expected) == (None, 36)
+    records = iter([hud, hud] + [[dulu.ChestIndicator((640, 250), 9)]] * 2)
+    cameras = iter([304, 304, 340, 340])
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=here, similarity=.90, inlier=.8, camera=next(cameras)
+    )
+    turns = []
+    ui.camera_set = lambda angle, **kw: turns.append(angle) or False
+    monkeypatch.setattr(dulu, '_markers', lambda img: iter(next(records)))
+    animal = dulu._reacquire(ui, expected, Timer(10).start())
+    assert turns == [340] and not ui.moves
+    assert animal and math.dist(here, animal) == pytest.approx(9)
+    assert ui.map_camera == 337
+
+
+def test_t26_visible_animal_at_radius_094_and_clamped_arrow_are_distinct(monkeypatch):
+    from tasks.explore.minigames import dulu
+
+    monkeypatch.setattr(dulu, 'marker_centres', lambda _: [(371, 220), (1021, 265)])
+    monkeypatch.setattr(dulu, 'arrow_side', lambda *_: '')
+    monkeypatch.setattr(dulu.Digit, 'ocr_single_line', lambda *_: 11)
+    animal, clamped = list(dulu._markers(None))
+    assert animal.side == '' and clamped.side == 'right'
+    assert dulu._track([clamped], (434.33, 185.75), 303, (430.96, 195.44)) == (None, 36)
+    pos, aim = dulu._track([animal], (434.33, 185.75), 22, (430.96, 195.44))
+    assert pos and math.dist(pos, (430.96, 195.44)) < 5 and aim is None
+
+
+def test_t26_conflicting_arrows_and_multiple_visible_animals_are_not_targets():
+    from tasks.explore.minigames import dulu
+
+    right = dulu.ChestIndicator((965, 213), 9, 'right')
+    left = dulu.ChestIndicator((210, 220), 8, 'left')
+    assert dulu._track([right, left], (0, 0), 0, (0, 9)) == (None, None)
+    a = dulu.ChestIndicator((610, 245), 8)
+    b = dulu.ChestIndicator((750, 256), 10)
+    assert dulu._track([a, b], (0, 0), 0, (0, 9)) == (None, None)
+
+
+def test_t26_pl12039_nearer_second_animal_does_not_reverse_the_camera():
+    from tasks.explore.minigames import dulu
+
+    # 01:18:31: the 6 m marker at the left edge belongs to a different Dulu.
+    expected = (417.04, 204.81)
+    here = (413.3, 196.8)
+    left = dulu.ChestIndicator((241, 426), 6, 'left')
+    assert dulu._track([left], here, 328, expected) == (None, 36)
+    right = dulu.ChestIndicator((974, 498), 10, 'right')
+    assert dulu._track([left, right], here, 262, expected) == (None, 36)
+
+
+def test_t26_realigns_when_dulu_flees_sideways_and_stops_on_counter(monkeypatch):
+    from alasio.base.timer import Timer
     from tasks.explore.minigames import dulu
 
     ui = _ui(minigame_spec(12039))
     ui.minimap.position = (0, 0)
-    ui.joystick = nullcontext()
-    ui.device.screenshot_interval_set = lambda *a: None
-    ui._goto = lambda waypoint, end: ui.moves.append((waypoint.position, end)) or [status]
-    monkeypatch.setattr(dulu, '_observe', lambda *a: (0, 8))
-    assert dulu.drive_dulu(ui, (0, 6, 0), (0, 20, 0)) == (status == 'arrive')
-    assert ui.moves[0] == ((0, 8), False)
-    assert len(ui.moves) == (2 if status == 'arrive' else 1)
-    assert not ui.chest_detour
+    # First drive, then a sidestep when the animal darts right, then two pushes.
+    readings = iter([(0, 9), (4, 13), (4, 13), (2, 19)])
+    pen = (0, 25, 0)
+    monkeypatch.setattr(dulu, '_reacquire', lambda *a: next(readings))
+
+    def step(ui, here, dest):
+        ui.moves.append(dest)
+        if len(ui.moves) == 1:
+            ui.minimap.position = (0, 5)
+        elif len(ui.moves) == 3:
+            ui.minimap.position = (3, 11)
+        else:
+            ui.minimap.position = dest
+
+    monkeypatch.setattr(dulu, '_step', step)
+    assert dulu.drive_dulu(ui, (0, 8, 0), pen, budget=Timer(60).start(), delivered=lambda: len(ui.moves) == 4)
+    assert ui.moves[0] == (0, 6)
+    assert ui.moves[1][0] > 4 and ui.moves[1][1] < 13
+    for point, animal in zip(ui.moves[2:], [(4, 13), (2, 19)]):
+        assert math.dist(point, animal) == pytest.approx(3)
+        assert math.dist(point, pen[:2]) == pytest.approx(3 + math.dist(animal, pen[:2]))
+
+
+def test_t26_stall_stops_without_a_phantom_delivery(monkeypatch):
+    from alasio.base.timer import Timer
+    from tasks.explore.minigames import dulu
+
+    ui = _ui(minigame_spec(12039))
+    ui.minimap.position = (0, 0)
+    monkeypatch.setattr(dulu, '_reacquire', lambda *a: (0, 8))
+    monkeypatch.setattr(dulu, '_step', lambda ui, here, dest: ui.moves.append(dest))
+    assert not dulu.drive_dulu(ui, (0, 6, 0), (0, 20, 0), budget=Timer(60).start(), delivered=lambda: False)
+    assert ui.moves == [(0, 5), (0, 5)]
+
+
+def test_t26_run_releases_stick_before_screenshot():
+    from tasks.explore.minigames import dulu
+
+    ui = _ui(minigame_spec(12039))
+    ui.map_camera = 0
+    events = []
+    ui.device.touch_send = lambda builder: events.append(builder)
+    ui.device.stuck_record_clear = lambda: None
+    ui._mg_settle = lambda *_: events.append('settle')
+    dulu._step(ui, (0, 0), (0, 13))
+    assert events[0].commands[-2:] == ['u 1\n', 'c\n']
+    assert events[0].delay <= 1500
+    assert events[1:] == ['settle']
 
 
 def test_t28_reapproaches_the_reward_from_the_delivery_side():
@@ -331,3 +469,47 @@ def test_t28_reapproaches_the_reward_from_the_delivery_side():
     assert len(ui.moves) == 3 and ui.moves[0] == ui.moves[-1]
     assert math.dist(ui.moves[0][:2], ui.moves[1][:2]) == pytest.approx(2.4)
     assert ui.chest_count == 1
+
+
+def test_t28_pl11008_claim_at_solid_chest_rim(monkeypatch):
+    from tasks.chest.indicator import ChestIndicator
+
+    spec = minigame_spec(11008)
+    ui = _ui(spec)
+    ui.is_field_combat = lambda: False
+    ui.appear = lambda _: False
+    ui._mg_move_to = lambda *a, **k: False
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(487.84, -150.82), similarity=.98, inlier=.74, camera=258
+    )
+    marker = ChestIndicator((572, 316), 2)
+    seen = []
+    ui.interact_rows = lambda _: seen.append('read') or [SimpleNamespace(center=(809, 364))]
+    monkeypatch.setattr(escort, 'chest_indicators', lambda _: [marker])
+    assert escort.claim_escort_chest(ui, spec)
+    assert seen == ['read', 'read'] and ui.chest_count == 1
+    ui.interact_until_gone = lambda *a, **kw: False
+    assert not escort.claim_escort_chest(ui, spec)
+    assert ui.chest_count == 1
+
+
+@pytest.mark.parametrize('bad', ['side', 'range', 'ambiguous', 'camera', 'unconfirmed', 'combat'])
+def test_t28_solid_chest_rejects_unrelated_or_unconfirmed_indicators(monkeypatch, bad):
+    from tasks.chest.indicator import ChestIndicator
+
+    ui = _ui(minigame_spec(11008))
+    ui.appear = lambda _: False
+    ui.is_field_combat = lambda: bad == 'combat'
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(487.84, -150.82), similarity=.98, inlier=.74, camera=75 if bad == 'camera' else 258
+    )
+    markers = [ChestIndicator((572, 316), 5 if bad == 'range' else 2, 'left' if bad == 'side' else '')]
+    if bad == 'ambiguous':
+        markers.append(ChestIndicator((680, 310), 2))
+    if bad == 'unconfirmed':
+        ui.loop = lambda **kw: range(1)
+    monkeypatch.setattr(escort, '_open_reward', lambda *a: False)
+    monkeypatch.setattr(escort, 'chest_indicators', lambda _: markers)
+    ui.interact_until_gone = lambda *a, **kw: pytest.fail('must not tap an ambiguous chest')
+    assert not escort.claim_escort_chest(ui, minigame_spec(11008))
+    assert not ui.chest_count

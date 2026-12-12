@@ -71,35 +71,162 @@ def test_t31_incomplete_tracks_not_guessed(moves):
     assert tracker.slot() is None
 
 
+def _pick_ui(monkeypatch, pos):
+    wm = runner.WorldMinigames.__new__(runner.WorldMinigames)
+    wm.clicks = []
+    wm.device = SimpleNamespace(image=object(), click=wm.clicks.append)
+    fix = SimpleNamespace(position=pos[:2], camera=30, rotation=None, similarity=.98, inlier=.58)
+    wm.minimap = SimpleNamespace(update=lambda _: fix)
+    wm._mg_move_to = lambda *a, **kw: True
+    wm._t31_is_active = wm.is_in_main = lambda: True
+    wm.loop = lambda **kw: range(3)
+    wm.appear = lambda *args: False
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *args, **kw: ('藏在这里?', 'pick'))
+    return wm
+
+
 @pytest.mark.parametrize('found', [False, True])
 def test_t31_only_interacts_at_the_verified_slot_and_requires_reward_evidence(monkeypatch, found):
     spec = minigame_specs(types=[31])[0]
     pos = ordered_crates(spec)[2]
-    wm = runner.WorldMinigames.__new__(runner.WorldMinigames)
-    wm.device = SimpleNamespace(image=object())
-    wm.minimap = SimpleNamespace(position=pos[:2])
-    wm._mg_move_to = lambda *a, **kw: True
-    wm._t31_is_active = lambda: True
-    wm.is_in_main = lambda: True
-    wm.loop = lambda **kw: range(3)
-    wm.appear = lambda *args: False
-    requested = []
-    wm._mg_trigger_prompt = lambda sp, keywords, wait_s: requested.append(keywords) or '藏在这里?'
+    wm = _pick_ui(monkeypatch, pos)
     monkeypatch.setattr(OCR_WUMI_COUNT, 'ocr_single_line', lambda _: '1/1' if found else '0/1')
     assert wm._t31_try_crate(spec, pos) is found
-    assert requested == [('藏在这里',)]
-    wm.minimap.position = ordered_crates(spec)[1][:2]
-    assert not wm._t31_try_crate(spec, pos)
-    assert len(requested) == 1
+    assert wm.clicks == ['pick'] * (1 if found else 3)
 
 
-def test_t31_never_clicks_after_drifting_to_another_crate():
+def test_t31_never_clicks_after_drifting_to_another_crate(monkeypatch):
     spec = minigame_specs(types=[31])[0]
     crates = ordered_crates(spec)
-    wm = runner.WorldMinigames.__new__(runner.WorldMinigames)
-    wm._mg_move_to = lambda *a, **kw: True
-    wm._t31_is_active = wm.is_in_main = lambda: True
-    wm.minimap = SimpleNamespace(position=crates[4][:2])
-    wm._mg_face_nearby = lambda _: setattr(wm.minimap, 'position', crates[3][:2])
-    wm._mg_trigger_prompt = lambda *a, **k: pytest.fail('wrong crate')
+    wm = _pick_ui(monkeypatch, crates[4])
+    fix = wm.minimap.update(None)
+    positions = iter([crates[4][:2], crates[3][:2]] * 3)
+
+    def update(image):
+        fix.position = next(positions)
+        return fix
+
+    wm.minimap.update = update
     assert not wm._t31_try_crate(spec, crates[4])
+    assert not wm.clicks
+
+
+def test_t31_reacquires_the_same_slot_after_a_swallowed_click(monkeypatch):
+    spec = minigame_specs(types=[31])[0]
+    pos = ordered_crates(spec)[0]
+    wm = _pick_ui(monkeypatch, pos)
+    readings = iter(['0/1'] * 3 + ['1/1'])
+    monkeypatch.setattr(OCR_WUMI_COUNT, 'ocr_single_line', lambda _: next(readings))
+    assert wm._t31_try_crate(spec, pos)
+    assert wm.clicks == ['pick', 'pick']
+
+
+def test_t31_a_transient_or_unrelated_row_is_not_actionable(monkeypatch):
+    spec = minigame_specs(types=[31])[0]
+    pos = ordered_crates(spec)[2]
+    wm = _pick_ui(monkeypatch, pos)
+    rows = iter([('藏在这里?', 'pick'), None, ('藏在这里购买', 'forbidden')])
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *args, **kw: next(rows))
+    assert not wm._t31_select(ordered_crates(spec), pos)
+    assert not wm.clicks
+
+
+@pytest.mark.parametrize('trail, expected', [('both', 1), ('left', 0), ('right', 0), ('background', 0)])
+def test_t31_pair_already_at_rest_before_next_frame(monkeypatch, trail, expected):
+    """PL20242 at 22:49: the 609 ms gap hides a fast swap between the leftmost two crates."""
+    from tasks.explore.minigames import wumi_shuffle
+
+    idle = np.zeros((720, 1280, 3), dtype=np.uint8)
+    frame = idle.copy()
+    frame[410:450, 339:417] = (231, 203, 140)
+    if trail != 'right':
+        frame[421:438, 281:299] = (231, 203, 140)
+    if trail != 'left':
+        frame[406:439, 448:468] = (231, 203, 140)
+    if trail == 'background':
+        idle = frame.copy()
+    scores = iter([
+        .96, -.09, 1, .98, .84,  # initial jump and landing
+        1, -.04, 1, 1, .78,
+        1, .82, .99, 1, .84,  # all five crates grounded before the first exchange
+        1, -.05, .97, 1, .40,  # observed 1↔4
+        -.15, 1, 1, .99, .43,  # 0↔4
+        .98, -.22, 1, .99, .43,  # 1↔4
+        1, .03, .97, .53, .73,  # 1↔3
+        .78, .95, .13, .39, .83,  # hidden 0↔1, observed 2↔3
+        .99, .99, .77, .99, .83,
+    ])
+    monkeypatch.setattr(wumi_shuffle, '_similarity', lambda old, cur: next(scores))
+    tracker = WumiShuffle()
+    for elapsed in (0, 2.60, 3.78, 4.16, 5.03, 6.94, 9.49, 10.99, 11.97, 12.58, 13.04):
+        tracker.observe(frame if elapsed == 12.58 else idle, elapsed)
+    assert tracker.slot() == expected
+    assert tracker.swaps.count((0, 1)) == int(trail == 'both')
+
+
+@pytest.mark.parametrize('label, attempts', [('深藏器中·乌咪', 2), ('乌咪', 1), ('深藏器中购买', 1)])
+def test_t31_only_replays_when_the_original_challenge_returns(monkeypatch, label, attempts):
+    spec = minigame_specs(types=[31])[0]
+    wm = runner.WorldMinigames.__new__(runner.WorldMinigames)
+    wm.device = SimpleNamespace(image=object(), screenshot_interval_set=lambda *args: None)
+    wm.minimap = SimpleNamespace(position=ordered_crates(spec)[2][:2])
+    wm._mg_dismount = lambda: None
+    wm._mg_move_to = lambda *a, **kw: True
+    wm._t31_slot = 2
+    wm._t31_wait_shuffle_end = lambda *a: True
+    wm._t31_select = lambda *a: True
+    states = iter([False, False] * attempts)
+    wm._t31_is_active = lambda: next(states)
+    wm.is_in_main = lambda: True
+    wm.loop = lambda **kw: range(2)
+    wm.appear = lambda *args: False
+    requested = []
+    wm._mg_trigger_prompt = lambda sp, keywords, wait_s: requested.append(keywords) or keywords[0]
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *args, **kw: (label, object()))
+    assert wm.solve_t31_hidden_wumi_photo(spec) == 'failed'
+    assert requested == [('深藏器中',)] * attempts
+
+
+def test_t31_recovers_short_swap_even_when_both_crates_are_at_rest(monkeypatch):
+    """PL20243 00:48. Slot 3 jumps, exchanges with 2, then only a trail remains between 1 and 2."""
+    from tasks.explore.minigames import wumi_shuffle
+
+    idle = np.zeros((720, 1280, 3), dtype=np.uint8)
+    frame = idle.copy()
+    frame[410:426, 436:489] = (231, 203, 140)
+    frame[426:440, 514:595] = (231, 203, 140)
+    frame[439:452, 615:650] = (231, 203, 140)
+    scores = iter([
+        1, 1, 1, .2, 1,
+        1, 1, 1, .2, 1,
+        1, 1, 1, 1, 1,
+        1, 1, .16, .27, 1,
+        1, .89, .95, .99, .95,
+        .36, 1, 1, .29, 1,
+        1, 1, .22, .37, 1,
+        1, 1, 1, 1, 1,
+    ])
+    monkeypatch.setattr(wumi_shuffle, '_similarity', lambda old, cur: next(scores))
+    tracker = WumiShuffle()
+    for elapsed in (0, 2.64, 5.38, 6.02, 6.52, 8.60, 9.31, 9.87, 10.93, 12.04):
+        tracker.observe(frame if elapsed == 9.31 else idle, elapsed)
+    assert tracker.swaps == [(2, 3), (1, 2), (0, 3), (2, 3)]
+    assert tracker.slot() == 1
+
+
+def test_t31_sunlit_wood_can_settle_without_a_cool_colour_mask():
+    """PL20243 01:42. The first crate becomes wholly sunlit as it settles."""
+    from tasks.explore.minigames.wumi_shuffle import _similarity
+
+    face = np.full((94, 78, 3), (176, 128, 77), dtype=np.uint8)
+    face[34:44, 28:61] = (85, 49, 23)
+    face[44:62, 42:61] = (68, 32, 12)
+    face[65:77, 12:31] = (75, 43, 21)
+    sunlit = face.copy()
+    sunlit[:, :35] += 45
+    assert _similarity(face, sunlit) > 0.62
+    assert _similarity(face, np.roll(sunlit, 26, axis=0)) < 0.62
+    # Uniform dust or a bright HUD patch cannot supply positive evidence.
+    cloud = np.full_like(face, (238, 195, 119))
+    assert _similarity(cloud, cloud) == 0
+    assert _similarity(face[:, :42], sunlit[:, :42]) == 0

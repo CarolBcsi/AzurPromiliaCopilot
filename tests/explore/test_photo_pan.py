@@ -1,0 +1,81 @@
+"""Reproduce the subject geometry without saving any private viewfinder screenshots."""
+
+import cv2
+import numpy as np
+import pytest
+
+from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.photo import photo_pan_steps
+
+
+def _frame():
+    return np.full((720, 1280, 3), 91, dtype=np.uint8)
+
+
+def _steps(playable, image):
+    return list(photo_pan_steps(minigame_spec(playable), image))
+
+
+def _alert(image, x, y):
+    image[y:y + 16, x:x + 10] = (220, 54, 41)
+    image[y + 23:y + 29, x + 3:x + 10] = (235, 65, 53)
+
+
+def test_t21_priority_alert_reproduces_20247_and_falls_back_to_original_pattern():
+    image = _frame()
+    _alert(image, 575, 420)
+    steps = _steps(20247, image)
+    assert steps[0] == (0, 0)
+    assert steps[1] == pytest.approx((-38, 43), abs=1)
+    # Pans are relative. The extra probe must not drift the entire fallback grid.
+    assert np.array_equal(np.cumsum(steps, axis=0)[2:], np.cumsum(_steps(20247, None), axis=0)[1:])
+    # Moving the subject moves the pan. Never hard-code this stop's direction.
+    other = _frame()
+    _alert(other, 713, 261)
+    dx, dy = _steps(20247, other)[1]
+    assert dx > 0 and dy < 0
+
+
+def test_t21_priority_wooden_crate_reproduces_20245():
+    image = _frame()
+    image[566:584, 447:461] = (165, 133, 95)
+    image[575:579, 453:458] = (29, 19, 12)
+    assert _steps(20245, image)[1] == (-100, 55)  # one opening only
+    image[580:582, 449:452] = (26, 19, 16)
+    assert _steps(20245, image)[1] == pytest.approx((-138, 82), abs=2)
+
+
+def test_t21_lime_chick_near_bottom_reproduces_62053():
+    image = _frame()
+    cv2.ellipse(image, (420, 687), (37, 29), 0, 0, 360, (158, 192, 80), -1)
+    assert _steps(62053, image)[1] == pytest.approx((-161, 100), abs=1)
+    assert _steps(20245, image)[1] == (-100, 55)
+
+
+@pytest.mark.parametrize('playable', [10147, 20248])
+def test_t21_ambiguous_or_missing_subject_keeps_original_grid_and_extends_below(playable):
+    image = _frame()
+    _alert(image, 575, 420)
+    if playable == 20248:
+        _alert(image, 760, 475)
+    steps = _steps(playable, image)
+    assert steps == _steps(playable, None)
+    assert steps[:9] == [
+        (0, 0), (-100, 55), (100, 0), (100, 0), (0, -55), (-200, 0),
+        (0, -55), (100, 0), (100, 0),
+    ]
+    assert max(np.cumsum(steps, axis=0)[:, 1]) >= 95
+    assert all(0 < 640 + dx < 1280 and 0 < 360 + dy < 720 for dx, dy in steps)
+
+
+def test_20247_alert_seen_only_after_several_drags_inserts_correction():
+    frames = [_frame() for _ in range(20)]
+    _alert(frames[6], 561, 544)
+    samples = iter(frames)
+    spec = minigame_spec(20247)
+    steps = list(photo_pan_steps(spec, _frame(), latest=lambda: next(samples)))
+    base = _steps(20247, None)
+    # The opening view has no alert. Its later appearance must not shift later scan points.
+    assert steps[:8] == base[:8]
+    assert steps[8] == pytest.approx((-47, 91), abs=3)
+    assert np.array_equal(np.cumsum(steps, axis=0)[9:], np.cumsum(base, axis=0)[8:])

@@ -229,3 +229,17 @@ def test_monument_last_fraction_of_a_metre_releases_before_receiving_the_next_fr
     assert monument.MonumentSquare(ui, spec)._step_closer(step)
     assert [call[0] for call in touch.method_calls[-4:]] == ['wait', 'up', 'commit', 'send']
     assert 180 <= touch.wait.call_args.args[0] <= 320
+
+
+def test_pl10173_pillar_approach_cannot_go_through_the_first_tablet():
+    spec = minigame_spec(10173)
+    toggle, push, *_ = solve_t13_monument_square(spec)
+    board = monument.MonumentSquare(None, spec)
+    path = monument.pillar_bypass(push['stand_pos'][:2], toggle['pos'], board.tablets, board.floor)
+    assert len(path) == 2
+    pts = (push['stand_pos'], *path, toggle['pos'])
+    for a, b in zip(pts, pts[1:]):
+        for i in range(21):
+            p = tuple(x + (y - x) * i / 20 for x, y in zip(a, b))
+            assert math.dist(p[:2], push['box_pos'][:2]) > 1.5
+    assert not monument.pillar_bypass(path[-1][:2], toggle['pos'], board.tablets, board.floor)
