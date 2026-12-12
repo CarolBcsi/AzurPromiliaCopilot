@@ -480,12 +480,18 @@ class ExtraMinigameSolversMixin:
         starts = spec.objects_by_tag('base') or spec.objects_by_spawner(6021180)
         if not any(charts.values()) or len(starts) != 1:
             return SKIP
-        start_pos = spec.object_world_pos(starts[0])
-        if not self._mg_move_to(spec.plane, start_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=22.0):
-            return FAILED
         self._mg_dismount()
-        # PL20357 shows 触摸花瓣. A missing prompt or a non-world overlay is not a start.
-        if self._mg_trigger_prompt(spec, keywords=('触摸花瓣',), wait_s=3.8) != '触摸花瓣':
+        # PL62067 already showed the row at the route endpoint 1.86m from the
+        # flower. Walking onto the base turned the character away and lost it.
+        start_pos = spec.object_world_pos(starts[0])
+        prompt = self._mg_trigger_prompt(spec, keywords=('触摸花瓣',), wait_s=1.5)
+        if prompt is None and self.is_in_main() and not self.is_field_combat():
+            if not self._mg_move_to(spec.plane, start_pos, threshold=1.2, speed='walk',
+                                    allow_fly=False, timeout=12.):
+                return FAILED
+            self._mg_face_nearby(start_pos)
+            prompt = self._mg_trigger_prompt(spec, keywords=('触摸花瓣',), wait_s=3.8)
+        if prompt != '触摸花瓣':
             return FAILED
 
         self.device.screenshot_interval_set(0.1)

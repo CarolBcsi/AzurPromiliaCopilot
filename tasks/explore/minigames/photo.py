@@ -260,6 +260,83 @@ def _floors(mesh, point):
             if mesh.tags[t] != WATER_TAG and mesh.contains(t, point)]
 
 
+def _platform_beam(image):
+    """Find the bright vertical centre of the blue pillar on the moving flower."""
+    if getattr(image, 'shape', ()) != (720, 1280, 3):
+        return None
+    r, g, b = cv2.split(image[285:565, 440:825].astype(np.int16))
+    glow = ((b >= 222) & (b - r >= 55) & (b - g >= 17) & (g - r >= 23) & (g >= 134))
+    mask = cv2.morphologyEx(glow.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((7, 3), np.uint8))
+    _, _, stats, centres = cv2.connectedComponentsWithStats(mask)
+    hits = []
+    for (x, y, w, h, area), (cx, _) in zip(stats[1:].tolist(), centres[1:]):
+        if not (16 <= w <= 54 and 75 <= h <= 157 and h >= 2.2 * w and .23 <= area / (w * h) <= .74):
+            continue
+        # A floating orb and skill icons lack the thin shaft reaching the ground.
+        shaft = glow[y + h // 3:y + h, round(cx) - 6:round(cx) + 7]
+        if shaft.size and shaft.mean() > .65 and 417 <= y + 285 + h <= 552:
+            hits.append((round(cx) + 440, y + 285 + h))
+    return hits[0] if len(hits) == 1 else None
+
+
+def _only_layer(mesh, point, height):
+    layers = _floors(mesh, point)
+    return bool(layers) and all(abs(h - height) < 1. for h in layers)
+
+
+def on_platform(ui, spec, target):
+    """Check dry triangles containing the player, not the lowest one in a 6 m circle."""
+    if not ui._has_nav_context():
+        return False
+    here = ui.minimap.position
+    if here is None or math.dist(here, target[:2]) > 1.8:
+        return False
+    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    return (mesh is not None and mesh.vertex_y is not None
+            and _only_layer(mesh, here, target[2]) and _only_layer(mesh, target[:2], target[2]))
+
+
+def step_to_platform_beam(ui, spec, target):
+    """PL10148: the map put us within 0.11 m, but the beam was behind the character."""
+    from alasio.logger import logger
+
+    from assets.base.popup.asset import POPUP_CONFIRM
+    from tasks.map.control.joystick import walk_pulse
+    from tasks.map.control.waypoint import GotoController
+    from tasks.map.resource.resource import angle_diff
+
+    if not on_platform(ui, spec, target):
+        return False
+    mesh = ui.nav_walk(spec.plane).mesh
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=3.):
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat()
+                or ui.is_mounted() or ui.is_flying()):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        beam = _platform_beam(ui.device.image)
+        if (not beam or fix.position is None or fix.camera is None or not fix.local
+                or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, target[:2]) > 1.8):
+            return False
+        if (previous is None or math.dist(previous[0], fix.position) > .3
+                or abs(angle_diff(previous[1], fix.camera)) > 6 or math.dist(previous[2], beam) > 16):
+            previous = fix.position, fix.camera, beam
+            continue
+        # Estimate only the direction. Each pulse is shorter than the 1m interaction radius.
+        screen = math.degrees(math.atan2(beam[0] - 640, max(65., (570 - beam[1]) * 2.)))
+        direction = math.radians(fix.camera + GotoController.CONE_OFFSET + screen)
+        for distance in (0., .4, .85):
+            point = (fix.position[0] + distance * math.sin(direction),
+                     fix.position[1] + distance * math.cos(direction))
+            if not _only_layer(mesh, point, target[2]):
+                return False
+        logger.info(f'T21 pl={spec.id}: step towards visible beam {beam}, camera={fix.camera:.0f}')
+        walk_pulse(ui.device, screen, 325)
+        ui._mg_settle(.55)
+        return True
+    return False
+
+
 def terrace_approach(mesh, target):
     """Choose a dry takeoff spot and an unobstructed line to the beam on the balcony."""
     x, z, height = target
@@ -298,10 +375,30 @@ def terrace_approach(mesh, target):
     return min(candidates)[1] if candidates else None
 
 
-def approach_terrace(ui, spec, target):
+def photo_route_target(target):
+    """Route to the dry staging area when the roofed beam has a narrow exposed lip."""
+    from dataclasses import replace
+
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(target.ref)
+    if not spec or spec.type != 21 or spec.forbid_fly:
+        return target
+    beams = spec.objects_by_spawner(30127)
+    mesh = load_walk(spec.plane).mesh
+    if mesh is None or mesh.vertex_y is None or len(beams) != 1:
+        return target
+    launch = terrace_approach(mesh, spec.object_world_pos(beams[0]))
+    return replace(target, position=launch[:2], height=launch[2]) if launch else target
+
+
+def approach_terrace(ui, spec, target, *, from_stage=False):
     """Retry a roofed beam from the exposed side. None means the layout does not apply."""
     from alasio.logger import logger
 
+    from tasks.map.control.joystick import walk_pulse
+    from tasks.map.control.waypoint import GotoController
     from tasks.map.resource.resource import bearing
 
     if not ui._has_nav_context() or ui.nav_fly_has_stamina is not False:
@@ -312,6 +409,10 @@ def approach_terrace(ui, spec, target):
     launch = terrace_approach(mesh, target)
     if launch is None:
         return None
+    if from_stage and (ui.minimap.position is None or math.dist(ui.minimap.position, launch[:2]) > 4.):
+        return None
+    if not ui.nav_flight_clear_of_gates(spec.plane, launch[:2], target[:2]):
+        return False
     logger.info(f'T21 pl={spec.id}: approach the terrace from {launch[:2]}, floor={launch[2]:.1f}m')
     if not ui._mg_move_to(spec.plane, launch, threshold=.8, allow_fly=False, speed='walk', timeout=12.):
         return False
@@ -338,17 +439,22 @@ def approach_terrace(ui, spec, target):
         return False
     try:
         air = fix()
-        if air is None or air.camera is None:
+        if air is None or air.camera is None or not ui.is_flying():
             return False
         distance = math.dist(air.position, target[:2])
         if not 3.5 <= distance <= 14.:
             return False
-        with ui.joystick as stick:
-            stick.camera = air.camera
-            stick.hold(bearing(air.position, target), (distance - 2.2) / 4.9, run=False)
+        # Queue release with the touch. A 0.7s screenshot delay adds 3.4m to a
+        # joystick hold, enough to cross the whole balcony before dismounting.
+        direction = bearing(air.position, target) - air.camera - GotoController.CONE_OFFSET
+        walk_pulse(ui.device, direction, round(1000 * (distance - 2.2) / 4.9))
     finally:
         ui.fly_land(dismount=True, quick=True, drop_height=2.4)
     landed = fix()
     if landed is None or math.dist(landed.position, target[:2]) > 3.0:
+        return False
+    heights = _floors(mesh, landed.position)
+    logger.info(f'T21 pl={spec.id}: landed at {landed.position}, layers={[round(h, 1) for h in heights]}')
+    if not any(abs(h - target[2]) < 1. for h in heights):
         return False
     return ui._mg_move_to(spec.plane, target, threshold=.60, allow_fly=False, speed='walk', timeout=6.)

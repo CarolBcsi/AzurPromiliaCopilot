@@ -85,12 +85,21 @@ def _position(ui, spec, target, obstacles):
     fix = ui.minimap.update(ui.device.image, rotation=False)
     here = fix.position
     if (here is None or fix.plane != spec.plane or not fix.local
-            or fix.similarity < 0.68 or fix.inlier < 0.42 or math.dist(here, target[:2]) > 1.4):
+            or fix.similarity < 0.68 or fix.inlier < 0.42):
         return None
     height = ui.nav_height_here(here)
     if height is None or abs(height - target[2]) > 1.6:
         return None
-    if any(math.dist(here, other) <= radius for other, radius in obstacles):
+    clearance = min((math.dist(here, other) - r for other, r in obstacles), default=math.inf)
+    if clearance <= 0:
+        return None
+    # PL11021: 16 fresh readings gave 1.42–1.44 m to the treasure and
+    # 1.92–1.94 m to the nearby egg. Keep 0.5 m inside the actual 2 m action
+    # radius only when also at least 0.5 m outside every buffered obstacle.
+    radius = 1.4
+    if spec.objects_by_spawner(6040909) and obstacles and clearance >= 0.5:
+        radius = min(WorldInteraction_120.range, WorldInteraction_124.range) - 0.5
+    if math.dist(here, target[:2]) > radius:
         return None
     return here
 

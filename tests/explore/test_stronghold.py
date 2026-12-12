@@ -179,3 +179,34 @@ def test_pl11018_one_frame_green_completion_then_quest_tracker(monkeypatch, afte
                         lambda *args: next(readings, None) if ui.device.click.called else (3, 0))
     assert stronghold.clear_stronghold(ui, spec) == expected
     ui.device.click.assert_called_once_with('treasure')
+
+
+def test_pl11021_settled_on_outer_side_of_nest_can_claim_only_after_double_read(monkeypatch):
+    ui, spec, fix, _ = _scene(monkeypatch, 11021)
+    # PL11021 06:47, the coarse run and jump reached the egg, then the short
+    # walk coasted to the side of the nest opposite that competing interaction.
+    fix.position = (-490.04, 140.48)
+    ui.nav_height_here.return_value = 160.37
+    ui.device.click.side_effect = lambda _: ui.device.image.__setitem__(
+        (slice(282, 301), slice(35, 53)), (12, 168, 96))
+    assert stronghold.clear_stronghold(ui, spec) == DONE
+    ui.device.click.assert_called_once_with('treasure')
+    ui.field_fight.assert_not_called()
+
+
+@pytest.mark.parametrize('point, height', [
+    ((-490.04, 140.48), 139.36),  # same x,z but the lower layer
+    ((-490.18, 140.54), 160.37),  # beyond the reserved 0.5 m margin
+    ((-488.58, 139.54), 160.37),  # next to the egg after the jump
+    ((-489.16, 140.79), 160.37),  # 1.44 m but a closer competing prompt
+])
+def test_pl11021_checks_layer_and_egg_separation_before_acting(monkeypatch, point, height):
+    ui, spec, fix, _ = _scene(monkeypatch, 11021)
+    # Use a slightly closer alternative obstacle for the last case, within 1.8 m.
+    target = spec.object_world_pos(spec.objects[0])
+    obstacles = stronghold._other_interactions(spec, target)
+    if point == (-489.16, 140.79):
+        obstacles.append(((-489.16, 139.13), 1.3))
+    fix.position = point
+    ui.nav_height_here.return_value = height
+    assert stronghold._position(ui, spec, target, obstacles) is None

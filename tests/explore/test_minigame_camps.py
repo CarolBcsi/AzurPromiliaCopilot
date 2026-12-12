@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import cv2
 import numpy as np
 import pytest
 
@@ -291,3 +292,113 @@ def test_pl10254_special_guard_after_empty_chest_row_is_protected(monkeypatch):
     assert camps.clear_camp(ui, spec) == SKIP
     ui.field_fight.assert_not_called()
     assert not ui.chest_count
+
+
+def test_pl10168_close_plate_prevents_engagement_even_with_a_red_bar(monkeypatch):
+    ui, _ = _camp(10168, monkeypatch)
+    frame = np.full((720, 1280, 3), (50, 70, 30), np.uint8)
+    # The camera was between the two birds. A cyan highlight alone isn't a name plate.
+    cv2.ellipse(frame, (388, 159), (16, 16), 0, -90, 187, (65, 188, 234), 2)
+    assert not camps._close_plate(frame)
+    icon = camps.get_button(camps.KIBO_PLATE_ICON).templates[0].image
+    frame[134:174, 370:410] = cv2.resize(icon, (40, 40), interpolation=cv2.INTER_CUBIC)
+    cv2.ellipse(frame, (388, 159), (16, 16), 0, -90, 187, (65, 188, 234), 2)
+    assert camps._close_plate(frame)
+    ui.device.image = frame
+    monkeypatch.setattr(camps, 'enemy_bars', lambda _: [object()])
+    assert camps._observe(ui, 0) == (SKIP, None)
+    ui.field_fight.assert_not_called()
+
+
+def test_close_plate_interrupts_both_reads(monkeypatch):
+    ui, _ = _camp(10168, monkeypatch)
+    monkeypatch.setattr(camps, 'enemy_bars', lambda _: [object()])
+    plates = iter([False, True, False])
+    ui.loop = lambda **kw: range(3)
+    monkeypatch.setattr(camps, '_close_plate', lambda _: next(plates))
+    assert camps._observe(ui, 0) == (SKIP, None)
+    plates = iter([True, False, False])
+    assert camps._observe(ui, 0) == ('combat', None)
+
+
+@pytest.mark.parametrize('when', ['arrival', 'after_return'])
+def test_pl10168_rechecks_late_marker_and_steps_off_lid_once(monkeypatch, when):
+    from tasks.chest.indicator import ChestIndicator
+
+    ui, spec = _camp(10168, monkeypatch)
+    ui.device.image = object()
+    ui.minimap.position = (238.63, -164.69)  # 1.88 m from lid, 1.47 m from group.
+    chest = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
+    guard = camps._guards(spec)[0]
+
+    def move(plane, target, **kw):
+        assert not kw['allow_fly']
+        ui.minimap.position = (239.25, -165.26) if target == chest else target[:2]
+        return True
+
+    def markers(_):
+        if ui.minimap.position == (239.25, -165.26):
+            return [ChestIndicator((638, 598), 1)]
+        return [ChestIndicator((880, 554), 2)] if when == 'arrival' else []
+
+    ui._mg_move_to.side_effect = move
+    ui.interact_until_gone.return_value = False
+    monkeypatch.setattr('tasks.chest.indicator.chest_indicators', markers)
+    assert camps.clear_camp(ui, spec) == FAILED
+    expected = [guard, chest] if when == 'arrival' else [chest, guard, chest]
+    assert [c.args[1] for c in ui._mg_move_to.call_args_list] == expected
+    assert ui.chest_count == 0
+    ui.field_fight.assert_not_called()
+
+
+def test_pl10257_visits_offset_marker_and_watches_both_directions(monkeypatch):
+    ui, spec = _camp(10257, monkeypatch)
+    ui.minimap.position = (-457.38, 325.02)
+    ui.interact_until_gone.return_value = False
+    guard = camps._guards(spec)[0]
+    assert camps.clear_camp(ui, spec) == FAILED
+    assert [c.args[1] for c in ui._mg_move_to.call_args_list] == [spec.pos, guard]
+    assert ui._mg_move_to.call_args_list[0].kwargs['threshold'] == .75
+    assert [c.args[0] for c in ui.camera_set.call_args_list] == [
+        camps.bearing(spec.pos, guard), camps.bearing(guard, spec.pos)]
+    assert ui.chest_count == 0
+    ui.field_fight.assert_not_called()
+
+
+def test_pl10257_checks_safety_again_on_the_marker(monkeypatch):
+    ui, spec = _camp(10257, monkeypatch)
+    ui.minimap.position = (-457.38, 325.02)
+    ui.field_special_kibo = lambda: ('shiny',) if ui._mg_move_to.called else None
+    assert camps.clear_camp(ui, spec) == SKIP
+    assert ui._mg_move_to.call_count == 1
+    ui.camera_set.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+
+
+def test_pl10257_normal_fight_requires_post_marker_evidence(monkeypatch):
+    ui, spec = _camp(10257, monkeypatch)
+    ui.minimap.position = (-457.38, 325.02)
+    ui.is_auto_fighting = lambda: ui.camera_set.called and not ui.field_fight.called
+    assert camps.clear_camp(ui, spec) == DONE
+    ui.field_fight.assert_called_once()
+    assert ui.field_fight.call_args.kwargs['provoke'] is False
+    ui.interact_until_gone.assert_called_once()
+    assert ui.chest_count == 1
+
+
+@pytest.mark.parametrize('bad_fix', [False, True])
+def test_pl10257_anchor_walk_requires_a_fresh_fix_not_a_success_flag(monkeypatch, bad_fix):
+    ui, spec = _camp(10257, monkeypatch)
+    ui.minimap.position = (-457.38, 325.02)
+    ui.interact_until_gone.return_value = False
+
+    def move(plane, target, **kw):
+        ui.minimap.position = None if bad_fix else target[:2]
+        return False
+
+    ui._mg_move_to.side_effect = move
+    assert camps.clear_camp(ui, spec) == FAILED
+    assert ui.camera_set.called is not bad_fix
+    assert ui.interact_until_gone.called is not bad_fix
+    ui.field_fight.assert_not_called()

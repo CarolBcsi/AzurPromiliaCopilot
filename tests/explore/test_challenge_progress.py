@@ -342,3 +342,69 @@ def test_pl20275_claim_modal_cannot_hide_the_final_row(monkeypatch):
     assert rewards._collect_cluster(ui, 3, ui.minimap.position)
     assert clicks == ['open', 'open', 'open', 'dismiss', 'open']
     assert ui.chest_count == 3
+
+
+def test_pl20213_two_rows_at_lid_are_collected_without_inventing_gold():
+    from tasks.explore.minigames.rewards import open_reward
+
+    spec = minigame_spec(20213)
+    ui = scored_board(spec)
+    ui._mg_move_to = lambda *a, **k: False
+    ui.minimap.position = (156.15, 717.49)
+    counts = iter([2, 2, 2, 2, 1, 1, 0, 0])
+    ui.loop = lambda **kwargs: range(12)
+    ui.interact_rows = lambda _: [
+        SimpleNamespace(center=(810, y), button='open') for y in (335, 385)[:next(counts)]
+    ]
+    clicks = []
+    ui.device.click = clicks.append
+    positions = [spec.object_world_pos(o) for o in spec.objects_by_tag('chest_0', 'chest_1', 'chest_2')]
+    assert not open_reward(ui, spec, 'chest_2', cluster=positions)
+    assert clicks == ['open', 'open']
+    assert ui.chest_count == 2
+
+
+def test_pl20404_waits_out_transition_before_reward_popup(monkeypatch):
+    from tasks.explore.minigames import rewards
+
+    ui = scored_board(minigame_spec(20404))
+    clicks = []
+    ui.device.click = clicks.append
+    ui.appear = lambda a: a == rewards.GET_REWARD and ui.device.image == 'reward'
+    ui.appear_then_click = lambda *a, **k: clicks.append('dismiss')
+    ui.is_in_main = lambda: isinstance(ui.device.image, int)
+    ui.interact_rows = lambda _: [
+        SimpleNamespace(center=(810, y), button='open') for y in (335, 385)[:ui.device.image]
+    ]
+
+    def loop(**kwargs):
+        for frame in [2, 2, 1, 1, 'fading', 'reward', 'closing', 1, 1, 0, 0]:
+            ui.device.image = frame
+            yield None
+
+    ui.loop = loop
+    monkeypatch.setattr(rewards.Timer, 'reached', lambda self: True)
+    assert rewards._collect_cluster(ui, 2, ui.minimap.position)
+    assert clicks == ['open', 'open', 'dismiss', 'open']
+    assert ui.chest_count == 2
+
+
+@pytest.mark.parametrize('positions, expected', [
+    ([(-156.71, 658.66), (-156.72, 658.65)], (-156.72, 658.65)),
+    ([None, None], None),
+    ([(-156.71, 658.66), (-147.0, 658.65)], None),
+    ([(-90., 650.), (-90., 650.)], None),
+])
+def test_pl20102_stage_is_only_a_prior_after_song(positions, expected):
+    from unittest.mock import Mock
+    from tasks.explore.minigames.rewards import _music_finish_position
+
+    spec = minigame_spec(20102)
+    ui = scored_board(spec)
+    ui.loop = lambda **kwargs: range(len(positions))
+    ui.minimap.set_plane = Mock()
+    ui.minimap.update = Mock(side_effect=[
+        SimpleNamespace(position=p, local=True, similarity=.969, inlier=.47) for p in positions])
+    assert _music_finish_position(ui, spec) == expected
+    assert ui.minimap.set_plane.call_args_list[0].kwargs['position'] == (-157.54, 658.394)
+    assert ui.minimap.set_plane.call_count == (1 if expected else 2)

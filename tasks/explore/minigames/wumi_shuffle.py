@@ -49,6 +49,42 @@ def facing_crate(here, rotation, crates, target):
                for other in crates if other != target and math.dist(here, other[:2]) < 2.)
 
 
+def isolated_highlight(image, fix, crates, target):
+    """Only an isolated end crate can supply visual evidence for an unreadable arrow."""
+    from tasks.map.resource.resource import angle_diff, bearing
+
+    if (getattr(image, 'shape', ()) != (720, 1280, 3) or fix.camera is None or fix.rotation is not None
+            or len(crates) != 5 or target not in (crates[0], crates[-1])):
+        return False
+    dist = math.dist(fix.position, target[:2])
+    if dist > 1.25 or any(math.dist(fix.position, p[:2]) <= 2. for p in crates if p != target):
+        return False
+    angle = angle_diff(bearing(fix.position, target), fix.camera)
+    if abs(angle) > 75:
+        return False
+    # PL20242 at 06:43:59, the arrow was hidden. At 1.03 m, with every other
+    # crate over 2.19 m away, the projected lid was (723,457), outline x=689..778.
+    forward = dist * math.cos(math.radians(angle))
+    x = round(640 + 940 * dist * math.sin(math.radians(angle)) / (4 + forward))
+    y = round(500 - 46 * forward)
+    crop = image[y - 25:y + 104, x - 85:x + 85]
+    white = ((crop.min(axis=2) > 190) & (np.ptp(crop, axis=2) < 30)).astype(np.uint8)
+    if not .01 <= white.mean() <= .18:
+        return False
+    # Require both white sides and the top edge of the same perspective box.
+    # A single vertical line also occurs on the character and the combat HUD.
+    vertical = cv2.dilate(white, np.ones((1, 5), np.uint8))
+    sides = np.flatnonzero(vertical.sum(axis=0) >= 43)
+    top = cv2.dilate(white[:51], np.ones((7, 1), np.uint8))
+    for left in sides[sides < 66]:
+        for right in sides[sides > 104]:
+            if not 71 <= right - left <= 121 or abs((left + right) / 2 - 85) > 20:
+                continue
+            if top[:, left:right].mean(axis=1).max() >= .54:
+                return True
+    return False
+
+
 def _raised_face(reference, image, index):
     """A single airborne frame can establish the jump if the same face returns to its slot."""
     if index >= 3:

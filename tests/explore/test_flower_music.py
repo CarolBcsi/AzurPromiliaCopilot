@@ -429,3 +429,24 @@ def test_t18_batch_cost_is_measured_but_stalls_are_not_learned(monkeypatch):
     for _ in range(2):
         assert music.play_due(device, chords, 0, 0, timing=timing) == 1
         assert timing['overhead_ms'] == pytest.approx(3.)
+
+
+def test_pl62067_existing_petal_row_precedes_walk_and_overlay_never_retries():
+    ui = ExtraMinigameSolversMixin()
+    ui._mg_dismount = MagicMock()
+    ui.is_in_main = lambda: True
+    ui.is_field_combat = lambda: False
+    ui._mg_move_to = MagicMock(return_value=True)
+    ui._mg_face_nearby = MagicMock()
+    ui._t18_sync = MagicMock(return_value=None)
+    ui._mg_trigger_prompt = MagicMock(side_effect=['触摸花瓣', 'overlay', None, '触摸花瓣'])
+    ui.device = MagicMock()
+    spec = minigame_spec(62067)
+    assert ui.solve_t18_flower_music(spec) == FAILED
+    assert ui.solve_t18_flower_music(spec) == FAILED
+    ui._mg_move_to.assert_not_called()
+    ui._t18_sync.assert_called_once()
+    assert ui.solve_t18_flower_music(spec) == FAILED
+    ui._mg_move_to.assert_called_once()
+    ui._mg_face_nearby.assert_called_once_with(spec.object_world_pos(spec.objects_by_tag('base')[0]))
+    assert ui._t18_sync.call_count == 2

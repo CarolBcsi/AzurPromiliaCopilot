@@ -59,14 +59,19 @@ def _collect_cluster(ui, size, here):
             previous = None
             dismissed = True
             continue
-        if dismissed and not ui.is_in_main():
+        # A first reward can obscure the final interaction before GET_REWARD is
+        # visible (PL20404). Keep reading without tapping through that transition.
+        if (dismissed or tapped) and not ui.is_in_main():
+            previous = None
             continue
         dismissed = False
         if not ui.is_in_main() or ui.is_field_combat():
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)
-        if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
-                or math.dist(here, fix.position) > .6):
+        if fix.position is None or fix.similarity < .68 or fix.inlier < .42:
+            previous = None
+            continue
+        if math.dist(here, fix.position) > .6:
             return False
         rows = ui.interact_rows(CHEST_INTERACTIONS)
         ys = sorted(row.center[1] for row in rows)
@@ -138,12 +143,15 @@ def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=())
     if here is None or math.dist(here, pos[:2]) > 1.8:
         return False
     quantity = _cluster_size(ui, cluster, here) if cluster else 1
-    if tag == 'chest_2' and quantity < 3 and any(math.dist(here, other) <= 2.3 for other in others):
+    if tag == 'chest_2' and quantity == 1 and any(math.dist(here, other) <= 2.3 for other in others):
         return False
     # Each successful tap can leave another identical row. On PL20278 the second
     # input landed during the first opening animation. Allow a retry per row.
     if quantity > 1:
-        return _collect_cluster(ui, quantity, here)
+        # PL20213: two rows were visible before a move onto the lid made both
+        # disappear. Collect in place. Two rows alone do not identify the gold tier.
+        cleared = _collect_cluster(ui, quantity, here)
+        return cleared and (tag != 'chest_2' or quantity == 3)
     if not ui.interact_until_gone(CHEST_INTERACTIONS, wait=4.0, settle=0.6):
         if spec.type != 28 or not ui.is_in_main() or ui.is_field_combat():
             return False
@@ -169,6 +177,31 @@ def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=())
     return True
 
 
+def _music_finish_position(ui, spec):
+    """Reacquire the minimap after a minute with no world HUD. Only measured positions count."""
+    finish = spec.objects_by_tag('movePos')
+    if len(finish) != 1:
+        return None
+    # PL20102 moves the player 18.8m to a stage. Global search failed on the
+    # patterned floor. A local search recovered the stage at .969 similarity.
+    prior = spec.object_world_pos(finish[0])[:2]
+    ui.minimap.set_plane(spec.plane, position=prior, radius=24.)
+    last = None
+    for _ in ui.loop(skip_first=False, timeout=4.):
+        if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+            break
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(fix.position, prior) > 24.):
+            last = None
+            continue
+        if last is not None and math.dist(fix.position, last) <= .45:
+            return fix.position
+        last = fix.position
+    ui.minimap.set_plane(spec.plane)
+    return None
+
+
 def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
     """Open gold from its isolated side first. A lower tier or a nearby field chest cannot certify three stars."""
     tags = ('chest_2', 'chest_1', 'chest_0')
@@ -184,7 +217,7 @@ def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
 
     # Race rewards can be several hundred metres from the start. Only approach a reward
     # after the course has actually carried us to its finish, never fly to an unspawned chest.
-    here = ui.minimap.position
+    here = _music_finish_position(ui, spec) if spec.type == 18 else ui.minimap.position
     if here is None or min(math.dist(here, pos[:2]) for pos in positions.values()) > 35.0:
         logger.info(f'T{spec.type:02d} pl={spec.id}: not at the finish, no tier claim')
         return FAILED
@@ -201,8 +234,8 @@ def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
         # group cannot identify gold, but three verified chests account for every tier.
         if open_reward(ui, spec, tag, cluster=tuple(positions.values())):
             opened.append(tag)
-            if ui.chest_count - before >= 3:
-                break
+        if ui.chest_count - before >= 3:
+            break
     total = ui.chest_count - before
     logger.info(f'T{spec.type:02d} pl={spec.id}: {total} chests opened from {opened}')
     return DONE if 'chest_2' in opened or total == 3 else FAILED

@@ -3,10 +3,13 @@ import math
 import time
 
 import cv2
+import numpy as np
 
 from alasio.logger import logger
 
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
+from assets.kibo.plate.asset import KIBO_PLATE_ICON
+from module.base.button import get_button
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.enemy import enemy_bars
@@ -28,17 +31,56 @@ def _protected(ui):
     return False
 
 
+def _close_plate(frame):
+    """PL10168: a nearby 柔风鹰 had a 34 px cyan ring, twice the usual plate size."""
+    if getattr(frame, 'shape', None) != (720, 1280, 3):
+        return False
+    r, g, b = cv2.split(frame[48:600, 148:1110])
+    cyan = ((b > 118) & (cv2.subtract(b, r) > 43) & (cv2.subtract(g, r) > 24)
+            & (cv2.subtract(b, g) < 80)).astype(np.uint8)
+    closed = cv2.morphologyEx(cyan, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    _, _, stats, _ = cv2.connectedComponentsWithStats(closed)
+    for x, y, w, h, area in stats[1:].tolist():
+        if not (16 <= w <= 46 and 16 <= h <= 46 and .68 <= w / h <= 1.35 and .10 <= area / (w*h) <= .48):
+            continue
+        cx, cy = x + w // 2 + 148, y + h // 2 + 48
+        if (cx < 245 and cy < 205) or (cx > 800 and cy > 290):
+            continue
+        patch = cv2.cvtColor(frame[cy-38:cy+38, cx-38:cx+38], cv2.COLOR_RGB2GRAY)
+        # A larger or partially occluded plate can blur the white card motif.
+        # Accept the weaker match only with the white-on-dark level and card centre.
+        level = cv2.cvtColor(frame[cy-h//3:cy+h//3, cx-2*w:cx-w//2], cv2.COLOR_RGB2GRAY)
+        core = frame[cy-h//4:cy+h//4, cx-w//4:cx+w//4]
+        label = (.045 <= (level > 210).mean() <= .32 and (level < 115).mean() >= .45
+                 and (core.min(axis=2) > 200).mean() > .15)
+        for template in get_button(KIBO_PLATE_ICON).templates:
+            for scale in (1., 1.15, 1.25):
+                size = round(scale * max(w, h))
+                icon = cv2.resize(template.image_luma, (size, size), interpolation=cv2.INTER_CUBIC)
+                _, score, _, (u, v) = cv2.minMaxLoc(cv2.matchTemplate(patch, icon, cv2.TM_CCOEFF_NORMED))
+                if score >= (.60 if label else .73) and abs(u + size // 2 - 38) <= 6 and abs(v + size // 2 - 38) <= 10:
+                    return True
+    return False
+
+
 def _observe(ui, waves, opening=False):
     """Wait for two agreeing HUD reads. Return the number of waves cleared, or None off the challenge."""
     previous = None
     started = time.monotonic()
     turns = 0
+    blocked = False
     for _ in ui.loop(skip_first=False, timeout=18. if opening else 5.):
         if not ui.is_in_main():
             previous = None
             continue
         if _protected(ui):
             return SKIP, None
+        if not waves and _close_plate(ui.device.image):
+            # Do not move or start a fight during a fly-by. Once it passes, require
+            # two fresh reads again before resuming the ordinary camp checks.
+            previous = None
+            blocked = True
+            continue
         combat = bool(ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image))
         cleared = None
         if waves and ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.75):
@@ -77,7 +119,7 @@ def _observe(ui, waves, opening=False):
                 continue
             return state
         previous = state
-    return FAILED, None
+    return (SKIP if blocked else FAILED), None
 
 
 def _position(ui):
@@ -110,13 +152,20 @@ def _t12_lid_blocks_view(ui, here, reward, guard):
     chest_gap = math.dist(here, reward[:2])
     guard_gap = math.dist(here, guard[:2])
     separation = math.dist(reward[:2], guard[:2])
-    if not (.4 <= chest_gap <= 1.8 and 1.3 < guard_gap <= 3.0 and separation > 2.8
+    if not (.4 <= chest_gap <= 2.1 and 1.3 < guard_gap <= 3.0 and separation > 2.8
             and abs(reward[2] - guard[2]) < 1.5 and separation > guard_gap):
         return False
     if ui.device.image is None or ui.is_field_combat():
         return False
     near = [marker for marker in chest_indicators(ui) if marker.distance <= 3]
     return len(near) == 1 and near[0].distance in (1, 2) and abs(near[0].distance - chest_gap) <= 1.
+
+
+def _offset_camp(spec, reward, guard):
+    """At PL10257 the map marker is 8.4 m from both the guard and chest on the same plaza."""
+    return (spec.type == 12 and 5. <= math.dist(spec.pos[:2], reward[:2]) <= 12.
+            and math.dist(guard[:2], reward[:2]) <= 1.
+            and max(abs(spec.pos[2] - p[2]) for p in (guard, reward)) < 1.)
 
 
 def clear_camp(ui, spec):
@@ -134,6 +183,9 @@ def clear_camp(ui, spec):
     fights = 0
     returned = False
     rechecked = False
+    stepped_away = False
+    checked_anchor = False
+    offset = _offset_camp(spec, reward, guards[0])
     while time.monotonic() < deadline:
         state, cleared = _observe(ui, waves, bool(waves and not fights and not checked))
         progress = f', waves={cleared}/{waves}' if cleared is not None else ''
@@ -175,8 +227,43 @@ def clear_camp(ui, spec):
                     and (ui.is_field_combat() or ui.is_combo() or ui.is_auto_fighting())):
                 rechecked = True
                 continue
-            if returned:
+
+        # A first turn from 1.88 m did not expose the PL10168 marker. The later
+        # return at 1.1 m did, so check the new view before exhausting this stop.
+        if (not waves and not fights and not stepped_away and ui.is_in_main()
+                and _t12_lid_blocks_view(ui, here, reward, guards[0])):
+            if _protected(ui) or _close_plate(ui.device.image):
+                return SKIP
+            stepped_away = True
+            checked.add(0)
+            returned = False
+            logger.info(f'T12 pl={spec.id}: stepping away from the closed chest towards the guard')
+            ui._mg_move_to(spec.plane, guards[0], threshold=.85, speed='walk', allow_fly=False, timeout=5.)
+            if not ui.is_in_main() or _protected(ui):
+                return SKIP
+            ui._mg_settle(1.)
+            continue
+
+        if offset and not fights and not checked_anchor and .9 < math.dist(here, spec.pos[:2]) <= 3.:
+            # The route can arrive short and then turn straight towards the guard,
+            # never crossing the actual map marker. Check it once and face the spawn.
+            if not ui.is_in_main() or _protected(ui):
+                return SKIP
+            checked_anchor = True
+            logger.info(f'T12 pl={spec.id}: checking the offset challenge marker from {here}')
+            ui._mg_move_to(spec.plane, spec.pos, threshold=.75, speed='walk', allow_fly=False, timeout=6.)
+            if not ui.is_in_main() or _protected(ui):
+                return SKIP
+            fix = _position(ui)
+            if fix is None or math.dist(fix, spec.pos[:2]) > 3.:
                 return FAILED
+            if ui.is_field_combat() or ui.is_combo() or ui.is_auto_fighting() or _close_plate(ui.device.image):
+                continue
+            # A walk timeout can still leave us on the original approach. Use the
+            # measured position for the view, then recheck before going to the guard.
+            ui.camera_set(bearing(fix, guards[0]), threshold=20, trials=2)
+            ui._mg_settle(1.)
+            continue
 
         if incomplete or not fights:
             # Face the actual spawn, then recheck the battle state. If out of range take
@@ -189,12 +276,7 @@ def clear_camp(ui, spec):
                     return FAILED
                 if not ui.is_in_main() or _protected(ui):
                     return SKIP
-                if spec.type == 12 and _t12_lid_blocks_view(ui, here, reward, point):
-                    logger.info(f'T12 pl={spec.id}: stepping away from the closed chest towards the guard')
-                    ui._mg_move_to(spec.plane, point, threshold=.85, speed='walk', allow_fly=False, timeout=5.)
-                    if not ui.is_in_main() or _protected(ui):
-                        return SKIP
-                elif math.dist(here, point[:2]) > 3.:
+                if math.dist(here, point[:2]) > 3.:
                     ui._mg_move_to(spec.plane, point, threshold=2.5, speed='walk', allow_fly=False, timeout=12.)
                 elif math.dist(here, point[:2]) > 0.5:
                     ui.camera_set(bearing(here, point), threshold=25, trials=2)
@@ -210,6 +292,12 @@ def clear_camp(ui, spec):
         # the tagged golden chest. Unrelated 调查/开启 rows and distant loot do not count.
         if not ui.is_in_main() or _protected(ui):
             return SKIP
+        if offset and not fights and math.dist(here, reward[:2]) <= 1.4:
+            # PL10257: a goto at 0.70 m would do nothing. Look back at the
+            # approach before the last observation, without provoking anything.
+            ui.camera_set(bearing(here, spec.pos), threshold=20, trials=2)
+            ui._mg_settle(1.)
+            continue
         ui._mg_move_to(spec.plane, reward, threshold=1.4, allow_fly=False, timeout=20.)
         if ui.is_in_main() and not ui.is_field_combat():
             ui._mg_face_nearby(reward)

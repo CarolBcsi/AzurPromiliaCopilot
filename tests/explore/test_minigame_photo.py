@@ -184,3 +184,109 @@ def test_t21_losing_fix_midair_lands_without_horizontal_input(monkeypatch):
     ui.fly_takeoff.assert_called_once()
     ui.fly_land.assert_called_once()
     ui.joystick.__enter__.assert_not_called()
+
+
+def test_t21_10149_route_to_open_pad_preserves_original_record():
+    from tasks.explore.minigames.photo import photo_route_target, terrace_approach
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(10149)
+    original = spec.to_route_target()
+    stage = photo_route_target(original)
+    beam = spec.object_world_pos(spec.objects_by_spawner(30127)[0])
+    assert (*stage.position, stage.height) == terrace_approach(load_walk(spec.plane).mesh, beam)
+    assert stage.key == original.key and stage.ref == original.ref
+    assert stage.height == pytest.approx(214.57, abs=.1)
+    flower = minigame_spec(10148).to_route_target()
+    assert photo_route_target(flower) == flower
+
+
+@pytest.mark.parametrize('bad', ['none', 'missing', 'ambiguous', 'drift', 'ledge', 'combat'])
+def test_t21_10148_approach_visible_beam_only_on_the_same_deck(monkeypatch, bad):
+    from unittest.mock import MagicMock
+
+    import numpy as np
+
+    from tasks.explore.minigames import photo
+    from tasks.map.control import joystick
+
+    spec = minigame_spec(10148)
+    ui = MagicMock()
+    ui.minimap.position = (-399.56, 172.65)
+    ui.appear.return_value = ui.is_mounted.return_value = ui.is_flying.return_value = False
+    ui.is_field_combat.return_value = bad == 'combat'
+    fix = SimpleNamespace(position=ui.minimap.position, local=True, camera=184., similarity=.95, inlier=.82)
+    ui.minimap.update.return_value = fix
+    frame = np.full((720, 1280, 3), 75, np.uint8)
+    frame[363:469, 552:568] = (101, 173, 247)
+    frame[370:395, 542:578] = (101, 173, 247)
+
+    def frames(**kw):
+        ui.device.image = frame
+        yield None
+        if bad == 'missing':
+            ui.device.image = np.zeros_like(frame)
+        if bad == 'ambiguous':
+            frame[363:469, 712:728] = (101, 173, 247)
+            frame[370:395, 702:738] = (101, 173, 247)
+        if bad == 'drift':
+            fix.camera = 120.
+        yield None
+
+    ui.loop = frames
+    monkeypatch.setattr(photo, '_floors', lambda _, p: [137.6] if bad == 'ledge' and p[1] < 172.2 else [171.7])
+    pulse = MagicMock()
+    monkeypatch.setattr(joystick, 'walk_pulse', pulse)
+    assert photo.step_to_platform_beam(ui, spec, spec.pos) is (bad == 'none')
+    if bad == 'none':
+        pulse.assert_called_once_with(ui.device, pytest.approx(-21.6, abs=1.), 325)
+    else:
+        pulse.assert_not_called()
+    ui.device.click.assert_not_called()
+    ui.fly_takeoff.assert_not_called()
+
+
+def test_t21_10148_low_neighbouring_terrain_does_not_trigger_second_flight():
+    from unittest.mock import MagicMock
+
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(10148)
+    ui = MagicMock()
+    ui.nav_fly_has_stamina = False
+    ui.nav_walk.return_value = load_walk(spec.plane)
+    ui.minimap.position = (-399.56, 172.65)
+    ui._mg_target_above_ground.return_value = 34.3
+    ui.nav_has_roof_above.return_value = False
+    assert not runner.WorldMinigames._mg_climb_upper_platform_if_needed(ui, spec, spec.pos)
+    ui._goto_fly.assert_not_called()
+    ui.nav_height_set.assert_not_called()
+
+
+@pytest.mark.parametrize('lower', [True, False])
+def test_t21_10149_rechecks_floor_after_bounded_glide(monkeypatch, lower):
+    from unittest.mock import MagicMock
+    from tasks.explore.minigames import photo
+    from tasks.map.control import joystick
+
+    spec = minigame_spec(10149)
+    target = spec.object_world_pos(spec.objects_by_spawner(30127)[0])
+    pad = (618.737, -255.566, 214.57)
+    ui = MagicMock()
+    ui.nav_fly_has_stamina = False
+    ui.is_field_combat.return_value = False
+    ui.minimap.position = pad[:2]
+    ui.loop.side_effect = lambda **kw: range(1)
+    ui._mg_move_to.return_value = True
+    ui.minimap.update.side_effect = [
+        SimpleNamespace(position=p, local=True, camera=333., similarity=.97, inlier=.72)
+        for p in (pad[:2], pad[:2], target[:2])
+    ]
+    monkeypatch.setattr(photo, 'terrace_approach', lambda *args: pad)
+    monkeypatch.setattr(photo, '_floors', lambda _, p: [pad[2]] if p == pad[:2] else [207.6 if lower else 219.])
+    pulse = MagicMock()
+    monkeypatch.setattr(joystick, 'walk_pulse', pulse)
+    assert photo.approach_terrace(ui, spec, target, from_stage=True) is not lower
+    pulse.assert_called_once_with(ui.device, pytest.approx(0., abs=.1), 1184)
+    ui.fly_land.assert_called_once()
+    assert ui._mg_move_to.call_count == (1 if lower else 2)

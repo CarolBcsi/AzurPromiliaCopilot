@@ -164,6 +164,100 @@ def test_t31_never_clicks_after_drifting_to_another_crate(monkeypatch):
     assert not wm.clicks
 
 
+def _end_outline():
+    # PL20242 at 06:43:59. Position (244.79, 1116.38), camera 254.1°, no arrow.
+    # The left part of the top edge was hidden by the character.
+    frame = np.full((720, 1280, 3), 54, np.uint8)
+    frame[458:460, 701:757] = 238
+    frame[467:530, 689:691] = 235
+    frame[481:544, 776:778] = 234
+    return frame
+
+
+@pytest.mark.parametrize('bad', [
+    'none', 'missing_side', 'missing_lid', 'wrong_projection', 'wrong_facing', 'adjacent', 'bright', 'transient',
+])
+def test_064319_only_the_isolated_end_crate_can_replace_a_missing_arrow(monkeypatch, bad):
+    crates = ordered_crates(minigame_spec(20242))
+    ui = _pick_ui(monkeypatch, (244.79, 1116.38))
+    fix = ui.minimap.update(None)
+    fix.camera = 254.1
+    frame = _end_outline()
+    if bad == 'missing_side':
+        frame[480:550, 775:780] = 54
+    elif bad == 'missing_lid':
+        frame[458:460] = 54
+    elif bad == 'wrong_projection':
+        frame = np.roll(frame, -120, axis=1)
+    elif bad == 'wrong_facing':
+        fix.rotation = 151.
+    elif bad == 'adjacent':
+        fix.position = (243.26, 1115.54)
+    elif bad == 'bright':
+        frame[:] = 255
+
+    def frames(**kw):
+        ui.device.image = frame
+        yield None
+        if bad == 'transient':
+            ui.device.image = np.zeros_like(frame)
+        yield None
+
+    ui.loop = frames
+    monkeypatch.setattr('tasks.map.control.joystick.walk_pulse', lambda *args: None)
+    ui._mg_settle = lambda *_: None
+    assert ui._t31_select(crates, crates[4]) is (bad == 'none')
+    assert ui.clicks == (['pick'] if bad == 'none' else [])
+
+
+def test_064319_stop_coasting_then_correct_laterally_before_facing(monkeypatch):
+    spec = minigame_spec(20242)
+    crates = ordered_crates(spec)
+    stand = crate_approach(spec, crates, 4)
+    ui = _pick_ui(monkeypatch, stand)
+    fix = ui.minimap.update(None)
+    fix.camera = 252.4
+    # First fix still lies in the correct slot, but the next two are 0.70 m
+    # from its neighbour. Recover, turn, then require two new prompt frames.
+    stream = [
+        ((243.97, 1115.56), 233.),
+        ((243.26, 1115.54), 350.), ((243.28, 1115.55), 350.),
+        (stand[:2], 66.), (stand[:2], 66.),
+        (stand[:2], 330.), (stand[:2], 330.),
+    ]
+    moves = []
+
+    def frames(**kw):
+        for i, (fix.position, fix.rotation) in enumerate(stream):
+            ui.frame = i
+            yield None
+
+    ui.loop = frames
+    ui._mg_settle = lambda *_: None
+    ui.device.click = lambda row: ui.clicks.append((ui.frame, row))
+    monkeypatch.setattr('tasks.map.control.joystick.walk_pulse',
+                        lambda _, heading, ms: moves.append((ui.frame, heading, ms)))
+    assert ui._t31_select(crates, crates[4], stand)
+    assert [i for i, _, _ in moves] == [2, 4]
+    assert [ms for _, _, ms in moves] == [420, 95]
+    assert moves[0][1] == pytest.approx(68 - 252.4 + 3, abs=1.)
+    assert ui.clicks == [(6, 'pick')]
+
+
+@pytest.mark.parametrize('guard', ['popup', 'combat'])
+def test_t31_abort_repositioning_when_the_scene_changes(monkeypatch, guard):
+    spec = minigame_spec(20242)
+    crates = ordered_crates(spec)
+    ui = _pick_ui(monkeypatch, crates[4])
+    visits = []
+    ui._mg_move_to = lambda *a, **k: visits.append(a[1]) or False
+    ui.appear = lambda a: guard == 'popup' and a == runner.POPUP_CONFIRM
+    ui.is_field_combat = lambda: guard == 'combat'
+    assert not ui._t31_try_crate(spec, crates[4])
+    assert visits == [crate_approach(spec, crates, 4)]
+    assert not ui.clicks
+
+
 def test_t31_reacquires_the_same_slot_after_a_swallowed_click(monkeypatch):
     spec = minigame_specs(types=[31])[0]
     pos = ordered_crates(spec)[0]

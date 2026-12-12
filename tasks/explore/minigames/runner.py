@@ -491,11 +491,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return False
         tx, tz, ty = pos_3d
         if spec.type == 21:
-            from tasks.explore.minigames.photo import approach_terrace
+            from tasks.explore.minigames.photo import approach_terrace, on_platform
 
             terrace = approach_terrace(self, spec, pos_3d)
             if terrace is not None:
                 return terrace
+            if on_platform(self, spec, pos_3d):
+                logger.info(f'T21 pl={spec.id}: already on the beam layer, skipping a second flight')
+                return False
         if hasattr(self, 'nav_has_roof_above') and self.nav_has_roof_above(spec.plane, (tx, tz), ty):
             return False
         above = self._mg_target_above_ground(spec.plane, tx, tz, ty)
@@ -1289,12 +1292,22 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         (`cameraValid == true`), sweep around `oriForward` until snapping `SCENIC_SHUTTER` + closing
         `pagePhotoPreview` dispatches `ProtoPlayableEnd` and auto-closes `pagePhotographPlayable` to `page_main`.
         """
+        from tasks.explore.minigames.photo import approach_terrace, camera_order, photo_pan_steps, step_to_platform_beam
+
         beams = spec.objects_by_spawner(30127)
         pos = spec.object_world_pos(beams[0]) if beams else spec.pos
         here0 = getattr(getattr(self, 'minimap', None), 'position', None)
         if here0 is not None and math.dist(here0, pos[:2]) <= 6.0:
             self._mg_dismount()
-        self._mg_move_to(spec.plane, pos, threshold=0.60, allow_fly=not spec.forbid_fly, speed='walk', timeout=22.0)
+        staged = None
+        if (here0 is not None and 4. <= math.dist(here0, pos[:2]) <= 16.
+                and not spec.forbid_fly and self.collectible_flight_enabled(spec.plane)):
+            self._mg_dismount()
+            staged = approach_terrace(self, spec, pos, from_stage=True)
+            if staged is False:
+                return FAILED
+        if staged is None:
+            self._mg_move_to(spec.plane, pos, threshold=.60, allow_fly=not spec.forbid_fly, speed='walk', timeout=22.)
         self._mg_dismount()
         self._mg_face_nearby(pos)
         t21_kws = (
@@ -1302,11 +1315,18 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             '拍照', '拍摄', '寻觅', '潜影', '挑战', '调查', '查看',
         )
         trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=5.2)
-        if trig is None:
+        corrected = False
+        for _ in range(3):
+            if trig is not None or not step_to_platform_beam(self, spec, pos):
+                break
+            corrected = True
+            trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=2.1)
+        if trig is None and not corrected:
             self._mg_move_to(spec.plane, pos, threshold=0.50, allow_fly=False, speed='walk', timeout=7.0)
             self._mg_face_nearby(pos)
             trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=3.8)
-        if trig is None and self._mg_climb_upper_platform_if_needed(spec, pos, threshold=1.0):
+        if (trig is None and not corrected and staged is None
+                and self._mg_climb_upper_platform_if_needed(spec, pos, threshold=1.0)):
             self._mg_face_nearby(pos)
             trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=5.0)
         if trig is None:
@@ -1325,8 +1345,6 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         cams = [o for o in spec.objects if o.tag == '1' or o.spawner in (18060, 18064)]
         total_cams = max(len(cams), 1)
         valid_indices = t21_valid_camera_indices(spec)
-        from tasks.explore.minigames.photo import camera_order, photo_pan_steps
-
         # Hard wall-clock bound: if the composition never locks, bail cleanly instead of spinning the
         # pan/shutter/close cycle until the scheduler kills the task (2026-12-11 T21 click-spam incident).
         t21_budget = Timer(150.0).start()
@@ -1410,44 +1428,65 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 return active
         return False
 
-    def _t31_select(self, crates, pos):
+    def _t31_select(self, crates, pos, stand=None):
         """Keep the same slot and row through two fresh frames before tapping."""
-        from tasks.explore.minigames.wumi_shuffle import facing_crate
+        from tasks.explore.minigames.wumi_shuffle import facing_crate, isolated_highlight
         from tasks.map.control.joystick import walk_pulse
-        from tasks.map.control.waypoint import GotoController
+        from tasks.map.control.waypoint import GotoController, MotionModel
         from tasks.map.resource.resource import bearing
 
-        previous = None
+        last = previous = None
         faced = False
-        for _ in self.loop(skip_first=False, timeout=5.0):
-            if not self.is_in_main() or not self._t31_is_active():
+        pulses = 0
+        for _ in self.loop(skip_first=False, timeout=9.0):
+            if (not self.is_in_main() or not self._t31_is_active()
+                    or self.appear(POPUP_CONFIRM) or self.is_field_combat()):
                 return False
             fix = self.minimap.update(self.device.image)
             here = fix.position
             if here is None or fix.similarity < 0.68 or fix.inlier < 0.42:
-                previous = None
+                last = previous = None
                 continue
+            stable = last is not None and math.dist(last, here) < .25
+            last = here
             distance = math.dist(here, pos[:2])
-            if distance > 1.25 or min(crates, key=lambda p: math.dist(here, p[:2])) != pos:
+            nearest_other = min(math.dist(here, c[:2]) for c in crates if c != pos)
+            at_slot = distance <= 1.25 and distance + .12 < nearest_other
+            if distance > 2.25 or (not at_slot and previous is not None):
                 logger.info(f'T31: drifted away from {pos[:2]} to {here}')
                 return False
-            heading = bearing(here, pos)
-            aligned = facing_crate(here, fix.rotation, crates, pos)
-            row = find_safe_interact_row(self.device.image, keywords=('藏在这里',))
-            if aligned and row and row[0].rstrip('?？') == '藏在这里':
-                if previous is not None and math.dist(previous, here) < 0.35:
-                    logger.info(f'T31: selecting {pos[:2]} at {here}, row={row[0]}')
+            aligned = at_slot and facing_crate(here, fix.rotation, crates, pos)
+            highlighted = at_slot and not aligned and isolated_highlight(self.device.image, fix, crates, pos)
+            row = find_safe_interact_row(self.device.image, keywords=('藏在这里',)) if aligned or highlighted else None
+            if row and row[0].rstrip('?？') == '藏在这里':
+                evidence = 'outline' if highlighted else 'facing'
+                if stable and previous == evidence:
+                    logger.info(f'T31: selecting {pos[:2]} at {here}, row={row[0]}, verified by {evidence}')
                     self.device.click(row[1])
                     return True
-                previous = here
+                previous = evidence
                 continue
             previous = None
-            if not faced and fix.camera is not None and 0.25 <= distance:
-                # The generic face-nearby step can coast into the next slot (PL20243).
-                # Turn with one short pulse and reacquire a fresh position and highlight.
-                walk_pulse(self.device, heading - fix.camera - GotoController.CONE_OFFSET, 95)
-                self._mg_settle(0.45)
+            if not stable or fix.camera is None or pulses >= 3:
+                continue
+            # PL20242: the final walk coasted 0.8 m after "arrive". Correct
+            # sideways from a stationary fix before trying to turn towards the box.
+            offset = math.dist(here, stand[:2]) if stand else 0.
+            if stand and (not at_slot or offset > .60):
+                heading = bearing(here, stand)
+                duration = max(110, min(420, round(1000 * (offset - .25) / MotionModel.WALK_SPEED)))
+                faced = False
+            elif at_slot and not faced and .25 <= distance:
+                heading = bearing(here, pos)
+                duration = 95
                 faced = True
+            else:
+                continue
+            logger.info(f'T31: correct from {here} towards {heading:.0f} for {duration}ms')
+            walk_pulse(self.device, heading - fix.camera - GotoController.CONE_OFFSET, duration)
+            self._mg_settle(.55)
+            pulses += 1
+            last = None
         return False
 
     def _t31_pick_result(self):
@@ -1503,12 +1542,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
         crates = ordered_crates(spec)
         point = crate_approach(spec, crates, crates.index(pos))
-        for threshold in (0.50, 0.38, 0.30):
-            if not self._mg_move_to(spec.plane, point, threshold=threshold, allow_fly=False,
-                                    speed='walk', timeout=12.0):
-                continue
-            if not self._t31_select(crates, pos):
-                if not self.is_in_main() or not self._t31_is_active():
+        # Stop the continuous walk before the last metre. A walk timeout close
+        # to the solid box still permits an independently verified short step.
+        for threshold in (1.05, .80, .65):
+            self._mg_move_to(spec.plane, point, threshold=threshold, allow_fly=False,
+                             speed='walk', timeout=12.0)
+            if not self._t31_select(crates, pos, point):
+                if (not self.is_in_main() or not self._t31_is_active()
+                        or self.appear(POPUP_CONFIRM) or self.is_field_combat()):
                     return False
                 continue
             result = self._t31_pick_result()
@@ -1976,6 +2017,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 from tasks.explore.minigames.tiles import tile_route_target
 
                 targets = [tile_route_target(t) if t.spawner == 8 else t for t in targets]
+            if 21 in t_list and self.nav_fly_has_stamina is not True and self.nav_fly_plane_allowed(plane=pid):
+                from tasks.explore.minigames.photo import photo_route_target
+
+                targets = [photo_route_target(t) if t.spawner == 21 else t for t in targets]
             gates = self.nav_gates_closed(pid)
             targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
             if not targets:
