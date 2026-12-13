@@ -41,10 +41,47 @@ def pillar_up(image):
     return None
 
 
+def _side_light(image):
+    """PL10182 at 162°: the player and skill buttons split the ring on the right."""
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return None
+    # Keep the opposite blue tile and the gold floor stripe out of the crop.
+    # Mask the skill, lock, attack and Kibo controls before comparing colours.
+    patch = cv2.cvtColor(image[470:554, 746:970], cv2.COLOR_RGB2HSV)
+    for x, y, radius in ((897, 468, 43), (831, 531, 30), (1023, 530, 74), (902, 583, 47)):
+        cv2.circle(patch, (x - 746, y - 470), radius, (0, 0, 0), -1)
+    orange = cv2.inRange(patch, (3, 70, 202), (21, 115, 255))
+    blue = cv2.inRange(patch, (94, 68, 210), (132, 255, 255))
+    for mask, other, state in ((orange, blue, True), (blue, orange, False)):
+        if not 1200 <= cv2.countNonZero(mask) <= 3600 or cv2.countNonZero(other) > 120:
+            continue
+        # 02:38:47–51: the visible arc bends across a 124x56px box,
+        # with a second segment visible between the two right controls.
+        if cv2.countNonZero(mask[24:68, 170:216]) < 180:
+            continue
+        _, _, stats, _ = cv2.connectedComponentsWithStats(mask)
+        for x, y, w, h, area in stats[1:].tolist():
+            if not (20 <= x <= 54 and 3 <= y <= 24 and 105 <= w <= 142 and 45 <= h <= 68
+                    and 1.7 <= w / h <= 2.7 and .07 <= area / (w * h) <= .22):
+                continue
+            arc = mask[y:y+h, x:x+w]
+            third, row = w // 3, h // 3
+            if (cv2.countNonZero(arc[:row, :third]) >= 85
+                    and cv2.countNonZero(arc[:row, third:2*third]) >= 85
+                    and cv2.countNonZero(arc[row:2*row, third:2*third]) >= 70
+                    and cv2.countNonZero(arc[2*row:, 2*third:]) >= 95
+                    and cv2.countNonZero(arc[row:, :third]) <= 35
+                    and cv2.countNonZero(arc[:row, 2*third:]) <= 35):
+                return state
+    return None
+
+
 def _night_pillar(image):
     """PL10182: distinguish the bright orange ring from the blue floor under the controls."""
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return None
+    if _side_light(image) is True:
+        return True
     floor = image[495:650, 678:955]
     hue = cv2.cvtColor(floor, cv2.COLOR_RGB2HSV)
     orange = cv2.inRange(hue, (3, 70, 202), (32, 255, 255))
@@ -482,6 +519,7 @@ class MonumentSquare:
         # is ambiguous. Require a blue light at the same spot after the press.
         check_light = (before and self._check_ring(point)
                        and pillar_up(self.ui.device.image) is not True)
+        side_light = check_light and _side_light(self.ui.device.image) is True
         if not self._row(PRESS, click=True):
             return False
         self.ui._mg_settle(1.0)
@@ -489,7 +527,18 @@ class MonumentSquare:
         for _ in self.ui.loop(skip_first=False, timeout=4.0):
             if not self.ui.is_in_main() or not self._active():
                 return False
-            state = _night_pillar(self.ui.device.image) if check_light else self._pillar_state(point)
+            if side_light:
+                # Blue on the neighbouring tile was already present before
+                # the press. Confirm a blue ring in the original right sector.
+                if self.ui.appear(POPUP_CONFIRM) or self.ui.is_field_combat():
+                    return False
+                fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
+                if (not fix.local or fix.plane != self.spec.plane or fix.position is None
+                        or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, point[:2]) > 2.45):
+                    return False
+                state = _side_light(self.ui.device.image)
+            else:
+                state = _night_pillar(self.ui.device.image) if check_light else self._pillar_state(point)
             if state is (not before):
                 stable += 1
                 if stable == 2:

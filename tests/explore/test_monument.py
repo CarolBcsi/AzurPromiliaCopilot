@@ -501,6 +501,89 @@ def _night_switch(colour=(255, 156, 80)):
     return image
 
 
+def _side_switch(colour=(252, 181, 160), fragment=True):
+    import cv2
+    import numpy as np
+
+    image = np.full((720, 1280, 3), 45, np.uint8)
+    image[421:465, 676:814] = (130, 171, 234)
+    arc = np.array([(784, 482), (818, 491), (846, 489), (852, 503),
+                    (862, 519), (874, 528), (901, 535)], np.int32)
+    cv2.polylines(image, [arc], False, colour, 7)
+    if fragment:
+        cv2.ellipse(image, (943, 505), (14, 27), 0, 0, 350, colour, 6)
+    return image
+
+
+@pytest.mark.parametrize('bad', [
+    'missing', 'solid', 'mixed', 'skill', 'streak', 'left', 'blank', 'wrong_shape', None,
+])
+def test_10182_right_ring_needs_the_bent_arc_and_a_second_segment_outside_the_controls(bad):
+    import cv2
+
+    frame = _side_switch(fragment=bad != 'missing')
+    if bad == 'wrong_shape':
+        frame = frame[::2, ::2]
+    if bad == 'solid':
+        frame[480:540, 780:906] = (252, 181, 160)
+    if bad == 'mixed':
+        frame[510:538, 764:792] = (20, 98, 251)
+    if bad in ('skill', 'blank', 'streak'):
+        frame[470:570, 740:1000] = 45
+    if bad == 'skill':
+        for centre, radius in [((897, 468), 42), ((831, 531), 29), ((1023, 530), 73), ((902, 583), 46)]:
+            cv2.circle(frame, centre, radius, (252, 181, 160), -1)
+    if bad == 'streak':
+        cv2.line(frame, (780, 480), (903, 538), (252, 181, 160), 9)
+        cv2.ellipse(frame, (943, 505), (14, 27), 0, 0, 350, (252, 181, 160), 6)
+    if bad == 'left':
+        frame = frame[:, ::-1].copy()
+    assert monument._side_light(frame) is (True if bad is None else None)
+
+
+@pytest.mark.parametrize('bad', [
+    'jp', 'other', 'stale', 'early', 'wrong_plane', 'missing', 'blue_elsewhere', 'one_blue', 'popup', None,
+])
+def test_pl10182_side_switch_needs_local_frames_and_blue_at_the_same_position(monkeypatch, bad):
+    original = monument.pillar_up
+    here = (222.55, 350.82)
+    board = _inspection_board(monkeypatch, 10182, [here] * 4, monument.PRESS)
+    ui = board.ui
+    ui.device.image = _side_switch()
+    assert original(ui.device.image) is False and monument._night_pillar(ui.device.image) is True
+    monkeypatch.setattr(monument, 'pillar_up', original)
+    monkeypatch.setattr(monument, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: ('按压', '按压'))
+    point = solve_t13_monument_square(board.spec)[0]['pos']
+    if bad == 'other':
+        assert board._pillar_state((219.18, 341.692, 142.784)) is False
+        return
+    board._walk = lambda *a, **k: True
+
+    def frames(**kwargs):
+        for i in range(2):
+            if ui.clicks:
+                ui.device.image = _side_switch((20, 98, 251))
+                if bad == 'missing' or (bad == 'one_blue' and i):
+                    ui.device.image[470:570, 740:1000] = 45
+                if bad == 'blue_elsewhere':
+                    ui.device.image = _night_switch((20, 98, 251))
+                if bad == 'popup':
+                    ui.appear = lambda *a, **kw: True
+            yield None
+
+    def locate(*args, **kwargs):
+        return SimpleNamespace(position=here, local=not (bad == 'early' or (ui.clicks and bad == 'stale')),
+                               plane=101000 if bad == 'wrong_plane' else 100000, similarity=.95, inlier=.7)
+
+    ui.loop = frames
+    ui.minimap.update = locate
+    assert board._toggle(point) == (bad is None)
+    assert ui.clicks == ([] if bad in ('jp', 'wrong_plane', 'early') else ['按压'])
+    assert (point in board.raised) == (bad is not None)
+    assert not ui.tried_reward
+
+
 @pytest.mark.parametrize('bad', [None, 'unchanged', 'obscured', 'mixed', 'solid', 'other', 'jp',
                                  'far', 'multiple', 'one_blue'])
 def test_pl10182_night_switch_requires_stable_row_and_local_colour_change(monkeypatch, bad):
