@@ -485,6 +485,20 @@ def test_pl20405_recognizes_small_stars_only_directly_over_a_distant_head(width,
     assert tracker.pick([Cloud(312, 218, 16, .85)], 1.4, 32, image=frame) is None
 
 
+@pytest.mark.parametrize('x,y,radius,dx,dy,w,h', [
+    (186, 369, 29, -34, -80, 19, 19), (600, 351, 30, 48, -69, 23, 22),
+    (679, 206, 16, -20, -23, 5, 8), (738, 355, 19, 16, -46, 12, 7),
+    (545, 309, 22, 12, -26, 7, 7),
+])
+def test_t41_near_and_partly_hidden_stars_stay_with_their_own_cloud(x, y, radius, dx, dy, w, h):
+    frame = _pasture()
+    u, v = x + dx - w // 2, y + dy - h // 2
+    frame[v:v+h, u:u+w] = (248, 179, 120)
+    assert count_cloud._already_counted(frame, Cloud(x, y, radius, .87))
+    assert not count_cloud._already_counted(frame, Cloud(x + 135, y, radius, .87))
+    assert not count_cloud._already_counted(frame, Cloud(x, y + 90, radius, .87))
+
+
 @pytest.mark.parametrize('colour, y, expected', [
     ((109, 111, 150), 362, True),  # PL20405 dusk ribbon
     ((109, 111, 125), 362, False),  # grass under a pale interaction label

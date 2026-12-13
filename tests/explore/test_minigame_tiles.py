@@ -301,6 +301,87 @@ def test_20208_visit_only_checks_the_edge_for_a_real_count_increment():
                         for n in (None, None, 2, 3, None, None, 4, None, 5, 6, 7, 8, 9, 10)]
 
 
+def _enclosed_board(bad=''):
+    import numpy as np
+
+    walk, path = _board(10193)
+    ui = walk.ui
+    ui._mg_move_to = Mock(return_value=True)
+    # 13:40:12, just before the new board emerged. The last approach
+    # position is on the side of tile 6. The player stops on the starter.
+    before = (-251.21, -321.36)
+    here = (-251.83, -320.78)
+    if bad == 'wrong_approach':
+        before = path[1][:2]
+    if bad == 'unknown_approach':
+        before = path[0][:2]
+    if bad == 'standing_off':
+        here = path[5][:2]
+    ui.nav_height_here = lambda p: None if bad == 'no_height' else (103.24 if bad == 'lower' else 257.69)
+    ui.minimap.update = Mock(side_effect=[
+        SimpleNamespace(plane=100000 if bad != 'plane' else 101000, camera=c,
+                        position=p, local=bad != 'global', similarity=.97, inlier=.69)
+        for p, c in [(before, 78.), (here, 78.), (here, 95. if bad == 'turn' else 78.)]
+    ])
+    ui.device.image = np.full((720, 1280, 3), 38, np.uint8)
+    # Relative intensity only, no fixed shade, and no real player images.
+    ui.device.image[584:642, 588:652] = 92
+    if bad != 'missing_light':
+        ui.device.image[552:610, 795:862] = 99
+    if bad == 'ambiguous':
+        ui.device.image[610:662, 375:439] = 96
+    ui.loop = lambda **kw: range(2)
+    walk._count = Mock(side_effect=[(2, 28), (3, 28) if bad == 'count_changed' else (2, 28)])
+    return walk, path
+
+
+@pytest.mark.parametrize('bad', [
+    'unknown_approach', 'wrong_approach', 'standing_off', 'turn', 'count_changed', 'missing_light',
+    'ambiguous', 'lower', 'no_height', 'plane', 'global', 'no_route', 'duplicate', 'diagonal',
+])
+def test_10193_two_lit_tiles_cannot_identify_the_approach_alone(monkeypatch, bad):
+    from tasks.explore.minigames import data
+
+    walk, path = _enclosed_board(bad)
+    if bad in ('no_route', 'duplicate', 'diagonal'):
+        invalid = {'no_route': None, 'duplicate': [0] * 27, 'diagonal': [0, 2, 1, *range(3, 27)]}
+        monkeypatch.setattr(data, 'solve_tile_hamiltonian_path', lambda *a, **k: invalid[bad])
+    assert walk._entered_pair(path) is None
+    assert walk._last_fix is None
+    walk.ui._mg_move_to.assert_not_called()
+    walk.ui.appear_then_click.assert_not_called()
+
+
+def test_10193_solves_only_the_unlit_remainder_from_the_actual_starter():
+    walk, path = _enclosed_board()
+    walk._count = Mock(side_effect=[None, (2, 28), (2, 28)])
+    original = path.copy()
+    moves = []
+    checks = []
+
+    def step(tile, previous):
+        assert tile not in (original[5], original[0])
+        assert 1.2 <= math.dist(previous[:2], tile[:2]) <= 1.8
+        assert walk._expected == (len(moves) + 3, 28)
+        moves.append(tile)
+        return True
+
+    def progress(visited, route, final):
+        assert route[:2] == [original[5], original[0]]
+        assert visited == [original[5], original[0], *moves]
+        checks.append((len(visited), final))
+        return True
+
+    walk._step, walk._progress = step, progress
+    assert walk.walk(path)
+    assert original == path
+    assert len(moves) == len(set(moves)) == 26
+    assert set(moves) | {path[5], path[0]} == set(path)
+    assert checks == [(n, n == 28) for n in range(3, 29)]
+    walk.ui._mg_move_to.assert_called_once()
+    walk.ui.appear_then_click.assert_not_called()
+
+
 def test_20208_starter_lit_before_approach_must_reenter_after_reset():
     walk, path = _board(20208)
     ui = walk.ui

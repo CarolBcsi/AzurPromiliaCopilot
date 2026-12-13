@@ -353,6 +353,58 @@ def test_pl20385_start_requires_two_exact_rows_on_the_world_hud(monkeypatch):
     assert not ui.clicks
 
 
+@pytest.mark.parametrize('outcome', ['confirmed', 'blocked', 'missing', 'inactive'])
+def test_pl20385_check_the_first_landing_before_lowering_the_support(monkeypatch, outcome):
+    spec = minigame_spec(20385)
+    plan = solve_t13_monument_square(spec)
+    ui = Board(monkeypatch)
+    ui.active = True
+    board = monument.MonumentSquare(ui, spec)
+    target = plan[0]['to_pos']
+    pillar = plan[1]['pos']
+    assert math.dist(plan[-1]['stand_pos'][:2], pillar[:2]) == pytest.approx(1.25, abs=.01)
+    index = min(range(len(board.tablets)), key=lambda i: math.dist(plan[0]['box_pos'][:2], board.tablets[i][:2]))
+    board.tablets[index] = target
+    ui.tablet = target
+    ui.minimap.position = plan[0]['stand_pos'][:2]
+    points = []
+    initial = (117.17, 1223.48)
+
+    def walk(point, threshold=.65):
+        ui.minimap.position = initial if point == target else point[:2]
+        points.append(ui.minimap.position)
+        if point != target and outcome == 'inactive':
+            ui.active = False
+        return point == target or outcome != 'blocked'
+
+    def read(_image, keywords):
+        if outcome != 'missing' and math.dist(ui.minimap.position, (118.50, 1221.39)) < .2:
+            return '推动', '推动'
+        return None
+
+    board._walk = walk
+    monkeypatch.setattr(runner, 'find_safe_interact_row', read)
+    assert board._verify_landing(target, plan[1:]) == (outcome == 'confirmed')
+    assert pillar in board.raised and not ui.clicks and not ui.tried_reward
+    assert plan[-1]['stand_pos'][:2] not in points
+    if outcome == 'confirmed':
+        assert len(points) == 3
+        assert points[-1] == pytest.approx((118.50, 1221.39), abs=.02)
+        for a, b in zip(points, points[1:]):
+            for i in range(21):
+                p = tuple(x + (y - x) * i / 20 for x, y in zip(a, b))
+                assert min(math.dist(p, q[:2]) for q in [target, pillar]) > 1.65
+
+
+def test_pl20385_no_guess_when_the_only_valid_side_is_occupied(monkeypatch):
+    spec = minigame_spec(20385)
+    plan = solve_t13_monument_square(spec)
+    board = monument.MonumentSquare(Board(monkeypatch), spec)
+    target = plan[0]['to_pos']
+    board.tablets.append((118.5, 1221.39, target[2]))
+    assert board._landing_side(target, (117.17, 1223.48)) is None
+
+
 def test_all_monument_gap_stances_clear_the_adjacent_tablet():
     changed = []
     for spec in minigame_specs(types=[13]):

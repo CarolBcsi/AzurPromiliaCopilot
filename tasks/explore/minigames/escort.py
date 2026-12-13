@@ -58,7 +58,7 @@ def on_foot(ui: WorldMinigames):
 def _escort_progress(ui: WorldMinigames, wait_s=3.0, wait_rescue=False) -> tuple[int, int] | None:
     """Require two matching frames. Unknown, awaiting rescue, following and delivered are distinct."""
     previous = None
-    for _ in ui.loop(skip_first=False, timeout=Timer(wait_s)):
+    for _ in ui.loop(skip_first=False, timeout=Timer(wait_s, count=2)):
         if not ui.is_in_main() or not escort_hud(ui):
             previous = None
             continue
@@ -110,12 +110,10 @@ def _escort_ambush(spec: MinigameSpec):
     return spec.object_world_pos(trigger)
 
 
-def _escort_fight(ui: WorldMinigames, *, groups=1, provoke=True) -> str | None:
+def _escort_fight(ui: WorldMinigames, *, timeout=80, provoke=True) -> str | None:
     if ui.field_special_kibo() is not None:
         return SKIP
-    # PL20088 still had two live guard groups at 80s. Keep FieldCombat's
-    # normal health, encounter and rare-kibo checks throughout the longer fight.
-    fight = ui.field_fight(provoke=provoke, timeout=140 if groups > 1 else 80, shiny_action='abort')
+    fight = ui.field_fight(provoke=provoke, timeout=timeout, shiny_action='abort')
     if fight in ('shiny', 'shiny_starlink', 'avoid'):
         return SKIP
     if fight not in ('win', 'none'):
@@ -123,21 +121,28 @@ def _escort_fight(ui: WorldMinigames, *, groups=1, provoke=True) -> str | None:
     return None
 
 
+def _guard_signal(ui):
+    """The auto-combat banner is absent during manual play. A lock alone is never sufficient."""
+    from tasks.combat.enemy import enemy_bars
+
+    return bool((ui.is_field_combat() or (ui.device.image is not None and ui.is_combo()))
+                and enemy_bars(ui.device.image))
+
+
 def _guards_returned(ui, cage):
     """PL20402: a guard went off screen, then reappeared during the walk back to the cage."""
-    from tasks.combat.enemy import enemy_bars
     from tasks.explore.minigames.camps import _close_plate
 
     seen = 0
-    for _ in ui.loop(skip_first=False, timeout=3.):
-        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or not escort_hud(ui)
+    for _ in ui.loop(skip_first=True, timeout=Timer(3., count=2)):
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_flying() or not escort_hud(ui)
                 or ui.field_special_kibo() is not None or ui.field_kibo_plates() or _close_plate(ui.device.image)):
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (not fix.local or fix.position is None or fix.similarity < .68 or fix.inlier < .42
                 or math.dist(fix.position, cage[:2]) > 5.):
             return False
-        seen = seen + 1 if ui.is_field_combat() and enemy_bars(ui.device.image) else 0
+        seen = seen + 1 if _guard_signal(ui) else 0
         if seen == 2:
             return True
     return False
@@ -193,8 +198,19 @@ def _approach_cage(ui: WorldMinigames, spec: MinigameSpec, points) -> bool:
         here = _cage_position(ui)
         if here is None:
             return False
+        # PL20402: on returning to 2.5 m from the cage there were two guards
+        # in view. A further walk under target lock moved us 9.4 m away.
+        if math.dist(here, cage[:2]) <= 5. and ui.device.image is not None and _guard_signal(ui):
+            return False
         distance = math.dist(here, out[:2])
         if _at_cage_exit(here, points):
+            if ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or ui.is_auto_fighting():
+                return False
+            # PL20085 stood 0.81 m from the chick's exit but 3.13 m from the
+            # cage. Waiting for a prompt after a failed turn strands us there.
+            if math.dist(here, cage[:2]) > 2. and not _cage_rows(ui):
+                logger.info(f'T28 pl={spec.id}: at the exit but outside cage range, closing the gap')
+                return _escort_progress(ui) == (0, 0) and _close_cage_gap(ui, spec, points)
             if ui.camera_set(bearing(here, cage), threshold=16, trials=3):
                 return True
             # PL11011: after combat the measured yaw oscillated by 35 degrees.
@@ -245,13 +261,15 @@ def _close_cage_gap(ui: WorldMinigames, spec: MinigameSpec, points) -> bool:
     here = _cage_position(ui)
     if here is None or math.dist(here, out[:2]) > 1.25 or math.dist(here, cage[:2]) <= 2.0:
         return False
+    if ui.is_auto_fighting() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM) or ui.field_special_kibo() is not None:
+        return False
     ratio = 1.65 / max(1.65, math.dist(out[:2], cage[:2]))
     point = tuple(a + (b - a) * ratio for a, b in zip(cage, out))
     ui._mg_move_to(spec.plane, point, threshold=0.35, speed='walk', allow_fly=False, timeout=6.)
     here = _cage_position(ui)
     if not _at_cage_exit(here, points) or math.dist(here, cage[:2]) > 2.0:
         return False
-    if ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+    if ui.is_auto_fighting() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM) or ui.field_special_kibo() is not None:
         return False
     if len(_cage_rows(ui)) != 1 and not ui.camera_set(bearing(here, cage), threshold=15):
         return False
@@ -385,11 +403,13 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
         logger.info(f'T28 pl={spec.id}: rescue objectives not visible at the cage')
         return _quiet_escort(ui, spec, points)
     if progress == (0, 0):
-        result = _escort_fight(ui, groups=len(spec.objects_by_tag('group01')))
+        # PL20398 has just one group but several Lv66 guards still fighting
+        # after 80 s. Use a single bounded encounter with FieldCombat's guards.
+        result = _escort_fight(ui, timeout=140)
         if result:
             return result
         if not _approach_cage(ui, spec, points):
-            if not ui.is_field_combat() or not _guards_returned(ui, points['cage']):
+            if not _guards_returned(ui, points['cage']):
                 return FAILED
             if _escort_progress(ui) != (0, 0):
                 return FAILED
@@ -416,7 +436,7 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
         if not _land_at_trigger(ui, spec, ambush) or _escort_progress(ui) != (1, 0):
             return FAILED
         # PL11011 and PL20088 both have two waves at the ambush as well as at the cage.
-        result = _escort_fight(ui, groups=len(spec.objects_by_tag('group02')))
+        result = _escort_fight(ui, timeout=140 if len(spec.objects_by_tag('group02')) > 1 else 80)
         if result:
             return result
         if not ui._mg_move_to(spec.plane, points['trigger03'], threshold=1.8, allow_fly=False, timeout=40.0):

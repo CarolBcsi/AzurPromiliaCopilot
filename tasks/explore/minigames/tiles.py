@@ -3,6 +3,7 @@ import math
 from collections import Counter
 from dataclasses import replace
 
+import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -128,6 +129,32 @@ def _corner_aim(here, incoming, previous, target):
             or not 80. <= abs(angle_diff(bearing(previous, target), along)) <= 100.):
         return None
     return tuple(a + .2 * (b - a) for a, b in zip(previous[:2], target[:2]))
+
+
+def _lit_entry_pair(image, fix, entry, incoming, neighbours):
+    """Compare the two lit pads with the other visible pads on this same board."""
+    if getattr(image, 'shape', None) != (720, 1280, 3) or fix.camera is None:
+        return False
+    # PL10193: the near side of the board extends past the screen. A side-on
+    # view of the approach leaves both flanks and the far pad in frame.
+    direction = fix.camera + GotoController.CONE_OFFSET
+    if not 65. <= abs(angle_diff(bearing(entry, incoming), direction)) <= 115.:
+        return False
+    samples = {}
+    for tile in [entry, *neighbours]:
+        distance = math.dist(fix.position, tile[:2])
+        angle = math.radians(bearing(fix.position, tile) - direction)
+        # 1280x720 walk camera, projected floor near the character's feet.
+        x = round(640 + 145 * distance * math.sin(angle))
+        y = round(592 - 56 * distance * math.cos(angle))
+        if 388 <= y <= 660 and 340 <= x <= 925:
+            samples[tile] = float(np.median(image[y - 13:y + 14, x - 17:x + 18]))
+    if incoming not in samples or entry not in samples:
+        return False
+    a, b = samples.pop(entry), samples.pop(incoming)
+    # The counter proves two pads are lit. Reject an equally bright rival,
+    # occlusion, or a scene change instead of assuming a fixed light colour.
+    return len(samples) >= 2 and abs(a - b) <= 35. and min(a, b) >= max(samples.values()) + 15.
 
 
 def claim_tile_chest(ui, spec, *, resume=False):
@@ -460,6 +487,65 @@ class TileWalk:
             return True
         return (self._retry_starter or self._restart_entry()) and self._walk(path)
 
+    def _entered_pair(self, path):
+        """Recover an enclosed starter approached through one previously unlit neighbour."""
+        from tasks.explore.minigames.data import solve_tile_hamiltonian_path
+
+        ui = self.ui
+        entry = path[0]
+        neighbours = [p for p in path[1:] if 1.2 <= math.dist(p[:2], entry[:2]) <= 1.8]
+        if (len(neighbours) != 4 or self.portals or self.total != len(path) or len(set(path)) != self.total
+                or not ui.is_in_main() or ui.is_mounted() or ui.is_flying()):
+            return None
+
+        def located(fix, pad):
+            if (fix.position is None or not fix.local or fix.plane != self.spec.plane
+                    or fix.similarity < .68 or fix.inlier < .42 or fix.camera is None):
+                return False
+            height = ui.nav_height_here(fix.position)
+            return height is not None and abs(height - pad[2]) <= .8
+
+        # PL10193: the route stopped 0.66m from tile 6, then coasted to
+        # 0.34m from the starter. Never infer the lit neighbour from 2/28
+        # alone, or from standing on the starter after restarting.
+        before = ui.minimap.update(ui.device.image, rotation=False)
+        if before.position is None or not 1. <= math.dist(before.position, entry[:2]) <= 1.85:
+            return None
+        candidates = [p for p in neighbours if math.dist(before.position, p[:2]) <= .70]
+        if len(candidates) != 1:
+            return None
+        incoming = candidates[0]
+        if (not located(before, incoming) or abs(incoming[2] - entry[2]) > .5
+                or abs(angle_diff(bearing(before.position, entry), bearing(incoming, entry))) > 26.):
+            return None
+        last = None
+        for _ in ui.loop(skip_first=False, timeout=4.):
+            if not ui.is_in_main() or ui.is_mounted() or ui.is_flying():
+                return None
+            fix = ui.minimap.update(ui.device.image, rotation=False)
+            if (not located(fix, entry) or math.dist(fix.position, entry[:2]) > .48
+                    or abs(angle_diff(fix.camera, before.camera)) > 8.
+                    or self._count() != (2, self.total)
+                    or not _lit_entry_pair(ui.device.image, fix, entry, incoming, neighbours)):
+                last = None
+                continue
+            if last is None or math.dist(last.position, fix.position) > .25:
+                last = fix
+                continue
+            remaining = [p for p in path if p != incoming]
+            order = solve_tile_hamiltonian_path([p[:2] for p in remaining], start_idx=0)
+            if not order:
+                return None
+            route = [incoming, *(remaining[i] for i in order)]
+            if (route[1] != entry or Counter(route) != Counter(path)
+                    or any(not 1.2 <= math.dist(a[:2], b[:2]) <= 1.8 for a, b in zip(route, route[1:]))):
+                return None
+            self._last_fix = fix
+            logger.info(f'T08 pl={self.spec.id}: confirmed {incoming[:2]} and starter, '
+                        f'walking the remaining {self.total - 2} tiles')
+            return route
+        return None
+
     def _walk(self, path):
         ui = self.ui
         self._last_fix = self._last_heading = None
@@ -471,6 +557,7 @@ class TileWalk:
         approach = entry_approach(path, self.spec.plane)
         on_start = here is not None and math.dist(here, entry[:2]) <= 0.6
         started = self._count() == (1, self.total)
+        pair = None
         if approach and not (on_start and started):
             # PL10172: entering from a neighbouring cell lit 2/14 on the first step, then
             # cancelled the run as soon as the path came back across that neighbour.
@@ -480,10 +567,14 @@ class TileWalk:
         elif here is None or math.dist(here, entry[:2]) > 2.4:
             if not ui._mg_move_to(self.spec.plane, entry, threshold=1.5, allow_fly=False, speed='walk', timeout=12):
                 return False
-        visited = []
-        previous = None
-        completed = 0
-        for index, tile in enumerate(path, 1):
+            if not approach and not started and not self._hud:
+                pair = self._entered_pair(path)
+        if pair:
+            path = pair
+        visited = path[:2] if pair else []
+        previous = entry if pair else None
+        completed = len(visited)
+        for index, tile in enumerate(path[completed:], completed + 1):
             self._expected = None
             if tile not in self.portals and tile not in path[index:]:
                 completed += 1

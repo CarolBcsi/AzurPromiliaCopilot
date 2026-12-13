@@ -247,6 +247,20 @@ def test_t28_double_ambush_uses_its_own_guard_count(monkeypatch, pl, seconds):
     assert ui.fights == [{'provoke': True, 'timeout': seconds, 'shiny_action': 'abort'}]
 
 
+@pytest.mark.parametrize('result,expected', [
+    ('timeout', FAILED), ('retreat', FAILED), ('shiny', SKIP), ('avoid', SKIP),
+])
+def test_t28_pl20398_single_group_gets_one_continuous_guarded_encounter(monkeypatch, result, expected):
+    spec = minigame_spec(20398)
+    assert len(spec.objects_by_tag('group01')) == 1
+    ui = _ui(spec)
+    monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: (0, 0))
+    ui.field_fight = lambda **kw: ui.fights.append(kw) or result
+    assert ui.solve_t28_chick_escort(spec) == expected
+    assert ui.fights == [{'provoke': True, 'timeout': 140, 'shiny_action': 'abort'}]
+    assert not ui.prompts and not ui.chest_count and ui.map_mount
+
+
 def _quiet_11007(monkeypatch, marks):
     import numpy as np
 
@@ -788,6 +802,39 @@ def test_pl20085_cage_row_survives_the_final_stride_only_on_the_exit_segment():
     assert not escort._at_cage_exit(points['cage'][:2], points)
 
 
+@pytest.mark.parametrize('bad', ['combat', 'auto', 'protected', 'wrong_progress', 'still_far', 'wrong_row', None])
+def test_t28_pl20085_exit_requires_a_shorter_approach_before_a_camera_turn(monkeypatch, bad):
+    spec = minigame_spec(20085)
+    points = {o.tag: spec.object_world_pos(o) for o in spec.objects}
+    ui = _ui(spec)
+    # 13:56:35.757 reached outCagePoint. The last stride then took the
+    # character even farther away, with no row through four camera turns.
+    ui.minimap.position = (986.02, 1264.11)
+    ui.is_field_combat = lambda: bad == 'combat'
+    ui.is_auto_fighting = lambda: bad == 'auto'
+    ui.field_special_kibo = lambda: ('special',) if bad == 'protected' else None
+    monkeypatch.setattr(escort, '_escort_progress', lambda _: (1, 0) if bad == 'wrong_progress' else (0, 0))
+    ui.camera_set = lambda *a, **k: False
+    row = SimpleNamespace(ocr_text='打开宝箱' if bad == 'wrong_row' else '打开', center=(810, 364), button='cage')
+    ui.interact_rows = lambda _: [row] if ui.moves and bad != 'still_far' else []
+
+    def walk(plane, target, **kw):
+        assert plane == spec.plane and not kw['allow_fly'] and kw['speed'] == 'walk'
+        assert math.dist(target[:2], points['cage'][:2]) == pytest.approx(1.65)
+        ui.moves.append(target)
+        if bad != 'still_far':
+            ui.minimap.position = (984.50, 1265.60)
+        return False  # The earlier approach timed out while the final step was still pending.
+
+    ui._mg_move_to = walk
+    assert escort._approach_cage(ui, spec, points) is (bad is None)
+    assert not ui.prompts and not ui.fights
+    assert len(ui.moves) == int(bad in ('still_far', 'wrong_row', None))
+    if not bad:
+        assert escort._open_cage(ui, points)
+        assert ui.prompts == ['cage']
+
+
 @pytest.mark.parametrize('danger', ['special', 'plate', 'single', 'distant', None])
 def test_pl20402_guard_recheck_rejects_unrelated_encounters(monkeypatch, danger):
     spec = minigame_spec(20402)
@@ -803,6 +850,49 @@ def test_pl20402_guard_recheck_rejects_unrelated_encounters(monkeypatch, danger)
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: next(bars))
     assert escort._guards_returned(ui, cage) is (danger is None)
     assert not ui.fights and not ui.prompts
+
+
+@pytest.mark.parametrize('bad', ['transient', 'fly', 'plate', 'changed', 'locked_only', None])
+def test_t28_pl20402_manual_fight_interrupts_the_return_before_another_walk(monkeypatch, bad):
+    import numpy as np
+
+    spec = minigame_spec(20402)
+    points = {o.tag: spec.object_world_pos(o) for o in spec.objects}
+    ui = _ui(spec)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.is_combo = lambda: bad != 'locked_only'
+    ui.is_field_locked_on = lambda: True
+    ui.field_kibo_plates = lambda: [object()] if bad == 'plate' else []
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, local=True, similarity=.73, inlier=.75, plane=spec.plane)
+    # 14:02:15.49 the first return reached this position in a manual fight.
+    # The next walk under lock drifted to (736.48, 722.48).
+    here = (738.23, 712.05)
+    if bad == 'locked_only':
+        ui.minimap.position = here
+        monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [object()])
+        assert not escort._guards_returned(ui, points['cage'])
+        return
+    states = iter([True, True, False, False, False, False])
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars',
+                        lambda _: [object()] if bad != 'transient' or next(states) else [])
+    progress = iter([(0, 0), (1, 0) if bad == 'changed' else (0, 0)])
+    monkeypatch.setattr(escort, '_escort_progress', lambda *args, **kw: next(progress))
+
+    def fight(**kw):
+        ui.fights.append(kw)
+        ui.minimap.position = here
+        if bad == 'fly':
+            ui.is_flying = lambda: True
+        return 'win' if len(ui.fights) == 1 else 'retreat'
+
+    ui.field_fight = fight
+    assert ui.solve_t28_chick_escort(spec) == FAILED
+    assert ui.moves == [points['trigger02']]
+    assert len(ui.fights) == (1 if bad else 2)
+    if not bad:
+        assert ui.fights[1] == {'provoke': False, 'timeout': 80, 'shiny_action': 'abort'}
+    assert not ui.prompts and not ui.chest_count
 
 
 def test_t26_pl20002_marker_survives_bright_field_after_camera_turn(monkeypatch):

@@ -336,6 +336,32 @@ class MonumentSquare:
             return False
         return self._row(START, click=True)
 
+    def _landing_side(self, target, here):
+        """Find a free side to *inspect* a tablet when its future stance is still blocked."""
+        blockers = [p for p in [*self.tablets, *self.raised] if p[:2] != target[:2]]
+        x, z, y = target
+        radius = math.dist(here, (x, z))
+        if not 1.35 <= radius <= 2.6:
+            return None
+        approach = (here[0] - x) / radius, (here[1] - z) / radius
+        options = []
+        for tile in self.floor:
+            d = math.dist(tile[:2], (x, z))
+            if not 2.85 <= d <= 3.15:
+                continue
+            dx, dz = (x - tile[0]) / d, (z - tile[1]) / d
+            # Only inspect from the adjacent side. A diagonal shortcut through
+            # the tablet can jam the player against the stone.
+            if abs(dx * approach[0] + dz * approach[1]) > .38:
+                continue
+            pose = x + 1.75 * dx, z + 1.75 * dz, y
+            bend = x + 2.25 * (dx + approach[0]), z + 2.25 * (dz + approach[1]), y
+            if any(math.dist(p[:2], tile[:2]) < 1.5 or math.dist(p[:2], pose[:2]) <= 2.45
+                   or math.dist(p[:2], bend[:2]) < 1.7 for p in blockers):
+                continue
+            options.append((bend, dict(box_pos=target, stand_pos=pose, to_pos=tile)))
+        return options[0] if len(options) == 1 else None
+
     def _verify_landing(self, target, remaining):
         """Check the moved tablet before touching another one. Reacquire from the next push side, read-only."""
         self._walk(target, threshold=1.8)
@@ -352,6 +378,17 @@ class MonumentSquare:
         later = next((s for s in remaining if s.get('box_pos') == target), None)
         if not later or not self.ui.is_in_main() or not self._active():
             return False
+        # PL20385: after slide one, the reverse stance is 1.25 m from
+        # a raised pillar. The next step lowers it; do not press it early.
+        if any(math.dist(p[:2], later['stand_pos'][:2]) < 1.5 for p in self.raised):
+            alternate = self._landing_side(target, here)
+            if alternate is None:
+                return False
+            bend, inspect = alternate
+            logger.info(f'T13 pl={self.spec.id}: verifying beside the raised pillar from {inspect["stand_pos"][:2]}')
+            if not self._walk(bend, threshold=.65) or not self.ui.is_in_main() or not self._active():
+                return False
+            return self._pose(inspect, PUSH, click=False)
         logger.info(f'T13 pl={self.spec.id}: verifying moved tablet from its next stance {later["stand_pos"][:2]}')
         return self._pose(later, PUSH, click=False)
 

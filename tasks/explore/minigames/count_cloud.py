@@ -337,19 +337,25 @@ def _crowded(image, cloud, point):
 def _already_counted(image, cloud):
     """The orange star follows a counted ram through later waves (PL20406, waves 1–3)."""
     reach = min(65, max(54, cloud.size * 2))
-    patch = image[cloud.y-70:cloud.y-5, max(0, cloud.x-reach):cloud.x+reach]
+    # PL20403: a near ram's 19px star can be 80px above the detected
+    # fleece. Include the whole star, keeping the small-star window below.
+    height = min(100, max(70, 3 * cloud.size + 8), cloud.y)
+    patch = image[cloud.y-height:cloud.y-5, max(0, cloud.x-reach):cloud.x+reach]
     r, g, b = cv2.split(patch)
     star = ((r > 205) & (g > 125) & (g < 225) & (cv2.subtract(r, g) > 22)
             & (cv2.subtract(g, b) > 30)).astype(np.uint8)
     _, _, stats, _ = cv2.connectedComponentsWithStats(star)
     for x, y, w, h, area in stats[1:].tolist():
-        if 7 <= w <= 26 and 8 <= h <= 25 and .55 <= w / h <= 1.55 and area > .47 * w * h:
+        above = height - y
+        if (7 <= w <= 26 and 8 <= h <= 25 and .55 <= w / h <= 1.55 and area > .47 * w * h
+                and (above <= 70 or (min(w, h) >= 14 and area >= .60 * w * h))):
             return True
-        # PL20405: at the rear of the second wave the star shrank from
-        # 8x9 to 5x6. Limit the smaller test to the area over a distant head.
-        if (cloud.size <= 21 and 5 <= w <= 11 and 4 <= h <= 10 and .65 <= w / h <= 1.5
-                and area >= max(19, .6 * w * h) and y >= 22
-                and abs(max(0, cloud.x - reach) + x + w / 2 - cloud.x) <= 35):
+        # PL20405: partial occlusion by a storm cloud left a 5x8
+        # patch. A second star was compressed to 12x7 in the overhead view.
+        dx = abs(max(0, cloud.x - reach) + x + w / 2 - cloud.x)
+        if (cloud.size <= 22 and 5 <= w <= 12 and 4 <= h <= 10 and .6 <= w / h <= 1.75
+                and area >= max(19, .6 * w * h) and dx <= 35
+                and (above <= 48 or (above <= 52 and dx <= 24 and area >= 50))):
             return True
     return False
 
