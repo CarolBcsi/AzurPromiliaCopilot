@@ -96,18 +96,25 @@ def _front(image):
     return cv2.cvtColor(image[310:394, 415:865], cv2.COLOR_RGB2GRAY)
 
 
-def _same_front(reference, current):
+def _same_front(reference, current, yaw):
     if reference is None:
         return False
-    old, yaw = reference
+    old, old_yaw = reference
     # Wind-blown grass obscures one rim as the camera resets after a miss.
     # Both sides must still agree on the same shift of the previous view.
-    middle = round(223 - 9 * yaw)
+    if max(abs(yaw), abs(old_yaw)) > 9.:
+        return False
+    middle = round(223 - 9 * old_yaw)
+    shift = round(9 * (old_yaw - yaw))
     shifts = []
     for x in (middle - 40, middle + 40):
         patch = old[19:62, x-23:x+23]
-        score = cv2.matchTemplate(current, patch, cv2.TM_CCOEFF_NORMED)
+        # Identical rim textures can tie on either column. Limit each
+        # search to the position predicted by the current launch line.
+        left = x + shift - 41
+        score = cv2.matchTemplate(current[:, left:left + 82], patch, cv2.TM_CCOEFF_NORMED)
         _, best, _, (u, v) = cv2.minMaxLoc(score)
+        u += left
         if best < .76 or abs(u + 23 - x) > 85 or abs(v - 19) > 4:
             return False
         shifts.append(u + 23 - x)
@@ -161,7 +168,7 @@ class BankAim:
                     continue
                 lane = _visible_lane(image, 20095)
                 if (not (lane and 565 <= lane[0] <= 712 and 330 <= lane[1] <= 360)
-                        and not _same_front(self.front, _front(image))):
+                        and not _same_front(self.front, _front(image), yaw)):
                     previous = None
                     continue
             elif not corner:

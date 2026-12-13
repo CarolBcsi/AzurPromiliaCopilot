@@ -3,6 +3,7 @@ import math
 from dataclasses import replace
 
 import cv2
+import numpy as np
 import pytest
 
 from tasks.explore.minigames import bowling, bowling_bank as bank
@@ -101,7 +102,15 @@ def test_20095_reacquire_after_a_miss_requires_both_column_patches(monkeypatch):
     for x in (595, 674):
         partial = front.copy()
         cv2.rectangle(partial, (x - 25, 318), (x + 25, 375), (0, 0, 0), -1)
-        assert not bank._same_front(plan.front, bank._front(partial))
+        assert not bank._same_front(plan.front, bank._front(partial), .5)
+
+
+@pytest.mark.parametrize('dx,yaw,expected', [(0, .5, True), (-31, 4., True), (-31, .5, False),
+                                            (78, .5, False), (0, 10., False)])
+def test_20095_twin_rims_need_distinct_locations_predicted_by_the_launch_line(dx, yaw, expected):
+    pair = bank._front(_view(.5, 1))
+    moved = np.roll(pair, dx, axis=1)
+    assert bank._same_front((pair, .5), moved, yaw) is expected
 
 
 def test_20095_confirm_new_angle_after_an_excessive_camera_turn(monkeypatch):
