@@ -32,6 +32,7 @@ from assets.explore.asset import (
     MG_SUBMAP_RESTART,
 )
 from module.base.button import ClickButton
+from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.base.popup import (
     MINIGAME_START_BUTTON,
@@ -118,6 +119,10 @@ FORBIDDEN_DIALOG_WORDS = (
     # can only be told apart by their title/body (2026-12-10: a stuck T11 cleanup confirmed exactly this
     # dialog and the game logged out to the login screen).
     '退出游戏', '退出登录', '返回登录', '登录界面', '退出账号', '切换账号', '注销',
+    # JP: the same guards in the words of the JP client (購入 / 課金 / チャージ / お別れ (release) / 解散 / 削除 /
+    # ゲーム終了 / ログアウト / ログイン画面 / アカウント / ステラカード / スタミナ)
+    '購入', '課金', 'チャージ', 'お別れ', '解散', '削除', '撤去', '分解', '編成から外す', 'ステラカード', 'スタミナ',
+    'ゲーム終了', 'ゲームを終了', 'ログアウト', 'ログイン画面', 'アカウント', 'タイトルに戻',
 )
 SAFE_TRIGGER_WORDS = (
     '奇波变身', '触摸花瓣', '触摸', '演奏', '歌唱', '挑战', '指路草', '风铃草',
@@ -125,7 +130,13 @@ SAFE_TRIGGER_WORDS = (
     '神秘的蛋', '神秘', '牢笼', '机关', '解救', '打破',
     '阅读', '调查', '查看', '互动', '开启', '打开', '对话', '触碰', '开始', '游玩',
 )
-EXIT_CONFIRM_WORDS = ('退出', '放弃', '确认', '确定')
+# The interaction rows of the JP client. Only the words the game's own data shows are here (the puzzle_interact
+# words 調べる / 開く / 読む / 挑戦開始 / 聖なる宝箱, and 救出, インタラクト, 撮影): a row that holds none of them is
+# left alone, which is the safe side
+SAFE_TRIGGER_WORDS_JP = (
+    '調べる', '開く', '読む', 'インタラクト', '挑戦', '開始', '救出', '撮影', '聖なる宝箱', '木製の宝箱',
+)
+EXIT_CONFIRM_WORDS = ('退出', '放弃', '确认', '确定', '確認', 'やめる', '諦める', '挑戦を終了', '退出する')
 _CHALLENGE_EXIT_RE = re.compile(r'(?:放弃|退出|结束)(?:本次|当前|此次)?(?:挑战|小游戏|玩法)')
 
 
@@ -140,6 +151,8 @@ def find_safe_interact_row(image, keywords: Iterable[str] = SAFE_TRIGGER_WORDS) 
     `(text, ClickButton)` for the first safe row matching `keywords`.
     """
     kws = tuple(keywords)
+    if game_lang() == 'jp' and kws == SAFE_TRIGGER_WORDS:
+        kws = kws + SAFE_TRIGGER_WORDS_JP
     for res in OCR_MG_INTERACT.detect_and_ocr(image):
         txt = str(res.ocr_text or '').replace(' ', '').strip()
         if not txt or len(txt) > 16:
@@ -253,7 +266,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if any(bad in joined for bad in FORBIDDEN_DIALOG_WORDS):
             return False
         if (not is_minigame_reward_header(reward_hdr)
-                or start_lbl not in ('开始', '开启挑战', '开始挑战')):
+                or start_lbl not in ('开始', '开启挑战', '开始挑战', '挑戦開始', '開始')):
             return False
         logger.info('Minigame challenge drawer: confirmed condition and start button')
         self.device.click(MINIGAME_START_BUTTON)
