@@ -27,5 +27,9 @@ TRAINING_CHECK = Asset(
             area=(72, 28, 163, 51), color=(196, 190, 189)
             # source='~a28_training.webp'
         ),
+        Template(
+            lang='jp', area=(73, 22, 168, 55), color=(200, 192, 192)
+            # source='~jp_training.webp'
+        ),
     )
 )

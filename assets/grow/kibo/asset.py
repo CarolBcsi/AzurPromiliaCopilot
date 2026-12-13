@@ -49,6 +49,10 @@ FEED_CONFIRM = Asset(
             area=(968, 656, 1053, 681), color=(114, 115, 117)
             # source='~s34_fruit_panel.webp'
         ),
+        Template(
+            lang='jp', area=(942, 652, 1082, 686), color=(92, 93, 95)
+            # source='~jp_grow_feed.webp'
+        ),
     )
 )
 # 材料返还 after feeding a kibo past its cap: the fruits over it come back, closed by a tap below
@@ -69,6 +73,10 @@ FRUIT_CHECK = Asset(
         Template(
             area=(52, 75, 106, 91), color=(169, 171, 165)
             # source='~s34_fruit_panel.webp'
+        ),
+        Template(
+            lang='jp', area=(35, 72, 136, 94), color=(184, 186, 182)
+            # source='~jp_grow_fruit.webp'
         ),
     )
 )
