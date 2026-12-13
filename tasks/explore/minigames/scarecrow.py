@@ -319,6 +319,8 @@ def _start(ui, spec, dummy):
 
 
 def defend_scarecrow(ui, spec):
+    from tasks.explore.minigames.scarecrow_pace import GuardPace
+
     dummy = spec.objects_by_tag('dummy')
     chest = spec.objects_by_tag('chest')
     if len(dummy) != 1 or dummy[0].spawner != 6040891 or len(chest) != 1 or chest[0].spawner != 50030:
@@ -359,6 +361,7 @@ def defend_scarecrow(ui, spec):
     opening = _opening_view(anchor, spawns)
     last_fix = None
     check_drift = spec.id == 20396 and game_lang() == 'cn'
+    pace = GuardPace(spec, anchor, radius)
     try:
         for _ in ui.loop(skip_first=False, timeout=guard + interval + 24):
             now = time.monotonic()
@@ -506,8 +509,12 @@ def defend_scarecrow(ui, spec):
                 # Keep the controller's low-HP behaviour and only limit this frame.
                 action = ui.control_step(bars, throttle=True)
                 logger.info(f'T23 pl={spec.id}: crossed guard at {distance:.1f}m, limited input to {action}')
+            elif pace.limit(ui, prior_fix, now, fix, bars):
+                action = ui.control_step(bars, throttle=True)
+                logger.info(f'T23 pl={spec.id}: spacing input at {distance:.1f}m, limited input to {action}')
             else:
                 action = ui.control_step(bars)
+            pace.record(now, action)
             if action in ('switch', 'ultimate', 'skill'):
                 logger.info(f'T23 pl={spec.id}: {action}, {len(bars)} visible bars, {distance:.1f}m from guard')
         else:

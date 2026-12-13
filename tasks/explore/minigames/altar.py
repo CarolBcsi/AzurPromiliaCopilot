@@ -485,6 +485,10 @@ def _child(ui, child, before, goals=()):
     if child.objects_by_spawner(99010):
         if ui.field_special_kibo() is not None:
             return SKIP
+        if child.id == 10213 and game_lang() == 'cn':
+            from tasks.explore.minigames.altar_guard import guard_child
+
+            return guard_child(ui, child, before, goals)
         result = ui.field_fight(timeout=90, provoke=False, shiny_action='abort')
         if result in ('shiny', 'shiny_starlink', 'avoid'):
             return SKIP
