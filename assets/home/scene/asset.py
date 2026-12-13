@@ -146,6 +146,10 @@ RARE_BUY = Asset(
             area=(870, 464, 922, 486), color=(220, 189, 97)
             # source='~permit_card_0.webp'
         ),
+        Template(
+            lang='jp', area=(885, 461, 926, 487), color=(218, 187, 96)
+            # source='~jp_rare_buy.webp'
+        ),
     )
 )
 # The card of an item of 闪亮奇珍, the 闪亮的硬币 icon of its price
