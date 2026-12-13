@@ -14,11 +14,11 @@ from tasks.map.route.walk import load_walk
 from tasks.map.world.world import DONE, FAILED
 
 
-def _session(monkeypatch, bad=None):
+def _session(monkeypatch, bad=None, *, left=False):
     spec = minigame_spec(11004 if bad != 'other' else 11008)
     ui = Mock()
     ui.chest_count = 0
-    ui.minimap.position = (-443.42, -118.71)
+    ui.minimap.position = (-443.37, -118.57) if left else (-443.42, -118.71)
     ui.nav_walk.side_effect = load_walk
     ui._has_nav_context.return_value = ui.is_in_main.return_value = True
     ui.is_field_combat.return_value = ui.is_auto_fighting.return_value = ui.is_combo.return_value = False
@@ -33,11 +33,20 @@ def _session(monkeypatch, bad=None):
         for index in range(1, 2 if bad == 'single' else 3):
             image = np.full((720, 1280, 3), 70, np.uint8)
             image[270:302, 492:532] = 100 if bad == 'frozen' else index * 75
-            if bad != 'no_glow':
+            if left:
+                if bad != 'no_glow':
+                    image[494:533, 287:350] = (242, 188, 80)
+                if bad != 'left_edge':
+                    image[556:558, 371:411] = (255, 247, 232)
+                if bad != 'right_edge':
+                    image[511:513, 456:496] = (255, 247, 232)
+                if bad != 'corner':
+                    image[518:520, 506:546] = (255, 247, 232)
+            elif bad != 'no_glow':
                 image[524:555, 544:618] = (242, 188, 80)
-            if bad != 'left_edge':
+            if not left and bad != 'left_edge':
                 image[573:575, 644:677] = (255, 247, 232)
-            if bad != 'right_edge':
+            if not left and bad != 'right_edge':
                 image[545:547, 718:758] = (255, 247, 232)
             ui.device.image = image
             yield None
@@ -46,11 +55,13 @@ def _session(monkeypatch, bad=None):
         pos = ui.minimap.position
         if index == 2:
             pos = {'drift': (-443.27, -118.98), 'far': (-444.1, -119.25)}.get(bad, pos)
-        return SimpleNamespace(position=pos, local=bad != 'global', camera=210. if bad == 'camera' else 260.,
+        yaw = {'camera': 210., 'wrong_side': 256., 'off_axis': 227.}.get(bad, 228.4 if left else 260.)
+        return SimpleNamespace(position=pos, local=bad != 'global', camera=yaw,
                                plane=101000 if bad == 'plane' else 100000, similarity=.935, inlier=.85)
 
     def markers(_):
-        marker = ChestIndicator((698, 310 if bad == 'high' else 595), 3 if bad == 'distance' else 2,
+        x, y = (426, 565) if left else (698, 595)
+        marker = ChestIndicator((x, 310 if bad == 'high' else y), 3 if bad == 'distance' else 2,
                                 'right' if bad == 'edge_arrow' else '')
         return [marker] * (2 if bad == 'two_markers' else 0 if bad == 'missing' else 1)
 
@@ -93,6 +104,28 @@ def test_11004_delivery_stops_on_a_solid_lid_facing_away(monkeypatch):
     ui._mg_move_to.assert_called_once()
     ui.interact_until_gone.assert_called_once_with(escort.CHEST_INTERACTIONS, wait=2., taps=1, settle=.6)
     assert ui.chest_count == 1
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'left_edge', 'right_edge', 'corner', 'no_glow', 'single', 'frozen', 'empty', 'keyword', 'rows',
+    'missing', 'high', 'edge_arrow', 'two_markers', 'off_axis', 'wrong_side', 'drift', 'stays', 'popup', 'wild',
+])
+def test_11004_delivery_left_marker_at_181cm(monkeypatch, bad):
+    import math
+
+    ui, spec = _session(monkeypatch, bad, left=True)
+    target = spec.object_world_pos(spec.objects_by_tag('chest')[0])[:2]
+    here = ui.minimap.position
+    marker = ChestIndicator((426, 565), 2)
+    assert math.dist(target, here) == pytest.approx(1.812, abs=.01)
+    assert math.dist(target, indicator_position(marker, here, 225.4 + 180)) > 1.3
+    assert escort._delivery_ray_matches(marker, here, 228.4, target)
+    assert escort.claim_delivery_chest_here(ui, spec) is (bad is None)
+    assert ui.chest_count == int(bad is None)
+    assert ui.interact_until_gone.call_count == int(bad in ('stays', None))
+    ui._mg_move_to.assert_not_called()
+    ui.camera_set.assert_not_called()
+    ui.field_fight.assert_not_called()
 
 
 @pytest.mark.parametrize('bad', [

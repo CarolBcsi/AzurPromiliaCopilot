@@ -17,7 +17,7 @@ from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
-from tasks.chest.indicator import chest_indicators, indicator_position
+from tasks.chest.indicator import SCREEN_CENTRE_X, ChestIndicator, chest_indicators, indicator_position
 from tasks.explore.minigames.data import MinigameSpec
 from tasks.explore.minigames.dulu import _lane_clearance, drive_dulu, escort_hud, pen_flank
 from tasks.explore.minigames.rewards import open_reward as _open_reward
@@ -590,11 +590,16 @@ def _close_cage_gap(ui: WorldMinigames, spec: MinigameSpec, points) -> bool:
 
 
 def _delivery_lid(image, icon):
-    """PL11004: two sections of the white outline above a dark lid, with the gold glow to its left."""
+    """PL11004: white outline above a dark lid, with the gold glow to its left."""
     x, y = map(round, icon)
-    if not (675 <= x <= 720 and 580 <= y <= 610):
+    if 675 <= x <= 720 and 580 <= y <= 610:
+        edges = ((-55, -35, -20, -7), (20, -58, 60, -40))
+    elif 405 <= x <= 447 and 550 <= y <= 580:
+        # At yaw 228° the near edge slopes below the disc and the far corner is visible.
+        edges = ((-55, -26, -15, 6), (30, -62, 70, -40), (80, -60, 120, -38))
+    else:
         return False
-    for left, top, right, bottom in ((-55, -35, -20, -7), (20, -58, 60, -40)):
+    for left, top, right, bottom in edges:
         edge = image[y+top:y+bottom, x+left:x+right]
         lid = image[y+top+10:y+bottom+10, x+left:x+right]
         white = (edge.min(axis=2) > 195) & (edge.max(axis=2) - edge.min(axis=2) <= 36)
@@ -602,6 +607,22 @@ def _delivery_lid(image, icon):
             return False
     r, g, b = image[y-92:y-20, x-168:x-54].astype('int16').transpose(2, 0, 1)
     return ((r > 210) & (g > 145) & (g < 231) & (r - g > 20) & (g - b > 20)).sum() >= 800
+
+
+def _delivery_ray_matches(marker, here, camera, target):
+    """The chest is between the camera and the player. Reversing the view also swaps left and right."""
+    x, y = marker.point
+    reverse = camera + GotoController.CONE_OFFSET + 180.
+    direction = bearing(here, target)
+    skew = angle_diff(reverse, direction)
+    # The left marker is much farther from centre at 228° than the
+    # right marker at 260°. Keep each side within its observed sector.
+    if (x - SCREEN_CENTRE_X) * skew <= 0 or not -29. <= skew <= 15.:
+        return False
+    mirrored = ChestIndicator((2 * SCREEN_CENTRE_X - x, y), marker.distance, marker.side)
+    projected = indicator_position(mirrored, here, reverse)
+    return (projected is not None and abs(angle_diff(bearing(here, projected), direction)) <= 15.
+            and math.dist(projected, target[:2]) <= .6)
 
 
 def _at_delivery_chest(ui, spec):
@@ -646,12 +667,7 @@ def claim_delivery_chest_here(ui, spec):
         near = [i for i in chest_indicators(ui) if i.distance <= 3]
         if len(near) != 1 or near[0].distance != 2 or near[0].side or not _delivery_lid(image, near[0].point):
             return False
-        # 20:23:01: yaw 260°, target 69°. The chest is between the
-        # camera and the player. A forward ray misses the slot by 3.88m.
-        reverse = fix.camera + GotoController.CONE_OFFSET + 180.
-        projected = indicator_position(near[0], here, reverse)
-        if (abs(angle_diff(reverse, bearing(here, target))) > 15. or projected is None
-                or math.dist(projected, target[:2]) > .6):
+        if not _delivery_ray_matches(near[0], here, fix.camera, target):
             return False
         rows = ui.interact_rows(CHEST_INTERACTIONS)
         if (len(rows) != 1 or rows[0].matched_keyword != WorldInteraction_23
