@@ -19,6 +19,19 @@ MG_MOLE_GOAL = Asset(
         ),
     )
 )
+# Upper half of a raised earth spirit in the grass on PL12056
+MG_MOLE_MEADOW_MOUND = Asset(
+    path=_path_, name='MG_MOLE_MEADOW_MOUND',
+    search=(240, 340, 1040, 514),
+    similarity=0.84,
+    colordiff=34,
+    template=lambda: (
+        Template(
+            area=(738, 380, 805, 428), color=(167, 160, 101)
+            # source='~mole_meadow_mound_masked.webp'
+        ),
+    )
+)
 # Raised earth spirit on PL12055
 MG_MOLE_MOUND = Asset(
     path=_path_, name='MG_MOLE_MOUND',
@@ -79,6 +92,19 @@ MG_MOLE_RING = Asset(
         Template(
             frame=2, area=(707, 371, 778, 397), color=(156, 139, 88)
             # source='~mole_sunlit_ring_masked.webp'
+        ),
+    )
+)
+# Empty front hole at the edge of shade on PL12055
+MG_MOLE_SHADED_RING = Asset(
+    path=_path_, name='MG_MOLE_SHADED_RING',
+    search=(270, 331, 1000, 430),
+    similarity=0.91,
+    colordiff=34,
+    template=lambda: (
+        Template(
+            area=(622, 353, 711, 395), color=(125, 118, 83)
+            # source='~mole_shaded_ring_masked.webp'
         ),
     )
 )

@@ -17,9 +17,11 @@ from assets.explore.asset import (
 )
 from assets.explore.mole.asset import (
     MG_MOLE_GOAL,
+    MG_MOLE_MEADOW_MOUND,
     MG_MOLE_MOUND,
     MG_MOLE_QUESTION,
     MG_MOLE_RING,
+    MG_MOLE_SHADED_RING,
     MG_MOLE_TIMER,
     MG_MOLE_UNLOCKED,
 )
@@ -33,9 +35,25 @@ from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
 
+
+class MoleCounter(DigitCounter):
+    def format_result(self, result):
+        # MG_MOLE_TIMER already matched the slash. PL12055 and PL12056
+        # read the two panel edges as "11" in 001110 and 001115.
+        if game_lang() == 'cn':
+            # PL20016 and PL20505: the translucent slash in 00/08 or
+            # 00/10 read as a single 1. Keep both digits on each side.
+            match = re.fullmatch(r'([0-9]{2})(?:11(10|15)|1(08|10))', result.replace(' ', ''))
+            if match:
+                current, total = int(match[1]), int(match[2] or match[3])
+                if current <= total:
+                    return current, total - current, total
+        return super().format_result(result)
+
+
 # The left objective is translucent. PL12055 had a villager behind it, making
 # 0/10 read as 0110 or 0/-10. The opaque centre counter showed 00/10 throughout.
-OCR_MOLE_GOAL = DigitCounter((566, 111, 710, 152), name='OCR_MOLE_GOAL')
+OCR_MOLE_GOAL = MoleCounter((566, 111, 710, 152), name='OCR_MOLE_GOAL')
 OCR_MOLE_CLOCK = Ocr((564, 36, 717, 75), name='OCR_MOLE_CLOCK')
 _Y, _X = np.ogrid[-30:30, -30:30]
 _R2 = _X * _X + _Y * _Y
@@ -123,6 +141,35 @@ def _project_x(dist, angle, focal=940.):
     return 640 + focal * dist * math.sin(a) / (dist * math.cos(a) + 4)
 
 
+def _meadow_target(image):
+    """PL12056: the lit mound and grass merge in the gold mask at the closest hole."""
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return None
+    mound = get_button(MG_MOLE_MEADOW_MOUND).match(image)
+    if not mound:
+        return None
+    left, top, right, bottom = mound.area
+    x, y = (left + right) // 2, (top + bottom) // 2
+    # The question bobbed 26–43px above and 39–46px right of the mound.
+    # Require both its shape and the gold ink, independently of the body.
+    patch = image[y-68:y-1, x+8:x+80]
+    gray = cv2.cvtColor(patch, cv2.COLOR_RGB2GRAY)
+    symbol = get_button(MG_MOLE_QUESTION).templates[1].image_luma
+    for scale in (1.1, 1.2, 1.4, 1.5):
+        tile = cv2.resize(symbol, None, fx=scale, fy=scale)
+        _, score, _, (u, v) = cv2.minMaxLoc(cv2.matchTemplate(gray, tile, cv2.TM_CCOEFF_NORMED))
+        h, w = tile.shape
+        if score < .74 or not (32 <= u + w // 2 + 8 <= 53 and 21 <= 68 - v - h // 2 <= 48):
+            continue
+        r, g, b = cv2.split(patch[v:v+h, u:u+w].astype(np.int16))
+        gold = (r > 170) & (g > 120) & (r - g > 15) & (g - b > 32) & (r - b > 63)
+        if .16 <= gold.mean() <= .42:
+            # The close view was measured at 2.49m. The symbol bobs and
+            # changes size in place, so use the fixed body scale for depth.
+            return x, y, 1.6
+    return None
+
+
 def _side_projection(x, dist, angle, focal, rx, projection, spec):
     """Check a distant approach, never identify a target within striking range."""
     if not 5.5 <= dist <= 8. or abs(angle) >= 30.:
@@ -149,7 +196,13 @@ def _side_projection(x, dist, angle, focal, rx, projection, spec):
 def _visible_hole(image, fix, holes, spec=None):
     """Match the target's screen centre against its world bearing, size and ground layer."""
     matches = []
-    for x, y, scale in mole_targets(image):
+    targets = mole_targets(image)
+    meadow = None
+    if not targets and getattr(spec, 'id', None) == 12056 and game_lang() == 'cn':
+        meadow = _meadow_target(image)
+        if meadow:
+            targets = [meadow]
+    for x, y, scale in targets:
         in_range = []
         distant = False
         for hole in holes:
@@ -157,6 +210,8 @@ def _visible_hole(image, fix, holes, spec=None):
             angle = angle_diff(bearing(fix.position, hole), fix.camera)
             # PL12055 at 6.3 m and 6.9 m: x=704 and x=415, size 25 px, y=350.
             if not (0.8 <= dist <= 16. and abs(angle) < 38.):
+                continue
+            if meadow and (not 1.65 <= dist <= 3.35 or abs(y - (225. + 1160. / (dist + 4.))) > 24.):
                 continue
             projection = _project_x(dist, angle)
             if abs(x - projection) > 65 or abs(scale - 10.4 / (dist + 4)) > .38:
@@ -211,7 +266,7 @@ def _view_hole(fix, holes):
     return min(nearby, key=rank)[2]
 
 
-def _front_ring_match(image, fix, holes):
+def _front_ring_match(image, fix, holes, spec=None):
     """A glowing empty hole can guide a short walk, never an attack."""
     if not getattr(fix, 'local', False) or len(holes) < 3:
         return None
@@ -220,6 +275,8 @@ def _front_ring_match(image, fix, holes):
     if not 5.5 <= near <= 8.:
         return None
     ring = get_button(MG_MOLE_RING).match(image)
+    if not ring and getattr(spec, 'id', None) == 12055 and game_lang() == 'cn':
+        ring = get_button(MG_MOLE_SHADED_RING).match(image)
     if not ring:
         return None
     left, top, right, bottom = ring.area
@@ -238,12 +295,12 @@ def _front_ring_match(image, fix, holes):
     return (candidates[0], x, y) if len(candidates) == 1 else None
 
 
-def _front_ring(image, fix, holes):
-    match = _front_ring_match(image, fix, holes)
+def _front_ring(image, fix, holes, spec=None):
+    match = _front_ring_match(image, fix, holes, spec)
     return match[0] if match else None
 
 
-def _follow_ring(image, fix, holes, start, point):
+def _follow_ring(image, fix, holes, start, point, spec=None):
     """Reacquire the same enlarged, empty ring after a measured forward step."""
     if not getattr(fix, 'local', False) or getattr(image, 'shape', None) != (720, 1280, 3):
         return False
@@ -262,12 +319,15 @@ def _follow_ring(image, fix, holes, start, point):
     if gray.shape != (104, 280):
         return False
     centres = []
-    for template, reference in zip(get_button(MG_MOLE_RING).templates, (7.66, 5.63)):
+    templates = list(zip(get_button(MG_MOLE_RING).templates, (7.66, 5.63)))
+    if getattr(spec, 'id', None) == 12055 and game_lang() == 'cn':
+        templates.append((get_button(MG_MOLE_SHADED_RING).templates[0], 6.29))
+    for template, reference in templates:
         scale = (reference + 4.) / (dist + 4.)
         for size in (scale * .94, scale, scale * 1.06):
             tile = cv2.resize(template.image_luma, None, fx=size, fy=size)
             scores = cv2.matchTemplate(gray, tile, cv2.TM_CCOEFF_NORMED)
-            peaks = (scores >= .83) & (scores == cv2.dilate(scores, np.ones((13, 23), np.uint8)))
+            peaks = (scores >= template.similarity) & (scores == cv2.dilate(scores, np.ones((13, 23), np.uint8)))
             for v, u in zip(*np.where(peaks)):
                 dx = int(u) + tile.shape[1] // 2 - 140
                 dy = int(v) + tile.shape[0] // 2 - 52
@@ -397,9 +457,21 @@ def _check_countdown(ui, limit, now, previous):
     return now, left
 
 
+def _round_hud(ui, spec):
+    if not ui.appear(MG_MOLE_TIMER):
+        return False
+    if ui.appear(MG_MOLE_GOAL):
+        return True
+    # PL20016: the field behind the objective stayed bright, scoring
+    # .75–.78. Without the label even the countdown stopped updating.
+    return (spec.id == 20016 and game_lang() == 'cn'
+            and ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75)
+            and ui.match_white(MG_MOLE_GOAL, threshold=190, similarity=.86))
+
+
 def wait_mole_end(ui, spec):
     """T24 stays in the field while the menu is hidden. BACK opens the logout prompt."""
-    if not (ui.appear(MG_MOLE_GOAL) and ui.appear(MG_MOLE_TIMER)):
+    if not _round_hud(ui, spec):
         return None
     logger.info(f'T24 pl={spec.id}: waiting for the active round to end without field inputs')
     limit = int(spec.parsed_params()['challengeTime'])
@@ -409,7 +481,7 @@ def wait_mole_end(ui, spec):
     for _ in ui.loop(skip_first=False, timeout=limit + 14.):
         if ui.appear(POPUP_CONFIRM):
             return False
-        if ui.appear(MG_MOLE_TIMER) and ui.appear(MG_MOLE_GOAL):
+        if _round_hud(ui, spec):
             previous = None
             now = time.monotonic()
             if now >= next_sample:
@@ -446,7 +518,7 @@ def _play(ui, spec, holes):
     for _ in ui.loop(skip_first=False, timeout=limit + 12):
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_field_combat():
             return FAILED
-        if not (ui.appear(MG_MOLE_GOAL) and ui.appear(MG_MOLE_TIMER)):
+        if not _round_hud(ui, spec):
             button = _failure_exit(ui.device.image)
             if button and previous == ('failed', button):
                 logger.info(f'T24 pl={spec.id}: failed round, exiting without retry')
@@ -507,12 +579,12 @@ def _play(ui, spec, holes):
         ring = None
         if not visible and not moves and not score and steps < 3:
             if staged is None:
-                ring = _front_ring(ui.device.image, fix, holes)
+                ring = _front_ring(ui.device.image, fix, holes, spec)
             else:
                 start, origin, point = staged
                 gain = math.dist(origin, point[:2]) - math.dist(fix.position, point[:2])
                 if (1.1 <= gain <= 2.6 and math.dist(origin, fix.position) <= gain + .2
-                        and _follow_ring(ui.device.image, fix, holes, start, point)):
+                        and _follow_ring(ui.device.image, fix, holes, start, point, spec)):
                     ring = point
         if ring is not None:
             if (previous and previous[:2] == ('ring', ring)
@@ -652,6 +724,6 @@ def observe_mole(ui, spec):
         if frames == 2:
             logger.info(f'T24 pl={spec.id}: challenge HUD after reading sign, {len(holes)} holes')
             ui._mg_diag(spec, 'mole_hud')
-        if frames >= 2 and ui.appear(MG_MOLE_GOAL) and ui.appear(MG_MOLE_TIMER):
+        if frames >= 2 and _round_hud(ui, spec):
             return _play(ui, spec, positions)
     return SKIP if blocked else FAILED

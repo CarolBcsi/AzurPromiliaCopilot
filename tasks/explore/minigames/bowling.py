@@ -468,6 +468,85 @@ def _around_sign(spec, entrance, fix):
     return ()
 
 
+def _pasture_entry(ui, spec, entrance):
+    """Approach PL20203 from the open west side and read the row before touching the camera."""
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.cage_route import _floor, _samples, _stable_position
+    from tasks.explore.minigames.camps import _close_plate, _protected
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    signs = spec.objects_by_tag('npc')
+    animals = spec.objects_by_tag('qb')
+    if (spec.type != 19 or spec.plane != 101000 or len(signs) != 1 or signs[0].spawner != 6040898
+            or entrance != spec.object_world_pos(signs[0]) or len(animals) != 1 or not ui._has_nav_context()):
+        return False
+    animal = spec.object_world_pos(animals[0])
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return False
+    # 18:26:48 and 17:30:10: a stable transform row at x=393.23–393.27.
+    # At (394.07, 289.72) six camera turns saw the back of the sign.
+    stand = (393.23, 290.48)
+    here = _stable_position(ui, spec.plane)
+    if here is None or ui.is_mounted() or ui._mg_is_challenge_hud():
+        return False
+    if math.dist(here, stand) > .85:
+        if math.dist(here, spec.pos[:2]) > 3.6:
+            return False
+        for goal, radius in (((394.1, 293.8), .85), (stand, .4)):
+            if ui.nav_gate_at(spec.plane, here) or not ui.nav_flight_clear_of_gates(spec.plane, here, goal):
+                return False
+            line = walk.line(here, goal)
+            if line.is_blocked or line.water or line.steep:
+                return False
+            for point in (here, *_samples(here, goal, .3)):
+                y = _floor(mesh, point)
+                if (y is None or abs(y - entrance[2]) > .6 or math.dist(point, entrance[:2]) < .65
+                        or math.dist(point, animal[:2]) < 1.2):
+                    return False
+            logger.info(f'T19 pl={spec.id}: approach the launch side from {here} towards {goal}')
+            # A walk timeout was followed by the exact row on W. Verify
+            # the actual stop rather than authorizing a tap from the walk.
+            ui._mg_move_to(spec.plane, (*goal, entrance[2]), threshold=radius, speed='walk',
+                           allow_fly=False, timeout=14.)
+            here = _stable_position(ui, spec.plane)
+            if (here is None or ui.is_mounted() or ui._mg_is_challenge_hud()
+                    or math.dist(here, goal) > radius + .45):
+                return False
+
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=(5., 3)):
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui._mg_is_challenge_hud()
+                or ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or ui.is_flying() or ui.is_mounted()
+                or enemy_bars(ui.device.image) or _protected(ui) or _close_plate(ui.device.image)):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (not fix.local or fix.plane != spec.plane or fix.position is None or fix.similarity < .68
+                or fix.inlier < .42 or math.dist(fix.position, stand) > .85 or fix.position[0] >= entrance[0]
+                or math.dist(fix.position, animal[:2]) < 1.2 or ui.nav_gate_at(spec.plane, fix.position)):
+            return False
+        y = _floor(mesh, fix.position)
+        if y is None or abs(y - entrance[2]) > .6:
+            return False
+        rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+                if 775 <= r.center[0] <= 915 and 300 <= r.center[1] <= 428]
+        if not rows:
+            previous = None
+            continue
+        if (len(rows) != 1 or rows[0].ocr_text.replace(' ', '') not in ('奇波变身', '滚地飞犰')
+                or math.dist(rows[0].center, (825, 364)) > 12):
+            return False
+        row = rows[0]
+        if (previous and math.dist(previous[0], fix.position) <= .25 and previous[1] == row.ocr_text
+                and math.dist(previous[2], row.center) <= 6.):
+            logger.info(f'T19 pl={spec.id}: verified transform on the west side at {fix.position}')
+            ui.device.click(row.button)
+            return True
+        previous = fix.position, row.ocr_text, row.center
+    return False
+
+
 def _transform_before_turn(ui, spec, entrance):
     """PL12036: rotating the camera concealed an already active transformation row."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
@@ -507,6 +586,8 @@ def _transform_before_turn(ui, spec, entrance):
 
 
 def _enter(ui, spec, entrance, heading):
+    if spec.id == 20203 and game_lang() == 'cn':
+        return _pasture_entry(ui, spec, entrance)
     # PL20009: 1.0 m behind the sign gave no prompt. PL12036 showed the
     # transformation on the launch side at 0.43 and 0.71 m, not behind it at 0.84 m.
     for goal, radius in ((entrance, .62), (_launch_side(spec, entrance), .40)):

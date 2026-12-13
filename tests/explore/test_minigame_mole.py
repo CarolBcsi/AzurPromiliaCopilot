@@ -139,6 +139,29 @@ def test_050900_rejects_far_mole_behind_near_hole(monkeypatch):
     assert mole._visible_hole(None, fix, holes) is None
 
 
+@pytest.mark.parametrize('digits,expected', [
+    ('00108', (0, 8, 8)), ('03108', (3, 5, 8)), ('08108', (8, 0, 8)),
+    ('09108', (0, 0, 0)), ('0018', (0, 0, 0)), ('00109', (0, 0, 0)), ('80108', (0, 0, 0)),
+])
+def test_20016_counter_requires_exact_two_digit_goal(digits, expected):
+    assert mole.OCR_MOLE_GOAL.format_result(digits) == expected
+
+
+@pytest.mark.parametrize('bad', [None, 'title', 'timer', 'label', 'other', 'jp'])
+def test_20016_white_goal_keeps_clock_observation_only_during_a_verified_round(monkeypatch, bad):
+    spec = minigame_spec(12055 if bad == 'other' else 20016)
+    ui = Mock()
+    monkeypatch.setattr(mole, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    ui.appear.side_effect = lambda a, **kw: (
+        (a == MG_MOLE_TIMER and bad != 'timer') or (a == mole.MG_SUBMAP_CHALLENGE_CHECK and bad != 'title'))
+    ui.match_white.return_value = bad != 'label'
+    assert mole._round_hud(ui, spec) == (bad is None)
+    if bad is None:
+        ui.match_white.assert_called_once_with(MG_MOLE_GOAL, threshold=190, similarity=.86)
+    ui.field_attack.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
 def _playback(monkeypatch, scores):
     ui, spec = _session(monkeypatch)
     ui.device.image = np.zeros((720, 1280, 3), np.uint8)

@@ -806,8 +806,9 @@ def test_20406_moonlight_and_other_servers_retain_the_original_detection(monkeyp
 
 @pytest.mark.parametrize('pid, wave, total, distant, overhead', [
     (20405, 1, 3, True, False), (20405, 2, 3, True, False), (20405, 3, 3, False, True),
-    (20403, 1, 4, False, False), (20403, 4, 4, True, False),
-    (20406, 3, 5, True, False), (20404, 5, 5, False, False),
+    (20403, 1, 4, False, False), (20403, 3, 4, False, False), (20403, 4, 4, True, False),
+    (20406, 1, 5, True, False), (20406, 2, 5, True, False), (20406, 3, 5, True, False),
+    (20406, 4, 5, True, False), (20406, 5, 5, True, False), (20404, 5, 5, False, False),
 ])
 def test_t41_distant_search_only_on_confirmed_camera_routes(monkeypatch, pid, wave, total, distant, overhead):
     ui = _rail(monkeypatch, ['running'] * 3 + ['world'], wave=f'第{wave}/{total}波')
@@ -817,6 +818,10 @@ def test_t41_distant_search_only_on_confirmed_camera_routes(monkeypatch, pid, wa
     expected = {'distant': distant, 'overhead': overhead}
     if pid == 20406:
         expected['riverbank'] = True
+        if wave in (2, 3):
+            expected['dusk_curls'] = True
+    elif pid == 20403 and wave < total:
+        expected['flock_back'] = True
     assert search.called and all(call.kwargs == expected for call in search.call_args_list)
     ui.device.click.assert_not_called()
 

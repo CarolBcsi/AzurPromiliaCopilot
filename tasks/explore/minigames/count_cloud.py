@@ -293,6 +293,60 @@ def _sunlit_bank(red, green, blue):
     return straw.mean() >= .20
 
 
+def _dusk_bank(red, green, blue):
+    """PL20406: green pasture at dusk, between the straw and the moonlit views."""
+    r, g, b = (channel[284:539:4, 100:1180:4] for channel in (red, green, blue))
+    grass = ((r >= 48) & (r <= 114) & (g >= 66) & (g <= 126) & (b >= 40) & (b <= 95) & (g > r) & (g > b))
+    # 22:28: 65–73% of the field. 18:10 and 09:54: at most 5%.
+    return grass.mean() >= .55
+
+
+_CURL_RADIUS = np.hypot(*np.ogrid[-18:19, -18:19])
+_CURL_INNER = (_CURL_RADIUS >= 4.5) & (_CURL_RADIUS <= 7.)
+_CURL_OUTER = (_CURL_RADIUS >= 10.) & (_CURL_RADIUS <= 14.)
+
+
+def _dusk_curls(image):
+    """Recover a bright centre encircled by a dark horn and pale fleece on the far bank."""
+    # PL20406: the grass split the wool near (132,336) and (222,332).
+    # Start with small isolated cores instead of enlarging the global wool mask.
+    white = cv2.inRange(image[265:525, 65:1215], (175, 159, 137), (255, 255, 255))
+    _, _, stats, centres = cv2.connectedComponentsWithStats(white)
+    for (_, _, w, h, area), (cx, cy) in zip(stats[1:].tolist(), centres[1:]):
+        if not (6 <= area <= 42 and 3 <= w <= 9 and 3 <= h <= 8 and area >= .5 * w * h and .55 <= w / h <= 2.):
+            continue
+        x, y = round(cx) + 65, round(cy) + 265
+        crop = image[y-22:y+23, x-22:x+23]
+        gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
+        patch = gray[4:-4, 4:-4]
+        centre = patch[17:20, 17:20].mean()
+        if centre < 198:
+            continue
+        ring = patch[_CURL_INNER]
+        if (centre - ring.mean() < 55 or ring.min() > 105 or centre - ring.min() < 115
+                or patch[_CURL_OUTER].mean() - ring.mean() < 22):
+            continue
+        r, g, b = cv2.split(crop[5:-5, 5:-5].astype(np.int16))
+        wool = ((r > 150) & (g > 141) & (b > 127) & (r - g > -8) & (r - g < 30)
+                & (b - g <= 20) & (g - b < 24))
+        quadrants = (wool[:17, :17], wool[:17, 18:], wool[18:, :17], wool[18:, 18:])
+        if wool.mean() < .40 or sum(q.mean() > .26 for q in quadrants) < 3:
+            continue
+        best, width = 0., 0
+        for tile in _distant_views():
+            th, tw = tile.shape
+            if not 16 <= tw <= 26:
+                continue
+            top, left = 16 - th // 2, 16 - tw // 2
+            roi = gray[top:top+th+12, left:left+tw+12]
+            _, score, _, _ = cv2.minMaxLoc(cv2.matchTemplate(roi, tile, cv2.TM_CCOEFF_NORMED))
+            if score > best:
+                best, width = score, tw
+        # A weak view may extend a track, but two weak views cannot authorize a tap.
+        if best >= .65:
+            yield Cloud(x, y, round(.7 * width), best)
+
+
 @lru_cache(maxsize=1)
 def _bank_stars():
     source = get_button(MG_CLOUD_BANK_STAR).templates[0].image_luma
@@ -333,7 +387,8 @@ def _bank_star(image, cloud):
     return False
 
 
-def cloud_targets(image, *, overhead=False, distant=False, riverbank=False) -> list[Cloud]:
+def cloud_targets(image, *, overhead=False, distant=False, riverbank=False, flock_back=False,
+                  dusk_curls=False) -> list[Cloud]:
     """Find 浮云 (220377). White 咩嗷仔, green-tinted balls and the progress mascot are distractors."""
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return []
@@ -363,6 +418,12 @@ def cloud_targets(image, *, overhead=False, distant=False, riverbank=False) -> l
     hits.sort(key=lambda hit: -hit.confidence)
     if distant:
         hits.extend(_backs(red, green, blue, wool, distant=True))
+    elif flock_back and not overhead and game_lang() == 'cn':
+        # PL20403 before the fence: a turning ram showed a blue ribbon
+        # and a full back at (624,350) then (540,340). Small patches also
+        # matched the tail of an already detected face on the same row.
+        hits.extend(hit for hit in _backs(red, green, blue, wool, distant=True)
+                    if hit.size >= 28 and hit.confidence >= .90)
     clouds = []
     for hit in hits:
         # A horn on the edge of a profile can be only a few pixels from a decoy.
@@ -384,6 +445,15 @@ def cloud_targets(image, *, overhead=False, distant=False, riverbank=False) -> l
             cloud = Cloud(x, y, radius, confidence)
             if not daylight or (y >= 242 and not _bank_star(image, cloud)):
                 clouds.append(cloud)
+    if (dusk_curls and riverbank and distant and not overhead and not daylight and game_lang() == 'cn'
+            and _dusk_bank(red, green, blue)):
+        # Never move an existing detection. Keep both star checks and
+        # reject a nearby decoy even on the first observation of a track.
+        for hit in _dusk_curls(image):
+            if (all(math.dist(c[:2], hit[:2]) > max(c.size, hit.size, 18) * 2 for c in clouds)
+                    and not _bank_star(image, hit) and not _already_counted(image, hit)
+                    and not _crowded(image, hit, hit[:2])):
+                clouds.append(hit)
     return clouds
 
 
@@ -913,8 +983,12 @@ def _count(ui, spec, total, gold, tolerance):
         distant = (camera == '134' or (camera == '154' and not overhead)
                    or (camera == '152' and wave == total))
         tracker.distant = distant
-        if camera == '134' and game_lang() == 'cn':
+        if camera == '134' and spec.id == 20406 and wave in (2, 3) and game_lang() == 'cn':
+            hits = cloud_targets(image, overhead=overhead, distant=distant, riverbank=True, dusk_curls=True)
+        elif camera == '134' and game_lang() == 'cn':
             hits = cloud_targets(image, overhead=overhead, distant=distant, riverbank=True)
+        elif tracker.dense and wave < total:
+            hits = cloud_targets(image, overhead=overhead, distant=distant, flock_back=True)
         else:
             hits = cloud_targets(image, overhead=overhead, distant=distant)
         # OCR frames still aid motion tracking. Do not send an input based on a
