@@ -160,21 +160,57 @@ def ridge_landing(ui, stop):
     return pad, height
 
 
-def ridge_walk_in(ui, target, pad, height):
+def ridge_walk_in(ui, target, pad, height, *, timed_out=False):
     """Replan from a stationary fix on the bank, preserving the LinkPoint for the foot controller."""
-    from tasks.explore.minigames.cage_route import _floor, _stable_position
+    from module.base.lang import game_lang
+    from tasks.explore.minigames.cage_route import _clear_pad, _floor, _samples, _stable_position
 
-    ui._mg_dismount()
+    if timed_out:
+        # A timeout can be an interrupted flight at the original teleport.
+        # Only consider a player already on foot on this particular bank.
+        if (target.ref != 20241 or target.plane != 101000 or pad != (886., 1082.5) or game_lang() != 'cn'
+                or not ui.is_in_main() or ui.is_mounted() or ui.is_flying()):
+            return None
+    else:
+        ui._mg_dismount()
     here = _stable_position(ui, target.plane)
-    if (here is None or math.dist(here, pad) > 3.5 or ui.is_mounted() or ui.nav_gate_at(target.plane, here)):
+    if (here is None or math.dist(here, pad) > (4.6 if timed_out else 3.5)
+            or ui.is_mounted() or ui.nav_gate_at(target.plane, here)):
         return None
     walk = ui.nav_walk(target.plane)
     if not walk or walk.mesh is None:
         return None
-    floor = _floor(walk.mesh, here)
-    if floor is None or abs(floor - height) > 1.25:
+    if timed_out and (walk.mesh.vertex_y is None or walk.mesh.tags is None):
         return None
+    floor = _floor(walk.mesh, here)
+    if floor is None or abs(floor - height) > (.8 if timed_out else 1.25):
+        return None
+    if timed_out:
+        # Y stopped at (882.44,1082.37), just 0.87m north of the X
+        # walk-in. The initial (905.5,1085.7) landing was 4.8m lower.
+        stand = RIDGE_STAND[:2]
+        if (here[0] >= pad[0] or abs(here[1] - pad[1]) > 1.5 or math.dist(here, stand) > 11.
+                or not ui.nav_flight_clear_of_gates(target.plane, here, stand)
+                or not _clear_pad(walk, here, floor)):
+            return None
+        line = walk.line(here, stand)
+        if line.is_blocked or line.water or line.steep:
+            return None
+        last = floor
+        for sample in _samples(here, stand, .25):
+            y = _floor(walk.mesh, sample)
+            if y is None or abs(y - last) > .4 or abs(y - RIDGE_STAND[2]) > 1.6:
+                return None
+            last = y
+        direct = walk.mesh_route(here, stand, heights=(floor, RIDGE_STAND[2]), radius=.4)
+        if (not direct or direct.status != 'mesh' or len(direct.points) != 1
+                or hasattr(direct.points[0], 'kind') or math.dist(direct.points[0], stand) > .1):
+            return None
     via = _ridge_path(ui, walk, target, here, floor)
+    if timed_out:
+        if not via or getattr(via[0], 'kind', '') != 'drop':
+            return None
+        logger.info(f'T31 pl=20241: verified a direct walk from the west bank at {here} after timeout')
     if via:
         ui.nav_height_set(floor, here)
     return via

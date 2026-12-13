@@ -258,12 +258,12 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     del self.FLY_DASH_REMAIN
                 else:
                     self.FLY_DASH_REMAIN = previous
-            if result != 'arrive':
+            if result not in ('arrive', 'timeout'):
                 return result
-            path = ridge_walk_in(self, target, point, y)
+            path = ridge_walk_in(self, target, point, y, timed_out=result == 'timeout')
             if not path:
                 logger.warning(f'T31 pl={target.ref}: could not verify the drop onto the deck from the bank')
-                return 'stuck'
+                return 'timeout' if result == 'timeout' else 'stuck'
             mount = self.map_mount
             try:
                 self.map_mount = False

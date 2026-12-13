@@ -10,6 +10,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from module.base.lang import game_lang
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Ocr
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
@@ -174,6 +175,21 @@ def _view_turn(fix, anchor, distance, opening, quiet, previous):
     return max(-72., min(72., delta * .62))
 
 
+def _crossed_guard(previous, now, here, anchor, radius):
+    """A skill can carry the character through the centre and out the other side."""
+    if previous is None or not .1 <= now - previous[0] <= 1.8:
+        return False
+    before = previous[1]
+    distance = math.dist(here, anchor[:2])
+    if not .65 * radius <= distance <= radius or math.dist(before, anchor[:2]) > radius:
+        return False
+    # PL20396: (592.2,724.4) -> (594.0,729.2) in 1.23s. A switch on
+    # this frame put the player 5.4m away and cost three return steps.
+    heading = abs(angle_diff(bearing(before, here), bearing(anchor, here)))
+    return (math.dist(before, here) >= radius and heading <= 25.
+            and distance - math.dist(before, anchor[:2]) >= .5)
+
+
 def _return_step(ui, fix, anchor, distance):
     """Run only toward the protected point, with the release queued before the next screenshot."""
     heading = bearing(fix.position, anchor) - (fix.camera + GotoController.CONE_OFFSET)
@@ -297,9 +313,12 @@ def defend_scarecrow(ui, spec):
     next_turn = start
     last_camera = None
     opening = _opening_view(anchor, spawns)
+    last_fix = None
+    check_drift = spec.id == 20396 and game_lang() == 'cn'
     try:
         for _ in ui.loop(skip_first=False, timeout=guard + interval + 24):
             now = time.monotonic()
+            prior_fix, last_fix = last_fix, None
             if ui.appear(POPUP_CONFIRM) or (deadline is None and now - start > 20):
                 return FAILED
             if not ui.is_in_main():
@@ -385,6 +404,7 @@ def defend_scarecrow(ui, spec):
                     ui.control_release()
                 continue
             distance = math.dist(fix.position, anchor[:2])
+            last_fix = now, fix.position
             if distance > spec.range:
                 return FAILED
             if distance > radius:
@@ -433,7 +453,14 @@ def defend_scarecrow(ui, spec):
             if not manual:
                 manual = True
                 ui.control_reset(keep_team=True, record_ocr=False)
-            action = ui.control_step(bars)
+            if (check_drift and _crossed_guard(prior_fix, now, fix.position, anchor, radius)
+                    and ui.is_combo()):
+                # Avoid chaining an offensive switch into the displacement.
+                # Keep the controller's low-HP behaviour and only limit this frame.
+                action = ui.control_step(bars, throttle=True)
+                logger.info(f'T23 pl={spec.id}: crossed guard at {distance:.1f}m, limited input to {action}')
+            else:
+                action = ui.control_step(bars)
             if action in ('switch', 'ultimate', 'skill'):
                 logger.info(f'T23 pl={spec.id}: {action}, {len(bars)} visible bars, {distance:.1f}m from guard')
         else:

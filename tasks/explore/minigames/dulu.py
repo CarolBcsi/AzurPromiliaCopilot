@@ -8,6 +8,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
+from module.base.lang import game_lang
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit
 from tasks.chest.indicator import ChestIndicator, arrow_side
@@ -39,7 +40,7 @@ def marker_centres(image):
             yield x + 180, y + 120
 
 
-def _markers(image):
+def _markers(image, *, include_distant=False):
     """Distinguish clamped edge hints from markers whose screen X carries a bearing."""
     clipped = []
     visible = False
@@ -58,6 +59,10 @@ def _markers(image):
         distance = Digit((x - 18, y + 16, x + 18, y + 36), name='OCR_T26_RANGE').ocr_single_line(image)
         if 2 <= distance <= 15:
             visible = True
+            yield ChestIndicator((x, y), distance)
+        elif include_distant and 25 <= distance <= 70:
+            # Only used to measure the bearing to the remaining spawn.
+            # _herd_position still never walks toward a far marker.
             yield ChestIndicator((x, y), distance)
     if not visible:
         for x, y, side in clipped:
@@ -131,9 +136,100 @@ def escort_hud(ui) -> bool:
     )
 
 
-def _observe(ui, expected):
+def retry_herd_dialogue(ui, spec):
+    """PL12039: step out of the foliage once, then verify Guagua's talk row."""
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.cage_route import _floor, _samples
+    from tasks.explore.minigames.camps import _close_plate, _protected
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    if spec.id != 12039 or spec.type != 26 or spec.plane != 100000 or game_lang() != 'cn':
+        return False
+    npc = spec.objects_by_tag('npc')
+    if (len(npc) != 1 or npc[0].spawner != 6041161 or spec.object_world_pos(npc[0]) != spec.pos
+            or not ui._has_nav_context()):
+        return False
+    # 20:12:02: the 2.6m arrival circle ended in a tree. The 11:51
+    # and 02:38 approaches both had 对话 half a metre to the south.
+    stand = (423.14, 211.58)
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return False
+    for stepped in (False, True):
+        last = None
+        for _ in ui.loop(skip_first=False, timeout=Timer(5., count=2)):
+            if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui._mg_is_challenge_hud()
+                    or ui.is_flying() or ui.is_mounted() or ui.is_field_combat() or ui.is_auto_fighting()
+                    or ui.is_combo() or enemy_bars(ui.device.image) or _protected(ui) or _close_plate(ui.device.image)):
+                return False
+            fix = ui.minimap.update(ui.device.image, rotation=False)
+            here = fix.position
+            if (fix.plane != spec.plane or not fix.local or here is None or fix.camera is None
+                    or fix.similarity < .68 or fix.inlier < .42):
+                return False
+            floor = _floor(mesh, here)
+            if floor is None or abs(floor - spec.pos[2]) > 1. or ui.nav_gate_at(spec.plane, here):
+                return False
+            rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+                    if 790 <= r.center[0] <= 930 and 300 <= r.center[1] <= 428]
+            stable = last and math.dist(last[0], here) <= .25 and abs(angle_diff(last[1], fix.camera)) < 8.
+            if stepped:
+                if math.dist(here, stand) > .65 or math.dist(here, spec.pos[:2]) > 2.25 or not rows:
+                    last = None
+                    continue
+                if (len(rows) != 1 or rows[0].ocr_text.strip() != '对话'
+                        or math.dist(rows[0].center, (809, 364)) > 10):
+                    return False
+                if stable and math.dist(last[2], rows[0].center) <= 6:
+                    ui.device.click(rows[0].button)
+                    return True
+                last = here, fix.camera, rows[0].center
+                continue
+            gap = math.dist(here, stand)
+            if rows or math.dist(here, (423.07, 212.09)) > .3 or not .35 <= gap <= .75:
+                return False
+            if stable:
+                line = walk.line(here, stand)
+                if (line.is_blocked or line.steep or line.water
+                        or not ui.nav_flight_clear_of_gates(spec.plane, here, stand)):
+                    return False
+                for point in _samples(here, stand, .1):
+                    y = _floor(mesh, point)
+                    if y is None or abs(y - floor) > .2:
+                        return False
+                logger.info(f'T26 pl={spec.id}: approach the dialogue from {here} towards {stand}')
+                heading = bearing(here, stand) - (fix.camera + GotoController.CONE_OFFSET)
+                walk_pulse(ui.device, heading, min(420, round(1000 * (gap - .1) / MotionModel.WALK_SPEED)))
+                break
+            last = here, fix.camera, None
+        else:
+            return False
+    return False
+
+
+def _reference_camera(markers, position, reference):
+    """Use a distant, not yet approached Dulu as a bearing reference for its nearer neighbour."""
+    if len(markers) != 2 or any(m.side for m in markers):
+        return None
+    near, far = sorted(markers, key=lambda m: m.distance)
+    if (not 2 <= near.distance <= 15 or not 25 <= far.distance <= 70
+            or abs(math.dist(position, reference[:2]) - far.distance) > 1.25
+            or math.dist(near.point, far.point) < 40.
+            or any(math.hypot((m.point[0] - 640) / 420, (m.point[1] - 360) / 205) >= .9 for m in markers)):
+        return None
+    # Invert the same camera offset and projection as _herd_position.
+    # PL20115's 56m marker remained at x=494 while the map cone
+    # oscillated between 283 and 323 degrees. The reference gives 287.
+    ray = math.atan2(far.point[0] - 640., 600.)
+    offset = ray + math.asin(5.25 * math.sin(ray) / far.distance)
+    return (bearing(position, reference) - math.degrees(offset) + 4.) % 360.
+
+
+def _observe(ui, expected, reference=None):
     """Two consistent positions for a walk, two consistent edge hints for a camera correction."""
     last = last_turn = last_camera = last_position = None
+    last_reference = None
     for _ in ui.loop(skip_first=False, timeout=Timer(3.2, count=3)):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return None, None
@@ -143,27 +239,47 @@ def _observe(ui, expected):
             last = last_turn = last_camera = last_position = None
             continue
         fix = ui.minimap.update(ui.device.image, rotation=False)
-        if (fix.position is None or fix.camera is None or not getattr(fix, 'local', True)
+        if (fix.position is None or not getattr(fix, 'local', True)
                 or fix.similarity < .68 or fix.inlier < .42):
             last = last_turn = last_camera = last_position = None
             continue
-        point, turn = _track(_markers(ui.device.image), fix.position, fix.camera, expected)
-        if (last_camera is not None and abs(angle_diff(last_camera, fix.camera)) < 8
+        camera = fix.camera
+        paired = reference is not None and game_lang() == 'cn'
+        if camera is None and not paired:
+            last_camera = None
+            continue
+        if paired:
+            markers = list(_markers(ui.device.image, include_distant=True))
+            paired = any(m.distance >= 25 for m in markers)
+            if paired:
+                camera = _reference_camera(markers, fix.position, reference)
+        else:
+            markers = _markers(ui.device.image)
+        if camera is None:
+            last_camera = None
+            continue
+        point, turn = _track(markers, fix.position, camera, expected)
+        # PL12054: the cone disappeared after a turn. Require two complete
+        # pairs in the new view. Never combine one pair with one cone.
+        if (last_camera is not None and last_reference == paired and abs(angle_diff(last_camera, camera)) < 8
                 and math.dist(fix.position, last_position) <= .55):
-            ui.map_camera = (fix.camera + GotoController.CONE_OFFSET) % 360
+            ui.map_camera = (camera + GotoController.CONE_OFFSET) % 360
             if point and last and math.dist(point, last) <= 1.6:
+                if paired:
+                    logger.info(f'T26: confirmed two markers, camera={camera:.1f}° at {fix.position}')
                 return point, None
             if turn and turn == last_turn:
-                return None, (fix.camera + turn) % 360
-        last, last_turn, last_camera, last_position = point, turn, fix.camera, fix.position
+                return None, (camera + turn) % 360
+        last, last_turn, last_camera, last_position = point, turn, camera, fix.position
+        last_reference = paired
     return None, None
 
 
-def _reacquire(ui, expected, budget):
+def _reacquire(ui, expected, budget, reference=None):
     for attempt in range(4):
         if budget.reached():
             break
-        point, aim = _observe(ui, expected)
+        point, aim = _observe(ui, expected, reference)
         if point:
             here = ui.minimap.position
             # At PL12039 a marker near the edge projected 3.9 m sideways. After centring,
@@ -280,7 +396,7 @@ def _step(ui, here, dest):
     ui._mg_settle(.55)
 
 
-def drive_dulu(ui, spawn, pen, *, budget, delivered, props=()):
+def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None):
     """Reacquire after each sidestep or push. Only the game counter can confirm arrival."""
     expected = spawn[:2]
     last = None
@@ -289,7 +405,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=()):
     for _ in range(15):
         if budget.reached():
             break
-        animal = _reacquire(ui, expected, budget)
+        animal = _reacquire(ui, expected, budget, reference)
         if not animal or budget.reached():
             logger.info('T26: no stable Dulu marker, checking the pen counter')
             return delivered()
@@ -307,7 +423,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=()):
             # Opposite sidesteps on successive sightings indicate projection disagreement.
             # Centre the actual marker, then require a fresh double reading before moving.
             ui.camera_set(bearing(here, animal), threshold=8, trials=0)
-            centred, _ = _observe(ui, animal)
+            centred, _ = _observe(ui, animal, reference)
             if not centred or budget.reached():
                 return delivered()
             here, animal = ui.minimap.position, centred
@@ -333,6 +449,14 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=()):
         _step(ui, here, destination)
         last = here
         if delivered():
+            return True
+        # PL12054 and PL20115: after the last push from 6.6 and 7.4 m
+        # the HUD still showed 0/3 for one frame. It changed on the next
+        # one, while searching for the vanished marker cost up to 21 s.
+        # Check once more before panning, keeping the two-read rule.
+        if (game_lang() == 'cn' and action == 'drive' and math.dist(animal, pen[:2]) <= 8.
+                and not budget.reached() and ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
+                and escort_hud(ui) and delivered()):
             return True
     logger.warning('T26: drive budget exhausted')
     return False

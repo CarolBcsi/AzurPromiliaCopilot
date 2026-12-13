@@ -707,6 +707,14 @@ def test_t28_20085_waiting_at_delivery_requires_verified_active_encounter_and_re
 def test_t28_escort_order_all_layouts(monkeypatch):
     for spec in minigame_specs(types=[28]):
         ui = _ui(spec)
+        if spec.id == 20401:
+            import numpy as np
+
+            ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+            ui.is_combo = lambda: False
+            ui.field_kibo_plates = lambda: []
+            ui.minimap.update = lambda *a, **k: SimpleNamespace(
+                plane=101000, position=ui.minimap.position, local=True, similarity=.95, inlier=.8)
         samples = iter([(0, 0), (0, 0), (1, 0), (1, 0), (1, 1)])
         monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: next(samples))
         assert ui.solve_t28_chick_escort(spec) == DONE
@@ -780,7 +788,7 @@ def test_t26_night_counter_uses_large_score_when_slash_blends_into_grass(monkeyp
     assert escort._herd_count(ui, 5) is None
 
 
-def _mock_drive(ui, animal, pen, *, budget, delivered, props):
+def _mock_drive(ui, animal, pen, *, budget, delivered, props, reference=None):
     ui.moves.append(pen)
     ui.minimap.position = pen[:2]
     return delivered()
@@ -788,14 +796,17 @@ def _mock_drive(ui, animal, pen, *, budget, delivered, props):
 
 def test_t26_pen_and_herd_are_tagged_not_props(monkeypatch):
     visiting = []
+    references = []
 
     def drive(ui, animal, pen, **kw):
         visiting.append(animal)
+        references.append(kw.get('reference'))
         return _mock_drive(ui, animal, pen, **kw)
 
     monkeypatch.setattr(escort, 'drive_dulu', drive)
     for spec in minigame_specs(types=[26]):
         visiting.clear()
+        references.clear()
         ui = _ui(spec)
         pen = spec.object_world_pos(spec.objects_by_tag('trigger')[0])
         herd = [spec.object_world_pos(o) for o in spec.objects_by_tag('qibo')]
@@ -805,6 +816,7 @@ def test_t26_pen_and_herd_are_tagged_not_props(monkeypatch):
         monkeypatch.setattr(escort, '_herd_count', lambda *a: next(samples))
         assert ui.solve_t26_dulu_herding(spec) == DONE
         assert sorted(visiting) == sorted(herd)
+        assert references == ([None, visiting[2], None] if spec.id in (12054, 20115) else [None] * total)
         for i, animal in enumerate(visiting):
             side, rear, goal = ui.moves[1 + i * 3:4 + i * 3]
             assert goal == pen
@@ -1164,6 +1176,38 @@ def test_t26_realigns_when_dulu_flees_sideways_and_stops_on_counter(monkeypatch)
     for point, animal in zip(ui.moves[2:], [(4, 13), (2, 19)]):
         assert math.dist(point, animal) == pytest.approx(3)
         assert math.dist(point, pen[:2]) == pytest.approx(3 + math.dist(animal, pen[:2]))
+
+
+@pytest.mark.parametrize('pl,counts,expected', [
+    (12054, [0, 1, 1], True), (20115, [0, 1, 1], True), (12054, [0, 1, 0, 0], False),
+    (20115, [0, 0, 0], False), (12054, [0, 2, 2, 0], False),
+])
+def test_t26_last_push_rechecks_delayed_counter_before_turning(monkeypatch, pl, counts, expected):
+    from unittest.mock import Mock
+
+    from alasio.base.timer import Timer
+    from tasks.explore.minigames import dulu
+
+    ui = _ui(minigame_spec(pl))
+    here, animal, pen = {
+        12054: ((-1.1, -508.), (.8, -499.2), (2.1, -492.8, 0)),
+        20115: ((724., -94.1), (722.1, -102.9), (720.446, -110.24, 0)),
+    }[pl]
+    ui.minimap.position = here
+    ui.loop = lambda **kwargs: range(2)
+    ui.appear = lambda *a, **kw: False
+    ui.is_in_main = lambda: True
+    find = Mock(side_effect=[animal, None])
+    steps = Mock()
+    monkeypatch.setattr(dulu, '_reacquire', find)
+    monkeypatch.setattr(dulu, '_step', steps)
+    monkeypatch.setattr(dulu, 'escort_hud', lambda _: True)
+    monkeypatch.setattr(escort, '_herd_count', Mock(side_effect=counts))
+    assert dulu.drive_dulu(ui, (*animal, 0), pen, budget=Timer(60).start(),
+                           delivered=lambda: escort._herd_advanced(ui, 1, 3)) == expected
+    assert find.call_count == (1 if expected else 2)
+    assert steps.call_count == 1
+    assert escort._herd_count.call_count == len(counts)
 
 
 def test_t26_stall_stops_without_a_phantom_delivery(monkeypatch):

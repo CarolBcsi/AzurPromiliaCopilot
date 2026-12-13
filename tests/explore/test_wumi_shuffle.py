@@ -794,7 +794,7 @@ def _north_bank_session():
 
 @pytest.mark.parametrize('outcome', [
     'arrive', 'timeout', 'under_deck', 'interrupted', 'gap', 'late', 'edge_timeout', 'overshoot', 'edge_combat',
-    'long_drop', 'direct_combat', 'edge_dead',
+    'long_drop', 'direct_combat', 'edge_dead', 'west_timeout',
 ])
 def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatch, outcome):
     from tasks.explore.collectibles import WorldCollectibles
@@ -862,6 +862,9 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
             assert self.map_mount and self.FLY_DASH_REMAIN == 64.
             if outcome == 'timeout':
                 return 'timeout'
+            if outcome == 'west_timeout':
+                self.minimap.position = (882.44, 1082.37)
+                return 'timeout'
             # U reported arrival underneath the boards. Even a mesh lookup
             # there returns the height of the deck, 228.62 m.
             self.minimap.position = (874., 1065.05) if outcome == 'under_deck' else (887.5, 1081.)
@@ -882,7 +885,7 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
     else:
         expected = {'under_deck': 'stuck', 'gap': 'stuck', 'edge_timeout': 'timeout', 'late': 'arrive',
                     'overshoot': 'stuck', 'edge_combat': 'combat', 'direct_combat': 'combat',
-                    'edge_dead': 'stuck', 'long_drop': 'arrive'}
+                    'edge_dead': 'stuck', 'long_drop': 'arrive', 'west_timeout': 'arrive'}
         assert ui.route_walk([], stop) == expected.get(outcome, outcome)
     if outcome in ('timeout', 'under_deck'):
         assert calls == ['via']
@@ -1046,3 +1049,94 @@ def test_pl20241_rechecks_a_directed_route_from_the_landing(monkeypatch, bad):
         path = SimpleNamespace(status='mesh', points=[first, (871.22, 1075.84), stop.position])
         monkeypatch.setattr(ui.nav_walk(), 'mesh_route', lambda *a, **kw: path)
     assert ridge_walk_in(ui, stop.target, pad, 229.92) is None
+
+
+@pytest.mark.parametrize('point', [(882.44, 1082.37), (881.60, 1082.60), (882.40, 1082.50)])
+def test_pl20241_timeout_checks_the_real_west_bank_and_keeps_the_same_drop(point):
+    from tasks.explore.minigames.wumi_shuffle import ridge_walk_in
+
+    ui, stop = _north_bank_session()
+    ui.minimap.position = point
+    pad = (886., 1082.5)
+    assert ridge_walk_in(ui, stop.target, pad, 229.92) is None
+    via = ridge_walk_in(ui, stop.target, pad, 229.92, timed_out=True)
+    assert via[0].kind == 'drop' and via[0] == pytest.approx((873.58, 1077.32), abs=.02)
+    assert via[1] == pytest.approx((871.22, 1075.84), abs=.02)
+    assert via[2] == pytest.approx((871.31, 1072.41), abs=.02)
+    assert ui.nav_height_at == point and ui.nav_height == pytest.approx(230.3, abs=.25)
+
+
+@pytest.mark.parametrize('bad', [
+    'start', 'wrong_bank', 'north_drift', 'rim', 'east', 'too_far', 'wrong_pad', 'wrong_height', 'other_board', 'jp',
+    'global', 'moving', 'mounted', 'flying', 'combat', 'wild', 'special', 'popup', 'gate', 'hole', 'cliff',
+    'water', 'detour', 'extra_step', 'wrong_drop',
+])
+def test_pl20241_ground_timeout_does_not_weaken_the_bank_or_crossing_checks(monkeypatch, bad):
+    from dataclasses import replace
+
+    from module.base import lang
+    from tasks.explore.minigames import cage_route
+    from tasks.explore.minigames.wumi_shuffle import RIDGE_STAND, ridge_walk_in
+
+    ui, stop = _north_bank_session()
+    pad = (886., 1082.5)
+    height = 229.92
+    target = stop.target
+    previous = ui.nav_height_at
+    ui._mg_dismount = lambda: pytest.fail('must not dismount on a timed out flight')
+    ui.minimap.position = {
+        'start': (676.8, 1096.6), 'wrong_bank': (905.5, 1085.7), 'north_drift': (882.5, 1084.5),
+        # X walked across here but did not stop. At 2.25m south there is no floor.
+        'rim': (882.40, 1081.50),
+        'east': (887., 1082.5), 'too_far': (881., 1082.5),
+    }.get(bad, (882.44, 1082.37))
+    if bad == 'wrong_pad':
+        pad = (885., 1082.5)
+    elif bad == 'wrong_height':
+        height = 229.2
+    elif bad == 'other_board':
+        target = replace(target, ref=20240)
+    elif bad == 'jp':
+        monkeypatch.setattr(lang, 'game_lang', lambda: 'jp')
+    elif bad == 'global':
+        ui.minimap.update = lambda *a, **k: SimpleNamespace(plane=target.plane, local=False)
+    elif bad == 'moving':
+        fixes = iter([(882.44, 1082.37), (883.15, 1082.5)])
+        ui.minimap.update = lambda *a, **k: SimpleNamespace(
+            plane=target.plane, local=True, position=next(fixes), similarity=.98, inlier=.7)
+    elif bad == 'mounted':
+        ui.is_mounted = lambda: True
+    elif bad == 'flying':
+        ui.is_flying = lambda: True
+    elif bad == 'combat':
+        ui.is_field_combat = lambda: True
+    elif bad == 'wild':
+        ui.field_kibo_plates = lambda: [object()]
+    elif bad == 'special':
+        ui.field_special_kibo = lambda: 'special'
+    elif bad == 'popup':
+        ui.appear = lambda *a: True
+    elif bad == 'gate':
+        ui.nav_flight_clear_of_gates = lambda plane, a, b: b != RIDGE_STAND[:2]
+    elif bad in ('hole', 'cliff'):
+        real_floor = cage_route._floor
+        monkeypatch.setattr(cage_route, '_floor', lambda mesh, p: (
+            (None if bad == 'hole' else 227.) if 877.5 <= p[0] <= 878.5 else real_floor(mesh, p)))
+    elif bad == 'water':
+        real_line = ui.nav_walk().line
+        monkeypatch.setattr(ui.nav_walk(), 'line', lambda a, b: (
+            SimpleNamespace(is_blocked=False, water=1., steep=0.) if b == RIDGE_STAND[:2] else real_line(a, b)))
+    elif bad in ('detour', 'extra_step', 'wrong_drop'):
+        original = ui.nav_walk().mesh_route
+
+        def route(a, b, **kw):
+            path = original(a, b, **kw)
+            if (b == RIDGE_STAND[:2]) == (bad == 'detour'):
+                if bad == 'wrong_drop':
+                    return SimpleNamespace(status='mesh', points=path.points[1:])
+                return SimpleNamespace(status='mesh', points=[(879.9, 1081.4), *path.points])
+            return path
+
+        monkeypatch.setattr(ui.nav_walk(), 'mesh_route', route)
+    assert ridge_walk_in(ui, target, pad, height, timed_out=True) is None
+    assert ui.nav_height_at == previous

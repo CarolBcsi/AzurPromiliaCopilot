@@ -271,9 +271,69 @@ def _guard_check(ui, spec, cage, *, arrival=None, interrupted_frame=None):
     return False
 
 
+def _waterfall_guards(ui, spec, cage, engaged, timeout):
+    """PL20401: stop chasing through the cage towards the waterfall."""
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.camps import _close_plate, _protected
+
+    guards = spec.objects_by_tag('group01')
+    if (spec.type != 28 or spec.plane != 101000 or len(guards) != 1
+            or guards[0].spawner != 99010 or guards[0].expand_id != 9510 or ui.device.image is None
+            or not ui.is_in_main() or ui.is_flying() or ui.is_mounted() or ui.appear(POPUP_CONFIRM)):
+        return FAILED
+    if _protected(ui) or _close_plate(ui.device.image):
+        return SKIP
+    guard = spec.object_world_pos(guards[0])
+    previous = getattr(ui.minimap, 'observer', None)
+    last = None
+
+    def observe(image, fix):
+        nonlocal last
+        if previous is not None:
+            previous(image, fix)
+        if (fix.plane != spec.plane or not fix.local or fix.position is None
+                or fix.similarity < .68 or fix.inlier < .42 or not _rescue_frame(image)):
+            raise _CageBoundary
+        x, z = fix.position
+        # The dry approach reaches 14 m south of the cage. On its north
+        # side the same distance is already in the gorge below the fall.
+        if math.dist(fix.position, guard[:2]) > 14. or z > cage[1] + 7.5:
+            raise _CageBoundary
+        if enemy_bars(image):
+            last = None
+            return
+        # With only the combo counter left, a single lunge took the player
+        # from (-121.78,155.36) to (-124.32,162.07). Brake on the approach
+        # through the narrow lane, before reaching the cage itself.
+        now, frame = time.monotonic(), _cage_view(image)
+        if last is not None:
+            stamp, prior_z, prior_frame = last
+            if frame == prior_frame:
+                return
+            if (now - stamp <= 3.5 and prior_z < cage[1] and z - prior_z >= .8
+                    and z >= cage[1] - 4.25 and abs(x - cage[0]) <= 3.):
+                raise _CageBoundary
+        last = now, z, frame
+
+    ui.minimap.observer = observe
+    try:
+        # A return to the cage after a fight needs a fresh guard-side fix as well.
+        if ui.minimap.update(ui.device.image, rotation=False).position is None:
+            return FAILED
+        return _escort_fight(ui, timeout=timeout, provoke=not engaged)
+    except _CageBoundary:
+        ui.device.screenshot_interval_set()
+        logger.info('T28 pl=20401: guard chase near the waterfall or rescue lost, stopping')
+        return FAILED
+    finally:
+        ui.minimap.observer = previous
+
+
 def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
     """Use one encounter budget, including any time spent rechecking a dash away from the cage."""
     timeout = 80 if returning else 140
+    if spec.id == 20401 and game_lang() == 'cn':
+        return _waterfall_guards(ui, spec, cage, engaged, timeout)
     if spec.id not in (20398, 20399) or game_lang() != 'cn':
         return _escort_fight(ui, timeout=timeout, provoke=not engaged)
     # PL20398 ended 20.44 m from the cage and 4.91 m from PL20092, fighting
@@ -529,6 +589,90 @@ def _close_cage_gap(ui: WorldMinigames, spec: MinigameSpec, points) -> bool:
     return _escort_progress(ui) == (0, 0)
 
 
+def _delivery_lid(image, icon):
+    """PL11004: two sections of the white outline above a dark lid, with the gold glow to its left."""
+    x, y = map(round, icon)
+    if not (675 <= x <= 720 and 580 <= y <= 610):
+        return False
+    for left, top, right, bottom in ((-55, -35, -20, -7), (20, -58, 60, -40)):
+        edge = image[y+top:y+bottom, x+left:x+right]
+        lid = image[y+top+10:y+bottom+10, x+left:x+right]
+        white = (edge.min(axis=2) > 195) & (edge.max(axis=2) - edge.min(axis=2) <= 36)
+        if (white & (lid.max(axis=2) < 140)).any(axis=0).sum() < 24:
+            return False
+    r, g, b = image[y-92:y-20, x-168:x-54].astype('int16').transpose(2, 0, 1)
+    return ((r > 210) & (g > 145) & (g < 231) & (r - g > 20) & (g - b > 20)).sum() >= 800
+
+
+def _at_delivery_chest(ui, spec):
+    if (spec.id != 11004 or spec.type != 28 or spec.plane != 100000 or spec.is_three_star
+            or game_lang() != 'cn' or ui.minimap.position is None):
+        return False
+    chests = spec.objects_by_tag('chest')
+    return (len(chests) == 1 and chests[0].spawner == 50030
+            and math.dist(ui.minimap.position, spec.object_world_pos(chests[0])[:2]) <= 2.1)
+
+
+def claim_delivery_chest_here(ui, spec):
+    """Verify the unclaimed PL11004 chest in place, including after the delivery HUD has gone."""
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.cage_route import _floor
+    from tasks.explore.minigames.camps import _close_plate, _protected
+    from tasks.map.keywords import WorldInteraction_23
+
+    if not _at_delivery_chest(ui, spec) or not ui._has_nav_context():
+        return False
+    target = spec.object_world_pos(spec.objects_by_tag('chest')[0])
+    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return False
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(7., count=2)):
+        image = ui.device.image
+        if (getattr(image, 'shape', ()) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                or _rescue_hud(ui) or ui._mg_is_challenge_hud() or ui.is_mounted() or ui.is_flying()
+                or ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy_bars(image)):
+            return False
+        fix = ui.minimap.update(image, rotation=False)
+        here = fix.position
+        if (here is None or not fix.local or fix.plane != spec.plane or fix.camera is None
+                or fix.similarity < .68 or fix.inlier < .42 or _protected(ui) or _close_plate(image)
+                or not 1.8 < math.dist(here, target[:2]) <= 2. or not ui.nav_flight_clear_of_gates(
+                    spec.plane, here, target[:2])):
+            return False
+        floor = _floor(mesh, here)
+        if floor is None or abs(floor - target[2]) > .6:
+            return False
+        near = [i for i in chest_indicators(ui) if i.distance <= 3]
+        if len(near) != 1 or near[0].distance != 2 or near[0].side or not _delivery_lid(image, near[0].point):
+            return False
+        # 20:23:01: yaw 260°, target 69°. The chest is between the
+        # camera and the player. A forward ray misses the slot by 3.88m.
+        reverse = fix.camera + GotoController.CONE_OFFSET + 180.
+        projected = indicator_position(near[0], here, reverse)
+        if (abs(angle_diff(reverse, bearing(here, target))) > 15. or projected is None
+                or math.dist(projected, target[:2]) > .6):
+            return False
+        rows = ui.interact_rows(CHEST_INTERACTIONS)
+        if (len(rows) != 1 or rows[0].matched_keyword != WorldInteraction_23
+                or rows[0].ocr_text != WorldInteraction_23.cn or math.dist(rows[0].center, (809, 364)) > 8):
+            return False
+        view = _cage_view(image)
+        if previous is not None:
+            if (math.dist(here, previous[0]) > .25 or math.dist(rows[0].center, previous[1]) > 6.
+                    or math.dist(near[0].point, previous[2]) > 5.):
+                return False
+            if view == previous[3]:
+                continue
+            logger.info(f'T28 pl={spec.id}: verified gold chest behind the player at {here}')
+            if not ui.interact_until_gone(CHEST_INTERACTIONS, wait=2., taps=1, settle=.6):
+                return False
+            ui.chest_count += 1
+            return True
+        previous = here, rows[0].center, near[0].point, view
+    return False
+
+
 def claim_escort_chest(ui: WorldMinigames, spec: MinigameSpec) -> bool:
     """Claim the single gold chest at an already delivered T28 stop, including a solid chest rim."""
     chests = spec.objects_by_tag('chest')
@@ -555,7 +699,7 @@ def claim_escort_chest(ui: WorldMinigames, spec: MinigameSpec) -> bool:
             return False
         projected = indicator_position(near[0], fix.position, fix.camera + GotoController.CONE_OFFSET)
         if not projected or math.dist(projected, target) > 1.0:
-            return False
+            return claim_delivery_chest_here(ui, spec)
         rows = ui.interact_rows(CHEST_INTERACTIONS)
         if len(rows) != 1:
             return False
@@ -675,6 +819,8 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
         return SKIP
     if ui.field_special_kibo() is not None:
         return SKIP
+    if _at_delivery_chest(ui, spec):
+        return DONE if claim_delivery_chest_here(ui, spec) else FAILED
     # PL20402: a walk from the cage under combat lock crossed the
     # trigger, then kept drifting until timeout. A live rescue with
     # visible guards can be verified at the cage before the first move.
@@ -903,7 +1049,12 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
     if not ui._mg_move_to(spec.plane, points['npc'], threshold=2.6, allow_fly=False, timeout=15.0):
         return FAILED
     trigger = ui._mg_trigger_prompt(spec, keywords=('嘟噜回巢', '挑战开始', '对话'), wait_s=3.5)
-    if not trigger or trigger == 'overlay':
+    if trigger is None:
+        from tasks.explore.minigames.dulu import retry_herd_dialogue
+
+        if not retry_herd_dialogue(ui, spec):
+            return FAILED
+    elif not trigger or trigger == 'overlay':
         return FAILED
     total = len(animals)
     if not _start_herd(ui, spec, total):
@@ -912,7 +1063,8 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
     props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850)]
     obstacles = props + [a[:2] for a in animals]
     budget = Timer(float(params['gameDuration'])).start()
-    for i, animal in enumerate(_herd_order(animals, pen, props)):
+    ordered = _herd_order(animals, pen, props)
+    for i, animal in enumerate(ordered):
         route = herd_approach(ui.minimap.position or pen, animal, pen, obstacles)
         if not route:
             return FAILED
@@ -925,7 +1077,9 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         if not ui._mg_sprint_batch(spec.plane, [(side, 2.0), (behind, 1.5)], timeout=14.0):
             return FAILED
         delivered = lambda goal=i + 1: _herd_advanced(ui, goal, total)
-        if not drive_dulu(ui, animal, pen, budget=budget, delivered=delivered, props=props):
+        use_reference = i == 1 and total == 3 and spec.id in (12054, 20115) and game_lang() == 'cn'
+        if not drive_dulu(ui, animal, pen, budget=budget, delivered=delivered, props=props,
+                          reference=ordered[2] if use_reference else None):
             logger.warning(f'T26 pl={spec.id}: missing progress after animal {i + 1}/{total}')
             return FAILED
         logger.info(f'T26 pl={spec.id}: checking delivery {i + 1}/{total} after {budget.current_time():.1f}s')

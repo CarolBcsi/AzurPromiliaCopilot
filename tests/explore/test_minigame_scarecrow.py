@@ -233,6 +233,33 @@ def test_scarecrow_unverified_target_never_starts_manual_input(monkeypatch, reas
     ui.control_reset.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', [None, 'jp', 'quiet', 'same_side', 'stale', 'interrupted'])
+def test_20396_crossing_the_dummy_only_limits_the_displaced_combo_frame(monkeypatch, bad):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['wave'] * 5)
+    monkeypatch.setattr(scarecrow, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    ui.is_combo = lambda: ui.device.image == 'wave' and bad != 'quiet'
+    ui.control_step = Mock(return_value='attack')
+    first = (593.45, 728.3) if bad == 'same_side' else (592.2, 724.4)
+    after = (594., 729.2)
+
+    def update(*a, **k):
+        return SimpleNamespace(position=first if ui.now < 6. else after, plane=spec.plane,
+                               local=bad != 'interrupted' or ui.now != 5., similarity=.95, inlier=.8, camera=13.)
+
+    ui.minimap.update = update
+    if bad == 'stale':
+        monkeypatch.setattr(scarecrow, 'time', SimpleNamespace(monotonic=lambda: 2.*ui.now))
+        monkeypatch.setattr(scarecrow.OCR_GUARD_TIMER, 'ocr_single_line', lambda _: f'01:{30 - 2*int(ui.now):02}:00')
+    assert ui.solve_t23_defense_wave(spec) == FAILED
+    calls = ui.control_step.call_args_list
+    assert calls and all(c.args[0] == ['enemy'] for c in calls)
+    assert sum(c.kwargs.get('throttle', False) for c in calls) == int(bad is None)
+    assert calls[-1].kwargs == {}
+    if bad is None:
+        assert calls[-2].kwargs == {'throttle': True}
+
+
 def test_scarecrow_drifts_away_then_returns_towards_dummy_without_chasing(monkeypatch):
     spec = minigame_spec(20396)
     ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['wave'] * 4 + ['failed'] * 3)
