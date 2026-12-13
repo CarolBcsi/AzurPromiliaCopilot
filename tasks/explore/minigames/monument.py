@@ -230,6 +230,7 @@ class MonumentSquare:
         corrections = 0
         before_turn = last_drag = None
         misses = 0
+        shifted = False
         needs_active = actions != START
         others = ([point[:2] for point in self.tablets if math.dist(point[:2], push['box_pos'][:2]) > .3]
                   if push else [])
@@ -247,8 +248,21 @@ class MonumentSquare:
                     continue
                 gap = math.dist(fix.position, push['box_pos'][:2])
                 if any(math.dist(fix.position, point) < gap + .12 for point in others):
+                    if (click and not shifted and self.spec.id == 20388 and game_lang() == 'cn'
+                            and self.solved == 1 and len(others) == 1
+                            and push['box_pos'][:2] == (904.32, -15.038) and others[0] == (907.143, -14.02)):
+                        from tasks.explore.minigames.monument_gap import separate_final_pair
+
+                        if not separate_final_pair(self, push, others[0]):
+                            return False
+                        # Re-read position, camera and the unique prompt twice after release.
+                        shifted = True
                     previous = last_camera = None
                     continue
+                if shifted and (not fix.local or fix.plane != self.spec.plane
+                                or fix.similarity < .68 or fix.inlier < .42 or self.ui.appear(POPUP_CONFIRM)
+                                or self.ui.is_field_combat() or math.dist(fix.position, (905.45, -13.82)) > .65):
+                    return False
                 direction = bearing(push['box_pos'], push['to_pos'])
                 # Four orthogonal push directions have boundaries at 45 degrees. Keep half
                 # that margin: on PL10166 a steady 48° for the 31° push otherwise oscillates
@@ -381,6 +395,14 @@ class MonumentSquare:
         if actions == START and self._start_from_here():
             return True
         flank = approach_flank(ui.minimap.position, step)
+        if click and actions == PUSH and self.spec.id == 20386:
+            from tasks.explore.minigames.monument_west import approach_fourth
+
+            west = approach_fourth(self, step)
+            if west is False:
+                return False
+            if west:
+                flank = None
         if flank:
             # PL10182: after the third push the next stance for the same tablet is
             # directly across its solid centre. Use both corners of the clearer side.
