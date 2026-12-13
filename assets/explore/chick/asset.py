@@ -32,5 +32,9 @@ CHICK_SEED_LABEL = Asset(
             frame=2, area=(26, 250, 109, 270), color=(131, 135, 104)
             # source='~chick_sun_masked.webp'
         ),
+        Template(
+            lang='jp', area=(26, 250, 109, 270), color=(94, 107, 144)
+            # source='~jp_chick_hud.webp'
+        ),
     )
 )

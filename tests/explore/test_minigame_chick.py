@@ -748,3 +748,27 @@ def test_t05_pl10101_one_lift_can_show_an_intermediate_counter_before_the_top(cl
                           remaining=[top], same_column=True, rising=True, previous_fix=fix) == 4
     chick.walk_pulse.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+def test_t05_jp_replies_wrap_to_two_lines_and_are_told_by_their_first_characters(monkeypatch):
+    from module.base.lang import set_game_lang
+    set_game_lang('jp')
+    try:
+        ui = _ui()
+        ui.is_in_main.return_value = False
+        ui.appear.side_effect = lambda btn: btn in (chick.STORY_HIDE, chick.STORY_SKIP)
+        ui.loop.side_effect = lambda **kwargs: range(2)
+        rows = [SimpleNamespace(ocr_text='キャバードの期待を裏切るわけに', button='accept'),
+                SimpleNamespace(ocr_text='はいかないね。', button='tail'),
+                SimpleNamespace(ocr_text='ごめん、いまはちょっと用事があ', button='leave'),
+                SimpleNamespace(ocr_text='って……', button='tail2')]
+        monkeypatch.setattr(chick.OCR_REPLIES, 'detect_and_ocr', lambda image: rows)
+        assert not chick._start(ui, 18)
+        ui.click_interval.assert_called_once_with('accept', interval=2)
+        # another reply never is the accept
+        rows[0] = SimpleNamespace(ocr_text='購入する', button='buy')
+        ui.click_interval.reset_mock()
+        assert not chick._start(ui, 18)
+        ui.click_interval.assert_not_called()
+    finally:
+        set_game_lang('cn')

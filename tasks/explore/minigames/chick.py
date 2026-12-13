@@ -9,6 +9,8 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_CHALLENGE_CHECK, MG_EXIT, MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
 from assets.explore.chick.asset import CHICK_FLIGHT, CHICK_SEED_LABEL
 from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_SKIP
+from module.base.lang import game_lang
+from module.base.words import is_row
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.explore.minigames.data import MinigameSpec
 from tasks.map.control.joystick import walk_pulse
@@ -18,6 +20,8 @@ from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
 
 OCR_REPLIES = Ocr((790, 255, 1250, 492), name='OCR_T05_REPLIES')
+ACCEPT_REPLY = '我就不能辜负菜鸡的期待了'
+DECLINE_REPLY = '抱歉,我还有点事'
 OCR_SEEDS = DigitCounter((22, 120, 236, 148), name='OCR_T05_SEEDS')
 OCR_WORLD_SEEDS = Ocr((112, 247, 181, 274), name='OCR_T05_WORLD_SEEDS')
 OCR_SEED_SCORE = Ocr((1178, 81, 1255, 127), name='OCR_T05_SCORE')
@@ -156,11 +160,13 @@ def _start(ui, total):
             # Advance the dialogue line only, never click SKIP or an unrecognised reply.
             rows = OCR_REPLIES.detect_and_ocr(ui.device.image)
             choices = {r.ocr_text.replace(' ', '').replace('，', ',').rstrip('。.…'): r for r in rows}
-            # story_convenient 90001504. The first reply leads to 90001505.
-            accept = '我就不能辜负菜鸡的期待了'
-            if len(rows) == 2 and set(choices) == {accept, '抱歉,我还有点事'}:
+            # story_convenient 90001504. The first reply leads to 90001505. A JP reply wraps to two lines, so
+            # the rows are told by their first characters, not counted
+            accept = next((r for text, r in choices.items() if is_row(text, ACCEPT_REPLY)), None)
+            decline = any(is_row(text, DECLINE_REPLY) for text in choices)
+            if accept and decline and (len(rows) == 2 or game_lang() == 'jp'):
                 if reply_seen:
-                    ui.click_interval(choices[accept].button, interval=2)
+                    ui.click_interval(accept.button, interval=2)
                 reply_seen = True
             else:
                 reply_seen = False
