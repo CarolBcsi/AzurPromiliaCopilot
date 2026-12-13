@@ -5,6 +5,7 @@ import time
 
 import cv2
 import numpy as np
+from alasio.base.exception import GameStuckError
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
@@ -398,9 +399,10 @@ def _locked(ui):
     return patch[_RIM].mean() - patch[_FILL].mean() < 10.
 
 
-def _at_sign(ui, pos):
+def _at_sign(ui, spec, pos):
     fix = ui.minimap.update(ui.device.image, rotation=False)
-    return (fix.position is not None and fix.similarity >= 0.68 and fix.inlier >= 0.42
+    return (getattr(fix, 'local', True) and getattr(fix, 'plane', spec.plane) == spec.plane
+            and fix.position is not None and fix.similarity >= 0.68 and fix.inlier >= 0.42
             and math.dist(fix.position, pos[:2]) <= 2.0)
 
 
@@ -469,19 +471,41 @@ def _round_hud(ui, spec):
             and ui.match_white(MG_MOLE_GOAL, threshold=190, similarity=.86))
 
 
+def _clock_only(ui):
+    """PL20267: one frame at 37.49 s lost the entire goal line. It can only extend observation."""
+    return ui.appear(MG_MOLE_TIMER) and ui.appear(MG_SUBMAP_CHALLENGE_CHECK)
+
+
 def wait_mole_end(ui, spec):
     """T24 stays in the field while the menu is hidden. BACK opens the logout prompt."""
-    if not _round_hud(ui, spec):
+    # PL20016: there were two completely blank transition frames between
+    # the last timer and the failed panel. Keep ownership across the fade.
+    if getattr(ui, '_mole_sign_read', None) != spec.id and not _round_hud(ui, spec) and not _clock_only(ui):
         return None
+    try:
+        return _wait_result(ui, spec)
+    except GameStuckError:
+        # A frozen round has no reliable exit. Do not retry with the
+        # generic overlay handler, which can return to the login screen.
+        logger.warning(f'T24 pl={spec.id}: no verified clock progress or result, leaving controls idle')
+        return False
+    finally:
+        ui._mole_sign_read = None
+
+
+def _wait_result(ui, spec):
     logger.info(f'T24 pl={spec.id}: waiting for the active round to end without field inputs')
     limit = int(spec.parsed_params()['challengeTime'])
     next_sample = 0.
     clock = previous = None
-    exited = False
-    for _ in ui.loop(skip_first=False, timeout=limit + 14.):
-        if ui.appear(POPUP_CONFIRM):
+    exited = getattr(ui, '_mole_exit_sent', None) == spec.id
+    sent_at = None
+    for _ in ui.loop(skip_first=False, timeout=8. if exited else limit + 14.):
+        if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD):
             return False
-        if _round_hud(ui, spec):
+        if sent_at is not None and time.monotonic() - sent_at > 8.:
+            return False
+        if _round_hud(ui, spec) or _clock_only(ui):
             previous = None
             now = time.monotonic()
             if now >= next_sample:
@@ -493,10 +517,13 @@ def wait_mole_end(ui, spec):
         if not exited:
             button = _failure_exit(ui.device.image)
             if button and previous == button:
+                ui._mole_exit_sent = spec.id
                 ui.device.click(ClickButton(button, name='T24_RESULT_EXIT'))
                 exited = True
+                sent_at = time.monotonic()
             previous = button
     return False
+
 
 def _play(ui, spec, holes):
     """The normal world menu disappears while the timed HUD owns the screen."""
@@ -519,9 +546,18 @@ def _play(ui, spec, holes):
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_field_combat():
             return FAILED
         if not _round_hud(ui, spec):
+            if _clock_only(ui):
+                previous = None
+                end_frames = 0
+                now = time.monotonic()
+                if now >= next_sample:
+                    clock = _check_countdown(ui, limit, now, clock)
+                    next_sample = now + 4.
+                continue
             button = _failure_exit(ui.device.image)
             if button and previous == ('failed', button):
                 logger.info(f'T24 pl={spec.id}: failed round, exiting without retry')
+                ui._mole_exit_sent = spec.id
                 ui.device.click(ClickButton(button, name='T24_RESULT_EXIT'))
                 ui._mg_settle(.8)
                 return FAILED
@@ -671,6 +707,7 @@ def observe_mole(ui, spec):
     """Only start on a known entry. A world-space yellow patch cannot identify a live target."""
     from tasks.explore.minigames.runner import find_safe_interact_row
 
+    ui._mole_sign_read = ui._mole_exit_sent = None
     entries = spec.objects_by_spawner(6040761)
     holes = spec.objects_by_spawner(6040770)
     params = spec.parsed_params()
@@ -694,8 +731,9 @@ def observe_mole(ui, spec):
         if _protected(ui):
             return SKIP
         row = find_safe_interact_row(ui.device.image, keywords=('阅读',))
-        valid = bool(row and row[0] == '阅读' and _at_sign(ui, sign))
+        valid = bool(row and row[0] == '阅读' and _at_sign(ui, spec, sign))
         if previous and valid:
+            ui._mole_sign_read = spec.id
             ui.device.click(row[1])
             break
         previous = valid
