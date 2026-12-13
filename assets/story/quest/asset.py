@@ -66,6 +66,10 @@ QUEST_PANEL_GOTO = Asset(
             area=(1055, 644, 1094, 665), color=(112, 113, 114)
             # source='~l4_05_tracker_tap.webp'
         ),
+        Template(
+            lang='jp', area=(950, 641, 1010, 669), search=(938, 629, 1022, 681), color=(84, 86, 88)
+            # source='~jp_quest_panel.webp'
+        ),
     )
 )
 # Tab 星之旅谣 of the quest log selected, its label in the dark pill. Not selected it is the round icon at x 398
@@ -92,6 +96,10 @@ QUEST_TAB_SIDE = Asset(
             area=(676, 638, 750, 662), color=(113, 113, 112)
             # source='~menu_quest_log_tab3.webp'
         ),
+        Template(
+            lang='jp', area=(664, 636, 760, 662), color=(115, 114, 113)
+            # source='~jp_quest_side.webp'
+        ),
     )
 )
 # 追踪目标 of the quest selected on tab 长路余音
@@ -102,6 +110,10 @@ QUEST_TRACK_TARGET = Asset(
         Template(
             area=(1040, 504, 1118, 528), color=(107, 108, 109)
             # source='~menu_quest_log_tab3.webp'
+        ),
+        Template(
+            lang='jp', area=(1029, 503, 1161, 528), color=(91, 91, 93)
+            # source='~jp_quest_untracked.webp'
         ),
     )
 )

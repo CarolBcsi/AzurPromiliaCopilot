@@ -26,6 +26,10 @@ SHOP_CHECK = Asset(
             area=(240, 104, 352, 137), color=(103, 104, 101)
             # source='~shop2.webp'
         ),
+        Template(
+            lang='jp', area=(235, 100, 356, 140), color=(126, 117, 108)
+            # source='~jp_ac_8fe29446.webp'
+        ),
     )
 )
 # 特殊兑换, the 精致的贝壳 icon of the cost 消耗 of the selected goods

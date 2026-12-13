@@ -30,6 +30,10 @@ ACHIEVEMENT_REWARD_CHECK = Asset(
             area=(352, 101, 433, 123), color=(143, 142, 134)
             # source='~a03_chest_tap.webp'
         ),
+        Template(
+            lang='jp', area=(347, 96, 438, 126), color=(136, 135, 127)
+            # source='~jp_ach_reward.webp'
+        ),
     )
 )
 # Kibo codex 星临图志: the title at the top left
@@ -106,6 +110,10 @@ GET_SHOWCASE = Asset(
         Template(
             area=(604, 130, 681, 160), color=(210, 232, 232)
             # source='~s04_reward6.webp'
+        ),
+        Template(
+            lang='jp', area=(602, 176, 674, 224), color=(172, 177, 170)
+            # source='~jp_ac_0bb82934.webp'
         ),
     )
 )
@@ -356,6 +364,10 @@ SHOP_TAB_GIFT_ON = Asset(
         Template(
             frame=2, area=(189, 682, 243, 697), color=(195, 166, 103)
             # source='~shop_tab2_sub4_daily.webp'
+        ),
+        Template(
+            lang='jp', area=(419, 675, 490, 703), color=(61, 57, 53)
+            # source='~jp_ac_9b8aead3.webp'
         ),
     )
 )

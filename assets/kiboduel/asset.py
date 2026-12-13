@@ -94,6 +94,10 @@ DUEL_EXIT = Asset(
             area=(474, 567, 538, 584), color=(129, 130, 131)
             # source='~k14_after_exit.webp'
         ),
+        Template(
+            lang='jp', area=(458, 560, 551, 590), color=(90, 92, 94)
+            # source='~jp_ac_68efe770.webp'
+        ),
     )
 )
 # 是否放弃对决？ of the dialog the pause button opens

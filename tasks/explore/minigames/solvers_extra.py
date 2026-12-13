@@ -362,16 +362,6 @@ class ExtraMinigameSolversMixin:
 
     def solve_t16_zuzanka_stack(self, spec: MinigameSpec) -> str:
         """Start only from the build row. An existing tower offers a single-tap teardown."""
-        # The challenge drawer is this solver's own: the stray-drawer dismissal must leave it alone (it reads the
-        # drawer header, which a JP screen shows as the CN screen does not)
-        previous = getattr(self, '_mg_entering_challenge', False)
-        self._mg_entering_challenge = True
-        try:
-            return ExtraMinigameSolversMixin._solve_t16_zuzanka_stack(self, spec)
-        finally:
-            self._mg_entering_challenge = previous
-
-    def _solve_t16_zuzanka_stack(self, spec: MinigameSpec) -> str:
         from assets.explore.asset import MG_DRAWER_START
         from tasks.explore.minigames.totem import inspect_totem, play_totem
         from tasks.map.world.world import DONE

@@ -30,6 +30,10 @@ GEAR_ENHANCE_CONFIRM = Asset(
             area=(1078, 610, 1122, 636), color=(200, 170, 88)
             # source='~v43_armor_enhance.webp'
         ),
+        Template(
+            lang='jp', area=(1074, 606, 1127, 638), color=(211, 180, 94)
+            # source='~jp_gear_enhance.webp'
+        ),
     )
 )
 # Characters, tab 装备: the text 一键装备 on the yellow button (equips the best gear and 灵子 of the bag)
@@ -54,6 +58,10 @@ GEAR_QUICK_OFF = Asset(
         Template(
             area=(1124, 447, 1218, 469), color=(219, 219, 217)
             # source='~v43_armor_enhance.webp'
+        ),
+        Template(
+            lang='jp', area=(1090, 446, 1114, 468), color=(232, 232, 230)
+            # source='~jp_gear_enhance.webp'
         ),
     )
 )

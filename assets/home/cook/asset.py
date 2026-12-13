@@ -29,6 +29,10 @@ BUILDING_GOTO_COOK = Asset(
             area=(462, 405, 534, 450), color=(203, 196, 182)
             # source='~production_buildings.webp'
         ),
+        Template(
+            lang='jp', area=(472, 425, 526, 453), color=(201, 194, 180)
+            # source='~jp_ac_b0e11920.webp'
+        ),
     )
 )
 # Cooking pot: the title 烹饪锅
@@ -106,6 +110,10 @@ RECIPE_BISCUIT = Asset(
         Template(
             area=(868, 148, 999, 168), color=(195, 190, 180)
             # source='~cooking_finished.webp'
+        ),
+        Template(
+            lang='jp', area=(863, 138, 982, 160), color=(218, 213, 204)
+            # source='~jp_ac_8b04a99f.webp'
         ),
     )
 )

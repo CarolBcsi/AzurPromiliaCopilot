@@ -111,6 +111,10 @@ MENU_GOTO_TEAM = Asset(
             area=(782, 22, 824, 76), color=(80, 85, 88)
             # source='~menu.webp'
         ),
+        Template(
+            lang='jp', area=(780, 48, 831, 72), color=(36, 69, 101)
+            # source='~jp_ac_a957ebca.webp'
+        ),
     )
 )
 # Battle pass season cover, shown on the first visit of a season: the button 开启本期游记
@@ -133,6 +137,10 @@ SOUL_CHOICE_CHECK = Asset(
             area=(37, 22, 116, 50), color=(137, 138, 137)
             # source='~soul_choice.webp'
         ),
+        Template(
+            lang='jp', area=(39, 22, 254, 56), color=(153, 175, 200)
+            # source='~jp_ac_5a3d628f.webp'
+        ),
     )
 )
 # The X of 游记灵子领取, leaves the choice for later, the box waits in the bag
@@ -143,6 +151,10 @@ SOUL_CHOICE_CLOSE = Asset(
         Template(
             area=(37, 22, 116, 50), color=(137, 138, 137)
             # source='~soul_choice.webp'
+        ),
+        Template(
+            lang='jp', area=(39, 22, 254, 56), color=(153, 175, 200)
+            # source='~jp_ac_5a3d628f.webp'
         ),
     )
 )
