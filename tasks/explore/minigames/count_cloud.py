@@ -220,7 +220,8 @@ def _faces(image, wool, overhead=False, distant=False):
             radius = round(width * (1.15 if asset in (MG_CLOUD_HORN, MG_CLOUD_SIDE_CURL) else 1.52))
             if not (radius < cx < 1280 - radius and 155 + radius <= cy <= 588 - radius):
                 continue
-            if wool[cy-radius:cy+radius, cx-radius:cx+radius].mean() < .23:
+            fleece = wool[cy-radius:cy+radius, cx-radius:cx+radius]
+            if cv2.countNonZero(fleece) / fleece.size < .23:
                 continue
             # Pale castle walls and bales can correlate with small templates. Require
             # a dark centre for the face and real local contrast for both views.
@@ -273,10 +274,13 @@ def _backs(red, green, blue, wool, *, distant=False):
                 if cx < radius or cx + radius > 1280:
                     continue
                 block = wool[cy-radius:cy+radius, cx-radius:cx+radius]
-                score = float(block.mean())
+                # The mask is binary. Count its set pixels directly,
+                # without a floating-point reduction for every radius.
+                score = cv2.countNonZero(block) / block.size
                 if score < (.76 if distant else .62) or (best and score <= best.confidence):
                     continue
-                if wool[cy+radius+3:cy+radius+10, cx-radius:cx+radius].mean() > .2:
+                below = wool[cy+radius+3:cy+radius+10, cx-radius:cx+radius]
+                if cv2.countNonZero(below) / below.size > .2:
                     continue
                 quadrants = block.reshape(2, radius, 2, radius).mean(axis=(1, 3))
                 if (quadrants > .47).sum() >= 3:
@@ -387,12 +391,11 @@ def _bank_star(image, cloud):
     return False
 
 
-def cloud_targets(image, *, overhead=False, distant=False, riverbank=False, flock_back=False,
-                  dusk_curls=False) -> list[Cloud]:
-    """Find 浮云 (220377). White 咩嗷仔, green-tinted balls and the progress mascot are distractors."""
-    if getattr(image, 'shape', None) != (720, 1280, 3):
-        return []
-    red, green, blue = cv2.split(image)
+def _wool_mask(red, green, blue, *, overhead, daylight):
+    """Keep global coordinates but evaluate colours only on rows visible in this shot."""
+    first = 223 if daylight else 93 if overhead else 150
+    wool = np.zeros(red.shape, np.uint8)
+    red, green, blue = red[first:573], green[first:573], blue[first:573]
     rg, gb = cv2.subtract(red, green), cv2.subtract(green, blue)
     # PL20404 can change from moonlight (176,172,182) to sunlight (209,190,181)
     # within the same camera pass. Neither colour is sufficient without the features.
@@ -400,19 +403,24 @@ def cloud_targets(image, *, overhead=False, distant=False, riverbank=False, floc
             & (cv2.subtract(blue, green) < 10) & (rg + 1 >= gb))
     cool = ((blue >= 140) & (green >= 126) & (red >= 126) & (rg <= 22) & (cv2.subtract(green, red) <= 6)
             & (gb <= 8) & (cv2.subtract(blue, green) <= 22) & (cv2.subtract(blue, red) <= 22))
-    daylight = riverbank and distant and not overhead and game_lang() == 'cn' and _sunlit_bank(red, green, blue)
     if daylight:
         # Sunlit wool lost the green/blue balance of the evening route.
         # This extends only the search mask. A horn, muzzle or the existing
         # ribbon and rounded back are still needed to identify an animal.
         warm |= ((red >= 178) & (green >= 150) & (blue >= 115) & (rg >= 6) & (rg <= 36)
                  & (gb >= 8) & (gb <= 39) & (cv2.subtract(red, blue) <= 59))
-    wool = (warm | cool).astype(np.uint8)
-    wool[:93 if overhead else 150] = wool[573:] = 0
-    if daylight:
-        # PL20406: the upper riverbank was a stone crack (y=188–197)
-        # and a persistent rainbow (y=209–225) across multiple shots.
-        wool[:223] = 0
+    wool[first:573] = warm | cool
+    return wool
+
+
+def cloud_targets(image, *, overhead=False, distant=False, riverbank=False, flock_back=False,
+                  dusk_curls=False) -> list[Cloud]:
+    """Find 浮云 (220377). White 咩嗷仔, green-tinted balls and the progress mascot are distractors."""
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return []
+    red, green, blue = cv2.split(image)
+    daylight = riverbank and distant and not overhead and game_lang() == 'cn' and _sunlit_bank(red, green, blue)
+    wool = _wool_mask(red, green, blue, overhead=overhead, daylight=daylight)
     hits = [*_faces(image, wool, overhead, distant), *_backs(red, green, blue, wool)]
     # Existing face tracks take precedence over a partially visible back.
     hits.sort(key=lambda hit: -hit.confidence)
@@ -476,7 +484,36 @@ def _crowded(image, cloud, point):
     return any(cv2.matchTemplate(small, tile, cv2.TM_CCOEFF_NORMED).max() >= .80 for tile in _decoy_templates())
 
 
-def _already_counted(image, cloud):
+def _sunlit_texture(patch, labels, label, box):
+    """Distinguish straw and shaded fleece from the orange star on the sunny riverbank."""
+    x, y, w, h, area = box
+    if (w < 7 or h < 8 or area < 35 or x < 2 or y < 2
+            or x + w + 2 > patch.shape[1] or y + h + 2 > patch.shape[0]):
+        return False
+    pixels = patch[y:y+h, x:x+w][labels[y:y+h, x:x+w] == label]
+    r, g, b = np.median(pixels, axis=0)
+    # PL20406: the first true stars had 86–89% of the orange component
+    # at R >= 239. Preserve bright, clipped and partially hidden stars.
+    if np.count_nonzero(pixels[:, 0] >= 239) > .36 * area or r > 232:
+        return False
+    context = patch[y-2:y+h+2, x-2:x+w+2].astype(np.int16)
+    red, green, blue = np.moveaxis(context, 2, 0)
+    if g <= 180 and b <= 110 and r <= 225 and pixels[:, 0].max() <= 237:
+        background = (red >= 130) & (red < 238) & (green >= 90) & (red - green > 28) & (green - blue > 48)
+        coverage = .10
+    elif 185 <= g <= 210 and 140 <= b <= 174 and r - g <= 33:
+        bright = (pixels[:, 0] >= 236) & (cv2.subtract(pixels[:, 0], pixels[:, 1]).ravel() >= 39)
+        if np.count_nonzero(bright) >= .12 * area:
+            return False
+        background = (red >= 202) & (green >= 180) & (blue >= 147) & (green - blue < 44) & (red - green < 32)
+        coverage = .075
+    else:
+        return False
+    background[2:-2, 2:-2] = False
+    return background.mean() > coverage
+
+
+def _already_counted(image, cloud, *, sunlit=False, horn_hits=None):
     """The orange star follows a counted ram through later waves (PL20406, waves 1–3)."""
     reach = min(65, max(54, cloud.size * 2))
     # PL20403: a near ram's 19px star can be 80px above the detected
@@ -486,11 +523,19 @@ def _already_counted(image, cloud):
     r, g, b = cv2.split(patch)
     star = ((r > 205) & (g > 125) & (g < 225) & (cv2.subtract(r, g) > 22)
             & (cv2.subtract(g, b) > 30)).astype(np.uint8)
-    _, _, stats, _ = cv2.connectedComponentsWithStats(star)
-    for x, y, w, h, area in stats[1:].tolist():
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(star)
+    for label, box in enumerate(stats[1:].tolist(), 1):
+        x, y, w, h, area = box
         above = height - y
         if (7 <= w <= 26 and 8 <= h <= 25 and .55 <= w / h <= 1.55 and area > .47 * w * h
                 and (above <= 70 or (min(w, h) >= 14 and area >= .60 * w * h))):
+            if sunlit and _sunlit_texture(patch, labels, label, box):
+                continue
+            if horn_hits is not None:
+                from tasks.explore.minigames.cloud_horn import verified_horn
+
+                if verified_horn(image, cloud, horn_hits, patch, labels, label, box):
+                    continue
             return True
         # PL20405: partial occlusion by a storm cloud left a 5x8
         # patch. A second star was compressed to 12x7 in the overhead view.
@@ -607,6 +652,7 @@ class CloudTracker:
         self.dense = dense
         self.distant = False
         self.riverbank = False
+        self.horn_check = False
         self._gray = None
         self._gap = None
 
@@ -618,6 +664,8 @@ class CloudTracker:
         if (dense or self.riverbank) and getattr(image, 'shape', None) != (720, 1280, 3):
             self.last = self._gray = self._gap = None
             return None
+        sunlit = self.riverbank and game_lang() == 'cn' and _sunlit_bank(*np.moveaxis(image, 2, 0))
+        horn_hits = hits if dense and self.horn_check else None
         if self.last is None:
             self._gap = None
         gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY) if dense else None
@@ -674,7 +722,7 @@ class CloudTracker:
                     # PL20406: the star at (184,354) was hidden for just
                     # one frame before returning at (233,360). Both views
                     # of the pair must be free of stars and decoys.
-                    track.blocked = (_already_counted(image, track.cloud)
+                    track.blocked = (_already_counted(image, track.cloud, sunlit=sunlit, horn_hits=horn_hits)
                                      or (self.riverbank and _bank_star(image, track.cloud))
                                      or _crowded(image, track.cloud, track.cloud[:2]))
         self._gap = ((self.last, self._gray, image.copy())
@@ -695,7 +743,8 @@ class CloudTracker:
                     and math.dist(point, other.predict(lead)) <= max(32, target.cloud.size + other.cloud.size)
                     for other in self.tracks)):
                 continue
-            if image is not None and (_already_counted(image, target.cloud) or _crowded(image, target.cloud, point)):
+            if image is not None and (_already_counted(image, target.cloud, sunlit=sunlit, horn_hits=horn_hits)
+                                      or _crowded(image, target.cloud, point)):
                 continue
             target.tapped_at = now
             target.attempts += 1
@@ -1003,9 +1052,15 @@ def _count(ui, spec, total, gold, tolerance):
         # position measured before a slow read of the moving scene.
         recover = ((tracker.riverbank and wave in (2, 4))
                    or (tracker.dense and spec.id == 20403 and wave == total))
-        if not recover or tracker.last is None:
-            curls = CurlHistory() if recover else None
+        if not recover:
+            curls = None
+        elif curls is None or tracker.last is None:
+            # A normal wave transition keeps the previous tracking stamp
+            # even when the previous wave did not use curl recovery.
+            curls = CurlHistory()
         observe_only = not confirmed or time.monotonic() - now >= .3
+        tracker.horn_check = (tracker.dense and spec.id == 20403 and wave == 1 and total == 4 and confirmed
+                              and taps == 0 and score == last_score == 0)
         point = tracker.pick(hits, now, tolerance, image=image, observe_only=observe_only)
         if curls is not None:
             point = curls.observe(tracker, image, hits, now, tolerance, wave, point,
