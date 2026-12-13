@@ -233,6 +233,18 @@ def _bypass_pair(spec, origin, destination):
     return [(origin[0] + ux * t - uz * offset, origin[1] + uz * t + ux * offset) for t in points]
 
 
+def _crossed_seed(origin, here, target, duration):
+    """Verify a short movement through the seed when the chick coasts past it."""
+    if origin is None or duration <= 0. or math.dist(here, target[:2]) > 3.2:
+        return False
+    dx, dz = here[0] - origin[0], here[1] - origin[1]
+    span = math.hypot(dx, dz)
+    if not 1. <= span <= min(8., duration * 7.5 + .6):
+        return False
+    tx, tz = target[0] - origin[0], target[1] - origin[1]
+    return 0 < (tx * dx + tz * dz) / span < span and abs(tx * dz - tz * dx) / span <= .85
+
+
 def _pick_up(ui, spec, target, total, collected, height, budget, *, via=()):
     """Use only the transformed HUD. A pulse has its own release, even if a frame stalls."""
     last = None
@@ -267,7 +279,12 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=()):
             continue
         distance = math.dist(fix.position, target[:2])
         if count > collected:
-            return count if distance <= 2.0 else None
+            # PL10101 08:37: the counter became 1/18 at 1.36m. By the time
+            # the two stable samples agreed the chick was 2.67m beyond the seed.
+            if distance <= 2.0 or (not waypoints and count == collected + 1
+                                   and _crossed_seed(origin, fix.position, target, duration)):
+                return count
+            return None
         if pulses >= 6 + 2 * len(via) or ascending:
             return None
         if distance <= .7:
@@ -306,6 +323,8 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=()):
         if budget.reached():
             return None
         duration = min(.45 if not pulses and not collected else 1.15, max(.10, (remaining - .25) / speed))
+        if not collected and pulses and remaining < 5.:
+            duration = min(duration, max(.10, (remaining - .25) / 5.3))
         logger.info(f'T05 pl={spec.id}: {fix.position} -> {aim}, {remaining:.2f}m, '
                     f'camera={fix.camera:.0f}, stick={heading:.0f}, duration={duration:.2f}s')
         walk_pulse(ui.device, heading, round(duration * 1000))

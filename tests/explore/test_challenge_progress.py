@@ -431,3 +431,26 @@ def test_pl20102_turns_back_to_a_single_gold_row(point, local, rows, expected):
     others = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('chest_1', 'chest_0')]
     assert _face_gold(ui, pos, others) is expected
     assert ui.interact_until_gone.call_count == int(expected)
+
+
+def test_pl62067_gold_recovery_rechecks_after_short_step(monkeypatch):
+    from unittest.mock import Mock
+    from tasks.explore.minigames.rewards import _face_gold
+    from tasks.map.control import joystick
+
+    spec = minigame_spec(62067)
+    ui = scored_board(spec)
+    positions = iter([(163.5, 1355.2)] * 2 + [(162.9, 1355.25)] * 2)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=next(positions), similarity=.95, inlier=.8, local=True, camera=262)
+    ui.camera_set = Mock()
+    ui.interact_rows = lambda _: [object()]
+    ui.interact_until_gone = Mock(return_value=True)
+    pulse = Mock()
+    monkeypatch.setattr(joystick, 'walk_pulse', pulse)
+    pos = spec.object_world_pos(spec.objects_by_tag('chest_2')[0])
+    others = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('chest_1', 'chest_0')]
+    assert _face_gold(ui, pos, others)
+    pulse.assert_called_once()
+    assert pulse.call_args.args[2] == 280
+    ui.interact_until_gone.assert_called_once()

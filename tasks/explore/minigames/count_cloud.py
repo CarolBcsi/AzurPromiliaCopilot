@@ -14,8 +14,17 @@ from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.asset import (
     MG_CLOUD_COUNTER,
     MG_CLOUD_DECOY,
+    MG_CLOUD_DISTANT_HORN,
+    MG_CLOUD_DISTANT_PROFILE,
+    MG_CLOUD_DISTANT_SMALL,
     MG_CLOUD_HORN,
     MG_CLOUD_MUZZLE,
+    MG_CLOUD_OVERHEAD_BACK,
+    MG_CLOUD_OVERHEAD_LEFT,
+    MG_CLOUD_OVERHEAD_REAR,
+    MG_CLOUD_OVERHEAD_RIGHT,
+    MG_CLOUD_OVERHEAD_SIDE,
+    MG_CLOUD_OVERHEAD_TAIL,
     MG_CLOUD_PAUSED,
     MG_CLOUD_PROFILE,
     MG_CLOUD_RESULT_EXIT,
@@ -67,17 +76,101 @@ def _features():
     return examples
 
 
-def _faces(image, wool):
+def _silhouette(image):
+    gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    sample = cv2.resize(gray, (36, 30), interpolation=cv2.INTER_AREA).astype(np.float32)
+    sample -= sample.mean()
+    return sample / max(1., float(cv2.norm(sample)))
+
+
+@lru_cache(maxsize=1)
+def _overhead_views():
+    views = []
+    for asset in (MG_CLOUD_OVERHEAD_LEFT, MG_CLOUD_OVERHEAD_RIGHT, MG_CLOUD_OVERHEAD_SIDE,
+                  MG_CLOUD_OVERHEAD_TAIL, MG_CLOUD_OVERHEAD_REAR, MG_CLOUD_OVERHEAD_BACK):
+        tile = _silhouette(get_button(asset).templates[0].image)
+        views.extend((tile, tile[:, ::-1]))
+    return np.asarray(views)
+
+
+def _overhead(image, x, y, w, h):
+    """PL20405: the last rail looks down on the flock, often hiding the face completely."""
+    pad = max(4, round(min(w, h) * .15))
+    crop = image[y-pad:y+h+pad, x-pad:x+w+pad]
+    sample = _silhouette(crop)
+    score = float(np.max((_overhead_views() * sample).sum(axis=(1, 2))))
+    if score < .83:
+        return None
+    # In the same light the mottled white kibo ranges from R-G 0 to 7, versus
+    # 10 to 16 for a ram. Reject a matching outline with the wrong coat.
+    pixels = image[y:y+h, x:x+w].reshape(-1, 3)
+    low, high = pixels.min(axis=1), pixels.max(axis=1)
+    coat = pixels[(low > 126) & (high - low < 44)].astype(np.int16)
+    if len(coat) < 500 or np.median(coat[:, 0] - coat[:, 1]) < 9:
+        return None
+    return Cloud(x + w // 2, y + h // 2, round(.38 * h), score)
+
+
+@lru_cache(maxsize=1)
+def _distant_views():
+    views = []
+    for asset in (MG_CLOUD_DISTANT_HORN, MG_CLOUD_DISTANT_SMALL, MG_CLOUD_DISTANT_PROFILE):
+        tile = get_button(asset).templates[0].image_luma
+        for width in (12, 16, 20, 26):
+            height = round(width * tile.shape[0] / tile.shape[1])
+            sample = cv2.resize(tile, (width, height), interpolation=cv2.INTER_AREA)
+            views.extend((sample, sample[:, ::-1]))
+    return views
+
+
+def _distant(gray, x, y, w, h):
+    """Full-resolution search for the small coils across the riverbank on PL20406."""
+    roi = gray[y-3:y+h+3, x-3:x+w+3]
+    best = .79
+    for tile in _distant_views():
+        th, tw = tile.shape
+        if not h * .33 <= tw <= min(w * .75, h * .74) or th > roi.shape[0]:
+            continue
+        _, score, _, (u, v) = cv2.minMaxLoc(cv2.matchTemplate(roi, tile, cv2.TM_CCOEFF_NORMED))
+        if score < best:
+            continue
+        crop = roi[v:v+th, u:u+tw]
+        inner = crop[round(.27*th):round(.74*th), round(.27*tw):round(.74*tw)]
+        if (crop.max() - crop.min() >= 65 and inner.mean() <= 133 and inner.min() <= 93
+                and np.median(crop[:, [0, -1]]) >= 120):
+            best = score
+            if best >= .84:
+                break
+    if best > .79:
+        return Cloud(x + w // 2, y + h // 2, round(.4 * h), best)
+    return None
+
+
+def _faces(image, wool, overhead=False, distant=False):
     """Find a dark muzzle or a coiled horn within a region of pink fleece."""
-    regions = cv2.morphologyEx(wool[144:580], cv2.MORPH_CLOSE, np.ones((6, 6), np.uint8))
+    origin_y = 93 if overhead else 144
+    regions = cv2.morphologyEx(wool[origin_y:580], cv2.MORPH_CLOSE, np.ones((6, 6), np.uint8))
     regions = cv2.morphologyEx(regions, cv2.MORPH_OPEN, np.ones((4, 4), np.uint8))
     _, _, stats, _ = cv2.connectedComponentsWithStats(regions)
-    gray = cv2.resize(cv2.cvtColor(image, cv2.COLOR_RGB2GRAY), (640, 360), interpolation=cv2.INTER_AREA)
+    full_gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    gray = cv2.resize(full_gray, (640, 360), interpolation=cv2.INTER_AREA)
     for x, y, w, h, area in stats[1:].tolist():
-        y += 144
-        if not (370 < area < 28000 and 18 <= w <= 290 and 16 <= h <= 175 and y + h >= 205):
+        y += origin_y
+        if not (320 < area < 28000 and 18 <= w <= 290 and 16 <= h <= 175):
             continue
-        if w < .55 * h or area < .21 * w * h:
+        if (overhead and 780 < area < 9900 and 30 <= w < 152 and 26 <= h <= 118 and y >= 102
+                and 28 < x < 1250 - w and .63 <= w / h < 2.1 and area > .47 * w * h):
+            full = _overhead(image, x, y, w, h)
+            if full:
+                yield full
+                continue
+        if (distant and 22 <= w <= 83 and 16 <= h <= 66 and 28 <= x <= 1220 and y >= 185
+                and .63 <= w / h < 2.1 and area > .31 * w * h):
+            small = _distant(full_gray, x, y, w, h)
+            if small:
+                yield small
+                continue
+        if (distant and w <= 36 and h < 26) or area <= 370 or y + h < 205 or w < .55 * h or area < .21 * w * h:
             continue
         # A horn can lie just outside a wool patch, or on one of two overlapping sheep.
         left, top = max(0, x // 2 - 10), y // 2 - 10
@@ -138,7 +231,7 @@ def _backs(red, green, blue, wool):
             yield best
 
 
-def cloud_targets(image) -> list[Cloud]:
+def cloud_targets(image, *, overhead=False, distant=False) -> list[Cloud]:
     """Find 浮云 (220377). White 咩嗷仔, green-tinted balls and the progress mascot are distractors."""
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return []
@@ -151,8 +244,8 @@ def cloud_targets(image) -> list[Cloud]:
     cool = ((blue >= 140) & (green >= 126) & (red >= 126) & (rg <= 22) & (cv2.subtract(green, red) <= 6)
             & (gb <= 8) & (cv2.subtract(blue, green) <= 22) & (cv2.subtract(blue, red) <= 22))
     wool = (warm | cool).astype(np.uint8)
-    wool[:150] = wool[573:] = 0
-    hits = [*_faces(image, wool), *_backs(red, green, blue, wool)]
+    wool[:93 if overhead else 150] = wool[573:] = 0
+    hits = [*_faces(image, wool, overhead, distant), *_backs(red, green, blue, wool)]
     clouds = []
     for hit in sorted(hits, key=lambda a: -a.confidence):
         # A horn on the edge of a profile can be only a few pixels from a decoy.
@@ -178,7 +271,7 @@ def _decoy_templates():
 def _crowded(image, cloud, point):
     """PL20404: a 咩嗷仔 immediately below the adult cost a point as the camera moved."""
     x, y = point
-    if not (45 < x < 1235 and 155 < y < 570):
+    if not (45 < x < 1235 and 125 < y < 570) or (y < 155 and x > 965):
         return True
     x1, x2 = max(0, min(cloud.x, x) - 70), max(cloud.x, x) + 70
     y1, y2 = min(cloud.y, y) - 60, max(cloud.y, y) + 60
@@ -187,12 +280,25 @@ def _crowded(image, cloud, point):
     return any(cv2.matchTemplate(small, tile, cv2.TM_CCOEFF_NORMED).max() >= .80 for tile in _decoy_templates())
 
 
+def _already_counted(image, cloud):
+    """The orange star follows a counted ram through later waves (PL20406, waves 1–3)."""
+    reach = min(65, max(54, cloud.size * 2))
+    patch = image[cloud.y-70:cloud.y-5, max(0, cloud.x-reach):cloud.x+reach]
+    r, g, b = cv2.split(patch)
+    star = ((r > 205) & (g > 125) & (g < 225) & (cv2.subtract(r, g) > 22)
+            & (cv2.subtract(g, b) > 30)).astype(np.uint8)
+    _, _, stats, _ = cv2.connectedComponentsWithStats(star)
+    return any(7 <= w <= 26 and 8 <= h <= 25 and .55 <= w / h <= 1.55 and a > .47 * w * h
+               for _, _, w, h, a in stats[1:].tolist())
+
+
 @dataclass
 class _Track:
     cloud: Cloud
     stamp: float
     velocity: tuple[float, float] = (0., 0.)
-    tapped: bool = False
+    tapped_at: float | None = None
+    attempts: int = 0
 
     def predict(self, seconds):
         return tuple(v + speed * seconds for v, speed in zip(self.cloud[:2], self.velocity))
@@ -231,7 +337,12 @@ class CloudTracker:
             dt = now - track.stamp
             velocity = tuple((b - a) / dt for a, b in zip(track.cloud[:2], hit[:2]))
             # A large jump between camera shots must not turn a first sighting into a tap.
-            if (not track.tapped and track.stamp == self.last and math.hypot(*velocity) <= 165
+            # A cloud keeps its star after a successful tap. Permit one retry on a
+            # slow, clearly visible unmarked target once the scoring effect has passed.
+            speed = math.hypot(*velocity)
+            retry = (image is not None and track.attempts == 1 and now - track.tapped_at >= 2.5
+                     and speed <= 60 and min(hit.confidence, track.cloud.confidence) >= .82)
+            if ((not track.attempts or retry) and track.stamp == self.last and speed <= 165
                     and max(hit.confidence, track.cloud.confidence) >= .74):
                 ready.append(track)
             track.stamp, track.cloud, track.velocity = now, hit, velocity
@@ -247,9 +358,10 @@ class CloudTracker:
             vx, vy = target.velocity
             lead = min(.45, tolerance / max(1., math.hypot(vx, vy)))
             point = (round(target.cloud.x + lead * vx), round(target.cloud.y + min(.18, lead) * vy))
-            if image is not None and _crowded(image, target.cloud, point):
+            if image is not None and (_already_counted(image, target.cloud) or _crowded(image, target.cloud, point)):
                 continue
-            target.tapped = True
+            target.tapped_at = now
+            target.attempts += 1
             return point
         return None
 
@@ -388,6 +500,7 @@ def _count(ui, spec, total, gold, tolerance):
     from tasks.explore.minigames.solvers_extra import OCR_T41_SCORE
 
     tracker = CloudTracker()
+    camera = spec.parsed_params().get('cameraId')
     previous = None
     check_after = 0.
     wave = 0
@@ -429,13 +542,19 @@ def _count(ui, spec, total, gold, tolerance):
         last_seen = now
         if not confirmed or now >= check_after:
             current = _read_wave(ui, total)
-            raw = OCR_T41_SCORE.ocr_single_line(ui.device.image).strip()
-            count = int(raw) if re.fullmatch(r'[0-9]{1,2}', raw) else None
+            # PL20405: reading two numbers on each pass cost up to 630 ms,
+            # longer than a useful observation of a moving flock. Before there
+            # have been enough taps for gold, read the counter at wave changes.
+            count = last_score
+            reading_score = not confirmed or current != wave or taps >= gold - 2
+            if reading_score:
+                raw = OCR_T41_SCORE.ocr_single_line(ui.device.image).strip()
+                count = int(raw) if re.fullmatch(r'[0-9]{1,2}', raw) else None
             if current is None or current < wave or count is None:
                 tracker.last = None
                 confirmed = False
                 continue
-            if count == last_score:
+            if reading_score and count == last_score:
                 score = count
             last_score = count
             confirmed = current == wave
@@ -443,7 +562,7 @@ def _count(ui, spec, total, gold, tolerance):
                 wave = current
                 ui.device.stuck_record_clear()
                 logger.info(f'T41 pl={spec.id}: wave {wave}/{total}, count={count}, taps={taps}')
-            check_after = time.monotonic() + 1.25
+            check_after = time.monotonic() + (1.25 if count >= gold - 2 else 2.5)
         if score >= gold or last_score >= gold:
             continue
         image = ui.device.image
@@ -451,7 +570,7 @@ def _count(ui, spec, total, gold, tolerance):
         if previous is not None and np.array_equal(sample, previous):
             continue
         previous = sample.copy()
-        hits = cloud_targets(image)
+        hits = cloud_targets(image, overhead=camera == '154' and wave == total, distant=camera == '134')
         # OCR frames still aid motion tracking. Do not send an input based on a
         # position measured before a slow read of the moving scene.
         point = tracker.pick(hits, now, tolerance, image=image,

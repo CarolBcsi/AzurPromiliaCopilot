@@ -334,3 +334,13 @@ def test_t05_10101_bypass_rechecks_the_position_and_does_not_count_a_detour(monk
     assert pulses[0][0] < -40 and pulses[-1][0] > 30
     assert all(100 <= ms <= 1150 for _, ms in pulses)
     ui.device.click.assert_not_called()
+
+
+def test_pl10101_count_after_coasting_past_first_seed_needs_a_real_crossing():
+    target = (-362.349, -348.236, 106.098)
+    origin = (-362.71, -352.03)
+    assert chick._crossed_seed(origin, (-362.6, -345.6), target, 1.15)
+    assert not chick._crossed_seed(origin, (-362.6, -350.9), target, 1.15)
+    assert not chick._crossed_seed((-364.3, -352.), (-364.3, -346.), target, 1.15)
+    assert not chick._crossed_seed(origin, (-362.6, -345.6), target, .3)
+    assert not chick._crossed_seed(None, (-362.6, -345.6), target, 1.15)

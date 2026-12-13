@@ -108,10 +108,28 @@ def _face_gold(ui, pos, others):
         return False
     fix = ui.minimap.update(ui.device.image, rotation=False)
     if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or not fix.local
-            or not .55 <= math.dist(fix.position, pos[:2]) <= 1.8):
+            or not .55 <= math.dist(fix.position, pos[:2]) <= 2.4):
         return False
     ui.camera_set(bearing(fix.position, pos), threshold=15, trials=2)
-    ui._mg_face_nearby(pos)
+    if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+        return False
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or not fix.local
+            or math.dist(fix.position, pos[:2]) > 2.4):
+        return False
+    if math.dist(fix.position, pos[:2]) > 1.6:
+        # PL62067: looking at the last gold chest from 1.82m still left the
+        # character facing away. _mg_face_nearby only steps within 1.6m.
+        from tasks.map.control.joystick import walk_pulse
+        from tasks.map.control.waypoint import GotoController
+
+        if fix.camera is None:
+            return False
+        heading = bearing(fix.position, pos) - fix.camera - GotoController.CONE_OFFSET
+        walk_pulse(ui.device, heading, 280)
+        ui._mg_settle(.5)
+    else:
+        ui._mg_face_nearby(pos)
     previous = None
     for _ in ui.loop(skip_first=False, timeout=4.):
         if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
@@ -172,7 +190,12 @@ def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=())
                 previous = None
         else:
             return False
-    if here is None or math.dist(here, pos[:2]) > 1.8:
+    if here is None:
+        return False
+    if math.dist(here, pos[:2]) > 1.8:
+        if tag == 'chest_2' and spec.type == 18 and _face_gold(ui, pos, others):
+            ui.chest_count += 1
+            return True
         return False
     quantity = _cluster_size(ui, cluster, here) if cluster else 1
     if tag == 'chest_2' and quantity == 1 and any(math.dist(here, other) <= 2.3 for other in others):

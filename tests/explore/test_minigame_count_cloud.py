@@ -159,6 +159,70 @@ def test_t41_pl20404_moonlight_still_requires_the_face_or_horn():
     assert abs(cloud.x - 570) < 10 and abs(cloud.y - 330) < 10
 
 
+@pytest.mark.parametrize('asset', [
+    count_cloud.MG_CLOUD_OVERHEAD_LEFT, count_cloud.MG_CLOUD_OVERHEAD_RIGHT, count_cloud.MG_CLOUD_OVERHEAD_REAR,
+    count_cloud.MG_CLOUD_OVERHEAD_TAIL, count_cloud.MG_CLOUD_OVERHEAD_BACK, count_cloud.MG_CLOUD_OVERHEAD_SIDE,
+])
+def test_t41_pl20405_flock_keeps_each_region_in_screen_space(asset):
+    frame = _pasture()
+    # A previous face search also has a local origin. It cannot change the coordinates
+    # of the other flock members farther down the screen.
+    cv2.circle(frame, (570, 245), 40, (224, 206, 194), -1)
+    _stamp(frame, count_cloud.MG_CLOUD_MUZZLE, (570, 245))
+    _stamp(frame, asset, (810, 375))
+    _stamp(frame, asset, (290, 495))
+    hits = cloud_targets(frame, overhead=True)
+    for x, y in ((570, 245), (810, 375), (290, 495)):
+        assert any(abs(h.x - x) < 8 and abs(h.y - y) < 8 for h in hits)
+
+
+@pytest.mark.parametrize('asset', [
+    count_cloud.MG_CLOUD_DISTANT_HORN, count_cloud.MG_CLOUD_DISTANT_SMALL, count_cloud.MG_CLOUD_DISTANT_PROFILE,
+])
+def test_t41_pl20406_distant_curls_need_a_dark_core_and_surrounding_wool(asset):
+    frame = _pasture()
+    cv2.circle(frame, (515, 333), 22, (162, 160, 169), -1)
+    assert not cloud_targets(frame, distant=True)
+    _stamp(frame, asset, (515, 333))
+    hit, = cloud_targets(frame, distant=True)
+    assert abs(hit.x - 515) < 6 and abs(hit.y - 333) < 6
+
+
+def test_t41_already_counted_star_prevents_retargeting_after_occlusion():
+    frame = _pasture()
+    cloud = Cloud(1097, 262, 18, .87)
+    # PL20406, frame 57. The star can sit beyond the wool's bounding box.
+    cv2.circle(frame, (1134, 236), 6, (248, 179, 120), -1)
+    assert count_cloud._already_counted(frame, cloud)
+    tracker = CloudTracker()
+    assert tracker.pick([Cloud(1085, 261, 20, .87)], 0., 32, image=frame) is None
+    assert tracker.pick([cloud], .4, 32, image=frame) is None
+
+
+@pytest.mark.parametrize('marked, attempts', [(False, 2), (True, 1)])
+def test_t41_persistent_slow_target_allows_at_most_one_unmarked_retry(marked, attempts):
+    frame = _pasture()
+    tracker = CloudTracker()
+    cloud = Cloud(728, 338, 21, .91)
+    taps = []
+    for i in range(24):
+        if i >= 2 and marked:
+            cv2.circle(frame, (747, 310), 6, (248, 179, 120), -1)
+        if tracker.pick([cloud], i * .4, 32, image=frame):
+            taps.append(i * .4)
+    assert len(taps) == attempts
+    if not marked:
+        assert taps[1] - taps[0] >= 2.5
+
+
+@pytest.mark.parametrize('pid, total, gold', [(20404, 5, 12), (20405, 3, 15), (20406, 5, 21)])
+def test_t41_cloud_is_the_only_scoring_species_across_camera_routes(pid, total, gold):
+    params = minigame_spec(pid).parsed_params()
+    assert [params[f'kiboConfigId_{i}'] for i in (1, 2, 3)] == ['220377', '-1', '-1']
+    assert len(params['waveTags'].split(';')) == total
+    assert int(params['tier3']) == gold
+
+
 def test_t41_pl20404_avoid_the_lamb_below_the_target_as_the_camera_moves():
     frame = _pasture()
     cloud = Cloud(945, 427, 18, .90)
@@ -251,6 +315,15 @@ def test_t41_moving_cloud_clicked_once_while_challenge_confirmed(monkeypatch):
     x, y = (left + right) / 2, (top + bottom) / 2
     assert 589 < x < 608 and abs(y - 330) < 10
     ui.device.stuck_record_clear.assert_called_once()
+
+
+def test_t41_no_stable_count_from_reusing_a_single_score_read(monkeypatch):
+    ui = _rail(monkeypatch, ['running'] * 12 + ['world'])
+    score = Mock(side_effect=['00', '01'])
+    monkeypatch.setattr(solvers_extra.OCR_T41_SCORE, 'ocr_single_line', score)
+    result = count_cloud._count(ui, minigame_spec(20404), 5, 12, 32)
+    assert result[:2] == (1, 0)
+    assert score.call_count == 2
 
 
 @pytest.mark.parametrize('scenes, options', [

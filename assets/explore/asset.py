@@ -71,6 +71,45 @@ MG_CLOUD_DECOY = Asset(
         ),
     )
 )
+# PL20406 distant curled horn
+MG_CLOUD_DISTANT_HORN = Asset(
+    path=_path_, name='MG_CLOUD_DISTANT_HORN',
+    search=(697, 376, 814, 472),
+    match=Template.match_template_luma,
+    similarity=0.93,
+    template=lambda: (
+        Template(
+            area=(739, 406, 766, 430), color=(122, 118, 122)
+            # source='~cloud_distant_masked.webp'
+        ),
+    )
+)
+# PL20406 distant side view
+MG_CLOUD_DISTANT_PROFILE = Asset(
+    path=_path_, name='MG_CLOUD_DISTANT_PROFILE',
+    search=(975, 320, 1090, 400),
+    match=Template.match_template_luma,
+    similarity=0.93,
+    template=lambda: (
+        Template(
+            area=(1010, 347, 1030, 371), color=(113, 110, 110)
+            # source='~cloud_distant_profile_masked.webp'
+        ),
+    )
+)
+# PL20406 tiny distant horn
+MG_CLOUD_DISTANT_SMALL = Asset(
+    path=_path_, name='MG_CLOUD_DISTANT_SMALL',
+    search=(381, 265, 497, 370),
+    match=Template.match_template_luma,
+    similarity=0.93,
+    template=lambda: (
+        Template(
+            area=(431, 307, 450, 324), color=(108, 103, 99)
+            # source='~cloud_distant_small_masked.webp'
+        ),
+    )
+)
 # 浮云 curled horn, scaled by the rail camera
 MG_CLOUD_HORN = Asset(
     path=_path_, name='MG_CLOUD_HORN',
@@ -93,6 +132,84 @@ MG_CLOUD_MUZZLE = Asset(
         Template(
             area=(500, 295, 536, 326), color=(164, 148, 144)
             # source='~cloud_features_masked.webp'
+        ),
+    )
+)
+# PL20405 upward-facing ram and woolly tail
+MG_CLOUD_OVERHEAD_BACK = Asset(
+    path=_path_, name='MG_CLOUD_OVERHEAD_BACK',
+    search=(558, 284, 681, 410),
+    match=Template.match_template_luma,
+    similarity=0.94,
+    template=lambda: (
+        Template(
+            area=(586, 308, 656, 392), color=(124, 116, 110)
+            # source='~cloud_overhead_masked.webp'
+        ),
+    )
+)
+# PL20405 floating ram from above, facing left
+MG_CLOUD_OVERHEAD_LEFT = Asset(
+    path=_path_, name='MG_CLOUD_OVERHEAD_LEFT',
+    search=(455, 113, 585, 213),
+    match=Template.match_template_luma,
+    similarity=0.94,
+    template=lambda: (
+        Template(
+            area=(481, 138, 562, 191), color=(106, 99, 100)
+            # source='~cloud_overhead_masked.webp'
+        ),
+    )
+)
+# PL20405 rear view with both horns
+MG_CLOUD_OVERHEAD_REAR = Asset(
+    path=_path_, name='MG_CLOUD_OVERHEAD_REAR',
+    search=(719, 124, 824, 228),
+    match=Template.match_template_luma,
+    similarity=0.94,
+    template=lambda: (
+        Template(
+            area=(732, 149, 785, 206), color=(126, 117, 118)
+            # source='~cloud_overhead_masked.webp'
+        ),
+    )
+)
+# PL20405 floating ram in profile
+MG_CLOUD_OVERHEAD_RIGHT = Asset(
+    path=_path_, name='MG_CLOUD_OVERHEAD_RIGHT',
+    search=(896, 243, 1069, 360),
+    match=Template.match_template_luma,
+    similarity=0.94,
+    template=lambda: (
+        Template(
+            area=(931, 273, 1037, 335), color=(129, 122, 117)
+            # source='~cloud_overhead_masked.webp'
+        ),
+    )
+)
+# PL20405 side view against shaded cloud
+MG_CLOUD_OVERHEAD_SIDE = Asset(
+    path=_path_, name='MG_CLOUD_OVERHEAD_SIDE',
+    search=(315, 191, 468, 309),
+    match=Template.match_template_luma,
+    similarity=0.94,
+    template=lambda: (
+        Template(
+            area=(343, 214, 439, 281), color=(122, 117, 116)
+            # source='~cloud_overhead_side_masked.webp'
+        ),
+    )
+)
+# PL20405 tail and horn from above
+MG_CLOUD_OVERHEAD_TAIL = Asset(
+    path=_path_, name='MG_CLOUD_OVERHEAD_TAIL',
+    search=(878, 145, 1001, 254),
+    match=Template.match_template_luma,
+    similarity=0.94,
+    template=lambda: (
+        Template(
+            area=(899, 173, 976, 232), color=(126, 117, 105)
+            # source='~cloud_overhead_masked.webp'
         ),
     )
 )

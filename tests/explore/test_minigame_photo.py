@@ -287,6 +287,18 @@ def test_t21_10149_rechecks_floor_after_bounded_glide(monkeypatch, lower):
     pulse = MagicMock()
     monkeypatch.setattr(joystick, 'walk_pulse', pulse)
     assert photo.approach_terrace(ui, spec, target, from_stage=True) is not lower
-    pulse.assert_called_once_with(ui.device, pytest.approx(0., abs=.1), 1184)
+    pulse.assert_called_once_with(ui.device, pytest.approx(0., abs=.1), 806)
     ui.fly_land.assert_called_once()
     assert ui._mg_move_to.call_count == (1 if lower else 2)
+
+
+def test_pl10148_shaft_partially_hidden_by_the_player():
+    import numpy as np
+    from tasks.explore.minigames.photo import _platform_beam
+
+    frame = np.full((720, 1280, 3), 67, np.uint8)
+    frame[361:419, 580:591] = (94, 171, 246)
+    frame[364:375, 575:597] = (94, 171, 246)
+    assert _platform_beam(frame) == (585, 419)
+    frame[361:419, 575:597] = (94, 171, 246)
+    assert _platform_beam(frame) is None

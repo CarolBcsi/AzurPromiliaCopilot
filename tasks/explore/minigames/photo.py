@@ -270,11 +270,15 @@ def _platform_beam(image):
     _, _, stats, centres = cv2.connectedComponentsWithStats(mask)
     hits = []
     for (x, y, w, h, area), (cx, _) in zip(stats[1:].tolist(), centres[1:]):
-        if not (16 <= w <= 54 and 75 <= h <= 157 and h >= 2.2 * w and .23 <= area / (w * h) <= .74):
+        if not (16 <= w <= 54 and 46 <= h <= 157 and h >= 2.2 * w and .23 <= area / (w * h) <= .74):
             continue
         # A floating orb and skill icons lack the thin shaft reaching the ground.
         shaft = glow[y + h // 3:y + h, round(cx) - 6:round(cx) + 7]
-        if shaft.size and shaft.mean() > .65 and 417 <= y + 285 + h <= 552:
+        # PL10148 in daylight: the character hides the lower half of the shaft.
+        # The remaining 46–70 pixels are narrower and still have a dense centre.
+        if h < 75 and (w > 28 or not .42 <= area / (w * h) <= .68):
+            continue
+        if shaft.size and shaft.mean() > (.70 if h < 75 else .61) and 414 <= y + 285 + h <= 552:
             hits.append((round(cx) + 440, y + 285 + h))
     return hits[0] if len(hits) == 1 else None
 
@@ -447,14 +451,27 @@ def approach_terrace(ui, spec, target, *, from_stage=False):
         # Queue release with the touch. A 0.7s screenshot delay adds 3.4m to a
         # joystick hold, enough to cross the whole balcony before dismounting.
         direction = bearing(air.position, target) - air.camera - GotoController.CONE_OFFSET
-        walk_pulse(ui.device, direction, round(1000 * (distance - 2.2) / 4.9))
+        # PL10149: the 1184ms pulse travelled 10.74m from (618.2,-255.9),
+        # clearing the far edge. Keep the 2.2m dismount carry, measure a fresh
+        # heading after the short first leg and trim any remaining gap.
+        duration = min(820, round(1000 * (distance - 2.2) / 7.2))
+        logger.info(f'T21 pl={spec.id}: glide from {air.position}, heading={direction:.1f}, {duration}ms')
+        walk_pulse(ui.device, direction, duration)
+        if distance > 9.:
+            correction = fix()
+            if correction is None or correction.camera is None or not ui.is_flying():
+                return False
+            left = math.dist(correction.position, target[:2])
+            if 3.5 < left < distance - 1.:
+                direction = bearing(correction.position, target) - correction.camera - GotoController.CONE_OFFSET
+                walk_pulse(ui.device, direction, min(740, round(1000 * (left - 2.2) / 7.2)))
     finally:
         ui.fly_land(dismount=True, quick=True, drop_height=2.4)
     landed = fix()
-    if landed is None or math.dist(landed.position, target[:2]) > 3.0:
+    if landed is None:
         return False
     heights = _floors(mesh, landed.position)
     logger.info(f'T21 pl={spec.id}: landed at {landed.position}, layers={[round(h, 1) for h in heights]}')
-    if not any(abs(h - target[2]) < 1. for h in heights):
+    if math.dist(landed.position, target[:2]) > 3. or not any(abs(h - target[2]) < 1. for h in heights):
         return False
     return ui._mg_move_to(spec.plane, target, threshold=.60, allow_fly=False, speed='walk', timeout=6.)

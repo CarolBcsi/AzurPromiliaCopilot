@@ -444,6 +444,57 @@ def test_t31_three_changed_slots_without_visual_or_trail_evidence_are_ambiguous(
         assert _overlap_pair(frame[498:545, 770:824], frame, [.25] * 5, changed, last) == changed
 
 
+def test_pl20242_frame22_needs_the_stationary_lid_to_resolve_a_close_margin():
+    from tasks.explore.minigames.wumi_shuffle import _overlap_pair
+
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    lid = np.random.default_rng(42).integers(18, 123, (35, 68, 3), dtype=np.uint8)
+    lower = frame[498:545, 770:824]
+    moved = (0, 3, 4)
+    scores = [.54, 1., .99, 0., .43]
+    assert _overlap_pair(lower, frame, scores, moved, (0, 1), [lid]) == moved
+    frame[450:485, 253:321] = lid
+    assert _overlap_pair(lower, frame, scores, moved, (0, 1), [lid]) == (3, 4)
+    assert _overlap_pair(lower, frame, scores, moved, (1, 2), [lid]) == moved
+    scores[4] = .53
+    assert _overlap_pair(lower, frame, scores, moved, (0, 1), [lid]) == moved
+
+
+def test_pl20243_082055_six_verified_swaps_return_to_the_entry_slot(monkeypatch):
+    """Reproduce per-slot similarities through the sixth swap and the return pan."""
+    from tasks.explore.minigames import wumi_shuffle as shuffle
+
+    idle = np.zeros((720, 1280, 3), dtype=np.uint8)
+    idle[498:545, 770:824] = np.random.default_rng(43).integers(15, 126, (47, 54, 3), dtype=np.uint8)
+    trace = [
+        (4.87, (.99, .98, .98, -.27, .95)),
+        (5.46, (.99, .98, .98, -.27, .94)),
+        (6.11, (.96, .96, .94, .55, .93)),
+        (6.64, (.99, .98, .98, .92, .96)),
+        (8.30, (.07, .00, .98, .98, .95)),
+        (8.69, (.93, -.02, .98, .99, .00)),
+        (9.13, (.99, .02, .99, .99, .00)),
+        (9.50, (.99, .01, .99, .99, .00)),
+        (9.89, (.99, -.15, .13, .99, .93)),
+        (10.19, (.31, .93, .95, -.20, .92)),
+        (10.64, (.15, .98, .97, .00, .90)),
+        (11.07, (.67, .92, .14, .00, .85)),
+        (11.92, (.30, .98, .95, .00, .85)),
+        (12.57, (.98, .98, .98, .98, .81)),
+        (13.70, (.22, -.21, -.19, .55, .25)),
+    ]
+    samples = iter(value for _, scores in trace for value in scores)
+    monkeypatch.setattr(shuffle, '_similarity', lambda old, new: next(samples))
+    track = WumiShuffle()
+    track.observe(idle, 0)
+    track.observe(idle, 2.61)
+    for now, _ in trace:
+        track.observe(idle, now)
+    assert track.returned and track.jump == 3
+    assert track.swaps == [(0, 1), (1, 4), (1, 2), (0, 3), (2, 3), (0, 3)]
+    assert track.slot() == 3
+
+
 @pytest.mark.parametrize('frames, completed', [
     (['0/1', '1/1', '1/1'], True),
     (['0/1', '1/1', '0/1'], False),
