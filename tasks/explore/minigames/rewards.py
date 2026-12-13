@@ -436,7 +436,7 @@ def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
             break
         # A single interact_until_gone() can clear two rows in succession. A partial
         # group cannot identify gold, but three verified chests account for every tier.
-        # On PL10048 the player stood on the silver lid but actually
+        # On PL10048 the player stood on the second-tier iron lid but actually
         # opened the gold one. A stale award must never count again.
         prior = ui.chest_count
         verify = _known_race_drops(spec) and not ui.appear(MG_RACE_CRYSTAL)

@@ -286,6 +286,68 @@ def test_20301_inland_margin_only_applies_next_to_the_guard():
     assert camps._beside_ledge_guard((800.49, 306.27), guard, spec.pos)
     assert not camps._beside_ledge_guard((801.7, 307.05), guard, spec.pos)
     assert not camps._beside_ledge_guard((803.59, 304.05), guard, spec.pos)
+    assert camps._beside_ledge_guard((801.1, 309.7), guard, spec.pos)
+    assert not camps._beside_ledge_guard((800.0, 309.7), guard, spec.pos)
+    assert not camps._beside_ledge_guard((801.98, 310.34), guard, spec.pos)
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'dry_guard', 'dry_pad', 'wrong_pad', 'drift', 'stale_height', 'layer_on_arrival', 'gate_on_arrival',
+    'special', 'missing', 'one_tick', 'unmarked', 'frozen', 'chest', 'row', 'other_tent', 'combat',
+])
+def test_20301_northeast_arrival_checks_the_same_bank_without_running_under_the_chest(monkeypatch, bad):
+    here = (801.1, 309.7)
+    ui, spec = _ground_session(monkeypatch, 20301, here)
+    walk = ui.nav_walk(spec.plane)
+    pad = camps._camp_lookout(walk, spec, here)
+    guard = camps._guards(spec)[0]
+    reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
+    assert 2. < math.dist(here, guard[:2]) < 3.
+    assert pad[:2] == pytest.approx((811.953, 321.063), abs=.01)
+    assert walk.mesh.route(here, reward[:2], heights=(202.46, reward[2]), radius=1.4).status == 'no_route'
+    if bad == 'wrong_pad':
+        monkeypatch.setattr(camps, '_camp_lookout', lambda *args: (811., 320., 203.))
+    if bad in ('dry_guard', 'dry_pad'):
+        real = camps._dry_camp_step
+        blocked = guard if bad == 'dry_guard' else pad
+        monkeypatch.setattr(camps, '_dry_camp_step', lambda *a: a[-1] != blocked and real(*a))
+    if bad == 'drift':
+        monkeypatch.setattr(camps, '_camp_ground', lambda *a: ((801., 309.2), 202.49))
+    if bad == 'stale_height':
+        ui.nav_height_here.return_value = reward[2]
+    if bad == 'layer_on_arrival':
+        ui.nav_height_here.side_effect = lambda point: 208. if point == pad[:2] else None
+    if bad == 'gate_on_arrival':
+        ui.nav_gate_at.side_effect = lambda plane, point: point == pad[:2]
+    if bad == 'special':
+        ui.field_special_kibo.side_effect = lambda: 'special' if ui.minimap.position == pad[:2] else None
+    if bad == 'chest':
+        monkeypatch.setattr('tasks.chest.indicator.chest_indicators', lambda _: [object()])
+    if bad == 'row':
+        ui.interact_rows.side_effect = lambda _: [object()]
+    if bad == 'combat':
+        ui.is_field_combat.return_value = True
+
+    def frames(**kw):
+        if ui.minimap.position != pad[:2]:
+            yield from range(4)
+            return
+        states = {'missing': [None, None], 'one_tick': [True, None, True],
+                  'unmarked': [False, False]}.get(bad, [True, True])
+        for i, image in enumerate(_tent_frames(spec, pad, states, bad == 'other_tent')):
+            image[270:330, 510:600] = 50 if bad == 'frozen' else i * 75
+            ui.device.image = image
+            yield None
+
+    ui.loop.side_effect = frames
+    result = camps.clear_camp(ui, spec)
+    assert (result == DONE) == (bad is None)
+    assert vars(ui).get('_mg_checked_camp') == (spec.id if bad is None else None)
+    blocked = bad in ('dry_guard', 'dry_pad', 'wrong_pad', 'drift', 'stale_height', 'chest', 'row', 'combat')
+    assert [c.args[1] for c in ui._mg_move_to.call_args_list] == ([] if blocked else [pad])
+    assert not ui.chest_count
+    ui.interact_until_gone.assert_not_called()
+    ui.field_fight.assert_not_called()
 
 
 @pytest.mark.parametrize('bad', [None, 'gate', 'drift', 'stuck', 'plate', 'chest', 'pending', 'one_tick'])

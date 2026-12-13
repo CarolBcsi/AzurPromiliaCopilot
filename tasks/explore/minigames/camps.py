@@ -524,6 +524,11 @@ def retry_camp_approach(ui, stop):
 def _beside_ledge_guard(here, guard, marker):
     """PL20301: walking to the guard can coast slightly beyond the tent on the same bank."""
     distance = math.dist(here, guard[:2])
+    # 02:23:48: the camera-only guard check finished 2.72 m from
+    # group 9510. Only this approach has a verified dry route inland.
+    if 2. < distance <= 3. and math.dist(here, (801.1, 309.7)) <= .65:
+        return (math.dist(guard[:2], (800.5, 307.05)) <= .1
+                and math.dist(marker[:2], (799.45, 308.56)) <= .1)
     # At (800.49,306.27) we were only .78 m from the guard, but
     # 2.52 m from the tent. The ordinary return went under the ledge.
     return distance <= 2. and math.dist(here, marker[:2]) <= (2.8 if distance <= 1. else 2.)
@@ -552,12 +557,15 @@ def _quiet_reentry(ui, spec, here, reward, *, at_guard=False):
 
     if not ui._has_nav_context():
         return FAILED
+    northeast = False
     if at_guard:
         # PL20301: the guard and marker are below an isolated ledge. Walking
         # towards the reward twice ended off-mesh at (803.5, 304.0).
         if (spec.id != 20301 or spec.plane != 101000 or len(guards) != 1 or spec.is_three_star or game_lang() != 'cn'
                 or not safe() or chest_indicators(ui) or ui.interact_rows(CHEST_INTERACTIONS)):
             return FAILED
+        northeast = math.dist(here, guards[0][:2]) > 2.
+        origin = here
         mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
         start = _camp_ground(ui, spec, mesh)
         if not start:
@@ -566,6 +574,12 @@ def _quiet_reentry(ui, spec, here, reward, *, at_guard=False):
         if (not _beside_ledge_guard(here, guards[0], spec.pos)
                 or reward[2] - height < 2. or ui.interact_rows(CHEST_INTERACTIONS)):
             return FAILED
+        if northeast or math.dist(here, guards[0][:2]) > 2.:
+            northeast = True
+            if (math.dist(here, origin) > .45 or math.dist(here, (801.1, 309.7)) > .65
+                    or abs(height - 202.46) > .5 or not _dry_camp_step(ui, spec, ui.nav_walk(spec.plane),
+                                                                     start, guards[0])):
+                return FAILED
         route = mesh.route(here, reward[:2], heights=(height, reward[2]), radius=1.4)
         if route.status != 'no_route' or route.reason != 'graph':
             return FAILED
@@ -579,6 +593,9 @@ def _quiet_reentry(ui, spec, here, reward, *, at_guard=False):
         return FAILED
     walk = ui.nav_walk(spec.plane)
     pad = reward if at_reward else _camp_lookout(walk, spec, here)
+    if northeast and (not pad or math.dist(pad[:2], (811.953, 321.063)) > .1
+                      or math.dist(here, pad[:2]) > 17. or not _dry_camp_step(ui, spec, walk, start, pad)):
+        return FAILED
     if at_guard and not pad:
         # PL20301: from (799.53, 308.05) the line to the lookout crosses
         # water. The guard's dry patch 1.4 m inland has a clear path.
@@ -614,6 +631,20 @@ def _quiet_reentry(ui, spec, here, reward, *, at_guard=False):
             marker = MarkerConfirmation(spec)
             previous = None
             continue
+        if northeast:
+            from tasks.explore.minigames.cage_route import _floor
+
+            y = _floor(mesh, fix.position)
+            tracked = ui.nav_height_here(fix.position)
+            if (getattr(ui.device.image, 'shape', None) != (720, 1280, 3)
+                    or fix.plane != spec.plane or y is None or abs(y - pad[2]) > .6
+                    or (tracked is not None and abs(tracked - y) > 1.25)
+                    or ui.nav_gate_at(spec.plane, fix.position) or not safe()):
+                return FAILED
+            sample = ui.device.image[60:600:8, 150:1100:8]
+            if previous is not None and np.count_nonzero(cv2.absdiff(previous, sample).max(axis=2) > 20) < 8:
+                continue
+            previous = sample.copy()
         # A completed tent stays on the map with a separate tick. The old
         # tent-only radar reports "present" for both states (PL20066).
         confirmed = marker.observe(ui.device.image, fix)
