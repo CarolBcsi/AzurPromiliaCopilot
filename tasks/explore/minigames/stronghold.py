@@ -35,7 +35,7 @@ def _checked(image, y):
     return np.count_nonzero((green > 120) & (green - red > 45) & (green - blue > 8)) >= 60
 
 
-def progress(ui, groups):
+def progress(ui, groups, spec=None):
     # PL20322: six consecutive views against a sunlit rock scored
     # .699–.746 in luma, while the white title glyphs stayed above .92.
     # Only the heading uses this fallback. The treasure label, both
@@ -48,11 +48,22 @@ def progress(ui, groups):
     image = ui.device.image
     cleared = _counter(OCR_STRONGHOLD_GROUPS.ocr_single_line(image), groups)
     found = _counter(OCR_STRONGHOLD_TREASURE.ocr_single_line(image), 1)
+    if (cleared is None and found is not None and groups == 1 and spec is not None and spec.id == 11021
+            and _checked(image, 263)):
+        from tasks.explore.minigames.stronghold_count import read_green_count
+
+        cleared = _counter(read_green_count(image, spec), groups)
     if cleared is None or found is None:
         return None
     if (cleared == groups) != _checked(image, 263) or bool(found) != _checked(image, 291):
         return None
     return cleared, found
+
+
+def _objectives(ui, spec, groups):
+    if spec.id == 11021:
+        return progress(ui, groups, spec)
+    return progress(ui, groups)
 
 
 def leave_unfinished(ui, spec):
@@ -69,7 +80,7 @@ def leave_unfinished(ui, spec):
         if ui.is_field_combat() or ui.is_combo():
             previous = None
             continue
-        state = progress(ui, groups)
+        state = _objectives(ui, spec, groups)
         if state is None or state[1]:
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)
@@ -178,12 +189,13 @@ def _position(ui, spec, target, obstacles):
     return here
 
 
-def _treasure_row(image):
+def _treasure_row(image, rows=None):
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
     # ？？？ is an actual 2 m action-77 row (world_interact 124). The unrelated
     # 神秘的蛋？？ is action 12. Do not select either row if there is more than one.
-    rows = OCR_MG_INTERACT.detect_and_ocr(image)
+    if rows is None:
+        rows = OCR_MG_INTERACT.detect_and_ocr(image)
     if len(rows) != 1:
         return None
     row = rows[0]
@@ -401,6 +413,11 @@ def _claim(ui, spec, target, groups):
     if not ui._mg_move_to(spec.plane, point, threshold=0.65, speed='walk', allow_fly=False, timeout=12.):
         if not ui.is_in_main() or _position(ui, spec, target, obstacles) is None:
             return FAILED
+    pin = None
+    if spec.id == 20090 and game_lang() == 'cn' and groups == 3 and not obstacles:
+        from tasks.explore.minigames.stronghold_pin import NestPin
+
+        pin = NestPin()
     previous = None
     for _ in ui.loop(skip_first=False, timeout=8.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or _combat(ui):
@@ -408,10 +425,12 @@ def _claim(ui, spec, target, groups):
         if ui.field_special_kibo() is not None or ui.field_kibo_plates():
             return SKIP
         here = _position(ui, spec, target, obstacles)
-        if here is None or progress(ui, groups) != (groups, 0):
+        if here is None or _objectives(ui, spec, groups) != (groups, 0):
             previous = None
+            if pin is not None:
+                pin.previous = None
             continue
-        row = _treasure_row(ui.device.image)
+        row = pin.read(ui, spec, here, target) if pin is not None else _treasure_row(ui.device.image)
         if row is None:
             previous = None
             continue
@@ -430,7 +449,7 @@ def _claim(ui, spec, target, groups):
     for _ in ui.loop(skip_first=False, timeout=8.):
         if ui.appear(POPUP_CONFIRM) or not ui.is_in_main():
             return FAILED
-        state = progress(ui, groups)
+        state = _objectives(ui, spec, groups)
         if completed and (state == (groups, 1) or (state is None and not ui._mg_is_challenge_hud())):
             logger.info(f'T29 pl={spec.id}: treasure counter confirmed 1/1')
             return DONE
@@ -709,6 +728,7 @@ def clear_stronghold(ui, spec):
     rechecked = False
     last_view = None
     lookout = False
+    road = False
     reacquired = None
     resumed = False
     lost = 0
@@ -724,9 +744,9 @@ def clear_stronghold(ui, spec):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
         if (ui.field_special_kibo() is not None or ui.field_kibo_plates()
-                or ((rechecked or lookout or reviewed or local_review) and _close_plate(ui.device.image))):
+                or ((rechecked or lookout or road or reviewed or local_review) and _close_plate(ui.device.image))):
             return SKIP
-        state = progress(ui, len(guards))
+        state = _objectives(ui, spec, len(guards))
         if (rechecked or lookout) and (state is None or state[0] < len(guards) - 1 or time.monotonic() >= deadline
                                       or ui.is_mounted() or ui.is_flying()):
             return FAILED
@@ -740,7 +760,7 @@ def clear_stronghold(ui, spec):
             # four-frame timeout stopped just 1.9 s into that same transition.
             if missed < 4 or time.monotonic() - first_miss < 5.5:
                 continue
-            if bounded and (bouts >= 3 or reviewed or local_review):
+            if bounded and (bouts >= 3 or reviewed or local_review or road):
                 return FAILED
             if not approached and not _combat(ui):
                 approached = True
@@ -822,6 +842,12 @@ def clear_stronghold(ui, spec):
                 continue
             resumed = True
         if engaged or enemy_bars(ui.device.image):
+            if spec.id == 11025 and state == (0, 0) and game_lang() == 'cn':
+                from tasks.explore.minigames.stronghold_bank import upper_contact
+
+                contact = upper_contact(ui, spec, fix.position, state, deadline)
+                if contact != 'engaged':
+                    return contact
             # PL20322 temporarily reached 25.9m from all spawns on the way
             # to 2/3. PL20091 still read 0/3 at 44m and ended 111m from camp.
             nearest = min(math.dist(fix.position, p[:2]) for p in spawns)
@@ -882,6 +908,22 @@ def clear_stronghold(ui, spec):
                 continue
             if elapsed < (4.5 if turned else 7.):
                 continue
+        if road:
+            # The west and south spawns are separated by a cliff. Re-read
+            # the objective from the road and never continue down the wall.
+            return FAILED
+        if (spec.id == 11017 and game_lang() == 'cn' and state in ((2, 0), (3, 0))
+                and watching and watching[0] == spawns[0] and len(remaining) == 3
+                and spawns[1] in remaining and not rechecked and not reviewed):
+            from tasks.explore.minigames.stronghold_road import observe_road_guard
+
+            outcome = observe_road_guard(ui, spec, fix.position, state, deadline)
+            if outcome != 'watch':
+                return outcome
+            road = True
+            remaining.remove(spawns[1])
+            watching, turned, previous = (spawns[1], time.monotonic()), True, None
+            continue
         guard = min(remaining, key=lambda pos: math.dist(fix.position, pos[:2]), default=None)
         # A previous visit is not a confirmed kill. PL20090's far
         # remaining coordinate was 35 m across the ridge. Never walk

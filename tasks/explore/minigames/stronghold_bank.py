@@ -11,6 +11,7 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
+from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT
 from tasks.explore.minigames import stronghold
 from tasks.explore.minigames.cage_route import _clear_pad, _samples
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -90,13 +91,14 @@ def island_target(target):
     return replace(target, position=ISLAND, height=y)
 
 
-def _view(ui, spec, walk, expected):
+def _view(ui, spec, walk, expected, *, contact=None, deadline=math.inf):
     """No movement unless two fresh fixes agree on the bank, protection and objective."""
     previous = None
+    guarded = spec.id == 11025 and expected == (0, 0)
     for _ in ui.loop(skip_first=False, timeout=Timer(6., count=3)):
         image = ui.device.image
-        if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
-                or ui.is_mounted() or ui.is_flying() or stronghold._combat(ui) or ui.is_auto_fighting()
+        if (time.monotonic() >= deadline or getattr(image, 'shape', None) != (720, 1280, 3)
+                or not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_mounted() or ui.is_flying()
                 or boss_hp_ratio(image) is not None or boss_active_layer_ratio(image) is not None):
             return FAILED
         fix = ui.minimap.update(image, rotation=False)
@@ -117,13 +119,42 @@ def _view(ui, spec, walk, expected):
             return FAILED
         if expected is None and (state not in (None, (0, 0)) or (state is None and ui._mg_is_challenge_hud())):
             return FAILED
+        engaged = ui.is_field_combat() or ui.is_combo()
+        bars = stronghold.enemy_bars(image)
+        if contact is not None and math.dist(here, contact) > .6:
+            return FAILED
+        if ui.is_auto_fighting() or (not guarded and (engaged or bars)):
+            return FAILED
+        # 05:02:12: one 83x2 bar at (423,146) appeared during the
+        # second stationary read. Do not follow it or count it as combat.
+        # Once the threat passes we still need two new quiet observations.
+        close = bool(engaged and bars and all(
+            b.y > ENEMY_TOP_BAR_Y and (b.h > FAR_BAR_HEIGHT or b.y >= 300) for b in bars))
+        if not close and (contact is not None or engaged or bars):
+            previous = None
+            continue
         sample = image[60:600:8, 150:1100:8]
-        if (previous and previous[0] == state and math.dist(previous[1], here) <= .35
+        if (previous and previous[0] == (state, close) and math.dist(previous[1], here) <= .35
                 and abs(angle_diff(previous[2], fix.camera)) < 8.
                 and np.count_nonzero(cv2.absdiff(sample, previous[3]).max(axis=2) > 20) >= 8):
+            if time.monotonic() >= deadline:
+                return FAILED
+            if close:
+                return 'engaged' if contact is not None else 'watch'
             return fix, state
-        previous = state, here, fix.camera, sample.copy()
+        previous = (state, close), here, fix.camera, sample.copy()
     return FAILED
+
+
+def upper_contact(ui, spec, here, state, deadline):
+    """Grant no input here. Recheck the upper bank before the normal protected encounter."""
+    if (spec.id != 11025 or not _layout(spec) or state != (0, 0) or not ui._has_nav_context()
+            or here is None or math.dist(here, LOOKOUT[11025]) > 3.):
+        return FAILED
+    walk = ui.nav_walk(spec.plane)
+    if walk is None or not _bank_path(walk, spec.id, here):
+        return FAILED
+    return _view(ui, spec, walk, state, contact=here, deadline=deadline)
 
 
 def _approach(ui, spec, here, expected, deadline):
@@ -139,7 +170,7 @@ def _approach(ui, spec, here, expected, deadline):
             return FAILED
     elif math.dist(here, (-73.43, 559.01)) > 1.2:
         return FAILED
-    arrived = _view(ui, spec, walk, expected)
+    arrived = _view(ui, spec, walk, expected, deadline=deadline)
     if isinstance(arrived, str):
         return arrived
     fix, state = arrived
@@ -160,7 +191,7 @@ def _approach(ui, spec, here, expected, deadline):
         logger.info(f'T29 pl={spec.id}: observe from the upper bank, step from {start} towards {view}')
         walk_pulse(ui.device, bearing(start, view) - fix.camera - GotoController.CONE_OFFSET, duration)
         ui._mg_settle(.5)
-        arrived = _view(ui, spec, walk, expected)
+        arrived = _view(ui, spec, walk, expected, deadline=deadline)
         if isinstance(arrived, str):
             return arrived
         fix, state = arrived

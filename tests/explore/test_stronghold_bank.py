@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
+from tasks.combat.enemy import EnemyBar
 from tasks.explore.minigames import stronghold
 from tasks.explore.minigames import stronghold_bank as bank
 from tasks.explore.minigames.data import minigame_spec
@@ -172,4 +173,120 @@ def test_empty_upper_bank_does_not_send_the_player_after_the_lower_group(monkeyp
     assert bank.walk_pulse.called and ui.camera_set.call_count == 1
     ui.device.click.assert_not_called()
     ui.field_fight.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+
+
+FAR = EnemyBar(423, 146, 83, 2)
+CLOSE = EnemyBar(611, 266, 61, 5)
+FIRST_STEP = (-73.44, 558.31)
+
+
+def _upper_frames(ui, fix, monkeypatch, states, bad=None):
+    ui.seen = 'far'
+    ui.is_combo.side_effect = lambda: ui.seen in ('active', 'combo', 'active_far', 'mixed')
+    monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: {
+        'active': [CLOSE], 'close': [CLOSE], 'far': [FAR], 'active_far': [FAR], 'mixed': [FAR, CLOSE],
+    }.get(ui.seen, []))
+
+    def frames(**kw):
+        for i, ui.seen in enumerate(states):
+            ui.device.image[120:240, 240:420] = 50 if bad == 'frozen' else 140 * (i % 2)
+            if i:
+                if bad == 'drift':
+                    fix.position = (-72.45, 558.16)
+                if bad == 'plate':
+                    ui.field_kibo_plates.return_value = [object()]
+                if bad == 'special':
+                    ui.field_special_kibo.return_value = 'special'
+                if bad == 'close_plate':
+                    monkeypatch.setattr(bank, '_close_plate', lambda _: True)
+                if bad == 'lost':
+                    fix.local = False
+                if bad == 'lost_timer':
+                    monkeypatch.setattr(stronghold, 'progress', lambda *a: None)
+                if bad == 'egg':
+                    ui.interact_rows.return_value = [object()]
+                if bad == 'after':
+                    monkeypatch.setattr(stronghold, 'progress', lambda *a: (1, 0))
+                if bad == 'cave':
+                    ui.nav_height_here.return_value = 101.
+                if bad == 'gate':
+                    ui.nav_flight_clear_of_gates.return_value = False
+                if bad == 'boss':
+                    monkeypatch.setattr(bank, 'boss_hp_ratio', lambda _: .5)
+            yield None
+
+    ui.loop.side_effect = frames
+
+
+@pytest.mark.parametrize('bad', [
+    'frozen', 'drift', 'plate', 'special', 'close_plate', 'lost', 'lost_timer', 'egg', 'after', 'cave', 'gate',
+    'boss', 'timeout', 'wrong_bank', None,
+])
+def test_11025_contact_needs_two_fresh_active_views_of_the_upper_group(monkeypatch, bad):
+    ui, spec, fix = _session(monkeypatch, 11025)
+    fix.position = (-69.38, 553.99) if bad == 'wrong_bank' else FIRST_STEP
+    _upper_frames(ui, fix, monkeypatch, ['far', 'active', 'active'], bad)
+    deadline = 0. if bad == 'timeout' else time.monotonic() + 30.
+    result = bank.upper_contact(ui, spec, fix.position, (0, 0), deadline)
+    assert result == ('engaged' if bad is None else SKIP if bad in ('special', 'close_plate', 'plate') else FAILED)
+    bank.walk_pulse.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.camera_set.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('states, outcome', [
+    (['quiet', 'far', 'quiet'], FAILED), (['far', 'far', 'far'], FAILED),
+    (['combo', 'combo'], FAILED), (['active_far', 'active_far'], FAILED),
+    (['mixed', 'mixed'], FAILED), (['close', 'close'], FAILED),
+    (['active', 'quiet'], FAILED), (['far', 'active', 'active'], 'watch'),
+    (['quiet', 'far', 'quiet', 'quiet'], 'quiet'),
+])
+def test_11025_single_distant_bar_does_not_authorise_a_pursuit_or_a_step(monkeypatch, states, outcome):
+    ui, spec, fix = _session(monkeypatch, 11025)
+    fix.position = FIRST_STEP
+    _upper_frames(ui, fix, monkeypatch, states)
+    result = bank._view(ui, spec, load_walk(spec.plane), (0, 0))
+    if outcome == 'quiet':
+        assert result == (fix, (0, 0))
+    else:
+        assert result == outcome
+    bank.walk_pulse.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('initial,active', [(True, False), (False, False), (True, True), (False, True)])
+def test_11025_check_initial_and_returning_contacts_in_the_normal_loop(monkeypatch, initial, active):
+    ui, spec, fix = _session(monkeypatch, 11025)
+    fix.position = FIRST_STEP
+    ui.seen = 'far' if initial else 'quiet'
+    ui.is_combo.side_effect = lambda: ui.seen == 'active'
+    monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: {
+        'active': [CLOSE], 'far': [FAR], 'quiet': [],
+    }[ui.seen])
+
+    def frames(**kw):
+        if kw.get('timeout') == 220.:
+            for i in range(5):
+                if i == 2:
+                    ui.seen = 'far'
+                yield None
+            return
+        ui.seen = 'active' if active else 'far'
+        for i in range(2):
+            ui.device.image[120:240, 240:420] = i * 75
+            yield None
+
+    ui.loop.side_effect = frames
+    ui.field_fight.return_value = 'avoid'
+    monkeypatch.setattr(stronghold, '_claim', Mock(side_effect=AssertionError))
+    result = stronghold.clear_stronghold(ui, spec)
+    assert result == (SKIP if active else FAILED)
+    if active:
+        ui.field_fight.assert_called_once_with(provoke=False, timeout=7., shiny_action='abort')
+    else:
+        ui.field_fight.assert_not_called()
+    ui.device.click.assert_not_called()
     ui._mg_move_to.assert_not_called()
