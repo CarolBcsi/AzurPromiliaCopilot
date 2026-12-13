@@ -25,13 +25,16 @@ if TYPE_CHECKING:
 OCR_RACE_CRYSTALS = Ocr((612, 407, 668, 433), name='OCR_RACE_CRYSTALS')
 
 
-def _race_reward_tier(ui, spec, positions):
-    """Resolve a single ambiguous chest immediately after a verified race opening."""
+def _known_race_drops(spec):
     # In the CN course tables the 60011xx drop gives 15 crystals and
     # 60012xx gives 10. Only these three complete sets have been checked.
-    if (spec.type != 2 or game_lang() != 'cn' or spec.scores != (1, 2, 3)
-            or spec.reward not in ('6001301|6001201|6001101', '6001302|6001202|6001102', '6001303|6001203|6001103')
-            or not ui.appear(MG_RACE_CRYSTAL)):
+    return (spec.type == 2 and game_lang() == 'cn' and spec.scores == (1, 2, 3)
+            and spec.reward in ('6001301|6001201|6001101', '6001302|6001202|6001102', '6001303|6001203|6001103'))
+
+
+def _race_reward_tier(ui, spec, positions):
+    """Resolve a single ambiguous chest immediately after a verified race opening."""
+    if not _known_race_drops(spec) or not ui.appear(MG_RACE_CRYSTAL):
         return None
     previous = None
     for _ in ui.loop(skip_first=True, timeout=Timer(2., count=2)):
@@ -436,7 +439,7 @@ def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
         # On PL10048 the player stood on the silver lid but actually
         # opened the gold one. A stale award must never count again.
         prior = ui.chest_count
-        verify = spec.type == 2 and game_lang() == 'cn' and not ui.appear(MG_RACE_CRYSTAL)
+        verify = _known_race_drops(spec) and not ui.appear(MG_RACE_CRYSTAL)
         if open_reward(ui, spec, tag, cluster=tuple(positions.values())):
             tier = _race_reward_tier(ui, spec, positions.values()) if verify and ui.chest_count == prior + 1 else None
             if tier and tier != tag:

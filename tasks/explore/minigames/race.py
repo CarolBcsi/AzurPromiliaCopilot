@@ -503,8 +503,10 @@ def _climb_retry(course, index, distance):
 def _fly_race(ui, course, timer, stick, *, took_off):
     """Keep vertical control independent of the minimap's planar steering."""
     from tasks.explore.minigames.race_descent import SecondDescent
+    from tasks.explore.minigames.race_fris_cone import FrisLaunch
 
     descent = SecondDescent.for_course(course, took_off=took_off)
+    launch_cone = FrisLaunch.for_course(course, took_off=took_off)
     seeds = course.seeds
     up = 3. if ui.nav_fly_has_stamina is True else 4.
     down = 6.5
@@ -565,6 +567,9 @@ def _fly_race(ui, course, timer, stick, *, took_off):
         fix = ui.minimap.update(ui.device.image, rotation=opening)
         camera = fix.camera if fix.position is not None else None
         valid = fix.position is not None and fix.local and fix.similarity >= .68 and fix.inlier >= .42
+        if (launch_cone is not None and active and index == 0 and not retried
+                and now <= 7. and valid and camera is not None):
+            camera = launch_cone.camera(ui, fix)
         launch_score = None
         if valid and opening and camera is None and getattr(fix, 'rotation', None) is not None:
             # PL10077: the cone disappeared behind a map icon, but
@@ -1038,6 +1043,11 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 travel = bearing(previous, here) if previous and math.dist(previous, here) > 1 else None
                 compensate = ground or (course.kind == 2 and ui.nav_flying and index - 1 in course.boosts)
                 aim = _intercept(previous, here, seed, interval) if compensate and fix.local else None
+                if (index == 1 and course.kind == 2 and ui.nav_flying
+                        and index not in brakes and confirmed == score == 1):
+                    from tasks.explore.minigames.race_bend import water_bend_aim
+
+                    aim = water_bend_aim(ui, course, previous, fix, interval, aim)
                 previous = here
                 if controller is None:
                     waypoint = Waypoint(seed[:2], threshold=2.4, height=seed[2], precise=True, timeout=15.0)
@@ -1090,6 +1100,11 @@ def mount_race(ui, spec: MinigameSpec) -> str:
                 and ui.is_mounted() and ui.is_flying() and not _wait_flight_clock(ui, spec, course)):
             logger.warning(f'T02 pl={spec.id}: could not confirm the starting clock')
             return FAILED
+        if spec.id in (20040, 20042) and game_lang() == 'cn' and ui.is_mounted() and ui.is_flying():
+            from tasks.explore.minigames.race_fris_clock import wait_fris_clock
+
+            if not wait_fris_clock(ui, spec, course):
+                return FAILED
         passed = _race(ui, course, timer)
         finish_time = timer.current_time()
     finally:
