@@ -48,7 +48,8 @@ OCR_MINIGAME_REWARD = Ocr((760, 262, 955, 322), name='OCR_MINIGAME_REWARD')
 OCR_MINIGAME_START = Ocr((920, 636, 1095, 698), name='OCR_MINIGAME_START')
 MINIGAME_START_BUTTON = ClickButton((945, 645, 1065, 690), name='MINIGAME_START_BUTTON')
 MINIGAME_INTRO_CLOSE = ClickButton((1218, 18, 1258, 56), name='MINIGAME_INTRO_CLOSE')
-_MINIGAME_FORBIDDEN_TOKENS = ('秘虹晶', '购买', '抽取', '放生', '解散', '删除', '移出编队', '星结卡', '体力')
+_MINIGAME_FORBIDDEN_TOKENS = ('秘虹晶', '购买', '抽取', '放生', '解散', '删除', '移出编队', '星结卡', '体力',
+                              '購入', '課金', 'お別れ', '解散', '削除', 'ステラカード', 'スタミナ')
 _MINIGAME_HEADER_TOKENS = ('奖励条件', '奖动条', '奖励条', '挑战条件', '达成条件', '挑战目标')
 
 
@@ -67,7 +68,7 @@ def is_minigame_start_label(text: str) -> bool:
     clean = str(text or '').replace(' ', '')
     if not clean or len(clean) > 10 or any(bad in clean for bad in _MINIGAME_FORBIDDEN_TOKENS):
         return False
-    return any(tok in clean for tok in ('开始', '开启', '挑战'))
+    return any(tok in clean for tok in ('开始', '开启', '挑战', '開始', '挑戦'))
 # 冒险地图 (bigmap exploration detail overlay) & 山谷/城邦秘藏 reward modal:
 # Top-left 冒险地图 badge (ADVENTURE_MAP_CHECK) toggles back to page_bigmap; 山谷/城邦秘藏 has a white X at top-right
 OCR_EXPLORE_SECRET = Ocr((790, 38, 950, 84), name='OCR_EXPLORE_SECRET')
