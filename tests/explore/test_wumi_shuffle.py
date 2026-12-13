@@ -128,13 +128,16 @@ def _pick_ui(monkeypatch, pos):
     wm = runner.WorldMinigames.__new__(runner.WorldMinigames)
     wm.clicks = []
     wm.device = SimpleNamespace(image=object(), click=wm.clicks.append)
-    fix = SimpleNamespace(position=pos[:2], camera=30, rotation=None, similarity=.98, inlier=.58)
+    fix = SimpleNamespace(position=pos[:2], camera=30, rotation=None, similarity=.98, inlier=.58, local=True)
     wm.minimap = SimpleNamespace(update=lambda _: fix)
+    wm.joystick = SimpleNamespace(camera_turn=lambda _: None)
+    wm._mg_settle = lambda *_: None
     wm._mg_move_to = lambda *a, **kw: True
     wm._t31_is_active = wm.is_in_main = lambda: True
     wm.loop = lambda **kw: range(3)
     wm.appear = lambda *args: False
-    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *args, **kw: ('藏在这里?', 'pick'))
+    prompt = SimpleNamespace(ocr_text='藏在这里?', center=(830, 364), button='pick')
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [prompt])
     return wm
 
 
@@ -272,10 +275,77 @@ def test_t31_a_transient_or_unrelated_row_is_not_actionable(monkeypatch):
     spec = minigame_specs(types=[31])[0]
     pos = ordered_crates(spec)[2]
     wm = _pick_ui(monkeypatch, pos)
-    rows = iter([('藏在这里?', 'pick'), None, ('藏在这里购买', 'forbidden')])
-    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *args, **kw: next(rows))
+    rows = iter([[SimpleNamespace(ocr_text='藏在这里?', button='pick', center=(830, 364))], [],
+                 [SimpleNamespace(ocr_text='藏在这里购买', button='forbidden', center=(830, 364))]])
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: next(rows))
     assert not wm._t31_select(ordered_crates(spec), pos)
     assert not wm.clicks
+
+
+@pytest.mark.parametrize('ys, accepted', [
+    ((339, 389), False), ((339,), False), ((389,), False), ((364, 389), False),
+    ((364,), True), ((365,), True),
+])
+def test_110641_competing_labels_are_never_the_middle_prompt(monkeypatch, ys, accepted):
+    from tasks.explore.minigames.wumi_shuffle import crate_prompt
+
+    rows = [SimpleNamespace(ocr_text='藏在这里？', center=(831, y), button='pick') for y in ys]
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows)
+    assert bool(crate_prompt(None)) is accepted
+
+
+def test_110641_turn_camera_before_walking_and_require_fresh_stable_single_action(monkeypatch):
+    spec = minigame_spec(20240)
+    crates = ordered_crates(spec)
+    stand = crate_approach(spec, crates, 2)
+    ui = _pick_ui(monkeypatch, stand)
+    fix = ui.minimap.update(None)
+    fix.position = (709.23, 1021.24)
+    events = []
+    ui.joystick.camera_turn = lambda angle: events.append(('turn', ui.frame, angle))
+    ui.device.click = lambda row: events.append(('pick', ui.frame, row))
+    monkeypatch.setattr('tasks.map.control.joystick.walk_pulse',
+                        lambda _, heading, ms: events.append(('walk', ui.frame, ms)))
+
+    def frames(**kw):
+        # 260 -> 64 -> 261 was a cone reading flip, not a physical turn.
+        for i, cam in enumerate((260, 64, 261, 261, 18, 19, 20, 20, 65, 20, 21)):
+            ui.frame, fix.camera = i, cam
+            fix.rotation = 78. if i < 6 else 34.
+            yield None
+
+    def prompt(_):
+        ys = (339, 389) if ui.frame == 7 else (364,)
+        return [SimpleNamespace(ocr_text='藏在这里?', center=(830, y), button='centre') for y in ys]
+
+    ui.loop = frames
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', prompt)
+    assert ui._t31_select(crates, crates[2], stand)
+    assert events == [('turn', 3, pytest.approx(64., abs=1.)), ('walk', 5, 95), ('pick', 10, 'centre')]
+
+
+@pytest.mark.parametrize('bad', ['camera', 'row', 'global'])
+def test_t31_unstable_fixes_or_rows_cannot_authorise_an_input(monkeypatch, bad):
+    spec = minigame_spec(20240)
+    crates = ordered_crates(spec)
+    ui = _pick_ui(monkeypatch, crates[2])
+    fix = ui.minimap.update(None)
+
+    def frames(**kw):
+        for i in range(4):
+            fix.camera = (260., 64.)[i % 2] if bad == 'camera' else 260.
+            fix.local = bad != 'global'
+            ui.frame = i
+            yield None
+
+    def prompt(_):
+        x = 830 + 20 * (ui.frame % 2) if bad == 'row' else 830
+        return [SimpleNamespace(ocr_text='藏在这里?', center=(x, 364), button='pick')]
+
+    ui.loop = frames
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', prompt)
+    assert not ui._t31_select(crates, crates[2])
+    assert not ui.clicks
 
 
 @pytest.mark.parametrize('trail, expected', [('both', 1), ('left', 0), ('right', 0), ('background', 0)])

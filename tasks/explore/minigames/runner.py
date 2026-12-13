@@ -874,7 +874,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def solve_t06_wind_chime(self, spec: MinigameSpec) -> str:
         """T06 风铃草. Check the activation and follow the melody's actual flower positions."""
         from tasks.combat.field import FIGHT_KIBO
-        from tasks.explore.minigames.wind_chime import flowers, run_trail, safe_sprite_action
+        from tasks.explore.minigames.wind_chime import ENTRY_ROWS, flowers, run_trail, start_trail
 
         starters = spec.objects_by_spawner(6021220)
         trail = flowers(spec)
@@ -883,35 +883,31 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         start = spec.object_world_pos(starters[0])
         tracked = hasattr(self.device, 'screenshot') and hasattr(self.minimap, 'update')
         self._mg_dismount()
-        if tracked and (not self.is_in_main() or self.is_field_combat()):
-            return FAILED
+        if tracked:
+            result = start_trail(self, spec, starters[0])
+            if result is not True:
+                return result
+            return run_trail(self, spec, start, trail)
+        # Without a live tracker, keep the same ordered batch interface as the other trails.
         if hasattr(self.device, 'screenshot') or 'follower_set' in self.__dict__:
             self.follower_set(True)
         if not self._mg_move_to(spec.plane, start, threshold=1.4, allow_fly=False, speed='walk', timeout=10.):
             return FAILED
         self._mg_face_nearby(start)
-        labels = ('风铃草', '光点群息灵', '调查', '調べる')
-        trig = self._mg_trigger_prompt(spec, keywords=labels, wait_s=2.5)
+        trig = self._mg_trigger_prompt(spec, keywords=ENTRY_ROWS, wait_s=2.5)
         if trig is None:
             self._mg_move_to(spec.plane, start, threshold=.85, allow_fly=False, speed='walk', timeout=6.)
             self._mg_face_nearby(start)
-            trig = self._mg_trigger_prompt(spec, keywords=labels, wait_s=2.0)
+            trig = self._mg_trigger_prompt(spec, keywords=ENTRY_ROWS, wait_s=2.0)
         if trig is None and starters[0].tag == 'qikbo':
-            if tracked and not safe_sprite_action(self, start):
-                return SKIP
             self._aim_at_puzzle_target(SimpleNamespace(position=start[:2]))
-            if tracked and not safe_sprite_action(self, start):
-                return SKIP
             self.device.click(FIGHT_KIBO)
             self._mg_settle(1.2)
-            trig = self._mg_trigger_prompt(spec, keywords=labels, wait_s=3.5)
+            trig = self._mg_trigger_prompt(spec, keywords=ENTRY_ROWS, wait_s=3.5)
         if trig == 'overlay' or (trig is None and not self._mg_is_challenge_hud()):
             logger.info(f'T06 pl={spec.id}: wind chime did not answer')
             self._mg_diag(spec, 'no_trigger')
             return FAILED
-        if tracked:
-            return run_trail(self, spec, start, trail)
-        # Without a live tracker, keep the same ordered batch interface as the other trails.
         mount = self.map_mount
         try:
             self.map_mount = False
@@ -1468,25 +1464,30 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def _t31_select(self, crates, pos, stand=None):
         """Keep the same slot and row through two fresh frames before tapping."""
-        from tasks.explore.minigames.wumi_shuffle import facing_crate, isolated_highlight
+        from tasks.explore.minigames.wumi_shuffle import (
+            crate_camera_turn, crate_prompt, facing_crate, isolated_highlight,
+        )
         from tasks.map.control.joystick import walk_pulse
         from tasks.map.control.waypoint import GotoController, MotionModel
-        from tasks.map.resource.resource import bearing
+        from tasks.map.resource.resource import angle_diff, bearing
 
-        last = previous = None
+        last = last_camera = previous = None
         faced = False
-        pulses = 0
-        for _ in self.loop(skip_first=False, timeout=9.0):
+        pulses = turns = 0
+        previous_turn = None
+        for _ in self.loop(skip_first=False, timeout=14.0):
             if (not self.is_in_main() or not self._t31_is_active()
                     or self.appear(POPUP_CONFIRM) or self.is_field_combat()):
                 return False
             fix = self.minimap.update(self.device.image)
             here = fix.position
-            if here is None or fix.similarity < 0.68 or fix.inlier < 0.42:
-                last = previous = None
+            if here is None or not fix.local or fix.similarity < 0.68 or fix.inlier < 0.42:
+                last = last_camera = previous = None
                 continue
             stable = last is not None and math.dist(last, here) < .25
-            last = here
+            steady = (last_camera is not None and fix.camera is not None
+                      and abs(angle_diff(last_camera, fix.camera)) < 9.)
+            last, last_camera = here, fix.camera
             distance = math.dist(here, pos[:2])
             nearest_other = min(math.dist(here, c[:2]) for c in crates if c != pos)
             at_slot = distance <= 1.25 and distance + .12 < nearest_other
@@ -1495,17 +1496,18 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 return False
             aligned = at_slot and facing_crate(here, fix.rotation, crates, pos)
             highlighted = at_slot and not aligned and isolated_highlight(self.device.image, fix, crates, pos)
-            row = find_safe_interact_row(self.device.image, keywords=('藏在这里',)) if aligned or highlighted else None
-            if row and row[0].rstrip('?？') == '藏在这里':
+            row = crate_prompt(self.device.image) if aligned or highlighted else None
+            if row:
                 evidence = 'outline' if highlighted else 'facing'
-                if stable and previous == evidence:
-                    logger.info(f'T31: selecting {pos[:2]} at {here}, row={row[0]}, verified by {evidence}')
-                    self.device.click(row[1])
+                if (stable and steady and previous and previous[0] == evidence
+                        and math.dist(row.center, previous[1]) <= 6.):
+                    logger.info(f'T31: selecting {pos[:2]} at {here}, row={row.ocr_text}, verified by {evidence}')
+                    self.device.click(row.button)
                     return True
-                previous = evidence
+                previous = evidence, row.center
                 continue
             previous = None
-            if not stable or fix.camera is None or pulses >= 3:
+            if not stable or not steady or pulses >= 3:
                 continue
             # PL20242: the final walk coasted 0.8 m after "arrive". Correct
             # sideways from a stationary fix before trying to turn towards the box.
@@ -1514,7 +1516,20 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 heading = bearing(here, stand)
                 duration = max(110, min(420, round(1000 * (offset - .25) / MotionModel.WALK_SPEED)))
                 faced = False
-            elif at_slot and not faced and .25 <= distance:
+            elif at_slot and .25 <= distance:
+                turn = crate_camera_turn(fix.camera, here, pos, previous_turn)
+                if turn is not None and turns < 2:
+                    logger.info(f'T31: centre crate from {fix.camera:.0f} towards {bearing(here, pos):.0f}, '
+                                f'turn {turn:.1f}')
+                    self.joystick.camera_turn(turn)
+                    self._mg_settle(.7)
+                    turns += 1
+                    previous_turn = fix.camera, turn
+                    last = last_camera = None
+                    faced = False
+                    continue
+                if faced:
+                    continue
                 heading = bearing(here, pos)
                 duration = 95
                 faced = True
@@ -1524,7 +1539,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             walk_pulse(self.device, heading - fix.camera - GotoController.CONE_OFFSET, duration)
             self._mg_settle(.55)
             pulses += 1
-            last = None
+            last = last_camera = None
         return False
 
     def _t31_pick_result(self):

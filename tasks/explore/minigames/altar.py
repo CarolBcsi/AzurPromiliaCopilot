@@ -358,6 +358,8 @@ def _child(ui, child, before):
 
 def altar(ui, spec: MinigameSpec):
     """Activate the parent, resolve each objective, and require three verified repairs before claiming."""
+    from tasks.explore.minigames.rewards import collect_result, remember_gold
+
     ids = parse_t14_child_ids(spec)
     main = spec.objects_by_tag('main')
     if len(set(ids)) != 3 or len(main) != 1:
@@ -410,6 +412,9 @@ def altar(ui, spec: MinigameSpec):
             if (not _interact_at_pillar(ui, child, pillar, REPAIR)
                     or _count(ui, wait=5., goals=goals) != before + 1):
                 return FAILED
+        # All three repairs are verified even if the return leg from the last
+        # pillar fails. The reward chests are all within 11m of the parent.
+        remember_gold(ui, spec)
         if not _walk(ui, spec, origin, 2.2):
             return FAILED
-    return ui._mg_claim_all_rewards(spec, require_chest=True)
+    return collect_result(ui, spec, gold=True)

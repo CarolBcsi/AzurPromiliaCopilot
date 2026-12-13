@@ -301,10 +301,22 @@ def _music_finish_position(ui, spec):
 def has_pending_gold(ui, spec):
     """Only games with a verified result and a reward site close to the start can resume in place."""
     record = getattr(ui, '_active_route_record', None)
-    if spec.type not in (16, 18, 35, 41) or not isinstance(record, RouteRecord):
+    if spec.type not in (14, 16, 18, 35, 41) or not isinstance(record, RouteRecord):
         return False
     entry = record.entries.get(spec.to_route_target().key, {})
     return entry.get('status') != DONE and entry.get('rewards', {}).get('gold') is True
+
+
+def remember_gold(ui, spec):
+    """Keep a verified top-tier result through a failed walk back to a local reward site."""
+    record = getattr(ui, '_active_route_record', None)
+    if not isinstance(record, RouteRecord) or has_pending_gold(ui, spec):
+        return
+    key = spec.to_route_target().key
+    entry = record.entries.setdefault(key, {'status': 'skipped', 'time': int(time.time()), 'until': 0})
+    if entry.get('status') != DONE:
+        entry.setdefault('rewards', {})['gold'] = True
+        record.save()
 
 
 def collect_result(ui, spec, *, gold, verified=True):
@@ -314,20 +326,20 @@ def collect_result(ui, spec, *, gold, verified=True):
         reward = ui._mg_claim_all_rewards(spec, require_chest=True)
         return reward if verified and gold else FAILED
 
-    key = spec.to_route_target().key
-    entry = record.entries.setdefault(key, {'status': 'skipped', 'time': int(time.time()), 'until': 0})
-    progress = entry.setdefault('rewards', {})
     if gold:
-        # A dropped connection on the first walk must not require a replay.
-        progress['gold'] = True
-        record.save()
+        remember_gold(ui, spec)
     before = ui.chest_count
     reward = ui._mg_claim_all_rewards(spec, require_chest=True)
     opened = ui.chest_count - before
+    if opened <= 0:
+        return FAILED
+    key = spec.to_route_target().key
+    entry = record.entries.setdefault(key, {'status': 'skipped', 'time': int(time.time()), 'until': 0})
+    progress = entry.setdefault('rewards', {})
     # These three chests do not respawn. A lower result cannot confirm gold,
     # even if a generic 宝箱 prompt was in reach near the gold position.
     total = progress.get('opened', 0) + opened
-    if 0 < opened <= total <= 3:
+    if opened <= total <= 3:
         if gold and (reward == DONE or total == 3):
             return DONE
         if total < 3:

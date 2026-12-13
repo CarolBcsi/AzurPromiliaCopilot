@@ -484,7 +484,7 @@ def test_pl62072_revisit_silver_from_the_stage_side(monkeypatch):
     assert ui.chest_count == 1 and seen == [pos]
 
 
-@pytest.mark.parametrize('pl', [10219, 62067, 20278, 20404])
+@pytest.mark.parametrize('pl', [10200, 10219, 62067, 20278, 20404])
 def test_three_star_result_survives_reload_without_replaying_or_inventing_a_chest(tmp_path, pl):
     from tasks.explore.minigames.rewards import collect_result, has_pending_gold
     from tasks.map.route.planner import RouteStop
@@ -551,3 +551,20 @@ def test_unreadable_score_does_not_create_pending_rewards(tmp_path):
     ui._mg_claim_all_rewards = lambda *a, **k: DONE
     assert collect_result(ui, spec, gold=False, verified=False) == FAILED
     assert rec.entries == {}
+
+
+def test_full_altar_repairs_survive_a_failed_walk_back_from_the_final_pillar(tmp_path):
+    from tasks.explore.minigames.rewards import has_pending_gold, remember_gold
+
+    spec = minigame_spec(10200)
+    ui = scored_board(spec)
+    ui._active_route_record = rec = record(tmp_path)
+    remember_gold(ui, spec)
+    assert has_pending_gold(ui, spec)
+    rec.failed(spec.to_route_target(), reached=True)
+    rec.save()
+    ui._active_route_record = record(tmp_path)
+    assert has_pending_gold(ui, spec)
+    assert rec.entries[spec.to_route_target().key]['status'] == 'failed'
+    assert not has_pending_gold(ui, minigame_spec(10199))
+    assert ui.chest_count == 0

@@ -68,6 +68,42 @@ def facing_crate(here, rotation, crates, target):
                for other in crates if other != target and math.dist(here, other[:2]) < 2.)
 
 
+def crate_prompt(image):
+    """The single centred 藏在这里? action. Two nearby crates have identical labels."""
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    # PL20240: the two rows at 339 and 389 lasted 10 seconds. Even if OCR
+    # loses one row, neither can stand in for the centred 364px action.
+    rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image)
+            if 774 <= r.center[0] <= 920 and abs(r.center[1] - 364) <= 68]
+    if len(rows) != 1 or abs(rows[0].center[1] - 364) > 10:
+        return None
+    row = rows[0]
+    if row.ocr_text.replace(' ', '').replace('？', '?') != '藏在这里?':
+        return None
+    return row
+
+
+def crate_camera_turn(camera, here, target, previous_turn):
+    """Bring a side-on crate into view before a precision facing pulse."""
+    from tasks.map.resource.resource import angle_diff, bearing
+
+    error = angle_diff(bearing(here, target), camera)
+    if previous_turn is None:
+        # PL20240 was 132 degrees to the right of the camera. The two
+        # verified picks on PL20242/43 were within 51 degrees already.
+        if abs(error) < 82.:
+            return None
+        damping = .48
+    else:
+        if abs(error) < 23.:
+            return None
+        before, requested = previous_turn
+        gain = abs(angle_diff(camera, before) / requested)
+        damping = .8 / max(1.3, min(gain, 3.5))
+    return max(-72., min(72., error * damping))
+
+
 def isolated_highlight(image, fix, crates, target):
     """Only an isolated end crate can supply visual evidence for an unreadable arrow."""
     from tasks.map.resource.resource import angle_diff, bearing
