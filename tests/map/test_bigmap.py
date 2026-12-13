@@ -20,6 +20,46 @@ def distance(a, b):
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
 
 
+@pytest.mark.parametrize('frames,expected', [
+    (['detail', 'stale', 'loading', 'main'], True),
+    (['detail', 'stale', 'refused'], False),
+    (['detail', 'main'], True),
+])
+def test_last_teleport_tap_waits_for_the_transition_without_repeating(monkeypatch, frames, expected):
+    from unittest.mock import Mock
+
+    from tasks.map.bigmap import bigmap
+
+    ui = BigMap.__new__(BigMap)
+    timer = Mock()
+    timer.started.return_value = True
+    timer.reached.side_effect = lambda: ui.frame == 'refused'
+    monkeypatch.setattr(bigmap, 'Timer', lambda *args, **kw: timer)
+
+    def loop():
+        for frame in frames:
+            ui.frame = frame
+            yield None
+
+    ui.loop = loop
+    ui.is_in_main = lambda: ui.frame == 'main'
+    ui.appear = lambda a: ui.frame in ('detail', 'stale', 'refused')
+    taps = []
+
+    def tap(asset, interval):
+        if ui.appear(asset):
+            taps.append(ui.frame)
+            return True
+        return False
+
+    ui.appear_then_click = tap
+    ui.ui_additional = lambda: False
+    assert ui._teleport_confirm(max_clicks=1) is expected
+    assert ui.frame == frames[-1]
+    assert taps == ['detail']
+    timer.reset.assert_called_once_with()
+
+
 class TestPage:
     @image('map/bigmap/open.webp')
     def test_bigmap(self, main: BigMap):

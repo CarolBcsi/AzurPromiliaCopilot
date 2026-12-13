@@ -1072,14 +1072,21 @@ class BigMap(UI):
         """
         logger.info('Teleport confirm')
         clicks = 0
+        last_tap = Timer(4., count=2)
         for _ in self.loop():
             if self.is_in_main():
                 return True
             if self.appear(BIGMAP_TELEPORT) and clicks >= max_clicks:
+                # The last tap deserves the same settling time as earlier
+                # attempts. On a slow stream the detail was still visible
+                # 344ms after a tap, too early to infer a refusal.
+                if last_tap.started() and not last_tap.reached():
+                    continue
                 logger.warning(f'Teleport confirm refused after {clicks} taps (likely still in combat aggro)')
                 return False
             if self.appear_then_click(BIGMAP_TELEPORT, interval=4):
                 clicks += 1
+                last_tap.reset()
                 continue
             # Loading screen in between
             if self.ui_additional():

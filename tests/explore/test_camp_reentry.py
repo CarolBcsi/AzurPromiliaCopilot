@@ -280,6 +280,74 @@ def test_20301_rechecks_from_guard_before_the_ledge(monkeypatch, states, bad, ex
     ui.interact_until_gone.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', [None, 'gate', 'drift', 'stuck', 'plate', 'chest', 'pending', 'one_tick'])
+def test_20301_recheck_from_the_dry_guard_side_of_the_bank(monkeypatch, bad):
+    here = (799.53, 308.05)
+    ui, spec = _ground_session(monkeypatch, 20301, here)
+    guard = camps._guards(spec)[0]
+    walk = ui.nav_walk(spec.plane)
+    pad = camps._camp_lookout(walk, spec, guard[:2])
+    assert not camps._camp_lookout(walk, spec, here)
+    assert pad[:2] == pytest.approx((811.953, 321.063), abs=.01)
+    ui.nav_flight_clear_of_gates.return_value = bad != 'gate'
+
+    def move(plane, target, **kw):
+        assert plane == spec.plane and not kw['allow_fly'] and kw['speed'] == 'walk'
+        if bad == 'stuck':
+            return False
+        ui.minimap.position = here if bad == 'drift' else target[:2]
+        return True
+
+    def frames(**kw):
+        if ui.minimap.position != pad[:2]:
+            yield from range(4)
+            return
+        states = {'pending': [False, False], 'one_tick': [True, None]}.get(bad, [True, True])
+        for image in _tent_frames(spec, pad, states):
+            ui.device.image = image
+            yield None
+
+    ui._mg_move_to.side_effect = move
+    ui.loop.side_effect = frames
+    ui.field_kibo_plates.side_effect = lambda: [object()] if bad == 'plate' and ui.minimap.position == guard[:2] else []
+    ui.interact_rows.side_effect = lambda _: [object()] if bad == 'chest' and ui.minimap.position == guard[:2] else []
+    reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
+    result = camps._quiet_reentry(ui, spec, here, reward, at_guard=True)
+    assert result == (DONE if bad is None else FAILED)
+    steps = [c.args[1] for c in ui._mg_move_to.call_args_list]
+    assert steps == ([] if bad == 'gate' else [guard, pad] if bad in (None, 'pending', 'one_tick') else [guard])
+    assert vars(ui).get('_mg_checked_camp') == (spec.id if bad is None else None)
+    ui.field_fight.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [None, 'pending', 'single', 'different', 'neighbour', 'row', 'active', 'drift'])
+def test_20293_quiet_uphill_chest_can_see_the_original_camp_tick_without_another_walk(monkeypatch, bad):
+    here = (734.15, 161.98)
+    ui, spec = _ground_session(monkeypatch, 20293, here)
+    reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
+    assert camps._camp_lookout(ui.nav_walk(spec.plane), spec, here) is None
+    states = {'pending': [False, False], 'single': [True], 'different': [True, False]}.get(bad, [True, True])
+
+    def frames(**kw):
+        for i, image in enumerate(_tent_frames(spec, here, states, bad == 'neighbour')):
+            ui.device.image = image
+            if i and bad == 'drift':
+                ui.minimap.position = (here[0] + .65, here[1])
+            if i and bad == 'row':
+                ui.interact_rows.return_value = [object()]
+            yield None
+
+    ui.loop.side_effect = frames
+    ui._mg_is_challenge_hud.return_value = bad == 'active'
+    result = camps._quiet_reentry(ui, spec, here, reward)
+    assert (result == DONE) == (bad is None)
+    assert vars(ui).get('_mg_checked_camp') == (spec.id if bad is None else None)
+    ui._mg_move_to.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+
+
 @pytest.mark.parametrize('bad', ['row', 'indicator', 'gate', 'challenge', 'wrong_layer', 'airborne', 'global'])
 def test_20301_requires_a_quiet_grounded_local_visit(monkeypatch, bad):
     ui, spec = _ground_session(monkeypatch, 20301, (800.4, 307.98))

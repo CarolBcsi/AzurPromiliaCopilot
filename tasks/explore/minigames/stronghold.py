@@ -466,6 +466,148 @@ def _recheck_guard(ui, spec, guard, groups, deadline):
     return FAILED
 
 
+def _rock_fix(ui, spec, cleared, deadline, anchor=None):
+    """Only use stationary, unambiguous ground fixes on the two levels of PL20320."""
+    from tasks.explore.minigames.camps import _close_plate
+
+    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return None
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=5.):
+        if (time.monotonic() >= deadline or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                or ui.is_mounted() or ui.is_flying() or _combat(ui)):
+            return None
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        here = fix.position
+        if (here is None or not fix.local or fix.plane != spec.plane or fix.camera is None
+                or fix.similarity < .68 or fix.inlier < .42 or math.dist(here, spec.pos[:2]) > spec.range
+                or (anchor is not None and math.dist(here, anchor) > 1.25)):
+            return None
+        if ui.field_special_kibo() is not None or ui.field_kibo_plates() or _close_plate(ui.device.image):
+            return None
+        floor = _dry_height(mesh, here)
+        if floor is None or progress(ui, 2) != (cleared, 0):
+            return None
+        if previous is not None and math.dist(previous[0], here) <= .35 and abs(previous[1] - floor) <= .4:
+            return here, floor
+        previous = here, floor
+    return None
+
+
+def _rock_lookout(ui, spec, prior, deadline):
+    """PL20320 lost sight of the flock under the rock. Look back once from the same bank."""
+    from tasks.map.resource.resource import bearing
+
+    start = (319.41, -119.07)
+    point = (315., -115.)
+    if (spec.id != 20320 or spec.plane != 101000 or game_lang() != 'cn'
+            or math.dist(prior, (317.82, -118.98)) > 2. or deadline - time.monotonic() < 15.):
+        return FAILED
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return FAILED
+    height = _dry_height(mesh, point)
+    if height is None or abs(height - 245.46) > .75:
+        return FAILED
+
+    fix = _rock_fix(ui, spec, 1, deadline, start)
+    if fix is None or abs(fix[1] - height) > .8:
+        return FAILED
+    here = fix[0]
+    if math.dist(here, point) > 7. or not ui.nav_flight_clear_of_gates(spec.plane, here, point):
+        return FAILED
+    line = walk.line(here, point)
+    if line.water or line.steep or line.is_blocked:
+        return FAILED
+    n = math.ceil(line.length / .5)
+    for i in range(1, n + 1):
+        sample = tuple(a + (b - a) * i / n for a, b in zip(here, point))
+        floor = _dry_height(mesh, sample)
+        if floor is None or abs(floor - height) > .8:
+            return FAILED
+    # Both spawners are about five metres above their own floor. The
+    # other group's unvisited coordinate is a 63m detour, not evidence
+    # that it contains the one missing group. No jump, detour or flight.
+    path = mesh.route(here, point, heights=(fix[1], height), radius=.6)
+    if (path.status != 'mesh' or not path.points or any(hasattr(q, 'kind') for q in path.points)
+            or walk.length(here, path.points) > line.length + .5 or deadline - time.monotonic() < 10.):
+        return FAILED
+    logger.info(f'T29 pl=20320: 1/2 after losing sight at {here}, look back from {point}')
+    if not ui._mg_move_to(spec.plane, (*point, height), threshold=.85, speed='walk', allow_fly=False, timeout=7.):
+        return FAILED
+    fix = _rock_fix(ui, spec, 1, deadline, point)
+    if fix is None or abs(fix[1] - height) > .8:
+        return FAILED
+    here = fix[0]
+    if (math.dist(here, prior) < 1. or time.monotonic() >= deadline
+            or not ui.nav_flight_clear_of_gates(spec.plane, here, prior)):
+        return FAILED
+    return 'watch' if ui.camera_set(bearing(here, prior), threshold=20, trials=2) else FAILED
+
+
+def _rock_reward_approach(ui, spec, target, deadline):
+    """Verify a walk into the upper nest before the normal treasure checks."""
+    from tasks.explore.minigames.cage_route import _clear_flight
+    from tasks.explore.minigames.camps import _close_plate
+    from tasks.map.control.waypoint import Waypoint
+
+    # The egg-free interaction point spans two layers at 244.08m and
+    # 264.54m. The lower bank has no directed walk to the upper one.
+    fix = _rock_fix(ui, spec, 2, deadline)
+    if fix is None:
+        return False
+    here, height = fix
+    plane = spec.plane
+    walk = ui.nav_walk(plane)
+    point = approach_point(target, _other_interactions(spec, target))[:2]
+
+    def connected(start, y):
+        if (abs(y - target[2]) > 1.5 or math.dist(start, point) > 6.
+                or not ui.nav_flight_clear_of_gates(plane, start, point)):
+            return False
+        line = walk.line(start, point)
+        if line.is_blocked or line.water or line.steep:
+            return False
+        route = walk.mesh.route(start, point, heights=(y, target[2]), radius=.65)
+        return (route.status == 'mesh' and route.points and not any(hasattr(q, 'kind') for q in route.points)
+                and walk.length(start, route.points) <= line.length + .5)
+
+    if not connected(here, height):
+        # A single dry triangle west of the nest gives an independent
+        # landing check. Never set our height from the reward coordinate.
+        pad = (332.5, -115.)
+        top = _dry_height(walk.mesh, pad)
+        if (top is None or not connected(pad, top) or not 16. <= top - height <= 24.
+                or math.dist(here, pad) > 28. or deadline - time.monotonic() < 15.
+                or spec.forbid_mount or spec.forbid_fly or ui.nav_fly_has_stamina is not False
+                or plane not in ui._fly_plane_confirmed_set() or not ui.collectible_flight_enabled(plane)
+                or not ui.nav_fly_allowed(plane) or ui.nav_gate_at(plane, here)
+                or ui._nav_target_has_roof(plane, here, height=height)):
+            return False
+        ui.nav_height_set(height, here)
+        if (not _clear_flight(ui, plane, walk.mesh, here, pad, top)
+                or not ui._should_fly_shortcut(here, pad, None, walk=walk, height=top)):
+            return False
+
+        def interrupted():
+            return (time.monotonic() >= deadline or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                    or _combat(ui) or ui.field_special_kibo() is not None
+                    or ui.field_kibo_plates() or _close_plate(ui.device.image))
+
+        logger.info(f'T29 pl=20320: 2/2 verified, approach the high nest from {here} via {pad}')
+        wp = Waypoint(pad, height=top, threshold=.65, precise=True, timeout=18., expected_end=[interrupted])
+        if interrupted() or ui._goto_fly(wp, end=True) != ['arrive']:
+            return False
+        fix = _rock_fix(ui, spec, 2, deadline, pad)
+        if not fix or not connected(*fix):
+            return False
+        here, height = fix
+    ui.nav_height_set(height, here)
+    return time.monotonic() < deadline
+
+
 def clear_stronghold(ui, spec):
     from tasks.combat.field import FIELD_ENGAGE
     from tasks.explore.minigames.camps import _close_plate
@@ -493,16 +635,20 @@ def clear_stronghold(ui, spec):
     watching = None
     turned = False
     rechecked = False
+    last_view = None
+    lookout = False
+    reacquired = None
+    resumed = False
     lost = 0
     for _ in ui.loop(skip_first=False, timeout=220.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
         if (ui.field_special_kibo() is not None or ui.field_kibo_plates()
-                or (rechecked and _close_plate(ui.device.image))):
+                or ((rechecked or lookout) and _close_plate(ui.device.image))):
             return SKIP
         state = progress(ui, len(guards))
-        if rechecked and (state is None or state[0] < len(guards) - 1 or time.monotonic() >= deadline
-                          or ui.is_mounted() or ui.is_flying()):
+        if (rechecked or lookout) and (state is None or state[0] < len(guards) - 1 or time.monotonic() >= deadline
+                                      or ui.is_mounted() or ui.is_flying()):
             return FAILED
         if state is None:
             previous = None
@@ -533,10 +679,15 @@ def clear_stronghold(ui, spec):
         if found:
             return FAILED
         if cleared == len(guards):
+            if (spec.id == 20320 and game_lang() == 'cn'
+                    and not _rock_reward_approach(ui, spec, target, deadline)):
+                return FAILED
             return _claim(ui, spec, target, len(guards))
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or fix.plane != spec.plane or not fix.local
                 or fix.similarity < .68 or fix.inlier < .42):
+            if lookout:
+                return FAILED
             lost += 1
             if lost >= 4:
                 return FAILED
@@ -546,7 +697,23 @@ def clear_stronghold(ui, spec):
             return FAILED
         if rechecked and math.dist(fix.position, watching[0][:2]) > 12.:
             return FAILED
+        if lookout and math.dist(fix.position, (315., -115.)) > 2.:
+            return FAILED
         engaged = ui.is_field_combat() or ui.is_combo()
+        if lookout:
+            # A lone bar above the rock can be unrelated. Continue the
+            # existing fight only with two local views of active combat
+            # and visible bars. Never make another pursuit from here.
+            if resumed or time.monotonic() - watching[1] >= 7.:
+                logger.info(f'T29 pl=20320: still 1/2 from the lookout at {fix.position}')
+                return FAILED
+            if not engaged or not enemy_bars(ui.device.image):
+                reacquired = None
+                continue
+            if reacquired is None or math.dist(fix.position, reacquired) > .45:
+                reacquired = fix.position
+                continue
+            resumed = True
         if engaged or enemy_bars(ui.device.image):
             # PL20322 temporarily reached 25.9m from all spawns on the way
             # to 2/3. PL20091 still read 0/3 at 44m and ended 111m from camp.
@@ -566,11 +733,26 @@ def clear_stronghold(ui, spec):
                 return SKIP
             if result not in ('win', 'none', 'timeout'):
                 return FAILED
+            # A field "win" just means no attacker was visible. Remember
+            # the last encounter location, never award objective progress.
+            if (not lookout and result == 'win' and spec.id == 20320 and state == (1, 0) and watching and turned
+                    and len(remaining) == 1 and watching[0] == spawns[1] and game_lang() == 'cn'):
+                last_view = fix.position, time.monotonic()
+            else:
+                last_view = None
             if watching is not None and not turned:
                 # PL20320: a "win" just meant the flying guard had
                 # left the camera. The two counters still read 0/2, 0/1.
                 watching = watching[0], time.monotonic()
             previous = None
+            continue
+        if last_view is not None and state == (1, 0) and math.dist(fix.position, (319.41, -119.07)) <= 1.25:
+            prior, stamp = last_view
+            if (time.monotonic() - stamp > 12. or _rock_lookout(ui, spec, prior, deadline) != 'watch'):
+                return FAILED
+            last_view = previous = None
+            lookout = True
+            watching = watching[0], time.monotonic()
             continue
         if time.monotonic() < observe_until:
             continue

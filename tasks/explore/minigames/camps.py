@@ -474,9 +474,30 @@ def _camp_ground(ui, spec, mesh):
     return here, floor
 
 
+def _dry_camp_step(ui, spec, walk, start, dest):
+    """A short precision walk cannot detour around water or change floors."""
+    from tasks.explore.minigames.cage_route import _floor, _samples
+
+    mesh = walk.mesh
+    here, height = start
+    end = dest[:2]
+    if not ui.nav_flight_clear_of_gates(spec.plane, here, end):
+        return False
+    line = walk.line(here, end)
+    if line.water or line.steep or line.is_blocked:
+        return False
+    last = height
+    for point in _samples(here, end, .5):
+        floor = _floor(mesh, point)
+        if floor is None or abs(floor - last) > .5 or abs(floor - spec.pos[2]) > 1.25:
+            return False
+        last = floor
+    route = mesh.route(here, end, heights=(height, dest[2]), radius=1.)
+    return route.status == 'mesh' and route.points == [end]
+
+
 def retry_camp_approach(ui, stop):
     """PL20294 coasted through the arrival circle. Allow one short walk back on the same bank."""
-    from tasks.explore.minigames.cage_route import _floor, _samples
     from tasks.explore.minigames.data import minigame_spec
 
     spec = minigame_spec(20294)
@@ -488,24 +509,10 @@ def retry_camp_approach(ui, stop):
     start = _camp_ground(ui, spec, mesh)
     if not start:
         return False
-    here, height = start
+    here, _ = start
     end = stop.position
     if (not 3.5 < math.dist(here, end) <= 8. or ui.interact_rows(CHEST_INTERACTIONS)
-            or not ui.nav_flight_clear_of_gates(spec.plane, here, end)):
-        return False
-    # The first landing at (1014.45, -68.4) was also close, but separated by water.
-    # A nudge does not follow detours, so require a continuous dry straight segment.
-    line = walk.line(here, end)
-    if line.water or line.steep or line.is_blocked:
-        return False
-    last = height
-    for point in _samples(here, end, .5):
-        floor = _floor(mesh, point)
-        if floor is None or abs(floor - last) > .5 or abs(floor - spec.pos[2]) > 1.25:
-            return False
-        last = floor
-    route = mesh.route(here, end, heights=(height, spec.pos[2]), radius=1.)
-    if route.status != 'mesh' or route.points != [end]:
+            or not _dry_camp_step(ui, spec, walk, start, spec.pos)):
         return False
     logger.info(f'T12 pl={spec.id}: short walk back to camp after overshooting at {here}')
     if not ui._mg_move_to(spec.plane, spec.pos, threshold=2.5, speed='walk', allow_fly=False, timeout=8.):
@@ -522,7 +529,11 @@ def _quiet_reentry(ui, spec, here, reward, *, at_guard=False):
 
     guards = _guards(spec) if spec.type == 12 else []
     offset = len(guards) == 1 and _offset_camp(spec, reward, guards[0])
-    tick_only = offset or at_guard
+    # PL20293's chest is already 30 minimap pixels from the camp.
+    # There is no dry lookout at the original marker's height from here.
+    at_reward = (spec.id == 20293 and spec.type == 12 and game_lang() == 'cn'
+                 and not spec.is_three_star and not at_guard)
+    tick_only = offset or at_guard or at_reward
 
     def safe():
         return (ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat()
@@ -556,14 +567,30 @@ def _quiet_reentry(ui, spec, here, reward, *, at_guard=False):
         return SKIP
     if chest_indicators(ui):
         return FAILED
-    if offset and (not _offset_visit(ui, spec, reward) or ui.interact_rows(CHEST_INTERACTIONS)):
+    if (offset or at_reward) and (not _offset_visit(ui, spec, reward) or ui.interact_rows(CHEST_INTERACTIONS)):
         return FAILED
-    pad = _camp_lookout(ui.nav_walk(spec.plane), spec, here)
-    if not pad or not ui.nav_flight_clear_of_gates(spec.plane, here, pad[:2]):
-        return FAILED
-    logger.info(f'T{spec.type:02d} pl={spec.id}: no chest or guard at {here}, checking the marker from {pad[:2]}')
-    if not ui._mg_move_to(spec.plane, pad, threshold=1.5, speed='walk', allow_fly=False, timeout=21.):
-        return FAILED
+    walk = ui.nav_walk(spec.plane)
+    pad = reward if at_reward else _camp_lookout(walk, spec, here)
+    if at_guard and not pad:
+        # PL20301: from (799.53, 308.05) the line to the lookout crosses
+        # water. The guard's dry patch 1.4 m inland has a clear path.
+        guard = guards[0]
+        if (math.dist(here, guard[:2]) < .7 or not _camp_lookout(walk, spec, guard[:2])
+                or not _dry_camp_step(ui, spec, walk, start, guard)
+                or not ui._mg_move_to(spec.plane, guard, threshold=.45, speed='walk', allow_fly=False, timeout=5.)):
+            return FAILED
+        arrived = _camp_ground(ui, spec, walk.mesh)
+        if (not arrived or math.dist(arrived[0], guard[:2]) > .7 or not safe()
+                or chest_indicators(ui) or ui.interact_rows(CHEST_INTERACTIONS)):
+            return FAILED
+        here = arrived[0]
+        pad = _camp_lookout(walk, spec, here)
+    if not at_reward:
+        if not pad or not ui.nav_flight_clear_of_gates(spec.plane, here, pad[:2]):
+            return FAILED
+        logger.info(f'T{spec.type:02d} pl={spec.id}: no chest or guard at {here}, checking the marker from {pad[:2]}')
+        if not ui._mg_move_to(spec.plane, pad, threshold=1.5, speed='walk', allow_fly=False, timeout=21.):
+            return FAILED
     marker = MarkerConfirmation(spec)
     previous = None
     for _ in ui.loop(skip_first=False, timeout=5.):
@@ -571,11 +598,11 @@ def _quiet_reentry(ui, spec, here, reward, *, at_guard=False):
             return SKIP
         if tick_only and chest_indicators(ui):
             return FAILED
-        if at_guard and ui.interact_rows(CHEST_INTERACTIONS):
+        if (at_guard or at_reward) and ui.interact_rows(CHEST_INTERACTIONS):
             return FAILED
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
-                or math.dist(fix.position, pad[:2]) > 2.5):
+                or math.dist(fix.position, pad[:2]) > (1.4 if at_reward else 2.5)):
             marker = MarkerConfirmation(spec)
             previous = None
             continue
@@ -618,6 +645,74 @@ def _reward_in_view(ui, spec, reward):
             or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, reward[:2]) > 1.8):
         return False
     return len(ui.interact_rows(CHEST_INTERACTIONS)) == 1
+
+
+def approach_river_camp(ui, stop, route_walk):
+    """PL20300: approach the upper bank from the forest node, leaving room to slow down."""
+    from dataclasses import replace
+
+    from tasks.explore.minigames.cage_route import _clear_flight, _clear_pad, _floor, _stable_position
+    from tasks.explore.minigames.data import minigame_spec
+
+    spec = minigame_spec(20300)
+    if (game_lang() != 'cn' or not spec or spec.type != 12 or spec.plane != 101000 or spec.is_three_star
+            or stop.target != spec.to_route_target() or stop.position != spec.pos[:2]
+            or spec.forbid_fly or spec.forbid_mount or not ui._has_nav_context()
+            or getattr(ui, '_last_fly_lip_target', None) or ui.nav_fly_has_stamina is not False
+            or spec.plane not in ui._fly_plane_confirmed_set() or not ui.collectible_flight_enabled(spec.plane)
+            or not ui.nav_fly_allowed(spec.plane)):
+        return None
+    guards, chests = _guards(spec), spec.objects_by_spawner(50030)
+    if len(guards) != 1 or len(chests) != 1 or spec.object_world_pos(chests[0])[:2] != stop.position:
+        return None
+    span = math.dist(guards[0][:2], stop.position)
+    if not 3.5 < span < 5.:
+        return None
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return None
+    here = _stable_position(ui, spec.plane)
+    if (here is None or math.dist(here, (87., 316.79)) > 2. or ui.is_mounted()
+            or ui.nav_gate_at(spec.plane, here) or _floor(mesh, here) is None):
+        return None
+
+    # The northern line scraped the notch at (-48, 288.8). Aim past the
+    # chest away from its guard, within the original 3.5 m arrival radius
+    # even with the whole 2 m landing tolerance.
+    for offset in (1.4, 1., .5):
+        pad = tuple(b + (b - a) * offset / span for a, b in zip(guards[0][:2], stop.position))
+        y = _floor(mesh, pad)
+        if (y is not None and abs(y - spec.pos[2]) <= .8 and _clear_pad(walk, pad, y)
+                and _clear_flight(ui, spec.plane, mesh, here, pad, y)
+                and ui._should_fly_shortcut(here, pad, [pad], walk=walk, height=y)):
+            break
+    else:
+        return None
+    # Dashes at 18 m and 15.6 m left us 11.5 m beyond the target and
+    # the return walk crossed straight through the camp under attack.
+    inherited = 'FLY_DASH_REMAIN' not in vars(ui)
+    previous = ui.FLY_DASH_REMAIN
+    try:
+        ui.FLY_DASH_REMAIN = max(previous, 24.)
+        logger.info(f'T12 pl=20300: approach the upper bank at {pad}, y={y:.1f}')
+        result = route_walk([], replace(stop, position=pad), threshold=2., height=y)
+    finally:
+        if inherited:
+            del ui.FLY_DASH_REMAIN
+        else:
+            ui.FLY_DASH_REMAIN = previous
+    if result != 'arrive':
+        return result
+    if (not ui.is_in_main() or ui.is_flying() or ui.is_mounted() or ui.appear(POPUP_CONFIRM)
+            or _protected(ui) or _close_plate(ui.device.image)):
+        return 'stuck'
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.plane != spec.plane or not fix.local or fix.position is None or fix.similarity < .68 or fix.inlier < .42
+            or math.dist(fix.position, stop.position) > ui.route_threshold(stop)):
+        return 'stuck'
+    floor = _floor(mesh, fix.position)
+    return 'arrive' if floor is not None and abs(floor - spec.pos[2]) <= 1.25 else 'stuck'
 
 
 def _river_return(ui, spec, reward, deadline):
@@ -707,6 +802,53 @@ def _river_return(ui, spec, reward, deadline):
     if here is None or math.dist(here, reward[:2]) > 1.8 or ui.is_mounted():
         return FAILED
     return 'reentered'
+
+
+class _CampBoundary(Exception):
+    """Interrupt FieldCombat before another input in the neighbouring territory."""
+
+
+def _camp_fight(ui, spec, guard, timeout):
+    """Keep PL20286's encounter at group 6418, away from the adjacent level 70 boss."""
+    from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
+
+    if spec.id != 20286 or spec.type != 12 or game_lang() != 'cn':
+        return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
+    group = spec.objects_by_spawner(99010, 99016)
+    if (spec.plane != 101000 or len(group) != 1 or group[0].expand_id != 6418
+            or not ui.is_in_main() or ui.is_mounted() or ui.is_flying() or ui.appear(POPUP_CONFIRM)):
+        return FAILED
+    if _protected(ui) or _close_plate(ui.device.image):
+        return 'avoid'
+
+    def inside(image, fix):
+        # The territory message first appeared at (727.5, 13.7), 14.7 m
+        # from the guards. The boss later followed back to within 7.2 m.
+        return (fix.plane == spec.plane and fix.local and fix.position is not None
+                and fix.similarity >= .68 and fix.inlier >= .42 and math.dist(fix.position, guard[:2]) <= 12.
+                and boss_hp_ratio(image) is None and boss_active_layer_ratio(image) is None)
+
+    if not inside(ui.device.image, ui.minimap.update(ui.device.image, rotation=False)):
+        return FAILED
+    previous = getattr(ui.minimap, 'observer', None)
+
+    def observe(image, fix):
+        if previous is not None:
+            previous(image, fix)
+        if not inside(image, fix):
+            raise _CampBoundary
+
+    # FieldWorldGuard refreshes the minimap before acting. Keep its special
+    # kibo census, plate checks and normal field combat cleanup in force.
+    ui.minimap.observer = observe
+    try:
+        return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
+    except _CampBoundary:
+        ui.device.screenshot_interval_set()
+        logger.info('T12 pl=20286: lost the guard position or saw a neighbouring boss, leaving the encounter')
+        return FAILED
+    finally:
+        ui.minimap.observer = previous
 
 
 def clear_camp(ui, spec):
@@ -811,7 +953,7 @@ def clear_camp(ui, spec):
                 finally:
                     ui._mg_purification = None
             else:
-                result = ui.field_fight(provoke=False, timeout=min(100, remaining), shiny_action='abort')
+                result = _camp_fight(ui, spec, guards[0], min(100, remaining))
             if result in ('shiny', 'shiny_starlink', 'avoid'):
                 return SKIP
             if result not in ('win', 'none', 'timeout'):

@@ -68,6 +68,57 @@ def _rescue_hud(ui):
     return escort_hud(ui) or (ui.appear(MG_RESCUE_GOAL) and ui.appear(MG_RESCUE_ESCORT))
 
 
+def escort_route_target(target):
+    """PL20399: use the rescue trigger on the open side of the cage."""
+    from dataclasses import replace
+
+    from tasks.explore.minigames.cage_route import _clear_pad, _floor, _samples
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.route.planner import airwall_crossing_mask
+    from tasks.map.route.target import select_targets
+    from tasks.map.route.walk import load_walk
+
+    if target.ref != 20399 or target.plane != 101000 or game_lang() != 'cn':
+        return target
+    spec = minigame_spec(target.ref)
+    if not spec or spec.type != 28 or spec.forbid_fly or spec.forbid_mount or target != spec.to_route_target():
+        return target
+    # 19:25:21: arriving east of the solid cage left a 7.3m walk
+    # straight through it under lock. The route never reached trigger02.
+    points = []
+    for tag, spawner in (('trigger02', 6040030), ('outCagePoint', 6021400), ('cage', 6021880)):
+        objects = spec.objects_by_tag(tag)
+        if len(objects) != 1 or objects[0].spawner != spawner:
+            return target
+        points.append(spec.object_world_pos(objects[0]))
+    trigger, out, cage = points
+    a, b = trigger[:2], out[:2]
+    if (cage != spec.pos or not 5. <= math.dist(a, cage[:2]) <= 6. or math.dist(a, b) > 5.
+            or airwall_crossing_mask([a], [b, cage[:2]], spec.plane).any()):
+        return target
+    walk = load_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return target
+    height = _floor(mesh, a)
+    if height is None or abs(height - trigger[2]) > .5 or not _clear_pad(walk, a, height):
+        return target
+    hazards = select_targets(spec.plane, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
+    if any(math.dist(a, obj.position) < 8. for obj in hazards):
+        return target
+    line = walk.line(a, b)
+    if line.water or line.steep or line.is_blocked:
+        return target
+    for p in _samples(a, b, .4):
+        y = _floor(mesh, p)
+        if y is None or abs(y - height) > 1.:
+            return target
+    path = mesh.route(a, b, heights=(height, out[2]), radius=.6)
+    if path.status != 'mesh' or path.points != [b]:
+        return target
+    return replace(target, position=a, height=height)
+
+
 def _escort_progress(ui: WorldMinigames, wait_s=3.0, wait_rescue=False) -> tuple[int, int] | None:
     """Require two matching frames. Unknown, awaiting rescue, following and delivered are distinct."""
     previous = None
@@ -148,12 +199,46 @@ def _rescue_frame(image):
                 and get_button(MG_RESCUE_GOAL).match(image) and get_button(MG_RESCUE_ESCORT).match(image))
 
 
-def _guard_check(ui, spec, cage):
-    """Only continue a displaced encounter on fresh evidence of the original guards."""
+def _cage_view(image):
+    """Compare the play area rather than a changing HUD clock on a frozen video frame."""
+    if getattr(image, 'shape', None) == (720, 1280, 3):
+        return image[120:540:8, 240:1060:8].tobytes()
+    return None
+
+
+def _outward_drift(history, stamp, gap, frame):
+    """Stop input on a fast outward run while the existing 12m boundary still has room."""
+    if frame is None:
+        history.clear()
+        return False
+    if history and stamp - history[-1][0] > 2.25:
+        history.clear()
+    if any(entry[2] == frame for entry in history):
+        return False
+    history.append((stamp, gap, frame))
+    del history[:-3]
+    if gap < 8.5 or len(history) < 2:
+        return False
+    t, before, _ = history[-2]
+    dt = stamp - t
+    # PL20398: 5.33 -> 6.93 -> 9.16 m in 1.42s, then 12.08m on
+    # the next frame. The normal census refresh can skip the middle
+    # observation. Require a larger displacement for that sparse pair.
+    if 1.25 <= dt <= 2.25 and gap - before >= max(3.5, 2. * dt):
+        return True
+    if len(history) < 3 or not .1 <= dt <= 2.25:
+        return False
+    first, start, _ = history[0]
+    return (.1 <= t - first <= 2.25 and before - start >= .8 and gap - before >= .8
+            and gap - start >= max(2.5, 1.6 * (stamp - first)))
+
+
+def _guard_check(ui, spec, cage, *, arrival=None, interrupted_frame=None):
+    """Only continue an active encounter on fresh evidence of the original guards."""
     from tasks.combat.field import FIELD_RETREAT_HP
     from tasks.explore.minigames.camps import _close_plate
 
-    previous = None
+    previous = last_frame = None
     for _ in ui.loop(skip_first=False, timeout=Timer(4., count=2)):
         if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_flying()
                 or not _rescue_frame(ui.device.image) or ui.field_special_kibo() is not None
@@ -164,10 +249,23 @@ def _guard_check(ui, spec, cage):
                 or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, cage[:2]) > 12.
                 or not ui.is_hp_bar() or ui.hp_ratio() < FIELD_RETREAT_HP or not _guard_signal(ui)):
             return False
+        if arrival is not None:
+            marker, group = arrival
+            if (ui.is_mounted() or math.dist(fix.position, marker[:2]) > 3.6
+                    or math.dist(fix.position, group[:2]) > 3.5):
+                return False
+        if arrival is not None or spec.id == 20398:
+            # PL11004 and PL20398 both repeated the previous scene.
+            frame = _cage_view(ui.device.image)
+            if frame is None and (arrival is not None or interrupted_frame is not None):
+                return False
+            if frame is not None and frame in (interrupted_frame, last_frame):
+                continue
+            last_frame = frame
         if (OCR_RESCUED.ocr_single_line(ui.device.image) != (0, 1, 1)
                 or OCR_ESCORTED.ocr_single_line(ui.device.image) != (0, 1, 1)):
             return False
-        if previous is not None and math.dist(previous, fix.position) <= .75:
+        if previous is not None and math.dist(previous, fix.position) <= (.35 if arrival is not None else .75):
             return True
         previous = fix.position
     return False
@@ -183,23 +281,40 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
     # minimap observer runs during FieldWorldGuard's normal position refresh.
     previous = getattr(ui.minimap, 'observer', None)
     deadline = time.monotonic() + timeout
+    history = []
+    interrupted_frame = None
 
     def observe(image, fix):
+        nonlocal interrupted_frame
         if previous is not None:
             previous(image, fix)
+        now = time.monotonic()
         if (get_button(MG_STRONGHOLD_TREASURE).match(image) or fix.plane != spec.plane
-                or time.monotonic() >= deadline):
+                or now >= deadline):
             raise _CageBoundary
         if not fix.local or fix.position is None or fix.similarity < .68 or fix.inlier < .42:
+            history.clear()
             return
         gap = math.dist(fix.position, cage[:2])
         if gap > 12.:
             logger.info(f'T28 pl={spec.id}: guard drift to {gap:.1f}m from the cage')
             if gap <= 15. and _rescue_frame(image):
+                if spec.id == 20398:
+                    interrupted_frame = _cage_view(image)
                 raise _CageDrift
             raise _CageBoundary
+        if spec.id == 20398:
+            if not _rescue_frame(image):
+                history.clear()
+                return
+            frame = _cage_view(image)
+            if _outward_drift(history, now, gap, frame):
+                logger.info(f'T28 pl=20398: rapid outward movement at {gap:.1f}m, rechecking guards')
+                interrupted_frame = frame
+                raise _CageDrift
 
     for attempt in range(2):
+        history.clear()
         remaining = timeout if not attempt else deadline - time.monotonic()
         if remaining <= 1:
             return FAILED
@@ -215,7 +330,7 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
                 return FAILED
         finally:
             ui.minimap.observer = previous
-        if time.monotonic() >= deadline or not _guard_check(ui, spec, cage):
+        if time.monotonic() >= deadline or not _guard_check(ui, spec, cage, interrupted_frame=interrupted_frame):
             return FAILED
     return FAILED
 
@@ -567,9 +682,23 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
                and not ui.is_mounted() and ui.appear(MG_RESCUE_GOAL) and ui.appear(MG_RESCUE_ESCORT)
                and _guard_signal(ui))
     if engaged:
-        if not _guards_returned(ui, points['cage']) or _escort_progress(ui) != (0, 0):
+        # PL11004: at (-462.82, -190.59) the first guards were already
+        # engaged, 2.76m from their spawn but 9.48m from the cage.
+        here = ui.minimap.position
+        # PL20399's trigger is also 5.45m from its cage. Keep the 5m
+        # check on every return and only verify the first group here.
+        if ((spec.plane, spec.id) in ((100000, 11004), (101000, 20399)) and spec.type == 28 and game_lang() == 'cn'
+                and here is not None and math.dist(here, points['cage'][:2]) > 5.):
+            marker, group = (spec.pos, 1768) if spec.id == 11004 else (points['trigger02'], 9510)
+            guards = spec.objects_by_tag('group01')
+            if (len(guards) != 1 or guards[0].spawner != 99010 or guards[0].expand_id != group
+                    or not _guard_check(ui, spec, points['cage'], arrival=(marker, spec.object_world_pos(guards[0])))):
+                return FAILED
+            logger.info(f'T28 pl={spec.id}: verified active guards near the first spawn at {ui.minimap.position}')
+        elif not _guards_returned(ui, points['cage']) or _escort_progress(ui) != (0, 0):
             return FAILED
-        logger.info(f'T28 pl={spec.id}: verified guards at the cage on arrival')
+        else:
+            logger.info(f'T28 pl={spec.id}: verified guards at the cage on arrival')
         progress = (0, 0)
     else:
         if not ui._mg_move_to(spec.plane, points['trigger02'], threshold=3.6, allow_fly=False, timeout=15.0):

@@ -800,3 +800,232 @@ def test_pl20322_sunlit_rock_only_replaces_the_heading_match(monkeypatch, bad):
     monkeypatch.setattr(stronghold.OCR_STRONGHOLD_GROUPS, 'ocr_single_line', lambda _: groups.get(bad, '013'))
     monkeypatch.setattr(stronghold.OCR_STRONGHOLD_TREASURE, 'ocr_single_line', lambda _: found.get(bad, '0/1'))
     assert stronghold.progress(ui, 3) == ((0, 0) if bad is None else None)
+
+
+def _rock_scene(monkeypatch):
+    from tasks.map.route.walk import load_walk
+
+    ui, spec, fix, _ = _scene(monkeypatch, 20320)
+    fix.position = (319.41, -119.07)
+    fix.camera = 37.
+    ui.is_mounted.return_value = ui.is_flying.return_value = False
+    ui.nav_walk.side_effect = load_walk
+    ui.nav_flight_clear_of_gates.return_value = True
+    ui.device.image[254:273, 35:53] = 0
+    monkeypatch.setattr(stronghold.OCR_STRONGHOLD_GROUPS, 'ocr_single_line', lambda _: '1/2')
+    return ui, spec, fix
+
+
+@pytest.mark.parametrize('bad', [
+    'other', 'stale_view', 'budget', 'mounted', 'flying', 'distant', 'moving', 'lost', 'global', 'plane',
+    'blocked', 'water', 'wrong_layer', 'missing', 'changed', 'dialog', 'combat', 'wild', 'special',
+    'move_failed', 'false_arrival', 'late_wild', 'late_special', 'late_bar', 'late_dialog', 'late_counter', None,
+])
+def test_pl20320_short_look_back_requires_two_safe_fixes_on_both_sides(monkeypatch, bad):
+    from tasks.explore.minigames import camps
+
+    ui, spec, fix = _rock_scene(monkeypatch)
+    ui.loop.side_effect = lambda **kw: range(2)
+    prior = (317.82, -118.98)
+    if bad == 'other':
+        spec = minigame_spec(20322)
+    elif bad == 'stale_view':
+        prior = (331.68, -105.16)
+    elif bad == 'mounted':
+        ui.is_mounted.return_value = True
+    elif bad == 'flying':
+        ui.is_flying.return_value = True
+    elif bad == 'distant':
+        fix.position = (339.35, -108.26)
+    elif bad == 'moving':
+        other = SimpleNamespace(**vars(fix))
+        other.position = (319.9, -119.07)
+        ui.minimap.update.side_effect = [fix, other]
+    elif bad == 'lost':
+        fix.position = None
+    elif bad == 'global':
+        fix.local = False
+    elif bad == 'plane':
+        fix.plane = 100000
+    elif bad == 'blocked':
+        ui.nav_flight_clear_of_gates.return_value = False
+    elif bad == 'water':
+        line = SimpleNamespace(is_blocked=False, steep=False, water=1.)
+        monkeypatch.setattr(ui.nav_walk(spec.plane), 'line', lambda *a: line)
+    elif bad == 'wrong_layer':
+        original = stronghold._dry_height
+        monkeypatch.setattr(stronghold, '_dry_height', lambda m, p: 264. if 316. < p[0] < 318. else original(m, p))
+    elif bad == 'missing':
+        monkeypatch.setattr(stronghold, 'progress', lambda *a: None)
+    elif bad == 'changed':
+        states = iter([(1, 0), (0, 0)])
+        monkeypatch.setattr(stronghold, 'progress', lambda *a: next(states))
+    elif bad == 'dialog':
+        ui.appear.side_effect = lambda *a, **k: True
+    elif bad == 'combat':
+        ui.is_combo.return_value = True
+    elif bad == 'wild':
+        ui.field_kibo_plates.return_value = [object()]
+    elif bad == 'special':
+        ui.field_special_kibo.return_value = 'shiny'
+    elif bad == 'late_wild':
+        monkeypatch.setattr(camps, '_close_plate', lambda _: ui._mg_move_to.called)
+
+    def move(plane, point, **kw):
+        assert plane == spec.plane and point == pytest.approx((315., -115., 245.46), abs=.02)
+        assert not kw['allow_fly'] and kw['speed'] == 'walk' and kw['timeout'] <= 7.
+        if bad != 'false_arrival':
+            fix.position = point[:2]
+        if bad == 'late_special':
+            ui.field_special_kibo.return_value = 'shiny'
+        elif bad == 'late_bar':
+            monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: [object()])
+        elif bad == 'late_dialog':
+            ui.appear.side_effect = lambda *a, **k: True
+        elif bad == 'late_counter':
+            monkeypatch.setattr(stronghold, 'progress', lambda *a: (1, 1))
+        return bad != 'move_failed'
+
+    ui._mg_move_to.side_effect = move
+    deadline = 0 if bad == 'budget' else float('inf')
+    assert stronghold._rock_lookout(ui, spec, prior, deadline) == ('watch' if bad is None else FAILED)
+    assert ui._mg_move_to.call_count == int(bad in (None, 'move_failed', 'false_arrival') or bad.startswith('late_'))
+    if bad is None:
+        ui.camera_set.assert_called_once_with(pytest.approx(144.7, abs=.2), threshold=20, trials=2)
+    else:
+        ui.camera_set.assert_not_called()
+    ui.device.click.assert_not_called()
+    ui.field_fight.assert_not_called()
+
+
+@pytest.mark.parametrize('after', [
+    'quiet', 'late_bar', 'wild', 'lost', 'single_clear', 'confirmed', 'active', 'single_bar', 'no_bars',
+    'active_then_wild',
+])
+def test_pl20320_field_win_at_one_of_two_only_allows_a_single_lookout(monkeypatch, after):
+    ui, spec, fix = _rock_scene(monkeypatch)
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(stronghold, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    calls = []
+
+    def move(plane, point, **kw):
+        calls.append(point[:2])
+        assert len(calls) <= 2
+        fix.position = point[:2]
+        return True
+
+    def frames(**kw):
+        if kw.get('timeout') == 5.:
+            yield
+            yield
+            return
+        for clock.now in (0., .5, 1., 4., 5., 6., 7., 8., 9., 10., 11., 12., 13., 16.):
+            if not calls:
+                fix.position = (329.29, -108.26)
+            if clock.now == 6.:
+                fix.position = (317.82, -118.98)
+            if clock.now == 7.:
+                fix.position = (319.41, -119.07)
+            if (clock.now >= 9. and after == 'wild') or (clock.now >= 11. and after == 'active_then_wild'):
+                ui.field_kibo_plates.return_value = [object()]
+            yield
+
+    def state(*a):
+        if clock.now >= 9.:
+            if after == 'lost':
+                return None
+            if after == 'confirmed' or (after == 'single_clear' and clock.now == 9.):
+                return 2, 0
+        return (1, 0) if clock.now >= 5. else (0, 0)
+
+    def win(**kwargs):
+        assert kwargs['shiny_action'] == 'abort' and not kwargs['provoke']
+        return 'win'
+
+    ui.loop.side_effect = frames
+    ui._mg_move_to.side_effect = move
+    ui.field_fight.side_effect = win
+    ui.is_combo.side_effect = lambda: clock.now == 6. or (
+        clock.now >= 9. and after in ('active', 'active_then_wild', 'single_bar', 'no_bars'))
+
+    def bars(_):
+        if (clock.now >= 9. and after in ('active', 'active_then_wild', 'late_bar')
+                or after == 'single_bar' and clock.now == 10.):
+            return [object()]
+        return []
+
+    monkeypatch.setattr(stronghold, 'enemy_bars', bars)
+    monkeypatch.setattr(stronghold, 'progress', state)
+    check_route = Mock(return_value=False)
+    monkeypatch.setattr(stronghold, '_rock_reward_approach', check_route)
+    claim = Mock(return_value=FAILED)
+    monkeypatch.setattr(stronghold, '_claim', claim)
+    assert stronghold.clear_stronghold(ui, spec) == (SKIP if after in ('wild', 'active_then_wild') else FAILED)
+    assert calls == [(331.68, -105.16), (315., -115.)]
+    assert ui.camera_set.call_count == 2
+    assert check_route.call_count == int(after == 'confirmed')
+    claim.assert_not_called()
+    assert ui.field_fight.call_count == (2 if after == 'active' else 1)
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    'lower', 'ambiguous', 'no_flight', 'glider', 'unknown', 'gate', 'roof', 'lost', 'combat', 'wild',
+    'lost_progress', 'still_active', 'already_above', None,
+])
+def test_pl20320_clear_needs_verified_upper_ground_before_walking_to_the_egg_free_side(monkeypatch, bad):
+    ui, spec, fix = _rock_scene(monkeypatch)
+    target = spec.object_world_pos(spec.objects_by_spawner(6040909, 6040908)[0])
+    point = stronghold.approach_point(target, stronghold._other_interactions(spec, target))
+    pad = (332.5, -115.)
+    fix.position = pad if bad == 'already_above' else (315., -115.)
+    ui.nav_fly_has_stamina = bad == 'glider'
+    ui._fly_plane_confirmed_set.return_value = set() if bad == 'unknown' else {spec.plane}
+    ui.collectible_flight_enabled.return_value = bad != 'no_flight'
+    ui.nav_gate_at.return_value = True if bad == 'gate' else None
+    ui._nav_target_has_roof.return_value = bad == 'roof'
+    ui.nav_flight_profile.return_value = (245.46, 264.89, 269.05)
+    ui._should_fly_shortcut.return_value = True
+    ui.nav_fly_allowed.return_value = True
+    mesh = ui.nav_walk(spec.plane).mesh
+    assert stronghold._dry_height(mesh, point[:2]) is None
+    assert mesh.route((315., -115.), point[:2], heights=(245.46, target[2]), radius=.65).status == 'no_route'
+    assert mesh.route(pad, point[:2], heights=(264.89, target[2]), radius=.65).status == 'mesh'
+
+    def fly(wp, end):
+        assert wp.position == pad and wp.height == pytest.approx(264.89, abs=.02)
+        assert wp.precise and end and not wp.expected_end[0]()
+        if bad == 'lower':
+            fix.position = (339.35, -108.26)
+        elif bad == 'ambiguous':
+            fix.position = (333.5, -115.)
+        else:
+            fix.position = pad
+        if bad == 'combat':
+            ui.is_combo.return_value = True
+            assert wp.expected_end[0]()
+        elif bad == 'wild':
+            ui.field_kibo_plates.return_value = [object()]
+            assert wp.expected_end[0]()
+        return ['lost'] if bad == 'lost' else ['arrive']
+
+    def state(*a):
+        if bad == 'lost_progress' and ui._goto_fly.called:
+            return None
+        return (2, int(ui.device.click.called and bad != 'still_active'))
+
+    def walk(plane, p, **kw):
+        assert plane == spec.plane and p == point and not kw['allow_fly']
+        assert fix.position == pad
+        fix.position = p[:2]
+        return True
+
+    monkeypatch.setattr(stronghold, 'progress', state)
+    ui._goto_fly.side_effect = fly
+    ui._mg_move_to.side_effect = walk
+    success = bad in (None, 'already_above')
+    assert stronghold.clear_stronghold(ui, spec) == (DONE if success else FAILED)
+    grounded = ('already_above', 'no_flight', 'glider', 'unknown', 'gate', 'roof')
+    assert ui._goto_fly.call_count == int(bad not in grounded)
+    assert ui._mg_move_to.call_count == ui.device.click.call_count == int(success or bad == 'still_active')
+    ui.field_fight.assert_not_called()

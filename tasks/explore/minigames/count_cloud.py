@@ -376,6 +376,11 @@ def cloud_targets(image, *, overhead=False, distant=False, riverbank=False) -> l
             x += round(.65 * (mass['m10'] / mass['m00'] - reach))
             y += round(.65 * (mass['m01'] / mass['m00'] - reach))
         if all(math.dist(c[:2], (x, y)) > max(c.size, radius, 18) * 2 for c in clouds):
+            # PL20406: a small marked animal reappeared at x=1221–1244
+            # as its star slid out of the search area. Wait for a view
+            # that includes both sides of the head before counting it.
+            if daylight and radius < 22 and min(x, 1280 - x) < 64:
+                continue
             cloud = Cloud(x, y, radius, confidence)
             if not daylight or (y >= 242 and not _bank_star(image, cloud)):
                 clouds.append(cloud)

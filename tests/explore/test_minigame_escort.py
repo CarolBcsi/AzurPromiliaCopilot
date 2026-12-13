@@ -264,6 +264,144 @@ def test_t28_20402_already_under_guard_lock_rechecks_in_place(monkeypatch, bad):
     assert not ui.moves and not ui.prompts and not ui.chest_count
 
 
+def test_t28_20399_approach_the_trigger_without_moving_the_cage_or_record():
+    from tasks.explore.minigames.cage_route import _clear_pad
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(20399)
+    original = spec.to_route_target()
+    stage = escort.escort_route_target(original)
+    assert stage.position == spec.object_world_pos(spec.objects_by_tag('trigger02')[0])[:2]
+    assert stage.position == (904.4, 1083.14)
+    assert stage.height == pytest.approx(225.57, abs=.02)
+    assert original.position == (909.228, 1080.604)
+    assert (stage.key, stage.ref, stage.region) == (original.key, original.ref, original.region)
+    assert _clear_pad(load_walk(spec.plane), stage.position, stage.height)
+    assert escort.escort_route_target(stage) is stage
+    for other in (11004, 20398, 20401, 20402):
+        target = minigame_spec(other).to_route_target()
+        assert escort.escort_route_target(target) is target
+
+
+@pytest.mark.parametrize('bad', ['jp', 'ambiguous', 'no_floor', 'water', 'wall', 'hazard', 'blocked'])
+def test_t28_20399_keep_original_route_when_landing_is_unverified(monkeypatch, bad):
+    from dataclasses import replace
+
+    import numpy as np
+
+    from tasks.explore.minigames import cage_route, data
+    from tasks.map.route import planner, target, walk
+
+    spec = minigame_spec(20399)
+    original = spec.to_route_target()
+    if bad == 'jp':
+        monkeypatch.setattr(escort, 'game_lang', lambda: 'jp')
+    elif bad == 'ambiguous':
+        extra = spec.objects_by_tag('trigger02')[0]
+        monkeypatch.setattr(data, 'minigame_spec', lambda _: replace(spec, objects=(*spec.objects, extra)))
+    elif bad == 'no_floor':
+        monkeypatch.setattr(cage_route, '_floor', lambda *a: None)
+    elif bad == 'water':
+        monkeypatch.setattr(cage_route, '_clear_pad', lambda *a: False)
+    elif bad == 'wall':
+        monkeypatch.setattr(planner, 'airwall_crossing_mask', lambda *a: np.array([[True, False]]))
+    elif bad == 'hazard':
+        monkeypatch.setattr(target, 'select_targets', lambda *a, **k: [SimpleNamespace(position=(905., 1084.))])
+    else:
+        monkeypatch.setattr(walk.load_walk(spec.plane).mesh, 'route',
+                            lambda *a, **kw: SimpleNamespace(status='no_route'))
+    assert escort.escort_route_target(original) is original
+
+
+@pytest.mark.parametrize('at_trigger', [False, True])
+def test_t28_20399_sweep_respects_gates_at_both_locations(monkeypatch, at_trigger):
+    from tasks.explore.minigames import runner
+
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui.mg_rest_enabled = False
+    ui._region_options = lambda: (None, None, False)
+    ui.nav_fly_has_stamina = False
+    ui.nav_fly_plane_allowed = lambda plane: True
+    original = minigame_spec(20399).to_route_target()
+    blocked = (904.4, 1083.14) if at_trigger else original.position
+    ui.nav_gates_closed = lambda _: [SimpleNamespace(covers=lambda x, z: (x, z) == blocked)]
+    ui.bigmap_plane_set = lambda _: pytest.fail('must not leave for a closed rescue site')
+    monkeypatch.setattr(runner, 'minigame_targets', lambda *a, **k: [original])
+    ui.sweep_minigame_types([28], planes=[101000], record=SimpleNamespace(filter=lambda targets: targets))
+
+
+@pytest.mark.parametrize('pl,start', [(11004, (-462.82, -190.59)), (20399, (904.4, 1083.14))])
+@pytest.mark.parametrize('bad', [
+    'one_frame', 'frozen', 'lost', 'wrong_plane', 'drift', 'wrong_spawn', 'wrong_marker', 'wrong_group',
+    'jp', 'other_board', 'low_hp', 'mounted', 'flying', 'popup', 'nest', 'no_bars', 'no_combo',
+    'special', 'wild', 'large_plate', 'rescued', 'escorted', None,
+])
+def test_t28_11004_and_20399_verified_first_guards_precede_return_to_cage(monkeypatch, pl, start, bad):
+    from dataclasses import replace
+
+    import numpy as np
+
+    spec = minigame_spec(pl)
+    if bad == 'other_board':
+        spec = replace(spec, id=11005)
+    elif bad == 'wrong_group':
+        spec = replace(spec, objects=tuple(replace(o, expand_id=1769) if o.tag == 'group01' else o
+                                           for o in spec.objects))
+    ui = _ui(spec)
+    ui.minimap.position = start
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    frame = 0
+
+    def frames(**kw):
+        nonlocal frame
+        for _ in range(1 if bad == 'one_frame' else 2):
+            frame += 1
+            if bad != 'frozen':
+                ui.device.image[120, 240] = frame
+            yield None
+
+    def update(*a, **kw):
+        point = ui.minimap.position
+        if frame == 2:
+            point = {'drift': (start[0] + .5, start[1]),
+                     'wrong_spawn': (-463.62, -189.65) if pl == 11004 else (906.2, 1084.1),
+                     'wrong_marker': (-462., -194.55) if pl == 11004 else (903.27, 1079.)}.get(bad, point)
+        other_plane = 101000 if spec.plane == 100000 else 100000
+        return SimpleNamespace(position=point, local=bad != 'lost', similarity=.91, inlier=.81,
+                               plane=other_plane if bad == 'wrong_plane' else spec.plane)
+
+    ui.loop = frames
+    ui.minimap.update = update
+    ui.appear = lambda a: a in (escort.MG_RESCUE_GOAL, escort.MG_RESCUE_ESCORT) or (
+        frame == 2 and bad == 'popup' and a == escort.POPUP_CONFIRM)
+    ui.is_mounted = lambda: frame == 2 and bad == 'mounted'
+    ui.is_flying = lambda: frame == 2 and bad == 'flying'
+    ui.is_hp_bar = lambda: True
+    ui.hp_ratio = lambda: .1 if bad == 'low_hp' else 1.
+    ui.is_combo = lambda: not ui.fights and not (frame == 2 and bad == 'no_combo')
+    ui.field_special_kibo = lambda: 'special' if bad == 'special' and frame == 2 else None
+    ui.field_kibo_plates = lambda: [object()] if bad == 'wild' and frame == 2 else []
+    monkeypatch.setattr(escort, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    monkeypatch.setattr(escort, '_rescue_frame', lambda _: not (bad == 'nest' and frame == 2))
+    monkeypatch.setattr('tasks.explore.minigames.camps._close_plate', lambda _: bad == 'large_plate' and frame == 2)
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [] if bad == 'no_bars' and frame == 2 else [1])
+    monkeypatch.setattr(escort.OCR_RESCUED, 'ocr_single_line', lambda _: (
+        (1, 0, 1) if ui.prompts or (bad == 'rescued' and frame == 2) else (0, 1, 1)))
+    point = {o.tag: spec.object_world_pos(o) for o in spec.objects}
+    monkeypatch.setattr(escort.OCR_ESCORTED, 'ocr_single_line', lambda _: (
+        (1, 0, 1) if ui.minimap.position == point['trigger03'][:2] or (bad == 'escorted' and frame == 2)
+        else (0, 1, 1)))
+    ui.field_fight = lambda **kw: ui.fights.append((frame, ui.minimap.position, kw)) or 'win'
+    assert ui.solve_t28_chick_escort(spec) == (FAILED if bad else DONE)
+    if bad:
+        assert not ui.fights and not ui.moves and not ui.prompts and not ui.chest_count
+    else:
+        assert ui.fights[0] == (2, start, {'timeout': 140, 'provoke': False, 'shiny_action': 'abort'})
+        assert ui.moves == [point[t] for t in ('outCagePoint', 'trigger01', 'trigger03', 'chest')]
+        assert ui.prompts == ['cage'] and ui.chest_count == 1
+    assert ui.map_mount
+
+
 def test_t28_special_kibo_after_approach_blocks_attack(monkeypatch):
     spec = minigame_spec(11006)
     ui = _ui(spec)
@@ -1279,3 +1417,113 @@ def test_t26_pl20002_marker_survives_bright_field_after_camera_turn(monkeypatch)
     assert not escort._herd_advanced(ui, 3, 3)
     ui.match_white = lambda *a, **k: False
     assert dulu._observe(ui, (389.097, 425.86)) == (None, None)
+
+
+@pytest.mark.parametrize('samples,expected', [
+    ([(0., 5.33, 8), (.73, 6.93, 9), (1.42, 9.16, 10)], True),
+    ([(0., 5.33, 8), (1.42, 9.16, 10)], True),
+    ([(0., 3., 1), (1.6, 5.8, 2), (3.2, 8.95, 3)], True),
+    ([(0., 3.02, 4), (.62, 7.24, 5), (1.28, 8.19, 6)], False),
+    ([(0., 5.33, 8), (.7, 6.93, 9), (1.42, 9.16, 9)], False),
+    ([(0., 5.33, 8), (1.42, 9.16, 8)], False),
+    ([(0., 5.33, 8), (.7, 6.93, 9), (1.42, 9.16, 8)], False),
+    ([(0., 5.33, 8), (.7, 6.93, 9), (1.42, 9.16, None)], False),
+    ([(0., 5.33, 8), (.7, 6.93, 9), (3.2, 9.16, 10)], False),
+    ([(0., 9.16, 10), (.7, 8.35, 11), (1.42, 9.88, 12)], False),
+    ([(0., 7.5, 1), (1.5, 8.3, 2), (3., 9.2, 3)], False),
+    ([(0., 8.8, 1), (1.5, 8.8, 2)], False),
+])
+def test_pl20398_outward_motion_requires_distinct_recent_views(samples, expected):
+    history = []
+    alerts = [escort._outward_drift(history, *sample) for sample in samples]
+    assert not any(alerts[:-1])
+    assert alerts[-1] is expected
+
+
+@pytest.mark.parametrize('after', [
+    'over', 'duplicate', 'repeat_interrupted', 'stale_second', 'close', 'wild', 'special', 'popup', 'combat_lost',
+    'rescued', 'other_objective', 'expired', 'again', 'returning', 'steady',
+])
+def test_pl20398_preempt_before_the_hard_boundary_and_verify_before_resuming(monkeypatch, after):
+    import numpy as np
+
+    ui, spec, cage, old, now = _watched_cage(monkeypatch, 20398)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    monkeypatch.setattr(escort, 'get_button', lambda a: SimpleNamespace(
+        match=lambda _: a != escort.MG_STRONGHOLD_TREASURE))
+    frames = []
+    monkeypatch.setattr('tasks.explore.minigames.camps._close_plate',
+                        lambda _: after == 'close' and len(frames) == 2)
+    ui.field_special_kibo = lambda: 'special' if after == 'special' and len(frames) == 2 else None
+    ui.field_kibo_plates = lambda: [object()] if after == 'wild' and len(frames) == 2 else []
+    ui.appear = lambda a: after == 'popup' and a == escort.POPUP_CONFIRM and len(frames) == 2
+    monkeypatch.setattr(escort, '_guard_signal', lambda _: after != 'combat_lost' or len(frames) < 2)
+    monkeypatch.setattr(escort, '_rescue_frame', lambda _: after != 'other_objective' or len(frames) < 2)
+    monkeypatch.setattr(escort.OCR_RESCUED, 'ocr_single_line',
+                        lambda _: (1, 0, 1) if after == 'rescued' and len(frames) == 2 else (0, 1, 1))
+
+    def observe_after_release(**kw):
+        assert ui.minimap.observer is old
+        for i in [11, 12]:
+            frames.append(i)
+            now.seconds = 141. if after == 'expired' else float(i)
+            ui.device.image[120, 240] = {'duplicate': 11, 'repeat_interrupted': 10}.get(after, i)
+            if after == 'stale_second' and i == 12:
+                ui.device.image[120, 240] = 10
+            if after == 'over':
+                ui.minimap.update = lambda *a, **k: SimpleNamespace(
+                    plane=spec.plane, position=(1092.96, 1380.19), local=True, similarity=.93, inlier=.75)
+            yield
+
+    ui.loop = observe_after_release
+
+    def fight(**kw):
+        ui.fights.append(kw)
+        if len(ui.fights) == 2 and after != 'again':
+            return 'win'
+        start = 6. if len(ui.fights) == 1 else 13.
+        for i, dt, p in [(8, 0., (1098.8, 1376.79)), (9, .73, (1097.39, 1377.55)), (10, 1.42, (1096.37, 1380.08))]:
+            now.seconds = start + dt
+            ui.device.image[120, 240] = i
+            ui.minimap.observer(ui.device.image, SimpleNamespace(
+                plane=spec.plane, position=p, local=True, similarity=.93, inlier=.75))
+        pytest.fail('must stop before another input after the fast outward run')
+
+    ui.field_fight = fight
+    expected = None if after == 'steady' else FAILED
+    assert escort._cage_encounter(ui, spec, cage, engaged=True, returning=after == 'returning') == expected
+    resumed = after in ('steady', 'again')
+    assert len(ui.fights) == (2 if resumed else 1)
+    assert old.call_count == (6 if after == 'again' else 3)
+    assert ui.minimap.observer is old
+    assert ui.device.screenshot_interval_set.call_count == (2 if after == 'again' else 1)
+    if resumed:
+        assert ui.fights[1] == {'timeout': 128., 'provoke': False, 'shiny_action': 'abort'}
+    assert not ui.moves and not ui.prompts and not ui.chest_count
+
+
+@pytest.mark.parametrize('bad', ['other_board', 'invalid_fix', 'no_rescue', 'duplicate_over_limit'])
+def test_pl20398_early_stop_keeps_other_observers_and_the_original_hard_limit(monkeypatch, bad):
+    import numpy as np
+
+    ui, spec, cage, old, now = _watched_cage(monkeypatch, 20399 if bad == 'other_board' else 20398)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    monkeypatch.setattr(escort, 'get_button', lambda a: SimpleNamespace(match=lambda _: False))
+    monkeypatch.setattr(escort, '_rescue_frame', lambda _: bad != 'no_rescue' or now.seconds != .7)
+    reached = []
+
+    def fight(**kw):
+        for i, dt, gap in [(1, 0., 5.3), (2, .7, 6.9), (3, 1.42, 9.16), (3, 2.25, 12.08)]:
+            now.seconds = dt
+            ui.device.image[120, 240] = 3 if bad == 'duplicate_over_limit' else i
+            ui.minimap.observer(ui.device.image, SimpleNamespace(
+                plane=spec.plane, position=(cage[0] + gap, cage[1]), local=not (bad == 'invalid_fix' and i == 2),
+                similarity=.93, inlier=.75))
+            reached.append(gap)
+        pytest.fail('the 12m boundary must also apply to a repeated scene')
+
+    ui.field_fight = fight
+    assert escort._cage_encounter(ui, spec, cage, engaged=True, returning=True) == FAILED
+    assert reached == [5.3, 6.9, 9.16]
+    assert ui.minimap.observer is old and old.call_count == 4
+    assert not ui.moves and not ui.prompts

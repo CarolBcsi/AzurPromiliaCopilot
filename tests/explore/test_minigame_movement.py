@@ -500,16 +500,18 @@ def test_t28_landing_requires_a_clean_same_layer_walk_in(bad):
     assert not cage_route._walk_in(mg, walk, (-60., 341.), stop.target.height, stop.target)
 
 
+@pytest.mark.parametrize('lang', ['cn', 'jp'])
 @pytest.mark.parametrize('status,landed,expected', [
     ('timeout', True, 'timeout'), ('arrive', False, 'stuck'), ('arrive', True, 'arrive'),
 ])
-def test_t28_landing_is_a_via_only_and_replans_on_foot(monkeypatch, status, landed, expected):
+def test_t28_landing_is_a_via_only_and_replans_on_foot(monkeypatch, status, landed, expected, lang):
     from tasks.explore.collectibles import WorldCollectibles
-    from tasks.explore.minigames import cage_route
+    from tasks.explore.minigames import cage_route, runner
 
     mg, stop = _bridge_session()
     pad, y = (-89.7, 355.03), 162.68
     monkeypatch.setattr(cage_route, 'cage_landing', lambda *a: (pad, y))
+    monkeypatch.setattr(runner, 'game_lang', lambda: lang)
     calls = []
 
     def walk(ui, waypoints, final, **kw):
@@ -519,10 +521,18 @@ def test_t28_landing_is_a_via_only_and_replans_on_foot(monkeypatch, status, land
             assert final.position == pad and kw == {'threshold': 2., 'height': y}
             ui.minimap.position = pad if landed else (-63.7, 368.12)
             return status
+        assert lang == 'jp'
         assert final == stop and not ui.map_mount
         assert ui.nav_height_here(pad) == pytest.approx(y, abs=.05)
         return 'arrive'
 
+    def precise(ui, dest):
+        assert lang == 'cn' and dest is stop and not ui.map_mount
+        assert ui.nav_height_here(pad) == pytest.approx(y, abs=.05)
+        calls.append(dest)
+        return 'arrive'
+
+    monkeypatch.setattr(cage_route, 'walk_to_covered_cage', precise)
     monkeypatch.setattr(WorldCollectibles, 'route_walk', walk)
     assert mg.route_walk([(-72.7, 387.3)], stop) == expected
     assert len(calls) == (2 if expected == 'arrive' else 1)

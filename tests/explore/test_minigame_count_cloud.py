@@ -768,6 +768,19 @@ def test_20406_star_with_an_orange_background_excludes_only_its_host(point, star
     assert not count_cloud._bank_star(image, cloud)
 
 
+@pytest.mark.parametrize('x, size, visible', [
+    (1221, 17, False), (1226, 17, False), (1244, 17, False), (59, 14, False),
+    (1216, 17, True), (71, 22, True), (78, 14, True), (1226, 24, True),
+])
+def test_20406_small_animal_requires_an_unclipped_star_search_on_sunlit_bank(monkeypatch, x, size, visible):
+    image = _golden_bank()
+    candidate = Cloud(x, 389, size, .92)
+    monkeypatch.setattr(count_cloud, '_faces', lambda *args: [candidate])
+    monkeypatch.setattr(count_cloud, '_backs', lambda *args, **kw: [])
+    assert bool(cloud_targets(image, riverbank=True, distant=True)) == visible
+    assert cloud_targets(image, distant=True)
+
+
 def test_20406_partial_star_on_fleece_requires_a_bright_rim():
     image = _golden_bank()
     cloud = Cloud(1210, 401, 17, .83)

@@ -2,11 +2,13 @@
 import math
 
 from alasio.base.timer import Timer
+from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.data import minigame_spec
+from tasks.map.control.waypoint import Waypoint
 from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.target import select_targets
 
@@ -112,30 +114,87 @@ def _clear_flight(ui, plane, mesh, start, pad, height):
     return True
 
 
+def _segment_height(ui, walk, here, end, height, target):
+    """Follow the continuous floor below the roof, rejecting jumps to a different layer."""
+    if hasattr(end, 'kind') or not ui.nav_flight_clear_of_gates(target.plane, here, end):
+        return None
+    line = walk.line(here, end)
+    if line.is_blocked or line.water or line.steep:
+        return None
+    mesh = walk.mesh
+    for point in _samples(here, end, .75):
+        levels = [float(mesh.height(t, point)) for t in mesh.candidates(point)
+                  if mesh.contains(t, point) and mesh.tags[t] != WATER_TAG]
+        if not levels:
+            return None
+        nearest = min(levels, key=lambda y: abs(y - height))
+        if abs(nearest - height) > .85 or abs(nearest - target.height) > 5.:
+            return None
+        height = nearest
+    return height
+
+
 def _walk_in(ui, walk, start, height, target):
-    """Check the same height-constrained plan the on-foot route will use after landing."""
+    """Return only the checked ground path from the landing to the cage."""
     plan = walk.plan(start, target.position, radius=4.6, heights=(height, target.height))
     if plan.status not in ('mesh', 'straight') or not plan.points or walk.length(start, plan.points) > 48.:
-        return False
-    mesh = walk.mesh
+        return []
     here = start
     for end in plan.points:
-        if hasattr(end, 'kind') or not ui.nav_flight_clear_of_gates(target.plane, here, end):
-            return False
-        line = walk.line(here, end)
-        if line.is_blocked or line.water or line.steep:
-            return False
-        for point in _samples(here, end, .75):
-            levels = [float(mesh.height(t, point)) for t in mesh.candidates(point)
-                      if mesh.contains(t, point) and mesh.tags[t] != WATER_TAG]
-            if not levels:
-                return False
-            nearest = min(levels, key=lambda y: abs(y - height))
-            if abs(nearest - height) > .85 or abs(nearest - target.height) > 5.:
-                return False
-            height = nearest
+        height = _segment_height(ui, walk, here, end, height, target)
+        if height is None:
+            return []
         here = end
-    return math.dist(here, target.position) <= 3.6 and abs(height - target.height) <= 2.
+    return plan.points if math.dist(here, target.position) <= 3.6 and abs(height - target.height) <= 2. else []
+
+
+def walk_to_covered_cage(ui, stop):
+    """PL11010: brake at the doorway before turning into the lower passage."""
+    target = stop.target
+    here = ui.minimap.position
+    if (target.ref != 11010 or target != minigame_spec(11010).to_route_target() or stop.position != target.position
+            or ui.minimap.plane != target.plane or here is None or ui.nav_riding or ui.nav_flying):
+        return 'stuck'
+    walk = ui.nav_walk(target.plane)
+    if not walk or walk.mesh is None:
+        return 'stuck'
+    height, tracked = _floor(walk.mesh, here), ui.nav_height_here(here)
+    if height is None or tracked is None or abs(height - tracked) > 1.25:
+        return 'stuck'
+    path = _walk_in(ui, walk, here, height, target)
+    if not path:
+        return 'stuck'
+    # Running passed the 1.15 m doorway at (-77.1,352.2) by 7.6 m,
+    # then the obstacle replan circled a grid point until timeout.
+    checks = [check for check, _ in ui.world_interrupts()]
+    logger.info(f'T28 pl=11010: walking the lower passage from {here}, y={height:.1f}')
+    with ui.joystick:
+        for end in path:
+            if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or _protected(ui) or _close_plate(ui.device.image):
+                return 'stuck'
+            y = _segment_height(ui, walk, here, end, height, target)
+            if y is None:
+                return 'stuck'
+            wp = Waypoint(end, speed='walk', threshold=1.15, height=y, precise=True, expected_end=checks)
+            result = ui._goto(wp, end=True)
+            if result != ['arrive']:
+                if result in (['is_world_combat'], ['combat']):
+                    return 'combat'
+                if result == ['is_world_dead']:
+                    ui.handle_world_dead()
+                return result[-1] if result and result[-1] in ('lost', 'timeout') else 'stuck'
+            fix = ui.minimap.result
+            if (not fix.local or fix.plane != target.plane or fix.position is None or fix.similarity < .68
+                    or fix.inlier < .42 or math.dist(fix.position, end) > wp.threshold):
+                return 'stuck'
+            height = _segment_height(ui, walk, here, fix.position, height, target)
+            here = fix.position
+            tracked = ui.nav_height_here(here)
+            if height is None or tracked is None or abs(height - tracked) > 1.25:
+                return 'stuck'
+            if math.dist(here, target.position) <= ui.route_threshold(stop) and abs(height - target.height) <= 2.:
+                return 'arrive'
+    return 'stuck'
 
 
 def _stable_position(ui, plane):
