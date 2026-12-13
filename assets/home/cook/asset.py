@@ -60,6 +60,10 @@ COOK_FINISHED = Asset(
             area=(228, 408, 296, 426), color=(96, 79, 43)
             # source='~cooking_finished.webp'
         ),
+        Template(
+            lang='jp', area=(223, 403, 272, 430), color=(73, 65, 45)
+            # source='~jp_cook_done.webp'
+        ),
     )
 )
 # Cooking queue: 空闲中 of an idle row
