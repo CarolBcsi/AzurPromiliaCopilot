@@ -53,7 +53,9 @@ def test_20401_keeps_ground_route_across_the_last_four_pruned_bends(waterfall):
 ])
 def test_20401_brakes_before_the_last_ground_run(waterfall, monkeypatch, bad, expected):
     from tasks.explore.collectibles import WorldCollectibles
-    from tasks.explore.minigames import runner
+    from tasks.explore.minigames import cage_waterfall, runner
+    from tasks.map.control.waypoint import GotoController
+    from tasks.map.resource.resource import bearing
 
     ui, stop, via = waterfall
     old_arrival = (-119.23, 157.83)
@@ -63,25 +65,32 @@ def test_20401_brakes_before_the_last_ground_run(waterfall, monkeypatch, bad, ex
     steps = []
     ui.NAV_FLY = True
     ui.joystick = nullcontext()
+    ui.joystick.is_down = False
+    ui.nav_walk = lambda plane=stop.target.plane: load_walk(plane)
     ui.is_in_main = lambda: True
     ui.is_flying = lambda: False
     ui.is_mounted = lambda: bad == 'mount'
     ui.appear = lambda a, **kw: bad == 'popup'
     ui.field_special_kibo = lambda: 'special' if bad == 'special' else None
     ui.field_kibo_plates = lambda: [object()] if steps and bad == 'wild' else []
+    ui.is_hp_bar = lambda: True
+    ui.hp_ratio = lambda: 1.
+    ui.is_world_combat = lambda: steps and bad == 'combat'
+    ui.is_world_dead = lambda: steps and bad == 'dead'
+    ui.nav_interrupted = lambda: 'lost' if steps and bad == 'interrupt' else ''
     ui._mg_dismount = Mock()
     ui.handle_world_dead = Mock()
     ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8))
     ui.nav_gate_at = lambda *a: None
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         position=ui.minimap.position, local=bad != 'global', plane=stop.target.plane, similarity=.95,
-        inlier=.31 if bad == 'weak' else .67)
+        inlier=.31 if bad == 'weak' else .67, camera=49.)
     monkeypatch.setattr(cage_route, 'cage_landing', lambda *args: None)
     monkeypatch.setattr(runner, 'game_lang', lambda: 'cn')
 
     def frames(**kw):
         for i in range(2):
-            ui.device.image[120:240, 240:420] = 100 if bad == 'frozen' else i * 75
+            ui.device.image[120:240, 240:420] = 100 if bad == 'frozen' else i * 75 + len(steps)
             yield None
 
     def route(self, points, dest, threshold, height):
@@ -94,26 +103,28 @@ def test_20401_brakes_before_the_last_ground_run(waterfall, monkeypatch, bad, ex
             ui.nav_flight_clear_of_gates = lambda *a: False
         return 'timeout' if bad == 'cutoff' else 'arrive'
 
-    def walk(wp, end):
-        assert not ui.NAV_FLY and end and wp.precise and wp.speed == 'walk'
-        assert wp.threshold == .8 and ui.is_world_dead in wp.expected_end
-        steps.append(wp.position)
-        if bad in ('combat', 'dead', 'interrupt'):
-            return [{'combat': 'is_world_combat', 'dead': 'is_world_dead', 'interrupt': 'lost'}[bad]]
-        point = wp.position
-        if len(steps) == 2:
+    def pulse(device, heading, duration):
+        assert not ui.NAV_FLY and device is ui.device and 0 < duration <= 650
+        here = ui.minimap.position
+        first, last = cage_route.WATERFALL_STEPS
+        end = last if last in steps or math.dist(here, first) <= .8 else first
+        assert heading == pytest.approx(bearing(here, end) - 49. - GotoController.CONE_OFFSET)
+        steps.append(end)
+        fraction = min(1., 1.15 / math.dist(here, end))
+        point = tuple(a + (b - a) * fraction for a, b in zip(here, end))
+        if end == last:
             point = {'old_arrival': old_arrival, 'low': (-118.33, 157.91), 'drift': (-120., 154.5)}.get(bad, point)
         ui.minimap.position = point
-        ui.nav_height_set(wp.height, point)
-        return ['arrive']
 
     ui.loop = frames
-    ui._goto = walk
+    ui._goto = Mock(side_effect=AssertionError('No continuous steering at the waterfall'))
+    monkeypatch.setattr(cage_waterfall, 'walk_pulse', pulse)
     monkeypatch.setattr(WorldCollectibles, 'route_walk', route)
     assert ui.route_walk(via, stop) == expected
     assert ui.NAV_FLY and ui.handle_world_dead.call_count == int(bad == 'dead')
     if not bad:
-        assert steps == list(cage_route.WATERFALL_STEPS)
+        assert list(dict.fromkeys(steps)) == list(cage_route.WATERFALL_STEPS)
+        assert len(steps) > 2
         spec = minigame_spec(20401)
         trigger = spec.object_world_pos(spec.objects_by_tag('trigger02')[0])
         assert math.dist(ui.minimap.position, trigger[:2]) < 3.6

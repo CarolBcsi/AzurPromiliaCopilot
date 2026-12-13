@@ -117,32 +117,10 @@ def _bank_leg(ui, target, walk, start, end):
     return y
 
 
-def _bank_stop(ui, target, walk, point, radius):
-    previous = None
-    for _ in ui.loop(skip_first=False, timeout=Timer(4., count=3)):
-        if (getattr(ui.device.image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main()
-                or ui.appear(POPUP_CONFIRM) or ui.is_flying() or ui.is_mounted()
-                or _protected(ui) or _close_plate(ui.device.image)):
-            return None
-        fix = ui.minimap.update(ui.device.image, rotation=False)
-        here = fix.position
-        if (not fix.local or fix.plane != target.plane or here is None or fix.similarity < .68 or fix.inlier < .42
-                or math.dist(here, point) > radius or here[1] >= target.position[1]
-                or ui.nav_gate_at(target.plane, here)):
-            return None
-        y, tracked = _floor(walk.mesh, here), ui.nav_height_here(here)
-        if y is None or tracked is None or abs(y - tracked) > 1.25 or abs(y - target.height) > 3.:
-            return None
-        view = ui.device.image[120:540:8, 240:1060:8].tobytes()
-        if previous and previous[1] != view and math.dist(previous[0], here) <= .35:
-            return here
-        previous = here, view
-    return None
-
-
 def walk_waterfall_entry(ui, via, stop, route_walk):
     """Finish the verified southern ground approach at walking speed, short of the cliff."""
     from module.base.lang import game_lang
+    from tasks.explore.minigames.cage_waterfall import walk_bank_steps
     from tasks.map.route.planner import RouteStop
 
     target = stop.target
@@ -168,32 +146,9 @@ def walk_waterfall_entry(ui, via, stop, route_walk):
     if outcome != 'arrive':
         return outcome
     ui._mg_dismount()
-    here = _bank_stop(ui, target, walk, WATERFALL_BANK, 2.25)
-    if here is None:
-        return 'stuck'
-
-    def unsafe_bank():
-        return (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_flying() or ui.is_mounted()
-                or _protected(ui) or _close_plate(ui.device.image)
-                or ui.minimap.position is None or ui.minimap.position[1] >= target.position[1])
-
-    checks = [check for check, _ in ui.world_interrupts()] + [unsafe_bank]
-    with ui.joystick:
-        for end in WATERFALL_STEPS:
-            y = _bank_leg(ui, target, walk, here, end)
-            if y is None or unsafe_bank():
-                return 'stuck'
-            wp = Waypoint(end, speed='walk', threshold=.8, precise=True, height=y, timeout=10., expected_end=checks)
-            result = ui._goto(wp, end=True)
-            if result in (['is_world_combat'], ['combat']):
-                return 'combat'
-            if result == ['is_world_dead']:
-                ui.handle_world_dead()
-            if result != ['arrive']:
-                return result[-1] if result and result[-1] in ('lost', 'timeout') else 'stuck'
-            here = _bank_stop(ui, target, walk, end, 1.1)
-            if here is None:
-                return 'stuck'
+    here = walk_bank_steps(ui, target, walk)
+    if isinstance(here, str):
+        return here
     if math.dist(here, stop.position) <= ui.route_threshold(stop) and math.dist(here, trigger) <= 3.6:
         return 'arrive'
     return 'stuck'
