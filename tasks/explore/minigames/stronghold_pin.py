@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 
 from assets.base.popup.asset import POPUP_CONFIRM
+from assets.explore.nest_pin.asset import MG_NEST_DISTANCE_STAR
 from assets.explore.stronghold.asset import MG_NEST_QUESTION
 from module.base.button import get_button
 from module.base.lang import game_lang
@@ -54,6 +55,13 @@ def _pin_row(image, rows, spec):
     a, b, c, d = pin.box
     if not (45 <= x2 - x1 <= 58 and 18 <= y2 - y1 <= 27
             and 42 <= c - a <= 58 and 18 <= d - b <= 32 and (y1 - d if above else b - y2) >= 105):
+        return None
+    # The same gold compass star is anchored at (964,181) or (965,472).
+    # Verify both the site and the alignment to the observed distance text.
+    offset = 33 if above else 34
+    x, y = centre[0], centre[1] - offset
+    star = get_button(MG_NEST_DISTANCE_STAR).match(image, search=(x - 19, y - 19, x + 19, y + 19))
+    if not star or math.dist(star.area.center(), (pin.center[0], pin.center[1] - offset)) > 3.:
         return None
     return action, pin
 

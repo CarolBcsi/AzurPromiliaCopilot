@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
+from assets.explore.nest_pin.asset import MG_NEST_DISTANCE_STAR
 from assets.explore.stronghold.asset import MG_NEST_QUESTION
 from module.base.button import get_button
 from tasks.explore.minigames import stronghold
@@ -32,6 +33,9 @@ def _session(monkeypatch, case=None, pl=20090):
     ui.turn = 0
     if case != 'no_label':
         ui.device.image[353:376, 787:839] = get_button(MG_NEST_QUESTION).templates[0].image
+    if case not in ('no_star', 'one_row'):
+        x, y = (964, 181) if pl == 20322 else (965, 472)
+        ui.device.image[y-16:y+16, x-16:x+16] = get_button(MG_NEST_DISTANCE_STAR).templates[0].image
     fix.position = (-43.05, 1194.36) if case == 'far' else HERE
     if pl == 20322:
         ui.nav_height_here.return_value = 233.3 if case == 'layer' else 236.28
@@ -106,7 +110,7 @@ def _session(monkeypatch, case=None, pl=20090):
     'no_label', 'egg', 'egg_object', 'extra', 'wide', 'wrong_centre', 'weak', 'dialogue', 'weak_pin', 'near_pin',
     'action_position', 'changing', 'pin_shift', 'action_shift', 'nearby', 'pin_box', 'frozen', 'single', 'gate',
     'wall', 'layer', 'far', 'mounted', 'combo',
-    'close', 'wild', 'special', 'jp', None,
+    'close', 'wild', 'special', 'jp', 'no_star', None,
 ])
 def test_20090_tag_needs_a_verified_isolated_treasure(monkeypatch, bad):
     ui, spec, target, fix = _session(monkeypatch, bad)
@@ -123,7 +127,7 @@ def test_20090_tag_needs_a_verified_isolated_treasure(monkeypatch, bad):
 
 @pytest.mark.parametrize('bad', [
     None, 'wrong_side', 'too_short', 'drift', 'egg', 'extra', 'weak_pin', 'no_label', 'special',
-    'wall', 'far', 'layer', 'close', 'wild', 'frozen', 'jp', 'mounted', 'combo', 'gate', 'weak',
+    'wall', 'far', 'layer', 'close', 'wild', 'frozen', 'jp', 'mounted', 'combo', 'gate', 'weak', 'no_star',
 ])
 def test_20322_upper_pin_needs_an_isolated_nest_and_stable_four_digit_distance(monkeypatch, bad):
     ui, spec, target, fix = _session(monkeypatch, bad, pl=20322)
@@ -131,6 +135,49 @@ def test_20322_upper_pin_needs_an_isolated_nest_and_stable_four_digit_distance(m
     seen = [reader.read(ui, spec, fix.position, target) for _ in ui.loop()]
     expected = [None] * 6 if bad else [None] + [(124, 'treasure')] * 5
     assert seen == expected
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('pl', [20090, 20322])
+@pytest.mark.parametrize('case', ['aligned', 'shifted', 'opposite', 'covered', 'dim', 'label_shift', 'both_shift'])
+def test_distance_star_is_bound_to_both_its_site_and_its_text(monkeypatch, pl, case):
+    ui, spec, *_ = _session(monkeypatch, 'no_star', pl)
+    image = ui.device.image
+    rows = OCR_MG_INTERACT.detect_and_ocr(image)
+    marker = rows[0]
+    x, y = (964, 181) if pl == 20322 else (965, 472)
+    if case == 'shifted':
+        x += 2
+        y -= 1
+    if case == 'opposite':
+        x, y = (965, 472) if pl == 20322 else (964, 181)
+    if case in ('label_shift', 'both_shift'):
+        marker.center = marker.center[0] + 5, marker.center[1]
+        a, b, c, d = marker.box
+        marker.box = a + 5, b, c + 5, d
+        if case == 'both_shift':
+            x += 5
+    image[y-16:y+16, x-16:x+16] = get_button(MG_NEST_DISTANCE_STAR).templates[0].image
+    if case == 'covered':
+        image[y-6:y+6, x-6:x+6] = 0
+    if case == 'dim':
+        image[y-16:y+16, x-16:x+16] //= 2
+    matched = pin._pin_row(image, rows, spec)
+    assert bool(matched) == (case in ('aligned', 'shifted'))
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('pl', [20090, 20322])
+def test_a_missing_marker_resets_the_confirmation_pair(monkeypatch, pl):
+    ui, spec, target, fix = _session(monkeypatch, pl=pl)
+    x, y = (964, 181) if pl == 20322 else (965, 472)
+    reader = pin.NestPin()
+    seen = []
+    for _ in ui.loop():
+        ui.device.image[y-16:y+16, x-16:x+16] = (
+            0 if ui.turn == 1 else get_button(MG_NEST_DISTANCE_STAR).templates[0].image)
+        seen.append(reader.read(ui, spec, fix.position, target))
+    assert seen == [None, None, None] + [(124, 'treasure')] * 3
     ui.device.click.assert_not_called()
 
 
@@ -175,7 +222,7 @@ def test_20090_reading_is_stateful_and_cannot_bridge_a_lost_view(monkeypatch, ba
 
 
 @pytest.mark.parametrize('pl', [20090, 20322])
-@pytest.mark.parametrize('case', ['unconfirmed', 'partial', 'no_label', 'extra', 'one_row', 'confirmed'])
+@pytest.mark.parametrize('case', ['unconfirmed', 'partial', 'no_label', 'no_star', 'extra', 'one_row', 'confirmed'])
 def test_no_treasure_credit_from_the_distance_or_a_click_alone(monkeypatch, pl, case):
     ui, spec, target, _ = _session(monkeypatch, case, pl)
 
