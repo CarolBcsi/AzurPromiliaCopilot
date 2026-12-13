@@ -16,6 +16,7 @@ from assets.explore.asset import (
     MG_SUBMAP_CHALLENGE_CHECK,
     MG_SUBMAP_RESTART,
 )
+from module.base.button import get_button
 from module.ocr.ocr import DigitCounter
 from tasks.base.popup import (
     MINIGAME_START_BUTTON,
@@ -243,8 +244,19 @@ def _intercept(previous, here, target, interval):
     return (direct + max(-20., min(20., angle_diff(aim, direct)))) % 360.
 
 
-def _drawer(ui):
-    return ui.appear(MG_DRAWER_GOLD) and ui.appear(MG_DRAWER_SILVER) and ui.appear(MG_DRAWER_START)
+def _drawer(ui, course):
+    if not ui.appear(MG_DRAWER_START):
+        return False
+    if ui.appear(MG_DRAWER_GOLD) and ui.appear(MG_DRAWER_SILVER):
+        return True
+    # PL10077 and PL12061: five paragraphs of flight instructions
+    # move both medals down 124px. The Start button stays in place.
+    # Search the original icon templates without moving their saved buttons.
+    image = ui.device.image
+    if course.kind != 1 or getattr(image, 'shape', None) != (720, 1280, 3):
+        return False
+    return all(any(t.match(image, similarity=.88, search=area) for t in get_button(icon).templates)
+               for icon, area in ((MG_DRAWER_GOLD, (804, 427, 859, 478)), (MG_DRAWER_SILVER, (804, 459, 859, 510))))
 
 
 def _recross(stick, ui, course, index, approach, timer):
@@ -304,11 +316,11 @@ def _start(ui, spec, course):
                 if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat():
                     trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.5)
         if not trigger or trigger == 'overlay':
-            if not _drawer(ui):
+            if not _drawer(ui, course):
                 return False
         else:
             ui._mg_settle(1.4)
-    elif not _drawer(ui):
+    elif not _drawer(ui, course):
         return False
     previous = None
     started = False
@@ -330,7 +342,7 @@ def _start(ui, spec, course):
         previous = None
         if on_map or ui.handle_guide_card(interval=1.0) or started:
             continue
-        if _drawer(ui):
+        if _drawer(ui, course):
             ui.device.click(MG_DRAWER_START)
             started = True
             continue

@@ -443,6 +443,25 @@ def test_world_start_prefers_nearby_flight_over_cross_continent_detour(monkeypat
     assert ch4.kind == 'unresolved'
 
 
+def test_flight_near_water_keeps_real_cliffs_but_not_extrapolated_drops():
+    from tasks.map.control.control import _surface_height
+    from tasks.map.route.walk import load_walk
+
+    mesh = load_walk(101000).mesh
+    target = (-70.53, 573.59)
+    nearby = mesh.candidates(target, radius=4.)
+    assert min(mesh.height(t, target) for t in nearby) < 227.
+    assert min(_surface_height(mesh, t, target) for t in nearby) == pytest.approx(234.72, abs=.05)
+    for t in nearby:
+        if mesh.contains(t, target):
+            assert _surface_height(mesh, t, target) == pytest.approx(mesh.height(t, target))
+    # A real bridge over a valley must still have two separate floors.
+    bridge = (-63.7, 368.12)
+    mesh = load_walk(100000).mesh
+    heights = [_surface_height(mesh, t, bridge) for t in mesh.candidates(bridge) if mesh.contains(t, bridge)]
+    assert min(heights) < 141 and max(heights) > 161
+
+
 def test_nav_flight_climb_need_profiles_3d_cliff():
     nav = _DummyNav()
     # Valley (y~106m) -> cliff top flower 5900815 (y=153.9m): needs ~50m climb

@@ -526,6 +526,27 @@ def test_t02_pl10048_drawer_open_before_prompt_needs_all_medals(monkeypatch, ope
     assert ui._mg_trigger_prompt.call_count == int(not open_on_arrival)
 
 
+@pytest.mark.parametrize('pl', [10077, 12061])
+@pytest.mark.parametrize('bad', ['start', 'gold', 'silver', 'offset', 'other_course', None])
+def test_t02_flight_drawer_instructions_shift_both_medals_but_not_start(pl, bad):
+    import numpy as np
+
+    ui = _ui()
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    ui.device.image = frame
+    ui.appear.side_effect = lambda button: button == race.MG_DRAWER_START and bad != 'start'
+    course = race.Course.from_spec(minigame_spec(pl if bad != 'other_course' else 10039))
+    for label, icon in [('gold', race.MG_DRAWER_GOLD), ('silver', race.MG_DRAWER_SILVER)]:
+        if bad == label:
+            continue
+        template = race.get_button(icon).templates[0]
+        x, y, right, bottom = template.area
+        offset = 155 if bad == 'offset' and label == 'silver' else 124
+        frame[y+offset:bottom+offset, x:right] = template.image
+    assert race._drawer(ui, course) is (bad is None)
+    ui.device.click.assert_not_called()
+
+
 def test_t02_never_clicks_unidentified_overlay_or_partial_drawer():
     spec = minigame_spec(10048)
     for missing in (race.MG_DRAWER_GOLD, race.MG_DRAWER_SILVER, race.MG_DRAWER_START):

@@ -1,4 +1,5 @@
 """T05. Reconcile transformation and seed pickup with the actual challenge HUD."""
+import math
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -592,4 +593,158 @@ def test_t05_10101_confirmed_airborne_seed_at_231cm(monkeypatch, clock, airborne
     assert chick._pick_up(ui, spec, target, 18, 4, 112.35, chick.Timer(150).start(),
                           remaining=remaining, airborne=airborne) == expected
     chick.walk_pulse.assert_called_once()
+    ui.device.click.assert_not_called()
+
+
+class ChickReplay:
+    """Run the actual joystick decisions against a separate seed collision and score model."""
+
+    def __init__(self, clock, pid, *, speed=4.2, frame=.55, lag=.35, reject=None, layers=False):
+        self.clock = clock
+        self.spec = minigame_spec(pid)
+        self.seeds = tuple(self.spec.object_world_pos(o) for o in self.spec.objects_by_spawner(6021410))
+        # A horizontal timing benchmark projects both the game and the
+        # controller onto one floor. Only the layered replay uses 3D input.
+        self.remaining = list(self.seeds) if layers else [(x, z, self.spec.pos[2]) for x, z, _ in self.seeds]
+        npc = self.spec.object_world_pos(self.spec.objects_by_tag('npc')[0])
+        self.pos = (-363.23, -353.42) if pid == 10101 else npc[:2]
+        self.speed, self.frame, self.lag = speed, frame, lag
+        self.start = clock.now
+        self.reject, self.layers = reject, layers
+        self.flight = None
+        self.pulses, self.flaps = [], []
+        self.picked = {}
+        self.ui = SimpleNamespace(
+            minimap=SimpleNamespace(update=self.fix), loop=self.frames, appear=self.appear,
+            device=SimpleNamespace(image=object(), click=self.flap),
+            is_in_main=lambda: self.score() == len(self.seeds),
+            _mg_is_challenge_hud=lambda: self.score() < len(self.seeds),
+            _mg_claim_all_rewards=MagicMock(return_value=DONE),
+        )
+
+    def fix(self, *args, **kw):
+        return SimpleNamespace(position=self.pos, plane=self.spec.plane, camera=235., local=True,
+                               similarity=.98, inlier=.74)
+
+    def appear(self, button):
+        return button in (chick.MG_SUBMAP_CHALLENGE_CHECK, chick.CHICK_FLIGHT, chick.CHICK_SEED_LABEL)
+
+    def flap(self, button):
+        assert button == chick.CHICK_FLIGHT
+        self.flaps.append(self.pos)
+        if self.flight is None:
+            self.flight = self.clock.now
+        else:
+            # A descent passes through intermediate seed heights too.
+            self.flight = min(self.flight, self.clock.now - 33.)
+
+    def score(self):
+        return sum(t <= self.clock.now for t in self.picked.values())
+
+    def advance(self, dt, direction=None):
+        # Sweep at 25Hz and test EVERY seed, without knowing the controller's
+        # destination. The simplified horizontal replay measures route cost
+        # only. The PL10101 layered replay separately models a finite flight.
+        n = max(1, math.ceil(dt * 25))
+        for _ in range(n):
+            step = dt / n
+            self.clock.tick(step)
+            if self.flight is not None and self.clock.now - self.flight > 35.:
+                self.flight = None
+            flying = self.layers and self.flight is not None
+            if direction is not None:
+                distance = (2.7 if flying else self.speed) * step
+                self.pos = (self.pos[0] + distance * math.sin(direction),
+                            self.pos[1] + distance * math.cos(direction))
+            if self.layers:
+                # The two observed groups sit on ground at ~106m and
+                # ~107m. Rise over 2.6s, hold, then descend near the log.
+                floor = 106. if self.pos[0] < -360. else 107.
+                elapsed = self.clock.now - self.flight if flying else 0.
+                height = floor + 6.4 * min(1., elapsed / 2.6, (35. - elapsed) / 2.)
+                position = (*self.pos, height)
+            else:
+                position = self.pos
+            for i, seed in enumerate(self.seeds):
+                if i == self.reject or i in self.picked:
+                    continue
+                if math.dist(position, seed[:len(position)]) <= (1.45 if self.layers else 1.):
+                    self.picked[i] = self.clock.now + self.lag
+
+    def walk(self, device, heading, ms):
+        self.pulses.append((self.pos, ms))
+        self.advance(ms / 1000, math.radians(heading + 232.))
+
+    def frames(self, **kw):
+        timeout = kw.get('timeout', 8.)
+        timer = timeout if isinstance(timeout, chick.Timer) else chick.Timer(timeout)
+        timer.start()
+        while not timer.reached() and self.clock.now - self.start < 160.:
+            self.advance(self.frame)
+            self.ui.device.image = object()
+            yield None
+
+    def run(self, monkeypatch):
+        monkeypatch.setattr(chick, 'walk_pulse', self.walk)
+        monkeypatch.setattr(chick, '_score', lambda ui, total: self.score())
+        return chick._collect(self.ui, self.spec, self.remaining)
+
+
+@pytest.mark.parametrize('pid', [s.id for s in minigame_specs(types=[5])])
+@pytest.mark.parametrize('speed,frame', [(4.2, .55), (5.3, .8)])
+def test_t05_all_horizontal_routes_use_actual_positions_and_independent_pickups(clock, monkeypatch, pid, speed, frame):
+    replay = ChickReplay(clock, pid, speed=speed, frame=frame)
+    assert replay.run(monkeypatch) == DONE
+    assert replay.score() == len(replay.seeds)
+    assert not replay.remaining
+    assert replay.clock.now - replay.start < 150.
+    replay.ui._mg_claim_all_rewards.assert_called_once_with(replay.spec, require_chest=True)
+
+
+@pytest.mark.parametrize('frame,lag', [(.4, .35), (.55, 1.), (.8, .35), (1.1, .35)])
+def test_t05_10101_flight_then_return_to_the_second_seed_group(clock, monkeypatch, frame, lag):
+    replay = ChickReplay(clock, 10101, layers=True, frame=frame, lag=lag)
+    assert replay.run(monkeypatch) == DONE
+    assert replay.score() == 18 and not replay.remaining
+    visits = list(replay.picked)
+    # First stack up, the two 112.35m points, then down at the log.
+    assert visits[:9] == [0, 7, 6, 5, 8, 4, 3, 2, 1]
+    # The long transfer must reach the three low points without
+    # taking off early and leaving one underneath the second circuit.
+    assert visits[9:12] == [9, 10, 11]
+    assert len(replay.flaps) == 4
+    assert replay.clock.now - replay.start < 150.
+    replay.ui._mg_claim_all_rewards.assert_called_once_with(replay.spec, require_chest=True)
+
+
+@pytest.mark.parametrize('miss', [4, 9, 12])
+def test_t05_10101_airborne_low_or_last_seed_not_paid_is_never_credited(clock, monkeypatch, miss):
+    replay = ChickReplay(clock, 10101, layers=True, reject=miss)
+    assert replay.run(monkeypatch) == FAILED
+    assert replay.score() == 17 and miss not in replay.picked
+    assert replay.remaining == [replay.seeds[miss]]
+    replay.ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t05_pl10101_one_lift_can_show_an_intermediate_counter_before_the_top(clock, monkeypatch):
+    ui = _transformed()
+    spec = minigame_spec(10101)
+    top = (-368.548, -357.542, 112.35)
+    fix = ui.minimap.update.return_value
+    fix.position = (-368.13, -357.68)
+
+    def frames(**kw):
+        # 10:37:51.399 -> 10:37:52.211. The upper seed is still
+        # travelling to the counter when the first two reads agree.
+        for value in (3, 4, 4):
+            clock.tick(.4)
+            ui.device.image = value
+            yield None
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(chick, '_score', lambda ui, _: ui.device.image)
+    monkeypatch.setattr(chick, 'walk_pulse', MagicMock())
+    assert chick._pick_up(ui, spec, top, 18, 3, 108.836, chick.Timer(150).start(),
+                          remaining=[top], same_column=True, rising=True, previous_fix=fix) == 4
+    chick.walk_pulse.assert_not_called()
     ui.device.click.assert_not_called()

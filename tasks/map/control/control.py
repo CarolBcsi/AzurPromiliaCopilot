@@ -54,6 +54,15 @@ class LandingMotion(MotionModel):
     JUMP = False
 
 
+def _surface_height(mesh, triangle, point):
+    """Bound a nearby plane sample to the triangle's actual vertical extent."""
+    height = float(mesh.height(triangle, point))
+    if getattr(mesh, 'vertex_y', None) is not None and hasattr(mesh, 'triangles'):
+        values = mesh.vertex_y[mesh.triangles[triangle]]
+        height = min(max(height, float(values.min())), float(values.max()))
+    return height
+
+
 class MountMotion(MotionModel):
     """
     Ground mount motion model: varies widely by player kibo species, speed IV (`mount_speed.json`: 0.92-1.10x)
@@ -1057,18 +1066,11 @@ class MapControl(MountSnackMixin, NavState):
         if mesh is None:
             return None, None, None
 
-        def _clamped_height(tri, p):
-            hy = float(mesh.height(tri, p))
-            if getattr(mesh, 'vertex_y', None) is not None:
-                vy = mesh.vertex_y[mesh.triangles[tri]]
-                hy = min(max(hy, float(vy.min())), float(vy.max()))
-            return hy
-
         def _heights_at(pt, radius=2.0, exact=True):
             p = (float(pt[0]), float(pt[1]))
             if exact:
                 return [mesh.height(tri, p) for tri in mesh.candidates(p, radius=radius) if mesh.contains(tri, p)]
-            return [_clamped_height(tri, p) for tri in mesh.candidates(p, radius=radius)]
+            return [_surface_height(mesh, tri, p) for tri in mesh.candidates(p, radius=radius)]
 
         start_y = self.nav_height_here(start)
         if start_y is None:
@@ -1763,8 +1765,11 @@ class MapControl(MountSnackMixin, NavState):
             walk_g = self.nav_walk()
             mesh_g = getattr(walk_g, 'mesh', None) if walk_g is not None else None
             if mesh_g is not None:
+                # PL20117: a nearby sliver at y=234.7 extrapolated to
+                # y=226.2 over open water. The phantom cliff prevented
+                # dismount even at 2.32m, sending the mount into an orbit.
                 near_ys = [
-                    float(mesh_g.height(tr, waypoint.position))
+                    _surface_height(mesh_g, tr, waypoint.position)
                     for tr in mesh_g.candidates(waypoint.position, radius=4.0)
                 ]
                 target_has_drop = any(y < end_y - 3.0 for y in near_ys)

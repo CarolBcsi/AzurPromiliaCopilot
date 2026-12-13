@@ -286,7 +286,7 @@ def _can_cut_corner(spec, here, following):
 
 
 def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), remaining=(),
-             airborne=False, same_column=False, previous_fix=None):
+             airborne=False, same_column=False, previous_fix=None, rising=False):
     """Use only the transformed HUD. A pulse has its own release, even if a frame stalls."""
     # A previous pickup ended on a verified frame. Reuse its position
     # only to line up the next move. A higher score always needs two new
@@ -299,10 +299,15 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
     speed = 2.7 if airborne else 4.2
     settling = None
     vertical = None
+    settle_stack = Timer(2.6).start() if rising else None
     pulses = 0
     blocked = 0
     waypoints = list(via)
-    for _ in ui.loop(skip_first=False, timeout=24. if via else 16.):
+    # PL10101: from the log to the second group is 24m, more than six
+    # ordinary strides at the observed airborne speed with a slow HUD.
+    transfer = bool(collected and previous_fix is not None
+                    and math.dist(previous_fix.position, target[:2]) > 18.)
+    for _ in ui.loop(skip_first=False, timeout=24. if via or transfer else 16.):
         if budget.reached() or ui.appear(POPUP_CONFIRM):
             return None
         if settling is not None and not settling.reached():
@@ -340,11 +345,15 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             if vertical.reached():
                 return None
             continue
-        if pulses >= 6 + 2 * len(via):
+        if pulses >= (8 if transfer else 6) + 2 * len(via):
             return None
         at_column = (same_column and origin is not None and math.dist(origin, fix.position) < .4
                      and _column_pickup(fix.position, target, remaining, 1))
         if distance <= .7 or at_column:
+            if settle_stack is not None and not settle_stack.reached():
+                # The same lift produced 2 -> 3 -> 4 in two separate
+                # readings. Do not toggle flight off between them.
+                continue
             if target[2] <= height + 1.3 and not same_column:
                 # Close on the right layer: let a delayed pickup settle without moving.
                 continue
@@ -388,7 +397,12 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
         # a full 1.8 s pulse fits inside the remaining leg beyond 13.5 m.
         cap = 2.2 if airborne else 1.8 if collected and not waypoints and gap > 13.5 else 1.15
         duration = min(.45 if not pulses and not collected else cap, max(.10, (gap - .25) / speed))
-        if not collected and pulses and gap < 5.:
+        # A low board and an overhead seed can share the same horizontal
+        # route. PL10104 also has three same-height seeds just 1.1m apart.
+        # Avoid carrying a fast ground stride into a second nearby column.
+        crowded = not waypoints and any(
+            p[:2] != target[:2] and math.dist(p[:2], target[:2]) <= 1.8 for p in remaining)
+        if (not collected and pulses and gap < 5.) or (crowded and not airborne):
             duration = min(duration, max(.10, (gap - .25) / 5.3))
         logger.info(f'T05 pl={spec.id}: {fix.position} -> {aim}, {gap:.2f}m, '
                     f'camera={fix.camera:.0f}, stick={heading:.0f}, duration={duration:.2f}s')
@@ -456,17 +470,24 @@ def _collect(ui, spec, seeds):
             available = seeds
         # A confirmed ascent can lead straight into a sequence of high seeds.
         # On PL10101 the chick crossed both 112.35 m seeds in the next 20 s.
-        high = []
-        if flight_window is not None and not flight_window.reached():
-            high = [p for p in available if abs(p[2] - height) <= 1.2 and math.dist(fix.position, p[:2]) <= 12.]
-        column = [p for p in available if p[:2] == last_column]
-        dest = min(column or high or available, key=lambda p: math.dist(here, p))
         collected = total - len(seeds)
+        flying = flight_window is not None and not flight_window.reached()
+        # PL10101 after the 24m transfer: the next two ground seeds are
+        # 7.3m and 7.6m apart. Climbing to the closer elevated route first
+        # leaves an isolated low seed below the chick. Finish this level
+        # before switching height, with the current column taking priority.
+        nearest = min(available, key=lambda p: math.dist(here, p))
+        radius = 12. if flying else min(12., math.dist(here, nearest) + 1.)
+        level = [p for p in available if collected and abs(p[2] - height) <= 1.2
+                 and math.dist(fix.position, p[:2]) <= radius]
+        column = [p for p in available if p[:2] == last_column]
+        dest = min(column or level or available, key=lambda p: math.dist(here, p))
         via = _bypass_pair(spec, fix.position, dest) if collected else []
         if via:
             logger.info(f'T05 pl={spec.id}: bypassing transformation pair via {via}')
         count = _pick_up(ui, spec, dest, total, collected, height, budget, via=via, remaining=seeds,
-                         airborne=bool(high and not column and not via), same_column=bool(column),
+                         airborne=bool(flying and level and not column and not via), same_column=bool(column),
+                         rising=bool(flying and column and dest[2] > height + 1.3),
                          previous_fix=fix if same_frame else None)
         previous_frame = None
         stack = sorted((p for p in seeds if p[:2] == dest[:2]), key=lambda p: abs(p[2] - height))

@@ -228,6 +228,22 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def route_walk(self, via, stop, threshold=None, height=None):
         target = getattr(stop, 'target', None)
+        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 31 and target.ref == 20241
+                and not via and threshold is None and height is None and target.position == stop.position):
+            # PL20241: dashing 49.1 m and 24.9 m out carried the landing
+            # 6.8 m and 14.2 m past a deck with only 2.4 m of clear margin.
+            # Keep the long approach and the ground fallback intact.
+            inherited = 'FLY_DASH_REMAIN' not in vars(self)
+            previous = self.FLY_DASH_REMAIN
+            try:
+                self.FLY_DASH_REMAIN = max(previous, 64.)
+                logger.info(f'T31 pl={target.ref}: final {self.FLY_DASH_REMAIN:.0f}m without a flight dash')
+                return super().route_walk(via, stop)
+            finally:
+                if inherited:
+                    del self.FLY_DASH_REMAIN
+                else:
+                    self.FLY_DASH_REMAIN = previous
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 28
                 and threshold is None and height is None):
             from tasks.explore.minigames.cage_route import cage_landing, landed_near_cage
@@ -290,7 +306,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 return 3.5
             # The NPC and the cage are solid. Approach the interaction area first, then
             # require the actual dialogue or rescue objective before doing anything there.
-            if target.spawner == 26:
+            # PL20040: the landing stopped 2.25m from the map marker
+            # but within 1.2m of the race sign. The race rechecks its
+            # actual entrance and drawer before accepting any start.
+            if target.spawner in (2, 26):
                 return 2.6
             if target.spawner == 28:
                 return 3.6

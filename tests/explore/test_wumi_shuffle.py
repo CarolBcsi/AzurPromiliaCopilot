@@ -689,3 +689,78 @@ def test_wumi_unchanged_approach_on_other_decks_and_activities(pl):
 
     original = minigame_spec(pl).to_route_target()
     assert crate_route_target(original) == original
+
+
+@pytest.mark.parametrize('result', ['arrive', 'timeout', 'unreachable', 'interrupted'])
+def test_pl20241_only_the_direct_final_flight_omits_late_dashes(monkeypatch, result):
+    import math
+
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.explore.minigames.wumi_shuffle import crate_route_target
+    from tasks.map.route.planner import RouteStop
+
+    ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
+    target = crate_route_target(minigame_spec(20241).to_route_target())
+    stop = RouteStop(target.position, 'minigame', target=target)
+    inherited = ui.FLY_DASH_REMAIN
+    assert 'FLY_DASH_REMAIN' not in vars(ui)
+    seen = []
+
+    def route(self, via, destination, threshold=None, height=None):
+        assert not via and destination is stop and threshold is None and height is None
+        seen.append(self.FLY_DASH_REMAIN)
+        if result == 'interrupted':
+            raise RuntimeError('interrupted')
+        return result
+
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', route)
+    if result == 'interrupted':
+        with pytest.raises(RuntimeError, match='interrupted'):
+            ui.route_walk([], stop)
+    else:
+        assert ui.route_walk([], stop) == result
+    assert len(seen) == 1
+    # S 15:13:28 was still 86 m away. The next dash and T 15:50:30
+    # were both too close to the same deck. Earlier travel is unaffected.
+    for here in ((823.5, 1067.5), (847.7, 1066.6)):
+        assert inherited < math.dist(here, target.position) < seen[0]
+    assert math.dist((787.1, 1071.6), target.position) > seen[0]
+    assert 'FLY_DASH_REMAIN' not in vars(ui) and ui.FLY_DASH_REMAIN == inherited
+
+
+@pytest.mark.parametrize('pl, via, threshold, height', [
+    (20240, [], None, None), (20242, [], None, None), (20243, [], None, None),
+    (20083, [], None, None), (20066, [], None, None), (20241, [(850., 1050.)], None, None),
+    (20241, [], .8, None), (20241, [], None, 228.6),
+])
+def test_t31_dash_policy_never_changes_other_targets_or_custom_approaches(monkeypatch, pl, via, threshold, height):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.map.route.planner import RouteStop
+
+    ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
+    ui.FLY_DASH_REMAIN = 19.
+    target = minigame_spec(pl).to_route_target()
+    stop = RouteStop(target.position, 'minigame', target=target)
+    calls = []
+
+    def route(self, points, destination, **kwargs):
+        calls.append((points, destination, kwargs, self.FLY_DASH_REMAIN))
+        return 'arrive'
+
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', route)
+    assert ui.route_walk(via, stop, threshold, height) == 'arrive'
+    assert calls == [(via, stop, {'threshold': threshold, 'height': height}, 19.)]
+    assert ui.FLY_DASH_REMAIN == 19.
+
+
+def test_pl20241_preserves_a_more_conservative_instance_setting(monkeypatch):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.map.route.planner import RouteStop
+
+    ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
+    ui.FLY_DASH_REMAIN = 80.
+    target = minigame_spec(20241).to_route_target()
+    stop = RouteStop(target.position, 'minigame', target=target)
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', lambda self, *a, **k: self.FLY_DASH_REMAIN)
+    assert ui.route_walk([], stop) == 80.
+    assert ui.FLY_DASH_REMAIN == 80.

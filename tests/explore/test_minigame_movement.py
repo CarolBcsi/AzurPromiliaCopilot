@@ -263,7 +263,7 @@ def test_solid_cage_and_npc_use_interaction_range_at_the_route_endpoint():
     from tasks.map.route.planner import RouteStop
 
     mg = WorldMinigames.__new__(WorldMinigames)
-    for pl, expected in [(10236, 3.5), (12039, 2.6), (11006, 3.6), (10172, mg.STOP_THRESHOLD)]:
+    for pl, expected in [(10236, 3.5), (12039, 2.6), (11006, 3.6), (20040, 2.6), (10172, mg.STOP_THRESHOLD)]:
         target = minigame_spec(pl).to_route_target()
         assert mg.route_threshold(RouteStop(target.position, 'minigame', target=target)) == expected
 
