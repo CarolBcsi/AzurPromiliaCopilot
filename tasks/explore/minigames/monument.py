@@ -394,6 +394,14 @@ class MonumentSquare:
         # but those steps were outside the angle for a directional push.
         if actions == START and self._start_from_here():
             return True
+        if actions == START and click and self.spec.id == 20389 and game_lang() == 'cn':
+            from tasks.explore.minigames.monument_gap import start_from_east
+
+            # Inspect the approach before moving to the default flank.
+            # The second leg of that walk can enter the southern encounter.
+            started = start_from_east(self, step)
+            if started is not None:
+                return started
         flank = approach_flank(ui.minimap.position, step)
         if click and actions == PUSH and self.spec.id == 20386:
             from tasks.explore.minigames.monument_west import approach_fourth
@@ -543,6 +551,13 @@ class MonumentSquare:
         # A nearby tablet may have an identical row. Do not use it as evidence of this slide.
         close = math.dist(here, target[:2]) <= 2.45
         isolated = all(p == target or math.dist(here, p[:2]) > 2.45 for p in self.tablets)
+        if (self.spec.id == 20385 and game_lang() == 'cn' and close and isolated
+                and remaining and remaining[0]['action'] == 'toggle_za'):
+            from tasks.explore.minigames.monument_corner import verify_south
+
+            verified = verify_south(self, target)
+            if verified is not None:
+                return verified
         if close and isolated and self._row(PUSH):
             return True
         later = next((s for s in remaining if s.get('box_pos') == target), None)

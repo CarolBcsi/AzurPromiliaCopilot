@@ -1,4 +1,5 @@
-"""Reproduce the 4cm distance margin between the last two tablets in PL20388."""
+"""Confirm the approach to a narrow entrance and the last two tablets in PL20388."""
+import math
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -8,6 +9,71 @@ import pytest
 from tasks.explore.minigames import monument, monument_gap, runner
 from tasks.explore.minigames.data import minigame_spec, solve_t13_monument_square
 from tasks.map.route.walk import load_walk
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'hp', 'no_row', 'ambiguous', 'wild', 'battle', 'gate', 'frozen', 'wrong_layer', 'unknown',
+    'drift', 'stalled', 'bad_cone', 'global',
+])
+def test_20389_from_route_stop_only_the_isolated_north_approach_is_allowed(monkeypatch, bad):
+    from tasks.map.control.waypoint import GotoController
+
+    spec = minigame_spec(20389)
+    step = solve_t13_monument_square(spec)[0]
+    ui = Mock()
+    ui.nav_walk.side_effect = load_walk
+    ui.minimap.position = (1000.3, 1375.)
+    ui.nav_height_here.return_value = 164. if bad == 'wrong_layer' else 171.91
+    ui.nav_flight_clear_of_gates.return_value = bad != 'gate'
+    ui.nav_gate_at.return_value = False
+    ui.is_in_main.return_value = ui.is_hp_bar.return_value = ui._has_nav_context.return_value = True
+    ui.is_mounted.return_value = ui.is_flying.return_value = ui.appear.return_value = False
+    ui.is_field_combat.return_value = ui.is_auto_fighting.return_value = ui.is_combo.return_value = False
+    ui.FLEE_HP = .4
+    ui.hp_ratio.side_effect = lambda: .82 if bad == 'hp' and ui.step >= 2 else .9
+    ui.field_special_kibo.return_value = None
+    ui.field_kibo_plates.side_effect = lambda: [1] if bad == 'wild' and ui.step >= 2 else []
+    board = monument.MonumentSquare(ui, spec)
+    board._walk = Mock(side_effect=AssertionError)
+    monkeypatch.setattr(monument, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(monument_gap, 'enemy_bars', lambda _: [1] if bad == 'battle' and ui.step >= 2 else [])
+
+    def frames(**kw):
+        for ui.step in range(42):
+            ui.device.image = np.full((720, 1280, 3), 1 if bad == 'frozen' else ui.step % 4 * 39, np.uint8)
+            yield
+
+    def pulse(device, direction, ms):
+        assert 180 <= ms <= 900
+        x, y = ui.minimap.position
+        r = math.radians(direction + 51. + GotoController.CONE_OFFSET)
+        arc = ms * 1.3 / 1000.
+        if bad == 'drift':
+            ui.minimap.position = (991.93, 1368.35)
+        elif bad != 'stalled':
+            ui.minimap.position = x + arc * math.sin(r), y + arc * math.cos(r)
+            assert math.dist(ui.minimap.position, (988.9, 1364.)) >= 7.
+
+    def read(_):
+        if bad == 'no_row':
+            return []
+        text = '推动' if bad == 'unknown' else '开启玩法'
+        return [SimpleNamespace(ocr_text=text, center=(823, 364), button='start')] * (2 if bad == 'ambiguous' else 1)
+
+    ui.loop.side_effect = frames
+    ui.minimap.update.side_effect = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, local=bad != 'global', plane=101000, camera=None if bad == 'bad_cone' else 51.,
+        similarity=.92, inlier=.82)
+    monkeypatch.setattr(monument_gap, 'walk_pulse', pulse)
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', read)
+    assert board._pose(step, monument.START) is (bad is None)
+    if bad is None:
+        ui.device.click.assert_called_once_with('start')
+        assert math.dist(ui.minimap.position, step['box_pos'][:2]) <= 2.35
+    else:
+        ui.device.click.assert_not_called()
+    ui.field_fight.assert_not_called()
+    board._walk.assert_not_called()
 
 
 @pytest.mark.parametrize('bad', [

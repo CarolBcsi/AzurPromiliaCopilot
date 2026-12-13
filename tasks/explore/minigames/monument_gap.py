@@ -13,6 +13,23 @@ from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.navmesh import WATER_TAG
 
+_NORTH = ((997., 1373.6), (993.7, 1372.4), (991.7, 1370.6))
+
+
+def _northern_leg(board, here, end, height):
+    from tasks.explore.minigames.monument import _switch_leg
+
+    ui, spec = board.ui, board.spec
+    mesh = ui.nav_walk(spec.plane).mesh
+    if not _switch_leg(ui, spec, here, end, height, board.tablets):
+        return False
+    for pos in (here, *_samples(here, end, .25)):
+        y = _floor(mesh, pos)
+        if (y is None or abs(y - height) > .45 or ui.nav_gate_at(spec.plane, pos)
+                or math.dist(pos, (988.9, 1364.)) < 7.):
+            return False
+    return True
+
 
 def start_from_east(board, step):
     """PL20389: approach the exposed first tablet before entering the gap between three stones."""
@@ -21,13 +38,19 @@ def start_from_east(board, step):
 
     ui, spec = board.ui, board.spec
     box = step['box_pos']
-    if (spec.plane != 101000 or spec.type != 13 or box != (990.123, 1370.417, 171.88)
-            or ui.minimap.position is None or math.dist(ui.minimap.position, (992.67, 1369.27)) > 1.):
+    origin = ui.minimap.position
+    if (spec.id != 20389 or spec.plane != 101000 or spec.type != 13 or box != (990.123, 1370.417, 171.88)
+            or origin is None):
+        return None
+    # 06:18:59 the ordinary two-stage walk passed the safe eastern
+    # stance and reached the elite group at the south edge of the board.
+    north = math.dist(origin, (1000.3, 1375.)) <= 1.
+    if not north and math.dist(origin, (992.67, 1369.27)) > 1.:
         return None
     # 03:09:20: at (991.04,1368.50) two tablets were within
     # 2.3 m. The character took damage beside the southern encounter.
     # Move north of that stance. Never use a start prompt to push.
-    east = (991.70, 1370.60)
+    east = _NORTH[-1]
     if not ui._has_nav_context() or len(board.tablets) != 3:
         return False
     walk = ui.nav_walk(spec.plane)
@@ -36,7 +59,10 @@ def start_from_east(board, step):
         return False
     previous = health = None
     moved = False
-    for _ in ui.loop(skip_first=False, timeout=12.):
+    route = _NORTH if north else ()
+    last = pending = None
+    steps = 0
+    for _ in ui.loop(skip_first=False, timeout=54. if north else 12.):
         image = ui.device.image
         if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or board._active()
                 or ui.appear(POPUP_CONFIRM) or ui.is_flying() or ui.is_mounted() or ui.is_field_combat()
@@ -54,6 +80,39 @@ def start_from_east(board, step):
             return False
         floor = _floor(mesh, here)
         if floor is None or abs(floor - box[2]) > .45:
+            return False
+        if route:
+            from tasks.explore.minigames.monument_corner import _steady
+            from tasks.map.control.waypoint import MotionModel
+
+            if (fix.camera is None or not math.isfinite(fix.camera) or math.dist(here, (988.9, 1364.)) < 7.
+                    or math.dist(here, last or origin) > (2. if steps else .45)):
+                return False
+            current = here, fix.camera, image[120:540:8, 240:1060:8].copy()
+            if not _steady(previous, current):
+                previous = current
+                continue
+            previous = None
+            gap = math.dist(here, route[0])
+            if pending is not None and gap > pending - .12:
+                return False
+            ui.nav_height_track(here)
+            if gap <= .8:
+                route = route[1:]
+                if not route:
+                    moved = True
+                    continue
+                gap = math.dist(here, route[0])
+            if steps >= 14 or not _northern_leg(board, here, route[0], box[2]):
+                return False
+            steps += 1
+            last, pending = here, gap
+            duration = min(900, max(180, round(1000 * (gap - .28) / MotionModel.WALK_SPEED)))
+            logger.info(f'T13 pl=20389: approach from the north via {route[0]} at {here}')
+            walk_pulse(ui.device, bearing(here, route[0]) - fix.camera - GotoController.CONE_OFFSET, duration)
+            ui._mg_settle(.45)
+            continue
+        if north and (math.dist(here, east) > .8 or math.dist(here, (988.9, 1364.)) < 7.):
             return False
         rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image) if 300 <= r.center[1] <= 427]
         if rows and (len(rows) != 1 or rows[0].ocr_text.strip() != '开启玩法'
