@@ -1070,7 +1070,18 @@ def clear_camp(ui, spec):
     reward = spec.object_world_pos(chests[0])
     waves = len(guards) if spec.type == 3 else 0
     interval = float(spec.parsed_params().get('waveIntervals', 0))
-    ui._mg_dismount()
+    checking_lid = False
+    if (spec.id == 20307 and spec.type == 12 and spec.plane == 101000 and game_lang() == 'cn'
+            and len(guards) == 1 and not spec.is_three_star):
+        from tasks.explore.minigames.camp_chest import prepare_camp_arrival
+
+        outcome = prepare_camp_arrival(ui, spec, reward)
+        if outcome == 'combat':
+            checking_lid = True
+        elif outcome is not None:
+            return outcome
+    else:
+        ui._mg_dismount()
     # PL10096 and PL20122 were still at 2/3 after 100 s. PL20323 was fighting an elite at 90 s.
     deadline = time.monotonic() + (300 if waves else 180)
     checked = set()
@@ -1084,7 +1095,6 @@ def clear_camp(ui, spec):
     visited_core = False
     returned = False
     rechecked = False
-    checking_lid = False
     stepped_away = False
     checked_anchor = False
     visited_anchor = False

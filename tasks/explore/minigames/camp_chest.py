@@ -13,9 +13,53 @@ from tasks.chest.indicator import chest_indicators
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camps import _close_plate, _protected
+from tasks.map.control.state import MOUNT_AREA
 from tasks.map.keywords import WorldInteraction_23
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
+
+
+def _saddle_colour(image):
+    """Distinguish a white saddle on yellow scenery from a yellow saddle inside the HUD ring."""
+    if getattr(image, 'shape', ()) != (720, 1280, 3):
+        return None
+    x1, y1, x2, y2 = MOUNT_AREA
+    r, g, b = cv2.split(image[y1+15:y2-15, x1+15:x2-15].astype(np.int16))
+    white = np.count_nonzero((r > 200) & (g > 200) & (b > 200))
+    yellow = np.count_nonzero((r > 220) & (g > 180) & (b < 170) & (r - b > 60))
+    # PL20307/20313: 243–289 white and 4–26 yellow in the central 30px
+    # while walking. The 12 mounted frames had 0–35 white, 234–431 yellow.
+    if white >= 200 and yellow <= 50:
+        return 'white'
+    if yellow >= 180 and white <= 70:
+        return 'yellow'
+    return None
+
+
+def prepare_camp_arrival(ui, spec, reward):
+    """PL20307: tapping the white saddle at 1.4m took off and carried the player 24.6m away."""
+    image = ui.device.image
+    if (getattr(image, 'shape', ()) != (720, 1280, 3) or not ui.is_in_main()
+            or ui.appear(POPUP_CONFIRM) or ui._mg_is_challenge_hud()):
+        return FAILED
+    if _protected(ui) or _close_plate(image):
+        return SKIP
+    if ui.is_mounted() and not ui.is_flying():
+        colour = _saddle_colour(image)
+        if colour is None:
+            return FAILED
+        if colour == 'white':
+            fix = ui.minimap.update(image, rotation=False)
+            if (not fix.local or fix.plane != spec.plane or fix.position is None
+                    or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, reward[:2]) > 1.8):
+                return FAILED
+            logger.info('T12 pl=20307: yellow background around the white saddle, keeping off the mount button')
+            outcome = face_camp_chest(ui, spec, fix.position, reward, time.monotonic() + 12.)
+            return FAILED if outcome is None else outcome
+    ui._mg_dismount()
+    if ui.is_mounted() or ui.is_flying() or _saddle_colour(ui.device.image) != 'white':
+        return FAILED
+    return None
 
 
 def face_camp_chest(ui, spec, start, reward, deadline):
@@ -52,7 +96,11 @@ def face_camp_chest(ui, spec, start, reward, deadline):
         # PL20313: up to 979 yellow background pixels behind the white
         # saddle. Permit only a camera drag until the saddle reads on foot.
         mounted = ui.is_mounted()
-        if mounted and (spec.id != 20313 or ui.nav_riding or ui.mount_dash_ready() or ui.mount_satiety() is not None):
+        if spec.id in (20307, 20313):
+            if (ui.nav_riding or ui.mount_dash_ready() or ui.is_fly_up_visible() or ui.mount_satiety() is not None
+                    or _saddle_colour(image) != 'white'):
+                return FAILED
+        elif mounted:
             return FAILED
         if ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy_bars(image):
             return FAILED if mounted else 'combat'

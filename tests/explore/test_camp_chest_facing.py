@@ -9,6 +9,7 @@ import pytest
 from tasks.chest.indicator import ChestIndicator
 from tasks.explore.minigames import camp_chest, camps
 from tasks.explore.minigames.data import minigame_spec
+from tasks.map.control.state import NavState
 from tasks.map.keywords import WorldInteraction_23, WorldInteraction_24
 from tasks.map.resource.resource import bearing
 from tasks.map.route.walk import load_walk
@@ -18,7 +19,19 @@ RETURNS = {
     20283: ((-86.08, 391.79), 303.2, (912, 505)),
     20313: ((63.23, 851.1), 292.8, (440, 526)),
     20291: ((286.93, 492.17), 317.5, (790, 453)),
+    20307: ((615.39, 1270.67), 332.1, (559, 551)),
 }
+
+
+def _saddle(ui, *, background, white=277, yellow=10):
+    area = ui.device.image[536:596, 38:98]
+    area[:] = 0
+    core = np.zeros((900, 3), np.uint8)
+    core[:white] = 240
+    core[white:white+yellow] = (244, 216, 85)
+    area[15:45, 15:45] = core.reshape(30, 30, 3)
+    if background:
+        area[:4, :57] = (255, 215, 83)
 
 
 def _session(monkeypatch, pid, bad=None):
@@ -29,19 +42,22 @@ def _session(monkeypatch, pid, bad=None):
     ui.chest_count = 0
     ui.step = -1
     ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    if pid in (20307, 20313):
+        _saddle(ui, background=True)
     ui.minimap.position = spec.pos[:2] if pid == 20313 else start
     ui.nav_walk.return_value = load_walk(spec.plane)
     ui.nav_gate_at.return_value = False
     ui.nav_height_here.side_effect = lambda _: reward[2] - 4.65 if bad == 'cliff' else reward[2]
     ui.nav_riding = bad == 'riding'
     ui.mount_dash_ready.return_value = False
+    ui.is_fly_up_visible.return_value = False
     ui.mount_satiety.return_value = None
     ui.is_in_main.return_value = ui._has_nav_context.return_value = True
     ui._mg_is_challenge_hud.return_value = ui.is_combo.return_value = False
     ui.is_auto_fighting.return_value = False
     ui.appear.side_effect = lambda *a, **k: bad == 'popup' and ui.step == 3
     ui.is_field_combat.side_effect = lambda: bad == 'combat' and ui.step == 3
-    ui.is_mounted.side_effect = lambda: (pid == 20313 and ui.step in (0, 1)) or (bad == 'mount' and ui.step == 3)
+    ui.is_mounted.side_effect = lambda: NavState.is_mounted(ui) or (bad == 'mount' and ui.step == 3)
     ui.is_flying.side_effect = lambda: bad == 'flying' and ui.step == 1
     ui.field_kibo_plates.side_effect = lambda: [1] if (bad, ui.step) in [('plate', 1), ('late_plate', 3)] else []
     ui.field_special_kibo.side_effect = lambda: 'rare' if bad == 'rare' and ui.step == 3 else None
@@ -56,6 +72,8 @@ def _session(monkeypatch, pid, bad=None):
             return
         for i in range(3 if bad == 'one' else 4):
             ui.step = i
+            if pid in (20307, 20313) and i == 2 and bad != 'yellow':
+                _saddle(ui, background=False)
             if not (bad == 'frozen' and i == 3):
                 ui.device.image[60:100, 150:190] = 45 * i
             yield None
@@ -110,11 +128,13 @@ def test_1m_chest_needs_two_fresh_rows_and_confirmed_disappearance(monkeypatch, 
     ui, spec, _ = _session(monkeypatch, pid, bad)
     assert camps.clear_camp(ui, spec) == (DONE if bad is None else FAILED)
     assert ui.chest_count == int(bad is None)
-    assert ui._mg_move_to.call_count == int(pid != 20283)
+    assert ui._mg_move_to.call_count == int(pid in (20313, 20291))
+    if pid == 20307:
+        ui._mg_dismount.assert_not_called()
     ui.field_fight.assert_not_called()
     ui.joystick.camera_turn.assert_called_once()
     angle, = ui.joystick.camera_turn.call_args.args
-    assert 20. < abs(angle) <= 65. and (angle < 0) == (pid == 20313)
+    assert 20. < abs(angle) <= 65. and (angle < 0) == (pid in (20307, 20313))
     retries = [c for c in ui.interact_until_gone.call_args_list if c.kwargs.get('taps') == 1]
     assert len(retries) == int(bad in (None, 'stays'))
 
@@ -147,6 +167,64 @@ def test_riding_cannot_use_the_20313_yellow_background_recheck(monkeypatch):
     ui, spec, _ = _session(monkeypatch, 20313, 'riding')
     assert camps.clear_camp(ui, spec) == FAILED
     ui.joystick.camera_turn.assert_not_called()
+    assert not ui.chest_count
+
+
+@pytest.mark.parametrize('bad', [
+    'yellow', 'unclear', 'riding', 'dash', 'flyup', 'satiety', 'flying', 'plate', 'rare', 'close', 'popup', 'cliff',
+])
+def test_20307_white_saddle_does_not_authorize_a_tap(monkeypatch, bad):
+    ui, spec, _ = _session(monkeypatch, 20307, bad)
+    assert ui.is_mounted() and camp_chest._saddle_colour(ui.device.image) == 'white'
+    if bad == 'unclear':
+        _saddle(ui, background=True, white=129, yellow=97)
+    ui.mount_dash_ready.return_value = bad == 'dash'
+    ui.is_fly_up_visible.return_value = bad == 'flyup'
+    ui.mount_satiety.return_value = .5 if bad == 'satiety' else None
+    assert camps.clear_camp(ui, spec) in (SKIP, FAILED)
+    ui._mg_dismount.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+    ui.field_fight.assert_not_called()
+    if bad in ('unclear', 'riding', 'dash', 'flyup', 'satiety', 'flying', 'plate', 'cliff'):
+        ui.joystick.camera_turn.assert_not_called()
+    assert not ui.chest_count
+
+
+@pytest.mark.parametrize('landed', [False, True, None])
+def test_20307_real_yellow_saddle_still_needs_a_verified_dismount(monkeypatch, landed):
+    ui, spec, _ = _session(monkeypatch, 20307)
+    _saddle(ui, background=False, white=25, yellow=234)
+    assert ui.is_mounted() and camp_chest._saddle_colour(ui.device.image) == 'yellow'
+    if landed:
+        ui._mg_dismount.side_effect = lambda: _saddle(ui, background=False)
+    elif landed is None:
+        ui._mg_dismount.side_effect = lambda: _saddle(ui, background=False, white=129, yellow=97)
+    ui.interact_until_gone.side_effect = lambda *a, **k: True
+    assert camps.clear_camp(ui, spec) == (DONE if landed else FAILED)
+    ui._mg_dismount.assert_called_once()
+    assert ui.interact_until_gone.call_count == int(landed is True)
+    assert ui.chest_count == int(landed is True)
+    ui._mg_move_to.assert_not_called()
+
+
+def test_20281_close_plate_at_the_chest_still_stops_the_return(monkeypatch):
+    ui, _, _ = _session(monkeypatch, 20283)
+    spec = minigame_spec(20281)
+    ui.minimap.position = (108.83, 723.38)
+
+    def move(plane, target, **kw):
+        assert plane == spec.plane and target == spec.pos and not kw['allow_fly']
+        ui.minimap.position = (108.88, 724.16)
+        return False
+
+    ui._mg_move_to.side_effect = move
+    monkeypatch.setattr(camps, '_close_plate', lambda _: ui._mg_move_to.called)
+    assert camps.clear_camp(ui, spec) == SKIP
+    ui._mg_move_to.assert_called_once()
+    ui._mg_face_nearby.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+    ui.field_fight.assert_not_called()
     assert not ui.chest_count
 
 
