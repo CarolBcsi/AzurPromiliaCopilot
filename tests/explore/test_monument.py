@@ -491,6 +491,56 @@ def _inspection_board(monkeypatch, pl, positions, action):
     return monument.MonumentSquare(ui, spec)
 
 
+def _night_switch(colour=(255, 156, 80)):
+    import cv2
+    import numpy as np
+
+    image = np.zeros((720, 1280, 3), dtype=np.uint8)
+    image[405:490, 355:967] = (42, 100, 203)  # Nearby blue tiles.
+    cv2.ellipse(image, (817, 586), (93, 65), 0, 89, 271, colour, 14)
+    return image
+
+
+@pytest.mark.parametrize('bad', [None, 'unchanged', 'obscured', 'mixed', 'solid', 'other', 'jp',
+                                 'far', 'multiple', 'one_blue'])
+def test_pl10182_night_switch_requires_stable_row_and_local_colour_change(monkeypatch, bad):
+    original = monument.pillar_up
+    here = (224., 350.13) if bad == 'far' else (222.51, 350.13)
+    board = _inspection_board(monkeypatch, 10182, [here, here], monument.PRESS)
+    monkeypatch.setattr(monument, 'pillar_up', original)
+    monkeypatch.setattr(monument, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    ui = board.ui
+    point = solve_t13_monument_square(board.spec)[0]['pos']
+    image = _night_switch()
+    ui.device.image = image
+    assert original(image) is False
+    assert monument._night_pillar(image) is True
+    if bad == 'other':
+        assert board._pillar_state((221.053, 353.491, 142.784)) is False
+        return
+    if bad == 'mixed':
+        image[520:630, 866:904] = (20, 98, 251)
+    if bad == 'solid':
+        image[519:650, 699:837] = (255, 156, 80)
+    if bad == 'multiple':
+        runner.OCR_MG_INTERACT.detect_and_ocr.return_value *= 2
+    board._walk = lambda *a, **k: True
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **kw: ('按压', '按压'))
+
+    def frames(**kwargs):
+        for i in range(2):
+            if ui.clicks and bad != 'unchanged':
+                lost = bad == 'obscured' or (bad == 'one_blue' and i)
+                ui.device.image = _night_switch((0, 0, 0) if lost else (20, 98, 251))
+            yield i
+
+    ui.loop = frames
+    assert board._toggle(point) == (bad is None)
+    assert ui.clicks == (['按压'] if bad in (None, 'unchanged', 'obscured', 'one_blue') else [])
+    assert (point in board.raised) == (bad is not None)
+    assert not ui.tried_reward
+
+
 @pytest.mark.parametrize('bad', [None, 'neighbour', 'stale', 'motion', 'multiple', 'overlay', 'wrong_row'])
 def test_pl20386_landing_evidence_is_independent_of_the_next_push_angle(monkeypatch, bad):
     here = [(747.25, -148.80), (747.27, -148.80)]

@@ -9,6 +9,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from module.base.lang import game_lang
 from module.base.words import row_word, variants
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
@@ -37,6 +38,28 @@ def pillar_up(image):
             pixels = cv2.countNonZero(mask[:, area])
             if pixels >= 3500 and pixels > 2 * cv2.countNonZero(other[:, area]):
                 return state
+    return None
+
+
+def _night_pillar(image):
+    """PL10182: distinguish the bright orange ring from the blue floor under the controls."""
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return None
+    floor = image[495:650, 678:955]
+    hue = cv2.cvtColor(floor, cv2.COLOR_RGB2HSV)
+    orange = cv2.inRange(hue, (3, 70, 202), (32, 255, 255))
+    # The illuminated section is an arc reaching the bottom of the view.
+    # Reject solid areas, the distant glow and the blue lowered pillar.
+    blue = cv2.inRange(hue, (94, 68, 210), (132, 255, 255))
+    warm, cool = cv2.countNonZero(orange), cv2.countNonZero(blue)
+    if warm < 800 and cool >= 2200:
+        return False
+    if warm < 3200 or cool > 750:
+        return None
+    _, _, stats, _ = cv2.connectedComponentsWithStats(orange)
+    if any(12 <= x <= 54 and 15 <= y <= 49 and 85 <= w <= 150 and y + h >= 148
+           and 1900 <= area <= .32 * w * h for x, y, w, h, area in stats[1:].tolist()):
+        return True
     return None
 
 
@@ -338,6 +361,15 @@ class MonumentSquare:
             return False
         return self._row(START, click=True)
 
+    def _check_ring(self, point):
+        return (self.spec.id == 10182 and game_lang() == 'cn'
+                and point == (221.053, 350.491, 142.784))
+
+    def _pillar_state(self, point):
+        if self._check_ring(point) and _night_pillar(self.ui.device.image) is True:
+            return True
+        return pillar_up(self.ui.device.image)
+
     def _inspect_object(self, target, actions, *, before=None):
         """Check an isolated interaction from two fresh local fixes without moving or clicking."""
         from tasks.explore.minigames.runner import OCR_MG_INTERACT
@@ -366,7 +398,7 @@ class MonumentSquare:
                 continue
             rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
                     if r.ocr_text.strip() in actions]
-            if len(rows) != 1 or (before is not None and pillar_up(ui.device.image) is not before):
+            if len(rows) != 1 or (before is not None and self._pillar_state(target) is not before):
                 previous = None
                 continue
             if (previous and math.dist(previous[0], fix.position) <= .45
@@ -441,11 +473,15 @@ class MonumentSquare:
         before = point in self.raised
         # PL20385 at (122.12,1224.23): the walk stopped 1.82 m short.
         # The orange top and the exact 按压 row remained visible.
-        if not self._walk(point, threshold=1.5):
+        if not self._walk(point, threshold=1.5) or self._check_ring(point):
             if not self._inspect_object(point, PRESS, before=before):
                 return False
         elif not self._row(PRESS) or pillar_up(self.ui.device.image) is not before:
             return False
+        # If only the ring distinguished a raised switch, losing the ring alone
+        # is ambiguous. Require a blue light at the same spot after the press.
+        check_light = (before and self._check_ring(point)
+                       and pillar_up(self.ui.device.image) is not True)
         if not self._row(PRESS, click=True):
             return False
         self.ui._mg_settle(1.0)
@@ -453,7 +489,8 @@ class MonumentSquare:
         for _ in self.ui.loop(skip_first=False, timeout=4.0):
             if not self.ui.is_in_main() or not self._active():
                 return False
-            if pillar_up(self.ui.device.image) is (not before):
+            state = _night_pillar(self.ui.device.image) if check_light else self._pillar_state(point)
+            if state is (not before):
                 stable += 1
                 if stable == 2:
                     self.raised.symmetric_difference_update({point})
