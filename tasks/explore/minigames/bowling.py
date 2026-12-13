@@ -186,14 +186,14 @@ def _night_rim(board):
     return face[5:14, 5:39], 14, face.shape[1] / 68
 
 
-def _night_lane(image, board):
-    """A cropped rim alone can match bridge rails. Require two lanes on this board."""
+def _night_hits(image, board):
+    """Keep the original centre coordinates of the visible metal rims."""
     if board not in (20095, 20203) or game_lang() != 'cn':
-        return None
+        return []
     rim = _night_rim(board)
     if rim is None:
-        return None
-    patch, offset, size = rim
+        return []
+    patch = rim[0]
     grey = cv2.cvtColor(image[275:380, 180:1100], cv2.COLOR_RGB2GRAY)
     scores = cv2.matchTemplate(grey, patch, cv2.TM_CCOEFF_NORMED)
     peaks = (scores >= .735) & (scores == cv2.dilate(scores, np.ones((9, 9), np.uint8)))
@@ -209,6 +209,15 @@ def _night_lane(image, board):
         if (min(green[upper], green[lower]) - green[dark] >= 25 and green[dark] <= 76
                 and 19 <= blue[dark] - red[dark] <= 55 and np.median(green[body] - red[body]) >= 6):
             hits.append((x, y, scores[v, u]))
+    return hits
+
+
+def _night_lane(image, board):
+    """A cropped rim alone can match bridge rails. Require two lanes on this board."""
+    hits = _night_hits(image, board)
+    if not hits:
+        return None
+    _, offset, size = _night_rim(board)
     # PL20095: two close columns, 79px apart. PL20203: two groups
     # straddling a wider gap. A second barrel in one group cannot verify it.
     near, far, dy = (65, 100, 6) if board == 20095 else (93, 180, 15)
@@ -275,6 +284,11 @@ def aim_roll(ui, total, remaining, floor, *, board=None):
     turns = 0
     sweeps = 0
     correction = None
+    pasture = None
+    if board == 20203 and game_lang() == 'cn' and (total, remaining, floor) == (6, 3, 0):
+        from tasks.explore.minigames.bowling_pasture import PastureAim
+
+        pasture = PastureAim()
     for _ in ui.loop(skip_first=False, timeout=(35., 2)):
         if ui.appear(POPUP_CONFIRM) or ui.is_in_main():
             return None
@@ -289,9 +303,21 @@ def aim_roll(ui, total, remaining, floor, *, board=None):
         if state is None or state[1] != remaining or state[0] < floor:
             previous = None
             continue
-        lane = _visible_lane(image, board)
         if previous and state == previous[0] and state[0] == total:
             return total, None, None
+        if pasture:
+            if state != (0, 3):
+                return None
+            tracking = pasture.tracking
+            lane = pasture.observe(image, correction if tracking else None)
+            if pasture.tracking:
+                if not tracking:
+                    previous = correction = None
+                if lane is None:
+                    previous = None
+                    continue
+        if not pasture or not pasture.tracking:
+            lane = _visible_lane(image, board)
         if lane is None:
             # PL12036: the camera can reset to a cliff or a tree after
             # transforming. A sweep can only request another view, never a roll.
@@ -313,7 +339,7 @@ def aim_roll(ui, total, remaining, floor, *, board=None):
         previous = state, lane
         if not stable:
             continue
-        if abs(x - 640) <= 28:
+        if abs(x - 640) <= (14 if pasture and pasture.tracking else 28):
             return state[0], x, size
         if turns >= 5:
             return None
