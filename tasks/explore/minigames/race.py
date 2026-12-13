@@ -831,6 +831,11 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             climb_time = max(0., abs(delta) - .8) / (up if delta > 0 else down)
             run = distance >= 5. and distance >= 10. * climb_time
             aim = _intercept(previous, here, seed, dt)
+            if (index == 3 and course.kind == 0 and not took_off and not retried
+                    and predicted is None and seed == seeds[3]):
+                from tasks.explore.minigames.race_fourth import fourth_aim
+
+                aim = fourth_aim(ui, course, previous, fix, dt, height, aim)
             if descent is not None and index <= 1 and predicted is None:
                 aim, run = descent.steer(ui, fix, previous, dt, index, score, retried, aim, run)
             stick.steer(aim, run=run)
