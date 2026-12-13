@@ -836,7 +836,8 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
 
     def approach(wp, end):
         assert end and wp.precise and wp.speed == 'walk' and wp.threshold == .5
-        assert wp.expected_end == [ui.is_world_combat, ui.is_world_dead]
+        assert wp.expected_end[:2] == [ui.is_world_combat, ui.is_world_dead]
+        assert wp.expected_end[2].__name__ == 'ridge_danger'
         assert not ui.map_mount
         if wp.position == (874.14, 1077.43):
             calls.append('walk')

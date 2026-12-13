@@ -327,6 +327,7 @@ class ExtraMinigameSolversMixin:
 
     def _t16_start(self, spec, base):
         """Check the prompt before turning. PL10220 has separate build and demolition states."""
+        from module.base.lang import game_lang
         from tasks.explore.minigames.runner import find_safe_interact_row
         from tasks.map.resource.resource import bearing
 
@@ -334,6 +335,10 @@ class ExtraMinigameSolversMixin:
         # walk around the tower left the player facing away, hiding the interaction.
         if not self._mg_move_to(spec.plane, base, threshold=2.2, allow_fly=False, timeout=12.):
             return False
+        if spec.id in (10222, 10223) and game_lang() == 'cn':
+            from tasks.explore.minigames.totem_entry import face_pedestal
+
+            return face_pedestal(self, spec, base)
         ready = False
         turned = False
         wait = Timer(1.6).start()

@@ -134,13 +134,23 @@ def _engage(ui, spec, npc):
     return _tap_transform(ui, spec)
 
 
+def _reply_icon(row):
+    """The speech bubble beside the decline choice sometimes reads as 电."""
+    if row.ocr_text.strip() != '电':
+        return False
+    x1, y1, x2, y2 = row.box
+    return 837 <= x1 < x2 <= 866 and 395 <= y1 < y2 <= 423
+
+
 def _start(ui, total):
     from tasks.story.story import STORY_SCENE_LINE
 
     started = False
     previous = None
     reply_seen = False
-    for _ in ui.loop(skip_first=False, timeout=Timer(45.0)):
+    timeout = Timer(45.0)
+    accepted = False
+    for _ in ui.loop(skip_first=False, timeout=timeout):
         if ui.appear(POPUP_CONFIRM):
             return False
         if started or _active(ui):
@@ -159,14 +169,24 @@ def _start(ui, total):
             # 10101 goes directly from Guagua's dialogue into the transformation.
             # Advance the dialogue line only, never click SKIP or an unrecognised reply.
             rows = OCR_REPLIES.detect_and_ocr(ui.device.image)
+            if game_lang() == 'cn' and total == 19 and len(rows) == 3:
+                # PL10105: only discard a tiny icon on the same baseline
+                # as the known second choice. An unknown third row blocks input.
+                if (any(_reply_icon(row) for row in rows) and any(
+                        is_row(r.ocr_text.replace(' ', '').replace('，', ',').rstrip('。.…'), DECLINE_REPLY)
+                        and abs(r.center[1] - 410) <= 6 and r.box[0] >= 875 for r in rows)):
+                    rows = [r for r in rows if not _reply_icon(r)]
             choices = {r.ocr_text.replace(' ', '').replace('，', ',').rstrip('。.…'): r for r in rows}
             # story_convenient 90001504. The first reply leads to 90001505. A JP reply wraps to two lines, so
             # the rows are told by their first characters, not counted
             accept = next((r for text, r in choices.items() if is_row(text, ACCEPT_REPLY)), None)
             decline = any(is_row(text, DECLINE_REPLY) for text in choices)
             if accept and decline and (len(rows) == 2 or game_lang() == 'jp'):
-                if reply_seen:
-                    ui.click_interval(accept.button, interval=2)
+                if reply_seen and not accepted and ui.click_interval(accept.button, interval=2):
+                    accepted = True
+                    # The animation on PL10105 lasted another 17s. Let
+                    # the transformation complete before exit handling.
+                    timeout.reset()
                 reply_seen = True
             else:
                 reply_seen = False
@@ -355,7 +375,13 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             return None
         at_column = (same_column and origin is not None and math.dist(origin, fix.position) < .4
                      and _column_pickup(fix.position, target, remaining, 1))
-        if distance <= .7 or at_column:
+        # PL10101: the bottom seed registered at 1.16m, then six
+        # corrections circled the trunk without reaching the .7m mark.
+        # Lift from the verified pickup only for an isolated upward stack.
+        above = (spec.id == 10101 and game_lang() == 'cn' and total == 18
+                 and same_column and target[2] > height + 1.3 and distance <= 1.2
+                 and not waypoints and _column_pickup(fix.position, target, remaining, 1))
+        if distance <= .7 or at_column or above:
             if settle_stack is not None and not settle_stack.reached():
                 # The same lift produced 2 -> 3 -> 4 in two separate
                 # readings. Do not toggle flight off between them.
@@ -506,7 +532,7 @@ def _collect(ui, spec, seeds):
         column = [p for p in available if p[:2] == last_column]
         dest = min(column or level or available, key=lambda p: math.dist(here, p))
         lift = None
-        if collected == 12 and total == 18 and not column and not flying and not deferred:
+        if total == 18 and len(available) == 6 and not column and not flying:
             lift = _tent_lift(spec, here, available)
             if lift is not None:
                 logger.info(f'T05 pl={spec.id}: approach the stack outside the tent at {lift[:2]}')

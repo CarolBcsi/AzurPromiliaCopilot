@@ -216,6 +216,77 @@ def ridge_walk_in(ui, target, pad, height, *, timed_out=False):
     return via
 
 
+def ridge_approach(ui, target, via):
+    """Walk the high bank only. A fall during the approach must not turn into a jump back up."""
+    from assets.base.popup.asset import POPUP_CONFIRM
+    from module.base.lang import game_lang
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.cage_route import _floor
+    from tasks.explore.minigames.camps import _close_plate, _protected
+    from tasks.map.control.waypoint import Waypoint
+
+    if (target.ref != 20241 or target.plane != 101000 or game_lang() != 'cn' or ui.map_mount
+            or any(hasattr(point, 'kind') for point in via)):
+        return 'stuck'
+    mesh = getattr(ui.nav_walk(target.plane), 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return 'stuck'
+    previous = getattr(ui.minimap, 'observer', None)
+    peak_hp = 0.
+    hurt = 0
+
+    def ridge_danger():
+        # Ordinary world walks keep running after damage above 40% HP.
+        # At 91% on PL20241 the player crossed the lip in one frame.
+        nonlocal peak_hp, hurt
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_mounted() or ui.is_flying()
+                or ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image)
+                or _protected(ui) or _close_plate(ui.device.image) or not ui.is_hp_bar()):
+            return True
+        hp = ui.hp_ratio()
+        peak_hp = max(peak_hp, hp)
+        hurt = hurt + 1 if hp < peak_hp - ui.HURT_DROP else 0
+        return hurt >= 2 or hp <= ui.FLEE_HP
+
+    class LeftBank(Exception):
+        pass
+
+    def observe(image, fix):
+        if previous is not None:
+            previous(image, fix)
+        if (fix.position is None or not fix.local or fix.plane != target.plane
+                or fix.similarity < .68 or fix.inlier < .42):
+            raise LeftBank
+        here = fix.position
+        # At (871.7,1075.8) the character was on the 228.4m board,
+        # not at the 231.3m takeoff. Stop before _goto can steer uphill.
+        y = _floor(mesh, here)
+        along = ((873.58 - here[0]) * 2.36 + (1077.32 - here[1]) * 1.48) / math.hypot(2.36, 1.48)
+        if y is None or not .25 <= y - target.height <= 3.5 or along >= 1.:
+            logger.warning(f'T31 pl=20241: left the upper bank at {here}, floor={y}')
+            raise LeftBank
+
+    checks = [check for check, _ in ui.world_interrupts()] + [ridge_danger]
+    ui.minimap.observer = observe
+    try:
+        with ui.joystick:
+            for p in [*via, RIDGE_STAND[:2]]:
+                wp = Waypoint(p, speed='walk', threshold=.5, precise=True, expected_end=checks)
+                outcome = ui._goto(wp, end=True)
+                if outcome == ['arrive']:
+                    continue
+                if outcome in (['is_world_combat'], ['combat'], ['ridge_danger']):
+                    return 'combat'
+                if outcome == ['is_world_dead']:
+                    ui.handle_world_dead()
+                return outcome[-1] if outcome and outcome[-1] in ('timeout', 'lost') else 'stuck'
+    except LeftBank:
+        return 'stuck'
+    finally:
+        ui.minimap.observer = previous
+    return 'arrive'
+
+
 def _rejoin_deck(ui, target, landing, here, lower, via):
     """Rejoin the first bend on the wooden boards after a longer drop."""
     from tasks.explore.minigames.cage_route import _floor, _samples, _stable_position

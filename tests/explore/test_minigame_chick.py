@@ -152,6 +152,28 @@ def test_t05_only_takes_the_seed_challenge_reply_twice_seen(monkeypatch, reply, 
         ui.click_interval.assert_called_once_with('accept', interval=2)
 
 
+@pytest.mark.parametrize('bad', [None, 'third', 'offset', 'other', 'missing', 'single'])
+def test_10105_decline_bubble_never_counts_as_an_extra_choice_or_a_tap(monkeypatch, bad):
+    from module.ocr.ocr import BoxedResult
+
+    ui = _ui()
+    ui.is_in_main.return_value = False
+    ui.appear.side_effect = lambda btn: btn in (chick.STORY_HIDE, chick.STORY_SKIP)
+    ui.loop.side_effect = lambda **kwargs: range(1 if bad == 'single' else 4)
+    ui.click_interval.return_value = True
+    rows = [BoxedResult((883, 352, 1080, 373), chick.ACCEPT_REPLY, .98),
+            BoxedResult((880, 397, 1033, 424), '未知' if bad == 'missing' else chick.DECLINE_REPLY, .98),
+            BoxedResult((906, 443, 926, 461) if bad == 'offset' else (841, 400, 862, 417),
+                        '买' if bad == 'third' else '电', .70)]
+    monkeypatch.setattr(chick.OCR_REPLIES, 'detect_and_ocr', lambda image: rows)
+    assert not chick._start(ui, 18 if bad == 'other' else 19)
+    if bad is None:
+        assert ui.click_interval.call_count == 1
+        assert ui.click_interval.call_args.args[0].area == rows[0].box
+    else:
+        ui.click_interval.assert_not_called()
+
+
 def _transformed():
     ui = _ui()
     ui.is_in_main.return_value = False
@@ -502,6 +524,38 @@ def test_t05_10101_two_seconds_after_launch_can_still_show_the_old_score(monkeyp
     monkeypatch.setattr(chick, 'walk_pulse', lambda *args: pytest.fail('must wait for vertical movement'))
     assert chick._pick_up(ui, spec, target, 18, 2, 105.774, chick.Timer(150).start()) == 4
     ui.device.click.assert_called_once_with(chick.CHICK_FLIGHT)
+
+
+@pytest.mark.parametrize('bad', [None, 'adjacent', 'expired', 'not_same', 'flat', 'jp', 'no_score'])
+def test_10101_lift_only_after_stable_bottom_seed_at_the_tree(monkeypatch, clock, bad):
+    ui = _transformed()
+    spec = minigame_spec(10101)
+    target = (-368.548, -357.542, 108.836)
+    remaining = [target, (-368.548, -357.542, 112.35)]
+    if bad == 'adjacent':
+        remaining.append((-370., -357., 106.))
+    ui.minimap.update.return_value.position = (-369.71, -357.61)
+    monkeypatch.setattr(chick, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    monkeypatch.setattr(chick, 'walk_pulse', MagicMock())
+    monkeypatch.setattr(chick, '_score', lambda ui, _: ui.device.image)
+
+    def frames(**kw):
+        readings = [2, 2, 4, 4] if bad is None else [2, 2]
+        for value in readings:
+            clock.tick(.8)
+            ui.device.image = value
+            yield None
+
+    ui.loop.side_effect = frames
+    score = chick._pick_up(ui, spec, target, 18, 2, 108.5 if bad == 'flat' else 105.774,
+                           chick.Timer(.1 if bad == 'expired' else 150).start(),
+                           remaining=remaining, same_column=bad != 'not_same')
+    if bad in (None, 'no_score'):
+        chick.walk_pulse.assert_not_called()
+        ui.device.click.assert_called_once_with(chick.CHICK_FLIGHT)
+    else:
+        ui.device.click.assert_not_called()
+    assert score == (4 if bad is None else None)
 
 
 def test_t05_remaining_seed_at_same_log_needs_another_verified_increment(monkeypatch, clock):

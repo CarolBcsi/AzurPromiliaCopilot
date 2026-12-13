@@ -4,13 +4,17 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from copy import copy
 from dataclasses import replace
+
+import cv2
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from module.base.lang import game_lang
 from module.base.words import has_word, variants
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.data import (
@@ -27,7 +31,20 @@ from tasks.explore.minigames.solvers_extra import (
 )
 from tasks.map.world.world import DONE, FAILED, SKIP
 
+
+class GuardFraction(Ocr):
+    """Isolate a small counter from the blue world marker directly behind its denominator."""
+
+    def pre_process(self, image):
+        enlarged = cv2.resize(image, None, fx=4, fy=4, interpolation=cv2.INTER_CUBIC)
+        return cv2.copyMakeBorder(enlarged, 12, 12, 12, 12, cv2.BORDER_CONSTANT)
+
+
 OCR_ALTAR_GOALS = Ocr((22, 246, 403, 376), name='OCR_ALTAR_GOALS')
+# PL10200: the three CN counters are centred at y=260, 286, 313.
+# Exclude the overlapping world distance at y=340 and restart row at 356.
+OCR_ALTAR_ROWS_CN = Ocr((15, 244, 258, 330), name='OCR_ALTAR_ROWS_CN')
+OCR_ALTAR_GUARD_CN = GuardFraction((195, 280, 229, 294), name='OCR_ALTAR_GUARD_CN')
 REPAIR = ('修复', '修复石柱')
 START_ALTAR = ('调查', '开启玩法', '开启挑战', '开启')
 RINGS = ('上层', '中层', '下层')
@@ -150,24 +167,38 @@ def _goal_rows(rows, *, goals_known):
         if match and match.end() == len(text):
             title = text[:match.start()].rstrip(':：(（')
             if title in labels:
-                yield labels[title], int(match[1]), int(match[2])
+                yield labels[title], int(match[1]), int(match[2]), row
             elif not goals_known and '石柱' in title and has_word(title, '修复') and match[2] == '3':
-                yield '修复石柱', int(match[1]), 3
+                yield '修复石柱', int(match[1]), 3, row
 
 
 def repair_progress(rows, goals=()):
     """Return a repair total and any positively identified child indices, independent of HUD order."""
     totals, found = set(), {}
     expected = Counter(goals)
-    for title, count, limit in _goal_rows(rows, goals_known=bool(goals)):
+    # PL10194 displays two separate, identically named 0/1 objectives,
+    # even though some layouts group matching pillars under a single 0/2.
+    split_rotary = game_lang() == 'cn' and goals == (
+        OBJECTIVES['altar_organ_01'], OBJECTIVES['altar_organ_03'], OBJECTIVES['altar_organ_06'])
+    individual = []
+    for title, count, limit, row in _goal_rows(rows, goals_known=bool(goals)):
         if count > limit:
             return None
+        if split_rotary and limit == 1 and title in expected:
+            individual.append((title, count, getattr(row, 'center', (0, 0))[1]))
         if title in ('修复石柱', '修复残破的石柱') and limit == 3:
             totals.add(count)
         elif title in expected and limit == expected[title]:
             if title in found and found[title] != count:
                 return None
             found[title] = count
+    if split_rotary and any(title == goals[1] for title, _, _ in individual):
+        if Counter(title for title, _, _ in individual) != expected or goals[1] in found:
+            return None
+        baselines = sorted(y for _, _, y in individual)
+        if any(abs(y - centre) > 8 for y, centre in zip(baselines, (260, 287, 313))):
+            return None
+        found[goals[1]] = sum(n for title, n, _ in individual if title == goals[1])
     if totals and found:
         known = sum(found.values())
         remaining = 3 - sum(expected[title] for title in found)
@@ -192,13 +223,40 @@ def repaired(rows):
     return result[0] if result is not None else None
 
 
+def _covered_guard_progress(image, rows, goals):
+    # PL10199: the 384 m marker covers the second row. Only retry
+    # the exact truncated guard label, never infer a repair from it.
+    guard = OBJECTIVES['altar_organ_01']
+    if goals != (OBJECTIVES['altar_organ_04'], guard, OBJECTIVES['altar_organ_num']):
+        return None
+    band = [r for r in rows if abs(r.center[1] - 286) <= 8]
+    if len(band) != 1 or not 108 <= band[0].center[0] <= 136:
+        return None
+    if ''.join(band[0].ocr_text.split()) not in (guard + '0', guard + '0!'):
+        return None
+    fraction = ''.join(OCR_ALTAR_GUARD_CN.ocr_single_line(image).split())
+    if fraction != '0/1':
+        return None
+    corrected = copy(band[0])
+    corrected.ocr_text = guard + fraction
+    return repair_progress([corrected if r is band[0] else r for r in rows], goals)
+
+
 def _count(ui, wait=3.0, *, goals=(), completed=None):
+    cn_goals = game_lang() == 'cn' and len(goals) == 3 and all(goals)
+    individual = cn_goals and len(set(goals)) == 3
+    reader = OCR_ALTAR_ROWS_CN if individual else OCR_ALTAR_GOALS
     previous = None
-    for _ in ui.loop(skip_first=False, timeout=Timer(wait)):
+    # On a slow stream the entrance animation and one truncated 0/ left
+    # just one clean read in three seconds. Still require two matching reads.
+    for _ in ui.loop(skip_first=False, timeout=Timer(wait, count=4 if cn_goals else 0)):
         if not ui.is_in_main() or not _active(ui) or ui.appear(POPUP_CONFIRM):
             previous = None
             continue
-        now = repair_progress(OCR_ALTAR_GOALS.detect_and_ocr(ui.device.image), goals)
+        rows = reader.detect_and_ocr(ui.device.image)
+        now = repair_progress(rows, goals)
+        if individual and now is None:
+            now = _covered_guard_progress(ui.device.image, rows, goals)
         if now is not None and now == previous:
             if completed is not None:
                 completed.update(now[1])
@@ -207,23 +265,61 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
     return None
 
 
-def _press(ui, pos, labels, *, layer=None):
+def _quiet_entrance(ui):
+    """PL10145: nearby wolves hit the player without triggering the auto-combat banner."""
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.camps import _close_plate, _protected
+
+    return (ui.device.image is not None and ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
+            and not ui.is_field_combat() and not ui.is_auto_fighting() and not ui.is_combo()
+            and not ui.is_flying() and not ui.is_mounted() and not enemy_bars(ui.device.image)
+            and not _protected(ui) and not _close_plate(ui.device.image))
+
+
+def _without_tracked_marker(rows):
+    """PL12062: the map pin and its distance are below the right end of the interaction strip."""
+    if len(rows) != 3:
+        return rows
+    action, pin, distance = sorted(rows, key=lambda row: row.center[1])
+    if (action.ocr_text.strip() != '开启' or math.dist(action.center, (808, 364)) > 10
+            or pin.ocr_text.strip() != '文' or math.dist(pin.center, (944, 484)) > 6
+            or not re.fullmatch(r'[1-9]\d{2,3}m', distance.ocr_text.strip())
+            or math.dist(distance.center, (944, 519)) > 6 or abs(pin.center[0] - distance.center[0]) > 4):
+        return rows
+    return [action]
+
+
+def _press(ui, pos, labels, *, layer=None, entrance=None):
     """Require one exact stable action at a stationary position. Never substitute a different layer."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
     previous = None
     actions = {word: label for label in labels for word in variants(label)}
-    for _ in ui.loop(skip_first=False, timeout=Timer(3.5)):
+    for _ in ui.loop(skip_first=False, timeout=Timer(3.5, count=2 if entrance == 12062 else 0)):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
             return False
         if _active(ui) != (layer is not None or labels == REPAIR):
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)
+        if entrance is not None and (fix.plane != 100000 or not fix.local or not _quiet_entrance(ui)):
+            return False
         if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
                 or math.dist(fix.position, pos[:2]) > 2.8):
             previous = None
             continue
         detected = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+        if labels == START_ALTAR and entrance == 12062 and len(detected) != 1:
+            from tasks.explore.minigames.cage_route import _floor
+
+            filtered = _without_tracked_marker(detected)
+            if len(filtered) == 1:
+                mesh = getattr(ui.nav_walk(fix.plane), 'mesh', None)
+                if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+                    return False
+                floor = _floor(mesh, fix.position)
+                if floor is None or abs(floor - pos[2]) > 1.:
+                    return False
+                detected = filtered
         if labels == START_ALTAR and len(detected) != 1:
             previous = None
             continue
@@ -272,29 +368,65 @@ def _walk(ui, spec, position, radius=2.1):
 
 def _interact_at_pillar(ui, spec, position, labels):
     """Try the existing row first. Turning away from an altar hides its interaction."""
-    from tasks.map.resource.resource import bearing
+    from tasks.map.resource.resource import angle_diff, bearing
 
-    if _press(ui, position, labels):
+    entrance = (spec.id if spec.id in (10145, 12062) and spec.plane == 100000
+                and labels == START_ALTAR and game_lang() == 'cn' else None)
+    guarded = entrance is not None
+    if _press(ui, position, labels, entrance=entrance):
         return True
+    if guarded and not _quiet_entrance(ui):
+        return False
     if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM) or _active(ui) != (labels == REPAIR):
         return False
     fix = ui.minimap.update(ui.device.image, rotation=False)
-    if (fix.position is None or not getattr(fix, 'local', False) or fix.similarity < .68 or fix.inlier < .42
+    if ((guarded and fix.plane != spec.plane) or fix.position is None or not getattr(fix, 'local', False)
+            or fix.similarity < .68 or fix.inlier < .42
             or not .55 <= math.dist(fix.position, position[:2]) <= 2.8):
         return False
     # world_interact 4120: repair has a three-metre radius and a hero-facing constraint.
     ui.camera_set(bearing(fix.position, position), threshold=15, trials=2)
     if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
         return False
+    if guarded:
+        # A hit during the turn moved us 3.8 m from the pillar. Do not
+        # walk through it using the distance measured before the turn.
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (not _quiet_entrance(ui) or _active(ui) or not fix.local or fix.plane != spec.plane
+                or fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                or not .55 <= math.dist(fix.position, position[:2]) <= 2.8):
+            return False
     if math.dist(fix.position, position[:2]) > 1.6:
         ui._mg_move_to(spec.plane, position, threshold=1.35, speed='walk', allow_fly=False, timeout=6.)
     if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
         return False
+    if guarded and (not _quiet_entrance(ui) or _active(ui)):
+        return False
     ui._mg_face_nearby(position)
-    return _press(ui, position, labels)
+    if entrance == 10145:
+        # The final step left the hero facing 168° and the camera at
+        # 30°. Turn the camera only after two quiet, stationary fixes.
+        previous = None
+        for _ in ui.loop(skip_first=False, timeout=Timer(3., count=2)):
+            fix = ui.minimap.update(ui.device.image, rotation=True)
+            if (not _quiet_entrance(ui) or _active(ui) or not fix.local or fix.plane != spec.plane
+                    or fix.position is None or fix.camera is None or fix.similarity < .68 or fix.inlier < .42
+                    or not .55 <= math.dist(fix.position, position[:2]) <= 2.2):
+                return False
+            aim = bearing(fix.position, position)
+            if (previous is not None and math.dist(previous.position, fix.position) <= .35
+                    and abs(angle_diff(previous.camera, fix.camera)) < 8.):
+                if (abs(angle_diff(aim, fix.camera)) >= 120. and fix.rotation is not None
+                        and abs(angle_diff(aim, fix.rotation)) < 25.):
+                    ui.camera_set(aim, threshold=15, trials=2)
+                break
+            previous = fix
+        else:
+            return False
+    return _press(ui, position, labels, entrance=entrance)
 
 
-def _rotary(ui, spec, pos, before):
+def _rotary(ui, spec, pos, before, goals=()):
     """Without a live response to a turn, never continue through the remaining combinations."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
@@ -312,7 +444,7 @@ def _rotary(ui, spec, pos, before):
             labels = {r.ocr_text.strip() for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image)}
             if not labels.intersection(RINGS):
                 absent += 1
-                if absent >= 2 and _count(ui, wait=1.5) == before + 1:
+                if absent >= 2 and _count(ui, wait=1.5, goals=goals) == before + 1:
                     return DONE
             elif absent >= 2 and labels.issuperset(RINGS):
                 break
@@ -323,7 +455,7 @@ def _rotary(ui, spec, pos, before):
     return FAILED
 
 
-def _child(ui, child, before):
+def _child(ui, child, before, goals=()):
     """Run the child interaction, leaving repair and its verification to the parent."""
     if child.objects_by_spawner(6021523):
         return ui.solve_t09_spirit_steps(child)
@@ -362,9 +494,9 @@ def _child(ui, child, before):
     pillars = child.objects_by_spawner(6021530, 6040900)
     if pillars:
         # Stop on the first unverified action. Two nearby pillars can belong to the same
-        # objective. Only the aggregate count can establish that the objective advanced.
+        # objective. Only the parent's confirmed count establishes an advance.
         obj = min(pillars, key=lambda p: math.hypot(p.dx, p.dz))
-        return _rotary(ui, child, child.object_world_pos(obj), before)
+        return _rotary(ui, child, child.object_world_pos(obj), before, goals if game_lang() == 'cn' else ())
     return SKIP
 
 
@@ -411,7 +543,7 @@ def altar(ui, spec: MinigameSpec):
                 return FAILED
             # A bare pillar has no puzzle in the data. Use its own verified repair prompt.
             if len(child.objects) > 1:
-                result = _child(ui, child, before)
+                result = _child(ui, child, before, goals)
                 if result != DONE:
                     return SKIP if result == SKIP else FAILED
                 current = _count(ui, goals=goals)

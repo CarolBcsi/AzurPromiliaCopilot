@@ -1,0 +1,98 @@
+"""Verify the build action on two pedestals where the player arrived facing away."""
+import math
+
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from assets.base.popup.asset import POPUP_CONFIRM
+from assets.explore.asset import MG_TOTEM_TITLE
+from module.base.lang import game_lang
+from tasks.combat.enemy import enemy_bars
+from tasks.explore.minigames.cage_route import _samples
+from tasks.explore.minigames.camps import _close_plate, _protected
+from tasks.map.control.joystick import walk_pulse
+from tasks.map.control.waypoint import GotoController
+from tasks.map.resource.resource import angle_diff, bearing
+from tasks.map.route.navmesh import WATER_TAG
+
+
+def _pedestal_floor(ui, spec, here, base):
+    """PL10222 also has a floor 43m below the platform at the same map position."""
+    tracked = ui.nav_height_here(here)
+    if tracked is None or abs(tracked - base[2]) > 1. or not ui.nav_flight_clear_of_gates(spec.plane, here, base[:2]):
+        return False
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return False
+    line = walk.line(here, base[:2])
+    if line.water or line.steep or line.is_blocked:
+        return False
+    for point in (here, *_samples(here, base[:2], .15)):
+        if not any(mesh.contains(t, point) and mesh.tags[t] != WATER_TAG
+                   and abs(mesh.height(t, point) - base[2]) <= 1. for t in mesh.candidates(point)):
+            return False
+    route = mesh.route(here, base[:2], heights=(tracked, base[2]), radius=.2)
+    return route.status == 'mesh' and route.points == [base[:2]]
+
+
+def face_pedestal(ui, spec, base):
+    """An empty row may allow one short turn on foot. Only the exact build row permits a tap."""
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    bases = spec.objects_by_tag('base')
+    if (game_lang() != 'cn' or spec.type != 16 or spec.plane != 100000 or spec.id not in (10222, 10223)
+            or len(bases) != 1 or bases[0].spawner != 6040970
+            or spec.object_world_pos(bases[0]) != base or not ui._has_nav_context()):
+        return False
+    stepped = False
+    previous = last_view = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(9., count=5)):
+        if (getattr(ui.device.image, 'shape', ()) != (720, 1280, 3) or not ui.is_in_main()
+                or ui.appear(POPUP_CONFIRM) or ui.appear(MG_TOTEM_TITLE)
+                or ui._mg_is_challenge_hud() or ui.is_flying() or ui.is_mounted() or ui.is_field_combat()
+                or ui.is_combo() or ui.is_auto_fighting() or enemy_bars(ui.device.image)):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=True)
+        here = fix.position
+        if (not fix.local or fix.plane != spec.plane or here is None or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(here, base[:2]) > 2.2 or _protected(ui) or _close_plate(ui.device.image)
+                or not _pedestal_floor(ui, spec, here, base)):
+            return False
+        view = ui.device.image[120:540:8, 240:1060:8].tobytes()
+        if view == last_view:
+            continue
+        last_view = view
+        rows = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+        if any(word in row.ocr_text for row in rows for word in ('拆除', '重置', '重新搭建')):
+            return False
+        rows = [r for r in rows if 770 <= r.center[0] <= 935 and 300 <= r.center[1] <= 428]
+        stable = (previous and math.dist(previous[0], here) <= .25 and fix.camera is not None
+                  and previous[2] is not None and abs(angle_diff(previous[2], fix.camera)) < 8.)
+        if rows:
+            if (len(rows) != 1 or ''.join(rows[0].ocr_text.split()) != '搭建祖赞卡之梯'
+                    or math.dist(rows[0].center, (849, 364)) > 15.):
+                return False
+            if stable and previous[1] and math.dist(previous[1], rows[0].center) <= 6.:
+                ui.device.click(rows[0].button)
+                return True
+            previous = here, rows[0].center, fix.camera, None
+            continue
+        # PL10222 camera 125° -> 230° left the player's arrow at 308–315°,
+        # facing away from the base at 176°. PL10223 had the same 172° error.
+        if stepped or fix.camera is None or fix.rotation is None:
+            previous = None
+            continue
+        direction = bearing(here, base[:2])
+        gap = math.dist(here, base[:2])
+        if not (.45 <= gap <= 1.55 and abs(angle_diff(direction, fix.rotation)) >= 110.):
+            previous = None
+            continue
+        if stable and previous[3] is not None and abs(angle_diff(previous[3], fix.rotation)) < 12.:
+            logger.info(f'T16 pl={spec.id}: facing {fix.rotation:.0f}°, turn on foot towards {direction:.0f}°')
+            walk_pulse(ui.device, direction - fix.camera - GotoController.CONE_OFFSET, 110 if gap < .8 else 160)
+            stepped = True
+            previous = None
+            continue
+        previous = here, None, fix.camera, fix.rotation
+    return False

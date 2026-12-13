@@ -78,6 +78,25 @@ def close_paused_challenge(ui):
     return ui.appear_then_click(MG_TOTEM_END, interval=2.)
 
 
+def _moonlit_owl(image, x, y):
+    """A blue-grey carved owl beneath the bird, lit from above at night."""
+    # PL10219 after the seventh drop: only 27–34% of the carving
+    # remained dark. Check the relief, not just a patch of blue sky.
+    body = image[y + 24:y + 136, x - 30:x + 30]
+    light = cv2.cvtColor(body, cv2.COLOR_RGB2GRAY)
+    brow = light[:8, 17:43].mean()
+    face = light[16:25]
+    bridge = face[:, 20:40].mean()
+    eyes = max(face[:, :16].mean(), face[:, 44:].mean())
+    chin = light[32:48, 17:43].mean()
+    belly = light[64:88, 17:43].mean()
+    base = light[96:108, 17:43].mean()
+    red, green, blue = body[64:88, 17:43].mean(axis=(0, 1))
+    return (brow > bridge + 18 and bridge > eyes + 16 and 124 < belly < 178
+            and belly > chin + 40 and belly > base + 55
+            and 8 < blue - green < 46 and 8 < green - red < 46)
+
+
 def carrier(image):
     """Follow the gold bird's head above the sculpture, independent of the wing animation."""
     if getattr(image, 'shape', ()) != (720, 1280, 3):
@@ -103,7 +122,11 @@ def carrier(image):
             if dark <= .40:
                 red, green, blue = cv2.split(below.astype('int16'))
                 warm = (red > 150) & (red - green > 25) & (green - blue > 12)
-                if dark < .17 or warm.mean() < .46:
+                if dark < .17:
+                    continue
+                if warm.mean() < .46 and not (
+                        game_lang() == 'cn' and 18 <= w <= 23 and 30 <= h <= 38
+                        and _moonlit_owl(image, x, y)):
                     continue
             if hits and math.dist(hits[0], (x, y)) > 4:
                 return None
@@ -143,6 +166,18 @@ def crossing_delay(previous, sample, lag):
     # All three immediate releases (0–1 ms) in the 07:17 round missed.
     # Wait for the next pass if the planned release is already due.
     return delay if .018 <= delay <= .52 else None
+
+
+def _right_arc(previous, sample, interval, delay, waited):
+    """Choose a right-hand turn with enough time left for a controlled release."""
+    # 10219/10221: all seven releases from the left missed. On the
+    # right, a slow sample could put the statue beyond the centre by
+    # the time the tap landed. Don't carry an expired prediction.
+    if previous is None or sample[1] < 818 or interval > .42 or delay < .10:
+        return False
+    # Prefer the approach to the turn. If that frame repeatedly falls
+    # between captures, allow a later pass with the same timing checks.
+    return waited >= 10. or (sample[1] - previous[1] >= 16 and sample[2] - previous[2] <= 205 * interval)
 
 
 def stack_count(ui, total):
@@ -221,6 +256,8 @@ def play_totem(ui, spec):
     if not 1 <= total <= 20:
         return FAILED
     verify_resume = spec.type == 16 and game_lang() == 'cn'
+    prefer_right = verify_resume and spec.id in (10219, 10221)
+    ready_at = None
     count = 0
     ready = False
     last_count = None
@@ -256,6 +293,8 @@ def play_totem(ui, spec):
                 seen = stack_count(ui, total)
                 if seen == last_count == count:
                     ready = True
+                    if ready_at is None:
+                        ready_at = time.monotonic()
                     logger.info(f'T16 pl={spec.id}: verified {count}/{total} on the stack HUD')
                     ui.device.stuck_record_clear()
                 last_count = seen
@@ -269,9 +308,10 @@ def play_totem(ui, spec):
             # PL10220: daytime samples put the acquisition delay near .75 of
             # an interval. Both left-to-right throws landed right of the base,
             # so allow an extra .13s of carry from that side.
-            delay = crossing_delay(previous, sample, min(.40, .75 * interval) + (.63 if point[0] < 645 else .50))
+            before = previous
+            delay = crossing_delay(before, sample, min(.40, .75 * interval) + (.63 if point[0] < 645 else .50))
             previous = sample
-            if delay is None:
+            if delay is None or (prefer_right and not _right_arc(before, sample, interval, delay, now - ready_at)):
                 continue
             logger.info(f'T16 pl={spec.id}: carrier {point}, interval={interval:.3f}s delay={delay:.3f}s')
             press = TouchBuilder(ui.device)
@@ -284,6 +324,7 @@ def play_totem(ui, spec):
                 # Give that animation its own timeout even after a slow final release.
                 return _finish_stack(ui, spec, total)
             previous = last_count = None
+            ready_at = None
             ready = False
             frame_start = time.monotonic()
     finally:

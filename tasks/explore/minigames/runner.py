@@ -252,7 +252,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         target = getattr(stop, 'target', None)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 31 and target.ref == 20241
                 and not via and threshold is None and height is None and target.position == stop.position):
-            from tasks.explore.minigames.wumi_shuffle import RIDGE_STAND, ridge_crossing, ridge_landing, ridge_walk_in
+            from tasks.explore.minigames.wumi_shuffle import (
+                ridge_approach, ridge_crossing, ridge_landing, ridge_walk_in,
+            )
             from tasks.map.route.planner import RouteStop
 
             pad = ridge_landing(self, stop) if game_lang() == 'cn' else None
@@ -275,21 +277,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             try:
                 self.map_mount = False
                 edge = next(i for i, p in enumerate(path) if getattr(p, 'kind', '') == 'drop')
-                # The ordinary route adds a running waypoint at the exact
-                # same position. On the bank its momentum carried us 3.8 m
-                # over the lip and the next waypoint tried to walk back up.
-                # Follow only the verified upper path, stopping on each leg.
-                checks = [check for check, _ in self.world_interrupts()]
-                with self.joystick:
-                    for p in [*path[:edge], RIDGE_STAND[:2]]:
-                        wp = Waypoint(p, speed='walk', threshold=.5, precise=True, expected_end=checks)
-                        outcome = self._goto(wp, end=True)
-                        if not _mg_arrived(outcome):
-                            if outcome in (['is_world_combat'], ['combat']):
-                                return 'combat'
-                            if outcome == ['is_world_dead']:
-                                self.handle_world_dead()
-                            return outcome[-1] if outcome and outcome[-1] in ('timeout', 'lost') else 'stuck'
+                result = ridge_approach(self, target, path[:edge])
+                if result != 'arrive':
+                    return result
                 first_on_deck = path[edge + 2] if edge + 2 < len(path) else None
                 if not ridge_crossing(self, target, path[edge], path[edge + 1], deck_via=first_on_deck):
                     logger.warning('T31 pl=20241: no verified crossing onto the north deck')

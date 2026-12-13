@@ -187,3 +187,84 @@ def test_totem_discard_confirmed_count_and_arc_across_an_interruption(monkeypatc
     assert ui.device.touch_send.call_count == int(resumed == [0, 0])
     ui.device.click.assert_not_called()
     ui.device.key_back.assert_not_called()
+
+
+@pytest.mark.parametrize('previous,head,interval,delay,waited,expected', [
+    ((810, 48), (840, 106), .4, .21, 0., True),
+    ((784, 66), (838, 126), .35, .18, 2., True),
+    ((501, 69), (459, 126), .36, .021, 0., False),
+    ((517, 59), (472, 77), .347, .279, 16., False),
+    ((818, 52), (839, 119), .572, .056, 14., False),
+    ((824, 64), (839, 122), .37, .16, 5., False),
+    ((824, 64), (839, 122), .37, .16, 10., True),
+    ((790, 52), (829, 101), .21, .304, 0., False),
+    ((787, 48), (839, 123), .4, .09, 20., False),
+    ((787, 48), (839, 123), .43, .18, 20., False),
+])
+def test_10221_prefers_approaching_right_turn_with_fresh_capture(previous, head, interval, delay, waited, expected):
+    from tasks.explore.minigames.totem import _right_arc
+
+    assert _right_arc((0., *previous), (interval, *head), interval, delay, waited) is expected
+
+
+def _night_carving(x, y):
+    import numpy as np
+
+    frame = np.full((720, 1280, 3), (59, 113, 163), np.uint8)
+    frame[y-16:y+17, x-10:x+10] = (231, 182, 91)
+    wood = frame[y+24:y+136, x-30:x+30]
+    wood[:] = (84, 99, 123)
+    wood[:8, 17:43] = (151, 164, 181)
+    wood[16:25, :16] = wood[16:25, 44:] = (51, 65, 87)
+    wood[16:25, 20:40] = (90, 106, 126)
+    wood[32:48, 10:50] = (51, 68, 87)
+    wood[64:88, 17:43] = (118, 148, 174)
+    wood[96:108, 17:43] = (36, 44, 58)
+    return frame, wood
+
+
+@pytest.mark.parametrize('bad', [
+    'flat', 'sky', 'brow', 'one_eye', 'bridge', 'chin', 'base', 'neutral', 'red', 'head', 'duplicate', 'jp', None,
+])
+def test_pl10219_moonlight_still_requires_both_eyes_and_a_carved_base(monkeypatch, bad):
+    from tasks.explore.minigames import totem
+
+    image, body = _night_carving(840, 130)
+    if bad == 'flat':
+        body[:] = (118, 148, 174)
+    elif bad == 'sky':
+        body[64:88, 17:43] = (46, 156, 239)
+    elif bad == 'brow':
+        body[:8, 17:43] = (84, 99, 123)
+    elif bad == 'one_eye':
+        body[16:25, :16] = (101, 111, 121)
+    elif bad == 'bridge':
+        body[16:25, 20:40] = (51, 65, 87)
+    elif bad == 'chin':
+        body[32:48, 10:50] = (120, 139, 158)
+    elif bad == 'base':
+        body[96:108, 17:43] = (120, 139, 158)
+    elif bad == 'neutral':
+        body[64:88, 17:43] = 146
+    elif bad == 'red':
+        body[64:88, 17:43] = (164, 143, 125)
+    elif bad == 'head':
+        image[114:147, 830:850] = 0
+    elif bad == 'duplicate':
+        image[:, 420:500] = image[:, 800:880]
+    monkeypatch.setattr(totem, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    if bad is None:
+        assert totem.carrier(image) == pytest.approx((840, 130), abs=1.)
+    else:
+        assert totem.carrier(image) is None
+
+
+def test_pl10219_night_arc_after_attempt_seven_is_visible_before_the_downstroke():
+    from tasks.explore.minigames import totem
+
+    # 21:45:28.43 and 21:45:28.83. The attempt counter stayed at
+    # 07/12 for a minute because both good head detections were rejected.
+    before = totem.carrier(_night_carving(786, 66)[0])
+    turn = totem.carrier(_night_carving(840, 130)[0])
+    assert before and turn
+    assert totem.crossing_delay((0., *before), (.4, *turn), .80) == pytest.approx(.10, abs=.015)
