@@ -72,3 +72,18 @@ def test_altar_objective_in_jp():
     from tasks.explore.minigames import altar
     assert altar.repaired([_Result('石柱を修復する 2/3')]) == 2
     assert altar.repaired([_Result('松明を灯す 3/3')]) is None
+
+
+def test_crate_game_row_in_both_languages(monkeypatch):
+    from tasks.explore.minigames.runner import _is_t31_row
+    assert _is_t31_row('深藏器中·乌咪') and _is_t31_row('器に隠れる・ウミィ') and _is_t31_row('器に隠れる·ウミィ')
+    assert not _is_t31_row('調べる') and not _is_t31_row('')
+    _rows(monkeypatch, '器に隠れる・ウミィ')
+    assert runner.find_safe_interact_row(None, keywords=('深藏器中',))[0] == '器に隠れる・ウミィ'
+
+
+def test_minigame_drawer_header_and_start_in_jp():
+    from tasks.base import popup
+    # the drawer of ドゥルラン: 報酬条件 under the description (the box of the CN header reads only 件 there)
+    assert popup.is_minigame_reward_header('報酬条件')
+    assert not popup.is_minigame_reward_header('件')

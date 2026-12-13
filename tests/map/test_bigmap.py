@@ -263,6 +263,21 @@ class TestLocate:
         assert distance(moved.screen(0, 0), (view.screen(0, 0)[0] - 200, view.screen(0, 0)[1])) < 1e-6
 
 
+class TestTeleportTitleReworded:
+    def test_client_words_a_node_differently(self):
+        # the JP phone shows 森の番人の家 where the 1.0.2 data has 森番の家: the same node
+        node = Teleport.find(1010006)
+        assert is_teleport_title('森の番人の家・簡易ノード', node)
+        assert not is_teleport_title('森の番人の家・簡易ノード', Teleport.find(1000001))
+
+    def test_a_rewording_never_picks_another_node(self):
+        for node in Teleport.instances.values():
+            for other in Teleport.instances.values():
+                if other.plane_id == node.plane_id and other.keywords() != node.keywords():
+                    for name in other.keywords():
+                        assert not is_teleport_title(name, node), (other.cn, node.cn)
+
+
 class TestTeleport:
     @image('map/bigmap/detail.webp')
     def test_title(self, main: BigMap):

@@ -379,6 +379,15 @@ MG_DRAWER_GOLD = Asset(
         ),
     )
 )
+MG_DRAWER_HEADER_JP = Asset(
+    path=_path_, name='MG_DRAWER_HEADER_JP',
+    template=lambda: (
+        Template(
+            lang='jp', area=(800, 292, 870, 316), color=(218, 219, 211)
+            # source='~jp_mg_drawer.webp'
+        ),
+    )
+)
 MG_DRAWER_SILVER = Asset(
     path=_path_, name='MG_DRAWER_SILVER',
     search=(804, 317, 859, 396),
@@ -638,6 +647,10 @@ MG_SUBMAP_CHALLENGE_CHECK = Asset(
             area=(26, 221, 102, 244), color=(100, 118, 112)
             # source='~T31_pl20242_f47.webp'
         ),
+        Template(
+            lang='jp', area=(26, 222, 102, 246), color=(150, 154, 155)
+            # source='~jp_mg_active.webp'
+        ),
     )
 )
 # 重新挑战 left HUD button below minimap during an active open-world challenge
@@ -650,6 +663,10 @@ MG_SUBMAP_RESTART = Asset(
         Template(
             area=(27, 292, 117, 314), color=(63, 106, 108)
             # source='~T31_pl20242_f47.webp'
+        ),
+        Template(
+            lang='jp', area=(27, 292, 117, 314), color=(121, 134, 114)
+            # source='~jp_mg_active.webp'
         ),
     )
 )

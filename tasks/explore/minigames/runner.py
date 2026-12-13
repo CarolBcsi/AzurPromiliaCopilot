@@ -33,13 +33,14 @@ from assets.explore.asset import (
 )
 from module.base.button import ClickButton
 from module.base.lang import game_lang
-from module.base.words import has_word
+from module.base.words import has_word, variants
 from module.ocr.ocr import Ocr
 from tasks.base.popup import (
     MINIGAME_START_BUTTON,
-    OCR_MINIGAME_REWARD,
+    OCR_MINIGAME_REWARD,  # noqa: F401 (the tests patch it here)
     OCR_MINIGAME_START,
     is_minigame_reward_header,
+    read_minigame_reward_header,
 )
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.explore.collectibles import (
@@ -138,6 +139,12 @@ SAFE_TRIGGER_WORDS_JP = (
 )
 EXIT_CONFIRM_WORDS = ('退出', '放弃', '确认', '确定', '確認', 'やめる', '諦める', '挑戦を終了', '退出する')
 _CHALLENGE_EXIT_RE = re.compile(r'(?:放弃|退出|结束)(?:本次|当前|此次)?(?:挑战|小游戏|玩法)')
+
+
+def _is_t31_row(text) -> bool:
+    """The crate game's row: 深藏器中·乌咪 / 器に隠れる・ウミィ, the dot of either width."""
+    text = str(text or '').replace('·', '').replace('・', '')
+    return any(text == a + b for a in variants('深藏器中') for b in variants('乌咪'))
 
 
 def _mg_arrived(result) -> bool:
@@ -347,7 +354,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         # Recognise the actual gold/silver pair and the start button as a single drawer.
         if self.appear(MG_DRAWER_GOLD) and self.appear(MG_DRAWER_SILVER) and self.appear(MG_DRAWER_START):
             return self.appear_then_click(MG_DRAWER_START, interval=2.0)
-        reward_hdr = OCR_MINIGAME_REWARD.ocr_single_line(img).replace(' ', '')
+        reward_hdr = read_minigame_reward_header(img)
         start_lbl = OCR_MINIGAME_START.ocr_single_line(img).replace(' ', '')
         joined = f'{reward_hdr} {start_lbl}'
         if any(bad in joined for bad in FORBIDDEN_DIALOG_WORDS):
@@ -1627,7 +1634,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     self._t31_missed = True
                 zeros = 0
                 hit = find_safe_interact_row(self.device.image, keywords=('深藏器中',))
-                returned = returned + 1 if hit and hit[0].replace('·', '') == '深藏器中乌咪' else 0
+                returned = returned + 1 if hit and _is_t31_row(hit[0]) else 0
                 if returned >= 2:
                     return 'restart'
             else:
@@ -1646,7 +1653,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 return False
             hit = find_safe_interact_row(self.device.image, keywords=('深藏器中',))
             label = hit[0].replace('·', '') if hit else ''
-            if label == previous == '深藏器中乌咪':
+            if _is_t31_row(label) and label == previous:
                 return True
             previous = label
         return False

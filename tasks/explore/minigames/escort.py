@@ -11,6 +11,8 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_RESCUE_ESCORT, MG_RESCUE_GOAL
 from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_SKIP
+from module.base.lang import game_lang
+from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.chest.indicator import chest_indicators, indicator_position
@@ -41,6 +43,8 @@ OCR_ESCORTED = RescueCounter((151, 282, 190, 303), name='OCR_T28_ESCORTED')
 # With the task line included, the slash stays legible at night (narrow crop read 0/3 as 013).
 OCR_HERD = DigitCounter((23, 248, 147, 274), name='OCR_T26_HERD')
 OCR_HERD_SCORE = DigitCounter((555, 94, 720, 159), name='OCR_T26_HERD_SCORE')
+# JP: the label ドゥルを連れ戻す is longer, the counter sits further right
+OCR_HERD_JP = DigitCounter((23, 248, 230, 274), name='OCR_T26_HERD_JP')
 OCR_REPLIES = Ocr((490, 180, 1250, 558), name='OCR_T26_REPLIES')
 
 
@@ -521,7 +525,8 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
 def _herd_count(ui: WorldMinigames, total: int) -> int | None:
     if not ui.is_in_main() or not escort_hud(ui):
         return None
-    for counter in (OCR_HERD, OCR_HERD_SCORE):
+    counters = (OCR_HERD, OCR_HERD_JP, OCR_HERD_SCORE) if game_lang() == 'jp' else (OCR_HERD, OCR_HERD_SCORE)
+    for counter in counters:
         found, _, expected = counter.ocr_single_line(ui.device.image)
         if expected == total and 0 <= found <= total:
             return found
@@ -546,7 +551,7 @@ def _start_herd(ui: WorldMinigames, spec: MinigameSpec, total: int) -> bool:
             # Skipping the conversation bypasses the offer to help. Read the dynamic reply list
             # and only accept story_text 80570302 Option0, never the default or the other branch.
             rows = OCR_REPLIES.detect_and_ocr(ui.device.image)
-            reply = next((r for r in rows if r.ocr_text.replace(' ', '').rstrip('。.') == '帮助呱呱'), None)
+            reply = next((r for r in rows if r.ocr_text.replace(' ', '').rstrip('。.') in variants('帮助呱呱')), None)
             if reply:
                 if response_seen:
                     ui.click_interval(reply.button, interval=2.0)
