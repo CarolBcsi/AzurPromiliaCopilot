@@ -1210,6 +1210,39 @@ def test_t26_last_push_rechecks_delayed_counter_before_turning(monkeypatch, pl, 
     assert escort._herd_count.call_count == len(counts)
 
 
+def test_12054_pen_recheck_captures_after_the_previous_zero_before_confirming_twice(monkeypatch):
+    from unittest.mock import Mock
+
+    from alasio.base.timer import Timer
+    from tasks.explore.minigames import dulu
+
+    ui = _ui(minigame_spec(12054))
+    ui.minimap.position = (-1.1, -508.)
+    ui.device.image = 0
+    reads = []
+
+    def frames(*, skip_first=True, **kwargs):
+        if skip_first:
+            yield
+        for _ in range(3):
+            ui.device.image += 1
+            yield
+
+    def count(_, total):
+        reads.append(ui.device.image)
+        return int(ui.device.image > 0)
+
+    ui.loop = frames
+    find = Mock(return_value=(.8, -499.2))
+    monkeypatch.setattr(dulu, '_reacquire', find)
+    monkeypatch.setattr(dulu, '_step', Mock())
+    monkeypatch.setattr(escort, '_herd_count', count)
+    assert dulu.drive_dulu(ui, (.8, -499.2, 0), (2.1, -492.8, 0), budget=Timer(60).start(),
+                           delivered=lambda: escort._herd_advanced(ui, 1, 3))
+    assert reads == [0, 1, 2]
+    find.assert_called_once()
+
+
 def test_t26_stall_stops_without_a_phantom_delivery(monkeypatch):
     from alasio.base.timer import Timer
     from tasks.explore.minigames import dulu

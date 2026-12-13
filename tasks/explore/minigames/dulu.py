@@ -563,8 +563,14 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None):
         # one, while searching for the vanished marker cost up to 21 s.
         # Check once more before panning, keeping the two-read rule.
         if (game_lang() == 'cn' and action == 'drive' and math.dist(animal, pen[:2]) <= 8.
-                and not budget.reached() and ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
-                and escort_hud(ui) and delivered()):
-            return True
+                and not budget.reached() and ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and escort_hud(ui)):
+            # The counter loop reuses its first screenshot. A second call
+            # on the old 0/3 otherwise sends us looking for a vanished marker.
+            for _ in ui.loop(skip_first=False, timeout=(2., 1)):
+                if ui.appear(POPUP_CONFIRM) or not ui.is_in_main() or budget.reached():
+                    return False
+                if delivered():
+                    return True
+                break
     logger.warning('T26: drive budget exhausted')
     return False
