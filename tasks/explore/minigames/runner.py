@@ -2453,12 +2453,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
                     adjusted[9] = lambda target: fire_route_target(self, target)
                 if 12 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                    from tasks.explore.minigames.camp_bank import bank_route_target
                     from tasks.explore.minigames.camp_marker import camp_marker_target
 
                     # Check the tent from outside a previously skipped camp.
                     # A confirmed pending marker permits a normal visit next time.
                     adjusted[12] = lambda t: (camp_marker_target(t) if t.ref == 10195
-                                               and rec.entries.get(t.key, {}).get('status') == 'skipped' else t)
+                                               and rec.entries.get(t.key, {}).get('status') == 'skipped'
+                                               else bank_route_target(self, t))
                 if 16 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
                     from tasks.explore.minigames.totem_entry import totem_route_target
 

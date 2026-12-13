@@ -169,7 +169,12 @@ def claim_perch(ui, spec, here, reward, deadline):
             or reward != spec.object_world_pos(chests[0]) or math.dist(reward, (128.3, 352.48, 233.391)) > .05):
         return FAILED
 
+    from tasks.explore.minigames.camp_chest import linked_lid
+
+    chain = None
+
     def below(fix):
+        nonlocal chain
         if math.dist(fix.position, ORIGIN) > .35 or ui.interact_rows(CHEST_INTERACTIONS):
             return None
         markers = chest_indicators(ui)
@@ -178,6 +183,15 @@ def claim_perch(ui, spec, here, reward, deadline):
         marker = markers[0]
         projected = indicator_position(marker, fix.position, fix.camera + GotoController.CONE_OFFSET)
         if projected and math.dist(projected, reward[:2]) <= .55 and 270 <= marker.point[1] <= 330:
+            linked = linked_lid(ui.device.image, marker)
+            if linked:
+                view = ui.device.image[120:540:8, 240:1060:8].tobytes()
+                if chain and view != chain[0] and math.dist(marker.point, chain[1]) <= 8.:
+                    logger.info('T12 pl=20316: chains visible on the upper chest, no flight')
+                    return None
+                chain = view, marker.point
+            else:
+                chain = None
             return marker.point
         return None
 

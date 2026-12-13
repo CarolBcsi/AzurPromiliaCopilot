@@ -1205,6 +1205,14 @@ def clear_camp(ui, spec):
             here = _position(ui)
         if here is None or math.dist(here, spec.pos[:2]) > spec.range:
             return FAILED
+        if spec.id == 20286 and spec.type == 12 and game_lang() == 'cn':
+            from tasks.explore.minigames.camp_bank import quiet_bank_visit
+
+            outcome = quiet_bank_visit(ui, spec, here, reward, deadline, after_fight=bool(fights))
+            if outcome == 'combat':
+                checking_lid = True
+                continue
+            return outcome
         if offset and not fights and not visited_anchor and math.dist(here, spec.pos[:2]) <= 1.4:
             visited_anchor = _offset_visit(ui, spec, spec.pos)
         if waves and not fights and cleared is None and not visited_core:
@@ -1235,7 +1243,8 @@ def clear_camp(ui, spec):
             # chest. PL20313 and PL20291 reached the lid on the return leg.
             if (not fights and spec.type == 12 and spec.plane == 101000 and game_lang() == 'cn'
                     and not spec.is_three_star and len(guards) == 1
-                    and ((spec.id == 20283 and not checked) or (spec.id in (20313, 20291) and returned))):
+                    and ((spec.id == 20283 and not checked)
+                         or (spec.id in (20307, 20313, 20290, 20291) and returned))):
                 from tasks.explore.minigames.camp_chest import face_camp_chest
 
                 outcome = face_camp_chest(ui, spec, here, reward, deadline)

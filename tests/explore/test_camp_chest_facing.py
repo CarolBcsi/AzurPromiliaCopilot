@@ -19,8 +19,26 @@ RETURNS = {
     20283: ((-86.08, 391.79), 303.2, (912, 505)),
     20313: ((63.23, 851.1), 292.8, (440, 526)),
     20291: ((286.93, 492.17), 317.5, (790, 453)),
+    20290: ((-182.28, -161.21), 265.2, (448, 511)),
     20307: ((615.39, 1270.67), 332.1, (559, 551)),
 }
+
+
+def _links(frame, count):
+    frame[364:401, 351:647] = (251, 205, 79)
+    for i in range(count):
+        x = 363 + 20 * i
+        frame[377:388, x:x+12] = (0, 0, 0)
+
+
+@pytest.mark.parametrize('count,side,distance,locked', [
+    (0, '', 1, False), (7, '', 1, False), (10, '', 1, True), (12, '', 2, True),
+    (12, 'right', 1, False), (12, '', 4, False),
+])
+def test_bright_chest_or_grass_is_not_enough_to_detect_chains(count, side, distance, locked):
+    image = np.zeros((720, 1280, 3), np.uint8)
+    _links(image, count)
+    assert camp_chest.linked_lid(image, ChestIndicator((540, 430), distance, side)) is locked
 
 
 def _saddle(ui, *, background, white=277, yellow=10):
@@ -128,13 +146,13 @@ def test_1m_chest_needs_two_fresh_rows_and_confirmed_disappearance(monkeypatch, 
     ui, spec, _ = _session(monkeypatch, pid, bad)
     assert camps.clear_camp(ui, spec) == (DONE if bad is None else FAILED)
     assert ui.chest_count == int(bad is None)
-    assert ui._mg_move_to.call_count == int(pid in (20313, 20291))
+    assert ui._mg_move_to.call_count == int(pid in (20313, 20290, 20291))
     if pid == 20307:
         ui._mg_dismount.assert_not_called()
     ui.field_fight.assert_not_called()
     ui.joystick.camera_turn.assert_called_once()
     angle, = ui.joystick.camera_turn.call_args.args
-    assert 20. < abs(angle) <= 65. and (angle < 0) == (pid in (20307, 20313))
+    assert 20. < abs(angle) <= 65. and (angle < 0) == (pid in (20307, 20313, 20290))
     retries = [c for c in ui.interact_until_gone.call_args_list if c.kwargs.get('taps') == 1]
     assert len(retries) == int(bad in (None, 'stays'))
 

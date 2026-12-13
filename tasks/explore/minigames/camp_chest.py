@@ -19,6 +19,35 @@ from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 
+def linked_lid(image, icon):
+    """A ring of hollow gold links can surround a chest that is still sealed."""
+    if (getattr(image, 'shape', ()) != (720, 1280, 3) or icon.distance not in (1, 2) or icon.side):
+        return False
+    x, y = map(round, icon.point)
+    if not (180 <= x <= 1070 and 150 <= y <= 590):
+        return False
+    box = image[max(50, y-170):min(640, y+170), max(120, x-285):min(1110, x+285)]
+    r, g, b = cv2.split(box.astype(np.int16))
+    gold = ((r > 235) & (g > 175) & (g < 241) & (r - g >= 15) & (r - g <= 78) & (g - b >= 54)).astype(np.uint8)
+    if cv2.countNonZero(gold) < 6000:
+        return False
+    # Bright grass can fill most of the crop. Look for actual holes
+    # inside the links, including when a character cuts the ring in two.
+    closed = cv2.morphologyEx(gold, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    contours, tree = cv2.findContours(closed, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    if tree is None:
+        return False
+    holes = []
+    for contour, node in zip(contours, tree[0]):
+        if node[3] < 0:
+            continue
+        u, v, w, h = cv2.boundingRect(contour)
+        if 4 <= w <= 75 and 4 <= h <= 75 and cv2.contourArea(contour) >= max(18, w * h * .25):
+            holes.append(u + w // 2)
+    # PL20063's unlocked chest in bright light still had seven holes.
+    return len(holes) >= 10 and max(holes) - min(holes) >= 115
+
+
 def _saddle_colour(image):
     """Distinguish a white saddle on yellow scenery from a yellow saddle inside the HUD ring."""
     if getattr(image, 'shape', ()) != (720, 1280, 3):
@@ -76,6 +105,7 @@ def face_camp_chest(ui, spec, start, reward, deadline):
     if lid is None or abs(lid - reward[2]) > 1.:
         return FAILED
     previous = sample = last_turn = None
+    seal = None
     turns = 0
     for _ in ui.loop(skip_first=True, timeout=(10., 4)):
         image = ui.device.image
@@ -112,6 +142,13 @@ def face_camp_chest(ui, spec, start, reward, deadline):
         if len(indicators) != 1 or indicators[0].distance != 1 or indicators[0].side:
             return FAILED
         rows = ui.interact_rows(CHEST_INTERACTIONS)
+        if not rows and linked_lid(image, indicators[0]):
+            if seal and math.dist(indicators[0].point, seal) <= 10.:
+                logger.info(f'T12 pl={spec.id}: locked chest still has a ring of chains')
+                return FAILED
+            seal = indicators[0].point
+        else:
+            seal = None
         # If the original row survived its normal taps, do not tap it again.
         if sample is None and rows:
             return FAILED

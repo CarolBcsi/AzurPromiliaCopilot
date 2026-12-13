@@ -139,6 +139,16 @@ def test_20316_clear_camp_needs_two_exact_prompts_on_the_upper_floor(monkeypatch
         perch.walk_pulse.assert_not_called()
 
 
+def test_20316_sealed_chest_does_not_authorise_a_flight(monkeypatch):
+    from tests.explore.test_camp_chest_facing import _links
+
+    ui, spec = _session(monkeypatch)
+    _links(ui.device.image, 13)
+    assert camps.clear_camp(ui, spec) == FAILED
+    assert not ui.landed and not ui.chest_count
+    ui.interact_until_gone.assert_not_called()
+
+
 def test_20316_no_chest_keeps_the_existing_marker_check(monkeypatch):
     ui, spec = _session(monkeypatch, 'absent')
     lookup = Mock(return_value=FAILED)
