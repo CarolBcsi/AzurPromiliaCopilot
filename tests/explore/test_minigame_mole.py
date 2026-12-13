@@ -400,3 +400,53 @@ def test_t24_094256_distant_mound_on_front_ring_bearing_is_not_in_reach(monkeypa
     fix = SimpleNamespace(position=(-214.8, -575.), camera=352.)
     monkeypatch.setattr(mole, 'mole_targets', lambda _: [(722, 334, .8)])
     assert mole._visible_hole(None, fix, holes) is None
+
+
+@pytest.mark.parametrize('bad', ['single', 'special', 'plate', 'combat', 'unstable', None])
+def test_t24_104024_face_the_field_before_reading_after_two_fixes(monkeypatch, bad):
+    ui, spec = _session(monkeypatch)
+    ui.joystick = SimpleNamespace(camera_turn=Mock())
+    ui._mg_settle = Mock()
+    holes = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    yaw = iter([308., 274.] if bad == 'unstable' else [308., 307.])
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(-214.98, -574.96), camera=next(yaw), similarity=.99, inlier=.8)
+    ui.loop = lambda **kw: range(1 if bad == 'single' else 2)
+    if bad == 'special':
+        ui.field_special_kibo = lambda: ('shiny',)
+    if bad == 'plate':
+        ui.field_kibo_plates = Mock(side_effect=[[], [object()]])
+    if bad == 'combat':
+        ui.is_field_combat = lambda: True
+    result = mole._face_field(ui, spec.pos, holes)
+    if bad:
+        assert result in (FAILED, SKIP)
+        ui.joystick.camera_turn.assert_not_called()
+    else:
+        assert result is None
+        ui.joystick.camera_turn.assert_called_once()
+        assert 18 < ui.joystick.camera_turn.call_args.args[0] < 40
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('duration', [1, 3, 5])
+def test_t24_plate_at_countdown_blocks_inputs_then_requires_two_fresh_hud_frames(monkeypatch, duration):
+    ui, spec = _session(monkeypatch)
+    ui.i = 0
+    ui.appear = lambda a: a in (mole.MG_SUBMAP_CHALLENGE_CHECK, MG_MOLE_GOAL, MG_MOLE_TIMER)
+    ui.field_kibo_plates = lambda: [object()] if ui.device.click.called and ui.i < duration else []
+
+    def frames(**kw):
+        for ui.i in range(5):
+            yield None
+
+    ui.loop = frames
+    play = Mock(return_value=FAILED)
+    monkeypatch.setattr(mole, '_play', play)
+    assert mole.observe_mole(ui, spec) == (SKIP if duration == 5 else FAILED)
+    ui.device.click.assert_called_once_with('sign')
+    if duration == 5:
+        play.assert_not_called()
+    else:
+        play.assert_called_once()
+        assert ui.i == duration + 1

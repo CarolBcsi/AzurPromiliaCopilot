@@ -246,6 +246,38 @@ def _at_sign(ui, pos):
             and math.dist(fix.position, pos[:2]) <= 2.0)
 
 
+def _face_field(ui, sign, holes):
+    """Aim at the front holes before reading. The timer should start with the plaza in view."""
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=3.):
+        if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM) or _protected(ui):
+            return SKIP
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(fix.position, sign[:2]) > 2.):
+            previous = None
+            continue
+        if getattr(fix, 'camera', None) is None:
+            # A missing cone only prevents panning. A confirmed sign is still readable.
+            return None
+        hole = _view_hole(fix, holes)
+        if hole is None:
+            return None
+        error = angle_diff(bearing(fix.position, hole), fix.camera)
+        if abs(error) <= 14:
+            return None
+        if (previous and previous[0] == hole and math.dist(fix.position, previous[1]) < .35
+                and abs(angle_diff(fix.camera, previous[2])) < 6):
+            # At yaw 308° a leaf at (1081,256) looked like a wild kibo
+            # on the very next countdown frame. Pan while still at the sign.
+            logger.info(f'T24: facing the field from {fix.position}, yaw {fix.camera:.0f}°, error {error:+.0f}°')
+            ui.joystick.camera_turn(max(-65., min(65., error * .55)))
+            ui._mg_settle(.7)
+            return None
+        previous = hole, fix.position, fix.camera
+    return FAILED
+
+
 def _failure_exit(image):
     """The failed round shifts the common CHALLENGE title and exit door down (PL12055)."""
     if getattr(image, 'shape', None) != (720, 1280, 3):
@@ -462,6 +494,10 @@ def observe_mole(ui, spec):
         return SKIP
     if not ui._mg_move_to(spec.plane, sign, threshold=1.65, allow_fly=False, timeout=18.):
         return FAILED
+    positions = [spec.object_world_pos(o) for o in holes]
+    stopped = _face_field(ui, sign, positions)
+    if stopped:
+        return stopped
     previous = False
     for _ in ui.loop(skip_first=False, timeout=5.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
@@ -479,16 +515,26 @@ def observe_mole(ui, spec):
 
     # PL12055: the normal menu and quest list are still visible during the 3-2-1 banner.
     frames = 0
+    blocked = False
     for _ in ui.loop(skip_first=False, timeout=17.):
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_field_combat():
             return FAILED
-        if _protected(ui):
+        if ui.field_special_kibo() is not None:
             return SKIP
+        if ui.field_kibo_plates() or _close_plate(ui.device.image):
+            # Do not move or strike on a plate, even a single frame. A transient
+            # plate during the countdown must not hand the game to overlay recovery.
+            if not blocked:
+                logger.info(f'T24 pl={spec.id}: waiting for a clear field after reading')
+            blocked = True
+            frames = 0
+            continue
+        blocked = False
         active = (ui.appear(MG_CHALLENGE_CHECK) and ui.appear(MG_EXIT)) or ui.appear(MG_SUBMAP_CHALLENGE_CHECK)
         frames = frames + 1 if active else 0
         if frames == 2:
             logger.info(f'T24 pl={spec.id}: challenge HUD after reading sign, {len(holes)} holes')
             ui._mg_diag(spec, 'mole_hud')
         if frames >= 2 and ui.appear(MG_MOLE_GOAL) and ui.appear(MG_MOLE_TIMER):
-            return _play(ui, spec, [spec.object_world_pos(o) for o in holes])
-    return FAILED
+            return _play(ui, spec, positions)
+    return SKIP if blocked else FAILED

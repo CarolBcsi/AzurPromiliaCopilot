@@ -7,7 +7,9 @@ import math
 import cv2
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from module.base.words import variants
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.map.control.joystick import walk_pulse
@@ -17,7 +19,7 @@ from tasks.map.world.world import DONE, FAILED
 
 # The counter in the world HUD of pl=10182 is at y=260, well below the timed-game HUD.
 OCR_MONUMENT_PROGRESS = Ocr((18, 248, 260, 276), name='OCR_MONUMENT_PROGRESS')
-START = ('开启玩法',)
+START = variants('开启玩法')
 PUSH = ('推动',)
 PRESS = ('按压',)
 
@@ -59,6 +61,29 @@ def approach_flank(here, step):
         return None
     side = 1 if (here[0] - x) * dz - (here[1] - z) * dx >= 0 else -1
     return (x + side * dz * 1.45, z - side * dx * 1.45, y)
+
+
+def gap_stance(here, step, tablets):
+    """Shift the stance away from a second tablet immediately behind the push."""
+    box = step['box_pos']
+    sx, sz, _ = step['stand_pos']
+    others = [p for p in tablets if math.dist(p[:2], box[:2]) > .3]
+    if not any(math.dist(p[:2], (sx, sz)) < 1.5 for p in others):
+        return None
+    # PL20389 first and last pushes and PL20388 final push: the nominal
+    # 1.75 m stance is only 1.25 m from the other tablet. Approach the gap
+    # offset to one side, within 28 degrees and closer to the intended tablet.
+    x, z, y = box
+    length = math.hypot(sx - x, sz - z)
+    if length < 1.:
+        return None
+    ux, uz = (sx - x) / length, (sz - z) / length
+    options = []
+    for sign in (-1, 1):
+        pose = x + 1.38 * ux - sign * .72 * uz, z + 1.38 * uz + sign * .72 * ux, y
+        if all(math.dist(p[:2], pose[:2]) > 1.70 for p in others):
+            options.append(pose)
+    return min(options, key=lambda p: math.dist(here, p[:2]) if here else 0., default=None)
 
 
 def pillar_bypass(here, point, tablets, floor):
@@ -113,6 +138,8 @@ class MonumentSquare:
         before_turn = last_drag = None
         misses = 0
         needs_active = actions != START
+        others = ([point[:2] for point in self.tablets if math.dist(point[:2], push['box_pos'][:2]) > .3]
+                  if push else [])
         for _ in self.ui.loop(skip_first=False, timeout=12.0 if push else 4.0):
             if not self.ui.is_in_main() or self._active() != needs_active:
                 previous = None
@@ -123,6 +150,10 @@ class MonumentSquare:
                 # cone on both prompt frames, including the actual click frame.
                 fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
                 if not push_aligned(fix.position, push) or fix.camera is None:
+                    previous = last_camera = None
+                    continue
+                gap = math.dist(fix.position, push['box_pos'][:2])
+                if any(math.dist(fix.position, point) < gap + .12 for point in others):
                     previous = last_camera = None
                     continue
                 direction = bearing(push['box_pos'], push['to_pos'])
@@ -158,7 +189,16 @@ class MonumentSquare:
                 if last_camera is not None and abs(angle_diff(last_camera, fix.camera)) > 7:
                     previous = None
                 last_camera = fix.camera
-            row = find_safe_interact_row(self.ui.device.image, keywords=actions)
+            if push and any(math.dist(fix.position, point) <= 2.45 for point in others):
+                from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+                # Two identical rows in the narrow gap cannot tell us which
+                # tablet would be pushed. A single exact row is required.
+                rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(self.ui.device.image)
+                        if r.ocr_text.strip() in actions]
+                row = (rows[0].ocr_text.strip(), rows[0].button) if len(rows) == 1 else None
+            else:
+                row = find_safe_interact_row(self.ui.device.image, keywords=actions)
             if push:
                 # The low pillar offers 按压 from farther away than the tablet offers 推动.
                 # After several stable misses, use the next closer stance instead of waiting.
@@ -195,8 +235,58 @@ class MonumentSquare:
         self.ui._mg_settle(0.45)
         return True
 
+    def _step_onto_board(self, step):
+        """Recover one blocked short walk over a board lip. Never hop through a tablet."""
+        from tasks.map.route.navmesh import WATER_TAG
+
+        ui = self.ui
+        if not hasattr(ui, 'nav_walk'):
+            return False
+        mesh = getattr(ui.nav_walk(self.spec.plane), 'mesh', None)
+        if mesh is None or mesh.vertex_y is None:
+            return False
+        previous = None
+        for _ in ui.loop(skip_first=False, timeout=3.):
+            if not ui.is_in_main() or not self._active() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+                return False
+            fix = ui.minimap.update(ui.device.image, rotation=False)
+            here = fix.position
+            point = step['stand_pos']
+            if (here is None or not fix.local or fix.camera is None or fix.similarity < .68 or fix.inlier < .42
+                    or not 1.15 <= math.dist(here, point[:2]) <= 2.4 or push_aligned(here, step)):
+                return False
+            height = ui.nav_height_here(here)
+            if height is not None and abs(height - point[2]) > 1.5:
+                return False
+            if (previous is None or math.dist(previous.position, here) > .3
+                    or abs(angle_diff(previous.camera, fix.camera)) > 8):
+                previous = fix
+                continue
+            # PL20385: the character stayed below the board at (111.28, 1222.68).
+            # Verify a continuous floor at board height, including 0.6 m of runoff.
+            dist = math.dist(here, point[:2])
+            ux, uz = (point[0] - here[0]) / dist, (point[1] - here[1]) / dist
+            for i in range(9):
+                d = (dist + .6) * i / 8
+                p = here[0] + ux * d, here[1] + uz * d
+                if (any(math.dist(p, q[:2]) < 1.45 for q in [*self.tablets, *self.raised])
+                        or not any(mesh.tags[t] != WATER_TAG and mesh.contains(t, p)
+                                   and abs(mesh.height(t, p) - point[2]) < .8
+                                   for t in mesh.candidates(p, radius=.35))):
+                    return False
+            heading = bearing(here, point) - (fix.camera + GotoController.CONE_OFFSET)
+            logger.info(f'T13 pl={self.spec.id}: stepping up from {here} towards {point[:2]}')
+            walk_pulse(ui.device, heading, min(320, round(dist * 150)), hop=True)
+            ui._mg_settle(.85)
+            return True
+        return False
+
     def _pose(self, step, actions, *, click=True):
         ui = self.ui
+        # PL20385: the sign was readable on the steps by the first tablet,
+        # but those steps were outside the angle for a directional push.
+        if actions == START and self._start_from_here():
+            return True
         flank = approach_flank(ui.minimap.position, step)
         if flank:
             # PL10182: after the third push the next stance for the same tablet is
@@ -211,18 +301,23 @@ class MonumentSquare:
                         return False
         box = step['box_pos']
         facing = bearing(box, step['to_pos'])
+        offset = gap_stance(ui.minimap.position, step, self.tablets)
         # If outside interaction range, close the gap along the same axis. Never walk onto the
         # centre of the tablet: that can put the player on the wrong side of it.
-        for scale in (1.0, 0.8, 0.7):
-            point = tuple(a + (b - a) * scale for a, b in zip(box, step['stand_pos']))
+        for scale in ((1.0, .9) if offset else (1.0, .8, .7)):
+            point = tuple(a + (b - a) * scale for a, b in zip(box, offset or step['stand_pos']))
             if scale == 1.0:
-                self._walk(point, threshold=0.6)
+                arrived = self._walk(point, threshold=.25 if offset else .6)
+                if not arrived and not offset and actions == PUSH and click:
+                    self._step_onto_board(step)
             elif not ui.is_in_main():
                 return False
             elif scale == 0.7 or not self._step_closer(step):
                 self._walk(point, threshold=0.25)
             if not ui.is_in_main():
                 return False
+            if actions == START and self._start_from_here():
+                return True
             # Use a coarse initial turn only. Final alignment is measured in _row, where
             # we can wait for a pan to settle instead of stacking new drags on stale frames.
             if not ui.camera_set(facing, threshold=35 if actions == PUSH else 12):
@@ -234,6 +329,12 @@ class MonumentSquare:
                 return True
             logger.info(f'T13 pl={self.spec.id}: no aligned {actions} at {here}, expected {point[:2]}')
         return False
+
+    def _start_from_here(self):
+        here = self.ui.minimap.position
+        if here is None or not any(.85 <= math.dist(here, point[:2]) <= 2.6 for point in self.tablets):
+            return False
+        return self._row(START, click=True)
 
     def _verify_landing(self, target, remaining):
         """Check the moved tablet before touching another one. Reacquire from the next push side, read-only."""

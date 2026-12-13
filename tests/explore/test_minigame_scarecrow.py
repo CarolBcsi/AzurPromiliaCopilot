@@ -179,11 +179,18 @@ def test_scarecrow_drifts_away_then_returns_towards_dummy_without_chasing(monkey
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         position=(anchor[0], anchor[1] + 8) if ui.now >= 6 else anchor[:2], similarity=.9, inlier=.8, camera=3.)
     ui.joystick = MagicMock()
+    contact = MagicMock()
+    contact.down.return_value = contact.move.return_value = contact.up.return_value = contact
+    contact.wait.return_value = contact.commit.return_value = contact
+    monkeypatch.setattr(scarecrow, 'TouchBuilder', Mock(return_value=contact))
     assert ui.solve_t23_defense_wave(spec) == FAILED
     assert ui.actions == ['repair', 'wave']
-    stick = ui.joystick.__enter__.return_value
-    assert stick.camera == 0.
-    stick.hold.assert_called_once_with(180., .55, run=True)
+    contact.down.assert_called_once_with(*scarecrow.JOYSTICK_CENTER)
+    assert contact.move.call_args.args == scarecrow.angle_to_point(180., scarecrow.RADIUS_RUN)
+    assert contact.wait.call_args.args == (650,)
+    contact.up.assert_called_once()
+    contact.send.assert_called_once()
+    ui.joystick.__enter__.return_value.hold.assert_not_called()
 
 
 @pytest.mark.parametrize('idx', [2, 6])
@@ -376,3 +383,33 @@ def test_scarecrow_low_elite_health_at_edge_needs_the_entire_secondary_gauge(mon
     frame[287, 240:283] = 245
     bar, = scarecrow._wave_bars(frame)
     assert bar.y == 279 and bar.w == 30
+
+
+@pytest.mark.parametrize('bad', ['special', 'plate', 'stale', 'camera', 'duplicate', None])
+def test_scarecrow_pl20396_return_needs_a_fresh_safe_position(monkeypatch, bad):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['wave'] * 3)
+    ui.field_special_kibo = lambda: ('shiny',) if bad == 'special' and ui.now >= 6 else None
+    ui.field_kibo_plates = lambda: [object()] if bad == 'plate' and ui.now >= 6 else []
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(593.0, 731.85) if ui.now >= 6 else spec.pos[:2], similarity=.95, inlier=.8,
+        camera=None if bad == 'camera' else 30.)
+    step = Mock()
+    monkeypatch.setattr(scarecrow, '_return_step', step)
+
+    def frames(**kw):
+        for i, scene in enumerate(['prompt', 'prompt', 'wave', 'wave', 'wave', 'wave', 'wave'], 1):
+            ui.now = 6.1 if i == 7 and bad == 'duplicate' else float(i)
+            ui.device.image = scene
+            yield None
+
+    ui.loop = frames
+    if bad == 'stale':
+        def delayed():
+            if ui.now >= 6:
+                ui.now += .8
+            return .95
+        ui.hp_ratio = delayed
+    assert ui.solve_t23_defense_wave(spec) == (SKIP if bad in ('special', 'plate') else FAILED)
+    assert step.call_count == {None: 2, 'duplicate': 1}.get(bad, 0)
+    assert ui.actions == ['repair', 'wave']

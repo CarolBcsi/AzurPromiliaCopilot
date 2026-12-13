@@ -360,3 +360,61 @@ def test_pl10149_does_not_redirect_to_an_unsafe_anchor(monkeypatch, bad):
 
     monkeypatch.setattr(photo, '_floors', floors)
     assert photo._terrace_aim(None, (618.84, -255.86), target, anchor) == target
+
+
+def test_pl10148_large_plume_may_continue_the_verified_deck_approach(monkeypatch):
+    from unittest.mock import MagicMock
+
+    import numpy as np
+
+    from tasks.explore.minigames import photo
+    from tasks.map.control import joystick
+
+    spec = minigame_spec(10148)
+    ui = MagicMock()
+    ui.appear.return_value = ui.is_mounted.return_value = ui.is_flying.return_value = False
+    ui.is_field_combat.return_value = False
+    ui.minimap.position = (-400.06, 170.51)
+    ui.minimap.update.return_value = SimpleNamespace(position=ui.minimap.position, local=True,
+                                                     camera=161., similarity=.95, inlier=.8)
+    ui.loop.side_effect = lambda **kw: range(2)
+    ui.device.image = np.full((720, 1280, 3), 75, np.uint8)
+    ui.device.image[292:464, 718:732] = (101, 173, 247)
+    ui.device.image[300:317, 704:746] = (101, 173, 247)
+    pulse = MagicMock()
+    monkeypatch.setattr(joystick, 'walk_pulse', pulse)
+    monkeypatch.setattr(photo, '_floors', lambda mesh, p: [171.4])
+    assert not photo.step_to_platform_beam(ui, spec, spec.pos)
+    assert photo.step_to_platform_beam(ui, spec, spec.pos, continuing=True)
+    pulse.assert_called_once()
+    monkeypatch.setattr(photo, '_floors', lambda mesh, p: [171.4 if p[1] > 169.6 else 139.])
+    assert not photo.step_to_platform_beam(ui, spec, spec.pos, continuing=True)
+    pulse.assert_called_once()
+
+
+@pytest.mark.parametrize('aligned', [True, False])
+def test_pl10149_align_before_auto_glide_and_check_near_landing(monkeypatch, aligned):
+    from unittest.mock import MagicMock
+
+    from tasks.explore.minigames import photo
+    from tasks.map.control import joystick
+
+    spec = minigame_spec(10149)
+    target = spec.object_world_pos(spec.objects_by_spawner(30127)[0])
+    pad = (618.76, -255.81, 214.57)
+    ui = MagicMock()
+    ui.nav_fly_has_stamina = False
+    ui.is_field_combat.return_value = False
+    ui.camera_set.return_value = aligned
+    ui.loop.side_effect = lambda **kw: range(1)
+    monkeypatch.setattr(photo, 'terrace_approach', lambda *args: pad)
+    monkeypatch.setattr(photo, '_floors', lambda mesh, p: [214.57 if p[1] < -253 else 219.1])
+    pulse = MagicMock()
+    monkeypatch.setattr(joystick, 'walk_pulse', pulse)
+    ui.minimap.update.side_effect = [SimpleNamespace(position=p, local=True, camera=326., similarity=.94, inlier=.74)
+                                     for p in (pad[:2], (614.54, -248.99), spec.pos[:2])]
+    ui._mg_move_to.return_value = True
+    assert photo.approach_terrace(ui, spec, target) is aligned
+    assert ui.camera_set.call_args.kwargs['threshold'] == 5
+    assert ui.fly_takeoff.call_count == ui.fly_land.call_count == int(aligned)
+    pulse.assert_not_called()

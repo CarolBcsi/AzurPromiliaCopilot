@@ -1354,8 +1354,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         )
         trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=5.2)
         corrected = False
-        for _ in range(3):
-            if trig is not None or not step_to_platform_beam(self, spec, pos):
+        for _ in range(7):
+            if trig is not None or not step_to_platform_beam(self, spec, pos, continuing=corrected):
                 break
             corrected = True
             trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=2.1)

@@ -322,3 +322,99 @@ def test_pl10182_no_usable_later_pose_or_missing_prompt_is_not_a_landing(monkeyp
     assert board.ui.moves == [target]
     assert not board._verify_landing(target, remaining)
     assert not board.ui.clicks
+
+
+def test_pl20385_start_can_be_read_from_the_steps_without_permitting_a_push(monkeypatch):
+    spec = minigame_spec(20385)
+    step = solve_t13_monument_square(spec)[0]
+    ui = Board(monkeypatch)
+    board = monument.MonumentSquare(ui, spec)
+    ui.tablet = step['box_pos']
+    ui.minimap.position = (111.29, 1223.21)
+    assert not monument.push_aligned(ui.minimap.position, step)
+    assert board._pose(step, monument.START)
+    assert ui.clicks == ['开启玩法']
+    ui.minimap.result = SimpleNamespace(position=ui.minimap.position, camera=103)
+    assert not board._row(monument.PUSH, click=True, push=step)
+    assert ui.clicks == ['开启玩法']
+
+
+def test_pl20385_start_requires_two_exact_rows_on_the_world_hud(monkeypatch):
+    spec = minigame_spec(20385)
+    ui = Board(monkeypatch)
+    board = monument.MonumentSquare(ui, spec)
+    ui.minimap.position = (111.28, 1222.68)
+    rows = iter([('开启玩法', 'start'), None, ('开启玩法购买', 'forbidden'), ('开启玩法', 'start')])
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: next(rows))
+    assert not board._start_from_here()
+    assert not ui.clicks
+    ui.minimap.position = spec.pos[:2]
+    assert not board._start_from_here()
+    assert not ui.clicks
+
+
+def test_all_monument_gap_stances_clear_the_adjacent_tablet():
+    changed = []
+    for spec in minigame_specs(types=[13]):
+        board = monument.MonumentSquare(None, spec)
+        for i, step in enumerate(solve_t13_monument_square(spec), 1):
+            if step['action'] != 'push':
+                continue
+            stance = monument.gap_stance(spec.pos[:2], step, board.tablets)
+            box = step['box_pos']
+            if stance:
+                changed.append((spec.id, i))
+                assert monument.push_aligned(stance[:2], step)
+                assert math.dist(stance[:2], box[:2]) < 1.6
+                assert all(math.dist(stance[:2], p[:2]) > 1.70
+                           for p in board.tablets if math.dist(p[:2], box[:2]) > .3)
+            moved = min(range(len(board.tablets)), key=lambda j: math.dist(board.tablets[j][:2], box[:2]))
+            board.tablets[moved] = step['to_pos']
+    assert sorted(changed) == [(20388, 8), (20389, 1), (20389, 6)]
+
+
+@pytest.mark.parametrize('adjusted, count, expected', [(False, 1, False), (True, 2, False), (True, 1, True)])
+def test_pl20389_narrow_gap_refuses_the_wrong_tablet_or_multiple_push_rows(monkeypatch, adjusted, count, expected):
+    spec = minigame_spec(20389)
+    step = solve_t13_monument_square(spec)[0]
+    ui = Board(monkeypatch)
+    ui.active = True
+    ui.device.click = ui.clicks.append
+    board = monument.MonumentSquare(ui, spec)
+    pose = monument.gap_stance(spec.pos[:2], step, board.tablets) if adjusted else step['stand_pos']
+    ui.minimap.result = SimpleNamespace(position=pose[:2], camera=monument.bearing(step['box_pos'], step['to_pos']))
+    rows = [SimpleNamespace(ocr_text='推动', button='推动')] * count
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows)
+    assert board._row(monument.PUSH, click=True, push=step) is expected
+    assert ui.clicks == (['推动'] if expected else [])
+
+
+@pytest.mark.parametrize('condition', ['safe', 'combat', 'popup', 'gap', 'wall', 'low', 'moving'])
+def test_pl20385_blocked_lip_recovery_has_a_checked_floor_and_a_single_release(monkeypatch, condition):
+    from unittest.mock import MagicMock
+
+    spec = minigame_spec(20385)
+    step = solve_t13_monument_square(spec)[0]
+    ui = Board(monkeypatch)
+    board = monument.MonumentSquare(ui, spec)
+    ui.is_field_combat = lambda: condition == 'combat'
+    ui.appear = lambda b, **kwargs: b != monument.POPUP_CONFIRM or condition == 'popup'
+    ui.nav_height_here = lambda here: 242.6 if condition == 'low' else 250.8
+    mesh = SimpleNamespace(vertex_y=True, tags=[0], contains=lambda t, p: condition != 'gap' or p[1] < 1224.,
+                           candidates=lambda *a, **k: [0], height=lambda *a: 250.8)
+    ui.nav_walk = lambda plane: SimpleNamespace(mesh=mesh)
+    if condition == 'wall':
+        board.tablets.append(step['stand_pos'])
+    frames = iter([SimpleNamespace(position=(111.28, 1222.68), local=True, similarity=.95, inlier=.72,
+                                   camera=camera if condition == 'moving' else 147)
+                   for camera in [141, 174, 143, 175]])
+    ui.minimap.update = lambda *a, **kw: next(frames)
+    pulse = MagicMock()
+    monkeypatch.setattr(monument, 'walk_pulse', pulse)
+    assert board._step_onto_board(step) == (condition == 'safe')
+    if condition == 'safe':
+        pulse.assert_called_once()
+        assert pulse.call_args.kwargs['hop'] and pulse.call_args.args[-1] <= 320
+    else:
+        pulse.assert_not_called()
+    assert not ui.clicks

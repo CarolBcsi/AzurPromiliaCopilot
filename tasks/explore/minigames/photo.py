@@ -270,7 +270,11 @@ def _platform_beam(image):
     _, _, stats, centres = cv2.connectedComponentsWithStats(mask)
     hits = []
     for (x, y, w, h, area), (cx, _) in zip(stats[1:].tolist(), centres[1:]):
-        if not (16 <= w <= 54 and 46 <= h <= 157 and h >= 2.2 * w and .23 <= area / (w * h) <= .74):
+        if not (16 <= w <= 54 and 46 <= h <= 194 and h >= 2.2 * w and .23 <= area / (w * h) <= .74):
+            continue
+        # PL10148: after three steps the upper plume merged into the shaft,
+        # raising its measured height from 105 to 172 pixels.
+        if h > 157 and (w > 46 or h < 3.5 * w or area > .5 * w * h):
             continue
         # A floating orb and skill icons lack the thin shaft reaching the ground.
         shaft = glow[y + h // 3:y + h, round(cx) - 6:round(cx) + 7]
@@ -312,19 +316,19 @@ def _only_layer(mesh, point, height):
     return bool(layers) and all(abs(h - height) < 1. for h in layers)
 
 
-def on_platform(ui, spec, target):
+def on_platform(ui, spec, target, *, radius=1.8):
     """Check dry triangles containing the player, not the lowest one in a 6 m circle."""
     if not ui._has_nav_context():
         return False
     here = ui.minimap.position
-    if here is None or math.dist(here, target[:2]) > 1.8:
+    if here is None or math.dist(here, target[:2]) > radius:
         return False
     mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
     return (mesh is not None and mesh.vertex_y is not None
             and _only_layer(mesh, here, target[2]) and _only_layer(mesh, target[:2], target[2]))
 
 
-def step_to_platform_beam(ui, spec, target):
+def step_to_platform_beam(ui, spec, target, *, continuing=False):
     """PL10148: the map put us within 0.11 m, but the beam was behind the character."""
     from alasio.logger import logger
 
@@ -333,7 +337,11 @@ def step_to_platform_beam(ui, spec, target):
     from tasks.map.control.waypoint import GotoController
     from tasks.map.resource.resource import angle_diff
 
-    if not on_platform(ui, spec, target):
+    # The moving flower's visible beam can be several metres from its map
+    # anchor. Keep the 1.8m entry gate for initiating a correction, then
+    # allow short additional steps only along the verified upper deck.
+    radius = 5. if continuing and spec.pos == target else 1.8
+    if not on_platform(ui, spec, target, radius=radius):
         return False
     mesh = ui.nav_walk(spec.plane).mesh
     previous = None
@@ -344,7 +352,7 @@ def step_to_platform_beam(ui, spec, target):
         fix = ui.minimap.update(ui.device.image, rotation=False)
         beam = _platform_beam(ui.device.image)
         if (fix.position is None or fix.camera is None or not fix.local
-                or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, target[:2]) > 1.8):
+                or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, target[:2]) > radius):
             return False
         if not beam:
             previous = None
@@ -356,7 +364,7 @@ def step_to_platform_beam(ui, spec, target):
         # Estimate only the direction. Each pulse is shorter than the 1m interaction radius.
         screen = math.degrees(math.atan2(beam[0] - 640, max(65., (570 - beam[1]) * 2.)))
         direction = math.radians(fix.camera + GotoController.CONE_OFFSET + screen)
-        for distance in (0., .4, .85):
+        for distance in (0., .4, .85, 1.2):
             point = (fix.position[0] + distance * math.sin(direction),
                      fix.position[1] + distance * math.cos(direction))
             if not _only_layer(mesh, point, target[2]):
@@ -487,7 +495,13 @@ def approach_terrace(ui, spec, target, *, from_stage=False):
     # Match the short low-speed approach used by the collectible perch solver. The
     # normal flyer overshot this 1m-wide landing by 8m in both earlier passes.
     climb = (target[2] - max(heights) + 2.4) / 3.8
-    if not 1. <= climb <= 6.5 or not ui.fly_takeoff(climb_s=climb, heading=bearing(here.position, target)):
+    takeoff_aim = _terrace_aim(mesh, here.position, target, spec.pos)
+    heading = bearing(here.position, takeoff_aim)
+    # PL10149: 1.8 seconds of climb already carried the flyer 9.07m along
+    # camera north. The normal 45 degree tolerance missed the balcony by 5m.
+    if not 1. <= climb <= 6.5 or not ui.camera_set(heading, threshold=5, trials=5):
+        return False
+    if not ui.is_in_main() or ui.is_field_combat() or not ui.fly_takeoff(climb_s=climb, heading=heading):
         return False
     try:
         air = fix()
@@ -496,7 +510,7 @@ def approach_terrace(ui, spec, target, *, from_stage=False):
             return False
         aim = _terrace_aim(mesh, air.position, target, spec.pos)
         distance = math.dist(air.position, aim[:2])
-        if not 3.5 <= distance <= 14.:
+        if distance > 14.:
             return False
         if not ui.nav_flight_clear_of_gates(spec.plane, air.position, aim[:2]):
             return False
@@ -506,10 +520,11 @@ def approach_terrace(ui, spec, target, *, from_stage=False):
         # PL10149: the 1184ms pulse travelled 10.74m from (618.2,-255.9),
         # clearing the far edge. Keep the 2.2m dismount carry, measure a fresh
         # heading after the short first leg and trim any remaining gap.
-        duration = min(820, round(1000 * (distance - 2.2) / 7.2))
+        duration = min(820, round(1000 * max(0., distance - 2.2) / 7.2))
         logger.info(f'T21 pl={spec.id}: glide from {air.position} to {aim[:2]}, '
                     f'camera={air.camera:.1f}, stick={direction:.1f}, {duration}ms')
-        walk_pulse(ui.device, direction, duration)
+        if duration >= 80:
+            walk_pulse(ui.device, direction, duration)
         if distance > 9.:
             correction = fix()
             if correction is None or correction.camera is None or not ui.is_flying():

@@ -323,9 +323,10 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
         if count > collected:
             # PL10101 08:37: the counter became 1/18 at 1.36m. By the time
             # the two stable samples agreed the chick was 2.67m beyond the seed.
-            # PL10101 10:03:29: landing beside the log paid 6 -> 8 at 2.31 m.
+            # PL10101: both the 6 -> 8 landing beside the log at 10:03:29 and
+            # the lone airborne 4 -> 5 pickup at 10:37:56 measured 2.31 m.
             if (distance <= 2.0
-                    or (not waypoints and (same_column or count - collected >= 2)
+                    or (not waypoints and (same_column or airborne or count - collected >= 2)
                         and _column_pickup(fix.position, target, remaining, count - collected))
                     or (not waypoints and count == collected + 1
                         and _crossed_seed(origin, fix.position, target, duration))):
@@ -356,12 +357,15 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             continue
         if fix.camera is None or prior[0].camera is None or abs(angle_diff(fix.camera, prior[0].camera)) > 15.:
             continue
-        if waypoints and (math.dist(waypoints[0], fix.position) <= 1.0
-                          or (pulses and len(waypoints) > 1 and math.dist(waypoints[0], fix.position) <= 2.5
-                              and _can_cut_corner(spec, fix.position, waypoints[1]))):
-            waypoints.pop(0)
-            origin = None
-            blocked = 0
+        if waypoints:
+            following = waypoints[1] if len(waypoints) > 1 else target[:2]
+            gap = math.dist(waypoints[0], fix.position)
+            # A 1.62 m overshoot of the final detour point cost three extra
+            # reversals even though the entire path to the seed was clear.
+            if gap <= 1.0 or (pulses and gap <= 2.5 and _can_cut_corner(spec, fix.position, following)):
+                waypoints.pop(0)
+                origin = None
+                blocked = 0
         aim = waypoints[0] if waypoints else target[:2]
         gap = math.dist(fix.position, aim)
         if origin is not None:

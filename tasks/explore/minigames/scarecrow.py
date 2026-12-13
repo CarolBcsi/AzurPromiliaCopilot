@@ -9,13 +9,15 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from module.device.control import TouchBuilder
 from module.ocr.ocr import Ocr
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import EnemyBar, enemy_bars
 from tasks.combat.field import FIELD_RETREAT_HP
 from tasks.explore.minigames.camps import _close_plate, _position, _protected
 from tasks.explore.minigames.rewards import open_reward
-from tasks.map.control.waypoint import GotoController
+from tasks.map.control.joystick import CONTACT_JOYSTICK, JOYSTICK_CENTER, RADIUS_RUN, angle_to_point
+from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
@@ -131,6 +133,23 @@ def _view_turn(fix, anchor, distance, opening, quiet, previous):
     return max(-72., min(72., delta * .62))
 
 
+def _return_step(ui, fix, anchor, distance):
+    """Run only toward the protected point, with the release queued before the next screenshot."""
+    heading = bearing(fix.position, anchor) - (fix.camera + GotoController.CONE_OFFSET)
+    # PL20396: a .2 s joystick.hold waited for the next cloud frame before
+    # release. Three corrections took six seconds. Account for residual motion
+    # and keep 1.5 m clear of the solid centre, even on a longer displacement.
+    seconds = (distance - 1.5 - MotionModel.COAST_RUN) / MotionModel.RUN_SPEED
+    duration = max(160, min(650, round(seconds * 1000)))
+    touch = TouchBuilder(ui.device, contact=CONTACT_JOYSTICK)
+    touch.down(*JOYSTICK_CENTER).commit().wait(30)
+    for scale in (.35, .7, 1.):
+        touch.move(*angle_to_point(heading, scale * RADIUS_RUN)).commit().wait(15)
+    touch.wait(duration).up().commit().send()
+    ui.device.stuck_record_clear()
+    logger.info(f'T23: back to guard from {distance:.1f}m, {duration}ms at {heading % 360:.0f}°')
+
+
 def _remaining(ui):
     """MM:SS:hundredths. PL20396 froze at 00:53:04 after the scarecrow's HP disappeared."""
     timer = OCR_GUARD_TIMER.ocr_single_line(ui.device.image).replace(' ', '')
@@ -213,7 +232,7 @@ def defend_scarecrow(ui, spec):
     deadline = previous = None
     manual = False
     missing = seen = 0
-    last_step = start - 1
+    next_step = start
     lost_at = None
     last_bar = None
     quiet = 0
@@ -310,13 +329,10 @@ def defend_scarecrow(ui, spec):
                 last_bar = last_camera = None
                 if manual:
                     ui.control_release()
-                if fix.camera is not None and now - last_step >= 1:
-                    # PL20396 went from 1.4 to 15.1 m away after a pair of outward runs.
-                    # Return in short pulses, remeasuring between them.
-                    with ui.joystick as stick:
-                        stick.camera = (fix.camera + GotoController.CONE_OFFSET) % 360
-                        stick.hold(bearing(fix.position, anchor), min(.55, (distance - 2.) / 10.), run=True)
-                    last_step = now
+                if fix.camera is not None and now >= next_step and time.monotonic() - now < .7:
+                    _return_step(ui, fix, anchor, distance)
+                    # The next frame may have been captured during the return.
+                    next_step = time.monotonic() + .55
                 continue
             auto = ui.is_auto_fighting()
             bars = [] if auto else _wave_bars(frame)

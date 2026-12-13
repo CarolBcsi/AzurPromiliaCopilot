@@ -519,6 +519,7 @@ def test_t05_10101_clear_corner_and_short_airborne_segments(monkeypatch):
     spec = minigame_spec(10101)
     via = chick._bypass_pair(spec, (-362.58, -348.58), (-368.548, -357.542))
     assert chick._can_cut_corner(spec, (-359.04, -352.82), via[1])
+    assert chick._can_cut_corner(spec, (-363.17, -356.93), (-368.548, -357.542))
     assert not chick._can_cut_corner(spec, (-364.74, -350.75), via[1])
     ui.minimap.update.return_value.position = (-368.20, -358.13)
     ui.loop.side_effect = lambda **kwargs: range(2)
@@ -529,3 +530,30 @@ def test_t05_10101_clear_corner_and_short_airborne_segments(monkeypatch):
         assert chick._pick_up(ui, spec, (-372.388, -351.462, 112.35), 18, 4, 112.35,
                               chick.Timer(150).start(), airborne=airborne) is None
     assert pulses == [1150, 2200]
+
+
+@pytest.mark.parametrize('airborne, nearby, expected', [(True, False, 5), (False, False, None), (True, True, None)])
+def test_t05_10101_confirmed_airborne_seed_at_231cm(monkeypatch, clock, airborne, nearby, expected):
+    ui = _transformed()
+    spec = minigame_spec(10101)
+    target = (-372.388, -351.462, 112.35)
+    remaining = [target, (-373.798, -342.842, 112.35)]
+    if nearby:
+        remaining.append((-370., -354., 112.35))
+    frames = [((-368.13, -357.68), 4), ((-368.12, -357.69), 4), ((-370.99, -353.54), 4),
+              ((-371.45, -353.34), 5), ((-371.11, -353.37), 5), ((-371.08, -353.36), 5)]
+
+    def replay(**kw):
+        for position, count in frames:
+            clock.tick(.55)
+            ui.minimap.update.return_value.position = position
+            ui.device.image = count
+            yield None
+
+    ui.loop.side_effect = replay
+    monkeypatch.setattr(chick, '_score', lambda ui, _: ui.device.image)
+    monkeypatch.setattr(chick, 'walk_pulse', MagicMock())
+    assert chick._pick_up(ui, spec, target, 18, 4, 112.35, chick.Timer(150).start(),
+                          remaining=remaining, airborne=airborne) == expected
+    chick.walk_pulse.assert_called_once()
+    ui.device.click.assert_not_called()
