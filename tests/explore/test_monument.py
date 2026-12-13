@@ -684,3 +684,81 @@ def test_pl20385_short_walk_timeout_still_requires_the_exact_pillar_and_transiti
     assert ui.clicks == (['按压'] if bad in (None, 'unchanged') else [])
     assert (pillar in board.raised) == (bad is not None)
     assert not ui.tried_reward
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'global', 'plane', 'height', 'gate', 'water', 'missing', 'jump', 'occupied', 'overshoot',
+    'unchanged', 'hidden', 'wrong_row', 'early', 'combat', 'popup', 'single', 'other_server',
+])
+def test_20385_switch_walk_around_the_verified_tablet(monkeypatch, bad):
+    from tasks.map.route.walk import load_walk
+
+    start = (118.72, 1221.62)
+    board = _inspection_board(monkeypatch, 20385, [start] * 3, monument.PRESS)
+    ui = board.ui
+    plan = solve_t13_monument_square(board.spec)
+    point = plan[1]['pos']
+    moved = plan[0]['to_pos']
+    board.tablets[1] = moved
+    via = monument.pillar_bypass(start, point, board.tablets, board.floor)
+    assert math.dist(via[0][:2], (117.74, 1225.33)) < .02
+    # 03:11:14 the old straight first leg cuts through the moved tablet.
+    assert min(math.dist(tuple(a + i / 30 * (b - a) for a, b in zip(start, via[0])), moved[:2])
+               for i in range(31)) < .55
+    ui.is_flying = ui.is_mounted = lambda: False
+    ui.is_field_combat = lambda: bad == 'combat'
+    ui.appear = lambda a, **kw: a != monument.POPUP_CONFIRM or bad == 'popup'
+    ui.nav_height_here = lambda p: 242.44 if bad == 'height' else 250.53
+    ui.nav_flight_clear_of_gates = lambda *a: bad != 'gate'
+    walk = load_walk(101000)
+    ui.nav_walk = lambda _: walk
+    ui.loop = lambda **kwargs: range(1 if bad == 'single' else 3)
+    path = []
+
+    def locate(*args, **kw):
+        return SimpleNamespace(position=ui.minimap.position, local=bad != 'global', similarity=.95,
+                               inlier=.75, plane=100000 if bad == 'plane' else 101000)
+
+    def walk_to(p, threshold):
+        assert threshold == .65 and p[2] == point[2] and not ui.clicks
+        path.append(p[:2])
+        ui.minimap.position = (117.84, 1226.74) if bad == 'overshoot' else p[:2]
+        # A timed-out final leg still permits independent local verification.
+        return p[:2] != monument._PRESS_STANCE
+
+    ui.minimap.update = locate
+    board._walk = walk_to
+    if bad == 'other_server':
+        monkeypatch.setattr(monument, 'game_lang', lambda: 'jp')
+        assert board._west_switch(point) is None
+        return
+    if bad == 'water':
+        monkeypatch.setattr(walk, 'line', lambda *args: SimpleNamespace(water=True))
+    if bad == 'missing':
+        monkeypatch.setattr(walk.mesh, 'candidates', lambda *a, **k: [])
+    if bad == 'jump':
+        monkeypatch.setattr(walk.mesh, 'route', lambda *a, **k: SimpleNamespace(status='mesh', points=[object()]))
+    if bad == 'occupied':
+        board.tablets.append((116.4, 1223., 250.53))
+    if bad == 'unchanged':
+        ui.failure = 'ignored_press'
+    if bad == 'hidden':
+        ui.up = False
+    if bad == 'wrong_row':
+        runner.OCR_MG_INTERACT.detect_and_ocr.return_value[0].ocr_text = '推动'
+    if bad == 'early':
+        ui.active = False
+        ui.appear = lambda *a, **k: False
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **kw: ('按压', '按压'))
+    assert board._toggle(point) is (bad is None)
+    assert ui.clicks == (['按压'] if bad in (None, 'unchanged') else [])
+    assert (point in board.raised) == (bad is not None)
+    assert not ui.tried_reward
+    if bad is None:
+        assert path == [*monument._WEST_CORNERS, monument._PRESS_STANCE]
+        for a, b in zip([start, *path], path):
+            for i in range(31):
+                p = tuple(u + (v - u) * i / 30 for u, v in zip(a, b))
+                assert min(math.dist(p, q[:2]) for q in board.tablets) >= 1.45
+    if bad == 'overshoot':
+        assert len(path) == 1

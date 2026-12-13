@@ -100,6 +100,39 @@ def _night_pillar(image):
     return None
 
 
+# PL20385: after inspecting the first slide from the south, the straight
+# approach to the north-west bend runs .54m from the moved tablet.
+_WEST_CORNERS = ((116.4, 1221.62), (116.4, 1224.9), (120.24, 1225.66))
+_PRESS_STANCE = (122.12, 1224.23)
+
+
+def _switch_leg(ui, spec, here, end, height, blockers):
+    """Keep the entire segment on the board, including its clearance from the tablet."""
+    from tasks.explore.minigames.cage_route import _samples
+    from tasks.map.route.navmesh import WATER_TAG
+
+    tracked = ui.nav_height_here(here)
+    if (tracked is None or abs(tracked - height) > 1.25 or not ui.nav_flight_clear_of_gates(spec.plane, here, end)
+            or not .8 <= math.dist(here, end) <= 5.):
+        return False
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return False
+    line = walk.line(here, end)
+    if line.water or line.steep or line.is_blocked:
+        return False
+    # The lower mesh at 242–244m overlaps the board at 250.5m.
+    for pos in (here, *_samples(here, end, .2)):
+        if not any(mesh.contains(t, pos) and mesh.tags[t] != WATER_TAG and abs(mesh.height(t, pos) - height) < .75
+                   for t in mesh.candidates(pos)):
+            return False
+        if any(math.dist(pos, block[:2]) < 1.4 for block in blockers):
+            return False
+    route = mesh.route(here, end, heights=(height, height), radius=.35)
+    return route.status == 'mesh' and route.points == [end]
+
+
 def push_aligned(here, step):
     """The actual player-to-tablet vector must agree with the intended axis on the 3 m grid."""
     if here is None:
@@ -501,16 +534,60 @@ class MonumentSquare:
         logger.info(f'T13 pl={self.spec.id}: verifying moved tablet from its next stance {later["stand_pos"][:2]}')
         return self._pose(later, PUSH, click=False)
 
+    def _west_switch(self, point):
+        """Walk around the first moved tablet to the observed PL20385 pressing position."""
+        ui = self.ui
+        if (self.spec.id != 20385 or self.spec.plane != 101000 or game_lang() != 'cn'
+                or point != (121.812, 1222.436, 250.53) or point not in self.raised
+                or (118.886, 1223.098, 250.53) not in self.tablets
+                or ui.minimap.position is None or math.dist(ui.minimap.position, (118.72, 1221.62)) > .65):
+            return None
+        # 03:11:14: the first via point previously triggered a jump,
+        # carrying the player 1.4m beyond it. Check the actual corner
+        # reached after every short walk before committing to the next.
+        origin = (118.72, 1221.62)
+        blockers = [*self.tablets, *self.raised]
+        for end in (*_WEST_CORNERS, _PRESS_STANCE):
+            previous = None
+            for _ in ui.loop(skip_first=False, timeout=4.5):
+                if (not ui.is_in_main() or not self._active() or ui.appear(POPUP_CONFIRM)
+                        or ui.is_field_combat() or ui.is_mounted() or ui.is_flying()):
+                    return False
+                fix = ui.minimap.update(ui.device.image, rotation=False)
+                here = fix.position
+                if (not fix.local or fix.plane != self.spec.plane or here is None
+                        or not (fix.similarity >= .68 and fix.inlier >= .42)
+                        or math.dist(here, origin) > .95):
+                    previous = None
+                    continue
+                if previous is not None and math.dist(previous, here) <= .25:
+                    break
+                previous = here
+            else:
+                return False
+            if not _switch_leg(ui, self.spec, here, end, point[2], blockers):
+                return False
+            logger.info(f'T13 pl=20385: walk around the moved tablet from {here} to {end}')
+            self._walk((*end, point[2]), threshold=.65)
+            origin = end
+        # The final walk can time out beside the switch. The caller
+        # must independently verify two local fixes, the row and colour.
+        return True
+
     def _toggle(self, point):
         # PL10173 opens the board while standing directly behind the tablet. Going
         # straight to the first pillar stalls against it, even with an automatic jump.
-        for via in pillar_bypass(self.ui.minimap.position, point, self.tablets, self.floor):
-            if not self._walk(via, threshold=0.8):
-                return False
+        west = self._west_switch(point)
+        if west is False:
+            return False
+        if west is None:
+            for via in pillar_bypass(self.ui.minimap.position, point, self.tablets, self.floor):
+                if not self._walk(via, threshold=0.8):
+                    return False
         before = point in self.raised
         # PL20385 at (122.12,1224.23): the walk stopped 1.82 m short.
         # The orange top and the exact 按压 row remained visible.
-        if not self._walk(point, threshold=1.5) or self._check_ring(point):
+        if west or not self._walk(point, threshold=1.5) or self._check_ring(point):
             if not self._inspect_object(point, PRESS, before=before):
                 return False
         elif not self._row(PRESS) or pillar_up(self.ui.device.image) is not before:
