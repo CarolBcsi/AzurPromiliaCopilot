@@ -1,0 +1,143 @@
+"""Recheck a stalled T29 encounter only at the measured position of a nearby guard."""
+import time
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from tasks.combat.enemy import EnemyBar
+from tasks.explore.minigames import camps, stronghold
+from tasks.map.world.world import FAILED, SKIP
+from tests.explore.test_stronghold import _scene
+
+
+def _guard(monkeypatch, pid=20090):
+    ui, spec, fix, _ = _scene(monkeypatch, pid)
+    spawns = [spec.object_world_pos(o) for o in spec.objects_by_tag('monster')]
+    fix.position = (-43.81, 1178.61) if pid == 20090 else (679.22, -58.55)
+    fix.camera = 107.
+    ui.is_mounted.return_value = ui.is_flying.return_value = False
+    ui.is_combo.return_value = True
+    ui.nav_flight_clear_of_gates.return_value = True
+    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(stronghold, '_nest_path', Mock(return_value=True))
+    monkeypatch.setattr(stronghold, 'progress', lambda *args: (2, 0))
+    monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: [EnemyBar(605, 202, 70, 5)])
+    monkeypatch.setattr(camps, '_close_plate', lambda _: False)
+    return ui, spec, fix, spawns
+
+
+@pytest.mark.parametrize('bad', [
+    'frozen', 'stale', 'low', 'distant', 'ambiguous', 'gate', 'lost', 'drift', 'no_bars', 'far_bar', 'top_bar',
+    'single_bar', 'idle', 'wild', 'special', 'close', 'regressed', 'treasure', 'single_clear', 'advanced', None,
+])
+def test_20090_one_local_recheck_never_acts_or_claims(monkeypatch, bad):
+    ui, spec, fix, spawns = _guard(monkeypatch)
+    if bad == 'low':
+        stronghold._nest_path.return_value = False
+    if bad == 'gate':
+        ui.nav_flight_clear_of_gates.return_value = False
+    if bad == 'ambiguous':
+        spawns[0] = (*fix.position, spawns[0][2])
+    if bad == 'distant':
+        fix.position = (-37.14, 1195.95)
+    if bad == 'idle':
+        ui.is_combo.return_value = False
+    if bad == 'close':
+        monkeypatch.setattr(camps, '_close_plate', lambda image: bool(image[120, 240, 0]))
+
+    def frames(**kw):
+        for i in range(2):
+            ui.device.image[120:280, 240:420] = 15 if bad == 'frozen' else i * 75
+            if i:
+                if bad == 'stale':
+                    fix.local = False
+                if bad == 'lost':
+                    fix.position = None
+                if bad == 'drift':
+                    fix.position = (-43.81, 1177.72)
+                if bad == 'wild':
+                    ui.field_kibo_plates.return_value = [object()]
+                if bad == 'special':
+                    ui.field_special_kibo.return_value = 'special'
+            if bad in ('no_bars', 'idle') or (bad == 'single_bar' and i):
+                monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: [])
+            if bad in ('far_bar', 'top_bar'):
+                bar = EnemyBar(605, 201 if bad == 'far_bar' else 55, 70, 3)
+                monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: [bar])
+            if bad == 'advanced' or (bad == 'single_clear' and i):
+                monkeypatch.setattr(stronghold, 'progress', lambda *a: (3, 0))
+            if bad == 'regressed':
+                monkeypatch.setattr(stronghold, 'progress', lambda *a: (1, 0))
+            if bad == 'treasure':
+                monkeypatch.setattr(stronghold, 'progress', lambda *a: (3, 1))
+            yield None
+
+    ui.loop.side_effect = frames
+    expected = {None: 'active', 'advanced': 'advanced', 'wild': SKIP, 'special': SKIP, 'close': SKIP}
+    result = stronghold._watch_local_guard(ui, spec, spawns, fix, 2, time.monotonic() + 30.)
+    assert result == expected.get(bad, FAILED)
+    ui.field_fight.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('case', ['progress', 'stalled', 'distant', 'repeated', 'regressed', 'avoid', 'jp'])
+def test_20322_stalled_count_limits_only_the_current_search(monkeypatch, case):
+    ui, spec, fix, _ = _guard(monkeypatch, 20322)
+    ui.field_fight.return_value = 'timeout'
+    if case == 'jp':
+        monkeypatch.setattr(stronghold, 'game_lang', lambda: 'jp')
+
+    def frames(**kw):
+        for i in range(2 if kw.get('timeout') == 6. else 14):
+            ui.device.image[120:280, 240:420] = 15 if case == 'repeated' else i * 12
+            if ui.field_fight.call_count >= 3 and case == 'distant':
+                fix.position = (675.9, -83.3)
+            if ui.field_fight.call_count >= 3 and case == 'avoid':
+                ui.field_fight.return_value = 'avoid'
+            yield None
+
+    def state(*a):
+        n = ui.field_fight.call_count
+        if case == 'progress':
+            return min(2, n // 3), 0
+        if case == 'regressed':
+            return int(n < 1), 0
+        return 0, 0
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(stronghold, 'progress', state)
+    monkeypatch.setattr(stronghold, '_claim', Mock())
+    assert stronghold.clear_stronghold(ui, spec) == (SKIP if case == 'avoid' else FAILED)
+    expected = {'progress': 7, 'stalled': 4, 'distant': 3, 'repeated': 3, 'regressed': 1, 'avoid': 4, 'jp': 7}
+    assert ui.field_fight.call_count == expected[case]
+    if case in ('stalled', 'avoid'):
+        assert ui.field_fight.call_args.kwargs == {'provoke': False, 'timeout': 7., 'shiny_action': 'abort'}
+    ui._mg_move_to.assert_not_called()
+    stronghold._claim.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
+def test_20090_far_remaining_spawn_does_not_authorise_a_ridge_crossing(monkeypatch):
+    ui, spec, fix, _ = _guard(monkeypatch)
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(stronghold, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: [])
+    ui.is_combo.return_value = False
+    fix.position = (-37.14, 1195.95)
+
+    def frames(**kw):
+        for clock.now in (0., 1., 5., 6., 12., 13., 17., 18., 24., 25., 30.):
+            yield None
+
+    def move(plane, target, **kw):
+        fix.position = target[:2]
+        return True
+
+    ui.loop.side_effect = frames
+    ui._mg_move_to.side_effect = move
+    assert stronghold.clear_stronghold(ui, spec) == FAILED
+    assert ui._mg_move_to.call_count == 2
+    ui.field_fight.assert_not_called()
+    ui.device.click.assert_not_called()

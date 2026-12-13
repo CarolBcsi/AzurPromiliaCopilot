@@ -608,6 +608,64 @@ def _rock_reward_approach(ui, spec, target, deadline):
     return time.monotonic() < deadline
 
 
+def _local_guard(ui, spec, here, spawns):
+    """A missing group count cannot identify its spawn. Only watch a single nearby, reachable group."""
+    nearby = [p for p in spawns if math.dist(here, p[:2]) <= 4.5]
+    if len(nearby) != 1 or not ui.nav_flight_clear_of_gates(spec.plane, here, nearby[0][:2]):
+        return None
+    return nearby[0] if _nest_path(ui, spec, here, nearby[0]) else None
+
+
+def _watch_local_guard(ui, spec, spawns, fix, cleared, deadline):
+    """One stationary recheck after repeated inconclusive encounters. Never select another spawn by elimination."""
+    from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT
+    from tasks.explore.minigames.camps import _close_plate
+    from tasks.map.resource.resource import bearing
+
+    anchor = fix.position
+    guard = _local_guard(ui, spec, anchor, spawns)
+    if guard is None or ui.is_mounted() or ui.is_flying() or time.monotonic() >= deadline:
+        return FAILED
+    if ui.field_special_kibo() is not None or ui.field_kibo_plates() or _close_plate(ui.device.image):
+        return SKIP
+    logger.info(f'T29 pl={spec.id}: recheck only the nearby guard at {guard[:2]}, cleared {cleared}/{len(spawns)}')
+    if not _combat(ui) and fix.camera is not None and math.dist(guard[:2], anchor) >= 1.:
+        ui.camera_set(bearing(anchor, guard), threshold=20, trials=2)
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=6.):
+        image = ui.device.image
+        if (time.monotonic() >= deadline or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                or ui.is_flying() or ui.is_mounted() or getattr(image, 'shape', None) != (720, 1280, 3)):
+            return FAILED
+        now = ui.minimap.update(image, rotation=False)
+        if (not now.local or now.plane != spec.plane or now.position is None or now.similarity < .68 or now.inlier < .42
+                or math.dist(now.position, spec.pos[:2]) > spec.range or math.dist(now.position, anchor) > .75
+                or math.dist(now.position, guard[:2]) > 4.5):
+            return FAILED
+        if ui.field_special_kibo() is not None or ui.field_kibo_plates() or _close_plate(image):
+            return SKIP
+        state = progress(ui, len(spawns))
+        if state is None or state[1] or state[0] < cleared:
+            return FAILED
+        advanced = state[0] > cleared
+        # A thin, distant bar would send FieldCombat into a pursuit.
+        close = any(b.y > ENEMY_TOP_BAR_Y and (b.h > FAR_BAR_HEIGHT or b.y >= 300) for b in enemy_bars(image))
+        if not advanced and not ((ui.is_field_combat() or ui.is_combo()) and close):
+            previous = None
+            continue
+        sample = image[120:540:8, 240:1060:8].tobytes()
+        if (previous and previous[0] == state and math.dist(previous[1], now.position) <= .35
+                and previous[2] != sample):
+            if advanced:
+                # The outer loop must independently confirm the new count.
+                return 'advanced'
+            if _local_guard(ui, spec, now.position, spawns) != guard:
+                return FAILED
+            return 'active'
+        previous = state, now.position, sample
+    return FAILED
+
+
 def clear_stronghold(ui, spec):
     from tasks.combat.field import FIELD_ENGAGE
     from tasks.explore.minigames.camps import _close_plate
@@ -640,11 +698,19 @@ def clear_stronghold(ui, spec):
     reacquired = None
     resumed = False
     lost = 0
+    # PL20090 progressed after the third short encounter at both 0/3
+    # and 1/3. PL20322 spent six encounters at 0/3. PL20320 has its
+    # own two-level lookout and a longer first fight.
+    bounded = game_lang() == 'cn' and spec.id in (11017, 20090, 20091, 20092, 20322)
+    high = -1
+    bouts = 0
+    reviewed = False
+    local_review = False
     for _ in ui.loop(skip_first=False, timeout=220.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
         if (ui.field_special_kibo() is not None or ui.field_kibo_plates()
-                or ((rechecked or lookout) and _close_plate(ui.device.image))):
+                or ((rechecked or lookout or reviewed or local_review) and _close_plate(ui.device.image))):
             return SKIP
         state = progress(ui, len(guards))
         if (rechecked or lookout) and (state is None or state[0] < len(guards) - 1 or time.monotonic() >= deadline
@@ -660,6 +726,8 @@ def clear_stronghold(ui, spec):
             # four-frame timeout stopped just 1.9 s into that same transition.
             if missed < 4 or time.monotonic() - first_miss < 5.5:
                 continue
+            if bounded and (bouts >= 3 or reviewed or local_review):
+                return FAILED
             if not approached and not _combat(ui):
                 approached = True
                 if not _reenter(ui, spec, target):
@@ -678,6 +746,11 @@ def clear_stronghold(ui, spec):
         cleared, found = state
         if found:
             return FAILED
+        if bounded:
+            if cleared < high:
+                return FAILED
+            if cleared > high:
+                high, bouts, local_review = cleared, 0, False
         if cleared == len(guards):
             if (spec.id == 20320 and game_lang() == 'cn'
                     and not _rock_reward_approach(ui, spec, target, deadline)):
@@ -699,6 +772,26 @@ def clear_stronghold(ui, spec):
             return FAILED
         if lookout and math.dist(fix.position, (315., -115.)) > 2.:
             return FAILED
+        if bounded and (bouts >= 3 or local_review):
+            if reviewed or rechecked:
+                return FAILED
+            reviewed = True
+            check = _watch_local_guard(ui, spec, spawns, fix, cleared, deadline)
+            if check in (FAILED, SKIP):
+                return check
+            if check == 'active':
+                # End before FieldCombat starts its search walk. Never
+                # extend the original encounter or start a new pursuit.
+                budget = min(FIELD_ENGAGE - 1., deadline - time.monotonic())
+                if budget < 1:
+                    return FAILED
+                result = ui.field_fight(provoke=False, timeout=budget, shiny_action='abort')
+                if result in ('shiny', 'shiny_starlink', 'avoid'):
+                    return SKIP
+                if result not in ('win', 'none', 'timeout'):
+                    return FAILED
+            previous = None
+            continue
         engaged = ui.is_field_combat() or ui.is_combo()
         if lookout:
             # A lone bar above the rock can be unrelated. Continue the
@@ -729,6 +822,7 @@ def clear_stronghold(ui, spec):
             # End that first look before its 8s search walk can start.
             limit = 24. if engaged else FIELD_ENGAGE - 1.
             result = ui.field_fight(provoke=False, timeout=min(budget, limit), shiny_action='abort')
+            bouts += 1
             if result in ('shiny', 'shiny_starlink', 'avoid'):
                 return SKIP
             if result not in ('win', 'none', 'timeout'):
@@ -774,9 +868,16 @@ def clear_stronghold(ui, spec):
                 continue
             if elapsed < (4.5 if turned else 7.):
                 continue
-        if not remaining:
+        guard = min(remaining, key=lambda pos: math.dist(fix.position, pos[:2]), default=None)
+        # A previous visit is not a confirmed kill. PL20090's far
+        # remaining coordinate was 35 m across the ridge. Never walk
+        # farther than the existing engagement limit to check a guess.
+        if guard is None or (bounded and math.dist(fix.position, guard[:2]) > 32.):
+            if bounded and watching and bouts and not (rechecked or reviewed):
+                local_review = True
+                previous = None
+                continue
             return FAILED
-        guard = min(remaining, key=lambda pos: math.dist(fix.position, pos[:2]))
         remaining.remove(guard)
         # PL20090: the next spawn was 35m away across a ridge. Do not
         # convert a nearby observation into another long pursuit.
@@ -784,7 +885,7 @@ def clear_stronghold(ui, spec):
             return FAILED
         turned = False
         if not ui._mg_move_to(spec.plane, guard, threshold=3.0, allow_fly=False, timeout=20.):
-            if rechecked or not cleared or cleared != len(guards) - 1 or game_lang() != 'cn':
+            if reviewed or rechecked or not cleared or cleared != len(guards) - 1 or game_lang() != 'cn':
                 return FAILED
             outcome = _recheck_guard(ui, spec, guard, len(guards), deadline)
             if outcome in (FAILED, SKIP):
