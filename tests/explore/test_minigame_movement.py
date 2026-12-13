@@ -441,9 +441,13 @@ def test_t28_11010_real_bridge_and_valley_need_different_directed_routes():
     assert cage_route.cage_landing(mg, stop) is None
 
 
-def test_t28_11010_real_lip_has_a_hidden_ridge_and_a_clear_alternative():
+@pytest.mark.parametrize('lang, expected, height', [
+    ('cn', (-91., 354.5), 163.20), ('jp', (-89.70, 355.03), 162.68),
+])
+def test_t28_11010_real_lip_has_a_hidden_ridge_and_a_clear_alternative(monkeypatch, lang, expected, height):
     from tasks.explore.minigames import cage_route
 
+    monkeypatch.setattr(cage_route, 'game_lang', lambda: lang)
     mg, stop = _bridge_session()
     target = stop.target
     grid = mg.nav_walk()
@@ -453,8 +457,8 @@ def test_t28_11010_real_lip_has_a_hidden_ridge_and_a_clear_alternative():
     assert lip == pytest.approx((-67.87, 336.67), abs=.02)
     assert not cage_route._clear_flight(mg, target.plane, grid.mesh, start, lip, lip_y)
     pad, y = cage_route.cage_landing(mg, stop)
-    assert pad == pytest.approx((-89.70, 355.03), abs=.05)
-    assert y == pytest.approx(162.68, abs=.05)
+    assert pad == pytest.approx(expected, abs=.05)
+    assert y == pytest.approx(height, abs=.05)
     assert cage_route._clear_pad(grid, pad, y)
     assert cage_route._clear_flight(mg, target.plane, grid.mesh, start, pad, y)
     assert cage_route._walk_in(mg, grid, pad, y, target)
@@ -554,7 +558,7 @@ def test_t28_landing_is_a_via_only_and_replans_on_foot(monkeypatch, status, land
         assert not waypoints
         if final.is_via:
             assert final.position == pad and kw == {'threshold': 2., 'height': y}
-            assert ui.FLY_DASH_REMAIN == (max(35., initial) if lang == 'cn' else initial)
+            assert ui.FLY_DASH_REMAIN == (max(72., initial) if lang == 'cn' else initial)
             ui.minimap.position = pad if landed else (-63.7, 368.12)
             return status
         assert lang == 'jp'
@@ -582,17 +586,17 @@ def test_11010_interrupted_flight_preserves_a_wider_braking_margin(monkeypatch):
     from tasks.explore.minigames import cage_route
 
     mg, stop = _bridge_session()
-    mg.FLY_DASH_REMAIN = 58.
+    mg.FLY_DASH_REMAIN = 85.
     monkeypatch.setattr(cage_route, 'cage_landing', lambda *a: ((-89.7, 355.03), 162.68))
 
     def interrupted(ui, *args, **kw):
-        assert ui.FLY_DASH_REMAIN == 58.
+        assert ui.FLY_DASH_REMAIN == 85.
         raise RuntimeError('interrupted')
 
     monkeypatch.setattr(WorldCollectibles, 'route_walk', interrupted)
     with pytest.raises(RuntimeError, match='interrupted'):
         mg.route_walk([], stop)
-    assert mg.map_mount and mg.FLY_DASH_REMAIN == 58.
+    assert mg.map_mount and mg.FLY_DASH_REMAIN == 85.
 
 
 def test_t28_no_candidate_preserves_the_original_route_and_does_not_retry_from_a_failure(monkeypatch):

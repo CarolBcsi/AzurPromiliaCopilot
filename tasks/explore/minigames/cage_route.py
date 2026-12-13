@@ -5,12 +5,17 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
+from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.target import select_targets
+
+# PL11010, west of the lower passage. Both centres and all sixteen
+# samples on each 2.25 m landing circle have a dry walk to the cage.
+PASSAGE_PADS = ((-91., 354.5), (-91., 354.))
 
 
 def _samples(a, b, step):
@@ -209,6 +214,16 @@ def _clear_pad(walk, point, height):
     return True
 
 
+def _level_passage_pad(mesh, point, height):
+    """Use the flight controller's cliff check, including the ground below the bridge."""
+    from tasks.map.control.control import _surface_height
+
+    # At (-89.70, 355.03) the floor was 162.68 m, with 141.07 m ground
+    # in the 4 m neighbourhood. The 06:10 approach circled it until timeout.
+    levels = [_surface_height(mesh, t, point) for t in mesh.candidates(point, radius=4.)]
+    return bool(levels) and all(math.isfinite(y) and y >= height - 3. for y in levels)
+
+
 def _clear_flight(ui, plane, mesh, start, pad, height):
     if ui.nav_gate_at(plane, pad) or not ui.nav_flight_clear_of_gates(plane, start, pad):
         return False
@@ -378,9 +393,14 @@ def cage_landing(ui, stop):
         return None
     hazards = [t.position for t in select_targets(plane, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
                if math.dist(t.position, stop.position) < 50.]
-    for pad in _approaches(walk, spec, lip):
+    passage = target.ref == 11010 and game_lang() == 'cn'
+    if passage and target != spec.to_route_target():
+        return None
+    candidates = PASSAGE_PADS if passage else _approaches(walk, spec, lip)
+    for pad in candidates:
         y = _floor(mesh, pad)
         if (y is None or abs(y - target.height) > 4. or any(math.dist(pad, hazard) < 8. for hazard in hazards)
+                or (passage and not _level_passage_pad(mesh, pad, y))
                 or ui._nav_target_has_roof(plane, pad, height=y) or not _clear_pad(walk, pad, y)
                 or not _clear_flight(ui, plane, mesh, here, pad, y) or not _walk_in(ui, walk, pad, y, target)):
             continue

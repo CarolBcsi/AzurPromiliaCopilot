@@ -314,10 +314,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if pad:
                 position, y = pad
                 logger.info(f'T28 pl={target.ref}: approach covered cage via {position}, y={y:.1f}')
-                # PL11010: boosting 21–27m before the lower entrance
-                # carried the rider past it and onto the 188m roof.
+                # PL11010: the mount still crossed 28.7m in a single
+                # slow frame after the former 35m dash cutoff.
                 passage = target.ref == 11010 and game_lang() == 'cn'
-                with self._brake_before_landing(35.) if passage else nullcontext():
+                with self._brake_before_landing(72.) if passage else nullcontext():
                     result = super().route_walk([], RouteStop(position, 'via'), threshold=2., height=y)
                 if result != 'arrive':
                     return result
