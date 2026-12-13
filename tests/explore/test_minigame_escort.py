@@ -1222,7 +1222,8 @@ def test_t26_stall_stops_without_a_phantom_delivery(monkeypatch):
     assert ui.moves == [(0, 5), (0, 5)]
 
 
-def test_t26_run_releases_stick_before_screenshot():
+@pytest.mark.parametrize('period,expected', [(.3, 2), (.53, 2), (.65, 1), (.15, 4)])
+def test_t26_run_releases_stick_before_screenshot(monkeypatch, period, expected):
     from tasks.explore.minigames import dulu
 
     ui = _ui(minigame_spec(12039))
@@ -1230,11 +1231,22 @@ def test_t26_run_releases_stick_before_screenshot():
     events = []
     ui.device.touch_send = lambda builder: events.append(builder)
     ui.device.stuck_record_clear = lambda: None
-    ui._mg_settle = lambda *_: events.append('settle')
+    clock = [1.]
+
+    def frames(*, skip_first, timeout):
+        assert not skip_first
+        for _ in range(6):
+            clock[0] += period
+            events.append('frame')
+            yield
+
+    monkeypatch.setattr('alasio.base.timer.time.perf_counter', lambda: clock[0])
+    monkeypatch.setattr(dulu, 'game_lang', lambda: 'cn')
+    ui.loop = frames
     dulu._step(ui, (0, 0), (0, 13))
     assert events[0].commands[-2:] == ['u 1\n', 'c\n']
     assert events[0].delay <= 1500
-    assert events[1:] == ['settle']
+    assert events[1:] == ['frame'] * expected
 
 
 def test_t28_reapproaches_the_reward_from_the_delivery_side():

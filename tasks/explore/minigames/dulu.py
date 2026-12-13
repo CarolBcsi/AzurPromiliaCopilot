@@ -491,7 +491,17 @@ def _step(ui, here, dest):
         travel = min(6., distance - .65)
         touch.wait(round(1000 * travel / MotionModel.RUN_SPEED)).up().commit().send()
         ui.device.stuck_record_clear()
-    ui._mg_settle(.55)
+    if game_lang() != 'cn':
+        ui._mg_settle(.55)
+        return
+    # PL20115: after release, fresh frames at +.53 and +1.11s
+    # were followed by two more waits before reading the pen count.
+    # Use the first fresh frame after the coast. _herd_advanced and
+    # _observe still independently confirm any delivery or next step.
+    coast = Timer(.55).start()
+    for _ in ui.loop(skip_first=False, timeout=(3., 1)):
+        if coast.reached() or not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
+            break
 
 
 def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None):
