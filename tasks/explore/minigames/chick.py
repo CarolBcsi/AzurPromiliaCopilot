@@ -437,6 +437,23 @@ def _can_change_target(ui, spec, total, collected, budget):
     return False
 
 
+def _tent_lift(spec, here, available):
+    """Take the low stack outside the tent before approaching the roof."""
+    if spec.id != 10101 or game_lang() != 'cn' or len(available) != 6:
+        return None
+    low = [p for p in available if abs(p[2] - here[2]) <= 1.2]
+    if len(low) != 1 or not 8. <= math.dist(here[:2], low[0][:2]) <= 15.:
+        return None
+    stack = sorted(p[2] for p in available if p[:2] == low[0][:2])
+    roof = [p for p in available if p[:2] != low[0][:2]]
+    if (len(stack) != 3 or stack[0] != low[0][2] or stack[-1] - stack[0] < 4.
+            or any(abs(p[2] - stack[-1]) > 1.2 or p[2] - here[2] < 4. for p in roof)):
+        return None
+    # The pickup at (-345.15,-363.28) is beside the tent. Walking
+    # north from there meets the wall before the flight button is used.
+    return low[0] if _can_cut_corner(spec, here[:2], low[0][:2]) else None
+
+
 def _collect(ui, spec, seeds):
     budget = Timer(150).start()
     total = len(seeds)
@@ -488,6 +505,12 @@ def _collect(ui, spec, seeds):
                  and math.dist(fix.position, p[:2]) <= radius]
         column = [p for p in available if p[:2] == last_column]
         dest = min(column or level or available, key=lambda p: math.dist(here, p))
+        lift = None
+        if collected == 12 and total == 18 and not column and not flying and not deferred:
+            lift = _tent_lift(spec, here, available)
+            if lift is not None:
+                logger.info(f'T05 pl={spec.id}: approach the stack outside the tent at {lift[:2]}')
+                dest = lift
         via = _bypass_pair(spec, fix.position, dest) if collected else []
         if via:
             logger.info(f'T05 pl={spec.id}: bypassing transformation pair via {via}')
@@ -513,7 +536,7 @@ def _collect(ui, spec, seeds):
         for pickup in stack[:count - collected]:
             seeds.remove(pickup)
             height = pickup[2]
-        if column and height > previous_height + 1.3:
+        if (column or (lift and count - collected == len(stack))) and height > previous_height + 1.3:
             flight_window = Timer(25.).start()
         elif height < previous_height - 1.3:
             flight_window = None

@@ -712,9 +712,63 @@ def test_t05_10101_flight_then_return_to_the_second_seed_group(clock, monkeypatc
     # The long transfer must reach the three low points without
     # taking off early and leaving one underneath the second circuit.
     assert visits[9:12] == [9, 10, 11]
-    assert len(replay.flaps) == 4
+    # Reach the final stack from the ground, then use a single lift to
+    # reach all three roof seeds. No extra descent on the far side.
+    assert visits[12:] == [12, 13, 14, 15, 16, 17]
+    assert len(replay.flaps) == 3
+    assert math.dist(replay.flaps[-1], replay.seeds[12][:2]) <= .7
     assert replay.clock.now - replay.start < 150.
     replay.ui._mg_claim_all_rewards.assert_called_once_with(replay.spec, require_chest=True)
+
+
+@pytest.mark.parametrize('jump', [1, 2, 3])
+def test_10101_count_each_layer_of_the_last_stack_before_finishing_the_roof(monkeypatch, jump):
+    spec = minigame_spec(10101)
+    ui = _transformed()
+    seeds = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021410)]
+    ids = {p: i for i, p in enumerate(seeds)}
+    ui.minimap.update.return_value.position = (-363.23, -353.42)
+    roof = []
+
+    def pickup(ui, spec, target, total, collected, height, budget, **kw):
+        ui.minimap.update.return_value.position = target[:2]
+        if collected == 11:
+            ui.minimap.update.return_value.position = (-345.15, -363.28)
+        if collected == 12:
+            assert ids[target] == 12 and not kw['airborne']
+            return 12 + jump
+        if collected >= 15:
+            roof.append((ids[target], kw['airborne']))
+            if collected == 17:
+                return 19  # A missed or impossible final read must not claim gold.
+        return collected + 1
+
+    monkeypatch.setattr(chick, '_pick_up', pickup)
+    assert chick._collect(ui, spec, seeds) == FAILED
+    assert roof == [(15, True), (16, True), (17, True)]
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [None, 'other', 'jp', 'partial', 'no_lift', 'low_roof', 'far', 'second_low'])
+def test_10101_at_twelve_avoid_the_tent_wall_and_lift_at_the_remaining_column(monkeypatch, bad):
+    spec = minigame_spec(10101)
+    remaining = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021410)][12:]
+    here = (-345.15, -363.28, 107.771)
+    if bad == 'other':
+        spec = minigame_spec(10104)
+    elif bad == 'jp':
+        monkeypatch.setattr(chick, 'game_lang', lambda: 'jp')
+    elif bad == 'partial':
+        remaining.pop()
+    elif bad == 'no_lift':
+        remaining[2] = (-351., -373., 112.116)
+    elif bad == 'low_roof':
+        remaining[4] = (*remaining[4][:2], 110.1)
+    elif bad == 'far':
+        here = (-386., -360., 107.771)
+    elif bad == 'second_low':
+        remaining[4] = (*remaining[4][:2], 107.771)
+    assert chick._tent_lift(spec, here, remaining) == (remaining[0] if bad is None else None)
 
 
 @pytest.mark.parametrize('miss', [4, 9, 12])
