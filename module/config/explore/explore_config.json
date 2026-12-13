@@ -696,6 +696,13 @@
   "card-Chest-Chest": {
     "_info": {"group": "Chest", "arg": "_info", "card": "card-Chest-Chest"},
     "Chest": {
+      "DailyOnly": {
+        "task": "Chest",
+        "group": "Chest",
+        "arg": "DailyOnly",
+        "dt": "checkbox",
+        "value": false
+      },
       "AllOneTime": {
         "task": "Chest",
         "group": "Chest",

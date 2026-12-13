@@ -14,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
-from tasks.map.keywords import MapPlane
+from tasks.map.keywords import MapPlane, MapRegion
 from tasks.map.route.target import RouteTarget
 
 EXTRA_PATH = Path(__file__).resolve().parents[3] / 'assets' / 'map' / 'explore_extra.json'
@@ -82,7 +82,9 @@ def reborn_chest_targets(plane) -> list[RouteTarget]:
     pid = _pid(plane)
     rows = load_explore_extra().get('reborn_chests', {}).get(str(pid), ())
     out = []
-    for x, z, y, rid, gid in rows:
+    for x, z, y, rid, _group in rows:
+        # A respawn group can cross several region boundaries, particularly in Fris.
+        region = MapRegion.at(pid, x, z)
         out.append(RouteTarget(
             position=(float(x), float(z)),
             kind='chest',
@@ -90,7 +92,7 @@ def reborn_chest_targets(plane) -> list[RouteTarget]:
             spawner=50060 if pid != 101000 else 50062,
             plane=pid,
             height=float(y),
-            region=int(gid),
+            region=region.id if region else 0,
             reborn='2',
         ))
     return out

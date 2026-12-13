@@ -116,6 +116,7 @@ class ExploreReset(a.GroupBase):
 
 
 class Chest(a.GroupBase):
+    DailyOnly: bool = False
     AllOneTime: bool = True
     WeeklyTarget: e.Annotated[int, m.Meta(ge=0, le=999)] = 10
     RegionMode: LITERAL_WorldExplore_RegionMode = 'auto'

@@ -1,0 +1,167 @@
+"""Issue #28: daily chest routing is independent of one-time exploration progress."""
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from alasio.base.timer import Timer
+from alasio.testing.screenshot import image
+
+from module.config.config_file import ConfigFile
+from tasks.chest.chest import Chest
+from tasks.explore.reset import reset_regions_in_record
+from tasks.map.route.extra import boss_targets, reborn_chest_targets
+from tasks.map.route.planner import RouteStop
+from tasks.map.route.record import RouteRecord, next_daily_reset
+from tasks.map.route.target import select_targets
+from tasks.map.world.world import DONE, FAILED, SKIP
+
+
+@pytest.fixture
+def record(tmp_path):
+    return RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+
+
+def test_daily_points_use_map_regions_instead_of_spawn_group_numbers():
+    from collections import Counter
+
+    assert Counter(t.region for t in reborn_chest_targets(100000)) == {
+        100001: 10, 100002: 9, 100003: 10, 100004: 10, 100005: 7,
+    }
+    assert Counter(t.region for t in reborn_chest_targets(101000)) == {
+        101001: 19, 101002: 14, 101003: 10, 101004: 5,
+    }
+    assert [t.region for t in reborn_chest_targets(200000)] == [0, 0, 0]
+
+
+def test_empty_spot_and_opened_spot_wait_for_same_reset_but_only_opened_counts(record):
+    a, b = reborn_chest_targets(100000)[:2]
+    reset = next_daily_reset(1797092305)
+    record.done(a, now=reset - 2)
+    record.skipped(b, now=reset - 2)
+    assert record.summary([a, b], now=reset - 1)['known'] == 1
+    assert record.filter([a, b], now=reset - 1) == []
+    assert record.filter([a, b], now=reset) == [a, b]
+
+
+def test_ambiguous_prompt_at_a_daily_spot_does_not_make_it_unreachable(record):
+    spot = reborn_chest_targets(100000)[1]
+    reset = next_daily_reset(1797092305)
+    record.failed(spot, now=reset - 86460, reached=False)
+    record.failed(spot, now=reset - 60, reached=True)
+    assert record.entries[spot.key]['status'] == 'failed'
+    assert record.available(spot, now=reset)
+
+
+def test_explicit_daily_reset_preserves_fixed_chests_and_other_regions(record):
+    daily = reborn_chest_targets(100000)
+    static = next(t for t in select_targets(100000, categories=['chest']) if t.region == 100004)
+    for t in daily + [static]:
+        record.done(t)
+    reset_regions_in_record(record, ['MapRegion_100004'], scope='daily_chest')
+    assert set(record.filter(daily + [static])) == {t for t in daily if t.region == 100004}
+
+
+@image('base/world_day.webp')
+def test_daily_targets_are_exclusive_and_respect_gates_and_filters(main: Chest, record):
+    assert not main.config.Chest.DailyOnly
+    main.config.Chest.DailyOnly = True
+    record.done(boss_targets(100000)[0])
+    daily = [t for t in reborn_chest_targets(100000) if t.region == 100004]
+    main.nav_gates_closed = lambda _: [SimpleNamespace(covers=lambda x, z: (x, z) == daily[0].position)]
+    main.world_teleports = lambda _: []
+    record.done(daily[1])
+    main._onetime_candidates = Mock(side_effect=AssertionError)
+    for mode in ('custom', 'auto'):
+        actual = main.chest_targets(100000, record, allow_flight=True, region_mode=mode, regions=['MapRegion_100004'])
+        assert actual == daily[2:]
+    assert not main.chest_targets(100000, record, allow_flight=True, region_mode='custom', regions=[])
+    assert not main.chest_targets(101000, record, allow_flight=True, region_mode='custom', regions=['MapRegion_100004'])
+
+
+@image('base/world_day.webp')
+def test_daily_only_skips_guarded_pass_even_on_full_sweep(main: Chest, record):
+    main.config.Chest.DailyOnly = True
+    main.chest_plane_guarded = Mock(side_effect=AssertionError)
+    main.chest_targets = lambda *a, **kw: []
+    main.chest_plane(100000, record, need=999999, limit=Timer(600).start())
+    main.chest_plane_guarded.assert_not_called()
+
+
+@image('base/world_day.webp')
+def test_daily_only_run_resumes_despite_weekly_and_panel_progress(main: Chest, record, monkeypatch):
+    cfg = main.config.Chest
+    cfg.DailyOnly = True
+    cfg.AllOneTime = False
+    cfg.WeeklyTarget = 1
+    cfg.RegionMode = 'custom'
+    cfg.Regions = ('MapRegion_100004',)
+    fixed = [t for t in select_targets(100000, categories=['chest']) if t.region == 100004]
+    for t in fixed:
+        record.done(t)
+    monkeypatch.setattr(RouteRecord, 'for_config', classmethod(lambda cls, name: record))
+    monkeypatch.setattr('tasks.explore.panel.reconcile_from_panel_store', Mock(side_effect=AssertionError))
+    main.chest_weekly_progress = main.has_remaining_onetime_chests = Mock(side_effect=AssertionError)
+    main.world_teleports_load = lambda: {}
+    main.world_teleports_save = main.ui_goto_main = main.config.task_call = Mock()
+    main.bigmap_plane_set = Mock(return_value=True)
+    main.config.task_delay = Mock()
+    main.nav_gates_closed = lambda _: []
+    daily = [t for t in reborn_chest_targets(100000) if t.region == 100004]
+
+    def sweep(plane, rec, need, limit):
+        assert plane == 100000 and need >= len(daily) and not main.WORLD_CHESTS
+        rec.done(daily[0])
+        main.chest_count += 1
+
+    main.chest_plane = sweep
+    main.run()
+    assert main.WORLD_CHESTS
+    main.config.task_delay.assert_called_once_with(minute=1)
+    for t in daily[1:]:
+        record.skipped(t)
+    main.run()
+    main.bigmap_plane_set.assert_called_once_with(100000)
+    main.config.task_delay.assert_called_with(server_update=True)
+    assert not record.filter(fixed)
+
+
+@image('base/world_day.webp')
+def test_daily_cooldowns_ignore_fixed_chests(main: Chest, record):
+    main.config.Chest.DailyOnly = True
+    main.config.Chest.RegionMode = 'custom'
+    main.config.Chest.Regions = ('MapRegion_100004',)
+    main.nav_gates_closed = lambda _: []
+    now = next_daily_reset(1797092305) - 7200
+    fixed = next(t for t in select_targets(100000, categories=['chest']) if t.region == 100004)
+    record.failed(fixed, now=now)
+    assert main.next_cooldown_chest_minutes(record, now=now) == 0
+    record.failed(reborn_chest_targets(100000)[0], now=now)
+    assert main.next_cooldown_chest_minutes(record, now=now) == 30
+
+
+@pytest.mark.parametrize('idx,rows,moved,expected', [
+    (0, 1, False, DONE), (0, 0, False, SKIP), (0, 2, False, FAILED),
+    (1, 1, False, FAILED), (1, 1, True, DONE),
+])
+def test_daily_stop_requires_an_isolated_prompt(idx, rows, moved, expected, monkeypatch):
+    target = reborn_chest_targets(100000)[idx]
+    ui = Chest.__new__(Chest)
+    ui.ensure_on_foot = ui.is_in_main = lambda: True
+    ui.is_field_combat = lambda: False
+    ui.is_stop_blocked_by_energy_door = lambda stop: False
+    ui.loop = lambda **kw: range(6)
+    ui.appear = ui.appear_then_click = lambda *a, **kw: False
+    ui.device = SimpleNamespace(image=None, click=Mock())
+    fix = SimpleNamespace(local=True, plane=target.plane, position=target.position, similarity=.98, inlier=.8)
+    ui.goto_no_chest_detour = Mock(side_effect=lambda wp: moved and setattr(fix, 'position', wp.position))
+    ui.minimap = SimpleNamespace(update=lambda *a, **kw: fix)
+    row = SimpleNamespace(center=(830, 360), button='box')
+    ui.interact_rows = lambda _: [] if ui.device.click.called else [row] * rows
+    ui.harvest_nearby_chests = ui.field_fight = Mock(side_effect=AssertionError)
+    monkeypatch.setattr(Timer, 'reached', lambda self: True)
+    monkeypatch.setattr('tasks.chest.chest.chest_indicators', lambda _: [])
+    stop = RouteStop(position=target.position, kind='chest', target=target)
+    assert ui._daily_stop(stop) == expected
+    assert ui.device.click.call_count == ui.chest_count == int(expected == DONE)
+    assert ui.goto_no_chest_detour.call_count == idx

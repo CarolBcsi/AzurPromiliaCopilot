@@ -3,8 +3,8 @@ Field chests (野外宝箱) for the weekly quest 开启10个野外随机宝箱: 
 (condition 12072 BigWorldOpenBox, measured: a one-time iron chest took it from 0/10 to 1/10).
 
 The chests come from the game data, the one-time chests of assets/map/<plane>/objects.json: they do not come
-back once opened, the route record keeps the ones taken. The chests the server places at random have no position
-in the data and are not on the big map; near one the world HUD shows the chest indicator (tasks/chest/indicator.py).
+back once opened, the route record keeps the ones taken. The server picks a subset of world_reborn_pos
+locations at reset. Daily-only runs check those locations without following unrelated chest indicators.
 
 At a chest the interaction list right of the character shows the row 宝箱: a tap opens it, the items it held show
 as a card and toasts on the left. A chest already opened is just not there: no row, no indicator; the record takes
@@ -16,12 +16,14 @@ and an air wall for half an hour without one chest.
 """
 import math
 import time
+from functools import lru_cache
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.daily.activity import ActivityUI
@@ -47,7 +49,7 @@ from tasks.map.route.record import RouteRecord, next_daily_reset
 from tasks.map.route.roads import OFFROAD, load_roads
 from tasks.map.route.target import select_targets
 from tasks.map.route.walk import load_walk
-from tasks.map.world.world import DONE, FAILED, RouteRun, World
+from tasks.map.world.world import DONE, FAILED, SKIP, RouteRun, World
 
 # Chain-locked tower/ruin chests (`spawnerId=50034`, `switchTarget#graph_...:On:Lock`) and their 3 nearby
 # chain-anchor mechanisms (`spawnerId in (8004014, 8004015, 8004016)`, `aoiRange=75m`, `WorldInteraction_8001` `开启`)
@@ -1491,6 +1493,18 @@ class ChestOpen(WorldInteract, World):
         return 0, 0
 
 
+@lru_cache(maxsize=3)
+def _fixed_chest_positions(plane):
+    """Include rewards that can share the generic 宝箱 prompt at a daily spawn."""
+    from tasks.explore.minigames.data import minigame_specs
+
+    positions = [t.position for t in select_targets(plane, categories=['chest'])]
+    positions.extend(t.position for t in boss_chest_targets(plane))
+    for spec in minigame_specs(plane):
+        positions.extend(spec.object_world_pos(o)[:2] for o in spec.objects if 50000 <= o.spawner <= 50103)
+    return tuple(positions)
+
+
 class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
     # Random chests met on the way to the one-time ones count too
     WORLD_CHESTS = True
@@ -1502,6 +1516,89 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
     FALLBACK_METRES = 0.
     _chest_aerial_pass = False
     _chest_full_ground = False
+
+    @property
+    def daily_only(self):
+        cfg = getattr(getattr(self, 'config', None), 'Chest', None)
+        return getattr(cfg, 'DailyOnly', False)
+
+    def route_threshold(self, stop):
+        if self.daily_only and stop.kind == 'chest':
+            return 1.4
+        return super().route_threshold(stop)
+
+    def _daily_stop(self, stop):
+        """Only tap a unique row at a verified daily spot. Empty points rest until 04:00."""
+        target = stop.target
+        if target is None or target not in reborn_chest_targets(target.plane):
+            return FAILED
+        if self.is_stop_blocked_by_energy_door(stop) or not self.ensure_on_foot():
+            return FAILED
+        previous = tapped = None
+        adjusted = False
+        empty = Timer(self.CHEST_ROW_WAIT, count=3)
+        # 9300702 and fixed chest 401157 are only 2.45m apart. Their rows are identical.
+        neighbours = [p for p in _fixed_chest_positions(target.plane) if math.dist(p, target.position) <= 5.5]
+        for _ in self.loop(skip_first=False, timeout=18. if neighbours else 10.):
+            if self.appear(POPUP_CONFIRM):
+                return FAILED
+            if tapped is not None and self.appear_then_click(GET_REWARD, interval=1.5):
+                empty.clear()
+                continue
+            if not self.is_in_main() or self.is_field_combat():
+                return FAILED
+            fix = self.minimap.update(self.device.image, rotation=False)
+            if (not fix.local or fix.plane != target.plane or fix.position is None
+                    or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, target.position) > 1.9):
+                previous = None
+                empty.clear()
+                continue
+            rows = self.interact_rows(CHEST_INTERACTIONS)
+            if tapped is not None:
+                # Do not reacquire a different row or tap through a reward animation.
+                if math.dist(tapped, fix.position) > .6:
+                    return FAILED
+                if rows:
+                    empty.clear()
+                elif empty.start().reached():
+                    self.chest_count += 1
+                    logger.info(f'Daily chest {target.key}: opened')
+                    return DONE
+                continue
+            if not rows:
+                previous = None
+                empty.start()
+                if empty.reached():
+                    if any(i.distance is not None and i.distance <= 2 for i in chest_indicators(self)):
+                        return FAILED
+                    logger.info(f'Daily chest {target.key}: empty until reset')
+                    return SKIP
+                continue
+            empty.clear()
+            if any(math.dist(fix.position, p) <= 3.5 for p in neighbours):
+                if adjusted:
+                    return FAILED
+                # Step to the far side of the daily spot once. Re-read everything after walking.
+                x, z = target.position
+                ring = [(x + 1.5 * math.cos(i * math.pi / 12), z + 1.5 * math.sin(i * math.pi / 12))
+                        for i in range(24)]
+                side = max(ring, key=lambda pt: min(math.dist(pt, p) for p in neighbours))
+                if any(math.dist(side, p) < 3.8 for p in neighbours):
+                    return FAILED
+                adjusted = True
+                previous = None
+                self.goto_no_chest_detour(Waypoint(side, height=target.height, threshold=.35, speed='walk', timeout=6.))
+                continue
+            if len(rows) != 1:
+                return FAILED
+            row = rows[0]
+            if (previous and math.dist(previous[0], fix.position) <= .3
+                    and math.dist(previous[1], row.center) <= 6):
+                self.device.click(row.button)
+                tapped = fix.position
+                empty = Timer(.65, count=3)
+            previous = (fix.position, row.center)
+        return FAILED
 
     def is_world_combat(self):
         # Keep sprinting/flying past road mobs during chest travel; guarded chests fight explicitly upon arrival.
@@ -1530,7 +1627,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                     )
                 except Exception:
                     pass
-        return self.chest_open(stop)
+        return self._daily_stop(stop) if self.daily_only else self.chest_open(stop)
 
     def chest_flight_enabled(self, plane):
         """
@@ -1550,29 +1647,9 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             return 'auto', None
         return getattr(cfg, 'RegionMode', 'auto') or 'auto', getattr(cfg, 'Regions', None)
 
-    def chest_targets(
-        self,
-        plane,
-        record,
-        allow_flight=None,
-        include_reborn=None,
-        region_mode=None,
-        regions=None,
-        full_ground=False,
-    ):
-        """
-        Returns:
-            list[RouteTarget]: One-time chests of a plane not taken yet (excluding `isstory == 1` quest props
-                and respecting `RegionMode`/`Regions`, automatically falling back to the 97 daily-respawning
-                Silver Chest spots from `world_reborn_pos` when one-time chests are exhausted or
-                `include_reborn=True`). When 3D flight is enabled (`allow_flight`), unlocks all non-gated
-                chests on the plane; otherwise keeps the conservative ground-only filter.
-        """
+    def _onetime_candidates(self, plane, record, region_mode, regions):
         from tasks.explore.region_plan import filter_targets_by_regions
 
-        if allow_flight is None:
-            allow_flight = self.chest_flight_enabled(plane)
-        teleports = self.world_teleports(plane)
         gates = self.nav_gates_closed(plane)
         story_ids = story_object_ids(plane)
         raw_chests = [t for t in select_targets(plane, categories=['chest']) if t.object_id not in story_ids]
@@ -1599,15 +1676,39 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                     plane, missed_boss_chests, region_mode=region_mode or 'auto', configured_regions=regions
                 )
             candidates = missed_boss_chests + candidates
-        if include_reborn is True or (include_reborn is None and not candidates):
-            reborn_raw = reborn_chest_targets(plane)
-            if regions is not None or region_mode is not None:
-                reborn_raw = filter_targets_by_regions(
-                    plane, reborn_raw, region_mode=region_mode or 'auto', configured_regions=regions
-                )
-            reborn = [t for t in record.filter(reborn_raw)
-                      if not any(g.covers(*t.position) for g in gates)]
-            candidates = candidates + reborn
+        return candidates
+
+    def _daily_candidates(self, plane, region_mode, regions):
+        from tasks.explore.region_plan import filter_targets_by_regions
+
+        daily = filter_targets_by_regions(
+            plane, reborn_chest_targets(plane), region_mode=region_mode or 'auto', configured_regions=regions
+        )
+        gates = self.nav_gates_closed(plane)
+        return [t for t in daily if not any(g.covers(*t.position) for g in gates)]
+
+    def chest_targets(
+        self,
+        plane,
+        record,
+        allow_flight=None,
+        include_reborn=None,
+        region_mode=None,
+        regions=None,
+        full_ground=False,
+    ):
+        """
+        Returns:
+            list[RouteTarget]: With DailyOnly, check daily spawns regardless of weekly or one-time progress.
+                Otherwise, add daily spots to one-time chests on full sweeps or as a weekly fallback.
+                Both modes honour closed gates, selected regions, and flight restrictions.
+        """
+        if allow_flight is None:
+            allow_flight = self.chest_flight_enabled(plane)
+        teleports = self.world_teleports(plane)
+        candidates = [] if self.daily_only else self._onetime_candidates(plane, record, region_mode, regions)
+        if self.daily_only or include_reborn is True or (include_reborn is None and not candidates):
+            candidates.extend(record.filter(self._daily_candidates(plane, region_mode, regions)))
         if allow_flight:
             targets = candidates
         elif full_ground:
@@ -1873,7 +1974,8 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                 if run2 is not None:
                     logger.info(f'Chests on {MapPlane.find(plane).cn} (3d-flight): {run2}')
 
-        if open_all_mode and self.chest_count < need and not limit.reached() and pid in (100000, 101000):
+        if (open_all_mode and not self.daily_only and self.chest_count < need and not limit.reached()
+                and pid in (100000, 101000)):
             self.chest_plane_guarded(plane, record, limit, region_mode=eff_mode, regions=eff_regions)
 
     def _guarded_chest_candidates(self, plane, region_mode='auto', regions=None):
@@ -1949,13 +2051,16 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
         for plane in active_planes:
             if plane not in CHEST_PLANES:
                 continue
-            story_ids = story_object_ids(plane)
-            raw = [t for t in select_targets(plane, categories=['chest']) if t.object_id not in story_ids]
-            if regions is not None or region_mode is not None:
-                raw = filter_targets_by_regions(
-                    plane, raw, region_mode=region_mode or 'auto', configured_regions=regions
-                )
-            pool = list(raw) + self._guarded_chest_candidates(plane, region_mode=region_mode, regions=regions)
+            if self.daily_only:
+                pool = self._daily_candidates(plane, region_mode, regions)
+            else:
+                story_ids = story_object_ids(plane)
+                raw = [t for t in select_targets(plane, categories=['chest']) if t.object_id not in story_ids]
+                if regions is not None or region_mode is not None:
+                    raw = filter_targets_by_regions(
+                        plane, raw, region_mode=region_mode or 'auto', configured_regions=regions
+                    )
+                pool = list(raw) + self._guarded_chest_candidates(plane, region_mode=region_mode, regions=regions)
             for t in pool:
                 ent = record.entries.get(t.key)
                 if not isinstance(ent, dict) or ent.get('status') not in ('failed', 'skipped'):
@@ -1979,7 +2084,8 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
         from tasks.explore.reset import consume_pending_region_reset
 
         weekly_cfg = int(self.config.Chest.WeeklyTarget)
-        open_all = bool(self.config.Chest.AllOneTime) or weekly_cfg <= 0
+        daily = self.daily_only
+        open_all = daily or bool(self.config.Chest.AllOneTime) or weekly_cfg <= 0
         region_mode, regions = self._chest_region_options()
         active_planes = resolve_active_planes(
             self.config.Chest.Planes,
@@ -2006,24 +2112,31 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             need = max(target - min(current, total or current), 1)
         record = RouteRecord.for_config(self.config.config_name)
         panel_store = ExplorePanelStore.for_config(self.config)
-        consume_pending_region_reset(self.config, record, task_name='Chest', scope='chest')
-        if panel_store is not None:
+        consume_pending_region_reset(self.config, record, task_name='Chest', scope='daily_chest' if daily else 'chest')
+        if not daily and panel_store is not None:
             reconcile_from_panel_store(record, panel_store, planes=active_planes, reopen_chest_on_sub100=True)
         teleports = self.world_teleports_load()
         limit = Timer(self.config.Chest.TimeLimit * 60).start()
         self.chest_count = 0
         self._active_chest_record = record
+        previous_detours = self.WORLD_CHESTS
+        if daily:
+            self.WORLD_CHESTS = False
+            logger.info('Chest: daily respawns only')
         try:
             for plane in active_planes:
                 if self.chest_count >= need or limit.reached():
                     break
                 if plane not in CHEST_PLANES:
                     continue
+                if daily and not record.filter(self._daily_candidates(plane, region_mode, regions)):
+                    continue
                 if not self.bigmap_plane_set(plane):
                     logger.warning(f'Chest: {MapPlane.find(plane).cn} is not reachable yet')
                     continue
                 self.chest_plane(plane, record, need, limit)
         finally:
+            self.WORLD_CHESTS = previous_detours
             self._active_chest_record = None
             record.save()
             self.world_teleports_save(teleports)
@@ -2037,8 +2150,14 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
         self.config.task_call('DailyQuest')
         self.config.task_call('BattlePass')
         if open_all:
-            if (limit.reached() or self.chest_count > 0) and self.has_remaining_onetime_chests(record):
-                logger.info('Chest: unopened field chests remain, auto-resuming in 1 minute')
+            if daily:
+                resume = (limit.reached() or self.chest_count > 0) and any(
+                    record.filter(self._daily_candidates(plane, region_mode, regions)) for plane in active_planes
+                )
+            else:
+                resume = (limit.reached() or self.chest_count > 0) and self.has_remaining_onetime_chests(record)
+            if resume:
+                logger.info('Chest: unchecked field chests remain, auto-resuming in 1 minute')
                 self.config.task_delay(minute=1)
             else:
                 retry_min = self.next_cooldown_chest_minutes(record)

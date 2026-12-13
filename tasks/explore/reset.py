@@ -46,6 +46,7 @@ from tasks.map.route.extra import (
     boss_chest_targets,
     boss_targets,
     facility_targets,
+    reborn_chest_targets,
     scenic_targets,
     story_object_ids,
 )
@@ -57,6 +58,7 @@ SCOPE_LABELS_CN: Dict[str, str] = {
     'all': '全量重扫（全部收集物、解谜、宝箱与探索挑战）',
     'pure': '基础探索项（星律 / 乌咪 / 书籍 / 拍照 / 设施 / 强敌 / 解谜）',
     'chest': '野外宝箱（一次性宝箱 / 镇守与封印宝箱 / 首领金箱）',
+    'daily_chest': '每日刷新宝箱',
     'minigame': '探索挑战与小游戏',
     'failed': '仅清除失败冷却与不可达标记',
 }
@@ -75,6 +77,9 @@ def collect_region_targets_for_scope(plane: int, region_id: int, scope: str = 'a
         if pid == 200000:
             return region_id in (0, 200000)
         return int(getattr(target, 'region', 0) or 0) == int(region_id)
+
+    if sc == 'daily_chest':
+        return [t for t in reborn_chest_targets(pid) if _in_region(t)]
 
     targets: list = []
 

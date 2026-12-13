@@ -140,7 +140,8 @@ class RouteRecord:
         entry = self.entries.get(target.key, {})
         fails = entry.get('fails', 0) + 1
         days = set(entry.get('days', []))
-        if reached and target.kind == 'minigame':
+        daily_chest = target.kind == 'chest' and target.reborn == '2'
+        if reached and (target.kind == 'minigame' or daily_chest):
             # Reaching the board disproves a blocked approach. A failed puzzle still gets the
             # ordinary retry delay below, but cannot make the location unreachable for 14 days.
             days.clear()
@@ -163,6 +164,8 @@ class RouteRecord:
         else:
             # 30 min, then an hour: a stop that keeps failing costs minutes of every pass
             out['until'] = int(now + FAILED_RETRY * 2 ** (fails - 1))
+        if daily_chest and out['status'] != 'unreachable':
+            out['until'] = min(out['until'], int(next_daily_reset(now)))
         self.entries[target.key] = out
 
     def skipped(self, target, now=None, cooldown=None):
@@ -174,7 +177,10 @@ class RouteRecord:
         """
         now = time.time() if now is None else now
         if cooldown is None:
-            if getattr(target, 'kind', '') == 'kibo_egg' and getattr(target, 'reborn', ''):
+            if getattr(target, 'kind', '') == 'chest' and getattr(target, 'reborn', '') == '2':
+                # Empty daily spawn location. Revisit at reset, never count it as opened.
+                until = int(next_daily_reset(now))
+            elif getattr(target, 'kind', '') == 'kibo_egg' and getattr(target, 'reborn', ''):
                 until = max(int(now + SKIPPED_RETRY), int(next_daily_reset(now)))
             else:
                 until = int(now + SKIPPED_RETRY)

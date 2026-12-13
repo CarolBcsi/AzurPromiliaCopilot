@@ -191,6 +191,7 @@ ExploreReset:
 
 Chest:
   args:
+    DailyOnly: false
     AllOneTime:
       value: true
     WeeklyTarget:
