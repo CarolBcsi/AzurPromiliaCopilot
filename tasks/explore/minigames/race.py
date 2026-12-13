@@ -1220,8 +1220,14 @@ def mount_race(ui, spec: MinigameSpec) -> str:
         if ui.is_in_main() and not _active(ui):
             world += 1
             if world >= 2:
+                # The local clock includes 3-2-1 and waiting for the
+                # last HUD update. A fresh, verified top-tier drop at
+                # this finish is authoritative even across that boundary.
+                ui._mg_race_gold = None
                 result = ui._mg_claim_all_rewards(spec, require_chest=True)
-                return result if finish_time <= course.gold else FAILED
+                verified_gold = ui._mg_race_gold == spec.id
+                ui._mg_race_gold = None
+                return result if finish_time <= course.gold or verified_gold else FAILED
         else:
             world = 0
     return FAILED

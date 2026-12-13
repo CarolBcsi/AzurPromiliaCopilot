@@ -442,6 +442,8 @@ def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
         verify = _known_race_drops(spec) and not ui.appear(MG_RACE_CRYSTAL)
         if open_reward(ui, spec, tag, cluster=tuple(positions.values())):
             tier = _race_reward_tier(ui, spec, positions.values()) if verify and ui.chest_count == prior + 1 else None
+            if tier == 'chest_2':
+                ui._mg_race_gold = spec.id
             if tier and tier != tag:
                 logger.info(f'T02 pl={spec.id}: reward confirmed {tier} while standing by {tag}')
             opened.append(tier or tag)

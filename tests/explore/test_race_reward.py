@@ -79,3 +79,44 @@ def test_10048_count_actual_openings_and_resolve_ambiguous_stance(monkeypatch, c
     assert rewards.claim_scored_rewards(ui, spec) == (DONE if case == 'gold' else FAILED)
     assert tier.call_count == int(case not in ('stale', 'two'))
     assert ui.chest_count == (2 if case == 'two' else 1)
+    assert getattr(ui, '_mg_race_gold', None) == (spec.id if case == 'gold' else None)
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'stale', 'silver', 'other_finish', 'partial', 'no_claim', 'stale_icon', 'ambiguous', 'no_result',
+])
+def test_verified_gold_outweighs_a_late_local_clock_only_for_this_run(monkeypatch, clock, bad):
+    from tasks.explore.minigames import race
+
+    spec = minigame_spec(10048)
+    ui = scored_board(spec)
+    ui.minimap.position = (-645.3, -129.)
+    ui._mg_race_gold = spec.id
+    ui.is_mounted = ui.is_flying = lambda: False
+    ui.appear = lambda a: a == rewards.MG_RACE_CRYSTAL and bad == 'stale_icon'
+    monkeypatch.setattr(race, '_start', lambda *_: True)
+    monkeypatch.setattr(race, '_active', lambda _: False)
+    monkeypatch.setattr(race, '_race', lambda *args: clock.tick(51.) or bad != 'partial')
+    monkeypatch.setattr(rewards, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(rewards, '_race_reward_tier', lambda *args: (
+        None if bad == 'stale' else 'chest_1' if bad == 'silver' else 'chest_2'))
+
+    def opened(ui, spec, tag, **kw):
+        if tag != 'chest_2' or bad == 'no_claim':
+            return False
+        ui.chest_count += 2 if bad == 'ambiguous' else 1
+        return True
+
+    def collect(s, require_chest):
+        result = rewards.claim_scored_rewards(ui, s)
+        if bad == 'other_finish':
+            ui._mg_race_gold = 10039
+        return FAILED if bad == 'no_result' else result
+
+    monkeypatch.setattr(rewards, 'open_reward', opened)
+    ui._mg_claim_all_rewards = Mock(side_effect=collect)
+    assert race.mount_race(ui, spec) == (DONE if bad is None else FAILED)
+    if bad == 'partial':
+        ui._mg_claim_all_rewards.assert_not_called()
+    else:
+        assert ui._mg_race_gold is None
