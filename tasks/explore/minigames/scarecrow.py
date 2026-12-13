@@ -215,7 +215,14 @@ def _start(ui, spec, dummy):
     from tasks.explore.minigames.runner import find_safe_interact_row
 
     ui._mg_dismount()
-    if not ui._mg_move_to(spec.plane, dummy, threshold=2., allow_fly=False, timeout=10.):
+    # PL20396: running to the solid centre from 2.02m left the
+    # character on the far side facing 124° instead of 60°. A readable
+    # prompt was seen at 1.34m on the north side. Slow the last step
+    # without moving through a prompt that is already in reach.
+    here = getattr(ui.minimap, 'position', None)
+    near = here is not None and 1.65 < math.dist(here, dummy[:2]) <= 3.5
+    if not ui._mg_move_to(spec.plane, dummy, threshold=1.6 if near else 2., allow_fly=False,
+                          speed='walk' if near else 'run', timeout=10.):
         return FAILED
     # PL20396: the first four frames already offered 调查 at 1.35 m.
     # Turning the character first put the dummy behind it and lost the row.
@@ -235,7 +242,7 @@ def _start(ui, spec, dummy):
             continue
         if _active(ui):
             return 'active'
-        if ui.is_field_combat() or ui.is_auto_fighting():
+        if ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image):
             return FAILED
         row = find_safe_interact_row(ui.device.image, keywords=actions)
         name = row[0] if row and row[0] in actions else None

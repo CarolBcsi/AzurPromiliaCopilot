@@ -17,6 +17,7 @@ from assets.explore.asset import (
     MG_SUBMAP_RESTART,
 )
 from module.base.button import get_button
+from module.base.lang import game_lang
 from module.ocr.ocr import DigitCounter
 from tasks.base.popup import (
     MINIGAME_START_BUTTON,
@@ -303,6 +304,31 @@ def _recross(stick, ui, course, index, approach, timer):
         stick.release()
 
 
+def _stalled_sign(ui, spec, course):
+    """PL12061: the sign blocked a 1.15m approach but showed its row at 1.27m."""
+    from tasks.explore.minigames.runner import find_safe_interact_row
+
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=3.):
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or _active(ui)
+                or ui.is_flying() or ui.is_mounted()):
+            return None
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or not fix.local or fix.plane != spec.plane or fix.similarity < .68
+                or fix.inlier < .42 or math.dist(fix.position, course.entrance[:2]) > 1.5):
+            return None
+        hit = find_safe_interact_row(ui.device.image, keywords=('坐骑挑战',))
+        if not hit or hit[0] != '坐骑挑战':
+            previous = None
+            continue
+        if previous is not None and math.dist(previous, fix.position) <= .3:
+            logger.info(f'T02 pl={spec.id}: verified the ride prompt after stopping at {fix.position}')
+            ui.device.click(hit[1])
+            return hit[0]
+        previous = fix.position
+    return None
+
+
 def _start(ui, spec, course):
     if not ui._mg_move_to(spec.plane, course.entrance, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0):
         return False
@@ -317,8 +343,11 @@ def _start(ui, spec, course):
                 and not ui.is_field_combat() and not _active(ui)):
             # PL10039: the only visible row was a shrub at 1.76 m. Recheck
             # from the sign itself before leaving, without any camera drags.
-            if ui._mg_move_to(spec.plane, course.entrance, threshold=1.15, speed='walk', allow_fly=False,
-                              timeout=7.) and ui.is_in_main() and not ui.is_field_combat():
+            arrived = ui._mg_move_to(spec.plane, course.entrance, threshold=1.15, speed='walk', allow_fly=False,
+                                     timeout=7.)
+            if not arrived and spec.id == 12061 and game_lang() == 'cn':
+                trigger = _stalled_sign(ui, spec, course)
+            elif arrived and ui.is_in_main() and not ui.is_field_combat():
                 ui._mg_face_nearby(course.entrance)
                 if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat():
                     trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.5)
@@ -414,6 +443,15 @@ def _launch_heading(fix, previous, course):
     return yaw - GotoController.CONE_OFFSET
 
 
+def _late_flight_pair(course, index, here, height):
+    """The HUD counts pickups, without identifying which of two nearby orbs registered."""
+    if course.kind != 1 or index + 2 >= len(course.seeds) or game_lang() != 'cn':
+        return False
+    lower, upper = course.seeds[index:index + 2]
+    return (5. <= math.dist(lower[:2], upper[:2]) <= 9. and 4. < upper[2] - lower[2] <= 7.
+            and math.dist(here, upper[:2]) <= 1.4 and abs(upper[2] - height) <= 5.5)
+
+
 def _fly_race(ui, course, timer, stick, *, took_off):
     """Keep vertical control independent of the minimap's planar steering."""
     seeds = course.seeds
@@ -428,6 +466,7 @@ def _fly_race(ui, course, timer, stick, *, took_off):
     last_time = timer.current_time()
     pending = None
     predicted = None
+    revisit = None
     retried = False
     backtrack = None
     vertical_return = 0.
@@ -491,14 +530,14 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             stick.fly_vertical_release()
             previous = last_score = None
             rate = 0.
-            if not active or lost.start().reached():
+            if not active or revisit is not None or lost.start().reached():
                 return False
             continue
         lost.clear()
         ui.device.stuck_record_clear()
         here = fix.position
         stick.camera = (camera + GotoController.CONE_OFFSET) % 360.
-        seed = seeds[index]
+        seed = revisit if revisit is not None and retried else seeds[index]
         distance = math.dist(here, seed[:2])
         span = min(18., max(2.4, dt * FlyMotion.SPEED_MAX))
         crossing = crossed(previous, here, seed, max_span=span)
@@ -514,6 +553,7 @@ def _fly_race(ui, course, timer, stick, *, took_off):
                     and (through or (distance <= 2.4 and low - 2.4 <= seed[2] <= high + 2.4)))
         score = None
         if (distance <= 8. or crossing or pending is not None or predicted is not None or backtrack is not None
+                or revisit is not None
                 or last_score == index + 1):
             score = launch_score if launch_score is not None else _score(ui, len(seeds))
         stable = score is not None and score == last_score
@@ -524,6 +564,11 @@ def _fly_race(ui, course, timer, stick, *, took_off):
         pair = (predicted is not None and score == index + 2
                 and _air_crossing(previous, here, before, height, seeds[index + 1], span))
         if pair or (score == index + 1 and (crossing or stable or predicted is not None)):
+            # PL10077: after a provisional crossing at #4 the HUD stayed
+            # at 3/13 for two frames. The fourth pickup only registered
+            # within .56m of #5. Keep the lower orb as a retry candidate.
+            revisit = (seed if pending is not None and not retried and not pair and stable
+                       and _late_flight_pair(course, index, here, height) else None)
             index = score
             logger.info(f'T02: flight HUD {index}/{len(seeds)} at {here}, estimated height={height:.1f}m')
             if index == len(seeds):
@@ -531,6 +576,8 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             seed = seeds[index]
             distance = math.dist(here, seed[:2])
             predicted = pending = backtrack = approach = None
+            if revisit is not None:
+                pending = now
             vertical_return = 0.
             retried = False
             deadline = now + 16.
@@ -557,20 +604,37 @@ def _fly_race(ui, course, timer, stick, *, took_off):
                 return False
             if now - pending < 1.3 or not stable:
                 continue
-            if score != index or retried:
+            if score != index or (retried and revisit is None):
                 return False
-            retried = True
             pending = None
             # Re-enter from the measured inbound leg. A vertical stack
             # (PL20134 seeds 12/13) has no horizontal approach to retrace.
-            if distance <= 2.4:
+            if revisit is not None:
+                if distance > 2.4:
+                    return False
+                if not retried:
+                    # The count stayed one short over the upper orb.
+                    # Estimate height from this contact for steering
+                    # only. Do not book either orb without a HUD change.
+                    height = seeds[index][2]
+                    seed = revisit
+                    logger.info(f'T02: checking lower seed {index} from {here} at HUD {score}/{len(seeds)}')
+                else:
+                    # The first increment might have been late. Return
+                    # to the upper orb once if the lower one was empty.
+                    revisit = None
+                    seed = seeds[index]
+                distance = math.dist(here, seed[:2])
+            elif distance <= 2.4:
                 if approach is not None:
                     backtrack = approach
                 elif index and abs(seeds[index - 1][2] - seed[2]) > 4.:
                     vertical_return = up if seeds[index - 1][2] > seed[2] else -down
                 else:
                     return False
-            logger.info(f'T02: flight retry seed {index + 1} at {here}')
+            retried = True
+            if revisit is None:
+                logger.info(f'T02: flight retry seed {index + 1} at {here}')
         if backtrack is not None:
             if math.dist(here, backtrack) > 14.:
                 return False

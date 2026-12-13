@@ -220,6 +220,7 @@ def play_totem(ui, spec):
     total = int(spec.parsed_params().get('TargetMaxCount', 0))
     if not 1 <= total <= 20:
         return FAILED
+    verify_resume = spec.type == 16 and game_lang() == 'cn'
     count = 0
     ready = False
     last_count = None
@@ -239,9 +240,18 @@ def play_totem(ui, spec):
                 return FAILED
             if not running(ui):
                 previous = last_count = None
+                if verify_resume:
+                    # The pause panel can disappear and return after just
+                    # two HUD frames. Never carry the old count across it.
+                    ready = False
                 if ui.handle_guide_card(interval=1.):
                     frame_start = time.monotonic()
                 continue
+            if verify_resume and ready and interval > .95:
+                # The carrier samples cannot span a slow capture either.
+                # Reconfirm the current attempt before tracking another arc.
+                ready = False
+                previous = last_count = None
             if not ready:
                 seen = stack_count(ui, total)
                 if seen == last_count == count:

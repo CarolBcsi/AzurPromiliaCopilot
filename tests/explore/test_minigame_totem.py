@@ -122,3 +122,68 @@ def test_pl10220_must_account_for_horizontal_carry_before_the_downstroke():
     assert crossing_delay(before, turn, .794) == pytest.approx(.138, abs=.005)
     assert crossing_delay((13.73, 495, 64), (14.13, 458, 124), .794) == pytest.approx(.138, abs=.005)
     assert crossing_delay((13.73, 788, 124), (14.13, 840, 124), .794) is None
+
+
+@pytest.mark.parametrize('pl,total,goal', [
+    (10219, 12, 9), (10221, 16, 13), (10222, 20, 17), (10223, 17, 14), (10224, 14, 11), (20100, 14, 11),
+])
+def test_totem_uses_each_boards_count_and_gold_threshold(monkeypatch, pl, total, goal):
+    from tasks.explore.minigames import rewards, totem
+
+    spec = minigame_spec(pl)
+    assert spec.counts_for_exploration
+    assert int(spec.parsed_params()['TargetMaxCount']) == total and spec.target_3star_score == goal
+    assert len(spec.objects_by_tag('base')) == 1
+    assert spec.objects_by_tag('chest_2')[0].spawner == 50030
+    for score in [goal - 1, goal]:
+        ui = MagicMock()
+        ui.appear.return_value = False
+        ui.loop.side_effect = lambda **kw: range(3)
+        ui.is_in_main.side_effect = [False, False, True]
+        monkeypatch.setattr(totem, '_result_exit', lambda _: object())
+        monkeypatch.setattr(totem.OCR_STACK_SCORE, 'ocr_single_line', lambda _: str(score))
+        monkeypatch.setattr(totem.OCR_STACK_RESULT, 'ocr_single_line', lambda _: f'{score}/{total}')
+        collect = MagicMock(return_value=DONE)
+        monkeypatch.setattr(rewards, 'collect_result', collect)
+        assert totem._finish_stack(ui, spec, total) == (DONE if score == goal else FAILED)
+        assert collect.call_count == int(score == goal)
+        ui.device.click.assert_called_once()
+
+
+@pytest.mark.parametrize('gap', ['pause', 'slow'])
+@pytest.mark.parametrize('resumed', [[0, 0], [1, 1], [1, 0], [None, 0]])
+def test_totem_discard_confirmed_count_and_arc_across_an_interruption(monkeypatch, gap, resumed):
+    from tasks.explore.minigames import totem
+
+    # 05:28 PL10220 frames 36-38 show the pause panel. Only two
+    # active frames follow before the next pause at frame 41.
+    ui = MagicMock()
+    ui.is_in_main.return_value = ui.appear.return_value = False
+    ui.handle_guide_card.return_value = False
+    spec = minigame_spec(10219)
+    now = [0.]
+
+    def frames(**kw):
+        for i in range(8 if gap == 'pause' else 7):
+            now[0] += 1.8 if i == 3 and gap == 'slow' else .4
+            ui.frame = i
+            yield None
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(totem, 'time', SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(totem, 'running', lambda _: gap != 'pause' or ui.frame != 3)
+    counts = iter([0, 0, *resumed, None, None])
+    monkeypatch.setattr(totem, 'stack_count', lambda *args: next(counts))
+    tracked = []
+
+    def head(_):
+        tracked.append(ui.frame)
+        return (840, 106) if len(tracked) == 3 else (810, 48)
+
+    monkeypatch.setattr(totem, 'carrier', head)
+    assert totem.play_totem(ui, spec) == FAILED
+    verified = [2, 6, 7] if gap == 'pause' else [2, 5, 6]
+    assert tracked == (verified if resumed == [0, 0] else [2])
+    assert ui.device.touch_send.call_count == int(resumed == [0, 0])
+    ui.device.click.assert_not_called()
+    ui.device.key_back.assert_not_called()

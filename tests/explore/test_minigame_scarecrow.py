@@ -71,6 +71,24 @@ def test_scarecrow_requires_prompt_and_waits_for_later_waves(monkeypatch):
         ui.device.screenshot_interval_set.assert_called_once_with()
 
 
+@pytest.mark.parametrize('bad', ['bar', 'combo', None])
+def test_scarecrow_pl20396_slow_the_last_step_and_never_turn_during_a_fight(monkeypatch, bad):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['empty', 'empty', 'prompt', 'prompt'])
+    ui.minimap.position = (591.35, 727.51)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(592.2, 727.45), similarity=.97, inlier=.71, camera=351.)
+    ui._mg_move_to = Mock(return_value=True)
+    ui._mg_face_nearby = Mock()
+    ui.is_combo = lambda: bad == 'combo'
+    monkeypatch.setattr(scarecrow, 'enemy_bars', lambda _: [object()] if bad == 'bar' else [])
+    dummy = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
+    assert scarecrow._start(ui, spec, dummy) == (FAILED if bad else 'triggered')
+    ui._mg_move_to.assert_called_once_with(spec.plane, dummy, threshold=1.6, allow_fly=False, speed='walk', timeout=10.)
+    assert ui._mg_face_nearby.call_count == int(not bad)
+    assert ui.actions == ([] if bad else ['repair'])
+
+
 def test_scarecrow_20396_reads_a_ready_prompt_before_turning_away(monkeypatch):
     spec = minigame_spec(20396)
     ui = _scene(monkeypatch, spec, ['prompt', 'prompt', 'empty', 'empty'])
@@ -202,7 +220,7 @@ def test_scarecrow_unverified_target_never_starts_manual_input(monkeypatch, reas
     elif reason == 'no_hp':
         monkeypatch.setattr(scarecrow.OCR_GUARD_HP, 'ocr_single_line', lambda _: '')
     elif reason == 'combo_only':
-        ui.is_combo = lambda: True
+        ui.is_combo = lambda: ui.device.image == 'wave'
         monkeypatch.setattr(scarecrow, 'enemy_bars', lambda _: [])
     elif reason == 'auto':
         ui.is_auto_fighting = lambda: ui.device.image == 'wave'
@@ -346,7 +364,7 @@ def test_scarecrow_combo_can_link_fresh_bars_but_never_replace_them(monkeypatch)
     spec = minigame_spec(20396)
     frames = ['prompt'] * 2 + ['wave'] * 3 + ['quiet', 'wave', 'quiet', 'quiet', 'wave']
     ui = _scene(monkeypatch, spec, frames)
-    ui.is_combo = lambda: True
+    ui.is_combo = lambda: ui.device.image != 'prompt'
     assert ui.solve_t23_defense_wave(spec) == FAILED
     assert ui.actions == ['repair', 'wave', 'wave']
 
@@ -355,7 +373,7 @@ def test_scarecrow_reacquires_by_camera_only_and_checks_protection_again(monkeyp
     spec = minigame_spec(20396)
     frames = ['prompt'] * 2 + ['wave'] * 3 + ['quiet'] * 10 + ['special', 'wave', 'wave']
     ui = _scene(monkeypatch, spec, frames)
-    ui.is_combo = lambda: True
+    ui.is_combo = lambda: ui.device.image != 'prompt'
     assert ui.solve_t23_defense_wave(spec) == SKIP
     assert ui.joystick.camera_turn.called
     ui.joystick.__enter__.return_value.hold.assert_not_called()

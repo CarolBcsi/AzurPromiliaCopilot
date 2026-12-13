@@ -594,6 +594,54 @@ def test_t02_pl12061_seed_hud_restores_takeoff_prior_once(monkeypatch):
     ui._mg_claim_all_rewards.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', [
+    'absent', 'wrong', 'one_frame', 'moving', 'far', 'global', 'plane', 'combat', 'popup', 'active', 'mounted', None,
+])
+def test_t02_pl12061_stalled_short_walk_still_requires_two_nearby_ride_prompts(monkeypatch, bad):
+    from tasks.explore.minigames import runner
+
+    ui = _ui()
+    spec = minigame_spec(12061)
+    course = race.Course.from_spec(spec)
+    ui._mg_trigger_prompt.return_value = None
+    ui._mg_move_to.side_effect = [True, False]
+    ui.loop.side_effect = lambda **kwargs: range(2 if not ui.device.click.called else 3)
+    ui.is_in_main.side_effect = lambda: ui.device.click.call_count != 1
+    ui.is_flying.return_value = False
+    ui.is_mounted.side_effect = lambda: bad == 'mounted'
+    ui._mg_is_challenge_hud.side_effect = lambda: (
+        ui.device.click.call_count == 2 or (bad == 'active' and ui.minimap.update.called))
+    ui.is_field_combat.side_effect = lambda: bad == 'combat' and ui.minimap.update.called
+    ui.appear.side_effect = lambda a: a == race.POPUP_CONFIRM and bad == 'popup' and ui.minimap.update.called
+    checks = [_fix(-400.24, 347.41), _fix(-400.23, 347.40)]
+    for fix in checks:
+        fix.plane = spec.plane
+    if bad == 'moving':
+        checks[1].position = (-399.83, 347.41)
+    if bad == 'global':
+        checks[1].local = False
+    if bad == 'plane':
+        checks[1].plane = 101000
+    if bad == 'far':
+        checks[1].position = (-400.91, 347.34)
+    ui.minimap.update.side_effect = checks
+    rows = [('坐骑挑战', 'row1'), ('坐骑挑战', 'row2')]
+    if bad == 'wrong':
+        rows = [('开始挑战', 'row1')] * 2
+    if bad == 'absent':
+        rows = [None, None]
+    if bad == 'one_frame':
+        rows[0] = None
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: rows.pop(0))
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (0, 8, 8))
+    assert race._start(ui, spec, course) is (bad is None)
+    assert [c.args[0] for c in ui.device.click.call_args_list] == (
+        ['row2', race.MINIGAME_START_BUTTON] if bad is None else [])
+    ui.camera_set.assert_not_called()
+    ui._mg_face_nearby.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
 def test_t02_never_clicks_unidentified_overlay_or_partial_drawer():
     spec = minigame_spec(10048)
     for missing in (race.MG_DRAWER_GOLD, race.MG_DRAWER_SILVER, race.MG_DRAWER_START):
@@ -917,6 +965,83 @@ def test_t02_pl10077_occluded_cone_can_use_verified_opening_on_first_orb(clock, 
     if turns:
         assert turns[0][0] == 1 and 150. <= turns[0][1] <= 175.
     assert replay.closed and not replay.takeoffs
+
+
+@pytest.mark.parametrize('outcome', ['lower', 'upper', 'delayed', 'permanent', 'lost', 'interrupted'])
+def test_t02_pl10077_late_pickup_at_upper_orb_cannot_identify_the_missing_one(clock, monkeypatch, outcome):
+    # 18:21:43.7–45.3, W: the first unreadable frame was beside
+    # seed four, then 3/13, 3/13, 4/13, 4/13. The last two fixes are
+    # over seed five. Replay this section starting at score zero.
+    actual = race.Course.from_spec(minigame_spec(10077))
+    lower, upper, sixth = actual.seeds[3:6]
+    course = replace(actual, start=lower, seeds=(lower, upper, sixth))
+    samples = [((200.94, -268.48), None), ((203.01, -271.04), 0), ((205.06, -272.54), 0),
+               ((206.39, -273.29), 1), ((206.43, -273.3), 1)]
+    if outcome == 'delayed':
+        samples += [(upper[:2], 2)]
+    else:
+        samples += [((206.44, -273.31), 1)] * 4
+        samples += [((204.31, -270.72), 1), (lower[:2], 2 if outcome == 'lower' else 1)]
+        if outcome != 'lower':
+            samples += [(lower[:2], 1)] * 4
+            samples += [((204.31, -270.72), 1), (upper[:2], 2 if outcome == 'upper' else 1)]
+        if outcome == 'permanent':
+            samples += [(upper[:2], 1)] * 12
+    samples += [((214., -276.), 2), (sixth[:2], 3)]
+
+    ui = _ui()
+    ui.is_mounted.side_effect = lambda: True
+    stick = ui.joystick.__enter__.return_value
+    headings, descents = {}, []
+    stick.steer.side_effect = lambda aim, **kw: headings.update({ui.step: aim})
+    stick.fly_down_hold.side_effect = lambda: descents.append(ui.step)
+    ui.is_field_combat.side_effect = lambda: outcome == 'interrupted' and ui.step == 8
+
+    def frames(**kw):
+        for ui.step, (point, value) in enumerate(samples):
+            clock.tick(.4)
+            ui.minimap.update.return_value = _fix(*point)
+            if outcome == 'lost' and ui.step == 8:
+                ui.minimap.update.return_value.local = False
+            ui.score = (0, 0, 0) if value is None else (value, 3 - value, 3)
+            yield
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: ui.score)
+    success = outcome in ('lower', 'upper', 'delayed')
+    assert race._race(ui, course, Timer(40).start()) is success
+    if outcome in ('lower', 'upper', 'permanent'):
+        assert 318. <= headings[8] <= 322. and descents[0] == 8
+        assert not any(i in headings for i in range(1, 8))
+    else:
+        assert not descents
+    if outcome in ('upper', 'permanent'):
+        assert 135. <= headings[14] <= 140.
+    ui._mg_claim_all_rewards.assert_not_called()
+    ui.joystick.__exit__.assert_called_once()
+
+
+@pytest.mark.parametrize('bad', ['far', 'level', 'stack', 'other', 'final', 'high'])
+def test_t02_no_lower_orb_revisit_on_an_unrelated_pair(bad):
+    actual = race.Course.from_spec(minigame_spec(10077))
+    lower, upper, sixth = actual.seeds[3:6]
+    course = replace(actual, seeds=(lower, upper, sixth))
+    here = (206.44, -273.31)
+    height = 223.3
+    assert race._late_flight_pair(course, 0, here, height)
+    if bad == 'far':
+        here = lower[:2]
+    elif bad == 'level':
+        course = replace(course, seeds=((*lower[:2], upper[2]), upper, sixth))
+    elif bad == 'stack':
+        course = replace(course, seeds=((*upper[:2], lower[2]), upper, sixth))
+    elif bad == 'other':
+        course = replace(course, kind=0)
+    elif bad == 'final':
+        course = replace(course, seeds=(lower, upper))
+    elif bad == 'high':
+        height = 243.
+    assert not race._late_flight_pair(course, 0, here, height)
 
 
 @pytest.mark.parametrize('free,levels,resumed', [

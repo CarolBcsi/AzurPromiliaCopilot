@@ -268,10 +268,19 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             try:
                 self.map_mount = False
                 edge = next(i for i, p in enumerate(path) if getattr(p, 'kind', '') == 'drop')
-                approach = RouteStop(RIDGE_STAND[:2], 'via')
-                result = super().route_walk(path[:edge], approach, threshold=.5, height=RIDGE_STAND[2])
-                if result != 'arrive':
-                    return result
+                # The ordinary route adds a running waypoint at the exact
+                # same position. On the bank its momentum carried us 3.8 m
+                # over the lip and the next waypoint tried to walk back up.
+                # Follow only the verified upper path, stopping on each leg.
+                checks = [check for check, _ in self.world_interrupts()]
+                with self.joystick:
+                    for p in [*path[:edge], RIDGE_STAND[:2]]:
+                        wp = Waypoint(p, speed='walk', threshold=.5, precise=True, expected_end=checks)
+                        outcome = self._goto(wp, end=True)
+                        if not _mg_arrived(outcome):
+                            if outcome == ['is_world_combat']:
+                                return 'combat'
+                            return outcome[-1] if outcome and outcome[-1] in ('timeout', 'lost') else 'stuck'
                 if not ridge_crossing(self, target, path[edge], path[edge + 1]):
                     logger.warning('T31 pl=20241: no verified crossing onto the north deck')
                     return 'stuck'

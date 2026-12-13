@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import numpy as np
@@ -791,7 +792,9 @@ def _north_bank_session():
     return ui, RouteStop(target.position, 'minigame', target=target)
 
 
-@pytest.mark.parametrize('outcome', ['arrive', 'timeout', 'under_deck', 'interrupted', 'gap', 'late', 'edge_timeout'])
+@pytest.mark.parametrize('outcome', [
+    'arrive', 'timeout', 'under_deck', 'interrupted', 'gap', 'late', 'edge_timeout', 'overshoot', 'edge_combat',
+])
 def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatch, outcome):
     from tasks.explore.collectibles import WorldCollectibles
     from tasks.explore.minigames.cage_route import _floor
@@ -823,6 +826,22 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
     ui._mg_move_to = correct
     ui.nav_link = drop
 
+    def approach(wp, end):
+        assert end and wp.precise and wp.speed == 'walk' and wp.threshold == .5
+        assert wp.expected_end == [ui.is_world_combat, ui.is_world_dead]
+        assert not ui.map_mount
+        if wp.position == (874.14, 1077.43):
+            calls.append('walk')
+            ui.minimap.position = (870.8, 1075.9) if outcome == 'overshoot' else (874.04, 1078.29)
+            if outcome == 'edge_timeout':
+                return ['timeout']
+            if outcome == 'edge_combat':
+                return ['is_world_combat']
+        return ['arrive']
+
+    ui.joystick = nullcontext()
+    ui._goto = approach
+
     def route(self, points, destination, threshold=None, height=None):
         calls.append(destination.kind)
         if self.map_mount:
@@ -837,10 +856,6 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
             return 'arrive'
         assert not self.map_mount and 'FLY_DASH_REMAIN' not in vars(self)
         assert not any(hasattr(p, 'kind') for p in points)
-        if destination.kind == 'via':
-            assert destination.position == (874.14, 1077.43) and height == 231.33 and threshold == .5
-            self.minimap.position = (874.04, 1078.29)
-            return 'timeout' if outcome == 'edge_timeout' else 'arrive'
         assert destination is stop and self.minimap.position == (869.1, 1074.1)
         assert self.nav_height_at == self.minimap.position
         assert self.nav_height == pytest.approx(228.4, abs=.05)
@@ -852,16 +867,17 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
         with pytest.raises(RuntimeError, match='interrupted'):
             ui.route_walk([], stop)
     else:
-        expected = {'under_deck': 'stuck', 'gap': 'stuck', 'edge_timeout': 'timeout', 'late': 'arrive'}
+        expected = {'under_deck': 'stuck', 'gap': 'stuck', 'edge_timeout': 'timeout', 'late': 'arrive',
+                    'overshoot': 'stuck', 'edge_combat': 'combat'}
         assert ui.route_walk([], stop) == expected.get(outcome, outcome)
     if outcome in ('timeout', 'under_deck'):
         assert calls == ['via']
-    elif outcome == 'edge_timeout':
-        assert calls == ['via', 'via']
+    elif outcome in ('edge_timeout', 'edge_combat', 'overshoot'):
+        assert calls == ['via', 'walk']
     elif outcome in ('gap', 'interrupted'):
-        assert calls == ['via', 'via', 'drop']
+        assert calls == ['via', 'walk', 'drop']
     else:
-        assert calls == ['via', 'via', 'drop', 'minigame']
+        assert calls == ['via', 'walk', 'drop', 'minigame']
     assert ui.LINK_HOLD is original_hold and 'LINK_HOLD' not in vars(ui)
     assert ui.map_mount and 'FLY_DASH_REMAIN' not in vars(ui)
 
