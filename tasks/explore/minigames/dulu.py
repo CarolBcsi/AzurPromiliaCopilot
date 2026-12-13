@@ -564,13 +564,15 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None):
         # Check once more before panning, keeping the two-read rule.
         if (game_lang() == 'cn' and action == 'drive' and math.dist(animal, pen[:2]) <= 8.
                 and not budget.reached() and ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and escort_hud(ui)):
-            # The counter loop reuses its first screenshot. A second call
-            # on the old 0/3 otherwise sends us looking for a vanished marker.
-            for _ in ui.loop(skip_first=False, timeout=(2., 1)):
+            # The counter loop reuses its first screenshot. PL12054's
+            # first increase appeared 3.61s after release. Waiting here
+            # avoids a 21s search for the vanished animal on the old 0/3.
+            for _ in ui.loop(skip_first=False, timeout=Timer(4.5, count=2)):
                 if ui.appear(POPUP_CONFIRM) or not ui.is_in_main() or budget.reached():
                     return False
                 if delivered():
                     return True
-                break
+                if not escort_hud(ui):
+                    return False
     logger.warning('T26: drive budget exhausted')
     return False
