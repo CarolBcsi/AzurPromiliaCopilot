@@ -452,6 +452,19 @@ def _late_flight_pair(course, index, here, height):
             and math.dist(here, upper[:2]) <= 1.4 and abs(upper[2] - height) <= 5.5)
 
 
+def _climb_retry(course, index, distance):
+    """Only PL12061's upper four orbs have been checked for room below the seed."""
+    from tasks.explore.minigames.data import minigame_spec
+
+    if course.kind != 1 or index < 4 or distance > 1.4 or game_lang() != 'cn':
+        return False
+    seed = course.seeds[index]
+    if seed[2] - course.start[2] < 70. or seed[2] - course.seeds[index - 1][2] < 16.:
+        return False
+    spec = minigame_spec(12061)
+    return spec is not None and spec.plane == 100000 and course == Course.from_spec(spec)
+
+
 def _fly_race(ui, course, timer, stick, *, took_off):
     """Keep vertical control independent of the minimap's planar steering."""
     seeds = course.seeds
@@ -470,6 +483,7 @@ def _fly_race(ui, course, timer, stick, *, took_off):
     retried = False
     backtrack = None
     vertical_return = 0.
+    retry_lift = 0.
     approach = None
     lost = Timer(2.5)
     last_score = None
@@ -530,7 +544,7 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             stick.fly_vertical_release()
             previous = last_score = None
             rate = 0.
-            if not active or revisit is not None or lost.start().reached():
+            if not active or revisit is not None or retry_lift or lost.start().reached():
                 return False
             continue
         lost.clear()
@@ -539,6 +553,8 @@ def _fly_race(ui, course, timer, stick, *, took_off):
         stick.camera = (camera + GotoController.CONE_OFFSET) % 360.
         seed = revisit if revisit is not None and retried else seeds[index]
         distance = math.dist(here, seed[:2])
+        if retry_lift and (distance > 1.4 or dt > .95 or getattr(fix, 'plane', None) != 100000):
+            return False
         span = min(18., max(2.4, dt * FlyMotion.SPEED_MAX))
         crossing = crossed(previous, here, seed, max_span=span)
         through = crossing and _air_crossing(previous, here, before, height, seed, span)
@@ -569,6 +585,10 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             # within .56m of #5. Keep the lower orb as a retry candidate.
             revisit = (seed if pending is not None and not retried and not pair and stable
                        and _late_flight_pair(course, index, here, height) else None)
+            if retry_lift:
+                # Only a new count near the same orb can re-anchor the steering estimate.
+                height = seed[2]
+                retry_lift = 0.
             index = score
             logger.info(f'T02: flight HUD {index}/{len(seeds)} at {here}, estimated height={height:.1f}m')
             if index == len(seeds):
@@ -592,8 +612,8 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             predicted = now
             seed = seeds[index + 1]
             distance = math.dist(here, seed[:2])
-        elif (distance <= 1.4 and abs(height - seed[2]) <= 1.15
-              and backtrack is None and not vertical_return and pending is None):
+        elif (distance <= 1.4 and backtrack is None and not vertical_return and pending is None
+              and (height >= seed[2] + retry_lift - 1.15 if retry_lift else abs(height - seed[2]) <= 1.15)):
             pending = now
         if pending is not None:
             stick.release()
@@ -626,7 +646,15 @@ def _fly_race(ui, course, timer, stick, *, took_off):
                     seed = seeds[index]
                 distance = math.dist(here, seed[:2])
             elif distance <= 2.4:
-                if approach is not None:
+                if (ui.nav_fly_has_stamina is False and dt <= .95 and abs(height - seed[2]) <= 1.15
+                        and getattr(fix, 'plane', None) == 100000 and _climb_retry(course, index, distance)):
+                    # PL12061 climbs 139m. A 2.5% rate error leaves the mount
+                    # 3.5m off despite a centred minimap fix. Spend the existing
+                    # single retry crossing the height band instead of flying
+                    # out and back at the height that already missed.
+                    retry_lift = 3.5
+                    vertical_return = -down
+                elif approach is not None:
                     backtrack = approach
                 elif index and abs(seeds[index - 1][2] - seed[2]) > 4.:
                     vertical_return = up if seeds[index - 1][2] > seed[2] else -down
@@ -645,13 +673,13 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             backtrack = None
         if predicted is None and 3.5 <= distance <= 12.:
             approach = here
-        delta = seed[2] - height
+        delta = seed[2] - height + retry_lift
         # A single slow frame of diving can exceed the pickup's diameter.
         # Release at the nearer frame boundary and pace approach to the
         # vertical travel still required, especially on the steep PL12061.
         desired = up if delta > .7 else -down if delta < -.8 else 0.
         if vertical_return:
-            if abs(delta) < 3.5:
+            if abs(seed[2] - height) < 3.5:
                 desired = vertical_return
             else:
                 vertical_return = 0.
@@ -664,7 +692,7 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             rate = desired
         if rate:
             stick.action_keepalive()
-        if distance < 1.4:
+        if distance < 1.4 or retry_lift:
             stick.release()
         else:
             climb_time = max(0., abs(delta) - .8) / (up if delta > 0 else down)
