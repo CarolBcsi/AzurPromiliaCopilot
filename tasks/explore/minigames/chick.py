@@ -286,9 +286,12 @@ def _can_cut_corner(spec, here, following):
 
 
 def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), remaining=(),
-             airborne=False, same_column=False):
+             airborne=False, same_column=False, previous_fix=None):
     """Use only the transformed HUD. A pulse has its own release, even if a frame stalls."""
-    last = None
+    # A previous pickup ended on a verified frame. Reuse its position
+    # only to line up the next move. A higher score always needs two new
+    # reads, even when the next seed is directly above the previous one.
+    last = (previous_fix, collected) if previous_fix is not None else None
     origin = None
     duration = 0.
     # 10101: a clean 1.15 s pulse travelled 4.8 m. Start slightly conservatively.
@@ -422,12 +425,15 @@ def _collect(ui, spec, seeds):
     retrying = False
     last_column = None
     flight_window = None
+    previous_frame = None
     while seeds:
         if budget.reached() or ui.appear(POPUP_CONFIRM) or not _active(ui):
             return FAILED
+        same_frame = previous_frame is not None and ui.device.image is previous_frame
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or fix.plane != spec.plane or not fix.local
                 or fix.similarity < .68 or fix.inlier < .42):
+            same_frame = False
             # The opening dialogue can last long enough to force a global fix.
             # Wait for the next local frame before choosing the first destination.
             for _ in ui.loop(skip_first=False, timeout=4.):
@@ -460,7 +466,9 @@ def _collect(ui, spec, seeds):
         if via:
             logger.info(f'T05 pl={spec.id}: bypassing transformation pair via {via}')
         count = _pick_up(ui, spec, dest, total, collected, height, budget, via=via, remaining=seeds,
-                         airborne=bool(high and not column and not via), same_column=bool(column))
+                         airborne=bool(high and not column and not via), same_column=bool(column),
+                         previous_fix=fix if same_frame else None)
+        previous_frame = None
         stack = sorted((p for p in seeds if p[:2] == dest[:2]), key=lambda p: abs(p[2] - height))
         if (count is None and collected and len(seeds) > len(stack)
                 and _can_change_target(ui, spec, total, collected, budget)):
@@ -473,6 +481,7 @@ def _collect(ui, spec, seeds):
         if count is None or not 1 <= count - collected <= len(stack):
             logger.warning(f'T05 pl={spec.id}: no verified seed after {dest} at {collected}/{total}')
             return FAILED
+        previous_frame = ui.device.image
         previous_height = height
         for pickup in stack[:count - collected]:
             seeds.remove(pickup)

@@ -287,6 +287,42 @@ def test_t05_column_flight_only_after_two_stable_fixes_and_score_reads(monkeypat
     ui.device.click.assert_called_once_with(chick.CHICK_FLIGHT)
 
 
+@pytest.mark.parametrize('bad', ['none', 'heading', 'drift', 'no_score', 'popup', 'lost'])
+def test_t05_last_confirmed_frame_only_saves_one_sample_when_the_next_fix_agrees(monkeypatch, bad):
+    ui = _transformed()
+    spec = minigame_spec(10101)
+    ui.loop.side_effect = lambda **kwargs: range(1)
+    fix = ui.minimap.update.return_value
+    prior = SimpleNamespace(position=fix.position, camera=fix.camera)
+    if bad == 'heading':
+        fix.camera += 30
+    if bad == 'drift':
+        fix.position = (fix.position[0] + .7, fix.position[1])
+    if bad == 'lost':
+        fix.local = False
+    if bad == 'popup':
+        ui.appear.side_effect = lambda _: True
+    monkeypatch.setattr(chick, '_score', lambda *_: None if bad == 'no_score' else 1)
+    sent = []
+    monkeypatch.setattr(chick, 'walk_pulse', lambda *args: sent.append(args))
+    result = chick._pick_up(ui, spec, (-368.548, -357.542, 105.774), 18, 1, 106.,
+                            chick.Timer(150).start(), previous_fix=prior)
+    assert result is None
+    assert len(sent) == int(bad == 'none')
+
+
+@pytest.mark.parametrize('frames,expected', [(1, None), (2, 4)])
+def test_t05_new_pickup_always_needs_two_fresh_counter_reads(monkeypatch, frames, expected):
+    ui = _transformed()
+    ui.loop.side_effect = lambda **kw: range(frames)
+    prior = ui.minimap.update.return_value
+    monkeypatch.setattr(chick, '_score', lambda *_: 4)
+    result = chick._pick_up(ui, minigame_spec(10101), (*prior.position, 112.35), 18, 3, 108.836,
+                            chick.Timer(150).start(), previous_fix=prior, same_column=True)
+    assert result == expected
+    ui.device.click.assert_not_called()
+
+
 def test_t05_never_returns_to_login_during_a_live_seed_countdown(monkeypatch, clock):
     ui = _transformed()
 

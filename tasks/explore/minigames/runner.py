@@ -221,9 +221,30 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def route_walk(self, via, stop, threshold=None, height=None):
         target = getattr(stop, 'target', None)
-        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 28 and via
+        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 28
                 and threshold is None and height is None):
-            via = self._cage_approach(via, stop)
+            from tasks.explore.minigames.cage_route import cage_landing, landed_near_cage
+            from tasks.map.route.planner import RouteStop
+
+            pad = None if any(hasattr(p, 'kind') for p in via) else cage_landing(self, stop)
+            if pad:
+                position, y = pad
+                logger.info(f'T28 pl={target.ref}: approach covered cage via {position}, y={y:.1f}')
+                result = super().route_walk([], RouteStop(position, 'via'), threshold=2., height=y)
+                if result != 'arrive':
+                    return result
+                if not landed_near_cage(self, target, position, y):
+                    return 'stuck'
+                # The verified walk-in is short. Do not retain the old bridge
+                # route or let another flight shortcut cross the cave roof.
+                mount = self.map_mount
+                try:
+                    self.map_mount = False
+                    return super().route_walk([], stop)
+                finally:
+                    self.map_mount = mount
+            if via:
+                via = self._cage_approach(via, stop)
         result = super().route_walk(via, stop, threshold=threshold, height=height)
         if result not in ('timeout', 'stuck', 'unreachable'):
             return result

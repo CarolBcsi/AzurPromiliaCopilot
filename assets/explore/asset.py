@@ -577,6 +577,32 @@ MG_PHOTO_RIVER_CRATE = Asset(
         ),
     )
 )
+# T28 second objective label excluding checkmark and live counter
+MG_RESCUE_ESCORT = Asset(
+    path=_path_, name='MG_RESCUE_ESCORT',
+    search=(49, 274, 154, 306),
+    match=Template.match_template_luma,
+    similarity=0.84,
+    template=lambda: (
+        Template(
+            area=(54, 279, 149, 301), color=(130, 120, 137)
+            # source='~rescue_hud_masked.webp'
+        ),
+    )
+)
+# T28 first objective label excluding checkmark and live counter
+MG_RESCUE_GOAL = Asset(
+    path=_path_, name='MG_RESCUE_GOAL',
+    search=(49, 245, 115, 277),
+    match=Template.match_template_luma,
+    similarity=0.84,
+    template=lambda: (
+        Template(
+            area=(54, 250, 110, 272), color=(129, 117, 140)
+            # source='~rescue_hud_masked.webp'
+        ),
+    )
+)
 # 重新挑战 top-left HUD button during an active open-world challenge
 MG_RESTART = Asset(
     path=_path_, name='MG_RESTART',

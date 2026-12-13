@@ -1,0 +1,184 @@
+"""Approach a covered T28 cage from an open landing on its own floor."""
+import math
+
+from alasio.base.timer import Timer
+
+from assets.base.popup.asset import POPUP_CONFIRM
+from tasks.combat.enemy import enemy_bars
+from tasks.explore.minigames.camps import _close_plate, _protected
+from tasks.explore.minigames.data import minigame_spec
+from tasks.map.route.navmesh import WATER_TAG
+from tasks.map.route.target import select_targets
+
+
+def _samples(a, b, step):
+    n = max(1, math.ceil(math.dist(a, b) / step))
+    for i in range(1, n + 1):
+        yield a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n
+
+
+def _floor(mesh, point):
+    """A minimap fix cannot distinguish the bridge at 161.93 m from the valley at 140.24 m."""
+    layers = [t for t in mesh.candidates(point) if mesh.contains(t, point)]
+    if not layers or any(mesh.tags[t] == WATER_TAG for t in layers):
+        return None
+    heights = [float(mesh.height(t, point)) for t in layers]
+    if max(heights) - min(heights) > .75:
+        return None
+    return heights[0]
+
+
+def _clear_pad(walk, point, height):
+    # The approach must tolerate some horizontal drift before dismounting.
+    for i in range(16):
+        angle = math.tau * i / 16
+        edge = point[0] + 2.25 * math.sin(angle), point[1] + 2.25 * math.cos(angle)
+        line = walk.line(point, edge)
+        if line.is_blocked or line.water or line.steep:
+            return False
+        for sample in _samples(point, edge, .8):
+            floor = _floor(walk.mesh, sample)
+            if floor is None or abs(floor - height) > 1.25:
+                return False
+    return True
+
+
+def _clear_flight(ui, plane, mesh, start, pad, height):
+    if ui.nav_gate_at(plane, pad) or not ui.nav_flight_clear_of_gates(plane, start, pad):
+        return False
+    profile = ui.nav_flight_profile(plane, start, pad, height)
+    if any(v is None or not math.isfinite(v) for v in profile):
+        return False
+    _, _, peak = profile
+    # The common flight profile excludes distant overhead layers. From the
+    # northern node the nearest lip is behind a 193 m ridge but the profile
+    # only plans to 170 m. Never request a custom climb to clear that gap.
+    for point in _samples(start, pad, 1.5):
+        if any(mesh.contains(t, point) and mesh.height(t, point) > peak for t in mesh.candidates(point)):
+            return False
+    return True
+
+
+def _walk_in(ui, walk, start, height, target):
+    """Check the same height-constrained plan the on-foot route will use after landing."""
+    plan = walk.plan(start, target.position, radius=4.6, heights=(height, target.height))
+    if plan.status not in ('mesh', 'straight') or not plan.points or walk.length(start, plan.points) > 48.:
+        return False
+    mesh = walk.mesh
+    here = start
+    for end in plan.points:
+        if hasattr(end, 'kind') or not ui.nav_flight_clear_of_gates(target.plane, here, end):
+            return False
+        line = walk.line(here, end)
+        if line.is_blocked or line.water or line.steep:
+            return False
+        for point in _samples(here, end, .75):
+            levels = [float(mesh.height(t, point)) for t in mesh.candidates(point)
+                      if mesh.contains(t, point) and mesh.tags[t] != WATER_TAG]
+            if not levels:
+                return False
+            nearest = min(levels, key=lambda y: abs(y - height))
+            if abs(nearest - height) > .85 or abs(nearest - target.height) > 5.:
+                return False
+            height = nearest
+        here = end
+    return math.dist(here, target.position) <= 3.6 and abs(height - target.height) <= 2.
+
+
+def _stable_position(ui, plane):
+    last = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(5., count=2)):
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_flying() or ui.is_field_combat()
+                or ui.is_combo() or ui.is_auto_fighting() or enemy_bars(ui.device.image)
+                or _protected(ui) or _close_plate(ui.device.image)):
+            return None
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.plane != plane or not fix.local or fix.position is None
+                or fix.similarity < .68 or fix.inlier < .42):
+            last = None
+            continue
+        if last is not None and math.dist(fix.position, last) <= .35:
+            return fix.position
+        last = fix.position
+    return None
+
+
+def _approaches(walk, spec, lip):
+    """Trace the escort's own ground path outwards to find room to land."""
+    start, height, _ = lip
+    yield start
+    ambush = spec.objects_by_tag('trigger01')
+    if len(ambush) != 1:
+        return
+    goal = spec.object_world_pos(ambush[0])
+    route = walk.mesh.route(start, goal[:2], radius=1.5, heights=(height, goal[2]))
+    if route.status != 'mesh':
+        return
+    for end in route.points:
+        if hasattr(end, 'kind'):
+            return
+        for point in _samples(start, end, 2.):
+            if math.dist(point, spec.pos[:2]) > 40.:
+                return
+            yield point
+        start = end
+
+
+def cage_landing(ui, stop):
+    """Plan before leaving a known takeoff point. Never launch from an ambiguous failed walk."""
+    target = stop.target
+    spec = minigame_spec(getattr(target, 'ref', 0) or 0)
+    if not spec or spec.type != 28 or spec.is_three_star or spec.forbid_fly or spec.forbid_mount:
+        return None
+    plane = target.plane
+    if (plane != spec.plane or not target.height or target.position != stop.position
+            or stop.position != spec.pos[:2] or target.height != spec.pos[2]
+            or getattr(ui, '_last_fly_lip_target', None) or ui.nav_fly_has_stamina is not False
+            or plane not in ui._fly_plane_confirmed_set() or not ui.collectible_flight_enabled(plane)
+            or not ui.nav_fly_allowed(plane) or not ui._nav_target_has_roof(plane, stop.position, height=target.height)
+            or ui.nav_gate_at(plane, stop.position)):
+        return None
+    walk = ui.nav_walk(plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return None
+    here = _stable_position(ui, plane)
+    if here is None or math.dist(here, stop.position) < 50.:
+        return None
+    floor = _floor(mesh, here)
+    tracked = ui.nav_height_here(here)
+    if (floor is None or (tracked is not None and abs(tracked - floor) > 2.)
+            or ui._nav_target_has_roof(plane, here, height=floor) or ui.nav_gate_at(plane, here)):
+        return None
+    lip = ui.world_open_air_lip(plane, stop.position, target.height, radius=3.6)
+    if not lip or not lip[2] or abs(lip[1] - target.height) > 4.:
+        return None
+    hazards = [t.position for t in select_targets(plane, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
+               if math.dist(t.position, stop.position) < 50.]
+    for pad in _approaches(walk, spec, lip):
+        y = _floor(mesh, pad)
+        if (y is None or abs(y - target.height) > 4. or any(math.dist(pad, hazard) < 8. for hazard in hazards)
+                or ui._nav_target_has_roof(plane, pad, height=y) or not _clear_pad(walk, pad, y)
+                or not _clear_flight(ui, plane, mesh, here, pad, y) or not _walk_in(ui, walk, pad, y, target)):
+            continue
+        plan = walk.plan(here, pad, radius=3., heights=(floor, y))
+        if plan.ok and ui._should_fly_shortcut(here, pad, plan.points, walk=walk, height=y):
+            return pad, y
+    return None
+
+
+def landed_near_cage(ui, target, pad, height):
+    """Discard a drift onto the wrong level even if the flight reported arrival."""
+    ui._mg_dismount()
+    here = _stable_position(ui, target.plane)
+    if here is None or math.dist(here, pad) > 2.25 or ui.is_mounted():
+        return False
+    walk = ui.nav_walk(target.plane)
+    if not walk or walk.mesh is None:
+        return False
+    y = _floor(walk.mesh, here)
+    if (y is None or abs(y - height) > 1.25 or ui.nav_gate_at(target.plane, here)
+            or not _walk_in(ui, walk, here, y, target)):
+        return False
+    ui.nav_height_set(y, here)
+    return True

@@ -52,6 +52,19 @@ def _ui(spec):
     return ui
 
 
+@pytest.mark.parametrize('first,second', [(True, True), (True, False), (False, True), (False, False)])
+def test_t28_11004_obscured_header_requires_both_goal_labels_and_verified_counters(monkeypatch, first, second):
+    ui = _ui(minigame_spec(11004))
+    ui.appear = lambda a: ((first and a == escort.MG_RESCUE_GOAL) or (second and a == escort.MG_RESCUE_ESCORT))
+    monkeypatch.setattr(escort.OCR_RESCUED, 'ocr_single_line', lambda _: (0, 1, 1))
+    monkeypatch.setattr(escort.OCR_ESCORTED, 'ocr_single_line', lambda _: (0, 1, 1))
+    assert escort._escort_progress(ui) == ((0, 0) if first and second else None)
+    assert not escort.escort_hud(ui)
+    monkeypatch.setattr(escort.OCR_ESCORTED, 'ocr_single_line', lambda _: (1, 0, 1))
+    assert escort._escort_progress(ui) is None
+    assert not ui.prompts
+
+
 def test_t28_two_valid_reads_required(monkeypatch):
     ui = _ui(minigame_spec(11006))
     samples = iter([(1, 0, 1), (0, 0, 0), (0, 1, 1), (0, 1, 1)])
@@ -227,6 +240,30 @@ def test_t28_missing_hud_or_failed_move_never_fights(monkeypatch):
     assert not ui.fights and not ui.prompts and ui.map_mount
 
 
+@pytest.mark.parametrize('bad', ['one_frame', 'wrong_progress', 'lost', 'plate', 'overlay', None])
+def test_t28_20402_already_under_guard_lock_rechecks_in_place(monkeypatch, bad):
+    from tasks.explore.minigames import camps
+
+    spec = minigame_spec(20402)
+    ui = _ui(spec)
+    ui.is_mounted = lambda: False
+    ui.device.image = object()
+    ui.appear = lambda a: a in (escort.MG_RESCUE_GOAL, escort.MG_RESCUE_ESCORT) or (
+        bad == 'overlay' and a == escort.POPUP_CONFIRM)
+    ui.field_kibo_plates = lambda: [object()] if bad == 'plate' else []
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(738.16, 713.5), local=bad != 'lost', similarity=.72, inlier=.78, plane=spec.plane)
+    if bad == 'one_frame':
+        ui.loop = lambda **kw: range(1)
+    monkeypatch.setattr(camps, '_close_plate', lambda _: False)
+    monkeypatch.setattr(escort, '_guard_signal', lambda _: True)
+    monkeypatch.setattr(escort, '_escort_progress', lambda _: (1, 0) if bad == 'wrong_progress' else (0, 0))
+    ui.field_fight = lambda **kw: ui.fights.append(kw) or 'timeout'
+    assert ui.solve_t28_chick_escort(spec) == FAILED
+    assert ui.fights == ([] if bad else [{'timeout': 140, 'provoke': False, 'shiny_action': 'abort'}])
+    assert not ui.moves and not ui.prompts and not ui.chest_count
+
+
 def test_t28_special_kibo_after_approach_blocks_attack(monkeypatch):
     spec = minigame_spec(11006)
     ui = _ui(spec)
@@ -236,8 +273,8 @@ def test_t28_special_kibo_after_approach_blocks_attack(monkeypatch):
     assert not ui.fights and not ui.chest_count
 
 
-@pytest.mark.parametrize('pl,seconds', [(11011, 140), (20088, 140), (11012, 80)])
-def test_t28_double_ambush_uses_its_own_guard_count(monkeypatch, pl, seconds):
+@pytest.mark.parametrize('pl,seconds', [(11011, 140), (20088, 140), (11012, 80), (20401, 140), (20399, 140)])
+def test_t28_ambush_uses_its_own_guard_count_and_group(monkeypatch, pl, seconds):
     spec = minigame_spec(pl)
     ui = _ui(spec)
     samples = iter([(1, 0), (1, 0), (1, 1)])
@@ -245,6 +282,16 @@ def test_t28_double_ambush_uses_its_own_guard_count(monkeypatch, pl, seconds):
     ui.field_fight = lambda **kw: ui.fights.append(kw) or 'win'
     assert ui.solve_t28_chick_escort(spec) == DONE
     assert ui.fights == [{'provoke': True, 'timeout': seconds, 'shiny_action': 'abort'}]
+
+
+def test_t28_20401_timed_out_elite_ambush_does_not_provoke_again_or_collect(monkeypatch):
+    spec = minigame_spec(20401)
+    ui = _ui(spec)
+    monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: (1, 0))
+    ui.field_fight = lambda **kw: ui.fights.append(kw) or 'timeout'
+    assert ui.solve_t28_chick_escort(spec) == FAILED
+    assert ui.fights == [{'provoke': True, 'timeout': 140, 'shiny_action': 'abort'}]
+    assert not ui.chest_count and not ui.prompts
 
 
 @pytest.mark.parametrize('result,expected', [

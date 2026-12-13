@@ -9,6 +9,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
+from assets.explore.asset import MG_RESCUE_ESCORT, MG_RESCUE_GOAL
 from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_SKIP
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
@@ -55,11 +56,17 @@ def on_foot(ui: WorldMinigames):
         ui.map_mount = mount
 
 
+def _rescue_hud(ui):
+    # PL11004: a bright crystal behind the header dropped the normal
+    # similarity to .69. Both objective labels remain on dark strips.
+    return escort_hud(ui) or (ui.appear(MG_RESCUE_GOAL) and ui.appear(MG_RESCUE_ESCORT))
+
+
 def _escort_progress(ui: WorldMinigames, wait_s=3.0, wait_rescue=False) -> tuple[int, int] | None:
     """Require two matching frames. Unknown, awaiting rescue, following and delivered are distinct."""
     previous = None
     for _ in ui.loop(skip_first=False, timeout=Timer(wait_s, count=2)):
-        if not ui.is_in_main() or not escort_hud(ui):
+        if not ui.is_in_main() or not _rescue_hud(ui):
             previous = None
             continue
         rescued, _, total = OCR_RESCUED.ocr_single_line(ui.device.image)
@@ -135,7 +142,7 @@ def _guards_returned(ui, cage):
 
     seen = 0
     for _ in ui.loop(skip_first=True, timeout=Timer(3., count=2)):
-        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_flying() or not escort_hud(ui)
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_flying() or not _rescue_hud(ui)
                 or ui.field_special_kibo() is not None or ui.field_kibo_plates() or _close_plate(ui.device.image)):
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)
@@ -153,7 +160,7 @@ def _cage_position(ui: WorldMinigames):
     previous = None
     last_camera = None
     for _ in ui.loop(skip_first=False, timeout=Timer(5.0)):
-        if not ui.is_in_main() or not escort_hud(ui):
+        if not ui.is_in_main() or not _rescue_hud(ui):
             # The first frame after combat (20087) may still show the last skill effect.
             previous = last_camera = None
             continue
@@ -239,7 +246,7 @@ def _open_cage(ui: WorldMinigames, points) -> bool:
     for _ in ui.loop(skip_first=False, timeout=Timer(5.0)):
         if not ui.is_in_main() or ui.is_auto_fighting() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
-        if not escort_hud(ui):
+        if not _rescue_hud(ui):
             previous = None
             continue
         rows = _cage_rows(ui)
@@ -288,7 +295,7 @@ def claim_escort_chest(ui: WorldMinigames, spec: MinigameSpec) -> bool:
     target = spec.object_world_pos(chests[0])[:2]
     previous = None
     for _ in ui.loop(skip_first=False, timeout=Timer(5.0)):
-        if not ui.is_in_main() or ui.is_field_combat() or escort_hud(ui):
+        if not ui.is_in_main() or ui.is_field_combat() or _rescue_hud(ui):
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
@@ -323,7 +330,7 @@ def _quiet_escort_fix(ui, spec):
     from tasks.combat.enemy import enemy_bars
     from tasks.explore.minigames.camps import _close_plate, _protected
 
-    if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or escort_hud(ui)
+    if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or _rescue_hud(ui)
             or ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image)
             or _close_plate(ui.device.image) or _protected(ui) or chest_indicators(ui)
             or ui.interact_rows([WorldInteraction_120, *CHEST_INTERACTIONS])):
@@ -414,11 +421,23 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
         return SKIP
     if ui.field_special_kibo() is not None:
         return SKIP
-    if not ui._mg_move_to(spec.plane, points['trigger02'], threshold=3.6, allow_fly=False, timeout=15.0):
-        return FAILED
-    if not _land_at_trigger(ui, spec, points['trigger02']):
-        return FAILED
-    progress = _escort_progress(ui, wait_s=6.0)
+    # PL20402: a walk from the cage under combat lock crossed the
+    # trigger, then kept drifting until timeout. A live rescue with
+    # visible guards can be verified at the cage before the first move.
+    engaged = (ui.device.image is not None and ui.is_in_main() and not ui.is_flying()
+               and not ui.is_mounted() and ui.appear(MG_RESCUE_GOAL) and ui.appear(MG_RESCUE_ESCORT)
+               and _guard_signal(ui))
+    if engaged:
+        if not _guards_returned(ui, points['cage']) or _escort_progress(ui) != (0, 0):
+            return FAILED
+        logger.info(f'T28 pl={spec.id}: verified guards at the cage on arrival')
+        progress = (0, 0)
+    else:
+        if not ui._mg_move_to(spec.plane, points['trigger02'], threshold=3.6, allow_fly=False, timeout=15.0):
+            return FAILED
+        if not _land_at_trigger(ui, spec, points['trigger02']):
+            return FAILED
+        progress = _escort_progress(ui, wait_s=6.0)
     if progress is None and ui.minimap.position and math.dist(ui.minimap.position, points['trigger02'][:2]) > 2.0:
         if ui._mg_move_to(spec.plane, points['trigger02'], threshold=2.0, speed='walk', allow_fly=False, timeout=7.0):
             progress = _escort_progress(ui)
@@ -428,7 +447,7 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
     if progress == (0, 0):
         # PL20398 has just one group but several Lv66 guards still fighting
         # after 80 s. Use a single bounded encounter with FieldCombat's guards.
-        result = _escort_fight(ui, timeout=140)
+        result = _escort_fight(ui, timeout=140, provoke=not engaged)
         if result:
             return result
         if not _approach_cage(ui, spec, points):
@@ -458,8 +477,12 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
             return FAILED
         if not _land_at_trigger(ui, spec, ambush) or _escort_progress(ui) != (1, 0):
             return FAILED
-        # PL11011 and PL20088 both have two waves at the ambush as well as at the cage.
-        result = _escort_fight(ui, timeout=140 if len(spec.objects_by_tag('group02')) > 1 else 80)
+        # PL20401's single group 9511 still had an elite and a second
+        # guard at 80s. Allow one longer fight like the double ambush,
+        # never a second provoke after a timeout.
+        groups = spec.objects_by_tag('group02')
+        extended = len(groups) > 1 or any(g.expand_id == 9511 for g in groups)
+        result = _escort_fight(ui, timeout=140 if extended else 80)
         if result:
             return result
         if not ui._mg_move_to(spec.plane, points['trigger03'], threshold=1.8, allow_fly=False, timeout=40.0):
@@ -470,7 +493,7 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
                 break
         # The panel may disappear on completion. A still-open objective blocks credit, and
         # disappearance alone cannot earn credit without the specific golden chest.
-        if progress not in (None, (1, 1)) or (progress is None and escort_hud(ui)):
+        if progress not in (None, (1, 1)) or (progress is None and _rescue_hud(ui)):
             return FAILED
     return DONE if claim_escort_chest(ui, spec) else FAILED
 

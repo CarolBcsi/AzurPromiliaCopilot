@@ -318,3 +318,190 @@ def test_nearby_interaction_rechecks_drift_after_dismount():
     mg._nudge_goto = lambda wp: calls.append(wp.position) or ['timeout']
     assert not mg._mg_move_to(100000, (1., 0., 0.), speed='walk', allow_fly=False)
     assert calls == [(1., 0.)]
+
+
+def _bridge_session():
+    import numpy as np
+
+    from tasks.map.route.planner import RouteStop
+    from tasks.map.route.walk import load_walk
+
+    mg = WorldMinigames.__new__(WorldMinigames)
+    target = minigame_spec(11010).to_route_target()
+    mg.minimap = SimpleNamespace(plane=target.plane, position=(-77.7, 448.3))
+    mg.minimap.update = lambda *a, **k: SimpleNamespace(
+        plane=target.plane, position=mg.minimap.position, local=True, similarity=.97, inlier=.73)
+    mg.nav_walk = lambda plane=target.plane: load_walk(plane)
+    mg.nav_gates_closed = lambda *a: []
+    mg.nav_gate_at = lambda *a: None
+    mg.nav_flying = False
+    mg.nav_fly_has_stamina = False
+    mg._nav_fly_plane_confirmed = {target.plane}
+    mg.map_mount = True
+    mg.nav_height_set(129.33, mg.minimap.position)
+    mg.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8))
+    mg.loop = lambda **kwargs: range(2)
+    mg.is_in_main = lambda: True
+    mg.appear = mg.is_field_combat = mg.is_combo = mg.is_auto_fighting = lambda *a: False
+    mg.is_mounted = mg.is_flying = lambda: False
+    mg.field_kibo_plates = lambda: []
+    mg.field_special_kibo = mg._mg_dismount = lambda: None
+    return mg, RouteStop(target.position, 'minigame', target=target)
+
+
+def test_t28_11010_real_bridge_and_valley_need_different_directed_routes():
+    from tasks.explore.minigames import cage_route
+
+    mg, stop = _bridge_session()
+    mesh = mg.nav_walk().mesh
+    here = (-63.7, 368.12)  # 14:26:19, 25.89 m from the cage horizontally.
+    assert cage_route._floor(mesh, here) is None
+    assert cage_route._floor(mesh, (-64.3, 364.)) is None
+    lengths = []
+    for level in (140.24, 161.93):
+        plan = mesh.route(here, stop.position, radius=3.6, heights=(level, stop.target.height))
+        assert plan.status == 'mesh'
+        lengths.append(mg.nav_walk().length(here, plan.points))
+    assert lengths == pytest.approx((183.3, 35.), abs=.25)
+    mg.minimap.position = here
+    assert cage_route.cage_landing(mg, stop) is None
+
+
+def test_t28_11010_real_lip_has_a_hidden_ridge_and_a_clear_alternative():
+    from tasks.explore.minigames import cage_route
+
+    mg, stop = _bridge_session()
+    target = stop.target
+    grid = mg.nav_walk()
+    start = mg.minimap.position
+    assert mg._nav_target_has_roof(target.plane, stop.position, height=target.height)
+    lip, lip_y, _ = mg.world_open_air_lip(target.plane, stop.position, target.height, radius=3.6)
+    assert lip == pytest.approx((-67.87, 336.67), abs=.02)
+    assert not cage_route._clear_flight(mg, target.plane, grid.mesh, start, lip, lip_y)
+    pad, y = cage_route.cage_landing(mg, stop)
+    assert pad == pytest.approx((-89.70, 355.03), abs=.05)
+    assert y == pytest.approx(162.68, abs=.05)
+    assert cage_route._clear_pad(grid, pad, y)
+    assert cage_route._clear_flight(mg, target.plane, grid.mesh, start, pad, y)
+    assert cage_route._walk_in(mg, grid, pad, y, target)
+    assert not mg._nav_target_has_roof(target.plane, pad, height=y)
+
+
+@pytest.mark.parametrize('bad', [
+    'unknown', 'glider', 'ground', 'no_flight', 'old_lip', 'no_roof', 'gate', 'flying', 'combat', 'popup',
+    'shiny', 'wild', 'wrong_plane', 'global', 'moving', 'missing', 'lower_layer', 'stale_height', 'no_lip',
+])
+def test_t28_bridge_never_overrides_an_unsafe_or_unconfirmed_approach(bad):
+    from tasks.explore.minigames import cage_route
+
+    mg, stop = _bridge_session()
+    if bad == 'unknown':
+        mg._fly_plane_confirmed_set().clear()
+    elif bad == 'glider':
+        mg.nav_fly_has_stamina = True
+    elif bad == 'ground':
+        mg._collect_aerial_pass = False
+    elif bad == 'no_flight':
+        mg.nav_fly_allowed = lambda plane: False
+    elif bad == 'old_lip':
+        mg._last_fly_lip_target = ((1., 1.), 100.)
+    elif bad == 'no_roof':
+        mg._nav_target_has_roof = lambda *a, **k: False
+    elif bad == 'gate':
+        mg.nav_gate_at = lambda *a: object()
+    elif bad == 'flying':
+        mg.is_flying = lambda: True
+    elif bad == 'combat':
+        mg.is_field_combat = lambda: True
+    elif bad == 'popup':
+        mg.appear = lambda *a: True
+    elif bad == 'shiny':
+        mg.field_special_kibo = lambda: 'shiny'
+    elif bad == 'wild':
+        mg.field_kibo_plates = lambda: [object()]
+    elif bad in ('wrong_plane', 'global', 'moving', 'missing'):
+        positions = iter([(-77.7, 448.3), (-78.9, 448.4)]) if bad == 'moving' else iter([mg.minimap.position] * 2)
+        mg.minimap.update = lambda *a, **k: SimpleNamespace(
+            plane=101000 if bad == 'wrong_plane' else 100000, local=bad != 'global',
+            position=None if bad == 'missing' else next(positions), similarity=.97, inlier=.7)
+    elif bad == 'lower_layer':
+        mg.minimap.position = (-72.7, 387.3)
+    elif bad == 'stale_height':
+        mg.nav_height_set(170., mg.minimap.position)
+    elif bad == 'no_lip':
+        mg.world_open_air_lip = lambda *a, **kw: None
+    assert cage_route.cage_landing(mg, stop) is None
+
+
+@pytest.mark.parametrize('bad', ['wall', 'unknown', 'nonfinite'])
+def test_t28_landing_rejects_an_unsafe_or_unknown_chord(bad):
+    from tasks.explore.minigames import cage_route
+
+    mg, stop = _bridge_session()
+    mg.nav_flight_clear_of_gates = lambda *a: bad != 'wall'
+    mg.nav_flight_profile = lambda *a: (129.33, 162.68, None if bad == 'unknown' else float('nan'))
+    assert not cage_route._clear_flight(mg, stop.target.plane, mg.nav_walk().mesh, mg.minimap.position,
+                                        (-89.7, 355.03), 162.68)
+
+
+@pytest.mark.parametrize('bad', ['water', 'steep', 'blocked', 'jump', 'grid', 'gate', 'wrong_floor'])
+def test_t28_landing_requires_a_clean_same_layer_walk_in(bad):
+    from tasks.explore.minigames import cage_route
+    from tasks.map.route.navmesh import LinkPoint
+
+    mg, stop = _bridge_session()
+    mg.nav_flight_clear_of_gates = lambda *a: bad != 'gate'
+    line = SimpleNamespace(is_blocked=bad == 'blocked', water=bad == 'water', steep=bad == 'steep')
+    end = LinkPoint(*stop.position, 'jump') if bad == 'jump' else stop.position
+    plan = SimpleNamespace(status='grid' if bad == 'grid' else 'mesh', points=[end])
+    mesh = SimpleNamespace(candidates=lambda pt: [0], contains=lambda *a: True, tags=[0],
+                           height=lambda *a: stop.target.height + (7. if bad == 'wrong_floor' else 0.))
+    walk = SimpleNamespace(mesh=mesh, length=lambda *a: 5., line=lambda *a: line, plan=lambda *a, **k: plan)
+    assert not cage_route._walk_in(mg, walk, (-60., 341.), stop.target.height, stop.target)
+
+
+@pytest.mark.parametrize('status,landed,expected', [
+    ('timeout', True, 'timeout'), ('arrive', False, 'stuck'), ('arrive', True, 'arrive'),
+])
+def test_t28_landing_is_a_via_only_and_replans_on_foot(monkeypatch, status, landed, expected):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.explore.minigames import cage_route
+
+    mg, stop = _bridge_session()
+    pad, y = (-89.7, 355.03), 162.68
+    monkeypatch.setattr(cage_route, 'cage_landing', lambda *a: (pad, y))
+    calls = []
+
+    def walk(ui, waypoints, final, **kw):
+        calls.append(final)
+        assert not waypoints
+        if final.is_via:
+            assert final.position == pad and kw == {'threshold': 2., 'height': y}
+            ui.minimap.position = pad if landed else (-63.7, 368.12)
+            return status
+        assert final == stop and not ui.map_mount
+        assert ui.nav_height_here(pad) == pytest.approx(y, abs=.05)
+        return 'arrive'
+
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', walk)
+    assert mg.route_walk([(-72.7, 387.3)], stop) == expected
+    assert len(calls) == (2 if expected == 'arrive' else 1)
+    assert mg.map_mount and not mg.chest_count
+
+
+def test_t28_no_candidate_preserves_the_original_route_and_does_not_retry_from_a_failure(monkeypatch):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.explore.minigames import cage_route
+    from tasks.map.route.navmesh import LinkPoint
+
+    mg, stop = _bridge_session()
+    checks = []
+    monkeypatch.setattr(cage_route, 'cage_landing', lambda *a: checks.append(a))
+    seen = []
+    monkeypatch.setattr(WorldCollectibles, 'route_walk',
+                        lambda ui, via, end, **kw: seen.append((via, end, kw)) or 'timeout')
+    for via, kwargs in [([], {}), ([LinkPoint(-80., 394., 'drop')], {}), ([], {'threshold': 2.}), ([], {'height': 9.})]:
+        assert mg.route_walk(via, stop, **kwargs) == 'timeout'
+        assert seen[-1][:2] == (via, stop)
+    assert len(checks) == 1
+    assert len(seen) == 4
