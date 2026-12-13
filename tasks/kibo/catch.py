@@ -354,6 +354,10 @@ def card_family(image, area):
 _FAMILY_SLOT_CAP = {'white': 1, 'green': 2, 'blue': 2, 'purple': 2, 'gold': 2}
 
 
+class _CardSelectionUnconfirmed(Exception):
+    """The column disappeared or the selected card could not be verified."""
+
+
 class KiboCatchUI(UI):
     # Species of the last kibo caught, None if unknown
     caught_kibo: 'KiboSpecies | None' = None
@@ -607,7 +611,10 @@ class KiboCatchUI(UI):
         Select the card to throw.
 
         Returns:
-            CardSlot | None: The card selected, None if no card may be thrown
+            CardSlot | None: The card selected, None for a confirmed shortage
+
+        Raises:
+            _CardSelectionUnconfirmed: Selection timed out or the column could not be read
 
         Pages:
             in: star-link mode
@@ -619,8 +626,6 @@ class KiboCatchUI(UI):
         stable_sig = None
         stable_count = 0
         empty_confirm = 0
-        no_sel_frames = 0
-        clicked = False
         clicked_want = None
         want_high = card == 'boss' or card in ('purple', 'gold') or (
             isinstance(card, (tuple, list)) and any(f in ('purple', 'gold') for f in card)
@@ -644,34 +649,16 @@ class KiboCatchUI(UI):
         for _ in self.loop(skip_first=skip_first_screenshot):
             if timeout.reached():
                 logger.warning('Star-link card cannot be selected')
-                return None
+                raise _CardSelectionUnconfirmed
             slots = self.starlink_cards()
-            if not slots:
+            # A hidden column or a missing selected ring is not a stock reading.
+            # A card disappearing from the small slots does not confirm selection.
+            if (sum(s.selected for s in slots) != 1
+                    or any((s.family not in FAMILIES and s.family != 'chromatic') or s.count <= 0 for s in slots)):
                 stable_sig = None
                 stable_count = 0
+                empty_confirm = 0
                 continue
-            # Mid-selection animation shrinks the old CARD_BIG and grows the new one so neither matches for ~0.4s;
-            # on CloudWeb streams where CARD_BIG stays <0.62, allow proceeding once CARD_SMALL is stable >=3 frames.
-            if not any(s.selected for s in slots):
-                no_sel_frames += 1
-                if no_sel_frames < 3:
-                    stable_sig = None
-                    stable_count = 0
-                    continue
-                if clicked_want is not None and not any(
-                    s.family == clicked_want.family and s.count == clicked_want.count for s in slots
-                ):
-                    promoted = CardSlot(
-                        index=clicked_want.index,
-                        family=clicked_want.family,
-                        count=clicked_want.count,
-                        selected=True,
-                        button=clicked_want.button,
-                    )
-                    logger.info(f'Card selected (CloudWeb promoted out of CARD_SMALL): {promoted}')
-                    return promoted
-            else:
-                no_sel_frames = 0
             sig = tuple((s.family, s.count) for s in slots)
             full_sig = tuple((s.family, s.count, s.selected) for s in slots)
             if full_sig == stable_sig:
@@ -679,17 +666,17 @@ class KiboCatchUI(UI):
             else:
                 stable_sig = full_sig
                 stable_count = 1
+                empty_confirm = 0
             # During Star-link fade-in or click/throw animations, 1-2 slots can briefly vanish (len < 5) or flash
-            # a spurious colour ('chromatic'/''). Require 2 identical frames before trusting a partial/anomalous column.
-            if (len(slots) < 5 or any(s.family in ('', 'chromatic') for s in slots)) and stable_count < 2:
+            # a spurious colour. Require 2 identical frames before trusting a partial/anomalous column.
+            if (len(slots) < 5 or any(s.family == 'chromatic' for s in slots)) and stable_count < 2:
                 continue
             want = self.card_choose(slots, card=card, reserve=reserve, min_index=min_index)
+            if clicked_want is not None and (
+                want is None or (want.index, want.family, want.count) != clicked_want
+            ):
+                continue
             if want is None:
-                if clicked:
-                    # Wait for the newly clicked card's animation to settle before concluding it vanished
-                    empty_confirm += 1
-                    if empty_confirm < 2:
-                        continue
                 if want_high and len(slots) >= 5 and scrolls < 3 and sig != last_sig:
                     # Cheaper cards can push purple/gold below the 5-slot viewport; do not let the truncated
                     # viewport we just read suppress scrolling down to check higher tiers
@@ -731,9 +718,8 @@ class KiboCatchUI(UI):
             if self.get_interval_timer(want.button, interval=2).reached():
                 self.device.click(want.button)
                 self.interval_reset(want.button, interval=2)
-                clicked = True
-                clicked_want = want
-        return None
+                clicked_want = (want.index, want.family, want.count)
+        raise _CardSelectionUnconfirmed
 
     def starlink_card_count(self):
         """
@@ -745,7 +731,9 @@ class KiboCatchUI(UI):
         """
         self.device.screenshot()
         selected = [slot for slot in self.starlink_cards() if slot.selected]
-        return selected[0].count if selected else None
+        if len(selected) != 1 or selected[0].family not in FAMILIES:
+            return None
+        return selected[0].count
 
     """
     Aim and throw
@@ -1163,6 +1151,7 @@ class KiboCatchUI(UI):
                 'none' if no kibo came under the crosshair;
                 'missed' if every throw missed;
                 'no_card' if no card is left above the reserve;
+                'card_unreadable' if the selected card could not be verified;
                 'box_full' if 奇波小屋已满 prevented entering Star-link;
                 'refused' if star-link mode does not open, e.g. in a fight
 
@@ -1291,6 +1280,10 @@ class KiboCatchUI(UI):
                             continue
                 # A card that missed comes back to the column once its flight ends; a card that hit stays used up
                 count = self.starlink_card_count()
+                if count is None or count <= 0:
+                    logger.warning('Star-link: cannot verify the selected card after a throw')
+                    result = 'card_unreadable'
+                    continue
                 if count is not None and card_count is not None and count < card_count and not settle_timer.reached():
                     # Long-arc misses can stay in flight past throw_timer (3 s) before refunding; wait for settle
                     wait_settle = True
@@ -1358,20 +1351,24 @@ class KiboCatchUI(UI):
                     logger.info(f'Star-link obstructed ({sidesteps}/2), sidestepping {turn:+d} deg inside Star-link')
                     self.joystick.hold(bearing, 0.7, run=False)
             if not card_checked:
-                slot = (
-                    self.starlink_card_set(card=card, reserve=reserve, min_index=card_min_index)
-                    if card_min_index > 0
-                    else self.starlink_card_set(card=card, reserve=reserve)
-                )
-                if slot is None:
-                    if card_min_index > 0:
+                try:
+                    slot = (
+                        self.starlink_card_set(card=card, reserve=reserve, min_index=card_min_index)
+                        if card_min_index > 0
+                        else self.starlink_card_set(card=card, reserve=reserve)
+                    )
+                    if slot is None and card_min_index > 0:
                         # No stronger non-boss card left above reserve: fall back to current card without step-up
                         card_can_upgrade = False
                         card_min_index = 0
                         slot = self.starlink_card_set(card=card, reserve=reserve)
-                    if slot is None:
-                        result = 'no_card'
-                        continue
+                except _CardSelectionUnconfirmed:
+                    logger.warning('Star-link selection unconfirmed, stopping without another throw')
+                    result = 'card_unreadable'
+                    continue
+                if slot is None:
+                    result = 'no_card'
+                    continue
                 card_count = slot.count
                 card_slot_index = slot.index
                 thrown_card = (self._last_slot_cards or {}).get(slot.index)

@@ -821,7 +821,7 @@ class KiboFarmMixin:
         fight/clear via `field_fight`. Never fights on `box_full` or non-combat `refused`.
 
         Returns:
-            str: `'caught'`, `'no_card'`, `'box_full'`, `'none'`, `'missed'`, `'refused'`, `'shiny'`, `'retreat'`
+            str: 'caught', 'no_card', 'card_unreadable', 'box_full', 'none', 'missed', 'refused', 'shiny', 'retreat'
         """
         self.kibo_follower_away()
         plateless = spot.species is not None and spot.species.id in PLATELESS_SPECIES
@@ -928,6 +928,7 @@ class KiboFarmMixin:
             int: Number of target catches achieved in this call
         """
         logger.hr(f'Kibo farm: {species_spec} ({method}, family={family}, target={count})', level=2)
+        self.kibo_card_unreadable = False
         if sleep_fn is None:
             def _wait_screenshots(seconds: float):
                 from alasio.base.timer import Timer
@@ -1094,6 +1095,9 @@ class KiboFarmMixin:
                 elif outcome.status == 'no_boss_cards':
                     if _handle_boss_no_cards():
                         break
+                elif outcome.status == 'card_unreadable':
+                    self.kibo_card_unreadable = True
+                    break
                 elif outcome.status == 'box_full':
                     self.kibo_box_full = True
                     logger.warning('奇波小屋已满，停止星结（不会自动放生）')
@@ -1173,6 +1177,9 @@ class KiboFarmMixin:
                         cooldowns[spot.key] = now_fn() + (spot.reborn_seconds or WILD_RETRY_SECONDS)
                 elif res == 'no_card':
                     self.kibo_no_card = True
+                    break
+                elif res == 'card_unreadable':
+                    self.kibo_card_unreadable = True
                     break
                 elif res == 'box_full':
                     self.kibo_box_full = True
@@ -1260,6 +1267,6 @@ class KiboFarmMixin:
                 else:
                     codex.add(sid)
                 codex.save()
-            if self.kibo_no_card or self.kibo_box_full:
+            if self.kibo_no_card or self.kibo_card_unreadable or self.kibo_box_full:
                 break
         return total_caught

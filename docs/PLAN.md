@@ -65,6 +65,10 @@ APC 是一个标准的 Alasio Mod：打开任务开关后，从启动游戏开�
 任务优先级：`RestartDevice > RestartGame > Redeem > Freebies > Home > HomeCook > HomeHatch > HomeProduce > Planner > KiboPlanner > Grow > Weekly > Crisis > Dungeon > Abyss > WorldFight > KiboCatch > KiboCodex > Shop > SpecialExchange > KiboDuel > DailyQuest > BattlePass > StoryQuest > Explore > Gather > Chest > Stroll > DataUpdate`（工具 DeviceCheck 只从工具页启动）。
 产生任务进度的任务（战斗、家园）结束时会唤起 DailyQuest 与 BattlePass 领取。
 
+## 星结卡的选卡与库存核验
+
+- 国服实机在选卡首帧之后连续 15 帧读不到卡列，旧版误判为没有可用星结卡。现在会区分未确认选卡和确实低于保留量。识别中断时停止本次抓捕，不因这次中断清空库存、改换卡种或安排补卡。正常缺卡与保留量规则不变。
+
 ## 周本体力预留
 
 - 每周次数刷新后，日常委托会从已配置首领的各难度关卡读取体力消耗。按设置范围内一次领奖的最高消耗预留，当前为 40 体力。任务关闭或次数已用完时无需预留。修复读取首领上不存在的消耗字段导致调度中断的问题。

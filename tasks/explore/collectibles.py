@@ -5035,6 +5035,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         boss = WorldBoss.instances.get(int(boss_id)) if boss_id else None
         label = f'{boss.cn} ({boss.id})' if boss is not None else str(stop)
         want_catch, card_reserve = self._should_catch_explore_boss(boss)
+        if want_catch and getattr(self, '_boss_card_unreadable', False):
+            return SKIP
         if getattr(self, '_boss_cards_below_reserve', False) or getattr(self, '_kibo_box_full', False):
             want_catch = False
         logger.info(f'Collect world boss: {label} (catch={want_catch}, reserve={card_reserve})')
@@ -5206,6 +5208,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     return 'shiny'
                 if outcome.status in ('none', 'retreat', 'timeout'):
                     return outcome.status
+                if outcome.status == 'card_unreadable':
+                    self._boss_card_unreadable = True
+                    return outcome.status
                 if outcome.status == 'no_boss_cards':
                     self._boss_cards_below_reserve = True
                     want_catch = False
@@ -5279,6 +5284,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     return FAILED
             else:
                 return FAILED
+        if res == 'card_unreadable':
+            return SKIP
         if res in ('shiny', 'avoid'):
             logger.warning(f'WorldBoss {label}: aborted safely ({res}), never attacking special/wild kibo')
             return SKIP
@@ -5785,6 +5792,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         )
         from tasks.explore.reset import consume_pending_region_reset
 
+        self._boss_card_unreadable = False
         planes, categories, minutes = self._run_options()
         pure_categories = tuple(c for c in categories if c != 'minigame')
         core_categories = tuple(c for c in pure_categories if c != 'kibo_egg')

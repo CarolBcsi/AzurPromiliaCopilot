@@ -536,7 +536,7 @@ class BossCatchMixin:
                         f'Boss {boss.cn} Star-link interrupted/missed, re-checking HP '
                         f'({realigns}/{MAX_BOSS_REALIGNS})'
                     )
-                elif catch_res in ('refused', 'none', 'missed'):
+                elif catch_res in ('refused', 'none', 'missed', 'card_unreadable'):
                     return BossCatchOutcome(
                         status=catch_res,
                         throws=len(throw_results),

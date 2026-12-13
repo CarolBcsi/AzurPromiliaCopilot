@@ -241,6 +241,8 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
                 if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
                     self.config.task_call('HomeProduce', force_call=False)
                 raise WorldFightOver('no_boss_cards')
+            if outcome.status == 'card_unreadable':
+                raise WorldFightOver('card_unreadable')
             if outcome.status == 'box_full':
                 logger.warning('奇波小屋已满，停止星结（不会自动放生）')
                 raise WorldFightOver('box_full')

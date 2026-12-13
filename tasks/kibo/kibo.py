@@ -74,6 +74,7 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
     kibo_caught = 0
     kibo_no_card = False
     kibo_boss_no_card = False
+    kibo_card_unreadable = False
     kibo_box_full = False
     kibo_record: RouteRecord = None
     # If the follower kibo was out before the hunt put it away, None before the first spot
@@ -373,6 +374,9 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             if result == 'no_card':
                 self.kibo_no_card = True
                 raise KiboHuntOver('No 星结卡 left above the reserve')
+            if result == 'card_unreadable':
+                self.kibo_card_unreadable = True
+                raise KiboHuntOver('Star-link card selection unconfirmed')
             if result == 'box_full':
                 self.kibo_box_full = True
                 logger.warning('奇波小屋已满，停止星结（不会自动放生）')
@@ -405,6 +409,7 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         self.kibo_caught = 0
         self.kibo_no_card = False
         self.kibo_boss_no_card = False
+        self.kibo_card_unreadable = False
         self.kibo_box_full = False
         self.kibo_record = record
         self.kibo_follower_was_out = None
@@ -432,9 +437,11 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
         if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
-            stock = CardStockRecord.for_config(self.config)
+            # A confirmed shortage on an earlier boss still counts if the
+            # subsequent wild-card selection was interrupted.
             if self.kibo_no_card or self.kibo_boss_no_card or card_reserve_check or (
-                caught and needs_card_crafting(self.config, stock_record=stock)
+                caught and not self.kibo_card_unreadable
+                and needs_card_crafting(self.config, stock_record=CardStockRecord.for_config(self.config))
             ):
                 self.config.task_call('HomeProduce', force_call=False)
         if caught >= need or self.kibo_no_card or self.kibo_box_full:
@@ -445,6 +452,7 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
 
     @alasio_task('KiboCatch')
     def run(self):
+        self.kibo_card_unreadable = False
         mode = getattr(self.config.KiboCatch, 'Mode', 'codex')
 
         if mode == 'planner':
@@ -460,7 +468,7 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                 total_need = 0
                 total_caught = 0
                 for entry in queue:
-                    if self.kibo_no_card or self.kibo_box_full:
+                    if self.kibo_no_card or self.kibo_card_unreadable or self.kibo_box_full:
                         break
                     total_need += entry['count']
                     total_caught += self.kibo_farm(
