@@ -237,6 +237,108 @@ def test_t02_straight_sprint_only_with_navigation_clearance(safe, dashes, clock,
     assert ui.joystick.__enter__.return_value.dash.call_count == dashes
 
 
+@pytest.mark.parametrize('bad', ['single', 'wrong_total', 'nonlocal', 'late', 'implausible', None])
+def test_t02_pl10048_glide_through_two_before_the_next_localization(monkeypatch, clock, bad):
+    course = race.Course.from_spec(minigame_spec(10048))
+    # 15:45:57 to 15:46:00: frame 15 was 0/8, frames 16 and 17
+    # were 2/8, already 9.13m and 14.89m from the first orb.
+    points = [(-507.63, -91.64), (-515.41, -102.04), (-517.87, -107.64), (-517.76, -115.34)]
+    if bad == 'implausible':
+        points[1:3] = [(-532., -101.), (-532., -101.)]
+    ui = _ui()
+    seen = []
+    stick = ui.joystick.__enter__.return_value
+    stick.steer.side_effect = lambda angle, **kw: seen.append((ui.step, angle))
+    reads = [0, 2, 1 if bad == 'single' else 2, 0]
+
+    def frames(**kw):
+        for ui.step, p in enumerate(points):
+            clock.tick(2.2 if bad == 'late' and ui.step == 2 else .8)
+            fix = _fix(*p)
+            if ui.step == 2 and bad == 'nonlocal':
+                fix.local = False
+            ui.minimap.update.return_value = fix
+            yield
+
+    def score(image):
+        n = reads[ui.step]
+        return n, 8 - n, 18 if bad == 'wrong_total' else 8
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', score)
+    assert not race._race(ui, course, Timer(90).start())
+    # Only the verified pair permits turning west to the third orb.
+    west = [angle for step, angle in seen if step == 3 and 265 < angle < 340]
+    assert bool(west) == (bad is None)
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t02_double_counter_cannot_stand_in_for_finish_or_long_leg():
+    course = race.Course.from_spec(minigame_spec(10048))
+    assert not race._close_pair(course, len(course.seeds) - 2, course.seeds[-1][:2])
+    assert not race._close_pair(course, 1, course.seeds[2][:2])
+    assert not race._close_pair(course, 0, course.seeds[4][:2])
+
+
+@pytest.mark.parametrize('bad', ['water', 'gate', 'clear', 'missing', 'wrong_layer', 'unknown_plane', None])
+def test_t02_pl10039_side_step_requires_both_legs_on_dry_reachable_terrain(bad):
+    from tasks.map.route.walk import load_walk
+
+    ui = _ui()
+    ui.minimap.plane = 100000 if bad != 'unknown_plane' else None
+    walk = load_walk(100000)
+    ui.nav_walk.return_value = None if bad == 'missing' else walk
+    ui.nav_flight_clear_of_gates.return_value = bad != 'gate'
+    course = race.Course.from_spec(minigame_spec(10039))
+    origin = (-400.84, -439.13)
+    seed = course.seeds[1]
+    assert walk.line(origin, seed[:2]).blocked == pytest.approx(2.93, abs=.01)
+    if bad == 'clear':
+        origin = (-396., -434.4)
+    if bad == 'water':
+        origin = (-517.75, -115.36)
+        seed = race.Course.from_spec(minigame_spec(10048)).seeds[2]
+    if bad == 'wrong_layer':
+        seed = (*seed[:2], seed[2] + 5.)
+    point = race._ground_flank(ui, origin, seed)
+    if bad:
+        assert point is None
+        return
+    assert point == pytest.approx((-397.756, -440.785), abs=.01)
+    assert math.dist(origin, point) == pytest.approx(3.5)
+    for a, b in [(origin, point), (point, seed[:2])]:
+        line = walk.line(a, b)
+        assert not line.is_blocked and not line.water and not line.steep
+    assert ui.nav_flight_clear_of_gates.call_count >= 2
+
+
+def test_t02_pl10039_stalled_tree_can_only_prompt_one_side_step_per_seed(monkeypatch, clock):
+    from tasks.map.route.walk import load_walk
+
+    course = race.Course.from_spec(minigame_spec(10039))
+    ui = _ui()
+    ui.minimap.plane = 100000
+    ui.nav_walk.return_value = load_walk(100000)
+    ui.nav_flight_clear_of_gates.return_value = True
+    positions = [(-401.59, -449.67)] + [(-400.84, -439.13)] * 26
+
+    def frames(**kw):
+        for p in positions:
+            clock.tick(.8)
+            ui.minimap.update.return_value = _fix(*p)
+            yield
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (1, 14, 15))
+    pulses = []
+    monkeypatch.setattr('tasks.map.control.joystick.walk_pulse', lambda *args: pulses.append(args))
+    assert not race._race(ui, course, Timer(90).start())
+    assert len(pulses) == 1
+    assert 115 < pulses[0][1] < 122 and pulses[0][2] == 350
+    ui._mg_claim_all_rewards.assert_not_called()
+    ui.joystick.__exit__.assert_called_once()
+
+
 def test_t02_pl10039_rechecks_missed_seed_from_the_counter(monkeypatch, clock):
     ui = _ui()
     course = race.Course((0, 0, 0), (0, 0, 0), ((0, 8, 0), (0, 25, 0)), 0, 30, 50)

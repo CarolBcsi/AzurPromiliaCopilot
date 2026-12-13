@@ -1,5 +1,6 @@
 """One-stroke tiles. A single cell is only about 1.5 m, less than one jump."""
 import math
+import re
 from collections import Counter
 from dataclasses import replace
 
@@ -24,8 +25,24 @@ from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.walk import load_walk
 
-OCR_TILE_COUNT = DigitCounter((187, 249, 266, 274), name='OCR_TILE_COUNT')
-OCR_TILE_COUNT_TIGHT = DigitCounter((184, 248, 255, 276), name='OCR_TILE_COUNT_TIGHT')
+
+class TileCounter(DigitCounter):
+    """Only repair a lost slash between a valid numerator and a two-digit board size."""
+
+    def format_result(self, result):
+        # PL20208: all 18 reads of 7/10 over the white grass were 7110.
+        # _count also checks this denominator against the board, and
+        # _progress requires the same expected count on another frame.
+        match = re.fullmatch(r'([1-9][0-9]?)[1／]([1-9][0-9])', result.replace(' ', ''))
+        if match:
+            count, total = map(int, match.groups())
+            if count <= total:
+                return count, total - count, total
+        return super().format_result(result)
+
+
+OCR_TILE_COUNT = TileCounter((187, 249, 266, 274), name='OCR_TILE_COUNT')
+OCR_TILE_COUNT_TIGHT = TileCounter((184, 248, 255, 276), name='OCR_TILE_COUNT_TIGHT')
 
 
 def _tile_hud_on_bright_ground(image):

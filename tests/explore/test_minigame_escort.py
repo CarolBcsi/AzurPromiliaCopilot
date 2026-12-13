@@ -308,6 +308,99 @@ def test_t28_pl20398_single_group_gets_one_continuous_guarded_encounter(monkeypa
     assert not ui.prompts and not ui.chest_count and ui.map_mount
 
 
+def _watched_cage(monkeypatch, pl):
+    from unittest.mock import Mock
+
+    spec = minigame_spec(pl)
+    cage = spec.object_world_pos(spec.objects_by_tag('cage')[0])
+    ui = _ui(spec)
+    ui.device.screenshot_interval_set = Mock()
+    ui.device.image = 'rescue'
+    ui.minimap.observer = old = Mock()
+    ui.is_hp_bar = lambda: True
+    ui.hp_ratio = lambda: .71
+    ui.field_kibo_plates = lambda: []
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        plane=spec.plane, local=True, position=cage[:2], similarity=.95, inlier=.75)
+    now = SimpleNamespace(seconds=0.)
+    monkeypatch.setattr(escort, 'time', SimpleNamespace(monotonic=lambda: now.seconds))
+    monkeypatch.setattr(escort, 'get_button', lambda asset: SimpleNamespace(
+        match=lambda image: (image == 'nest' if asset == escort.MG_STRONGHOLD_TREASURE else image == 'rescue')))
+    monkeypatch.setattr(escort, '_guard_signal', lambda _: True)
+    monkeypatch.setattr(escort.OCR_RESCUED, 'ocr_single_line', lambda _: (0, 1, 1))
+    monkeypatch.setattr(escort.OCR_ESCORTED, 'ocr_single_line', lambda _: (0, 1, 1))
+    return ui, spec, cage, old, now
+
+
+@pytest.mark.parametrize('pl,position,scene', [
+    (20398, (1112.25, 1355.9), 'nest'),  # 4.91 m from T29 PL20092
+    (20398, (1102.61, 1375.97), 'nest'),  # the wrong challenge always ends the fight
+    (20399, (914.74, 1056.55), 'rescue'),  # 24.68 m away with labels still visible
+    (20399, (922.23, 1080.60), 'unknown'),
+])
+def test_t28_foreign_objective_or_large_drift_stops_current_encounter(monkeypatch, pl, position, scene):
+    ui, spec, cage, old, _ = _watched_cage(monkeypatch, pl)
+
+    def fight(**kw):
+        ui.fights.append(kw)
+        ui.minimap.observer(scene, SimpleNamespace(
+            plane=spec.plane, position=position, local=True, similarity=.892, inlier=.637))
+        pytest.fail('must not send further commands at the wrong objective')
+
+    ui.field_fight = fight
+    assert escort._cage_encounter(ui, spec, cage, engaged=False) == FAILED
+    assert ui.fights == [{'provoke': True, 'timeout': 140, 'shiny_action': 'abort'}]
+    assert ui.minimap.observer is old
+    old.assert_called_once()
+    ui.device.screenshot_interval_set.assert_called_once_with()
+    assert not ui.moves and not ui.prompts and not ui.chest_count
+
+
+@pytest.mark.parametrize('bad', [
+    'one', 'shiny', 'wild', 'low_hp', 'no_bars', 'changed', 'rescued', 'timeout', 'distant', 'again', None,
+])
+def test_t28_minor_drift_only_resumes_a_verified_local_fight_with_remaining_time(monkeypatch, bad):
+    ui, spec, cage, old, now = _watched_cage(monkeypatch, 20398)
+    outside = SimpleNamespace(plane=spec.plane, position=(cage[0] + 13, cage[1]),
+                              local=True, similarity=.95, inlier=.75)
+    if bad == 'one':
+        ui.loop = lambda **kw: range(1)
+    if bad == 'shiny':
+        ui.field_special_kibo = lambda: 'special' if ui.fights else None
+    if bad == 'wild':
+        ui.field_kibo_plates = lambda: [object()]
+    if bad == 'low_hp':
+        ui.hp_ratio = lambda: .10
+    if bad == 'no_bars':
+        monkeypatch.setattr(escort, '_guard_signal', lambda _: False)
+    if bad == 'changed':
+        ui.device.image = 'nest'
+    if bad == 'rescued':
+        monkeypatch.setattr(escort.OCR_RESCUED, 'ocr_single_line', lambda _: (1, 0, 1))
+    if bad == 'distant':
+        ui.minimap.update = lambda *a, **k: outside
+
+    def fight(**kw):
+        ui.fights.append(kw)
+        now.seconds = 74.
+        if len(ui.fights) == 1 or bad == 'again':
+            ui.minimap.observer('rescue', outside)
+        return 'win'
+
+    ui.field_fight = fight
+    if bad == 'timeout':
+        def delayed(*a, **kw):
+            now.seconds = 141.
+            return 0, 1, 1
+        monkeypatch.setattr(escort.OCR_ESCORTED, 'ocr_single_line', delayed)
+    assert escort._cage_encounter(ui, spec, cage, engaged=True) == (None if bad is None else FAILED)
+    assert len(ui.fights) == (2 if bad in ('again', None) else 1)
+    if len(ui.fights) == 2:
+        assert ui.fights[1] == {'provoke': False, 'timeout': 66., 'shiny_action': 'abort'}
+    assert ui.minimap.observer is old
+    assert not ui.moves and not ui.prompts and not ui.chest_count
+
+
 def _quiet_11007(monkeypatch, marks):
     import numpy as np
 
@@ -997,6 +1090,55 @@ def test_pl20085_cage_row_survives_the_final_stride_only_on_the_exit_segment():
     assert escort._at_cage_exit((984.5, 1265.6), points)
     assert not escort._at_cage_exit((985.2, 1266.0), points)
     assert not escort._at_cage_exit(points['cage'][:2], points)
+
+
+@pytest.mark.parametrize('bad', [
+    'one_row', 'wrong_row', 'ambiguous', 'drift', 'global', 'camera', 'no_progress', 'still_far',
+    'combat', 'wild', 'special', 'missing_label', 'wrong_side', 'outside', None,
+])
+def test_t28_20401_late_open_needs_two_new_fixes_inside_two_metres(monkeypatch, bad):
+    spec = minigame_spec(20401)
+    points = {o.tag: spec.object_world_pos(o) for o in spec.objects}
+    ui = _ui(spec)
+    start = (-122.47, 152.93)
+    stopped = (-121.73, 152.90)
+    if bad == 'wrong_side':
+        stopped = (-122.20, 153.88)
+    if bad == 'outside':
+        stopped = (-121.97, 152.87)
+    steps = iter([start, start, stopped, stopped])
+    fixes = iter([(-121.59, 152.90), (-121.07, 152.92), (-121.09, 152.94), (-121.06, 152.92)])
+    ui.is_combo = lambda: False
+    ui.appear = lambda a: a in (MG_SUBMAP_CHALLENGE_CHECK, escort.MG_RESCUE_GOAL, escort.MG_RESCUE_ESCORT) and (
+        bad != 'missing_label' or a != escort.MG_RESCUE_ESCORT)
+    ui.field_kibo_plates = lambda: [object()] if bad == 'wild' else []
+    ui.field_special_kibo = lambda: 'special' if bad == 'special' and ui.moves else None
+    ui.is_field_combat = lambda: bool(ui.moves) and bad == 'combat'
+
+    def update(*a, **k):
+        pos = next(steps, None)
+        if pos is None:
+            pos = next(fixes)
+            if bad == 'drift':
+                pos = (-119., 155.)
+            elif bad == 'still_far':
+                pos = (-121.59, 152.9)
+        ui.minimap.position = pos
+        return SimpleNamespace(position=pos, local=bad != 'global', plane=spec.plane, similarity=.952,
+                               inlier=.607, camera=214. if bad == 'camera' else 87.)
+
+    ui.minimap.update = update
+    ui._mg_move_to = lambda plane, pos, **kw: ui.moves.append(pos) or False
+    row = SimpleNamespace(ocr_text='打开宝箱' if bad == 'wrong_row' else '打开', center=(808, 365), button='open')
+    replies = iter([[row], [], []])
+    ui.interact_rows = lambda _: next(replies) if bad == 'one_row' else [row] * (2 if bad == 'ambiguous' else 1)
+    monkeypatch.setattr(escort, '_escort_progress', lambda _: (1, 0) if bad == 'no_progress' else (0, 0))
+    assert escort._close_cage_gap(ui, spec, points) is (bad is None)
+    assert len(ui.moves) == 1 and not ui.prompts
+    if bad is None:
+        assert math.dist(ui.minimap.position, points['cage'][:2]) < 2.
+        assert escort._open_cage(ui, points)
+        assert ui.prompts == ['open']
 
 
 @pytest.mark.parametrize('bad', ['combat', 'auto', 'protected', 'wrong_progress', 'still_far', 'wrong_row', None])

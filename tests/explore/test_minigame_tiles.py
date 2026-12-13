@@ -532,6 +532,29 @@ def test_20208_sideways_slide_at_bank_requires_verified_starter(monkeypatch, cou
         assert not jumps
 
 
+@pytest.mark.parametrize('digits,expected', [
+    ('7110', (7, 10)), ('7／10', (7, 10)), ('7/10', (7, 10)), ('7 1 10', (7, 10)),
+    ('7111', None), ('7/18', None), ('11110', None), ('7710', None), ('01710', None), ('Lv7110', None),
+])
+def test_20208_bright_grass_repairs_only_a_full_counter_with_matching_board_size(monkeypatch, digits, expected):
+    walk, _ = _board(20208)
+    walk.ui.appear = lambda *a, **k: True
+    for counter in (OCR_TILE_COUNT, OCR_TILE_COUNT_TIGHT):
+        parsed = counter.format_result(digits)
+        monkeypatch.setattr(counter, 'ocr_single_line', lambda _, value=parsed: value)
+    assert walk._count() == expected
+
+
+def test_20208_two_confirmed_sevens_move_on_but_one_seven_does_not(monkeypatch):
+    walk, path = _board(20208)
+    walk.ui.appear = lambda *a, **k: True
+    walk.ui.loop = lambda **kw: range(2)
+    for first, result in [('6110', False), ('7110', True)]:
+        values = iter([first, '7110'])
+        monkeypatch.setattr(OCR_TILE_COUNT, 'ocr_single_line', lambda _: OCR_TILE_COUNT.format_result(next(values)))
+        assert walk._progress(path[:5] + [walk.portals[path[4]]] + path[5:11], path, False) is result
+
+
 def test_20208_tight_counter_recovers_missed_slash_only_with_expected_total(monkeypatch):
     walk, _ = _board(20208)
     walk.ui.appear = lambda *a, **kw: True

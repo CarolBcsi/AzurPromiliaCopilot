@@ -260,6 +260,98 @@ def test_t41_rejects_camera_cuts_and_weak_unconfirmed_marks():
     assert tracker.pick([Cloud(935, 310, 20, .92)], 3., 32) is None
 
 
+def _dense_cloud(cloud):
+    frame = _pasture()
+    cv2.circle(frame, cloud[:2], 39, (187, 176, 191), -1)
+    _stamp(frame, count_cloud.MG_CLOUD_MUZZLE, cloud[:2])
+    return frame
+
+
+@pytest.mark.parametrize('before,after,dt', [
+    (Cloud(999, 398, 39, .77), Cloud(900, 395, 22, .96), .64),
+    (Cloud(1063, 398, 13, .75), Cloud(897, 409, 16, .735), .96),
+    (Cloud(854, 398, 16, .75), Cloud(778, 400, 16, .745), .41),
+])
+def test_pl20403_fast_leftward_match_requires_the_same_curl_in_both_patches(before, after, dt):
+    # 10:34 camera rail. These real displacements exceeded the former
+    # 96px or 165px/s gates, despite a clear, moving facial feature.
+    tracker = CloudTracker(dense=True)
+    assert tracker.pick([before], 0., 32, image=_dense_cloud(before)) is None
+    x, y = tracker.pick([after], dt, 32, image=_dense_cloud(after))
+    assert 20 <= after.x - x <= 32 and abs(after.y - y) <= 6
+    assert tracker.tracks[0].attempts == 1
+    ordinary = CloudTracker()
+    assert ordinary.pick([before], 0., 32, image=_dense_cloud(before)) is None
+    assert ordinary.pick([after], dt, 32, image=_dense_cloud(after)) is None
+
+
+@pytest.mark.parametrize('before,after,dt', [
+    (Cloud(987, 392, 29, .91), Cloud(1001, 332, 29, .73), .4),
+    (Cloud(1008, 411, 17, .85), Cloud(1019, 355, 13, .75), .72),
+    (Cloud(496, 432, 19, .79), Cloud(532, 427, 17, .80), .45),
+    (Cloud(515, 407, 14, .79), Cloud(518, 380, 14, .87), .51),
+])
+def test_pl20403_does_not_link_two_different_rows_even_if_their_features_match(before, after, dt):
+    tracker = CloudTracker(dense=True)
+    assert tracker.pick([before], 0., 32, image=_dense_cloud(before)) is None
+    assert tracker.pick([after], dt, 32, image=_dense_cloud(after)) is None
+
+
+@pytest.mark.parametrize('bad', [
+    'previous_star', 'star', 'previous_lamb', 'lamb', 'no_detail', 'wrong_patch', 'overlap',
+    'too_fast', 'weak', 'unconfirmed', 'outside', 'cut',
+])
+def test_pl20403_fast_motion_cannot_bypass_other_cloud_guards(bad):
+    tracker = CloudTracker(dense=True)
+    before = Cloud(1063, 398, 13, .75)
+    hit = Cloud(897, 409, 16, .735)
+    if bad == 'outside':
+        before, hit = Cloud(217, 398, 13, .75), Cloud(51, 409, 16, .735)
+    if bad == 'weak':
+        hit = hit._replace(confidence=.715)
+    old, frame = _dense_cloud(before), _dense_cloud(hit)
+    if bad == 'previous_star':
+        cv2.circle(old, (before.x, before.y - 44), 6, (248, 179, 120), -1)
+    if bad == 'star':
+        cv2.circle(frame, (hit.x, hit.y - 44), 6, (248, 179, 120), -1)
+    if bad == 'previous_lamb':
+        _stamp(old, count_cloud.MG_CLOUD_DECOY, (before.x, before.y + 29))
+    if bad == 'lamb':
+        _stamp(frame, count_cloud.MG_CLOUD_DECOY, (hit.x, hit.y + 29))
+    if bad == 'no_detail':
+        frame[:] = 165
+    if bad == 'wrong_patch':
+        frame = _pasture()
+        _stamp(frame, count_cloud.MG_CLOUD_HORN, hit[:2])
+    hits = [hit]
+    if bad == 'overlap':
+        hits.append(Cloud(hit.x - 47, hit.y, 20, .86))
+    assert tracker.pick([before], 0., 32, image=old) is None
+    if bad == 'cut':
+        tracker.last = None
+    assert tracker.pick(hits, .55 if bad == 'too_fast' else .96, 32,
+                        image=frame, observe_only=bad == 'unconfirmed') is None
+
+
+@pytest.mark.parametrize('lang,board,dense', [('cn', 20403, True), ('jp', 20403, False), ('cn', 20404, False)])
+def test_dense_rail_is_enabled_only_on_the_measured_board(monkeypatch, lang, board, dense):
+    monkeypatch.setattr(count_cloud, 'game_lang', lambda: lang)
+    tracker = Mock(wraps=CloudTracker)
+    monkeypatch.setattr(count_cloud, 'CloudTracker', tracker)
+    ui = _rail(monkeypatch, ['other'])
+    count_cloud._count(ui, minigame_spec(board), 4, 11, 32)
+    tracker.assert_called_once_with(dense=dense)
+
+
+def test_pl20403_interrupted_observation_must_not_fall_back_to_geometry():
+    tracker = CloudTracker(dense=True)
+    hit = Cloud(520, 360, 22, .89)
+    frame = _dense_cloud(hit)
+    assert tracker.pick([hit], 1., 32, image=frame) is None
+    assert tracker.pick([hit], 1.4, 32, image=frame[::2]) is None
+    assert tracker.pick([hit], 1.8, 32, image=frame) is None
+
+
 @pytest.mark.parametrize('text, expected', [
     ('第1/5波', 1), ('第 3 / 5 波', 3), ('第575波', 5), ('第6/5波', None), ('第3/4波', None), ('1/5', None), ('', None),
 ])

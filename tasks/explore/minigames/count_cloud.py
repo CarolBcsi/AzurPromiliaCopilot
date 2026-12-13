@@ -41,6 +41,7 @@ from assets.explore.asset import (
 )
 from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_SKIP
 from module.base.button import ClickButton, get_button
+from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.map.world.world import FAILED
 
@@ -367,22 +368,58 @@ class _Track:
     velocity: tuple[float, float] = (0., 0.)
     tapped_at: float | None = None
     attempts: int = 0
+    blocked: bool = False
 
     def predict(self, seconds):
         return tuple(v + speed * seconds for v, speed in zip(self.cloud[:2], self.velocity))
 
 
+def _flock_match(previous, current, old, hit, dt):
+    """Verify the same moving patch across two observations of the PL20403 rail."""
+    dx, dy = hit.x - old.x, hit.y - old.y
+    # 10:34:14: a ram crossed 166px left in .96s. The nearest animal
+    # in the next row can be just 56px above, moving the opposite way.
+    if (not .1 <= dt <= 1.1 or not -min(180., 215. * dt) <= dx <= min(18., 30. * dt)
+            or abs(dy) > min(28., 10. + 36. * dt, 12. + .45 * abs(dx))
+            or max(old.size, hit.size) > 1.8 * min(old.size, hit.size)):
+        return None
+    r = min(50, max(17, round(1.45 * min(old.size, hit.size))))
+    if (min(hit.x, old.x) < r + 18 or max(hit.x, old.x) + r + 18 > 1280
+            or min(hit.y, old.y) < r + 18 or max(hit.y, old.y) + r + 18 > 720):
+        return None
+    # Follow the same face or curl even when the centre returned by
+    # wool segmentation shifts a few pixels. Reject featureless patches.
+    patch = current[hit.y-r:hit.y+r, hit.x-r:hit.x+r]
+    crop = previous[old.y-r-18:old.y+r+18, old.x-r-18:old.x+r+18]
+    low, high, _, _ = cv2.minMaxLoc(patch)
+    if high - low < 58:
+        return None
+    _, score, _, (u, v) = cv2.minMaxLoc(cv2.matchTemplate(crop, patch, cv2.TM_CCOEFF_NORMED))
+    fast = math.hypot(dx, dy) > min(110., 165. * dt)
+    if (score < (.82 if fast else .60) or abs(u - 18) >= 18 or abs(v - 18) >= 18
+            or (fast and min(old.confidence, hit.confidence) < .73)):
+        return None
+    return score
+
+
 class CloudTracker:
     """Track individuals across the moving camera. Each target needs two fresh observations."""
 
-    def __init__(self):
+    def __init__(self, *, dense=False):
         self.tracks = []
         self.last = None
+        self.dense = dense
+        self._gray = None
 
     def pick(self, hits, now, tolerance, *, observe_only=False, image=None):
         # A tapped cloud can reappear after crossing a flock. Keep its identity briefly
         # through occlusion but never use a stale position for a new tap.
         pairs = []
+        dense = self.dense
+        if dense and getattr(image, 'shape', None) != (720, 1280, 3):
+            self.last = self._gray = None
+            return None
+        gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY) if dense else None
         for i, track in enumerate(self.tracks):
             dt = now - track.stamp
             if not 0 < dt <= 1.25:
@@ -390,7 +427,11 @@ class CloudTracker:
             predicted = track.predict(dt)
             for j, hit in enumerate(hits):
                 distance = math.dist(predicted, hit[:2])
-                if distance <= min(96, 22 + 140 * dt):
+                if dense and track.stamp == self.last and self._gray is not None:
+                    score = _flock_match(self._gray, gray, track.cloud, hit, dt)
+                    if score is not None:
+                        pairs.append((distance * .15 + (1. - score) * 100., i, j))
+                elif distance <= min(96, 22 + 140 * dt):
                     pairs.append((distance, i, j))
 
         used, assigned = set(), set()
@@ -410,12 +451,19 @@ class CloudTracker:
             speed = math.hypot(*velocity)
             retry = (image is not None and track.attempts == 1 and now - track.tapped_at >= 2.5
                      and speed <= 60 and min(hit.confidence, track.cloud.confidence) >= .82)
-            if ((not track.attempts or retry) and track.stamp == self.last and speed <= 165
+            if ((not track.attempts or retry) and track.stamp == self.last and not track.blocked
+                    and speed <= (215 if dense else 165)
                     and max(hit.confidence, track.cloud.confidence) >= .74):
                 ready.append(track)
             track.stamp, track.cloud, track.velocity = now, hit, velocity
         self.tracks = [t for t in self.tracks if now - t.stamp < 1.25]
         self.tracks.extend(_Track(hit, now) for j, hit in enumerate(hits) if j not in assigned)
+        if dense:
+            for track in self.tracks:
+                if track.stamp == now:
+                    track.blocked = (_already_counted(image, track.cloud)
+                                     or _crowded(image, track.cloud, track.cloud[:2]))
+        self._gray = gray
         self.last = now
         if not ready or observe_only:
             return None
@@ -426,6 +474,11 @@ class CloudTracker:
             vx, vy = target.velocity
             lead = min(.45, tolerance / max(1., math.hypot(vx, vy)))
             point = (round(target.cloud.x + lead * vx), round(target.cloud.y + min(.18, lead) * vy))
+            if dense and (target.blocked or any(
+                    other is not target and other.stamp == now
+                    and math.dist(point, other.predict(lead)) <= max(32, target.cloud.size + other.cloud.size)
+                    for other in self.tracks)):
+                continue
             if image is not None and (_already_counted(image, target.cloud) or _crowded(image, target.cloud, point)):
                 continue
             target.tapped_at = now
@@ -609,8 +662,8 @@ def _result_count(image, gold):
 def _count(ui, spec, total, gold, tolerance):
     from tasks.explore.minigames.solvers_extra import OCR_T41_SCORE
 
-    tracker = CloudTracker()
     camera = spec.parsed_params().get('cameraId')
+    tracker = CloudTracker(dense=camera == '152' and game_lang() == 'cn')
     previous = None
     check_after = 0.
     wave = 0

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import time
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
@@ -9,8 +10,9 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.explore.asset import MG_RESCUE_ESCORT, MG_RESCUE_GOAL
+from assets.explore.asset import MG_RESCUE_ESCORT, MG_RESCUE_GOAL, MG_STRONGHOLD_TREASURE
 from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_SKIP
+from module.base.button import get_button
 from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
@@ -130,6 +132,91 @@ def _escort_fight(ui: WorldMinigames, *, timeout=80, provoke=True) -> str | None
     if fight not in ('win', 'none'):
         return FAILED
     return None
+
+
+class _CageBoundary(Exception):
+    """Leave a field encounter when it moves out of the verified rescue area."""
+
+
+class _CageDrift(_CageBoundary):
+    """A brief displacement that can be rechecked without moving or provoking."""
+
+
+def _rescue_frame(image):
+    # The generic challenge header also remains visible after changing to T29.
+    return bool(not get_button(MG_STRONGHOLD_TREASURE).match(image)
+                and get_button(MG_RESCUE_GOAL).match(image) and get_button(MG_RESCUE_ESCORT).match(image))
+
+
+def _guard_check(ui, spec, cage):
+    """Only continue a displaced encounter on fresh evidence of the original guards."""
+    from tasks.combat.field import FIELD_RETREAT_HP
+    from tasks.explore.minigames.camps import _close_plate
+
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(4., count=2)):
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_flying()
+                or not _rescue_frame(ui.device.image) or ui.field_special_kibo() is not None
+                or ui.field_kibo_plates() or _close_plate(ui.device.image)):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (not fix.local or fix.plane != spec.plane or fix.position is None
+                or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, cage[:2]) > 12.
+                or not ui.is_hp_bar() or ui.hp_ratio() < FIELD_RETREAT_HP or not _guard_signal(ui)):
+            return False
+        if (OCR_RESCUED.ocr_single_line(ui.device.image) != (0, 1, 1)
+                or OCR_ESCORTED.ocr_single_line(ui.device.image) != (0, 1, 1)):
+            return False
+        if previous is not None and math.dist(previous, fix.position) <= .75:
+            return True
+        previous = fix.position
+    return False
+
+
+def _cage_encounter(ui, spec, cage, engaged):
+    """Use one encounter budget, including any time spent rechecking a dash away from the cage."""
+    if spec.id not in (20398, 20399) or game_lang() != 'cn':
+        return _escort_fight(ui, timeout=140, provoke=not engaged)
+    # PL20398 ended 20.44 m from the cage and 4.91 m from PL20092, fighting
+    # its nest instead. PL20399 still showed the rescue at 24.68 m. The
+    # minimap observer runs during FieldWorldGuard's normal position refresh.
+    previous = getattr(ui.minimap, 'observer', None)
+    deadline = time.monotonic() + 140.
+
+    def observe(image, fix):
+        if previous is not None:
+            previous(image, fix)
+        if (get_button(MG_STRONGHOLD_TREASURE).match(image) or fix.plane != spec.plane
+                or time.monotonic() >= deadline):
+            raise _CageBoundary
+        if not fix.local or fix.position is None or fix.similarity < .68 or fix.inlier < .42:
+            return
+        gap = math.dist(fix.position, cage[:2])
+        if gap > 12.:
+            logger.info(f'T28 pl={spec.id}: guard drift to {gap:.1f}m from the cage')
+            if gap <= 15. and _rescue_frame(image):
+                raise _CageDrift
+            raise _CageBoundary
+
+    for attempt in range(2):
+        remaining = 140 if not attempt else deadline - time.monotonic()
+        if remaining <= 1:
+            return FAILED
+        ui.minimap.observer = observe
+        try:
+            return _escort_fight(ui, timeout=remaining, provoke=not (attempt or engaged))
+        except _CageBoundary as interrupted:
+            # FieldCombat releases its controller in finally. The ordinary
+            # interval restoration is after that block, so do it here too.
+            ui.device.screenshot_interval_set()
+            if attempt or not isinstance(interrupted, _CageDrift):
+                logger.info(f'T28 pl={spec.id}: no longer at the active rescue, stopping the encounter')
+                return FAILED
+        finally:
+            ui.minimap.observer = previous
+        if time.monotonic() >= deadline or not _guard_check(ui, spec, cage):
+            return FAILED
+    return FAILED
 
 
 def _guard_signal(ui):
@@ -266,6 +353,43 @@ def _open_cage(ui: WorldMinigames, points) -> bool:
     return False
 
 
+def _late_cage_row(ui, spec, points, here):
+    """PL20401: the last stride finished after the walk timeout. Keep the 2 m interaction limit."""
+    from tasks.explore.minigames.camps import _close_plate
+
+    cage, out = points['cage'][:2], points['outCagePoint'][:2]
+    axis = bearing(cage, out)
+    if (not 2.75 <= math.dist(cage, out) <= 3.1 or not 2. < math.dist(here, cage) <= 2.35
+            or abs(angle_diff(bearing(cage, here), axis)) > 10 or math.dist(here, out) > 1.05):
+        return False
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(5., count=3)):
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_flying() or ui.is_mounted()
+                or not ui.appear(MG_RESCUE_GOAL) or not ui.appear(MG_RESCUE_ESCORT)
+                or ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo()
+                or ui.field_special_kibo() is not None or ui.field_kibo_plates() or _close_plate(ui.device.image)):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (not fix.local or fix.plane != spec.plane or fix.position is None or fix.camera is None
+                or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, here) > .9
+                or abs(angle_diff(bearing(cage, fix.position), axis)) > 20.
+                or abs(angle_diff(bearing(fix.position, cage), fix.camera)) > 55.):
+            return False
+        if not _at_cage_exit(fix.position, points) or math.dist(fix.position, cage) > 2.:
+            previous = None
+            continue
+        rows = _cage_rows(ui)
+        if len(rows) != 1:
+            previous = None
+            continue
+        if (previous and math.dist(previous[0], fix.position) <= .35
+                and math.dist(previous[1], rows[0].center) < 8):
+            logger.info(f'T28 pl={spec.id}: cage prompt settled after the final step at {fix.position}')
+            return _escort_progress(ui) == (0, 0)
+        previous = fix.position, rows[0].center
+    return False
+
+
 def _close_cage_gap(ui: WorldMinigames, spec: MinigameSpec, points) -> bool:
     """outCagePoint is the chick's exit. On five maps it sits outside interaction 120's 2 m range."""
     out, cage = points['outCagePoint'], points['cage']
@@ -276,10 +400,12 @@ def _close_cage_gap(ui: WorldMinigames, spec: MinigameSpec, points) -> bool:
         return False
     ratio = 1.65 / max(1.65, math.dist(out[:2], cage[:2]))
     point = tuple(a + (b - a) * ratio for a, b in zip(cage, out))
-    ui._mg_move_to(spec.plane, point, threshold=0.35, speed='walk', allow_fly=False, timeout=6.)
+    arrived = ui._mg_move_to(spec.plane, point, threshold=0.35, speed='walk', allow_fly=False, timeout=6.)
     here = _cage_position(ui)
-    if not _at_cage_exit(here, points) or math.dist(here, cage[:2]) > 2.0:
+    if not _at_cage_exit(here, points):
         return False
+    if math.dist(here, cage[:2]) > 2.0:
+        return not arrived and _late_cage_row(ui, spec, points, here)
     if ui.is_auto_fighting() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM) or ui.field_special_kibo() is not None:
         return False
     if len(_cage_rows(ui)) != 1 and not ui.camera_set(bearing(here, cage), threshold=15):
@@ -459,7 +585,7 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
     if progress == (0, 0):
         # PL20398 has just one group but several Lv66 guards still fighting
         # after 80 s. Use a single bounded encounter with FieldCombat's guards.
-        result = _escort_fight(ui, timeout=140, provoke=not engaged)
+        result = _cage_encounter(ui, spec, points['cage'], engaged)
         if result:
             return result
         if not _approach_cage(ui, spec, points):

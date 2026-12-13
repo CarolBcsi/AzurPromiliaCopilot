@@ -131,6 +131,15 @@ def _finish_pair(previous, here, course, interval):
     return crossed(previous, here, penultimate, max_span=18.)
 
 
+def _close_pair(course, index, here):
+    """Two nearby orbs can register before the first crossing is localized."""
+    if index + 2 >= len(course.seeds):
+        return False
+    a, b = course.seeds[index:index + 2]
+    return (math.dist(a[:2], b[:2]) <= 12. and math.dist(here, b[:2]) <= 10.
+            and math.dist(here, a[:2]) <= 18.)
+
+
 def _overshot(previous, here, target):
     """The seed is now behind the moving mount. Do not drag a full turn around it."""
     if previous is None or math.dist(previous, here) < 1:
@@ -138,6 +147,50 @@ def _overshot(previous, here, target):
     remaining = math.dist(here, target[:2])
     return (2.4 < remaining < 18 and remaining > math.dist(previous, target[:2]) + .5
             and abs(angle_diff(bearing(previous, here), bearing(here, target))) > 105)
+
+
+def _ground_flank(ui, here, seed):
+    """Find a short lateral step around a confirmed blockage without dropping a seed."""
+    from tasks.map.route.navmesh import WATER_TAG
+
+    plane = ui.minimap.plane
+    if plane not in (100000, 101000) or not 8. <= math.dist(here, seed[:2]) <= 18.:
+        return None
+    walk = ui.nav_walk(plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return None
+    direct = walk.line(here, seed[:2])
+    if not direct.is_blocked or direct.water or direct.steep:
+        return None
+
+    def clear(a, b):
+        line = walk.line(a, b)
+        if line.is_blocked or line.water or line.steep or not ui.nav_flight_clear_of_gates(plane, a, b):
+            return False
+        n = math.ceil(line.length / .5)
+        last = None
+        for i in range(n + 1):
+            p = tuple(x + (y - x) * i / n for x, y in zip(a, b))
+            floors = [t for t in mesh.candidates(p, radius=.4) if mesh.contains(t, p)]
+            if not floors or any(mesh.tags[t] == WATER_TAG for t in floors):
+                return False
+            heights = [float(mesh.height(t, p)) for t in floors]
+            if (max(heights) - min(heights) > .75 or abs(heights[0] - seed[2]) > 3.5
+                    or (last is not None and abs(heights[0] - last) > .8)):
+                return False
+            last = heights[0]
+        return True
+
+    # PL10039: the straight retry had 2.93m of tree trunk in its
+    # path. Both legs on the right are clear. The left leads into water.
+    direction = bearing(here, seed)
+    for offset in (90, -90, 105, -105, 120, -120, 135, -135):
+        turn = math.radians(direction + offset)
+        side = here[0] + 3.5 * math.sin(turn), here[1] + 3.5 * math.cos(turn)
+        if clear(here, side) and clear(side, seed[:2]):
+            return side
+    return None
 
 
 def _tight_bend(course, index):
@@ -495,6 +548,8 @@ def _race(ui, course: Course, timer: Timer) -> bool:
     lost = Timer(2.5)
     dash = Timer(1.5)
     last_score = confirmed = 0
+    pair_seen = None
+    flanked = set()
     missed = Timer(1.3)
     retried = set()
     approaches = {}
@@ -538,6 +593,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     stick.release()
                     stick.fly_vertical_release()
                     controller = previous = None
+                    pair_seen = None
                     if lost.start().reached():
                         return False
                     continue
@@ -591,9 +647,32 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 score = None
                 boost = (fix.local and active and distance > 2.4
                          and _boost_crossing(previous, here, course.seeds[index], interval))
-                if active and (boost or braking is not None or confirmed < index or distance <= 6
-                               or (index == 0 and first_at_start)):
+                if active and (boost or braking is not None or pair_seen is not None
+                               or confirmed < index or distance <= 6 or (index == 0 and first_at_start)):
                     score = _score(ui, len(course.seeds))
+                    # PL10048: 0/8 became 2/8 between two frames. The first
+                    # seed was 9.1m behind, so a retry at the old waypoint
+                    # ran back into a rock. Do not extrapolate to the finish.
+                    if (fix.local and score == index + 2 and _close_pair(course, index, here)
+                            and not crossed(previous, here, course.seeds[index])):
+                        if pair_seen is None:
+                            pair_seen = elapsed, here
+                            stick.release()
+                            last_score = score
+                            previous = here
+                            continue
+                        stamp, point = pair_seen
+                        dt = elapsed - stamp
+                        if (score == last_score and 0. < dt <= 2.
+                                and math.dist(point, here) <= dt * motion.SPEED_MAX + 1.):
+                            index += 2
+                            confirmed = index
+                            logger.info(f'T02: two pickups confirmed at {here}, HUD {score}/{len(course.seeds)}')
+                            pair_seen = previous = controller = braking = None
+                            missed.clear()
+                            last_score = score
+                            continue
+                    pair_seen = None
                     if score is not None and score == last_score and confirmed <= score <= index + 1:
                         confirmed = score
                         if confirmed < index and missed.start().reached():
@@ -682,6 +761,19 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                             or (not boosted and drift > .45) or (confirmed < index and delay < 1.3)):
                         previous = here
                         continue
+                    if (ground and not boosted and brakes.get(index) == 1 and index not in flanked
+                            and fix.local and confirmed == score == index and not advanced):
+                        from tasks.map.control.joystick import walk_pulse
+
+                        flanked.add(index)
+                        side = _ground_flank(ui, here, seed)
+                        if side is not None and not timer.reached() and timer.current_time() - elapsed < .75:
+                            stick.release()
+                            angle = bearing(here, side) - fix.camera - GotoController.CONE_OFFSET
+                            logger.info(f'T02: blocked approach to seed {index + 1}, step towards {side}')
+                            walk_pulse(ui.device, angle, 350)
+                            braking = controller = previous = None
+                            continue
                     # Two stable fixes after release. Recompute the heading from the stopped
                     # mount rather than carrying a turn from the previous leg into the retry.
                     braking = controller = previous = None

@@ -219,6 +219,17 @@ def _wave_approach(ui, spec, spawn, reward, here):
     """Some airborne spawn coordinates do not denote the walkable layer underneath."""
     from tasks.map.route.navmesh import WATER_TAG
 
+    if math.dist(here, reward[:2]) >= 20. and ui._has_nav_context():
+        # PL20127: snapping a position off the mesh to a triangle 2.54 m
+        # away put the route on the upper bank. Water was only 1.26 m away.
+        mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+        if mesh is None:
+            return None
+        near = mesh.candidates(here, radius=2.)
+        if (any(mesh.tags[t] == WATER_TAG for t in near)
+                and not any(mesh.tags[t] != WATER_TAG and mesh.contains(t, here) for t in near)):
+            logger.info(f'T03 pl={spec.id}: no verified shore at {here}, stopping before a return walk')
+            return None
     if abs(spawn[2] - reward[2]) <= 4.:
         return spawn
     if not ui._has_nav_context():
@@ -257,6 +268,73 @@ def _purification_position(ui, spec):
             or math.dist(fix.position, spec.pos[:2]) > spec.range):
         return None
     return fix.position
+
+
+def _dry_wave_step(walk, here, heading, core):
+    """Can a short approach near the edge stay on dry, connected ground?"""
+    from tasks.map.route.navmesh import WATER_TAG
+
+    # PL20127: a 0.6 s run plus carry covered about 4 m. The final
+    # metre of margin matters at (-168.84,429.12), where the grid
+    # still shows land but the exact floor ends after four metres.
+    direction = math.radians(heading)
+    dx, dz = math.sin(direction), math.cos(direction)
+    end = here[0] + 5. * dx, here[1] + 5. * dz
+    # world_interact 1007: a 20 m trigger. Beyond it, moving even
+    # tangentially along the boundary can run out of floor.
+    if max(math.dist(here, core[:2]), math.dist(end, core[:2])) < 20.:
+        return True
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None:
+        return False
+    line = walk.line(here, end)
+    if line.water or line.is_blocked or line.steep:
+        return False
+    previous = None
+    for i in range(11):
+        point = here[0] + .5 * i * dx, here[1] + .5 * i * dz
+        floor = [t for t in mesh.candidates(point, radius=.35) if mesh.contains(t, point)]
+        if not floor or any(mesh.tags[t] == WATER_TAG for t in floor):
+            return False
+        heights = [float(mesh.height(t, point)) for t in floor]
+        if max(heights) - min(heights) > .8 or (previous is not None and abs(heights[0] - previous) > .75):
+            return False
+        previous = heights[0]
+    return bool(mesh.reaches(end, core[:2], radius=1.6, heights=(previous, core[2])))
+
+
+def hold_purification_step(ui, spec, bars):
+    """Consume only a far-walk frame with no safe approach. Never replace it with an attack."""
+    from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT
+    from tasks.map.control.waypoint import GotoController
+    from tasks.map.route.walk import load_walk
+
+    # Match the conditions of FieldCombat.field_far_walk. This hook does not
+    # steer, provoke, select enemies or affect close-range combat decisions.
+    if not bars or any(b.y <= ENEMY_TOP_BAR_Y or b.h > FAR_BAR_HEIGHT or b.y >= 300 for b in bars):
+        return False
+    observed = time.monotonic()
+    if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
+        return True
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.position is None or not fix.local or fix.plane != spec.plane or fix.camera is None
+            or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, spec.pos[:2]) > spec.range):
+        return True
+    if _protected(ui) or _close_plate(ui.device.image):
+        return True
+    cores = spec.objects_by_tag('core')
+    if len(cores) != 1 or cores[0].spawner != 6021280:
+        return True
+    core = spec.object_world_pos(cores[0])
+    dx = max(-1., min(1., (bars[0].center[0] - 640) / 320.))
+    heading = fix.camera + GotoController.CONE_OFFSET + math.degrees(math.atan(dx))
+    if (math.dist(fix.position, core[:2]) >= 15.
+            and not _dry_wave_step(load_walk(spec.plane), fix.position, heading, core)):
+        logger.info(f'T03 pl={spec.id}: hold pursuit at {fix.position}, no dry return along {heading:.0f}°')
+        return True
+    # Building the mesh's connectivity index can take over one second
+    # on the first frame. Do not send a pursuit from that stale observation.
+    return time.monotonic() - observed > .5
 
 
 def _t12_lid_blocks_view(ui, here, reward, guard):
@@ -510,7 +588,16 @@ def clear_camp(ui, spec):
             returned = False
             # No lock-on or speculative attack in an empty camp. FieldCombat rechecks special
             # kibo, plates and boss names during the fight and owns all combat actions.
-            result = ui.field_fight(provoke=False, timeout=min(100, remaining), shiny_action='abort')
+            if waves:
+                # Limit the movement check to this verified T03 fight. World
+                # navigation and all other battle types use the default path.
+                ui._mg_purification = spec
+                try:
+                    result = ui.field_fight(provoke=False, timeout=min(100, remaining), shiny_action='abort')
+                finally:
+                    ui._mg_purification = None
+            else:
+                result = ui.field_fight(provoke=False, timeout=min(100, remaining), shiny_action='abort')
             if result in ('shiny', 'shiny_starlink', 'avoid'):
                 return SKIP
             if result not in ('win', 'none', 'timeout'):

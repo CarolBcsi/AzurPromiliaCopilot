@@ -1128,6 +1128,17 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
         return clear_camp(self, spec)
 
+    def field_far_walk(self, bars):
+        """T03 only: consume an unsafe pursuit frame without falling through to an attack."""
+        spec = getattr(self, '_mg_purification', None)
+        if spec is not None and spec.type == 3:
+            from tasks.explore.minigames.camps import hold_purification_step
+
+            if hold_purification_step(self, spec, bars):
+                self.control_release()
+                return True
+        return super().field_far_walk(bars)
+
     def solve_t04_thunder_gate(self, spec: MinigameSpec) -> str:
         """The two 6021130 gates are the endpoints. 6021131 is an interaction helper, not the exit."""
         gates = spec.objects_by_tag('GATE0', 'GATE1')

@@ -280,3 +280,105 @@ def test_t03_no_marker_probe_on_a_live_or_interrupted_objective(monkeypatch, blo
     assert camps.clear_camp(ui, spec) == FAILED
     probe.assert_not_called()
     assert not ui.chest_count
+
+
+@pytest.mark.parametrize('point, heading, expected', [
+    ((-167.39, 440.66), 252., True),  # S 15:23:01, continuous dry surface
+    ((-171.42, 440.68), 229., True),
+    ((-168.84, 429.12), 144., False),  # 15:23:11, exact floor ends at 4 m
+    ((-147.39, 422.33), 169., False),  # 15:24:23, the next run enters water
+    ((-149.00, 420.73), 117., False),  # 15:24:24, no dry triangle at the player
+])
+def test_20127_replay_far_step_requires_dry_ground_and_a_return(point, heading, expected):
+    spec = minigame_spec(20127)
+    core = spec.object_world_pos(spec.objects_by_tag('core')[0])
+    assert camps._dry_wave_step(load_walk(spec.plane), point, heading, core) is expected
+
+
+def test_20127_water_edge_cannot_snap_the_start_of_the_return_onto_the_upper_layer(monkeypatch):
+    ui, spec = _playback(monkeypatch, 20127, [('quiet', 0)])
+    ui.minimap.position = (-149.9, 420.7)
+    assert camps.clear_camp(ui, spec) == FAILED
+    ui._mg_move_to.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+
+
+def test_20127_one_way_drop_is_not_a_valid_return(monkeypatch):
+    spec = minigame_spec(20127)
+    core = spec.object_world_pos(spec.objects_by_tag('core')[0])
+    walk = load_walk(spec.plane)
+    monkeypatch.setattr(walk.mesh, 'reaches', Mock(return_value=False))
+    assert not camps._dry_wave_step(walk, (-167.39, 440.66), 252., core)
+    args = walk.mesh.reaches.call_args.args
+    assert args[1] == core[:2] and args[0] != core[:2]
+
+
+@pytest.mark.parametrize('risk', ['water', 'plate', 'rare', 'large', 'overlay', 'global', 'unknown', 'old'])
+def test_t03_unsafe_pursuit_consumes_the_frame_without_an_attack_or_a_step(monkeypatch, risk):
+    from tasks.combat.enemy import EnemyBar
+    from tasks.combat.field import FieldCombat
+    from tasks.explore.minigames.runner import WorldMinigames
+
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui._mg_purification = spec = minigame_spec(20127)
+    ui.device = SimpleNamespace(image=None)
+    ui.is_in_main = lambda: True
+    ui.appear = lambda *a, **k: risk == 'overlay'
+    ui.field_special_kibo = lambda: ('shiny',) if risk == 'rare' else None
+    ui.field_kibo_plates = lambda: [object()] if risk == 'plate' else []
+    monkeypatch.setattr(camps, '_close_plate', lambda _: risk == 'large')
+    point = (-147.39, 422.33) if risk == 'water' else spec.pos[:2]
+    fix = SimpleNamespace(plane=spec.plane, position=point, local=risk != 'global',
+                          camera=None if risk == 'unknown' else 172., similarity=.95, inlier=.8)
+    ui.minimap = SimpleNamespace(update=lambda *a, **kw: fix)
+    ui.control_release = Mock()
+    ui.joystick_hold = Mock()
+    parent = Mock(return_value=False)
+    monkeypatch.setattr(FieldCombat, 'field_far_walk', parent)
+    readings = iter([1., 1.8 if risk == 'old' else 1.1])
+    monkeypatch.setattr(camps, 'time', SimpleNamespace(monotonic=lambda: next(readings)))
+    # False would fall through to control_step() in FieldCombat.
+    assert ui.field_far_walk([EnemyBar(605, 202, 70, 2)]) is True
+    ui.control_release.assert_called_once()
+    ui.joystick_hold.assert_not_called()
+    parent.assert_not_called()
+
+
+@pytest.mark.parametrize('pl', [None, 20127, 20128, 20129, 10096, 10185])
+def test_t03_safe_or_unrelated_steps_remain_with_the_existing_controller(monkeypatch, pl):
+    from tasks.combat.enemy import EnemyBar
+    from tasks.combat.field import FieldCombat
+    from tasks.explore.minigames.runner import WorldMinigames
+
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui.device = SimpleNamespace(image=None)
+    ui.is_in_main = lambda: True
+    ui.appear = lambda *a, **k: False
+    ui.field_special_kibo = lambda: None
+    ui.field_kibo_plates = lambda: []
+    if pl is not None:
+        ui._mg_purification = spec = minigame_spec(pl)
+        core = spec.objects_by_tag('core')
+        point = spec.object_world_pos(core[0])[:2] if core else spec.pos[:2]
+        fix = SimpleNamespace(plane=spec.plane, position=point, local=True, camera=256., similarity=.98, inlier=.75)
+        ui.minimap = SimpleNamespace(update=lambda *a, **kw: fix)
+    parent = Mock(return_value=False)
+    monkeypatch.setattr(FieldCombat, 'field_far_walk', parent)
+    bars = [EnemyBar(605, 202, 70, 2)]
+    assert ui.field_far_walk(bars) is False
+    parent.assert_called_once_with(bars)
+
+
+def test_t03_pursuit_guard_never_leaks_into_navigation_after_an_interruption(monkeypatch):
+    ui, spec = _playback(monkeypatch, 20127, [('combat', 0)])
+
+    def interrupt(**kwargs):
+        assert ui._mg_purification is spec
+        assert not kwargs['provoke'] and kwargs['shiny_action'] == 'abort'
+        raise RuntimeError('interrupted')
+
+    ui.field_fight.side_effect = interrupt
+    with pytest.raises(RuntimeError, match='interrupted'):
+        camps.clear_camp(ui, spec)
+    assert ui._mg_purification is None
