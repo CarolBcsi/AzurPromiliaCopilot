@@ -34,6 +34,7 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
 from module.base.button import ClickButton
+from module.base.words import has_word
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK, ChestOpen, node_heights, reachable
 from tasks.combat.boss_catch import BossCatchMixin, boss_hp_ratio, is_boss_catchable
@@ -3559,7 +3560,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 close_interval.reset()
                 continue
             ed_txt = OCR_PUZZLE_GRID_EDITOR.ocr_single_line(self.device.image).replace(' ', '')
-            if '选择奇波' in ed_txt or '奇波替换' in ed_txt:
+            if has_word(ed_txt, '选择奇波') or has_word(ed_txt, '奇波替换'):
                 self.device.click(PUZZLE_GRID_EDITOR_CLOSE)
                 close_interval.reset()
                 continue
@@ -3611,7 +3612,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     editor_open = True
                     break
                 ed_txt = OCR_PUZZLE_GRID_EDITOR.ocr_single_line(self.device.image).replace(' ', '')
-                if '选择奇波' in ed_txt or '奇波替换' in ed_txt:
+                if has_word(ed_txt, '选择奇波') or has_word(ed_txt, '奇波替换'):
                     editor_open = True
                     break
                 if edit_taps >= 4 and edit_interval.reached():

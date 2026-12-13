@@ -72,6 +72,10 @@ IME_CHECK = Asset(
             area=(1148, 258, 1205, 287), color=(189, 189, 189)
             # source='~ime_number.webp'
         ),
+        Template(
+            lang='jp', area=(1148, 184, 1205, 214), color=(189, 189, 190)
+            # source='~jp_ime_text.webp'
+        ),
     )
 )
 # Kibo puzzle grid editor (EXCHANGE): right-pane header 从左侧列表内选择奇波替换

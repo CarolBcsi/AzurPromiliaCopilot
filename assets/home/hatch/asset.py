@@ -14,6 +14,10 @@ HATCH_CARDS_CHECK = Asset(
             area=(170, 152, 324, 175), color=(174, 174, 172)
             # source='~hatch_cards.webp'
         ),
+        Template(
+            lang='jp', area=(162, 147, 385, 182), color=(208, 208, 206)
+            # source='~jp_hatch_cards.webp'
+        ),
     )
 )
 # Hatchery card chooser, 使用 the selected card for this egg (设为默认 is never pressed)
@@ -24,6 +28,10 @@ HATCH_CARDS_USE = Asset(
         Template(
             area=(984, 522, 1025, 545), color=(107, 108, 109)
             # source='~hatch_cards.webp'
+        ),
+        Template(
+            lang='jp', area=(980, 518, 1027, 547), color=(94, 96, 97)
+            # source='~jp_hatch_cards.webp'
         ),
     )
 )
