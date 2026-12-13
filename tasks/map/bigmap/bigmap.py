@@ -129,7 +129,43 @@ def is_teleport_title(text, teleport):
         teleport (Teleport):
     """
     # The title is in the language of the game, the keyword has the name in every language
-    return bool(text) and normalize(text) in teleport.keywords()
+    if not text:
+        return False
+    title = normalize(text)
+    if title in teleport.keywords():
+        return True
+    return _is_reworded_title(title, teleport)
+
+
+# A client that is not the one the names were read from words a few of them differently (the JP phone shows
+# 森の番人の家・簡易ノード where the 1.0.2 data has 森番の家・簡易ノード): the same node, a few characters apart
+TITLE_REWORDED_MIN = 0.8
+TITLE_REWORDED_MARGIN = 0.08
+
+
+def _is_reworded_title(title, teleport):
+    """
+    A title that is not the teleport's name by a few characters is still its name when no other teleport of the
+    plane is anywhere near as close: names of one plane differ by their place, far more than a rewording.
+
+    Args:
+        title (str): Normalised detail title
+        teleport (Teleport):
+    """
+    from difflib import SequenceMatcher
+
+    def ratio(other):
+        names = other.keywords()
+        return max((SequenceMatcher(None, title, name).ratio() for name in names), default=0.)
+
+    own = ratio(teleport)
+    if own < TITLE_REWORDED_MIN:
+        return False
+    return all(
+        ratio(other) + TITLE_REWORDED_MARGIN <= own
+        for other in Teleport.instances.values()
+        if other is not teleport and other.plane_id == teleport.plane_id
+    )
 
 
 def is_icon_covered(image, view, point):

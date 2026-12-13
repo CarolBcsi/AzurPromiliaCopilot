@@ -19,9 +19,11 @@ from assets.explore.asset import (
 from module.ocr.ocr import DigitCounter
 from tasks.base.popup import (
     MINIGAME_START_BUTTON,
-    OCR_MINIGAME_REWARD,
+    OCR_MINIGAME_REWARD,  # noqa: F401 (the tests patch it here)
     OCR_MINIGAME_START,
     is_minigame_reward_header,
+    is_minigame_start_label,
+    read_minigame_reward_header,
 )
 from tasks.explore.minigames.data import MinigameSpec
 from tasks.map.control.control import MountMotion
@@ -279,11 +281,11 @@ def _start(ui, spec, course):
             ui.device.click(MG_DRAWER_START)
             started = True
             continue
-        header = OCR_MINIGAME_REWARD.ocr_single_line(ui.device.image).replace(' ', '')
+        header = read_minigame_reward_header(ui.device.image)
         if not is_minigame_reward_header(header):
             continue
         label = OCR_MINIGAME_START.ocr_single_line(ui.device.image).replace(' ', '')
-        if label in ('开始', '开启挑战', '开始挑战'):
+        if is_minigame_start_label(label):
             ui.device.click(MINIGAME_START_BUTTON)
             started = True
     logger.warning(f'T02 pl={spec.id}: race HUD missing after the entrance')

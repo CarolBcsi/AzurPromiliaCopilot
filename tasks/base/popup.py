@@ -15,14 +15,15 @@ from assets.base.popup.asset import (
     POPUP_CONFIRM,
     PREMIUM_FURNITURE_CHECK,
 )
-from assets.explore.asset import EXPLORE_PANEL_CHECK
+from assets.explore.asset import EXPLORE_PANEL_CHECK, MG_DRAWER_HEADER_JP
 from assets.freebies.asset import SIGNIN_CHECK
 from assets.kiboduel.asset import DUEL_FORFEIT_CHECK, DUEL_FORFEIT_CONFIRM, DUEL_PAUSE
 from assets.map.control.asset import MOUNT_ROULETTE_CHECK, SNACK_BAG_CHECK, SNACK_BAG_CLOSE
 from assets.story.asset import (
     STORY_AUTO, STORY_HIDE, STORY_REMIND_OFF, STORY_SKIP, STORY_SKIP_QUESTION, STORY_SUMMARY_CHECK)
 from module.base.base import ModuleBase
-from module.base.button import ClickButton
+from module.base.button import ClickButton, get_button
+from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 
 # Sign-in page 来自星海的礼赠: x centres of the day tiles 01..07
@@ -50,7 +51,16 @@ MINIGAME_START_BUTTON = ClickButton((945, 645, 1065, 690), name='MINIGAME_START_
 MINIGAME_INTRO_CLOSE = ClickButton((1218, 18, 1258, 56), name='MINIGAME_INTRO_CLOSE')
 _MINIGAME_FORBIDDEN_TOKENS = ('秘虹晶', '购买', '抽取', '放生', '解散', '删除', '移出编队', '星结卡', '体力',
                               '購入', '課金', 'お別れ', '解散', '削除', 'ステラカード', 'スタミナ')
-_MINIGAME_HEADER_TOKENS = ('奖励条件', '奖动条', '奖励条', '挑战条件', '达成条件', '挑战目标')
+_MINIGAME_HEADER_TOKENS = ('奖励条件', '奖动条', '奖励条', '挑战条件', '达成条件', '挑战目标', '報酬条件')
+
+
+def read_minigame_reward_header(img) -> str:
+    """The text of the drawer header, read where the language of the game puts it."""
+    text = OCR_MINIGAME_REWARD.ocr_single_line(img).replace(' ', '')
+    # JP: the description above the header is longer, 報酬条件 sits lower than the box reads: a template tells it
+    if not is_minigame_reward_header(text) and game_lang() == 'jp' and get_button(MG_DRAWER_HEADER_JP).match(img):
+        return '報酬条件'
+    return text
 
 
 def is_minigame_reward_header(text: str) -> bool:
@@ -360,7 +370,7 @@ class PopupHandler(ModuleBase):
         # Open-world minigame intro drawer (奖励条件 / 奖动条30s内收 + 开始, e.g. 奇波好伙伴 / 坐骑挑战).
         # Suppressed while WorldMinigames is actively clicking MINIGAME_START_BUTTON to enter a challenge.
         if can_check_mg and not getattr(self, '_mg_entering_challenge', False):
-            reward_hdr = OCR_MINIGAME_REWARD.ocr_single_line(img).replace(' ', '')
+            reward_hdr = read_minigame_reward_header(img)
             if is_minigame_reward_header(reward_hdr):
                 start_lbl = OCR_MINIGAME_START.ocr_single_line(img).replace(' ', '')
                 if is_minigame_start_label(start_lbl) or ('s内' in reward_hdr.lower() and not start_lbl):

@@ -16,6 +16,10 @@ STORY_AUTO = Asset(
             area=(1046, 30, 1120, 50), color=(83, 93, 114)
             # source='~6633a359fcbbac2c421888a228f8afdf7ae3b4e0b677a00b23c54909f2c7adad.webp'
         ),
+        Template(
+            lang='jp', area=(1046, 30, 1120, 50), color=(123, 119, 115)
+            # source='~jp_story_dialog.webp'
+        ),
     )
 )
 # Hide-UI eye at the top left of a story dialogue, a cutscene or a narration
@@ -40,6 +44,12 @@ STORY_REMIND_OFF = Asset(
             area=(561, 364, 579, 382), color=(207, 207, 206)
             # source='~st03_after_skip_2.webp'
         ),
+        Template(
+            lang='jp', area=(509, 365, 529, 383), color=(209, 209, 208),
+            # the checkbox of this template where it was cut (a match elsewhere moves it)
+            button=(507, 363, 531, 385)
+            # source='~jp_story_skip_q.webp'
+        ),
     )
 )
 # Ticked checkbox 本次登录不再提示 of the skip dialog
@@ -50,6 +60,10 @@ STORY_REMIND_ON = Asset(
         Template(
             area=(561, 364, 579, 382), color=(196, 196, 196)
             # source='~st05_ticked2.webp'
+        ),
+        Template(
+            lang='jp', area=(509, 365, 529, 383), color=(200, 200, 199)
+            # source='~jp_story_skip_on.webp'
         ),
     )
 )
@@ -63,6 +77,10 @@ STORY_SKIP = Asset(
             area=(1166, 28, 1237, 51), color=(86, 93, 100)
             # source='~6633a359fcbbac2c421888a228f8afdf7ae3b4e0b677a00b23c54909f2c7adad.webp'
         ),
+        Template(
+            lang='jp', area=(1166, 28, 1237, 51), color=(102, 99, 88)
+            # source='~jp_story_dialog.webp'
+        ),
     )
 )
 # 是否确认跳过本段剧情？ of the dialog 提示 that SKIP opens
@@ -72,6 +90,10 @@ STORY_SKIP_QUESTION = Asset(
         Template(
             area=(672, 334, 842, 353), color=(193, 194, 196)
             # source='~st03_after_skip_2.webp'
+        ),
+        Template(
+            lang='jp', area=(520, 334, 760, 354), color=(213, 214, 214)
+            # source='~jp_story_skip_q.webp'
         ),
     )
 )
