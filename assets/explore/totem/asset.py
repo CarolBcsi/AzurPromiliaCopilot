@@ -27,6 +27,10 @@ MG_TOTEM_END = Asset(
             area=(380, 445, 463, 477), color=(94, 94, 96)
             # source='~stack_pause_masked.webp'
         ),
+        Template(
+            lang='jp', area=(356, 446, 490, 478), search=(344, 434, 502, 490), color=(83, 83, 85)
+            # source='~jp_mg_pause.webp'
+        ),
     )
 )
 MG_TOTEM_PAUSED = Asset(
@@ -37,6 +41,10 @@ MG_TOTEM_PAUSED = Asset(
         Template(
             area=(595, 342, 682, 364), color=(201, 202, 204)
             # source='~stack_pause_masked.webp'
+        ),
+        Template(
+            lang='jp', area=(576, 340, 702, 366), search=(564, 328, 714, 378), color=(209, 210, 210)
+            # source='~jp_mg_pause.webp'
         ),
     )
 )

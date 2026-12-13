@@ -403,10 +403,15 @@ MG_DRAWER_GOLD = Asset(
             area=(818, 316, 848, 340), color=(218, 191, 153)
             # source='~mg_drawer_masked.webp'
         ),
+        Template(
+            lang='jp', area=(818, 327, 848, 351), color=(210, 188, 148)
+            # source='~jp_mg_drawer.webp'
+        ),
     )
 )
 MG_DRAWER_HEADER_JP = Asset(
     path=_path_, name='MG_DRAWER_HEADER_JP',
+    search=(780, 240, 960, 400),
     template=lambda: (
         Template(
             lang='jp', area=(800, 292, 870, 316), color=(218, 219, 211)
@@ -423,6 +428,10 @@ MG_DRAWER_SILVER = Asset(
             area=(818, 348, 848, 372), color=(174, 175, 185)
             # source='~mg_drawer_masked.webp'
         ),
+        Template(
+            lang='jp', area=(818, 359, 848, 383), color=(179, 180, 182)
+            # source='~jp_mg_drawer.webp'
+        ),
     )
 )
 MG_DRAWER_START = Asset(
@@ -434,6 +443,10 @@ MG_DRAWER_START = Asset(
         Template(
             area=(978, 655, 1026, 681), color=(102, 103, 105)
             # source='~mg_drawer_masked.webp'
+        ),
+        Template(
+            lang='jp', area=(978, 655, 1026, 681), color=(116, 118, 119)
+            # source='~jp_mg_drawer.webp'
         ),
     )
 )
@@ -730,6 +743,10 @@ MG_TOTEM_TITLE = Asset(
         Template(
             area=(935, 60, 1086, 86), color=(173, 182, 187)
             # source='~drawer_checked_masked.webp'
+        ),
+        Template(
+            lang='jp', area=(860, 60, 1162, 88), search=(848, 48, 1174, 100), color=(183, 195, 201)
+            # source='~jp_mg_drawer_ladder.webp'
         ),
     )
 )

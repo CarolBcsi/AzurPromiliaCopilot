@@ -43,6 +43,7 @@ from assets.explore.asset import (
 from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_SKIP
 from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
+from module.base.words import variants
 from module.ocr.ocr import Ocr
 from tasks.map.world.world import FAILED
 
@@ -489,7 +490,7 @@ class CloudTracker:
 
 
 def _text(raw):
-    return re.sub(r'[\s，,。.!！?？…]', '', raw or '')
+    return re.sub(r'[\s，,、。.!！?？…]', '', raw or '')
 
 
 def _board_retry(ui, spec, pos):
@@ -563,6 +564,13 @@ def _trigger(ui, spec):
     return False
 
 
+# The same lines in JP (story_convenient 90002801..05), the punctuation left out
+_JP_DIZZY = ('コロコロどうしたの', '頭がくらくらするケロ')
+_JP_MIXED = ('ほかのキボと混ざって', 'わからなくなる')
+_JP_ASK = ('代わりに数えてくれない', 'クロディーメが何匹')
+_JP_THANKS = '助かるケロ'
+
+
 def _conversation(ui, accepted):
     """Return a known dialogue action, never a generic skip or an unknown choice."""
     from tasks.story.story import STORY_SCENE_LINE
@@ -570,18 +578,19 @@ def _conversation(ui, accepted):
     lines = [_text(r.ocr_text) for r in OCR_CLOUD_LINE.detect_and_ocr(ui.device.image)]
     # 20403, 90002802: the header 呱呱 and the sentence both start with 呱呱.
     # Remove only a discrete speaker label, preserving the subject of the sentence.
-    line = ''.join(lines[1:] if len(lines) > 1 and lines[0] == '呱呱' else lines)
+    line = ''.join(lines[1:] if len(lines) > 1 and lines[0] in ('呱呱', 'コロコロ') else lines)
     # story_convenient 90002801..03. OCR can split the long third line.
-    if not accepted and (line in ('呱呱你怎么了', '呱呱的头好晕呱')
-                         or ('浮云们和其他奇波' in line and '数不清楚' in line)):
+    if not accepted and (line in ('呱呱你怎么了', '呱呱的头好晕呱', *_JP_DIZZY)
+                         or ('浮云们和其他奇波' in line and '数不清楚' in line)
+                         or all(word in line for word in _JP_MIXED)):
         return line, STORY_SCENE_LINE
-    if not accepted and '帮呱呱数一下' in line and '几只浮云' in line:
+    if not accepted and (('帮呱呱数一下' in line and '几只浮云' in line) or all(word in line for word in _JP_ASK)):
         # 90002804 Option1 -> 90002805. Option2 declines the challenge.
         rows = OCR_CLOUD_CHOICES.detect_and_ocr(ui.device.image)
-        replies = [r for r in rows if _text(r.ocr_text) == '帮助呱呱']
+        replies = [r for r in rows if _text(r.ocr_text) in variants('帮助呱呱')]
         if len(replies) == 1:
             return '帮助呱呱', replies[0].button
-    if accepted and line == '谢谢你呱':
+    if accepted and (line == '谢谢你呱' or line == _JP_THANKS):
         return line, STORY_SCENE_LINE
     return None
 

@@ -57,3 +57,42 @@ def word_pattern(cn):
         str: A regex group matching the word in either language, to build patterns from
     """
     return '(?:' + '|'.join(re.escape(word) for word in variants(cn)) + ')'
+
+
+def is_row(text, cn):
+    """
+    A row of the interact column is the word, or the part of it the screen leaves: a long JP row slides under the
+    action buttons and OCR reads its first characters (ソザンカのはしごを for the whole row), with a stray character
+    after them at times.
+
+    Args:
+        text (str): Text read off the screen
+        cn (str): The word, as the CN client shows it
+
+    Returns:
+        bool:
+    """
+    text = ''.join(str(text).split())
+    n = len(text)
+    for word in variants(cn):
+        if text == word:
+            return True
+        if len(word) >= 8 and 7 <= n <= len(word) + 1 and word.startswith(text[:n - 1]):
+            return True
+    return False
+
+
+def row_word(text, cns):
+    """
+    Args:
+        text (str): A row read off the screen
+        cns (Iterable[str]): Words, as the CN client shows them
+
+    Returns:
+        str | None: The CN word the row is, the first of them, or None. Code that compares a row with a CN word
+            with == or in works on the word this returns whatever the language of the screen
+    """
+    for cn in cns:
+        if is_row(text, cn):
+            return cn
+    return None
