@@ -83,6 +83,22 @@ def race_route_target(target):
     return target
 
 
+def brake_at_race_pad(ui, stop):
+    """Keep the last approach to the PL10107 landing free of fast mount dashes."""
+    target = getattr(stop, 'target', None)
+    if (getattr(target, 'ref', None) != 10107 or target.plane != 100000 or target.position != stop.position
+            or ui.nav_fly_has_stamina is not False or not ui.collectible_flight_enabled(target.plane)):
+        return False
+    spec = minigame_spec(target.ref)
+    if not _applies(spec):
+        return False
+    original = spec.to_route_target()
+    return (target != original and target == race_route_target(original)
+            and not ui.nav_gate_at(spec.plane, target.position)
+            and not ui.nav_gate_at(spec.plane, original.position)
+            and ui.nav_flight_clear_of_gates(spec.plane, target.position, original.position))
+
+
 def approach_race_sign(ui, spec):
     """True also means a normal ground arrival. Only stage a verified free flyer."""
     if (not _applies(spec) or ui.nav_fly_has_stamina is not False

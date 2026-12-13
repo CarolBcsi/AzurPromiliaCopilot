@@ -18,7 +18,7 @@ from assets.explore.asset import (
 )
 from module.base.button import get_button
 from module.base.lang import game_lang
-from module.ocr.ocr import DigitCounter
+from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.popup import (
     MINIGAME_START_BUTTON,
     OCR_MINIGAME_REWARD,  # noqa: F401 (the tests patch it here)
@@ -49,6 +49,7 @@ class SeedCounter(DigitCounter):
 
 
 OCR_SEEDS = SeedCounter((108, 247, 175, 275), name='OCR_T02_SEEDS')
+OCR_RACE_CLOCK = Ocr((631, 24, 696, 50), name='OCR_T02_CLOCK')
 
 
 def _active(ui):
@@ -412,6 +413,40 @@ def _start(ui, spec, course):
     return False
 
 
+def _wait_flight_clock(ui, spec, course):
+    """Wait for control to pass from the automatic countdown to the player."""
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(9., count=3)):
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat()
+                or not _active(ui) or not ui.is_flying()):
+            return False
+        # PL10077 already showed 1/13 for the whole 3-2-1 sequence.
+        # Holding through it left the joystick down and the rider still
+        # for 16s. PL12061 counted the same delay as 12m of false climb.
+        text = OCR_RACE_CLOCK.ocr_single_line(ui.device.image).replace(' ', '')
+        if not re.fullmatch(r'\d{2}[:：][0-5]\d', text):
+            previous = None
+            continue
+        left = 60 * int(text[:2]) + int(text[3:])
+        if not course.limit - 8 <= left <= course.limit:
+            previous = None
+            continue
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (not fix.local or fix.plane != spec.plane or fix.position is None
+                or fix.similarity < .68 or fix.inlier < .42):
+            previous = None
+            continue
+        if math.dist(fix.position, course.start[:2]) > 8.:
+            return False
+        if previous and 0 < previous[0] - left <= 3 and math.dist(previous[1], fix.position) <= .55:
+            score = _score(ui, len(course.seeds))
+            if score == 0 or (score == 1 and math.dist(fix.position, course.seeds[0][:2]) <= 2.4):
+                logger.info(f'T02 pl={spec.id}: clock running at {left}s, launch at {fix.position}, HUD={score}')
+                return True
+        previous = left, fix.position
+    return False
+
+
 def _air_crossing(previous, here, before, height, seed, span):
     """Interpolate height at closest approach, including a nearly vertical crossing."""
     end = (*here, height)
@@ -467,6 +502,9 @@ def _climb_retry(course, index, distance):
 
 def _fly_race(ui, course, timer, stick, *, took_off):
     """Keep vertical control independent of the minimap's planar steering."""
+    from tasks.explore.minigames.race_descent import SecondDescent
+
+    descent = SecondDescent.for_course(course, took_off=took_off)
     seeds = course.seeds
     up = 3. if ui.nav_fly_has_stamina is True else 4.
     down = 6.5
@@ -593,6 +631,21 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             logger.info(f'T02: flight HUD {index}/{len(seeds)} at {here}, estimated height={height:.1f}m')
             if index == len(seeds):
                 return True
+            if index == 6 and course.kind == 2 and getattr(fix, 'plane', None) == 100000:
+                from tasks.explore.minigames.race_river import river_pass
+
+                passed = river_pass(ui, course, timer, stick, fix, height, rate)
+                if passed is False:
+                    return False
+                if passed:
+                    index = last_score = 7
+                    height = seeds[index - 1][2]
+                    rate = vertical_return = retry_lift = 0.
+                    predicted = pending = backtrack = approach = previous = revisit = None
+                    retried = False
+                    last_time = timer.current_time()
+                    deadline = last_time + 16.
+                    continue
             seed = seeds[index]
             distance = math.dist(here, seed[:2])
             predicted = pending = backtrack = approach = None
@@ -603,6 +656,9 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             deadline = now + 16.
         elif predicted is not None:
             pending, predicted = predicted, None
+        elif (descent is not None and index == 1 and pending is None and not retried
+              and descent.return_crossing(ui, fix, previous, dt, score, stable)):
+            pending = now
         elif (pending is None and index + 1 < len(seeds) and not retried
               and ((score is None and through)
                    or (score == index + 1 and crossed(previous, here, seed, radius=3., max_span=span)))):
@@ -698,6 +754,8 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             climb_time = max(0., abs(delta) - .8) / (up if delta > 0 else down)
             run = distance >= 5. and distance >= 10. * climb_time
             aim = _intercept(previous, here, seed, dt)
+            if descent is not None and index <= 1 and predicted is None:
+                aim, run = descent.steer(ui, fix, previous, dt, index, score, retried, aim, run)
             stick.steer(aim, run=run)
         previous = here
     return False
@@ -1028,6 +1086,10 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     logger.info(f'T02 pl={spec.id}: {len(course.seeds)} seeds, gold {course.gold}s, course limit {course.limit}s')
     timer = Timer(course.limit).start()
     try:
+        if (spec.id in (10077, 10117, 12061) and course.kind == 1 and game_lang() == 'cn'
+                and ui.is_mounted() and ui.is_flying() and not _wait_flight_clock(ui, spec, course)):
+            logger.warning(f'T02 pl={spec.id}: could not confirm the starting clock')
+            return FAILED
         passed = _race(ui, course, timer)
         finish_time = timer.current_time()
     finally:

@@ -1,0 +1,80 @@
+"""The orb count and flying controls can both appear before the countdown ends."""
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from tasks.explore.minigames import race
+from tasks.explore.minigames.data import minigame_spec
+from tasks.map.world.world import FAILED
+
+
+@pytest.mark.parametrize('pl,here,score,readings', [
+    (10077, (195.27, -248.99), 1, ['', '', '01:59', '01:59', '01:58']),
+    (12061, (-404.24, 352.22), 0, ['', '01:20', '01:19']),
+    (10117, None, 0, ['', '03:00', '02:59']),
+])
+@pytest.mark.parametrize('bad', [
+    None, 'frozen', 'clock_jump', 'reversed', 'invalid', 'late', 'different_start', 'wrong_plane',
+    'global', 'weak', 'drift', 'combat', 'missing', 'landed', 'popup', 'mismatch', 'extra_orb',
+])
+def test_flight_launch_waits_for_a_running_timer_and_stable_start(monkeypatch, pl, here, score, readings, bad):
+    spec = minigame_spec(pl)
+    if here is None:
+        start = race.Course.from_spec(spec).start
+        here = start[0], start[1] + 5.53
+    ui = Mock()
+    ui.is_in_main.return_value = ui.is_mounted.return_value = True
+    ui.appear.side_effect = lambda button: bad == 'popup'
+    ui.is_field_combat.return_value = bad == 'combat'
+    ui._mg_is_challenge_hud.return_value = bad != 'missing'
+    ui.match_white.return_value = False
+    ui.is_flying.side_effect = lambda: not (bad == 'landed' and getattr(ui.device, 'image', None) == 1)
+    times = {
+        'frozen': [readings[-1]] * 4,
+        'clock_jump': [readings[-2], {12061: '01:12', 10117: '02:52', 10077: '01:52'}[pl]],
+        'reversed': readings[-2:][::-1], 'invalid': ['01:70', '01:69'], 'late': ['01:08', '01:07'],
+    }.get(bad, readings)
+    if bad == 'different_start':
+        here = (here[0] + 35., here[1])
+
+    def frames(*, skip_first, timeout):
+        assert not skip_first
+        for i in range(len(times)):
+            ui.device.image = i
+            yield i
+
+    def locate(i, rotation):
+        pos = (here[0] + 1., here[1]) if bad == 'drift' and i == len(times) - 1 else here
+        plane = 101000 if bad == 'wrong_plane' else spec.plane
+        return SimpleNamespace(position=pos, local=bad != 'global', plane=plane,
+                               similarity=.55 if bad == 'weak' else .96, inlier=.65)
+
+    ui.loop.side_effect = frames
+    ui.minimap.update.side_effect = locate
+    monkeypatch.setattr(race, '_start', lambda *args: True)
+    monkeypatch.setattr(race, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(race.OCR_RACE_CLOCK, 'ocr_single_line', lambda i: times[i])
+    monkeypatch.setattr(race, '_score', lambda *a: {'mismatch': None, 'extra_orb': 2}.get(bad, score))
+    launch = Mock(return_value=False)
+    monkeypatch.setattr(race, '_race', launch)
+    assert race.mount_race(ui, spec) == FAILED
+    assert launch.call_count == int(bad is None)
+    if not bad:
+        assert ui.device.image == len(times) - 1
+    ui._mg_claim_all_rewards.assert_not_called()
+    ui._mg_dismount.assert_called_once()
+
+
+@pytest.mark.parametrize('pl,lang', [(10077, 'jp'), (12061, 'jp'), (10041, 'cn')])
+def test_race_clock_only_applies_to_confirmed_automatic_launches(monkeypatch, pl, lang):
+    ui = Mock()
+    monkeypatch.setattr(race, 'game_lang', lambda: lang)
+    monkeypatch.setattr(race, '_start', lambda *args: True)
+    wait = Mock(return_value=False)
+    monkeypatch.setattr(race, '_wait_flight_clock', wait)
+    launch = Mock(return_value=False)
+    monkeypatch.setattr(race, '_race', launch)
+    assert race.mount_race(ui, minigame_spec(pl)) == FAILED
+    wait.assert_not_called()
+    launch.assert_called_once()

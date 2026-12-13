@@ -163,3 +163,56 @@ def test_ordinary_race_approach_can_still_use_the_existing_ground_path(ordinary)
     ui._mg_dismount.assert_not_called()
     ui._mg_move_to.assert_not_called()
     ui.minimap.update.assert_not_called()
+
+
+@pytest.mark.parametrize('case', [
+    'pad', 'stricter', 'error', 'jp', 'other', 'anchor', 'wrong_plane', 'wrong_height', 'mismatch', 'via',
+    'glider', 'unknown', 'disabled', 'gate', 'wall', 'threshold', 'height',
+])
+def test_10107_only_the_verified_direct_flight_brakes_early(monkeypatch, case):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.explore.minigames import runner
+    from tasks.map.route.planner import RouteStop
+
+    ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
+    original = minigame_spec(10107).to_route_target()
+    pad = approach.race_route_target(original)
+    target = pad
+    if case == 'other':
+        target = minigame_spec(12061).to_route_target()
+    elif case == 'anchor':
+        target = original
+    elif case == 'wrong_plane':
+        target = replace(pad, plane=101000)
+    elif case == 'wrong_height':
+        target = replace(pad, height=107.7)
+    if case == 'jp':
+        monkeypatch.setattr(approach, 'game_lang', lambda: 'jp')
+        monkeypatch.setattr(runner, 'game_lang', lambda: 'jp')
+    stop = RouteStop(original.position if case == 'mismatch' else target.position, 'minigame', target=target)
+    ui.nav_fly_has_stamina = {'glider': True, 'unknown': None}.get(case, False)
+    ui.collectible_flight_enabled = lambda _: case != 'disabled'
+    ui.nav_gate_at = lambda plane, p: case == 'gate' and p == original.position
+    ui.nav_flight_clear_of_gates = lambda *a: case != 'wall'
+    if case == 'stricter':
+        ui.FLY_DASH_REMAIN = 65.
+    before = ui.FLY_DASH_REMAIN
+    via = [(-50., 740.)] if case == 'via' else []
+    kwargs = {'threshold': 1.} if case == 'threshold' else {'height': 145.} if case == 'height' else {}
+
+    def walk(self, path, destination, **options):
+        assert path == via and destination is stop
+        expected = max(55., before) if case in ('pad', 'error', 'stricter') else before
+        assert self.FLY_DASH_REMAIN == expected
+        if case == 'error':
+            raise RuntimeError('interrupted')
+        return 'timeout'
+
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', walk)
+    if case == 'error':
+        with pytest.raises(RuntimeError, match='interrupted'):
+            ui.route_walk(via, stop, **kwargs)
+    else:
+        assert ui.route_walk(via, stop, **kwargs) == 'timeout'
+    assert ui.FLY_DASH_REMAIN == before
+    assert ('FLY_DASH_REMAIN' in vars(ui)) == (case == 'stricter')
