@@ -116,3 +116,60 @@ def test_flash_releases_contacts_and_only_resumes_towards_orb_two(monkeypatch, c
         assert 180. < stick.steer.call_args.args[0] < 220.
         stick.fly_down_hold.assert_called_once()
     ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'empty', 'single', 'different', 'stale', 'noise', 'drift', 'wrong_plane', 'jump', 'lost', 'late', 'popup',
+])
+def test_10053_long_first_chord_needs_two_fresh_scores(monkeypatch, clock, bad):
+    course = race.Course.from_spec(minigame_spec(10053))
+    ui = MagicMock()
+    ui.nav_fly_has_stamina = False
+    ui.is_in_main.return_value = ui.is_flying.return_value = True
+    ui.is_fly_up_locked.return_value = ui.is_field_combat.return_value = False
+    ui.flight_stamina.return_value = None
+    ui.appear.side_effect = lambda _: ui.step == 2 and bad == 'popup'
+    monkeypatch.setattr(race, '_active', lambda _: True)
+    monkeypatch.setattr(race_flash, 'game_lang', lambda: 'cn')
+    positions = [(219.8, -404.24), (230.81, -419.67), (230.83, -424.18)]
+    if bad == 'drift':
+        positions[2] = (230., -428.)
+    if bad == 'jump':
+        positions[1] = (239., -419.67)
+    ui.minimap.update.side_effect = lambda *a, **k: MinimapResult(
+        position=positions[ui.step], plane=101000 if bad == 'wrong_plane' and ui.step == 2 else 100000,
+        local=not (bad == 'lost' and ui.step == 2), similarity=.86, inlier=.72, camera=216.)
+    stick = MagicMock()
+    commands = []
+    stick.steer.side_effect = lambda *a, **k: commands.append(('steer', ui.step))
+    stick.release.side_effect = lambda: commands.append(('release', ui.step))
+
+    def score(_, total):
+        assert total == 13
+        if ui.step == 1:
+            assert commands[-1] == ('release', 1)
+            return None if bad == 'empty' else 1
+        if ui.step == 2:
+            return 0 if bad == 'different' else 1
+        return 0
+
+    def frames(**kw):
+        for ui.step, dt in enumerate((.5, 1.31, 1.91 if bad == 'late' else 1.08)):
+            if bad == 'single' and ui.step == 2:
+                break
+            clock.tick(dt)
+            n = {'stale': 0, 'noise': 3}.get(bad, 90)
+            ui.device.image = np.full((720, 1280, 3), ui.step * n, np.uint8)
+            yield
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(race, '_score', score)
+    assert not race._fly_race(ui, course, Timer(course.limit).start(), stick, took_off=False)
+    if bad == 'jump':
+        assert not race_flash.long_first_pass(course, positions[0], MinimapResult(
+            position=positions[1], plane=100000, local=True, similarity=.89, inlier=.73), 1.31, course.start[2])
+    else:
+        assert commands[:2] == [('steer', 0), ('release', 1)]
+        assert (('steer', 2) in commands) == (bad is None)
+        assert stick.fly_down_hold.called == (bad is None)
+    ui._mg_claim_all_rewards.assert_not_called()

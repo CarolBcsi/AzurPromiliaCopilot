@@ -5,6 +5,8 @@ import math
 import re
 from dataclasses import dataclass
 
+import cv2
+import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -567,6 +569,7 @@ def _fly_race(ui, course, timer, stick, *, took_off):
     lost = Timer(2.5)
     last_score = None
     early_pair = None
+    first_pass = None
     deadline = last_time + 16.
     launch = None
     low = False
@@ -654,7 +657,8 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             stick.fly_vertical_release()
             previous = last_score = None
             rate = 0.
-            if not active or early_pair is not None or revisit is not None or retry_lift or lost.start().reached():
+            if (not active or first_pass is not None or early_pair is not None
+                    or revisit is not None or retry_lift or lost.start().reached()):
                 return False
             continue
         lost.clear()
@@ -678,12 +682,37 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             return (index == len(seeds) - 1 and predicted is None
                     and (through or (distance <= 2.4 and low - 2.4 <= seed[2] <= high + 2.4)))
         score = None
+        if (not index and not took_off and course.kind == 0 and not low and not rate and not crossing
+                and previous is not None and last_score == 0 and not retried and pending is None
+                and predicted is None and 1.1 <= dt <= 1.65):
+            from tasks.explore.minigames.race_flash import long_first_pass
+
+            if long_first_pass(course, previous, fix, dt, height):
+                # The launch crossed the first orb between two slow
+                # screenshots. Release before OCR, then use a second
+                # live 1/13 for the usual stable-score path below.
+                stick.release()
+                stick.fly_vertical_release()
+                if _score(ui, len(seeds)) != 1:
+                    return False
+                first_pass = here, ui.device.image[120:540:8, 240:1060:8].copy()
+                previous, last_score = None, 1
+                continue
         if (distance <= 8. or crossing or pending is not None or predicted is not None or backtrack is not None
                 or early_pair is not None
                 or revisit is not None
                 or last_score == index + 1):
             score = launch_score if launch_score is not None else _score(ui, len(seeds))
         stable = score is not None and score == last_score
+        if first_pass is not None:
+            delta = cv2.absdiff(first_pass[1], ui.device.image[120:540:8, 240:1060:8])
+            if (not stable or score != 1 or dt > 1.8 or getattr(fix, 'plane', None) != 100000
+                    or not (fix.similarity >= .8 and fix.inlier >= .5)
+                    or math.dist(here, first_pass[0]) > 6. or not 4. <= math.dist(here, seeds[1][:2]) <= 12.
+                    or np.count_nonzero(delta.max(axis=2) > 20) < 8):
+                return False
+            first_pass = None
+            logger.info('T02 pl=10053: verified the first orb after a long frame')
         if (not took_off and index == 1 and not retried and predicted is None and pending is None
                 and score == 3 and last_score == 1 and _opening_double(course, previous, here, dt, fix)):
             # Do not steer back towards #2 while waiting for a fresh read.

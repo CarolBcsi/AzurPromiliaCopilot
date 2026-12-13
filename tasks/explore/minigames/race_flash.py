@@ -25,6 +25,26 @@ def _flash(image):
     return bool(np.count_nonzero((g - r > 50) & (b - r > 45) & (g >= 195) & (b >= 160)) >= 900)
 
 
+def long_first_pass(course, previous, fix, dt, height):
+    """PL10053: 18.96m in 1.31s. Only request a counter check, never infer a pickup."""
+    from tasks.explore.minigames.race import Course, _air_crossing
+
+    if (game_lang() != 'cn' or course != Course.from_spec(minigame_spec(10053))
+            or not 1.1 <= dt <= 1.65 or getattr(fix, 'plane', None) != 100000
+            or not fix.local or not (fix.similarity >= .8 and fix.inlier >= .5)
+            or previous is None or fix.position is None):
+        return False
+    first, second = course.seeds[:2]
+    here = fix.position
+    length = math.dist(here, previous)
+    return (18. < length <= 20. and 12. <= length / dt <= 16.
+            and 5. <= math.dist(previous, first[:2]) <= 8.
+            and 8. < math.dist(here, first[:2]) <= 14. and 6. <= math.dist(here, second[:2]) <= 12.
+            and previous[1] > first[1] > here[1] > second[1]
+            and abs(height - first[2]) <= .7
+            and _air_crossing(previous, here, height, height, first, 20.))
+
+
 def verify_first_orb(ui, course, timer, previous):
     """With both contacts released, confirm a pickup and two fresh views with no stamina bar."""
     from tasks.explore.minigames.race import Course, _active, _score, crossed
