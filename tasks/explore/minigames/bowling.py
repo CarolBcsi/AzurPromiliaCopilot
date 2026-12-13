@@ -13,6 +13,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.explore.asset import MG_BOWLING_LEAVE, MG_BOWLING_LEAVE_CHECK, MG_BOWLING_ROLL, MG_EXIT
+from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.explore.minigames.data import best_bowling_angles
@@ -69,7 +70,12 @@ def read_rolls(image, total):
         return None
     # The 3/3 in both captured PL12036 frames reads as 313. Only accept that slash
     # substitution between a valid attempt count and the fixed three-attempt maximum.
-    match = re.fullmatch(r'([0-3])[/／1]3', OCR_ROLLS.ocr_single_line(image).replace(' ', ''))
+    text = ''.join(OCR_ROLLS.ocr_single_line(image).split())
+    # PL20009 at the tree: 3l3. PL20203 over grass: 3i3. Only
+    # accept these exact forms of a full opening turn counter.
+    if game_lang() == 'cn' and text in ('3l3', '3i3'):
+        text = '3/3'
+    match = re.fullmatch(r'([0-3])[/／1]3', text)
     if match is None:
         return None
     return knocked, int(match[1])
@@ -92,8 +98,8 @@ def wait_for_roll(ui, total, remaining, floor=0):
     return None
 
 
-@lru_cache(maxsize=1)
-def _faces():
+@lru_cache(maxsize=2)
+def _faces(lang):
     """Match the full emblem, the upper half at night and the rim above the fence."""
     root = Path(__file__).resolve().parents[3] / 'assets' / 'explore'
     out = []
@@ -103,7 +109,11 @@ def _faces():
         ('BARREL', (0, 10), (.5, .6, .7, .8, .9, 1., 1.1), 0, .71),
         ('RIM', (0, 10, 20), (.6, .75, .9, 1., 1.12), 30, .735),
         ('FENCED_RIM', (0,), (.8, 1., 1.2, 1.4), 23, .76),
+        ('DUSK_RIM', (0,), (.9, 1., 1.1), 23, .83),
+        ('GRASS_RIM', (0,), (.9, 1., 1.1), 23, .83),
     ):
+        if lang != 'cn' and name in ('DUSK_RIM', 'GRASS_RIM'):
+            continue
         face = cv2.imread(str(root / f'MG_BOWLING_{name}.webp'), cv2.IMREAD_GRAYSCALE)
         if face is None:
             continue
@@ -125,7 +135,7 @@ def barrel_centres(image):
     small = cv2.resize(gray, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
     candidates = []
     kernel = np.ones((9, 9), dtype=np.uint8)
-    for size, face, offset, threshold in _faces():
+    for size, face, offset, threshold in _faces(game_lang()):
         scores = cv2.matchTemplate(small, face, cv2.TM_CCOEFF_NORMED)
         peaks = (scores >= threshold) & (scores == cv2.dilate(scores, kernel))
         for y, x in zip(*np.where(peaks)):
@@ -413,12 +423,53 @@ def _around_sign(spec, entrance, fix):
     return ()
 
 
+def _transform_before_turn(ui, spec, entrance):
+    """PL12036: rotating the camera concealed an already active transformation row."""
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    if game_lang() != 'cn' or getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
+        return None
+    here = ui.minimap.position
+    if here is None or math.dist(here, entrance[:2]) > 2.5:
+        # PL20095: the row was already readable while still walking in,
+        # more than 3m from the sign. Continue the ordinary approach.
+        return None
+
+    def prompt():
+        rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+                if 775 <= r.center[0] <= 915 and 352 <= r.center[1] <= 376]
+        if len(rows) == 1 and rows[0].ocr_text.replace(' ', '') in ('奇波变身', '滚地飞犰'):
+            return rows[0]
+        return None
+
+    first = prompt()
+    if first is None:
+        return None
+    for _ in ui.loop(skip_first=False, timeout=(2.5, 2)):
+        if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or not fix.local or fix.plane != spec.plane or fix.similarity < .68
+                or fix.inlier < .42 or math.dist(fix.position, entrance[:2]) > 2.5):
+            return False
+        second = prompt()
+        if second is None or first.ocr_text != second.ocr_text or math.dist(first.center, second.center) > 8:
+            return False
+        logger.info(f'T19 pl={spec.id}: confirmed transformation before turning the camera')
+        ui.device.click(second.button)
+        return True
+    return False
+
+
 def _enter(ui, spec, entrance, heading):
     # PL20009: 1.0 m behind the sign gave no prompt. PL12036 showed the
     # transformation on the launch side at 0.43 and 0.71 m, not behind it at 0.84 m.
     for goal, radius in ((entrance, .62), (_launch_side(spec, entrance), .40)):
         if goal is None or not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
+        ready = _transform_before_turn(ui, spec, entrance)
+        if ready is not None:
+            return ready
         arrived = ui._mg_move_to(spec.plane, goal, threshold=radius, speed='walk', allow_fly=False, timeout=12.)
         if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
@@ -430,6 +481,9 @@ def _enter(ui, spec, entrance, heading):
                 continue
             if goal == entrance:
                 detour = _around_sign(spec, entrance, fix)
+        ready = _transform_before_turn(ui, spec, entrance)
+        if ready is not None:
+            return ready
         if goal != entrance:
             ui._mg_face_nearby(entrance)
         # A camera turn is only an initial guess. The game selects another

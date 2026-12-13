@@ -791,17 +791,41 @@ def _north_bank_session():
     return ui, RouteStop(target.position, 'minigame', target=target)
 
 
-@pytest.mark.parametrize('outcome', ['arrive', 'timeout', 'under_deck', 'interrupted'])
+@pytest.mark.parametrize('outcome', ['arrive', 'timeout', 'under_deck', 'interrupted', 'gap', 'late', 'edge_timeout'])
 def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatch, outcome):
     from tasks.explore.collectibles import WorldCollectibles
     from tasks.explore.minigames.cage_route import _floor
 
     ui, stop = _north_bank_session()
     calls = []
+    original_hold = ui.LINK_HOLD
+
+    def correct(plane, point, **kw):
+        assert plane == stop.target.plane and not kw['allow_fly'] and kw['speed'] == 'walk'
+        assert point[:2] == (874.14, 1077.43)
+        ui.minimap.position = point[:2]
+        return True
+
+    def drop(kind, takeoff, landing):
+        calls.append('drop')
+        assert not ui.map_mount and ui.minimap.position == (874.14, 1077.43)
+        assert ui.LINK_HOLD['drop'] >= 1.8 and ui.LINK_HOLD is not original_hold
+        assert kind == takeoff.kind == 'drop' and takeoff.height == pytest.approx(-2.83, abs=.02)
+        assert takeoff == pytest.approx((873.58, 1077.32), abs=.02)
+        assert landing == pytest.approx((871.22, 1075.84), abs=.02)
+        assert _floor(ui.nav_walk().mesh, takeoff) == pytest.approx(231.25, abs=.02)
+        assert _floor(ui.nav_walk().mesh, landing) == pytest.approx(228.41, abs=.02)
+        if outcome == 'interrupted':
+            raise RuntimeError('interrupted')
+        ui.minimap.position = (872.30, 1077.38) if outcome == 'gap' else (869.1, 1074.1)
+        return 'failed' if outcome in ('gap', 'late') else 'over'
+
+    ui._mg_move_to = correct
+    ui.nav_link = drop
 
     def route(self, points, destination, threshold=None, height=None):
         calls.append(destination.kind)
-        if destination.kind == 'via':
+        if self.map_mount:
             assert destination.position == pytest.approx((886., 1082.5)) and not points
             assert threshold == 2. and height == pytest.approx(229.92, abs=.02)
             assert self.map_mount and self.FLY_DASH_REMAIN == 64.
@@ -811,18 +835,16 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
             # there returns the height of the deck, 228.62 m.
             self.minimap.position = (874., 1065.05) if outcome == 'under_deck' else (887.5, 1081.)
             return 'arrive'
-        assert destination is stop and not self.map_mount and 'FLY_DASH_REMAIN' not in vars(self)
+        assert not self.map_mount and 'FLY_DASH_REMAIN' not in vars(self)
+        assert not any(hasattr(p, 'kind') for p in points)
+        if destination.kind == 'via':
+            assert destination.position == (874.14, 1077.43) and height == 231.33 and threshold == .5
+            self.minimap.position = (874.04, 1078.29)
+            return 'timeout' if outcome == 'edge_timeout' else 'arrive'
+        assert destination is stop and self.minimap.position == (869.1, 1074.1)
         assert self.nav_height_at == self.minimap.position
-        links = [i for i, p in enumerate(points) if hasattr(p, 'kind')]
-        assert len(links) == 1
-        takeoff, landing = points[links[0]:links[0] + 2]
-        assert takeoff.kind == 'drop' and takeoff.height == pytest.approx(-2.83, abs=.02)
-        assert takeoff == pytest.approx((873.58, 1077.32), abs=.02)
-        assert landing == pytest.approx((871.22, 1075.84), abs=.02)
-        assert _floor(self.nav_walk().mesh, takeoff) == pytest.approx(231.25, abs=.02)
-        assert _floor(self.nav_walk().mesh, landing) == pytest.approx(228.41, abs=.02)
-        if outcome == 'interrupted':
-            raise RuntimeError('interrupted')
+        assert self.nav_height == pytest.approx(228.4, abs=.05)
+        assert points[0] == pytest.approx((871.31, 1072.41), abs=.02)
         return 'arrive'
 
     monkeypatch.setattr(WorldCollectibles, 'route_walk', route)
@@ -830,8 +852,17 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
         with pytest.raises(RuntimeError, match='interrupted'):
             ui.route_walk([], stop)
     else:
-        assert ui.route_walk([], stop) == ('stuck' if outcome == 'under_deck' else outcome)
-    assert calls == (['via'] if outcome in ('timeout', 'under_deck') else ['via', 'minigame'])
+        expected = {'under_deck': 'stuck', 'gap': 'stuck', 'edge_timeout': 'timeout', 'late': 'arrive'}
+        assert ui.route_walk([], stop) == expected.get(outcome, outcome)
+    if outcome in ('timeout', 'under_deck'):
+        assert calls == ['via']
+    elif outcome == 'edge_timeout':
+        assert calls == ['via', 'via']
+    elif outcome in ('gap', 'interrupted'):
+        assert calls == ['via', 'via', 'drop']
+    else:
+        assert calls == ['via', 'via', 'drop', 'minigame']
+    assert ui.LINK_HOLD is original_hold and 'LINK_HOLD' not in vars(ui)
     assert ui.map_mount and 'FLY_DASH_REMAIN' not in vars(ui)
 
 
@@ -857,6 +888,53 @@ def test_pl20241_no_new_approach_without_a_confirmed_safe_flight(bad):
     elif bad == 'nearby':
         ui.minimap.position = (881.68, 1068.28)
     assert ridge_landing(ui, stop) is None
+
+
+@pytest.mark.parametrize('bad', ['gap', 'drift', 'gate', 'wrong_floor', 'plate', 'global', 'off_axis', 'too_far',
+                                 'short', 'late_combat', 'wrong_link', 'unknown', 'late_shiny'])
+def test_pl20241_no_crossing_without_a_confirmed_stance_and_deck(bad):
+    from tasks.explore.minigames.wumi_shuffle import ridge_crossing
+    from tasks.map.route.navmesh import LinkPoint
+
+    ui, stop = _north_bank_session()
+    takeoff = LinkPoint(873.58, 1077.32, 'drop', -2.83)
+    landing = (871.22, 1075.84)
+    ui.minimap.position = (874.14, 1077.43)
+    ui.LINK_HOLD = {'drop': 2.}
+    original = ui.LINK_HOLD
+    crossed = []
+
+    def drop(*a):
+        crossed.append(a)
+        assert ui.LINK_HOLD['drop'] == 2.
+        ui.minimap.position = {
+            'off_axis': (870.71, 1072.39), 'too_far': (865., 1074.), 'short': (872.30, 1077.38)
+        }.get(bad, (869.1, 1074.1))
+        return 'unknown' if bad == 'unknown' else 'over'
+
+    ui.nav_link = drop
+    if bad == 'gap':
+        ui.minimap.position = (872.30, 1077.38)
+    elif bad == 'drift':
+        ui.minimap.position = (874.04, 1078.29)
+        ui._mg_move_to = lambda *a, **k: True
+    elif bad == 'gate':
+        ui.nav_flight_clear_of_gates = lambda *a: False
+    elif bad == 'wrong_floor':
+        ui.minimap.position = (871.22, 1075.84)
+    elif bad == 'plate':
+        ui.field_kibo_plates = lambda: [object()]
+    elif bad == 'global':
+        ui.minimap.update = lambda *a, **k: SimpleNamespace(plane=101000, local=False)
+    elif bad == 'late_combat':
+        ui.is_field_combat = lambda: bool(crossed)
+    elif bad == 'wrong_link':
+        takeoff = LinkPoint(873.58, 1077.32, 'drop', -4.)
+    elif bad == 'late_shiny':
+        ui.field_special_kibo = lambda: object() if crossed else None
+    assert not ridge_crossing(ui, stop.target, takeoff, landing)
+    assert len(crossed) == int(bad in ('off_axis', 'too_far', 'short', 'late_combat', 'unknown', 'late_shiny'))
+    assert ui.LINK_HOLD is original
 
 
 @pytest.mark.parametrize('bad', ['flat', 'uphill', 'wrong_drop', 'gate', 'combat', 'global'])

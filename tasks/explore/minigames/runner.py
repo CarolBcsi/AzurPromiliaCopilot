@@ -230,7 +230,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         target = getattr(stop, 'target', None)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 31 and target.ref == 20241
                 and not via and threshold is None and height is None and target.position == stop.position):
-            from tasks.explore.minigames.wumi_shuffle import ridge_landing, ridge_walk_in
+            from tasks.explore.minigames.wumi_shuffle import RIDGE_STAND, ridge_crossing, ridge_landing, ridge_walk_in
             from tasks.map.route.planner import RouteStop
 
             pad = ridge_landing(self, stop) if game_lang() == 'cn' else None
@@ -260,7 +260,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             mount = self.map_mount
             try:
                 self.map_mount = False
-                return super().route_walk(path, stop)
+                edge = next(i for i, p in enumerate(path) if getattr(p, 'kind', '') == 'drop')
+                approach = RouteStop(RIDGE_STAND[:2], 'via')
+                result = super().route_walk(path[:edge], approach, threshold=.5, height=RIDGE_STAND[2])
+                if result != 'arrive':
+                    return result
+                if not ridge_crossing(self, target, path[edge], path[edge + 1]):
+                    logger.warning('T31 pl=20241: no verified crossing onto the north deck')
+                    return 'stuck'
+                return super().route_walk(path[edge + 2:], stop)
             finally:
                 self.map_mount = mount
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 28
@@ -2088,7 +2096,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def solve_t02_mount_race(self, spec: MinigameSpec) -> str:
         """T02 坐骑挑战. Follow the ordered speed seeds on the mount within the course time limit."""
         from tasks.explore.minigames.race import mount_race
+        from tasks.explore.minigames.race_approach import approach_race_sign
 
+        if not approach_race_sign(self, spec):
+            return FAILED
         return mount_race(self, spec)
 
     def solve_t05_chick_seeds(self, spec: MinigameSpec) -> str:
@@ -2301,14 +2312,17 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 targets = [photo_route_target(t) if t.spawner == 21 else t for t in targets]
             gates = self.nav_gates_closed(pid)
             targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
-            if (any(t in t_list for t in (29, 31)) and self.nav_fly_has_stamina is not True
+            if (any(t in t_list for t in (2, 29, 31)) and self.nav_fly_has_stamina is not True
                     and self.nav_fly_plane_allowed(plane=pid)):
+                from tasks.explore.minigames.race_approach import race_route_target
                 from tasks.explore.minigames.stronghold import stronghold_route_target
                 from tasks.explore.minigames.wumi_shuffle import crate_route_target
 
                 # The nest or the sign may have little space to land. Both
                 # the original challenge and the staging point must be accessible.
                 adjusted = {29: stronghold_route_target, 31: crate_route_target}
+                if self.nav_fly_has_stamina is False:
+                    adjusted[2] = race_route_target
                 targets = [adjusted[t.spawner](t) if t.spawner in adjusted else t for t in targets]
                 targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
             if not targets:

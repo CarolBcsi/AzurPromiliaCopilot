@@ -31,6 +31,19 @@ def test_bowling_validates_both_hud_counters(monkeypatch, text, rolls):
     assert bowling.read_rolls(None, 6) is None
 
 
+@pytest.mark.parametrize('text,valid', [
+    ('3l3', True), ('3i3', True), ('3i3c', False), ('313c', False), ('2l3', False),
+    ('3l2', False), ('l13', False), ('3i33', False), ('l3', False),
+])
+def test_t19_v_opening_three_needs_the_entire_remaining_turn_reading(monkeypatch, text, valid):
+    monkeypatch.setattr(bowling.OCR_BARRELS, 'ocr_single_line', lambda _: (0, 6, 6))
+    monkeypatch.setattr(bowling.OCR_ROLLS, 'ocr_single_line', lambda _: text)
+    assert bowling.read_rolls(None, 6) == ((0, 3) if valid else None)
+    assert bowling.read_rolls(None, 10) is None
+    monkeypatch.setattr(bowling, 'game_lang', lambda: 'other')
+    assert bowling.read_rolls(None, 6) is None
+
+
 @pytest.mark.parametrize('text,expected', [
     ('016', (0, 6, 6)), ('316', (3, 3, 6)), ('0/10', (0, 10, 10)),
     ('10110', (10, 0, 10)), ('7/6', (0, 0, 0)), ('6', (0, 0, 0)),
@@ -121,6 +134,34 @@ def test_t19_accepts_a_verified_rim_above_a_fence_or_in_night_light(asset, x, y,
     assert result is not None
     assert result[:2] == pytest.approx((x + width / 2, y + offset), abs=3)
     frame[y + height:y + height + 30, x:x + width] = (250, 18, 30)
+    assert bowling._visible_lane(frame) is None
+
+
+@pytest.mark.parametrize('name,x,y,total', [('DUSK_RIM', 634, 316, 10), ('GRASS_RIM', 422, 318, 6)])
+def test_t19_v_fenced_and_grassy_rear_views_must_stabilize_before_input(monkeypatch, name, x, y, total):
+    import cv2
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / 'assets' / 'explore' / f'MG_BOWLING_{name}.webp'
+    crop = cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB)
+    frame = _camera_frame()
+    h, w = crop.shape[:2]
+    frame[y+h:y+h+28, x:x+w] = (76, 80, 78)
+    frame[y:y+h, x:x+w] = crop
+    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (0, 3))
+    ui = _lane_ui([frame])
+    assert bowling.aim_roll(ui, total, 3, 0) is None
+    ui.joystick.camera_turn.assert_not_called()
+    ui = _lane_ui([frame, frame.copy()])
+    aimed = bowling.aim_roll(ui, total, 3, 0)
+    if name == 'DUSK_RIM':
+        assert aimed and aimed[1] == pytest.approx(657, abs=2)
+        ui.joystick.camera_turn.assert_not_called()
+    else:
+        assert aimed is None
+        ui.joystick.camera_turn.assert_called_once_with(pytest.approx(-14., abs=.5))
+    ui.device.touch.down.assert_not_called()
+    frame[y+h:y+h+28, x:x+w] = (206, 12, 21)
     assert bowling._visible_lane(frame) is None
 
 
@@ -337,6 +378,69 @@ def test_t19_no_approach_during_combat_or_confirmation(combat, popup):
     ui.appear.return_value = popup
     assert not bowling._enter(ui, spec, spec.pos, 4.)
     ui._mg_move_to.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    'none', 'missing', 'changed', 'ambiguous', 'drift', 'wrong_plane', 'global', 'weak', 'popup', 'combat', 'far',
+])
+def test_t19_pl12036_transform_stays_visible_until_the_second_frame_or_no_click(monkeypatch, bad):
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    spec = minigame_spec(12036)
+    ui = Mock()
+    ui.device.image = _camera_frame()
+    ui.is_in_main.return_value = True
+    ui.is_field_combat.return_value = False
+    ui.appear.return_value = False
+    fix = SimpleNamespace(plane=spec.plane, position=(-307.55, -138.72), local=True, similarity=.97, inlier=.75)
+    ui.minimap.position = (-306.93, -138.8)
+    ui.minimap.update.return_value = fix
+    first = SimpleNamespace(center=(825, 364), ocr_text='奇波变身', button='first')
+    second = SimpleNamespace(center=(825, 365), ocr_text='奇波变身', button='second')
+    rows = [second]
+    if bad == 'missing':
+        rows.clear()
+    if bad == 'changed':
+        second.ocr_text = '奇波变身详情'
+    if bad == 'ambiguous':
+        rows.append(first)
+    if bad == 'drift':
+        second.center = (880, 364)
+    if bad == 'wrong_plane':
+        fix.plane = 101000
+    if bad == 'global':
+        fix.local = False
+    if bad == 'weak':
+        fix.inlier = .3
+    if bad == 'far':
+        fix.position = (-305., -139.)
+
+    def frames(**kw):
+        ui.appear.return_value = bad == 'popup'
+        ui.is_field_combat.return_value = bad == 'combat'
+        yield None
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', Mock(side_effect=[[first], rows]))
+    assert bowling._enter(ui, spec, spec.pos, 22.) is (bad == 'none')
+    if bad == 'none':
+        ui.device.click.assert_called_once_with('second')
+    else:
+        ui.device.click.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+    ui.camera_set.assert_not_called()
+    ui.device.touch.down.assert_not_called()
+
+
+def test_t19_pl20095_remote_sign_proceeds_to_the_normal_approach_without_early_tap():
+    spec = minigame_spec(20095)
+    entrance = spec.object_world_pos(spec.objects_by_tag('npc')[0])
+    ui = Mock()
+    ui.device.image = _camera_frame()
+    ui.minimap.position = (491.1, 908.3)
+    assert bowling._transform_before_turn(ui, spec, entrance) is None
+    ui.device.click.assert_not_called()
+    ui.minimap.update.assert_not_called()
     ui.device.touch.down.assert_not_called()
 
 

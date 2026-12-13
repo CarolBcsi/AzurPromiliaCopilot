@@ -91,6 +91,29 @@ def test_t41_unknown_dialogue_or_incomplete_medals_never_confirm(monkeypatch, pa
     ui.appear_then_click.assert_not_called()
 
 
+@pytest.mark.parametrize('pl', [20405, 20406])
+@pytest.mark.parametrize('ticks,scenes,allowed', [
+    ((328, 360), ['incomplete', 'incomplete'], True),
+    ((330, 362), ['incomplete', 'incomplete'], True),
+    ((328, 360), ['incomplete'], False),
+    ((328, 360), ['incomplete', 'world', 'incomplete'], False),
+    ((328, 360), ['incomplete', 'confirm', 'incomplete'], False),
+    ((357, 389), ['incomplete', 'incomplete'], False),
+    ((296, 328, 360), ['incomplete', 'incomplete'], False),
+    ((360,), ['incomplete', 'incomplete'], False),
+])
+def test_t41_silver_tick_requires_two_lower_rewards_on_consecutive_frames(monkeypatch, pl, ticks, scenes, allowed):
+    ui = _session(monkeypatch, scenes)
+    original = ui.appear
+    ui.appear = lambda a: original(a) or (a == MG_DRAWER_START and ui.page == 'incomplete')
+    tick = get_button(count_cloud.MG_DRAWER_CHECKED).templates[0].image
+    for y in ticks:
+        ui.device.image[y:y+16, 835:851] = tick
+    assert count_cloud.start_cloud_challenge(ui, minigame_spec(pl)) is allowed
+    assert ui.appear_then_click.call_count == int(allowed)
+    ui.device.click.assert_called_once_with('trigger')
+
+
 def test_t41_never_clicks_a_generic_prompt_or_unrelated_help(monkeypatch):
     ui = _session(monkeypatch, ['drawer'])
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: ('调查', 'unknown'))

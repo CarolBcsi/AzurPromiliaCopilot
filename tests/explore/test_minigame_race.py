@@ -886,6 +886,64 @@ def test_t02_air_rechecks_grazing_score_even_if_the_next_frame_is_far_away(monke
     ui._mg_claim_all_rewards.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', ['arrow', 'position', 'drift', 'wrong_direction', 'score', 'global', None])
+def test_t02_pl10077_occluded_cone_can_use_verified_opening_on_first_orb(clock, monkeypatch, bad):
+    replay = FlightReplay(clock, 10077)
+    replay.ui.is_mounted = replay.ui.is_flying = lambda: True
+    replay.ui.FLY_STAMINA_LAND_MIN = .2
+    positions = [(195.27, -248.95), (195.27, -248.96)]
+    if bad == 'position':
+        positions = [(195.27, -245.)] * 2
+    if bad == 'drift':
+        positions[0] = (195.72, -248.95)
+    samples = [_fix(*p) for p in positions]
+    for i, sample in enumerate(samples):
+        sample.camera = None
+        sample.local = bad != 'global'
+        sample.rotation = 230. if bad == 'wrong_direction' or (bad == 'arrow' and not i) else 162. - i
+    replay.ui.minimap.update = lambda *a, **k: samples[replay.frame]
+    turns = []
+    replay.steer = lambda angle, run=False: turns.append((replay.frame, angle))
+    replay.ui.loop = lambda **kwargs: iter_frames()
+
+    def iter_frames():
+        for replay.frame in range(2):
+            clock.tick(.8)
+            yield
+
+    replay.count = 0 if bad == 'score' else 1
+    assert not replay.run(monkeypatch)
+    assert bool(turns) == (bad is None)
+    if turns:
+        assert turns[0][0] == 1 and 150. <= turns[0][1] <= 175.
+    assert replay.closed and not replay.takeoffs
+
+
+@pytest.mark.parametrize('free,levels,resumed', [
+    (False, [0., None, None], False), (True, [0., None, None], True),
+    (True, [0., None], False), (True, [0., None, 0.], False), (True, [0., 0., None], False),
+])
+def test_t02_pl12061_low_stamina_never_steers_before_two_clear_frames(clock, monkeypatch, free, levels, resumed):
+    replay = FlightReplay(clock, 12061)
+    ui = replay.ui
+    ui.is_mounted = ui.is_flying = lambda: True
+    ui.FLY_STAMINA_LAND_MIN = .2
+    ui.nav_fly_has_stamina = not free
+    ui.flight_stamina = lambda: levels[replay.frame]
+    turns = []
+    replay.steer = lambda angle, run=False: turns.append(replay.frame)
+
+    def frames(**kw):
+        for replay.frame in range(len(levels)):
+            clock.tick(.5)
+            yield
+
+    ui.loop = frames
+    assert not replay.run(monkeypatch)
+    assert turns == ([2] if resumed else [])
+    assert replay.closed and not replay.takeoffs and not replay.count
+
+
 def test_t02_air_prediction_waits_for_counter_without_chaining_guesses(monkeypatch, clock):
     ui = _ui()
     course = race.Course((0, 0, 0), (0, 0, 0), ((0, 8, 4), (0, 16, -2.5), (0, 24, 1)), 1, 20, 40)

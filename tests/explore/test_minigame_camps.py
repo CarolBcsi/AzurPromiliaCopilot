@@ -70,6 +70,44 @@ def test_20293_guard_and_reward_are_on_a_single_slope(monkeypatch, bad):
     ui.interact_until_gone.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', ['plane', 'global', 'far', 'weak', 'air', 'wild', 'special', 'popup', None])
+def test_20286_arrival_can_supply_only_the_first_observation(monkeypatch, bad):
+    ui, spec = _camp(20286, monkeypatch)
+    reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
+    ui.device.image = np.zeros((720, 1280, 3), dtype=np.uint8)
+    ui.is_mounted = lambda: False
+    ui.is_flying = lambda: bad == 'air'
+    ui.appear = lambda a: bad == 'popup'
+    ui.field_kibo_plates = lambda: [object()] if bad == 'wild' else []
+    ui.field_special_kibo = lambda: 'special' if bad == 'special' else None
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(743.0, 4.3) if bad != 'far' else (730., 4.), local=bad != 'global',
+        plane=spec.plane if bad != 'plane' else 100000, similarity=.98 if bad != 'weak' else .45, inlier=.7)
+    monkeypatch.setattr(camps, 'enemy_bars', lambda _: [object()])
+    assert camps._arrival_bars(ui, spec, reward) is (bad is None)
+    ui.field_fight.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+
+
+@pytest.mark.parametrize('second,expected', [('enemy', 'combat'), ('clear', 'quiet'), ('wild', SKIP)])
+def test_20286_two_frames_required_before_engagement(monkeypatch, second, expected):
+    ui, _ = _camp(20286, monkeypatch)
+    frames = [True, second == 'enemy', False, False]
+
+    def observe(skip_first, **kw):
+        assert skip_first
+        for i, bars in enumerate(frames):
+            ui.device.image = bars
+            if second == 'wild' and i:
+                ui.field_kibo_plates = lambda: [object()]
+            yield
+
+    ui.loop = observe
+    monkeypatch.setattr(camps, 'enemy_bars', lambda img: [object()] if img else [])
+    assert camps._observe(ui, 0, arrival=True) == (expected, None)
+    ui.field_fight.assert_not_called()
+
+
 def test_spawn_order_and_group_count_match_all_camps():
     for spec in minigame_specs(types=[3, 12]):
         assert len(camps._guards(spec)) == (3 if spec.type == 3 else 1)
@@ -78,6 +116,126 @@ def test_spawn_order_and_group_count_match_all_camps():
     assert len(spec.objects_by_spawner(99016)) == 6
     assert camps._guards(spec) == [spec.object_world_pos(spec.objects_by_tag(f'monster_{i}')[0])
                                    for i in (1, 2, 3)]
+
+
+def _river_camp(monkeypatch):
+    from tasks.chest import indicator
+    from tasks.map.route.walk import load_walk
+
+    ui, spec = _camp(20300, monkeypatch)
+    ui.nav_walk = lambda plane=None: load_walk(plane or spec.plane)
+    ui.nav_gates_closed = lambda *a: []
+    ui.nav_fly_has_stamina = False
+    ui._nav_fly_plane_confirmed = {spec.plane}
+    ui.is_mounted = ui.is_flying = lambda: False
+    ui.minimap.plane = spec.plane
+    ui.minimap.position = (-47.85, 287.9)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, plane=spec.plane, local=True, similarity=.98, inlier=.69)
+    ui.is_auto_fighting = lambda: not ui.field_fight.called
+    ui.interact_rows = Mock(return_value=[object()])
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    monkeypatch.setattr(indicator, 'chest_indicators', lambda _: [SimpleNamespace(distance=18)])
+
+    def fly(wp, end):
+        assert end and wp.precise and wp.height == pytest.approx(260.08, abs=.02)
+        assert ui.nav_height == pytest.approx(253.11, abs=.02)
+        assert ui.minimap.position == (-45., 292.) and wp.position == (-64., 277.)
+        assert not wp.expected_end[0]()
+        ui.minimap.position = (-64.34, 277.21)
+        return ['arrive']
+
+    ui._goto_fly = Mock(side_effect=fly)
+    return ui, spec
+
+
+@pytest.mark.parametrize('bad', ['absent', 'late_combat', 'wrong_bank', 'missed_walk', 'lost', None])
+def test_20300_cliff_return_requires_upper_bank_and_independent_pickup(monkeypatch, bad):
+    from tasks.explore.minigames.cage_route import _floor
+
+    ui, spec = _river_camp(monkeypatch)
+    grid = ui.nav_walk()
+    reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
+    start = ui.minimap.position
+    assert _floor(grid.mesh, start) is None and _floor(grid.mesh, (-24.64, 279.6)) is None
+    assert not grid.line(start, reward[:2]).is_blocked
+    detour = grid.mesh.route(start, reward[:2], heights=(None, reward[2]), radius=1.4)
+    assert [p.kind for p in detour.points if hasattr(p, 'kind')] == ['drop', 'jump']
+    assert grid.length(start, detour.points) > 90.
+    if bad == 'absent':
+        ui.interact_until_gone.return_value = False
+    elif bad == 'late_combat':
+        ui.is_field_combat = lambda: ui.minimap.position == (-64.34, 277.21)
+    elif bad == 'wrong_bank':
+        ui._goto_fly.side_effect = lambda *a, **k: ['arrive']
+    elif bad == 'missed_walk':
+        move = ui._mg_move_to.side_effect
+        ui._mg_move_to.side_effect = lambda plane, p, **kw: p == reward or move(plane, p, **kw)
+    elif bad == 'lost':
+        ui._goto_fly.side_effect = lambda *a, **k: ['lost']
+    assert camps.clear_camp(ui, spec) == (DONE if bad is None else FAILED)
+    ui.field_fight.assert_called_once()
+    ui._goto_fly.assert_called_once()
+    assert ui._mg_move_to.call_args_list[0].args[1][:2] == (-45., 292.)
+    assert all(c.kwargs['speed'] == 'walk' and not c.kwargs['allow_fly'] for c in ui._mg_move_to.call_args_list)
+    assert ui.interact_until_gone.call_count == int(bad in (None, 'absent'))
+    assert ui.chest_count == int(bad is None)
+
+
+@pytest.mark.parametrize('bad', [
+    'glider', 'unknown_plane', 'no_flight', 'combat', 'wild', 'gate', 'roof', 'global', 'ambiguous', 'far',
+    'failed_step', 'drift', 'missing_floor', 'water',
+])
+def test_20300_no_launch_from_unverified_cliff_or_water(monkeypatch, bad):
+    from tasks.chest import indicator
+    from tasks.explore.minigames import cage_route
+
+    ui, spec = _river_camp(monkeypatch)
+    if bad == 'glider':
+        ui.nav_fly_has_stamina = True
+    elif bad == 'unknown_plane':
+        ui._fly_plane_confirmed_set().clear()
+    elif bad == 'no_flight':
+        ui.map_mount = False
+    elif bad == 'combat':
+        ui.is_field_combat = lambda: ui._mg_move_to.called
+    elif bad == 'wild':
+        ui.field_kibo_plates = lambda: [object()] if ui._mg_move_to.called else []
+    elif bad == 'gate':
+        ui.nav_flight_clear_of_gates = lambda *a: False
+    elif bad == 'roof':
+        ui._nav_target_has_roof = lambda *a, **k: True
+    elif bad == 'global':
+        ui.minimap.update = lambda *a, **k: SimpleNamespace(
+            position=ui.minimap.position, plane=spec.plane, local=False, similarity=.97, inlier=.8)
+    elif bad in ('ambiguous', 'far'):
+        markers = [18, 19] if bad == 'ambiguous' else [38]
+        monkeypatch.setattr(indicator, 'chest_indicators', lambda _: [SimpleNamespace(distance=d) for d in markers])
+    elif bad in ('failed_step', 'drift'):
+        ui._mg_move_to.side_effect = lambda *a, **k: bad == 'drift'
+    elif bad == 'missing_floor':
+        monkeypatch.setattr(cage_route, '_floor', lambda *a: None)
+    elif bad == 'water':
+        mesh = ui.nav_walk().mesh
+        ui.nav_walk = lambda pid: SimpleNamespace(mesh=mesh, line=lambda *_: SimpleNamespace(
+            is_blocked=False, steep=False, water=1.))
+    assert camps.clear_camp(ui, spec) == FAILED
+    ui.field_fight.assert_called_once()
+    ui._goto_fly.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+    assert not ui.chest_count
+
+
+@pytest.mark.parametrize('result', ['timeout', 'none'])
+def test_20300_unconfirmed_outcome_does_not_trigger_flight(monkeypatch, result):
+    ui, spec = _river_camp(monkeypatch)
+    ui.field_fight.return_value = result
+    ui._mg_move_to.side_effect = lambda *a, **k: False
+    assert camps.clear_camp(ui, spec) == FAILED
+    ui._goto_fly.assert_not_called()
+    ui._mg_move_to.assert_called_once()
+    assert ui._mg_move_to.call_args.args[1][:2] == spec.pos[:2]
+    ui.interact_until_gone.assert_not_called()
 
 
 def test_wave_counter_needs_two_agreeing_reads(monkeypatch):

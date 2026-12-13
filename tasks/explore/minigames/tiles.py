@@ -183,7 +183,16 @@ def _tile_view(image):
     return cv2.resize(gray, (370, 81), interpolation=cv2.INTER_AREA)
 
 
-def _stride_camera(reference, previous, here, camera, view):
+def _centre_matches(before, view):
+    """Compare the distant centre when a nearby tree slides past the side of the frame."""
+    patch = before[8:-8, 141:229]
+    if patch.std() < 18.:
+        return False
+    _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(view[:, 125:245], patch, cv2.TM_CCOEFF_NORMED))
+    return score >= .81 and abs(x - 16) <= 3 and abs(y - 8) <= 2
+
+
+def _stride_camera(reference, previous, here, camera, view, older=None):
     """Reject a false turn only when the last measured stride and scenery agree."""
     if reference is None or view is None:
         return camera
@@ -200,6 +209,18 @@ def _stride_camera(reference, previous, here, camera, view):
     _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(view, patch, cv2.TM_CCOEFF_NORMED))
     if score >= .80 and abs(x - 16) <= 6 and abs(y - 8) <= 4:
         return yaw
+    # PL10176 17:17:57: the left tree shifted by 12 px. The distant
+    # centre stayed within 1 px of both prior views (.833 and .876).
+    # Require two confirmed, aligned strides to use this narrower view.
+    if older is not None and score >= .70 and abs(x - 16) <= 3 and abs(y - 8) <= 2:
+        first, start, heading, prior_yaw, earlier = older
+        if (earlier is not None and 1.2 <= math.dist(first[:2], target[:2]) <= 1.8
+                and math.dist(first[:2], origin) <= .8 and .9 <= math.dist(start, origin) <= 2.3
+                and abs(angle_diff(bearing(start, origin), heading)) <= 15.
+                and abs(angle_diff(heading, direction)) <= 15.
+                and abs(angle_diff(yaw, prior_yaw)) <= 5.
+                and _centre_matches(before, view) and _centre_matches(earlier, view)):
+            return yaw
     return camera
 
 
@@ -292,7 +313,7 @@ class TileWalk:
         self._hud = False
         self._last_fix = None
         self._last_heading = None
-        self._stride = None
+        self._stride = self._older_stride = None
         self._following = None
         self._retry_starter = False
         self._corner = None
@@ -309,8 +330,9 @@ class TileWalk:
         # still agree before the next pulse. No extra screenshots just for a turn.
         last, self._last_fix = self._last_fix, None
         stride, self._stride = self._stride, None
+        older, self._older_stride = self._older_stride, None
         if last is None:
-            stride = None
+            stride = older = None
         corner, self._corner = self._corner, None
         edge, self._edge = self._edge, None
         origin = None
@@ -436,13 +458,14 @@ class TileWalk:
             camera = fix.camera
             if self.spec.id == 10176 and game_lang() == 'cn' and not hop and not pulses and not self.portals:
                 view = _tile_view(ui.device.image)
-                camera = _stride_camera(stride, previous, here, camera, view)
+                camera = _stride_camera(stride, previous, here, camera, view, older)
                 if camera != fix.camera:
                     logger.info(f'T08 pl={self.spec.id}: unchanged view and stride, ignoring cone jump '
                                 f'{camera:.0f}° to {fix.camera:.0f}°')
                 self._stride = target, here, direction, camera, view
+                self._older_stride = stride
             else:
-                self._stride = None
+                self._stride = self._older_stride = None
             heading = direction - (camera + GotoController.CONE_OFFSET)
             seconds = min(max((dist - 0.12) / self.speed, 0.2), 1.3)
             # On sharp turns one bad long pulse can cross an already lit diagonal. Cut
@@ -648,7 +671,7 @@ class TileWalk:
     def _walk(self, path):
         ui = self.ui
         self._last_fix = self._last_heading = None
-        self._stride = None
+        self._stride = self._older_stride = None
         self._corner = None
         self._edge = None
         self._retry_starter = False

@@ -7,10 +7,14 @@ import math
 import cv2
 import numpy as np
 
+from alasio.logger import logger
+
 from module.ocr.ocr import Ocr
 
 OCR_WUMI_COUNT = Ocr((18, 248, 230, 276), name='OCR_WUMI_COUNT')
 SLOT_X = (287, 462, 647, 824, 1004)
+# PL20241: measured position on the upper bank before crossing to the wooden deck.
+RIDGE_STAND = (874.14, 1077.43, 231.33)
 
 
 def ordered_crates(spec):
@@ -174,6 +178,78 @@ def ridge_walk_in(ui, target, pad, height):
     if via:
         ui.nav_height_set(floor, here)
     return via
+
+
+def ridge_crossing(ui, target, takeoff, landing):
+    """Cross from the measured stance, and check where the character actually stopped."""
+    from tasks.explore.minigames.cage_route import _floor, _samples, _stable_position
+
+    stand = RIDGE_STAND[:2]
+    walk = ui.nav_walk(target.plane)
+    if (getattr(walk, 'mesh', None) is None or getattr(takeoff, 'kind', '') != 'drop'
+            or math.dist(takeoff, (873.58, 1077.32)) > .5 or math.dist(landing, (871.22, 1075.84)) > .5
+            or not ui.nav_flight_clear_of_gates(target.plane, stand, landing)):
+        return False
+    mesh = walk.mesh
+    here = _stable_position(ui, target.plane)
+    if here is None or ui.is_mounted() or math.dist(here, stand) > 2.:
+        return False
+    # V stopped at (874.04,1078.29), within the general 1.6m drop
+    # tolerance but 0.86m north of the successful start. Correct on
+    # the bank only, never from the gap or the lower side.
+    for point in (here, *_samples(here, stand, .25)):
+        y = _floor(mesh, point)
+        if y is None or abs(y - RIDGE_STAND[2]) > .45:
+            return False
+    if math.dist(here, stand) > .5:
+        line = walk.line(here, stand)
+        if line.is_blocked or line.water or line.steep or not ui.nav_flight_clear_of_gates(target.plane, here, stand):
+            return False
+        ui._mg_move_to(target.plane, RIDGE_STAND, threshold=.35, speed='walk', allow_fly=False, timeout=5.)
+        here = _stable_position(ui, target.plane)
+        if here is None or ui.is_mounted() or math.dist(here, stand) > .55:
+            return False
+    upper = _floor(mesh, here)
+    lower = _floor(mesh, landing)
+    if (upper is None or lower is None or abs(upper - RIDGE_STAND[2]) > .45
+            or abs(lower - target.height) > .8 or abs((lower - upper) - takeoff.height) > .45
+            or not ui.nav_flight_clear_of_gates(target.plane, here, landing)):
+        return False
+    ui.nav_height_set(upper, here)
+    # The first steering frame on V took .78s out of the usual 1.2s.
+    # Leave enough time for a post-jump fix. nav_link still releases
+    # immediately on crossing and owns the joystick for just this drop.
+    previous = ui.LINK_HOLD
+    inherited = 'LINK_HOLD' not in vars(ui)
+    try:
+        ui.LINK_HOLD = {**previous, 'drop': max(previous['drop'], 1.85)}
+        logger.info(f'T31 pl=20241: crossing the north gap from {here} towards {landing}')
+        result = ui.nav_link('drop', takeoff, landing)
+    finally:
+        if inherited:
+            del ui.LINK_HOLD
+        else:
+            ui.LINK_HOLD = previous
+    if result not in ('over', 'failed'):
+        return False
+    # A slow frame may still show the character over the gap when the
+    # common settle timer expires. Two fresh fixes on the wooden boards
+    # are required even when nav_link itself reports success.
+    end = _stable_position(ui, target.plane)
+    if end is None or ui.is_mounted():
+        return False
+    y = _floor(mesh, end)
+    dx, dz = (b - a for a, b in zip(takeoff, landing))
+    x, z = (b - a for a, b in zip(takeoff, end))
+    span = math.hypot(dx, dz)
+    along = (dx * x + dz * z) / span
+    cross = abs(dx * z - dz * x) / span
+    logger.info(f'T31 pl=20241: drop {result}, settled at {end}, y={y}, along={along:.1f}, off={cross:.1f}')
+    if (y is None or abs(y - lower) > .5 or not span - .15 <= along <= 7. or cross > 1.6
+            or not ui.nav_flight_clear_of_gates(target.plane, landing, end)):
+        return False
+    ui.nav_height_set(y, end)
+    return True
 
 
 def crate_approach(spec, crates, index):

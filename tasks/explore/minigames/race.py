@@ -399,6 +399,21 @@ def _air_crossing(previous, here, before, height, seed, span):
     return 0. < t < 1. and math.dist(tuple(a + v * t for a, v in zip(start, vector)), seed) <= 2.4
 
 
+def _launch_heading(fix, previous, course):
+    """Only substitute an arrow on the straight automatic run through the first orb."""
+    yaw = getattr(fix, 'rotation', None)
+    if yaw is None or previous is None or not fix.local or len(course.seeds) < 2:
+        return None
+    before, direction = previous
+    first, second = course.seeds[:2]
+    if (math.dist(fix.position, before) > .35 or math.dist(fix.position, first[:2]) > 1.
+            or abs(angle_diff(yaw, direction)) > 6.
+            or abs(angle_diff(yaw, bearing(course.start, first))) > 12.
+            or abs(angle_diff(yaw, bearing(fix.position, second))) > 12.):
+        return None
+    return yaw - GotoController.CONE_OFFSET
+
+
 def _fly_race(ui, course, timer, stick, *, took_off):
     """Keep vertical control independent of the minimap's planar steering."""
     seeds = course.seeds
@@ -420,6 +435,9 @@ def _fly_race(ui, course, timer, stick, *, took_off):
     lost = Timer(2.5)
     last_score = None
     deadline = last_time + 16.
+    launch = None
+    low = False
+    recheck = False
     for _ in ui.loop(skip_first=False):
         now = timer.current_time()
         dt = now - last_time
@@ -434,14 +452,41 @@ def _fly_race(ui, course, timer, stick, *, took_off):
                 return False
             stamina = ui.flight_stamina()
             if stamina is not None and stamina < ui.FLY_STAMINA_LAND_MIN:
-                return False
+                # PL12061: orange ground during the countdown produced
+                # one empty reading. Release and reacquire two clean
+                # frames only on a previously verified stamina-free mount.
+                if low or ui.nav_fly_has_stamina is not False or index or rate or previous is not None:
+                    return False
+                stick.release()
+                stick.fly_vertical_release()
+                low = recheck = True
+                launch = None
+                continue
+            if recheck:
+                recheck = False
+                continue
         # A long screenshot still leaves the vertical contact held for its
         # entire duration. Estimate where it will be when release takes effect.
         before = height
         height += rate * dt
-        fix = ui.minimap.update(ui.device.image, rotation=False)
-        if (fix.position is None or fix.camera is None or not fix.local
-                or fix.similarity < .68 or fix.inlier < .42):
+        opening = (active and not took_off and index <= 1 and now <= 7.
+                   and math.dist(course.start, seeds[0]) <= 6.)
+        fix = ui.minimap.update(ui.device.image, rotation=opening)
+        camera = fix.camera if fix.position is not None else None
+        valid = fix.position is not None and fix.local and fix.similarity >= .68 and fix.inlier >= .42
+        launch_score = None
+        if valid and opening and camera is None and getattr(fix, 'rotation', None) is not None:
+            # PL10077: the cone disappeared behind a map icon, but
+            # the arrow stayed at 161–162° on the first marked orb.
+            camera = _launch_heading(fix, launch, course)
+            launch = fix.position, fix.rotation
+            if camera is not None:
+                launch_score = _score(ui, len(seeds))
+                if launch_score != 1:
+                    camera = None
+        else:
+            launch = None
+        if not valid or camera is None:
             stick.release()
             stick.fly_vertical_release()
             previous = last_score = None
@@ -452,7 +497,7 @@ def _fly_race(ui, course, timer, stick, *, took_off):
         lost.clear()
         ui.device.stuck_record_clear()
         here = fix.position
-        stick.camera = (fix.camera + GotoController.CONE_OFFSET) % 360.
+        stick.camera = (camera + GotoController.CONE_OFFSET) % 360.
         seed = seeds[index]
         distance = math.dist(here, seed[:2])
         span = min(18., max(2.4, dt * FlyMotion.SPEED_MAX))
@@ -470,7 +515,7 @@ def _fly_race(ui, course, timer, stick, *, took_off):
         score = None
         if (distance <= 8. or crossing or pending is not None or predicted is not None or backtrack is not None
                 or last_score == index + 1):
-            score = _score(ui, len(seeds))
+            score = launch_score if launch_score is not None else _score(ui, len(seeds))
         stable = score is not None and score == last_score
         last_score = score
         # A missing read may look ahead for one frame only. Do not book

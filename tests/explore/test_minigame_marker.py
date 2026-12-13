@@ -58,6 +58,19 @@ def test_missing_wrong_plane_or_occluded_fix_resets_confirmation(bad):
     assert reader.observe(_image(), _fix()) is None
 
 
+def test_20314_fris_lookout_requires_its_own_green_tick_over_the_road():
+    reader = marker.MarkerConfirmation(minigame_spec(20314))
+    fix = _fix((52.48, 1140.51), 101000)
+    adjacent = _image(True, (143, 104), 2)
+    assert reader.observe(adjacent, fix) is None
+    expected = _image(True, (151, 123), 2)
+    assert reader.observe(expected, fix) is None
+    assert reader.observe(expected, fix) is True
+    unchecked = _image(False, (151, 123))
+    assert reader.observe(unchecked, fix) is None
+    assert reader.observe(unchecked, fix) is False
+
+
 def test_two_fresh_matches_after_a_move_are_required():
     reader = marker.MarkerConfirmation(minigame_spec(10179))
     assert reader.observe(_image(), _fix()) is None

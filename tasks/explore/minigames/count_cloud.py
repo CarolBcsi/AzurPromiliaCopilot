@@ -34,6 +34,7 @@ from assets.explore.asset import (
     MG_CLOUD_RESUME,
     MG_CLOUD_RUNNING,
     MG_CLOUD_SIDE_CURL,
+    MG_DRAWER_CHECKED,
     MG_DRAWER_GOLD,
     MG_DRAWER_SILVER,
     MG_DRAWER_START,
@@ -585,6 +586,17 @@ def _conversation(ui, accepted):
     return None
 
 
+def _cloud_retry_drawer(ui):
+    """PL20405/6: the green tick covers part of the second medal on every two-star replay."""
+    if not ui.appear(MG_DRAWER_GOLD) or not ui.appear(MG_DRAWER_START):
+        return False
+    rows = ui.match_multi(MG_DRAWER_CHECKED, search=(820, 270, 866, 425))
+    # Counting Clouds has a shorter description than Kibo Link. Keep
+    # the measured 32px separation and reject ticks from other panels.
+    return len(rows) == 2 and all(abs(row.area[0] - 835) <= 3 and abs(row.area[1] - y) <= 3
+                                  for row, y in zip(rows, (328, 360)))
+
+
 def start_cloud_challenge(ui, spec):
     params = spec.parsed_params()
     if [params.get(f'kiboConfigId_{i}') for i in (1, 2, 3)] != ['220377', '-1', '-1']:
@@ -599,7 +611,9 @@ def start_cloud_challenge(ui, spec):
     previous = None
     accepted = False
     has_npc = bool(spec.objects_by_tag('npc'))
+    retry_seen = False
     for _ in ui.loop(skip_first=False, timeout=38.):
+        last_retry, retry_seen = retry_seen, False
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD):
             return False
         if ui.is_in_main():
@@ -620,8 +634,12 @@ def start_cloud_challenge(ui, spec):
         previous = None
         if ui.handle_guide_card(interval=1.):
             continue
-        if (ui.appear(MG_DRAWER_GOLD) and ui.appear(MG_DRAWER_SILVER)
-                and ui.appear_then_click(MG_DRAWER_START, interval=2.)):
+        ordinary = ui.appear(MG_DRAWER_GOLD) and ui.appear(MG_DRAWER_SILVER)
+        if not ordinary:
+            retry_seen = _cloud_retry_drawer(ui)
+            if not (retry_seen and last_retry):
+                continue
+        if ui.appear_then_click(MG_DRAWER_START, interval=2.):
             logger.info(f'T41 pl={spec.id}: started from the medal drawer')
             return True
     return False

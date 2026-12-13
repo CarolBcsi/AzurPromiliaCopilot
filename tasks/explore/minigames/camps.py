@@ -11,6 +11,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
 from assets.kibo.plate.asset import KIBO_PLATE_ICON
 from module.base.button import get_button
+from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.enemy import enemy_bars
@@ -101,7 +102,18 @@ def _purification_guard(ui):
     return 'wait'
 
 
-def _observe(ui, waves, opening=False):
+def _arrival_bars(ui, spec, reward):
+    """Keep the incoming T12 frame only when grounded at this chest with visible health bars."""
+    if (spec.type != 12 or getattr(ui.device.image, 'shape', None) != (720, 1280, 3)
+            or not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_mounted() or ui.is_flying()
+            or not enemy_bars(ui.device.image) or _protected(ui) or _close_plate(ui.device.image)):
+        return False
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    return (fix.position is not None and fix.local and fix.plane == spec.plane and fix.similarity >= .68
+            and fix.inlier >= .42 and math.dist(fix.position, reward[:2]) <= 2.5)
+
+
+def _observe(ui, waves, opening=False, arrival=False):
     """Wait for two agreeing HUD reads. Return the number of waves cleared, or None off the challenge."""
     previous = None
     started = time.monotonic()
@@ -110,7 +122,9 @@ def _observe(ui, waves, opening=False):
     clear_frames = 0
     last_sample = None
     timeout = 18. if opening else (12. if waves else 5.)
-    for _ in ui.loop(skip_first=False, timeout=timeout):
+    # PL20286: two frames 360ms apart showed the guards on arrival.
+    # Discarding the first meant only the following empty frames agreed.
+    for _ in ui.loop(skip_first=arrival, timeout=timeout):
         if not ui.is_in_main():
             previous = None
             clear_frames = 0
@@ -527,6 +541,95 @@ def _reward_in_view(ui, spec, reward):
     return len(ui.interact_rows(CHEST_INTERACTIONS)) == 1
 
 
+def _river_return(ui, spec, reward, deadline):
+    """PL20300: back out of the cliff notch before crossing to the upper bank."""
+    from tasks.chest.indicator import chest_indicators
+    from tasks.explore.minigames.cage_route import _clear_flight, _clear_pad, _floor, _samples, _stable_position
+    from tasks.map.control.waypoint import Waypoint
+    from tasks.map.route.navmesh import WATER_TAG
+
+    plane = spec.plane
+    if (spec.forbid_fly or spec.forbid_mount or not ui._has_nav_context() or deadline - time.monotonic() < 45.
+            or ui.nav_fly_has_stamina is not False or plane not in ui._fly_plane_confirmed_set()
+            or not ui.collectible_flight_enabled(plane) or not ui.nav_fly_allowed(plane)):
+        return FAILED
+    walk = ui.nav_walk(plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return FAILED
+    here = _stable_position(ui, plane)
+    if here is None or math.dist(here, (-47.85, 287.9)) > 1.25 or ui.is_mounted():
+        return FAILED
+    # The HUD read 18m on six frames. The 15.7m planar route goes
+    # straight into the wall, then detours 94m through two water links.
+    bank = (-45., 292.)
+    y = _floor(mesh, bank)
+    pad = (-64., 277.)
+    top = _floor(mesh, pad)
+    line = walk.line(here, bank)
+    if (y is None or top is None or not 5. <= top - y <= 8. or abs(top - reward[2]) > .8
+            or line.is_blocked or line.water or line.steep or not ui.nav_flight_clear_of_gates(plane, here, bank)
+            or not _clear_pad(walk, bank, y) or not _clear_pad(walk, pad, top)):
+        return FAILED
+    # The character can be pressed 0.9m into a mesh cutout. Only allow
+    # that initial margin, with one nearby dry layer on the way out.
+    for point in (here, *_samples(here, bank, .4)):
+        radius = 1.25 if math.dist(here, point) < 1.4 else 0.
+        layers = mesh._bucket_candidates(point, radius)
+        if not layers or any(mesh.tags[t] == WATER_TAG or abs(mesh.height(t, point) - y) > .7 for _, t in layers):
+            return FAILED
+    markers = chest_indicators(ui)
+    if len(markers) != 1 or abs(markers[0].distance - math.dist((*here, y), reward)) > 2.:
+        return FAILED
+
+    def interrupted():
+        return (time.monotonic() >= deadline or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                or ui.is_field_combat() or ui.is_combo() or ui.is_auto_fighting() or enemy_bars(ui.device.image)
+                or _protected(ui) or _close_plate(ui.device.image))
+
+    if interrupted():
+        return SKIP
+    logger.info(f'T12 pl=20300: back away from the cliff at {here} towards the dry bank at {bank}')
+    if not ui._mg_move_to(plane, (*bank, y), threshold=.75, speed='walk', allow_fly=False, timeout=8.):
+        return FAILED
+    here = _stable_position(ui, plane)
+    if here is None or math.dist(here, bank) > 1.25 or ui.is_mounted() or not ui.nav_fly_allowed(plane):
+        return FAILED
+    floor = _floor(mesh, here)
+    if (floor is None or abs(floor - y) > .5 or ui.nav_gate_at(plane, here)
+            or ui._nav_target_has_roof(plane, here, height=floor)):
+        return FAILED
+    ui.nav_height_set(floor, here)
+    if (not _clear_flight(ui, plane, mesh, here, pad, top)
+            or not ui._should_fly_shortcut(here, pad, [pad], walk=walk, height=top)
+            or deadline - time.monotonic() < 30. or interrupted()):
+        return FAILED
+    logger.info(f'T12 pl=20300: returning to the upper bank from {here}, y={floor:.1f} to {pad}, y={top:.1f}')
+    wp = Waypoint(pad, threshold=1.8, height=top, precise=True, timeout=23., expected_end=[interrupted])
+    if ui._goto_fly(wp, end=True) != ['arrive']:
+        return FAILED
+    here = _stable_position(ui, plane)
+    if here is None or math.dist(here, pad) > 3. or ui.is_mounted():
+        return FAILED
+    line = walk.line(here, reward[:2])
+    if (line.is_blocked or line.water or line.steep or not ui.nav_flight_clear_of_gates(plane, here, reward[:2])
+            or not mesh.reaches(here, reward[:2], radius=1.4, heights=(top, reward[2]))):
+        return FAILED
+    for point in (here, *_samples(here, reward[:2], .5)):
+        floor = _floor(mesh, point)
+        if floor is None or abs(floor - reward[2]) > 1.25:
+            return FAILED
+    if interrupted():
+        return SKIP
+    # Only recover the walk. The normal observation and chest interaction
+    # must still verify the reward on the next pass.
+    ui._mg_move_to(plane, reward, threshold=1.4, speed='walk', allow_fly=False, timeout=8.)
+    here = _stable_position(ui, plane)
+    if here is None or math.dist(here, reward[:2]) > 1.8 or ui.is_mounted():
+        return FAILED
+    return 'reentered'
+
+
 def clear_camp(ui, spec):
     guards = _guards(spec)
     chests = spec.objects_by_spawner(50030)
@@ -540,6 +643,7 @@ def clear_camp(ui, spec):
     deadline = time.monotonic() + (300 if waves else 180)
     checked = set()
     fights = 0
+    last_win = False
     wave_attempts = {}
     missing_fixes = 0
     wave_seen = False
@@ -553,11 +657,13 @@ def clear_camp(ui, spec):
     visited_anchor = False
     probed = False
     offset = _offset_camp(spec, reward, guards[0])
+    arrival = _arrival_bars(ui, spec, reward)
     # PL20282 finished its last step onto the unlocked chest just as the
     # 180s expired. Allow one last observation after a return walk, without
     # starting another fight, camera search or approach beyond the deadline.
     while returned or time.monotonic() < deadline:
-        state, cleared = _observe(ui, waves, bool(waves and not fights and not checked))
+        state, cleared = _observe(ui, waves, bool(waves and not fights and not checked), arrival)
+        arrival = False
         progress = f', waves={cleared}/{waves}' if cleared is not None else ''
         logger.info(f'T{spec.type:02d} pl={spec.id}: {state}{progress}')
         if state in (FAILED, SKIP):
@@ -631,6 +737,7 @@ def clear_camp(ui, spec):
                 return SKIP
             if result not in ('win', 'none', 'timeout'):
                 return FAILED
+            last_win = result == 'win'
             # PL20126: field_fight returned win at 1/3. Re-read the goal after the spawn gap.
             if result != 'timeout' and interval:
                 ui._mg_settle(interval + 0.5)
@@ -773,7 +880,13 @@ def clear_camp(ui, spec):
             ui.camera_set(bearing(here, spec.pos), threshold=20, trials=2)
             ui._mg_settle(1.)
             continue
-        ui._mg_move_to(spec.plane, reward, threshold=1.4, allow_fly=False, timeout=20.)
+        if (spec.id == 20300 and spec.type == 12 and spec.plane == 101000 and last_win and game_lang() == 'cn'
+                and math.dist(here, (-47.85, 287.9)) <= 1.25):
+            outcome = _river_return(ui, spec, reward, deadline)
+            if outcome != 'reentered':
+                return outcome
+        else:
+            ui._mg_move_to(spec.plane, reward, threshold=1.4, allow_fly=False, timeout=20.)
         if ui.is_in_main() and not ui.is_field_combat():
             if ui.appear(POPUP_CONFIRM):
                 return FAILED

@@ -363,6 +363,77 @@ def test_10176_uses_the_verified_heading_to_exit_tile_fourteen(monkeypatch):
     assert not walk._progress(path[:15], path, False)
 
 
+@pytest.mark.parametrize('bad', [
+    'one_stride', 'wrong_way', 'corner', 'wrong_tile', 'yaw', 'unrelated', 'sideways', 'shift', 'flat', None,
+])
+def test_10176_two_stride_recheck_requires_motion_and_the_centre_in_both_views(bad):
+    import numpy as np
+
+    from tasks.explore.minigames.tiles import _stride_camera
+
+    _, path = _board(10176)
+    rng = np.random.default_rng(26)
+    now = rng.integers(10, 225, size=(81, 370), dtype=np.uint8)
+    if bad == 'flat':
+        now[:, 125:245] = 128
+    before = now.copy()
+    before[:, :104] = rng.integers(10, 225, size=(81, 104), dtype=np.uint8)
+    earlier = np.roll(now, 2, axis=1)
+    if bad == 'unrelated':
+        earlier = rng.integers(10, 225, size=now.shape, dtype=np.uint8)
+    elif bad == 'shift':
+        earlier = np.roll(now, 8, axis=1)
+    elif bad == 'sideways':
+        before[:, 135:235] = rng.integers(10, 225, size=(81, 100), dtype=np.uint8)
+    old_pos = (-269.91, 393.22)
+    if bad == 'wrong_way':
+        old_pos = (-272.6, 393.22)
+    if bad == 'corner':
+        old_pos = (-271.25, 394.1)
+    older = (path[11] if bad == 'wrong_tile' else path[13], old_pos,
+             180. if bad == 'corner' else 258., 67. if bad == 'yaw' else 79., earlier)
+    last = (path[14], (-271.27, 392.55), 270., 79., before)
+    result = _stride_camera(last, path[14], (-272.78, 392.63), 20., now, None if bad == 'one_stride' else older)
+    assert result == (79. if bad is None else 20.)
+
+
+def test_10176_step_sixteen_keeps_the_verified_heading_through_tree_parallax(monkeypatch):
+    import numpy as np
+
+    from tasks.explore.minigames import tiles
+
+    walk, path = _board(10176)
+    ui = walk.ui
+    monkeypatch.setattr(tiles.Timer, 'reached', lambda self: True)
+    walk._pulse = Mock()
+    rng = np.random.default_rng(12)
+    scene = rng.integers(10, 225, size=(720, 1280, 3), dtype=np.uint8)
+    ui.device.image = scene
+    scene_after = scene.copy()
+    scene_after[:, :463] = rng.integers(10, 225, size=(720, 463, 3), dtype=np.uint8)
+
+    def fix(x, z, yaw):
+        return SimpleNamespace(position=(x, z), camera=yaw, local=True, similarity=.98, inlier=.75)
+
+    # 17:17:47–17:17:57. The last two cones agreed with each other
+    # while the previous two measured strides still supported 79 degrees.
+    for n, start, end in [
+        (14, fix(-269.91, 393.22, 79.), fix(-271.27, 392.55, 22.)),
+        (15, fix(-271.27, 392.55, 22.), fix(-272.78, 392.63, 20.)),
+        (16, fix(-272.78, 392.63, 20.), fix(-274.43, 392.25, 20.)),
+    ]:
+        if n == 16:
+            ui.device.image = scene_after
+        walk._expected = (n, 29)
+        walk._count = lambda k=n: (k, 29)
+        fixes = iter([start] * (1 if walk._last_fix else 2) + [end] * 3)
+        ui.minimap.update = lambda *a, **k: next(fixes)
+        assert walk._step(path[n-1], path[n-2])
+        assert walk._progress(path[:n], path, False)
+    assert walk._pulse.call_count == 3
+    assert walk._pulse.call_args.args[0] == pytest.approx(181., abs=.5)
+
+
 def _enclosed_board(bad=''):
     import numpy as np
 

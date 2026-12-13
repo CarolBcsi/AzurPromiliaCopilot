@@ -21,6 +21,10 @@ MG_MARKER_COMPLETE = Asset(
             frame=2, area=(130, 84, 147, 105), color=(144, 175, 124)
             # source='~marker_green_masked.webp'
         ),
+        Template(
+            frame=3, area=(143, 113, 160, 134), color=(136, 165, 140)
+            # source='~marker_fris_masked.webp'
+        ),
     )
 )
 # Unfinished white exploration tent before claiming PL10179
