@@ -176,6 +176,127 @@ def test_empty_upper_bank_does_not_send_the_player_after_the_lower_group(monkeyp
     ui._mg_move_to.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', [
+    'one', 'frozen', 'replay', 'shift', 'camera', 'stale', 'cave', 'wild', 'special', 'close', 'bar',
+    'combo', 'auto', 'lost', 'progress', 'egg', 'gate', 'popup', 'flight', 'boss', 'timeout', None,
+])
+def test_11024_impact_requires_two_more_fresh_quiet_views_before_a_step(monkeypatch, bad):
+    ui, spec, fix = _session(monkeypatch, 11024)
+    guard = spec.object_world_pos(spec.objects_by_tag('monster')[1])
+    start = (390.97, -130.30)
+    fix.position, fix.camera = start, 225.7
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(bank, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    pulses = []
+    move = bank.walk_pulse.side_effect
+
+    def pulse(*args):
+        pulses.append(ui.tick)
+        move(*args)
+
+    def frames(**kw):
+        for _ in range(2):
+            ui.tick += 1
+            image = ui.device.image
+            image[120:240, 240:420] = ui.tick * 40 % 255
+            if ui.tick == 1:
+                fix.position, fix.camera = (391.66, -130.52), 223.6
+            if ui.tick == 2:
+                fix.position, fix.camera = (391.81, -130.65), 225.2
+            if ui.tick in (3, 4):
+                bank.walk_pulse.assert_not_called()
+                ui.camera_set.assert_not_called()
+                fix.position = (391.79, -130.62)
+                if bad == 'frozen':
+                    image[120:240, 240:420] = 170
+                if bad == 'replay' and ui.tick == 3:
+                    image[120:240, 240:420] = 80
+                if bad == 'shift':
+                    fix.position = (392.45, -130.65)
+                if bad == 'camera':
+                    fix.camera = 246.
+            if ui.tick == 4:
+                if bad == 'one':
+                    return
+                if bad == 'stale':
+                    fix.local = False
+                if bad == 'cave':
+                    ui.nav_height_here.return_value = 138.
+                if bad == 'wild':
+                    ui.field_kibo_plates.return_value = [object()]
+                if bad == 'special':
+                    ui.field_special_kibo.return_value = 'special'
+                if bad == 'close':
+                    monkeypatch.setattr(bank, '_close_plate', lambda _: True)
+                if bad == 'bar':
+                    monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: [EnemyBar(1046, 17, 94, 5)])
+                if bad == 'combo':
+                    ui.is_combo.return_value = True
+                if bad == 'auto':
+                    ui.is_auto_fighting.return_value = True
+                if bad in ('lost', 'progress'):
+                    monkeypatch.setattr(stronghold, 'progress', lambda *a: None if bad == 'lost' else (1, 0))
+                if bad == 'egg':
+                    ui.interact_rows.return_value = [1]
+                if bad == 'gate':
+                    ui.nav_flight_clear_of_gates.return_value = False
+                if bad == 'popup':
+                    ui.appear.side_effect = lambda *a, **k: True
+                if bad == 'flight':
+                    ui.is_flying.return_value = True
+                if bad == 'boss':
+                    monkeypatch.setattr(bank, 'boss_hp_ratio', lambda _: .8)
+                if bad == 'timeout':
+                    clock.now = 40.
+            yield
+
+    ui.loop.side_effect = frames
+    bank.walk_pulse.side_effect = pulse
+    result = bank.observe_upper_guard(ui, spec, start, guard, (0, 0), 30.)
+    assert result == ('watch' if bad is None else SKIP if bad in ('wild', 'special', 'close') else FAILED)
+    if bad is None:
+        assert pulses[0] == 4 and len(pulses) <= 5
+        assert math.dist(fix.position, bank.LOOKOUT[11024]) <= .85
+    else:
+        bank.walk_pulse.assert_not_called()
+        ui.camera_set.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['reentry', 'far', 'other_bank', 'water', 'detour', 'gate', 'hole'])
+def test_11024_displacement_never_reanchors_at_an_unverified_position(monkeypatch, bad):
+    ui, spec, fix = _session(monkeypatch, 11024)
+    start = (390.97, -130.30)
+    fix.position, fix.camera = (391.81, -130.65), 225.2
+    if bad == 'far':
+        start = (390., -131.2)
+    if bad == 'other_bank':
+        start, fix.position = (391., -130.), (391., -129.)
+    if bad == 'gate':
+        ui.nav_gate_at.side_effect = lambda plane, p: 391.2 <= p[0] <= 391.5
+    walk = ui.nav_walk(spec.plane)
+    if bad == 'water':
+        line = walk.line
+        monkeypatch.setattr(walk, 'line', lambda a, b: SimpleNamespace(water=True) if a == start
+                            and b == fix.position else line(a, b))
+    if bad == 'detour':
+        route = walk.mesh.route
+        monkeypatch.setattr(walk.mesh, 'route', lambda a, b, **kw: SimpleNamespace(status='mesh', points=[a, b])
+                            if a == start and b == fix.position else route(a, b, **kw))
+    if bad == 'hole':
+        floor = bank._surface
+        monkeypatch.setattr(bank, '_surface', lambda mesh, pid, p: None if 391.2 <= p[0] <= 391.5
+                            and p[1] < -130.3 else floor(mesh, pid, p))
+    assert bank._approach(ui, spec, start, None if bad == 'reentry' else (0, 0), time.monotonic() + 30.) == FAILED
+    assert ui.loop.call_count == 1
+    bank.walk_pulse.assert_not_called()
+    ui.camera_set.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
 FAR = EnemyBar(423, 146, 83, 2)
 CLOSE = EnemyBar(611, 266, 61, 5)
 FIRST_STEP = (-73.44, 558.31)

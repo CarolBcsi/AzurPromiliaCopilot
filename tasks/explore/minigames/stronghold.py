@@ -702,7 +702,7 @@ def _watch_local_guard(ui, spec, spawns, fix, cleared, deadline):
 def clear_stronghold(ui, spec):
     from tasks.combat.field import FIELD_ENGAGE
     from tasks.explore.minigames.camps import _close_plate
-    from tasks.explore.minigames.stronghold_edge import guard_bout, upper_approach, upper_arrival
+    from tasks.explore.minigames.stronghold_edge import guard_bout, guard_destination, upper_approach, upper_arrival
     from tasks.map.resource.resource import angle_diff, bearing
 
     treasure = spec.objects_by_spawner(6040908, 6040909)
@@ -713,7 +713,8 @@ def clear_stronghold(ui, spec):
             or params.get('challengetag02') != 'puzzle_stronghold_chest'):
         return SKIP
     target = spec.object_world_pos(treasure[0])
-    if spec.id == 20094 and game_lang() == 'cn' and not upper_arrival(ui, spec):
+    check_edge = spec.id in (20091, 20093, 20094) and game_lang() == 'cn'
+    if check_edge and not upper_arrival(ui, spec):
         return SKIP
     ui._mg_dismount()
     # PL11015: two bars on arrival, then two thin unreadable frames as
@@ -738,7 +739,7 @@ def clear_stronghold(ui, spec):
     # PL20090 progressed after the third short encounter at both 0/3
     # and 1/3. PL20322 spent six encounters at 0/3. PL20320 has its
     # own two-level lookout and a longer first fight.
-    bounded = game_lang() == 'cn' and spec.id in (11017, 20090, 20091, 20092, 20094, 20322)
+    bounded = check_edge or (game_lang() == 'cn' and spec.id in (11017, 20090, 20092, 20322))
     high = -1
     bouts = 0
     reviewed = False
@@ -937,7 +938,7 @@ def clear_stronghold(ui, spec):
                 previous = None
                 continue
             return FAILED
-        if spec.id == 20094 and game_lang() == 'cn' and not upper_approach(ui, spec, fix, guard):
+        if check_edge and not upper_approach(ui, spec, fix, guard):
             return FAILED
         remaining.remove(guard)
         if spec.id in (11024, 11025) and game_lang() == 'cn':
@@ -953,7 +954,8 @@ def clear_stronghold(ui, spec):
         if rechecked and (math.dist(fix.position, guard[:2]) > 21. or not _nest_path(ui, spec, fix.position, guard)):
             return FAILED
         turned = False
-        if not ui._mg_move_to(spec.plane, guard, threshold=3.0, allow_fly=False, timeout=20.):
+        point, radius = guard_destination(spec, guard)
+        if not ui._mg_move_to(spec.plane, point, threshold=radius, allow_fly=False, timeout=20.):
             if reviewed or rechecked or not cleared or cleared != len(guards) - 1 or game_lang() != 'cn':
                 return FAILED
             outcome = _recheck_guard(ui, spec, guard, len(guards), deadline)

@@ -437,9 +437,22 @@ def test_pl20094_flyby_during_arrival_requires_current_guard_and_objective(monke
 
 @pytest.mark.parametrize('miss', [(664.4, 1033.5), (671., 977.9)])
 def test_pl20091_stop_chasing_before_and_after_leaving_the_objective(monkeypatch, miss):
+    from tasks.map.route.walk import load_walk
+
     ui, spec, fix, _ = _scene(monkeypatch, 20091)
     fix.position = (656.74, 1080.79)
     ui.is_combo.return_value = True
+    ui.is_mounted.return_value = ui.is_flying.return_value = ui.nav_gate_at.return_value = False
+    ui.nav_walk.side_effect = load_walk
+    ui.minimap.observer = ui._mg_camp_pursuit = None
+    ui.device.has_cached_screenshot.return_value = True
+
+    def frames(**kw):
+        for i in range(5):
+            ui.device.image[120:240, 240:420] = 45 * i
+            yield None
+
+    ui.loop.side_effect = frames
     monkeypatch.setattr(stronghold, 'progress', lambda *args: (0, 0))
 
     def chase(**kwargs):

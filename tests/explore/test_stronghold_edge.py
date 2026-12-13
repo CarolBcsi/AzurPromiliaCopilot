@@ -1,4 +1,5 @@
-"""PL20094 upper encounter and the observed fall towards a separate river camp."""
+"""Surveyed T29 approaches and the observed falls towards separate camps."""
+import math
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -28,9 +29,9 @@ UNSAFE = (
 )
 
 
-def _session(monkeypatch, start=ARRIVAL):
+def _session(monkeypatch, start=ARRIVAL, *, pid=20094):
     ui = Mock()
-    spec = minigame_spec(20094)
+    spec = minigame_spec(pid)
     ui._mg_camp_pursuit = None
     ui.minimap.observer = None
     ui.device.image = np.zeros((720, 1280, 3), np.uint8)
@@ -39,6 +40,7 @@ def _session(monkeypatch, start=ARRIVAL):
     ui.nav_flight_clear_of_gates.return_value = True
     ui.nav_walk.side_effect = load_walk
     ui.nav_gate_at.return_value = ui.is_flying.return_value = ui.is_mounted.return_value = False
+    ui.nav_height_here.return_value = None
     ui.field_special_kibo.return_value = None
     ui.field_kibo_plates.return_value = []
     ui.is_field_combat.return_value = False
@@ -164,7 +166,7 @@ def test_20094_active_bout_checks_every_controller_step_and_restores_hooks(monke
     ui.device.click.assert_not_called()
 
 
-@pytest.mark.parametrize('pid', [20091, 20322, 20094])
+@pytest.mark.parametrize('pid', [20090, 20322, 20094])
 def test_other_groups_and_jp_keep_the_original_budget(monkeypatch, pid):
     ui, _ = _session(monkeypatch)
     if pid == 20094:
@@ -175,3 +177,103 @@ def test_other_groups_and_jp_keep_the_original_budget(monkeypatch, pid):
     ui.field_fight.assert_called_once_with(provoke=False, timeout=24., shiny_action='abort')
     assert edge.upper_approach(ui, spec, ui.current, (0., 0., 0.))
     ui.minimap.update.assert_not_called()
+
+
+@pytest.mark.parametrize('pid,entry,late', [
+    (20091, (652.03, 1082.42), (675.98, 1058.35)),  # 9.52m from group 6030
+    (20091, (656., 1083.21), (683.49, 1063.2)),  # 3.05m from 6030 at 1/3
+    (20091, (654.31, 1083.3), (686.77, 1073.17)),
+    (20091, (653.5, 1084.28), (635.69, 1067.11)),  # 285.23m roof
+    (20093, (885.8, 1117.25), (897.31, 1124.87)),  # fell to 186.56m
+    (20093, (884.11, 1121.48), (900.73, 1128.86)),
+    (20093, (888.42, 1119.73), (882.54, 1147.08)),
+    (20093, (884.11, 1121.48), (883.24, 1145.52)),  # final off-mesh fix
+])
+def test_20091_and_20093_stop_before_foreign_groups_and_loss_of_floor(monkeypatch, pid, entry, late):
+    ui, spec = _session(monkeypatch, entry, pid=pid)
+    assert edge.upper_arrival(ui, spec)
+    ui.device.has_cached_screenshot.return_value = True
+    ui.is_combo.return_value = True
+
+    def fight(**kw):
+        ui.current.position = late
+        ui._mg_camp_pursuit.hold(ui, [EnemyBar(660, 200, 80, 5)])
+        pytest.fail('A displaced combo must not continue the encounter')
+
+    ui.field_fight.side_effect = fight
+    assert edge.guard_bout(ui, spec, 24.) == FAILED
+    ui.field_fight.assert_called_once_with(provoke=False, timeout=24., shiny_action='abort')
+    assert ui.minimap.observer is None and ui._mg_camp_pursuit is None
+    assert stronghold.clear_stronghold(ui, spec) == SKIP
+    ui._mg_dismount.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
+def test_20093_upper_group_only_and_no_grid_jump_to_the_lower_coordinate(monkeypatch):
+    ui, spec = _session(monkeypatch, (885.8, 1117.25), pid=20093)
+    lower, upper = [spec.object_world_pos(o) for o in spec.objects_by_tag('monster')]
+    assert edge.upper_approach(ui, spec, ui.current, upper)
+    assert not edge.upper_approach(ui, spec, ui.current, lower)
+    assert edge.guard_destination(spec, upper) == (upper, 3.)
+    assert edge.guard_destination(spec, lower) == (lower, 3.)
+    ui.device.has_cached_screenshot.return_value = False
+    ui.field_fight.return_value = 'none'
+    assert edge.guard_bout(ui, spec, 24.) == 'none'
+    ui.field_fight.assert_called_once_with(provoke=False, timeout=FIELD_ENGAGE - 1., shiny_action='abort')
+
+
+@pytest.mark.parametrize('start', [(652.03, 1082.42), (653.5, 1084.28), (656.74, 1080.79), (657.686, 1080.645)])
+def test_20091_west_stand_uses_the_actual_approach_and_preserves_spawn(monkeypatch, start):
+    ui, spec = _session(monkeypatch, start, pid=20091)
+    guards = [spec.object_world_pos(o) for o in spec.objects_by_tag('monster')]
+    ui.nav_height_here.return_value = edge._floor(ui.nav_walk(spec.plane).mesh, start)
+    for guard in guards[:2]:
+        assert edge.guard_destination(spec, guard) == (guard, 3.)
+        assert edge.upper_approach(ui, spec, ui.current, guard)
+    west = guards[-1]
+    target, radius = edge.guard_destination(spec, west)
+    assert west[:2] == (635.69, 1067.11) and target == edge.WEST_STAND
+    assert math.dist(target[:2], west[:2]) + radius < 3.
+    assert edge._floor(ui.nav_walk(spec.plane).mesh, target[:2]) == pytest.approx(target[2], abs=.05)
+    assert edge.upper_approach(ui, spec, ui.current, west)
+    assert not edge.upper_approach(ui, spec, ui.current, target)
+    ui.nav_height_here.return_value += 4.
+    assert not edge.upper_approach(ui, spec, ui.current, west)
+    monkeypatch.setattr(edge, 'game_lang', lambda: 'jp')
+    assert edge.guard_destination(spec, west) == (west, 3.)
+
+
+@pytest.mark.parametrize('bad', ['blocked', 'gap', 'gate', 'stale', 'plate', 'special', 'different_guard'])
+def test_20091_no_shortcut_across_an_unverified_west_leg(monkeypatch, bad):
+    ui, spec = _session(monkeypatch, (652.77, 1082.53), pid=20091)
+    west = spec.object_world_pos(spec.objects_by_tag('monster')[-1])
+    assert edge.upper_approach(ui, spec, ui.current, west)
+    if bad == 'blocked':
+        ui.nav_flight_clear_of_gates.side_effect = lambda _, a, b: b[0] > 643.
+    if bad == 'gap':
+        floor = edge._floor
+        monkeypatch.setattr(edge, '_floor', lambda m, p: None if 642. < p[0] < 643. else floor(m, p))
+    if bad == 'gate':
+        ui.nav_gate_at.side_effect = lambda plane, p: p == edge.WEST_STAND[:2]
+    if bad == 'stale':
+        ui.current.local = False
+    if bad == 'plate':
+        ui.field_kibo_plates.return_value = [1]
+    if bad == 'special':
+        ui.field_special_kibo.return_value = ('rare',)
+    if bad == 'different_guard':
+        west = (*west[:2], 285.23)
+    assert not edge.upper_approach(ui, spec, ui.current, west)
+    ui._mg_move_to.assert_not_called()
+
+
+def test_20091_uses_the_west_stand_only_for_the_original_west_guard(monkeypatch):
+    ui, spec = _session(monkeypatch, (639., 1069.2), pid=20091)
+    monkeypatch.setattr(stronghold, 'progress', lambda *args: (1, 0))
+    monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: [])
+    ui._mg_move_to.return_value = False
+    assert stronghold.clear_stronghold(ui, spec) == FAILED
+    ui._mg_move_to.assert_called_once_with(101000, edge.WEST_STAND, threshold=.4, allow_fly=False, timeout=20.)
+    ui.field_fight.assert_not_called()
+    ui.device.click.assert_not_called()

@@ -91,7 +91,7 @@ def island_target(target):
     return replace(target, position=ISLAND, height=y)
 
 
-def _view(ui, spec, walk, expected, *, contact=None, deadline=math.inf):
+def _view(ui, spec, walk, expected, *, contact=None, stationary=None, deadline=math.inf):
     """No movement unless two fresh fixes agree on the bank, protection and objective."""
     previous = None
     guarded = spec.id == 11025 and expected == (0, 0)
@@ -134,6 +134,14 @@ def _view(ui, spec, walk, expected, *, contact=None, deadline=math.inf):
             previous = None
             continue
         sample = image[60:600:8, 150:1100:8]
+        if stationary is not None:
+            anchor, camera, prior = stationary
+            if (math.dist(here, anchor) > .6 or abs(angle_diff(camera, fix.camera)) >= 8.
+                    or math.dist(here, ISLAND) > 1.5):
+                return FAILED
+            if np.count_nonzero(cv2.absdiff(sample, prior).max(axis=2) > 20) < 8:
+                previous = None
+                continue
         if (previous and previous[0] == (state, close) and math.dist(previous[1], here) <= .35
                 and abs(angle_diff(previous[2], fix.camera)) < 8.
                 and np.count_nonzero(cv2.absdiff(sample, previous[3]).max(axis=2) > 20) >= 8):
@@ -144,6 +152,26 @@ def _view(ui, spec, walk, expected, *, contact=None, deadline=math.inf):
             return fix, state
         previous = (state, close), here, fix.camera, sample.copy()
     return FAILED
+
+
+def _island_displacement(ui, spec, walk, start, end):
+    """Only consider a second stationary pair on the same small patch of the landing bank."""
+    if (spec.id != 11024 or math.dist(start, end) > 1.2 or max(math.dist(p, ISLAND) for p in (start, end)) > 1.5
+            or not _bank_path(walk, spec.id, start) or not ui.nav_flight_clear_of_gates(spec.plane, start, end)):
+        return False
+    line = walk.line(start, end)
+    if line.water or line.steep or line.is_blocked:
+        return False
+    heights = []
+    for pos in (start, *_samples(start, end, .2)):
+        floor = _surface(walk.mesh, spec.id, pos)
+        if floor is None or ui.nav_gate_at(spec.plane, pos) or math.dist(pos, (385., -128.8)) < 5.:
+            return False
+        heights.append(floor)
+    if max(heights) - min(heights) > .35:
+        return False
+    path = walk.mesh.route(start, end, heights=(heights[0], heights[-1]), radius=.55)
+    return path.status == 'mesh' and path.points == [end] and not hasattr(path.points[0], 'kind')
 
 
 def upper_contact(ui, spec, here, state, deadline):
@@ -174,6 +202,17 @@ def _approach(ui, spec, here, expected, deadline):
     if isinstance(arrived, str):
         return arrived
     fix, state = arrived
+    if (spec.id == 11024 and expected == (0, 0) and math.dist(here, fix.position) > .6
+            and _island_displacement(ui, spec, walk, here, fix.position)):
+        # 05:28:05–07: an impact displaced the player .91m before the
+        # first pair settled. Stay still and require two more quiet frames.
+        here = fix.position
+        stationary = here, fix.camera, ui.device.image[60:600:8, 150:1100:8].copy()
+        logger.info(f'T29 pl=11024: verify the island again without moving from {here}')
+        arrived = _view(ui, spec, walk, expected, stationary=stationary, deadline=deadline)
+        if isinstance(arrived, str):
+            return arrived
+        fix, state = arrived
     if math.dist(here, fix.position) > .6:
         return FAILED
     for _ in range(5):
