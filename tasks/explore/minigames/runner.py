@@ -1857,6 +1857,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def solve_t09_spirit_steps(self, spec: MinigameSpec) -> str:
         """祭火之坛. Each 调查 toggles several fires, so a missed or repeated tap invalidates the plan."""
         from tasks.explore.minigames.altar import fire_child_plan
+        from tasks.explore.minigames.altar_fire import approach_altar_fire
         from tasks.explore.minigames.fire_approach import approach_first_fire
         from tasks.map.route.navmesh import WATER_TAG
 
@@ -1987,7 +1988,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             # PL20239 spans 32 m; walking the full leg at 1.3 m/s can expire before
             # the last fire. Slow down for the close approach.
             speed = 'run' if math.dist(here, pos[:2]) > 9 else 'walk'
-            short = approach_first_fire(self, spec, here, pos, walk) if not i and not child else None
+            short = None
+            if child:
+                short = approach_altar_fire(self, spec, node, here)
+            elif not i:
+                short = approach_first_fire(self, spec, here, pos, walk)
             if short is False:
                 return FAILED
             if short is None:

@@ -100,6 +100,98 @@ def _entry_pose(npc, chick):
     return outside, face
 
 
+def _recover_transform(ui, spec, npc, chick):
+    """PL10101: a late stride can leave the chick outside the three-metre interaction range."""
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.cage_route import _floor, _samples
+    from tasks.explore.minigames.camps import _close_plate, _protected
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+    from tasks.map.control.waypoint import MotionModel
+
+    if (game_lang() != 'cn' or spec.id != 10101 or spec.type != 5 or spec.plane != 100000
+            or npc != spec.pos or chick.spawner != 281 or not ui._has_nav_context()):
+        return False
+    bird = spec.object_world_pos(chick)
+    # 00:07: at (-362.73,-350.66) the player faced 77°, with the chick at
+    # 217° and 3.34 m away. At the point below the prompt was visible in
+    # repeated frames of the 17:46 run, with both characters in reach.
+    stand = (-363.32, -351.20)
+    if (math.dist(stand, npc[:2]) > .85 or math.dist(stand, bird[:2]) > 2.7
+            or getattr(ui.device.image, 'shape', ()) != (720, 1280, 3)):
+        return False
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return False
+    previous = last_view = None
+    stepped = False
+    for _ in ui.loop(skip_first=False, timeout=Timer(7., count=5)):
+        image = ui.device.image
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui._mg_is_challenge_hud()
+                or ui.is_mounted() or ui.is_flying() or ui.is_field_combat() or ui.is_auto_fighting()
+                or ui.is_combo() or enemy_bars(image)):
+            return False
+        fix = ui.minimap.update(image, rotation=True)
+        here = fix.position
+        if (not fix.local or fix.plane != spec.plane or here is None or fix.camera is None
+                or fix.similarity < .68 or fix.inlier < .42 or _protected(ui) or _close_plate(image)
+                or ui.nav_gate_at(spec.plane, here)):
+            return False
+        floor = _floor(mesh, here)
+        height = ui.nav_height_here(here)
+        if (floor is None or abs(floor - npc[2]) > .6
+                or (height is not None and abs(height - floor) > 1.)):
+            return False
+        view = image[120:540:8, 240:1060:8].tobytes()
+        if view == last_view:
+            continue
+        last_view = view
+        stable = (previous and math.dist(previous[0].position, here) <= .2
+                  and abs(angle_diff(previous[0].camera, fix.camera)) < 8.)
+        gap = math.dist(here, stand)
+        if not stepped:
+            if (not .55 <= gap <= 1. or math.dist(here, (-362.73, -350.66)) > .3
+                    or not WorldInteraction_4101.range < math.dist(here, bird[:2]) <= 3.6
+                    or fix.rotation is None or abs(angle_diff(bearing(here, bird), fix.rotation)) < 120.
+                    or OCR_MG_INTERACT.detect_and_ocr(image)):
+                return False
+            if not stable or abs(angle_diff(previous[0].rotation, fix.rotation)) > 10.:
+                previous = fix, None
+                continue
+            line = walk.line(here, stand)
+            if (line.is_blocked or line.water or line.steep or ui.nav_gate_at(spec.plane, stand)
+                    or not ui.nav_flight_clear_of_gates(spec.plane, here, stand)):
+                return False
+            for point in _samples(here, stand, .1):
+                y = _floor(mesh, point)
+                if y is None or abs(y - floor) > .2:
+                    return False
+            logger.info(f'T05 pl=10101: step back towards Guagua from {here}')
+            heading = bearing(here, stand) - fix.camera - GotoController.CONE_OFFSET
+            walk_pulse(ui.device, heading, min(420, round(1000 * (gap - .15) / MotionModel.WALK_SPEED)))
+            stepped = True
+            previous = None
+            continue
+        # The 22:23 approach coasted a further 0.79 m along the pair.
+        # Its sole transform row was below a separate map label at y=226.
+        if gap > .85 or math.dist(here, npc[:2]) > 1.05 or math.dist(here, bird[:2]) > 2.8:
+            previous = None
+            continue
+        rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image) if 300 <= r.center[1] <= 428]
+        if not rows:
+            previous = None
+            continue
+        if (len(rows) != 1 or rows[0].ocr_text.strip() != WorldInteraction_4101.cn
+                or math.dist(rows[0].center, (824, 364)) > 10):
+            return False
+        if stable and math.dist(previous[1], rows[0].center) < 8:
+            logger.info('T05 pl=10101: verified 奇波变身 after returning to Guagua')
+            ui.device.click(rows[0].button)
+            return True
+        previous = fix, rows[0].center
+    return False
+
+
 def _engage(ui, spec, npc):
     ui._mg_dismount()
     here = ui.minimap.position
@@ -131,7 +223,7 @@ def _engage(ui, spec, npc):
     if not ui.is_in_main() or ui.is_field_combat():
         return False
     ui._mg_face_nearby(face)
-    return _tap_transform(ui, spec)
+    return _tap_transform(ui, spec) or _recover_transform(ui, spec, npc, chicks[0])
 
 
 def _reply_icon(row):

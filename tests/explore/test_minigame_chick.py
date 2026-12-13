@@ -123,6 +123,107 @@ def test_t05_reposition_alone_never_confirms_missing_prompt():
     ui.device.click.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', [
+    'jp', 'other', 'missing', 'wrong_layer', 'water', 'slope', 'wall', 'gate', 'moving', 'turning', 'facing',
+    'unreadable', 'frozen', 'weak', 'wrong_plane', 'global', 'already_in_range', 'early_row', 'battle', 'wild',
+    'special', 'popup', 'mounted', 'flying', 'active', 'no_move', 'one_after', 'frozen_after', 'bad_label',
+    'ambiguous', 'off_centre', 'shifted', 'late_plate', 'late_special', 'late_bars', 'late_popup', 'coast', None,
+])
+def test_10101_one_short_return_after_coasting_past_the_pair(monkeypatch, bad):
+    import numpy as np
+
+    from tasks.explore.minigames import cage_route, camps, runner
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(10101)
+    if bad == 'other':
+        spec = replace(spec, id=10105)
+    ui = _ui()
+    ui.minimap.position = (-364.67, -351.47)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.interact_rows.return_value = []
+    ui.nav_walk.side_effect = load_walk
+    ui.nav_gate_at.return_value = bad == 'gate'
+    ui.nav_flight_clear_of_gates.return_value = bad != 'wall'
+    ui.is_mounted.return_value = bad == 'mounted'
+    ui.is_flying.return_value = bad == 'flying'
+    ui.is_auto_fighting.return_value = False
+    ui.is_combo.return_value = bad == 'battle'
+    ui._mg_is_challenge_hud.return_value = bad == 'active'
+    ui.field_kibo_plates.return_value = [object()] if bad == 'wild' else []
+    pulse = MagicMock()
+    monkeypatch.setattr(chick, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    monkeypatch.setattr(chick, 'walk_pulse', pulse)
+    if bad == 'missing':
+        ui.nav_walk.side_effect = lambda _: None
+    if bad == 'water':
+        ui.nav_walk.side_effect = lambda pid: SimpleNamespace(mesh=load_walk(pid).mesh,
+                                                              line=lambda *a: SimpleNamespace(is_blocked=False,
+                                                                                              water=True))
+    if bad == 'slope':
+        original = cage_route._floor
+        monkeypatch.setattr(cage_route, '_floor', lambda m, p: original(m, p) if p[0] > -363. else 106.)
+    frame = 0
+
+    def frames(skip_first, timeout):
+        nonlocal frame
+        if ui._mg_face_nearby.call_count == 0 or ui.interact_rows.call_count < 4:
+            yield from range(2)
+            return
+        for frame in range(1, 4 if bad == 'one_after' else 5):
+            if bad != 'frozen' and (not pulse.called or bad != 'frozen_after'):
+                ui.device.image[120, 240] = frame
+            yield None
+
+    def update(*a, **k):
+        pos = (-362.73, -350.66) if not pulse.called or bad == 'no_move' else (-363.32, -351.2)
+        if bad == 'coast' and pulse.called:
+            pos = (-363.27, -351.99)
+        if bad == 'already_in_range' and frame:
+            pos = (-363.32, -351.2)
+        if bad == 'moving' and frame % 2:
+            pos = (-362.93, -350.53)
+        camera = 234. if bad == 'turning' and frame % 2 else 254.
+        rotation = None if bad == 'unreadable' else (217. if bad == 'facing' else 77.)
+        return SimpleNamespace(position=pos, local=bad != 'global', plane=0 if bad == 'wrong_plane' else spec.plane,
+                               camera=camera, rotation=rotation, similarity=.95,
+                               inlier=.31 if bad == 'weak' and frame else .75)
+
+    def rows(_):
+        if not pulse.called:
+            return [object()] if bad == 'early_row' else []
+        centre = (824, 364)
+        if bad == 'off_centre':
+            centre = (880, 364)
+        if bad == 'shifted' and frame == 4:
+            centre = (832, 364)
+        label = '奇波变身中' if bad == 'bad_label' else '奇波变身'
+        row = SimpleNamespace(ocr_text=label, center=centre, button='start')
+        return [SimpleNamespace(center=(759, 226))] + [row] * (2 if bad == 'ambiguous' else 1)
+
+    ui.minimap.update.side_effect = update
+    ui.loop.side_effect = frames
+    ui.nav_height_here.side_effect = lambda _: 114. if bad == 'wrong_layer' and frame else 105.3
+    ui.appear.side_effect = lambda _: (bad == 'popup' and frame > 0) or (bad == 'late_popup' and frame == 4)
+    ui.field_special_kibo.side_effect = lambda: (
+        'rare' if bad == 'special' or (bad == 'late_special' and frame == 4) else None)
+    monkeypatch.setattr(camps, '_close_plate', lambda _: bad == 'late_plate' and frame == 4)
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [1] if bad == 'late_bars' and frame == 4 else [])
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
+    assert chick._engage(ui, spec, spec.pos) is (bad in (None, 'coast'))
+    assert ui._mg_move_to.call_count == 2 and ui.interact_rows.call_count == 4
+    if bad in ('no_move', 'one_after', 'frozen_after', 'bad_label', 'ambiguous', 'off_centre', 'shifted',
+               'late_plate', 'late_special', 'late_bars', 'late_popup', 'coast', None):
+        pulse.assert_called_once_with(ui.device, pytest.approx(-23.5, abs=.5), 420)
+    else:
+        pulse.assert_not_called()
+    if bad in (None, 'coast'):
+        ui.device.click.assert_called_once_with('start')
+    else:
+        ui.device.click.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
 def test_t05_waits_for_matching_total_and_two_zeroes(monkeypatch):
     ui = _ui()
     ui.is_in_main.return_value = False

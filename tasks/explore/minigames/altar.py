@@ -516,7 +516,8 @@ def altar(ui, spec: MinigameSpec):
     origin = spec.object_world_pos(main[0])
     if not _walk(ui, spec, origin, 2.2):
         return FAILED
-    if not _active(ui):
+    entered = not _active(ui)
+    if entered:
         if not _interact_at_pillar(ui, spec, origin, START_ALTAR):
             return FAILED
         if not ui.is_in_main():
@@ -542,6 +543,16 @@ def altar(ui, spec: MinigameSpec):
             if _count(ui, goals=goals) != before:
                 return FAILED
             # A bare pillar has no puzzle in the data. Use its own verified repair prompt.
+            # A 0/1 fire objective says nothing about the six individual
+            # toggles. On re-entry only an already available repair is safe.
+            resume_fire = (child.id == 10174 and spec.id == 10200 and game_lang() == 'cn'
+                           and ui._has_nav_context() and (not entered or before != 0))
+            if resume_fire:
+                logger.info('T14 pl=10200: fire state unknown on resume, checking only for repair')
+                if (not _press(ui, pillar, REPAIR)
+                        or _count(ui, wait=5., goals=goals) != before + 1):
+                    return FAILED
+                continue
             if len(child.objects) > 1:
                 result = _child(ui, child, before, goals)
                 if result != DONE:
