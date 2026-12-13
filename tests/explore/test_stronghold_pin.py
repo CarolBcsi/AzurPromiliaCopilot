@@ -17,8 +17,8 @@ from tests.explore.test_stronghold import _scene
 HERE = (-42.08, 1193.71)
 
 
-def _session(monkeypatch, case=None):
-    ui, spec, fix, _ = _scene(monkeypatch, 20090)
+def _session(monkeypatch, case=None, pl=20090):
+    ui, spec, fix, _ = _scene(monkeypatch, pl)
     target = spec.object_world_pos(spec.objects_by_spawner(6040908)[0])
     ui.is_auto_fighting.return_value = ui.is_mounted.return_value = ui.is_flying.return_value = False
     ui._mg_is_challenge_hud.return_value = True
@@ -33,6 +33,9 @@ def _session(monkeypatch, case=None):
     if case != 'no_label':
         ui.device.image[353:376, 787:839] = get_button(MG_NEST_QUESTION).templates[0].image
     fix.position = (-43.05, 1194.36) if case == 'far' else HERE
+    if pl == 20322:
+        ui.nav_height_here.return_value = 233.3 if case == 'layer' else 236.28
+        fix.position = (681.19, -58.48) if case == 'far' else (681., -58.48)
     ui.field_kibo_plates.side_effect = lambda: [1] if case == 'wild' else []
     ui.field_special_kibo.side_effect = lambda: 'special' if case == 'special' else None
     ui.is_mounted.return_value = case == 'mounted'
@@ -55,6 +58,13 @@ def _session(monkeypatch, case=None):
                                  button='treasure')
         marker = SimpleNamespace(ocr_text='788m', center=(965, 506), box=(941, 495, 990, 517), score=.99,
                                  button='pin')
+        if pl == 20322 and case != 'wrong_side':
+            marker = SimpleNamespace(ocr_text='1117m', center=(964, 214), box=(938, 200, 991, 228), score=.999,
+                                     button='pin')
+            if case == 'too_short':
+                marker.ocr_text = '117m'
+            if case == 'drift':
+                marker.ocr_text = f'{1117 + ui.turn}m'
         if case == 'egg':
             action.ocr_text = '神秘的蛋？？'
         if case == 'extra':
@@ -111,6 +121,19 @@ def test_20090_tag_needs_a_verified_isolated_treasure(monkeypatch, bad):
     ui.field_fight.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'wrong_side', 'too_short', 'drift', 'egg', 'extra', 'weak_pin', 'no_label', 'special',
+    'wall', 'far', 'layer', 'close', 'wild', 'frozen', 'jp', 'mounted', 'combo', 'gate', 'weak',
+])
+def test_20322_upper_pin_needs_an_isolated_nest_and_stable_four_digit_distance(monkeypatch, bad):
+    ui, spec, target, fix = _session(monkeypatch, bad, pl=20322)
+    reader = pin.NestPin()
+    seen = [reader.read(ui, spec, fix.position, target) for _ in ui.loop()]
+    expected = [None] * 6 if bad else [None] + [(124, 'treasure')] * 5
+    assert seen == expected
+    ui.device.click.assert_not_called()
+
+
 @pytest.mark.parametrize('point', [HERE, (-42.18, 1194.25), (-42.88, 1194.36)])
 @pytest.mark.parametrize('bad', ['wall', 'water', 'detour', 'gap', 'layer', None])
 def test_20090_same_nest_requires_dry_ground_over_the_whole_short_path(monkeypatch, point, bad):
@@ -151,9 +174,10 @@ def test_20090_reading_is_stateful_and_cannot_bridge_a_lost_view(monkeypatch, ba
     ui.device.click.assert_not_called()
 
 
+@pytest.mark.parametrize('pl', [20090, 20322])
 @pytest.mark.parametrize('case', ['unconfirmed', 'partial', 'no_label', 'extra', 'one_row', 'confirmed'])
-def test_20090_no_treasure_credit_from_the_distance_or_a_click_alone(monkeypatch, case):
-    ui, spec, target, _ = _session(monkeypatch, case)
+def test_no_treasure_credit_from_the_distance_or_a_click_alone(monkeypatch, pl, case):
+    ui, spec, target, _ = _session(monkeypatch, case, pl)
 
     def progress(ui, groups):
         assert groups == 3

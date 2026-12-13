@@ -397,8 +397,15 @@ def test_pl11021_checks_layer_and_egg_separation_before_acting(monkeypatch, poin
 @pytest.mark.parametrize('bad', ['none', 'plate', 'special', 'stale', 'no_hud'])
 def test_pl20094_flyby_during_arrival_requires_current_guard_and_objective(monkeypatch, bad):
     from tasks.combat.field import FIELD_ENGAGE
+    from tasks.explore.minigames import stronghold_edge
 
     ui, spec, fix, _ = _scene(monkeypatch, 20094)
+    # This trace tests the observation window only. The recorded lower
+    # approach itself is now rejected in test_stronghold_edge.py.
+    monkeypatch.setattr(stronghold_edge, 'upper_arrival', lambda *_: True)
+    monkeypatch.setattr(stronghold_edge, 'upper_approach', lambda *_: True)
+    monkeypatch.setattr(stronghold_edge, 'guard_bout', lambda obj, _, timeout: obj.field_fight(
+        provoke=False, timeout=timeout, shiny_action='abort'))
     fix.position = (662.77, 1308.84)
     fix.camera = 45.
     clock = SimpleNamespace(now=0.)

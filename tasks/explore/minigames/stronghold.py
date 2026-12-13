@@ -414,7 +414,7 @@ def _claim(ui, spec, target, groups):
         if not ui.is_in_main() or _position(ui, spec, target, obstacles) is None:
             return FAILED
     pin = None
-    if spec.id == 20090 and game_lang() == 'cn' and groups == 3 and not obstacles:
+    if spec.id in (20090, 20322) and game_lang() == 'cn' and groups == 3 and not obstacles:
         from tasks.explore.minigames.stronghold_pin import NestPin
 
         pin = NestPin()
@@ -702,6 +702,7 @@ def _watch_local_guard(ui, spec, spawns, fix, cleared, deadline):
 def clear_stronghold(ui, spec):
     from tasks.combat.field import FIELD_ENGAGE
     from tasks.explore.minigames.camps import _close_plate
+    from tasks.explore.minigames.stronghold_edge import guard_bout, upper_approach, upper_arrival
     from tasks.map.resource.resource import angle_diff, bearing
 
     treasure = spec.objects_by_spawner(6040908, 6040909)
@@ -712,6 +713,8 @@ def clear_stronghold(ui, spec):
             or params.get('challengetag02') != 'puzzle_stronghold_chest'):
         return SKIP
     target = spec.object_world_pos(treasure[0])
+    if spec.id == 20094 and game_lang() == 'cn' and not upper_arrival(ui, spec):
+        return SKIP
     ui._mg_dismount()
     # PL11015: two bars on arrival, then two thin unreadable frames as
     # the birds swooped. This hint can only delay a walk, never start combat.
@@ -735,7 +738,7 @@ def clear_stronghold(ui, spec):
     # PL20090 progressed after the third short encounter at both 0/3
     # and 1/3. PL20322 spent six encounters at 0/3. PL20320 has its
     # own two-level lookout and a longer first fight.
-    bounded = game_lang() == 'cn' and spec.id in (11017, 20090, 20091, 20092, 20322)
+    bounded = game_lang() == 'cn' and spec.id in (11017, 20090, 20091, 20092, 20094, 20322)
     high = -1
     bouts = 0
     reviewed = False
@@ -819,7 +822,7 @@ def clear_stronghold(ui, spec):
                 budget = min(FIELD_ENGAGE - 1., deadline - time.monotonic())
                 if budget < 1:
                     return FAILED
-                result = ui.field_fight(provoke=False, timeout=budget, shiny_action='abort')
+                result = guard_bout(ui, spec, timeout=budget)
                 if result in ('shiny', 'shiny_starlink', 'avoid'):
                     return SKIP
                 if result not in ('win', 'none', 'timeout'):
@@ -861,7 +864,7 @@ def clear_stronghold(ui, spec):
             # A lone passing bar can disappear before FieldCombat sees it.
             # End that first look before its 8s search walk can start.
             limit = 24. if engaged else FIELD_ENGAGE - 1.
-            result = ui.field_fight(provoke=False, timeout=min(budget, limit), shiny_action='abort')
+            result = guard_bout(ui, spec, timeout=min(budget, limit))
             bouts += 1
             if result in ('shiny', 'shiny_starlink', 'avoid'):
                 return SKIP
@@ -933,6 +936,8 @@ def clear_stronghold(ui, spec):
                 local_review = True
                 previous = None
                 continue
+            return FAILED
+        if spec.id == 20094 and game_lang() == 'cn' and not upper_approach(ui, spec, fix, guard):
             return FAILED
         remaining.remove(guard)
         if spec.id in (11024, 11025) and game_lang() == 'cn':

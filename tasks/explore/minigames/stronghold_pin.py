@@ -1,4 +1,4 @@
-"""PL20090: a distant tracked marker overlaps the lower end of the interaction strip."""
+"""A distant tracked marker can overlap either end of the interaction strip."""
 import math
 import re
 
@@ -17,14 +17,16 @@ from tasks.explore.minigames.data import minigame_spec
 from tasks.map.keywords import WorldInteraction_124
 from tasks.map.route.objects import load_objects
 
+NESTS = {20090: (-42.426, 1193.991, 241.597), 20322: (680.12, -58.902, 236.454)}
+
 
 def _isolated(spec, target):
-    if (game_lang() != 'cn' or spec.id != 20090 or spec.plane != 101000 or spec.type != 29
-            or spec != minigame_spec(20090) or spec.is_three_star):
+    if (game_lang() != 'cn' or spec.id not in NESTS or spec.plane != 101000 or spec.type != 29
+            or spec != minigame_spec(spec.id) or spec.is_three_star):
         return False
     nests = spec.objects_by_spawner(6040908, 6040909)
     if (len(nests) != 1 or nests[0].spawner != 6040908 or spec.object_world_pos(nests[0]) != target
-            or math.dist(target, (-42.426, 1193.991, 241.597)) > .05
+            or math.dist(target, NESTS[spec.id]) > .05
             or len(spec.objects_by_tag('monster')) != 3 or stronghold._other_interactions(spec, target)):
         return False
     # Also reject any nearby decorative egg or unknown object omitted by
@@ -33,28 +35,33 @@ def _isolated(spec, target):
                    for objects in load_objects(spec.plane).objects.values() for x, z, y, *_ in objects)
 
 
-def _pin_row(image, rows):
+def _pin_row(image, rows, spec):
     if len(rows) != 2 or not get_button(MG_NEST_QUESTION).match(image):
         return None
-    action, pin = sorted(rows, key=lambda row: row.center[1])
+    # 20090 showed 788m below the prompt. 20322 showed 1117m above it.
+    # Require the known pin position and full distance token for this site.
+    above = spec.id == 20322
+    action, pin = sorted(rows, key=lambda row: row.center[1], reverse=above)
+    centre, pattern = ((964, 214), r'[1-9]\d{3}m') if above else ((965, 506), r'[1-9]\d{2}m')
     keyword = WorldInteraction_124
     if (keyword.action != 77 or keyword.range != 2.
             or action.ocr_text.strip().replace('？', '?') != keyword.cn.replace('？', '?')
             or math.dist(action.center, (813, 364)) > 5. or action.score < .65
-            or not re.fullmatch(r'[1-9]\d{2}m', pin.ocr_text.strip()) or pin.score < .95
-            or math.dist(pin.center, (965, 506)) > 6.):
+            or not re.fullmatch(pattern, pin.ocr_text.strip()) or pin.score < .95
+            or math.dist(pin.center, centre) > 6.):
         return None
     x1, y1, x2, y2 = action.box
     a, b, c, d = pin.box
     if not (45 <= x2 - x1 <= 58 and 18 <= y2 - y1 <= 27
-            and 42 <= c - a <= 58 and 18 <= d - b <= 32 and b - y2 >= 105):
+            and 42 <= c - a <= 58 and 18 <= d - b <= 32 and (y1 - d if above else b - y2) >= 105):
         return None
     return action, pin
 
 
 def _level_nest(ui, spec, here, target):
-    """The measured stops were .36–.59 m from the isolated nest, on either side of it."""
-    if here is None or not all(map(math.isfinite, here)) or math.dist(here, target[:2]) > .65:
+    """The stops were .36–.59 m from the nest at 20090 and .97 m from the one at 20322."""
+    radius = 1.05 if spec.id == 20322 else .65
+    if here is None or not all(map(math.isfinite, here)) or math.dist(here, target[:2]) > radius:
         return False
     walk = ui.nav_walk(spec.plane)
     mesh = getattr(walk, 'mesh', None)
@@ -98,7 +105,7 @@ class NestPin:
                 or boss_hp_ratio(image) is not None or boss_active_layer_ratio(image) is not None
                 or _protected(ui) or _close_plate(image) or not _level_nest(ui, spec, here, target)):
             return None
-        pair = _pin_row(image, rows)
+        pair = _pin_row(image, rows, spec)
         if pair is None:
             return None
         action, pin = pair
