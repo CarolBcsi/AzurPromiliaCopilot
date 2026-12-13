@@ -181,6 +181,40 @@ def test_t08_route_stops_outside_the_raised_starter_without_changing_record_iden
         assert all(math.dist(target.position, p[:2]) > 2.5 for p in solve_t08_tile_walk(spec))
 
 
+@pytest.mark.parametrize('pl', [20385, 20386])
+@pytest.mark.parametrize('case', ['direct', 'interrupted', 'wider', 'extra', 'threshold', 'height', 'jp'])
+def test_monument_approach_only_brakes_during_a_direct_cn_flight(monkeypatch, pl, case):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.explore.minigames import runner
+    from tasks.map.route.planner import RouteStop
+
+    mg = WorldMinigames.__new__(WorldMinigames)
+    if case == 'wider':
+        mg.FLY_DASH_REMAIN = 70.
+    initial = mg.FLY_DASH_REMAIN
+    target = minigame_spec(pl).to_route_target()
+    stop = RouteStop(target.position, 'minigame', target=target)
+    via = [(701., -80.)] if case == 'extra' else []
+    opts = {'threshold': 1.} if case == 'threshold' else {'height': target.height} if case == 'height' else {}
+    monkeypatch.setattr(runner, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
+
+    def walk(ui, points, dest, **kw):
+        assert points == via and dest is stop
+        assert ui.FLY_DASH_REMAIN == (55. if case in ('direct', 'interrupted') else initial)
+        if case == 'interrupted':
+            raise RuntimeError('interrupted')
+        return 'timeout'
+
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', walk)
+    if case == 'interrupted':
+        with pytest.raises(RuntimeError, match='interrupted'):
+            mg.route_walk(via, stop, **opts)
+    else:
+        assert mg.route_walk(via, stop, **opts) == 'timeout'
+    assert mg.FLY_DASH_REMAIN == initial
+    assert ('FLY_DASH_REMAIN' in vars(mg)) == (case == 'wider')
+
+
 def test_20401_keeps_the_first_point_within_range_then_uses_the_cage_height(monkeypatch):
     from tasks.explore.collectibles import WorldCollectibles
     from tasks.map.route.planner import RouteStop

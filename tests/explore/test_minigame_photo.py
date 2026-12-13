@@ -303,6 +303,54 @@ def test_t21_10148_low_neighbouring_terrain_does_not_trigger_second_flight():
     ui.nav_height_set.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'global_only', 'single_local', 'interrupted', 'pending_far', 'missing', 'wrong_plane',
+    'local_far', 'combat', 'jp',
+])
+def test_pl10148_wait_for_two_local_fixes_after_the_interaction_scan(monkeypatch, bad):
+    from unittest.mock import MagicMock
+
+    import numpy as np
+
+    from tasks.explore.minigames import photo
+    from tasks.map.control import joystick
+
+    spec = minigame_spec(10148)
+    ui = MagicMock()
+    ui.appear.return_value = ui.is_mounted.return_value = ui.is_flying.return_value = False
+    ui.minimap.position = (-399.52, 173.07)
+    near, far = (-399.51, 172.40), (-399.51, 180.)
+    ui.minimap.pending = {'pending_far': far, 'missing': None}.get(bad, near)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.device.image[352:457, 737:751] = (101, 173, 247)
+    ui.device.image[360:380, 724:764] = (101, 173, 247)
+
+    def fix(pos, local, plane=spec.plane):
+        return SimpleNamespace(position=pos, local=local, plane=plane, similarity=.947, inlier=.8, camera=161.)
+
+    # 12:00:25 candidate, then the global confirmation. Neither can
+    # substitute for one of the two stable, visible local observations.
+    frames = [fix(None, False), fix(near, False)]
+    if bad != 'global_only':
+        frames.append(fix(near, True))
+        if bad == 'interrupted':
+            frames.append(fix(near, False))
+        if bad != 'single_local':
+            frames.append(fix(far if bad == 'local_far' else near, True,
+                              101000 if bad == 'wrong_plane' else spec.plane))
+    ui.loop.side_effect = lambda **kwargs: range(len(frames))
+    ui.is_field_combat.side_effect = [False, False, bad == 'combat', False, False]
+    ui.minimap.update.side_effect = frames
+    monkeypatch.setattr(photo, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    monkeypatch.setattr(photo, '_floors', lambda mesh, point: [171.7])
+    pulse = MagicMock()
+    monkeypatch.setattr(joystick, 'walk_pulse', pulse)
+    assert photo.step_to_platform_beam(ui, spec, spec.pos, continuing=True) is (bad is None)
+    assert pulse.call_count == int(bad is None)
+    ui.camera_set.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
 @pytest.mark.parametrize('lower', [True, False])
 def test_t21_10149_rechecks_floor_after_bounded_glide(monkeypatch, lower):
     from unittest.mock import MagicMock

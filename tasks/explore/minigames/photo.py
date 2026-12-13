@@ -329,17 +329,29 @@ def on_platform(ui, spec, target, *, radius=1.8):
             and _only_layer(mesh, here, target[2]) and _only_layer(mesh, target[:2], target[2]))
 
 
-def _observe_platform_beam(ui, target, radius, *, allow_occluded=False):
+def _observe_platform_beam(ui, target, radius, *, allow_occluded=False, recovery_plane=None):
     """Wait for a stable pair of ground fixes, including two misses before a camera turn."""
     from assets.base.popup.asset import POPUP_CONFIRM
     from tasks.map.resource.resource import angle_diff
 
     previous = None
-    for _ in ui.loop(skip_first=False, timeout=3.):
+    for _ in ui.loop(skip_first=False, timeout=7. if recovery_plane is not None else 3.):
         if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat()
                 or ui.is_mounted() or ui.is_flying()):
             break
         fix = ui.minimap.update(ui.device.image, rotation=False)
+        if recovery_plane is not None:
+            if getattr(fix, 'plane', recovery_plane if fix.local else None) != recovery_plane:
+                break
+            if not fix.local:
+                # PL10148 12:00:25: reading the interaction row took longer
+                # than the local search window. The pending map position and
+                # its global confirmation may only wait for two fresh local fixes.
+                candidate = fix.position if fix.position is not None else getattr(ui.minimap, 'pending', None)
+                if candidate is None or math.dist(candidate, target[:2]) > radius:
+                    break
+                previous = None
+                continue
         beam = _platform_beam(ui.device.image)
         if (fix.position is None or fix.camera is None or not fix.local
                 or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, target[:2]) > radius):
@@ -372,7 +384,8 @@ def step_to_platform_beam(ui, spec, target, *, continuing=False):
     if not on_platform(ui, spec, target, radius=radius):
         return False
     mesh = ui.nav_walk(spec.plane).mesh
-    fix, beam = _observe_platform_beam(ui, target, radius, allow_occluded=following)
+    recovery_plane = spec.plane if spec.id == 10148 and spec.pos == target and game_lang() == 'cn' else None
+    fix, beam = _observe_platform_beam(ui, target, radius, allow_occluded=following, recovery_plane=recovery_plane)
     if fix is None:
         return False
     if beam is None:
@@ -385,7 +398,7 @@ def step_to_platform_beam(ui, spec, target, *, continuing=False):
         if not ui.camera_set(view, threshold=4, trials=3):
             return False
         before = fix.position
-        fix, beam = _observe_platform_beam(ui, target, radius)
+        fix, beam = _observe_platform_beam(ui, target, radius, recovery_plane=recovery_plane)
         if fix is None or abs(angle_diff(view, fix.camera)) > 6. or math.dist(before, fix.position) > .35:
             return False
     # Estimate only the direction. Each pulse is shorter than the 1m interaction radius.

@@ -250,6 +250,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def route_walk(self, via, stop, threshold=None, height=None):
         target = getattr(stop, 'target', None)
+        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 13
+                and target.ref in (20385, 20386) and target.plane == 101000
+                and not via and height is None and threshold is None and game_lang() == 'cn'
+                and target == minigame_spec(target.ref).to_route_target() and stop.position == target.position):
+            # PL20386: the last two boosts 37 and 27 m out crossed the
+            # board between fixes. Allow an unboosted approach and keep
+            # the ordinary ground verification and tablet prompts.
+            with self._brake_before_landing(55.):
+                return super().route_walk(via, stop)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 31 and target.ref == 20241
                 and not via and threshold is None and height is None and target.position == stop.position):
             from tasks.explore.minigames.wumi_shuffle import (
