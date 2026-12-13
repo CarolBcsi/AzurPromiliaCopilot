@@ -83,6 +83,117 @@ def prefer_cage_walk(ui, stop, via) -> bool:
     return abs(height - target.height) <= 1.25
 
 
+# PL20401: even on the ground the final run went from z=152.9 to
+# z=160.3, then reported arrival at (-119.23, 157.83) off the mesh.
+# Approach from the inland side so both the cage and trigger are in reach.
+WATERFALL_BANK = (-123.9, 144.6)
+WATERFALL_STEPS = ((-123.9, 150.5), (-122.1, 153.25))
+
+
+def _bank_leg(ui, target, walk, start, end):
+    if not ui.nav_flight_clear_of_gates(target.plane, start, end):
+        return None
+    line = walk.line(start, end)
+    if line.water or line.steep or line.is_blocked:
+        return None
+    mesh = walk.mesh
+    height = _floor(mesh, start)
+    if height is None:
+        return None
+    y = height
+    for point in _samples(start, end, .35):
+        floor = _floor(mesh, point)
+        if floor is None or abs(floor - y) > .45 or abs(floor - target.height) > 3.:
+            return None
+        y = floor
+    route = mesh.route(start, end, heights=(height, y), radius=.65)
+    if route.status != 'mesh' or route.points != [end]:
+        return None
+    return y
+
+
+def _bank_stop(ui, target, walk, point, radius):
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(4., count=3)):
+        if (getattr(ui.device.image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main()
+                or ui.appear(POPUP_CONFIRM) or ui.is_flying() or ui.is_mounted()
+                or _protected(ui) or _close_plate(ui.device.image)):
+            return None
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        here = fix.position
+        if (not fix.local or fix.plane != target.plane or here is None or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(here, point) > radius or here[1] >= target.position[1]
+                or ui.nav_gate_at(target.plane, here)):
+            return None
+        y, tracked = _floor(walk.mesh, here), ui.nav_height_here(here)
+        if y is None or tracked is None or abs(y - tracked) > 1.25 or abs(y - target.height) > 3.:
+            return None
+        view = ui.device.image[120:540:8, 240:1060:8].tobytes()
+        if previous and previous[1] != view and math.dist(previous[0], here) <= .35:
+            return here
+        previous = here, view
+    return None
+
+
+def walk_waterfall_entry(ui, via, stop, route_walk):
+    """Finish the verified southern ground approach at walking speed, short of the cliff."""
+    from module.base.lang import game_lang
+    from tasks.map.route.planner import RouteStop
+
+    target = stop.target
+    if (target.ref != 20401 or game_lang() != 'cn' or len(via) < 2 or any(hasattr(p, 'kind') for p in via)
+            or math.dist(via[-2], (-122.77, 126.99)) > .4 or math.dist(via[-1], (-119.16, 151.2)) > .4):
+        return route_walk(via, stop)
+    spec = minigame_spec(20401)
+    if (target != spec.to_route_target() or stop.position != target.position or ui.minimap.plane != target.plane
+            or ui.NAV_FLY or ui.nav_flying):
+        return 'stuck'
+    triggers = spec.objects_by_tag('trigger02')
+    if len(triggers) != 1 or triggers[0].spawner != 6040030:
+        return 'stuck'
+    trigger = spec.object_world_pos(triggers[0])[:2]
+    walk = ui.nav_walk(target.plane)
+    if not walk or walk.mesh is None or walk.mesh.tags is None or walk.mesh.vertex_y is None:
+        return 'stuck'
+    bank_y = _bank_leg(ui, target, walk, via[-2], WATERFALL_BANK)
+    if bank_y is None or not _clear_pad(walk, WATERFALL_BANK, bank_y):
+        return 'stuck'
+    logger.info('T28 pl=20401: brake on the inland bank before the waterfall')
+    outcome = route_walk(via[:-1], RouteStop(WATERFALL_BANK, 'via'), threshold=1.5, height=bank_y)
+    if outcome != 'arrive':
+        return outcome
+    ui._mg_dismount()
+    here = _bank_stop(ui, target, walk, WATERFALL_BANK, 2.25)
+    if here is None:
+        return 'stuck'
+
+    def unsafe_bank():
+        return (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_flying() or ui.is_mounted()
+                or _protected(ui) or _close_plate(ui.device.image)
+                or ui.minimap.position is None or ui.minimap.position[1] >= target.position[1])
+
+    checks = [check for check, _ in ui.world_interrupts()] + [unsafe_bank]
+    with ui.joystick:
+        for end in WATERFALL_STEPS:
+            y = _bank_leg(ui, target, walk, here, end)
+            if y is None or unsafe_bank():
+                return 'stuck'
+            wp = Waypoint(end, speed='walk', threshold=.8, precise=True, height=y, timeout=10., expected_end=checks)
+            result = ui._goto(wp, end=True)
+            if result in (['is_world_combat'], ['combat']):
+                return 'combat'
+            if result == ['is_world_dead']:
+                ui.handle_world_dead()
+            if result != ['arrive']:
+                return result[-1] if result and result[-1] in ('lost', 'timeout') else 'stuck'
+            here = _bank_stop(ui, target, walk, end, 1.1)
+            if here is None:
+                return 'stuck'
+    if math.dist(here, stop.position) <= ui.route_threshold(stop) and math.dist(here, trigger) <= 3.6:
+        return 'arrive'
+    return 'stuck'
+
+
 def _clear_pad(walk, point, height):
     # The approach must tolerate some horizontal drift before dismounting.
     for i in range(16):

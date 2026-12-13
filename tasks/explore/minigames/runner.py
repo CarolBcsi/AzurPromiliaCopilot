@@ -329,6 +329,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if via:
                 via = self._cage_approach(via, stop)
                 if game_lang() == 'cn' and prefer_cage_walk(self, stop, via):
+                    from tasks.explore.minigames.cage_route import walk_waterfall_entry
+
                     # The 69 m shortcut can strand the player below the
                     # waterfall. Keep the validated ground route for this leg.
                     inherited = 'NAV_FLY' not in vars(self)
@@ -336,7 +338,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     try:
                         self.NAV_FLY = False
                         logger.info(f'T28 pl={target.ref}: following the upper bank to the cage')
-                        return super().route_walk(via, stop)
+                        return walk_waterfall_entry(self, via, stop, super().route_walk)
                     finally:
                         if inherited:
                             del self.NAV_FLY

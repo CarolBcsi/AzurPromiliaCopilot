@@ -3,7 +3,9 @@ import math
 from contextlib import nullcontext
 from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import Mock
 
+import numpy as np
 import pytest
 
 from tasks.explore.minigames import cage_route
@@ -41,6 +43,83 @@ def test_20401_keeps_ground_route_across_the_last_four_pruned_bends(waterfall):
     assert len(pruned) == 7 and pruned == via[:-4]
     assert cage_route.prefer_cage_walk(ui, stop, pruned)
     assert cage_route.prefer_cage_walk(ui, stop, via)
+
+
+@pytest.mark.parametrize('bad,expected', [
+    (None, 'arrive'), ('cutoff', 'timeout'), ('combat', 'combat'), ('gate', 'stuck'), ('low', 'stuck'),
+    ('old_arrival', 'stuck'), ('global', 'stuck'), ('weak', 'stuck'), ('stale', 'stuck'), ('frozen', 'stuck'),
+    ('mount', 'stuck'), ('wild', 'stuck'), ('popup', 'stuck'), ('special', 'stuck'), ('dead', 'stuck'),
+    ('interrupt', 'lost'), ('drift', 'stuck'),
+])
+def test_20401_brakes_before_the_last_ground_run(waterfall, monkeypatch, bad, expected):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.explore.minigames import runner
+
+    ui, stop, via = waterfall
+    old_arrival = (-119.23, 157.83)
+    mesh = ui.nav_walk(stop.target.plane).mesh
+    assert math.dist(old_arrival, stop.position) < ui.route_threshold(stop)
+    assert cage_route._floor(mesh, old_arrival) is None
+    steps = []
+    ui.NAV_FLY = True
+    ui.joystick = nullcontext()
+    ui.is_in_main = lambda: True
+    ui.is_flying = lambda: False
+    ui.is_mounted = lambda: bad == 'mount'
+    ui.appear = lambda a, **kw: bad == 'popup'
+    ui.field_special_kibo = lambda: 'special' if bad == 'special' else None
+    ui.field_kibo_plates = lambda: [object()] if steps and bad == 'wild' else []
+    ui._mg_dismount = Mock()
+    ui.handle_world_dead = Mock()
+    ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8))
+    ui.nav_gate_at = lambda *a: None
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, local=bad != 'global', plane=stop.target.plane, similarity=.95,
+        inlier=.31 if bad == 'weak' else .67)
+    monkeypatch.setattr(cage_route, 'cage_landing', lambda *args: None)
+    monkeypatch.setattr(runner, 'game_lang', lambda: 'cn')
+
+    def frames(**kw):
+        for i in range(2):
+            ui.device.image[120:240, 240:420] = 100 if bad == 'frozen' else i * 75
+            yield None
+
+    def route(self, points, dest, threshold, height):
+        assert not self.NAV_FLY and dest.is_via and dest.position == cage_route.WATERFALL_BANK
+        assert points[-1] == (-122.77, 126.99) and threshold == 1.5
+        assert height == pytest.approx(242.4, abs=.05)
+        ui.minimap.position = (-122.5, 143.7)
+        ui.nav_height_set(231.6 if bad == 'stale' else 242.2, ui.minimap.position)
+        if bad == 'gate':
+            ui.nav_flight_clear_of_gates = lambda *a: False
+        return 'timeout' if bad == 'cutoff' else 'arrive'
+
+    def walk(wp, end):
+        assert not ui.NAV_FLY and end and wp.precise and wp.speed == 'walk'
+        assert wp.threshold == .8 and ui.is_world_dead in wp.expected_end
+        steps.append(wp.position)
+        if bad in ('combat', 'dead', 'interrupt'):
+            return [{'combat': 'is_world_combat', 'dead': 'is_world_dead', 'interrupt': 'lost'}[bad]]
+        point = wp.position
+        if len(steps) == 2:
+            point = {'old_arrival': old_arrival, 'low': (-118.33, 157.91), 'drift': (-120., 154.5)}.get(bad, point)
+        ui.minimap.position = point
+        ui.nav_height_set(wp.height, point)
+        return ['arrive']
+
+    ui.loop = frames
+    ui._goto = walk
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', route)
+    assert ui.route_walk(via, stop) == expected
+    assert ui.NAV_FLY and ui.handle_world_dead.call_count == int(bad == 'dead')
+    if not bad:
+        assert steps == list(cage_route.WATERFALL_STEPS)
+        spec = minigame_spec(20401)
+        trigger = spec.object_world_pos(spec.objects_by_tag('trigger02')[0])
+        assert math.dist(ui.minimap.position, trigger[:2]) < 3.6
+        assert math.dist(ui.minimap.position, stop.position) < ui.route_threshold(stop)
+    elif bad not in ('old_arrival', 'low', 'drift'):
+        assert len(steps) <= 1
 
 
 @pytest.mark.parametrize('bad', [
