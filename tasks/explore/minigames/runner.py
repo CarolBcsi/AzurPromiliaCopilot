@@ -992,7 +992,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         else:
             g_pos = spec.pos
         t11_kws = ('指路草', '调查', '触碰', '互动', '查看')
-        trig = self._mg_trigger_prompt(spec, keywords=t11_kws, wait_s=2.0)
+        if spec.id == 20261 and game_lang() == 'cn':
+            from tasks.explore.minigames.grass_marker import investigate_or_verify
+
+            trig = investigate_or_verify(self, spec)
+            if trig is not True:
+                return trig
+        else:
+            trig = self._mg_trigger_prompt(spec, keywords=t11_kws, wait_s=2.0)
         if trig is None and grass and not self._mg_is_challenge_hud():
             # The prompt needs the 7.5 m trigger ring and a facing: close in and look at the grass again.
             self._mg_move_to(spec.plane, g_pos, threshold=0.5, allow_fly=False, speed='walk', timeout=6.0)
@@ -2290,6 +2297,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         logger.hr(f'Minigame T{spec.type:02d} pl={spec.id} (3★={spec.target_3star_score})', level=2)
         before_chests = self.chest_count
         self._mg_checked_totem = None
+        self._mg_checked_grass = None
         self._mg_checked_camp = None
         self._mg_checked_escort = None
         self._mg_wumi_found = False
@@ -2315,6 +2323,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             # then a shutter press and automatic return to the world. T29 verifies both
             # objectives and the 0/1 -> 1/1 change at the treasure itself (PL11018).
             checked = spec.type in (7, 16) and self._mg_checked_totem == spec.id
+            checked = checked or (spec.type == 11 and spec.id == 20261 and game_lang() == 'cn'
+                                  and self._mg_checked_grass == spec.id)
             checked = checked or (spec.type in (3, 12) and not spec.is_three_star and self._mg_checked_camp == spec.id)
             checked = checked or (spec.type == 28 and not spec.is_three_star and self._mg_checked_escort == spec.id)
             # PL20243: the directly rewarded Wumi stayed at 1/1 across three frames.
