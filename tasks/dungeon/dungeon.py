@@ -661,7 +661,12 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         if self.config.WeeklyRemnant.Value <= 0:
             return 0
         boss = WeeklyBoss.find(self.config.Weekly.Boss)
-        return sum(amount for table, ident, amount in boss.cost if (table, ident) == ('currency', 3))
+        difficulty = self.config.Weekly.Difficulty
+        # Weekly selects the highest unlocked stage up to the configured cap.
+        # The unlocked bar is unavailable here. Reserve at most one claim.
+        cap = len(DIFFICULTY_NAMES) if difficulty == 'highest' else DIFFICULTY_NAMES.index(difficulty) + 1
+        return max((sum(amount for table, ident, amount in stage.cost if (table, ident) == ('currency', 3))
+                    for stage in boss.stages if stage.difficulty <= cap), default=0)
 
     def dungeon_potion_left(self):
         """
