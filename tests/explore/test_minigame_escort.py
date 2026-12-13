@@ -623,3 +623,28 @@ def test_t28_solid_chest_rejects_unrelated_or_unconfirmed_indicators(monkeypatch
     ui.interact_until_gone = lambda *a, **kw: pytest.fail('must not tap an ambiguous chest')
     assert not escort.claim_escort_chest(ui, minigame_spec(11008))
     assert not ui.chest_count
+
+
+def test_pl20085_cage_row_survives_the_final_stride_only_on_the_exit_segment():
+    spec = minigame_spec(20085)
+    points = {o.tag: spec.object_world_pos(o) for o in spec.objects}
+    assert escort._at_cage_exit((984.5, 1265.6), points)
+    assert not escort._at_cage_exit((985.2, 1266.0), points)
+    assert not escort._at_cage_exit(points['cage'][:2], points)
+
+
+@pytest.mark.parametrize('danger', ['special', 'plate', 'single', 'distant', None])
+def test_pl20402_guard_recheck_rejects_unrelated_encounters(monkeypatch, danger):
+    spec = minigame_spec(20402)
+    ui = _ui(spec)
+    cage = spec.object_world_pos(spec.objects_by_tag('cage')[0])
+    ui.is_field_combat = lambda: True
+    ui.field_special_kibo = lambda: 'special' if danger == 'special' else None
+    ui.field_kibo_plates = lambda: danger == 'plate'
+    pos = (cage[0] + 8., cage[1]) if danger == 'distant' else cage[:2]
+    fix = SimpleNamespace(position=pos, local=True, similarity=.98, inlier=.8)
+    ui.minimap.update = lambda *a, **k: fix
+    bars = iter([True, False, True, False] if danger == 'single' else [True] * 4)
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: next(bars))
+    assert escort._guards_returned(ui, cage) is (danger is None)
+    assert not ui.fights and not ui.prompts

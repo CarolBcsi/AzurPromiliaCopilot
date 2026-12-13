@@ -240,6 +240,14 @@ class TileWalk:
             if (previous is not None and not pulses and self._last_heading is not None
                     and abs(angle_diff(direction, self._last_heading)) >= 60.):
                 seconds = min(seconds, 0.95)
+            if (previous is not None and not pulses and self._following is not None
+                    and 1.2 <= math.dist(target[:2], self._following[:2]) <= 1.8
+                    and abs(angle_diff(direction, bearing(target, self._following))) >= 60.):
+                # PL20082: 8 -> 9 was straight, but a 1.30s stride carried the
+                # player 0.96m past the corner before the turn towards tile 10.
+                # Leave room to remeasure. The normal segment and counter checks
+                # still decide whether the player may turn.
+                seconds = min(seconds, .95, max(.20, (dist - .08) / 1.55))
             if previous is not None and pulses and dist < 1.:
                 # The last half-step is affected by minimap pixel rounding. At 0.83 m
                 # remaining, another 0.72 s push passed the centre by a full metre.

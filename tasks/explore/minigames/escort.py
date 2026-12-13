@@ -82,15 +82,37 @@ def _escort_ambush(spec: MinigameSpec):
     return spec.object_world_pos(trigger)
 
 
-def _escort_fight(ui: WorldMinigames) -> str | None:
+def _escort_fight(ui: WorldMinigames, *, groups=1, provoke=True) -> str | None:
     if ui.field_special_kibo() is not None:
         return SKIP
-    fight = ui.field_fight(provoke=True, timeout=80, shiny_action='abort')
+    # PL20088 still had two live guard groups at 80s. Keep FieldCombat's
+    # normal health, encounter and rare-kibo checks throughout the longer fight.
+    fight = ui.field_fight(provoke=provoke, timeout=140 if groups > 1 else 80, shiny_action='abort')
     if fight in ('shiny', 'shiny_starlink', 'avoid'):
         return SKIP
     if fight not in ('win', 'none'):
         return FAILED
     return None
+
+
+def _guards_returned(ui, cage):
+    """PL20402: a guard went off screen, then reappeared during the walk back to the cage."""
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.camps import _close_plate
+
+    seen = 0
+    for _ in ui.loop(skip_first=False, timeout=3.):
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or not _escort_hud(ui)
+                or ui.field_special_kibo() is not None or ui.field_kibo_plates() or _close_plate(ui.device.image)):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (not fix.local or fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(fix.position, cage[:2]) > 5.):
+            return False
+        seen = seen + 1 if ui.is_field_combat() and enemy_bars(ui.device.image) else 0
+        if seen == 2:
+            return True
+    return False
 
 
 def _cage_position(ui: WorldMinigames):
@@ -123,6 +145,18 @@ def _cage_rows(ui):
             if r.ocr_text.strip() in (WorldInteraction_120.cn, WorldInteraction_120.jp)]
 
 
+def _at_cage_exit(here, points):
+    if here is None:
+        return False
+    cage, out = points['cage'][:2], points['outCagePoint'][:2]
+    gap, offset = math.dist(here, cage), math.dist(here, out)
+    if gap <= 3.5 and offset <= (1.5 if gap <= 2. else 1.25):
+        return True
+    # PL20085: the last stride brought the player 1.02m from the cage,
+    # directly on the exit segment, but 1.52m from the nominal exit.
+    return gap <= 1.4 and offset <= 1.75 and gap + offset <= math.dist(cage, out) + .20
+
+
 def _approach_cage(ui: WorldMinigames, spec: MinigameSpec, points) -> bool:
     """Reacquire after combat, walk the last metres and face the cage, including after a run overshoot."""
     out, cage = points['outCagePoint'], points['cage']
@@ -132,15 +166,14 @@ def _approach_cage(ui: WorldMinigames, spec: MinigameSpec, points) -> bool:
         if here is None:
             return False
         distance = math.dist(here, out[:2])
-        if distance <= 1.25 and math.dist(here, cage[:2]) <= 3.5:
+        if _at_cage_exit(here, points):
             if ui.camera_set(bearing(here, cage), threshold=16, trials=3):
                 return True
             # PL11011: after combat the measured yaw oscillated by 35 degrees.
             # The exact 打开 prompt remained at the cage, 0.26 m from the exit.
             # Reacquire the position. _open_cage still needs two new matching rows.
             here = _cage_position(ui)
-            return (here is not None and math.dist(here, out[:2]) <= 1.25
-                    and math.dist(here, cage[:2]) <= 3.5 and not ui.appear(POPUP_CONFIRM)
+            return (_at_cage_exit(here, points) and not ui.appear(POPUP_CONFIRM)
                     and not ui.is_field_combat() and len(_cage_rows(ui)) == 1)
         if attempt == 3:
             break
@@ -156,10 +189,7 @@ def _approach_cage(ui: WorldMinigames, spec: MinigameSpec, points) -> bool:
 def _open_cage(ui: WorldMinigames, points) -> bool:
     """The T28 cage offers exactly 打开 after the guards fall. Never match a prefix or a nearby row."""
     here = ui.minimap.position
-    if here is None:
-        return False
-    gap = math.dist(here, points['cage'][:2])
-    if gap > 3.5 or math.dist(here, points['outCagePoint'][:2]) > (1.5 if gap <= 2.0 else 1.25):
+    if not _at_cage_exit(here, points):
         return False
     previous = None
     for _ in ui.loop(skip_first=False, timeout=Timer(5.0)):
@@ -191,9 +221,13 @@ def _close_cage_gap(ui: WorldMinigames, spec: MinigameSpec, points) -> bool:
     point = tuple(a + (b - a) * ratio for a, b in zip(cage, out))
     ui._mg_move_to(spec.plane, point, threshold=0.35, speed='walk', allow_fly=False, timeout=6.)
     here = _cage_position(ui)
-    if here is None or math.dist(here, cage[:2]) > 2.0 or math.dist(here, out[:2]) > 1.5:
+    if not _at_cage_exit(here, points) or math.dist(here, cage[:2]) > 2.0:
         return False
-    return ui.camera_set(bearing(here, cage), threshold=15) and _escort_progress(ui) == (0, 0)
+    if ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+        return False
+    if len(_cage_rows(ui)) != 1 and not ui.camera_set(bearing(here, cage), threshold=15):
+        return False
+    return _escort_progress(ui) == (0, 0)
 
 
 def claim_escort_chest(ui: WorldMinigames, spec: MinigameSpec) -> bool:
@@ -255,11 +289,20 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
         logger.info(f'T28 pl={spec.id}: rescue objectives not visible at the cage')
         return FAILED
     if progress == (0, 0):
-        result = _escort_fight(ui)
+        result = _escort_fight(ui, groups=len(spec.objects_by_tag('group01')))
         if result:
             return result
         if not _approach_cage(ui, spec, points):
-            return FAILED
+            if not ui.is_field_combat() or not _guards_returned(ui, points['cage']):
+                return FAILED
+            if _escort_progress(ui) != (0, 0):
+                return FAILED
+            logger.info(f'T28 pl={spec.id}: still in combat at the cage, rechecking guards')
+            result = _escort_fight(ui, provoke=False)
+            if result:
+                return result
+            if not _approach_cage(ui, spec, points):
+                return FAILED
         progress = _escort_progress(ui)
         if progress == (0, 0):
             if not _open_cage(ui, points) and not (_close_cage_gap(ui, spec, points) and _open_cage(ui, points)):

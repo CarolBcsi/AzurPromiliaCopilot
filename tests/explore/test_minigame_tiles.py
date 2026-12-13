@@ -169,6 +169,23 @@ def test_20082_coast_onward_from_tile_8_requires_matching_counter(monkeypatch, c
     assert walk._progress(path[:8], path, False) is confirmed
 
 
+def test_20082_brakes_before_straight_entry_to_corner(monkeypatch):
+    walk, path = _board(20082)
+    walk._following = path[9]
+    walk._last_heading = 283.
+    walk.speed = .95
+    fixes = iter(SimpleNamespace(position=p, similarity=.98, inlier=.54, camera=118.)
+                 for p in [(116.23, 1154.56), path[8][:2]] for _ in range(2))
+    walk.ui.loop = lambda **kw: range(4)
+    walk.ui.minimap.update = lambda *a, **k: next(fixes)
+    walk._pulse = Mock()
+    monkeypatch.setattr('tasks.explore.minigames.tiles.Timer.reached', lambda self: True)
+    assert walk._step(path[8], path[7])
+    walk._pulse.assert_called_once()
+    heading, seconds = walk._pulse.call_args.args
+    assert 168. < heading < 175. and .84 < seconds <= .95
+
+
 def test_20208_starter_lit_before_approach_must_reenter_after_reset():
     walk, path = _board(20208)
     ui = walk.ui

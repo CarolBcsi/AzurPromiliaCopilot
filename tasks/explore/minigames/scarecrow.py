@@ -29,15 +29,28 @@ def _edge_bars(image, mask):
     The regular field reader masks that entire rectangle. Only accept a thin
     framed gradient, with its own bright level text above the left half.
     """
-    strip = cv2.morphologyEx(mask[85:325, :350], cv2.MORPH_OPEN, np.ones((1, 36), np.uint8))
+    strip = cv2.morphologyEx(mask[85:325, :350], cv2.MORPH_OPEN, np.ones((1, 24), np.uint8))
     _, _, stats, _ = cv2.connectedComponentsWithStats(strip)
     for x, y, w, h, area in stats[1:].tolist():
         y += 85
-        if not (2 <= h <= 10 and 40 <= w <= 245 and area >= .85 * w * h):
+        if not (2 <= h <= 10 and 24 <= w <= 245 and area >= .85 * w * h):
             continue
         if y <= 190 and x < 180:  # Never read inside the map disc.
             continue
         fill = image[y:y+h, x:x+w]
+        # 09:46:58: the last 30 pixels of red were still visible behind
+        # the objective. Its full secondary gauge was white for two frames.
+        # Recognise that pair before moving the camera away from a near kill.
+        if w < 40:
+            if y < 205 or y + h + 10 >= len(image) or x < 160:
+                continue
+            band = image[y+h-1:y+h+10, x:x+72].min(axis=2)
+            light = band.mean(axis=1)
+            peak = int(light.argmax())
+            if (2 <= peak <= 7 and light[peak] >= 210 and (band[peak] > 170).mean() > .83
+                    and light[peak] - max(light[peak-2:peak].min(), light[peak+1:peak+3].min()) >= 60.):
+                yield EnemyBar(x, y, w, h)
+            continue
         if fill[0, :, 1].mean() - fill[-1, :, 1].mean() < 32:
             continue
         above = image[y-3:y-1, x:x+w, 0].mean()
@@ -87,16 +100,35 @@ def _wave_bars(image):
     return sorted(bars, key=lambda bar: -bar.w)
 
 
-def _face_guard(ui, fix, anchor, distance):
-    """A close flier often goes behind the player after a dash. Turn towards the dummy first."""
-    if distance < .7 or fix.camera is None:
-        return False
-    delta = angle_diff(bearing(fix.position, anchor), fix.camera)
-    if abs(delta) < 45:
-        return False
-    # On a slow stream one 90 degree request can coast through 135 degrees.
-    ui.joystick.camera_turn(max(-82., min(82., delta * .68)))
-    return True
+def _opening_view(anchor, spawns):
+    """Look between the first and last spawn lanes, never walk to a spawn.
+
+    PL20396: both earlier runs saw the first flier at 357°. In the third
+    and fourth runs the player was 1.2 m from the dummy and turning to its
+    centre swung the view 170° away from the same incoming flock.
+    """
+    a, b = bearing(anchor, spawns[0]), bearing(anchor, spawns[-1])
+    return (a + angle_diff(b, a) / 2) % 360.
+
+
+def _view_turn(fix, anchor, distance, opening, quiet, previous):
+    """Do not chase a changing camera reading or reverse a pan on the next frame."""
+    if fix.camera is None or previous is None or abs(angle_diff(fix.camera, previous)) > 12.:
+        return None
+    if opening is not None and distance <= 2.:
+        direction = opening
+    elif distance >= 1.6:
+        direction = bearing(fix.position, anchor)
+    elif quiet >= 4:
+        # Too close to the dummy for a reliable bearing. Search one sector
+        # at a time instead of turning back towards the position we just left.
+        return 58.
+    else:
+        return None
+    delta = angle_diff(direction, fix.camera)
+    if abs(delta) < 35.:
+        return None
+    return max(-72., min(72., delta * .62))
 
 
 def _remaining(ui):
@@ -160,7 +192,7 @@ def defend_scarecrow(ui, spec):
     if len(friendly) != 1 or friendly[0].spawner != 99010 or friendly[0].expand_id != 23108:
         return SKIP
     indexes = params.get('MonsterGroupIndexes', '').split(',')
-    attackers = [o for o in spec.objects if str(o.idx) in indexes]
+    attackers = [o for idx in indexes for o in spec.objects if str(o.idx) == idx]
     if (len(attackers) != 4 or len(indexes) != 4 or len({o.idx for o in attackers}) != 4
             or any(o.spawner != 99010 or o.expand_id != 23110 for o in attackers)):
         return SKIP
@@ -169,7 +201,8 @@ def defend_scarecrow(ui, spec):
     guard, interval = int(params['GuardTime']), int(params['SpawnIntervals'])
     anchor = spec.object_world_pos(dummy[0])
     # Stay in the central quarter of the distance to the nearest spawn (~4.2 m).
-    radius = min(math.dist(spec.object_world_pos(o)[:2], anchor[:2]) for o in attackers) / 4
+    spawns = [spec.object_world_pos(o) for o in attackers]
+    radius = min(math.dist(p[:2], anchor[:2]) for p in spawns) / 4
     if radius <= 2 or math.dist(spec.object_world_pos(friendly[0])[:2], anchor[:2]) > 1:
         return SKIP
     state = _start(ui, spec, anchor)
@@ -185,6 +218,8 @@ def defend_scarecrow(ui, spec):
     last_bar = None
     quiet = 0
     next_turn = start
+    last_camera = None
+    opening = _opening_view(anchor, spawns)
     try:
         for _ in ui.loop(skip_first=False, timeout=guard + interval + 24):
             now = time.monotonic()
@@ -196,7 +231,11 @@ def defend_scarecrow(ui, spec):
                 if deadline is None:
                     previous = None
                 missing = seen = quiet = 0
-                last_bar = None
+                last_bar = last_camera = None
+                if manual:
+                    # The ultimate cuts away from the minimap. Do not pan on
+                    # the first returning frame while its camera is still moving.
+                    next_turn = now + 2.
                 if deadline is None and not ui.handle_guide_card(interval=1):
                     ui._mg_try_start_intro_drawer()
                 continue
@@ -212,7 +251,7 @@ def defend_scarecrow(ui, spec):
                 if deadline is None:
                     previous = None
                 seen = quiet = 0
-                last_bar = None
+                last_bar = last_camera = None
                 if deadline is not None:
                     if not missing:
                         lost_at = now
@@ -257,7 +296,7 @@ def defend_scarecrow(ui, spec):
             if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or now >= deadline
                     or not ui.is_hp_bar()):
                 seen = quiet = 0
-                last_bar = None
+                last_bar = last_camera = None
                 if manual:
                     ui.control_release()
                 continue
@@ -268,7 +307,7 @@ def defend_scarecrow(ui, spec):
                 return FAILED
             if distance > radius:
                 seen = quiet = 0
-                last_bar = None
+                last_bar = last_camera = None
                 if manual:
                     ui.control_release()
                 if fix.camera is not None and now - last_step >= 1:
@@ -281,6 +320,7 @@ def defend_scarecrow(ui, spec):
                 continue
             auto = ui.is_auto_fighting()
             bars = [] if auto else _wave_bars(frame)
+            prior_camera, last_camera = last_camera, fix.camera
             if not bars:
                 seen = 0
                 if manual:
@@ -290,13 +330,17 @@ def defend_scarecrow(ui, spec):
                     last_bar = None
                     continue
                 quiet += 1
-                # PL20396: during the first wave we looked away from the dummy
-                # for 8 s. After returning, a vertical swipe hid the next wave
-                # behind the foreground grass. Only correct the measured yaw.
-                if now >= next_turn and _face_guard(ui, fix, anchor, distance):
-                    next_turn = now + 1.5
-                elif quiet >= 3 and fix.camera is not None and now >= next_turn:
-                    ui.joystick.camera_turn(65.)
+                # The ring can vanish for one frame behind a skill effect.
+                # A combo delays the next camera move, never authorises input.
+                if manual and last_bar is not None and now - last_bar < 2. and ui.is_combo():
+                    continue
+                first_wave = not manual and guard - (deadline - now) < interval
+                turn = _view_turn(fix, anchor, distance, opening if first_wave else None, quiet, prior_camera)
+                if turn is not None and now >= next_turn and quiet >= 2:
+                    logger.info(f'T23 pl={spec.id}: view {fix.camera:.0f}°, turn {turn:+.0f}° at {distance:.1f}m')
+                    ui.joystick.camera_turn(turn)
+                    quiet = 0
+                    last_camera = None
                     next_turn = now + 2.
                 continue
             quiet = 0

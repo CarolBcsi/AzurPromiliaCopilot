@@ -127,6 +127,62 @@ def _combat(ui):
     return bool(ui.is_field_combat() or ui.is_combo() or enemy_bars(ui.device.image))
 
 
+def _nest_path(ui, spec, here, point):
+    """Verify a longer on-foot re-entry, never use a guessed layer to authorise an interaction."""
+    from tasks.map.route.navmesh import WATER_TAG
+
+    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    if mesh is None or mesh.vertex_y is None:
+        return False
+    # PL11021 at 10:08:17: the marker height was 172.66 m, but the
+    # only walkable layer at the actual landing was 159.2 m (nest 159.8).
+    triangles = [t for t in mesh.candidates(here) if mesh.contains(t, here)]
+    if not triangles or any(mesh.tags[t] == WATER_TAG for t in triangles):
+        return False
+    heights = [float(mesh.height(t, here)) for t in triangles]
+    if max(heights) - min(heights) > .8 or abs(heights[0] - point[2]) > 3.:
+        return False
+    route = mesh.route(here, point[:2], heights=(heights[0], point[2]), radius=1.3)
+    if route.status != 'mesh' or not route.points:
+        return False
+    # PL11021 and PL20094 have a small jump into the nest. Never drop
+    # onto a lower floor or circle the entire cliff to look for a HUD.
+    length = 0.
+    prev = here
+    for pos in route.points:
+        if hasattr(pos, 'kind') and (pos.kind not in ('jump', 'step') or abs(pos.height) > 1.6):
+            return False
+        if not ui.nav_flight_clear_of_gates(spec.plane, prev, pos):
+            return False
+        length += math.dist(prev, pos)
+        prev = pos
+    return length <= math.dist(here, point[:2]) + 6.
+
+
+def _reenter(ui, spec, target):
+    """An arrival at the route marker can leave the nest outside the objective trigger."""
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.position is None or not fix.local or fix.plane != spec.plane
+            or fix.similarity < .68 or fix.inlier < .42):
+        return False
+    distance = math.dist(fix.position, target[:2])
+    if not 2.5 < distance <= 21. or math.dist(fix.position, spec.pos[:2]) > spec.range:
+        return False
+    point = approach_point(target, _other_interactions(spec, target))
+    if distance <= 8.:
+        height = ui.nav_height_here(fix.position)
+        if height is None or abs(height - target[2]) > 3.:
+            return False
+    elif not _nest_path(ui, spec, fix.position, point):
+        logger.info(f'T29 pl={spec.id}: no short same-layer path to the nest from {fix.position}')
+        return False
+    logger.info(f'T29 pl={spec.id}: recheck the objective near the nest from {fix.position}, {distance:.1f}m')
+    ui._mg_move_to(spec.plane, point, threshold=1.5 if distance <= 8. else 3.,
+                   speed='walk' if distance <= 8. else 'run', allow_fly=False,
+                   timeout=9. if distance <= 8. else 20.)
+    return True
+
+
 def _claim(ui, spec, target, groups):
     obstacles = _other_interactions(spec, target)
     point = approach_point(target, obstacles)
@@ -200,6 +256,7 @@ def clear_stronghold(ui, spec):
     deadline = time.monotonic() + 220
     previous = None
     missed = 0
+    first_miss = None
     approached = False
     for _ in ui.loop(skip_first=False, timeout=220.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
@@ -209,27 +266,26 @@ def clear_stronghold(ui, spec):
         state = progress(ui, len(guards))
         if state is None:
             previous = None
+            if first_miss is None:
+                first_miss = time.monotonic()
             missed += 1
-            if missed == 4 and not approached and not _combat(ui):
-                # The landing marker on PL11018 is outside the challenge trigger.
-                # Walk to the actual nest on this layer, then require both objectives.
+            # At 06:05:42 PL11021 showed the quest tracker on five consecutive
+            # frames, then both challenge rows at 4.4 s. At 10:08:17 the old
+            # four-frame timeout stopped just 1.9 s into that same transition.
+            if missed < 4 or time.monotonic() - first_miss < 5.5:
+                continue
+            if not approached and not _combat(ui):
                 approached = True
-                fix = ui.minimap.update(ui.device.image, rotation=False)
-                if (fix.position is None or not fix.local or fix.plane != spec.plane
-                        or fix.similarity < .68 or fix.inlier < .42
-                        or not 2.5 < math.dist(fix.position, target[:2]) <= 8.):
+                if not _reenter(ui, spec, target):
                     return FAILED
-                height = ui.nav_height_here(fix.position)
-                if height is None or abs(height - target[2]) > 3.:
-                    return FAILED
-                point = approach_point(target, _other_interactions(spec, target))
-                ui._mg_move_to(spec.plane, point, threshold=1.5, speed='walk', allow_fly=False, timeout=9.)
                 missed = 0
+                first_miss = None
                 continue
             if missed >= 6:
                 return FAILED
             continue
         missed = 0
+        first_miss = None
         if state != previous:
             previous = state
             continue

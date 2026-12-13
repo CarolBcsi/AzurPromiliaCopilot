@@ -137,12 +137,80 @@ def test_pl11018_missing_hud_reapproaches_actual_nest_once_without_input(monkeyp
     fix.position = (429.87, -381.28)
     ui.nav_height_here.return_value = 102.
     ui.loop.side_effect = lambda **kw: range(14)
+    elapsed = iter(range(20))
+    monkeypatch.setattr(stronghold, 'time', SimpleNamespace(monotonic=lambda: next(elapsed)))
     monkeypatch.setattr(stronghold, 'progress', lambda *args: None)
     assert stronghold.clear_stronghold(ui, spec) == FAILED
     ui._mg_move_to.assert_called_once()
     assert not ui._mg_move_to.call_args.kwargs['allow_fly']
     ui.device.click.assert_not_called()
     ui.field_fight.assert_not_called()
+
+
+def test_pl11021_five_delayed_objective_frames_do_not_trigger_a_blind_approach(monkeypatch):
+    ui, spec, fix, _ = _scene(monkeypatch, 11021)
+    fix.position = (-490.54, 129.30)
+    times = (0., .5, 1.1, 1.9, 2.8, 4.4, 5.2)
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(stronghold, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    readings = iter([None] * 5 + [(1, 0), (1, 0)])
+    monkeypatch.setattr(stronghold, 'progress', lambda *args: next(readings))
+    monkeypatch.setattr(stronghold, '_claim', Mock(return_value=FAILED))
+
+    def frames(**kw):
+        for clock.now in times:
+            yield None
+
+    ui.loop.side_effect = frames
+    assert stronghold.clear_stronghold(ui, spec) == FAILED
+    stronghold._claim.assert_called_once()
+    ui._mg_move_to.assert_not_called()
+    ui.device.click.assert_not_called()
+    ui.field_fight.assert_not_called()
+
+
+def test_pl11021_landing_on_true_ground_rechecks_near_the_nest_once(monkeypatch):
+    from tasks.map.route.walk import load_walk
+
+    ui, spec, fix, _ = _scene(monkeypatch, 11021)
+    fix.position = (-490.54, 129.30)
+    ui.nav_height_here.return_value = spec.pos[2]
+    ui.nav_walk.return_value = load_walk(spec.plane)
+    elapsed = iter(range(30))
+    monkeypatch.setattr(stronghold, 'time', SimpleNamespace(monotonic=lambda: next(elapsed)))
+    ui.loop.side_effect = lambda **kw: range(20)
+    monkeypatch.setattr(stronghold, 'progress', lambda *args: None)
+    assert stronghold.clear_stronghold(ui, spec) == FAILED
+    ui._mg_move_to.assert_called_once()
+    call = ui._mg_move_to.call_args
+    assert call.kwargs['allow_fly'] is False
+    assert call.args[1] == pytest.approx((-489.87, 140.05, 159.795), abs=.01)
+    ui.device.click.assert_not_called()
+    ui.field_fight.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['height', 'uncertain', 'water', 'wrong_plane', 'gate', 'lost'])
+def test_t29_no_long_reentry_on_uncertain_surface_or_fix(monkeypatch, bad):
+    from tasks.map.route.navmesh import WATER_TAG
+
+    ui, spec, fix, _ = _scene(monkeypatch, 11021)
+    fix.position = (-490.54, 129.30)
+    mesh = ui.nav_walk.return_value.mesh
+    mesh.candidates.return_value = [0, 1]
+    mesh.contains.return_value = True
+    mesh.tags = [WATER_TAG if bad == 'water' else 0, 0]
+    mesh.height.side_effect = [139.36 if bad in ('height', 'uncertain') else 159.2,
+                               139.36 if bad == 'height' else 159.2]
+    target = spec.object_world_pos(spec.objects[0])
+    mesh.route.return_value = SimpleNamespace(status='mesh', points=[target[:2]])
+    ui.nav_flight_clear_of_gates.return_value = bad != 'gate'
+    if bad == 'wrong_plane':
+        fix.plane = 101000
+    if bad == 'lost':
+        fix.local = False
+    assert not stronghold._reenter(ui, spec, target)
+    ui._mg_move_to.assert_not_called()
+    ui.device.click.assert_not_called()
 
 
 def test_pl11021_rechecks_guard_after_detour_before_last_walk(monkeypatch):
