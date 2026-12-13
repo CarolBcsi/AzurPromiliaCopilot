@@ -18,6 +18,7 @@ from assets.explore.asset import (
     MG_TILE_RESET_CHECK,
 )
 from module.base.button import get_button
+from module.base.lang import game_lang
 from module.ocr.ocr import DigitCounter
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
@@ -174,6 +175,34 @@ def _corner_aim(here, incoming, previous, target):
     return tuple(a + .2 * (b - a) for a, b in zip(previous[:2], target[:2]))
 
 
+def _tile_view(image):
+    """Keep only the distant scenery above the board, clear of the HUD and player."""
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return None
+    gray = cv2.cvtColor(image[92:254, 254:994], cv2.COLOR_RGB2GRAY)
+    return cv2.resize(gray, (370, 81), interpolation=cv2.INTER_AREA)
+
+
+def _stride_camera(reference, previous, here, camera, view):
+    """Reject a false turn only when the last measured stride and scenery agree."""
+    if reference is None or view is None:
+        return camera
+    target, origin, direction, yaw, before = reference
+    if (previous != target or before is None or abs(angle_diff(camera, yaw)) < 35.
+            or not .9 <= math.dist(origin, here) <= 2.3 or math.dist(here, previous[:2]) > .8
+            or abs(angle_diff(bearing(origin, here), direction)) > 15.):
+        return camera
+    # PL10176: facing 79 degrees, the cone flickered to 19 degrees for
+    # several frames on tile 14. The same treeline moved by under 2 px.
+    patch = before[8:-8, 16:-16]
+    if patch.std() < 18.:
+        return camera
+    _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(view, patch, cv2.TM_CCOEFF_NORMED))
+    if score >= .80 and abs(x - 16) <= 6 and abs(y - 8) <= 4:
+        return yaw
+    return camera
+
+
 def _lit_entry_pair(image, fix, entry, incoming, neighbours):
     """Compare the two lit pads with the other visible pads on this same board."""
     if getattr(image, 'shape', None) != (720, 1280, 3) or fix.camera is None:
@@ -263,6 +292,7 @@ class TileWalk:
         self._hud = False
         self._last_fix = None
         self._last_heading = None
+        self._stride = None
         self._following = None
         self._retry_starter = False
         self._corner = None
@@ -278,6 +308,9 @@ class TileWalk:
         # Reuse the last counter frame as the first of two fixes. The new frame must
         # still agree before the next pulse. No extra screenshots just for a turn.
         last, self._last_fix = self._last_fix, None
+        stride, self._stride = self._stride, None
+        if last is None:
+            stride = None
         corner, self._corner = self._corner, None
         edge, self._edge = self._edge, None
         origin = None
@@ -400,7 +433,17 @@ class TileWalk:
                     observed = max(0.9, min(moved / seconds, 2.0))
                     self.speed = (self.speed + observed) / 2
             direction = bearing(here, target)
-            heading = direction - (fix.camera + GotoController.CONE_OFFSET)
+            camera = fix.camera
+            if self.spec.id == 10176 and game_lang() == 'cn' and not hop and not pulses and not self.portals:
+                view = _tile_view(ui.device.image)
+                camera = _stride_camera(stride, previous, here, camera, view)
+                if camera != fix.camera:
+                    logger.info(f'T08 pl={self.spec.id}: unchanged view and stride, ignoring cone jump '
+                                f'{camera:.0f}° to {fix.camera:.0f}°')
+                self._stride = target, here, direction, camera, view
+            else:
+                self._stride = None
+            heading = direction - (camera + GotoController.CONE_OFFSET)
             seconds = min(max((dist - 0.12) / self.speed, 0.2), 1.3)
             # On sharp turns one bad long pulse can cross an already lit diagonal. Cut
             # the first stride and let fresh fixes decide if a correction is still needed.
@@ -420,7 +463,7 @@ class TileWalk:
                 # remaining, another 0.72 s push passed the centre by a full metre.
                 seconds = min(seconds, max(0.20, (dist - 0.28) / MotionModel.WALK_SPEED))
             self._last_heading = direction
-            logger.info(f'T08 pl={self.spec.id}: {here} -> {target[:2]}, camera={fix.camera:.0f}, '
+            logger.info(f'T08 pl={self.spec.id}: {here} -> {target[:2]}, camera={camera:.0f}, '
                         f'stick={heading:.0f}, walk {seconds:.2f}s')
             if hop:
                 logger.info(f'T08 pl={self.spec.id}: stepping up onto the raised starter')
@@ -605,6 +648,7 @@ class TileWalk:
     def _walk(self, path):
         ui = self.ui
         self._last_fix = self._last_heading = None
+        self._stride = None
         self._corner = None
         self._edge = None
         self._retry_starter = False

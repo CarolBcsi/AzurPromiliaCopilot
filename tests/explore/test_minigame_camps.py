@@ -42,6 +42,34 @@ def _camp(pl, monkeypatch):
     return ui, spec
 
 
+@pytest.mark.parametrize('bad', ['gate', 'different_floor', 'height_gap', 'water', 'steep', 'no_path', None])
+def test_20293_guard_and_reward_are_on_a_single_slope(monkeypatch, bad):
+    from tasks.explore.minigames import cage_route
+    from tasks.map.route.walk import load_walk
+
+    ui, spec = _camp(20293, monkeypatch)
+    ui._has_nav_context = lambda: True
+    ui.nav_walk = load_walk
+    ui.nav_flight_clear_of_gates = lambda *a: bad != 'gate'
+    guard = camps._guards(spec)[0]
+    reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
+    assert reward[2] - guard[2] > 4.
+    if bad == 'different_floor':
+        reward = (*reward[:2], reward[2] + 8)
+    elif bad == 'height_gap':
+        base = cage_route._floor
+        monkeypatch.setattr(cage_route, '_floor', lambda m, p: None if 741 <= p[0] <= 743 else base(m, p))
+    elif bad in ('water', 'steep'):
+        line = SimpleNamespace(water=bad == 'water', steep=bad == 'steep', is_blocked=False)
+        ui.nav_walk = lambda pid: SimpleNamespace(mesh=load_walk(pid).mesh, line=lambda *_: line)
+    elif bad == 'no_path':
+        monkeypatch.setattr(type(load_walk(spec.plane).mesh), 'reaches', lambda *a, **k: False)
+    for origin in [guard, (752.26, 178.77)]:
+        assert bool(camps._sloped_camp(ui, spec, origin, reward)) == (bad is None)
+    ui.field_fight.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+
+
 def test_spawn_order_and_group_count_match_all_camps():
     for spec in minigame_specs(types=[3, 12]):
         assert len(camps._guards(spec)) == (3 if spec.type == 3 else 1)

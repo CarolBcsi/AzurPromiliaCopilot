@@ -301,6 +301,68 @@ def test_20208_visit_only_checks_the_edge_for_a_real_count_increment():
                         for n in (None, None, 2, 3, None, None, 4, None, 5, 6, 7, 8, 9, 10)]
 
 
+@pytest.mark.parametrize('bad', [
+    'turned', 'shifted', 'flat', 'wrong_stride', 'wrong_tile', 'far', 'missing', 'small_jump', None,
+])
+def test_10176_cone_jump_needs_both_verified_motion_and_unchanged_scenery(bad):
+    import numpy as np
+
+    from tasks.explore.minigames.tiles import _stride_camera
+
+    _, path = _board(10176)
+    tile = path[13]
+    rng = np.random.default_rng(42)
+    before = rng.integers(10, 220, size=(81, 370), dtype=np.uint8)
+    if bad == 'flat':
+        before.fill(133)
+    after = np.roll(before, 2, axis=1)
+    if bad == 'turned':
+        after = rng.integers(10, 220, size=(81, 370), dtype=np.uint8)
+    if bad == 'shifted':
+        after = np.roll(before, 12, axis=1)
+    if bad == 'missing':
+        after = None
+    heading = 184. if bad == 'wrong_stride' else 260.5
+    ref = (tile, (-269.95, 393.13), heading, 79., before)
+    point = (-272.71, 393.87) if bad == 'far' else (-272.02, 392.56)
+    yaw = 71. if bad == 'small_jump' else 19.
+    assert _stride_camera(ref, path[12] if bad == 'wrong_tile' else tile, point, yaw, after) == (
+        yaw if bad else 79.)
+
+
+def test_10176_uses_the_verified_heading_to_exit_tile_fourteen(monkeypatch):
+    import numpy as np
+
+    from tasks.explore.minigames import tiles
+
+    walk, path = _board(10176)
+    ui = walk.ui
+    ui.device.image = np.random.default_rng(18).integers(0, 256, size=(720, 1280, 3), dtype=np.uint8)
+    monkeypatch.setattr(tiles.Timer, 'reached', lambda self: True)
+    walk._pulse = Mock()
+    walk._count = lambda: (14, 29)
+    walk._expected = (14, 29)
+
+    def fix(x, z, yaw):
+        return SimpleNamespace(position=(x, z), camera=yaw, local=True, similarity=.98, inlier=.75)
+
+    # U, PL10176: the last two fixes are both wrong by about 60 degrees.
+    # The character had just moved 2.15m on the expected heading (255°).
+    start = fix(-269.95, 393.13, 79.)
+    edge = fix(-272.02, 392.56, 19.)
+    target = fix(-272.96, 392.56, 19.)
+    fixes = iter([start, start, edge, edge, edge, edge, target, target])
+    ui.minimap.update = lambda *a, **k: next(fixes)
+    assert walk._step(path[13], path[12])
+    assert walk._progress(path[:14], path, False)
+    walk._expected = (15, 29)
+    assert walk._step(path[14], path[13])
+    assert walk._pulse.call_count == 2
+    assert walk._pulse.call_args.args[0] == pytest.approx(193.7, abs=.2)
+    # The geometrical correction grants no counter credit.
+    assert not walk._progress(path[:15], path, False)
+
+
 def _enclosed_board(bad=''):
     import numpy as np
 

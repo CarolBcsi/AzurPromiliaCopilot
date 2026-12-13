@@ -94,6 +94,88 @@ def crate_route_target(target):
     return replace(target, position=best[1]) if best else target
 
 
+def _ridge_path(ui, walk, target, here, height):
+    """Keep the one directed drop onto the north end of the wooden deck."""
+    from tasks.explore.minigames.cage_route import _floor
+
+    route = walk.mesh_route(here, target.position, heights=(height, target.height), radius=.6)
+    if (not route or route.status != 'mesh' or not route.points or walk.length(here, route.points) > 40.
+            or math.dist(route.points[-1], target.position) > .6):
+        return None
+    links = [i for i, p in enumerate(route.points) if hasattr(p, 'kind')]
+    if len(links) != 1 or links[0] + 1 >= len(route.points):
+        return None
+    takeoff, landing = route.points[links[0]:links[0] + 2]
+    # S crossed from (873.58,1077.32) at 231.25 m to (871.22,1075.84)
+    # at 228.41 m. A route from the cliff base or across another gap is unsafe.
+    if (takeoff.kind != 'drop' or not -3.2 <= takeoff.height <= -2.5
+            or math.dist(takeoff, (873.58, 1077.32)) > .5 or math.dist(landing, (871.22, 1075.84)) > .5):
+        return None
+    prev = here
+    for i, point in enumerate(route.points):
+        floor = _floor(walk.mesh, point)
+        if (floor is None or not ui.nav_flight_clear_of_gates(target.plane, prev, point)
+                or (i <= links[0] and not .25 <= floor - target.height <= 3.5)
+                or (i > links[0] and abs(floor - target.height) > .8)):
+            return None
+        prev = point
+    return route.points[:-1]
+
+
+def ridge_landing(ui, stop):
+    """PL20241 has no lower floor in the mesh at the sign, even when standing below the boards."""
+    from tasks.explore.minigames.cage_route import _clear_flight, _clear_pad, _floor, _stable_position
+    from tasks.explore.minigames.data import minigame_spec
+
+    target = stop.target
+    plane = target.plane
+    if (target.ref != 20241 or plane != 101000 or ui.nav_fly_has_stamina is not False
+            or getattr(ui, '_last_fly_lip_target', None) or not ui.collectible_flight_enabled(plane)
+            or not ui.nav_fly_allowed(plane) or target != crate_route_target(minigame_spec(20241).to_route_target())):
+        return None
+    walk = ui.nav_walk(plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return None
+    here = _stable_position(ui, plane)
+    if here is None or math.dist(here, target.position) < 50. or ui.nav_gate_at(plane, here):
+        return None
+    floor = _floor(mesh, here)
+    tracked = ui.nav_height_here(here)
+    if floor is None or (tracked is not None and abs(tracked - floor) > 2.):
+        return None
+    # The upper bank has room for eastward drift. In the direct approach a
+    # 9.9 m overshoot landed below the deck even with late dashes disabled.
+    pad = (886., 1082.5)
+    height = _floor(mesh, pad)
+    if (height is None or abs(height - target.height) > 2. or not _clear_pad(walk, pad, height)
+            or not _clear_flight(ui, plane, mesh, here, pad, height)
+            or not ui._should_fly_shortcut(here, pad, [pad], walk=walk, height=height)
+            or not _ridge_path(ui, walk, target, pad, height)):
+        return None
+    return pad, height
+
+
+def ridge_walk_in(ui, target, pad, height):
+    """Replan from a stationary fix on the bank, preserving the LinkPoint for the foot controller."""
+    from tasks.explore.minigames.cage_route import _floor, _stable_position
+
+    ui._mg_dismount()
+    here = _stable_position(ui, target.plane)
+    if (here is None or math.dist(here, pad) > 3.5 or ui.is_mounted() or ui.nav_gate_at(target.plane, here)):
+        return None
+    walk = ui.nav_walk(target.plane)
+    if not walk or walk.mesh is None:
+        return None
+    floor = _floor(walk.mesh, here)
+    if floor is None or abs(floor - height) > 1.25:
+        return None
+    via = _ridge_path(ui, walk, target, here, floor)
+    if via:
+        ui.nav_height_set(floor, here)
+    return via
+
+
 def crate_approach(spec, crates, index):
     """Stand on the player's side, directly in front of this crate, 1.3 m from either neighbour."""
     x, z, y = crates[index]

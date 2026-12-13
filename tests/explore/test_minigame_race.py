@@ -451,6 +451,15 @@ def test_t02_boost_past_counter_window_rechecks_after_stall(monkeypatch, clock):
     ui.joystick.__enter__.return_value.release.assert_called()
 
 
+def test_t02_pl20039_only_anticipates_real_boosts_in_a_short_water_turn():
+    course = race.Course.from_spec(minigame_spec(20039))
+    assert course.boosts == frozenset({1, 2, 4, 6, 8})
+    assert [i+1 for i in range(len(course.seeds)) if race._tight_bend(course, i)] == [2, 3, 7, 9]
+    assert not race._tight_bend(replace(course, boosts=frozenset()), 1)
+    assert not race._tight_bend(replace(course, kind=1), 1)
+    assert race._coasting_to_seed((640.87, 546.78), (636.22, 542.81), course.seeds[1], .633)
+
+
 def test_t02_short_ground_bends_only():
     actual = race.Course.from_spec(minigame_spec(10039))
     assert [i + 1 for i in range(len(actual.seeds)) if race._tight_bend(actual, i)] == [5, 10, 11]
@@ -545,6 +554,44 @@ def test_t02_flight_drawer_instructions_shift_both_medals_but_not_start(pl, bad)
         frame[y+offset:bottom+offset, x:right] = template.image
     assert race._drawer(ui, course) is (bad is None)
     ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['lost', 'global', 'far', 'plane', 'wrong_score', 'late', None])
+def test_t02_pl10077_first_orb_during_countdown_requires_two_local_fixes(monkeypatch, bad):
+    ui = _ui()
+    spec = minigame_spec(10077)
+    course = race.Course.from_spec(spec)
+    frames = [_fix(194.54, -246.89), _fix(195.28, -249.05)]
+    for fix in frames:
+        fix.plane = spec.plane
+    if bad == 'lost':
+        frames[0].position = None
+    elif bad == 'global':
+        frames[0].local = False
+    elif bad == 'far':
+        frames[0].position = course.start[:2]
+    elif bad == 'plane':
+        frames[0].plane = 101000
+    elif bad == 'late':
+        frames[0].inlier = .2
+    ui.minimap.update.side_effect = frames
+    ui.loop.side_effect = lambda **kwargs: range(3)
+    score = 2 if bad == 'wrong_score' else 1
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (score, 13 - score, 13))
+    assert race._start(ui, spec, course) is (bad is None)
+    assert ui.minimap.set_plane.call_count == int(score == 1)
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t02_pl12061_seed_hud_restores_takeoff_prior_once(monkeypatch):
+    ui = _ui()
+    spec = minigame_spec(12061)
+    course = race.Course.from_spec(spec)
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (0, 8, 8))
+    assert race._start(ui, spec, course)
+    ui.minimap.set_plane.assert_called_once_with(spec.plane, position=course.start[:2], radius=40.)
+    ui.minimap.update.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
 
 
 def test_t02_never_clicks_unidentified_overlay_or_partial_drawer():
@@ -784,6 +831,30 @@ def test_t02_air_courses_require_independent_3d_pickups(clock, monkeypatch, pl, 
     assert replay.takeoffs == 1 and replay.closed
 
 
+@pytest.mark.parametrize('pl', [10041, 20041, 10053, 12081, 20018, 20040])
+@pytest.mark.parametrize('frames', [(.4,), (.35, .45, .6, .35, .42, 1.1)])
+def test_t02_airborne_water_or_ground_ride_reaches_each_height_without_taking_off_again(clock, monkeypatch, pl, frames):
+    replay = FlightReplay(clock, pl, frames=frames)
+    replay.ui.is_mounted = replay.ui.is_flying = replay.ui.is_fly_up_visible = lambda: True
+    assert replay.course.kind in (0, 2)
+    assert replay.run(monkeypatch)
+    assert replay.visits == list(range(1, len(replay.course.seeds) + 1))
+    assert replay.closed and not replay.takeoffs
+
+
+@pytest.mark.parametrize('pl,down,up', [
+    (10041, False, True), (10041, True, False), (12081, False, True), (10053, True, False), (20039, True, True),
+])
+def test_t02_level_water_or_missing_flight_controls_do_not_request_altitude(pl, down, up, monkeypatch, clock):
+    replay = MountReplay(clock, pl)
+    replay.ui.is_flying.return_value = down
+    replay.ui.is_fly_up_visible.return_value = up
+    assert replay.run(monkeypatch)
+    replay.ui.fly_takeoff.assert_not_called()
+    replay.stick.fly_down_hold.assert_not_called()
+    replay.stick.fly_up_hold.assert_not_called()
+
+
 @pytest.mark.parametrize('pl,miss', [(20134, 13), (20042, 3), (12061, 8), (10117, 23)])
 @pytest.mark.parametrize('permanent', [True, False])
 def test_t02_air_reenters_one_missed_seed_including_vertical_stack_and_finish(clock, monkeypatch, pl, miss, permanent):
@@ -793,6 +864,26 @@ def test_t02_air_reenters_one_missed_seed_including_vertical_stack_and_finish(cl
     assert replay.visits.count(miss) == 2
     assert replay.takeoffs == 1 and replay.closed
     assert replay.vertical == 0. and replay.motion == (0., 0.)
+
+
+def test_t02_air_rechecks_grazing_score_even_if_the_next_frame_is_far_away(monkeypatch, clock):
+    ui = _ui()
+    course = race.Course((0, 0, 0), (0, 0, 0), ((0, 8, 0), (0, 33, -4)), 1, 20, 40)
+    ui.is_mounted.side_effect = lambda: True
+    ui.minimap.update.side_effect = [_fix(0, 5.38), _fix(0, 19.9)]
+    reads = []
+
+    def frames(**kw):
+        for i in range(2):
+            clock.tick(.8)
+            yield i
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: reads.append(clock.now) or (1, 1, 2))
+    assert not race._race(ui, course, Timer(40).start())
+    assert len(reads) == 2
+    ui.joystick.__enter__.return_value.fly_down_hold.assert_called()
+    ui._mg_claim_all_rewards.assert_not_called()
 
 
 def test_t02_air_prediction_waits_for_counter_without_chaining_guesses(monkeypatch, clock):

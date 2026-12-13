@@ -230,20 +230,39 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         target = getattr(stop, 'target', None)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 31 and target.ref == 20241
                 and not via and threshold is None and height is None and target.position == stop.position):
+            from tasks.explore.minigames.wumi_shuffle import ridge_landing, ridge_walk_in
+            from tasks.map.route.planner import RouteStop
+
+            pad = ridge_landing(self, stop) if game_lang() == 'cn' else None
             # PL20241: dashing 49.1 m and 24.9 m out carried the landing
             # 6.8 m and 14.2 m past a deck with only 2.4 m of clear margin.
-            # Keep the long approach and the ground fallback intact.
             inherited = 'FLY_DASH_REMAIN' not in vars(self)
             previous = self.FLY_DASH_REMAIN
             try:
                 self.FLY_DASH_REMAIN = max(previous, 64.)
                 logger.info(f'T31 pl={target.ref}: final {self.FLY_DASH_REMAIN:.0f}m without a flight dash')
-                return super().route_walk(via, stop)
+                if not pad:
+                    return super().route_walk(via, stop)
+                point, y = pad
+                logger.info(f'T31 pl={target.ref}: approach via north bank at {point}, y={y:.1f}')
+                result = super().route_walk([], RouteStop(point, 'via'), threshold=2., height=y)
             finally:
                 if inherited:
                     del self.FLY_DASH_REMAIN
                 else:
                     self.FLY_DASH_REMAIN = previous
+            if result != 'arrive':
+                return result
+            path = ridge_walk_in(self, target, point, y)
+            if not path:
+                logger.warning(f'T31 pl={target.ref}: could not verify the drop onto the deck from the bank')
+                return 'stuck'
+            mount = self.map_mount
+            try:
+                self.map_mount = False
+                return super().route_walk(path, stop)
+            finally:
+                self.map_mount = mount
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 28
                 and threshold is None and height is None):
             from tasks.explore.minigames.cage_route import cage_landing, landed_near_cage

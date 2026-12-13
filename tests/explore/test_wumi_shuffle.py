@@ -764,3 +764,117 @@ def test_pl20241_preserves_a_more_conservative_instance_setting(monkeypatch):
     monkeypatch.setattr(WorldCollectibles, 'route_walk', lambda self, *a, **k: self.FLY_DASH_REMAIN)
     assert ui.route_walk([], stop) == 80.
     assert ui.FLY_DASH_REMAIN == 80.
+
+
+def _north_bank_session():
+    from tasks.explore.minigames.wumi_shuffle import crate_route_target
+    from tasks.map.route.planner import RouteStop
+    from tasks.map.route.walk import load_walk
+
+    ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
+    target = crate_route_target(minigame_spec(20241).to_route_target())
+    ui.nav_walk = lambda plane=None: load_walk(plane or target.plane)
+    ui.nav_gates_closed = lambda *a: []
+    ui.nav_fly_has_stamina = False
+    ui.map_mount = True
+    ui.minimap = SimpleNamespace(plane=target.plane, position=(676.8, 1096.6))
+    ui.nav_height_set(289.09, (676.564, 1096.729))
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        plane=target.plane, position=ui.minimap.position, local=True, similarity=.98, inlier=.73)
+    ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8))
+    ui.loop = lambda **kwargs: range(2)
+    ui.is_in_main = lambda: True
+    ui.appear = ui.is_field_combat = ui.is_combo = ui.is_auto_fighting = lambda *a: False
+    ui.is_mounted = ui.is_flying = lambda: False
+    ui.field_kibo_plates = lambda: []
+    ui.field_special_kibo = ui._mg_dismount = lambda: None
+    return ui, RouteStop(target.position, 'minigame', target=target)
+
+
+@pytest.mark.parametrize('outcome', ['arrive', 'timeout', 'under_deck', 'interrupted'])
+def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatch, outcome):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.explore.minigames.cage_route import _floor
+
+    ui, stop = _north_bank_session()
+    calls = []
+
+    def route(self, points, destination, threshold=None, height=None):
+        calls.append(destination.kind)
+        if destination.kind == 'via':
+            assert destination.position == pytest.approx((886., 1082.5)) and not points
+            assert threshold == 2. and height == pytest.approx(229.92, abs=.02)
+            assert self.map_mount and self.FLY_DASH_REMAIN == 64.
+            if outcome == 'timeout':
+                return 'timeout'
+            # U reported arrival underneath the boards. Even a mesh lookup
+            # there returns the height of the deck, 228.62 m.
+            self.minimap.position = (874., 1065.05) if outcome == 'under_deck' else (887.5, 1081.)
+            return 'arrive'
+        assert destination is stop and not self.map_mount and 'FLY_DASH_REMAIN' not in vars(self)
+        assert self.nav_height_at == self.minimap.position
+        links = [i for i, p in enumerate(points) if hasattr(p, 'kind')]
+        assert len(links) == 1
+        takeoff, landing = points[links[0]:links[0] + 2]
+        assert takeoff.kind == 'drop' and takeoff.height == pytest.approx(-2.83, abs=.02)
+        assert takeoff == pytest.approx((873.58, 1077.32), abs=.02)
+        assert landing == pytest.approx((871.22, 1075.84), abs=.02)
+        assert _floor(self.nav_walk().mesh, takeoff) == pytest.approx(231.25, abs=.02)
+        assert _floor(self.nav_walk().mesh, landing) == pytest.approx(228.41, abs=.02)
+        if outcome == 'interrupted':
+            raise RuntimeError('interrupted')
+        return 'arrive'
+
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', route)
+    if outcome == 'interrupted':
+        with pytest.raises(RuntimeError, match='interrupted'):
+            ui.route_walk([], stop)
+    else:
+        assert ui.route_walk([], stop) == ('stuck' if outcome == 'under_deck' else outcome)
+    assert calls == (['via'] if outcome in ('timeout', 'under_deck') else ['via', 'minigame'])
+    assert ui.map_mount and 'FLY_DASH_REMAIN' not in vars(ui)
+
+
+@pytest.mark.parametrize('bad', ['glider', 'ground', 'gate', 'stale_height', 'combat', 'lip', 'shiny', 'nearby'])
+def test_pl20241_no_new_approach_without_a_confirmed_safe_flight(bad):
+    from tasks.explore.minigames.wumi_shuffle import ridge_landing
+
+    ui, stop = _north_bank_session()
+    if bad == 'glider':
+        ui.nav_fly_has_stamina = True
+    elif bad == 'ground':
+        ui.map_mount = False
+    elif bad == 'gate':
+        ui.nav_flight_clear_of_gates = lambda *a: False
+    elif bad == 'stale_height':
+        ui.nav_height_set(220., ui.minimap.position)
+    elif bad == 'combat':
+        ui.is_field_combat = lambda: True
+    elif bad == 'lip':
+        ui._last_fly_lip_target = ((871., 1060.), 228.)
+    elif bad == 'shiny':
+        ui.field_special_kibo = lambda: 'shiny'
+    elif bad == 'nearby':
+        ui.minimap.position = (881.68, 1068.28)
+    assert ridge_landing(ui, stop) is None
+
+
+@pytest.mark.parametrize('bad', ['flat', 'uphill', 'wrong_drop', 'gate', 'combat', 'global'])
+def test_pl20241_rechecks_a_directed_route_from_the_landing(monkeypatch, bad):
+    from tasks.explore.minigames.wumi_shuffle import ridge_walk_in
+    from tasks.map.route.navmesh import LinkPoint
+
+    ui, stop = _north_bank_session()
+    pad = ui.minimap.position = (886., 1082.5)
+    if bad == 'combat':
+        ui.is_field_combat = lambda: True
+    elif bad == 'global':
+        ui.minimap.update = lambda *a, **k: SimpleNamespace(plane=101000, local=False)
+    elif bad == 'gate':
+        ui.nav_flight_clear_of_gates = lambda plane, a, b: b != (871.22, 1075.84)
+    else:
+        first = {'flat': (873.58, 1077.32), 'uphill': LinkPoint(873.58, 1077.32, 'jump', 2.83),
+                 'wrong_drop': LinkPoint(876.71, 1077.32, 'drop', -2.83)}[bad]
+        path = SimpleNamespace(status='mesh', points=[first, (871.22, 1075.84), stop.position])
+        monkeypatch.setattr(ui.nav_walk(), 'mesh_route', lambda *a, **kw: path)
+    assert ridge_walk_in(ui, stop.target, pad, 229.92) is None

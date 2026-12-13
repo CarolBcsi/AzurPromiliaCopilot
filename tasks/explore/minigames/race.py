@@ -70,6 +70,7 @@ class Course:
     kind: int
     gold: int
     limit: int
+    boosts: frozenset[int] = frozenset()
 
     @classmethod
     def from_spec(cls, spec: MinigameSpec):
@@ -88,7 +89,10 @@ class Course:
             return None
         if kind not in (0, 1, 2) or (kind == 1 and spec.forbid_fly) or not 0 < gold <= limit:
             return None
-        return cls(spec.object_world_pos(entrances[0]), spec.object_world_pos(starts[0]), seeds, kind, gold, limit)
+        pads = [spec.object_world_pos(o) for o in spec.objects_by_tag('acc')] if kind == 2 else []
+        boosts = frozenset(i for i, seed in enumerate(seeds) if any(math.dist(seed, p) <= 2.4 for p in pads))
+        return cls(spec.object_world_pos(entrances[0]), spec.object_world_pos(starts[0]),
+                   seeds, kind, gold, limit, boosts)
 
 
 def crossed(previous, here, target, radius=2.4, *, max_span=12.):
@@ -196,13 +200,16 @@ def _ground_flank(ui, here, seed):
 
 def _tight_bend(course, index):
     """A boost before a short turn can carry us past the entire next leg."""
-    if course.kind != 0 or index + 1 >= len(course.seeds):
+    water_boost = course.kind == 2 and index in course.boosts
+    if (course.kind != 0 and not water_boost) or index + 1 >= len(course.seeds):
         return False
     before = course.seeds[index - 1] if index else course.start
     seed, after = course.seeds[index:index + 2]
-    if math.dist(seed[:2], after[:2]) > 22. or math.dist(before[:2], seed[:2]) < 1.:
+    # PL20039: water boost two carries the rider 14.76m in one frame,
+    # already past the turn into a 22.34m leg at a 33.7 degree angle.
+    if math.dist(seed[:2], after[:2]) > (23. if water_boost else 22.) or math.dist(before[:2], seed[:2]) < 1.:
         return False
-    return abs(angle_diff(bearing(seed, after), bearing(before, seed))) >= 45.
+    return abs(angle_diff(bearing(seed, after), bearing(before, seed))) >= (32. if water_boost else 45.)
 
 
 def _coasting_to_seed(previous, here, seed, interval):
@@ -324,7 +331,9 @@ def _start(ui, spec, course):
         return False
     previous = None
     started = False
-    first_at_start = math.dist(course.start[:2], course.seeds[0][:2]) <= 2.4
+    anchored = False
+    first_gap = math.dist(course.start[:2], course.seeds[0][:2])
+    first_at_start = first_gap <= 2.4
     # 10039 showed a 12 s fly-through of the race *after* 开始, followed by 3-2-1.
     # Keep the race clock separate from the preview and check the seed total on two frames.
     for _ in ui.loop(skip_first=False, timeout=Timer(35.0)):
@@ -333,9 +342,26 @@ def _start(ui, spec, course):
         on_map = ui.is_in_main()
         if started and on_map and _active(ui):
             score = _score(ui, len(course.seeds))
+            if course.kind == 1 and not anchored and score in (0, 1):
+                # The fly-through can last long enough to lose the old
+                # minimap. A full search on PL12061 took 1.94s and the
+                # first confirmed position arrived after the flight gap limit.
+                ui.minimap.set_plane(spec.plane, position=course.start[:2], radius=40.)
+                anchored = True
+            nearby = False
+            if course.kind == 1 and not first_at_start and first_gap <= 6. and score == 1:
+                # PL10077: the countdown carries the rider through the
+                # first orb. Both 1/13 frames were within 2.4m of it.
+                fix = ui.minimap.update(ui.device.image, rotation=False)
+                nearby = (fix.position is not None and fix.plane == spec.plane and fix.local
+                          and fix.similarity >= .68 and fix.inlier >= .42
+                          and math.dist(fix.position, course.seeds[0][:2]) <= 2.4)
+                if not nearby:
+                    previous = None
+                    continue
             # PL10048 starts 1.07 m from its first seed. The mount is moved
             # several metres automatically before control passes to the player.
-            if score == previous and (score == 0 or (score == 1 and first_at_start)):
+            if score == previous and (score == 0 or (score == 1 and (first_at_start or nearby))):
                 return True
             previous = score
             continue
@@ -442,7 +468,8 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             return (index == len(seeds) - 1 and predicted is None
                     and (through or (distance <= 2.4 and low - 2.4 <= seed[2] <= high + 2.4)))
         score = None
-        if distance <= 8. or crossing or pending is not None or predicted is not None or backtrack is not None:
+        if (distance <= 8. or crossing or pending is not None or predicted is not None or backtrack is not None
+                or last_score == index + 1):
             score = _score(ui, len(seeds))
         stable = score is not None and score == last_score
         last_score = score
@@ -464,8 +491,11 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             deadline = now + 16.
         elif predicted is not None:
             pending, predicted = predicted, None
-        elif (score is None and through and pending is None and index + 1 < len(seeds)
-              and not retried):
+        elif (pending is None and index + 1 < len(seeds) and not retried
+              and ((score is None and through)
+                   or (score == index + 1 and crossed(previous, here, seed, radius=3., max_span=span)))):
+            # PL10053: 1/13 appeared 2.62m beyond the first orb. Allow
+            # one provisional turn only. Verify again even outside 8m.
             logger.info(f'T02: predicted flight crossing {index + 1}, awaiting HUD')
             predicted = now
             seed = seeds[index + 1]
@@ -539,12 +569,22 @@ def _fly_race(ui, course, timer, stick, *, took_off):
 def _race(ui, course: Course, timer: Timer) -> bool:
     """Hold the mount through the course without routing around seeds or dismounting at each point."""
     flying = course.kind == 1
-    motion = FlyMotion if flying else MountMotion
     took_off = False
     if ui.is_mounted() and (not flying or ui.is_flying()):
         # 10039 started on the player's winged mount, even on a 奔腾 course.
         ui.nav_riding = True
         ui.nav_flying = ui.is_flying()
+        # PL10041 is categorized as water, but the game starts the player
+        # airborne. The fourth orb is 16.53m below the third. Passing over
+        # it twice left 3/16 unchanged. Never launch or climb from a
+        # swimming mount just because the course has a waterfall.
+        # PL12081 likewise starts in the air on a ground course. The
+        # first orb was 3.86m below spawn even though its planar miss
+        # was just .24m. Check the actual controls before changing axes.
+        if (not flying and ui.nav_flying and ui.is_fly_up_visible()
+                and any(abs(a[2] - b[2]) > 3.5 for a, b in zip((course.start, *course.seeds), course.seeds))):
+            flying = True
+            logger.info('T02: both flight controls visible on a multi-level course')
         logger.info('T02: already mounted at countdown')
     elif flying:
         if not ui.fly_takeoff(climb_s=0, heading=bearing(course.start, course.seeds[0])):
@@ -552,6 +592,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
         took_off = True
     elif not ui.mount_set(True):
         return False
+    motion = FlyMotion if flying else MountMotion
     ui._nav_sync_speed_max(motion)
     ui.device.screenshot_interval_set(ui.GOTO_SCREENSHOT_INTERVAL)
     previous = None
@@ -793,7 +834,8 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                         logger.info(f'T02: steering into seed {index + 1} during boost from {here}')
                 overshot = not advanced and _overshot(previous, here, seed)
                 travel = bearing(previous, here) if previous and math.dist(previous, here) > 1 else None
-                aim = _intercept(previous, here, seed, interval) if ground and fix.local else None
+                compensate = ground or (course.kind == 2 and ui.nav_flying and index - 1 in course.boosts)
+                aim = _intercept(previous, here, seed, interval) if compensate and fix.local else None
                 previous = here
                 if controller is None:
                     waypoint = Waypoint(seed[:2], threshold=2.4, height=seed[2], precise=True, timeout=15.0)

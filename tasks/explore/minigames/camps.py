@@ -259,6 +259,35 @@ def _wave_approach(ui, spec, spawn, reward, here):
     return (*spawn[:2], layer)
 
 
+def _sloped_camp(ui, spec, start, reward):
+    """PL20293: the chest is 26.76m uphill from the guard on a continuous slope."""
+    from tasks.explore.minigames.cage_route import _floor
+
+    if spec.type != 12 or not ui._has_nav_context():
+        return False
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return False
+    a, b = start[:2], reward[:2]
+    if not 14. <= math.dist(a, b) <= 32. or not ui.nav_flight_clear_of_gates(spec.plane, a, b):
+        return False
+    line = walk.line(a, b)
+    if line.water or line.steep or line.is_blocked:
+        return False
+    last = _floor(mesh, a)
+    if last is None or abs(last - spec.pos[2]) > 2.:
+        return False
+    n = math.ceil(line.length / .5)
+    for i in range(1, n + 1):
+        sample = tuple(x + (y - x) * i / n for x, y in zip(a, b))
+        floor = _floor(mesh, sample)
+        if floor is None or abs(floor - last) > .5:
+            return False
+        last = floor
+    return abs(last - reward[2]) <= 1. and mesh.reaches(a, b, radius=1.4, heights=(spec.pos[2], last))
+
+
 def _purification_position(ui, spec):
     """Confirm the current fix is still on this challenge before following a wave."""
     fix = ui.minimap.update(ui.device.image, rotation=False)
@@ -682,7 +711,7 @@ def clear_camp(ui, spec):
             if index not in checked:
                 checked.add(index)
                 point = _wave_approach(ui, spec, guards[index], reward, here) if waves else guards[index]
-                if point is None or abs(point[2] - reward[2]) > 4.:
+                if point is None or (abs(point[2] - reward[2]) > 4. and not _sloped_camp(ui, spec, point, reward)):
                     return FAILED
                 if not ui.is_in_main() or _protected(ui):
                     return SKIP
@@ -735,6 +764,9 @@ def clear_camp(ui, spec):
         # the tagged golden chest. Unrelated 调查/开启 rows and distant loot do not count.
         if not ui.is_in_main() or _protected(ui):
             return SKIP
+        if (not waves and abs(guards[0][2] - reward[2]) > 4. and math.dist(here, reward[:2]) > 14.
+                and not _sloped_camp(ui, spec, here, reward)):
+            return FAILED
         if offset and not fights and math.dist(here, reward[:2]) <= 1.4:
             # PL10257: a goto at 0.70 m would do nothing. Look back at the
             # approach before the last observation, without provoking anything.
