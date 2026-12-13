@@ -197,8 +197,48 @@ def test_t21_10149_route_to_open_pad_preserves_original_record():
     assert (*stage.position, stage.height) == terrace_approach(load_walk(spec.plane).mesh, beam)
     assert stage.key == original.key and stage.ref == original.ref
     assert stage.height == pytest.approx(214.57, abs=.1)
-    flower = minigame_spec(10148).to_route_target()
-    assert photo_route_target(flower) == flower
+
+
+def test_pl10148_southern_landing_preserves_beam_and_avoids_the_north_drop():
+    from tasks.explore.minigames.cage_route import _clear_pad, _floor
+    from tasks.explore.minigames.photo import photo_route_target
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(10148)
+    original = spec.to_route_target()
+    stage = photo_route_target(original)
+    assert stage.key == original.key and stage.ref == original.ref
+    assert original.position == spec.object_world_pos(spec.objects_by_spawner(30127)[0])[:2]
+    walk = load_walk(spec.plane)
+    assert not _clear_pad(walk, original.position, original.height)
+    assert stage.position == pytest.approx((-399.53, 170.76))
+    assert stage.height == pytest.approx(171.42, abs=.02)
+    assert _clear_pad(walk, stage.position, stage.height)
+    # V overshot on its way north, missing the flower by 33m vertically.
+    below = (-399.53, 176.86)
+    assert _floor(walk.mesh, below) == pytest.approx(138.88, abs=.02)
+    assert walk.mesh.route(below, original.position, heights=(138.88, original.height)).status != 'mesh'
+    for pos in (stage.position, (-400.22, 168.45), (-400.93, 168.97), (-397.57, 166.98)):
+        floor = _floor(walk.mesh, pos)
+        path = walk.mesh.route(pos, original.position, heights=(floor, original.height))
+        assert path.status == 'mesh' and path.points
+        assert not any(hasattr(q, 'kind') for q in path.points)
+        assert walk.length(pos, path.points) < 6.5
+
+
+@pytest.mark.parametrize('bad', ['height', 'blocked', 'missing', 'other'])
+def test_pl10148_only_adjust_a_verified_landing(monkeypatch, bad):
+    from tasks.explore.minigames import cage_route, photo
+    from tasks.map.route.walk import load_walk
+
+    original = minigame_spec(10147 if bad == 'other' else 10148).to_route_target()
+    if bad == 'height':
+        monkeypatch.setattr(cage_route, '_floor', lambda *args: 138.9)
+    elif bad == 'blocked':
+        monkeypatch.setattr(cage_route, '_clear_pad', lambda *args: False)
+    elif bad == 'missing':
+        monkeypatch.setattr(load_walk(original.plane).mesh, 'route', lambda *a, **k: SimpleNamespace(status='no_route'))
+    assert photo.photo_route_target(original) == original
 
 
 @pytest.mark.parametrize('bad', ['none', 'missing', 'ambiguous', 'drift', 'ledge', 'combat'])
@@ -284,6 +324,7 @@ def test_t21_10149_rechecks_floor_after_bounded_glide(monkeypatch, lower):
     ]
     monkeypatch.setattr(photo, 'terrace_approach', lambda *args: pad)
     monkeypatch.setattr(photo, '_floors', lambda _, p: [pad[2]] if p == pad[:2] else [207.6 if lower else 219.])
+    monkeypatch.setattr(photo, '_align_balcony', lambda *a: SimpleNamespace(position=pad[:2], rotation=None))
     pulse = MagicMock()
     monkeypatch.setattr(joystick, 'walk_pulse', pulse)
     assert photo.approach_terrace(ui, spec, target, from_stage=True) is not lower
@@ -522,3 +563,52 @@ def test_pl10149_face_the_shelf_on_foot_before_auto_glide(monkeypatch, bad):
     assert ui._mg_move_to.call_count == 1 + int(bad == 'none')
     assert [call.args[2] for call in pulse.call_args_list] == (
         [] if bad == 'lip' else [80, 569] if bad in ('none', 'lower') else [80])
+
+
+@pytest.mark.parametrize('bad', ['lower', 'roof', 'lost', 'rotation', 'drift', 'popup', 'combat', 'unconfirmed', None])
+def test_pl10149_filter_the_stale_cone_at_the_end_of_the_turn(monkeypatch, bad):
+    from unittest.mock import MagicMock
+
+    from tasks.explore.minigames import photo
+    from tasks.map.control import joystick
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(10149)
+    target = spec.object_world_pos(spec.objects_by_spawner(30127)[0])
+    start = (618.82, -255.92)
+    ui = MagicMock()
+    ui.nav_walk.return_value = load_walk(spec.plane)
+    ui.nav_fly_has_stamina = False
+    ui.minimap.position = start
+    ui.is_mounted.return_value = False
+    ui.is_flying.side_effect = lambda: ui.fly_takeoff.called
+    ui.appear.return_value = bad == 'popup'
+    ui.is_field_combat.return_value = bad == 'combat'
+    ui.loop.side_effect = lambda **kw: range(9)
+    ui._mg_move_to.return_value = True
+
+    def fix(camera, pos=start, rot=337., local=True):
+        return SimpleNamespace(position=pos, local=local, plane=spec.plane, camera=camera,
+                               rotation=rot, similarity=.98, inlier=.72)
+
+    # V logged 112°, 37°, 10° then an erroneous 118° after a single
+    # 158° cone. The turn is already complete on the next two frames.
+    final = {'lower': (617.59, -252.45), 'roof': (614.53, -250.29),
+             'drift': (619.34, -257.22)}.get(bad, start)
+    last = fix(326., final, rot=None if bad == 'rotation' else 337., local=bad != 'lost')
+    tail = [last, fix(158.) if bad == 'unconfirmed' else last]
+    samples = [fix(166.), fix(166.), fix(166.), fix(273.), fix(273.), fix(312.), fix(312.), fix(158.), *tail]
+    if not bad:
+        samples += [fix(326., (618.72, -255.76), 326.), fix(326., (614.54, -248.99)),
+                    fix(326., (614.54, -248.99))]
+    ui.minimap.update.side_effect = samples
+    pulse = MagicMock()
+    monkeypatch.setattr(joystick, 'walk_pulse', pulse)
+    assert photo.approach_terrace(ui, spec, target, from_stage=True) == (bad is None)
+    assert ui.fly_takeoff.call_count == ui.fly_land.call_count == int(bad is None)
+    if bad:
+        pulse.assert_not_called()
+    else:
+        assert [c.args[0] for c in ui.joystick.camera_turn.call_args_list] == pytest.approx((112., 37., 10.), abs=.8)
+        pulse.assert_called_once_with(ui.device, pytest.approx(3.5, abs=.2), 80)
+        ui.camera_set.assert_not_called()

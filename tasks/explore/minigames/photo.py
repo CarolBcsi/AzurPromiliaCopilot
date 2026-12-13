@@ -7,6 +7,7 @@ import numpy as np
 
 from assets.explore.asset import MG_PHOTO_RIVER_CRATE
 from module.base.button import get_button
+from module.base.lang import game_lang
 
 # Absolute offsets from the selected view. The runner checks the actual framing
 # before touching the shutter, including on the opening frame.
@@ -450,10 +451,30 @@ def photo_route_target(target):
     if not spec or spec.type != 21 or spec.forbid_fly:
         return target
     beams = spec.objects_by_spawner(30127)
-    mesh = load_walk(spec.plane).mesh
+    walk = load_walk(spec.plane)
+    mesh = walk.mesh
     if mesh is None or mesh.vertex_y is None or len(beams) != 1:
         return target
-    launch = terrace_approach(mesh, spec.object_world_pos(beams[0]))
+    beam = spec.object_world_pos(beams[0])
+    if (game_lang() == 'cn' and spec.id == 10148 and target.plane == spec.plane and spec.pos == beam
+            and target.position == beam[:2] and target.height == beam[2] and mesh.tags is not None):
+        from tasks.explore.minigames.cage_route import _clear_pad, _floor, _samples
+
+        # A 4.1m northward overshoot landed 33m below the flower. The
+        # southern half instead has a 2.25m dry circle on just one layer.
+        # Keep the actual beam as the solver's interaction target.
+        point = beam[0], beam[1] - 2.
+        y = _floor(mesh, point)
+        line = walk.line(point, beam[:2])
+        if (y is not None and abs(y - beam[2]) < 1. and not (line.water or line.steep or line.is_blocked)
+                and _clear_pad(walk, point, y)
+                and all(_only_layer(mesh, p, beam[2]) for p in _samples(point, beam[:2], .35))):
+            route = mesh.route(point, beam[:2], heights=(y, beam[2]))
+            if (route.status == 'mesh' and route.points and not any(hasattr(q, 'kind') for q in route.points)
+                    and walk.length(point, route.points) <= 2.5):
+                return replace(target, position=point, height=y)
+        return target
+    launch = terrace_approach(mesh, beam)
     return replace(target, position=launch[:2], height=launch[2]) if launch else target
 
 
@@ -497,6 +518,49 @@ def _terrace_glide(mesh, air, aim):
     speed = 5.3 if abs(direction) >= 75. else 7.2
     duration = round(1000 * (distance - carry) / speed)
     return direction, min(820, max(80, duration))
+
+
+def _align_balcony(ui, mesh, plane, here, heading, height):
+    """Turn only on two agreeing views of the cone while standing still on the takeoff slab."""
+    from alasio.logger import logger
+
+    from assets.base.popup.asset import POPUP_CONFIRM
+    from tasks.map.resource.resource import angle_diff
+
+    previous = None
+    turns = 0
+    # PL10149: 112°, 37°, 10° brought the view close to 326°. A single
+    # stale 158° cone prompted a 118° turn back away from the shelf.
+    for _ in ui.loop(skip_first=False, timeout=16.):
+        if (not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM)
+                or ui.is_mounted() or ui.is_flying()):
+            break
+        fix = ui.minimap.update(ui.device.image, rotation=True)
+        if (not fix.local or fix.plane != plane or fix.position is None or fix.camera is None
+                or fix.similarity < .68 or fix.inlier < .42):
+            previous = None
+            continue
+        if math.dist(here, fix.position) > .4 or not _only_layer(mesh, fix.position, height):
+            break
+        if (previous is None or abs(angle_diff(previous.camera, fix.camera)) > 5.
+                or math.dist(previous.position, fix.position) > .3):
+            previous = fix
+            continue
+        error = angle_diff(heading, fix.camera)
+        if abs(error) <= 5.:
+            if fix.rotation is None:
+                previous = fix
+                continue
+            ui.map_camera = fix.camera
+            logger.info(f'T21 pl=10149: aligned at {fix.position}, camera={fix.camera:.1f}, facing={fix.rotation}')
+            return fix
+        if turns >= 5:
+            break
+        previous = None
+        ui.joystick.camera_turn(.7 * error)
+        turns += 1
+    logger.warning('T21 pl=10149: could not verify the takeoff bearing on the upper slab')
+    return None
 
 
 def approach_terrace(ui, spec, target, *, from_stage=False):
@@ -546,7 +610,14 @@ def approach_terrace(ui, spec, target, *, from_stage=False):
     heading = bearing(here.position, takeoff_aim)
     # PL10149: 1.8 seconds of climb already carried the flyer 9.07m along
     # camera north. The normal 45 degree tolerance missed the balcony by 5m.
-    if not 1. <= climb <= 6.5 or not ui.camera_set(heading, threshold=5, trials=5):
+    if not 1. <= climb <= 6.5:
+        return False
+    align = from_stage and spec.id == 10149 and game_lang() == 'cn'
+    if align:
+        here = _align_balcony(ui, mesh, spec.plane, here.position, heading, launch[2])
+        if here is None:
+            return False
+    elif not ui.camera_set(heading, threshold=5, trials=5):
         return False
     # On two passes the flyer retained the *character's* bearing at mount
     # (1° -> 358°, 337° -> 338°) despite a camera turn towards the shelf.
@@ -561,11 +632,13 @@ def approach_terrace(ui, spec, target, *, from_stage=False):
             if not _only_layer(mesh, step, launch[2]):
                 return False
         logger.info(f'T21 pl={spec.id}: face the shelf on foot, {facing:.0f}° -> {heading:.0f}°')
-        walk_pulse(ui.device, -GotoController.CONE_OFFSET, 80)
+        correction = angle_diff(heading, here.camera) if align else 0.
+        walk_pulse(ui.device, correction - GotoController.CONE_OFFSET, 80)
         ui._mg_settle(.4)
         turned = fix(rotation=True)
         if (turned is None or math.dist(here.position, turned.position) > .5
                 or not _only_layer(mesh, turned.position, launch[2])
+                or (align and (turned.rotation is None or turned.plane != spec.plane))
                 or (turned.rotation is not None and abs(angle_diff(heading, turned.rotation)) > 12.)
                 or not ui.nav_flight_clear_of_gates(spec.plane, turned.position, takeoff_aim[:2])):
             return False

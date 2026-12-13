@@ -296,6 +296,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if via:
                 via = self._cage_approach(via, stop)
         result = super().route_walk(via, stop, threshold=threshold, height=height)
+        if (result == 'timeout' and threshold is None and height is None
+                and getattr(target, 'kind', '') == 'minigame' and target.spawner == 12 and target.ref == 20294):
+            from tasks.explore.minigames.camps import retry_camp_approach
+
+            return 'arrive' if retry_camp_approach(self, stop) else result
         if result not in ('timeout', 'stuck', 'unreachable'):
             return result
         if (getattr(target, 'kind', '') != 'minigame' or target.spawner != 18

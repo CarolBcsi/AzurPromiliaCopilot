@@ -457,7 +457,64 @@ def _camp_lookout(walk, spec, here):
     return None
 
 
-def _quiet_reentry(ui, spec, here, reward):
+def _camp_ground(ui, spec, mesh):
+    """Reacquire a stationary player on the camp floor after a walk or a failed flight."""
+    from tasks.explore.minigames.cage_route import _floor, _stable_position
+
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return None
+    here = _stable_position(ui, spec.plane)
+    if here is None or ui.is_mounted() or ui._mg_is_challenge_hud() or ui.nav_gate_at(spec.plane, here):
+        return None
+    floor = _floor(mesh, here)
+    tracked = ui.nav_height_here(here)
+    if (floor is None or abs(floor - spec.pos[2]) > 1.25
+            or (tracked is not None and abs(tracked - floor) > 1.25)):
+        return None
+    return here, floor
+
+
+def retry_camp_approach(ui, stop):
+    """PL20294 coasted through the arrival circle. Allow one short walk back on the same bank."""
+    from tasks.explore.minigames.cage_route import _floor, _samples
+    from tasks.explore.minigames.data import minigame_spec
+
+    spec = minigame_spec(20294)
+    if (game_lang() != 'cn' or not spec or spec.type != 12 or spec.plane != 101000 or spec.is_three_star
+            or stop.target != spec.to_route_target() or stop.position != spec.pos[:2] or not ui._has_nav_context()):
+        return False
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    start = _camp_ground(ui, spec, mesh)
+    if not start:
+        return False
+    here, height = start
+    end = stop.position
+    if (not 3.5 < math.dist(here, end) <= 8. or ui.interact_rows(CHEST_INTERACTIONS)
+            or not ui.nav_flight_clear_of_gates(spec.plane, here, end)):
+        return False
+    # The first landing at (1014.45, -68.4) was also close, but separated by water.
+    # A nudge does not follow detours, so require a continuous dry straight segment.
+    line = walk.line(here, end)
+    if line.water or line.steep or line.is_blocked:
+        return False
+    last = height
+    for point in _samples(here, end, .5):
+        floor = _floor(mesh, point)
+        if floor is None or abs(floor - last) > .5 or abs(floor - spec.pos[2]) > 1.25:
+            return False
+        last = floor
+    route = mesh.route(here, end, heights=(height, spec.pos[2]), radius=1.)
+    if route.status != 'mesh' or route.points != [end]:
+        return False
+    logger.info(f'T12 pl={spec.id}: short walk back to camp after overshooting at {here}')
+    if not ui._mg_move_to(spec.plane, spec.pos, threshold=2.5, speed='walk', allow_fly=False, timeout=8.):
+        return False
+    arrived = _camp_ground(ui, spec, mesh)
+    return bool(arrived and math.dist(arrived[0], end) <= 3.5)
+
+
+def _quiet_reentry(ui, spec, here, reward, *, at_guard=False):
     """Recheck a quiet camp. Only a positive tick can certify a previously cleared site."""
     from tasks.chest.indicator import chest_indicators
     from tasks.explore.minigames.marker import MarkerConfirmation
@@ -465,14 +522,35 @@ def _quiet_reentry(ui, spec, here, reward):
 
     guards = _guards(spec) if spec.type == 12 else []
     offset = len(guards) == 1 and _offset_camp(spec, reward, guards[0])
+    tick_only = offset or at_guard
 
     def safe():
         return (ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat()
-                and (not (spec.type == 3 or offset) or not ui._mg_is_challenge_hud())
+                and (not (spec.type == 3 or tick_only) or not ui._mg_is_challenge_hud())
+                and (not at_guard or not (ui.is_mounted() or ui.is_flying()))
                 and not ui.is_combo() and not ui.is_auto_fighting() and not enemy_bars(ui.device.image)
                 and not _protected(ui) and not _close_plate(ui.device.image))
 
-    if not ui._has_nav_context() or math.dist(here, reward[:2]) > 1.8:
+    if not ui._has_nav_context():
+        return FAILED
+    if at_guard:
+        # PL20301: the guard and marker are below an isolated ledge. Walking
+        # towards the reward twice ended off-mesh at (803.5, 304.0).
+        if (spec.id != 20301 or spec.plane != 101000 or len(guards) != 1 or spec.is_three_star or game_lang() != 'cn'
+                or not safe() or chest_indicators(ui) or ui.interact_rows(CHEST_INTERACTIONS)):
+            return FAILED
+        mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+        start = _camp_ground(ui, spec, mesh)
+        if not start:
+            return FAILED
+        here, height = start
+        if (math.dist(here, guards[0][:2]) > 2. or math.dist(here, spec.pos[:2]) > 2.
+                or reward[2] - height < 2. or ui.interact_rows(CHEST_INTERACTIONS)):
+            return FAILED
+        route = mesh.route(here, reward[:2], heights=(height, reward[2]), radius=1.4)
+        if route.status != 'no_route' or route.reason != 'graph':
+            return FAILED
+    elif math.dist(here, reward[:2]) > 1.8:
         return FAILED
     if not safe():
         return SKIP
@@ -491,7 +569,9 @@ def _quiet_reentry(ui, spec, here, reward):
     for _ in ui.loop(skip_first=False, timeout=5.):
         if not safe():
             return SKIP
-        if offset and chest_indicators(ui):
+        if tick_only and chest_indicators(ui):
+            return FAILED
+        if at_guard and ui.interact_rows(CHEST_INTERACTIONS):
             return FAILED
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
@@ -506,10 +586,9 @@ def _quiet_reentry(ui, spec, here, reward):
             logger.info(f'T{spec.type:02d} pl={spec.id}: verified prior completion tick at {fix.position}')
             ui._mg_checked_camp = spec.id
             return DONE
-        # PL10257 has already been checked on the square and at the chest.
-        # The generic tent radar cannot distinguish a tick, and returning
-        # from this lookout would revisit the same silent guard a third time.
-        if offset:
+        # PL10257 already visited the square and chest. PL20301 has no
+        # ground path to the ledge. Neither should retry on a bare tent.
+        if tick_only:
             if confirmed is False:
                 return FAILED
             continue
@@ -847,6 +926,11 @@ def clear_camp(ui, spec):
                         continue
                 return FAILED
 
+        if (spec.id == 20301 and spec.type == 12 and spec.plane == 101000 and game_lang() == 'cn'
+                and not returned and not fights and 0 in checked and not stepped_away
+                and math.dist(here, guards[0][:2]) <= 2. and math.dist(here, spec.pos[:2]) <= 2.
+                and deadline - time.monotonic() > 35.):
+            return _quiet_reentry(ui, spec, here, reward, at_guard=True)
         if returned:
             # PL20120: no wave objective on either visit to the core and no
             # chest at the reward slot. Only a verified completion tick can

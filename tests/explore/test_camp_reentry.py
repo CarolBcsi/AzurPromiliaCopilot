@@ -15,6 +15,7 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 
 @pytest.mark.parametrize('pl, here', [
     (20066, (355.12, 954.64)), (20314, (64.87, 1128.04)), (10257, (-453.17, 318.01)),
+    (20301, (800.4, 307.98)),
 ])
 def test_surveyed_lookout_is_dry_and_outside_the_player_arrow(pl, here):
     spec = minigame_spec(pl)
@@ -29,8 +30,8 @@ def test_surveyed_lookout_is_dry_and_outside_the_player_arrow(pl, here):
     assert camps._camp_lookout(None, spec, here) is None
 
 
-def _session(monkeypatch, states):
-    spec = minigame_spec(20314)
+def _session(monkeypatch, states, pl=20314):
+    spec = minigame_spec(pl)
     chest = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
     pad = (52.46, 1141.10, 256.84)
     ui = Mock()
@@ -54,7 +55,8 @@ def _session(monkeypatch, states):
         return True
 
     ui._mg_move_to.side_effect = move
-    monkeypatch.setattr(camps, '_camp_lookout', lambda *args: pad)
+    if pl == 20314:
+        monkeypatch.setattr(camps, '_camp_lookout', lambda *args: pad)
     monkeypatch.setattr(camps, 'enemy_bars', lambda _: [])
     monkeypatch.setattr('tasks.chest.indicator.chest_indicators', lambda _: [])
     monkeypatch.setattr('tasks.map.minimap.radar.minimap_check_target_icon', Mock(side_effect=states))
@@ -129,13 +131,28 @@ def test_one_tick_on_a_disappearing_tent_cannot_confirm(monkeypatch):
     assert not ui.chest_count
 
 
-def _offset_session(monkeypatch, states, bad=None):
+def _tent_frames(spec, pad, states, neighbour=False):
     import numpy as np
 
     from assets.explore.marker.asset import MG_MARKER_COMPLETE, MG_MARKER_PENDING
     from module.base.button import get_button
     from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
 
+    mp = load_map(spec.plane)
+    xy = mp.world_to_image(*spec.pos[:2])
+    player = mp.world_to_image(*pad[:2])
+    x, y = [round(a + b + c - d) for a, b, c, d in zip(MINIMAP_CENTER, MINIMAP_CENTER_OFFSET, xy, player)]
+    if neighbour:
+        x += 16
+    for state in states:
+        image = np.full((720, 1280, 3), (82, 124, 98), np.uint8)
+        if state is not None:
+            face = MG_MARKER_COMPLETE if state else MG_MARKER_PENDING
+            image[y - 10:y + 11, x - 8:x + 9] = get_button(face).templates[0].image
+        yield image
+
+
+def _offset_session(monkeypatch, states, bad=None):
     ui, _, _, _ = _session(monkeypatch, states)
     spec = minigame_spec(10257)
     chest = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
@@ -169,16 +186,8 @@ def _offset_session(monkeypatch, states, bad=None):
         if ui.minimap.position != pad[:2]:
             yield from range(4)
             return
-        xy = mp.world_to_image(*spec.pos[:2])
-        player = mp.world_to_image(*pad[:2])
-        x, y = [round(a + b + c - d) for a, b, c, d in zip(MINIMAP_CENTER, MINIMAP_CENTER_OFFSET, xy, player)]
-        if bad == 'neighbour':
-            x += 16
-        for state in states:
-            ui.device.image = np.full((720, 1280, 3), (82, 124, 98), np.uint8)
-            if state is not None:
-                face = MG_MARKER_COMPLETE if state else MG_MARKER_PENDING
-                ui.device.image[y - 10:y + 11, x - 8:x + 9] = get_button(face).templates[0].image
+        for image in _tent_frames(spec, pad, states, bad == 'neighbour'):
+            ui.device.image = image
             yield None
 
     ui.loop.side_effect = frames
@@ -216,3 +225,139 @@ def test_10257_unconfirmed_marker_or_protected_observation_cannot_count(monkeypa
         assert all(c.args[1] != pad for c in ui._mg_move_to.call_args_list)
     assert not ui.chest_count
     ui.field_fight.assert_not_called()
+
+
+def _ground_session(monkeypatch, pl, here):
+    ui, spec, *_ = _session(monkeypatch, [None] * 4, pl)
+    monkeypatch.setattr('tasks.explore.minigames.cage_route.enemy_bars', lambda _: [])
+    monkeypatch.setattr('tasks.map.minimap.radar.minimap_check_target_icon',
+                        lambda *a: pytest.fail('A generic tent is not a clearance check'))
+    ui.nav_walk.return_value = load_walk(spec.plane)
+    ui.nav_gate_at.return_value = ui.nav_height_here.return_value = None
+    ui.is_mounted.return_value = ui.is_flying.return_value = ui._mg_is_challenge_hud.return_value = False
+    ui.interact_rows.return_value = []
+    ui.minimap.position = here
+    ui.minimap.update.side_effect = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, plane=spec.plane, local=True, similarity=.96, inlier=.69)
+    return ui, spec
+
+
+@pytest.mark.parametrize('states,bad,expected', [
+    ([True, True], None, DONE), ([False, False], None, FAILED), ([True, None, True], None, FAILED),
+    ([True, True], 'neighbour', FAILED), ([True, True], 'special', SKIP), ([True, True], 'chest', FAILED),
+])
+def test_20301_rechecks_from_guard_before_the_ledge(monkeypatch, states, bad, expected):
+    ui, spec = _ground_session(monkeypatch, 20301, (801.19, 311.39))
+    guard = camps._guards(spec)[0]
+    here = (800.4, 307.98)
+    pad = camps._camp_lookout(ui.nav_walk(spec.plane), spec, here)
+    assert camps._camp_lookout(ui.nav_walk(spec.plane), spec, (803.52, 304.03)) is None
+
+    def move(plane, target, **kw):
+        assert plane == spec.plane and not kw['allow_fly'] and kw['speed'] == 'walk'
+        ui.minimap.position = here if target == guard else target[:2]
+        return True
+
+    def frames(**kw):
+        if ui.minimap.position != pad[:2]:
+            yield from range(4)
+            return
+        for image in _tent_frames(spec, pad, states, bad == 'neighbour'):
+            ui.device.image = image
+            yield None
+
+    ui._mg_move_to.side_effect = move
+    ui.loop.side_effect = frames
+    ui.field_special_kibo.side_effect = lambda: (
+        'rare' if bad == 'special' and ui.minimap.position == pad[:2] else None)
+    monkeypatch.setattr('tasks.chest.indicator.chest_indicators',
+                        lambda _: [object()] if bad == 'chest' and ui.minimap.position == pad[:2] else [])
+    assert camps.clear_camp(ui, spec) == expected
+    assert [c.args[1] for c in ui._mg_move_to.call_args_list] == [guard, pad]
+    assert vars(ui).get('_mg_checked_camp') == (spec.id if expected == DONE else None)
+    assert not ui.chest_count
+    ui.field_fight.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['row', 'indicator', 'gate', 'challenge', 'wrong_layer', 'airborne', 'global'])
+def test_20301_requires_a_quiet_grounded_local_visit(monkeypatch, bad):
+    ui, spec = _ground_session(monkeypatch, 20301, (800.4, 307.98))
+    if bad == 'row':
+        ui.interact_rows.return_value = [object()]
+    elif bad == 'indicator':
+        monkeypatch.setattr('tasks.chest.indicator.chest_indicators', lambda _: [object()])
+    elif bad == 'gate':
+        ui.nav_flight_clear_of_gates.return_value = False
+    elif bad == 'challenge':
+        ui._mg_is_challenge_hud.return_value = True
+    elif bad == 'wrong_layer':
+        ui.nav_height_here.return_value = 205.3
+    elif bad == 'airborne':
+        ui.is_flying.return_value = True
+    else:
+        ui.minimap.update.side_effect = lambda *a, **k: SimpleNamespace(
+            position=ui.minimap.position, plane=spec.plane, local=False, similarity=.96, inlier=.69)
+    assert camps.clear_camp(ui, spec) in (FAILED, SKIP)
+    ui._mg_move_to.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+    assert '_mg_checked_camp' not in vars(ui)
+
+
+@pytest.mark.parametrize('here,bad,expected', [
+    ((1001.7, -70.2), None, True), ((1000.39, -70.23), None, True),
+    ((1014.45, -68.4), None, False), ((1001.7, -70.2), 'drift', False),
+    ((1001.7, -70.2), 'wild', False), ((1001.7, -70.2), 'combat', False),
+    ((1001.7, -70.2), 'gate', False), ((1001.7, -70.2), 'wrong_floor', False),
+    ((1001.7, -70.2), 'airborne', False), ((1001.7, -70.2), 'mounted', False),
+])
+def test_20294_one_short_grounded_return_requires_remeasured_arrival(monkeypatch, here, bad, expected):
+    from tasks.map.route.planner import RouteStop
+
+    ui, spec = _ground_session(monkeypatch, 20294, here)
+    stop = RouteStop(spec.pos[:2], 'minigame', target=spec.to_route_target())
+    ui.field_kibo_plates.return_value = [object()] if bad == 'wild' else []
+    ui.is_field_combat.return_value = bad == 'combat'
+    ui.nav_flight_clear_of_gates.return_value = bad != 'gate'
+    ui.nav_height_here.return_value = 245. if bad == 'wrong_floor' else None
+    ui.is_flying.return_value = bad == 'airborne'
+    ui.is_mounted.return_value = bad == 'mounted'
+    if bad == 'drift':
+        ui._mg_move_to.side_effect = None
+        ui._mg_move_to.return_value = True
+    assert camps.retry_camp_approach(ui, stop) is expected
+    if expected or bad == 'drift':
+        ui._mg_move_to.assert_called_once_with(
+            spec.plane, spec.pos, threshold=2.5, speed='walk', allow_fly=False, timeout=8.)
+    else:
+        ui._mg_move_to.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+    assert '_mg_checked_camp' not in vars(ui) and not ui.chest_count
+
+
+@pytest.mark.parametrize('pl,first,threshold,height,recovered', [
+    (20294, 'timeout', None, None, True), (20294, 'timeout', None, None, False),
+    (20294, 'arrive', None, None, None), (20294, 'combat', None, None, None),
+    (20294, 'timeout', 3., None, None), (20294, 'timeout', None, 237.3, None),
+    (20316, 'timeout', None, None, None),
+])
+def test_20294_only_retries_the_default_timed_out_route(monkeypatch, pl, first, threshold, height, recovered):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.explore.minigames.runner import WorldMinigames
+    from tasks.map.route.planner import RouteStop
+
+    ui = WorldMinigames.__new__(WorldMinigames)
+    target = minigame_spec(pl).to_route_target()
+    stop = RouteStop(target.position, 'minigame', target=target)
+    route = Mock(return_value=first)
+    retry = Mock(return_value=recovered)
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', route)
+    monkeypatch.setattr(camps, 'retry_camp_approach', retry)
+    assert ui.route_walk([], stop, threshold=threshold, height=height) == ('arrive' if recovered else first)
+    route.assert_called_once()
+    if recovered is None:
+        retry.assert_not_called()
+    else:
+        retry.assert_called_once_with(ui, stop)
