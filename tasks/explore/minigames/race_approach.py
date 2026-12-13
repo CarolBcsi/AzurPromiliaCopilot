@@ -1,4 +1,4 @@
-"""Approach the exposed race sign on PL10107 from inside its upper ledge."""
+"""Approach the PL10107 ledge and PL20116 riverbank signs on foot from a dry landing."""
 import math
 from dataclasses import replace
 
@@ -9,15 +9,20 @@ from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.route.navmesh import WATER_TAG
+from tasks.map.route.target import select_targets
 from tasks.map.route.walk import load_walk
+
+_ENTRANCES = {10107: (100000, 6040100), 20116: (101000, 6040210)}
+WEST_BANK = (329., -282.)
 
 
 def _applies(spec):
-    if (not spec or spec.id != 10107 or game_lang() != 'cn' or spec.plane != 100000 or spec.type != 2
+    if (not spec or spec.id not in _ENTRANCES or game_lang() != 'cn' or spec.type != 2
             or spec.forbid_fly or spec.forbid_mount or spec.parsed_params().get('MountType') != '1'):
         return False
+    plane, spawner = _ENTRANCES[spec.id]
     signs = spec.objects_by_tag('entrance')
-    return (len(signs) == 1 and signs[0].spawner == 6040100
+    return (spec.plane == plane and len(signs) == 1 and signs[0].spawner == spawner
             and spec.object_world_pos(signs[0]) == spec.pos)
 
 
@@ -45,6 +50,36 @@ def _walk_in(walk, here, height, sign):
     return all(_upper(mesh, p, sign[2]) for p in _samples(here, sign[:2], .4))
 
 
+def _west_bank(walk, target, sign):
+    """PL20116: verify the dry bank and the walk from the full 2.6m arrival circle."""
+    # 01:42:24 landed in water at (336.65,-274.21). The sign has
+    # missing ground 2.6m east of it. One metre farther west than this
+    # pad the southern end of the arrival circle is too low to walk in.
+    height = _floor(walk.mesh, WEST_BANK)
+    if (height is None or abs(height - sign[2]) > 1.5 or not 3.5 <= math.dist(WEST_BANK, sign[:2]) <= 4.
+            or not _walk_in(walk, WEST_BANK, height, sign)):
+        return target
+    hazards = select_targets(target.plane, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
+    if any(math.dist(h.position, WEST_BANK) < 16. for h in hazards):
+        return target
+    for i in range(24):
+        theta = math.tau * i / 24
+        dx, dz = math.sin(theta), math.cos(theta)
+        edge = WEST_BANK[0] + 4. * dx, WEST_BANK[1] + 4. * dz
+        line = walk.line(WEST_BANK, edge)
+        if line.water or line.steep or line.is_blocked:
+            return target
+        for sample in _samples(WEST_BANK, edge, .5):
+            floor = _floor(walk.mesh, sample)
+            if floor is None or abs(floor - height) > 1.25:
+                return target
+        arrival = WEST_BANK[0] + 2.6 * dx, WEST_BANK[1] + 2.6 * dz
+        floor = _floor(walk.mesh, arrival)
+        if floor is None or not _walk_in(walk, arrival, floor, sign):
+            return target
+    return replace(target, position=WEST_BANK, height=height)
+
+
 def race_route_target(target):
     """Use a dry approach with room for dismount drift. Retain the sign's route key."""
     spec = minigame_spec(target.ref)
@@ -54,6 +89,8 @@ def race_route_target(target):
     mesh = getattr(walk, 'mesh', None)
     if mesh is None or mesh.vertex_y is None or mesh.tags is None:
         return target
+    if spec.id == 20116:
+        return _west_bank(walk, target, spec.pos)
     x, z, y = spec.pos
     # 16:15:46: the inbound fix (-123.5,655.8) had only the 107.76m
     # valley. At the 145m sign the two layers overlap. A 2.2m overshoot
@@ -84,9 +121,10 @@ def race_route_target(target):
 
 
 def brake_at_race_pad(ui, stop):
-    """Keep the last approach to the PL10107 landing free of fast mount dashes."""
+    """Keep the final approach to a verified race landing free of mount dashes."""
     target = getattr(stop, 'target', None)
-    if (getattr(target, 'ref', None) != 10107 or target.plane != 100000 or target.position != stop.position
+    if (getattr(target, 'ref', None) not in _ENTRANCES or target.plane != _ENTRANCES[target.ref][0]
+            or target.position != stop.position
             or ui.nav_fly_has_stamina is not False or not ui.collectible_flight_enabled(target.plane)):
         return False
     spec = minigame_spec(target.ref)
@@ -107,7 +145,8 @@ def approach_race_sign(ui, spec):
     original = spec.to_route_target()
     pad = race_route_target(original)
     here = ui.minimap.position
-    if pad == original or here is None or math.dist(here, pad.position) > 2.5:
+    radius = 2.6 if spec.id == 20116 else 2.5
+    if pad == original or here is None or math.dist(here, pad.position) > radius:
         return True
     walk = ui.nav_walk(spec.plane)
     mesh = getattr(walk, 'mesh', None)
@@ -129,7 +168,7 @@ def approach_race_sign(ui, spec):
         # A cached landing height may be the planned endpoint. Require
         # an unambiguous mesh floor at the observed position as well.
         height = _floor(mesh, here)
-        if height is None or abs(height - pad.height) > 1. or math.dist(here, pad.position) > 2.5:
+        if height is None or abs(height - pad.height) > 1. or math.dist(here, pad.position) > radius:
             return False
         if last is None or math.dist(last, here) > .35:
             last = here
@@ -139,6 +178,6 @@ def approach_race_sign(ui, spec):
             return False
         # Stop just inside the ordinary 1.8m interaction check. A run
         # through the marker can go over the south-east edge of the ledge.
-        logger.info(f'T02 pl={spec.id}: walk from upper ledge {here}, floor={height:.1f}m')
+        logger.info(f'T02 pl={spec.id}: walk from the landing at {here}, floor={height:.1f}m')
         return ui._mg_move_to(spec.plane, spec.pos, threshold=1.5, speed='walk', allow_fly=False, timeout=8.)
     return False

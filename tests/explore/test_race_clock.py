@@ -13,6 +13,7 @@ from tasks.map.world.world import FAILED
     (10077, (195.27, -248.99), 1, ['', '', '01:59', '01:59', '01:58']),
     (12061, (-404.24, 352.22), 0, ['', '01:20', '01:19']),
     (10117, None, 0, ['', '03:00', '02:59']),
+    (20116, None, 0, ['', '02:59', '02:58']),
 ])
 @pytest.mark.parametrize('bad', [
     None, 'frozen', 'clock_jump', 'reversed', 'invalid', 'late', 'different_start', 'wrong_plane',
@@ -30,9 +31,10 @@ def test_flight_launch_waits_for_a_running_timer_and_stable_start(monkeypatch, p
     ui._mg_is_challenge_hud.return_value = bad != 'missing'
     ui.match_white.return_value = False
     ui.is_flying.side_effect = lambda: not (bad == 'landed' and getattr(ui.device, 'image', None) == 1)
+    limit = race.Course.from_spec(spec).limit
     times = {
         'frozen': [readings[-1]] * 4,
-        'clock_jump': [readings[-2], {12061: '01:12', 10117: '02:52', 10077: '01:52'}[pl]],
+        'clock_jump': [readings[-2], '%02d:%02d' % divmod(limit - 8, 60)],
         'reversed': readings[-2:][::-1], 'invalid': ['01:70', '01:69'], 'late': ['01:08', '01:07'],
     }.get(bad, readings)
     if bad == 'different_start':
@@ -46,7 +48,7 @@ def test_flight_launch_waits_for_a_running_timer_and_stable_start(monkeypatch, p
 
     def locate(i, rotation):
         pos = (here[0] + 1., here[1]) if bad == 'drift' and i == len(times) - 1 else here
-        plane = 101000 if bad == 'wrong_plane' else spec.plane
+        plane = 201000 - spec.plane if bad == 'wrong_plane' else spec.plane
         return SimpleNamespace(position=pos, local=bad != 'global', plane=plane,
                                similarity=.55 if bad == 'weak' else .96, inlier=.65)
 

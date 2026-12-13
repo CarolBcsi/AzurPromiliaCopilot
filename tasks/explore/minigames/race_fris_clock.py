@@ -1,4 +1,4 @@
-"""Verify the start of the two airborne Fris races whose data omits challengeTime."""
+"""Confirm the real start of airborne Fris races that move during the first clock tick."""
 import math
 import re
 
@@ -11,7 +11,7 @@ from tasks.explore.minigames.data import minigame_spec
 from tasks.map.resource.resource import angle_diff, bearing
 
 
-def _starting_line(fix, course):
+def _starting_line(fix, course, *, short=False):
     """The countdown carries the rider 5–7 m down the first straight."""
     if (fix.plane != 101000 or not fix.local or fix.position is None or fix.rotation is None
             or not (fix.similarity >= .68 and fix.inlier >= .42)):
@@ -22,17 +22,31 @@ def _starting_line(fix, course):
     distance = math.hypot(dx, dz)
     along = (x * dx + z * dz) / distance
     cross = abs(x * dz - z * dx) / distance
-    return (3.5 <= along <= 8. and cross <= .9 and math.dist(fix.position, seed) >= 4.
+    # PL20018 is already 3.7m from the first orb when 01:00 appears.
+    # Its automatic launch is slightly south of the line to the orb.
+    limit, gap = (1.25, 3.35) if short else (.9, 4.)
+    return (3.5 <= along <= 8. and cross <= limit and math.dist(fix.position, seed) >= gap
             and abs(angle_diff(fix.rotation, bearing(start, seed))) <= 16.)
 
 
 def wait_fris_clock(ui, spec, course):
-    """Use 90 s solely to recognise the live clock. Keep the 70 s budget and the 50 s gold target."""
+    """Keep the live clock independent of the race budget and the gold target."""
     from tasks.explore.minigames.race import Course, OCR_RACE_CLOCK, _active, _score
 
-    if (game_lang() != 'cn' or spec.id not in (20040, 20042) or spec.plane != 101000 or spec.type != 2
-            or 'challengeTime' in spec.parsed_params() or (course.limit, course.gold) != (70, 50)
+    if (game_lang() != 'cn' or spec.id not in (20017, 20018, 20040, 20042, 20118)
+            or spec.plane != 101000 or spec.type != 2
             or spec != minigame_spec(spec.id) or course != Course.from_spec(spec)):
+        return False
+    # 20040/20042 omit challengeTime and use the 70 s bronze tier as a
+    # conservative budget. 20118 explicitly specifies its two-minute clock.
+    short = spec.id == 20018
+    if short:
+        expected, seconds = (None, 60, 40), (60,)
+    elif spec.id == 20118:
+        expected, seconds = ('120', 120, 60), (119, 118)
+    else:
+        expected, seconds = (None, 70, 50), (89, 88)
+    if (spec.parsed_params().get('challengeTime'), course.limit, course.gold) != expected:
         return False
     previous = None
     anchored = False
@@ -42,24 +56,26 @@ def wait_fris_clock(ui, spec, course):
                 or ui.is_field_combat() or not _active(ui) or not ui.is_mounted() or not ui.is_flying()
                 or not ui.is_fly_up_visible() or ui.is_fly_up_locked()):
             return False
-        if not anchored and spec.id == 20040:
+        if not anchored and spec.id in (20018, 20040):
             # The ground label skipped the normal flight prior after the preview.
             ui.minimap.set_plane(spec.plane, position=course.start[:2], radius=40.)
             anchored = True
         fix = ui.minimap.update(frame, rotation=True)
-        if not _starting_line(fix, course):
+        if not _starting_line(fix, course, short=short):
             previous = None
             continue
         if _score(ui, len(course.seeds)) != 0:
             return False
         view = frame[120:540:8, 240:1060:8].tobytes()
         gap = math.dist(fix.position, course.seeds[0][:2])
-        if (previous is not None and previous[1] != view and math.dist(previous[0], fix.position) <= 2.1
+        if (previous is not None and previous[1] != view
+                and math.dist(previous[0], fix.position) <= (.35 if short else 2.1)
                 and gap <= previous[2] + .35):
-            # PL20042: 01:29 at 7.04 m. Waiting for the next decreasing
-            # pair would pass 15 m, already at the first descent.
+            # PL20042 reached 7.04 m by 01:29. PL20118 moved another
+            # 5.99 m between 01:59 and 01:58, outside the starting line.
             text = OCR_RACE_CLOCK.ocr_single_line(frame).replace(' ', '')
-            if (re.fullmatch(r'01[:：]2[89]', text) and fix.camera is not None
+            if (re.fullmatch(r'01[:：][0-5]\d', text) and 60 + int(text[3:]) in seconds
+                    and fix.camera is not None
                     and abs(angle_diff(fix.camera, bearing(course.start, course.seeds[0]))) <= 15.):
                 logger.info(f'T02 pl={spec.id}: verified Fris start at {text}, position={fix.position}')
                 return True

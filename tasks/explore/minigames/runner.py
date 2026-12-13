@@ -250,14 +250,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def route_walk(self, via, stop, threshold=None, height=None):
         target = getattr(stop, 'target', None)
-        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 2 and target.ref == 10107
+        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 2 and target.ref in (10107, 20116)
                 and not via and threshold is None and height is None and game_lang() == 'cn'):
             from tasks.explore.minigames.race_approach import brake_at_race_pad
 
             if brake_at_race_pad(self, stop):
-                # Dashes from 44 and 35 m carried the mount past the
-                # narrow landing on both passes at 01:14 and 01:15.
-                with self._brake_before_landing(55.):
+                # PL10107 dashed 44m and 35m out. On PL20116 the last
+                # two dashes at 68m and 58m preceded a missed bank.
+                with self._brake_before_landing(72. if target.ref == 20116 else 55.):
                     return super().route_walk(via, stop)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 13
                 and target.ref in (20385, 20386) and target.plane == 101000

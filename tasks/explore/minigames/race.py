@@ -342,16 +342,23 @@ def _start(ui, spec, course):
         trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=3.5)
         if (trigger is None and ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
                 and not ui.is_field_combat() and not _active(ui)):
-            # PL10039: the only visible row was a shrub at 1.76 m. Recheck
-            # from the sign itself before leaving, without any camera drags.
-            arrived = ui._mg_move_to(spec.plane, course.entrance, threshold=1.15, speed='walk', allow_fly=False,
-                                     timeout=7.)
-            if not arrived and spec.id == 12061 and game_lang() == 'cn':
-                trigger = _stalled_sign(ui, spec, course)
-            elif arrived and ui.is_in_main() and not ui.is_field_combat():
-                ui._mg_face_nearby(course.entrance)
-                if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat():
-                    trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.5)
+            if spec.id == 20117 and game_lang() == 'cn':
+                from tasks.explore.minigames.race_water_sign import retry_water_sign
+
+                if not retry_water_sign(ui, spec, course):
+                    return False
+                trigger = '坐骑挑战'
+            else:
+                # PL10039: the only visible row was a shrub at 1.76 m. Recheck
+                # from the sign itself before leaving, without any camera drags.
+                arrived = ui._mg_move_to(spec.plane, course.entrance, threshold=1.15, speed='walk', allow_fly=False,
+                                         timeout=7.)
+                if not arrived and spec.id == 12061 and game_lang() == 'cn':
+                    trigger = _stalled_sign(ui, spec, course)
+                elif arrived and ui.is_in_main() and not ui.is_field_combat():
+                    ui._mg_face_nearby(course.entrance)
+                    if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat():
+                        trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.5)
         if not trigger or trigger == 'overlay':
             if not _drawer(ui, course):
                 return False
@@ -1096,11 +1103,12 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     logger.info(f'T02 pl={spec.id}: {len(course.seeds)} seeds, gold {course.gold}s, course limit {course.limit}s')
     timer = Timer(course.limit).start()
     try:
-        if (spec.id in (10077, 10117, 12061) and course.kind == 1 and game_lang() == 'cn'
+        if (spec.id in (10077, 10117, 12061, 20116) and course.kind == 1 and game_lang() == 'cn'
                 and ui.is_mounted() and ui.is_flying() and not _wait_flight_clock(ui, spec, course)):
             logger.warning(f'T02 pl={spec.id}: could not confirm the starting clock')
             return FAILED
-        if spec.id in (20040, 20042) and game_lang() == 'cn' and ui.is_mounted() and ui.is_flying():
+        if (spec.id in (20017, 20018, 20040, 20042, 20118)
+                and game_lang() == 'cn' and ui.is_mounted() and ui.is_flying()):
             from tasks.explore.minigames.race_fris_clock import wait_fris_clock
 
             if not wait_fris_clock(ui, spec, course):

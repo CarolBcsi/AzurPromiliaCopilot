@@ -1,4 +1,4 @@
-"""Reproduce the two possible floors of the PL10107 race entrance on the installed map."""
+"""Test the PL10107 ledge and PL20116 riverbank on the installed map."""
 import math
 from dataclasses import replace
 from types import SimpleNamespace
@@ -56,9 +56,9 @@ def test_10107_approach_keeps_the_upper_walk_and_room_for_the_observed_drift():
     assert ctl.nav_flight_profile(spec.plane, start, pad.position, pad.height)[2] == pytest.approx(149.07, abs=.1)
 
 
-def test_10107_no_retargeting_another_course_or_an_existing_override():
+def test_no_retargeting_another_course_or_an_existing_override():
     for spec in minigame_specs(types=[2]):
-        if spec.id != 10107:
+        if spec.id not in (10107, 20116):
             target = spec.to_route_target()
             assert approach.race_route_target(target) is target
     for override in ({'height': 108.1}, {'position': (-127.18, 653.77)}, {'plane': 101000}, {'ref': 0}):
@@ -66,16 +66,17 @@ def test_10107_no_retargeting_another_course_or_an_existing_override():
         assert approach.race_route_target(target) is target
 
 
-def test_10107_approach_is_not_shared_with_an_unmeasured_server(monkeypatch):
-    spec = minigame_spec(10107)
+@pytest.mark.parametrize('pl', [10107, 20116])
+def test_approach_is_not_shared_with_an_unmeasured_server(monkeypatch, pl):
+    spec = minigame_spec(pl)
     target = spec.to_route_target()
     monkeypatch.setattr(approach, 'game_lang', lambda: 'other')
     assert approach.race_route_target(target) is target
     assert approach.approach_race_sign(None, spec)
 
 
-def _scene():
-    spec = minigame_spec(10107)
+def _scene(pl=10107):
+    spec = minigame_spec(pl)
     pad = approach.race_route_target(spec.to_route_target())
     ui = Mock()
     ui.nav_fly_has_stamina = False
@@ -169,13 +170,14 @@ def test_ordinary_race_approach_can_still_use_the_existing_ground_path(ordinary)
     'pad', 'stricter', 'error', 'jp', 'other', 'anchor', 'wrong_plane', 'wrong_height', 'mismatch', 'via',
     'glider', 'unknown', 'disabled', 'gate', 'wall', 'threshold', 'height',
 ])
-def test_10107_only_the_verified_direct_flight_brakes_early(monkeypatch, case):
+@pytest.mark.parametrize('pl, braking', [(10107, 55.), (20116, 72.)])
+def test_only_the_verified_direct_flight_brakes_early(monkeypatch, case, pl, braking):
     from tasks.explore.collectibles import WorldCollectibles
     from tasks.explore.minigames import runner
     from tasks.map.route.planner import RouteStop
 
     ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
-    original = minigame_spec(10107).to_route_target()
+    original = minigame_spec(pl).to_route_target()
     pad = approach.race_route_target(original)
     target = pad
     if case == 'other':
@@ -183,7 +185,7 @@ def test_10107_only_the_verified_direct_flight_brakes_early(monkeypatch, case):
     elif case == 'anchor':
         target = original
     elif case == 'wrong_plane':
-        target = replace(pad, plane=101000)
+        target = replace(pad, plane=101000 if pl == 10107 else 100000)
     elif case == 'wrong_height':
         target = replace(pad, height=107.7)
     if case == 'jp':
@@ -195,14 +197,14 @@ def test_10107_only_the_verified_direct_flight_brakes_early(monkeypatch, case):
     ui.nav_gate_at = lambda plane, p: case == 'gate' and p == original.position
     ui.nav_flight_clear_of_gates = lambda *a: case != 'wall'
     if case == 'stricter':
-        ui.FLY_DASH_REMAIN = 65.
+        ui.FLY_DASH_REMAIN = 80.
     before = ui.FLY_DASH_REMAIN
     via = [(-50., 740.)] if case == 'via' else []
     kwargs = {'threshold': 1.} if case == 'threshold' else {'height': 145.} if case == 'height' else {}
 
     def walk(self, path, destination, **options):
         assert path == via and destination is stop
-        expected = max(55., before) if case in ('pad', 'error', 'stricter') else before
+        expected = max(braking, before) if case in ('pad', 'error', 'stricter') else before
         assert self.FLY_DASH_REMAIN == expected
         if case == 'error':
             raise RuntimeError('interrupted')
@@ -216,3 +218,84 @@ def test_10107_only_the_verified_direct_flight_brakes_early(monkeypatch, case):
         assert ui.route_walk(via, stop, **kwargs) == 'timeout'
     assert ui.FLY_DASH_REMAIN == before
     assert ('FLY_DASH_REMAIN' in vars(ui)) == (case == 'stricter')
+
+
+def test_20116_the_west_bank_has_a_dry_walk_from_every_arrival_direction():
+    from tasks.explore.minigames.cage_route import _clear_flight, _clear_pad, _floor
+    from tasks.map.keywords import Teleport
+    from tasks.map.route.navmesh import WATER_TAG
+
+    spec = minigame_spec(20116)
+    original = spec.to_route_target()
+    walk = load_walk(spec.plane)
+    mesh = walk.mesh
+    river = (336.65, -274.21)
+    assert any(mesh.contains(t, river) and mesh.tags[t] == WATER_TAG for t in mesh.candidates(river))
+    assert _floor(mesh, (329.35, -298.67)) == pytest.approx(236.13, abs=.02)
+    assert not _clear_pad(walk, original.position, original.height)
+    pad = approach.race_route_target(original)
+    assert pad.position == (329., -282.) and pad.height == pytest.approx(240.62, abs=.02)
+    assert pad.key == original.key and approach.race_route_target(pad) is pad
+    assert replace(pad, position=original.position, height=original.height) == original
+    assert _clear_pad(walk, pad.position, pad.height)
+    for i in range(24):
+        x, z = math.cos(i * math.tau / 24), math.sin(i * math.tau / 24)
+        edge = pad.position[0] + x * 4., pad.position[1] + z * 4.
+        assert abs(_floor(mesh, edge) - pad.height) <= 1.25
+        here = pad.position[0] + x * 2.6, pad.position[1] + z * 2.6
+        assert approach._walk_in(walk, here, _floor(mesh, here), spec.pos)
+    ctl = MapControl.__new__(MapControl)
+    ctl.nav_gates_closed = lambda _: []
+    start = Teleport.instances[1010012]
+    ctl.nav_height_here = lambda _: start.landing_height
+    assert not airwall_crossing_mask([start.landing], [pad.position], spec.plane)[0, 0]
+    assert not ctl._nav_target_has_roof(spec.plane, pad.position, height=pad.height)
+    _, _, peak = ctl.nav_flight_profile(spec.plane, start.landing, pad.position, pad.height)
+    assert peak == pytest.approx(245.49, abs=.1)
+    # At (354,-217.7) the actual outbound flight was clear of the high overhang at takeoff.
+    assert _clear_flight(ctl, spec.plane, mesh, (354., -217.7), pad.position, pad.height)
+
+
+@pytest.mark.parametrize('bad', ['hazard', 'gate', 'water', 'steep', 'layer', 'detour', 'no_mesh', 'changed'])
+def test_20116_skip_unsafe_or_changed_bank(monkeypatch, bad):
+    target = minigame_spec(20116).to_route_target()
+    walk = load_walk(target.plane)
+    if bad == 'hazard':
+        monkeypatch.setattr(approach, 'select_targets', lambda *a, **k: [SimpleNamespace(position=(333., -279.))])
+    if bad in ('gate', 'water', 'steep'):
+        line = SimpleNamespace(water=bad == 'water', steep=bad == 'steep', is_blocked=bad == 'gate')
+        monkeypatch.setattr(walk, 'line', lambda *a: line)
+    if bad == 'layer':
+        floor = approach._floor
+        monkeypatch.setattr(approach, '_floor', lambda m, p: None if p[1] > -278.5 else floor(m, p))
+    if bad == 'detour':
+        monkeypatch.setattr(walk.mesh, 'route', lambda *a, **kw: SimpleNamespace(status='no_route'))
+    if bad == 'no_mesh':
+        monkeypatch.setattr(approach, 'load_walk', lambda _: None)
+    if bad == 'changed':
+        target = replace(target, position=(332.6, -282.8))
+    assert approach.race_route_target(target) is target
+
+
+@pytest.mark.parametrize('bad', [None, 'water', 'south', 'stale', 'gate', 'drift'])
+def test_20116_from_the_west_bank_walk_to_the_actual_sign_without_flight(bad):
+    spec, ui, fix = _scene(20116)
+    fix.position = (327.7, -280.7)
+    if bad == 'water':
+        fix.position = (336.65, -274.21)
+    if bad == 'south':
+        fix.position = (329.35, -298.67)
+    if bad == 'stale':
+        fix.local = False
+    if bad == 'gate':
+        ui.nav_flight_clear_of_gates.return_value = False
+    if bad == 'drift':
+        ui.minimap.update.side_effect = [fix, SimpleNamespace(**{**vars(fix), 'position': (328.4, -280.7)})]
+    assert approach.approach_race_sign(ui, spec) is (bad is None)
+    if bad is None:
+        ui._mg_move_to.assert_called_once_with(101000, spec.pos, threshold=1.5, speed='walk',
+                                              allow_fly=False, timeout=8.)
+    else:
+        ui._mg_move_to.assert_not_called()
+    ui.device.click.assert_not_called()
+    ui.fly_takeoff.assert_not_called()

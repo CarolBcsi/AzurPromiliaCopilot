@@ -1,4 +1,4 @@
-"""The first live Fris clock is 01:29, even though the bronze budget is 70 s."""
+"""The first running Fris clock is 01:29 or 01:59, depending on the course."""
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -11,8 +11,11 @@ from tasks.explore.minigames.data import minigame_spec
 from tasks.map.world.world import FAILED
 
 FIXES = {
+    20017: (((335.2, 655.98), 263.7, 17.), ((335.19, 656.02), 26.4, 17.)),
+    20018: (((198.49, 417.33), 84.3, 85.), ((198.47, 417.32), 86.1, 85.)),
     20040: (((618.77, 834.31), 20.8, 9.), ((618.75, 834.31), 21.1, 9.)),
     20042: (((574.09, 1108.91), 138.1, 161.), ((574.81, 1107.3), 158.9, 166.)),
+    20118: (((-310.82, 107.21), 90., 89.), ((-310.85, 107.2), 76.6, 89.)),
 }
 
 
@@ -45,7 +48,12 @@ def _session(monkeypatch, pid, bad=None):
             if bad == 'beyond':
                 here = course.seeds[0][:2]
             if bad == 'lateral':
-                here = (here[0] + 1.25, here[1])
+                if pid == 20017:
+                    here = here[0] - 1.25, here[1]
+                elif pid in (20118, 20018):
+                    here = here[0], here[1] - 1.5
+                else:
+                    here = here[0] + 1.25, here[1]
             if bad == 'drift':
                 x, z = (p - q for p, q in zip(here, course.start))
                 here = (here[0] - x * .49, here[1] - z * .49)
@@ -68,17 +76,24 @@ def _session(monkeypatch, pid, bad=None):
     monkeypatch.setattr(race, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(race_fris_clock, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(race, '_score', score)
-    text = {'early': '01:30', 'late': '01:27', 'bronze': '01:10', 'blank': '', 'typo': '0l:29',
-            'full_width': '01：28'}.get(bad, '01:29')
+    if pid == 20018:
+        text = {'early': '01:01', 'late': '00:59', 'other_race': '01:29', 'bronze': '01:10', 'blank': '',
+                'typo': '0l:00', 'full_width': '01：00'}.get(bad, '01:00')
+    elif pid == 20118:
+        text = {'early': '02:00', 'late': '01:57', 'other_race': '01:29', 'bronze': '01:10', 'blank': '',
+                'typo': '0l:59', 'full_width': '01：58'}.get(bad, '01:59')
+    else:
+        text = {'early': '01:30', 'late': '01:27', 'other_race': '01:59', 'bronze': '01:10', 'blank': '',
+                'typo': '0l:29', 'full_width': '01：28'}.get(bad, '01:29')
     monkeypatch.setattr(race.OCR_RACE_CLOCK, 'ocr_single_line', lambda _: text)
     return ui, spec, course
 
 
-@pytest.mark.parametrize('pl', [20040, 20042])
+@pytest.mark.parametrize('pl', [20017, 20018, 20040, 20042, 20118])
 @pytest.mark.parametrize('bad', [
     None, 'full_width', 'jp', 'early', 'late', 'bronze', 'blank', 'typo', 'global', 'weak', 'plane', 'facing',
     'camera', 'occluded', 'beyond', 'lateral', 'drift', 'mount', 'down', 'up', 'locked', 'combat', 'no_hud',
-    'single', 'frozen', 'missing', 'prior', 'changed', 'popup', 'changed_course',
+    'single', 'frozen', 'missing', 'prior', 'changed', 'popup', 'changed_course', 'other_race',
 ])
 def test_fris_clock_needs_two_fresh_flying_fixes_and_a_live_zero_count(monkeypatch, pl, bad):
     ui, spec, course = _session(monkeypatch, pl, bad)
@@ -86,17 +101,19 @@ def test_fris_clock_needs_two_fresh_flying_fixes_and_a_live_zero_count(monkeypat
         course = replace(course, start=(1., 2., 3.))
     expected = bad in (None, 'full_width')
     assert race_fris_clock.wait_fris_clock(ui, spec, course) is expected
-    if expected and pl == 20040:
+    if expected and pl in (20018, 20040):
         ui.minimap.set_plane.assert_called_once_with(101000, position=course.start[:2], radius=40.)
-    if pl == 20042:
+    if pl in (20042, 20118):
         ui.minimap.set_plane.assert_not_called()
-    assert course.limit == 70 and course.gold == 50
+    assert (course.limit, course.gold) == {20118: (120, 60), 20018: (60, 40)}.get(pl, (70, 50))
     ui.device.click.assert_not_called()
     ui.joystick.steer.assert_not_called()
     ui.joystick.fly_vertical_release.assert_not_called()
 
 
-@pytest.mark.parametrize('pl,blocked', [(20040, False), (20042, False), (20042, True), (20041, False)])
+@pytest.mark.parametrize('pl,blocked', [
+    (20040, False), (20042, False), (20042, True), (20041, False), (20118, True), (20118, False),
+])
 def test_mount_race_does_not_change_fris_gold_or_arm_during_countdown(monkeypatch, pl, blocked):
     ui, _, _ = _session(monkeypatch, 20042 if pl == 20041 else pl, 'early' if blocked else None)
     spec = minigame_spec(pl)
@@ -108,5 +125,5 @@ def test_mount_race_does_not_change_fris_gold_or_arm_during_countdown(monkeypatc
     assert ui.loop.call_count == int(pl != 20041)
     if not blocked:
         _, course, timer = launch.call_args.args
-        assert (course.limit, course.gold, timer.limit) == (70, 50, 70)
+        assert (course.limit, course.gold, timer.limit) == ((120, 60, 120) if pl == 20118 else (70, 50, 70))
     ui._mg_claim_all_rewards.assert_not_called()
