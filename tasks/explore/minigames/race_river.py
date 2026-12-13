@@ -51,7 +51,7 @@ def _valid(fix):
             and fix.similarity >= .68 and fix.inlier >= .42)
 
 
-def _flying(ui):
+def _flying(ui, *, observe_plates=False):
     from tasks.explore.minigames.race import _active
 
     image = ui.device.image
@@ -59,7 +59,8 @@ def _flying(ui):
             or ui.appear(POPUP_CONFIRM) or not _active(ui) or ui.is_field_combat() or ui.is_combo()
             or ui.is_auto_fighting() or ui.nav_fly_has_stamina is not False or not ui.is_mounted()
             or not ui.is_flying() or not ui.is_fly_up_visible() or ui.is_fly_up_locked()
-            or ui.field_special_kibo() is not None or _close_plate(image) or enemy_bars(image)):
+            or ui.field_special_kibo() is not None or _close_plate(image) or enemy_bars(image)
+            or (not observe_plates and ui.field_kibo_plates())):
         return False
     stamina = ui.flight_stamina()
     return stamina is None or stamina >= ui.FLY_STAMINA_LAND_MIN
@@ -79,7 +80,7 @@ def river_pass(ui, course, timer, stick, fix, height, rate):
     sixth, seventh = course.seeds[5:7]
     # A cached altitude cannot distinguish the surface from the upper
     # branch. Require the pickup at the sixth seed before entering the gap.
-    if (not _valid(fix) or not _flying(ui) or ui.field_kibo_plates() or rate or not 101.2 <= height <= 103.
+    if (not _valid(fix) or not _flying(ui) or rate or not 101.2 <= height <= 103.
             or math.dist((*fix.position, height), sixth) > 2.4 or timer.reached()):
         return False
     mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
@@ -99,7 +100,7 @@ def river_pass(ui, course, timer, stick, fix, height, rate):
     plate_at = None
     for _ in ui.loop(skip_first=False, timeout=16.):
         now = timer.current_time()
-        if timer.reached() or now - last_time > 2.5 or not _flying(ui):
+        if timer.reached() or now - last_time > 2.5 or not _flying(ui, observe_plates=True):
             return False
         last_time = now
         image = ui.device.image

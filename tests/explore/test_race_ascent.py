@@ -82,6 +82,8 @@ def _session(monkeypatch, case):
         for ui.step, (dt, pos, marker) in enumerate(TRACE):
             ui.elapsed += 2.8 if case == 'slow' and ui.step == 8 else dt
             ui.device.image[120:280, 240:420] = 15 if case == 'frozen' else ui.step * 20
+            if case == 'wild_at_start':
+                ui.field_kibo_plates.return_value = [object()]
             if ui.step == 9:
                 ui.is_fly_up_visible.return_value = case != 'up'
                 ui.is_flying.return_value = case != 'down'
@@ -124,12 +126,12 @@ def _session(monkeypatch, case):
 
 @pytest.mark.parametrize('case', [
     'unchanged', 'confirmed', 'single', 'early', 'wild', 'special', 'popup', 'combat', 'up', 'down', 'gate',
-    'one_low', 'slow', 'drift', 'global', 'plane', 'frozen', 'no_first',
+    'one_low', 'slow', 'drift', 'global', 'plane', 'frozen', 'no_first', 'wild_at_start',
 ])
 def test_12061_first_ascent_requires_confirmed_pickup_and_releases_inputs(monkeypatch, case):
     ui, course, clock, stick = _session(monkeypatch, case)
     assert ascent.first_ascent(ui, course, clock, stick) is (case == 'confirmed')
-    if case in ('gate', 'global', 'plane', 'frozen', 'no_first'):
+    if case in ('gate', 'global', 'plane', 'frozen', 'no_first', 'wild_at_start'):
         stick.tap.assert_not_called()
         stick.steer.assert_not_called()
     else:
