@@ -2085,6 +2085,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
 
         weekly_cfg = int(self.config.Chest.WeeklyTarget)
         daily = self.daily_only
+        reset_at = next_daily_reset(time.time()) if daily else None
         open_all = daily or bool(self.config.Chest.AllOneTime) or weekly_cfg <= 0
         region_mode, regions = self._chest_region_options()
         active_planes = resolve_active_planes(
@@ -2151,7 +2152,8 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
         self.config.task_call('BattlePass')
         if open_all:
             if daily:
-                resume = (limit.reached() or self.chest_count > 0) and any(
+                # Empty locations checked before 04:00 may have respawned during this sweep.
+                resume = (limit.reached() or self.chest_count > 0 or time.time() >= reset_at) and any(
                     record.filter(self._daily_candidates(plane, region_mode, regions)) for plane in active_planes
                 )
             else:

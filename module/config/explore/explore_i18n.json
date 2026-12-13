@@ -651,11 +651,11 @@
     "DailyOnly": {
       "zh-CN": {
         "name": "仅每日刷新宝箱",
-        "help": "只检查所选区域内的每日刷新点。即使探索度已满或周常已完成也会继续，跳过一次性宝箱、镇守宝箱、首领金箱和沿途其他宝箱。每天只在部分点位出箱，检查完等到 04:00 刷新。开启后优先于下方全开和每周数量设置，地区重置仅清除每日点位记录。此开关只影响「野外宝箱」任务。"
+        "help": "只检查所选区域内的每日刷新点。即使探索度已满或周常已完成也会继续，跳过一次性宝箱、镇守宝箱、首领金箱和沿途其他宝箱。每天只在部分点位出箱，检查完等到北京时间 04:00 刷新。此开关仅影响「野外宝箱」，优先于下方全开和周常设置，地区重置只清除每日点位记录。若之前已排到下周，可立即运行一次切换为每日调度。"
       },
       "en-US": {
         "name": "Daily Respawns Only",
-        "help": "Check daily spawn locations in selected regions even at 100% exploration or after the weekly goal. Skip one-time, guarded, boss and roadside chests. Only some locations spawn a chest each day. After the sweep, wait for the 04:00 reset. This overrides both settings below and limits region resets to daily spots in the Field Chests task."
+        "help": "Check daily spawn locations in selected regions even at 100% exploration or after the weekly goal. Skip one-time, guarded, boss and roadside chests. Only some locations spawn a chest each day. Wait for 04:00 UTC+8 after the sweep. This overrides both settings below and limits Field Chests resets to daily spots. If scheduled for next week, run once now to start the daily schedule."
       }
     },
     "AllOneTime": {

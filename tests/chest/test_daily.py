@@ -125,6 +125,15 @@ def test_daily_only_run_resumes_despite_weekly_and_panel_progress(main: Chest, r
     main.config.task_delay.assert_called_with(server_update=True)
     assert not record.filter(fixed)
 
+    # A point checked before 04:00 became available while the last empty spot was checked.
+    # No time-limit signal and no opening this run, but it is already a new server day.
+    record.entries.pop(daily[0].key)
+    monkeypatch.setattr('tasks.chest.chest.next_daily_reset', lambda now: now)
+    main.chest_plane = Mock()
+    main.run()
+    assert main.chest_count == 0
+    main.config.task_delay.assert_called_with(minute=1)
+
 
 @image('base/world_day.webp')
 def test_daily_cooldowns_ignore_fixed_chests(main: Chest, record):
