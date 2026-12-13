@@ -68,12 +68,14 @@ def test_flight_launch_waits_for_a_running_timer_and_stable_start(monkeypatch, p
     ui._mg_dismount.assert_called_once()
 
 
-@pytest.mark.parametrize('pl,lang', [(10077, 'jp'), (12061, 'jp'), (10041, 'cn')])
+@pytest.mark.parametrize('pl,lang', [(10077, 'jp'), (12061, 'jp'), (10041, 'jp'), (10041, 'cn'), (10039, 'cn')])
 def test_race_clock_only_applies_to_confirmed_automatic_launches(monkeypatch, pl, lang):
     ui = Mock()
+    ui.is_fly_up_visible.return_value = lang == 'jp'
     monkeypatch.setattr(race, 'game_lang', lambda: lang)
     monkeypatch.setattr(race, '_start', lambda *args: True)
     wait = Mock(return_value=False)
+    monkeypatch.setattr('tasks.explore.minigames.race_fris_clock.wait_fris_clock', wait)
     monkeypatch.setattr(race, '_wait_flight_clock', wait)
     launch = Mock(return_value=False)
     monkeypatch.setattr(race, '_race', launch)
