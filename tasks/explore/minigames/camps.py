@@ -1217,7 +1217,13 @@ def clear_camp(ui, spec):
                 # navigation and all other battle types use the default path.
                 ui._mg_purification = spec
                 try:
-                    result = ui.field_fight(provoke=False, timeout=min(100, remaining), shiny_action='abort')
+                    if spec.id == 20127 and game_lang() == 'cn':
+                        from tasks.explore.minigames.purification_bank import fight_on_bank
+
+                        result = fight_on_bank(ui, spec, min(100, remaining),
+                                               review=cleared == 0 and wave_attempts[cleared] == 1)
+                    else:
+                        result = ui.field_fight(provoke=False, timeout=min(100, remaining), shiny_action='abort')
                 finally:
                     ui._mg_purification = None
             else:
