@@ -75,6 +75,29 @@ def test_t41_20403_second_line_after_a_separate_speaker_name(monkeypatch):
     ui.click_interval.assert_called_once_with(STORY_SCENE_LINE, interval=1.5)
 
 
+@pytest.mark.parametrize('accepted,divider,box,ok', [
+    (False, '一册', (646, 547, 682, 576), True),
+    (False, '财', (656, 551, 683, 573), True),
+    (True, '一咖', (651, 550, 683, 574), True),
+    (True, '一', (640, 544, 681, 572), True),
+    (False, '一册', (646, 573, 682, 596), False),
+    (True, '一', (440, 544, 481, 572), False),
+    (True, '未知行', (640, 544, 681, 572), False),
+])
+def test_t41_20403_confirm_only_full_reply_under_the_divider(monkeypatch, accepted, divider, box, ok):
+    from module.ocr.ocr import BoxedResult
+
+    ui = _session(monkeypatch, [])
+    body = '谢谢你呱!' if accepted else '呱呱的头好晕呱...'
+    rows = [BoxedResult((609, 509, 672, 548), '呱呱', .98), BoxedResult(box, divider, .72),
+            BoxedResult((556, 567, 723, 598), body, .97)]
+    monkeypatch.setattr(count_cloud.OCR_CLOUD_LINE, 'detect_and_ocr', lambda _: rows)
+    assert bool(count_cloud._conversation(ui, accepted)) == ok
+    assert count_cloud._conversation(ui, not accepted) is None
+    rows[-1].ocr_text = '这是一句未知的对白'
+    assert count_cloud._conversation(ui, accepted) is None
+
+
 @pytest.mark.parametrize('pl', [20404, 20405, 20406])
 def test_t41_other_boards_need_no_guagua_dialogue(monkeypatch, pl):
     ui = _session(monkeypatch, ['drawer'])
@@ -375,6 +398,69 @@ def test_pl20403_interrupted_observation_must_not_fall_back_to_geometry():
     assert tracker.pick([hit], 1.8, 32, image=frame) is None
 
 
+@pytest.mark.parametrize('bad', [
+    'none', 'near', 'stale', 'marked', 'lamb', 'weak', 'vertical', 'unconfirmed', 'non_dense',
+])
+def test_20403_v_distant_curl_recovered_after_a_slow_read(bad):
+    # 17:38:52 -> 17:38:54 on the camera's final sweep. First look
+    # carried an OCR delay. Match the curl again before projecting.
+    before = Cloud(905, 365, 13, .74)
+    hit = Cloud(780, 368, 12, .83)
+    if bad == 'weak':
+        before = before._replace(confidence=.72)
+    if bad == 'vertical':
+        hit = hit._replace(y=395)
+    a, b = _dense_cloud(before), _dense_cloud(hit)
+    if bad == 'marked':
+        cv2.circle(b, (hit.x, hit.y - 44), 6, (248, 179, 120), -1)
+    if bad == 'lamb':
+        _stamp(a, count_cloud.MG_CLOUD_DECOY, (before.x, before.y + 31))
+    tracker = CloudTracker(dense=bad != 'non_dense')
+    tracker.distant = bad != 'near'
+    assert tracker.pick([before], 0., 32, image=a, observe_only=True) is None
+    point = tracker.pick([hit], 1.56 if bad == 'stale' else 1.253, 32,
+                         image=b, observe_only=bad == 'unconfirmed')
+    if bad == 'none':
+        assert point == (748, 368)
+    else:
+        assert point is None
+
+
+@pytest.mark.parametrize('bad', [
+    'none', 'cut', 'blank', 'wrong_motion', 'wrong_location', 'marked', 'lamb', 'two_missing',
+    'other_cloud', 'low_confidence', 'near', 'unconfirmed',
+])
+def test_20403_v_single_missed_detection_requires_matching_visible_middle_curl(bad):
+    tracker = CloudTracker(dense=True)
+    tracker.distant = bad != 'near'
+    before, mid, hit = Cloud(350, 426, 16, .766), Cloud(334, 445, 16, .75), Cloud(288, 421, 17, .7397)
+    if bad == 'wrong_motion':
+        mid = mid._replace(x=367)
+    if bad == 'wrong_location':
+        mid = mid._replace(y=481)
+    if bad == 'low_confidence':
+        hit = hit._replace(confidence=.71)
+    a, b, d = _dense_cloud(before), _dense_cloud(mid), _dense_cloud(hit)
+    if bad == 'blank':
+        b[:] = 55
+    if bad == 'marked':
+        cv2.circle(b, (mid.x, mid.y - 35), 6, (248, 179, 120), -1)
+    if bad == 'lamb':
+        _stamp(b, count_cloud.MG_CLOUD_DECOY, (mid.x, mid.y - 31))
+    assert tracker.pick([before], 0., 32, image=a) is None
+    missing = [] if bad != 'other_cloud' else [Cloud(889, 353, 13, .88)]
+    assert tracker.pick(missing, .56, 32, image=b) is None
+    if bad == 'cut':
+        tracker.last = None
+    if bad == 'two_missing':
+        assert tracker.pick([], .86, 32, image=b) is None
+    point = tracker.pick([hit], 1.163, 32, image=d, observe_only=bad == 'unconfirmed')
+    if bad == 'none':
+        assert point == (264, 420)
+    else:
+        assert point is None
+
+
 @pytest.mark.parametrize('text, expected', [
     ('第1/5波', 1), ('第 3 / 5 波', 3), ('第575波', 5), ('第6/5波', None), ('第3/4波', None), ('1/5', None), ('', None),
 ])
@@ -629,6 +715,82 @@ def test_back_requires_saturated_ribbon_and_space_under_the_fleece(colour, y, ex
     assert bool(hits) == expected
 
 
+def _golden_bank():
+    return np.full((720, 1280, 3), (212, 161, 67), np.uint8)
+
+
+@pytest.mark.parametrize('point', [(952, 195), (960, 197), (1013, 188), (1169, 221), (873, 222)])
+def test_20406_sunlit_cliff_and_rainbow_cannot_authorize_a_tap(point):
+    a = _golden_bank()
+    x, y = point
+    if y < 200:
+        # W frames 124/128/144: the upper crack tripped the trailing
+        # ribbon test in the old, unrestricted rear-view detector.
+        cv2.circle(a, point, 40, (179, 164, 169), -1)
+        cv2.line(a, (x, y + 20), (x, y + 37), (106, 92, 147), 5)
+    else:
+        cv2.circle(a, point, 34, (186, 183, 197), -1)
+        _stamp(a, count_cloud.MG_CLOUD_SIDE_CURL, point)
+    assert cloud_targets(a, distant=True)
+    assert not cloud_targets(a, distant=True, riverbank=True)
+
+
+@pytest.mark.parametrize('point,asset', [
+    ((311, 283), count_cloud.MG_CLOUD_HORN), ((583, 518), count_cloud.MG_CLOUD_MUZZLE),
+    ((132, 336), count_cloud.MG_CLOUD_PROFILE), ((838, 409), count_cloud.MG_CLOUD_SIDE_CURL),
+])
+def test_20406_bright_fleece_recovers_only_a_verified_feature(point, asset):
+    frame = _golden_bank()
+    cv2.circle(frame, point, 42, (246, 224, 193), -1)
+    assert not cloud_targets(frame, distant=True, riverbank=True)
+    _stamp(frame, asset, point)
+    if asset in (count_cloud.MG_CLOUD_PROFILE, count_cloud.MG_CLOUD_SIDE_CURL):
+        assert not cloud_targets(frame, distant=True)
+    found = cloud_targets(frame, distant=True, riverbank=True)
+    assert len(found) == 1
+    assert found[0][:2] == pytest.approx(point, abs=11)
+
+
+@pytest.mark.parametrize('point,star,width', [
+    ((503, 273), (533, 237), 18), ((1161, 269), (1212, 242), 17), ((1148, 409), (1138, 381), 15),
+])
+def test_20406_star_with_an_orange_background_excludes_only_its_host(point, star, width):
+    image = _golden_bank()
+    cloud = Cloud(*point, 21, .94)
+    assert not count_cloud._bank_star(image, cloud)
+    template = get_button(count_cloud.MG_CLOUD_BANK_STAR).templates[0].image
+    x, y = star[0] - width // 2, star[1] - width // 2
+    image[y:y+width, x:x+width] = cv2.resize(template, (width, width))
+    assert count_cloud._bank_star(image, cloud)
+    assert not count_cloud._bank_star(image, cloud._replace(x=point[0] - 140))
+    image[y:y+width, x:x+width] = cv2.cvtColor(
+        cv2.cvtColor(image[y:y+width, x:x+width], cv2.COLOR_RGB2GRAY), cv2.COLOR_GRAY2RGB)
+    assert not count_cloud._bank_star(image, cloud)
+
+
+def test_20406_partial_star_on_fleece_requires_a_bright_rim():
+    image = _golden_bank()
+    cloud = Cloud(1210, 401, 17, .83)
+    image[386:394, 1218:1227] = (246, 183, 98)
+    assert not count_cloud._bank_star(image, cloud)
+    image[384:396, 1216:1229] = (250, 212, 167)
+    image[386:394, 1218:1227] = (246, 183, 98)
+    assert count_cloud._bank_star(image, cloud)
+
+
+def test_20406_moonlight_and_other_servers_retain_the_original_detection(monkeypatch):
+    frame = _pasture()
+    cv2.circle(frame, (570, 216), 36, (176, 172, 182), -1)
+    _stamp(frame, count_cloud.MG_CLOUD_MUZZLE, (570, 216))
+    old = cloud_targets(frame, distant=True)
+    assert old and old == cloud_targets(frame, distant=True, riverbank=True)
+    monkeypatch.setattr(count_cloud, 'game_lang', lambda: 'other')
+    day = _golden_bank()
+    cv2.circle(day, (570, 330), 42, (246, 224, 193), -1)
+    _stamp(day, count_cloud.MG_CLOUD_HORN, (570, 330))
+    assert cloud_targets(day, distant=True, riverbank=True) == cloud_targets(day, distant=True)
+
+
 @pytest.mark.parametrize('pid, wave, total, distant, overhead', [
     (20405, 1, 3, True, False), (20405, 2, 3, True, False), (20405, 3, 3, False, True),
     (20403, 1, 4, False, False), (20403, 4, 4, True, False),
@@ -639,8 +801,10 @@ def test_t41_distant_search_only_on_confirmed_camera_routes(monkeypatch, pid, wa
     search = Mock(return_value=[])
     monkeypatch.setattr(count_cloud, 'cloud_targets', search)
     assert count_cloud._count(ui, minigame_spec(pid), total, 15, 32) == (wave, 0, 0)
-    assert search.called and all(call.kwargs == {'distant': distant, 'overhead': overhead}
-                                 for call in search.call_args_list)
+    expected = {'distant': distant, 'overhead': overhead}
+    if pid == 20406:
+        expected['riverbank'] = True
+    assert search.called and all(call.kwargs == expected for call in search.call_args_list)
     ui.device.click.assert_not_called()
 
 

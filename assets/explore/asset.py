@@ -99,6 +99,19 @@ MG_CHALLENGE_CHECK = Asset(
         ),
     )
 )
+# PL20406 score star on the sunlit bank
+MG_CLOUD_BANK_STAR = Asset(
+    path=_path_, name='MG_CLOUD_BANK_STAR',
+    search=(25, 120, 1255, 563),
+    match=Template.match_template_luma,
+    similarity=0.8,
+    template=lambda: (
+        Template(
+            area=(524, 228, 542, 246), color=(224, 185, 141)
+            # source='~cloud_bank_star_masked.webp'
+        ),
+    )
+)
 # T41 target portrait next to the live count
 MG_CLOUD_COUNTER = Asset(
     path=_path_, name='MG_CLOUD_COUNTER',

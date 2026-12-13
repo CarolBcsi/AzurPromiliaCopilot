@@ -165,6 +165,65 @@ def test_t19_v_fenced_and_grassy_rear_views_must_stabilize_before_input(monkeypa
     assert bowling._visible_lane(frame) is None
 
 
+def _night_frame(board, centres, *, overhead=False, blue_band=True):
+    from pathlib import Path
+
+    import cv2
+    import numpy as np
+
+    frame = _camera_frame(overhead=overhead)
+    name = 'FENCED_RIM' if board == 20095 else 'GRASS_RIM'
+    path = Path(__file__).resolve().parents[2] / 'assets' / 'explore' / f'MG_BOWLING_{name}.webp'
+    face = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE).astype(float)
+    if board == 20095:
+        light = .65 * face[5:17, 5:41][:, ::-1] + 8
+    else:
+        light = face[5:14, 5:39]
+    crop = np.stack((light - 17, light, light + (15 if blue_band else -12)), axis=2)
+    h, w = crop.shape[:2]
+    for x, y in centres:
+        frame[y - h // 2:y - h // 2 + h, x - w // 2:x - w // 2 + w] = np.clip(crop, 0, 255)
+    return frame
+
+
+@pytest.mark.parametrize('pl,centres,shift,total', [
+    (20095, [(610, 339), (689, 339)], 23, 10), (20203, [(665, 322), (540, 328)], 0, 6),
+])
+def test_t19_night_two_lanes_reacquire_after_turn(monkeypatch, pl, centres, shift, total):
+    frame = _night_frame(pl, centres)
+    assert bowling._visible_lane(frame) is None
+    assert bowling._visible_lane(frame, pl)[0] == pytest.approx(centres[0][0], abs=1.)
+    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (0, 3))
+    ui = _lane_ui([frame])
+    assert bowling.aim_roll(ui, total, 3, 0, board=pl) is None
+    ui.joystick.camera_turn.assert_not_called()
+    centred = _night_frame(pl, [(x + shift, y) for x, y in centres])
+    ui = _lane_ui([frame, frame.copy(), centred, centred.copy()])
+    aim = bowling.aim_roll(ui, total, 3, 0, board=pl)
+    assert aim and aim[1] == pytest.approx(centres[0][0] + shift, abs=1.)
+    if shift:
+        ui.joystick.camera_turn.assert_called_once()
+        assert -4. < ui.joystick.camera_turn.call_args.args[0] < -1.
+    else:
+        ui.joystick.camera_turn.assert_not_called()
+    ui.device.touch.down.assert_not_called()
+
+
+@pytest.mark.parametrize('pl,centres', [
+    (20095, [(610, 339), (689, 339)]), (20203, [(665, 322), (540, 328)]),
+])
+def test_t19_night_reject_unpaired_or_unrelated_rims(monkeypatch, pl, centres):
+    x, y = centres[0]
+    for other in ([], [(x + 35, y)], [(centres[1][0], y + 22)]):
+        assert bowling._visible_lane(_night_frame(pl, [(x, y), *other]), pl) is None
+    assert bowling._visible_lane(_night_frame(pl, centres, overhead=True), pl) is None
+    assert bowling._visible_lane(_night_frame(pl, centres, blue_band=False), pl) is None
+    frame = _night_frame(pl, centres)
+    assert bowling._visible_lane(frame, 12036) is None
+    monkeypatch.setattr(bowling, 'game_lang', lambda: 'jp')
+    assert bowling._visible_lane(frame, pl) is None
+
+
 def test_t19_rechecks_camera_before_each_roll(monkeypatch):
     # PL12036 opening barrel at x=1056, target is far to the right of the roll.
     # A single transient near-centre frame after a pan must not authorize a roll.

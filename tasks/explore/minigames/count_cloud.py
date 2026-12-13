@@ -12,6 +12,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.asset import (
+    MG_CLOUD_BANK_STAR,
     MG_CLOUD_COUNTER,
     MG_CLOUD_DECOY,
     MG_CLOUD_DISTANT_HORN,
@@ -284,7 +285,55 @@ def _backs(red, green, blue, wool, *, distant=False):
             yield best
 
 
-def cloud_targets(image, *, overhead=False, distant=False) -> list[Cloud]:
+def _sunlit_bank(red, green, blue):
+    """PL20406's daytime straw field, sampled below the cliff and the river."""
+    r, g, b = (channel[255:560:4, 30:1240:4] for channel in (red, green, blue))
+    straw = (r >= 145) & (g >= 100) & (cv2.subtract(r, g) > 22) & (cv2.subtract(g, b) > 32)
+    # 18:10: 32–68% of the crop was golden. 09:54: at most 2.1%.
+    return straw.mean() >= .20
+
+
+@lru_cache(maxsize=1)
+def _bank_stars():
+    source = get_button(MG_CLOUD_BANK_STAR).templates[0].image_luma
+    return tuple(cv2.resize(source, (w, w)) for w in (13, 15, 17, 18, 20, 23, 26))
+
+
+def _bank_star(image, cloud):
+    """The star can merge with the straw or rainbow into an irregular orange region."""
+    x, y = cloud[:2]
+    crop = image[y-86:y+2, max(0, x-64):x+64]
+    gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
+    for template in _bank_stars():
+        scores = cv2.matchTemplate(gray, template, cv2.TM_CCOEFF_NORMED)
+        size = template.shape[0]
+        inset = size // 4
+        for top, left in zip(*np.where(scores >= .80)):
+            centre = crop[top+inset:top+size-inset, left+inset:left+size-inset]
+            red, green, blue = np.median(centre, axis=(0, 1))
+            if red >= 225 and 153 <= green <= 205 and 87 <= blue <= 157 and red - green > 40:
+                return True
+    # Frame 91: the head hid the lower half of a star. Reject only a
+    # compact saturated core enclosed by the pale rim, not scattered straw.
+    r, g, b = cv2.split(crop)
+    amber = ((r > 239) & (g > 163) & (g < 205) & (b > 81) & (b < 140)
+             & (cv2.subtract(r, g) > 46) & (cv2.subtract(g, b) > 54))
+    _, _, stats, _ = cv2.connectedComponentsWithStats(amber.astype(np.uint8))
+    for u, v, w, h, area in stats[1:].tolist():
+        if not (6 <= w <= 15 and 6 <= h <= 15 and area >= max(.5 * w * h, 24)
+                and abs(max(0, x-64) + u + w / 2 - x) <= 35 and 6 <= 86 - v - h / 2 <= 55):
+            continue
+        edge = crop[v-2:v+h+2, u-2:u+w+2]
+        if edge.shape[:2] != (h + 4, w + 4):
+            continue
+        rim = cv2.inRange(edge, (248, 204, 140), (255, 255, 255))
+        rim[2:-2, 2:-2] = 0
+        if cv2.countNonZero(rim) >= .5 * (4 * (w + h) + 16):
+            return True
+    return False
+
+
+def cloud_targets(image, *, overhead=False, distant=False, riverbank=False) -> list[Cloud]:
     """Find 浮云 (220377). White 咩嗷仔, green-tinted balls and the progress mascot are distractors."""
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return []
@@ -296,8 +345,19 @@ def cloud_targets(image, *, overhead=False, distant=False) -> list[Cloud]:
             & (cv2.subtract(blue, green) < 10) & (rg + 1 >= gb))
     cool = ((blue >= 140) & (green >= 126) & (red >= 126) & (rg <= 22) & (cv2.subtract(green, red) <= 6)
             & (gb <= 8) & (cv2.subtract(blue, green) <= 22) & (cv2.subtract(blue, red) <= 22))
+    daylight = riverbank and distant and not overhead and game_lang() == 'cn' and _sunlit_bank(red, green, blue)
+    if daylight:
+        # Sunlit wool lost the green/blue balance of the evening route.
+        # This extends only the search mask. A horn, muzzle or the existing
+        # ribbon and rounded back are still needed to identify an animal.
+        warm |= ((red >= 178) & (green >= 150) & (blue >= 115) & (rg >= 6) & (rg <= 36)
+                 & (gb >= 8) & (gb <= 39) & (cv2.subtract(red, blue) <= 59))
     wool = (warm | cool).astype(np.uint8)
     wool[:93 if overhead else 150] = wool[573:] = 0
+    if daylight:
+        # PL20406: the upper riverbank was a stone crack (y=188–197)
+        # and a persistent rainbow (y=209–225) across multiple shots.
+        wool[:223] = 0
     hits = [*_faces(image, wool, overhead, distant), *_backs(red, green, blue, wool)]
     # Existing face tracks take precedence over a partially visible back.
     hits.sort(key=lambda hit: -hit.confidence)
@@ -308,13 +368,17 @@ def cloud_targets(image, *, overhead=False, distant=False) -> list[Cloud]:
         # A horn on the edge of a profile can be only a few pixels from a decoy.
         # Move the tap in towards the fleece, without joining two touching animals.
         x, y, radius, confidence = hit
+        if daylight and y < 242:
+            continue
         reach = min(x, 1280 - x, round(1.7 * radius))
         mass = cv2.moments(wool[y-reach:y+reach, x-reach:x+reach])
         if mass['m00']:
             x += round(.65 * (mass['m10'] / mass['m00'] - reach))
             y += round(.65 * (mass['m01'] / mass['m00'] - reach))
         if all(math.dist(c[:2], (x, y)) > max(c.size, radius, 18) * 2 for c in clouds):
-            clouds.append(Cloud(x, y, radius, confidence))
+            cloud = Cloud(x, y, radius, confidence)
+            if not daylight or (y >= 242 and not _bank_star(image, cloud)):
+                clouds.append(cloud)
     return clouds
 
 
@@ -376,12 +440,12 @@ class _Track:
         return tuple(v + speed * seconds for v, speed in zip(self.cloud[:2], self.velocity))
 
 
-def _flock_match(previous, current, old, hit, dt):
+def _flock_match(previous, current, old, hit, dt, *, distant=False, velocity=(0., 0.)):
     """Verify the same moving patch across two observations of the PL20403 rail."""
     dx, dy = hit.x - old.x, hit.y - old.y
     # 10:34:14: a ram crossed 166px left in .96s. The nearest animal
     # in the next row can be just 56px above, moving the opposite way.
-    if (not .1 <= dt <= 1.1 or not -min(180., 215. * dt) <= dx <= min(18., 30. * dt)
+    if (not .1 <= dt <= (1.45 if distant else 1.1) or not -min(180., 215. * dt) <= dx <= min(18., 30. * dt)
             or abs(dy) > min(28., 10. + 36. * dt, 12. + .45 * abs(dx))
             or max(old.size, hit.size) > 1.8 * min(old.size, hit.size)):
         return None
@@ -397,11 +461,66 @@ def _flock_match(previous, current, old, hit, dt):
     if high - low < 58:
         return None
     _, score, _, (u, v) = cv2.minMaxLoc(cv2.matchTemplate(crop, patch, cv2.TM_CCOEFF_NORMED))
+    if (distant and 10 <= min(old.size, hit.size) and max(old.size, hit.size) <= 22
+            and abs(old.size - hit.size) <= 5 and min(old.confidence, hit.confidence) >= .735
+            and -155. * dt <= dx <= -32. * dt and abs(dy) <= 15):
+        # PL20403 17:38: the two 13px horns at x=995 and 905 cross
+        # the fence. Most of the old matching window was moving grass.
+        # Verify the central feature at two sizes, near the same offset.
+        scores = []
+        for size in (10, 12):
+            core = current[hit.y-size:hit.y+size, hit.x-size:hit.x+size]
+            margin = size + 9
+            search = previous[old.y-margin:old.y+margin, old.x-margin:old.x+margin]
+            lo, hi, _, _ = cv2.minMaxLoc(core)
+            if hi - lo < 60:
+                break
+            _, similarity, _, offset = cv2.minMaxLoc(cv2.matchTemplate(search, core, cv2.TM_CCOEFF_NORMED))
+            if max(abs(p - 9) for p in offset) > 7:
+                break
+            scores.append((similarity, offset))
+        if len(scores) == 2 and math.dist(scores[0][1], scores[1][1]) <= 5.:
+            similarity = sum(s for s, _ in scores) / 2.
+            # A slow OCR frame can confirm a track without allowing a tap.
+            # Only reuse a modest correlation on a long gap when the last
+            # two displacements both move left on the same row.
+            steady = (-170. <= velocity[0] <= -45. and abs(velocity[1]) <= 18.
+                      and abs(dx / dt - velocity[0]) <= 75. and max(old.confidence, hit.confidence) >= .80)
+            if similarity >= (.78 if dt > 1.1 and not steady else .67):
+                return max(score, similarity)
+    if dt > 1.1:
+        return None
     fast = math.hypot(dx, dy) > min(110., 165. * dt)
     if (score < (.82 if fast else .60) or abs(u - 18) >= 18 or abs(v - 18) >= 18
             or (fast and min(old.confidence, hit.confidence) < .73)):
         return None
     return score
+
+
+def _middle_curl(before, middle, current, old, hit, fraction):
+    """Verify one missed detection against the original and the latest horn patch."""
+    # PL20403 17:38: the turn hid the face in frame 133. Both endpoint
+    # patches independently put the same curl within 3px at (334,445).
+    if not (.27 <= fraction <= .73 and min(old.confidence, hit.confidence) >= .73
+            and max(old.confidence, hit.confidence) >= .76 and 11 <= min(old.size, hit.size)
+            and max(old.size, hit.size) <= 21 and abs(old.size - hit.size) <= 4
+            and 30 <= old.x - hit.x <= 150 and abs(old.y - hit.y) <= 12):
+        return False
+    x, y = (round(a + (b - a) * fraction) for a, b in zip(old[:2], hit[:2]))
+    if not 75 < x < 1205 or not 201 < y < 537:
+        return False
+    gray = cv2.cvtColor(middle[y-38:y+38, x-38:x+38], cv2.COLOR_RGB2GRAY)
+    offsets = []
+    for frame, cloud in ((before, old), (current, hit)):
+        core = frame[cloud.y-12:cloud.y+12, cloud.x-12:cloud.x+12]
+        _, score, _, (u, v) = cv2.minMaxLoc(cv2.matchTemplate(gray, core, cv2.TM_CCOEFF_NORMED))
+        if score < .75 or max(abs(u - 26), abs(v - 26)) > 23:
+            return False
+        offsets.append((x + u - 26, y + v - 26))
+    if math.dist(*offsets) > 4. or not hit.x < offsets[0][0] < old.x:
+        return False
+    candidate = old._replace(x=offsets[0][0], y=offsets[0][1])
+    return not _already_counted(middle, candidate) and not _crowded(middle, candidate, candidate[:2])
 
 
 class CloudTracker:
@@ -411,7 +530,9 @@ class CloudTracker:
         self.tracks = []
         self.last = None
         self.dense = dense
+        self.distant = False
         self._gray = None
+        self._gap = None
 
     def pick(self, hits, now, tolerance, *, observe_only=False, image=None):
         # A tapped cloud can reappear after crossing a flock. Keep its identity briefly
@@ -419,19 +540,30 @@ class CloudTracker:
         pairs = []
         dense = self.dense
         if dense and getattr(image, 'shape', None) != (720, 1280, 3):
-            self.last = self._gray = None
+            self.last = self._gray = self._gap = None
             return None
+        if self.last is None:
+            self._gap = None
         gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY) if dense else None
+        verified = set()
         for i, track in enumerate(self.tracks):
             dt = now - track.stamp
-            if not 0 < dt <= 1.25:
+            if not 0 < dt <= (1.45 if dense and self.distant else 1.25):
                 continue
             predicted = track.predict(dt)
             for j, hit in enumerate(hits):
                 distance = math.dist(predicted, hit[:2])
                 if dense and track.stamp == self.last and self._gray is not None:
-                    score = _flock_match(self._gray, gray, track.cloud, hit, dt)
+                    score = _flock_match(self._gray, gray, track.cloud, hit, dt, distant=self.distant,
+                                         velocity=track.velocity)
                     if score is not None:
+                        pairs.append((distance * .15 + (1. - score) * 100., i, j))
+                elif dense and self.distant and self._gap is not None and track.stamp == self._gap[0]:
+                    _, before, middle = self._gap
+                    score = _flock_match(before, gray, track.cloud, hit, dt, distant=True)
+                    if score is not None and _middle_curl(before, middle, gray, track.cloud, hit,
+                                                         (self.last - track.stamp) / dt):
+                        verified.add((i, j))
                         pairs.append((distance * .15 + (1. - score) * 100., i, j))
                 elif distance <= min(96, 22 + 140 * dt):
                     pairs.append((distance, i, j))
@@ -453,18 +585,20 @@ class CloudTracker:
             speed = math.hypot(*velocity)
             retry = (image is not None and track.attempts == 1 and now - track.tapped_at >= 2.5
                      and speed <= 60 and min(hit.confidence, track.cloud.confidence) >= .82)
-            if ((not track.attempts or retry) and track.stamp == self.last and not track.blocked
+            if ((not track.attempts or retry) and (track.stamp == self.last or (i, j) in verified) and not track.blocked
                     and speed <= (215 if dense else 165)
                     and max(hit.confidence, track.cloud.confidence) >= .74):
                 ready.append(track)
             track.stamp, track.cloud, track.velocity = now, hit, velocity
-        self.tracks = [t for t in self.tracks if now - t.stamp < 1.25]
+        self.tracks = [t for t in self.tracks if now - t.stamp < (1.45 if dense and self.distant else 1.25)]
         self.tracks.extend(_Track(hit, now) for j, hit in enumerate(hits) if j not in assigned)
         if dense:
             for track in self.tracks:
                 if track.stamp == now:
                     track.blocked = (_already_counted(image, track.cloud)
                                      or _crowded(image, track.cloud, track.cloud[:2]))
+        self._gap = ((self.last, self._gray, image.copy())
+                     if dense and self.distant and self.last is not None and not hits else None)
         self._gray = gray
         self.last = now
         if not ready or observe_only:
@@ -575,7 +709,17 @@ def _conversation(ui, accepted):
     """Return a known dialogue action, never a generic skip or an unknown choice."""
     from tasks.story.story import STORY_SCENE_LINE
 
-    lines = [_text(r.ocr_text) for r in OCR_CLOUD_LINE.detect_and_ocr(ui.device.image)]
+    rows = OCR_CLOUD_LINE.detect_and_ocr(ui.device.image)
+    lines = [_text(r.ocr_text) for r in rows]
+    # In 90002802/05 a moving hand crosses the divider at (660, 560).
+    # Keep the first question at y=518. Discard only the tiny divider
+    # fragment between a known speaker and a complete expected reply.
+    if (game_lang() == 'cn' and len(lines) == 3 and lines[0] == '呱呱' and len(lines[1]) <= 2
+            and lines[2] == ('谢谢你呱' if accepted else '呱呱的头好晕呱')):
+        x1, y1, x2, y2 = rows[1].box
+        if (635 <= x1 < x2 <= 690 and 541 <= y1 < y2 <= 579
+                and rows[0].center[1] < 546 and rows[2].center[1] >= 576):
+            lines.pop(1)
     # 20403, 90002802: the header 呱呱 and the sentence both start with 呱呱.
     # Remove only a discrete speaker label, preserving the subject of the sentence.
     line = ''.join(lines[1:] if len(lines) > 1 and lines[0] in ('呱呱', 'コロコロ') else lines)
@@ -763,7 +907,11 @@ def _count(ui, spec, total, gold, tolerance):
         overhead = camera == '154' and wave == total
         distant = (camera == '134' or (camera == '154' and not overhead)
                    or (camera == '152' and wave == total))
-        hits = cloud_targets(image, overhead=overhead, distant=distant)
+        tracker.distant = distant
+        if camera == '134' and game_lang() == 'cn':
+            hits = cloud_targets(image, overhead=overhead, distant=distant, riverbank=True)
+        else:
+            hits = cloud_targets(image, overhead=overhead, distant=distant)
         # OCR frames still aid motion tracking. Do not send an input based on a
         # position measured before a slow read of the moving scene.
         point = tracker.pick(hits, now, tolerance, image=image,

@@ -173,12 +173,57 @@ def _rear_view(image):
     return any(h >= 20 and area >= 250 for _, _, _, h, area in stats[1:].tolist())
 
 
-def _visible_lane(image):
+@lru_cache(maxsize=2)
+def _night_rim(board):
+    """Keep the two metal edges visible above the fence or tall grass."""
+    root = Path(__file__).resolve().parents[3] / 'assets' / 'explore'
+    name = 'FENCED_RIM' if board == 20095 else 'GRASS_RIM'
+    face = cv2.imread(str(root / f'MG_BOWLING_{name}.webp'), cv2.IMREAD_GRAYSCALE)
+    if face is None:
+        return None
+    if board == 20095:
+        return cv2.flip(face[5:17, 5:41], 1), 12, face.shape[1] / 68
+    return face[5:14, 5:39], 14, face.shape[1] / 68
+
+
+def _night_lane(image, board):
+    """A cropped rim alone can match bridge rails. Require two lanes on this board."""
+    if board not in (20095, 20203) or game_lang() != 'cn':
+        return None
+    rim = _night_rim(board)
+    if rim is None:
+        return None
+    patch, offset, size = rim
+    grey = cv2.cvtColor(image[275:380, 180:1100], cv2.COLOR_RGB2GRAY)
+    scores = cv2.matchTemplate(grey, patch, cv2.TM_CCOEFF_NORMED)
+    peaks = (scores >= .735) & (scores == cv2.dilate(scores, np.ones((9, 9), np.uint8)))
+    hits = []
+    for v, u in zip(*np.where(peaks)):
+        x, y = 180 + int(u) + patch.shape[1] // 2, 275 + int(v) + patch.shape[0] // 2
+        # Two bright lines separated by a dark blue band above a green body.
+        red, green, blue = np.median(image[y-10:y+15, x-8:x+8], axis=1).T
+        upper = 4 + int(np.argmax(green[4:10]))
+        lower = upper + 3 + int(np.argmax(green[upper+3:upper+7]))
+        dark = upper + 1 + int(np.argmin(green[upper+1:lower]))
+        body = slice(lower + 1, lower + 5)
+        if (min(green[upper], green[lower]) - green[dark] >= 25 and green[dark] <= 76
+                and 19 <= blue[dark] - red[dark] <= 55 and np.median(green[body] - red[body]) >= 6):
+            hits.append((x, y, scores[v, u]))
+    # PL20095: two close columns, 79px apart. PL20203: two groups
+    # straddling a wider gap. A second barrel in one group cannot verify it.
+    near, far, dy = (65, 100, 6) if board == 20095 else (93, 180, 15)
+    lanes = [(x, y + offset, size) for x, y, score in hits if any(
+        near <= abs(x - u) <= far and abs(y - v) <= dy and max(score, other) >= .80
+        for u, v, other in hits)]
+    return min(lanes, key=lambda lane: abs(lane[0] - 640), default=None)
+
+
+def _visible_lane(image, board=None):
     if not _rear_view(image):
         return None
     barrels = barrel_centres(image)
     if not barrels:
-        return None
+        return _night_lane(image, board)
     # PL12035 has a wide fan. At yaw 136.8 the central barrel is at x=642,
     # but the apparent width of the two outer barrels (x=225 and x=1051)
     # alternates after every turn. Prefer an already aligned single barrel
@@ -224,7 +269,7 @@ def _roll_hold(spec, lanes, size):
     return min(1650, max(650, round(distance * 95)))
 
 
-def aim_roll(ui, total, remaining, floor):
+def aim_roll(ui, total, remaining, floor, *, board=None):
     """Two consistent, current views of a launchable lane are required after every pan."""
     previous = None
     turns = 0
@@ -244,7 +289,7 @@ def aim_roll(ui, total, remaining, floor):
         if state is None or state[1] != remaining or state[0] < floor:
             previous = None
             continue
-        lane = _visible_lane(image)
+        lane = _visible_lane(image, board)
         if previous and state == previous[0] and state[0] == total:
             return total, None, None
         if lane is None:
@@ -531,7 +576,7 @@ def _play_turns(ui, spec, lanes):
     ui._mg_settle(3.2)
     knocked = 0
     for turn in range(3):
-        aim = aim_roll(ui, total, 3 - turn, knocked)
+        aim = aim_roll(ui, total, 3 - turn, knocked, board=spec.id)
         if aim is None:
             logger.warning(f'T19 pl={spec.id}: no stable aligned lane for roll {turn + 1}')
             if ui.is_in_main():
