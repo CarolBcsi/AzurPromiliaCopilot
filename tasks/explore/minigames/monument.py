@@ -316,6 +316,8 @@ class MonumentSquare:
                 self._walk(point, threshold=0.25)
             if not ui.is_in_main():
                 return False
+            if not click and actions == PUSH and self._inspect_object(box, PUSH):
+                return True
             if actions == START and self._start_from_here():
                 return True
             # Use a coarse initial turn only. Final alignment is measured in _row, where
@@ -335,6 +337,44 @@ class MonumentSquare:
         if here is None or not any(.85 <= math.dist(here, point[:2]) <= 2.6 for point in self.tablets):
             return False
         return self._row(START, click=True)
+
+    def _inspect_object(self, target, actions, *, before=None):
+        """Check an isolated interaction from two fresh local fixes without moving or clicking."""
+        from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+        ui = self.ui
+        if actions == PUSH:
+            objects = self.tablets
+        elif actions == PRESS and before is not None:
+            objects = [self.spec.object_world_pos(o) for o in self.spec.objects_by_spawner(6021500)]
+        else:
+            return False
+        if not any(point[:2] == target[:2] for point in objects):
+            return False
+        neighbours = [point[:2] for point in objects if point[:2] != target[:2]]
+        previous = None
+        for _ in ui.loop(skip_first=False, timeout=4.5):
+            if (not ui.is_in_main() or not self._active() or ui.appear(POPUP_CONFIRM)
+                    or ui.is_field_combat()):
+                return False
+            fix = ui.minimap.update(ui.device.image, rotation=False)
+            if (not fix.local or fix.position is None or fix.plane != self.spec.plane
+                    or fix.similarity < .68 or fix.inlier < .42
+                    or math.dist(fix.position, target[:2]) > 2.45
+                    or any(math.dist(fix.position, other) <= 2.8 for other in neighbours)):
+                previous = None
+                continue
+            rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+                    if r.ocr_text.strip() in actions]
+            if len(rows) != 1 or (before is not None and pillar_up(ui.device.image) is not before):
+                previous = None
+                continue
+            if (previous and math.dist(previous[0], fix.position) <= .45
+                    and math.dist(previous[1], rows[0].center) <= 8):
+                logger.info(f'T13 pl={self.spec.id}: confirmed {actions} at {target[:2]} from {fix.position}')
+                return True
+            previous = fix.position, rows[0].center
+        return False
 
     def _landing_side(self, target, here):
         """Find a free side to *inspect* a tablet when its future stance is still blocked."""
@@ -398,10 +438,13 @@ class MonumentSquare:
         for via in pillar_bypass(self.ui.minimap.position, point, self.tablets, self.floor):
             if not self._walk(via, threshold=0.8):
                 return False
-        if not self._walk(point, threshold=1.5):
-            return False
         before = point in self.raised
-        if not self._row(PRESS) or pillar_up(self.ui.device.image) is not before:
+        # PL20385 at (122.12,1224.23): the walk stopped 1.82 m short.
+        # The orange top and the exact 按压 row remained visible.
+        if not self._walk(point, threshold=1.5):
+            if not self._inspect_object(point, PRESS, before=before):
+                return False
+        elif not self._row(PRESS) or pillar_up(self.ui.device.image) is not before:
             return False
         if not self._row(PRESS, click=True):
             return False

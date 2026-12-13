@@ -1727,6 +1727,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def solve_t09_spirit_steps(self, spec: MinigameSpec) -> str:
         """祭火之坛. Each 调查 toggles several fires, so a missed or repeated tap invalidates the plan."""
         from tasks.explore.minigames.altar import fire_child_plan
+        from tasks.map.route.navmesh import WATER_TAG
 
         child = spec.type == 39
         toggles = fire_child_plan(spec) if child else solve_t09_pillar_toggles(spec)
@@ -1734,6 +1735,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         fires = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021521, 6021522, 6021523)]
         if not toggles or len(chests) != (0 if child else 1) or len(fires) < 2:
             return SKIP
+        walk = self.nav_walk(spec.plane) if not child and self._has_nav_context() else None
 
         def active():
             return (self.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.78)
@@ -1741,7 +1743,65 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
         def location():
             fix = self.minimap.update(self.device.image, rotation=False)
-            return fix.position if fix.similarity >= 0.68 and fix.inlier >= 0.42 else None
+            if (getattr(fix, 'plane', spec.plane) != spec.plane or not getattr(fix, 'local', True)
+                    or fix.similarity < .68 or fix.inlier < .42):
+                return None
+            return fix.position
+
+        def passes_fire(a, b, goal):
+            # PL20237: the leg from fire 1 to 3 goes through the solid
+            # centre of fire 2. Do not count the bowl we are leaving.
+            dx, dz = b[0] - a[0], b[1] - a[1]
+            length = math.hypot(dx, dz)
+            for other in fires:
+                if other == goal or math.dist(a[:2], other[:2]) <= 1.4:
+                    continue
+                rx, rz = other[0] - a[0], other[1] - a[1]
+                if (0 < rx * dx + rz * dz < length * length and abs(rx * dz - rz * dx) < 1.25 * length):
+                    return True
+            return False
+
+        def clear_leg(a, b, goal, leaving):
+            if passes_fire(a, b, goal) or not self.nav_flight_clear_of_gates(spec.plane, a[:2], b[:2]):
+                return False
+            line = walk.line(a[:2], b[:2])
+            if line.is_blocked or line.water or line.steep:
+                return False
+            mesh = walk.mesh
+            steps = max(1, math.ceil(line.length / .45))
+            for k in range(1, steps + 1):
+                pt = tuple(x + (y - x) * k / steps for x, y in zip(a[:2], b[:2]))
+                tiles = [t for t in mesh.candidates(pt) if mesh.contains(t, pt)]
+                if not tiles:
+                    # Fire 0 of PL20237 lies in the wall margin. Only the
+                    # known solid endpoints may be off mesh, never the flank.
+                    if ((leaving and k < steps and line.length * k / steps < .85)
+                            or (not leaving and line.length * (steps - k) / steps < .85)):
+                        continue
+                    return False
+                if any(mesh.tags[t] == WATER_TAG or abs(mesh.height(t, pt) - goal[2]) > 1.25 for t in tiles):
+                    return False
+            return True
+
+        def side_point(here, pos):
+            angle = math.atan2(pos[1] - here[1], pos[0] - here[0])
+            # The southeast flank of PL20237 is 8.45 m lower. Both the
+            # outbound and return leg must remain on the altar floor.
+            mesh = getattr(walk, 'mesh', None)
+            survey = mesh is not None and mesh.tags is not None and mesh.vertex_y is not None
+            for fraction, width, offset in ((.5, 2.2, 0), (.5, 2.8, 0), (.1, 4., 0),
+                                            (.5, 2.2, math.pi / 4), (.5, 2.2, -math.pi / 4)):
+                sides = [(here[0] + (pos[0] - here[0]) * fraction - d * math.sin(angle + offset),
+                          here[1] + (pos[1] - here[1]) * fraction + d * math.cos(angle + offset), pos[2])
+                         for d in (-width, width)]
+                for flank in sorted(sides, key=lambda p: min(math.dist(p[:2], f[:2]) for f in fires if f != pos),
+                                    reverse=True):
+                    if walk is None:
+                        return flank
+                    if (survey and all(math.dist(flank[:2], f[:2]) > 1.75 for f in fires)
+                            and clear_leg(here, flank, pos, True) and clear_leg(flank, pos, pos, False)):
+                        return flank
+            return None
 
         def investigate(pos, started):
             # PL20236 and PL20379 opened at 2.1 / 1.6 m despite a timeout at the solid centre.
@@ -1777,6 +1837,20 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             here = location() if self.is_in_main() else None
             if here is None or (child and not active()):
                 return FAILED
+            if walk is not None and i and 2.2 < math.dist(here, pos[:2]) <= 7.5 and passes_fire(here, pos, pos):
+                if not active() or self.appear(POPUP_CONFIRM) or self.is_field_combat():
+                    return FAILED
+                flank = side_point(here, pos)
+                if flank is None:
+                    return FAILED
+                logger.info(f'T09 pl={spec.id}: avoid intervening fire via {flank[:2]} before fire {node.idx}')
+                if not self._mg_move_to(spec.plane, flank, threshold=.65, allow_fly=False, speed='walk', timeout=8.):
+                    return FAILED
+                if not self.is_in_main() or self.appear(POPUP_CONFIRM) or self.is_field_combat() or not active():
+                    return FAILED
+                here = location()
+                if (here is None or math.dist(here, flank[:2]) > 1. or not clear_leg(here, pos, pos, False)):
+                    return FAILED
             # PL20239 spans 32 m; walking the full leg at 1.3 m/s can expire before
             # the last fire. Slow down for the close approach.
             speed = 'run' if math.dist(here, pos[:2]) > 9 else 'walk'
@@ -1787,12 +1861,17 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 here = location() if self.is_in_main() else None
                 if here is None or math.dist(here, pos[:2]) > 7.5:
                     return FAILED
-                angle = math.atan2(pos[1] - here[1], pos[0] - here[0])
-                sides = [((here[0] + pos[0]) / 2 - d * math.sin(angle),
-                          (here[1] + pos[1]) / 2 + d * math.cos(angle), pos[2]) for d in (-2.2, 2.2)]
-                flank = max(sides, key=lambda p: min(math.dist(p[:2], f[:2]) for f in fires if f != pos))
-                if not self._mg_move_to(spec.plane, flank, threshold=0.7, allow_fly=False, speed='walk', timeout=7.):
+                if walk is not None and (self.appear(POPUP_CONFIRM) or self.is_field_combat() or (i and not active())):
                     return FAILED
+                flank = side_point(here, pos)
+                if not flank or not self._mg_move_to(spec.plane, flank, threshold=.7, allow_fly=False,
+                                                     speed='walk', timeout=7.):
+                    return FAILED
+                if walk is not None:
+                    here = location() if self.is_in_main() else None
+                    if (here is None or math.dist(here, flank[:2]) > 1. or self.appear(POPUP_CONFIRM)
+                            or self.is_field_combat() or (i and not active()) or not clear_leg(here, pos, pos, False)):
+                        return FAILED
                 self._mg_move_to(spec.plane, pos, threshold=1.1, allow_fly=False, speed='walk', timeout=8.)
                 if not investigate(pos, child or i > 0):
                     logger.warning(f'T09 pl={spec.id}: no confirmed 调查 at fire {node.idx}')

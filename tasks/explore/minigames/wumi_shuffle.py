@@ -246,6 +246,31 @@ def _similarity(old, current):
     return float(score) if np.isfinite(score) else 0.0
 
 
+def _sunlit_fourth(reference, lower, image):
+    """Verify the exposed fourth lid and the separate strip below the skill overlay."""
+    # PL20241: just 3% of the fourth lid passed the cool-pixel mask
+    # even against its own reference. Its wood grain still tracked
+    # at .83–.99 when at rest and .02–.19 during its exchange.
+    if lower is None or reference.shape != (58, 43, 3):
+        return False
+    red, _, blue = cv2.split(reference)
+    if np.mean((red < 140) & (red.astype(np.int16) - blue < 12)) >= .15:
+        return False
+
+    def detail(patch):
+        gray = cv2.cvtColor(patch, cv2.COLOR_RGB2GRAY).astype(np.float32)
+        return gray - cv2.GaussianBlur(gray, (11, 11), 3)
+
+    # Frame 19: the last dust trail veils the lower edge (.78) while the
+    # lid stays sharp (.97). The exposed edge alone never proves a slot.
+    for old, current, minimum in ((reference, image[452:510, 780:823], .82),
+                                   (lower, image[498:545, 770:824], .75)):
+        a, b = detail(old), detail(current)
+        if min(a.std(), b.std()) < 2. or cv2.matchTemplate(a, b, cv2.TM_CCOEFF_NORMED)[0, 0] < minimum:
+            return False
+    return True
+
+
 def _entry_stars(image, index):
     """The occupied crate lands with two large gold stars, before the smaller shuffle dust."""
     x = SLOT_X[index]
@@ -357,6 +382,8 @@ class WumiShuffle:
                 self.lids = [image[450:485, x - 34:x + 34].copy() for x in SLOT_X[:3]]
             return
         scores = [_similarity(old, cur) for old, cur in zip(self.reference, _patches(image))]
+        if scores[3] == 0. and _sunlit_fourth(self.reference[3], self.lower_edge, image):
+            scores[3] = .82
         moved = tuple(i for i, score in enumerate(scores) if score < 0.62)
         if self.settled and self.swaps and len(moved) >= 4:
             # The return pan removes the entire row together. HUD remnants during

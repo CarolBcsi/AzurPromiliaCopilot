@@ -379,6 +379,17 @@ def _quiet_reentry(ui, spec, here, reward):
     return FAILED
 
 
+def _reward_in_view(ui, spec, reward):
+    """Keep the current view of a single reachable chest. This cannot authorize a tap."""
+    if ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image):
+        return False
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.position is None or not getattr(fix, 'local', False) or fix.plane != spec.plane
+            or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, reward[:2]) > 1.8):
+        return False
+    return len(ui.interact_rows(CHEST_INTERACTIONS)) == 1
+
+
 def clear_camp(ui, spec):
     guards = _guards(spec)
     chests = spec.objects_by_spawner(50030)
@@ -608,10 +619,14 @@ def clear_camp(ui, spec):
             continue
         ui._mg_move_to(spec.plane, reward, threshold=1.4, allow_fly=False, timeout=20.)
         if ui.is_in_main() and not ui.is_field_combat():
-            if waves:
-                if ui.appear(POPUP_CONFIRM):
-                    return FAILED
-                if _protected(ui) or _close_plate(ui.device.image):
-                    return SKIP
+            if ui.appear(POPUP_CONFIRM):
+                return FAILED
+            if _protected(ui) or _close_plate(ui.device.image):
+                return SKIP
+            # PL20284: the row was already readable at 1.37m. A turn
+            # introduced a sparkling effect that resembled a wild nameplate.
+            # Keep the view and recheck all guards on the normal next pass.
+            if not waves and fights and _reward_in_view(ui, spec, reward):
+                continue
             ui._mg_face_nearby(reward)
     return FAILED

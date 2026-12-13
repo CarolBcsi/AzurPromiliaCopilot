@@ -318,6 +318,38 @@ def test_pl20282_return_reaches_the_chest_at_the_deadline(monkeypatch, bad):
     ui._mg_move_to.assert_called_once()
 
 
+@pytest.mark.parametrize('bad', ['drift', 'global', 'plane', 'duplicate', 'missing', 'combat', None])
+def test_pl20284_stationary_single_chest_does_not_need_a_turn(monkeypatch, bad):
+    ui, spec = _camp(20284, monkeypatch)
+    reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(679.32, -106.62) if bad != 'drift' else (678.46, -98.30),
+        local=bad != 'global', plane=spec.plane if bad != 'plane' else 100000, similarity=.98, inlier=.74)
+    ui.is_combo = lambda: bad == 'combat'
+    ui.interact_rows = lambda _: [object()] * (2 if bad == 'duplicate' else 0 if bad == 'missing' else 1)
+    assert camps._reward_in_view(ui, spec, reward) == (bad is None)
+    ui.interact_until_gone.assert_not_called()
+    ui.field_fight.assert_not_called()
+
+
+@pytest.mark.parametrize('next_frame', ['clear', 'protected', 'wild_on_arrival'])
+def test_pl20284_reward_row_does_not_skip_the_next_safety_check(monkeypatch, next_frame):
+    ui, spec = _camp(20284, monkeypatch)
+    ui.minimap.position = (678.46, -98.30)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, local=True, plane=spec.plane, similarity=.98, inlier=.74)
+    ui.is_auto_fighting = lambda: not ui.field_fight.called
+    ui.interact_rows = Mock(return_value=[object()])
+    ui.field_kibo_plates = lambda: [object()] if next_frame == 'wild_on_arrival' and ui._mg_move_to.called else []
+    ui.field_special_kibo = lambda: 'special' if next_frame == 'protected' and ui.interact_rows.called else None
+    assert camps.clear_camp(ui, spec) == (DONE if next_frame == 'clear' else SKIP)
+    ui._mg_face_nearby.assert_not_called()
+    if next_frame == 'wild_on_arrival':
+        ui.interact_rows.assert_not_called()
+    ui.field_fight.assert_called_once()
+    assert ui.chest_count == ui.interact_until_gone.call_count == int(next_frame == 'clear')
+
+
 def test_pl10168_close_plate_prevents_engagement_even_with_a_red_bar(monkeypatch):
     ui, _ = _camp(10168, monkeypatch)
     frame = np.full((720, 1280, 3), (50, 70, 30), np.uint8)

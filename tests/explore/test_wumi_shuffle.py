@@ -92,6 +92,55 @@ def test_t31_slot_replay_pl20242():
     assert tracker.slot() == 1
 
 
+def test_pl20241_sunlit_fourth_slot_tracks_five_swaps_without_a_phantom_sixth():
+    from tasks.explore.minigames.wumi_shuffle import _patches, _similarity, _sunlit_fourth
+
+    rng = np.random.default_rng(20241)
+    idle = rng.integers(20, 85, (720, 1280, 1), dtype=np.uint8).repeat(3, axis=2)
+    idle[450:551, 770:824] += np.array([146, 97, 50], dtype=np.uint8)
+    fourth = list(_patches(idle))[3]
+    lower = idle[498:545, 770:824]
+    assert _similarity(fourth, fourth) == 0.
+    assert _sunlit_fourth(fourth, lower, idle)
+    expected = [(1, 4), (0, 4), (2, 4), (0, 3), (2, 4)]
+    tracker = WumiShuffle()
+    tracker.observe(idle, 0)
+    tracker.observe(idle, 2.5)
+    for i, moved in enumerate([(0,), (0,), (), *expected, (4,), (), ()]):
+        image = idle.copy()
+        for index in moved:
+            x = [287, 462, 647, 824, 950][index]
+            view = image[450:560, x - 56:x + 42]
+            view[:] = np.roll(view, 18, axis=0)
+        if i == 8:
+            # The last dust cloud partially covers the lower edge but the lid stays put.
+            image[530:539, 770:824] = (220, 202, 151)
+        tracker.observe(image, 3.6 + i * .8)
+    assert tracker.jump == 0 and tracker.swaps == expected
+    assert tracker.slot() == 4
+
+
+@pytest.mark.parametrize('bad', ['uniform', 'lid', 'edge', 'cold', 'missing'])
+def test_pl20241_sunlit_lid_needs_separate_lower_edge_confirmation(bad):
+    from tasks.explore.minigames.wumi_shuffle import _sunlit_fourth
+
+    image = np.zeros((720, 1280, 3), dtype=np.uint8)
+    image[450:551, 770:824] = np.random.default_rng(41).integers(130, 224, (101, 54, 1), dtype=np.uint8)
+    image[450:551, 770:824, 2] -= 50
+    if bad == 'uniform':
+        image[:] = (220, 180, 130)
+    if bad == 'cold':
+        image[450:551, 770:824] //= 3
+        image[450:551, 770:824, 2] = image[450:551, 770:824, 0]
+    lid = image[452:510, 780:823].copy()
+    lower = image[498:545, 770:824].copy() if bad != 'missing' else None
+    if bad == 'lid':
+        image[452:498, 780:823] = (220, 180, 130)
+    if bad == 'edge':
+        image[510:545, 770:824] = (220, 180, 130)
+    assert not _sunlit_fourth(lid, lower, image)
+
+
 def test_t31_sparse_frames_recover_the_jump_from_entry_stars(monkeypatch):
     """pl=20242 at 21:50. Just one airborne frame, one star frame and one partially obscured pair."""
     from tasks.explore.minigames import wumi_shuffle

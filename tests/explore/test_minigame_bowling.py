@@ -381,7 +381,88 @@ def test_t19_all_barrels_down_no_longer_requires_a_visible_barrel(monkeypatch):
     ui.device.touch.down.assert_not_called()
 
 
+@pytest.mark.parametrize('pl,total,gold', [
+    (12035, 10, 6), (12036, 10, 6), (20009, 6, 4), (20095, 10, 6), (20202, 10, 6), (20203, 6, 4),
+])
+def test_t19_real_boards_count_only_the_scoring_barrels(pl, total, gold):
+    spec = minigame_spec(pl)
+    assert len(bowling._barrels(spec)) == total and spec.target_3star_score == gold
+    assert all(o.spawner == 6021640 and o.tag == 'blq' for o in bowling._barrels(spec))
+    assert len(spec.objects_by_tag('chest_2')) == 1
+    if pl == 20202:
+        assert spec.parsed_params() == {'waveCount': '3', 'waveTagList': 'blq:blq0:blq1'}
+        assert not spec.objects_by_tag('blq0', 'blq1')
+        assert not bowling.bowling_lanes(replace(spec, int_param='waveCount#2'))
+    rail = spec.objects_by_tag('Rebound0')[0]
+    with_extra = replace(spec, objects=(*spec.objects, replace(rail, tag='blq')))
+    assert len(bowling._barrels(with_extra)) == total
+
+
+def test_t19_near_and_far_views_change_hold_without_cycling_static_lane_order():
+    spec = minigame_spec(12036)
+    lanes = bowling.bowling_lanes(spec)
+    # 02:35:12 the 1.0x front face was at x=1056. After a sweep at
+    # 12:09:03 the remaining 0.66x rim was from the far row at x=470.
+    for order in (lanes, lanes[::-1]):
+        assert bowling._roll_hold(spec, order, 1.) == 1145
+        assert bowling._roll_hold(spec, order, .66) == 1438
+
+
+def test_t19_changing_size_in_the_same_column_is_not_a_stable_view(monkeypatch):
+    ui = _lane_ui([_camera_frame(642, side=1.), _camera_frame(642, side=.7)])
+    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (0, 3))
+    assert bowling.aim_roll(ui, 10, 3, 0) is None
+    ui.joystick.camera_turn.assert_not_called()
+    ui.device.touch.down.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['none', 'same_roll', 'score_regressed', 'wrong_total', 'late_gold', 'one_gold'])
+def test_t19_20202_three_declared_waves_cannot_create_extra_rolls_or_gold(monkeypatch, bad):
+    from tasks.explore.minigames import rewards
+
+    spec = minigame_spec(20202)
+    attempts = []
+    frames = []
+    # Actual tag list, synthetic HUD timeline. No 20202 session has been recorded.
+    for i, count in enumerate([0, 2, 4]):
+        if i == 2 and bad == 'score_regressed':
+            count = 1
+        remaining = 3 if i and bad == 'same_roll' else 3 - i
+        frames += [(count, remaining, 10 if bad != 'wrong_total' else 6)] * (4 if not i else 2)
+    frames += [(6 if bad in ('late_gold', 'one_gold') else 5, 0, 10)] * (1 if bad == 'one_gold' else 2)
+    frames += [None] * 4
+    shots = iter(frames)
+    image = _camera_frame(640)
+    ui = _lane_ui([])
+    ui._mg_is_challenge_hud.side_effect = lambda: ui.state is not None
+    ui.is_in_main.side_effect = lambda: ui.state is None
+
+    def loop(**kw):
+        for ui.state in shots:
+            ui.device.image = image
+            yield None
+
+    ui.loop = loop
+    touch = ui.device.touch
+    touch.down.return_value = touch.commit.return_value = touch.up.return_value = touch.wait.return_value = touch
+    touch.send.side_effect = lambda: attempts.append(ui.state)
+    monkeypatch.setattr(bowling.OCR_BARRELS, 'ocr_single_line',
+                        lambda _: (ui.state[0], ui.state[2] - ui.state[0], ui.state[2]))
+    monkeypatch.setattr(bowling.OCR_ROLLS, 'ocr_single_line', lambda _: f'{ui.state[1]}/3')
+    monkeypatch.setattr(bowling, '_gold_marker', lambda *args: False)
+    collect = Mock(return_value='done')
+    monkeypatch.setattr(rewards, 'collect_result', collect)
+    assert bowling._play_turns(ui, spec, bowling.bowling_lanes(spec)) == ('done' if bad == 'late_gold' else FAILED)
+    assert len(attempts) == {'same_roll': 1, 'score_regressed': 2, 'wrong_total': 0}.get(bad, 3)
+    assert [remaining for _, remaining, _ in attempts] == [3, 2, 1][:len(attempts)]
+    if bad == 'late_gold':
+        collect.assert_called_once_with(ui, spec, gold=True)
+    else:
+        collect.assert_not_called()
+
+
 @pytest.mark.parametrize('pl, yaw, gain, grouped', [
+    (12035, 136.8, .95, 2),
     (12036, -22.65, 1.25, 4), (12036, 52.35, .8, 4), (20009, -40.89, 1.25, 4),
     (20095, 219.74, 1.2, 4), (20202, 310.76, 1.2, 4), (20203, 202.82, 1.2, 3),
 ])

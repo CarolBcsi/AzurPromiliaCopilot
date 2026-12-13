@@ -36,11 +36,27 @@ OCR_BARRELS = BarrelCounter((125, 121, 185, 146), name='OCR_BARRELS')
 OCR_ROLLS = Ocr((125, 148, 185, 174), name='OCR_ROLLS')
 
 
+def _barrels(spec):
+    """Keep the live denominator separate from medal thresholds and the turn list."""
+    # PL20202 declares blq:blq0:blq1 and waveCount=3. Only blq has
+    # placements, ten in all. Neither the empty tags nor the rebounds
+    # create extra barrels, extra rolls or points towards the gold six.
+    params = spec.parsed_params()
+    tags = params.get('waveTagList', 'blq').split(':')
+    if 'waveTagList' in params and (not tags or tags[0] != 'blq'
+                                   or params.get('waveCount') != str(len(tags))):
+        return []
+    barrels = [o for o in spec.objects_by_tag('blq') if o.spawner == 6021640]
+    if not spec.target_3star_score or not 0 < spec.target_3star_score <= len(barrels):
+        return []
+    return barrels
+
+
 def bowling_lanes(spec):
     """The Rebound0 objects are rails. PL12036 has 11 rails and exactly 10 scoring barrels."""
     starts = spec.objects_by_tag('start')
-    barrels = [o for o in spec.objects_by_tag('blq') if o.spawner == 6021640]
-    if len(starts) != 1 or len(barrels) < (spec.target_3star_score or 1):
+    barrels = _barrels(spec)
+    if len(starts) != 1 or not barrels:
         return []
     origin = spec.object_world_pos(starts[0])[:2]
     targets = [spec.object_world_pos(o)[:2] for o in barrels]
@@ -153,12 +169,16 @@ def _visible_lane(image):
     barrels = barrel_centres(image)
     if not barrels:
         return None
-    # Given the same shot count, prefer the closest (largest) barrel. Its
-    # projection is less affected by an occluded rear row or a partial rail.
+    # PL12035 has a wide fan. At yaw 136.8 the central barrel is at x=642,
+    # but the apparent width of the two outer barrels (x=225 and x=1051)
+    # alternates after every turn. Prefer an already aligned single barrel
+    # to chasing their perspective enlargement. Preserve grouped lanes.
+    wide = min(x for x, _, _ in barrels) < 280 and max(x for x, _, _ in barrels) > 1000
+
     def priority(item):
         x, _, size = item
         aligned = sum(abs(x - other[0]) <= 66 for other in barrels)
-        return aligned, size, -abs(x - 640)
+        return aligned, wide and aligned == 1 and abs(x - 640) <= 28, size, -abs(x - 640)
 
     return max(barrels, key=priority)
 
@@ -171,6 +191,27 @@ def _lane_angle(x, size):
     observed = math.atan2(x - 640., 640.)
     distance = max(6., 11.2 / size - 3.)
     return math.degrees(observed + math.asin(3. * math.sin(observed) / distance))
+
+
+def _roll_hold(spec, lanes, size):
+    """Match the visible front barrel to the lane, regardless of which turn found it."""
+    origin = spec.object_world_pos(spec.objects_by_tag('start')[0])[:2]
+    points = []
+    for barrel in _barrels(spec):
+        x, z = spec.object_world_pos(barrel)[:2]
+        dx, dz = x - origin[0], z - origin[1]
+        points.append((math.degrees(math.atan2(dx, dz)), math.hypot(dx, dz)))
+    # PL12036 first exposed the barrel at 8.2m, in the four-barrel
+    # column. The third camera saw that same column again. The roll
+    # number alone cannot select a different 15.1m lane.
+    measured = max(6., 11.2 / size - 3.)
+    choices = []
+    for angle, distance, hits in lanes:
+        group = [d for a, d in points if abs((a - angle + 180.) % 360. - 180.) <= 5.01]
+        if group:
+            choices.append((abs(min(group) - measured), -hits, distance))
+    distance = min(choices)[2] if choices else measured
+    return min(1650, max(650, round(distance * 95)))
 
 
 def aim_roll(ui, total, remaining, floor):
@@ -213,8 +254,8 @@ def aim_roll(ui, total, remaining, floor):
             continue
         x, y, size = lane
         stable = (previous and state == previous[0] and previous[1] is not None
-                  and math.dist(previous[1], (x, y)) <= 12)
-        previous = state, (x, y)
+                  and math.dist(previous[1][:2], (x, y)) <= 12 and abs(previous[1][2] - size) <= .12)
+        previous = state, lane
         if not stable:
             continue
         if abs(x - 640) <= 28:
@@ -426,7 +467,9 @@ def play_bowling(ui, spec):
 
 
 def _play_turns(ui, spec, lanes):
-    total = len(spec.objects_by_tag('blq'))
+    total = len(_barrels(spec))
+    if not total or not lanes:
+        return FAILED
     if wait_for_roll(ui, total, 3) != (0, 3):
         return FAILED
     ui.device.stuck_record_clear()
@@ -440,11 +483,10 @@ def _play_turns(ui, spec, lanes):
             if ui.is_in_main():
                 return finish_bowling(ui, spec, total, knocked)
             return FAILED
-        knocked, x, _ = aim
+        knocked, x, size = aim
         if knocked == total:
             break
-        distance = lanes[turn % len(lanes)][1]
-        hold_ms = min(1650, max(650, round(distance * 95)))
+        hold_ms = _roll_hold(spec, lanes, size)
         logger.info(f'T19 pl={spec.id}: {knocked}/{total}, roll {turn + 1}, barrel x={x}, {hold_ms}ms')
         touch = ui.device.touch
         touch.down(1156, 610).commit().wait(hold_ms).up().commit().send()

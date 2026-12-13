@@ -470,3 +470,84 @@ def test_pl20385_blocked_lip_recovery_has_a_checked_floor_and_a_single_release(m
     else:
         pulse.assert_not_called()
     assert not ui.clicks
+
+
+def _inspection_board(monkeypatch, pl, positions, action):
+    from unittest.mock import Mock
+
+    spec = minigame_spec(pl)
+    ui = Board(monkeypatch)
+    ui.active = True
+    ui.is_field_combat = lambda: False
+    ui.appear = lambda button, **kw: button != monument.POPUP_CONFIRM
+    ui.minimap.position = positions[0]
+    fixes = [SimpleNamespace(position=p, plane=spec.plane, local=True, similarity=.96, inlier=.65, camera=33.)
+             for p in positions]
+    ui.minimap.update = Mock(side_effect=fixes)
+    ui.loop = lambda **kwargs: range(len(positions))
+    ui.camera_set = Mock(return_value=False)
+    row = SimpleNamespace(ocr_text=action[0], center=(809, 363), button=action[0])
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', Mock(return_value=[row]))
+    return monument.MonumentSquare(ui, spec)
+
+
+@pytest.mark.parametrize('bad', [None, 'neighbour', 'stale', 'motion', 'multiple', 'overlay', 'wrong_row'])
+def test_pl20386_landing_evidence_is_independent_of_the_next_push_angle(monkeypatch, bad):
+    here = [(747.25, -148.80), (747.27, -148.80)]
+    if bad == 'motion':
+        here[1] = (747.82, -148.80)
+    board = _inspection_board(monkeypatch, 20386, here, monument.PUSH)
+    plan = solve_t13_monument_square(board.spec)
+    target = plan[1]['to_pos']
+    board.tablets[1] = target
+    ui = board.ui
+    if bad == 'neighbour':
+        board.tablets[0] = (746., -148., 237.)
+    if bad == 'stale':
+        ui.minimap.update.side_effect = [SimpleNamespace(local=False)] * 2
+    if bad == 'multiple':
+        runner.OCR_MG_INTERACT.detect_and_ocr.return_value *= 2
+    if bad == 'overlay':
+        ui.appear = lambda *a, **k: True
+    if bad == 'wrong_row':
+        runner.OCR_MG_INTERACT.detect_and_ocr.return_value[0].ocr_text = '按压'
+    assert not monument.push_aligned(here[0], plan[3])
+    assert board._inspect_object(target, monument.PUSH) == (bad is None)
+    assert not ui.clicks and not ui.tried_reward
+    ui.camera_set.assert_not_called()
+
+
+def test_pl20386_read_only_landing_does_not_authorize_an_actual_push(monkeypatch):
+    board = _inspection_board(monkeypatch, 20386, [(747.25, -148.80), (747.27, -148.80)], monument.PUSH)
+    plan = solve_t13_monument_square(board.spec)
+    board.tablets[1] = plan[1]['to_pos']
+    board._walk = lambda *a, **kw: False
+    ui = board.ui
+    assert board._pose(plan[3], monument.PUSH, click=False)
+    ui.camera_set.assert_not_called()
+    assert not board._pose(plan[3], monument.PUSH, click=True)
+    assert not ui.clicks and not ui.tried_reward
+
+
+@pytest.mark.parametrize('bad', [None, 'colour', 'distance', 'missing', 'combat', 'unchanged'])
+def test_pl20385_short_walk_timeout_still_requires_the_exact_pillar_and_transition(monkeypatch, bad):
+    point = (122.12, 1224.23) if bad != 'distance' else (122.12, 1225.02)
+    board = _inspection_board(monkeypatch, 20385, [point, point], monument.PRESS)
+    pillar = solve_t13_monument_square(board.spec)[1]['pos']
+    ui = board.ui
+    ui.pillar = pillar
+    ui.minimap.position = point
+    board._walk = lambda *a, **kw: False
+    if bad == 'colour':
+        ui.up = False
+    elif bad == 'missing':
+        runner.OCR_MG_INTERACT.detect_and_ocr.return_value = []
+    elif bad == 'combat':
+        ui.is_field_combat = lambda: True
+    elif bad == 'unchanged':
+        ui.failure = 'ignored_press'
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **kw: ('按压', '按压'))
+    assert board._toggle(pillar) == (bad is None)
+    assert ui.clicks == (['按压'] if bad in (None, 'unchanged') else [])
+    assert (pillar in board.raised) == (bad is not None)
+    assert not ui.tried_reward
