@@ -548,6 +548,12 @@ class MonumentSquare:
         later = next((s for s in remaining if s.get('box_pos') == target), None)
         if not later or not self.ui.is_in_main() or not self._active():
             return False
+        if self.spec.id == 20386 and game_lang() == 'cn':
+            from tasks.explore.minigames.monument_corner import approach_corner
+
+            reached = approach_corner(self, target)
+            if reached is not None:
+                return reached and self._inspect_object(target, PUSH)
         # PL20385: after slide one, the reverse stance is 1.25 m from
         # a raised pillar. The next step lowers it; do not press it early.
         if any(math.dist(p[:2], later['stand_pos'][:2]) < 1.5 for p in self.raised):
@@ -606,6 +612,10 @@ class MonumentSquare:
         # PL10173 opens the board while standing directly behind the tablet. Going
         # straight to the first pillar stalls against it, even with an automatic jump.
         west = self._west_switch(point)
+        if self.spec.id == 20388 and game_lang() == 'cn':
+            from tasks.explore.minigames.monument_corner import approach_corner
+
+            west = approach_corner(self, point)
         if west is False:
             return False
         if west is None:
