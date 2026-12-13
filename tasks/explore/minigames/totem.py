@@ -4,17 +4,31 @@ import re
 import time
 
 import cv2
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import (
-    MG_CLOUD_RESULT_EXIT, MG_DRAWER_CHECKED, MG_DRAWER_START, MG_LINK_RESULT_HEADER, MG_TOTEM_TITLE,
+    MG_CLOUD_RESULT_EXIT, MG_DRAWER_CHECKED, MG_DRAWER_GOLD, MG_DRAWER_START, MG_LINK_RESULT_HEADER, MG_TOTEM_TITLE,
 )
 from assets.explore.totem.asset import MG_TOTEM_CHECK, MG_TOTEM_END, MG_TOTEM_PAUSED, MG_TOTEM_PLACE
 from module.base.button import ClickButton, get_button
+from module.base.lang import game_lang
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Ocr
 from tasks.map.world.world import FAILED
+
+
+def _first_row_top(ui):
+    """
+    Where the first reward row of the drawer starts. It sits at 308 on a CN drawer; a JP description wraps to more
+    lines, the rows sit lower, and the gold chest of the first row, 8 px below the tick, tells where.
+    """
+    if game_lang() == 'jp':
+        gold = get_button(MG_DRAWER_GOLD).match(ui.device.image)
+        if gold:
+            return gold.area[1] - 8
+    return 308
 
 
 def checked_rewards(ui):
@@ -22,13 +36,14 @@ def checked_rewards(ui):
         return None
     if not ui.appear(MG_TOTEM_TITLE) or not ui.appear(MG_DRAWER_START):
         return None
-    rows = ui.match_multi(MG_DRAWER_CHECKED, search=(820, 282, 866, 406))
+    top = _first_row_top(ui)
+    rows = ui.match_multi(MG_DRAWER_CHECKED, search=(820, top - 26, 866, top + 98))
     tiers = []
     for row in rows:
         x, y = row.area[:2]
-        index = round((y - 308) / 32)
+        index = round((y - top) / 32)
         if (index not in (0, 1, 2) or index in tiers or abs(x - 835) > 4
-                or abs(y - 308 - index * 32) > 4):
+                or abs(y - top - index * 32) > 4):
             return None
         tiers.append(index)
     return tuple(sorted(tiers))
@@ -133,6 +148,9 @@ def crossing_delay(previous, sample, lag):
 def stack_count(ui, total):
     # Crop inside the right-hand bevel. At x=1158 the first '01' read as '011'.
     text = OCR_STACK_CURRENT.ocr_single_line(ui.device.image).strip()
+    if not text.isdecimal():
+        # the bevel of the box can be read as a glyph before the digits (品0 for 00, live on JP)
+        text = re.sub(r'\D', '', text)
     if not text.isdecimal() or len(text) > 2 or int(text) > total:
         return None
     if OCR_STACK_MAX.ocr_single_line(ui.device.image).strip() != str(total):
@@ -207,13 +225,17 @@ def play_totem(ui, spec):
     last_count = None
     previous = None
     frame_start = time.monotonic()
+    opening = Timer(3.).start()
     ui.device.screenshot_interval_set(.10)
     try:
         for _ in ui.loop(skip_first=False, timeout=total * 10 + 20):
             now = time.monotonic()
             interval = now - frame_start
             frame_start = now
-            if ui.appear(POPUP_CONFIRM) or ui.is_in_main():
+            if ui.appear(POPUP_CONFIRM):
+                return FAILED
+            # The world HUD still shows for a moment after START while the drawer closes (live on JP)
+            if ui.is_in_main() and opening.reached():
                 return FAILED
             if not running(ui):
                 previous = last_count = None

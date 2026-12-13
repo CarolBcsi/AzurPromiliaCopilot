@@ -678,3 +678,21 @@ def test_t41_no_step_off_an_unconfirmed_or_steep_approach(monkeypatch, bad):
     assert not count_cloud._board_retry(ui, spec, spec.pos)
     ui._mg_move_to.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+def test_t41_20403_conversation_in_jp(monkeypatch):
+    from module.base.lang import set_game_lang
+    set_game_lang('jp')
+    try:
+        lines = ['コロコロ、どうしたの？', '頭がくらくらするケロ……',
+                 'クロディーメたちが、ほかのキボと混ざってしまったケロ。なんど数えても、わからなくなるケロ。',
+                 '代わりに数えてくれないケロ？いま、畑にはクロディーメが何匹いるケロ？', '助かるケロ！']
+        ui = _session(monkeypatch, [s for s in lines for _ in range(2)] + ['drawer'])
+        replies = [SimpleNamespace(ocr_text='ほかに用事がある', button='leave'),
+                   SimpleNamespace(ocr_text='コロコロを助ける', button='help')]
+        monkeypatch.setattr(count_cloud.OCR_CLOUD_CHOICES, 'detect_and_ocr', lambda _: replies)
+        assert count_cloud.start_cloud_challenge(ui, minigame_spec(20403))
+        clicks = [c.args[0] for c in ui.click_interval.call_args_list]
+        assert clicks == [STORY_SCENE_LINE] * 3 + ['help', STORY_SCENE_LINE]
+    finally:
+        set_game_lang('cn')

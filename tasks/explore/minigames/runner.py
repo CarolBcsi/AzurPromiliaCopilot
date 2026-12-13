@@ -33,7 +33,7 @@ from assets.explore.asset import (
 )
 from module.base.button import ClickButton
 from module.base.lang import game_lang
-from module.base.words import has_word, variants
+from module.base.words import has_word, is_row, variants
 from module.ocr.ocr import Ocr
 from tasks.base.popup import (
     MINIGAME_START_BUTTON,
@@ -166,8 +166,15 @@ def find_safe_interact_row(image, keywords: Iterable[str] = SAFE_TRIGGER_WORDS) 
             continue
         if any(bad in txt for bad in FORBIDDEN_DIALOG_WORDS):
             continue
-        if any(has_word(txt, kw) for kw in kws):
-            return txt, res.button
+        for kw in kws:
+            if kw in txt:
+                return txt, res.button
+            # A JP row that is the word, the whole of it or the part the screen leaves, is given as the CN word:
+            # the solvers compare rows with CN words (== / in). A row that only holds the word stays as read
+            if is_row(txt, kw):
+                return kw, res.button
+            if has_word(txt, kw):
+                return txt, res.button
     return None
 
 

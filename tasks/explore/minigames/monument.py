@@ -9,7 +9,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
-from module.base.words import variants
+from module.base.words import row_word, variants
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.map.control.joystick import walk_pulse
@@ -194,9 +194,9 @@ class MonumentSquare:
 
                 # Two identical rows in the narrow gap cannot tell us which
                 # tablet would be pushed. A single exact row is required.
-                rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(self.ui.device.image)
-                        if r.ocr_text.strip() in actions]
-                row = (rows[0].ocr_text.strip(), rows[0].button) if len(rows) == 1 else None
+                rows = [(word, r) for r in OCR_MG_INTERACT.detect_and_ocr(self.ui.device.image)
+                        if (word := row_word(r.ocr_text.strip(), actions))]
+                row = (rows[0][0], rows[0][1].button) if len(rows) == 1 else None
             else:
                 row = find_safe_interact_row(self.ui.device.image, keywords=actions)
             if push:
