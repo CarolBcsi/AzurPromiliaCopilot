@@ -1,15 +1,86 @@
-"""Move away from the adjacent tablet before PL20388's final push."""
+"""Confirm isolated tablet approaches on the two close-set Fris boards."""
 import math
 
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from tasks.explore.minigames.cage_route import _samples
+from tasks.combat.enemy import enemy_bars
+from tasks.explore.minigames.cage_route import _floor, _samples
+from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.monument import OCR_MONUMENT_PROGRESS, push_aligned
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.navmesh import WATER_TAG
+
+
+def start_from_east(board, step):
+    """PL20389: approach the exposed first tablet before entering the gap between three stones."""
+    from tasks.explore.minigames.monument import _switch_leg
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    ui, spec = board.ui, board.spec
+    box = step['box_pos']
+    if (spec.plane != 101000 or spec.type != 13 or box != (990.123, 1370.417, 171.88)
+            or ui.minimap.position is None or math.dist(ui.minimap.position, (992.67, 1369.27)) > 1.):
+        return None
+    # 03:09:20: at (991.04,1368.50) two tablets were within
+    # 2.3 m. The character took damage beside the southern encounter.
+    # Move north of that stance. Never use a start prompt to push.
+    east = (991.70, 1370.60)
+    if not ui._has_nav_context() or len(board.tablets) != 3:
+        return False
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return False
+    previous = health = None
+    moved = False
+    for _ in ui.loop(skip_first=False, timeout=12.):
+        image = ui.device.image
+        if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or board._active()
+                or ui.appear(POPUP_CONFIRM) or ui.is_flying() or ui.is_mounted() or ui.is_field_combat()
+                or ui.is_auto_fighting() or ui.is_combo() or not ui.is_hp_bar() or enemy_bars(image)):
+            return False
+        hp = ui.hp_ratio()
+        if hp <= ui.FLEE_HP or (health is not None and hp < health - .01):
+            return False
+        health = max(health or 0., hp)
+        fix = ui.minimap.update(image, rotation=False)
+        here = fix.position
+        if (not fix.local or fix.plane != spec.plane or here is None or fix.similarity < .68
+                or fix.inlier < .42 or _protected(ui) or _close_plate(image)
+                or ui.nav_gate_at(spec.plane, here) or math.dist(here, (988.9, 1364.)) < 5.65):
+            return False
+        floor = _floor(mesh, here)
+        if floor is None or abs(floor - box[2]) > .45:
+            return False
+        rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image) if 300 <= r.center[1] <= 427]
+        if rows and (len(rows) != 1 or rows[0].ocr_text.strip() != '开启玩法'
+                     or math.dist(rows[0].center, (823, 364)) > 20.):
+            return False
+        sample = image[120:540:8, 240:1060:8].tobytes()
+        row = rows[0] if rows else None
+        if (previous is not None and previous[2] != sample and math.dist(previous[0], here) <= .25
+                and bool(previous[1]) == bool(row)):
+            if row:
+                if (math.dist(row.center, previous[1].center) > 6.
+                        or not 1. <= math.dist(here, box[:2]) <= 2.35
+                        or any(math.dist(here, t[:2]) < 3. for t in board.tablets if t[:2] != box[:2])):
+                    return False
+                logger.info(f'T13 pl=20389: start from the isolated east side at {here}')
+                ui.device.click(row.button)
+                return True
+            if not moved:
+                if (math.dist(here, (992.67, 1369.27)) > 1.
+                        or not _switch_leg(ui, spec, here, east, box[2], board.tablets)):
+                    return False
+                logger.info(f'T13 pl=20389: approaching the first tablet from {here} via {east}')
+                board._walk((*east, box[2]), threshold=.45)
+                moved, previous = True, None
+                continue
+        previous = here, row, sample
+    return False
 
 
 def separate_final_pair(board, step, other):

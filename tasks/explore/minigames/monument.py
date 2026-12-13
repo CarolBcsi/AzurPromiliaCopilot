@@ -416,6 +416,12 @@ class MonumentSquare:
                         return False
         box = step['box_pos']
         facing = bearing(box, step['to_pos'])
+        if actions == START and click and self.spec.id == 20389 and game_lang() == 'cn':
+            from tasks.explore.minigames.monument_gap import start_from_east
+
+            started = start_from_east(self, step)
+            if started is not None:
+                return started
         offset = gap_stance(ui.minimap.position, step, self.tablets)
         # If outside interaction range, close the gap along the same axis. Never walk onto the
         # centre of the tablet: that can put the player on the wrong side of it.
