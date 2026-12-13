@@ -554,6 +554,18 @@ def _fly_race(ui, course, timer, stick, *, took_off):
     launch = None
     low = False
     recheck = False
+    if not took_off and course.kind == 1 and len(seeds) == 8:
+        from tasks.explore.minigames.race_ascent import first_ascent
+
+        first = first_ascent(ui, course, timer, stick)
+        if first is False:
+            return False
+        if first:
+            index = last_score = 1
+            height = seeds[0][2]
+            last_time = timer.current_time()
+            deadline = last_time + 16.
+            logger.info('T02 pl=12061: confirmed the first pickup at 1/8')
     for _ in ui.loop(skip_first=False):
         now = timer.current_time()
         dt = now - last_time
