@@ -42,9 +42,9 @@ class MoleCounter(DigitCounter):
         # MG_MOLE_TIMER already matched the slash. PL12055 and PL12056
         # read the two panel edges as "11" in 001110 and 001115.
         if game_lang() == 'cn':
-            # PL20016 and PL20505: the translucent slash in 00/08 or
-            # 00/10 read as a single 1. Keep both digits on each side.
-            match = re.fullmatch(r'([0-9]{2})(?:11(10|15)|1(08|10))', result.replace(' ', ''))
+            # PL20016: the translucent slash in 00/08 read as 1 in
+            # the evening and 11 in daylight. Keep both digits on each side.
+            match = re.fullmatch(r'([0-9]{2})(?:11(08|10|15)|1(08|10))', result.replace(' ', ''))
             if match:
                 current, total = int(match[1]), int(match[2] or match[3])
                 if current <= total:
