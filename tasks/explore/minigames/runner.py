@@ -2102,6 +2102,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 targets = [photo_route_target(t) if t.spawner == 21 else t for t in targets]
             gates = self.nav_gates_closed(pid)
             targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
+            if 29 in t_list and self.nav_fly_has_stamina is not True and self.nav_fly_plane_allowed(plane=pid):
+                from tasks.explore.minigames.stronghold import stronghold_route_target
+
+                # The nest may be on a different level from the map icon. Both
+                # the original challenge and the staging point must be accessible.
+                targets = [stronghold_route_target(t) if t.spawner == 29 else t for t in targets]
+                targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
             if not targets:
                 logger.info(f'WorldMinigames: 0 remaining targets on {MapPlane.find(pid).cn} for types={t_list}')
                 continue

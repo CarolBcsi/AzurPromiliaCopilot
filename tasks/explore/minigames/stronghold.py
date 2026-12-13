@@ -127,22 +127,88 @@ def _combat(ui):
     return bool(ui.is_field_combat() or ui.is_combo() or enemy_bars(ui.device.image))
 
 
-def _nest_path(ui, spec, here, point):
-    """Verify a longer on-foot re-entry, never use a guessed layer to authorise an interaction."""
+def _dry_height(mesh, here):
+    """Only trust a single dry surface under the proposed standing point."""
     from tasks.map.route.navmesh import WATER_TAG
 
+    triangles = [t for t in mesh.candidates(here) if mesh.contains(t, here)]
+    if not triangles or any(mesh.tags[t] == WATER_TAG for t in triangles):
+        return None
+    heights = [float(mesh.height(t, here)) for t in triangles]
+    return heights[0] if max(heights) - min(heights) <= .8 else None
+
+
+def stronghold_route_target(target):
+    """Approach a distant nest from dry ground, preserving the original route identity."""
+    from dataclasses import replace
+
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(target.ref)
+    if (not spec or target.kind != 'minigame' or target.spawner != 29
+            or spec.type != 29 or spec.plane != target.plane or spec.forbid_fly
+            or target.position != spec.pos[:2] or target.height != spec.pos[2]):
+        return target
+    treasure = spec.objects_by_spawner(6040908, 6040909)
+    guards = spec.objects_by_tag('monster')
+    if len(treasure) != 1 or not guards or any(o.spawner != 99010 for o in guards):
+        return target
+    nest = spec.object_world_pos(treasure[0])
+    # PL20090: the route marker is on a ridge 27.8m away. PL20259:
+    # it is 14.9m away beside sleeping wild kibo. Keep nearby approaches.
+    if math.dist(spec.pos[:2], nest[:2]) < 14.:
+        return target
+    mesh = getattr(load_walk(spec.plane), 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return target
+    obstacles = _other_interactions(spec, nest)
+    point = approach_point(nest, obstacles)
+    floor = _dry_height(mesh, point[:2])
+    if (floor is None or abs(floor - nest[2]) > 1.6
+            or any(math.dist(point[:2], other) <= radius for other, radius in obstacles)):
+        return target
+    spawns = [spec.object_world_pos(o) for o in guards]
+    candidates = []
+    for deg in range(0, 360, 15):
+        angle = math.radians(deg)
+        p = round(nest[0] + 4. * math.cos(angle), 2), round(nest[1] + 4. * math.sin(angle), 2)
+        if math.dist(p, spec.pos[:2]) > spec.range - 2.:
+            continue
+        clearance = min(math.dist(p, guard[:2]) for guard in spawns)
+        if clearance < 5. or any(math.dist(p, other) < radius + 1.5 for other, radius in obstacles):
+            continue
+        height = _dry_height(mesh, p)
+        if height is not None and abs(height - nest[2]) <= 1.5:
+            candidates.append((abs(height - nest[2]), -clearance, p, height))
+    for _, _, p, height in sorted(candidates):
+        # Leave space for the actual landing, then require a short directed
+        # walk without a jump or drop to the side clear of other prompts.
+        neighbours = (_dry_height(mesh, (p[0] + dx, p[1] + dz))
+                      for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        if any(h is None or abs(h - height) > 1. for h in neighbours):
+            continue
+        route = mesh.route(p, point[:2], heights=(height, floor), radius=.6)
+        if route.status != 'mesh' or not route.points or any(hasattr(q, 'kind') for q in route.points):
+            continue
+        length = sum(math.dist(a, b) for a, b in zip([p, *route.points], route.points))
+        if length <= math.dist(p, point[:2]) + 1. and not any(
+                math.dist(p, other) < radius + 1.5 for other, radius in _other_interactions(spec, (*p, height))):
+            return replace(target, position=p, height=height)
+    return target
+
+
+def _nest_path(ui, spec, here, point):
+    """Verify a longer on-foot re-entry, never use a guessed layer to authorise an interaction."""
     mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
     if mesh is None or mesh.vertex_y is None:
         return False
     # PL11021 at 10:08:17: the marker height was 172.66 m, but the
     # only walkable layer at the actual landing was 159.2 m (nest 159.8).
-    triangles = [t for t in mesh.candidates(here) if mesh.contains(t, here)]
-    if not triangles or any(mesh.tags[t] == WATER_TAG for t in triangles):
+    height = _dry_height(mesh, here)
+    if height is None or abs(height - point[2]) > 3.:
         return False
-    heights = [float(mesh.height(t, here)) for t in triangles]
-    if max(heights) - min(heights) > .8 or abs(heights[0] - point[2]) > 3.:
-        return False
-    route = mesh.route(here, point[:2], heights=(heights[0], point[2]), radius=1.3)
+    route = mesh.route(here, point[:2], heights=(height, point[2]), radius=1.3)
     if route.status != 'mesh' or not route.points:
         return False
     # PL11021 and PL20094 have a small jump into the nest. Never drop
@@ -171,7 +237,8 @@ def _reenter(ui, spec, target):
     point = approach_point(target, _other_interactions(spec, target))
     if distance <= 8.:
         height = ui.nav_height_here(fix.position)
-        if height is None or abs(height - target[2]) > 3.:
+        if (height is None or abs(height - target[2]) > 3.
+                or not ui.nav_flight_clear_of_gates(spec.plane, fix.position, point[:2])):
             return False
     elif not _nest_path(ui, spec, fix.position, point):
         logger.info(f'T29 pl={spec.id}: no short same-layer path to the nest from {fix.position}')
@@ -243,6 +310,9 @@ def _claim(ui, spec, target, groups):
 
 
 def clear_stronghold(ui, spec):
+    from tasks.combat.field import FIELD_ENGAGE
+    from tasks.map.resource.resource import angle_diff, bearing
+
     treasure = spec.objects_by_spawner(6040908, 6040909)
     guards = spec.objects_by_tag('monster')
     params = spec.parsed_params()
@@ -252,12 +322,19 @@ def clear_stronghold(ui, spec):
         return SKIP
     target = spec.object_world_pos(treasure[0])
     ui._mg_dismount()
-    remaining = [spec.object_world_pos(o) for o in guards]
+    # PL11015: two bars on arrival, then two thin unreadable frames as
+    # the birds swooped. This hint can only delay a walk, never start combat.
+    observe_until = time.monotonic() + 4. if enemy_bars(ui.device.image) else 0.
+    spawns = [spec.object_world_pos(o) for o in guards]
+    remaining = spawns.copy()
     deadline = time.monotonic() + 220
     previous = None
     missed = 0
     first_miss = None
     approached = False
+    watching = None
+    turned = False
+    lost = 0
     for _ in ui.loop(skip_first=False, timeout=220.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
@@ -289,29 +366,74 @@ def clear_stronghold(ui, spec):
         if state != previous:
             previous = state
             continue
-        previous = None
         cleared, found = state
         if found:
             return FAILED
         if cleared == len(guards):
             return _claim(ui, spec, target, len(guards))
-        if _combat(ui):
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or fix.plane != spec.plane or not fix.local
+                or fix.similarity < .68 or fix.inlier < .42):
+            lost += 1
+            if lost >= 4:
+                return FAILED
+            continue
+        lost = 0
+        if math.dist(fix.position, spec.pos[:2]) > spec.range:
+            return FAILED
+        engaged = ui.is_field_combat() or ui.is_combo()
+        if engaged or enemy_bars(ui.device.image):
+            # PL20322 temporarily reached 25.9m from all spawns on the way
+            # to 2/3. PL20091 still read 0/3 at 44m and ended 111m from camp.
+            nearest = min(math.dist(fix.position, p[:2]) for p in spawns)
+            if nearest > 32.:
+                logger.info(f'T29 pl={spec.id}: stop pursuit, nearest guard {nearest:.1f}m away')
+                return FAILED
             budget = deadline - time.monotonic()
             if budget < 1:
                 return FAILED
-            result = ui.field_fight(provoke=False, timeout=min(budget, 110), shiny_action='abort')
+            # Recheck the objective, position and protections between bouts.
+            # A lone passing bar can disappear before FieldCombat sees it.
+            # End that first look before its 8s search walk can start.
+            limit = 24. if engaged else FIELD_ENGAGE - 1.
+            result = ui.field_fight(provoke=False, timeout=min(budget, limit), shiny_action='abort')
             if result in ('shiny', 'shiny_starlink', 'avoid'):
                 return SKIP
             if result not in ('win', 'none', 'timeout'):
                 return FAILED
+            if watching is not None and not turned:
+                # PL20320: a "win" just meant the flying guard had
+                # left the camera. The two counters still read 0/2, 0/1.
+                watching = watching[0], time.monotonic()
+            previous = None
             continue
-        fix = ui.minimap.update(ui.device.image, rotation=False)
-        if (fix.position is None or fix.plane != spec.plane or fix.similarity < 0.68 or fix.inlier < 0.42
-                or math.dist(fix.position, spec.pos[:2]) > spec.range or not remaining):
+        if time.monotonic() < observe_until:
+            continue
+        if watching is not None:
+            guard, arrival = watching
+            elapsed = time.monotonic() - arrival
+            # PL20094: one bird crossed the camera during the old settle
+            # delay, then passed behind us. Observe every frame and take
+            # one look around before leaving a quiet spawn.
+            if not turned and elapsed >= 2.5 and fix.camera is not None:
+                view = bearing(fix.position, guard)
+                if math.dist(fix.position, guard[:2]) < 1. or abs(angle_diff(view, fix.camera)) < 45.:
+                    view = (fix.camera + 120.) % 360.
+                logger.info(f'T29 pl={spec.id}: observe guard at {guard[:2]}, look {view:.0f}°')
+                ui.camera_set(view, threshold=20, trials=2)
+                watching = guard, time.monotonic()
+                turned = True
+                previous = None
+                continue
+            if elapsed < (4.5 if turned else 7.):
+                continue
+        if not remaining:
             return FAILED
         guard = min(remaining, key=lambda pos: math.dist(fix.position, pos[:2]))
         remaining.remove(guard)
         if not ui._mg_move_to(spec.plane, guard, threshold=3.0, allow_fly=False, timeout=20.):
             return FAILED
-        ui._mg_settle(1.0)
+        watching = guard, time.monotonic()
+        turned = False
+        previous = None
     return FAILED
