@@ -512,7 +512,7 @@ def test_tent_tick_only_certifies_the_current_unscored_camp_or_rescue(pl, kind, 
     assert ui.collect_minigame(stop) == expected
 
 
-@pytest.mark.parametrize('pl', [10200, 10219, 62067, 20278, 20404])
+@pytest.mark.parametrize('pl', [10200, 10219, 62067, 20278, 20404, 10101, 12036, 20268])
 def test_three_star_result_survives_reload_without_replaying_or_inventing_a_chest(tmp_path, pl):
     from tasks.explore.minigames.rewards import collect_result, has_pending_gold
     from tasks.map.route.planner import RouteStop
@@ -545,6 +545,19 @@ def test_three_star_result_survives_reload_without_replaying_or_inventing_a_ches
     rec.done(target)
     assert 'rewards' not in rec.entries[target.key]
     assert not has_pending_gold(ui, spec)
+
+
+@pytest.mark.parametrize('pl', [10106, 20011, 10039, 10107])
+def test_distant_finish_does_not_skip_the_course_on_reentry(tmp_path, pl):
+    from tasks.explore.minigames.rewards import collect_result, has_pending_gold
+
+    spec = minigame_spec(pl)
+    ui = scored_board(spec)
+    ui._active_route_record = rec = record(tmp_path)
+    ui._mg_claim_all_rewards = lambda *a, **k: FAILED
+    assert collect_result(ui, spec, gold=True) == FAILED
+    assert not has_pending_gold(ui, spec)
+    assert not rec.entries
 
 
 def test_one_bronze_then_two_remaining_rows_need_a_verified_high_score(tmp_path):

@@ -358,7 +358,9 @@ def _play(ui, spec, holes):
             end_frames = end_frames + 1 if ui.is_in_main() and not ui._mg_is_challenge_hud() else 0
             if end_frames >= 2:
                 if confirmed and score >= goal:
-                    return ui._mg_claim_all_rewards(spec, require_chest=True)
+                    from tasks.explore.minigames.rewards import collect_result
+
+                    return collect_result(ui, spec, gold=True)
                 return FAILED
             continue
         end_frames = 0

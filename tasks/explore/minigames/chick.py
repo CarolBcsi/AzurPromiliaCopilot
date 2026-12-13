@@ -488,7 +488,9 @@ def _collect(ui, spec, seeds):
         if ui.is_in_main() and not ui._mg_is_challenge_hud():
             returned += 1
             if returned >= 2:
-                return ui._mg_claim_all_rewards(spec, require_chest=True)
+                from tasks.explore.minigames.rewards import collect_result
+
+                return collect_result(ui, spec, gold=True)
         else:
             returned = 0
     return FAILED

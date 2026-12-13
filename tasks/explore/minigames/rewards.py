@@ -298,10 +298,23 @@ def _music_finish_position(ui, spec):
     return None
 
 
+def _resume_at_entrance(spec):
+    """Some transformed-chick courses end far from the entrance. Leave their normal approach intact."""
+    if spec.type in (14, 16, 18, 35, 41):
+        return True
+    if spec.type not in (5, 19, 24) or not spec.is_three_star:
+        return False
+    gold = spec.objects_by_tag('chest_2')
+    if len(gold) != 1 or gold[0].spawner != 50030:
+        return False
+    pos = spec.object_world_pos(gold[0])
+    return math.dist(pos[:2], spec.pos[:2]) <= 16. and abs(pos[2] - spec.pos[2]) <= 2.5
+
+
 def has_pending_gold(ui, spec):
     """Only games with a verified result and a reward site close to the start can resume in place."""
     record = getattr(ui, '_active_route_record', None)
-    if spec.type not in (14, 16, 18, 35, 41) or not isinstance(record, RouteRecord):
+    if not isinstance(record, RouteRecord) or not _resume_at_entrance(spec):
         return False
     entry = record.entries.get(spec.to_route_target().key, {})
     return entry.get('status') != DONE and entry.get('rewards', {}).get('gold') is True
@@ -310,7 +323,7 @@ def has_pending_gold(ui, spec):
 def remember_gold(ui, spec):
     """Keep a verified top-tier result through a failed walk back to a local reward site."""
     record = getattr(ui, '_active_route_record', None)
-    if not isinstance(record, RouteRecord) or has_pending_gold(ui, spec):
+    if not isinstance(record, RouteRecord) or not _resume_at_entrance(spec) or has_pending_gold(ui, spec):
         return
     key = spec.to_route_target().key
     entry = record.entries.setdefault(key, {'status': 'skipped', 'time': int(time.time()), 'until': 0})

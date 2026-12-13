@@ -181,6 +181,58 @@ def test_t08_route_stops_outside_the_raised_starter_without_changing_record_iden
         assert all(math.dist(target.position, p[:2]) > 2.5 for p in solve_t08_tile_walk(spec))
 
 
+def test_20401_keeps_the_first_point_within_range_then_uses_the_cage_height(monkeypatch):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.map.route.planner import RouteStop
+    from tasks.map.route.walk import load_walk
+
+    mg = WorldMinigames.__new__(WorldMinigames)
+    target = minigame_spec(20401).to_route_target()
+    stop = RouteStop(target.position, 'minigame', target=target)
+    grid = load_walk(target.plane)
+    mg.nav_walk = lambda pid: grid
+    plan = grid.plan((-140.267, 88.819), stop.position, radius=3.6, heights=(248.57, target.height))
+    via = plan.points[:-1]
+    assert via[-5] == pytest.approx((-119.16, 151.2))
+    seen = []
+
+    def walk(ui, waypoints, final, **kwargs):
+        seen.append((waypoints, final))
+        return 'stuck'
+
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', walk)
+    assert mg.route_walk(via, stop) == 'stuck'
+    assert seen == [(via[:-4], stop)]
+    assert mg.route_walk(via, stop, threshold=1.2) == 'stuck'
+    assert seen[-1] == (via, stop)
+    assert mg.route_walk(via, stop, height=target.height - 4.) == 'stuck'
+    assert seen[-1] == (via, stop)
+
+
+@pytest.mark.parametrize('bad', ['drop', 'lip', 'layer', 'water', 'missing', 'outside'])
+def test_t28_approach_preserves_detours_and_uncertain_layers(bad):
+    from tasks.map.route.navmesh import WATER_TAG, LinkPoint
+    from tasks.map.route.planner import RouteStop
+
+    mg = WorldMinigames.__new__(WorldMinigames)
+    target = minigame_spec(20401).to_route_target()
+    stop = RouteStop(target.position, 'minigame', target=target)
+    via = [(-119.16, 151.20), (-118.85, 151.83), (-119.26, 152.75)]
+    if bad == 'drop':
+        via[1] = LinkPoint(*via[1], 'drop')
+    if bad == 'lip':
+        mg._last_fly_lip_target = (via[1], target.height)
+    if bad == 'outside':
+        via[1] = (-135., 150.)
+    mesh = SimpleNamespace(
+        vertex_y=[target.height], tags=[0, WATER_TAG if bad == 'water' else 0],
+        candidates=lambda *a, **k: [0, 1], contains=lambda *a: bad != 'missing',
+        height=lambda t, pos: target.height + (10. if bad == 'layer' and t else 0.),
+    )
+    mg.nav_walk = lambda pid: SimpleNamespace(mesh=mesh)
+    assert mg._cage_approach(via, stop) == via
+
+
 def test_solid_cage_and_npc_use_interaction_range_at_the_route_endpoint():
     from tasks.map.route.planner import RouteStop
 

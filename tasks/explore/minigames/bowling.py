@@ -326,7 +326,9 @@ def finish_bowling(ui, spec, total, knocked):
             markers = 0
             continue
         if knocked >= spec.target_3star_score:
-            return ui._mg_claim_all_rewards(spec, require_chest=True)
+            from tasks.explore.minigames.rewards import collect_result
+
+            return collect_result(ui, spec, gold=True)
         markers = markers + 1 if _gold_marker(ui, spec) else 0
         if markers >= 2:
             return ui._mg_claim_all_rewards(spec, require_chest=True)

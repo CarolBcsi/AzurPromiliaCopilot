@@ -187,11 +187,46 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     chest_count = 0
 
+    def _cage_approach(self, via, stop):
+        """Keep the first approach point inside the cage radius and the actual final waypoint."""
+        from tasks.map.route.navmesh import WATER_TAG
+
+        target = stop.target
+        if (len(via) < 2 or not target.height or getattr(self, '_last_fly_lip_target', None)
+                or target.position != stop.position):
+            return via
+        # PL20401: after reaching 2.52m, another four intermediate
+        # points inside the arrival radius caused a 15m detour away
+        # from the cage. Preserve any special movement or change of floor.
+        radius = self.route_threshold(stop)
+        first = len(via)
+        for i in reversed(range(len(via))):
+            if math.dist(via[i], stop.position) > radius:
+                break
+            if hasattr(via[i], 'kind'):
+                return via
+            first = i
+        if first >= len(via) - 1:
+            return via
+        mesh = getattr(self.nav_walk(target.plane), 'mesh', None)
+        if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+            return via
+        for pos in (*via[first:], stop.position):
+            floors = [t for t in mesh.candidates(pos, radius=.4) if mesh.contains(t, pos)]
+            if not floors or any(mesh.tags[t] == WATER_TAG or abs(mesh.height(t, pos) - target.height) > 1.25
+                                 for t in floors):
+                return via
+        logger.info(f'T28 pl={target.ref}: approach cage from {via[first]}, skipping {len(via)-first-1} inner points')
+        return via[:first + 1]
+
     def route_walk(self, via, stop, threshold=None, height=None):
+        target = getattr(stop, 'target', None)
+        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 28 and via
+                and threshold is None and height is None):
+            via = self._cage_approach(via, stop)
         result = super().route_walk(via, stop, threshold=threshold, height=height)
         if result not in ('timeout', 'stuck', 'unreachable'):
             return result
-        target = getattr(stop, 'target', None)
         if (getattr(target, 'kind', '') != 'minigame' or target.spawner != 18
                 or threshold is not None or height is not None):
             return result
