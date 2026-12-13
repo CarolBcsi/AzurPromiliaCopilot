@@ -8,11 +8,25 @@ import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from assets.explore.asset import MG_CHALLENGE_CHECK, MG_EXIT, MG_SUBMAP_CHALLENGE_CHECK
-from assets.explore.mole.asset import MG_MOLE_GOAL, MG_MOLE_MOUND, MG_MOLE_QUESTION, MG_MOLE_RING, MG_MOLE_TIMER
-from module.base.button import get_button
+from assets.explore.asset import (
+    MG_CHALLENGE_CHECK,
+    MG_CLOUD_RESULT_EXIT,
+    MG_EXIT,
+    MG_LINK_RESULT_HEADER,
+    MG_SUBMAP_CHALLENGE_CHECK,
+)
+from assets.explore.mole.asset import (
+    MG_MOLE_GOAL,
+    MG_MOLE_MOUND,
+    MG_MOLE_QUESTION,
+    MG_MOLE_RING,
+    MG_MOLE_TIMER,
+    MG_MOLE_UNLOCKED,
+)
+from module.base.button import ClickButton, get_button
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.combat.enemy import enemy_bars
+from tasks.explore.minigames.camps import _close_plate
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
@@ -22,6 +36,38 @@ from tasks.map.world.world import FAILED, SKIP
 # 0/10 read as 0110 or 0/-10. The opaque centre counter showed 00/10 throughout.
 OCR_MOLE_GOAL = DigitCounter((566, 111, 710, 152), name='OCR_MOLE_GOAL')
 OCR_MOLE_CLOCK = Ocr((564, 36, 717, 75), name='OCR_MOLE_CLOCK')
+_Y, _X = np.ogrid[-30:30, -30:30]
+_R2 = _X * _X + _Y * _Y
+_RIM = (26**2 <= _R2) & (_R2 <= 28**2)
+_FILL = (20**2 <= _R2) & (_R2 <= 23**2)
+
+
+def _sunlit_targets(gray):
+    """PL12055 09:43: sand and the question mark merge into one large gold region.
+
+    Start at the exposed mound and confirm its question mark at the same scale.
+    The space between them and the direction of the offset are part of the match.
+    """
+    question = get_button(MG_MOLE_QUESTION).templates[-1].image_luma
+    mound = get_button(MG_MOLE_MOUND).templates[-1].image_luma
+    candidates = []
+    for scale in (.8, 1., 1.2, 1.45, 1.7):
+        body = cv2.resize(mound, None, fx=scale, fy=scale)
+        symbol = cv2.resize(question, None, fx=scale, fy=scale)
+        h, w = body.shape
+        scores = cv2.matchTemplate(gray[266:533, 236:1060], body, cv2.TM_CCOEFF_NORMED)
+        peaks = (scores >= .79) & (scores == cv2.dilate(scores, np.ones((25, 25), np.uint8)))
+        for y, x in zip(*np.where(peaks)):
+            cx, cy = int(x + 236 + w // 2), int(y + 266 + h // 2)
+            roi = gray[cy-round(scale*50):cy-round(scale*14), cx+round(scale):cx+round(scale*41)]
+            confidence = float(cv2.matchTemplate(roi, symbol, cv2.TM_CCOEFF_NORMED).max())
+            if confidence >= .68:
+                candidates.append((float(scores[y, x]) + confidence, cx, cy, scale))
+    out = []
+    for _, x, y, scale in sorted(candidates, reverse=True):
+        if not any(math.dist((x, y), v[:2]) < 22 for v in out):
+            out.append((x, y, scale))
+    return out
 
 
 def mole_targets(image):
@@ -37,6 +83,10 @@ def mole_targets(image):
     mask = cv2.morphologyEx(gold.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
     _, _, stats, _ = cv2.connectedComponentsWithStats(mask)
     gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    if len(stats) > 1 and stats[1:, cv2.CC_STAT_AREA].max() > 5000:
+        bright = _sunlit_targets(gray)
+        if bright:
+            return bright
     out = []
     for x, y, w, h, area in stats[1:].tolist():
         if not (10 <= w <= 62 and 8 <= h <= 60 and abs(w - h) <= w * .42 and area >= .12 * w * h):
@@ -53,10 +103,10 @@ def mole_targets(image):
                         cx - round(scale * 72):cx + round(scale * 34)]
             sample = cv2.resize(crop, (106, 122), interpolation=cv2.INTER_LINEAR)
             question = max(cv2.matchTemplate(sample[:50, 46:], t.image_luma, cv2.TM_CCOEFF_NORMED).max()
-                           for t in get_button(MG_MOLE_QUESTION).templates)
+                           for t in get_button(MG_MOLE_QUESTION).templates[:-1])
             if question < .68:
                 continue
-            for template in get_button(MG_MOLE_MOUND).templates:
+            for template in get_button(MG_MOLE_MOUND).templates[:-1]:
                 match = cv2.matchTemplate(sample[26:], template.image_luma, cv2.TM_CCOEFF_NORMED)
                 _, similarity, _, (mx, my) = cv2.minMaxLoc(match)
                 if similarity >= .75 and (best is None or question + similarity > best[0]):
@@ -85,7 +135,7 @@ def _visible_hole(image, fix, holes):
             # PL12055 05:09, frame 50: a 9.4m mole at (657,317) overlaps
             # the bearing of a 6.3m hole. The near bodies are down at y=348–355.
             if dist > 8.:
-                distant |= y < 332 and scale <= .80
+                distant |= y <= 340 and scale <= .90
             elif 280 <= y <= 550:
                 in_range.append((dist, hole))
         if not distant:
@@ -116,7 +166,8 @@ def _front_ring(image, fix, holes):
     if not getattr(fix, 'local', False) or len(holes) < 3:
         return None
     near = min(math.dist(fix.position, point[:2]) for point in holes)
-    if not 6. <= near <= 8.:
+    # PL12055 had a 5.64 m gap in the sun, leaving 3.74 m after the measured step.
+    if not 5.5 <= near <= 8.:
         return None
     ring = get_button(MG_MOLE_RING).match(image)
     if not ring:
@@ -166,7 +217,27 @@ def _clock_sample(image, limit):
 
 
 def _protected(ui):
-    return ui.field_special_kibo() is not None or bool(ui.field_kibo_plates())
+    return ui.field_special_kibo() is not None or bool(ui.field_kibo_plates()) or _close_plate(ui.device.image)
+
+
+def _locked(ui):
+    """Distinguish a golden target lock from sunlight behind the transparent reticle.
+
+    PL12055 09:43: the sand under the white icon matched the field gold threshold
+    before the sign opened. Require both the full white reticle and its bright rim.
+    The rim of a real lock is dark against the gold fill.
+    """
+    if not ui.is_field_locked_on():
+        return False
+    image = ui.device.image
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return True
+    match = get_button(MG_MOLE_UNLOCKED).match(image)
+    if not match:
+        return True
+    x1, y1, x2, y2 = match.area
+    patch = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY)
+    return patch[_RIM].mean() - patch[_FILL].mean() < 10.
 
 
 def _at_sign(ui, pos):
@@ -174,6 +245,56 @@ def _at_sign(ui, pos):
     return (fix.position is not None and fix.similarity >= 0.68 and fix.inlier >= 0.42
             and math.dist(fix.position, pos[:2]) <= 2.0)
 
+
+def _failure_exit(image):
+    """The failed round shifts the common CHALLENGE title and exit door down (PL12055)."""
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return None
+    header = get_button(MG_LINK_RESULT_HEADER).templates[0].match(image, search=(547, 233, 733, 272))
+    if not header:
+        return None
+    door = get_button(MG_CLOUD_RESULT_EXIT).templates[0].match(image, search=(342, 575, 435, 659))
+    return tuple(door.button) if door else None
+
+
+def _check_countdown(ui, limit, now, previous):
+    """Only a measured, advancing clock can keep a long T24 round alive."""
+    left = _clock_sample(ui.device.image, limit)
+    if left is None:
+        return previous
+    if previous and left < previous[1] and abs(now + left - sum(previous)) < 1.5:
+        ui.device.stuck_record_clear()
+    return now, left
+
+
+def wait_mole_end(ui, spec):
+    """T24 stays in the field while the menu is hidden. BACK opens the logout prompt."""
+    if not (ui.appear(MG_MOLE_GOAL) and ui.appear(MG_MOLE_TIMER)):
+        return None
+    logger.info(f'T24 pl={spec.id}: waiting for the active round to end without field inputs')
+    limit = int(spec.parsed_params()['challengeTime'])
+    next_sample = 0.
+    clock = previous = None
+    exited = False
+    for _ in ui.loop(skip_first=False, timeout=limit + 14.):
+        if ui.appear(POPUP_CONFIRM):
+            return False
+        if ui.appear(MG_MOLE_TIMER) and ui.appear(MG_MOLE_GOAL):
+            previous = None
+            now = time.monotonic()
+            if now >= next_sample:
+                clock = _check_countdown(ui, limit, now, clock)
+                next_sample = now + 4.
+            continue
+        if ui.is_in_main():
+            return True
+        if not exited:
+            button = _failure_exit(ui.device.image)
+            if button and previous == button:
+                ui.device.click(ClickButton(button, name='T24_RESULT_EXIT'))
+                exited = True
+            previous = button
+    return False
 
 def _play(ui, spec, holes):
     """The normal world menu disappears while the timed HUD owns the screen."""
@@ -195,7 +316,13 @@ def _play(ui, spec, holes):
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_field_combat():
             return FAILED
         if not (ui.appear(MG_MOLE_GOAL) and ui.appear(MG_MOLE_TIMER)):
-            previous = None
+            button = _failure_exit(ui.device.image)
+            if button and previous == ('failed', button):
+                logger.info(f'T24 pl={spec.id}: failed round, exiting without retry')
+                ui.device.click(ClickButton(button, name='T24_RESULT_EXIT'))
+                ui._mg_settle(.8)
+                return FAILED
+            previous = ('failed', button) if button else None
             end_frames = end_frames + 1 if ui.is_in_main() and not ui._mg_is_challenge_hud() else 0
             if end_frames >= 2:
                 if confirmed and score >= goal:
@@ -208,18 +335,15 @@ def _play(ui, spec, holes):
             # The 70–90 s round outlasts the device's 60 s wait limit. Require real
             # countdown progress at wall-clock speed even while waiting for a score.
             next_sample = now + 4.
-            left = _clock_sample(ui.device.image, limit)
-            if left is not None:
-                if clock and left < clock[1] and abs(now + left - sum(clock)) < 1.5:
-                    ui.device.stuck_record_clear()
-                clock = now, left
+            clock = _check_countdown(ui, limit, now, clock)
         fix = ui.minimap.update(ui.device.image)
         if fix.position is None or fix.similarity < .68 or fix.inlier < .42 or fix.camera is None:
             previous = None
             continue
         if _protected(ui):
             return SKIP
-        if ui.is_field_locked_on() or enemy_bars(ui.device.image) or ui.is_mounted() or ui.is_flying():
+        if _locked(ui) or enemy_bars(ui.device.image) or ui.is_mounted() or ui.is_flying():
+            logger.info(f'T24 pl={spec.id}: lock, enemy or mount visible, stopping without a strike')
             return SKIP
         current, _, total = OCR_MOLE_GOAL.ocr_single_line(ui.device.image)
         if total != goal or current < score or current > goal:
@@ -311,7 +435,7 @@ def _play(ui, spec, holes):
             turns = 0
             last_pan = None
             continue
-        if _protected(ui) or ui.is_field_combat():
+        if _protected(ui) or ui.is_field_combat() or _locked(ui):
             return SKIP
         if time.monotonic() - now > .55:
             continue

@@ -38,6 +38,10 @@ MG_MOLE_MOUND = Asset(
             frame=3, area=(740, 320, 811, 383), color=(102, 101, 84)
             # source='~mole_day_masked.webp'
         ),
+        Template(
+            frame=4, area=(515, 334, 561, 375), color=(154, 119, 71)
+            # source='~mole_sunlit_spirit_masked.webp'
+        ),
     )
 )
 # Golden question over an active mole, paired with the mound below
@@ -55,6 +59,10 @@ MG_MOLE_QUESTION = Asset(
             frame=2, area=(704, 291, 737, 322), color=(141, 112, 80)
             # source='~mole_shade_masked.webp'
         ),
+        Template(
+            frame=3, area=(549, 311, 569, 333), color=(151, 123, 86)
+            # source='~mole_sunlit_spirit_masked.webp'
+        ),
     )
 )
 # Near edge of the T24 field, for walking only
@@ -68,6 +76,10 @@ MG_MOLE_RING = Asset(
             area=(731, 350, 811, 376), color=(106, 109, 86)
             # source='~mole_ring_masked.webp'
         ),
+        Template(
+            frame=2, area=(707, 371, 778, 397), color=(156, 139, 88)
+            # source='~mole_sunlit_ring_masked.webp'
+        ),
     )
 )
 # Fixed slash between the two panels of the timed mole counter
@@ -80,6 +92,19 @@ MG_MOLE_TIMER = Asset(
         Template(
             area=(630, 91, 650, 164), color=(167, 145, 133)
             # source='~mole_masked.webp'
+        ),
+    )
+)
+# Unselected white reticle and its bright rim over the sunlit PL12055 plaza
+MG_MOLE_UNLOCKED = Asset(
+    path=_path_, name='MG_MOLE_UNLOCKED',
+    search=(797, 497, 865, 565),
+    match=Template.match_template_luma,
+    similarity=0.91,
+    template=lambda: (
+        Template(
+            area=(801, 501, 861, 561), color=(174, 147, 112)
+            # source='~mole_unlocked_masked.webp'
         ),
     )
 )

@@ -137,6 +137,22 @@ def test_t28_pl11006_reacquires_after_moving_through_the_cage_and_walks_back():
     assert len(angles) == 1 and 15 < angles[0] < 25
 
 
+@pytest.mark.parametrize('label,combat,expected', [('打开', False, True), ('打开宝箱', False, False),
+                                                   ('打开', True, False)])
+def test_t28_pl11011_stationary_cage_prompt_survives_camera_oscillation(label, combat, expected):
+    spec = minigame_spec(11011)
+    ui = _ui(spec)
+    points = {o.tag: spec.object_world_pos(o) for o in spec.objects}
+    ui.minimap.position = (-195.43, 462.19)
+    ui.camera_set = lambda *a, **k: False
+    ui.is_field_combat = lambda: combat
+    ui.interact_rows = lambda _: [SimpleNamespace(ocr_text=label, center=(810, 364), button='cage')]
+    assert escort._approach_cage(ui, spec, points) is expected
+    assert not ui.moves and not ui.prompts
+    assert escort._open_cage(ui, points) is expected
+    assert ui.prompts == (['cage'] if expected else [])
+
+
 def test_t28_exit_can_be_outside_interaction_range(monkeypatch):
     spec = minigame_spec(11006)
     ui = _ui(spec)
@@ -333,12 +349,43 @@ def test_t26_rear_view_rejects_side_arrows_and_projects_live_dulu(monkeypatch):
     pen = spec.object_world_pos(spec.objects_by_tag('trigger')[0])
     here = (432.65, 189.95)
     animal = dulu.locate_dulu(image, here, 21, spawn)
-    assert animal == pytest.approx((435.63, 198.44), abs=0.01)
+    assert animal == pytest.approx((435.75, 198.40), abs=0.01)
     assert math.dist(spawn[:2], animal) > 5
     rear = dulu._lineup(here, animal, pen)
-    assert rear and dulu._lineup(rear, animal, pen) is None
+    assert rear and math.dist(rear, animal) == pytest.approx(9.)
+    # This approach is more than 45 degrees off the rear axis. It needs a
+    # second correction without crossing the flight zone of the animal.
+    final = dulu._lineup(rear, animal, pen)
+    assert final and dulu._lineup(final, animal, pen) is None
     image[200:280, 600:720] = 0
     assert dulu.locate_dulu(image, here, 21, spawn) is None
+
+
+@pytest.mark.parametrize('here, camera, marker, distance', [
+    ((433.72, 186.27), 21.5, (408, 224), 11),
+    ((434.34, 185.75), 22.2, (371, 220), 11),
+    ((433.71, 186.97), 22.9, (340, 228), 9),
+])
+def test_t26_pl12039_off_centre_view_keeps_the_same_rear_approach(here, camera, marker, distance):
+    from tasks.explore.minigames import dulu
+
+    spec = minigame_spec(12039)
+    spawn = spec.object_world_pos(spec.objects_by_tag('qibo')[0])
+    pen = spec.object_world_pos(spec.objects_by_tag('trigger')[0])
+    animal, turn = dulu._track([dulu.ChestIndicator(marker, distance)], here, camera, spawn)
+    assert turn is None and animal
+    assert math.dist(here, animal) == pytest.approx(distance)
+    assert math.dist(animal, spawn[:2]) < 1.65
+    assert dulu._lineup(here, animal, pen) is None
+
+
+@pytest.mark.parametrize('x, distance, side', [
+    (976, 2, ''), (640, 1, ''), (640, 21, ''), (920, 9, 'right'), (410, 5, 'left'),
+])
+def test_t26_ambiguous_near_or_clipped_ray_cannot_authorise_walking(x, distance, side):
+    from tasks.explore.minigames import dulu
+
+    assert dulu._herd_position(dulu.ChestIndicator((x, 215), distance, side), (0., 0.), 90.) is None
 
 
 def test_t26_edge_markers_turn_the_camera_only_after_two_consistent_frames(monkeypatch):

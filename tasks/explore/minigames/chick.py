@@ -20,6 +20,8 @@ from tasks.map.world.world import FAILED, SKIP
 OCR_REPLIES = Ocr((790, 255, 1250, 492), name='OCR_T05_REPLIES')
 OCR_SEEDS = DigitCounter((22, 120, 236, 148), name='OCR_T05_SEEDS')
 OCR_WORLD_SEEDS = Ocr((112, 247, 181, 274), name='OCR_T05_WORLD_SEEDS')
+OCR_SEED_SCORE = Ocr((1178, 81, 1255, 127), name='OCR_T05_SCORE')
+OCR_SEED_GOAL = Ocr((838, 91, 868, 117), name='OCR_T05_GOAL')
 OCR_CHICK_TIME = Ocr((559, 35, 656, 73), name='OCR_T05_TIME')
 
 
@@ -39,7 +41,18 @@ def _parse_seeds(text, total):
 
 def _score(ui, total):
     if _active(ui):
-        return _parse_seeds(OCR_WORLD_SEEDS.ocr_single_line(ui.device.image), total)
+        image = ui.device.image
+        text = OCR_WORLD_SEEDS.ocr_single_line(image)
+        count = _parse_seeds(text, total)
+        if count is not None or re.fullmatch(r'\d{1,2}[/／17]\d{1,2}', text.replace(' ', '')):
+            return count
+        # PL10101 08:37: the upper right reads 00 then 01. The gold
+        # threshold on the same bar must agree with this seed course.
+        score = OCR_SEED_SCORE.ocr_single_line(image).strip()
+        if (re.fullmatch(r'[0-9]{2}', score) and int(score) <= total
+                and OCR_SEED_GOAL.ocr_single_line(image).strip() == str(total)):
+            return int(score)
+        return None
     elif ui.appear(MG_EXIT) and ui.appear(MG_CHALLENGE_CHECK):
         counter = OCR_SEEDS
     else:
@@ -51,7 +64,7 @@ def _score(ui, total):
 def _tap_transform(ui, spec):
     previous = None
     for _ in ui.loop(skip_first=False, timeout=Timer(2.6)):
-        if not ui.is_in_main():
+        if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
         rows = ui.interact_rows([WorldInteraction_4101, WorldInteraction_4104])
         if len(rows) != 1:
@@ -97,7 +110,7 @@ def _engage(ui, spec, npc):
         return True
 
     chicks = spec.objects_by_tag('qb')
-    if len(chicks) != 1 or not ui.is_in_main() or ui.is_field_combat():
+    if len(chicks) != 1 or not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
         return False
     pose = _entry_pose(npc, spec.object_world_pos(chicks[0]))
     fix = ui.minimap.update(ui.device.image, rotation=False)
@@ -245,15 +258,44 @@ def _crossed_seed(origin, here, target, duration):
     return 0 < (tx * dx + tz * dz) / span < span and abs(tx * dz - tz * dx) / span <= .85
 
 
-def _pick_up(ui, spec, target, total, collected, height, budget, *, via=()):
+def _column_pickup(here, target, remaining, gained):
+    """A single column can pay out two or three seeds while rising or landing."""
+    if gained < 1 or math.dist(here, target[:2]) > 2.5:
+        return False
+    available = 0
+    for seed in remaining:
+        if seed[:2] == target[:2]:
+            available += 1
+        elif math.dist(here, seed[:2]) <= 3.2:
+            return False
+    return available >= gained
+
+
+def _can_cut_corner(spec, here, following):
+    """Both characters must stay clear of the entire segment, including its endpoints."""
+    dx, dz = following[0] - here[0], following[1] - here[1]
+    span = dx * dx + dz * dz
+    if span < .1:
+        return False
+    for obj in spec.objects_by_tag('npc', 'qb'):
+        x, z, _ = spec.object_world_pos(obj)
+        t = min(1., max(0., ((x - here[0]) * dx + (z - here[1]) * dz) / span))
+        if math.hypot(x - here[0] - t * dx, z - here[1] - t * dz) < 2.6:
+            return False
+    return True
+
+
+def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), remaining=(),
+             airborne=False, same_column=False):
     """Use only the transformed HUD. A pulse has its own release, even if a frame stalls."""
     last = None
     origin = None
     duration = 0.
     # 10101: a clean 1.15 s pulse travelled 4.8 m. Start slightly conservatively.
-    speed = 4.2
+    # PL10101 10:03: airborne 1.15 s pulses advanced only 2.9–3.3 m.
+    speed = 2.7 if airborne else 4.2
     settling = None
-    ascending = False
+    vertical = None
     pulses = 0
     blocked = 0
     waypoints = list(via)
@@ -281,37 +323,50 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=()):
         if count > collected:
             # PL10101 08:37: the counter became 1/18 at 1.36m. By the time
             # the two stable samples agreed the chick was 2.67m beyond the seed.
-            if distance <= 2.0 or (not waypoints and count == collected + 1
-                                   and _crossed_seed(origin, fix.position, target, duration)):
+            # PL10101 10:03:29: landing beside the log paid 6 -> 8 at 2.31 m.
+            if (distance <= 2.0
+                    or (not waypoints and (same_column or count - collected >= 2)
+                        and _column_pickup(fix.position, target, remaining, count - collected))
+                    or (not waypoints and count == collected + 1
+                        and _crossed_seed(origin, fix.position, target, duration))):
                 return count
             return None
-        if pulses >= 6 + 2 * len(via) or ascending:
+        if vertical is not None:
+            # 10:02:52: 2/18 was still visible 2.1 s after takeoff, then 4/18.
+            if vertical.reached():
+                return None
+            continue
+        if pulses >= 6 + 2 * len(via):
             return None
-        if distance <= .7:
-            if target[2] <= height + 1.3:
+        at_column = (same_column and origin is not None and math.dist(origin, fix.position) < .4
+                     and _column_pickup(fix.position, target, remaining, 1))
+        if distance <= .7 or at_column:
+            if target[2] <= height + 1.3 and not same_column:
                 # Close on the right layer: let a delayed pickup settle without moving.
                 continue
-            # Guide 7002 confirms chick flight. Ascend once at the measured column
-            # only, then require a fresh score increase before another input.
+            # A partial stack identifies the horizontal column, not which
+            # layers were collected. Try the flight button once at that column.
             if budget.reached() or not ui.appear(CHICK_FLIGHT):
                 return None
-            logger.info(f'T05 pl={spec.id}: rising at {fix.position}, target={target}')
+            logger.info(f'T05 pl={spec.id}: flight at {fix.position}, target={target}')
             ui.device.click(CHICK_FLIGHT)
-            ascending = True
+            vertical = Timer(4.5).start()
             last = None
             settling = Timer(.65).start()
             continue
         if fix.camera is None or prior[0].camera is None or abs(angle_diff(fix.camera, prior[0].camera)) > 15.:
             continue
-        if waypoints and math.dist(waypoints[0], fix.position) <= 1.0:
+        if waypoints and (math.dist(waypoints[0], fix.position) <= 1.0
+                          or (pulses and len(waypoints) > 1 and math.dist(waypoints[0], fix.position) <= 2.5
+                              and _can_cut_corner(spec, fix.position, waypoints[1]))):
             waypoints.pop(0)
             origin = None
             blocked = 0
         aim = waypoints[0] if waypoints else target[:2]
-        remaining = math.dist(fix.position, aim)
+        gap = math.dist(fix.position, aim)
         if origin is not None:
             moved = math.dist(origin, fix.position)
-            gain = math.dist(origin, aim) - remaining
+            gain = math.dist(origin, aim) - gap
             if moved > .65 and gain > .5:
                 # Do not learn speed from a collision or a short turn in place.
                 speed = max(2.5, min(7.5, (speed + moved / duration) / 2))
@@ -322,10 +377,13 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=()):
         heading = bearing(fix.position, aim) - fix.camera - GotoController.CONE_OFFSET
         if budget.reached():
             return None
-        duration = min(.45 if not pulses and not collected else 1.15, max(.10, (remaining - .25) / speed))
-        if not collected and pulses and remaining < 5.:
-            duration = min(duration, max(.10, (remaining - .25) / 5.3))
-        logger.info(f'T05 pl={spec.id}: {fix.position} -> {aim}, {remaining:.2f}m, '
+        # The next group on PL10101 begins 24 m away. Even at walking speed
+        # a full 1.8 s pulse fits inside the remaining leg beyond 13.5 m.
+        cap = 2.2 if airborne else 1.8 if collected and not waypoints and gap > 13.5 else 1.15
+        duration = min(.45 if not pulses and not collected else cap, max(.10, (gap - .25) / speed))
+        if not collected and pulses and gap < 5.:
+            duration = min(duration, max(.10, (gap - .25) / 5.3))
+        logger.info(f'T05 pl={spec.id}: {fix.position} -> {aim}, {gap:.2f}m, '
                     f'camera={fix.camera:.0f}, stick={heading:.0f}, duration={duration:.2f}s')
         walk_pulse(ui.device, heading, round(duration * 1000))
         pulses += 1
@@ -334,10 +392,32 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=()):
     return None
 
 
+def _can_change_target(ui, spec, total, collected, budget):
+    """Recheck the stopped chick and unchanged score before leaving a blocked column."""
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=3.5):
+        if budget.reached() or ui.appear(POPUP_CONFIRM) or not _active(ui):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or fix.plane != spec.plane or not fix.local
+                or fix.similarity < .68 or fix.inlier < .42 or fix.camera is None
+                or _score(ui, total) != collected):
+            return False
+        if (previous is not None and math.dist(previous.position, fix.position) <= .5
+                and abs(angle_diff(previous.camera, fix.camera)) <= 15.):
+            return True
+        previous = fix
+    return False
+
+
 def _collect(ui, spec, seeds):
     budget = Timer(150).start()
     total = len(seeds)
     height = spec.pos[2]
+    deferred = set()
+    retrying = False
+    last_column = None
+    flight_window = None
     while seeds:
         if budget.reached() or ui.appear(POPUP_CONFIRM) or not _active(ui):
             return FAILED
@@ -356,19 +436,48 @@ def _collect(ui, spec, seeds):
             else:
                 return FAILED
         here = (*fix.position, height)
-        dest = min(seeds, key=lambda p: math.dist(here, p))
+        available = [p for p in seeds if p[:2] not in deferred]
+        if not available:
+            if retrying:
+                return FAILED
+            # One return pass only. A detour never counts as a pickup.
+            retrying = True
+            deferred.clear()
+            available = seeds
+        # A confirmed ascent can lead straight into a sequence of high seeds.
+        # On PL10101 the chick crossed both 112.35 m seeds in the next 20 s.
+        high = []
+        if flight_window is not None and not flight_window.reached():
+            high = [p for p in available if abs(p[2] - height) <= 1.2 and math.dist(fix.position, p[:2]) <= 12.]
+        column = [p for p in available if p[:2] == last_column]
+        dest = min(column or high or available, key=lambda p: math.dist(here, p))
         collected = total - len(seeds)
         via = _bypass_pair(spec, fix.position, dest) if collected else []
         if via:
             logger.info(f'T05 pl={spec.id}: bypassing transformation pair via {via}')
-        count = _pick_up(ui, spec, dest, total, collected, height, budget, via=via)
+        count = _pick_up(ui, spec, dest, total, collected, height, budget, via=via, remaining=seeds,
+                         airborne=bool(high and not column and not via), same_column=bool(column))
         stack = sorted((p for p in seeds if p[:2] == dest[:2]), key=lambda p: abs(p[2] - height))
+        if (count is None and collected and len(seeds) > len(stack)
+                and _can_change_target(ui, spec, total, collected, budget)):
+            # PL10101 06:29: one collision on the way back to the low stack
+            # left 133 seconds on the clock. Try a different column instead.
+            deferred.add(dest[:2])
+            flight_window = None
+            logger.info(f'T05 pl={spec.id}: still {collected}/{total}, deferring column {dest[:2]}')
+            continue
         if count is None or not 1 <= count - collected <= len(stack):
             logger.warning(f'T05 pl={spec.id}: no verified seed after {dest} at {collected}/{total}')
             return FAILED
+        previous_height = height
         for pickup in stack[:count - collected]:
             seeds.remove(pickup)
             height = pickup[2]
+        if column and height > previous_height + 1.3:
+            flight_window = Timer(25.).start()
+        elif height < previous_height - 1.3:
+            flight_window = None
+        last_column = dest[:2]
         logger.info(f'T05 pl={spec.id}: seeds {count}/{total}')
     returned = 0
     for _ in ui.loop(skip_first=False, timeout=Timer(8)):

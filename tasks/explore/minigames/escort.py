@@ -118,6 +118,11 @@ def _cage_position(ui: WorldMinigames):
     return None
 
 
+def _cage_rows(ui):
+    return [r for r in ui.interact_rows(WorldInteraction_120)
+            if r.ocr_text.strip() in (WorldInteraction_120.cn, WorldInteraction_120.jp)]
+
+
 def _approach_cage(ui: WorldMinigames, spec: MinigameSpec, points) -> bool:
     """Reacquire after combat, walk the last metres and face the cage, including after a run overshoot."""
     out, cage = points['outCagePoint'], points['cage']
@@ -128,7 +133,15 @@ def _approach_cage(ui: WorldMinigames, spec: MinigameSpec, points) -> bool:
             return False
         distance = math.dist(here, out[:2])
         if distance <= 1.25 and math.dist(here, cage[:2]) <= 3.5:
-            return ui.camera_set(bearing(here, cage), threshold=12)
+            if ui.camera_set(bearing(here, cage), threshold=16, trials=3):
+                return True
+            # PL11011: after combat the measured yaw oscillated by 35 degrees.
+            # The exact 打开 prompt remained at the cage, 0.26 m from the exit.
+            # Reacquire the position. _open_cage still needs two new matching rows.
+            here = _cage_position(ui)
+            return (here is not None and math.dist(here, out[:2]) <= 1.25
+                    and math.dist(here, cage[:2]) <= 3.5 and not ui.appear(POPUP_CONFIRM)
+                    and not ui.is_field_combat() and len(_cage_rows(ui)) == 1)
         if attempt == 3:
             break
         if distance > 8 or (not arrived and distance > 4):
@@ -150,13 +163,12 @@ def _open_cage(ui: WorldMinigames, points) -> bool:
         return False
     previous = None
     for _ in ui.loop(skip_first=False, timeout=Timer(5.0)):
-        if not ui.is_in_main() or ui.is_auto_fighting():
+        if not ui.is_in_main() or ui.is_auto_fighting() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
         if not _escort_hud(ui):
             previous = None
             continue
-        rows = [r for r in ui.interact_rows(WorldInteraction_120)
-                if r.ocr_text.strip() in (WorldInteraction_120.cn, WorldInteraction_120.jp)]
+        rows = _cage_rows(ui)
         if len(rows) != 1:
             previous = None
             continue

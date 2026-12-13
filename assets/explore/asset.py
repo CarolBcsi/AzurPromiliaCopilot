@@ -317,6 +317,19 @@ MG_CLOUD_RUNNING = Asset(
         ),
     )
 )
+# PL20406 curled horn seen from the side
+MG_CLOUD_SIDE_CURL = Asset(
+    path=_path_, name='MG_CLOUD_SIDE_CURL',
+    search=(44, 335, 299, 515),
+    match=Template.match_template_luma,
+    similarity=0.9,
+    template=lambda: (
+        Template(
+            area=(82, 408, 131, 452), color=(147, 144, 148)
+            # source='~cloud_side_curl_masked.webp'
+        ),
+    )
+)
 MG_DRAWER_CHECKED = Asset(
     path=_path_, name='MG_DRAWER_CHECKED',
     search=(820, 269, 865, 470),

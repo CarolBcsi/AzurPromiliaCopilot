@@ -9,7 +9,7 @@ from alasio.logger import logger
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit
-from tasks.chest.indicator import ChestIndicator, arrow_side, indicator_position
+from tasks.chest.indicator import ChestIndicator, arrow_side
 from tasks.map.control.joystick import CONTACT_JOYSTICK, JOYSTICK_CENTER, RADIUS_RUN, angle_to_point, walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
@@ -65,6 +65,26 @@ def _markers(image):
                 yield ChestIndicator((x, y), distance, side)
 
 
+def _herd_position(marker, position, camera):
+    """Intersect the view ray with the measured range from the player, not the camera."""
+    if marker.side or not 2 <= marker.distance <= 15:
+        return None
+    # PL12039: with a 10m rear approach the same Dulu appeared at x=408
+    # and x=371 on two runs. A chest's 70 degree projection moved it 4m
+    # sideways. The wider herding view fits a 600px focal length and the
+    # camera sits about 5.25m behind the player (-4 degrees from the cone).
+    ray = math.atan2(marker.point[0] - 640., 600.)
+    sine = 5.25 * math.sin(ray) / marker.distance
+    if abs(sine) >= 1.:
+        return None
+    offset = ray + math.asin(sine)
+    if abs(offset) >= math.radians(80):
+        return None
+    heading = math.radians(camera - 4.) + offset
+    return (position[0] + marker.distance * math.sin(heading),
+            position[1] + marker.distance * math.cos(heading))
+
+
 def _track(markers, position, camera, expected):
     visible, edges = [], []
     expected_offset = angle_diff(bearing(position, expected), camera + GotoController.CONE_OFFSET)
@@ -73,8 +93,8 @@ def _track(markers, position, camera, expected):
             if marker.side in ('left', 'right'):
                 edges.append(marker)
             continue
-        point = indicator_position(marker, position, camera + GotoController.CONE_OFFSET)
-        if math.dist(point, expected[:2]) <= 9:
+        point = _herd_position(marker, position, camera)
+        if point and math.dist(point, expected[:2]) <= 9:
             visible.append((math.dist(point, expected[:2]), point))
     if len(visible) == 1:
         return visible[0][1], None

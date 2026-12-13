@@ -325,3 +325,78 @@ def test_full_score_must_be_confirmed_and_gold_reward_claimed(monkeypatch):
     assert mole._play(ui, spec, holes) == FAILED
     assert ui.field_attack.call_count == 2
     ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
+
+
+@pytest.mark.parametrize('bad', ['title', 'door', 'one_frame', 'other_height', 'dialog', None])
+def test_t24_failed_result_only_exits_a_recognised_panel(monkeypatch, bad):
+    ui, spec, holes, _ = _playback(monkeypatch, [None] if bad == 'one_frame' else [None] * 3)
+    if bad == 'dialog':
+        ui.appear = lambda a: a == POPUP_CONFIRM
+    image = ui.device.image
+    if bad != 'title':
+        y = 185 if bad == 'other_height' else 241
+        image[y:y+22, 557:720] = get_button(mole.MG_LINK_RESULT_HEADER).templates[0].image
+    if bad != 'door':
+        image[590:646, 362:408] = get_button(mole.MG_CLOUD_RESULT_EXIT).templates[0].image
+    assert mole._play(ui, spec, holes) == FAILED
+    if bad is None:
+        ui.device.click.assert_called_once()
+        assert tuple(ui.device.click.call_args.args[0].button) == (424, 605, 539, 631)
+    else:
+        ui.device.click.assert_not_called()
+    ui.field_attack.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def _sunlit():
+    image = np.full((720, 1280, 3), (207, 165, 102), np.uint8)
+    image[501:561, 801:861] = get_button(mole.MG_MOLE_UNLOCKED).templates[0].image
+    return image
+
+
+def test_t24_pl12055_sand_colour_behind_white_reticle_does_not_mask_a_real_lock():
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui.device = SimpleNamespace(image=_sunlit())
+    assert ui.is_field_locked_on()
+    assert not mole._locked(ui)
+    # A real selected target has a pronounced dark ring and gold interior.
+    patch = ui.device.image[501:561, 801:861]
+    patch[mole._RIM] = (55, 51, 42)
+    assert ui.is_field_locked_on() and mole._locked(ui)
+    ui.device.image[:] = (207, 165, 102)
+    assert mole._locked(ui)
+
+
+def test_t24_sunlit_mound_needs_its_own_question_mark():
+    image = _sunlit()
+    image[334:375, 515:561] = get_button(MG_MOLE_MOUND).templates[-1].image
+    assert not mole.mole_targets(image)
+    image[311:333, 549:569] = get_button(MG_MOLE_QUESTION).templates[-1].image
+    hit, = mole.mole_targets(image)
+    assert hit[:2] == pytest.approx((538, 354), abs=3)
+    image[334:375, 515:561] = (53, 147, 90)
+    assert not mole.mole_targets(image)
+
+
+def test_t24_094256_confirmed_sunlit_ring_permits_a_walk_but_not_a_strike(monkeypatch):
+    ui, spec, _, fix = _playback(monkeypatch, [0] * 5)
+    holes = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    fix.position = (-214.8, -575.)
+    fix.camera, fix.local = 352., True
+    ui.device.image = _sunlit()
+    ui.device.image[371:397, 707:778] = get_button(mole.MG_MOLE_RING).templates[-1].image
+    ui.is_field_locked_on = lambda: True
+    ui.nav_walk = lambda _: SimpleNamespace(mesh=object())
+    monkeypatch.setattr(mole, '_level_walk', lambda *args: True)
+    monkeypatch.setattr(mole, '_visible_hole', lambda *args: None)
+    assert mole._play(ui, spec, holes) == FAILED
+    mole.walk_pulse.assert_called_once_with(ui.device, pytest.approx(-343.6, abs=.2), 1450)
+    ui.field_attack.assert_not_called()
+
+
+def test_t24_094256_distant_mound_on_front_ring_bearing_is_not_in_reach(monkeypatch):
+    spec = minigame_spec(12055)
+    holes = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    fix = SimpleNamespace(position=(-214.8, -575.), camera=352.)
+    monkeypatch.setattr(mole, 'mole_targets', lambda _: [(722, 334, .8)])
+    assert mole._visible_hole(None, fix, holes) is None

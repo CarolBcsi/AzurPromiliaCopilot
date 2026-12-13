@@ -33,6 +33,7 @@ from assets.explore.asset import (
     MG_CLOUD_RESULT_THREE,
     MG_CLOUD_RESUME,
     MG_CLOUD_RUNNING,
+    MG_CLOUD_SIDE_CURL,
     MG_DRAWER_GOLD,
     MG_DRAWER_SILVER,
     MG_DRAWER_START,
@@ -64,6 +65,9 @@ def _features():
     for asset, widths, threshold in (
         (MG_CLOUD_MUZZLE, (9, 12, 16, 20), .78),
         (MG_CLOUD_HORN, (11, 14, 18, 23, 29), .73),
+        # A rotating ram briefly shows just the inner curve. A .72 observation can
+        # extend a track, but two such glimpses cannot authorize a tap.
+        (MG_CLOUD_SIDE_CURL, (15, 19, 23, 26), .715),
         (MG_CLOUD_PROFILE, (10, 14, 18), .80),
     ):
         source = cv2.cvtColor(get_button(asset).templates[0].image, cv2.COLOR_RGB2GRAY)
@@ -99,16 +103,40 @@ def _overhead(image, x, y, w, h):
     crop = image[y-pad:y+h+pad, x-pad:x+w+pad]
     sample = _silhouette(crop)
     score = float(np.max((_overhead_views() * sample).sum(axis=(1, 2))))
-    if score < .83:
+    if score < .71:
         return None
-    # In the same light the mottled white kibo ranges from R-G 0 to 7, versus
-    # 10 to 16 for a ram. Reject a matching outline with the wrong coat.
     pixels = image[y:y+h, x:x+w].reshape(-1, 3)
     low, high = pixels.min(axis=1), pixels.max(axis=1)
     coat = pixels[(low > 126) & (high - low < 44)].astype(np.int16)
-    if len(coat) < 500 or np.median(coat[:, 0] - coat[:, 1]) < 9:
+    if len(coat) < 650:
         return None
-    return Cloud(x + w // 2, y + h // 2, round(.38 * h), score)
+    rg = float(np.median(coat[:, 0] - coat[:, 1]))
+    blue = float(np.median(coat[:, 2]))
+    return Cloud(x + w // 2, y + h // 2, round(.38 * h), score), rg, blue
+
+
+def _overhead_flock(image, regions):
+    """Estimate the lighting from the high-confidence outlines on the last rail."""
+    candidates = {}
+    for x, y, w, h, area in regions:
+        if (780 < area < 9900 and 30 <= w < 152 and 26 <= h <= 118 and y >= 102
+                and 28 < x < 1250 - w and .63 <= w / h < 2.2 and area > .39 * w * h):
+            found = _overhead(image, x, y, w, h)
+            if found:
+                candidates[x, y] = found
+    # PL20405: pink fleece was R-G 13..17 by day, -5..4 at dusk. The
+    # white distractors visible at R-G 0..7 in daylight turn blue at dusk.
+    # Never infer the palette of a flock from a single white shape.
+    daylight = sum(cloud.confidence >= .80 and rg >= 9 for cloud, rg, _ in candidates.values())
+    dusk = sum(cloud.confidence >= .78 and -5 <= rg <= 5 and 177 <= b <= 217
+               for cloud, rg, b in candidates.values())
+    hits = {}
+    for key, (cloud, rg, blue) in candidates.items():
+        if rg >= 9 and cloud.confidence >= (.76 if daylight >= 3 else .83):
+            hits[key] = cloud
+        elif not daylight and dusk >= 3 and -5 <= rg <= 5 and 177 <= blue <= 217:
+            hits[key] = cloud
+    return hits
 
 
 @lru_cache(maxsize=1)
@@ -154,16 +182,14 @@ def _faces(image, wool, overhead=False, distant=False):
     _, _, stats, _ = cv2.connectedComponentsWithStats(regions)
     full_gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
     gray = cv2.resize(full_gray, (640, 360), interpolation=cv2.INTER_AREA)
-    for x, y, w, h, area in stats[1:].tolist():
-        y += origin_y
+    boxes = [(x, y + origin_y, w, h, area) for x, y, w, h, area in stats[1:].tolist()]
+    flock = _overhead_flock(image, boxes) if overhead else {}
+    for x, y, w, h, area in boxes:
         if not (320 < area < 28000 and 18 <= w <= 290 and 16 <= h <= 175):
             continue
-        if (overhead and 780 < area < 9900 and 30 <= w < 152 and 26 <= h <= 118 and y >= 102
-                and 28 < x < 1250 - w and .63 <= w / h < 2.1 and area > .47 * w * h):
-            full = _overhead(image, x, y, w, h)
-            if full:
-                yield full
-                continue
+        if (x, y) in flock:
+            yield flock[x, y]
+            continue
         if (distant and 22 <= w <= 83 and 16 <= h <= 66 and 28 <= x <= 1220 and y >= 185
                 and .63 <= w / h < 2.1 and area > .31 * w * h):
             small = _distant(full_gray, x, y, w, h)
@@ -184,7 +210,7 @@ def _faces(image, wool, overhead=False, distant=False):
             if score < threshold:
                 continue
             cx, cy = 2 * (px + left) + width, 2 * (py + top) + height
-            radius = round(width * (1.15 if asset == MG_CLOUD_HORN else 1.52))
+            radius = round(width * (1.15 if asset in (MG_CLOUD_HORN, MG_CLOUD_SIDE_CURL) else 1.52))
             if not (radius < cx < 1280 - radius and 155 + radius <= cy <= 588 - radius):
                 continue
             if wool[cy-radius:cy+radius, cx-radius:cx+radius].mean() < .23:

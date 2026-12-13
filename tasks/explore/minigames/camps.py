@@ -7,6 +7,7 @@ import numpy as np
 
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
 from assets.kibo.plate.asset import KIBO_PLATE_ICON
 from module.base.button import get_button
@@ -168,6 +169,96 @@ def _offset_camp(spec, reward, guard):
             and max(abs(spec.pos[2] - p[2]) for p in (guard, reward)) < 1.)
 
 
+def _camp_lookout(walk, spec, here):
+    """Choose a dry approach from which the minimap arrow cannot cover the camp."""
+    from tasks.map.minimap.radar import MIN_RADAR_RADIUS_PX
+    from tasks.map.resource.resource import load_map
+    from tasks.map.route.navmesh import WATER_TAG
+    from tasks.map.route.target import select_targets
+
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None:
+        return None
+    # On Fris the map scale is 1.206 px/m, so a standard 11.8m probe
+    # remains inside the 16.5px exclusion circle around the player.
+    radius = MIN_RADAR_RADIUS_PX / load_map(spec.plane).px_per_m + 4.
+    origin = spec.pos[:2]
+    hazards = [t.position for t in select_targets(
+        spec.plane, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
+        if math.dist(origin, t.position) < radius + 12.]
+    for angle in range(0, 360, 15):
+        x = origin[0] + radius * math.sin(math.radians(angle))
+        z = origin[1] + radius * math.cos(math.radians(angle))
+        line = walk.line(here, (x, z))
+        if line.is_blocked or line.water or line.steep:
+            continue
+        last = None
+        for u in np.linspace(0., 1., math.ceil(line.length) + 1):
+            point = (here[0] + u * (x - here[0]), here[1] + u * (z - here[1]))
+            if any(math.dist(point, obj) < 6. for obj in hazards):
+                break
+            floors = [t for t in mesh.candidates(point) if mesh.contains(t, point)]
+            if not floors or any(mesh.tags[t] == WATER_TAG for t in floors):
+                break
+            heights = [float(mesh.height(t, point)) for t in floors]
+            if max(heights) - min(heights) > .8 or abs(heights[0] - spec.pos[2]) > 3.:
+                break
+            if last is not None and abs(heights[0] - last) > .75:
+                break
+            last = heights[0]
+        else:
+            return x, z, last
+    return None
+
+
+def _quiet_reentry(ui, spec, here, reward):
+    """Check a silent, empty T12 site once. Even a vanished icon cannot prove opening."""
+    from tasks.chest.indicator import chest_indicators
+    from tasks.map.minimap.radar import minimap_check_target_icon
+
+    def safe():
+        return (ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat()
+                and not ui.is_combo() and not ui.is_auto_fighting() and not enemy_bars(ui.device.image)
+                and not _protected(ui) and not _close_plate(ui.device.image))
+
+    if not ui._has_nav_context() or math.dist(here, reward[:2]) > 1.8:
+        return FAILED
+    if not safe():
+        return SKIP
+    if chest_indicators(ui):
+        return FAILED
+    pad = _camp_lookout(ui.nav_walk(spec.plane), spec, here)
+    if not pad or not ui.nav_flight_clear_of_gates(spec.plane, here, pad[:2]):
+        return FAILED
+    logger.info(f'T12 pl={spec.id}: no chest or guard at {here}, checking the marker from {pad[:2]}')
+    if not ui._mg_move_to(spec.plane, pad, threshold=1.5, speed='walk', allow_fly=False, timeout=21.):
+        return FAILED
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=5.):
+        if not safe():
+            return SKIP
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(fix.position, pad[:2]) > 2.5):
+            previous = None
+            continue
+        seen = minimap_check_target_icon(ui.device.image, spec.plane, fix.position, spec.pos[:2], 'minigame')
+        if seen is not None and previous and previous[0] == seen and math.dist(previous[1], fix.position) <= .4:
+            logger.info(f'T12 pl={spec.id}: marker present={seen} at {fix.position}')
+            ui._mg_diag(spec, 'camp_marker')
+            if not seen:
+                return FAILED
+            # Approach along the same surveyed leg, checking for a spawn on
+            # return. The ordinary two-frame combat and chest checks still apply.
+            if not ui.nav_flight_clear_of_gates(spec.plane, fix.position, here):
+                return FAILED
+            ui._mg_move_to(spec.plane, (*here, reward[2]), threshold=1., speed='walk', allow_fly=False, timeout=21.)
+            return 'reentered'
+        previous = seen, fix.position
+    logger.info(f'T12 pl={spec.id}: marker inconclusive')
+    return FAILED
+
+
 def clear_camp(ui, spec):
     guards = _guards(spec)
     chests = spec.objects_by_spawner(50030)
@@ -185,6 +276,7 @@ def clear_camp(ui, spec):
     rechecked = False
     stepped_away = False
     checked_anchor = False
+    probed = False
     offset = _offset_camp(spec, reward, guards[0])
     while time.monotonic() < deadline:
         state, cleared = _observe(ui, waves, bool(waves and not fights and not checked))
@@ -286,6 +378,13 @@ def clear_camp(ui, spec):
                 return FAILED
 
         if returned:
+            if (not waves and not fights and not stepped_away and not probed and not offset
+                    and spec.plane == 101000 and deadline - time.monotonic() > 52.):
+                probed = True
+                outcome = _quiet_reentry(ui, spec, here, reward)
+                if outcome == 'reentered':
+                    continue
+                return outcome
             return FAILED
         returned = True
         # T03 core 6021280 triggers by proximity (interaction 1007). Return directly to

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from dataclasses import replace
 
 from alasio.base.timer import Timer
@@ -10,7 +11,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
-from module.base.words import has_word
+from module.base.words import has_word, variants
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.data import (
     MinigameSpec,
@@ -29,6 +30,18 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 OCR_ALTAR_GOALS = Ocr((22, 246, 403, 376), name='OCR_ALTAR_GOALS')
 REPAIR = ('修复', '修复石柱')
 RINGS = ('上层', '中层', '下层')
+# CN words. A plain repair is also an individual goal (e.g. PL10209).
+# PL10194 uses the same text for both kinds of rotary pillar.
+OBJECTIVES = {
+    'altar_organ_num': '修复石柱',
+    'altar_organ_01': '击败守卫怪物修复石柱',
+    'altar_organ_02': '完成祭火之坛修复石柱',
+    'altar_organ_03': '完成列序石柱修复石柱',
+    'altar_organ_04': '完成巡灵踏板修复石柱',
+    'altar_organ_05': '完成遗碑方阵修复石柱',
+    'altar_organ_06': '完成列序石柱修复石柱',
+}
+COUNTER = re.compile(r'(?<!\d)([0-3])[/／]([1-3])(?!\d)')
 
 
 def fire_child_plan(spec: MinigameSpec):
@@ -115,28 +128,80 @@ def _active(ui):
             or ui.appear(MG_SUBMAP_RESTART, similarity=.78))
 
 
+def _goal_rows(rows, *, goals_known):
+    """Pair a detached fraction only with a unique goal on the same baseline."""
+    texts = [(''.join((row.ocr_text or '').split()).strip('·:：()（）'), row) for row in rows]
+    labels = {word: title for title in (*OBJECTIVES.values(), '修复残破的石柱') for word in variants(title)}
+    # The JP objective has the object before the repair verb, unlike its CN counterpart.
+    labels['石柱を修復する'] = '修复石柱'
+    for text, row in texts:
+        if text in labels:
+            if not hasattr(row, 'center'):
+                continue
+            x, y = row.center
+            matches = [frac for frac, other in texts if COUNTER.fullmatch(frac)
+                       and hasattr(other, 'center') and other.center[0] > x and abs(other.center[1] - y) <= 8]
+            if len(matches) != 1 or sum(t in labels and hasattr(r, 'center') and abs(r.center[1] - y) <= 8
+                                        for t, r in texts) != 1:
+                continue
+            text += matches[0]
+        match = COUNTER.search(text)
+        if match and match.end() == len(text):
+            title = text[:match.start()].rstrip(':：(（')
+            if title in labels:
+                yield labels[title], int(match[1]), int(match[2])
+            elif not goals_known and '石柱' in title and has_word(title, '修复') and match[2] == '3':
+                yield '修复石柱', int(match[1]), 3
+
+
+def repair_progress(rows, goals=()):
+    """Return a repair total and any positively identified child indices, independent of HUD order."""
+    totals, found = set(), {}
+    expected = Counter(goals)
+    for title, count, limit in _goal_rows(rows, goals_known=bool(goals)):
+        if count > limit:
+            return None
+        if title in ('修复石柱', '修复残破的石柱') and limit == 3:
+            totals.add(count)
+        elif title in expected and limit == expected[title]:
+            if title in found and found[title] != count:
+                return None
+            found[title] = count
+    if totals and found:
+        known = sum(found.values())
+        remaining = 3 - sum(expected[title] for title in found)
+        if not all(known <= n <= known + remaining for n in totals):
+            return None
+    done = frozenset()
+    if len(goals) == 3 and found.keys() == expected.keys():
+        totals.add(sum(found.values()))
+        # A combined 1/2 for PL10194 cannot identify which of its pillars is done.
+        done = frozenset(i for i, title in enumerate(goals) if found[title] == expected[title])
+    return (next(iter(totals)), done) if len(totals) == 1 else None
+
+
+def repair_goals(spec):
+    params = spec.parsed_params()
+    return tuple(OBJECTIVES.get(params.get(f'challengetarget{i:02d}')) for i in range(1, 4))
+
+
 def repaired(rows):
-    """Read only the altar's aggregate repair objective. A child counter may also end in /3."""
-    values = set()
-    for row in rows:
-        text = ''.join(row.ocr_text.split())
-        if '石柱' not in text or not has_word(text, '修复'):
-            continue
-        match = re.search(r'(?<!\d)([0-3])[/／]3(?!\d)', text)
-        if match:
-            values.add(int(match[1]))
-    return next(iter(values)) if len(values) == 1 else None
+    """Read the aggregate objective alone when the child labels are unknown."""
+    result = repair_progress(rows)
+    return result[0] if result is not None else None
 
 
-def _count(ui, wait=3.0):
+def _count(ui, wait=3.0, *, goals=(), completed=None):
     previous = None
     for _ in ui.loop(skip_first=False, timeout=Timer(wait)):
-        if not ui.is_in_main() or not _active(ui):
+        if not ui.is_in_main() or not _active(ui) or ui.appear(POPUP_CONFIRM):
             previous = None
             continue
-        now = repaired(OCR_ALTAR_GOALS.detect_and_ocr(ui.device.image))
+        now = repair_progress(OCR_ALTAR_GOALS.detect_and_ocr(ui.device.image), goals)
         if now is not None and now == previous:
-            return now
+            if completed is not None:
+                completed.update(now[1])
+            return now[0]
         previous = now
     return None
 
@@ -146,22 +211,23 @@ def _press(ui, pos, labels, *, layer=None):
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
     previous = None
+    actions = {word: label for label in labels for word in variants(label)}
     for _ in ui.loop(skip_first=False, timeout=Timer(3.5)):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
             return False
-        if (layer is not None or labels == REPAIR) and not _active(ui):
+        if _active(ui) != (layer is not None or labels == REPAIR):
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
                 or math.dist(fix.position, pos[:2]) > 2.8):
             previous = None
             continue
-        rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image) if r.ocr_text.strip() in labels]
+        rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image) if r.ocr_text.strip() in actions]
         if layer is not None:
-            if sorted(r.ocr_text.strip() for r in rows) != sorted(RINGS):
+            if sorted(actions[r.ocr_text.strip()] for r in rows) != sorted(RINGS):
                 previous = None
                 continue
-            rows = [r for r in rows if r.ocr_text.strip() == RINGS[layer]]
+            rows = [r for r in rows if actions[r.ocr_text.strip()] == RINGS[layer]]
         if len(rows) != 1:
             previous = None
             continue
@@ -190,6 +256,30 @@ def _walk(ui, spec, position, radius=2.1):
     height = ui.nav_height_here(fix.position)
     return (math.dist(fix.position, position[:2]) <= radius + .5
             and (height is None or abs(height - position[2]) <= 3.))
+
+
+def _interact_at_pillar(ui, spec, position, labels):
+    """Try the existing row first. Turning away from an altar hides its interaction."""
+    from tasks.map.resource.resource import bearing
+
+    if _press(ui, position, labels):
+        return True
+    if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM) or _active(ui) != (labels == REPAIR):
+        return False
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.position is None or not getattr(fix, 'local', False) or fix.similarity < .68 or fix.inlier < .42
+            or not .55 <= math.dist(fix.position, position[:2]) <= 2.8):
+        return False
+    # world_interact 4120: repair has a three-metre radius and a hero-facing constraint.
+    ui.camera_set(bearing(fix.position, position), threshold=15, trials=2)
+    if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
+        return False
+    if math.dist(fix.position, position[:2]) > 1.6:
+        ui._mg_move_to(spec.plane, position, threshold=1.35, speed='walk', allow_fly=False, timeout=6.)
+    if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
+        return False
+    ui._mg_face_nearby(position)
+    return _press(ui, position, labels)
 
 
 def _rotary(ui, spec, pos, before):
@@ -281,40 +371,44 @@ def altar(ui, spec: MinigameSpec):
     if not _walk(ui, spec, origin, 2.2):
         return FAILED
     if not _active(ui):
-        if not _press(ui, origin, ('调查', '开启玩法', '开启挑战')):
+        if not _interact_at_pillar(ui, spec, origin, ('调查', '开启玩法', '开启挑战')):
             return FAILED
         if not ui.is_in_main():
-            ui._mg_dismiss_intro(start_drawer=False)
-    count = _count(ui)
+            ui._mg_dismiss_intro(start_drawer=True)
+    goals = repair_goals(spec)
+    completed = set()
+    count = _count(ui, goals=goals, completed=completed)
     if count is None:
         logger.info(f'T14 pl={spec.id}: parent repair count unavailable')
         return FAILED
-    if count in (1, 2):
+    if count in (1, 2) and len(completed) != count:
         # The game permits free choice of which pillar to repair. Never assume a partial
         # count means the first N children in asset order have been solved.
         logger.info(f'T14 pl={spec.id}: {count}/3 repairs, child identities not confirmed')
         return FAILED
-    if count == 0:
-        for before, child in enumerate(children):
+    if count < 3:
+        pending = [child for index, child in enumerate(children) if index not in completed]
+        for before, child in enumerate(pending, start=count):
             pillar = child.object_world_pos(child.objects_by_spawner(30100)[0])
             logger.info(f'T14 pl={spec.id}: child {child.id} at {pillar}, {before}/3')
             if not _walk(ui, child, pillar, 2.5):
                 return FAILED
-            if _count(ui) != before:
+            if _count(ui, goals=goals) != before:
                 return FAILED
             # A bare pillar has no puzzle in the data. Use its own verified repair prompt.
             if len(child.objects) > 1:
                 result = _child(ui, child, before)
                 if result != DONE:
                     return SKIP if result == SKIP else FAILED
-                current = _count(ui)
+                current = _count(ui, goals=goals)
                 if current == before + 1:
                     continue
                 if current != before:
                     return FAILED
                 if not _walk(ui, child, pillar, 2.5):
                     return FAILED
-            if not _press(ui, pillar, REPAIR) or _count(ui, wait=5.) != before + 1:
+            if (not _interact_at_pillar(ui, child, pillar, REPAIR)
+                    or _count(ui, wait=5., goals=goals) != before + 1):
                 return FAILED
         if not _walk(ui, spec, origin, 2.2):
             return FAILED

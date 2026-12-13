@@ -23,6 +23,25 @@ def ordered_crates(spec):
     return sorted(crates, key=lambda p: math.dist(origin[:2], p[:2]))
 
 
+def sign_approach(spec):
+    """Step beside the challenge sign on the side opposite the row of crates."""
+    signs = spec.objects_by_spawner(6041162)
+    starts = spec.objects_by_spawner(60)
+    crates = ordered_crates(spec)
+    if len(signs) != 1 or len(starts) != 1 or not crates:
+        return None
+    x, z, y = spec.object_world_pos(signs[0])
+    wumi = spec.object_world_pos(starts[0])
+    dx, dz = wumi[0] - x, wumi[1] - z
+    gap = math.hypot(dx, dz)
+    if not 1.8 <= gap <= 2.4 or abs(y - wumi[2]) > .6:
+        return None
+    # PL20242: the full prompt was present at (237.37,1111.43) and absent
+    # on the Wumi side at (238.95,1112.29). The floating name is not a button.
+    sides = [(x - dz * scale / gap, z + dx * scale / gap, y) for scale in (.95, -.95)]
+    return max(sides, key=lambda p: min(math.dist(p[:2], c[:2]) for c in crates))
+
+
 def crate_approach(spec, crates, index):
     """Stand on the player's side, directly in front of this crate, 1.3 m from either neighbour."""
     x, z, y = crates[index]

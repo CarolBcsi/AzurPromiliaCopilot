@@ -74,7 +74,6 @@ OCR_MG_SCORE = Ocr((1140, 82, 1265, 136), name='OCR_MG_SCORE')
 OCR_MG_DIALOG = Ocr((290, 220, 990, 520), name='OCR_MG_DIALOG')
 
 # Live-calibrated common minigame HUD buttons (verified on 1280x720 T19)
-MG_EXIT_BUTTON = ClickButton((20, 22, 64, 66), name='MG_EXIT_BUTTON')
 MG_CONFIRM_BLANK = ClickButton((580, 610, 700, 660), name='MG_CONFIRM_BLANK')
 SCENIC_VIEW_NEXT = ClickButton((734, 620, 774, 656), name='SCENIC_VIEW_NEXT')
 _PROGRESS_PAIR_RE = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
@@ -403,18 +402,12 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         self._mg_settle(1.0)
                         break
                 break
-            clicked = False
-            if has_confirm and hasattr(self, 'appear_then_click') and self.appear_then_click(POPUP_CONFIRM):
-                clicked = True
-            else:
+            if not (has_confirm and self.appear_then_click(POPUP_CONFIRM)):
                 for r in rows:
                     txt = str(r.ocr_text or '').replace(' ', '')
                     if txt in EXIT_CONFIRM_WORDS:
                         self.device.click(r.button)
-                        clicked = True
                         break
-            if not clicked and attempt == 1:
-                self.device.click(MG_EXIT_BUTTON)
             self._mg_settle(1.2)
             if self.is_in_main():
                 return True
@@ -1618,7 +1611,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def solve_t31_hidden_wumi_photo(self, spec: MinigameSpec) -> str:
         """Track each shuffle independently. Repeat once only after the world trigger returns."""
-        from tasks.explore.minigames.wumi_shuffle import ordered_crates
+        from tasks.explore.minigames.wumi_shuffle import ordered_crates, sign_approach
 
         self._mg_dismount()
         crates = ordered_crates(spec)
@@ -1627,14 +1620,18 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         for _ in range(2):
             # The floating 乌咪 name can precede the actual row in OCR (pl=20243).
             trig = self._mg_trigger_prompt(spec, keywords=('深藏器中',), wait_s=3.0)
-            if trig is None and self.is_in_main() and not self._t31_is_active():
-                # PL20242: arrival 1.22 m from the anchor, facing away, only produced a
-                # floating 乌咪 name. Re-approach the start and turn towards the actual Wumi.
-                self._mg_move_to(spec.plane, spec.pos, threshold=0.65, speed='walk', allow_fly=False, timeout=7.)
-                wumi = spec.objects_by_spawner(60)
-                if wumi and self.is_in_main():
-                    self._mg_face_nearby(spec.object_world_pos(wumi[0]))
+            if (trig is None and self.is_in_main() and not self._t31_is_active()
+                    and not self.is_field_combat() and not self.appear(POPUP_CONFIRM)):
+                side = sign_approach(spec)
+                self._mg_move_to(spec.plane, side or spec.pos, threshold=.45 if side else .65,
+                                 speed='walk', allow_fly=False, timeout=8.)
+                if (self.is_in_main() and not self._t31_is_active()
+                        and not self.is_field_combat() and not self.appear(POPUP_CONFIRM)):
                     trig = self._mg_trigger_prompt(spec, keywords=('深藏器中',), wait_s=2.8)
+                if (trig is None and self.is_in_main() and not self._t31_is_active()
+                        and not self.is_field_combat() and not self.appear(POPUP_CONFIRM)):
+                    self._mg_face_nearby(spec.pos)
+                    trig = self._mg_trigger_prompt(spec, keywords=('深藏器中',), wait_s=2.)
             if not trig or trig == 'overlay':
                 return FAILED
             if not self.is_in_main() and not self._t31_is_active():
@@ -2020,7 +2017,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 self._mg_diag(spec, 'failed')
             if not self.is_in_main():
                 try:
-                    self._mg_safe_exit()
+                    from tasks.explore.minigames.mole import wait_mole_end
+
+                    if spec.type != 24 or wait_mole_end(self, spec) is None:
+                        self._mg_safe_exit()
                 except (GameTooManyClickError, GameStuckError):
                     if hasattr(self.device, 'click_record_clear'):
                         self.device.click_record_clear()

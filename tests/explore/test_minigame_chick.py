@@ -170,6 +170,19 @@ def test_t05_validates_the_total_before_repairing_the_slash(digits, expected):
     assert chick._parse_seeds(digits, 18) == expected
 
 
+@pytest.mark.parametrize('text, right, goal, expected', [
+    ('', '00', '18', 0), ('?', '01', '18', 1), ('', '18', '18', 18),
+    ('0/19', '01', '18', None), ('0119', '00', '18', None), ('', '01', '19', None),
+    ('', '品I', '18', None), ('', '19', '18', None), ('', '1', '18', None),
+])
+def test_t05_scoreboard_recovery_requires_exact_gold_total(monkeypatch, text, right, goal, expected):
+    ui = _transformed()
+    monkeypatch.setattr(chick.OCR_WORLD_SEEDS, 'ocr_single_line', lambda _: text)
+    monkeypatch.setattr(chick.OCR_SEED_SCORE, 'ocr_single_line', lambda _: right)
+    monkeypatch.setattr(chick.OCR_SEED_GOAL, 'ocr_single_line', lambda _: goal)
+    assert chick._score(ui, 18) == expected
+
+
 def test_t05_transformation_starts_directly_after_story_without_a_drawer(monkeypatch):
     ui = _transformed()
     values = iter(['0119', '0118', '0/18'])
@@ -344,3 +357,175 @@ def test_pl10101_count_after_coasting_past_first_seed_needs_a_real_crossing():
     assert not chick._crossed_seed((-364.3, -352.), (-364.3, -346.), target, 1.15)
     assert not chick._crossed_seed(origin, (-362.6, -345.6), target, .3)
     assert not chick._crossed_seed(None, (-362.6, -345.6), target, 1.15)
+
+
+@pytest.mark.parametrize('fault', ['moved', 'changed_score', 'popup', 'combat_hud', 'lost_map'])
+def test_t05_blocked_column_needs_two_fresh_unchanged_scores(monkeypatch, fault):
+    ui = _transformed()
+    spec = minigame_spec(10101)
+    if fault == 'moved':
+        ui.minimap.update.side_effect = [
+            SimpleNamespace(plane=100000, position=(i, 1), local=True, similarity=.95, inlier=.8, camera=218.)
+            for i in range(5)]
+    elif fault == 'popup':
+        ui.appear.side_effect = lambda _: True
+    elif fault == 'combat_hud':
+        ui.appear.side_effect = lambda _: False
+    elif fault == 'lost_map':
+        ui.minimap.update.return_value.local = False
+    readings = iter([1, 2] if fault == 'changed_score' else [1] * 5)
+    monkeypatch.setattr(chick, '_score', lambda *_: next(readings))
+    assert not chick._can_change_target(ui, spec, 18, 1, chick.Timer(150).start())
+    ui.device.click.assert_not_called()
+
+
+def test_t05_10101_collision_defers_the_whole_column_without_credit(monkeypatch):
+    ui = _transformed()
+    spec = minigame_spec(10101)
+    first = (-362.349, -348.236, 106.098)
+    low, high = (-368.548, -357.542, 105.774), (-368.548, -357.542, 108.836)
+    alternative = (-355.364, -357.99, 107.245)
+    seeds = [first, low, high, alternative]
+    ui.minimap.update.return_value.position = first[:2]
+    played = []
+
+    def pick_up(_ui, _spec, target, total, collected, *a, **k):
+        played.append((target, collected))
+        if target == low and collected == 1:
+            return None
+        ui.minimap.update.return_value.position = target[:2]
+        return collected + 1
+
+    ui.is_in_main.return_value = True
+    monkeypatch.setattr(chick, '_pick_up', pick_up)
+    monkeypatch.setattr(chick, '_score', lambda *_: 1)
+    assert chick._collect(ui, spec, seeds) == DONE
+    assert played == [(first, 0), (low, 1), (alternative, 1), (low, 2), (high, 3)]
+    assert not seeds
+    ui._mg_claim_all_rewards.assert_called_once()
+
+
+def test_t05_stalled_route_stops_after_one_return_pass(monkeypatch):
+    ui = _transformed()
+    spec = minigame_spec(10101)
+    seeds = [(x, 0, 106.) for x in range(3)]
+    ui.minimap.update.return_value.position = (0., 0.)
+    pickups = MagicMock(side_effect=[1, None, None, None, None])
+    monkeypatch.setattr(chick, '_pick_up', pickups)
+    monkeypatch.setattr(chick, '_score', lambda *_: 1)
+    assert chick._collect(ui, spec, seeds) == FAILED
+    assert pickups.call_count == 5
+    assert len(seeds) == 2
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t05_10101_landing_at_the_log_collects_two_seeds_of_the_same_column(monkeypatch, clock):
+    spec = minigame_spec(10101)
+    remaining = [spec.object_world_pos(o) for o in spec.objects_by_tag('zz')][1:4]
+    target = remaining[-1]
+    here = (-369.61, -339.35)
+    assert chick._column_pickup(here, target, remaining, 2)
+    assert not chick._column_pickup(here, target, [target], 2)
+    assert not chick._column_pickup(here, target, [*remaining, (-371., -340., 106.)], 2)
+    assert not chick._column_pickup((-370., -340.), target, remaining, 2)
+    # 10:03:28: two stable reads at 6, then the chick landed beside a log.
+    frames = [((-369.63, -339.30), 6), ((-369.62, -339.31), 6),
+              ((-369.60, -339.34), 8), (here, 8)]
+    ui = _transformed()
+
+    def replay(**kw):
+        for position, count in frames:
+            clock.tick(.7)
+            ui.minimap.update.return_value.position = position
+            ui.device.image = count
+            yield None
+
+    ui.loop.side_effect = replay
+    monkeypatch.setattr(chick, '_score', lambda ui, _: ui.device.image)
+    monkeypatch.setattr(chick, 'walk_pulse', MagicMock())
+    assert chick._pick_up(ui, spec, target, 18, 6, 112.35, chick.Timer(150).start(), remaining=remaining) == 8
+    chick.walk_pulse.assert_called_once()
+    ui.device.click.assert_not_called()
+
+
+def test_t05_10101_two_seconds_after_launch_can_still_show_the_old_score(monkeypatch, clock):
+    ui = _transformed()
+    spec = minigame_spec(10101)
+    ui.minimap.update.return_value.position = (-368.18, -358.08)
+    target = (-368.548, -357.542, 108.836)
+
+    def replay(**kw):
+        for _ in range(7):
+            clock.tick(.7)
+            yield None
+
+    ui.loop.side_effect = replay
+    samples = iter((2, 2, 2, 2, 2, 4, 4))
+    monkeypatch.setattr(chick, '_score', lambda *_: next(samples))
+    monkeypatch.setattr(chick, 'walk_pulse', lambda *args: pytest.fail('must wait for vertical movement'))
+    assert chick._pick_up(ui, spec, target, 18, 2, 105.774, chick.Timer(150).start()) == 4
+    ui.device.click.assert_called_once_with(chick.CHICK_FLIGHT)
+
+
+def test_t05_remaining_seed_at_same_log_needs_another_verified_increment(monkeypatch, clock):
+    ui = _transformed()
+    spec = minigame_spec(10101)
+    ui.minimap.update.return_value.position = (-369.61, -339.35)
+    target = (-368.512, -337.316, 107.256)
+
+    def replay(**kw):
+        for _ in range(6):
+            clock.tick(.8)
+            yield None
+
+    ui.loop.side_effect = replay
+    samples = iter((8, 8, 8, 8, 9, 9))
+    monkeypatch.setattr(chick, '_score', lambda *_: next(samples))
+    monkeypatch.setattr(chick, 'walk_pulse', MagicMock())
+    score = chick._pick_up(ui, spec, target, 18, 8, 109.7, chick.Timer(150).start(),
+                           remaining=[target], same_column=True)
+    assert score == 9
+    chick.walk_pulse.assert_called_once()
+    ui.device.click.assert_called_once_with(chick.CHICK_FLIGHT)
+
+
+def test_t05_10101_accelerates_only_after_collecting_a_vertical_stack(monkeypatch):
+    ui = _transformed()
+    spec = minigame_spec(10101)
+    seeds = [spec.object_world_pos(o) for o in spec.objects_by_tag('zz')]
+    ui.minimap.update.return_value.position = (-363.23, -353.42)
+    ids = {point: i for i, point in enumerate(seeds)}
+    calls = []
+
+    def pickup(ui, spec, target, total, collected, height, budget, **kw):
+        calls.append((ids[target], kw['same_column'], kw['airborne']))
+        if collected == 8:
+            return 18  # Impossible gain at a single column. Stop without claiming.
+        ui.minimap.update.return_value.position = target[:2]
+        if collected == 6:
+            ui.minimap.update.return_value.position = (-369.61, -339.35)
+        return {0: 1, 1: 2, 2: 4, 4: 5, 5: 6, 6: 8}[collected]
+
+    monkeypatch.setattr(chick, '_pick_up', pickup)
+    assert chick._collect(ui, spec, seeds) == FAILED
+    assert calls == [(0, False, False), (7, False, False), (6, True, False), (8, False, True),
+                     (4, False, True), (3, False, True), (1, True, False)]
+    assert len(seeds) == 10
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t05_10101_clear_corner_and_short_airborne_segments(monkeypatch):
+    ui = _transformed()
+    spec = minigame_spec(10101)
+    via = chick._bypass_pair(spec, (-362.58, -348.58), (-368.548, -357.542))
+    assert chick._can_cut_corner(spec, (-359.04, -352.82), via[1])
+    assert not chick._can_cut_corner(spec, (-364.74, -350.75), via[1])
+    ui.minimap.update.return_value.position = (-368.20, -358.13)
+    ui.loop.side_effect = lambda **kwargs: range(2)
+    monkeypatch.setattr(chick, '_score', lambda *_: 4)
+    pulses = []
+    monkeypatch.setattr(chick, 'walk_pulse', lambda device, angle, ms: pulses.append(ms))
+    for airborne in (False, True):
+        assert chick._pick_up(ui, spec, (-372.388, -351.462, 112.35), 18, 4, 112.35,
+                              chick.Timer(150).start(), airborne=airborne) is None
+    assert pulses == [1150, 2200]

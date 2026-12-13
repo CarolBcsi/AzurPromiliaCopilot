@@ -507,3 +507,34 @@ def test_pl20243_direct_reward_needs_two_matching_count_frames(monkeypatch, fram
     monkeypatch.setattr(OCR_WUMI_COUNT, 'ocr_single_line', lambda _: next(source))
     assert (wm._t31_pick_result() == 'reward') == completed
     assert wm._mg_wumi_found == completed
+
+
+def test_pl20242_start_from_the_side_that_showed_the_full_prompt():
+    from tasks.explore.minigames.wumi_shuffle import sign_approach
+
+    # Two distinct runs started here. Standing on the Wumi side only showed its name.
+    point = sign_approach(minigame_spec(20242))
+    assert np.linalg.norm(np.array(point[:2]) - (237.37, 1111.43)) < .15
+    for spec in minigame_specs(types=[31]):
+        side = sign_approach(spec)
+        if spec.id == 20083:
+            assert side is None
+            continue
+        wumi = spec.object_world_pos(spec.objects_by_spawner(60)[0])
+        assert np.linalg.norm(np.array(side[:2]) - spec.pos[:2]) == pytest.approx(.95)
+        assert np.linalg.norm(np.array(side[:2]) - wumi[:2]) > 2.
+
+
+def test_t31_missing_sign_never_starts_from_a_floating_name_or_new_combat():
+    ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
+    spec = minigame_spec(20242)
+    ui._mg_dismount = lambda: None
+    ui.is_in_main = lambda: True
+    ui._t31_is_active = lambda: False
+    ui.is_field_combat = lambda: bool(moved)
+    ui.appear = lambda a: False
+    ui._mg_trigger_prompt = lambda *a, **kw: prompts.append(kw['keywords']) or None
+    ui._mg_move_to = lambda plane, pos, **kw: moved.append(pos) or True
+    prompts, moved = [], []
+    assert ui.solve_t31_hidden_wumi_photo(spec) == 'failed'
+    assert len(moved) == 1 and prompts == [('深藏器中',)]

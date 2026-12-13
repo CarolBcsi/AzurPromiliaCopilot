@@ -443,3 +443,30 @@ def test_t41_pl20404_terminal_fraction_has_priority_over_stale_counter(monkeypat
     assert count_cloud._finish(ui, minigame_spec(20404), old_score, 14, 4, 12) == expected
     ui.device.click.assert_called_once()
     assert ui._mg_claim_all_rewards.call_count == int(expected == DONE)
+
+
+def test_pl20405_dusk_requires_several_fleece_shapes_and_rejects_daytime_decoys(monkeypatch):
+    shapes = [(100 + 180 * i, 210, 60, 40, 1600) for i in range(5)]
+    colours = [(4, 204), (2, 184), (-2, 189), (-3, 195), (0, 249)]
+
+    def example(image, x, y, w, h):
+        idx = (x - 100) // 180
+        return Cloud(x, y, 15, .81 if idx != 3 else .74), *colours[idx]
+
+    monkeypatch.setattr(count_cloud, '_overhead', example)
+    flock = count_cloud._overhead_flock
+    assert not flock(None, shapes[:2])
+    assert set(flock(None, shapes)) == {(x, y) for x, y, *_ in shapes[:4]}
+    colours[:] = [(15, 173), (14, 170), (13, 165), (6, 185), (7, 190)]
+    assert set(flock(None, shapes)) == {(x, y) for x, y, *_ in shapes[:3]}
+
+
+def test_pl20406_turning_horn_joins_a_strong_side_view():
+    frame = _pasture()
+    cv2.circle(frame, (120, 429), 51, (186, 183, 197), -1)
+    _stamp(frame, count_cloud.MG_CLOUD_SIDE_CURL, (140, 430))
+    hits = cloud_targets(frame, distant=True)
+    assert any(abs(h.x - 140) <= 21 and abs(h.y - 430) <= 15 for h in hits)
+    tracker = CloudTracker()
+    assert tracker.pick([Cloud(148, 423, 17, .73)], 0., 32) is None
+    assert tracker.pick([Cloud(171, 429, 26, .83)], .5, 32) is not None
