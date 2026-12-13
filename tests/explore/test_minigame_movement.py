@@ -233,6 +233,32 @@ def test_t28_approach_preserves_detours_and_uncertain_layers(bad):
     assert mg._cage_approach(via, stop) == via
 
 
+def test_11003_can_check_the_exit_from_the_measured_trigger_only_on_a_direct_path():
+    from tasks.explore.minigames.escort import _quiet_exit_in_reach
+    from tasks.map.route.navmesh import LinkPoint
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(11003)
+    trigger = spec.object_world_pos(spec.objects_by_tag('trigger02')[0])
+    out = spec.object_world_pos(spec.objects_by_tag('outCagePoint')[0])
+    here = (-40.81, -310.81)
+    ui = SimpleNamespace(nav_walk=load_walk)
+    assert _quiet_exit_in_reach(ui, spec, here, trigger, out)
+    assert not _quiet_exit_in_reach(ui, spec, (-39.3, -311.), trigger, out)
+    assert not _quiet_exit_in_reach(ui, spec, here, trigger, (*out[:2], out[2] + 8.))
+    line = SimpleNamespace(is_blocked=False, water=False, steep=False)
+    route = SimpleNamespace(status='mesh', points=[out[:2]])
+    mesh = SimpleNamespace(vertices=[], vertex_y=[], tags=[], route=lambda *a, **k: route)
+    ui.nav_walk = lambda _: SimpleNamespace(mesh=mesh, line=lambda *_: line)
+    for bad in ('water', 'steep', 'is_blocked'):
+        setattr(line, bad, True)
+        assert not _quiet_exit_in_reach(ui, spec, here, trigger, out)
+        setattr(line, bad, False)
+    for points in ([], [LinkPoint(*out[:2], 'drop')], [here, out[:2]], [here]):
+        route.points = points
+        assert not _quiet_exit_in_reach(ui, spec, here, trigger, out)
+
+
 def test_solid_cage_and_npc_use_interaction_range_at_the_route_endpoint():
     from tasks.map.route.planner import RouteStop
 

@@ -290,10 +290,190 @@ def _start(ui, spec, course):
     return False
 
 
+def _air_crossing(previous, here, before, height, seed, span):
+    """Interpolate height at closest approach, including a nearly vertical crossing."""
+    end = (*here, height)
+    if math.dist(end, seed) <= 2.4:
+        return True
+    if previous is None or math.dist(previous, here) > span:
+        return False
+    start = (*previous, before)
+    vector = tuple(b - a for a, b in zip(start, end))
+    length = sum(v * v for v in vector)
+    if not length:
+        return False
+    t = sum((b - a) * v for a, b, v in zip(start, seed, vector)) / length
+    return 0. < t < 1. and math.dist(tuple(a + v * t for a, v in zip(start, vector)), seed) <= 2.4
+
+
+def _fly_race(ui, course, timer, stick, *, took_off):
+    """Keep vertical control independent of the minimap's planar steering."""
+    seeds = course.seeds
+    up = 3. if ui.nav_fly_has_stamina is True else 4.
+    down = 6.5
+    # A jump launch has some lift even at climb_s=0. This is a steering
+    # estimate only. A race that started mounted already has a spawn height.
+    height = course.start[2] + (1.5 if took_off else 0.)
+    rate = 0.
+    index = 0
+    previous = None
+    last_time = timer.current_time()
+    pending = None
+    predicted = None
+    retried = False
+    backtrack = None
+    vertical_return = 0.
+    approach = None
+    lost = Timer(2.5)
+    last_score = None
+    deadline = last_time + 16.
+    for _ in ui.loop(skip_first=False):
+        now = timer.current_time()
+        dt = now - last_time
+        last_time = now
+        if timer.reached() or now > deadline or dt > 2.5:
+            return False
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
+            return False
+        active = _active(ui)
+        if active:
+            if not ui.is_flying() or ui.is_fly_up_locked():
+                return False
+            stamina = ui.flight_stamina()
+            if stamina is not None and stamina < ui.FLY_STAMINA_LAND_MIN:
+                return False
+        # A long screenshot still leaves the vertical contact held for its
+        # entire duration. Estimate where it will be when release takes effect.
+        before = height
+        height += rate * dt
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or fix.camera is None or not fix.local
+                or fix.similarity < .68 or fix.inlier < .42):
+            stick.release()
+            stick.fly_vertical_release()
+            previous = last_score = None
+            rate = 0.
+            if not active or lost.start().reached():
+                return False
+            continue
+        lost.clear()
+        ui.device.stuck_record_clear()
+        here = fix.position
+        stick.camera = (fix.camera + GotoController.CONE_OFFSET) % 360.
+        seed = seeds[index]
+        distance = math.dist(here, seed[:2])
+        span = min(18., max(2.4, dt * FlyMotion.SPEED_MAX))
+        crossing = crossed(previous, here, seed, max_span=span)
+        through = crossing and _air_crossing(previous, here, before, height, seed, span)
+        if not active:
+            # The natural transition may clear the HUD on contact. The
+            # caller still requires the separate finish-line reward check.
+            # The last contact can stop movement halfway through a long
+            # descent. Require the current vertical interval to overlap
+            # the pickup band and actual proximity in the horizontal plane.
+            low, high = sorted((before, height))
+            return (index == len(seeds) - 1 and predicted is None
+                    and (through or (distance <= 2.4 and low - 2.4 <= seed[2] <= high + 2.4)))
+        score = None
+        if distance <= 8. or crossing or pending is not None or predicted is not None or backtrack is not None:
+            score = _score(ui, len(seeds))
+        stable = score is not None and score == last_score
+        last_score = score
+        # A missing read may look ahead for one frame only. Do not book
+        # that pickup until the HUD catches up. If it stays behind, stop
+        # here and retry the original target rather than chaining guesses.
+        pair = (predicted is not None and score == index + 2
+                and _air_crossing(previous, here, before, height, seeds[index + 1], span))
+        if pair or (score == index + 1 and (crossing or stable or predicted is not None)):
+            index = score
+            logger.info(f'T02: flight HUD {index}/{len(seeds)} at {here}, estimated height={height:.1f}m')
+            if index == len(seeds):
+                return True
+            seed = seeds[index]
+            distance = math.dist(here, seed[:2])
+            predicted = pending = backtrack = approach = None
+            vertical_return = 0.
+            retried = False
+            deadline = now + 16.
+        elif predicted is not None:
+            pending, predicted = predicted, None
+        elif (score is None and through and pending is None and index + 1 < len(seeds)
+              and not retried):
+            logger.info(f'T02: predicted flight crossing {index + 1}, awaiting HUD')
+            predicted = now
+            seed = seeds[index + 1]
+            distance = math.dist(here, seed[:2])
+        elif (distance <= 1.4 and abs(height - seed[2]) <= 1.15
+              and backtrack is None and not vertical_return and pending is None):
+            pending = now
+        if pending is not None:
+            stick.release()
+            stick.fly_vertical_release()
+            rate = 0.
+            previous = None
+            if now - pending > 3.5:
+                return False
+            if now - pending < 1.3 or not stable:
+                continue
+            if score != index or retried:
+                return False
+            retried = True
+            pending = None
+            # Re-enter from the measured inbound leg. A vertical stack
+            # (PL20134 seeds 12/13) has no horizontal approach to retrace.
+            if distance <= 2.4:
+                if approach is not None:
+                    backtrack = approach
+                elif index and abs(seeds[index - 1][2] - seed[2]) > 4.:
+                    vertical_return = up if seeds[index - 1][2] > seed[2] else -down
+                else:
+                    return False
+            logger.info(f'T02: flight retry seed {index + 1} at {here}')
+        if backtrack is not None:
+            if math.dist(here, backtrack) > 14.:
+                return False
+            if distance <= 3.:
+                stick.steer(bearing(here, backtrack), run=False)
+                previous = None
+                continue
+            backtrack = None
+        if predicted is None and 3.5 <= distance <= 12.:
+            approach = here
+        delta = seed[2] - height
+        # A single slow frame of diving can exceed the pickup's diameter.
+        # Release at the nearer frame boundary and pace approach to the
+        # vertical travel still required, especially on the steep PL12061.
+        desired = up if delta > .7 else -down if delta < -.8 else 0.
+        if vertical_return:
+            if abs(delta) < 3.5:
+                desired = vertical_return
+            else:
+                vertical_return = 0.
+        if desired != rate:
+            stick.fly_vertical_release()
+            if desired > 0.:
+                stick.fly_up_hold()
+            elif desired < 0.:
+                stick.fly_down_hold()
+            rate = desired
+        if rate:
+            stick.action_keepalive()
+        if distance < 1.4:
+            stick.release()
+        else:
+            climb_time = max(0., abs(delta) - .8) / (up if delta > 0 else down)
+            run = distance >= 5. and distance >= 10. * climb_time
+            aim = _intercept(previous, here, seed, dt)
+            stick.steer(aim, run=run)
+        previous = here
+    return False
+
+
 def _race(ui, course: Course, timer: Timer) -> bool:
     """Hold the mount through the course without routing around seeds or dismounting at each point."""
     flying = course.kind == 1
     motion = FlyMotion if flying else MountMotion
+    took_off = False
     if ui.is_mounted() and (not flying or ui.is_flying()):
         # 10039 started on the player's winged mount, even on a 奔腾 course.
         ui.nav_riding = True
@@ -302,6 +482,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
     elif flying:
         if not ui.fly_takeoff(climb_s=0, heading=bearing(course.start, course.seeds[0])):
             return False
+        took_off = True
     elif not ui.mount_set(True):
         return False
     ui._nav_sync_speed_max(motion)
@@ -310,7 +491,6 @@ def _race(ui, course: Course, timer: Timer) -> bool:
     index = 0
     controller = None
     lost = Timer(2.5)
-    vertical = 0
     dash = Timer(1.5)
     last_score = confirmed = 0
     missed = Timer(1.3)
@@ -319,21 +499,19 @@ def _race(ui, course: Course, timer: Timer) -> bool:
     final = None
     brakes = {}
     braking = None
-    altitude = course.start[2]
     ground = course.kind == 0
     first_at_start = math.dist(course.start[:2], course.seeds[0][:2]) <= 2.4
     last_time = timer.current_time()
     try:
         with ui.joystick as stick:
+            if flying:
+                return _fly_race(ui, course, timer, stick, took_off=took_off)
             for _ in ui.loop(skip_first=False):
                 elapsed = timer.current_time()
                 if timer.reached():
                     logger.warning(f'T02: timed out at {index}/{len(course.seeds)} after {elapsed:.1f}s')
                     return False
-                # Flight-height estimates guide the two vertical controls only. They never prove
-                # the seed was picked up or that the race cleared.
                 interval = elapsed - last_time
-                altitude += vertical * min(interval, 1.0)
                 last_time = elapsed
                 if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
                     return False
@@ -344,18 +522,11 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                         return True
                     # The HUD and mount may both disappear on contact with the final seed.
                     # Release immediately and require an independent final position fix.
-                    finish_pair = (not flying and index == len(course.seeds) - 2
-                                   and index > 0 and last_score == index)
+                    finish_pair = index == len(course.seeds) - 2 and index > 0 and last_score == index
                     if not finish_pair and index != len(course.seeds) - 1:
                         return False
                     stick.release()
                     stick.fly_vertical_release()
-                elif flying:
-                    if not ui.is_flying() or ui.is_fly_up_locked():
-                        return False
-                    stamina = ui.flight_stamina()
-                    if stamina is not None and stamina < ui.FLY_STAMINA_LAND_MIN:
-                        return False
                 elif not ui.is_mounted():
                     return False
                 fix = ui.minimap.update(ui.device.image, rotation=False)
@@ -365,7 +536,6 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     stick.release()
                     stick.fly_vertical_release()
                     controller = previous = None
-                    vertical = 0
                     if lost.start().reached():
                         return False
                     continue
@@ -391,7 +561,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                         return False
                     if not stable or elapsed - final < 1.3:
                         continue
-                    if score != index or index in retried or flying or not fix.local:
+                    if score != index or index in retried or not fix.local:
                         return False
                     retried.add(index)
                     if (math.dist(here, course.seeds[index][:2]) <= 2.4
@@ -417,7 +587,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 # Only sample around crossings. A cloud frame may miss a 2.4 m seed even on a
                 # straight line. Confirm the game count before driving past a missed seed.
                 score = None
-                boost = (not flying and fix.local and active and distance > 2.4
+                boost = (fix.local and active and distance > 2.4
                          and _boost_crossing(previous, here, course.seeds[index], interval))
                 if active and (boost or braking is not None or confirmed < index or distance <= 6
                                or (index == 0 and first_at_start)):
@@ -444,7 +614,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                             missed.clear()
                     last_score = score
                 seed = course.seeds[index]
-                passed = crossed(previous, here, seed) and (not flying or abs(seed[2] - altitude) <= 2.4)
+                passed = crossed(previous, here, seed)
                 # PL20117: the first two seeds are only 6.86 m apart. At
                 # 13.4 m/s a slow frame can cross the first and finish on
                 # the second. Only extend the geometry window with a matching
@@ -479,7 +649,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     # pickup to inside the final circle in one slow frame.
                     if fix.local and 2.4 < math.dist(here, seed[:2]) <= 12.:
                         approaches[index] = here
-                    if not flying and math.dist(here, seed[:2]) <= 2.4:
+                    if math.dist(here, seed[:2]) <= 2.4:
                         # PL10048: the first two seeds are only 7.64 m apart.
                         # One fast frame may cross the first and end inside the
                         # second. A new controller here would immediately return
@@ -522,26 +692,11 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 if controller is None:
                     waypoint = Waypoint(seed[:2], threshold=2.4, height=seed[2], precise=True, timeout=15.0)
                     controller = GotoController(waypoint, end=False, motion=motion)
-                if flying:
-                    delta = seed[2] - altitude
-                    rate = 4.0 if delta > 1.5 else -6.5 if delta < -1.5 else 0
-                    if rate != vertical:
-                        stick.fly_vertical_release()
-                        if rate > 0:
-                            stick.fly_up_hold()
-                        elif rate < 0:
-                            stick.fly_down_hold()
-                        vertical = rate
-                    if vertical:
-                        stick.action_keepalive()
-                    if math.dist(here, seed[:2]) <= 2.4:
-                        stick.release()
-                        continue
                 controller.camera_hint(fix.camera)
                 command = controller.step(here, elapsed, local=fix.local)
                 # PL10039: 6/15 was visible 24.8 m away from the sixth location.
                 # A stall outside the 6 m OCR window needs a stationary counter check.
-                if not flying and (overshot or command.action == 'stuck') and brakes.get(index, 0) < 2:
+                if (overshot or command.action == 'stuck') and brakes.get(index, 0) < 2:
                     # PL10039 ran 12.7 m past seed 4, then circled 6–14 m to either side.
                     logger.info(f'T02: braking before retrying seed {index + 1} from {math.dist(here, seed[:2]):.1f}m')
                     stick.release()

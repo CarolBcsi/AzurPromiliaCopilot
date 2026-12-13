@@ -6,6 +6,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit
@@ -132,22 +133,29 @@ def escort_hud(ui) -> bool:
 
 def _observe(ui, expected):
     """Two consistent positions for a walk, two consistent edge hints for a camera correction."""
-    last = last_turn = last_camera = None
+    last = last_turn = last_camera = last_position = None
     for _ in ui.loop(skip_first=False, timeout=Timer(3.2, count=3)):
-        if not ui.is_in_main() or not escort_hud(ui):
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return None, None
+        # PL12039: a single unrecognised heading 270 ms after stopping
+        # aborted the entire drive. Wait for a new pair without walking.
+        if not escort_hud(ui):
+            last = last_turn = last_camera = last_position = None
+            continue
         fix = ui.minimap.update(ui.device.image, rotation=False)
-        if fix.position is None or fix.camera is None or fix.similarity < .68 or fix.inlier < .42:
-            last = last_turn = last_camera = None
+        if (fix.position is None or fix.camera is None or not getattr(fix, 'local', True)
+                or fix.similarity < .68 or fix.inlier < .42):
+            last = last_turn = last_camera = last_position = None
             continue
         point, turn = _track(_markers(ui.device.image), fix.position, fix.camera, expected)
-        if last_camera is not None and abs(angle_diff(last_camera, fix.camera)) < 8:
+        if (last_camera is not None and abs(angle_diff(last_camera, fix.camera)) < 8
+                and math.dist(fix.position, last_position) <= .55):
             ui.map_camera = (fix.camera + GotoController.CONE_OFFSET) % 360
             if point and last and math.dist(point, last) <= 1.6:
                 return point, None
             if turn and turn == last_turn:
                 return None, (fix.camera + turn) % 360
-        last, last_turn, last_camera = point, turn, fix.camera
+        last, last_turn, last_camera, last_position = point, turn, fix.camera, fix.position
     return None, None
 
 
@@ -166,12 +174,20 @@ def _reacquire(ui, expected, budget):
                 aim = bearing(here, expected)
             else:
                 return point
-        if attempt == 3 or not ui.is_in_main() or not escort_hud(ui):
+        if attempt == 3 or not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or not escort_hud(ui):
             break
         if aim is None:
             if not ui.minimap.position or attempt:
                 break
             aim = bearing(ui.minimap.position, expected)
+        elif not point and ui.minimap.position and ui.map_camera is not None:
+            # PL20002: the approach ended looking almost directly away from
+            # the pen. Spend one turn on the known bearing instead of three
+            # 36 degree turns when both arrow readings corroborate its side.
+            target = bearing(ui.minimap.position, expected)
+            delta = angle_diff(target, ui.map_camera)
+            if 65 <= abs(delta) < 150 and delta * angle_diff(aim, ui.map_camera) > 0:
+                aim = target
         logger.info(f'T26: looking for the moving Dulu at {aim:.0f}°')
         # camera_set runs trials+1 iterations. Two consecutive 25° commands on delayed
         # video moved the camera from 22° through the target to 313°. Allow one per reading.
@@ -185,7 +201,10 @@ def _lineup(here, animal, pen):
     length = max(math.hypot(dx, dz), .01)
     ux, uz = dx / length, dz / length
     rx, rz = here[0] - animal[0], here[1] - animal[1]
-    if rx * ux + rz * uz > 1 and abs(rx * uz - rz * ux) <= 1.7:
+    behind = rx * ux + rz * uz
+    # A 1.7 m miss at 4 m sends the animal 23 degrees off course. In
+    # PL12039 it veered left across the entrance on the third push.
+    if behind > 1 and abs(rx * uz - rz * ux) <= min(1.7, max(.8, .20 * behind)):
         return None
     # The 5.5 m rear approach made 12039's first animal flee before the player lined up.
     # Stay about 9 m away and advance in at most 45 degree arcs until directly behind it.
@@ -207,6 +226,43 @@ def _drive_target(here, animal, pen):
     return animal[0] + ux * correction, animal[1] + uz * correction
 
 
+def _lane_clearance(animal, aim, props):
+    """Closest prop along the open segment. Props beyond the animal or pen do not count."""
+    x, z = animal[:2]
+    dx, dz = aim[0] - x, aim[1] - z
+    length = math.hypot(dx, dz)
+    if length < 1:
+        return math.inf
+    return min((abs((px - x) * dz - (pz - z) * dx) / length for px, pz in props
+                if 0 < (px - x) * dx + (pz - z) * dz < length * length), default=math.inf)
+
+
+def _entry_aim(animal, pen, props):
+    """Bias the next push past a prop and return to the pen axis as soon as the path opens."""
+    dx, dz = pen[0] - animal[0], pen[1] - animal[1]
+    distance = math.hypot(dx, dz)
+    gap = _lane_clearance(animal, pen, props)
+    if distance <= 4. or gap >= 1.65:
+        return pen
+    # Prefer the smallest useful correction. Cap it near 12 degrees, so that
+    # an unexpected new position cannot cause a large reversal near the pen.
+    best = pen
+    # A half-metre step skips the gap between the fence and barrels on
+    # PL12039. At 1.25 m the projected line clears both by at least 1.7 m.
+    for metres in (.25, .5, .75, 1., 1.25, 1.5, 1.75, 2.):
+        scale = metres / distance
+        if scale > .21:
+            break
+        for side in (-scale, scale):
+            candidate = (pen[0] + side * dz, pen[1] - side * dx)
+            clearance = _lane_clearance(animal, candidate, props)
+            if clearance > gap:
+                best, gap = candidate, clearance
+        if gap >= 1.65:
+            break
+    return best
+
+
 def _step(ui, here, dest):
     """Release within the same touch sequence. A delayed cloud frame must never extend the drive."""
     heading = bearing(here, dest) - ui.map_camera
@@ -224,7 +280,7 @@ def _step(ui, here, dest):
     ui._mg_settle(.55)
 
 
-def drive_dulu(ui, spawn, pen, *, budget, delivered):
+def drive_dulu(ui, spawn, pen, *, budget, delivered, props=()):
     """Reacquire after each sidestep or push. Only the game counter can confirm arrival."""
     expected = spawn[:2]
     last = None
@@ -245,7 +301,8 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered):
                 return False
         else:
             stalls = 0
-        rear = _lineup(here, animal, pen)
+        aim = _entry_aim(animal, pen, props)
+        rear = _lineup(here, animal, aim)
         if rear is not None and last_circle and math.dist(rear, last) < 2.0:
             # Opposite sidesteps on successive sightings indicate projection disagreement.
             # Centre the actual marker, then require a fresh double reading before moving.
@@ -254,12 +311,13 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered):
             if not centred or budget.reached():
                 return delivered()
             here, animal = ui.minimap.position, centred
-            rear = _lineup(here, animal, pen)
+            aim = _entry_aim(animal, pen, props)
+            rear = _lineup(here, animal, aim)
             if rear is not None and math.dist(rear, last) < 2.0:
                 # Do not undo the entire previous sidestep. Use both projections to make
                 # a smaller correction and close in on the line behind the animal.
                 midpoint = tuple((a + b) / 2 for a, b in zip(expected, animal))
-                rear = _drive_target(here, midpoint, pen)
+                rear = _drive_target(here, midpoint, aim)
         expected = animal
         last_circle = rear is not None
         if rear is not None:
@@ -268,9 +326,10 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered):
         else:
             # Approach along the line through this animal. Recheck before taking another step
             # even if it runs off to one side or the fence blocks the rest of the line.
-            destination = _drive_target(here, animal, pen)
+            destination = _drive_target(here, animal, aim)
             action = 'drive'
-        logger.info(f'T26: {action} from {here} towards {destination}, Dulu={animal}, pen={pen[:2]}')
+        logger.info(f'T26: {action} from {here} towards {destination}, Dulu={animal}, aim={aim[:2]}, '
+                    f'pen gap={math.dist(animal, pen[:2]):.1f}m')
         _step(ui, here, destination)
         last = here
         if delivered():

@@ -14,7 +14,7 @@ from module.ocr.ocr import DigitCounter, Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.explore.minigames.data import MinigameSpec
-from tasks.explore.minigames.dulu import drive_dulu, escort_hud
+from tasks.explore.minigames.dulu import _lane_clearance, drive_dulu, escort_hud
 from tasks.explore.minigames.rewards import open_reward as _open_reward
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import WorldInteraction_120
@@ -335,6 +335,28 @@ def _quiet_escort_fix(ui, spec):
     return fix
 
 
+def _quiet_exit_in_reach(ui, spec, here, trigger, out):
+    """A long exit segment must be walkable straight across on the current layer."""
+    distance = math.dist(here, out[:2])
+    if distance <= 5.:
+        return True
+    # PL11003: after stopping within 0.24m of the trigger the quiet cage
+    # exit was still 5.62m away. Never extend the walk for an overshoot.
+    if (distance > 9. or distance > math.dist(trigger[:2], out[:2]) + .6
+            or math.dist(here, trigger[:2]) > 1. or abs(trigger[2] - out[2]) > 1.5):
+        return False
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return False
+    line = walk.line(here, out[:2])
+    if line.is_blocked or line.water or line.steep:
+        return False
+    path = mesh.route(here, out[:2], heights=(trigger[2], out[2]), radius=.5)
+    return (path.status == 'mesh' and len(path.points) == 1
+            and not hasattr(path.points[0], 'kind') and math.dist(path.points[0], out[:2]) <= .5)
+
+
 def _quiet_escort(ui: WorldMinigames, spec: MinigameSpec, points) -> str:
     """PL11007: two visits without a HUD, the arrow hid the tent at both stopping positions."""
     from module.base.lang import game_lang
@@ -348,7 +370,8 @@ def _quiet_escort(ui: WorldMinigames, spec: MinigameSpec, points) -> str:
     if fix is None or math.dist(fix.position, points['trigger02'][:2]) > 4.:
         return FAILED
     if not _at_cage_exit(fix.position, points):
-        if math.dist(fix.position, out[:2]) > 5. or not ui.nav_flight_clear_of_gates(spec.plane, fix.position, out[:2]):
+        if (not _quiet_exit_in_reach(ui, spec, fix.position, points['trigger02'], out)
+                or not ui.nav_flight_clear_of_gates(spec.plane, fix.position, out[:2])):
             return FAILED
         if not ui._mg_move_to(spec.plane, out, speed='walk', threshold=.8, allow_fly=False, timeout=9.):
             return FAILED
@@ -532,18 +555,35 @@ def herd_approach(here, animal, pen, obstacles):
     return min(sides, key=cost), behind
 
 
+def _herd_order(animals, pen, props):
+    """Prefer a direct run through an open lane before attempting obstructed approaches."""
+    def priority(animal):
+        # PL12039: the nearest Dulu's straight line passes 1.03 m from
+        # the fence at 428.31,206.52. The eastern one has 3.18 m clearance.
+        return _lane_clearance(animal, pen, props) < 1.65, math.dist(animal[:2], pen[:2])
+
+    return sorted(animals, key=priority)
+
+
 def _herd_advanced(ui, goal, total):
     """A stable increase ends the drive. The final HUD may vanish before the gold chest appears."""
     previous = None
-    for _ in ui.loop(timeout=Timer(2.5)):
+    world = 0
+    for _ in ui.loop(timeout=Timer(2.5, count=2)):
+        if ui.appear(POPUP_CONFIRM):
+            return False
         count = _herd_count(ui, total)
         if count is not None:
             if count < goal:
                 return False
             if count == previous:
                 return count == goal
+        # A fading header just after arriving behind an animal is not the
+        # final transition. Only proceed to the separate gold chest check
+        # from a stable world HUD with no challenge left.
+        world = world + 1 if count is None and ui.is_in_main() and not escort_hud(ui) else 0
         previous = count
-    return goal == total and not escort_hud(ui)
+    return goal == total and world >= 2
 
 
 def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
@@ -564,9 +604,10 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
     if not _start_herd(ui, spec, total):
         return FAILED
     pen = points['trigger']
-    obstacles = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850, 112)]
+    props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850)]
+    obstacles = props + [a[:2] for a in animals]
     budget = Timer(float(params['gameDuration'])).start()
-    for i, animal in enumerate(sorted(animals, key=lambda a: math.dist(a[:2], pen[:2]))):
+    for i, animal in enumerate(_herd_order(animals, pen, props)):
         route = herd_approach(ui.minimap.position or pen, animal, pen, obstacles)
         if not route:
             return FAILED
@@ -575,13 +616,14 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         # Braking at the flank and starting a second walk cost 38 s on 12039. Keep the
         # flank as a via point and stop only behind the animal, before measuring its marker.
         side, behind = route
+        logger.info(f'T26 pl={spec.id}: approach {i + 1}/{total} at {animal[:2]} via {side[:2]}, rear {behind[:2]}')
         if not ui._mg_sprint_batch(spec.plane, [(side, 2.0), (behind, 1.5)], timeout=14.0):
             return FAILED
         delivered = lambda goal=i + 1: _herd_advanced(ui, goal, total)
-        if not drive_dulu(ui, animal, pen, budget=budget, delivered=delivered):
+        if not drive_dulu(ui, animal, pen, budget=budget, delivered=delivered, props=props):
             logger.warning(f'T26 pl={spec.id}: missing progress after animal {i + 1}/{total}')
             return FAILED
-        logger.info(f'T26 pl={spec.id}: checking delivery {i + 1}/{total}')
+        logger.info(f'T26 pl={spec.id}: checking delivery {i + 1}/{total} after {budget.current_time():.1f}s')
     within_tier = budget.current_time() <= float(params['tier3'])
     if not ui.is_in_main() and not ui._mg_safe_exit():
         return FAILED

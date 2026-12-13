@@ -445,15 +445,22 @@ def test_t26_night_counter_uses_large_score_when_slash_blends_into_grass(monkeyp
     assert escort._herd_count(ui, 5) is None
 
 
-def _mock_drive(ui, animal, pen, *, budget, delivered):
+def _mock_drive(ui, animal, pen, *, budget, delivered, props):
     ui.moves.append(pen)
     ui.minimap.position = pen[:2]
     return delivered()
 
 
 def test_t26_pen_and_herd_are_tagged_not_props(monkeypatch):
-    monkeypatch.setattr(escort, 'drive_dulu', _mock_drive)
+    visiting = []
+
+    def drive(ui, animal, pen, **kw):
+        visiting.append(animal)
+        return _mock_drive(ui, animal, pen, **kw)
+
+    monkeypatch.setattr(escort, 'drive_dulu', drive)
     for spec in minigame_specs(types=[26]):
+        visiting.clear()
         ui = _ui(spec)
         pen = spec.object_world_pos(spec.objects_by_tag('trigger')[0])
         herd = [spec.object_world_pos(o) for o in spec.objects_by_tag('qibo')]
@@ -462,12 +469,126 @@ def test_t26_pen_and_herd_are_tagged_not_props(monkeypatch):
         samples = iter([x for i in range(total + 1) for x in (i, i)])
         monkeypatch.setattr(escort, '_herd_count', lambda *a: next(samples))
         assert ui.solve_t26_dulu_herding(spec) == DONE
-        for i, animal in enumerate(sorted(herd, key=lambda a: math.dist(a[:2], pen[:2]))):
+        assert sorted(visiting) == sorted(herd)
+        for i, animal in enumerate(visiting):
             side, rear, goal = ui.moves[1 + i * 3:4 + i * 3]
             assert goal == pen
             assert math.dist(side[:2], animal[:2]) > 5
             assert math.dist(rear[:2], goal[:2]) == pytest.approx(math.dist(animal[:2], goal[:2]) + 10)
         assert ui.chest_count == 3 and not ui.fights and ui.map_mount
+
+
+@pytest.mark.parametrize('pl,first', [
+    (12039, (446.59, 205.93)), (20115, (728.884, -78.418)), (20002, (389.097, 425.86)),
+])
+def test_t26_first_drive_avoids_props_between_the_animal_and_pen(pl, first):
+    spec = minigame_spec(pl)
+    pen = spec.object_world_pos(spec.objects_by_tag('trigger')[0])
+    animals = [spec.object_world_pos(o) for o in spec.objects_by_tag('qibo')]
+    props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850)]
+    plan = escort._herd_order(animals, pen, props)
+    assert plan[0][:2] == first
+    assert sorted(plan) == sorted(animals)
+    if props:
+        nearest = min(animals, key=lambda a: math.dist(a[:2], pen[:2]))
+        assert plan[0] != nearest and escort._herd_order(animals, pen, [])[0] == nearest
+
+
+@pytest.mark.parametrize('pl', [12039, 20115])
+def test_t26_remeasured_entry_avoids_the_nearest_prop_without_shifting_the_actual_pen(pl):
+    from tasks.explore.minigames import dulu
+
+    spec = minigame_spec(pl)
+    pen = spec.object_world_pos(spec.objects_by_tag('trigger')[0])
+    props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850)]
+    animals = [spec.object_world_pos(o) for o in spec.objects_by_tag('qibo')]
+    nearest = min(animals, key=lambda a: math.dist(a[:2], pen[:2]))
+    aim = dulu._entry_aim(nearest, pen, props)
+    assert dulu._lane_clearance(nearest, pen, props) < 1.2
+    assert dulu._lane_clearance(nearest, aim, props) >= 1.65
+    assert 0 < math.dist(aim[:2], pen[:2]) <= 2.
+    assert dulu._entry_aim(nearest, pen, ()) == pen
+    assert dulu._entry_aim((pen[0] - 3., pen[1]), pen, [(pen[0] - 1., pen[1])]) == pen
+
+
+def test_t26_avoidance_does_not_turn_into_an_adjacent_prop():
+    from tasks.explore.minigames import dulu
+
+    animal, pen = (0., 0.), (0., 14.)
+    props = [(0., 9.), (-.6, 8.)]
+    aim = dulu._entry_aim(animal, pen, props)
+    assert aim[0] > 0 and math.dist(aim, pen) <= 2.
+    assert dulu._entry_aim(animal, pen, [(0., -3.), (0., 16.)]) == pen
+
+
+@pytest.mark.parametrize('misses', [1, 2])
+def test_t26_reacquires_after_a_brief_hud_loss_after_the_final_stride(monkeypatch, misses):
+    from tasks.explore.minigames import dulu
+
+    ui = _ui(minigame_spec(12039))
+    states = iter([False] * misses + [True, True])
+    monkeypatch.setattr(dulu, 'escort_hud', lambda _: next(states))
+    ui.loop = lambda **kwargs: range(misses + 2)
+    ui.minimap.position = (433.49, 186.21)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, local=True, camera=24., similarity=.857, inlier=.8)
+    monkeypatch.setattr(dulu, '_markers', lambda _: [dulu.ChestIndicator((270, 250), 13, 'left')])
+    assert dulu._observe(ui, (430.96, 195.44)) == (None, 348)
+    assert not ui.moves
+
+
+@pytest.mark.parametrize('reason', ['global', 'moving', 'popup', 'no_hud'])
+def test_t26_unknown_or_moving_fix_cannot_authorize_a_push(monkeypatch, reason):
+    from tasks.explore.minigames import dulu
+
+    ui = _ui(minigame_spec(12039))
+    if reason == 'popup':
+        ui.appear = lambda _: True
+    if reason == 'no_hud':
+        ui.appear = lambda _: False
+    pos = iter([(0, 0), (0, .8)] * 2 if reason == 'moving' else [(0, 0)] * 4)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=next(pos), local=reason != 'global', camera=4., similarity=.95, inlier=.8)
+    monkeypatch.setattr(dulu, '_markers', lambda _: [dulu.ChestIndicator((640, 218), 9)])
+    assert dulu._observe(ui, (0, 9)) == (None, None)
+
+
+def test_t26_large_angle_reacquisition_uses_the_animal_side_and_remeasures(monkeypatch):
+    from alasio.base.timer import Timer
+    from tasks.explore.minigames import dulu
+
+    ui = _ui(minigame_spec(20002))
+    ui.minimap.position = (387.27, 435.69)
+    ui.map_camera = 79.
+    expected = (389.097, 425.86)
+    turns = []
+    ui.camera_set = lambda aim, threshold, trials: turns.append((aim, trials))
+    views = iter([(None, 118.), ((389.1, 425.9), None)])
+    monkeypatch.setattr(dulu, '_observe', lambda *args: next(views))
+    assert dulu._reacquire(ui, expected, Timer(10).start()) == (389.1, 425.9)
+    assert turns == [(pytest.approx(169.5, abs=.2), 0)]
+    assert not ui.moves
+
+
+def test_t26_near_sideways_drive_needs_a_short_realign():
+    from tasks.explore.minigames import dulu
+
+    assert dulu._lineup((1.6, 0), (0, 4), (0, 14)) == pytest.approx((0, -5))
+    assert dulu._lineup((.6, 0), (0, 4), (0, 14)) is None
+
+
+@pytest.mark.parametrize('frames,main,expected', [
+    (1, True, False), (2, False, False), (2, True, True),
+])
+def test_t26_missing_final_count_requires_a_stable_world_before_gold(monkeypatch, frames, main, expected):
+    ui = _ui(minigame_spec(12039))
+    ui.loop = lambda **kw: range(frames)
+    ui.appear = lambda _: False
+    ui.is_in_main = lambda: main
+    monkeypatch.setattr(escort, '_herd_count', lambda *a: None)
+    assert escort._herd_advanced(ui, 3, 3) is expected
+    assert not escort._herd_advanced(ui, 1, 3)
+    assert not ui.chest_count
 
 
 def test_t26_stale_animal_plan_stops_and_never_credits_a_chest(monkeypatch):
