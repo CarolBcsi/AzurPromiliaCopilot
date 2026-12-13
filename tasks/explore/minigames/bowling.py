@@ -656,8 +656,13 @@ def _play_turns(ui, spec, lanes):
     # Both counters and the launch control are visible during the opening countdown.
     ui._mg_settle(3.2)
     knocked = 0
+    bank = None
+    if spec.id == 20095 and game_lang() == 'cn':
+        from tasks.explore.minigames.bowling_bank import BankAim
+
+        bank = BankAim(spec)
     for turn in range(3):
-        aim = aim_roll(ui, total, 3 - turn, knocked, board=spec.id)
+        aim = bank.aim(ui, 3 - turn, knocked) if bank else aim_roll(ui, total, 3 - turn, knocked, board=spec.id)
         if aim is None:
             logger.warning(f'T19 pl={spec.id}: no stable aligned lane for roll {turn + 1}')
             if ui.is_in_main():
@@ -666,8 +671,10 @@ def _play_turns(ui, spec, lanes):
         knocked, x, size = aim
         if knocked == total:
             break
-        hold_ms = _roll_hold(spec, lanes, size)
-        logger.info(f'T19 pl={spec.id}: {knocked}/{total}, roll {turn + 1}, barrel x={x}, {hold_ms}ms')
+        # A bank shot travels farther than the direct line to the last row.
+        hold_ms = 1650 if bank else _roll_hold(spec, lanes, size)
+        lane = 'side rail' if bank else f'barrel x={x}'
+        logger.info(f'T19 pl={spec.id}: {knocked}/{total}, roll {turn + 1}, {lane}, {hold_ms}ms')
         touch = ui.device.touch
         touch.down(1156, 610).commit().wait(hold_ms).up().commit().send()
         # A raw touch does not notify the normal button-click watchdog.
