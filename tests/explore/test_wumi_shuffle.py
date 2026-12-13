@@ -778,7 +778,7 @@ def _north_bank_session():
     ui.nav_gates_closed = lambda *a: []
     ui.nav_fly_has_stamina = False
     ui.map_mount = True
-    ui.minimap = SimpleNamespace(plane=target.plane, position=(676.8, 1096.6))
+    ui.minimap = SimpleNamespace(plane=target.plane, position=(676.8, 1096.6), result=SimpleNamespace(camera=82.))
     ui.nav_height_set(289.09, (676.564, 1096.729))
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         plane=target.plane, position=ui.minimap.position, local=True, similarity=.98, inlier=.73)
@@ -803,6 +803,14 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
     ui, stop = _north_bank_session()
     calls = []
     original_hold = ui.LINK_HOLD
+
+    def step(device, heading, duration):
+        assert not ui.map_mount and calls[-1] == 'walk'
+        assert device is ui.device and 0 < duration <= 320
+        ui.minimap.position = (874.14, 1077.43)
+
+    monkeypatch.setattr('tasks.map.control.joystick.walk_pulse', step)
+    ui._mg_settle = lambda seconds: None
 
     def correct(plane, point, **kw):
         assert plane == stop.target.plane and not kw['allow_fly'] and kw['speed'] == 'walk'
@@ -835,7 +843,8 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
     ui.handle_world_dead = lambda: calls.append('revive')
 
     def approach(wp, end):
-        assert end and wp.precise and wp.speed == 'walk' and wp.threshold == .5
+        assert end and wp.precise and wp.speed == 'walk'
+        assert wp.threshold == (1.4 if wp.position == (874.14, 1077.43) else .5)
         assert wp.expected_end[:2] == [ui.is_world_combat, ui.is_world_dead]
         assert wp.expected_end[2].__name__ == 'ridge_danger'
         assert not ui.map_mount
@@ -930,7 +939,7 @@ def test_pl20241_no_new_approach_without_a_confirmed_safe_flight(bad):
 
 @pytest.mark.parametrize('bad', ['gap', 'drift', 'gate', 'wrong_floor', 'plate', 'global', 'off_axis', 'too_far',
                                  'short', 'late_combat', 'wrong_link', 'unknown', 'late_shiny'])
-def test_pl20241_no_crossing_without_a_confirmed_stance_and_deck(bad):
+def test_pl20241_no_crossing_without_a_confirmed_stance_and_deck(monkeypatch, bad):
     from tasks.explore.minigames.wumi_shuffle import ridge_crossing
     from tasks.map.route.navmesh import LinkPoint
 
@@ -955,7 +964,8 @@ def test_pl20241_no_crossing_without_a_confirmed_stance_and_deck(bad):
         ui.minimap.position = (872.30, 1077.38)
     elif bad == 'drift':
         ui.minimap.position = (874.04, 1078.29)
-        ui._mg_move_to = lambda *a, **k: True
+        monkeypatch.setattr('tasks.map.control.joystick.walk_pulse', lambda *args: None)
+        ui._mg_settle = lambda seconds: None
     elif bad == 'gate':
         ui.nav_flight_clear_of_gates = lambda *a: False
     elif bad == 'wrong_floor':
@@ -973,6 +983,45 @@ def test_pl20241_no_crossing_without_a_confirmed_stance_and_deck(bad):
     assert not ridge_crossing(ui, stop.target, takeoff, landing)
     assert len(crossed) == int(bad in ('off_axis', 'too_far', 'short', 'late_combat', 'unknown', 'late_shiny'))
     assert ui.LINK_HOLD is original
+
+
+@pytest.mark.parametrize('bad', [None, 'coast', 'stalled', 'wrong_way', 'missing_camera', 'combat', 'wild'])
+def test_pl20241_last_metre_on_upper_bank_stays_under_control(monkeypatch, bad):
+    from tasks.explore.minigames.wumi_shuffle import ridge_crossing
+    from tasks.map.route.navmesh import LinkPoint
+
+    ui, stop = _north_bank_session()
+    ui.minimap.position = (875., 1078.2)
+    ui.map_mount = False
+    ui._mg_settle = lambda seconds: None
+    if bad == 'missing_camera':
+        ui.minimap.result.camera = None
+    pulses, links = [], []
+
+    def step(device, heading, duration):
+        assert device is ui.device and 130 <= duration <= 320
+        assert 140 <= heading <= 165
+        pulses.append(duration)
+        if bad == 'combat':
+            ui.is_field_combat = lambda: True
+        elif bad == 'wild':
+            ui.field_kibo_plates = lambda: [object()]
+        ui.minimap.position = {
+            'coast': (873.3, 1076.8), 'stalled': (875., 1078.2), 'wrong_way': (875.7, 1078.3)
+        }.get(bad, (874.65, 1077.88) if len(pulses) == 1 else (874.22, 1077.48))
+
+    def cross(*args):
+        assert ui.minimap.position == (874.22, 1077.48)
+        links.append(args)
+        ui.minimap.position = (869.1, 1074.1)
+        return 'over'
+
+    monkeypatch.setattr('tasks.map.control.joystick.walk_pulse', step)
+    ui.nav_link = cross
+    edge = LinkPoint(873.58, 1077.32, 'drop', -2.83)
+    assert ridge_crossing(ui, stop.target, edge, (871.22, 1075.84)) is (bad is None)
+    assert len(links) == int(bad is None)
+    assert len(pulses) == (2 if bad is None else int(bad != 'missing_camera'))
 
 
 @pytest.mark.parametrize('bad', [

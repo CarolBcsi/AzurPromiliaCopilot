@@ -271,7 +271,10 @@ def ridge_approach(ui, target, via):
     try:
         with ui.joystick:
             for p in [*via, RIDGE_STAND[:2]]:
-                wp = Waypoint(p, speed='walk', threshold=.5, precise=True, expected_end=checks)
+                # The last 1.15 m took a full frame to release, then the
+                # character coasted another metre into the gap. Brake early.
+                wp = Waypoint(p, speed='walk', threshold=1.4 if p == RIDGE_STAND[:2] else .5,
+                              precise=True, expected_end=checks)
                 outcome = ui._goto(wp, end=True)
                 if outcome == ['arrive']:
                     continue
@@ -332,6 +335,9 @@ def _rejoin_deck(ui, target, landing, here, lower, via):
 def ridge_crossing(ui, target, takeoff, landing, *, deck_via=None):
     """Cross from the measured stance, and check where the character actually stopped."""
     from tasks.explore.minigames.cage_route import _floor, _samples, _stable_position
+    from tasks.map.control.joystick import walk_pulse
+    from tasks.map.control.waypoint import GotoController, MotionModel
+    from tasks.map.resource.resource import bearing
 
     stand = RIDGE_STAND[:2]
     walk = ui.nav_walk(target.plane)
@@ -346,17 +352,31 @@ def ridge_crossing(ui, target, takeoff, landing, *, deck_via=None):
     # V stopped at (874.04,1078.29), within the general 1.6m drop
     # tolerance but 0.86m north of the successful start. Correct on
     # the bank only, never from the gap or the lower side.
-    for point in (here, *_samples(here, stand, .25)):
-        y = _floor(mesh, point)
-        if y is None or abs(y - RIDGE_STAND[2]) > .45:
+    for step in range(5):
+        for point in (here, *_samples(here, stand, .25)):
+            y = _floor(mesh, point)
+            if y is None or abs(y - RIDGE_STAND[2]) > .45:
+                return False
+        gap = math.dist(here, stand)
+        if gap <= .5:
+            break
+        camera = ui.minimap.result.camera
+        if step >= 4 or camera is None:
             return False
-    if math.dist(here, stand) > .5:
         line = walk.line(here, stand)
         if line.is_blocked or line.water or line.steep or not ui.nav_flight_clear_of_gates(target.plane, here, stand):
             return False
-        ui._mg_move_to(target.plane, RIDGE_STAND, threshold=.35, speed='walk', allow_fly=False, timeout=5.)
+        # Send the joystick release in the same gesture, before another
+        # screenshot can show a position beyond the edge (873.3,1076.8).
+        duration = min(320, round(1000 * (gap - .32) / MotionModel.WALK_SPEED))
+        heading = bearing(here, stand) - camera - GotoController.CONE_OFFSET
+        logger.info(f'T31 pl=20241: stepping up to the edge from {here}, gap={gap:.2f}m, {duration}ms')
+        origin = here
+        walk_pulse(ui.device, heading, duration)
+        ui._mg_settle(.55)
         here = _stable_position(ui, target.plane)
-        if here is None or ui.is_mounted() or math.dist(here, stand) > .55:
+        if (here is None or ui.is_mounted() or math.dist(here, stand) >= gap - .08
+                or math.dist(here, origin) > 1.25):
             return False
     upper = _floor(mesh, here)
     lower = _floor(mesh, landing)
