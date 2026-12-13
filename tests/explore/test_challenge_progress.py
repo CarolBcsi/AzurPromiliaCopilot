@@ -41,6 +41,7 @@ def test_partial_challenge_scan_cannot_shrink_a_plane(tmp_path):
     panel.save_plane_stats(100000, stats)
     assert panel.plane_official_totals(100000)['challenge'] == (127, 127)
     panel.planes['100000']['updated_at'] = 123.0
+    panel.save()
     panel.save_plane_stats(100000, [RegionExploreStats(100000, 100003, '缘岩山地', puzzle=(2, 19))])
     assert panel.plane_official_totals(100000)['challenge'] == (127, 127)
     assert panel.plane_updated_at(100000) == 123.0

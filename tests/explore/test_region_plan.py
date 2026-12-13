@@ -56,6 +56,45 @@ def test_parse_and_resolve_specifiable_subregions():
     assert planes_auto == [101000]
 
 
+def test_ending_scan_keeps_the_challenge_counts_from_the_post_sweep_audit(tmp_path):
+    file = ConfigFile('apc', 'explore_panel', folder=str(tmp_path))
+    owner = ExplorePanelStore(file)
+    owner.save_plane_stats(100000, [
+        RegionExploreStats(100000, 100003, '缘岩山地', challenge=(14, 26)),
+        RegionExploreStats(100000, 100005, '迹影崖谷', challenge=(18, 34)),
+    ])
+    # WorldExplore retains the owner while both plane audits and the
+    # nested minigame sweep open their own handles on the same file.
+    first = ExplorePanelStore(file)
+    second = ExplorePanelStore(file)
+    owner.set_active_scan(100000, 100005, '迹影崖谷', 'minigame')
+    first.save_plane_stats(100000, [
+        RegionExploreStats(100000, 100003, '缘岩山地', challenge=(15, 26)),
+        RegionExploreStats(100000, 100005, '迹影崖谷', challenge=(19, 34)),
+    ])
+    second.save_plane_stats(101000, [RegionExploreStats(101000, 101003, '迷迹森林', challenge=(15, 33))])
+    assert ExplorePanelStore(file).get_active_scan()['category'] == 'minigame'
+    owner.set_active_scan(100000, 100005, '迹影崖谷', active=False)
+    for store in (owner, ExplorePanelStore(file)):
+        assert store.region_stats(100000, 100003).challenge == (15, 26)
+        assert store.region_stats(100000, 100005).challenge == (19, 34)
+        assert store.region_stats(101000, 101003).challenge == (15, 33)
+        assert not store.get_active_scan()['active']
+
+
+def test_partial_reaudit_with_old_handle_keeps_the_most_recent_unread_count(tmp_path):
+    file = ConfigFile('apc', 'explore_panel', folder=str(tmp_path))
+    first = ExplorePanelStore(file)
+    first.save_plane_stats(100000, [RegionExploreStats(100000, 100003, '缘岩山地', challenge=(14, 26))])
+    newer = ExplorePanelStore(file)
+    newer.save_plane_stats(100000, [RegionExploreStats(100000, 100003, '缘岩山地', challenge=(15, 26))])
+    first.save_plane_stats(100000, [RegionExploreStats(100000, 100003, '缘岩山地', puzzle=(9, 12))])
+    fresh = ExplorePanelStore(file)
+    assert fresh.region_stats(100000, 100003).challenge == (15, 26)
+    assert fresh.region_stats(100000, 100003).puzzle == (9, 12)
+    assert fresh.plane_updated_at(100000) == newer.plane_updated_at(100000)
+
+
 def test_smart_auto_and_custom_region_plan_and_leg_ordering(tmp_path):
     store = ExplorePanelStore(ConfigFile('apc', 'explore_panel', folder=str(tmp_path)))
     store.save_plane_stats(

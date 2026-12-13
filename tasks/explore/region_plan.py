@@ -218,7 +218,12 @@ class ExplorePanelStore:
 
     def __init__(self, file: ConfigFile):
         self.file = file
-        data = file.load()
+        self._reload()
+
+    def _reload(self) -> None:
+        # A sweep, its per-map audits and the outer scheduler use separate
+        # handles. Always merge a partial write into the latest snapshot.
+        data = self.file.load()
         self.planes: Dict[str, dict] = data.get('planes', {}) if isinstance(data, dict) else {}
         raw_scan = data.get('active_scan') if isinstance(data, dict) else None
         self.active_scan: Optional[dict] = raw_scan if isinstance(raw_scan, dict) else None
@@ -251,6 +256,7 @@ class ExplorePanelStore:
         category: str = '',
         active: bool = True,
     ) -> None:
+        self._reload()
         self.active_scan = {
             'active': bool(active),
             'plane': int(plane) if plane is not None else None,
@@ -316,6 +322,7 @@ class ExplorePanelStore:
         return out
 
     def save_plane_stats(self, plane: int, stats_list: Iterable, explore_lv: Optional[int] = None) -> None:
+        self._reload()
         pid = str(MapPlane.find(plane).id)
         reg_map: Dict[str, dict] = {}
         prev_regs = self.planes.get(pid, {}).get('regions', {})
