@@ -513,12 +513,14 @@ def test_t28_landing_is_a_via_only_and_replans_on_foot(monkeypatch, status, land
     monkeypatch.setattr(cage_route, 'cage_landing', lambda *a: (pad, y))
     monkeypatch.setattr(runner, 'game_lang', lambda: lang)
     calls = []
+    initial = mg.FLY_DASH_REMAIN
 
     def walk(ui, waypoints, final, **kw):
         calls.append(final)
         assert not waypoints
         if final.is_via:
             assert final.position == pad and kw == {'threshold': 2., 'height': y}
+            assert ui.FLY_DASH_REMAIN == (max(35., initial) if lang == 'cn' else initial)
             ui.minimap.position = pad if landed else (-63.7, 368.12)
             return status
         assert lang == 'jp'
@@ -528,6 +530,7 @@ def test_t28_landing_is_a_via_only_and_replans_on_foot(monkeypatch, status, land
 
     def precise(ui, dest):
         assert lang == 'cn' and dest is stop and not ui.map_mount
+        assert ui.FLY_DASH_REMAIN == initial
         assert ui.nav_height_here(pad) == pytest.approx(y, abs=.05)
         calls.append(dest)
         return 'arrive'
@@ -537,6 +540,25 @@ def test_t28_landing_is_a_via_only_and_replans_on_foot(monkeypatch, status, land
     assert mg.route_walk([(-72.7, 387.3)], stop) == expected
     assert len(calls) == (2 if expected == 'arrive' else 1)
     assert mg.map_mount and not mg.chest_count
+    assert mg.FLY_DASH_REMAIN == initial and 'FLY_DASH_REMAIN' not in vars(mg)
+
+
+def test_11010_interrupted_flight_preserves_a_wider_braking_margin(monkeypatch):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.explore.minigames import cage_route
+
+    mg, stop = _bridge_session()
+    mg.FLY_DASH_REMAIN = 58.
+    monkeypatch.setattr(cage_route, 'cage_landing', lambda *a: ((-89.7, 355.03), 162.68))
+
+    def interrupted(ui, *args, **kw):
+        assert ui.FLY_DASH_REMAIN == 58.
+        raise RuntimeError('interrupted')
+
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', interrupted)
+    with pytest.raises(RuntimeError, match='interrupted'):
+        mg.route_walk([], stop)
+    assert mg.map_mount and mg.FLY_DASH_REMAIN == 58.
 
 
 def test_t28_no_candidate_preserves_the_original_route_and_does_not_retry_from_a_failure(monkeypatch):

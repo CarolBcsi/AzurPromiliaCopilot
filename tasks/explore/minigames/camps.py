@@ -871,6 +871,133 @@ def _river_return(ui, spec, reward, deadline):
     return 'reentered'
 
 
+def _ledge_return(ui, spec, reward, deadline):
+    """PL10314: recover only a verified post-fight displacement below the chest plateau."""
+    from tasks.chest.indicator import chest_indicators, indicator_position
+    from tasks.explore.minigames.cage_route import _clear_flight, _clear_pad, _floor, _stable_position
+    from tasks.map.control.waypoint import Waypoint
+    from tasks.map.keywords import WorldInteraction_23
+    from tasks.map.route.navmesh import WATER_TAG
+
+    plane = spec.plane
+    if (spec.id != 10314 or spec.type != 12 or plane != 100000 or game_lang() != 'cn'
+            or spec.forbid_mount or spec.forbid_fly or not ui._has_nav_context()
+            or ui.nav_fly_has_stamina is not False or plane not in ui._fly_plane_confirmed_set()
+            or not ui.collectible_flight_enabled(plane) or not ui.nav_fly_allowed(plane)
+            or deadline - time.monotonic() < 45.):
+        return FAILED
+    walk = ui.nav_walk(plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return FAILED
+
+    def interrupted():
+        return (time.monotonic() >= deadline or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                or ui._mg_is_challenge_hud() or ui.is_field_combat() or ui.is_auto_fighting()
+                or ui.is_combo() or enemy_bars(ui.device.image) or _protected(ui) or _close_plate(ui.device.image))
+
+    origin = _stable_position(ui, plane)
+    if (origin is None or math.dist(origin, (-210.69, 388.29)) > .65 or ui.is_mounted()
+            or ui.nav_gate_at(plane, origin) or interrupted() or ui.interact_rows(CHEST_INTERACTIONS)):
+        return FAILED
+    # The fight ended 1.57m outside the walk mesh. The usual 4.5m
+    # neighbourhood includes a 145m valley and an unrelated 165m slope.
+    # Only use a single nearby dry layer, corroborated by the chest range.
+    nearby = mesh._bucket_candidates(origin, 2.)
+    if not nearby or any(mesh.tags[t] == WATER_TAG for _, t in nearby):
+        return FAILED
+    heights = [float(mesh.height(t, mesh._nearest_point(t, origin))) for _, t in nearby]
+    floor = min(heights)
+    if (max(heights) - floor > .5 or abs(floor - 160.85) > .6
+            or ui._nav_target_has_roof(plane, origin, height=floor)):
+        return FAILED
+    pad = spec.pos[:2]
+    top = _floor(mesh, pad)
+    if (top is None or abs(top - reward[2]) > 1. or not _clear_pad(walk, pad, top)
+            or not _dry_camp_step(ui, spec, walk, (pad, top), reward)
+            or not ui.nav_flight_clear_of_gates(plane, origin, pad)):
+        return FAILED
+    # At 21:16:47 the 1057m quest marker obscured part of the 27m
+    # chest icon. Turn to separate them, keeping the normal template
+    # threshold and rejecting any uncertain range or competing chest.
+    if not ui.camera_set(bearing(origin, reward), threshold=12, trials=4):
+        return FAILED
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=6.):
+        if interrupted() or ui.is_mounted() or ui.is_flying():
+            return FAILED
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (not fix.local or fix.plane != plane or fix.position is None or fix.camera is None
+                or fix.similarity < .68 or fix.inlier < .42 or math.dist(origin, fix.position) > .35):
+            return FAILED
+        markers = chest_indicators(ui)
+        if len(markers) != 1 or markers[0].side:
+            return FAILED
+        marker = markers[0]
+        predicted = indicator_position(marker, fix.position, fix.camera)
+        if (not predicted or math.dist(predicted, reward[:2]) > 4.
+                or abs(math.dist((*fix.position, floor), reward) - marker.distance) > .65):
+            return FAILED
+        sample = ui.device.image[120:540:8, 240:1060:8].tobytes()
+        if previous is not None and previous[2] == sample:
+            continue
+        if (previous is not None and math.dist(previous[0], marker.point) <= 8.
+                and previous[1] == marker.distance):
+            break
+        previous = marker.point, marker.distance, sample
+    else:
+        return FAILED
+    here = fix.position
+    if interrupted() or deadline - time.monotonic() < 30. or not ui.nav_fly_allowed(plane):
+        return FAILED
+    ui.nav_height_set(floor, here)
+    try:
+        if (not _clear_flight(ui, plane, mesh, here, pad, top)
+                or not ui._should_fly_shortcut(here, pad, None, walk=walk, height=top)
+                or interrupted()):
+            return FAILED
+        logger.info(f'T12 pl=10314: verified chest {marker.distance}m away, returning via {pad}, y={top:.1f}')
+        wp = Waypoint(pad, threshold=1.6, height=top, precise=True, timeout=22., expected_end=[interrupted])
+        if ui._goto_fly(wp, end=True) != ['arrive']:
+            return FAILED
+    finally:
+        # A nearby triangle was a takeoff estimate only.
+        if ui.nav_height_at == here and ui.nav_height == floor:
+            ui.nav_height_set(None, None)
+    landed = _camp_ground(ui, spec, mesh)
+    if (not landed or math.dist(landed[0], pad) > 2.25 or not _dry_camp_step(ui, spec, walk, landed, reward)
+            or interrupted()):
+        return FAILED
+    ui._mg_move_to(plane, reward, threshold=1.35, speed='walk', allow_fly=False, timeout=8.)
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=5.):
+        if interrupted() or ui.is_mounted() or ui.is_flying():
+            return FAILED
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (not fix.local or fix.plane != plane or fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(fix.position, reward[:2]) > 1.8):
+            return FAILED
+        y = _floor(mesh, fix.position)
+        if y is None or abs(y - reward[2]) > 1.:
+            return FAILED
+        rows = ui.interact_rows(CHEST_INTERACTIONS)
+        if (len(rows) != 1 or rows[0].matched_keyword != WorldInteraction_23
+                or rows[0].ocr_text != WorldInteraction_23.cn
+                or not 775 <= rows[0].center[0] <= 915 or abs(rows[0].center[1] - 364) > 10):
+            return FAILED
+        sample = ui.device.image[120:540:8, 240:1060:8].tobytes()
+        if previous is not None and previous[2] == sample:
+            continue
+        if (previous is not None and math.dist(previous[0], fix.position) <= .3
+                and math.dist(previous[1], rows[0].center) <= 6. and not interrupted()):
+            if ui.interact_until_gone(CHEST_INTERACTIONS, wait=1., taps=1, settle=.6):
+                ui.chest_count += 1
+                return DONE
+            return FAILED
+        previous = fix.position, rows[0].center, sample
+    return FAILED
+
+
 class _CampBoundary(Exception):
     """Interrupt FieldCombat before another input in the neighbouring territory."""
 
@@ -1186,6 +1313,9 @@ def clear_camp(ui, spec):
             ui.camera_set(bearing(here, spec.pos), threshold=20, trials=2)
             ui._mg_settle(1.)
             continue
+        if (spec.id == 10314 and spec.type == 12 and spec.plane == 100000 and last_win and game_lang() == 'cn'
+                and math.dist(here, (-210.69, 388.29)) <= .65):
+            return _ledge_return(ui, spec, reward, deadline)
         if (spec.id == 20300 and spec.type == 12 and spec.plane == 101000 and last_win and game_lang() == 'cn'
                 and math.dist(here, (-47.85, 287.9)) <= 1.25):
             outcome = _river_return(ui, spec, reward, deadline)

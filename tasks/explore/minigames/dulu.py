@@ -137,21 +137,33 @@ def escort_hud(ui) -> bool:
 
 
 def retry_herd_dialogue(ui, spec):
-    """PL12039: step out of the foliage once, then verify Guagua's talk row."""
+    """Make one measured correction at a known missed approach, then verify Guagua's talk row."""
     from tasks.combat.enemy import enemy_bars
     from tasks.explore.minigames.cage_route import _floor, _samples
     from tasks.explore.minigames.camps import _close_plate, _protected
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
-    if spec.id != 12039 or spec.type != 26 or spec.plane != 100000 or game_lang() != 'cn':
+    if (spec.id, spec.plane) not in ((12039, 100000), (20003, 101000)) or spec.type != 26 or game_lang() != 'cn':
         return False
     npc = spec.objects_by_tag('npc')
-    if (len(npc) != 1 or npc[0].spawner != 6041161 or spec.object_world_pos(npc[0]) != spec.pos
-            or not ui._has_nav_context()):
+    if len(npc) != 1 or npc[0].spawner != 6041161 or not ui._has_nav_context():
         return False
-    # 20:12:02: the 2.6m arrival circle ended in a tree. The 11:51
-    # and 02:38 approaches both had 对话 half a metre to the south.
-    stand = (423.14, 211.58)
+    target = spec.object_world_pos(npc[0])
+    if spec.id == 20003:
+        # A jump over the props left the player facing 85°, away from
+        # Guagua at 233°. The route marker itself is 8.81 m from the NPC.
+        landing = (64.88, 580.65)
+        distance = math.dist(landing, target[:2])
+        if not 2.1 <= distance <= 2.35:
+            return False
+        stand = tuple(a + .7 * (b - a) / distance for a, b in zip(landing, target[:2]))
+        reach = 1.9
+    else:
+        if target != spec.pos:
+            return False
+        # PL12039: the 2.6m arrival circle ended in a tree. The 11:51
+        # and 02:38 approaches both had 对话 half a metre to the south.
+        landing, stand, reach = (423.07, 212.09), (423.14, 211.58), 2.25
     walk = ui.nav_walk(spec.plane)
     mesh = getattr(walk, 'mesh', None)
     if mesh is None or mesh.vertex_y is None or mesh.tags is None:
@@ -163,19 +175,19 @@ def retry_herd_dialogue(ui, spec):
                     or ui.is_flying() or ui.is_mounted() or ui.is_field_combat() or ui.is_auto_fighting()
                     or ui.is_combo() or enemy_bars(ui.device.image) or _protected(ui) or _close_plate(ui.device.image)):
                 return False
-            fix = ui.minimap.update(ui.device.image, rotation=False)
+            fix = ui.minimap.update(ui.device.image, rotation=spec.id == 20003 and not stepped)
             here = fix.position
             if (fix.plane != spec.plane or not fix.local or here is None or fix.camera is None
                     or fix.similarity < .68 or fix.inlier < .42):
                 return False
             floor = _floor(mesh, here)
-            if floor is None or abs(floor - spec.pos[2]) > 1. or ui.nav_gate_at(spec.plane, here):
+            if floor is None or abs(floor - target[2]) > 1. or ui.nav_gate_at(spec.plane, here):
                 return False
             rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
                     if 790 <= r.center[0] <= 930 and 300 <= r.center[1] <= 428]
             stable = last and math.dist(last[0], here) <= .25 and abs(angle_diff(last[1], fix.camera)) < 8.
             if stepped:
-                if math.dist(here, stand) > .65 or math.dist(here, spec.pos[:2]) > 2.25 or not rows:
+                if math.dist(here, stand) > .65 or math.dist(here, target[:2]) > reach or not rows:
                     last = None
                     continue
                 if (len(rows) != 1 or rows[0].ocr_text.strip() != '对话'
@@ -187,7 +199,10 @@ def retry_herd_dialogue(ui, spec):
                 last = here, fix.camera, rows[0].center
                 continue
             gap = math.dist(here, stand)
-            if rows or math.dist(here, (423.07, 212.09)) > .3 or not .35 <= gap <= .75:
+            if rows or math.dist(here, landing) > .3 or not .35 <= gap <= .75:
+                return False
+            if spec.id == 20003 and (fix.rotation is None
+                                    or abs(angle_diff(fix.rotation, bearing(here, target))) < 120.):
                 return False
             if stable:
                 line = walk.line(here, stand)
@@ -351,6 +366,89 @@ def _lane_clearance(animal, aim, props):
         return math.inf
     return min((abs((px - x) * dz - (pz - z) * dx) / length for px, pz in props
                 if 0 < (px - x) * dx + (pz - z) * dz < length * length), default=math.inf)
+
+
+def _flank_clearance(start, end, obstacles):
+    """Include the endpoints: a prop beside a turn matters even outside the open segment."""
+    return min(_lane_clearance(start, end, obstacles),
+               min((math.dist(p, q) for p in (start, end) for q in obstacles), default=math.inf))
+
+
+def _flank_batch(ui, spec, here, legs, props, animals=()):
+    """Certify the actual ground chords, including every turn the sprint will take."""
+    from tasks.explore.minigames.cage_route import _floor, _samples
+
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return None
+    floor = _floor(mesh, here)
+    if floor is None or abs(floor - spec.pos[2]) > 1.:
+        return None
+    batch = []
+    for point, threshold in legs:
+        if (not 1. <= math.dist(here, point) <= 18.
+                or not ui.nav_flight_clear_of_gates(spec.plane, here, point)
+                or _flank_clearance(here, point, props) < 1.65
+                or _flank_clearance(here, point, animals) < 6.75):
+            return None
+        line = walk.line(here, point)
+        if line.is_blocked or line.water or line.steep:
+            return None
+        last = floor
+        for sample in _samples(here, point, .5):
+            y = _floor(mesh, sample)
+            if y is None or abs(y - last) > .5 or abs(y - spec.pos[2]) > 1.:
+                return None
+            last = y
+        # A mesh or grid detour can cross the animal even though the
+        # intended segment was clear. Retain the normal planner instead.
+        path = walk.plan(here, point, radius=threshold, heights=(floor, last))
+        if path.status != 'straight' or path.points != [point]:
+            return None
+        batch.append(((*point, last), threshold))
+        here, floor = point, last
+    return batch
+
+
+def pen_flank(ui, spec, *, animal=None):
+    """PL12040: approach Guagua outside the fence, then skirt the first animal on the east."""
+    if (spec.id != 12040 or spec.plane != 100000 or spec.type != 26 or game_lang() != 'cn'
+            or not ui._has_nav_context() or getattr(ui.minimap, 'plane', None) != spec.plane):
+        return None
+    npcs = spec.objects_by_tag('npc')
+    pens = spec.objects_by_tag('trigger')
+    animals = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('qibo') if o.spawner == 112]
+    if len(npcs) != 1 or npcs[0].spawner != 6041161 or len(pens) != 1 or len(animals) != 3:
+        return None
+    npc = spec.object_world_pos(npcs[0])
+    pen = spec.object_world_pos(pens[0])
+    props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850, 6040808, 6021860)]
+    here = ui.minimap.position
+    if (here is None or (-9.1, 502.) not in props or (-11.5, 506.162) not in animals
+            or math.dist(npc[:2], (-7.744, 502.186)) > .2 or math.dist(pen[:2], (-12.591, 496.007)) > .2):
+        return None
+    # From the old talk point (-10.13,502.56), the first spawn was
+    # only 3.85m away and the line east passed 0.81m from the fence.
+    # Go around the southern end before the countdown brings the herd in.
+    stand = (-5.83, 501.45)
+    if animal is None:
+        if (math.dist(here, spec.pos[:2]) > 2.5 or math.dist(stand, npc[:2]) > 2.15
+                or min(math.dist(stand, p) for p in animals) < 7.25):
+            return None
+        return _flank_batch(ui, spec, here, [((-4.65, 483.7), 1.), ((-4.55, 500.1), 1.), (stand, .4)], props)
+    if (animal[:2] != (-11.5, 506.162) or math.dist(here, stand) > 1.
+            or math.dist(here, npc[:2]) > 2.6):
+        return None
+    # Y's old second leg was replanned through (-7.52,510.94) and
+    # carried us within 2.74m of the spawn. The new last leg stays
+    # at least 9m away and still ends on the original 10m rear axis.
+    side = (2., 510.)
+    rear = tuple(x + 10. * (x - y) / math.dist(animal[:2], pen[:2]) for x, y in zip(animal[:2], pen))
+    if (abs(angle_diff(bearing(here, side), bearing(here, animal))) < 86.
+            or _flank_clearance(side, rear, animals) < 9.):
+        return None
+    return _flank_batch(ui, spec, here, [(side, 1.5), (rear, 1.5)], props, animals)
 
 
 def _entry_aim(animal, pen, props):

@@ -7,6 +7,7 @@ zero-attack guard, `ChestOpen`, and screenshot-driven state machines with zero `
 import math
 import re
 import time
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from typing import Callable, Iterable, Optional
 
@@ -201,6 +202,20 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     chest_count = 0
 
+    @contextmanager
+    def _brake_before_landing(self, metres):
+        """Stop boosting early for just this approach, preserving stricter flight settings."""
+        inherited = 'FLY_DASH_REMAIN' not in vars(self)
+        previous = self.FLY_DASH_REMAIN
+        try:
+            self.FLY_DASH_REMAIN = max(previous, metres)
+            yield
+        finally:
+            if inherited:
+                del self.FLY_DASH_REMAIN
+            else:
+                self.FLY_DASH_REMAIN = previous
+
     def _cage_approach(self, via, stop):
         """Keep the first approach point inside the cage radius and the actual final waypoint."""
         from tasks.map.route.navmesh import WATER_TAG
@@ -243,21 +258,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             pad = ridge_landing(self, stop) if game_lang() == 'cn' else None
             # PL20241: dashing 49.1 m and 24.9 m out carried the landing
             # 6.8 m and 14.2 m past a deck with only 2.4 m of clear margin.
-            inherited = 'FLY_DASH_REMAIN' not in vars(self)
-            previous = self.FLY_DASH_REMAIN
-            try:
-                self.FLY_DASH_REMAIN = max(previous, 64.)
+            with self._brake_before_landing(64.):
                 logger.info(f'T31 pl={target.ref}: final {self.FLY_DASH_REMAIN:.0f}m without a flight dash')
                 if not pad:
                     return super().route_walk(via, stop)
                 point, y = pad
                 logger.info(f'T31 pl={target.ref}: approach via north bank at {point}, y={y:.1f}')
                 result = super().route_walk([], RouteStop(point, 'via'), threshold=2., height=y)
-            finally:
-                if inherited:
-                    del self.FLY_DASH_REMAIN
-                else:
-                    self.FLY_DASH_REMAIN = previous
             if result not in ('arrive', 'timeout'):
                 return result
             path = ridge_walk_in(self, target, point, y, timed_out=result == 'timeout')
@@ -299,7 +306,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if pad:
                 position, y = pad
                 logger.info(f'T28 pl={target.ref}: approach covered cage via {position}, y={y:.1f}')
-                result = super().route_walk([], RouteStop(position, 'via'), threshold=2., height=y)
+                # PL11010: boosting 21–27m before the lower entrance
+                # carried the rider past it and onto the 188m roof.
+                passage = target.ref == 11010 and game_lang() == 'cn'
+                with self._brake_before_landing(35.) if passage else nullcontext():
+                    result = super().route_walk([], RouteStop(position, 'via'), threshold=2., height=y)
                 if result != 'arrive':
                     return result
                 if not landed_near_cage(self, target, position, y):
@@ -309,7 +320,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 mount = self.map_mount
                 try:
                     self.map_mount = False
-                    if target.ref == 11010 and game_lang() == 'cn':
+                    if passage:
                         from tasks.explore.minigames.cage_route import walk_to_covered_cage
 
                         return walk_to_covered_cage(self, stop)
@@ -332,6 +343,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                             del self.NAV_FLY
                         else:
                             self.NAV_FLY = previous
+        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 12 and target.ref == 10195
+                and threshold is None and height is None and game_lang() == 'cn'):
+            from tasks.explore.minigames.camp_marker import CAMP_LOOKOUT
+
+            if target.position == stop.position == CAMP_LOOKOUT:
+                with self._brake_before_landing(40.):
+                    return super().route_walk(via, stop)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 12 and target.ref == 20300
                 and not via and threshold is None and height is None and game_lang() == 'cn'):
             from tasks.explore.minigames.camps import approach_river_camp
@@ -2250,7 +2268,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         try:
             from tasks.explore.minigames.rewards import collect_result, has_pending_gold
 
-            if has_pending_gold(self, spec):
+            if spec.id == 10195 and getattr(tgt, 'position', spec.pos[:2]) != spec.pos[:2]:
+                from tasks.explore.minigames.camp_marker import CAMP_LOOKOUT, observe_camp_marker
+
+                res = SKIP
+                if (tgt.position == stop.position == CAMP_LOOKOUT and game_lang() == 'cn'
+                        and self.is_in_main() and not self.appear(POPUP_CONFIRM) and not self.is_flying()):
+                    self._mg_dismount()
+                    res = observe_camp_marker(self, spec)
+            elif has_pending_gold(self, spec):
                 logger.info(f'T{spec.type:02d} pl={spec.id}: resuming earned three-star rewards')
                 self._mg_dismount()
                 res = collect_result(self, spec, gold=True)
@@ -2364,7 +2390,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 targets = [photo_route_target(t) if t.spawner == 21 else t for t in targets]
             gates = self.nav_gates_closed(pid)
             targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
-            if (any(t in t_list for t in (2, 28, 29, 31)) and self.nav_fly_has_stamina is not True
+            if (any(t in t_list for t in (2, 12, 26, 28, 29, 31)) and self.nav_fly_has_stamina is not True
                     and self.nav_fly_plane_allowed(plane=pid)):
                 from tasks.explore.minigames.escort import escort_route_target
                 from tasks.explore.minigames.race_approach import race_route_target
@@ -2374,6 +2400,17 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 # The nest or the sign may have little space to land. Both
                 # the original challenge and the staging point must be accessible.
                 adjusted = {28: escort_route_target, 29: stronghold_route_target, 31: crate_route_target}
+                if 12 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                    from tasks.explore.minigames.camp_marker import camp_marker_target
+
+                    # Check the tent from outside a previously skipped camp.
+                    # A confirmed pending marker permits a normal visit next time.
+                    adjusted[12] = lambda t: (camp_marker_target(t) if t.ref == 10195
+                                               and rec.entries.get(t.key, {}).get('status') == 'skipped' else t)
+                if 26 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                    from tasks.explore.minigames.herd_route import herd_route_target
+
+                    adjusted[26] = lambda target: herd_route_target(self, target)
                 if self.nav_fly_has_stamina is False:
                     adjusted[2] = race_route_target
                 targets = [adjusted[t.spawner](t) if t.spawner in adjusted else t for t in targets]

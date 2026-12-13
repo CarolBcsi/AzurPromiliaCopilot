@@ -19,7 +19,7 @@ from module.ocr.ocr import DigitCounter, Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.explore.minigames.data import MinigameSpec
-from tasks.explore.minigames.dulu import _lane_clearance, drive_dulu, escort_hud
+from tasks.explore.minigames.dulu import _lane_clearance, drive_dulu, escort_hud, pen_flank
 from tasks.explore.minigames.rewards import open_reward as _open_reward
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import WorldInteraction_120
@@ -1046,7 +1046,11 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         return SKIP
     if not animals or not {'npc', 'trigger', 'chest_2', 'chest_1', 'chest_0'} <= points.keys():
         return SKIP
-    if not ui._mg_move_to(spec.plane, points['npc'], threshold=2.6, allow_fly=False, timeout=15.0):
+    approach = pen_flank(ui, spec)
+    if approach:
+        if not ui._mg_sprint_batch(spec.plane, approach, timeout=14.):
+            return FAILED
+    elif not ui._mg_move_to(spec.plane, points['npc'], threshold=2.6, allow_fly=False, timeout=15.0):
         return FAILED
     trigger = ui._mg_trigger_prompt(spec, keywords=('嘟噜回巢', '挑战开始', '对话'), wait_s=3.5)
     if trigger is None:
@@ -1064,8 +1068,23 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
     obstacles = props + [a[:2] for a in animals]
     budget = Timer(float(params['gameDuration'])).start()
     ordered = _herd_order(animals, pen, props)
+    first = None
+    if spec.id == 20004 and game_lang() == 'cn' and ui._has_nav_context():
+        from tasks.explore.minigames.camps import _close_plate, _protected
+        from tasks.explore.minigames.herd_route import first_herd_approach
+        from tasks.combat.enemy import enemy_bars
+
+        first = first_herd_approach(ui, spec, ordered, pen)
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_mounted() or ui.is_flying()
+                or ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image)):
+            return FAILED
+        if _protected(ui) or _close_plate(ui.device.image):
+            return SKIP
+        if first:
+            ordered.remove(first[0])
+            ordered.insert(0, first[0])
     for i, animal in enumerate(ordered):
-        route = herd_approach(ui.minimap.position or pen, animal, pen, obstacles)
+        route = first[1:] if i == 0 and first else herd_approach(ui.minimap.position or pen, animal, pen, obstacles)
         if not route:
             return FAILED
         if budget.reached() or not ui.is_in_main() or not escort_hud(ui):
@@ -1073,8 +1092,11 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         # Braking at the flank and starting a second walk cost 38 s on 12039. Keep the
         # flank as a via point and stop only behind the animal, before measuring its marker.
         side, behind = route
-        logger.info(f'T26 pl={spec.id}: approach {i + 1}/{total} at {animal[:2]} via {side[:2]}, rear {behind[:2]}')
-        if not ui._mg_sprint_batch(spec.plane, [(side, 2.0), (behind, 1.5)], timeout=14.0):
+        flank = pen_flank(ui, spec, animal=animal) if i == 0 else None
+        batch = flank or [(side, 2.0), (behind, 1.5)]
+        logger.info(f'T26 pl={spec.id}: approach {i + 1}/{total} at {animal[:2]} via {batch[0][0][:2]}, '
+                    f'rear {batch[-1][0][:2]}')
+        if not ui._mg_sprint_batch(spec.plane, batch, timeout=14.0):
             return FAILED
         delivered = lambda goal=i + 1: _herd_advanced(ui, goal, total)
         use_reference = i == 1 and total == 3 and spec.id in (12054, 20115) and game_lang() == 'cn'
