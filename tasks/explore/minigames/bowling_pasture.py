@@ -2,6 +2,9 @@
 import math
 from itertools import combinations
 
+import cv2
+import numpy as np
+
 from tasks.explore.minigames.data import minigame_spec
 
 
@@ -28,8 +31,8 @@ def _layout(spec):
     return layout
 
 
-def _pose(layout, hits):
-    """Require three different rims in both groups, all explaining one camera heading."""
+def _pose(layout, hits, *, edge=False):
+    """Require distinct rims from both groups, all explaining one camera heading."""
     if not layout or not 3 <= len(hits) <= 8:
         return None
     candidates = []
@@ -41,7 +44,8 @@ def _pose(layout, hits):
             yaw = bearing - math.degrees(angle)
             # At 18:27:16 the three depths put the rim at y=328,322,317.
             height = 222. + 1610. / (3. + distance * math.cos(angle))
-            if abs(yaw) <= 36. and abs(height - y) <= 5.:
+            within = 37. <= yaw <= 41. if edge else abs(yaw) <= 36.
+            if within and abs(height - y) <= 5.:
                 candidates.append((yaw, x, y, score, bearing))
     evidence = {}
     for triple in combinations(candidates, 3):
@@ -57,12 +61,33 @@ def _pose(layout, hits):
             if bearing in evidence and evidence[bearing][0] != x:
                 return None
             evidence[bearing] = x, yaw
-    if not evidence:
+    if not evidence or (edge and any(sum(side * a > 0. for a in evidence) < 2 for side in (-1, 1))):
         return None
     columns, angles = zip(*evidence.values())
     if len(set(columns)) != len(columns) or max(angles) - min(angles) > .8:
         return None
     return sum(angles) / len(angles), tuple(evidence)
+
+
+def _edge_pose(layout, image, hits):
+    """Estimate a corrective pan only. The left group is outside the normal search area."""
+    from tasks.explore.minigames.bowling import _night_hits
+
+    # 07:16:23: the right triangle at x=297/323/348 cannot define a
+    # lane by itself. At this yaw the two left rims project to 116/175.
+    if (not 2 <= len(hits) <= 5 or any(not 264 <= x <= 395 for x, _, _ in hits)
+            or not any(abs(a[0] - b[0]) >= 20 for a, b in combinations(hits, 2))):
+        return None
+    candidates = list(hits)
+    for size in ((42, 10), (40, 11)):
+        candidates.extend(_night_hits(image, 20203, edge_size=size))
+    # Several maxima along one metal edge can be just five pixels
+    # apart. Use one reading per rim before fitting the two triangles.
+    rims = []
+    for hit in sorted(candidates, key=lambda row: -row[2]):
+        if all(math.dist(other[:2], hit[:2]) >= 13. for other in rims):
+            rims.append(hit)
+    return _pose(layout, rims, edge=True)
 
 
 class PastureAim:
@@ -73,6 +98,7 @@ class PastureAim:
         self.target = None
         self.sample = None
         self.tracking = False
+        self.edge = False
 
     def observe(self, image, correction=None):
         from tasks.explore.minigames.bowling import _night_hits
@@ -81,13 +107,18 @@ class PastureAim:
         if self.layout and len(hits) >= 3:
             self.tracking = True
         pose = _pose(self.layout, hits)
+        if correction is None and (self.edge or (self.target is None and pose is None)):
+            pose = _edge_pose(self.layout, image, hits)
+            if pose is not None:
+                self.edge = self.tracking = True
         if pose is None:
             return None
         yaw, bearings = pose
-        sample = image[230:560:5, 40:1160:5].tobytes()
-        if sample == self.sample:
+        sample = image[230:560:5, 40:1160:5]
+        if self.sample is not None and (np.array_equal(sample, self.sample) or (
+                self.edge and np.count_nonzero(cv2.absdiff(sample, self.sample).max(axis=2) > 20) < 8)):
             return None
-        self.sample = sample
+        self.sample = sample.copy()
         if self.target is None:
             # Require a measured outside rim on the chosen side. At 18:27
             # x=665 belonged to the inside barrel, despite being nearest to 640.
@@ -106,4 +137,13 @@ class PastureAim:
         direction = math.radians(self.target - yaw)
         depth = 3. + distance * math.cos(direction)
         x = round(640. + 640. * distance * math.sin(direction) / depth)
+        if self.edge:
+            # The edge measurement can request one left pan, never a
+            # launch. After that, only a fully aligned ordinary pose on
+            # the same column can reach the caller's two-frame check.
+            if correction is None:
+                if not 300 <= x <= 380 or self.target <= 0.:
+                    return None
+            elif correction[3] >= 0. or abs(x - 640) > 14:
+                return None
         return x, round(222. + 1610. / depth) + 14, 11.2 / (distance + 3.)

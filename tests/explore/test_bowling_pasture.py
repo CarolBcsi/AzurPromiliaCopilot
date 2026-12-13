@@ -1,6 +1,8 @@
 """PL20203: the nearest grass rim can be the inner barrel of a triangle."""
 from dataclasses import replace
 
+import cv2
+import numpy as np
 import pytest
 
 from tasks.explore.minigames import bowling, bowling_pasture as pasture
@@ -106,3 +108,100 @@ def test_other_boards_languages_and_later_rolls_keep_their_own_aim(monkeypatch, 
     monkeypatch.setattr(bowling, 'game_lang', lambda: lang)
     monkeypatch.setattr(pasture, 'PastureAim', lambda: pytest.fail('must not use the six-barrel opening'))
     assert bowling.aim_roll(_lane_ui([]), 6, remaining, 0, board=board) is None
+
+
+def _edge_frame(tick, *, missing=False, blue=True):
+    # F at 07:16:23. The three centre detections belong to one triangle.
+    # Perspective broadens the two visible rims of the other group.
+    image = _frame([(323, 329), (298, 337), (346, 339)], tick)
+    for x, y, w, h in ((116, 345, 42, 10), (175, 347, 40, 11)):
+        if missing and x == 175:
+            continue
+        rim = cv2.resize(bowling._night_rim(20203)[0], (w, h), interpolation=cv2.INTER_CUBIC).astype(float)
+        patch = np.stack((rim - 17, rim, rim + (15 if blue else -12)), axis=2)
+        image[y-h//2:y-h//2+h, x-w//2:x-w//2+w] = np.clip(patch, 0, 255)
+    return image
+
+
+def test_20203_far_left_group_can_only_suggest_an_off_centre_view():
+    image = _edge_frame(20)
+    hits = bowling._night_hits(image, 20203)
+    aim = pasture.PastureAim()
+    assert len(hits) == 3 and pasture._pose(aim.layout, hits) is None
+    yaw, bearings = pasture._edge_pose(aim.layout, image, hits)
+    assert yaw == pytest.approx(39.18, abs=.05)
+    assert sum(a < 0 for a in bearings) == 2 and sum(a > 0 for a in bearings) == 3
+    assert aim.observe(image)[0] == pytest.approx(342, abs=1.)
+    assert aim.tracking and aim.edge
+    assert aim.observe(image.copy()) is None
+    assert aim.observe(_edge_frame(23)) is None
+
+
+@pytest.mark.parametrize('bad', [
+    'one_left', 'duplicate', 'weak', 'conflict', 'height', 'wrong_side', 'outside', 'single_right', 'brown',
+])
+def test_20203_edge_rejects_an_ambiguous_second_triangle(monkeypatch, bad):
+    image = _edge_frame(20, missing=bad == 'one_left', blue=bad != 'brown')
+    hits = bowling._night_hits(image, 20203)
+    if bad == 'single_right':
+        hits = [(298, 337, .92), (293, 338, .84)]
+    if bad == 'wrong_side':
+        hits.append((590, 322, .91))
+    if bad in ('duplicate', 'weak', 'conflict', 'height', 'outside'):
+        left = [(116, 345, .86), (175, 347, .78)]
+        if bad == 'duplicate':
+            left[-1] = (111, 345, .84)
+        if bad == 'weak':
+            hits = [(x, y, .79) for x, y, _ in hits]
+            left[0] = (116, 345, .79)
+        if bad == 'conflict':
+            left[-1] = (201, 347, .92)
+        if bad == 'height':
+            left[-1] = (175, 358, .92)
+        if bad == 'outside':
+            left = [(99, 348, .86), (128, 353, .83)]
+        monkeypatch.setattr(bowling, '_night_hits', lambda *args, **kw: left)
+    assert pasture._edge_pose(pasture.PastureAim().layout, image, hits) is None
+
+
+@pytest.mark.parametrize('case', [
+    'one', 'frozen', 'repeat', 'stale', 'one_new', 'wrong_column', 'unsettled', 'missing', 'other_turn',
+    'changed_count', 'overhead', 'blocked', None,
+])
+def test_20203_edge_turn_requires_two_new_regular_aligned_views(monkeypatch, case):
+    frames = [_edge_frame(20), _edge_frame(80), _frame(RIGHT, 140), _frame(RIGHT, 200)]
+    if case == 'one':
+        frames = frames[:1]
+    if case == 'frozen':
+        frames = [frames[0], frames[0].copy()]
+    if case == 'repeat':
+        frames[2:] = [_edge_frame(120), _edge_frame(180), _edge_frame(245)]
+    if case == 'stale':
+        frames[3] = frames[2].copy()
+    if case == 'one_new':
+        frames.pop()
+    if case == 'wrong_column':
+        frames[2:] = [_frame(LEFT, 140), _frame(LEFT, 200)]
+    if case == 'unsettled':
+        frames[2:] = [_frame(AFTERNOON, 140), _frame(AFTERNOON, 200)]
+    if case == 'missing':
+        frames[2:] = [_frame(RIGHT[:2], 140), _frame(RIGHT[:2], 200)]
+    if case == 'overhead':
+        frames[-1] = _frame(RIGHT, 200, overhead=True)
+    reads = [(0, 3)] * len(frames)
+    if case in ('other_turn', 'changed_count'):
+        reads[3] = (0, 2) if case == 'other_turn' else (1, 3)
+    monkeypatch.setattr(bowling, 'read_rolls', lambda *a: reads.pop(0))
+    ui = _lane_ui(frames)
+    if case == 'blocked':
+        ui._mg_is_challenge_hud.side_effect = [True, True, True, False]
+    result = bowling.aim_roll(ui, 6, 3, 0, board=20203)
+    if case is None:
+        assert result[:2] == pytest.approx((0, 640), abs=1.)
+    else:
+        assert result is None
+    if case in ('one', 'frozen'):
+        ui.joystick.camera_turn.assert_not_called()
+    else:
+        ui.joystick.camera_turn.assert_called_once_with(pytest.approx(-21., abs=.3))
+    ui.device.touch.down.assert_not_called()

@@ -186,7 +186,7 @@ def _night_rim(board):
     return face[5:14, 5:39], 14, face.shape[1] / 68
 
 
-def _night_hits(image, board):
+def _night_hits(image, board, *, edge_size=None):
     """Keep the original centre coordinates of the visible metal rims."""
     if board not in (20095, 20203) or game_lang() != 'cn':
         return []
@@ -194,12 +194,21 @@ def _night_hits(image, board):
     if rim is None:
         return []
     patch = rim[0]
-    grey = cv2.cvtColor(image[275:380, 180:1100], cv2.COLOR_RGB2GRAY)
+    if edge_size is None:
+        x1, y1, x2, y2 = 180, 275, 1100, 380
+    elif board == 20203 and edge_size in ((42, 10), (40, 11)):
+        # A 39° opening view puts the left pair beyond the normal
+        # aiming window. This search is only for reorienting the camera.
+        x1, y1, x2, y2 = 72, 300, 398, 370
+        patch = cv2.resize(patch, edge_size, interpolation=cv2.INTER_CUBIC)
+    else:
+        return []
+    grey = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY)
     scores = cv2.matchTemplate(grey, patch, cv2.TM_CCOEFF_NORMED)
     peaks = (scores >= .735) & (scores == cv2.dilate(scores, np.ones((9, 9), np.uint8)))
     hits = []
     for v, u in zip(*np.where(peaks)):
-        x, y = 180 + int(u) + patch.shape[1] // 2, 275 + int(v) + patch.shape[0] // 2
+        x, y = x1 + int(u) + patch.shape[1] // 2, y1 + int(v) + patch.shape[0] // 2
         # Two bright lines separated by a dark blue band above a green body.
         red, green, blue = np.median(image[y-10:y+15, x-8:x+8], axis=1).T
         upper = 4 + int(np.argmax(green[4:10]))
