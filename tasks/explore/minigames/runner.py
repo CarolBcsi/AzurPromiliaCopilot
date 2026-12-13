@@ -2478,6 +2478,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 # The nest or the sign may have little space to land. Both
                 # the original challenge and the staging point must be accessible.
                 adjusted = {28: escort_route_target, 29: stronghold_route_target, 31: crate_route_target}
+                if 28 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                    from tasks.explore.minigames.cage_entrance import entrance_target
+
+                    adjusted[28] = lambda t: entrance_target(self, t)
                 if 3 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
                     from tasks.explore.minigames.purification_entry import purification_target
 
