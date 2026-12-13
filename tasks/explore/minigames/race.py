@@ -927,13 +927,20 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                             and fix.local and confirmed == score == index and not advanced):
                         from tasks.map.control.joystick import walk_pulse
 
-                        flanked.add(index)
                         side = _ground_flank(ui, here, seed)
-                        if side is not None and not timer.reached() and timer.current_time() - elapsed < .75:
+                        # PL10039: the first counter read at the tree took .94s.
+                        # Stay released within the same 3.5s brake window and
+                        # recompute both legs on a fresh fix before spending the step.
+                        now = timer.current_time()
+                        if side is not None and game_lang() == 'cn' and (now - elapsed >= .75 or now - braking > 3.5):
+                            previous = here
+                            continue
+                        if side is not None and not timer.reached() and now - elapsed < .75:
                             stick.release()
                             angle = bearing(here, side) - fix.camera - GotoController.CONE_OFFSET
                             logger.info(f'T02: blocked approach to seed {index + 1}, step towards {side}')
                             walk_pulse(ui.device, angle, 350)
+                            flanked.add(index)
                             braking = controller = previous = None
                             continue
                     # Two stable fixes after release. Recompute the heading from the stopped

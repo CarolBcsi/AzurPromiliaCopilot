@@ -339,6 +339,59 @@ def test_t02_pl10039_stalled_tree_can_only_prompt_one_side_step_per_seed(monkeyp
     ui.joystick.__exit__.assert_called_once()
 
 
+@pytest.mark.parametrize('next_frame', ['fresh', 'gate', 'stale', 'global', 'score', 'moved', 'jp'])
+def test_t02_pl10039_slow_ocr_must_recheck_the_tree_before_a_side_step(monkeypatch, clock, next_frame):
+    from tasks.map.route.walk import load_walk
+
+    ui = _ui()
+    ui.minimap.plane = 100000
+    ui.nav_walk.side_effect = load_walk
+    ui.is_flying.return_value = False
+    ui.nav_flight_clear_of_gates.side_effect = lambda *a: not (next_frame == 'gate' and ui.step >= 6)
+    monkeypatch.setattr(race, 'game_lang', lambda: 'jp' if next_frame == 'jp' else 'cn')
+    course = race.Course.from_spec(minigame_spec(10039))
+    # 15:47:32–38, seed two. The first stationary counter read took
+    # .937s from capture. The mount is still behind 2.94m of tree trunk.
+    points = [(-402.83, -457.24), (-401.58, -449.67), (-400.32, -439.08), (-400.8, -439.17),
+              (-400.79, -439.18), (-400.8, -439.18)]
+    points.extend([(-400.84, -439.13)] * 5)
+    intervals = (.81, 1.47, 1.91, 1.35, 1.07, .77, .64, .69, .64, .68, 1.03)
+    slow = []
+    seen = []
+    pulses = []
+
+    def frames(**kw):
+        for ui.step, point in enumerate(points):
+            clock.tick(intervals[ui.step])
+            if ui.step >= 6 and next_frame == 'moved':
+                point = (-396., -434.4)
+            fix = _fix(*point)
+            fix.local = not (ui.step >= 6 and next_frame == 'global')
+            ui.minimap.update.return_value = fix
+            yield
+
+    def score(image):
+        seen.append(ui.step)
+        if ui.step == 5 or (ui.step > 5 and next_frame == 'stale'):
+            clock.tick(.937)
+            slow.append(ui.step)
+        count = 2 if next_frame == 'score' and ui.step >= 6 else int(ui.step > 0)
+        return count, 15 - count, 15
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', score)
+    monkeypatch.setattr('tasks.map.control.joystick.walk_pulse', lambda *args: pulses.append((ui.step, args)))
+    assert not race._race(ui, course, Timer(90).start())
+    assert slow and slow[0] == 5
+    assert len(pulses) == int(next_frame == 'fresh')
+    if pulses:
+        step, (_, heading, duration) = pulses[0]
+        assert step == 6 and step in seen
+        assert 115 < heading < 122 and duration == 350
+    ui._mg_claim_all_rewards.assert_not_called()
+    ui.joystick.__exit__.assert_called_once()
+
+
 def test_t02_pl10039_rechecks_missed_seed_from_the_counter(monkeypatch, clock):
     ui = _ui()
     course = race.Course((0, 0, 0), (0, 0, 0), ((0, 8, 0), (0, 25, 0)), 0, 30, 50)
