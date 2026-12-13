@@ -39,7 +39,7 @@ from alasio.ext.env import set_project_root
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 set_project_root(os.path.join(ROOT, 'gui.py'), up=1)
 
-from alasio.assets.model.folder import AssetFolder  # noqa: E402
+from alasio.assets.model.folder import AssetFolder as AlasioAssetFolder  # noqa: E402
 from alasio.assets.model.parser import MetaAsset, MetaTemplate  # noqa: E402
 from alasio.base.image.color import get_color  # noqa: E402
 from alasio.base.image.imfile import crop, image_load  # noqa: E402
@@ -50,6 +50,27 @@ from alasio.logger import logger  # noqa: E402
 
 MATCH_METHODS = ('match_template', 'match_color', 'match_template_color',
                  'match_template_luma', 'match_template_luma_color')
+
+
+class AssetFolder(AlasioAssetFolder):
+    def _template_codegen(self, gen, template):
+        # Alasio emits a raw area/color line with no comma before per-template overrides.
+        overrides = ('search', 'button', 'match', 'similarity', 'colordiff')
+        if all(getattr(template, key) is None for key in overrides):
+            return super()._template_codegen(gen, template)
+        args = []
+        if template.lang:
+            args.append(f'lang={template.lang!r}')
+        if template.frame != 1:
+            args.append(f'frame={template.frame!r}')
+        for key in ('area', 'search', 'color', 'button', 'match', 'similarity', 'colordiff'):
+            value = getattr(template, key)
+            if value is not None:
+                args.append(f'{key}={value if key == "match" else repr(value)}')
+        with gen.Object(cls='Template'):
+            gen.Raw(', '.join(args))
+            if template.source:
+                gen.Comment(f'source={template.source!r}')
 
 
 def get_folder(path):
