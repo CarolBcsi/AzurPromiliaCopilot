@@ -6,6 +6,7 @@ import time
 import cv2
 import numpy as np
 from alasio.base.exception import GameStuckError
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
@@ -572,6 +573,38 @@ def _wait_result(ui, spec):
     return False
 
 
+def _wait_plaza_clear(ui, spec, here):
+    """PL12055: wait out the sunlit sand at the sign. Never unlock or strike from these observations."""
+    from tasks.explore.minigames.mole_sand import _white_icons
+
+    if (spec.id != 12055 or spec.plane != 100000 or game_lang() != 'cn'
+            or getattr(ui, '_mole_sign_read', None) != spec.id or math.dist(here, (-215.57, -575.68)) > 1.):
+        return False
+    clear = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(18., count=3)):
+        image = ui.device.image
+        if (getattr(image, 'shape', None) != (720, 1280, 3) or not _round_hud(ui, spec)
+                or ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_field_combat() or ui.is_combo()
+                or ui.is_auto_fighting() or ui.is_mounted() or ui.is_flying() or enemy_bars(image)):
+            return False
+        fix = ui.minimap.update(image, rotation=False)
+        if (not fix.local or fix.plane != spec.plane or fix.position is None or fix.camera is None
+                or not (fix.similarity >= .68 and fix.inlier >= .42 and math.dist(fix.position, here) <= .25)
+                or _protected(ui)):
+            return False
+        if ui.is_field_locked_on() or not _white_icons(image):
+            clear = None
+            continue
+        if OCR_MOLE_GOAL.ocr_single_line(image) != (0, 10, 10):
+            return False
+        sample = image[120:540:8, 240:1060:8]
+        if (clear is not None and abs(angle_diff(clear[0], fix.camera)) < 6.
+                and np.count_nonzero(cv2.absdiff(clear[1], sample).max(axis=2) > 20) >= 8):
+            return True
+        clear = fix.camera, sample.copy()
+    return False
+
+
 def _play(ui, spec, holes):
     """The normal world menu disappears while the timed HUD owns the screen."""
     params = spec.parsed_params()
@@ -633,6 +666,12 @@ def _play(ui, spec, holes):
         if _protected(ui):
             return SKIP
         if _locked(ui) or enemy_bars(ui.device.image) or ui.is_mounted() or ui.is_flying():
+            if (not sand_reviewed and spec.id == 12055 and not (score or attempted or moves or steps or turns)
+                    and _locked(ui) and not ui.is_mounted() and not ui.is_flying() and not enemy_bars(ui.device.image)):
+                sand_reviewed = True
+                if _wait_plaza_clear(ui, spec, fix.position):
+                    previous = last_pan = staged = None
+                    continue
             if (not sand_reviewed and spec.id == 20015 and game_lang() == 'cn'
                     and not (score or attempted or moves or steps or turns)):
                 from tasks.explore.minigames.mole_sand import review_sand_view
