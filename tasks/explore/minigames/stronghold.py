@@ -35,7 +35,7 @@ def _checked(image, y):
     return np.count_nonzero((green > 120) & (green - red > 45) & (green - blue > 8)) >= 60
 
 
-def progress(ui, groups, spec=None):
+def progress(ui, groups, spec=None, raw=None):
     # PL20322: six consecutive views against a sunlit rock scored
     # .699–.746 in luma, while the white title glyphs stayed above .92.
     # Only the heading uses this fallback. The treasure label, both
@@ -55,6 +55,8 @@ def progress(ui, groups, spec=None):
         cleared = _counter(read_green_count(image, spec), groups)
     if cleared is None or found is None:
         return None
+    if raw is not None:
+        raw.extend((cleared, found))
     if (cleared == groups) != _checked(image, 263) or bool(found) != _checked(image, 291):
         return None
     return cleared, found
@@ -703,6 +705,7 @@ def clear_stronghold(ui, spec):
     from tasks.combat.field import FIELD_ENGAGE
     from tasks.explore.minigames.camps import _close_plate
     from tasks.explore.minigames.stronghold_edge import guard_bout, guard_destination, upper_approach, upper_arrival
+    from tasks.explore.minigames.stronghold_glow import GlowWait
     from tasks.map.resource.resource import angle_diff, bearing
 
     treasure = spec.objects_by_spawner(6040908, 6040909)
@@ -744,13 +747,24 @@ def clear_stronghold(ui, spec):
     bouts = 0
     reviewed = False
     local_review = False
+    glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
     for _ in ui.loop(skip_first=False, timeout=220.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
         if (ui.field_special_kibo() is not None or ui.field_kibo_plates()
                 or ((rechecked or lookout or road or reviewed or local_review) and _close_plate(ui.device.image))):
             return SKIP
-        state = _objectives(ui, spec, len(guards))
+        if glow is None:
+            state = _objectives(ui, spec, len(guards))
+        else:
+            raw = []
+            state = progress(ui, len(guards), spec, raw)
+            decision = glow.observe(ui, spec, state, deadline, raw=tuple(raw))
+            if decision == 'waiting':
+                previous = None
+                continue
+            if decision in (FAILED, SKIP):
+                return decision
         if (rechecked or lookout) and (state is None or state[0] < len(guards) - 1 or time.monotonic() >= deadline
                                       or ui.is_mounted() or ui.is_flying()):
             return FAILED
@@ -865,6 +879,12 @@ def clear_stronghold(ui, spec):
             # A lone passing bar can disappear before FieldCombat sees it.
             # End that first look before its 8s search walk can start.
             limit = 24. if engaged else FIELD_ENGAGE - 1.
+            if spec.id == 20322 and game_lang() == 'cn' and state == (0, 0) and not engaged and not bouts:
+                from tasks.explore.minigames.stronghold_contact import observe_contact
+
+                limit = observe_contact(ui, spec, fix, deadline)
+                if limit in (FAILED, SKIP):
+                    return limit
             result = guard_bout(ui, spec, timeout=min(budget, limit))
             bouts += 1
             if result in ('shiny', 'shiny_starlink', 'avoid'):
