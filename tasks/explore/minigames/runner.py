@@ -2101,6 +2101,12 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         self.device.click_record_clear()
                     if hasattr(self, 'ui_goto_main'):
                         self.ui_goto_main()
+        # A lower-tier reward can advance the regional total without
+        # completing our separate three-star objective.
+        changed = getattr(self, '_mg_changed_planes', None)
+        if (changed is not None and spec.counts_for_exploration
+                and (res == DONE or self.chest_count > before_chests)):
+            changed.add(spec.plane)
         self._mg_stats_record(spec, res)
         return res
 
@@ -2226,6 +2232,32 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 sync_explore_dashboard(self.config, rec, panel_store=panel_store)
         return rec
 
+    def _refresh_challenge_panels(self, record, planes):
+        """Refresh only maps with a result since the pre-challenge audit."""
+        from tasks.explore.panel import RegionExploreStats, audit_plane_explore_panel, reconcile_route_record
+
+        if not planes or not self._auto_calibrate_enabled():
+            return
+        for plane in sorted(planes):
+            if plane not in (100000, 101000):
+                continue
+            self.device.screenshot()
+            if (not self.is_in_main() or self.appear(POPUP_CONFIRM) or self.is_field_combat()
+                    or self.is_combo() or self._mg_is_challenge_hud()):
+                logger.info('WorldMinigames: defer regional audit until the world HUD is clear')
+                return
+            # The panel reader persists the full snapshot. Leave unrelated
+            # collections alone when reconciling this challenge-only pass.
+            rows = audit_plane_explore_panel(self, plane)
+            challenges = [
+                RegionExploreStats(plane, row.region_id, row.region_cn, challenge=row.challenge)
+                for row in rows if row.plane == plane and row.challenge is not None
+            ]
+            if challenges:
+                reconcile_route_record(record, challenges, reopen_chest_on_sub100=False,
+                                       reopen_done_min_age=4 * 3600., reopen_failed_min_age=900.)
+                record.save()
+
     def sweep_easy_to_hard(
         self,
         planes: Iterable[int] = (100000, 101000),
@@ -2239,6 +2271,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         tier order (`MINIGAME_EASY_TO_HARD_TIERS`) across `planes`.
         """
         rec = record if record is not None else RouteRecord.for_config(self.config.config_name)
+        self._mg_changed_planes = set()
         # The kinds that clear first, one kind after the other; a kind that failed over and over today rests
         order = self.mg_stats().order(MINIGAME_EASY_TO_HARD_TIERS, time.time())
         # Sort stably inside the two groups. Optional field rewards have no bearing on the
@@ -2261,4 +2294,6 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if self.mg_stats().resting(ptype, time.time()):
                 logger.warning(f'Explore Challenges T{ptype:02d} failed {self.mg_stats().types[ptype]["failed_today"]} '
                                f'times today without a clear, it rests until the next server day')
+        changed, self._mg_changed_planes = self._mg_changed_planes, None
+        self._refresh_challenge_panels(rec, changed)
         return rec

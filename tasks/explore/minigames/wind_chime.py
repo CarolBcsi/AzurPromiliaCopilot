@@ -13,6 +13,7 @@ from tasks.combat.field import FIGHT_KIBO
 from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.race import crossed
 from tasks.map.control.waypoint import GotoController, Waypoint
+from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 ENTRY_ROWS = ('风铃草', '光点群息灵', '调查', '調べる')
@@ -37,7 +38,7 @@ def _active(ui):
 
 def _position(ui):
     fix = ui.minimap.update(ui.device.image, rotation=False)
-    if fix.position is None or fix.similarity < .68 or fix.inlier < .42:
+    if fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42:
         return None
     return fix
 
@@ -196,6 +197,21 @@ def _crossings(previous, here, path, index):
     return index
 
 
+def _running_aim(previous, here, target, elapsed):
+    """Aim from the estimated position when the turn takes effect, never use it to count a flower."""
+    if previous is None or not .18 <= elapsed <= 1.15:
+        return None
+    drift = math.dist(previous, here)
+    gap = math.dist(here, target[:2])
+    if not (1. <= drift <= 8. and 3. <= drift / elapsed <= 8. and gap >= 2.):
+        return None
+    # PL10113: 4 m flower spacing. Continuing the old input through
+    # the next turn can carry us across the chord but outside the flower.
+    ratio = min(.18 / elapsed, .5 * gap / drift)
+    ahead = tuple(a + (a - b) * ratio for a, b in zip(here, previous))
+    return bearing(ahead, target)
+
+
 def _sprint(ui, path, budget):
     """Direct minimap steering. A 5.9 m leg at PL10114 previously expanded into 12 via points."""
     previous = None
@@ -203,6 +219,7 @@ def _sprint(ui, path, budget):
     controller = None
     lost = Timer(2.5)
     missing = 0
+    last_time = 0.
     ui.device.screenshot_interval_set(ui.GOTO_SCREENSHOT_INTERVAL)
     try:
         with ui.joystick as stick:
@@ -225,8 +242,6 @@ def _sprint(ui, path, budget):
                 lost.clear()
                 here = fix.position
                 ui.nav_height_track(here)
-                if not fix.local:
-                    previous = None
                 reached = _crossings(previous, here, path, index)
                 if reached != index:
                     index = reached
@@ -238,20 +253,23 @@ def _sprint(ui, path, budget):
                     stick.release()
                     previous = controller = None
                     continue
-                previous = here
                 target = path[index]
+                now = budget.current_time()
+                aim = _running_aim(previous, here, target, now - last_time)
+                previous, last_time = here, now
                 if controller is None:
                     waypoint = Waypoint(target[:2], threshold=1.45, height=target[2], precise=True, timeout=9.)
                     controller = GotoController(waypoint, end=False)
                 controller.camera_hint(fix.camera)
-                command = controller.step(here, budget.current_time(), local=fix.local)
+                command = controller.step(here, now, local=fix.local)
                 if command.action in ('steer', 'jump'):
                     stick.camera = command.camera
-                    stick.steer(command.bearing, run=True)
+                    stick.steer(aim if aim is not None and command.action == 'steer' else command.bearing, run=True)
                     if command.action == 'jump':
                         stick.jump()
                 elif command.action == 'release':
                     stick.release()
+                    previous = None
                 elif command.is_end:
                     logger.info(f'T06: flower {index + 1} {command.action} at {here}')
                     return False

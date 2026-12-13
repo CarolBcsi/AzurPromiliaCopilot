@@ -416,6 +416,35 @@ def test_t28_pl11007_has_a_walkable_lookout_beyond_the_arrow():
     assert not line.is_blocked and not line.water and not line.steep
 
 
+@pytest.mark.parametrize('bad', ['one_frame', 'moved', 'plate', 'timeout', 'still_waiting', 'no_chest', None])
+def test_t28_20085_waiting_at_delivery_requires_verified_active_encounter_and_reward(monkeypatch, bad):
+    from tasks.explore.minigames import camps
+
+    spec = minigame_spec(20085)
+    ui = _ui(spec)
+    end = spec.object_world_pos(spec.objects_by_tag('trigger03')[0])
+    ui.device.image = object()
+    ui.is_mounted = lambda: False
+    ui.field_kibo_plates = lambda: [object()] if bad == 'plate' else []
+    ui.field_fight = lambda **kw: ui.fights.append(kw) or ('timeout' if bad == 'timeout' and len(ui.fights) > 1
+                                                        else 'win')
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(930., 1210.) if bad == 'moved' else (949.57, 1210.1), local=True, similarity=.98, inlier=.73)
+    if bad == 'one_frame':
+        ui.loop = lambda **kwargs: range(1)
+    monkeypatch.setattr(camps, '_close_plate', lambda _: False)
+    monkeypatch.setattr(escort, '_guard_signal', lambda _: ui.minimap.position == end[:2])
+    monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: (
+        (1, 1) if len(ui.fights) == 2 and bad != 'still_waiting' else (1, 0)))
+    claimed = []
+    monkeypatch.setattr(escort, 'claim_escort_chest', lambda *_: claimed.append(True) or bad != 'no_chest')
+    assert ui.solve_t28_chick_escort(spec) == (DONE if bad is None else FAILED)
+    assert bool(claimed) == (bad in (None, 'no_chest'))
+    assert len(ui.fights) == (1 if bad in ('one_frame', 'moved', 'plate') else 2)
+    if len(ui.fights) == 2:
+        assert ui.fights[1] == {'provoke': False, 'timeout': 80, 'shiny_action': 'abort'}
+
+
 def test_t28_escort_order_all_layouts(monkeypatch):
     for spec in minigame_specs(types=[28]):
         ui = _ui(spec)

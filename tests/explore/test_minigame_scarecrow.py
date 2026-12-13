@@ -71,6 +71,48 @@ def test_scarecrow_requires_prompt_and_waits_for_later_waves(monkeypatch):
         ui.device.screenshot_interval_set.assert_called_once_with()
 
 
+def test_scarecrow_20396_reads_a_ready_prompt_before_turning_away(monkeypatch):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['prompt', 'prompt', 'empty', 'empty'])
+    # 12:18:44: four valid 调查 rows were lost by an unnecessary step.
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(592.2, 727.45), similarity=.97, inlier=.71, camera=351.)
+    ui._mg_face_nearby = Mock()
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda image, **kw: ('调查', 'investigate'))
+    dummy = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
+    assert scarecrow._start(ui, spec, dummy) == 'triggered'
+    assert ui.actions == ['investigate']
+    ui._mg_face_nearby.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['combat', 'auto', 'special', 'popup', 'far', None])
+def test_scarecrow_faces_the_dummy_only_after_steady_safe_misses(monkeypatch, bad):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['empty'] * 4 + ['prompt'] * 2)
+    ui._mg_face_nearby = Mock()
+    if bad == 'combat':
+        ui.is_field_combat = lambda: True
+    elif bad == 'auto':
+        ui.is_auto_fighting = lambda: True
+    elif bad == 'special':
+        ui.field_special_kibo = lambda: 'special' if ui.now >= 2 else None
+    elif bad == 'popup':
+        ui.appear = lambda a, **kw: a == scarecrow.POPUP_CONFIRM
+    elif bad == 'far':
+        ui.minimap.update = lambda *a, **k: SimpleNamespace(
+            position=(593., 736.), similarity=.97, inlier=.71, camera=351.)
+    dummy = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
+    result = scarecrow._start(ui, spec, dummy)
+    if bad:
+        ui._mg_face_nearby.assert_not_called()
+        assert result in (SKIP, FAILED)
+        assert not ui.actions
+    else:
+        assert result == 'triggered'
+        ui._mg_face_nearby.assert_called_once_with(dummy)
+        assert ui.actions == ['repair']
+
+
 @pytest.mark.parametrize('frames, actions, expected', [
     (['empty'] * 5, [], FAILED),
     (['prompt', 'empty', 'prompt'], [], FAILED),
@@ -163,7 +205,7 @@ def test_scarecrow_unverified_target_never_starts_manual_input(monkeypatch, reas
         ui.is_combo = lambda: True
         monkeypatch.setattr(scarecrow, 'enemy_bars', lambda _: [])
     elif reason == 'auto':
-        ui.is_auto_fighting = lambda: True
+        ui.is_auto_fighting = lambda: ui.device.image == 'wave'
     else:
         ui.minimap.update = lambda *a, **k: SimpleNamespace(
             position=None if ui.now >= 5 else spec.pos[:2], similarity=.95, inlier=.8, camera=None)
@@ -258,6 +300,46 @@ def test_scarecrow_close_attacker_needs_level_and_shaded_fill(monkeypatch):
     assert scarecrow._wave_bars(frame) == [scarecrow.EnemyBar(864, 134, 112, 10)]
     frame[134:136, 864:976] = (230, 68, 87)
     assert not scarecrow._wave_bars(frame)
+
+
+@pytest.mark.parametrize('x,y,w,h', [(1016, 204, 82, 3), (884, 274, 227, 12), (886, 200, 47, 3)])
+def test_scarecrow_right_flank_requires_disc_glyph_level_and_bar(monkeypatch, x, y, w, h):
+    # 20396_104139, three distances of a Lv.51 attacker against the wheat.
+    import cv2
+
+    monkeypatch.setattr(scarecrow, 'enemy_bars', lambda _: [])
+    frame = np.full((720, 1280, 3), (45, 70, 90), np.uint8)
+    frame[y:y+h, x:x+w] = (213, 77, 93)
+    frame[y, x:x+w] = (235, 155, 141)
+    assert not scarecrow._wave_bars(frame)
+    size = max(20, h * 5)
+    cx, cy = x + size // 4, y - size // 2
+    cv2.circle(frame, (cx, cy), size // 4, (239, 145, 61), -1)
+    assert not scarecrow._wave_bars(frame)
+    frame[cy-2:cy+2, cx-2:cx+2] = 241
+    assert not scarecrow._wave_bars(frame)
+    frame[cy-1:cy+2, x+size:x+size+3] = 172
+    assert scarecrow._wave_bars(frame) == [scarecrow.EnemyBar(x, y, w, h)]
+    # A bright field next to the badge, a flat streak and a bar over the
+    # portraits themselves must not provide the extra sighting.
+    sky = frame.copy()
+    sky[y-size:y-2, x+int(.75*size):x+w] = 211
+    assert not scarecrow._wave_bars(sky)
+    assert not scarecrow._wave_bars(np.roll(frame, 1095 - x, axis=1))
+    frame[y, x:x+w] = (213, 77, 93)
+    assert not scarecrow._wave_bars(frame)
+
+
+def test_scarecrow_20396_overlap_does_not_inflate_attacker_count(monkeypatch):
+    # Same bar in both the left and central windows at x=252 / 253.
+    monkeypatch.setattr(scarecrow, 'enemy_bars', lambda _: [])
+    frame = np.full((720, 1280, 3), (45, 70, 90), np.uint8)
+    frame[176:179, 252:345] = (213, 77, 93)
+    frame[176, 252:345] = (236, 145, 121)
+    frame[163:169, 262:276] = 240
+    frame[182, 252:345] = 240
+    bars = scarecrow._wave_bars(frame)
+    assert len(bars) == 1 and bars[0].y == 176 and abs(bars[0].x - 252) <= 1
 
 
 def test_scarecrow_combo_can_link_fresh_bars_but_never_replace_them(monkeypatch):

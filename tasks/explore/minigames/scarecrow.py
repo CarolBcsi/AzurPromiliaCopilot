@@ -5,6 +5,7 @@ import time
 
 import cv2
 import numpy as np
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
@@ -64,6 +65,39 @@ def _edge_bars(image, mask):
             yield EnemyBar(x, y, w, h)
 
 
+def _right_bars(image, mask):
+    """PL20396: the right flank crosses the portrait mask as the birds approach."""
+    strip = cv2.morphologyEx(mask[100:318, 785:1120], cv2.MORPH_OPEN, np.ones((1, 35), np.uint8))
+    _, _, stats, _ = cv2.connectedComponentsWithStats(strip)
+    for x, y, w, h, area in stats[1:].tolist():
+        x, y = x + 785, y + 100
+        if not (800 <= x <= 1040 and 3 <= h <= 14 and 40 <= w <= 240 and area >= .88 * w * h):
+            continue
+        fill = image[y:y+h, x:x+w]
+        # A red effect is not the vertical gradient of a framed health bar.
+        border = max(image[y-3:y-1, x:x+w, 0].mean(), image[y+h+1:y+h+3, x:x+w, 0].mean())
+        if (fill[..., 0].mean() - border < 60 or fill[0, :, 1].mean() - fill[-1, :, 1].mean() < 55
+                or fill[..., 0].mean() < 170):
+            continue
+        # In the recorded wave the orange element disc spans 7..38 px, with
+        # its own pale glyph and a separate white Lv.51 label to the right.
+        size = max(20, h * 5)
+        above = image[y-size:y-2, x:x+min(w, 3 * size)]
+        warm = cv2.inRange(cv2.cvtColor(above, cv2.COLOR_RGB2HSV), (7, 78, 129), (25, 255, 255))
+        icon = warm[:, :int(.75 * size)]
+        _, _, parts, _ = cv2.connectedComponentsWithStats(icon)
+        if not any(px <= 3 and .28 * size <= a <= .72 * size and .25 * size <= b <= .8 * size
+                   and .60 <= a / b <= 1.4 and count >= .4 * a * b for px, _, a, b, count in parts[1:].tolist()):
+            continue
+        light = above.min(axis=2)
+        split = int(.75 * size)
+        # The distant Lv.51 behind the wheat (10:42:04) has nine light
+        # pixels on a dark background. A bright sky alone is not a label.
+        label = light[:, split:]
+        if (light[:, :split] > 175).sum() >= 8 and (label > 155).sum() >= 8 and (label < 140).mean() > .65:
+            yield EnemyBar(x, y, w, h)
+
+
 def _wave_bars(image):
     """The airborne elite has a white secondary gauge even when the timer hides its level."""
     bars = enemy_bars(image)
@@ -73,6 +107,7 @@ def _wave_bars(image):
     r, g, b = cv2.split(top)
     mask = ((r > 130) & (cv2.subtract(r, g) > 51) & (cv2.subtract(r, b) > 32)).astype(np.uint8)
     bars.extend(_edge_bars(top, mask))
+    bars.extend(_right_bars(top, mask))
     mask[:65, 472:802] = 0  # Orange timer. PL20396's red gauge starts at y=65.
     mask[:205, :240] = mask[205:, :330] = mask[160:, 1080:] = 0
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((1, 27), np.uint8))
@@ -99,7 +134,13 @@ def _wave_bars(image):
             continue
         if light[peak] - max(light[peak-2:peak].min(), light[peak+1:peak+3].min()) >= 45:
             bars.append(EnemyBar(x, y, w, h))
-    return sorted(bars, key=lambda bar: -bar.w)
+    # The sides overlap the central search. PL20396 returned one bar twice
+    # at (252,176) and (253,176), incorrectly suggesting a group to the controller.
+    distinct = []
+    for bar in sorted(bars, key=lambda b: -b.w):
+        if not any(abs(b.y - bar.y) <= 2 and abs(b.x - bar.x) <= 3 for b in distinct):
+            distinct.append(bar)
+    return distinct
 
 
 def _opening_view(anchor, spawns):
@@ -176,10 +217,13 @@ def _start(ui, spec, dummy):
     ui._mg_dismount()
     if not ui._mg_move_to(spec.plane, dummy, threshold=2., allow_fly=False, timeout=10.):
         return FAILED
-    ui._mg_face_nearby(dummy)
+    # PL20396: the first four frames already offered 调查 at 1.35 m.
+    # Turning the character first put the dummy behind it and lost the row.
+    faced = False
+    empty = 0
     previous = None
     actions = ('修复', '修复稻草人', '守护稻草人', '调查', '坚守之志', '开始挑战')
-    for _ in ui.loop(skip_first=False, timeout=6.):
+    for _ in ui.loop(skip_first=False, timeout=Timer(7., count=4)):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
         if _protected(ui) or _close_plate(ui.device.image):
@@ -187,15 +231,22 @@ def _start(ui, spec, dummy):
         here = _position(ui)
         if here is None or math.dist(here, dummy[:2]) > 3.:
             previous = None
+            empty = 0
             continue
         if _active(ui):
             return 'active'
+        if ui.is_field_combat() or ui.is_auto_fighting():
+            return FAILED
         row = find_safe_interact_row(ui.device.image, keywords=actions)
         name = row[0] if row and row[0] in actions else None
         if name and previous == name:
             logger.info(f'T23 pl={spec.id}: {name}')
             ui.device.click(row[1])
             return 'triggered'
+        empty = empty + 1 if not row else 0
+        if empty == 2 and not faced:
+            ui._mg_face_nearby(dummy)
+            faced = True
         previous = name
     return FAILED
 

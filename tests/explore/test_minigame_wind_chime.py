@@ -1,4 +1,5 @@
 """T06 short flower segments, terrain breaks and evidence of the finish chest."""
+import math
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -252,6 +253,74 @@ def test_t06_pl10113_interpolates_short_legs_in_order_only():
     assert wind._crossings(None, path[2][:2], path, 1) == 1
     assert wind._crossings(path[2][:2], path[0][:2], path, 1) == 2
     assert wind._crossings((0., 0.), (13., 0.), [(6., 0., 0.), (10., 0., 0.)], 0) == 0
+
+
+@pytest.mark.parametrize('pl', [10113, 10114, 10191, 20215, 20219])
+@pytest.mark.parametrize('dt,lag', [(.4, .1), (.55, .34), (.7, .34), (.85, .34)])
+def test_t06_corners_with_delayed_controls_cross_the_actual_flowers(clock, pl, dt, lag):
+    # Integrate the old and new joystick inputs separately. A straight
+    # interpolation between screenshots cuts the corner on 10113 and 10191.
+    spec = minigame_spec(pl)
+    path = wind.flowers(spec)
+    if pl == 20215:
+        path = path[:5]  # The sixth flower is across a cliff, outside this walking segment.
+    ui = _ui()
+    stick = ui.joystick.__enter__.return_value
+    here = spec.object_world_pos(spec.objects_by_tag('qikbo')[0])[:2]
+    score = 0
+    heading = None
+
+    def steer(angle, run):
+        nonlocal heading
+        assert run
+        heading = math.radians(angle)
+
+    def release():
+        nonlocal heading
+        heading = None
+
+    def move(angle, duration):
+        nonlocal here, score
+        if angle is None:
+            return
+        distance = duration * 5.8
+        steps = math.ceil(distance / .15)
+        for _ in range(steps):
+            here = (here[0] + distance * math.sin(angle) / steps, here[1] + distance * math.cos(angle) / steps)
+            if score < len(path) and math.dist(here, path[score][:2]) <= 1.45:
+                score += 1
+
+    def frames(**kw):
+        last = None
+        for _ in range(220):
+            move(last, lag)
+            move(heading, dt - lag)
+            last = heading
+            clock.tick(dt)
+            yield
+
+    ui.loop.side_effect = frames
+    stick.steer.side_effect = steer
+    stick.release.side_effect = release
+    ui.minimap.update.side_effect = lambda *a, **k: _fix(here)
+    assert wind._sprint(ui, path, Timer(100.).start())
+    assert score == len(path)
+    ui.interact_until_gone.assert_not_called()
+
+
+@pytest.mark.parametrize('elapsed,previous', [(0., (0., 0.)), (2., (0., 0.)), (.3, (20., 0.)), (.7, None)])
+def test_t06_a_stale_or_impossible_stride_never_steers_ahead(elapsed, previous):
+    assert wind._running_aim(previous, (4., 0.), (5., 5., 100.), elapsed) is None
+
+
+def test_t06_global_fix_never_confirms_arrival_or_authorizes_an_input():
+    ui = _ui()
+    fix = _fix((3., 0.))
+    fix.local = False
+    ui.minimap.update.return_value = fix
+    assert not wind._sprint(ui, [(3., 0., 100.)], Timer(10.).start())
+    ui.joystick.__enter__.return_value.steer.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
 
 
 @pytest.mark.parametrize('wrong', ['elevation', 'position', 'unknown'])

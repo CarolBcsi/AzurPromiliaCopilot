@@ -83,6 +83,77 @@ def scored_board(spec):
     return ui
 
 
+@pytest.mark.parametrize('result,opened,expected', [
+    (FAILED, 0, []), (SKIP, 0, []), (FAILED, 1, [101000]), (DONE, 1, [101000]),
+])
+def test_sweep_rechecks_changed_planes_once_even_on_a_partial_reward(tmp_path, monkeypatch, result, opened, expected):
+    from tasks.explore import panel
+    from tasks.map.route.planner import RouteStop
+
+    spec = minigame_spec(20405)
+    target = spec.to_route_target()
+    stop = RouteStop(target.position, 'minigame', target=target)
+    rec = record(tmp_path)
+    ui = scored_board(spec)
+    ui.device.screenshot = lambda: None
+    ui.is_combo = lambda: False
+    ui.is_stop_blocked_by_energy_door = lambda stop: False
+    ui._mg_stats = MinigameStats()
+    ui._mg_stats_record = ui._mg_diag = lambda *a: None
+    reads = []
+    monkeypatch.setattr(panel, 'audit_plane_explore_panel', lambda _, plane: reads.append(plane) or [])
+
+    def play(s):
+        ui.chest_count += opened
+        return result
+
+    def sweep(types, **kwargs):
+        if types != [41]:
+            return
+        assert ui.collect_minigame(stop) == result
+        assert ui.collect_minigame(stop) == result
+        assert not reads
+
+    ui.solver_for_type = lambda _: play
+    ui.sweep_minigame_types = sweep
+    ui.sweep_easy_to_hard(record=rec)
+    assert reads == expected
+    ui.sweep_minigame_types = lambda *a, **k: None
+    ui.sweep_easy_to_hard(record=rec)
+    assert reads == expected
+
+
+@pytest.mark.parametrize('blocked', ['off', 'overlay', 'combat', 'challenge', 'combo', 'popup', None])
+def test_post_sweep_panel_only_reconciles_real_challenge_rows_without_granting_stars(tmp_path, monkeypatch, blocked):
+    from tasks.explore import panel
+
+    rec = record(tmp_path)
+    ui = scored_board(minigame_spec(20405))
+    ui._auto_calibrate_enabled = lambda: blocked != 'off'
+    ui.device.screenshot = lambda: None
+    ui.is_combo = lambda: blocked == 'combo'
+    ui.is_in_main = lambda: blocked != 'overlay'
+    ui.is_field_combat = lambda: blocked == 'combat'
+    ui._mg_is_challenge_hud = lambda: blocked == 'challenge'
+    ui.appear = lambda a: blocked == 'popup'
+    calls = []
+
+    def read(_, plane):
+        calls.append(plane)
+        return [RegionExploreStats(100000, 100001, '倚风林地', challenge=(22, 22), puzzle=(12, 12)),
+                RegionExploreStats(100000, 100002, '雾叶密林', challenge=None),
+                RegionExploreStats(101000, 101001, '丰饶谷地', challenge=(84, 84))]
+
+    monkeypatch.setattr(panel, 'audit_plane_explore_panel', read)
+    ui._refresh_challenge_panels(rec, {100000, 200000})
+    assert calls == ([100000] if blocked is None else [])
+    persisted = record(tmp_path)
+    expected = {s.to_route_target().key for s in minigame_specs(100000)
+                if s.region == 100001 and s.counts_for_exploration and not s.is_three_star}
+    assert expected
+    assert set(persisted.entries) == (expected if blocked is None else set())
+
+
 @pytest.mark.parametrize('received, expected', [
     ((False, True, True), FAILED), ((True, False, False), DONE), ((True, True, True), DONE),
 ])

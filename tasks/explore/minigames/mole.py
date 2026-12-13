@@ -117,6 +117,11 @@ def mole_targets(image):
     return out
 
 
+def _project_x(dist, angle, focal=940.):
+    a = math.radians(angle)
+    return 640 + focal * dist * math.sin(a) / (dist * math.cos(a) + 4)
+
+
 def _visible_hole(image, fix, holes):
     """Match the target's screen centre against its world bearing, size and ground layer."""
     matches = []
@@ -129,7 +134,7 @@ def _visible_hole(image, fix, holes):
             # PL12055 at 6.3 m and 6.9 m: x=704 and x=415, size 25 px, y=350.
             if not (0.8 <= dist <= 16. and abs(angle) < 38.):
                 continue
-            projection = 640 + 940 * dist * math.sin(math.radians(angle)) / (dist * math.cos(math.radians(angle)) + 4)
+            projection = _project_x(dist, angle)
             if abs(x - projection) > 65 or abs(scale - 10.4 / (dist + 4)) > .38:
                 continue
             # PL12055 05:09, frame 50: a 9.4m mole at (657,317) overlaps
@@ -140,6 +145,27 @@ def _visible_hole(image, fix, holes):
                 in_range.append((dist, hole))
         if not distant:
             matches.extend(in_range)
+        if not in_range and not distant and 345 <= y <= 389 and .95 <= scale <= 1.15:
+            # PL12055 09:43: the sand-side mound appeared at (538,354)
+            # instead of x=469. Use a second visible ring to measure the
+            # horizontal scale of this view, for a distant approach only.
+            ring = _front_ring_match(image, fix, holes)
+            if ring is None:
+                continue
+            ref, rx, ry = ring
+            bearing_ref = angle_diff(bearing(fix.position, ref), fix.camera)
+            projection = _project_x(math.dist(fix.position, ref[:2]), bearing_ref)
+            if abs(projection - 640.) < 80. or abs(rx - x) < 120.:
+                continue
+            focal = 940. * (rx - 640.) / (projection - 640.)
+            if not 600. <= focal <= 900. or not 8 <= ry - y <= 45:
+                continue
+            for hole in holes:
+                dist = math.dist(fix.position, hole[:2])
+                angle = angle_diff(bearing(fix.position, hole), fix.camera)
+                if (5.5 <= dist <= 8. and abs(angle) < 30. and abs(x - _project_x(dist, angle, focal)) < 45.
+                        and abs(scale - 10.4 / (dist + 4)) < .16):
+                    matches.append((dist, hole))
     return matches[0] if len(matches) == 1 else None
 
 
@@ -161,7 +187,7 @@ def _view_hole(fix, holes):
     return min(nearby, key=rank)[2]
 
 
-def _front_ring(image, fix, holes):
+def _front_ring_match(image, fix, holes):
     """A glowing empty hole can guide a short walk, never an attack."""
     if not getattr(fix, 'local', False) or len(holes) < 3:
         return None
@@ -182,10 +208,58 @@ def _front_ring(image, fix, holes):
         angle = angle_diff(bearing(fix.position, point), fix.camera)
         if dist > 8. or abs(angle) >= 30.:
             continue
-        projection = 640 + 940 * dist * math.sin(math.radians(angle)) / (dist * math.cos(math.radians(angle)) + 4)
+        projection = _project_x(dist, angle)
         if abs(x - projection) <= 65:
             candidates.append(point)
-    return candidates[0] if len(candidates) == 1 else None
+    return (candidates[0], x, y) if len(candidates) == 1 else None
+
+
+def _front_ring(image, fix, holes):
+    match = _front_ring_match(image, fix, holes)
+    return match[0] if match else None
+
+
+def _follow_ring(image, fix, holes, start, point):
+    """Reacquire the same enlarged, empty ring after a measured forward step."""
+    if not getattr(fix, 'local', False) or getattr(image, 'shape', None) != (720, 1280, 3):
+        return False
+    dist = math.dist(fix.position, point[:2])
+    advance = math.dist(start, point[:2]) - dist
+    angle = angle_diff(bearing(fix.position, point), fix.camera)
+    if not (2.65 <= dist <= 6.7 and 1.1 <= advance <= 4.5 and abs(angle) < 30.):
+        return False
+    if any(math.dist(fix.position, other[:2]) < dist + .45 for other in holes if other != point):
+        return False
+    # PL12055 projected the front rim at y=384 from 5.63m and y=363
+    # from 7.66m. Search only around the new bearing and ground depth.
+    x = round(_project_x(dist, angle))
+    y = round(263. + 1160. / (dist + 4.))
+    gray = cv2.cvtColor(image[y - 52:y + 52, x - 140:x + 140], cv2.COLOR_RGB2GRAY)
+    if gray.shape != (104, 280):
+        return False
+    centres = []
+    for template, reference in zip(get_button(MG_MOLE_RING).templates, (7.66, 5.63)):
+        scale = (reference + 4.) / (dist + 4.)
+        for size in (scale * .94, scale, scale * 1.06):
+            tile = cv2.resize(template.image_luma, None, fx=size, fy=size)
+            scores = cv2.matchTemplate(gray, tile, cv2.TM_CCOEFF_NORMED)
+            peaks = (scores >= .83) & (scores == cv2.dilate(scores, np.ones((13, 23), np.uint8)))
+            for v, u in zip(*np.where(peaks)):
+                dx = int(u) + tile.shape[1] // 2 - 140
+                dy = int(v) + tile.shape[0] // 2 - 52
+                if abs(dx) <= 55 and abs(dy) <= 21:
+                    centres.append((dx, dy))
+    if not centres or any(math.dist(centres[0], p) > 16. for p in centres):
+        return False
+    for other in holes:
+        if other == point:
+            continue
+        other_dist = math.dist(fix.position, other[:2])
+        a = angle_diff(bearing(fix.position, other), fix.camera)
+        if abs(a) < 38. and abs(x + centres[0][0] - _project_x(other_dist, a)) < 65.:
+            if abs(y + centres[0][1] - (263. + 1160. / (other_dist + 4.))) < 32.:
+                return False
+    return True
 
 
 def _level_walk(mesh, here, point, metres):
@@ -338,7 +412,8 @@ def _play(ui, spec, holes):
     attempted = False
     confirmed = False
     moves = 0
-    staged = False
+    staged = None
+    steps = 0
     turns = 0
     last_pan = None
     next_sample = time.monotonic() + 4.
@@ -371,7 +446,8 @@ def _play(ui, spec, holes):
             next_sample = now + 4.
             clock = _check_countdown(ui, limit, now, clock)
         fix = ui.minimap.update(ui.device.image)
-        if fix.position is None or fix.similarity < .68 or fix.inlier < .42 or fix.camera is None:
+        if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or fix.camera is None
+                or not getattr(fix, 'local', True) or getattr(fix, 'plane', spec.plane) != spec.plane):
             previous = None
             continue
         if _protected(ui):
@@ -399,28 +475,40 @@ def _play(ui, spec, holes):
         if attempted or score == goal:
             previous = None
             continue
+        # PL12055: the sign is 5.6–7.7m from the nearest ring, but the
+        # question mark can disappear in 2s. Stage while the ring is empty.
+        # A visible pair always has priority over an empty ring, even if
+        # the walk to that ring was blocked on the previous frame.
         visible = _visible_hole(ui.device.image, fix, holes)
+        ring = None
+        if not visible and not moves and not score and steps < 3:
+            if staged is None:
+                ring = _front_ring(ui.device.image, fix, holes)
+            else:
+                start, origin, point = staged
+                gain = math.dist(origin, point[:2]) - math.dist(fix.position, point[:2])
+                if (1.1 <= gain <= 2.6 and math.dist(origin, fix.position) <= gain + .2
+                        and _follow_ring(ui.device.image, fix, holes, start, point)):
+                    ring = point
+        if ring is not None:
+            if (previous and previous[:2] == ('ring', ring)
+                    and abs(angle_diff(previous[2], fix.camera)) < 6
+                    and math.dist(previous[3], fix.position) < .35 and now - previous[4] <= 2.):
+                mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+                metres = min(1.9, math.dist(fix.position, ring[:2]) - 2.1)
+                if (_level_walk(mesh, fix.position, ring, metres)
+                        and time.monotonic() - now <= .55):
+                    heading = bearing(fix.position, ring) - fix.camera - GotoController.CONE_OFFSET
+                    logger.info(f'T24 pl={spec.id}: step from {fix.position} towards front ring {ring[:2]}')
+                    walk_pulse(ui.device, heading, min(1450, round(1000 * metres / MotionModel.WALK_SPEED)))
+                    staged = (staged[0] if staged else fix.position), fix.position, ring
+                    steps += 1
+                    turns = 0
+                    previous = last_pan = None
+                    continue
+            previous = ('ring', ring, fix.camera, fix.position, now)
+            continue
         if not visible:
-            # PL12055 08:03: the sign hides the left hole. The central ring is
-            # clear in eight frames, but the first visible mole appears at 8s left.
-            # Approach once, still at least 3.5 m from every hole. A fresh pair of
-            # question/mound frames is mandatory after this step.
-            ring = None if staged or moves or score else _front_ring(ui.device.image, fix, holes)
-            if ring is not None:
-                if (previous and previous[:2] == ('ring', ring)
-                        and abs(angle_diff(previous[2], fix.camera)) < 6
-                        and math.dist(previous[3], fix.position) < .35):
-                    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
-                    if _level_walk(mesh, fix.position, ring, 1.9) and time.monotonic() - now <= .55:
-                        heading = bearing(fix.position, ring) - fix.camera - GotoController.CONE_OFFSET
-                        logger.info(f'T24 pl={spec.id}: step from {fix.position} towards front ring {ring[:2]}')
-                        walk_pulse(ui.device, heading, 1450)
-                        staged = True
-                        turns = 0
-                        previous = last_pan = None
-                        continue
-                previous = ('ring', ring, fix.camera, fix.position)
-                continue
             # PL12055 arrived facing the stalls at 289 degrees. The nearest three
             # holes were at 344, 13 and 42 degrees, all outside the visible cone.
             point = _view_hole(fix, holes)
@@ -450,8 +538,11 @@ def _play(ui, spec, holes):
             previous = None
             continue
         dist, point = visible
-        if previous != ('hole', point):
-            previous = ('hole', point)
+        if (not previous or previous[:2] != ('hole', point)
+                or math.dist(previous[2], fix.position) > .35
+                or abs(angle_diff(previous[3], fix.camera)) > 6.
+                or now - previous[4] > 2.):
+            previous = ('hole', point, fix.position, fix.camera, now)
             continue
         previous = None
         if time.monotonic() - now > .55:

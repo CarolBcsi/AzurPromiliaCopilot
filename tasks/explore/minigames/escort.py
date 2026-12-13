@@ -136,8 +136,8 @@ def _guard_signal(ui):
                 and enemy_bars(ui.device.image))
 
 
-def _guards_returned(ui, cage):
-    """PL20402: a guard went off screen, then reappeared during the walk back to the cage."""
+def _guards_returned(ui, anchor):
+    """Recheck a guard that went off screen while walking back to the cage or the delivery area."""
     from tasks.explore.minigames.camps import _close_plate
 
     seen = 0
@@ -147,7 +147,7 @@ def _guards_returned(ui, cage):
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (not fix.local or fix.position is None or fix.similarity < .68 or fix.inlier < .42
-                or math.dist(fix.position, cage[:2]) > 5.):
+                or math.dist(fix.position, anchor[:2]) > 5.):
             return False
         seen = seen + 1 if _guard_signal(ui) else 0
         if seen == 2:
@@ -414,6 +414,14 @@ def _quiet_escort(ui: WorldMinigames, spec: MinigameSpec, points) -> str:
     return FAILED
 
 
+def _delivery_progress(ui):
+    for _ in ui.loop(timeout=Timer(10.0)):
+        progress = _escort_progress(ui, wait_s=2.0)
+        if progress != (1, 0):
+            return progress
+    return 1, 0
+
+
 def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
     """T28. Defeat the guards, return to release the chick, then escort it to the adult."""
     points = {o.tag: spec.object_world_pos(o) for o in spec.objects if o.tag}
@@ -487,10 +495,22 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
             return result
         if not ui._mg_move_to(spec.plane, points['trigger03'], threshold=1.8, allow_fly=False, timeout=40.0):
             return FAILED
-        for _ in ui.loop(timeout=Timer(10.0)):
-            progress = _escort_progress(ui, wait_s=2.0)
-            if progress != (1, 0):
-                break
+        progress = _delivery_progress(ui)
+        # PL20085 arrived within 1.1m. The counter stayed at 1/1,
+        # 0/1 while an enemy was still engaged. Never start a new
+        # encounter while waiting for the chick to reach its parent.
+        if progress == (1, 0) and ui.device.image is not None and _guard_signal(ui):
+            if not _guards_returned(ui, points['trigger03']) or _escort_progress(ui) != (1, 0):
+                return FAILED
+            logger.info(f'T28 pl={spec.id}: still in combat at delivery, checking the remaining guards')
+            result = _escort_fight(ui, provoke=False)
+            if result:
+                return result
+            if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.field_special_kibo() is not None:
+                return FAILED
+            if not ui._mg_move_to(spec.plane, points['trigger03'], threshold=1.8, allow_fly=False, timeout=20.):
+                return FAILED
+            progress = _delivery_progress(ui)
         # The panel may disappear on completion. A still-open objective blocks credit, and
         # disappearance alone cannot earn credit without the specific golden chest.
         if progress not in (None, (1, 1)) or (progress is None and _rescue_hud(ui)):

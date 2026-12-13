@@ -402,6 +402,191 @@ def test_t24_094256_distant_mound_on_front_ring_bearing_is_not_in_reach(monkeypa
     assert mole._visible_hole(None, fix, holes) is None
 
 
+@pytest.mark.parametrize('bad', ['none', 'missing', 'far', 'ambiguous', 'nonlocal'])
+def test_t24_094256_side_mound_needs_an_independent_ring(monkeypatch, bad):
+    spec = minigame_spec(12055)
+    holes = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    fix = SimpleNamespace(position=(-214.82, -575.), camera=352., local=bad != 'nonlocal')
+    image = _sunlit()
+    if bad != 'missing':
+        image[371:397, 707:778] = get_button(mole.MG_MOLE_RING).templates[-1].image
+    image[334:375, 515:561] = get_button(MG_MOLE_MOUND).templates[-1].image
+    image[311:333, 549:569] = get_button(MG_MOLE_QUESTION).templates[-1].image
+    if bad == 'far':
+        monkeypatch.setattr(mole, 'mole_targets', lambda _: [(538, 331, .8)])
+    if bad == 'ambiguous':
+        holes.append((-217.48, -569.23, 138.84))
+    result = mole._visible_hole(image, fix, holes)
+    if bad == 'none':
+        assert result[1] == holes[4] and result[0] > 6.
+    else:
+        assert result is None
+
+
+def _next_ring(image, index, x, y, scale):
+    import cv2
+
+    template = get_button(mole.MG_MOLE_RING).templates[index].image
+    rim = cv2.resize(template, None, fx=scale, fy=scale)
+    h, w = rim.shape[:2]
+    image[y - h//2:y - h//2 + h, x - w//2:x - w//2 + w] = rim
+
+
+@pytest.mark.parametrize('bad', ['none', 'stalled', 'sideways', 'missing', 'multiple', 'unsafe',
+                                 'stale', 'plate', 'special', 'enemy', 'one_frame', 'other_hole'])
+def test_t24_remeasure_the_enlarged_rim_before_a_second_step(monkeypatch, bad):
+    from tasks.map.route.walk import load_walk
+
+    ui, spec, _, fix = _playback(monkeypatch, [])
+    holes = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    mesh = load_walk(spec.plane).mesh
+    ui.nav_walk = lambda _: SimpleNamespace(mesh=mesh)
+    fix.position = (-214.83, -574.98)
+    fix.camera, fix.local, fix.plane = 352., True, spec.plane
+    # 09:43 measured start, followed by a synthetic forward displacement
+    # of 1.90m over the real plaza. Predicted rim centre (749,413).
+    first, after = _sunlit(), _sunlit()
+    _next_ring(first, 1, 742, 384, 1.)
+    if bad != 'missing':
+        _next_ring(after, 1, 749, 413, 1.245)
+    if bad == 'multiple':
+        after = _sunlit()
+        _next_ring(after, 1, 700, 413, 1.245)
+        _next_ring(after, 1, 798, 413, 1.245)
+    if bad == 'unsafe':
+        original = mole._level_walk
+        monkeypatch.setattr(mole, '_level_walk', lambda m, p, *args: p[1] < -574 and original(m, p, *args))
+    monkeypatch.setattr(mole, '_visible_hole', lambda *args: None)
+    monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=lambda: 0.))
+
+    def frames(**kw):
+        ui.score = 0
+        ui.device.image = first
+        yield None
+        yield None
+        ui.device.image = after
+        if bad != 'stalled':
+            fix.position = (-214.64, -573.09) if bad != 'sideways' else (-216.8, -573.)
+        if bad == 'stale':
+            fix.local = False
+        if bad == 'other_hole':
+            holes.append((-214.75, -569.36, 138.82))
+        yield None
+        if bad == 'plate':
+            ui.field_kibo_plates = lambda: [object()]
+        if bad == 'special':
+            ui.field_special_kibo = lambda: 'protected'
+        if bad == 'enemy':
+            monkeypatch.setattr(mole, 'enemy_bars', lambda _: [object()])
+        if bad != 'one_frame':
+            yield None
+        yield from [None] * (2 if bad == 'none' else 0)
+
+    ui.loop = frames
+    assert mole._play(ui, spec, holes) != DONE
+    assert mole.walk_pulse.call_count == (2 if bad == 'none' else 1)
+    if bad == 'none':
+        assert 1200 <= mole.walk_pulse.call_args.args[2] <= 1300
+    ui.field_attack.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['camera', 'motion', 'nonlocal', 'wrong_plane', 'expired'])
+def test_t24_near_mole_pair_must_still_be_current(monkeypatch, bad):
+    ui, spec, holes, fix = _playback(monkeypatch, [])
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+
+    def frames(**kw):
+        ui.score = 0
+        yield None
+        if bad == 'camera':
+            fix.camera += 20.
+        if bad == 'motion':
+            fix.position = fix.position[0] + .6, fix.position[1]
+        if bad == 'nonlocal':
+            fix.local = False
+        if bad == 'wrong_plane':
+            fix.plane = 101000
+        if bad == 'expired':
+            clock.now += 3.
+        yield None
+
+    ui.loop = frames
+    assert mole._play(ui, spec, holes) != DONE
+    ui.field_attack.assert_not_called()
+    mole.walk_pulse.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['none', 'plate', 'single'])
+def test_t24_blocked_ring_does_not_hide_a_newly_exposed_mole(monkeypatch, bad):
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 5)
+    fix.local = True
+    ui.nav_walk = lambda _: SimpleNamespace(mesh=object())
+    ring = (-214.27, -569.38, 138.827)
+    visible = Mock(side_effect=[None] * 3 + [(2., holes[0]), None if bad == 'single' else (2., holes[0])])
+    monkeypatch.setattr(mole, '_visible_hole', visible)
+    monkeypatch.setattr(mole, '_front_ring', lambda *args: ring)
+    monkeypatch.setattr(mole, '_level_walk', Mock(return_value=False))
+    if bad == 'plate':
+        ui.field_kibo_plates = Mock(side_effect=[[], [], [], [], [object()]])
+    assert mole._play(ui, spec, holes) != DONE
+    assert mole._level_walk.call_count == 2
+    assert ui.field_attack.call_count == int(bad == 'none')
+    mole.walk_pulse.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['none', 'one_frame', 'question_only', 'decoy', 'wrong_facing'])
+def test_t24_12055_walk_and_reacquire_at_close_range_with_real_templates(monkeypatch, bad):
+    import cv2
+
+    from tasks.map.route.walk import load_walk
+
+    detect = mole._visible_hole
+    ui, spec, _, fix = _playback(monkeypatch, [])
+    monkeypatch.setattr(mole, '_visible_hole', detect)
+    monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=lambda: 0.))
+    holes = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    ui.nav_walk = load_walk
+    fix.local, fix.plane, fix.camera = True, spec.plane, 352.
+    fix.rotation = 185. if bad == 'wrong_facing' else 6.
+    first, after, final = _sunlit(), _sunlit(), _sunlit()
+    _next_ring(first, 1, 742, 384, 1.)
+    _next_ring(after, 1, 749, 413, 1.245)
+    # Project actual templates at the simulated 2.1m stop. A nearby
+    # mound alone, or a marker over a leaf, cannot be a verified pair.
+    for asset, x, y in ((MG_MOLE_MOUND, 720, 420), (MG_MOLE_QUESTION, 756, 366)):
+        if bad == 'question_only' and asset == MG_MOLE_MOUND:
+            continue
+        tile = cv2.resize(get_button(asset).templates[-1].image, None, fx=1.7, fy=1.7)
+        h, w = tile.shape[:2]
+        final[y - h//2:y - h//2 + h, x - w//2:x - w//2 + w] = tile
+    if bad == 'decoy':
+        final[390:450, 685:754] = (51, 135, 85)
+
+    def frames(**kw):
+        ui.score = 0
+        for frame, position in [(first, (-214.83, -574.98)), (after, (-214.64, -573.09)),
+                                (final, (-214.48, -571.47))]:
+            ui.device.image, fix.position = frame, position
+            yield None
+            if frame is final and bad == 'one_frame':
+                break
+            yield None
+        if bad == 'none':
+            yield None
+            yield None
+
+    ui.loop = frames
+    assert mole._play(ui, spec, holes) == FAILED
+    assert mole.walk_pulse.call_count == 2 + int(bad == 'wrong_facing')
+    if bad == 'none':
+        ui.field_attack.assert_called_once_with(taps=1)
+    else:
+        ui.field_attack.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
 @pytest.mark.parametrize('bad', ['single', 'special', 'plate', 'combat', 'unstable', None])
 def test_t24_104024_face_the_field_before_reading_after_two_fixes(monkeypatch, bad):
     ui, spec = _session(monkeypatch)
