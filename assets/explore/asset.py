@@ -638,6 +638,19 @@ MG_PHOTO_RIVER_CRATE = Asset(
         ),
     )
 )
+# Single crystal reward icon at the finish of a mount race
+MG_RACE_CRYSTAL = Asset(
+    path=_path_, name='MG_RACE_CRYSTAL',
+    search=(604, 339, 676, 413),
+    match=Template.match_template_luma,
+    similarity=0.9,
+    template=lambda: (
+        Template(
+            area=(612, 347, 668, 405), color=(217, 169, 165)
+            # source='~mg_race_crystal_masked.webp'
+        ),
+    )
+)
 # T28 second objective label excluding checkmark and live counter
 MG_RESCUE_ESCORT = Asset(
     path=_path_, name='MG_RESCUE_ESCORT',

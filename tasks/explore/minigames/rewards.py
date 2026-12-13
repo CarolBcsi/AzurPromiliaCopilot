@@ -5,10 +5,15 @@ import math
 import time
 from typing import TYPE_CHECKING
 
+import cv2
+import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
+from assets.explore.asset import MG_RACE_CRYSTAL
+from module.base.lang import game_lang
+from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.explore.minigames.data import MinigameSpec
 from tasks.map.route.record import RouteRecord
@@ -16,6 +21,42 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 
 if TYPE_CHECKING:
     from tasks.explore.minigames.runner import WorldMinigames
+
+OCR_RACE_CRYSTALS = Ocr((612, 407, 668, 433), name='OCR_RACE_CRYSTALS')
+
+
+def _race_reward_tier(ui, spec, positions):
+    """Resolve a single ambiguous chest immediately after a verified race opening."""
+    # In the CN course tables the 60011xx drop gives 15 crystals and
+    # 60012xx gives 10. Only these three complete sets have been checked.
+    if (spec.type != 2 or game_lang() != 'cn' or spec.scores != (1, 2, 3)
+            or spec.reward not in ('6001301|6001201|6001101', '6001302|6001202|6001102', '6001303|6001203|6001103')
+            or not ui.appear(MG_RACE_CRYSTAL)):
+        return None
+    previous = None
+    for _ in ui.loop(skip_first=True, timeout=Timer(2., count=2)):
+        image = ui.device.image
+        if (getattr(image, 'shape', None) != (720, 1280, 3) or ui.appear(POPUP_CONFIRM)
+                or not ui.is_in_main() or ui.is_field_combat() or ui._mg_is_challenge_hud()
+                or not ui.appear(MG_RACE_CRYSTAL)):
+            return None
+        fix = ui.minimap.update(image, rotation=False)
+        if (not fix.local or fix.plane != spec.plane or fix.position is None
+                or fix.similarity < .68 or fix.inlier < .42
+                or min(math.dist(fix.position, p[:2]) for p in positions) > 1.8):
+            return None
+        amount = OCR_RACE_CRYSTALS.ocr_single_line(image).strip()
+        if amount not in ('10', '15'):
+            return None
+        view = image[337:435, 596:685]
+        if previous:
+            if amount != previous[0] or math.dist(previous[1], fix.position) > .35:
+                return None
+            # A repeated frame re-encoded as JPEG can change a few pixels.
+            if np.count_nonzero(cv2.absdiff(view, previous[2]).max(axis=2) > 20) >= 80:
+                return 'chest_2' if amount == '15' else 'chest_1'
+        previous = amount, fix.position, view.copy()
+    return None
 
 
 def _cluster_size(ui, positions, here):
@@ -228,7 +269,8 @@ def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=())
     if here is None:
         return False
     if math.dist(here, pos[:2]) > 1.8:
-        if tag == 'chest_2' and spec.type == 18 and _face_isolated_chest(ui, pos, others):
+        if (tag == 'chest_2' and (spec.type == 18 or (spec.id == 10048 and game_lang() == 'cn'))
+                and _face_isolated_chest(ui, pos, others)):
             ui.chest_count += 1
             return True
         return False
@@ -391,8 +433,15 @@ def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
             break
         # A single interact_until_gone() can clear two rows in succession. A partial
         # group cannot identify gold, but three verified chests account for every tier.
+        # On PL10048 the player stood on the silver lid but actually
+        # opened the gold one. A stale award must never count again.
+        prior = ui.chest_count
+        verify = spec.type == 2 and game_lang() == 'cn' and not ui.appear(MG_RACE_CRYSTAL)
         if open_reward(ui, spec, tag, cluster=tuple(positions.values())):
-            opened.append(tag)
+            tier = _race_reward_tier(ui, spec, positions.values()) if verify and ui.chest_count == prior + 1 else None
+            if tier and tier != tag:
+                logger.info(f'T02 pl={spec.id}: reward confirmed {tier} while standing by {tag}')
+            opened.append(tier or tag)
         if ui.chest_count - before >= 3:
             break
     total = ui.chest_count - before
