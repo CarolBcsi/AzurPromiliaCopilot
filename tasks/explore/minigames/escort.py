@@ -19,7 +19,7 @@ from module.ocr.ocr import DigitCounter, Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.chest.indicator import SCREEN_CENTRE_X, ChestIndicator, chest_indicators, indicator_position
 from tasks.explore.minigames.data import MinigameSpec
-from tasks.explore.minigames.dulu import _lane_clearance, drive_dulu, escort_hud, pen_flank
+from tasks.explore.minigames.dulu import _lane_clearance, drive_dulu, escort_hud, pen_flank, short_rear
 from tasks.explore.minigames.rewards import open_reward as _open_reward
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import WorldInteraction_120
@@ -1109,15 +1109,19 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         # flank as a via point and stop only behind the animal, before measuring its marker.
         side, behind = route
         flank = pen_flank(ui, spec, animal=animal) if i == 0 else None
-        batch = flank or [(side, 2.0), (behind, 1.5)]
+        early = None
+        if spec.id in (12054, 20115) and i < 2 and total == 3:
+            early = short_rear(ui, spec, animal, side, behind, props)
+        batch = flank or [(side, 2.0), (early, 3.25) if early else (behind, 1.5)]
         logger.info(f'T26 pl={spec.id}: approach {i + 1}/{total} at {animal[:2]} via {batch[0][0][:2]}, '
                     f'rear {batch[-1][0][:2]}')
         if not ui._mg_sprint_batch(spec.plane, batch, timeout=14.0):
             return FAILED
         delivered = lambda goal=i + 1: _herd_advanced(ui, goal, total)
         use_reference = i == 1 and total == 3 and spec.id in (12054, 20115) and game_lang() == 'cn'
+        options = {'rear_plan': (spec, early)} if early else {}
         if not drive_dulu(ui, animal, pen, budget=budget, delivered=delivered, props=props,
-                          reference=ordered[2] if use_reference else None):
+                          reference=ordered[2] if use_reference else None, **options):
             logger.warning(f'T26 pl={spec.id}: missing progress after animal {i + 1}/{total}')
             return FAILED
         logger.info(f'T26 pl={spec.id}: checking delivery {i + 1}/{total} after {budget.current_time():.1f}s')

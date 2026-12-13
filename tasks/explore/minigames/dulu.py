@@ -241,22 +241,40 @@ def _reference_camera(markers, position, reference):
     return (bearing(position, reference) - math.degrees(offset) + 4.) % 360.
 
 
-def _observe(ui, expected, reference=None):
+def _observe(ui, expected, reference=None, *, rear_spec=None):
     """Two consistent positions for a walk, two consistent edge hints for a camera correction."""
     last = last_turn = last_camera = last_position = None
     last_reference = None
+    last_view = None
+    if rear_spec:
+        from tasks.combat.enemy import enemy_bars
+        from tasks.explore.minigames.camps import _close_plate, _protected
+
+        if getattr(ui.device.image, 'shape', ()) != (720, 1280, 3):
+            return None, None
+        previous = ui.device.image[60:600:8, 150:1100:8].copy()
     for _ in ui.loop(skip_first=False, timeout=Timer(3.2, count=3)):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return None, None
         # PL12039: a single unrecognised heading 270 ms after stopping
         # aborted the entire drive. Wait for a new pair without walking.
         if not escort_hud(ui):
-            last = last_turn = last_camera = last_position = None
+            last = last_turn = last_camera = last_position = last_view = None
             continue
         fix = ui.minimap.update(ui.device.image, rotation=False)
+        if rear_spec:
+            image = ui.device.image
+            if (getattr(image, 'shape', ()) != (720, 1280, 3) or fix.plane != rear_spec.plane or not fix.local
+                    or ui.is_mounted() or ui.is_flying() or ui.is_field_combat() or ui.is_auto_fighting()
+                    or ui.is_combo() or enemy_bars(image) or _protected(ui) or _close_plate(image)):
+                return None, None
+            view = image[60:600:8, 150:1100:8]
+            if np.count_nonzero(cv2.absdiff(previous, view).max(axis=2) > 20) < 8:
+                continue
+            previous = view.copy()
         if (fix.position is None or not getattr(fix, 'local', True)
                 or fix.similarity < .68 or fix.inlier < .42):
-            last = last_turn = last_camera = last_position = None
+            last = last_turn = last_camera = last_position = last_view = None
             continue
         camera = fix.camera
         paired = reference is not None and game_lang() == 'cn'
@@ -271,8 +289,18 @@ def _observe(ui, expected, reference=None):
         else:
             markers = _markers(ui.device.image)
         if camera is None:
+            # On the second approach a lone far disc can precede both
+            # markers. The raw cone may authorise looking toward the
+            # spawn, never an early step or a single-marker projection.
+            if (rear_spec and fix.camera is not None and last_view and last_view.camera is not None
+                    and abs(angle_diff(last_view.camera, fix.camera)) < 8
+                    and math.dist(last_view.position, fix.position) <= .55
+                    and abs(angle_diff(bearing(fix.position, expected), fix.camera)) > 15.):
+                return None, bearing(fix.position, expected)
+            last_view = fix
             last_camera = None
             continue
+        last_view = None
         point, turn = _track(markers, fix.position, camera, expected)
         # PL12054: the cone disappeared after a turn. Require two complete
         # pairs in the new view. Never combine one pair with one cone.
@@ -285,16 +313,24 @@ def _observe(ui, expected, reference=None):
                 return point, None
             if turn and turn == last_turn:
                 return None, (camera + turn) % 360
+            if (rear_spec and not (point or last or turn or last_turn)
+                    and abs(angle_diff(bearing(fix.position, expected), camera)) > 15.):
+                return None, bearing(fix.position, expected)
         last, last_turn, last_camera, last_position = point, turn, camera, fix.position
         last_reference = paired
     return None, None
 
 
-def _reacquire(ui, expected, budget, reference=None):
+def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None):
     for attempt in range(4):
         if budget.reached():
             break
-        point, aim = _observe(ui, expected, reference)
+        if rear_spec:
+            point, aim = _observe(ui, expected, reference, rear_spec=rear_spec)
+            if point is None and aim is None:
+                return None
+        else:
+            point, aim = _observe(ui, expected, reference)
         if point:
             here = ui.minimap.position
             # At PL12039 a marker near the edge projected 3.9 m sideways. After centring,
@@ -372,6 +408,95 @@ def _flank_clearance(start, end, obstacles):
     """Include the endpoints: a prop beside a turn matters even outside the open segment."""
     return min(_lane_clearance(start, end, obstacles),
                min((math.dist(p, q) for p in (start, end) for q in obstacles), default=math.inf))
+
+
+def _rear_lane(ui, walk, start, end, props, others, radius):
+    """Keep the original rear leg or its shortcut on one unobstructed ground segment."""
+    from tasks.explore.minigames.cage_route import _floor
+    from tasks.explore.minigames.herd_route import _dry_lane
+
+    if (math.dist(start, end) < .5 or _flank_clearance(start, end, props) < 1.65
+            or _flank_clearance(start, end, others) < 6.75 or not _dry_lane(ui, walk, start, end)):
+        return False
+    heights = _floor(walk.mesh, start), _floor(walk.mesh, end)
+    plan = walk.plan(start, end, radius=radius, heights=heights)
+    return plan.status == 'straight' and plan.points == [end]
+
+
+def short_rear(ui, spec, spawn, side, rear, props):
+    """End the sprint earlier only where the full 3.25m stopping area is dry and clear."""
+    from tasks.explore.minigames.cage_route import _floor
+    from tasks.explore.minigames.herd_route import _dry_lane
+
+    if (spec.type != 26 or game_lang() != 'cn' or not ui._has_nav_context()
+            or ui.minimap.plane != spec.plane or not props):
+        return None
+    # PL12054's first stop at (-10.9,-520.5) has no floor. The third
+    # animal on both maps has no measured approach yet.
+    if (spec.plane, spec.id, spawn[:2]) not in (
+        (101000, 20115, (728.884, -78.418)), (101000, 20115, (754.306, -111.535)),
+        (100000, 12054, (-8.39, -481.398)),
+    ):
+        return None
+    animals = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('qibo') if o.spawner == 112]
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if (mesh is None or mesh.tags is None or mesh.vertex_y is None or len(animals) != 3 or spawn[:2] not in animals
+            or not _rear_lane(ui, walk, side[:2], rear[:2], props, animals, 3.25)):
+        return None
+    height = _floor(mesh, rear[:2])
+    if abs(height - spawn[2]) > 1.25:
+        return None
+    for i in range(16):
+        angle = math.tau * i / 16
+        rim = rear[0] + 3.25 * math.sin(angle), rear[1] + 3.25 * math.cos(angle)
+        if (not _dry_lane(ui, walk, rear[:2], rim) or abs(_floor(mesh, rim) - height) > 1.
+                or _flank_clearance(rear[:2], rim, props) < 1.65
+                or _flank_clearance(rear[:2], rim, animals) < 6.75 - 1e-6):
+            return None
+    # PL20115's first rear stands .89m above the spawn. Store the
+    # stopping point's own height so the subsequent check compares like floors.
+    return *rear[:2], height
+
+
+def _early_target(here, animal, aim):
+    """Cross the 6m flight boundary inside the same 20% alignment tolerance as _lineup."""
+    length = math.dist(animal, aim[:2])
+    if length < 10.:
+        return None
+    ux, uz = (animal[0] - aim[0]) / length, (animal[1] - aim[1]) / length
+    dx, dz = here[0] - animal[0], here[1] - animal[1]
+    behind, lateral = dx * ux + dz * uz, abs(dx * uz - dz * ux)
+    if not 9. <= behind <= 12.25 or lateral > 3.:
+        return None
+    # Aim 4.3m behind the marker. At 6m the residual lateral error
+    # scales by (6-4.3)/(behind-4.3). Allow .55m drift and .8m
+    # marker uncertainty before committing the ordinary capped pulse.
+    if 1.7 * (lateral + .8) / (behind - .55 - 4.3) > 1.2:
+        return None
+    return animal[0] + 4.3 * ux, animal[1] + 4.3 * uz
+
+
+def _rear_opening(ui, spec, spawn, animal, aim, rear, props):
+    """Use a measured first push or finish the original 1.5m approach and remeasure."""
+    from tasks.explore.minigames.cage_route import _floor
+
+    here = ui.minimap.position
+    walk = ui.nav_walk(spec.plane)
+    height, tracked = _floor(walk.mesh, here), ui.nav_height_here(here)
+    if (height is None or math.dist(here, rear[:2]) > 3.25 or ui.nav_gate_at(spec.plane, here)
+            or abs(height - rear[2]) > 1.5 or (tracked is not None and abs(height - tracked) > 1.25)):
+        return False
+    others = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('qibo') if spec.object_world_pos(o) != spawn]
+    target = _early_target(here, animal, aim)
+    if (target is not None and math.dist(animal, spawn[:2]) <= 1.6
+            and _rear_lane(ui, walk, here, target, props, others, .6)):
+        logger.info(f'T26 pl={spec.id}: starting the first push from {here} towards {target}')
+        return target
+    if not _rear_lane(ui, walk, here, rear[:2], props, [*others, animal], 1.5):
+        return False
+    logger.info(f'T26 pl={spec.id}: finishing the original rear approach before the first push')
+    return ui._mg_move_to(spec.plane, rear, threshold=1.5, allow_fly=False, timeout=14.)
 
 
 def _flank_batch(ui, spec, here, legs, props, animals=()):
@@ -504,7 +629,7 @@ def _step(ui, here, dest):
             break
 
 
-def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None):
+def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, rear_plan=None):
     """Reacquire after each sidestep or push. Only the game counter can confirm arrival."""
     expected = spawn[:2]
     last = None
@@ -513,7 +638,12 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None):
     for _ in range(15):
         if budget.reached():
             break
-        animal = _reacquire(ui, expected, budget, reference)
+        if rear_plan:
+            animal = _reacquire(ui, expected, budget, reference, rear_spec=rear_plan[0])
+            if not animal or budget.reached():
+                return False
+        else:
+            animal = _reacquire(ui, expected, budget, reference)
         if not animal or budget.reached():
             logger.info('T26: no stable Dulu marker, checking the pen counter')
             return delivered()
@@ -527,6 +657,17 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None):
             stalls = 0
         aim = _entry_aim(animal, pen, props)
         rear = _lineup(here, animal, aim)
+        opening = None
+        if rear_plan:
+            spec, behind = rear_plan
+            rear_plan = None
+            if math.dist(here, behind[:2]) > 1.5:
+                opening = _rear_opening(ui, spec, spawn, animal, aim, behind, props)
+                if opening is True:
+                    continue
+                if not opening:
+                    return False
+                rear = None
         if rear is not None and last_circle and math.dist(rear, last) < 2.0:
             # Opposite sidesteps on successive sightings indicate projection disagreement.
             # Centre the actual marker, then require a fresh double reading before moving.
@@ -550,7 +691,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None):
         else:
             # Approach along the line through this animal. Recheck before taking another step
             # even if it runs off to one side or the fence blocks the rest of the line.
-            destination = _drive_target(here, animal, aim)
+            destination = opening or _drive_target(here, animal, aim)
             action = 'drive'
         logger.info(f'T26: {action} from {here} towards {destination}, Dulu={animal}, aim={aim[:2]}, '
                     f'pen gap={math.dist(animal, pen[:2]):.1f}m')
