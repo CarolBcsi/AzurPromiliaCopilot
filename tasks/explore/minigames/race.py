@@ -342,7 +342,14 @@ def _start(ui, spec, course):
         trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=3.5)
         if (trigger is None and ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
                 and not ui.is_field_combat() and not _active(ui)):
-            if spec.id == 20117 and game_lang() == 'cn':
+            from tasks.explore.minigames.race_sign_turn import retry_flight_sign
+
+            retry = retry_flight_sign(ui, spec, course) if spec.id == 10077 and game_lang() == 'cn' else None
+            if retry is not None:
+                if not retry:
+                    return False
+                trigger = '坐骑挑战'
+            elif spec.id == 20117 and game_lang() == 'cn':
                 from tasks.explore.minigames.race_water_sign import retry_water_sign
 
                 if not retry_water_sign(ui, spec, course):

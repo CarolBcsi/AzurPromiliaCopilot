@@ -1,13 +1,15 @@
 """PL10041. Keep the low flight between the sixth and seventh seeds over the river."""
 import math
 
+import cv2
+import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _samples
-from tasks.explore.minigames.camps import _close_plate, _protected
+from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import FlyMotion, GotoController
@@ -57,7 +59,7 @@ def _flying(ui):
             or ui.appear(POPUP_CONFIRM) or not _active(ui) or ui.is_field_combat() or ui.is_combo()
             or ui.is_auto_fighting() or ui.nav_fly_has_stamina is not False or not ui.is_mounted()
             or not ui.is_flying() or not ui.is_fly_up_visible() or ui.is_fly_up_locked()
-            or _protected(ui) or _close_plate(image) or enemy_bars(image)):
+            or ui.field_special_kibo() is not None or _close_plate(image) or enemy_bars(image)):
         return False
     stamina = ui.flight_stamina()
     return stamina is None or stamina >= ui.FLY_STAMINA_LAND_MIN
@@ -77,7 +79,7 @@ def river_pass(ui, course, timer, stick, fix, height, rate):
     sixth, seventh = course.seeds[5:7]
     # A cached altitude cannot distinguish the surface from the upper
     # branch. Require the pickup at the sixth seed before entering the gap.
-    if (not _valid(fix) or not _flying(ui) or rate or not 101.2 <= height <= 103.
+    if (not _valid(fix) or not _flying(ui) or ui.field_kibo_plates() or rate or not 101.2 <= height <= 103.
             or math.dist((*fix.position, height), sixth) > 2.4 or timer.reached()):
         return False
     mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
@@ -90,24 +92,45 @@ def river_pass(ui, course, timer, stick, fix, height, rate):
 
     logger.info(f'T02 pl=10041: braking over seed six at {fix.position}, estimated height={height:.1f}m')
     previous = None
-    last_view = ui.device.image[120:540:8, 240:1060:8].tobytes()
+    last_view = ui.device.image[120:540:8, 240:1060:8].copy()
     phase = steps = 0
     last_move = None
     last_time = timer.current_time()
+    plate_at = None
     for _ in ui.loop(skip_first=False, timeout=16.):
         now = timer.current_time()
         if timer.reached() or now - last_time > 2.5 or not _flying(ui):
             return False
         last_time = now
         image = ui.device.image
-        view = image[120:540:8, 240:1060:8].tobytes()
-        if view == last_view:
+        view = image[120:540:8, 240:1060:8]
+        plates = ui.field_kibo_plates()
+        if plates:
+            # 04:00:16: a plate appeared on the first frame after release
+            # at 6/16. Stay stopped. Do not retain any score or position
+            # across it. A second sighting or any mid-channel plate aborts.
+            if steps or phase or plate_at is not None or len(plates) != 1:
+                return False
+            logger.info('T02 pl=10041: waiting at seed six for a clear river view')
+            plate_at = now
+            previous = None
+            last_view = view.copy()
             continue
-        last_view = view
+        if plate_at is not None and not steps:
+            if now - plate_at > 3.5:
+                return False
+            # A recompressed copy of the flagged frame is not a new clean view.
+            if np.count_nonzero(cv2.absdiff(last_view, view).max(axis=2) > 20) < 8:
+                continue
+        elif np.array_equal(view, last_view):
+            continue
+        last_view = view.copy()
         current = ui.minimap.update(image, rotation=False)
         if not _valid(current):
             return False
         here = current.position
+        if plate_at is not None and not steps and math.dist(here, sixth[:2]) > 2.4:
+            return False
         if (not _channel(mesh, here) or ui.nav_gate_at(spec.plane, here)
                 or (not phase and math.dist(here, ENTRY) > 4.5)
                 or (phase and (abs(here[0] - ENTRY[0]) > 2.3 or not -370.8 <= here[1] <= -354.))):
@@ -149,6 +172,11 @@ def river_pass(ui, course, timer, stick, fix, height, rate):
             continue
         if timer.reached() or timer.current_time() - now >= .75:
             continue
+        if plate_at is not None and not steps:
+            if (timer.current_time() - plate_at > 3.5 or ui.field_special_kibo() is not None
+                    or ui.field_kibo_plates() or _close_plate(image)):
+                return False
+            logger.info(f'T02 pl=10041: clear after two new 6/16 views at {here}')
         angle = bearing(here, aim) - current.camera - GotoController.CONE_OFFSET
         duration = min(550, round(850 * gap / FlyMotion.WALK_SPEED))
         walk_pulse(ui.device, angle, duration)
