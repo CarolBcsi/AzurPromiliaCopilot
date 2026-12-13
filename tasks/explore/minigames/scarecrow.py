@@ -144,6 +144,50 @@ def _wave_bars(image):
     return distinct
 
 
+def _wheat_pair(image):
+    """Recover two approaching birds whose red bars blend into sunlit wheat on PL20396."""
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return []
+    crop = image[160:365, 470:1110]
+    r, g, b = cv2.split(crop)
+    red = ((r > 130) & (cv2.subtract(r, g) > 51) & (cv2.subtract(r, b) > 32)).astype(np.uint8)
+    strip = cv2.morphologyEx(red, cv2.MORPH_OPEN, np.ones((1, 27), np.uint8))
+    stats = cv2.connectedComponentsWithStats(strip)[2]
+    hits = []
+    for x, y, w, h, area in stats[1:].tolist():
+        if not (4 <= h <= 13 and 62 <= w <= 222 and 14 <= w / h <= 20 and area >= .79 * w * h):
+            continue
+        x, y = x + 470, y + 160
+        # A skill flash brightens the ground and the frame, but the
+        # red fill retains its bright upper edge and a shaded lower edge.
+        fill = image[y:y+h, x+4:x+w-4]
+        rows = fill.mean(axis=1)
+        upper = rows[:h//2, 1].argmax()
+        lower = h//2 + rows[h//2:, 1].argmin()
+        if (rows[upper, 0] < (205 if w < 80 else 222)
+                or rows[upper, 2] < 102 or rows[upper, 1] - rows[lower, 1] < 51
+                or rows[lower, 0] - rows[lower, 1] < 83 or rows[lower, 1] > 98
+                or (fill[upper, :, 1].astype(float) - fill[lower, :, 1] > 40).mean() < .72):
+            continue
+        # The white emblem and level glyphs occupy separate parts of
+        # the label. Reject a bright patch without the intervening shadow.
+        label = image[y-4*h:y-2, x:x+w//2].min(axis=2)
+        icon, text = label[:, :3*h], label[:, 3*h:]
+        if ((icon > 175).sum() < 7 or (text > 175).sum() < 6
+                or (text < 150).mean() < .5 or (text > 175).mean() > .40):
+            continue
+        hits.append(EnemyBar(x, y, w, h))
+    if len(hits) != 2:
+        return []
+    a, b = sorted(hits, key=lambda bar: bar.y)
+    # In both distant and near views the second bar is lower, larger
+    # and to the right. A lone red line can never extend a sighting.
+    if (1.2 <= b.w / a.w <= 1.55 and .20 <= (b.y - a.y) / b.w <= .40
+            and .8 <= (b.center[0] - a.center[0]) / b.w <= 1.35):
+        return [a, b]
+    return []
+
+
 def _opening_view(anchor, spawns):
     """Look between the first and last spawn lanes, never walk to a spawn.
 
@@ -419,6 +463,9 @@ def defend_scarecrow(ui, spec):
                 continue
             auto = ui.is_auto_fighting()
             bars = [] if auto else _wave_bars(frame)
+            if (not auto and not bars and check_drift and manual
+                    and last_bar is not None and now - last_bar <= 2.):
+                bars = _wheat_pair(frame)
             prior_camera, last_camera = last_camera, fix.camera
             if not bars:
                 seen = 0

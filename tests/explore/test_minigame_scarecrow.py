@@ -389,6 +389,51 @@ def test_scarecrow_20396_overlap_does_not_inflate_attacker_count(monkeypatch):
     assert len(bars) == 1 and bars[0].y == 176 and abs(bars[0].x - 252) <= 1
 
 
+@pytest.mark.parametrize('bars', [
+    ((897, 201, 74, 4), (1004, 224, 96, 6)),
+    ((690, 204, 69, 4), (762, 233, 98, 6)),
+    ((603, 265, 150, 9), (765, 339, 211, 12)),
+])
+@pytest.mark.parametrize('bad', [None, 'one', 'flat', 'level', 'glyph', 'offset', 'green', 'flash'])
+def test_scarecrow_wheat_needs_a_shaded_pair_and_both_labels(bars, bad):
+    frame = np.full((720, 1280, 3), (205, 161, 98), dtype=np.uint8)
+    for i, (x, y, w, h) in enumerate(bars):
+        if i and bad == 'one':
+            break
+        if i and bad == 'offset':
+            y = bars[0][1] + 8
+        if not i or bad != 'level':
+            frame[y-3*h:y-h, x+4*h:x+5*h] = (244, 230, 225)
+        if not i or bad != 'glyph':
+            frame[y-3*h:y-h, x+h:x+2*h] = (244, 230, 225)
+        if i and bad == 'flash':
+            frame[y-4*h:y-2, x:x+w//2] = 235
+        frame[y:y+h, x:x+w] = (242, 154, 134)
+        if not i or bad != 'flat':
+            frame[y+h//2:y+h, x:x+w] = (194, 75, 62)
+        if i and bad == 'green':
+            frame[y:y+h, x:x+w] = (100, 235, 190)
+    assert scarecrow._wheat_pair(frame) == ([] if bad else list(bars))
+
+
+@pytest.mark.parametrize('bad', [None, 'no_sighting', 'too_late', 'other', 'jp', 'auto', 'special'])
+def test_scarecrow_pair_only_extends_current_verified_20396_sequence(monkeypatch, bad):
+    spec = minigame_spec(20395 if bad == 'other' else 20396)
+    frames = ['prompt'] * 2 + ['wave'] * (2 if bad == 'no_sighting' else 3)
+    frames += ['quiet'] * (2 if bad == 'too_late' else 0)
+    frames += ['special' if bad == 'special' else 'quiet']
+    ui = _scene(monkeypatch, spec, frames)
+    monkeypatch.setattr(scarecrow, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    pair = Mock(return_value=['enemy'])
+    ui.control_step = lambda bars: ui.actions.append('wave') if bars == ['enemy'] else pytest.fail('unverified bars')
+    monkeypatch.setattr(scarecrow, '_wheat_pair', lambda image: pair() if ui.now == len(frames) else [])
+    ui.is_auto_fighting = lambda: bad == 'auto' and ui.device.image == 'quiet'
+    assert ui.solve_t23_defense_wave(spec) in (FAILED, SKIP)
+    assert pair.call_count == int(bad is None)
+    assert ui.actions.count('wave') == (0 if bad == 'no_sighting' else 1 + int(bad is None))
+    assert 'chest' not in ui.actions
+
+
 def test_scarecrow_combo_can_link_fresh_bars_but_never_replace_them(monkeypatch):
     spec = minigame_spec(20396)
     frames = ['prompt'] * 2 + ['wave'] * 3 + ['quiet', 'wave', 'quiet', 'quiet', 'wave']
