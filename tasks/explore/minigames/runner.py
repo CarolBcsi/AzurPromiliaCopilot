@@ -33,6 +33,7 @@ from assets.explore.asset import (
 )
 from module.base.button import ClickButton
 from module.base.lang import game_lang
+from module.base.words import has_word
 from module.ocr.ocr import Ocr
 from tasks.base.popup import (
     MINIGAME_START_BUTTON,
@@ -159,7 +160,7 @@ def find_safe_interact_row(image, keywords: Iterable[str] = SAFE_TRIGGER_WORDS) 
             continue
         if any(bad in txt for bad in FORBIDDEN_DIALOG_WORDS):
             continue
-        if any(kw in txt for kw in kws):
+        if any(has_word(txt, kw) for kw in kws):
             return txt, res.button
     return None
 
