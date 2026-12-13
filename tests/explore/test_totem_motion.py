@@ -70,6 +70,84 @@ def test_turn_at_almost_the_same_x_still_needs_consistent_vertical_travel():
     assert crossing_delay((0., 460, 71), (.34, 840, 118), .78) is None
 
 
+@pytest.mark.parametrize('before, head, dt, interval, observed', [
+    ((762, 68), (821, 77), .318, .333, 1.290),
+    ((703, 94), (827, 83), .452, .363, 1.218),
+])
+def test_10219_right_approach_predicts_later_centre_crossing(before, head, dt, interval, observed):
+    # Uninterrupted passes 117->118 and 209->210. Neither has a
+    # sufficient downstroke. Interpolate the actual later x=645 frame.
+    first, second = (0., *before), (dt, *head)
+    carry = .75 * interval + .50
+    assert crossing_delay(first, second, carry) is None
+    delay = totem._right_approach_delay(first, second, interval)
+    assert .10 <= delay <= .52
+    assert delay + carry == pytest.approx(observed, abs=.04)
+
+
+@pytest.mark.parametrize('before, head, dt, interval', [
+    (None, (821, 77), .318, .333),
+    ((762, 68), (821, 77), .55, .333),
+    ((762, 68), (821, 77), .318, .45),
+    ((762, 68), (821, 77), .318, .21),
+    ((762, 68), (821, 77), .318, .25),  # would need more than .52s
+    ((762, 68), (821, 130), .318, .333),
+    ((762, 95), (821, 89), .318, .333),
+    ((762, 70), (821, 61), .318, .333),
+    ((821, 77), (762, 68), .318, .333),
+    ((535, 68), (477, 77), .318, .333),
+    ((740, 45), (835, 122), .614, .687),  # PL10221 late last attempt
+])
+def test_right_approach_rejects_bad_motion_or_stale_prediction(before, head, dt, interval):
+    previous = (0., *before) if before else None
+    assert totem._right_approach_delay(previous, (dt, *head), interval) is None
+
+
+@pytest.mark.parametrize('board, lang, issue', [
+    (10219, 'cn', None), (10221, 'cn', None), (10221, 'jp', None), (10222, 'cn', None),
+    (10221, 'cn', 'pause'), (10221, 'cn', 'stale'), (10221, 'cn', 'no_count'),
+    (10221, 'cn', 'unconfirmed'), (10221, 'cn', 'missing_head'),
+])
+def test_10221_early_approach_still_requires_two_active_frames_and_a_confirmed_count(
+        monkeypatch, board, lang, issue):
+    from types import SimpleNamespace
+
+    ui = Mock()
+    ui.is_in_main.return_value = ui.appear.return_value = ui.handle_guide_card.return_value = False
+    now = [0.]
+
+    def frames(**kw):
+        for i, dt in enumerate((.3, .3, .331, .403, .34, .403)):
+            ui.frame = i
+            now[0] += 1.1 if i == 3 and issue == 'stale' else dt
+            yield None
+
+    def head(_):
+        if ui.frame == 2 and issue == 'missing_head':
+            return None
+        return (751, 64) if ui.frame == 2 else (814, 68)
+
+    def count(*args):
+        return None if issue == 'no_count' or (issue == 'unconfirmed' and ui.frame == 1) else 0
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(totem, 'game_lang', lambda: lang)
+    monkeypatch.setattr(totem, 'time', SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(totem, 'running', lambda _: not (issue == 'pause' and ui.frame == 3))
+    monkeypatch.setattr(totem, 'stack_count', count)
+    monkeypatch.setattr(totem, 'carrier', head)
+    assert totem.play_totem(ui, minigame_spec(board)) == FAILED
+    if lang == 'cn' and board in (10219, 10221) and issue is None:
+        ui.device.touch_send.assert_called_once()
+        builder = ui.device.touch_send.call_args.kwargs['builder']
+        assert 495 <= builder.delay - 45 <= 505
+    else:
+        ui.device.touch_send.assert_not_called()
+    ui.device.click.assert_not_called()
+    ui.device.key_back.assert_not_called()
+    ui.device.screenshot_interval_set.assert_called_with()
+
+
 def _panel(*, header=153, exit_top=590):
     frame = np.zeros((720, 1280, 3), np.uint8)
     if header:

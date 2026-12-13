@@ -180,6 +180,34 @@ def _right_arc(previous, sample, interval, delay, waited):
     return waited >= 10. or (sample[1] - previous[1] >= 16 and sample[2] - previous[2] <= 205 * interval)
 
 
+def _right_approach_delay(previous, sample, interval):
+    """Use horizontal motion when the head has just rounded the top of the right arc."""
+    if previous is None or not .22 <= interval <= .42:
+        return None
+    before, x0, y0 = previous
+    now, x, y = sample
+    dt = now - before
+    if not (.18 <= dt <= .55 and 685 <= x0 <= 778 and 810 <= x <= 829
+            and 40 <= x - x0 <= dt * 340 + 28 and abs(y - y0) <= 15):
+        return None
+    # PL10219: x=762 -> 821 and 703 -> 827 changed y by only +9 and -11.
+    # The head followed x=649+191*cos(a), y=123-58*sin(2a). Verify
+    # both observations on the outbound branch and their elapsed phase.
+    phases = []
+    for px, py in ((x0, y0), (x, y)):
+        phase = math.acos((px - 649.) / 191.)
+        if abs(py - (123. - 58. * math.sin(2. * phase))) > 10.:
+            return None
+        phases.append(phase)
+    seconds = 3.9 / (2 * math.pi)
+    if abs((phases[0] - phases[1]) * seconds - dt) > .125:
+        return None
+    # The next centre crossings in the two uninterrupted passes were
+    # 1.290s and 1.218s away. Keep the existing right-side carry and cap.
+    delay = (math.pi / 2 + phases[1]) * seconds - .75 * interval - .50
+    return delay if .10 <= delay <= .52 else None
+
+
 def stack_count(ui, total):
     # Crop inside the right-hand bevel. At x=1158 the first '01' read as '011'.
     text = OCR_STACK_CURRENT.ocr_single_line(ui.device.image).strip()
@@ -311,7 +339,12 @@ def play_totem(ui, spec):
             before = previous
             delay = crossing_delay(before, sample, min(.40, .75 * interval) + (.63 if point[0] < 645 else .50))
             previous = sample
-            if delay is None or (prefer_right and not _right_arc(before, sample, interval, delay, now - ready_at)):
+            if prefer_right:
+                if delay is None:
+                    delay = _right_approach_delay(before, sample, interval)
+                elif not _right_arc(before, sample, interval, delay, now - ready_at):
+                    continue
+            if delay is None:
                 continue
             logger.info(f'T16 pl={spec.id}: carrier {point}, interval={interval:.3f}s delay={delay:.3f}s')
             press = TouchBuilder(ui.device)
