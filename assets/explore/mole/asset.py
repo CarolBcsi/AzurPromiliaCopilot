@@ -34,6 +34,10 @@ MG_MOLE_MOUND = Asset(
             frame=2, area=(665, 321, 736, 384), color=(106, 88, 81)
             # source='~mole_shade_masked.webp'
         ),
+        Template(
+            frame=3, area=(740, 320, 811, 383), color=(102, 101, 84)
+            # source='~mole_day_masked.webp'
+        ),
     )
 )
 # Golden question over an active mole, paired with the mound below
@@ -50,6 +54,19 @@ MG_MOLE_QUESTION = Asset(
         Template(
             frame=2, area=(704, 291, 737, 322), color=(141, 112, 80)
             # source='~mole_shade_masked.webp'
+        ),
+    )
+)
+# Near edge of the T24 field, for walking only
+MG_MOLE_RING = Asset(
+    path=_path_, name='MG_MOLE_RING',
+    search=(255, 300, 995, 510),
+    match=Template.match_template_luma,
+    similarity=0.83,
+    template=lambda: (
+        Template(
+            area=(731, 350, 811, 376), color=(106, 109, 86)
+            # source='~mole_ring_masked.webp'
         ),
     )
 )

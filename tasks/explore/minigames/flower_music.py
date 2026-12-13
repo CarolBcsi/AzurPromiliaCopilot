@@ -20,6 +20,7 @@ SCROLL_SPEED = 660.0
 BLUE_BUTTON = (198, 622)
 PINK_BUTTON = (1076, 622)
 OCR_MUSIC_COMPLETION = Ocr((305, 475, 501, 533), name='OCR_MUSIC_COMPLETION')
+STILL_IN_WORLD = object()
 
 
 def completion_percent(text):
@@ -102,6 +103,11 @@ def _opening_fit(observations, chart):
                 indices.add(index)
                 residuals.append(error)
         if len(indices) < 2 or min(indices) > 1 or len(residuals) < .62 * len(observations):
+            continue
+        # A sparse replay of PL20102 saw the first blue twice. Beatgame_05
+        # could explain it as #2 plus one distant blue (#7) while ignoring
+        # the intervening glyph. Require a third distinct note for long gaps.
+        if len(indices) == 2 and max(indices) - min(indices) > 2:
             continue
         # A denser chart may contain a near-match for every visible event. Penalise
         # missing notes between the first and last matched indices, not just residuals.
@@ -216,14 +222,20 @@ class SongClock:
 
 def group_end(chords, index, window):
     """Leave a screenshot gap after a release, not halfway through a dense run."""
-    horizon = chords[index][0] + 3.2
+    # PL62072: six taps followed by a hold leave 196-319 ms between taps.
+    # Budget through release so the 4.43 s phrase fits without letting an
+    # extended final hold carry the batch far past the next controls check.
+    horizon = chords[index][0] + 5.4
     gaps = []
     for i in range(index, len(chords)):
         hit, _, _, duration = chords[i]
+        release = hit + max(0.05, duration)
+        if gaps and release > horizon:
+            break
         if i + 1 == len(chords):
             return i + 1
         following = chords[i + 1][0]
-        gap = following - hit - max(0.05, duration)
+        gap = following - release
         if gap >= window:
             return i + 1
         # A long closing chord scores continuously. Given equal gaps, leave

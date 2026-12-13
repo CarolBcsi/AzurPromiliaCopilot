@@ -262,7 +262,7 @@ def test_t31_reacquires_the_same_slot_after_a_swallowed_click(monkeypatch):
     spec = minigame_specs(types=[31])[0]
     pos = ordered_crates(spec)[0]
     wm = _pick_ui(monkeypatch, pos)
-    readings = iter(['0/1'] * 3 + ['1/1'])
+    readings = iter(['0/1'] * 3 + ['1/1', '1/1'])
     monkeypatch.setattr(OCR_WUMI_COUNT, 'ocr_single_line', lambda _: next(readings))
     assert wm._t31_try_crate(spec, pos)
     assert wm.clicks == ['pick', 'pick']
@@ -398,3 +398,61 @@ def test_pl20242_requires_a_returned_start_trigger_at_the_anchor(monkeypatch, la
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: (next(responses), None))
     assert ui._t31_reacquire_start(spec) == verified
     assert visits == [spec.pos]
+
+
+def test_pl20242_overlap_three_trails_preserve_each_real_swap(monkeypatch):
+    from tasks.explore.minigames import wumi_shuffle as shuffle
+
+    idle = np.zeros((720, 1280, 3), dtype=np.uint8)
+    base = np.random.default_rng(42).integers(15, 126, (47, 54, 3), dtype=np.uint8)
+    idle[498:545, 770:824] = base
+    frames = [
+        ((.99, .90, .0, .97, .44), False),
+        ((.99, .99, -.04, .59, .34), True),
+        ((.99, .99, .22, .85, .41), False),
+        ((1., .99, .64, .96, .75), False),
+        ((.99, .99, -.05, .0, .79), False),
+        ((.99, .16, 1., .0, .79), False),
+        ((1., .10, .68, -.16, .79), False),
+        ((.26, .13, 1., .0, .80), True),
+        ((.54, 1., .98, .0, .40), False),
+        ((1., .13, .98, .51, .01), True),
+        ((1., .97, .98, .98, .76), True),
+    ]
+    values = iter(v for scores, _visible in frames for v in scores)
+    monkeypatch.setattr(shuffle, '_similarity', lambda old, new: next(values))
+    track = WumiShuffle()
+    track.observe(idle, 0)
+    track.observe(idle, 3)
+    for group in ((4,), (4,), ()):
+        track.update(group)
+    for i, (_, visible) in enumerate(frames):
+        image = idle.copy()
+        if not visible:
+            image[498:545, 770:824] = 0
+        track.observe(image, 8 + .4 * i)
+    assert track.swaps == [(2, 4), (2, 3), (1, 3), (0, 1), (3, 4), (1, 4)]
+    assert track.slot() == 0
+
+
+def test_t31_three_changed_slots_without_visual_or_trail_evidence_are_ambiguous():
+    from tasks.explore.minigames.wumi_shuffle import _overlap_pair
+
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    changed = (0, 3, 4)
+    for last in (None, (0, 3), (1, 0)):
+        assert _overlap_pair(frame[498:545, 770:824], frame, [.25] * 5, changed, last) == changed
+
+
+@pytest.mark.parametrize('frames, completed', [
+    (['0/1', '1/1', '1/1'], True),
+    (['0/1', '1/1', '0/1'], False),
+    (['1/1', '', '1/1'], False),
+])
+def test_pl20243_direct_reward_needs_two_matching_count_frames(monkeypatch, frames, completed):
+    wm = _pick_ui(monkeypatch, ordered_crates(minigame_spec(20243))[3])
+    source = iter(frames)
+    wm._mg_wumi_found = False
+    monkeypatch.setattr(OCR_WUMI_COUNT, 'ocr_single_line', lambda _: next(source))
+    assert (wm._t31_pick_result() == 'reward') == completed
+    assert wm._mg_wumi_found == completed

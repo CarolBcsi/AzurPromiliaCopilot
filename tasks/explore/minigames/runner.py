@@ -1495,14 +1495,20 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
         returned = 0
         zeros = 0
+        ones = 0
         self._t31_missed = False
         for _ in self.loop(skip_first=False, timeout=11):
             if self.appear(GET_REWARD):
                 return 'reward'
-            if self._t31_is_active():
+            active = self._t31_is_active()
+            if not active:
+                ones = 0
+            if active:
                 returned = 0
                 count = parse_progress_pair(OCR_WUMI_COUNT.ocr_single_line(self.device.image))
-                if count == (1, 1):
+                ones = ones + 1 if count == (1, 1) else 0
+                if ones >= 2:
+                    self._mg_wumi_found = True
                     return 'reward'
                 zeros = zeros + 1 if count == (0, 1) else 0
             elif self.is_in_main():
@@ -1928,6 +1934,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         logger.hr(f'Minigame T{spec.type:02d} pl={spec.id} (3★={spec.target_3star_score})', level=2)
         before_chests = self.chest_count
         self._mg_checked_totem = None
+        self._mg_wumi_found = False
         res = FAILED
         try:
             res = solver(spec)
@@ -1935,6 +1942,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             # then a shutter press and automatic return to the world. T29 verifies both
             # objectives and the 0/1 -> 1/1 change at the treasure itself (PL11018).
             checked = spec.type in (7, 16) and self._mg_checked_totem == spec.id
+            # PL20243: the directly rewarded Wumi stayed at 1/1 across three frames.
+            # Walking away for a radar check lost the evidence behind the player icon.
+            checked = checked or (spec.type == 31 and self._mg_wumi_found)
             if res == DONE and self.chest_count == before_chests and spec.type not in (4, 21, 29) and not checked:
                 here = getattr(getattr(self, 'minimap', None), 'position', None)
                 if here is not None and math.dist(here, stop.position) > 25.0:

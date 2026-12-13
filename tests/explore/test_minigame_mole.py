@@ -113,6 +113,32 @@ def test_12055_question_and_raised_target_must_be_present_together():
     assert mole._visible_hole(image, fix, holes) is None
 
 
+def test_080237_small_question_and_daytime_mound_at_same_hole():
+    import cv2
+
+    image = np.full((720, 1280, 3), 85, np.uint8)
+    day = get_button(MG_MOLE_MOUND).templates[2].image
+    image[327:370, 747:795] = cv2.resize(day, (48, 43), interpolation=cv2.INTER_AREA)
+    assert not mole.mole_targets(image)
+    question = get_button(MG_MOLE_QUESTION).templates[0].image
+    image[304:325, 782:804] = cv2.resize(question, (22, 21), interpolation=cv2.INTER_AREA)
+    fix = SimpleNamespace(position=(-214.8, -577.02), camera=349.)
+    spec = minigame_spec(12055)
+    holes = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    found = mole._visible_hole(image, fix, holes)
+    assert found and found[1] == holes[3]
+    image[327:370, 747:795] = (51, 135, 85)
+    assert not mole.mole_targets(image)
+
+
+def test_050900_rejects_far_mole_behind_near_hole(monkeypatch):
+    spec = minigame_spec(12055)
+    holes = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    fix = SimpleNamespace(position=(-214.88, -575.64), camera=0.)
+    monkeypatch.setattr(mole, 'mole_targets', lambda _: [(657, 317, .65)])
+    assert mole._visible_hole(None, fix, holes) is None
+
+
 def _playback(monkeypatch, scores):
     ui, spec = _session(monkeypatch)
     ui.device.image = np.zeros((720, 1280, 3), np.uint8)
@@ -138,6 +164,44 @@ def _playback(monkeypatch, scores):
     monkeypatch.setattr(mole, '_visible_hole', lambda *args: (2., hole))
     monkeypatch.setattr(mole, 'walk_pulse', Mock())
     return ui, spec, [hole], fix
+
+
+@pytest.mark.parametrize('bad', [
+    'none', 'single', 'wrong_bearing', 'nonlocal', 'masked', 'wrong_score', 'unsafe_ground', 'plate',
+])
+def test_080237_front_ring_allows_one_short_walk_and_no_attack(monkeypatch, bad):
+    ui, spec, _, fix = _playback(monkeypatch, [0] if bad == 'single' else [0] * 4)
+    holes = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    fix.position = (-214.8, -577.02)
+    fix.local = bad != 'nonlocal'
+    fix.camera = 180. if bad == 'wrong_bearing' else 349.
+    ui.nav_walk = lambda _: SimpleNamespace(mesh=object())
+    if bad != 'masked':
+        ui.device.image[350:376, 731:811] = get_button(mole.MG_MOLE_RING).templates[0].image
+    if bad == 'wrong_score':
+        monkeypatch.setattr(mole.OCR_MOLE_GOAL, 'ocr_single_line', lambda _: (0, 0, 0))
+    if bad == 'plate':
+        ui.field_kibo_plates = Mock(side_effect=[[], [object()]])
+    monkeypatch.setattr(mole, '_level_walk', lambda *args: bad != 'unsafe_ground')
+    monkeypatch.setattr(mole, '_visible_hole', lambda *args: None)
+    assert mole._play(ui, spec, holes) != DONE
+    if bad == 'none':
+        mole.walk_pulse.assert_called_once_with(ui.device, pytest.approx(-342., abs=1.), 1450)
+    else:
+        mole.walk_pulse.assert_not_called()
+    ui.field_attack.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_080237_walk_from_sign_to_front_of_ring_stays_dry_and_level():
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(12055)
+    mesh = load_walk(spec.plane).mesh
+    point = spec.object_world_pos(spec.objects_by_tag('hole')[3])
+    assert mole._level_walk(mesh, (-214.8, -577.02), point, 1.9)
+    assert not mole._level_walk(mesh, (-214.8, -577.02), (*point[:2], 143.), 1.9)
+    assert not mole._level_walk(None, (-214.8, -577.02), point, 1.9)
 
 
 def test_12055_turn_from_market_to_holes_does_not_authorise_movement(monkeypatch):

@@ -30,7 +30,6 @@ def _scene(monkeypatch, spec, frames):
     ui.joystick = MagicMock()
     monkeypatch.setattr(scarecrow, 'enemy_bars', lambda img: ['enemy'] if img == 'wave' else [])
     monkeypatch.setattr(scarecrow, '_wave_bars', lambda img: scarecrow.enemy_bars(img))
-    monkeypatch.setattr(scarecrow, '_lift_view', Mock())
     monkeypatch.setattr(scarecrow, 'boss_hp_ratio', lambda _: None)
     monkeypatch.setattr(scarecrow, 'boss_active_layer_ratio', lambda _: None)
     ui.now = 0.
@@ -269,7 +268,51 @@ def test_scarecrow_reacquires_by_camera_only_and_checks_protection_again(monkeyp
     ui = _scene(monkeypatch, spec, frames)
     ui.is_combo = lambda: True
     assert ui.solve_t23_defense_wave(spec) == SKIP
-    scarecrow._lift_view.assert_called_once_with(ui)
-    ui.joystick.camera_turn.assert_called_once()
+    assert ui.joystick.camera_turn.called
     ui.joystick.__enter__.return_value.hold.assert_not_called()
     assert ui.actions == ['repair', 'wave']
+
+
+@pytest.mark.parametrize('x,y,w,h', [(30, 217, 191, 8), (186, 148, 79, 2), (224, 170, 83, 3), (35, 300, 56, 4)])
+def test_scarecrow_edge_threat_needs_both_level_and_shaded_bar(monkeypatch, x, y, w, h):
+    # 08:06:55 / 08:07:08 / 08:07:12 / 08:07:15 on PL20396.
+    monkeypatch.setattr(scarecrow, 'enemy_bars', lambda _: [])
+    frame = np.full((720, 1280, 3), (68, 96, 123), np.uint8)
+    frame[y:y+h, x:x+w] = (225, 75, 96)
+    frame[y, x:x+w] = (239, 146, 144)
+    assert not scarecrow._wave_bars(frame)
+    frame[y-17:y-10, x+8:x+17] = 217
+    bar, = scarecrow._wave_bars(frame)
+    assert abs(bar.x - x) <= 1 and bar.y == y and bar.w == w
+    frame[y, x:x+w] = (225, 75, 96)
+    assert not scarecrow._wave_bars(frame)
+
+
+def test_scarecrow_ignores_map_disc_and_flat_overlay(monkeypatch):
+    monkeypatch.setattr(scarecrow, 'enemy_bars', lambda _: [])
+    frame = np.full((720, 1280, 3), (68, 96, 123), np.uint8)
+    for x, y in ((110, 125), (56, 265)):
+        frame[y:y+4, x:x+66] = (225, 75, 96)
+        frame[y, x:x+66] = (239, 146, 144)
+        frame[y-17:y-10, x+8:x+17] = 217
+    frame[269:272, 56:122] = 245
+    assert not scarecrow._wave_bars(frame)
+
+
+def test_scarecrow_sees_a_distant_threat_twice_or_waits(monkeypatch):
+    ui = _scene(monkeypatch, minigame_spec(20396), ['prompt'] * 2 + ['quiet'] * 2 + ['wave', 'quiet', 'wave'])
+    assert ui.solve_t23_defense_wave(minigame_spec(20396)) == FAILED
+    assert ui.actions == ['repair']
+    ui.control_reset.assert_not_called()
+
+
+def test_scarecrow_camera_turns_back_to_guard_after_dash_without_pursuit(monkeypatch):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['quiet'] * 3)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(595.6, 726.8), similarity=.99, inlier=.8, camera=21.)
+    assert ui.solve_t23_defense_wave(spec) == FAILED
+    assert ui.joystick.camera_turn.call_count == 1
+    assert -82. <= ui.joystick.camera_turn.call_args.args[0] < -70.
+    ui.joystick.__enter__.return_value.hold.assert_not_called()
+    assert ui.actions == ['repair']

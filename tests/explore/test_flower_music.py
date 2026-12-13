@@ -212,6 +212,27 @@ def test_t18_group_boundary_preserves_a_usable_screenshot_gap():
     assert sent[0][-4:] == ['w 2348\n', 'u 0\n', 'u 1\n', 'c\n']
 
 
+def test_t18_62072_keeps_dense_runs_together_but_budgets_the_entire_hold():
+    chart = load_minigames()['music']['beatgame_07']['notes']
+    chords = group_music_chords(chart)
+    window = .638 * 1.35 + .16
+    # A capture after note 47 (319 ms gap) lost the next blue/pink pair.
+    assert music.group_end(chords, 43, window) == 51
+    assert music.group_end(chords, 50, window) == 57
+    # The final 3.44 s dual hold must not silently lengthen the batch.
+    assert music.group_end(chords, 54, window) == 57
+    assert music.group_end(chords, 57, window) == 59
+    for key, entry in load_minigames()['music'].items():
+        if not key.startswith('beatgame_'):
+            continue
+        chords = group_music_chords(entry['notes'])
+        for i, (hit, _, _, duration) in enumerate(chords):
+            stop = music.group_end(chords, i, window)
+            assert i < stop <= len(chords)
+            last, _, _, hold = chords[stop - 1]
+            assert last + max(hold, .05) - hit <= max(5.4, duration) + .001
+
+
 def test_t18_all_counted_boards_have_an_executable_chart_and_three_reward_slots():
     db = load_minigames()['music']
     boards = [spec for spec in minigame_specs(types=[18]) if spec.counts_for_exploration]
@@ -360,6 +381,12 @@ def test_t18_trusts_the_actual_track_over_the_quest_label(track, observations):
     selected, phase = music.identify_chart(charts, -3.4, observations)
     assert selected == track
     assert abs(phase) < 0.1
+
+
+def test_t18_sparse_20102_never_guesses_track_05_from_two_distant_blues():
+    charts = {k: v['notes'] for k, v in load_minigames()['music'].items() if k.startswith('beatgame_')}
+    sparse = [(4.623, 1), (4.712, 1), (7.375, 1), (9.773, 1)]
+    assert music.identify_chart(charts, -3.4, sparse) is None
 
 
 def test_t18_dusk_score_label_keeps_the_exit_confirmation_strict(monkeypatch):
@@ -515,7 +542,7 @@ def test_pl62067_existing_petal_row_precedes_walk_and_overlay_never_retries():
     ui._mg_move_to = MagicMock(return_value=True)
     ui._mg_face_nearby = MagicMock()
     ui._t18_sync = MagicMock(return_value=None)
-    ui._mg_trigger_prompt = MagicMock(side_effect=['触摸花瓣', 'overlay', None, '触摸花瓣'])
+    ui._mg_trigger_prompt = MagicMock(side_effect=['触摸花瓣', 'overlay', None, None, '触摸花瓣'])
     ui.device = MagicMock()
     spec = minigame_spec(62067)
     assert ui.solve_t18_flower_music(spec) == FAILED
@@ -526,3 +553,76 @@ def test_pl62067_existing_petal_row_precedes_walk_and_overlay_never_retries():
     ui._mg_move_to.assert_called_once()
     ui._mg_face_nearby.assert_called_once_with(spec.object_world_pos(spec.objects_by_tag('base')[0]))
     assert ui._t18_sync.call_count == 2
+
+
+@pytest.mark.parametrize('row, expected', [('触摸花瓣', True), ('overlay', False), ('调查', False)])
+def test_t18_20212_step_off_the_bud_and_check_the_row_before_turning(row, expected):
+    spec = minigame_spec(20212)
+    base = spec.object_world_pos(spec.objects_by_tag('base')[0])
+    ui = ExtraMinigameSolversMixin()
+    ui.device = MagicMock()
+    ui.is_in_main = lambda: True
+    ui.is_field_combat = lambda: False
+    ui.minimap = MagicMock()
+    here = (710.73, -57.7)
+    ui.minimap.update.return_value = SimpleNamespace(position=here, similarity=.932, inlier=.68)
+    ui._mg_trigger_prompt = MagicMock(side_effect=[None, row])
+    ui._mg_move_to = MagicMock(return_value=True)
+    ui._mg_face_nearby = MagicMock()
+    assert ui._t18_touch_petal(spec, base) == expected
+    ui._mg_move_to.assert_called_once()
+    destination = ui._mg_move_to.call_args.args[1]
+    assert np.linalg.norm(np.subtract(destination[:2], base[:2])) == pytest.approx(1.3)
+    assert destination[2] == base[2] and destination[1] < here[1]
+    assert ui._mg_move_to.call_args.kwargs['allow_fly'] is False
+    ui._mg_face_nearby.assert_not_called()
+    assert all(c.kwargs['keywords'] == ('触摸花瓣',) for c in ui._mg_trigger_prompt.call_args_list)
+
+
+@pytest.mark.parametrize('combat, sim, inlier, at_centre', [
+    (True, .95, .7, False), (False, .55, .7, False), (False, .95, .30, False), (False, .95, .7, True),
+])
+def test_t18_cannot_guess_an_exit_direction_or_move_in_combat(combat, sim, inlier, at_centre):
+    spec = minigame_spec(12038)
+    base = spec.object_world_pos(spec.objects_by_tag('base')[0])
+    ui = ExtraMinigameSolversMixin()
+    ui.device = MagicMock()
+    ui.is_in_main = lambda: True
+    ui.is_field_combat = lambda: combat
+    ui.minimap = MagicMock()
+    here = base[:2] if at_centre else (base[0], base[1] + .4)
+    ui.minimap.update.return_value = SimpleNamespace(position=here, similarity=sim, inlier=inlier)
+    ui._mg_trigger_prompt = MagicMock(return_value=None)
+    ui._mg_move_to = MagicMock()
+    assert not ui._t18_touch_petal(spec, base)
+    ui._mg_move_to.assert_not_called()
+
+
+@pytest.mark.parametrize('scene, retry', [('world', True), ('transition', False), ('popup', False), ('guide', False)])
+def test_t18_12038_only_retries_after_continuous_world_hud(monkeypatch, scene, retry):
+    from tasks.explore.minigames import solvers_extra
+
+    ui = ExtraMinigameSolversMixin()
+    ui.loop = lambda **kw: range(7)
+    ui.handle_guide_card = MagicMock()
+    frames = iter([True, scene != 'transition', True, True, True, True, True])
+    ui.is_in_main = lambda: next(frames)
+    ui.appear = lambda b, **kw: scene == ('popup' if b == solvers_extra.POPUP_CONFIRM else 'guide')
+    stamps = iter(range(8))
+    monkeypatch.setattr(solvers_extra, '_time', SimpleNamespace(monotonic=lambda: next(stamps)))
+    monkeypatch.setattr(music, 'controls_visible', lambda _: False)
+    assert ui._t18_sync({}) is (music.STILL_IN_WORLD if retry else None)
+
+
+@pytest.mark.parametrize('combat, calls', [(False, 2), (True, 1)])
+def test_t18_only_one_petal_retry_and_no_retry_in_combat(combat, calls):
+    ui = ExtraMinigameSolversMixin()
+    ui.device = MagicMock()
+    ui._mg_dismount = MagicMock()
+    ui._t18_touch_petal = MagicMock(return_value=True)
+    ui._t18_sync = MagicMock(return_value=music.STILL_IN_WORLD)
+    ui.is_field_combat = lambda: combat
+    assert ui.solve_t18_flower_music(minigame_spec(12038)) == FAILED
+    assert ui._t18_touch_petal.call_count == ui._t18_sync.call_count == calls
+    ui.device.touch_send.assert_not_called()
+    ui.device.screenshot_interval_set.assert_called_with()

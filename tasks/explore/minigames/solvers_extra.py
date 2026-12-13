@@ -388,13 +388,15 @@ class ExtraMinigameSolversMixin:
     def _t18_sync(self, charts):
         from assets.base.popup.asset import GUIDE_CARD_CHECK
         from tasks.explore.minigames.flower_music import (
-            HIT_X, SCROLL_SPEED, controls_visible, identify_chart, opening_heads,
+            HIT_X, SCROLL_SPEED, STILL_IN_WORLD, controls_visible, identify_chart, opening_heads,
         )
 
         controls_at = None
         observations = []
         intervals = []
-        start = _time.monotonic()
+        start = entry = _time.monotonic()
+        world_frames = 0
+        transition_seen = False
         for _ in self.loop(skip_first=False, timeout=24.0):
             end = _time.monotonic()
             frame_time = end - start
@@ -403,12 +405,24 @@ class ExtraMinigameSolversMixin:
             captured = end - (frame_time / 2 if frame_time < 1.6 else 0.18)
             start = end
             if self.appear(GUIDE_CARD_CHECK):
+                transition_seen = True
                 self.handle_guide_card()
                 controls_at = None
                 observations.clear()
                 intervals.clear()
                 continue
-            if self.is_in_main() or not controls_visible(self):
+            if self.is_in_main():
+                # PL12038: the interact row vanished between OCR and the tap.
+                # Retry only on an uninterrupted world HUD, never after a guide,
+                # cutscene, unclear opening, or dialog.
+                if self.appear(POPUP_CONFIRM):
+                    return None
+                world_frames += 1
+                if not transition_seen and world_frames >= 4 and end - entry >= 4.:
+                    return STILL_IN_WORLD
+                continue
+            transition_seen = True
+            if not controls_visible(self):
                 continue
             if controls_at is None:
                 controls_at = captured
@@ -467,10 +481,46 @@ class ExtraMinigameSolversMixin:
                 previous = None
         return FAILED
 
+    def _t18_touch_petal(self, spec, base):
+        # PL62067 had the row at 1.86 m. Walking onto the base lost it.
+        keywords = ('触摸花瓣',)
+        prompt = self._mg_trigger_prompt(spec, keywords=keywords, wait_s=1.5)
+        if prompt is not None:
+            return prompt == '触摸花瓣'
+        if not self.is_in_main() or self.is_field_combat():
+            return False
+        goal, threshold = base, 1.2
+        minimap = getattr(self, 'minimap', None)
+        if minimap is not None:
+            fix = minimap.update(self.device.image, rotation=False)
+            if fix.position is None or fix.similarity < .68 or fix.inlier < .42:
+                return False
+            distance = math.dist(fix.position, base[:2])
+            if distance < .60:
+                # PL20212: no prompt on the bud (0.42 m), visible at 1.14 m.
+                # Back out along the measured radius, then face the petal.
+                ref = fix.position if distance >= .20 else spec.pos[:2]
+                radius = math.dist(ref, base[:2])
+                if radius < .20:
+                    return False
+                x, z, y = base
+                goal = x + (ref[0] - x) * 1.3 / radius, z + (ref[1] - z) * 1.3 / radius, y
+                threshold = .45
+                logger.info(f'T18 pl={spec.id}: stepping off flower at {distance:.2f}m')
+        arrived = self._mg_move_to(spec.plane, goal, threshold=threshold, speed='walk',
+                                   allow_fly=False, timeout=12.)
+        if not self.is_in_main() or self.is_field_combat():
+            return False
+        prompt = self._mg_trigger_prompt(spec, keywords=keywords, wait_s=1.)
+        if prompt is None and arrived and self.is_in_main() and not self.is_field_combat():
+            self._mg_face_nearby(base)
+            prompt = self._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.8)
+        return prompt == '触摸花瓣'
+
     def solve_t18_flower_music(self, spec: MinigameSpec) -> str:
         """Touch the petal, wait through the cutscene/guide and synchronise with the moving staff."""
         from tasks.explore.minigames.flower_music import (
-            OpeningCalibration, SongClock, controls_visible, input_lead, opening_heads, play_due,
+            STILL_IN_WORLD, OpeningCalibration, SongClock, controls_visible, input_lead, opening_heads, play_due,
         )
 
         # PL20213 and PL20357 both specify the same P3 track and audio event.
@@ -481,22 +531,20 @@ class ExtraMinigameSolversMixin:
         if not any(charts.values()) or len(starts) != 1:
             return SKIP
         self._mg_dismount()
-        # PL62067 already showed the row at the route endpoint 1.86m from the
-        # flower. Walking onto the base turned the character away and lost it.
-        start_pos = spec.object_world_pos(starts[0])
-        prompt = self._mg_trigger_prompt(spec, keywords=('触摸花瓣',), wait_s=1.5)
-        if prompt is None and self.is_in_main() and not self.is_field_combat():
-            if not self._mg_move_to(spec.plane, start_pos, threshold=1.2, speed='walk',
-                                    allow_fly=False, timeout=12.):
-                return FAILED
-            self._mg_face_nearby(start_pos)
-            prompt = self._mg_trigger_prompt(spec, keywords=('触摸花瓣',), wait_s=3.8)
-        if prompt != '触摸花瓣':
+        base = spec.object_world_pos(starts[0])
+        if not self._t18_touch_petal(spec, base):
             return FAILED
 
         self.device.screenshot_interval_set(0.1)
         try:
             match = self._t18_sync(charts)
+            if match is STILL_IN_WORLD:
+                logger.info(f'T18 pl={spec.id}: still in the world, rechecking petal once')
+                if self.is_field_combat() or not self._t18_touch_petal(spec, base):
+                    return FAILED
+                match = self._t18_sync(charts)
+                if match is STILL_IN_WORLD:
+                    return FAILED
             if match is None:
                 logger.warning(f'T18 pl={spec.id}: missing or ambiguous song opening')
                 return FAILED

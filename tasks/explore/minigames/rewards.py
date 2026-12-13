@@ -100,6 +100,38 @@ def _collect_cluster(ui, size, here):
     return False
 
 
+def _face_gold(ui, pos, others):
+    """PL20102: the approach beyond the gold lid left the chest behind the player."""
+    from tasks.map.resource.resource import bearing
+
+    if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+        return False
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or not fix.local
+            or not .55 <= math.dist(fix.position, pos[:2]) <= 1.8):
+        return False
+    ui.camera_set(bearing(fix.position, pos), threshold=15, trials=2)
+    ui._mg_face_nearby(pos)
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=4.):
+        if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or not fix.local
+                or math.dist(fix.position, pos[:2]) > 1.8
+                or any(math.dist(fix.position, other) <= 2.3 for other in others)):
+            previous = None
+            continue
+        rows = ui.interact_rows(CHEST_INTERACTIONS)
+        if len(rows) != 1:
+            previous = None
+            continue
+        if previous is not None and math.dist(previous, fix.position) <= .3:
+            return ui.interact_until_gone(CHEST_INTERACTIONS, wait=2., settle=.6)
+        previous = fix.position
+    return False
+
+
 def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=()) -> bool:
     """Only credit the row at this reward slot. A nearby field chest cannot complete the challenge."""
     matches = spec.objects_by_tag(tag)
@@ -152,7 +184,8 @@ def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=())
         # disappear. Collect in place. Two rows alone do not identify the gold tier.
         cleared = _collect_cluster(ui, quantity, here)
         return cleared and (tag != 'chest_2' or quantity == 3)
-    if not ui.interact_until_gone(CHEST_INTERACTIONS, wait=4.0, settle=0.6):
+    if (not ui.interact_until_gone(CHEST_INTERACTIONS, wait=4.0, settle=0.6)
+            and not (tag == 'chest_2' and spec.type == 18 and _face_gold(ui, pos, others))):
         if spec.type != 28 or not ui.is_in_main() or ui.is_field_combat():
             return False
         # A route can arrive on the lid with the character facing away (0 m indicator,

@@ -9,7 +9,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.asset import MG_CHALLENGE_CHECK, MG_EXIT, MG_SUBMAP_CHALLENGE_CHECK
-from assets.explore.mole.asset import MG_MOLE_GOAL, MG_MOLE_MOUND, MG_MOLE_QUESTION, MG_MOLE_TIMER
+from assets.explore.mole.asset import MG_MOLE_GOAL, MG_MOLE_MOUND, MG_MOLE_QUESTION, MG_MOLE_RING, MG_MOLE_TIMER
 from module.base.button import get_button
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.combat.enemy import enemy_bars
@@ -18,7 +18,9 @@ from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
 
-OCR_MOLE_GOAL = DigitCounter((153, 247, 219, 272), name='OCR_MOLE_GOAL')
+# The left objective is translucent. PL12055 had a villager behind it, making
+# 0/10 read as 0110 or 0/-10. The opaque centre counter showed 00/10 throughout.
+OCR_MOLE_GOAL = DigitCounter((566, 111, 710, 152), name='OCR_MOLE_GOAL')
 OCR_MOLE_CLOCK = Ocr((564, 36, 717, 75), name='OCR_MOLE_CLOCK')
 
 
@@ -37,22 +39,31 @@ def mole_targets(image):
     gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
     out = []
     for x, y, w, h, area in stats[1:].tolist():
-        if not (12 <= w <= 62 and 10 <= h <= 60 and abs(w - h) <= w * .28 and area >= .12 * w * h):
+        if not (10 <= w <= 62 and 8 <= h <= 60 and abs(w - h) <= w * .42 and area >= .12 * w * h):
             continue
-        scale = (w + h) / 50.
         cx, cy = x + 235 + w // 2, y + 200 + h // 2
-        crop = gray[cy - round(scale * 24):cy + round(scale * 98),
-                    cx - round(scale * 72):cx + round(scale * 34)]
-        sample = cv2.resize(crop, (106, 122), interpolation=cv2.INTER_LINEAR)
-        if not any(cv2.matchTemplate(sample[:50, 46:], t.image_luma, cv2.TM_CCOEFF_NORMED).max() >= .68
-                   for t in get_button(MG_MOLE_QUESTION).templates):
-            continue
-        for template in get_button(MG_MOLE_MOUND).templates:
-            match = cv2.matchTemplate(sample[26:], template.image_luma, cv2.TM_CCOEFF_NORMED)
-            _, similarity, _, (mx, my) = cv2.minMaxLoc(match)
-            if similarity >= .75:
-                out.append((round(cx + (mx - 37) * scale), round(cy + (my + 33) * scale), scale))
-                break
+        # On the far edge of the plaza the glow shrinks to the 13x10 px
+        # head of the question mark. The dot no longer joins it in the mask.
+        scales = [(w + h) / 50.]
+        if w <= 21 and h <= 20:
+            scales.extend((w / 20., w / 17., w / 23.))
+        best = None
+        for scale in scales:
+            crop = gray[cy - round(scale * 24):cy + round(scale * 98),
+                        cx - round(scale * 72):cx + round(scale * 34)]
+            sample = cv2.resize(crop, (106, 122), interpolation=cv2.INTER_LINEAR)
+            question = max(cv2.matchTemplate(sample[:50, 46:], t.image_luma, cv2.TM_CCOEFF_NORMED).max()
+                           for t in get_button(MG_MOLE_QUESTION).templates)
+            if question < .68:
+                continue
+            for template in get_button(MG_MOLE_MOUND).templates:
+                match = cv2.matchTemplate(sample[26:], template.image_luma, cv2.TM_CCOEFF_NORMED)
+                _, similarity, _, (mx, my) = cv2.minMaxLoc(match)
+                if similarity >= .75 and (best is None or question + similarity > best[0]):
+                    best = (question + similarity, round(cx + (mx - 37) * scale),
+                            round(cy + (my + 33) * scale), scale)
+        if best:
+            out.append(best[1:])
     return out
 
 
@@ -60,17 +71,25 @@ def _visible_hole(image, fix, holes):
     """Match the target's screen centre against its world bearing, size and ground layer."""
     matches = []
     for x, y, scale in mole_targets(image):
+        in_range = []
+        distant = False
         for hole in holes:
             dist = math.dist(fix.position, hole[:2])
             angle = angle_diff(bearing(fix.position, hole), fix.camera)
             # PL12055 at 6.3 m and 6.9 m: x=704 and x=415, size 25 px, y=350.
-            if not (0.8 <= dist <= 8. and abs(angle) < 38.):
+            if not (0.8 <= dist <= 16. and abs(angle) < 38.):
                 continue
             projection = 640 + 940 * dist * math.sin(math.radians(angle)) / (dist * math.cos(math.radians(angle)) + 4)
             if abs(x - projection) > 65 or abs(scale - 10.4 / (dist + 4)) > .38:
                 continue
-            if 280 <= y <= 550:
-                matches.append((dist, hole))
+            # PL12055 05:09, frame 50: a 9.4m mole at (657,317) overlaps
+            # the bearing of a 6.3m hole. The near bodies are down at y=348–355.
+            if dist > 8.:
+                distant |= y < 332 and scale <= .80
+            elif 280 <= y <= 550:
+                in_range.append((dist, hole))
+        if not distant:
+            matches.extend(in_range)
     return matches[0] if len(matches) == 1 else None
 
 
@@ -90,6 +109,50 @@ def _view_hole(fix, holes):
         return -covered, distance
 
     return min(nearby, key=rank)[2]
+
+
+def _front_ring(image, fix, holes):
+    """A glowing empty hole can guide a short walk, never an attack."""
+    if not getattr(fix, 'local', False) or len(holes) < 3:
+        return None
+    near = min(math.dist(fix.position, point[:2]) for point in holes)
+    if not 6. <= near <= 8.:
+        return None
+    ring = get_button(MG_MOLE_RING).match(image)
+    if not ring:
+        return None
+    left, top, right, bottom = ring.area
+    x, y = (left + right) / 2., (top + bottom) / 2.
+    if not 335 <= y <= 405:
+        return None
+    candidates = []
+    for point in holes:
+        dist = math.dist(fix.position, point[:2])
+        angle = angle_diff(bearing(fix.position, point), fix.camera)
+        if dist > 8. or abs(angle) >= 30.:
+            continue
+        projection = 640 + 940 * dist * math.sin(math.radians(angle)) / (dist * math.cos(math.radians(angle)) + 4)
+        if abs(x - projection) <= 65:
+            candidates.append(point)
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def _level_walk(mesh, here, point, metres):
+    """Require dry ground at the intended height across the whole short step."""
+    from tasks.map.route.navmesh import WATER_TAG
+
+    if mesh is None or mesh.vertex_y is None:
+        return False
+    angle = math.radians(bearing(here, point))
+    dx, dz = math.sin(angle), math.cos(angle)
+    for forward in np.linspace(0., metres + .5, 6):
+        for side in (-.4, 0., .4):
+            pos = here[0] + forward * dx + side * dz, here[1] + forward * dz - side * dx
+            floors = [t for t in mesh.candidates(pos) if mesh.contains(t, pos)]
+            if not floors or any(mesh.tags[t] == WATER_TAG or abs(mesh.height(t, pos) - point[2]) > .8
+                                 for t in floors):
+                return False
+    return True
 
 
 def _clock_sample(image, limit):
@@ -122,6 +185,7 @@ def _play(ui, spec, holes):
     attempted = False
     confirmed = False
     moves = 0
+    staged = False
     turns = 0
     last_pan = None
     next_sample = time.monotonic() + 4.
@@ -179,6 +243,26 @@ def _play(ui, spec, holes):
             continue
         visible = _visible_hole(ui.device.image, fix, holes)
         if not visible:
+            # PL12055 08:03: the sign hides the left hole. The central ring is
+            # clear in eight frames, but the first visible mole appears at 8s left.
+            # Approach once, still at least 3.5 m from every hole. A fresh pair of
+            # question/mound frames is mandatory after this step.
+            ring = None if staged or moves or score else _front_ring(ui.device.image, fix, holes)
+            if ring is not None:
+                if (previous and previous[:2] == ('ring', ring)
+                        and abs(angle_diff(previous[2], fix.camera)) < 6
+                        and math.dist(previous[3], fix.position) < .35):
+                    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+                    if _level_walk(mesh, fix.position, ring, 1.9) and time.monotonic() - now <= .55:
+                        heading = bearing(fix.position, ring) - fix.camera - GotoController.CONE_OFFSET
+                        logger.info(f'T24 pl={spec.id}: step from {fix.position} towards front ring {ring[:2]}')
+                        walk_pulse(ui.device, heading, 1450)
+                        staged = True
+                        turns = 0
+                        previous = last_pan = None
+                        continue
+                previous = ('ring', ring, fix.camera, fix.position)
+                continue
             # PL12055 arrived facing the stalls at 289 degrees. The nearest three
             # holes were at 344, 13 and 42 degrees, all outside the visible cone.
             point = _view_hole(fix, holes)

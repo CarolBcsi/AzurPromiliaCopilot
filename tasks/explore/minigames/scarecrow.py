@@ -9,20 +9,44 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
-from module.device.control import TouchBuilder
 from module.ocr.ocr import Ocr
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import EnemyBar, enemy_bars
 from tasks.combat.field import FIELD_RETREAT_HP
-from tasks.explore.minigames.camps import _position, _protected
+from tasks.explore.minigames.camps import _close_plate, _position, _protected
 from tasks.explore.minigames.rewards import open_reward
-from tasks.map.control.joystick import CAMERA_DRAG_START, CONTACT_CAMERA
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 OCR_GUARD_TIMER = Ocr((548, 12, 716, 50), name='OCR_T23_TIMER')
-OCR_GUARD_HP = Ocr((50, 269, 118, 293), name='OCR_T23_HP')
+OCR_GUARD_HP = Ocr((59, 270, 111, 292), name='OCR_T23_HP')
+
+
+def _edge_bars(image, mask):
+    """PL20396: a Lv.51 attacker crossed the left HUD below the minimap.
+
+    The regular field reader masks that entire rectangle. Only accept a thin
+    framed gradient, with its own bright level text above the left half.
+    """
+    strip = cv2.morphologyEx(mask[85:325, :350], cv2.MORPH_OPEN, np.ones((1, 36), np.uint8))
+    _, _, stats, _ = cv2.connectedComponentsWithStats(strip)
+    for x, y, w, h, area in stats[1:].tolist():
+        y += 85
+        if not (2 <= h <= 10 and 40 <= w <= 245 and area >= .85 * w * h):
+            continue
+        if y <= 190 and x < 180:  # Never read inside the map disc.
+            continue
+        fill = image[y:y+h, x:x+w]
+        if fill[0, :, 1].mean() - fill[-1, :, 1].mean() < 32:
+            continue
+        above = image[y-3:y-1, x:x+w, 0].mean()
+        below = image[y+h+1:y+h+3, x:x+w, 0].mean()
+        if fill[..., 0].mean() - max(above, below) < 40:
+            continue
+        text = image[y-max(22, h*5):y-3, x:x+w//2].min(axis=2)
+        if (text > 175).sum() >= 10:
+            yield EnemyBar(x, y, w, h)
 
 
 def _wave_bars(image):
@@ -33,6 +57,7 @@ def _wave_bars(image):
     top = image[:330]
     r, g, b = cv2.split(top)
     mask = ((r > 130) & (cv2.subtract(r, g) > 51) & (cv2.subtract(r, b) > 32)).astype(np.uint8)
+    bars.extend(_edge_bars(top, mask))
     mask[:65, 472:802] = 0  # Orange timer. PL20396's red gauge starts at y=65.
     mask[:205, :240] = mask[205:, :330] = mask[160:, 1080:] = 0
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((1, 27), np.uint8))
@@ -62,15 +87,16 @@ def _wave_bars(image):
     return sorted(bars, key=lambda bar: -bar.w)
 
 
-def _lift_view(ui):
-    """Raise the view once to bring a flying attacker's overhead bar below the timer."""
-    x, y = CAMERA_DRAG_START
-    touch = TouchBuilder(ui.device, contact=CONTACT_CAMERA)
-    touch.down(x, y).commit().wait(30)
-    for offset in (18, 36, 54, 72):
-        touch.move(x, y - offset).commit().wait(15)
-    touch.wait(80).up().commit().send()
-    ui.device.stuck_record_clear()
+def _face_guard(ui, fix, anchor, distance):
+    """A close flier often goes behind the player after a dash. Turn towards the dummy first."""
+    if distance < .7 or fix.camera is None:
+        return False
+    delta = angle_diff(bearing(fix.position, anchor), fix.camera)
+    if abs(delta) < 45:
+        return False
+    # On a slow stream one 90 degree request can coast through 135 degrees.
+    ui.joystick.camera_turn(max(-82., min(82., delta * .68)))
+    return True
 
 
 def _remaining(ui):
@@ -105,7 +131,7 @@ def _start(ui, spec, dummy):
     for _ in ui.loop(skip_first=False, timeout=6.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
-        if _protected(ui):
+        if _protected(ui) or _close_plate(ui.device.image):
             return SKIP
         here = _position(ui)
         if here is None or math.dist(here, dummy[:2]) > 3.:
@@ -158,8 +184,7 @@ def defend_scarecrow(ui, spec):
     lost_at = None
     last_bar = None
     quiet = 0
-    lifted = False
-    next_turn = start + interval
+    next_turn = start
     try:
         for _ in ui.loop(skip_first=False, timeout=guard + interval + 24):
             now = time.monotonic()
@@ -179,7 +204,7 @@ def defend_scarecrow(ui, spec):
             # same screenshot that will be inspected for a possible controller step.
             frame = ui.device.image
             fix = ui.minimap.update(frame, rotation=False)
-            if _protected(ui):
+            if _protected(ui) or _close_plate(frame):
                 return SKIP
             if not _active(ui):
                 if manual:
@@ -265,16 +290,13 @@ def defend_scarecrow(ui, spec):
                     last_bar = None
                     continue
                 quiet += 1
-                # PL20396: at close range a wing filled the view and the elite's
-                # bar disappeared above the clock for 10 s. Change only the view.
-                if quiet >= 2 and manual and not lifted and now >= next_turn:
-                    _lift_view(ui)
-                    lifted = True
-                    next_turn = now + 2.
+                # PL20396: during the first wave we looked away from the dummy
+                # for 8 s. After returning, a vertical swipe hid the next wave
+                # behind the foreground grass. Only correct the measured yaw.
+                if now >= next_turn and _face_guard(ui, fix, anchor, distance):
+                    next_turn = now + 1.5
                 elif quiet >= 3 and fix.camera is not None and now >= next_turn:
-                    delta = angle_diff(bearing(fix.position, anchor), fix.camera)
-                    turn = delta if distance > 1. and abs(delta) > 40. else 90.
-                    ui.joystick.camera_turn(max(-90., min(90., turn)))
+                    ui.joystick.camera_turn(65.)
                     next_turn = now + 2.
                 continue
             quiet = 0
@@ -288,7 +310,9 @@ def defend_scarecrow(ui, spec):
             if not manual:
                 manual = True
                 ui.control_reset(keep_team=True, record_ocr=False)
-            ui.control_step(bars)
+            action = ui.control_step(bars)
+            if action in ('switch', 'ultimate', 'skill'):
+                logger.info(f'T23 pl={spec.id}: {action}, {len(bars)} visible bars, {distance:.1f}m from guard')
         else:
             return FAILED
     finally:

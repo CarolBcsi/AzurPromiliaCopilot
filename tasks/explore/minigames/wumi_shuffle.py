@@ -181,6 +181,31 @@ def _missed_neighbour_swap(reference, image, moved, previous):
     return pairs[0] if len(pairs) == 1 else None
 
 
+def _overlap_pair(reference, image, scores, moved, previous):
+    """Resolve two moving crates when a third retains a trail from the previous exchange."""
+    if len(moved) != 3 or previous is None:
+        return moved
+    # PL20242 at 08:13: the star trail covered slot 3's upper-left edge.
+    # Its bottom edge stayed visible below the skill icon. Do not compare the
+    # rightmost box in full: the static skill icon would dominate the match.
+    if 3 in moved:
+        patch = image[498:545, 770:824]
+        if reference.std() > 5 and patch.std() > 5:
+            similarity = cv2.matchTemplate(patch, reference, cv2.TM_CCOEFF_NORMED)[0, 0]
+            if similarity >= .82 or (similarity >= .56 and scores[3] > .48):
+                return tuple(i for i in moved if i != 3)
+    # The outgoing slot can still contain dust after its neighbour has
+    # settled. Only accept two new weak positions when the third is the
+    # strongest of the three and the sole overlap with the preceding pair.
+    overlap = set(previous).intersection(moved)
+    if len(overlap) == 1:
+        old = next(iter(overlap))
+        pair = tuple(i for i in moved if i != old)
+        if scores[old] >= .42 and max(scores[i] for i in pair) <= scores[old] - .12:
+            return pair
+    return moved
+
+
 class WumiShuffle:
     """One crate jumps as the Wumi dives in, then two slots at a time exchange occupants."""
 
@@ -188,6 +213,7 @@ class WumiShuffle:
         self.started = None
         self.reference = None
         self.background = None
+        self.lower_edge = None
         self.jump = None
         self.jump_frames = 0
         self.raised = False
@@ -211,6 +237,7 @@ class WumiShuffle:
             if elapsed <= 3.75:
                 self.reference = list(_patches(image))
                 self.background = image[400:570, :, 0].copy()
+                self.lower_edge = image[498:545, 770:824].copy()
             return
         scores = [_similarity(old, cur) for old, cur in zip(self.reference, _patches(image))]
         moved = tuple(i for i, score in enumerate(scores) if score < 0.62)
@@ -232,7 +259,9 @@ class WumiShuffle:
             a, b, c, *_ = sorted(scores)
             if a < 0.55 and b < 0.73 and c - b > 0.13:
                 moved = tuple(i for i, score in enumerate(scores) if score <= b)
-        if moved != self._last_pair:
+        if self.landed and len(moved) == 3:
+            moved = _overlap_pair(self.lower_edge, image, scores, moved, self._last_pair)
+        elif moved != self._last_pair:
             hidden = _missed_neighbour_swap(self.background, image, moved, self._last_pair)
             if hidden is not None:
                 self.update(hidden)

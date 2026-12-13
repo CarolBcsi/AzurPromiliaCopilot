@@ -408,3 +408,26 @@ def test_pl20102_stage_is_only_a_prior_after_song(positions, expected):
     assert _music_finish_position(ui, spec) == expected
     assert ui.minimap.set_plane.call_args_list[0].kwargs['position'] == (-157.54, 658.394)
     assert ui.minimap.set_plane.call_count == (1 if expected else 2)
+
+
+@pytest.mark.parametrize('point, local, rows, expected', [
+    ((-140.98, 663.3), True, 1, True),
+    ((-140.98, 661.2), True, 1, False),
+    ((-140.98, 663.3), False, 1, False),
+    ((-140.98, 663.3), True, 2, False),
+])
+def test_pl20102_turns_back_to_a_single_gold_row(point, local, rows, expected):
+    from unittest.mock import Mock
+    from tasks.explore.minigames.rewards import _face_gold
+
+    spec = minigame_spec(20102)
+    ui = scored_board(spec)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(position=point, similarity=.95, inlier=.8, local=local)
+    ui.camera_set = Mock()
+    ui._mg_face_nearby = Mock()
+    ui.interact_rows = lambda _: [object()] * rows
+    ui.interact_until_gone = Mock(return_value=True)
+    pos = spec.object_world_pos(spec.objects_by_tag('chest_2')[0])
+    others = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('chest_1', 'chest_0')]
+    assert _face_gold(ui, pos, others) is expected
+    assert ui.interact_until_gone.call_count == int(expected)
