@@ -436,13 +436,17 @@ def test_t28_20401_timed_out_elite_ambush_does_not_provoke_again_or_collect(monk
     ('timeout', FAILED), ('retreat', FAILED), ('shiny', SKIP), ('avoid', SKIP),
 ])
 def test_t28_pl20398_single_group_gets_one_continuous_guarded_encounter(monkeypatch, result, expected):
+    from tasks.explore.minigames import cage_pursuit
+
     spec = minigame_spec(20398)
     assert len(spec.objects_by_tag('group01')) == 1
     ui = _ui(spec)
     monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: (0, 0))
+    monkeypatch.setattr(cage_pursuit, 'review_first_contact', lambda *a: 'active')
+    monkeypatch.setattr(escort, 'time', SimpleNamespace(monotonic=lambda: 0.))
     ui.field_fight = lambda **kw: ui.fights.append(kw) or result
     assert ui.solve_t28_chick_escort(spec) == expected
-    assert ui.fights == [{'provoke': True, 'timeout': 140, 'shiny_action': 'abort'}]
+    assert ui.fights == [{'provoke': False, 'timeout': 140, 'shiny_action': 'abort'}]
     assert not ui.prompts and not ui.chest_count and ui.map_mount
 
 
@@ -486,8 +490,8 @@ def test_t28_foreign_objective_or_large_drift_stops_current_encounter(monkeypatc
         pytest.fail('must not send further commands at the wrong objective')
 
     ui.field_fight = fight
-    assert escort._cage_encounter(ui, spec, cage, engaged=False) == FAILED
-    assert ui.fights == [{'provoke': True, 'timeout': 140, 'shiny_action': 'abort'}]
+    assert escort._cage_encounter(ui, spec, cage, engaged=True) == FAILED
+    assert ui.fights == [{'provoke': False, 'timeout': 140, 'shiny_action': 'abort'}]
     assert ui.minimap.observer is old
     old.assert_called_once()
     ui.device.screenshot_interval_set.assert_called_once_with()
@@ -499,7 +503,10 @@ def test_t28_foreign_objective_or_large_drift_stops_current_encounter(monkeypatc
     (20399, (914.74, 1056.55), 'rescue'),
 ])
 def test_t28_returning_guards_have_the_same_cage_boundary(monkeypatch, pl, position, scene):
+    from tasks.explore.minigames import cage_pursuit
+
     ui, spec, cage, old, _ = _watched_cage(monkeypatch, pl)
+    monkeypatch.setattr(cage_pursuit, 'review_first_contact', lambda *a: 'active')
     monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: (0, 0))
     monkeypatch.setattr(escort, '_approach_cage', lambda *a: False)
     monkeypatch.setattr(escort, '_guards_returned', lambda ui, anchor: anchor == cage)
@@ -705,6 +712,9 @@ def test_t28_20085_waiting_at_delivery_requires_verified_active_encounter_and_re
 
 
 def test_t28_escort_order_all_layouts(monkeypatch):
+    from tasks.explore.minigames import cage_pursuit
+
+    monkeypatch.setattr(cage_pursuit, 'review_first_contact', lambda *a: 'active')
     for spec in minigame_specs(types=[28]):
         ui = _ui(spec)
         if spec.id == 20401:

@@ -7,10 +7,11 @@ import pytest
 
 from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import FieldCombat
-from tasks.explore.minigames import cage_pursuit, camps, escort
+from tasks.explore.minigames import cage_pursuit, cage_route, camps, escort
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.runner import WorldMinigames
-from tasks.map.world.world import FAILED
+from tasks.map.resource.resource import bearing
+from tasks.map.world.world import FAILED, SKIP
 
 NEAR = [EnemyBar(605, 268, 70, 5)]
 FAR = [EnemyBar(605, 190, 70, 2)]
@@ -66,7 +67,16 @@ def test_guard_contact_after_the_trigger_can_only_suppress_provocation(monkeypat
     ui.bars = NEAR if seen == 'bar' else []
     ui.field_fight.return_value = 'win'
     old = ui.minimap.observer
+    review = Mock(return_value=FAILED)
+    monkeypatch.setattr(cage_pursuit, 'review_first_contact', review)
+    if pl in (20398, 20399) and seen != 'old':
+        assert escort._cage_encounter(ui, spec, cage, engaged=False) == FAILED
+        review.assert_called_once()
+        ui.field_fight.assert_not_called()
+        assert ui.minimap.observer is old and ui._mg_camp_pursuit is None
+        return
     assert escort._cage_encounter(ui, spec, cage, engaged=seen == 'old') is None
+    review.assert_not_called()
     ui.field_fight.assert_called_once_with(provoke=seen == 'quiet', timeout=140, shiny_action='abort')
     assert ui.minimap.observer is old and ui._mg_camp_pursuit is None
 
@@ -88,7 +98,7 @@ def test_20398_manual_refresh_catches_the_entire_1420ms_departure(monkeypatch):
         pytest.fail('must stop at 9.16 m before the next 12.08 m fix')
 
     ui.field_fight.side_effect = fight
-    assert escort._cage_encounter(ui, spec, cage, False) == FAILED
+    assert escort._cage_encounter(ui, spec, cage, True) == FAILED
     assert ui.minimap.update.call_count == old.call_count == 3
     assert ui.minimap.observer is old and ui._mg_camp_pursuit is None
     assert parent.call_count == 2
@@ -97,6 +107,127 @@ def test_20398_manual_refresh_catches_the_entire_1420ms_departure(monkeypatch):
     ui.device.screenshot_interval_set.assert_called_once_with()
     ui._mg_move_to.assert_not_called()
     ui.interact_until_gone.assert_not_called()
+
+
+def _review(monkeypatch, pl, states):
+    ui, spec, cage, _ = _session(monkeypatch, pl)
+    guard = spec.object_world_pos(spec.objects_by_tag('group01')[0])
+    ui.pos = (1100.55, 1375.94) if pl == 20398 else (904.4, 1083.14)
+    direction = bearing(ui.pos, guard)
+    ui.camera = (direction + 136.) % 360.
+    ui.joystick = SimpleNamespace(camera_turn=Mock())
+    ui.is_hp_bar = lambda: True
+    ui.hp_ratio = lambda: 1.
+    ui.is_field_locked_on = lambda: False
+    ui.nav_height_here = lambda _: guard[2]
+    ui.nav_gate_at = lambda *a: False
+    ui.nav_flight_clear_of_gates = lambda *a: True
+    ui.nav_walk = lambda _: SimpleNamespace(mesh=SimpleNamespace(tags=True, vertex_y=True),
+                                           line=lambda *a: SimpleNamespace(water=0., steep=0., is_blocked=False))
+    ui.field_attack = ui.device.click = Mock()
+    ui.field_fight.return_value = 'win'
+    monkeypatch.setattr(cage_route, '_floor', lambda *a: guard[2])
+    monkeypatch.setattr(cage_pursuit, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(cage_pursuit, 'boss_hp_ratio', lambda _: None)
+    monkeypatch.setattr(cage_pursuit, 'boss_active_layer_ratio', lambda _: None)
+    monkeypatch.setattr(escort.OCR_RESCUED, 'ocr_single_line', lambda _: (0, 1, 1))
+    monkeypatch.setattr(escort.OCR_ESCORTED, 'ocr_single_line', lambda _: (0, 1, 1))
+
+    def frames(**kw):
+        assert not kw['skip_first']
+        for i, state in enumerate(states):
+            ui.stamp += .5
+            ui.bars = NEAR if state in ('active', 'near', 'frozen', 'stale_camera') else FAR if state == 'far' else []
+            ui.is_combo = lambda value=state: value in ('active', 'combo', 'frozen', 'stale_camera')
+            ui.is_field_locked_on = lambda value=state: value == 'lock'
+            if state != 'frozen':
+                ui.device.image[120:280, 240:420] = (i + 1) * 40
+            if ui.joystick.camera_turn.called and state != 'stale_camera':
+                ui.camera = direction
+            if state == 'drift':
+                ui.pos = (ui.pos[0] + .55, ui.pos[1])
+            if state == 'late':
+                ui.stamp = 9.
+            if state == 'wild':
+                ui.field_kibo_plates = lambda: [object()]
+            if state == 'special':
+                ui.field_special_kibo = lambda: ('shiny',)
+            if state == 'nest':
+                ui.rescue = False
+            yield None
+
+    ui.loop = frames
+    return ui, spec, cage
+
+
+@pytest.mark.parametrize('pl', [20398, 20399])
+@pytest.mark.parametrize('states,seconds', [
+    (['active', 'active'], 139.), (['quiet', 'quiet', 'active', 'active'], 138.),
+])
+def test_review_only_returns_verified_contact_to_the_passive_encounter(monkeypatch, pl, states, seconds):
+    ui, spec, cage = _review(monkeypatch, pl, states)
+    old = ui.minimap.observer
+    assert escort._cage_encounter(ui, spec, cage, engaged=False) is None
+    ui.field_fight.assert_called_once_with(provoke=False, timeout=seconds, shiny_action='abort')
+    if len(states) == 4:
+        ui.joystick.camera_turn.assert_called_once_with(pytest.approx(-95.2))
+    else:
+        ui.joystick.camera_turn.assert_not_called()
+    ui.device.click.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+    ui.joystick_hold.assert_not_called()
+    assert ui.minimap.observer is old and ui._mg_camp_pursuit is None
+
+
+@pytest.mark.parametrize('states', [
+    ['quiet'], ['quiet', 'drift'], ['near', 'near'], ['quiet', 'far'], ['lock', 'lock'],
+    ['combo', 'combo'], ['active', 'frozen'], ['quiet', 'special'], ['quiet', 'wild'],
+    ['quiet', 'quiet', 'active'], ['quiet', 'quiet', 'active', 'frozen'],
+    ['quiet', 'quiet', 'stale_camera', 'stale_camera'], ['quiet', 'quiet', 'near', 'near'],
+    ['quiet', 'quiet', 'combo', 'combo'], ['quiet', 'quiet', 'wild'], ['quiet', 'quiet', 'nest'],
+    ['quiet', 'quiet', 'late'], ['quiet', 'quiet', 'quiet', 'quiet'],
+])
+def test_failed_contact_can_never_lock_on_or_chase(monkeypatch, states):
+    ui, spec, cage = _review(monkeypatch, 20398, states)
+    result = escort._cage_encounter(ui, spec, cage, engaged=False)
+    assert result == (SKIP if states[-1] in ('wild', 'special') else FAILED)
+    assert ui.joystick.camera_turn.call_count == int(states[:2] == ['quiet', 'quiet'])
+    ui.field_fight.assert_not_called()
+    ui.device.click.assert_not_called()
+    ui.joystick_hold.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    'jp', 'trigger', 'low', 'gate', 'boss', 'floor', 'wrong_layer', 'popup', 'escort', 'rescued', 'close_plate',
+])
+def test_20399_review_cannot_turn_on_stale_arrival_or_unknown_objectives(monkeypatch, bad):
+    ui, spec, cage = _review(monkeypatch, 20399, ['quiet', 'quiet', 'active', 'active'])
+    if bad == 'jp':
+        monkeypatch.setattr(cage_pursuit, 'game_lang', lambda: 'jp')
+    if bad == 'trigger':
+        ui.pos = (901.62, 1080.64)  # 06:29:53, 3.74 m from trigger02 despite the earlier arrival.
+    if bad == 'low':
+        ui.hp_ratio = lambda: .2
+    if bad == 'gate':
+        ui.nav_flight_clear_of_gates = lambda *a: False
+    if bad == 'boss':
+        monkeypatch.setattr(cage_pursuit, 'boss_hp_ratio', lambda _: .9)
+    if bad == 'floor':
+        monkeypatch.setattr(cage_route, '_floor', lambda *a: None)
+    if bad == 'wrong_layer':
+        ui.nav_height_here = lambda _: 220.
+    if bad == 'popup':
+        ui.appear = lambda *a: True
+    if bad == 'escort':
+        monkeypatch.setattr(escort.OCR_ESCORTED, 'ocr_single_line', lambda _: (0, 0, 0))
+    if bad == 'rescued':
+        monkeypatch.setattr(escort.OCR_RESCUED, 'ocr_single_line', lambda _: (1, 0, 1))
+    if bad == 'close_plate':
+        monkeypatch.setattr(cage_pursuit, '_close_plate', lambda _: True)
+    assert cage_pursuit.review_first_contact(ui, spec, cage, 140.) == (SKIP if bad == 'close_plate' else FAILED)
+    ui.joystick.camera_turn.assert_not_called()
+    ui.field_fight.assert_not_called()
 
 
 @pytest.mark.parametrize('pl,point,yaw,bars', [

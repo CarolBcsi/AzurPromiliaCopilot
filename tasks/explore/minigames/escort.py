@@ -339,7 +339,7 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
         return _waterfall_guards(ui, spec, cage, engaged, timeout)
     if spec.id not in (20398, 20399) or game_lang() != 'cn':
         return _escort_fight(ui, timeout=timeout, provoke=not engaged)
-    from tasks.explore.minigames.cage_pursuit import engaged_after_walk, watch_cage
+    from tasks.explore.minigames.cage_pursuit import review_first_contact, watch_cage
 
     # PL20398 ended 20.44 m from the cage and 4.91 m from PL20092, fighting
     # its nest instead. PL20399 still showed the rescue at 24.68 m. The
@@ -386,7 +386,14 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
         ui.minimap.observer = observe
         try:
             with watch_cage(ui, spec, cage, deadline, time.monotonic):
-                return _escort_fight(ui, timeout=remaining, provoke=not (attempt or engaged or engaged_after_walk(ui)))
+                if not (attempt or returning or engaged):
+                    status = review_first_contact(ui, spec, cage, deadline)
+                    if status != 'active':
+                        return status
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 1.:
+                        return FAILED
+                return _escort_fight(ui, timeout=remaining, provoke=False)
         except _CageBoundary as interrupted:
             # FieldCombat releases its controller in finally. The ordinary
             # interval restoration is after that block, so do it here too.
