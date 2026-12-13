@@ -1,0 +1,187 @@
+"""Reacquire PL11024 and PL11025 from the upper bank, not the airborne guard coordinates."""
+import math
+import time
+from dataclasses import replace
+
+import cv2
+import numpy as np
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from assets.base.popup.asset import POPUP_CONFIRM
+from module.base.lang import game_lang
+from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
+from tasks.explore.minigames import stronghold
+from tasks.explore.minigames.cage_route import _clear_pad, _samples
+from tasks.explore.minigames.camps import _close_plate, _protected
+from tasks.explore.minigames.data import minigame_spec
+from tasks.map.control.joystick import walk_pulse
+from tasks.map.control.waypoint import GotoController, MotionModel
+from tasks.map.keywords import WorldInteraction_30, WorldInteraction_120, WorldInteraction_124
+from tasks.map.resource.resource import angle_diff, bearing
+from tasks.map.route.navmesh import WATER_TAG
+from tasks.map.route.target import select_targets
+from tasks.map.route.walk import load_walk
+from tasks.map.world.world import FAILED, SKIP
+
+ISLAND = (391., -131.)
+LOOKOUT = {11024: (390.5, -128.25), 11025: (-72.5, 557.5)}
+
+
+def _layout(spec):
+    if (game_lang() != 'cn' or not spec or spec.id not in LOOKOUT or spec.plane != 100000 or spec.type != 29
+            or spec.is_three_star or spec != minigame_spec(spec.id)):
+        return False
+    guards = spec.objects_by_tag('monster')
+    return (len(spec.objects_by_spawner(6040909)) == 1 and [o.expand_id for o in guards] == [5360, 5361]
+            and all(o.spawner == 99010 for o in guards))
+
+
+def _surface(mesh, pid, p):
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return None
+    # 11025 has a 101 m cavern and a 246 m shelf below the 267 m bank.
+    # The upper bank is reached by the existing checked walk from the marker.
+    expected = 267. if pid == 11025 else 160.
+    layers = [(mesh.height(t, p), mesh.tags[t]) for t in mesh.candidates(p) if mesh.contains(t, p)]
+    if pid == 11025:
+        layers = [(h, tag) for h, tag in layers if h > 250.]
+    if not layers or any(tag == WATER_TAG or abs(h - expected) > .85 for h, tag in layers):
+        return None
+    return layers[0][0]
+
+
+def _bank_path(walk, pid, start):
+    end = LOOKOUT[pid]
+    if math.dist(start, end) > (5.5 if pid == 11024 else 3.):
+        return False
+    line = walk.line(start, end)
+    if line.water or line.steep or line.is_blocked:
+        return False
+    heights = []
+    for p in (start, *_samples(start, end, .3)):
+        # Do not move into fixed group 5140 to the west of PL11024.
+        if pid == 11024 and math.dist(p, (385., -128.8)) < 5.:
+            return False
+        y = _surface(walk.mesh, pid, p)
+        if y is None or (heights and abs(y - heights[-1]) > .35):
+            return False
+        heights.append(y)
+    path = walk.mesh.route(start, end, heights=(heights[0], heights[-1]), radius=.55)
+    return path.status == 'mesh' and path.points == [end]
+
+
+def island_target(target):
+    """The original 173.55m marker has no floor, with a 137.85m bank below and the nest 28m away."""
+    spec = minigame_spec(target.ref)
+    if (target.ref != 11024 or not _layout(spec) or target != spec.to_route_target()
+            or spec.forbid_fly or spec.forbid_mount):
+        return target
+    walk = load_walk(spec.plane)
+    y = _surface(walk.mesh, spec.id, ISLAND)
+    if y is None or not _clear_pad(walk, ISLAND, y) or not _bank_path(walk, spec.id, ISLAND):
+        return target
+    hazards = select_targets(spec.plane, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
+    if any(math.dist(h.position, ISLAND) < 6. for h in hazards):
+        return target
+    for point in (ISLAND, LOOKOUT[spec.id]):
+        if stronghold._other_interactions(spec, (*point, _surface(walk.mesh, spec.id, point))):
+            return target
+    return replace(target, position=ISLAND, height=y)
+
+
+def _view(ui, spec, walk, expected):
+    """No movement unless two fresh fixes agree on the bank, protection and objective."""
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(6., count=3)):
+        image = ui.device.image
+        if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                or ui.is_mounted() or ui.is_flying() or stronghold._combat(ui) or ui.is_auto_fighting()
+                or boss_hp_ratio(image) is not None or boss_active_layer_ratio(image) is not None):
+            return FAILED
+        fix = ui.minimap.update(image, rotation=False)
+        here = fix.position
+        if (not fix.local or fix.plane != spec.plane or here is None or fix.camera is None or fix.similarity < .68
+                or fix.inlier < .42 or ui.nav_gate_at(spec.plane, here)
+                or not ui.nav_flight_clear_of_gates(spec.plane, here, LOOKOUT[spec.id])):
+            return FAILED
+        if _protected(ui) or _close_plate(image):
+            return SKIP
+        y = _surface(walk.mesh, spec.id, here)
+        tracked = ui.nav_height_here(here)
+        if (y is None or tracked is None or abs(tracked - y) > 1.25 or not _bank_path(walk, spec.id, here)
+                or ui.interact_rows([WorldInteraction_30, WorldInteraction_120, WorldInteraction_124])):
+            return FAILED
+        state = stronghold.progress(ui, 2)
+        if expected is not None and state != expected:
+            return FAILED
+        if expected is None and (state not in (None, (0, 0)) or (state is None and ui._mg_is_challenge_hud())):
+            return FAILED
+        sample = image[60:600:8, 150:1100:8]
+        if (previous and previous[0] == state and math.dist(previous[1], here) <= .35
+                and abs(angle_diff(previous[2], fix.camera)) < 8.
+                and np.count_nonzero(cv2.absdiff(sample, previous[3]).max(axis=2) > 20) >= 8):
+            return fix, state
+        previous = state, here, fix.camera, sample.copy()
+    return FAILED
+
+
+def _approach(ui, spec, here, expected, deadline):
+    if not _layout(spec) or not ui._has_nav_context():
+        return FAILED
+    walk = ui.nav_walk(spec.plane)
+    view = LOOKOUT[spec.id]
+    if (walk is None or _surface(walk.mesh, spec.id, here) is None
+            or not ui.nav_flight_clear_of_gates(spec.plane, here, view)):
+        return FAILED
+    if spec.id == 11024:
+        if math.dist(here, ISLAND) > 2.6 and math.dist(here, view) > 1.:
+            return FAILED
+    elif math.dist(here, (-73.43, 559.01)) > 1.2:
+        return FAILED
+    arrived = _view(ui, spec, walk, expected)
+    if isinstance(arrived, str):
+        return arrived
+    fix, state = arrived
+    if math.dist(here, fix.position) > .6:
+        return FAILED
+    for _ in range(5):
+        if expected is None and state is not None:
+            return 'watch'
+        start = fix.position
+        gap = math.dist(start, view)
+        if gap <= .85:
+            break
+        if deadline - time.monotonic() < 3.:
+            return FAILED
+        # 11025: the old run toward (-69.74,554.12) replanned through
+        # (-66.73,556.93) where only the lower cave is walkable.
+        duration = min(850, max(160, round((gap - .45) * 1000 / MotionModel.WALK_SPEED)))
+        logger.info(f'T29 pl={spec.id}: observe from the upper bank, step from {start} towards {view}')
+        walk_pulse(ui.device, bearing(start, view) - fix.camera - GotoController.CONE_OFFSET, duration)
+        ui._mg_settle(.5)
+        arrived = _view(ui, spec, walk, expected)
+        if isinstance(arrived, str):
+            return arrived
+        fix, state = arrived
+        if math.dist(start, fix.position) > 1.8 or math.dist(fix.position, view) >= gap - .1:
+            return FAILED
+    if math.dist(fix.position, view) > .85 or time.monotonic() >= deadline:
+        return FAILED
+    guard = spec.object_world_pos(spec.objects_by_tag('monster')[1])
+    direction = bearing(fix.position, guard)
+    if abs(angle_diff(direction, fix.camera)) > 20. and not ui.camera_set(direction, threshold=15, trials=2):
+        return FAILED
+    return 'watch'
+
+
+def island_entry(ui, spec, here):
+    """Only request another normal objective read, never an interaction on this island."""
+    return spec.id == 11024 and _approach(ui, spec, here, None, time.monotonic() + 30.) == 'watch'
+
+
+def observe_upper_guard(ui, spec, here, guard, state, deadline):
+    """The second group is above this bank. The first is on a different level across the gap."""
+    if (not _layout(spec) or state != (0, 0) or guard != spec.object_world_pos(spec.objects_by_tag('monster')[1])):
+        return FAILED
+    return _approach(ui, spec, here, state, deadline)

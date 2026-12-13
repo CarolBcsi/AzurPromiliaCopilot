@@ -2482,6 +2482,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     adjusted[26] = lambda target: herd_route_target(self, target)
                 if self.nav_fly_has_stamina is False:
                     adjusted[2] = race_route_target
+                    if 29 in t_list and game_lang() == 'cn':
+                        from tasks.explore.minigames.stronghold_ledge import nest_bank_target
+
+                        adjusted[29] = lambda t: (nest_bank_target(self, t) if t.ref == 11020
+                                                  else stronghold_route_target(t))
                 targets = [adjusted[t.spawner](t) if t.spawner in adjusted else t for t in targets]
                 targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
             if not targets:

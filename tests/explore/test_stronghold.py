@@ -274,8 +274,10 @@ def test_pl11025_stop_on_the_bank_above_the_cave_without_walking_to_the_egg(monk
         wp, = ui._goto.call_args.args
         assert wp.position == (-74., 559.) and wp.precise and wp.speed == 'walk'
         assert wp.expected_end == [ui.is_world_combat] and ui._goto.call_args.kwargs['end']
+        ui.nav_height_set.assert_called_once_with(pytest.approx(267., abs=.85), fix.position)
     else:
         ui._goto.assert_not_called()
+        ui.nav_height_set.assert_not_called()
     ui._mg_move_to.assert_not_called()
     ui.device.click.assert_not_called()
     ui.field_fight.assert_not_called()

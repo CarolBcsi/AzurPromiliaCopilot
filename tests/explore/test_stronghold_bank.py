@@ -1,0 +1,175 @@
+"""Verify the high island and the dry bank without assuming either group is cleared."""
+import math
+import time
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import numpy as np
+import pytest
+
+from tasks.explore.minigames import stronghold
+from tasks.explore.minigames import stronghold_bank as bank
+from tasks.explore.minigames.data import minigame_spec
+from tasks.map.route.walk import load_walk
+from tasks.map.world.world import FAILED, SKIP
+from tests.explore.test_stronghold import _scene
+
+SHORE = (-73.43, 559.01)
+
+
+def _session(monkeypatch, pid):
+    ui, spec, fix, _ = _scene(monkeypatch, pid)
+    ui.is_mounted.return_value = ui.is_flying.return_value = ui.is_auto_fighting.return_value = False
+    ui._mg_is_challenge_hud.return_value = False
+    ui._has_nav_context.return_value = True
+    ui.interact_rows.return_value = []
+    ui.nav_walk.side_effect = load_walk
+    ui.nav_gate_at.return_value = False
+    ui.nav_flight_clear_of_gates.return_value = True
+    ui.appear.side_effect = lambda *a, **k: False
+    ui._mg_move_to.side_effect = AssertionError('no walking towards an off-mesh group')
+    ui.camera_set.return_value = True
+    ui.nav_height_here.return_value = 266.84 if pid == 11025 else 159.96
+    fix.position = SHORE if pid == 11025 else bank.ISLAND
+    fix.camera = 0. if pid == 11025 else 119.
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.tick = 0
+
+    def frames(**kw):
+        for i in range(2 if kw.get('skip_first') is False and kw.get('timeout') != 220. else 7):
+            ui.tick += 1
+            ui.device.image[120:240, 240:420] = 50 + 140 * (ui.tick % 2)
+            yield i
+
+    def pulse(device, heading, duration):
+        assert 160 <= duration <= 850
+        x, z = fix.position
+        angle = math.radians(heading + fix.camera + bank.GotoController.CONE_OFFSET)
+        stride = 1.3 * duration / 1000.
+        fix.position = x + stride * math.sin(angle), z + stride * math.cos(angle)
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(bank, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(stronghold, 'progress', lambda *a: (0, 0))
+    monkeypatch.setattr(bank, 'walk_pulse', Mock(side_effect=pulse))
+    return ui, spec, fix
+
+
+@pytest.mark.parametrize('bad', ['jp', 'unsafe', 'hazard', 'other', 'obstacle', None])
+def test_11024_approaches_the_upper_island_without_moving_the_nest_or_key(monkeypatch, bad):
+    spec = minigame_spec(11024 if bad != 'other' else 11025)
+    old = spec.to_route_target()
+    if bad == 'jp':
+        monkeypatch.setattr(bank, 'game_lang', lambda: 'jp')
+        monkeypatch.setattr(stronghold, 'game_lang', lambda: 'jp')
+    if bad == 'unsafe':
+        monkeypatch.setattr(bank, '_clear_pad', lambda *a: False)
+    if bad == 'hazard':
+        monkeypatch.setattr(bank, 'select_targets', lambda *a, **k: [SimpleNamespace(position=(390., -131.))])
+    if bad == 'obstacle':
+        monkeypatch.setattr(stronghold, '_other_interactions', lambda *a: [((391., -130.), 1.3)])
+    target = stronghold.stronghold_route_target(old)
+    assert target.key == old.key
+    if bad:
+        assert target is old
+        return
+    assert target.position == bank.ISLAND and target.height == pytest.approx(159.96, abs=.05)
+    assert stronghold.stronghold_route_target(target) is target
+    mesh = load_walk(spec.plane).mesh
+    assert bank._surface(mesh, 11024, (384.61, -149.98)) is None
+    nest = spec.object_world_pos(spec.objects_by_spawner(6040909)[0])
+    assert math.dist((384.61, -149.98), nest[:2]) > 28.
+    assert math.dist(target.position, nest[:2]) > 14.
+
+
+@pytest.mark.parametrize('case', ['unmarked', 'active', 'old', 'unknown', 'frozen', 'lost'])
+def test_11024_reentry_only_requests_a_new_observation(monkeypatch, case):
+    ui, spec, fix = _session(monkeypatch, 11024)
+    target = spec.object_world_pos(spec.objects_by_spawner(6040909)[0])
+    if case == 'old':
+        fix.position = (384.61, -149.98)
+    if case == 'unknown':
+        ui.nav_height_here.return_value = None
+    if case == 'frozen':
+        ui.loop.side_effect = lambda **kw: range(5)
+    if case == 'lost':
+        fix.local = False
+    if case != 'active':
+        monkeypatch.setattr(stronghold, 'progress', lambda *a: None)
+    assert stronghold._reenter(ui, spec, target) == (case in ('unmarked', 'active'))
+    assert bool(bank.walk_pulse.call_count) == (case == 'unmarked')
+    ui._mg_move_to.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('pid', [11024, 11025])
+@pytest.mark.parametrize('bad', [
+    'cave', 'untracked', 'stale', 'wrong_plane', 'wrong_group', 'stuck', 'drift', 'no_goal', 'progress', 'egg',
+    'combat', 'bar', 'ordinary', 'special', 'close', 'locked', 'flight', 'gate', 'stale_landing', 'boss',
+    'timeout', 'failed_turn', None,
+])
+def test_upper_guard_only_uses_the_verified_walk_without_engaging_or_claiming(monkeypatch, pid, bad):
+    ui, spec, fix = _session(monkeypatch, pid)
+    guard = spec.object_world_pos(spec.objects_by_tag('monster')[0 if bad == 'wrong_group' else 1])
+    if bad == 'cave':
+        ui.nav_height_here.return_value = 101.17
+    if bad == 'untracked':
+        ui.nav_height_here.return_value = None
+    if bad == 'stale':
+        fix.local = False
+    if bad == 'wrong_plane':
+        fix.plane = 101000
+    if bad == 'stuck':
+        bank.walk_pulse.side_effect = lambda *a: None
+    if bad == 'drift':
+        bank.walk_pulse.side_effect = lambda *a: setattr(fix, 'position', (fix.position[0] + 2.5, fix.position[1]))
+    if bad in ('no_goal', 'progress'):
+        monkeypatch.setattr(stronghold, 'progress', lambda *a: None if bad == 'no_goal' else (1, 0))
+    if bad == 'egg':
+        ui.interact_rows.return_value = [object()]
+    if bad == 'bar':
+        monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: [1])
+    if bad == 'combat':
+        ui.is_combo.return_value = True
+    if bad == 'ordinary':
+        ui.field_kibo_plates.return_value = [object()]
+    if bad == 'special':
+        ui.field_special_kibo.return_value = (1, 2)
+    if bad == 'close':
+        monkeypatch.setattr(bank, '_close_plate', lambda _: True)
+    if bad == 'locked':
+        ui.appear.side_effect = lambda *a, **kw: True
+    if bad == 'flight':
+        ui.is_flying.return_value = True
+    if bad == 'gate':
+        ui.nav_flight_clear_of_gates.return_value = False
+    if bad == 'stale_landing':
+        fix.position = (-69.38, 553.99) if pid == 11025 else (384.61, -149.98)
+    if bad == 'boss':
+        monkeypatch.setattr(bank, 'boss_hp_ratio', lambda _: .7)
+    if bad == 'failed_turn':
+        ui.camera_set.return_value = False
+    deadline = 0. if bad == 'timeout' else time.monotonic() + 40.
+    result = bank.observe_upper_guard(ui, spec, fix.position, guard, (0, 0), deadline)
+    assert result == ('watch' if bad is None else SKIP if bad in ('ordinary', 'special', 'close') else FAILED)
+    if bad not in ('drift', 'stuck', 'failed_turn', None):
+        bank.walk_pulse.assert_not_called()
+    if bad is None:
+        assert math.dist(fix.position, bank.LOOKOUT[pid]) <= .85
+        assert 1 <= bank.walk_pulse.call_count <= 5
+    ui.device.click.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+
+
+@pytest.mark.parametrize('pid', [11024, 11025])
+def test_empty_upper_bank_does_not_send_the_player_after_the_lower_group(monkeypatch, pid):
+    ui, spec, _ = _session(monkeypatch, pid)
+    monkeypatch.setattr(stronghold, '_claim', Mock(side_effect=AssertionError))
+    assert stronghold.clear_stronghold(ui, spec) == FAILED
+    assert bank.walk_pulse.called and ui.camera_set.call_count == 1
+    ui.device.click.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui._mg_move_to.assert_not_called()

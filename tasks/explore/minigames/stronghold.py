@@ -224,6 +224,10 @@ def stronghold_route_target(target):
             or spec.type != 29 or spec.plane != target.plane or spec.forbid_fly
             or target.position != spec.pos[:2] or target.height != spec.pos[2]):
         return target
+    if spec.id == 11024 and game_lang() == 'cn':
+        from tasks.explore.minigames.stronghold_bank import island_target
+
+        return island_target(target)
     treasure = spec.objects_by_spawner(6040908, 6040909)
     guards = spec.objects_by_tag('monster')
     if len(treasure) != 1 or not guards or any(o.spawner != 99010 for o in guards):
@@ -318,6 +322,7 @@ def _upper_bank(ui, spec, here):
     tracked = ui.nav_height_here(fresh)
     if tracked is None or min(abs(tracked - spec.pos[2]), abs(tracked - 267.)) > 1.5:
         return False
+    bank_height = None
     for point in (fresh, *_samples(fresh, dest, .5)):
         # Water at 101.24 m is underneath this path. Reject water or a
         # second close surface anywhere on the upper route.
@@ -325,6 +330,8 @@ def _upper_bank(ui, spec, here):
                  if mesh.contains(t, point) and (y := mesh.height(t, point)) > 250.]
         if not upper or any(tag == WATER_TAG or abs(y - 267.) > .85 for y, tag in upper):
             return False
+        if bank_height is None:
+            bank_height = upper[0][0]
     route = mesh.route(fresh, dest, heights=(267., 267.), radius=.6)
     if (route.status != 'mesh' or len(route.points) != 1 or hasattr(route.points[0], 'kind')
             or math.dist(route.points[0], dest) > .6 or _other_interactions(spec, (*dest, 267.))):
@@ -334,6 +341,9 @@ def _upper_bank(ui, spec, here):
     wp = Waypoint(dest, threshold=1.2, speed='walk', timeout=18., precise=True,
                   expected_end=[check for check, _ in ui.world_interrupts()])
     logger.info(f'T29 pl={spec.id}: approach the upper bank from {fresh} towards {dest}')
+    # The marker floats 14 m above the surveyed walk. Track the measured
+    # ground layer during this leg so the next location can be checked.
+    ui.nav_height_set(bank_height, fresh)
     with ui.joystick:
         return ui._goto(wp, end=True) == ['arrive']
 
@@ -344,6 +354,10 @@ def _reenter(ui, spec, target):
     if (fix.position is None or not fix.local or fix.plane != spec.plane
             or fix.similarity < .68 or fix.inlier < .42):
         return False
+    if spec.id == 11024 and game_lang() == 'cn':
+        from tasks.explore.minigames.stronghold_bank import island_entry
+
+        return island_entry(ui, spec, fix.position)
     distance = math.dist(fix.position, target[:2])
     if not 2.5 < distance <= 21. or math.dist(fix.position, spec.pos[:2]) > spec.range:
         return False
@@ -879,6 +893,14 @@ def clear_stronghold(ui, spec):
                 continue
             return FAILED
         remaining.remove(guard)
+        if spec.id in (11024, 11025) and game_lang() == 'cn':
+            from tasks.explore.minigames.stronghold_bank import observe_upper_guard
+
+            outcome = observe_upper_guard(ui, spec, fix.position, guard, state, deadline)
+            if outcome != 'watch':
+                return outcome
+            watching, turned, previous = (guard, time.monotonic()), True, None
+            continue
         # PL20090: the next spawn was 35m away across a ridge. Do not
         # convert a nearby observation into another long pursuit.
         if rechecked and (math.dist(fix.position, guard[:2]) > 21. or not _nest_path(ui, spec, fix.position, guard)):
