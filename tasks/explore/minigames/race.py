@@ -138,6 +138,16 @@ def _finish_pair(previous, here, course, interval):
     return crossed(previous, here, penultimate, max_span=18.)
 
 
+def _late_finish(course, here, score, fix):
+    """Stay mounted through a late pickup on the last short straight in PL10039."""
+    from tasks.explore.minigames.data import minigame_spec
+
+    return (score == 14 and len(course.seeds) == 15 and course.kind == 0 and game_lang() == 'cn'
+            and getattr(fix, 'plane', None) == 100000 and fix.local and fix.similarity >= .85 and fix.inlier >= .5
+            and course == Course.from_spec(minigame_spec(10039))
+            and min(math.dist(here, q[:2]) for q in course.seeds[-2:]) <= 4.5)
+
+
 def _close_pair(course, index, here):
     """Two nearby orbs can register before the first crossing is localized."""
     if index + 2 >= len(course.seeds):
@@ -933,6 +943,12 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     if elapsed - final > 3.5:
                         return False
                     if not stable or elapsed - final < 1.3:
+                        continue
+                    if index in retried and score == index and _late_finish(course, here, score, fix):
+                        # At 03:58:50 the HUD was still 14/15 after 1.6 s.
+                        # When the player stopped by the penultimate orb three
+                        # finish indicators appeared. Retain the 3.5 s cap
+                        # and wait for an actual count or world transition.
                         continue
                     if score != index or index in retried or not fix.local:
                         return False
