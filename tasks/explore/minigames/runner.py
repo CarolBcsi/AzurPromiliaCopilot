@@ -250,6 +250,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def route_walk(self, via, stop, threshold=None, height=None):
         target = getattr(stop, 'target', None)
+        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 29 and target.ref in (11017, 11021)
+                and not via and threshold is None and height is None and game_lang() == 'cn'):
+            from tasks.explore.minigames.stronghold_arrival import arrival_height, brake_touchup
+
+            landing = arrival_height(self, stop)
+            if landing is not None:
+                with self._brake_before_landing(80.), brake_touchup(self):
+                    return super().route_walk(via, stop, height=landing)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 2 and target.ref in (10107, 20116)
                 and not via and threshold is None and height is None and game_lang() == 'cn'):
             from tasks.explore.minigames.race_approach import brake_at_race_pad
