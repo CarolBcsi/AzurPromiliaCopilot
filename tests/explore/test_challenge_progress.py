@@ -418,7 +418,7 @@ def test_pl20102_stage_is_only_a_prior_after_song(positions, expected):
 ])
 def test_pl20102_turns_back_to_a_single_gold_row(point, local, rows, expected):
     from unittest.mock import Mock
-    from tasks.explore.minigames.rewards import _face_gold
+    from tasks.explore.minigames.rewards import _face_isolated_chest
 
     spec = minigame_spec(20102)
     ui = scored_board(spec)
@@ -429,13 +429,13 @@ def test_pl20102_turns_back_to_a_single_gold_row(point, local, rows, expected):
     ui.interact_until_gone = Mock(return_value=True)
     pos = spec.object_world_pos(spec.objects_by_tag('chest_2')[0])
     others = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('chest_1', 'chest_0')]
-    assert _face_gold(ui, pos, others) is expected
+    assert _face_isolated_chest(ui, pos, others) is expected
     assert ui.interact_until_gone.call_count == int(expected)
 
 
 def test_pl62067_gold_recovery_rechecks_after_short_step(monkeypatch):
     from unittest.mock import Mock
-    from tasks.explore.minigames.rewards import _face_gold
+    from tasks.explore.minigames.rewards import _face_isolated_chest
     from tasks.map.control import joystick
 
     spec = minigame_spec(62067)
@@ -450,7 +450,104 @@ def test_pl62067_gold_recovery_rechecks_after_short_step(monkeypatch):
     monkeypatch.setattr(joystick, 'walk_pulse', pulse)
     pos = spec.object_world_pos(spec.objects_by_tag('chest_2')[0])
     others = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('chest_1', 'chest_0')]
-    assert _face_gold(ui, pos, others)
+    assert _face_isolated_chest(ui, pos, others)
     pulse.assert_called_once()
     assert pulse.call_args.args[2] == 280
     ui.interact_until_gone.assert_called_once()
+
+
+def test_pl62072_revisit_silver_from_the_stage_side(monkeypatch):
+    import math
+
+    from tasks.explore.minigames import rewards
+
+    spec = minigame_spec(62072)
+    ui = scored_board(spec)
+    side = rewards.music_chest_side(spec, 'chest_1')
+    pos = spec.object_world_pos(spec.objects_by_tag('chest_1')[0])
+    assert math.dist(side[:2], pos[:2]) == pytest.approx(1.35)
+    assert math.dist(side[:2], spec.pos[:2]) < math.dist(pos[:2], spec.pos[:2])
+    seen = []
+
+    def face(ui, at, others):
+        assert at == pos and ui.minimap.position == side[:2]
+        assert len(others) == 2 and all(math.dist(side[:2], other) >= 2.8 for other in others)
+        seen.append(at)
+        return True
+
+    monkeypatch.setattr(rewards, '_face_isolated_chest', face)
+    assert not rewards.open_music_remainder(ui, spec, 'chest_2')
+    assert not rewards.open_music_remainder(ui, minigame_spec(20275), 'chest_1')
+    assert rewards.open_music_remainder(ui, spec, 'chest_1')
+    ui.is_field_combat = lambda: True
+    assert not rewards.open_music_remainder(ui, spec, 'chest_1')
+    assert ui.chest_count == 1 and seen == [pos]
+
+
+@pytest.mark.parametrize('pl', [62067, 20278, 20404])
+def test_three_star_result_survives_reload_without_replaying_or_inventing_a_chest(tmp_path, pl):
+    from tasks.explore.minigames.rewards import collect_result, has_pending_gold
+    from tasks.map.route.planner import RouteStop
+
+    spec = minigame_spec(pl)
+    target = spec.to_route_target()
+    stop = RouteStop(position=target.position, kind='minigame', target=target)
+    ui = scored_board(spec)
+    ui._active_route_record = rec = record(tmp_path)
+    ui._mg_claim_all_rewards = lambda *a, **k: FAILED
+    assert collect_result(ui, spec, gold=True) == FAILED
+    assert has_pending_gold(ui, spec)
+    assert not has_pending_gold(ui, minigame_spec(12038))
+    rec.failed(target, reached=True)
+    rec.skipped(target)
+    rec.save()
+    ui._active_route_record = rec = record(tmp_path)
+    ui.mg_rest_enabled = False
+    ui._mg_stats_record = lambda *a: None
+    ui.solver_for_type = lambda _: lambda s: pytest.fail('must resume at reward site')
+    ui.is_stop_blocked_by_energy_door = lambda stop: False
+    assert ui.collect_minigame(stop) == FAILED
+
+    def open_gold(spec, require_chest):
+        ui.chest_count += 1
+        return DONE
+
+    ui._mg_claim_all_rewards = open_gold
+    assert ui.collect_minigame(stop) == DONE
+    rec.done(target)
+    assert 'rewards' not in rec.entries[target.key]
+    assert not has_pending_gold(ui, spec)
+
+
+def test_one_bronze_then_two_remaining_rows_need_a_verified_high_score(tmp_path):
+    from tasks.explore.minigames.rewards import collect_result, has_pending_gold
+
+    spec = minigame_spec(20213)
+    ui = scored_board(spec)
+    ui._active_route_record = rec = record(tmp_path)
+    visits = iter([(1, DONE), (0, FAILED), (2, FAILED)])
+
+    def claim(spec, require_chest):
+        opened, result = next(visits)
+        ui.chest_count += opened
+        return result
+
+    ui._mg_claim_all_rewards = claim
+    assert collect_result(ui, spec, gold=False) == FAILED
+    assert not has_pending_gold(ui, spec)
+    rec.failed(spec.to_route_target(), reached=True)
+    assert collect_result(ui, spec, gold=True) == FAILED
+    assert has_pending_gold(ui, spec)
+    assert collect_result(ui, spec, gold=True) == DONE
+    assert ui.chest_count == 3
+
+
+def test_unreadable_score_does_not_create_pending_rewards(tmp_path):
+    from tasks.explore.minigames.rewards import collect_result
+
+    spec = minigame_spec(62072)
+    ui = scored_board(spec)
+    ui._active_route_record = rec = record(tmp_path)
+    ui._mg_claim_all_rewards = lambda *a, **k: DONE
+    assert collect_result(ui, spec, gold=False, verified=False) == FAILED
+    assert rec.entries == {}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import time
 from collections import deque
@@ -21,6 +22,68 @@ BLUE_BUTTON = (198, 622)
 PINK_BUTTON = (1076, 622)
 OCR_MUSIC_COMPLETION = Ocr((305, 475, 501, 533), name='OCR_MUSIC_COMPLETION')
 STILL_IN_WORLD = object()
+
+
+def inland_landing(ui, stop):
+    """Choose a dry approach on the flower's own terrace when a run could overshoot a cliff."""
+    target = stop.target
+    if not target.height or not ui._has_nav_context():
+        return None
+    here = getattr(getattr(ui, 'minimap', None), 'position', None)
+    if here is not None and math.dist(here, stop.position) <= 2.:
+        return None
+    # PL62068: the plateau ends 2 m beyond the petal. The lower layer
+    # is 32 m down, first sampled at 5 m, outside the usual 4 m check.
+    drop = ui._mg_target_above_ground(target.plane, *stop.position, target.height)
+    if drop is None or drop < 5.:
+        return None
+    surface = ui._mg_target_above_surface(target.plane, *stop.position, target.height)
+    if surface is None or abs(surface) > 1.5:
+        return None
+    return ui._find_inland_upper_pad(stop)
+
+
+def _level_floor(mesh, point, height, tolerance):
+    from tasks.map.route.navmesh import WATER_TAG
+
+    layers = [mesh.height(t, point) for t in mesh.candidates(point, radius=.35)
+              if mesh.tags[t] != WATER_TAG and mesh.contains(t, point)]
+    return bool(layers) and all(abs(y - height) <= tolerance for y in layers)
+
+
+def on_flower_terrace(ui, stop):
+    """A minimap fix over the right x,z on the lower layer is not a valid place to walk from."""
+    if not ui.is_in_main() or ui.is_field_combat():
+        return False
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
+            or math.dist(fix.position, stop.position) > 10.):
+        return False
+    target = stop.target
+    return _level_floor(ui.nav_walk(target.plane).mesh, fix.position, target.height, 3.)
+
+
+def step_off_flower(ui, spec, base, here):
+    """Back away on foot. At the exact centre use the direction to the performance stage."""
+    mesh = None
+    if hasattr(ui, 'nav_walk'):
+        mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    candidates = [here, spec.pos[:2]]
+    stage = spec.objects_by_tag('movePos')
+    if mesh is not None and len(stage) == 1:
+        candidates.append(spec.object_world_pos(stage[0])[:2])
+    x, z, y = base
+    for ref in candidates:
+        radius = math.dist(ref, base[:2])
+        if radius < .20:
+            continue
+        dx, dz = (ref[0] - x) / radius, (ref[1] - z) / radius
+        # Check the step and another half metre for dismount/joystick carry.
+        if mesh is not None and not all(_level_floor(mesh, (x + dx * r, z + dz * r), y, 1.5)
+                                        for r in (0., .45, .90, 1.3, 1.8)):
+            continue
+        return x + dx * 1.3, z + dz * 1.3, y
+    return None
 
 
 def completion_percent(text):

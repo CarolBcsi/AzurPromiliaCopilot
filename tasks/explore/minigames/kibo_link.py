@@ -225,8 +225,9 @@ def _finish(ui, spec, elapsed, gold_limit, *, three=False):
         logger.info(f'T35 pl={spec.id}: last pair at {elapsed:.1f}s, gold limit {gold_limit}s, three stars={three}')
     else:
         logger.info(f'T{spec.type:02d} pl={spec.id}: three stars={three}')
-    reward = ui._mg_claim_all_rewards(spec, require_chest=True)
-    return reward if three and elapsed <= gold_limit else FAILED
+    from tasks.explore.minigames.rewards import collect_result
+
+    return collect_result(ui, spec, gold=three and elapsed <= gold_limit)
 
 
 def _result(ui, spec, elapsed, gold_limit):

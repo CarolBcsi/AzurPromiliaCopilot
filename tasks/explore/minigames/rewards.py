@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import time
 from typing import TYPE_CHECKING
 
 from alasio.base.timer import Timer
@@ -10,6 +11,7 @@ from alasio.logger import logger
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.explore.minigames.data import MinigameSpec
+from tasks.map.route.record import RouteRecord
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 if TYPE_CHECKING:
@@ -100,7 +102,7 @@ def _collect_cluster(ui, size, here):
     return False
 
 
-def _face_gold(ui, pos, others):
+def _face_isolated_chest(ui, pos, others):
     """PL20102: the approach beyond the gold lid left the chest behind the player."""
     from tasks.map.resource.resource import bearing
 
@@ -150,6 +152,39 @@ def _face_gold(ui, pos, others):
     return False
 
 
+def music_chest_side(spec, tag):
+    """Keep the other two lids outside interaction range. PL62072 hides the silver row at 0m."""
+    tags = ('chest_0', 'chest_1', 'chest_2')
+    if spec.type != 18 or tag not in tags or any(len(spec.objects_by_tag(t)) != 1 for t in tags):
+        return None
+    places = {t: spec.object_world_pos(spec.objects_by_tag(t)[0]) for t in tags}
+    x, z, y = places.pop(tag)
+    if math.dist((x, z), spec.pos[:2]) < 1.:
+        return None
+    sides = [(x + 1.35 * math.cos(i * math.pi / 12), z + 1.35 * math.sin(i * math.pi / 12), y)
+             for i in range(24)]
+    return min((p for p in sides if all(math.dist(p[:2], other[:2]) >= 2.8 for other in places.values())),
+               key=lambda p: math.dist(p[:2], spec.pos[:2]), default=None)
+
+
+def open_music_remainder(ui, spec, tag):
+    """Walk off the lid, then check position, row and separation again before collecting."""
+    if tag not in ('chest_0', 'chest_1') or not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+        return False
+    side = music_chest_side(spec, tag)
+    if side is None:
+        return False
+    pos = spec.object_world_pos(spec.objects_by_tag(tag)[0])
+    others = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('chest_0', 'chest_1', 'chest_2')
+              if o.tag != tag]
+    logger.info(f'T18 pl={spec.id}: approach {tag} from {side[:2]}')
+    ui._mg_move_to(spec.plane, side, threshold=.45, allow_fly=False, speed='walk', timeout=9.)
+    if not _face_isolated_chest(ui, pos, others):
+        return False
+    ui.chest_count += 1
+    return True
+
+
 def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=()) -> bool:
     """Only credit the row at this reward slot. A nearby field chest cannot complete the challenge."""
     matches = spec.objects_by_tag(tag)
@@ -193,7 +228,7 @@ def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=())
     if here is None:
         return False
     if math.dist(here, pos[:2]) > 1.8:
-        if tag == 'chest_2' and spec.type == 18 and _face_gold(ui, pos, others):
+        if tag == 'chest_2' and spec.type == 18 and _face_isolated_chest(ui, pos, others):
             ui.chest_count += 1
             return True
         return False
@@ -208,7 +243,12 @@ def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=())
         cleared = _collect_cluster(ui, quantity, here)
         return cleared and (tag != 'chest_2' or quantity == 3)
     if (not ui.interact_until_gone(CHEST_INTERACTIONS, wait=4.0, settle=0.6)
-            and not (tag == 'chest_2' and spec.type == 18 and _face_gold(ui, pos, others))):
+            and not (tag == 'chest_2' and spec.type == 18 and _face_isolated_chest(ui, pos, others))):
+        if spec.type == 18 and tag in ('chest_0', 'chest_1') and math.dist(here, pos[:2]) < .65:
+            from tasks.chest.indicator import chest_indicators
+
+            if ui.is_in_main() and any(i.distance == 0 for i in chest_indicators(ui)):
+                return open_music_remainder(ui, spec, tag)
         if spec.type != 28 or not ui.is_in_main() or ui.is_field_combat():
             return False
         # A route can arrive on the lid with the character facing away (0 m indicator,
@@ -256,6 +296,44 @@ def _music_finish_position(ui, spec):
         last = fix.position
     ui.minimap.set_plane(spec.plane)
     return None
+
+
+def has_pending_gold(ui, spec):
+    """Only games with a verified result and a reward site close to the start can resume in place."""
+    record = getattr(ui, '_active_route_record', None)
+    if spec.type not in (18, 35, 41) or not isinstance(record, RouteRecord):
+        return False
+    entry = record.entries.get(spec.to_route_target().key, {})
+    return entry.get('status') != DONE and entry.get('rewards', {}).get('gold') is True
+
+
+def collect_result(ui, spec, *, gold, verified=True):
+    """Keep the earned tier separate from the count of actual chest openings across visits."""
+    record = getattr(ui, '_active_route_record', None)
+    if not isinstance(record, RouteRecord) or not verified:
+        reward = ui._mg_claim_all_rewards(spec, require_chest=True)
+        return reward if verified and gold else FAILED
+
+    key = spec.to_route_target().key
+    entry = record.entries.setdefault(key, {'status': 'skipped', 'time': int(time.time()), 'until': 0})
+    progress = entry.setdefault('rewards', {})
+    if gold:
+        # A dropped connection on the first walk must not require a replay.
+        progress['gold'] = True
+        record.save()
+    before = ui.chest_count
+    reward = ui._mg_claim_all_rewards(spec, require_chest=True)
+    opened = ui.chest_count - before
+    # These three chests do not respawn. A lower result cannot confirm gold,
+    # even if a generic 宝箱 prompt was in reach near the gold position.
+    total = progress.get('opened', 0) + opened
+    if 0 < opened <= total <= 3:
+        if gold and (reward == DONE or total == 3):
+            return DONE
+        if total < 3:
+            progress['opened'] = total
+            logger.info(f'T{spec.type:02d} pl={spec.id}: {total}/3 confirmed reward chests across visits')
+    return FAILED
 
 
 def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:

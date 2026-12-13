@@ -24,6 +24,129 @@ def test_t18_chart_lookup_is_named_and_does_not_invent_a_fallback():
     assert not resolve_music_chart({'wrong': {'notes': [[0, 0, 0]]}}, 'wrong')
 
 
+def test_t18_20212_matches_the_full_05_chart_despite_the_declared_track():
+    # PL20212 05:02: the first purple head appeared twice. The blue and pink
+    # heads in the following frame were 486 pixels apart.
+    observations = [(3.788, 3), (3.833, 3), (4.381, 1), (5.118, 2)]
+    charts = {k: v['notes'] for k, v in load_minigames()['music'].items() if k.startswith('beatgame_')}
+    track, _ = music.identify_chart(charts, -3.4, observations)
+    assert track == 'beatgame_05'
+    assert len(charts[track]) == 83
+    # Additional recorded frames through note 54 still agree with this song.
+    for at, x, kind, index in [(10.157, 929, 3, 1), (11.466, 577, 1, 2), (11.466, 1063, 2, 3),
+                               (24.384, 845, 1, 12), (47.110, 1013, 1, 27), (80.012, 1059, 1, 54)]:
+        hit, colour, _ = charts[track][index - 1]
+        assert colour == kind
+        assert at + (x - music.HIT_X) / music.SCROLL_SPEED - hit == pytest.approx(6.83, abs=.06)
+
+
+def test_t18_terrace_selection_uses_the_actual_terrain():
+    from tasks.explore.minigames.runner import WorldMinigames
+    from tasks.map.route.planner import RouteStop
+    from tasks.map.route.walk import load_walk
+
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui.nav_walk = load_walk
+    ui.minimap = SimpleNamespace(position=None)
+    ui.device = SimpleNamespace(image=None)
+    ui.is_in_main = lambda: True
+    ui.is_field_combat = lambda: False
+    selected = []
+    for spec in minigame_specs(types=[18]):
+        if not spec.counts_for_exploration:
+            continue
+        target = spec.to_route_target()
+        stop = RouteStop(position=target.position, kind=target.kind, target=target)
+        base = spec.object_world_pos(spec.objects_by_tag('base')[0])
+        step = music.step_off_flower(ui, spec, base, base[:2])
+        assert step is not None, spec.id
+        assert np.linalg.norm(np.subtract(step[:2], base[:2])) == pytest.approx(1.3)
+        pad = music.inland_landing(ui, stop)
+        if pad is None:
+            continue
+        selected.append(spec.id)
+        position, height = pad
+        assert abs(height - target.height) < 1.
+        assert load_walk(target.plane).mesh.reaches(position, stop.position, radius=1.5,
+                                                   heights=(height, target.height))
+        fix = SimpleNamespace(position=position, local=True, similarity=.95, inlier=.7)
+        ui.minimap.update = MagicMock(return_value=fix)
+        assert music.on_flower_terrace(ui, stop)
+        if spec.id == 62068:
+            # The old run landed inland, then ran through the flower to the cliff.
+            for point, expected in [((416.86, -186.25), True), ((424.6, -176.5), False),
+                                    ((427.48, -175.54), False)]:
+                fix.position = point
+                assert music.on_flower_terrace(ui, stop) == expected
+    assert sorted(selected) == [12038, 62068]
+
+
+def test_t18_centre_step_refuses_a_gap_or_other_layer():
+    spec = minigame_spec(12038)
+    mesh = SimpleNamespace(tags=[0], contains=lambda *a: True, candidates=lambda *a, **k: [0])
+    ui = SimpleNamespace(nav_walk=lambda _: SimpleNamespace(mesh=mesh))
+    base = spec.object_world_pos(spec.objects_by_tag('base')[0])
+    mesh.height = lambda t, p: base[2] - 25 if p[0] < base[0] - 1. else base[2]
+    assert music.step_off_flower(ui, spec, base, base[:2]) is None
+    mesh.height = lambda t, p: base[2]
+    mesh.contains = lambda t, p: p[0] > base[0] - 1.6
+    assert music.step_off_flower(ui, spec, base, base[:2]) is None
+
+
+@pytest.mark.parametrize('landing, valid, finish, expected', [
+    ('lost', True, [], 'lost'), ('arrive', False, [], 'stuck'),
+    ('arrive', True, ['arrive', 'timeout'], 'timeout'), ('arrive', True, ['arrive'], 'arrive'),
+])
+def test_t18_inland_approach_checks_arrival_before_the_last_walk(monkeypatch, landing, valid, finish, expected):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.explore.minigames.runner import WorldMinigames
+    from tasks.map.route.planner import RouteStop
+
+    ui = WorldMinigames.__new__(WorldMinigames)
+    target = minigame_spec(62068).to_route_target()
+    stop = RouteStop(position=target.position, kind=target.kind, target=target)
+    route = MagicMock(side_effect=['stuck', landing])
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', route)
+    pad = (418.73, -183.30)
+    monkeypatch.setattr(music, 'inland_landing', lambda *args: (pad, 151.99))
+    monkeypatch.setattr(music, 'on_flower_terrace', lambda *args: valid)
+    ui._mg_dismount = MagicMock()
+    ui._walk_upper_plateau = MagicMock(return_value=finish)
+    ui.is_in_main = lambda: True
+    ui.is_field_combat = lambda: False
+    ui.appear = lambda *a, **k: False
+    via = [(412., -162.)]
+    assert ui.route_walk(via, stop) == expected
+    assert route.call_args_list[0].args == (via, stop)
+    assert route.call_args.args[0] == []
+    assert route.call_args.args[1].position == pad
+    assert route.call_args.kwargs['height'] == 151.99
+    assert ui._walk_upper_plateau.called == (landing == 'arrive' and valid)
+
+
+@pytest.mark.parametrize('first, threshold, combat, overlay', [
+    ('arrive', None, False, False), ('lost', None, False, False), ('combat', None, False, False),
+    ('timeout', 1., False, False), ('timeout', None, True, False), ('stuck', None, False, True),
+])
+def test_t18_preserves_a_successful_or_interrupted_route(monkeypatch, first, threshold, combat, overlay):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.explore.minigames.runner import WorldMinigames
+    from tasks.map.route.planner import RouteStop
+
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui.is_in_main = lambda: True
+    ui.is_field_combat = lambda: combat
+    ui.appear = lambda *a, **k: overlay
+    target = minigame_spec(62068).to_route_target()
+    stop = RouteStop(position=target.position, kind=target.kind, target=target)
+    route = MagicMock(return_value=first)
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', route)
+    monkeypatch.setattr(music, 'inland_landing', MagicMock())
+    assert ui.route_walk([], stop, threshold=threshold) == first
+    route.assert_called_once_with([], stop, threshold=threshold, height=None)
+    music.inland_landing.assert_not_called()
+
+
 def test_t18_motion_fit_and_colour_controls():
     # PL20357: the opening beat traverses most of the staff in just two frames.
     samples = []
@@ -494,6 +617,26 @@ def test_t18_a_single_dense_batch_and_repeated_frames_never_exhaust_the_calibrat
     assert calibration.update(frame, 14) == pytest.approx(.06)
     assert calibration.update(frame, 22) == pytest.approx(.06)
     assert calibration.update(frame, 30) == pytest.approx(.06)
+
+
+def test_t18_62072_recovers_before_the_first_sustained_notes():
+    # 09:18:04: two empty groups (#2–3, #4–6), then 8% after the next hold group.
+    # The first missed chart entry was never sent and must not count as a trial.
+    chords = group_music_chords(load_minigames()['music']['beatgame_07']['notes'])
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    device = SimpleNamespace(stuck_record_clear=lambda: None, touch_send=lambda builder: None)
+    calibration = music.OpeningCalibration(music.input_lead(.387))
+    timing = {'skipped': 0}
+    index = 0
+    for now, stop, expected in [(8.280, 3, .155), (9.630, 6, .155), (11.818, 9, .335)]:
+        lead = calibration.update(frame, index - timing['skipped'])
+        assert lead == pytest.approx(expected, abs=.001)
+        index = music.play_due(device, chords, index, now + lead, .387, timing=timing)
+        assert index == stop
+        assert timing['skipped'] == 1
+    frame[643:646, 260:285] = (195, 101, 199)
+    assert calibration.update(frame, 8) == pytest.approx(.335, abs=.001)
+    assert not calibration.trials
 
 
 def test_t18_skipped_notes_and_missing_controls_are_not_score_feedback(monkeypatch):

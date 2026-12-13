@@ -187,6 +187,37 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     chest_count = 0
 
+    def route_walk(self, via, stop, threshold=None, height=None):
+        result = super().route_walk(via, stop, threshold=threshold, height=height)
+        if result not in ('timeout', 'stuck', 'unreachable'):
+            return result
+        target = getattr(stop, 'target', None)
+        if (getattr(target, 'kind', '') != 'minigame' or target.spawner != 18
+                or threshold is not None or height is not None):
+            return result
+        from tasks.explore.minigames.flower_music import inland_landing, on_flower_terrace
+        from tasks.map.route.planner import RouteStop
+
+        # PL62068 can arrive directly. Only recover a failed approach, from
+        # the current position, without replaying the previous route's vias.
+        if not self.is_in_main() or self.is_field_combat() or self.appear(POPUP_CONFIRM):
+            return result
+        pad = inland_landing(self, stop)
+        if pad is None:
+            return result
+        position, y = pad
+        logger.info(f'T18 pl={target.ref}: {result}, retry from inland at {position}, y={y:.1f}')
+        result = super().route_walk([], RouteStop(position=position, kind='via'), threshold=2., height=y)
+        if result != 'arrive':
+            return result
+        self._mg_dismount()
+        if not on_flower_terrace(self, stop):
+            return 'stuck'
+        last = self._walk_upper_plateau(stop, threshold=1.5, timeout=9.)
+        if _mg_arrived(last):
+            return 'arrive'
+        return last[-1] if isinstance(last, list) and last else 'stuck'
+
     def route_threshold(self, stop):
         target = getattr(stop, 'target', None)
         if getattr(target, 'kind', '') == 'minigame':
@@ -1950,7 +1981,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         self._mg_wumi_found = False
         res = FAILED
         try:
-            res = solver(spec)
+            from tasks.explore.minigames.rewards import collect_result, has_pending_gold
+
+            if has_pending_gold(self, spec):
+                logger.info(f'T{spec.type:02d} pl={spec.id}: resuming earned three-star rewards')
+                self._mg_dismount()
+                res = collect_result(self, spec, gold=True)
+            else:
+                res = solver(spec)
             # T04 checks transfer to the opposite gate. T21 checks the found banner twice,
             # then a shutter press and automatic return to the world. T29 verifies both
             # objectives and the 0/1 -> 1/1 change at the treasure itself (PL11018).

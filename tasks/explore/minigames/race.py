@@ -2,13 +2,20 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from assets.explore.asset import (
+    MG_DRAWER_GOLD,
+    MG_DRAWER_SILVER,
+    MG_DRAWER_START,
+    MG_SUBMAP_CHALLENGE_CHECK,
+    MG_SUBMAP_RESTART,
+)
 from module.ocr.ocr import DigitCounter
 from tasks.base.popup import (
     MINIGAME_START_BUTTON,
@@ -22,7 +29,20 @@ from tasks.map.control.waypoint import FlyMotion, GotoController, Waypoint
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
 
-OCR_SEEDS = DigitCounter((108, 247, 175, 275), name='OCR_T02_SEEDS')
+
+class SeedCounter(DigitCounter):
+    def format_result(self, result):
+        # PL20040: "2/15" became "2715" against the grass. Only repair the
+        # separator in a whole numeric token. _score verifies the course total.
+        match = re.fullmatch(r'(0|[1-9]\d?)[17／]([1-9]\d)', result.replace(' ', ''))
+        if match:
+            current, total = int(match[1]), int(match[2])
+            if current <= total:
+                return current, total - current, total
+        return super().format_result(result)
+
+
+OCR_SEEDS = SeedCounter((108, 247, 175, 275), name='OCR_T02_SEEDS')
 
 
 def _active(ui):
@@ -123,19 +143,48 @@ def _coasting_to_seed(previous, here, seed, interval):
             and abs(distance * math.sin(math.radians(error))) <= 1.8)
 
 
+def _intercept(previous, here, target, interval):
+    """Aim from the estimated position when the steering correction will take effect.
+
+    On PL20040 a 15 m/s boost covered most of a seed radius between reading the
+    minimap and moving the stick. Keep the uncorrected bearing near the centre
+    and on discontinuities, and never use this estimate as proof of a pickup.
+    """
+    direct = bearing(here, target)
+    if previous is None or not .1 <= interval <= 1.25 or math.dist(here, target[:2]) < 3.:
+        return direct
+    dx, dz = here[0] - previous[0], here[1] - previous[1]
+    speed = math.hypot(dx, dz) / interval
+    if not 4. <= speed <= MountMotion.SPEED_MAX:
+        return direct
+    ahead = min(.25, 3. / speed, .55 * math.dist(here, target[:2]) / speed) / interval
+    aim = bearing((here[0] + dx * ahead, here[1] + dz * ahead), target)
+    return (direct + max(-20., min(20., angle_diff(aim, direct)))) % 360.
+
+
+def _drawer(ui):
+    return ui.appear(MG_DRAWER_GOLD) and ui.appear(MG_DRAWER_SILVER) and ui.appear(MG_DRAWER_START)
+
+
 def _start(ui, spec, course):
     if not ui._mg_move_to(spec.plane, course.entrance, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0):
         return False
     ui._mg_dismount()
-    if not ui.is_in_main():
+    # PL10048: the sign is beside three gatherables. A camera drag beginning
+    # on the interaction list opened the race drawer and the "overlay" return
+    # immediately closed it. The preview sets its own camera on the starting line.
+    if ui.is_in_main():
+        trigger = ui._mg_trigger_prompt(spec, keywords=('坐骑挑战', '开启挑战', '挑战开始', '开始挑战'), wait_s=3.5)
+        if not trigger or trigger == 'overlay':
+            if not _drawer(ui):
+                return False
+        else:
+            ui._mg_settle(1.4)
+    elif not _drawer(ui):
         return False
-    ui.camera_set(bearing(course.start, course.seeds[0]), threshold=8)
-    trigger = ui._mg_trigger_prompt(spec, keywords=('坐骑挑战', '开启挑战', '挑战开始', '开始挑战'), wait_s=3.5)
-    if not trigger or trigger == 'overlay':
-        return False
-    ui._mg_settle(1.4)
     previous = None
     started = False
+    first_at_start = math.dist(course.start[:2], course.seeds[0][:2]) <= 2.4
     # 10039 showed a 12 s fly-through of the race *after* 开始, followed by 3-2-1.
     # Keep the race clock separate from the preview and check the seed total on two frames.
     for _ in ui.loop(skip_first=False, timeout=Timer(35.0)):
@@ -144,12 +193,18 @@ def _start(ui, spec, course):
         on_map = ui.is_in_main()
         if started and on_map and _active(ui):
             score = _score(ui, len(course.seeds))
-            if score == previous == 0:
+            # PL10048 starts 1.07 m from its first seed. The mount is moved
+            # several metres automatically before control passes to the player.
+            if score == previous and (score == 0 or (score == 1 and first_at_start)):
                 return True
             previous = score
             continue
         previous = None
         if on_map or ui.handle_guide_card(interval=1.0) or started:
+            continue
+        if _drawer(ui):
+            ui.device.click(MG_DRAWER_START)
+            started = True
             continue
         header = OCR_MINIGAME_REWARD.ocr_single_line(ui.device.image).replace(' ', '')
         if not is_minigame_reward_header(header):
@@ -190,6 +245,8 @@ def _race(ui, course: Course, timer: Timer) -> bool:
     brakes = {}
     braking = None
     altitude = course.start[2]
+    ground = course.kind == 0
+    first_at_start = math.dist(course.start[:2], course.seeds[0][:2]) <= 2.4
     last_time = timer.current_time()
     try:
         with ui.joystick as stick:
@@ -237,6 +294,8 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 ui.device.stuck_record_clear()
                 if not fix.local:
                     previous = None
+                distance = math.dist(here, course.seeds[index][:2])
+                drift = math.dist(previous, here) if previous is not None else 0.
                 # PL10039: the fifth pickup accelerates into a 49 degree turn,
                 # with just 9 m to seed six. Don't hold through a slow OCR call.
                 if (active and braking is None and index not in brakes and _tight_bend(course, index)
@@ -247,8 +306,9 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     logger.info(f'T02: coasting into bend at seed {index + 1} from {here}')
                 # Only sample around crossings. A cloud frame may miss a 2.4 m seed even on a
                 # straight line. Confirm the game count before driving past a missed seed.
-                if active and (braking is not None or confirmed < index
-                               or math.dist(here, course.seeds[index][:2]) <= 6):
+                score = None
+                if active and (braking is not None or confirmed < index or distance <= 6
+                               or (index == 0 and first_at_start)):
                     score = _score(ui, len(course.seeds))
                     if score is not None and score == last_score and confirmed <= score <= index + 1:
                         confirmed = score
@@ -256,10 +316,12 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                             if confirmed in retried:
                                 logger.warning(f'T02: seed {confirmed + 1} still missing on the HUD')
                                 return False
-                            logger.info(f'T02: HUD {confirmed}/{len(course.seeds)}, returning for seed {confirmed + 1}')
+                            logger.info(f'T02: HUD {confirmed}/{len(course.seeds)}, returning for seed {confirmed + 1} '
+                                        f'from {here}')
                             retried.add(confirmed)
                             index = confirmed
                             controller = previous = None
+                            braking = None
                             missed.clear()
                         elif confirmed >= index:
                             missed.clear()
@@ -273,26 +335,43 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     if not _tight_bend(course, index):
                         braking = None
                     index += 1
-                    logger.info(f'T02: passed seed location {index}/{len(course.seeds)} in {elapsed:.1f}s')
+                    logger.info(f'T02: passed seed location {index}/{len(course.seeds)} in {elapsed:.1f}s '
+                                f'at {here}, camera={fix.camera:.0f}, counter={score}')
                     if index == len(course.seeds):
                         return True
                     seed = course.seeds[index]
                     controller = None
+                    if ground and confirmed < index and score is not None and score < index:
+                        # PL20040: the course passed within 2.4 m of seed three, but
+                        # the HUD stayed at 2/15. Limit drift while awaiting confirmation.
+                        if braking is None:
+                            stick.release()
+                            braking = elapsed
                 if not active:
                     return False
                 if braking is not None:
-                    if elapsed - braking > 3.5:
-                        logger.warning(f'T02: mount kept moving after release at seed {index + 1}')
+                    # PL10039: the boost continued 36 m after release. Once the HUD
+                    # confirms the pickup, steer out of a sustained glide immediately,
+                    # without treating an ordinary 1–2 m coast as a new approach.
+                    delay = elapsed - braking
+                    boosted = (0 < index <= confirmed and drift >= 3. and .1 <= interval <= 1.25
+                               and 6. <= drift / interval <= motion.SPEED_MAX)
+                    pending_pickup = last_score == index + 1 and delay < 2.
+                    if delay > 3.5:
+                        logger.warning(f'T02: unresolved drift at seed {index + 1}, HUD={confirmed}, fix={here}')
                         return False
-                    pending_pickup = last_score == index + 1 and elapsed - braking < 2.0
-                    if pending_pickup or previous is None or math.dist(previous, here) > .45 or elapsed - braking < .45:
+                    if (pending_pickup or previous is None or delay < .45
+                            or (not boosted and drift > .45) or (confirmed < index and delay < 1.3)):
                         previous = here
                         continue
                     # Two stable fixes after release. Recompute the heading from the stopped
                     # mount rather than carrying a turn from the previous leg into the retry.
                     braking = controller = previous = None
+                    if boosted:
+                        logger.info(f'T02: steering into seed {index + 1} during boost from {here}')
                 overshot = not advanced and _overshot(previous, here, seed)
                 travel = bearing(previous, here) if previous and math.dist(previous, here) > 1 else None
+                aim = _intercept(previous, here, seed, interval) if ground and fix.local else None
                 previous = here
                 if controller is None:
                     waypoint = Waypoint(seed[:2], threshold=2.4, height=seed[2], precise=True, timeout=15.0)
@@ -325,7 +404,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     continue
                 if command.action == 'steer':
                     stick.camera = command.camera
-                    stick.steer(command.bearing, run=command.run)
+                    stick.steer(command.bearing if aim is None else aim, run=command.run)
                     # PL20018 is 432 m in 40 seconds. Save the mount sprint for straight
                     # approaches and retain the standard terrain, food and cooldown checks.
                     if (course.kind == 0 and command.run and travel is not None

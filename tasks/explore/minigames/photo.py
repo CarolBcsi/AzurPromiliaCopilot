@@ -280,6 +280,30 @@ def _platform_beam(image):
             continue
         if shaft.size and shaft.mean() > (.70 if h < 75 else .61) and 414 <= y + 285 + h <= 552:
             hits.append((round(cx) + 440, y + 285 + h))
+    if hits:
+        return hits[0] if len(hits) == 1 else None
+    return _occluded_beam(image)
+
+
+def _occluded_beam(image):
+    """Find a narrow strip of blue light between the character and the dark petals."""
+    # PL10148 08:52: only 7 px of the shaft were visible. Require a bright
+    # centre with dark margins on both sides, not the broad glow above the flower.
+    r, g, b = cv2.split(image[345:490, 500:780].astype(np.int16))
+    glow = (b >= 201) & (b - r >= 92) & (b - g >= 45) & (g - r >= 31) & (g >= 119)
+    mask = cv2.morphologyEx(glow.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((13, 2), np.uint8))
+    _, _, stats, centres = cv2.connectedComponentsWithStats(mask)
+    hits = []
+    for (_, y, w, h, area), (cx, _) in zip(stats[1:].tolist(), centres[1:]):
+        x = round(cx)
+        if not (12 <= x < 268 and 12 <= w <= 29 and 55 <= h <= 119 and h > 2.4 * w
+                and .28 <= area / (w * h) <= .74 and 400 <= 345 + y + h <= 470):
+            continue
+        centre = np.s_[y:y + h, x - 3:x + 4]
+        margins = (np.s_[y:y + h, x - 12:x - 8], np.s_[y:y + h, x + 8:x + 12])
+        if (glow[centre].mean() >= .5 and all(glow[side].mean() <= .17
+                                              and b[centre].mean() - b[side].mean() >= 24 for side in margins)):
+            hits.append((x + 500, y + 345 + h))
     return hits[0] if len(hits) == 1 else None
 
 
@@ -319,9 +343,12 @@ def step_to_platform_beam(ui, spec, target):
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)
         beam = _platform_beam(ui.device.image)
-        if (not beam or fix.position is None or fix.camera is None or not fix.local
+        if (fix.position is None or fix.camera is None or not fix.local
                 or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, target[:2]) > 1.8):
             return False
+        if not beam:
+            previous = None
+            continue
         if (previous is None or math.dist(previous[0], fix.position) > .3
                 or abs(angle_diff(previous[1], fix.camera)) > 6 or math.dist(previous[2], beam) > 16):
             previous = fix.position, fix.camera, beam
@@ -397,6 +424,26 @@ def photo_route_target(target):
     return replace(target, position=launch[:2], height=launch[2]) if launch else target
 
 
+def _terrace_aim(mesh, start, target, anchor):
+    """Prefer the challenge anchor just inside a narrow beam if there is clear headroom."""
+    # 08:55 on PL10149: 0.62m east of the beam is the 207.6m floor.
+    # The anchor is 0.5m farther west on a continuous 219m shelf. Do not
+    # divert if the game data moves it, or if the glide would cross a low roof.
+    if not .25 <= math.dist(anchor[:2], target[:2]) <= .8 or abs(anchor[2] - target[2]) > .5:
+        return target
+    distance = math.dist(start[:2], anchor[:2])
+    if not 3.5 <= distance <= 14.:
+        return target
+    dx, dz = ((a - b) / distance for a, b in zip(start[:2], anchor[:2]))
+    for r in (-.4, 0., .4, .8, 1.2, 1.6, 2., 3., 4.):
+        layers = _floors(mesh, (anchor[0] + r * dx, anchor[1] + r * dz))
+        if r <= .4 and not any(abs(h - target[2]) < 1. for h in layers):
+            return target
+        if any(target[2] + 1. < h < target[2] + 4.6 for h in layers):
+            return target
+    return anchor[:2] + (target[2],)
+
+
 def approach_terrace(ui, spec, target, *, from_stage=False):
     """Retry a roofed beam from the exposed side. None means the layout does not apply."""
     from alasio.logger import logger
@@ -432,6 +479,7 @@ def approach_terrace(ui, spec, target, *, from_stage=False):
 
     here = fix()
     if here is None or math.dist(here.position, launch[:2]) > 1.2:
+        logger.warning(f'T21 pl={spec.id}: no local fix on the takeoff pad')
         return False
     heights = _floors(mesh, here.position)
     if not heights or any(abs(h - launch[2]) > 1.5 for h in heights):
@@ -444,26 +492,33 @@ def approach_terrace(ui, spec, target, *, from_stage=False):
     try:
         air = fix()
         if air is None or air.camera is None or not ui.is_flying():
+            logger.warning(f'T21 pl={spec.id}: no verified flight bearing after takeoff')
             return False
-        distance = math.dist(air.position, target[:2])
+        aim = _terrace_aim(mesh, air.position, target, spec.pos)
+        distance = math.dist(air.position, aim[:2])
         if not 3.5 <= distance <= 14.:
+            return False
+        if not ui.nav_flight_clear_of_gates(spec.plane, air.position, aim[:2]):
             return False
         # Queue release with the touch. A 0.7s screenshot delay adds 3.4m to a
         # joystick hold, enough to cross the whole balcony before dismounting.
-        direction = bearing(air.position, target) - air.camera - GotoController.CONE_OFFSET
+        direction = bearing(air.position, aim) - air.camera - GotoController.CONE_OFFSET
         # PL10149: the 1184ms pulse travelled 10.74m from (618.2,-255.9),
         # clearing the far edge. Keep the 2.2m dismount carry, measure a fresh
         # heading after the short first leg and trim any remaining gap.
         duration = min(820, round(1000 * (distance - 2.2) / 7.2))
-        logger.info(f'T21 pl={spec.id}: glide from {air.position}, heading={direction:.1f}, {duration}ms')
+        logger.info(f'T21 pl={spec.id}: glide from {air.position} to {aim[:2]}, '
+                    f'camera={air.camera:.1f}, stick={direction:.1f}, {duration}ms')
         walk_pulse(ui.device, direction, duration)
         if distance > 9.:
             correction = fix()
             if correction is None or correction.camera is None or not ui.is_flying():
                 return False
-            left = math.dist(correction.position, target[:2])
+            left = math.dist(correction.position, aim[:2])
             if 3.5 < left < distance - 1.:
-                direction = bearing(correction.position, target) - correction.camera - GotoController.CONE_OFFSET
+                if not ui.nav_flight_clear_of_gates(spec.plane, correction.position, aim[:2]):
+                    return False
+                direction = bearing(correction.position, aim) - correction.camera - GotoController.CONE_OFFSET
                 walk_pulse(ui.device, direction, min(740, round(1000 * (left - 2.2) / 7.2)))
     finally:
         ui.fly_land(dismount=True, quick=True, drop_height=2.4)

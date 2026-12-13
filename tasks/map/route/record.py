@@ -149,6 +149,8 @@ class RouteRecord:
             days.add(server_day(now))
         days = sorted(days)
         out = {'status': 'failed', 'time': int(now), 'fails': fails}
+        if target.kind == 'minigame' and 'rewards' in entry:
+            out['rewards'] = entry['rewards']
         if days:
             out['days'] = days
         if entry.get('taken'):
@@ -188,6 +190,8 @@ class RouteRecord:
             until = int(now + cooldown)
         entry = self.entries.get(target.key, {})
         out = {'status': 'skipped', 'time': int(now), 'until': until}
+        if getattr(target, 'kind', '') == 'minigame' and 'rewards' in entry:
+            out['rewards'] = entry['rewards']
         if entry.get('days'):
             out['days'] = list(entry['days'])
         if entry.get('taken'):

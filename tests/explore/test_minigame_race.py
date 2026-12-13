@@ -378,3 +378,123 @@ def test_t02_pl10039_brake_before_ocr_and_wait_for_drift_after_fifth_seed(monkey
     assert [step for step, action in events if action == 'steer'] == [0, 1, 5]
     assert stick.release.call_count == 1
     stick.dash.assert_not_called()
+
+
+@pytest.mark.parametrize('open_on_arrival', [False, True])
+def test_t02_pl10048_drawer_open_before_prompt_needs_all_medals(monkeypatch, open_on_arrival):
+    spec = minigame_spec(10048)
+    ui = _ui()
+    ui.is_in_main.side_effect = lambda: ui.device.click.called or (
+        not open_on_arrival and not ui._mg_trigger_prompt.called)
+    ui._mg_trigger_prompt.return_value = 'overlay'
+    ui.appear.side_effect = lambda button: button in (race.MG_DRAWER_GOLD, race.MG_DRAWER_SILVER, race.MG_DRAWER_START)
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (1, 7, 8))
+    assert race._start(ui, spec, race.Course.from_spec(spec))
+    ui.camera_set.assert_not_called()
+    ui.device.click.assert_called_once_with(race.MG_DRAWER_START)
+    assert ui._mg_trigger_prompt.call_count == int(not open_on_arrival)
+
+
+def test_t02_never_clicks_unidentified_overlay_or_partial_drawer():
+    spec = minigame_spec(10048)
+    for missing in (race.MG_DRAWER_GOLD, race.MG_DRAWER_SILVER, race.MG_DRAWER_START):
+        ui = _ui()
+        ui.is_in_main.side_effect = lambda: False
+        ui.appear.side_effect = lambda button: button != missing
+        assert not race._start(ui, spec, race.Course.from_spec(spec))
+        ui.device.click.assert_not_called()
+
+
+def test_t02_distant_first_seed_does_not_allow_a_nonzero_start(monkeypatch):
+    spec = minigame_spec(20040)
+    ui = _ui()
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (1, 14, 15))
+    assert not race._start(ui, spec, race.Course.from_spec(spec))
+
+
+def test_t02_pl10039_steers_through_confirmed_boost_without_waiting_for_a_stop(monkeypatch, clock):
+    actual = race.Course.from_spec(minigame_spec(10039))
+    fourth, fifth, sixth = actual.seeds[3:6]
+    course = replace(actual, start=fourth, seeds=(fifth, sixth))
+    # 09:13:19–23. The fifth seed registered, but after releasing the joystick
+    # the mount was moving at ~13 m/s, 36 m off before the old timeout.
+    positions = [fourth[:2], (-385., -397.), (-382.78, -386.84), (-380.9, -382.9),
+                 (-378.75, -378.25), (-375., -383.), sixth[:2]]
+    ui = _ui()
+    ui.minimap.update.side_effect = [_fix(*p) for p in positions]
+    stick = ui.joystick.__enter__.return_value
+    events = []
+    stick.steer.side_effect = lambda angle, **kw: events.append((ui.step, angle))
+    stick.release.side_effect = lambda: events.append((ui.step, 'release'))
+
+    def frames(**kw):
+        for ui.step in range(len(positions)):
+            clock.tick(.5)
+            yield None
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (1, 1, 2) if ui.step >= 2 else (0, 2, 2))
+    assert race._race(ui, course, Timer(50).start())
+    assert (2, 'release') in events
+    assert any(step == 3 and 90. < angle < 130. for step, angle in events if angle != 'release')
+
+
+def test_t02_pl20040_brakes_on_a_missed_location_before_chasing_the_next(monkeypatch, clock):
+    actual = race.Course.from_spec(minigame_spec(20040))
+    second, third, fourth = actual.seeds[1:4]
+    course = replace(actual, start=second, seeds=(third, fourth))
+    ui = _ui()
+    positions = [second[:2], (619., 875.), (619., 883.7), (618.8, 888.), (618.8, 888.),
+                 (618.8, 888.), (618.8, 888.), (618.8, 888.)]
+    ui.minimap.update.side_effect = [_fix(*p) for p in positions]
+    stick = ui.joystick.__enter__.return_value
+    brakes, steering = [], []
+    stick.steer.side_effect = lambda angle, **kw: steering.append((ui.step, angle))
+    stick.release.side_effect = lambda: brakes.append(ui.step)
+
+    def frames(**kw):
+        for ui.step in range(len(positions)):
+            clock.tick(.6)
+            yield None
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (0, 2, 2))
+    assert not race._race(ui, course, Timer(50).start())
+    assert brakes == [2]
+    assert 135. < steering[-1][1] < 180.
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t02_intercept_limits_cross_track_corrections_and_rejects_jumps():
+    direct = race.bearing((0., 0.), (0., 10.))
+    assert race._intercept((0., -5.), (0., 0.), (0., 10.), .45) == direct
+    assert race._intercept((-22., 0.), (0., 0.), (0., 10.), .4) == direct
+    assert race._intercept((-5., 0.), (0., 0.), (0., 10.), 1.6) == direct
+    assert 340. <= race._intercept((-5., 0.), (0., 0.), (0., 10.), .4) < 360.
+
+
+@pytest.mark.parametrize('raw, expected', [
+    ('2715', 2), ('2115', 2), ('2／15', 2), ('2/15', 2), ('12715', 12),
+    ('1715', 1), ('2716', None), ('16715', None), ('2--15-', None), ('Lv2715', None),
+])
+def test_t02_pl20040_narrow_slash_only_before_the_course_total(monkeypatch, raw, expected):
+    ui = _ui()
+    parsed = race.OCR_SEEDS.format_result(raw)
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: parsed)
+    assert race._score(ui, 15) == expected
+
+
+def test_t02_no_stale_counter_brake_on_interpolated_crossing(monkeypatch, clock):
+    ui = _ui()
+    course = race.Course((0, 0, 0), (0, 0, 0), ((0, 8, 0), (0, 27, 0)), 0, 30, 50)
+    ui.minimap.update.side_effect = [_fix(0, z) for z in (4., 15., 20., 27.)]
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (0, 2, 2))
+
+    def frames(**kw):
+        for _ in range(4):
+            clock.tick(.55)
+            yield None
+
+    ui.loop.side_effect = frames
+    assert race._race(ui, course, Timer(50).start())
+    ui.joystick.__enter__.return_value.release.assert_not_called()

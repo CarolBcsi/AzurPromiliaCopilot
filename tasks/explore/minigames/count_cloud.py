@@ -597,8 +597,9 @@ def _finish(ui, spec, score, taps, bronze, gold):
             # permits a gold claim, and the chest collector must still confirm it.
             if taps < bronze or score < bronze:
                 return FAILED
-            reward = ui._mg_claim_all_rewards(spec, require_chest=True)
-            return reward if taps >= gold and score >= gold else FAILED
+            from tasks.explore.minigames.rewards import collect_result
+
+            return collect_result(ui, spec, gold=taps >= gold and score >= gold, verified=score <= taps)
         world = 0
         if exited:
             continue

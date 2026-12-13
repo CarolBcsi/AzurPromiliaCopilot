@@ -287,7 +287,10 @@ def test_t21_10149_rechecks_floor_after_bounded_glide(monkeypatch, lower):
     pulse = MagicMock()
     monkeypatch.setattr(joystick, 'walk_pulse', pulse)
     assert photo.approach_terrace(ui, spec, target, from_stage=True) is not lower
-    pulse.assert_called_once_with(ui.device, pytest.approx(0., abs=.1), 806)
+    if lower:
+        pulse.assert_called_once_with(ui.device, pytest.approx(0., abs=.1), 806)
+    else:
+        pulse.assert_called_once_with(ui.device, pytest.approx(-4.4, abs=.1), 800)
     ui.fly_land.assert_called_once()
     assert ui._mg_move_to.call_count == (1 if lower else 2)
 
@@ -302,3 +305,58 @@ def test_pl10148_shaft_partially_hidden_by_the_player():
     assert _platform_beam(frame) == (585, 419)
     frame[361:419, 575:597] = (94, 171, 246)
     assert _platform_beam(frame) is None
+
+
+def test_pl10148_0852_hidden_core_requires_two_dark_margins_and_a_unique_strip():
+    import numpy as np
+
+    from tasks.explore.minigames.photo import _platform_beam
+
+    image = np.full((720, 1280, 3), (40, 62, 115), np.uint8)
+    # Daylight beam partly behind the character: a dimmer blue core, a
+    # wider top, and a short interruption by the swinging sleeve.
+    image[348:423, 601:609] = (76, 136, 214)
+    image[354:365, 596:614] = (81, 132, 218)
+    image[375:384, 601:609] = (40, 62, 115)
+    assert _platform_beam(image) == pytest.approx((605, 423), abs=2)
+    both = image.copy()
+    both[:, 687:725] = both[:, 587:625]
+    assert _platform_beam(both) is None
+    image[348:423, 615:631] = (70, 104, 221)
+    assert _platform_beam(image) is None
+
+
+def test_pl10149_both_real_takeoffs_aim_inside_the_deck():
+    from tasks.explore.minigames.photo import _floors, _terrace_aim
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(10149)
+    mesh = load_walk(spec.plane).mesh
+    target = spec.object_world_pos(spec.objects_by_spawner(30127)[0])
+    for start in ((618.20, -255.88), (618.84, -255.86)):
+        aim = _terrace_aim(mesh, start, target, spec.pos)
+        assert aim == (614.237, -248.998, 219.1)
+        assert any(abs(h - target[2]) < .2 for h in _floors(mesh, aim[:2]))
+    # Both actual misses were on a lower layer, including the one only
+    # 0.68m from the beam. A horizontal arrival alone is insufficient.
+    for miss in ((615.89, -245.35), (615.36, -248.91)):
+        assert max(_floors(mesh, miss)) < target[2] - 10.
+
+
+@pytest.mark.parametrize('bad', ['low_roof', 'gap', 'far'])
+def test_pl10149_does_not_redirect_to_an_unsafe_anchor(monkeypatch, bad):
+    from tasks.explore.minigames import photo
+
+    spec = minigame_spec(10149)
+    target = spec.object_world_pos(spec.objects_by_spawner(30127)[0])
+    anchor = spec.pos if bad != 'far' else (615., -251., 219.)
+
+    def floors(mesh, pos):
+        if bad == 'low_roof' and pos[1] < -250.:
+            return [218.99, 222.]
+        if bad == 'gap' and pos[1] > -248.9:
+            return [207.6]
+        return [218.99, 224.5]
+
+    monkeypatch.setattr(photo, '_floors', floors)
+    assert photo._terrace_aim(None, (618.84, -255.86), target, anchor) == target

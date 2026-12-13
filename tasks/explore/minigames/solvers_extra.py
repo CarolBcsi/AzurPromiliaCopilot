@@ -447,7 +447,7 @@ class ExtraMinigameSolversMixin:
     def _t18_result(self, spec):
         from assets.explore.asset import MG_MUSIC_RESULT_CHECK, MG_MUSIC_RESULT_END
         from tasks.explore.minigames.flower_music import OCR_MUSIC_COMPLETION, completion_percent
-        from tasks.map.world.world import DONE
+        from tasks.explore.minigames.rewards import collect_result
 
         previous = None
         completion = None
@@ -455,11 +455,9 @@ class ExtraMinigameSolversMixin:
             if self.is_in_main():
                 # Claim unlocked lower tiers, but do not let an iron chest picked
                 # from near the gold slot override the actual result (PL20357 B).
-                reward = self._mg_claim_all_rewards(spec, require_chest=True)
                 required = spec.target_3star_score
-                if reward == DONE and completion is not None and required and completion >= required / 100:
-                    return DONE
-                return FAILED
+                gold = completion is not None and required is not None and completion >= required / 100
+                return collect_result(self, spec, gold=gold, verified=completion is not None and completion > 0)
             if self.appear(POPUP_CONFIRM):
                 return FAILED
             if self.appear_then_click(GET_REWARD):
@@ -482,6 +480,8 @@ class ExtraMinigameSolversMixin:
         return FAILED
 
     def _t18_touch_petal(self, spec, base):
+        from tasks.explore.minigames.flower_music import step_off_flower
+
         # PL62067 had the row at 1.86 m. Walking onto the base lost it.
         keywords = ('触摸花瓣',)
         prompt = self._mg_trigger_prompt(spec, keywords=keywords, wait_s=1.5)
@@ -498,13 +498,9 @@ class ExtraMinigameSolversMixin:
             distance = math.dist(fix.position, base[:2])
             if distance < .60:
                 # PL20212: no prompt on the bud (0.42 m), visible at 1.14 m.
-                # Back out along the measured radius, then face the petal.
-                ref = fix.position if distance >= .20 else spec.pos[:2]
-                radius = math.dist(ref, base[:2])
-                if radius < .20:
+                goal = step_off_flower(self, spec, base, fix.position)
+                if goal is None:
                     return False
-                x, z, y = base
-                goal = x + (ref[0] - x) * 1.3 / radius, z + (ref[1] - z) * 1.3 / radius, y
                 threshold = .45
                 logger.info(f'T18 pl={spec.id}: stepping off flower at {distance:.2f}m')
         arrived = self._mg_move_to(spec.plane, goal, threshold=threshold, speed='walk',
