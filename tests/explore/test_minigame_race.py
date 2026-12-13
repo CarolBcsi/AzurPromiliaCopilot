@@ -318,3 +318,63 @@ def test_t02_boost_past_counter_window_rechecks_after_stall(monkeypatch, clock):
     assert race._race(ui, course, Timer(120).start())
     assert len(samples) >= 2
     ui.joystick.__enter__.return_value.release.assert_called()
+
+
+def test_t02_short_ground_bends_only():
+    actual = race.Course.from_spec(minigame_spec(10039))
+    assert [i + 1 for i in range(len(actual.seeds)) if race._tight_bend(actual, i)] == [5, 10, 11]
+    assert not race._tight_bend(replace(actual, kind=1), 4)
+    assert not race._tight_bend(replace(actual, kind=2), 4)
+    easy = race.Course.from_spec(minigame_spec(20040))
+    assert not any(race._tight_bend(easy, i) for i in range(len(easy.seeds)))
+    assert race._tight_bend(race.Course.from_spec(minigame_spec(10048)), 3)
+
+
+@pytest.mark.parametrize('before, here, dt, brake', [
+    ((0, -9), (0, -4), .5, True),
+    ((0, -9), (0, -4), 1.2, False),    # approaching slowly
+    ((0, -9), (0, -4), .1, False),     # implausible jump
+    ((0, -9), (0, -4), 1.4, False),    # stale frame
+    ((0, -1), (0, -5), .4, False),     # moving away
+    ((3, -9), (3, -4), .5, False),     # parallel miss
+    (None, (0, -4), .5, False),
+])
+def test_t02_prebrake_requires_a_plausible_crossing(before, here, dt, brake):
+    assert race._coasting_to_seed(before, here, (0, 0, 10), dt) is brake
+
+
+def test_t02_pl10039_brake_before_ocr_and_wait_for_drift_after_fifth_seed(monkeypatch, clock):
+    # Recreate the 49° turn out of the boost at seed 5 using the surveyed course.
+    # The HUD increments while the mount is still moving north past the turn.
+    actual = race.Course.from_spec(minigame_spec(10039))
+    fourth, fifth, sixth = actual.seeds[3:6]
+    course = replace(actual, start=fourth, seeds=(fifth, sixth))
+
+    def approach(ratio):
+        return tuple(a + (b - a) * ratio for a, b in zip(fourth[:2], fifth[:2]))
+
+    positions = [approach(r) for r in (0., .41, .76, 1., 1.15, 1.16)] + [sixth[:2]]
+    ui = _ui()
+    stick = ui.joystick.__enter__.return_value
+    events = []
+    stick.release.side_effect = lambda: events.append((ui.step, 'release'))
+    stick.steer.side_effect = lambda *a, **k: events.append((ui.step, 'steer'))
+    ui.minimap.update.side_effect = [_fix(*p) for p in positions]
+
+    def score(image):
+        events.append((ui.step, 'ocr'))
+        count = int(ui.step >= 3)
+        return count, 2 - count, 2
+
+    def frames(**kw):
+        for ui.step in range(len(positions)):
+            clock.tick(.55)
+            yield None
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', score)
+    assert race._race(ui, course, Timer(50).start())
+    assert events.index((2, 'release')) < events.index((2, 'ocr'))
+    assert [step for step, action in events if action == 'steer'] == [0, 1, 5]
+    assert stick.release.call_count == 1
+    stick.dash.assert_not_called()

@@ -92,6 +92,37 @@ def _overshot(previous, here, target):
             and abs(angle_diff(bearing(previous, here), bearing(here, target))) > 105)
 
 
+def _tight_bend(course, index):
+    """A boost before a short turn can carry us past the entire next leg."""
+    if course.kind != 0 or index + 1 >= len(course.seeds):
+        return False
+    before = course.seeds[index - 1] if index else course.start
+    seed, after = course.seeds[index:index + 2]
+    if math.dist(seed[:2], after[:2]) > 22. or math.dist(before[:2], seed[:2]) < 1.:
+        return False
+    return abs(angle_diff(bearing(seed, after), bearing(before, seed))) >= 45.
+
+
+def _coasting_to_seed(previous, here, seed, interval):
+    """Pre-release only when the current velocity points through the pickup circle."""
+    if previous is None or not 0 < interval <= 1.25:
+        return False
+    travelled = math.dist(previous, here)
+    if not 1. <= travelled <= 12.:
+        return False
+    speed = travelled / interval
+    if not 6 <= speed <= MountMotion.SPEED_MAX:
+        return False
+    distance = math.dist(here, seed[:2])
+    if distance <= 2.4:
+        return True
+    # Include the observed frame age before the release reaches the mount.
+    coast = MountMotion.COAST_RUN + speed * (min(interval / 2, .35) + MountMotion.INPUT_LAG)
+    error = angle_diff(bearing(here, seed), bearing(previous, here))
+    return (distance <= min(coast, 8.) and abs(error) < 40.
+            and abs(distance * math.sin(math.radians(error))) <= 1.8)
+
+
 def _start(ui, spec, course):
     if not ui._mg_move_to(spec.plane, course.entrance, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0):
         return False
@@ -169,7 +200,8 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     return False
                 # Flight-height estimates guide the two vertical controls only. They never prove
                 # the seed was picked up or that the race cleared.
-                altitude += vertical * min(elapsed - last_time, 1.0)
+                interval = elapsed - last_time
+                altitude += vertical * min(interval, 1.0)
                 last_time = elapsed
                 if not ui.is_in_main():
                     return False
@@ -205,6 +237,14 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 ui.device.stuck_record_clear()
                 if not fix.local:
                     previous = None
+                # PL10039: the fifth pickup accelerates into a 49 degree turn,
+                # with just 9 m to seed six. Don't hold through a slow OCR call.
+                if (active and braking is None and index not in brakes and _tight_bend(course, index)
+                        and _coasting_to_seed(previous, here, course.seeds[index], interval)):
+                    stick.release()
+                    braking = elapsed
+                    brakes[index] = 1
+                    logger.info(f'T02: coasting into bend at seed {index + 1} from {here}')
                 # Only sample around crossings. A cloud frame may miss a 2.4 m seed even on a
                 # straight line. Confirm the game count before driving past a missed seed.
                 if active and (braking is not None or confirmed < index
@@ -228,13 +268,16 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 passed = crossed(previous, here, seed) and (not flying or abs(seed[2] - altitude) <= 2.4)
                 advanced = passed or confirmed == index + 1
                 if advanced:
+                    # A HUD increment does not stop the mount. On a tight bend,
+                    # keep sampling the drift until the same two-fix stop check passes.
+                    if not _tight_bend(course, index):
+                        braking = None
                     index += 1
                     logger.info(f'T02: passed seed location {index}/{len(course.seeds)} in {elapsed:.1f}s')
                     if index == len(course.seeds):
                         return True
                     seed = course.seeds[index]
                     controller = None
-                    braking = None
                 if not active:
                     return False
                 if braking is not None:
@@ -271,9 +314,8 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                         continue
                 controller.camera_hint(fix.camera)
                 command = controller.step(here, elapsed, local=fix.local)
-                # PL10039: the boost crossed seed 6 and carried the mount another 23.8 m.
-                # The controller reported a stall outside the 6 m OCR window, but the
-                # player's counter already read 6/15. Release and sample through the drift.
+                # PL10039: 6/15 was visible 24.8 m away from the sixth location.
+                # A stall outside the 6 m OCR window needs a stationary counter check.
                 if course.kind == 0 and (overshot or command.action == 'stuck') and brakes.get(index, 0) < 2:
                     # PL10039 ran 12.7 m past seed 4, then circled 6–14 m to either side.
                     logger.info(f'T02: braking before retrying seed {index + 1} from {math.dist(here, seed[:2]):.1f}m')
