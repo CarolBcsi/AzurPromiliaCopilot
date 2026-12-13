@@ -606,6 +606,7 @@ class CloudTracker:
         self.last = None
         self.dense = dense
         self.distant = False
+        self.riverbank = False
         self._gray = None
         self._gap = None
 
@@ -614,7 +615,7 @@ class CloudTracker:
         # through occlusion but never use a stale position for a new tap.
         pairs = []
         dense = self.dense
-        if dense and getattr(image, 'shape', None) != (720, 1280, 3):
+        if (dense or self.riverbank) and getattr(image, 'shape', None) != (720, 1280, 3):
             self.last = self._gray = self._gap = None
             return None
         if self.last is None:
@@ -667,10 +668,14 @@ class CloudTracker:
             track.stamp, track.cloud, track.velocity = now, hit, velocity
         self.tracks = [t for t in self.tracks if now - t.stamp < (1.45 if dense and self.distant else 1.25)]
         self.tracks.extend(_Track(hit, now) for j, hit in enumerate(hits) if j not in assigned)
-        if dense:
+        if dense or self.riverbank:
             for track in self.tracks:
                 if track.stamp == now:
+                    # PL20406: the star at (184,354) was hidden for just
+                    # one frame before returning at (233,360). Both views
+                    # of the pair must be free of stars and decoys.
                     track.blocked = (_already_counted(image, track.cloud)
+                                     or (self.riverbank and _bank_star(image, track.cloud))
                                      or _crowded(image, track.cloud, track.cloud[:2]))
         self._gap = ((self.last, self._gray, image.copy())
                      if dense and self.distant and self.last is not None and not hits else None)
@@ -685,7 +690,7 @@ class CloudTracker:
             vx, vy = target.velocity
             lead = min(.45, tolerance / max(1., math.hypot(vx, vy)))
             point = (round(target.cloud.x + lead * vx), round(target.cloud.y + min(.18, lead) * vy))
-            if dense and (target.blocked or any(
+            if target.blocked or (dense and any(
                     other is not target and other.stamp == now
                     and math.dist(point, other.predict(lead)) <= max(32, target.cloud.size + other.cloud.size)
                     for other in self.tracks)):
@@ -906,10 +911,13 @@ def _result_count(image, gold):
 
 
 def _count(ui, spec, total, gold, tolerance):
+    from tasks.explore.minigames.cloud_curls import CurlHistory
     from tasks.explore.minigames.solvers_extra import OCR_T41_SCORE
 
     camera = spec.parsed_params().get('cameraId')
     tracker = CloudTracker(dense=camera == '152' and game_lang() == 'cn')
+    tracker.riverbank = camera == '134' and spec.id == 20406 and game_lang() == 'cn'
+    curls = None
     previous = None
     check_after = 0.
     wave = 0
@@ -993,8 +1001,17 @@ def _count(ui, spec, total, gold, tolerance):
             hits = cloud_targets(image, overhead=overhead, distant=distant)
         # OCR frames still aid motion tracking. Do not send an input based on a
         # position measured before a slow read of the moving scene.
-        point = tracker.pick(hits, now, tolerance, image=image,
-                             observe_only=not confirmed or time.monotonic() - now >= .3)
+        recover = ((tracker.riverbank and wave in (2, 4))
+                   or (tracker.dense and spec.id == 20403 and wave == total))
+        if not recover or tracker.last is None:
+            curls = CurlHistory() if recover else None
+        observe_only = not confirmed or time.monotonic() - now >= .3
+        point = tracker.pick(hits, now, tolerance, image=image, observe_only=observe_only)
+        if curls is not None:
+            point = curls.observe(tracker, image, hits, now, tolerance, wave, point,
+                                  observe_only or time.monotonic() - now >= .3)
+            if time.monotonic() - now >= .3:
+                continue
         if point:
             x, y = point
             ui.device.click(ClickButton((x - 3, y - 3, x + 3, y + 3), name=f'T41_{x // 32}_{y // 32}'))
