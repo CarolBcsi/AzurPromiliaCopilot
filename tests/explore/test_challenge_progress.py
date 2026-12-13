@@ -123,6 +123,44 @@ def test_sweep_rechecks_changed_planes_once_even_on_a_partial_reward(tmp_path, m
     assert reads == expected
 
 
+@pytest.mark.parametrize('result,another_stop,leave,blocked', [
+    (FAILED, False, True, False), (SKIP, False, True, False), (DONE, False, False, False),
+    (FAILED, True, False, False), (FAILED, False, True, True),
+])
+def test_sweep_only_leaves_the_last_incomplete_stronghold_before_handoff(tmp_path, monkeypatch, result,
+                                                                         another_stop, leave, blocked):
+    from assets.explore.asset import MG_STRONGHOLD_TREASURE
+    from tasks.explore.minigames import stronghold
+    from tasks.map.route.planner import RouteStop
+
+    spec = minigame_spec(20320)
+    ui = scored_board(spec)
+    ui.is_stop_blocked_by_energy_door = lambda stop: False
+    ui._mg_stats = MinigameStats()
+    ui._mg_stats_record = ui._mg_diag = lambda *a: None
+    ui.solver_for_type = lambda ptype: lambda s: result if ptype == 29 else FAILED
+    events = []
+    ui.appear = lambda a, **kw: blocked and a == MG_STRONGHOLD_TREASURE
+    monkeypatch.setattr(stronghold, 'leave_unfinished', lambda _, s: events.append(s.id) or not blocked)
+    ui._refresh_challenge_panels = lambda *a: events.append('panel')
+
+    def sweep(types, **kwargs):
+        if types != [29]:
+            return
+        for s in ([spec, minigame_spec(20405)] if another_stop else [spec]):
+            target = s.to_route_target()
+            ui.collect_minigame(RouteStop(target.position, 'minigame', target=target))
+        assert not events
+
+    ui.sweep_minigame_types = sweep
+    rec = record(tmp_path)
+    ui.sweep_easy_to_hard(record=rec)
+    ui.sweep_minigame_types = lambda *a, **k: None
+    ui.sweep_easy_to_hard(record=rec)
+    assert events == ([20320] if leave else []) + ['panel'] * (1 if blocked else 2)
+    assert not rec.entries
+
+
 @pytest.mark.parametrize('blocked', ['off', 'overlay', 'combat', 'challenge', 'combo', 'popup', None])
 def test_post_sweep_panel_only_reconciles_real_challenge_rows_without_granting_stars(tmp_path, monkeypatch, blocked):
     from tasks.explore import panel

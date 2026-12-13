@@ -187,6 +187,7 @@ def test_20401_keeps_the_first_point_within_range_then_uses_the_cage_height(monk
     from tasks.map.route.walk import load_walk
 
     mg = WorldMinigames.__new__(WorldMinigames)
+    mg.minimap = SimpleNamespace(plane=101000, position=None)
     target = minigame_spec(20401).to_route_target()
     stop = RouteStop(target.position, 'minigame', target=target)
     grid = load_walk(target.plane)
@@ -207,6 +208,45 @@ def test_20401_keeps_the_first_point_within_range_then_uses_the_cage_height(monk
     assert seen[-1] == (via, stop)
     assert mg.route_walk(via, stop, height=target.height - 4.) == 'stuck'
     assert seen[-1] == (via, stop)
+
+
+@pytest.mark.parametrize('case', ['walk', 'interrupt', 'jp', 'unchecked', 'inherited', 'disabled'])
+def test_20401_avoids_the_waterfall_shortcut_only_for_a_verified_ground_leg(monkeypatch, case):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.explore.minigames import cage_route, runner
+    from tasks.map.route.planner import RouteStop
+
+    mg = WorldMinigames.__new__(WorldMinigames)
+    target = minigame_spec(20401).to_route_target()
+    stop = RouteStop(target.position, 'minigame', target=target)
+    mg.map_mount = True
+    if case != 'inherited':
+        mg.NAV_FLY = case != 'disabled'
+    via = [(-129., 120.), (-119.16, 151.2), (-118.85, 151.83)]
+    monkeypatch.setattr(cage_route, 'cage_landing', lambda *args: None)
+    monkeypatch.setattr(runner, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
+    mg._cage_approach = lambda route, dest: route[:-1]
+
+    def verified(ui, dest, points):
+        assert case != 'jp' and dest is stop and points == via[:-1]
+        return case != 'unchecked'
+
+    def walk(ui, points, dest, **kw):
+        assert dest is stop and points == via[:-1]
+        assert ui.map_mount and ui.NAV_FLY == (case in ('jp', 'unchecked'))
+        if case == 'interrupt':
+            raise RuntimeError('interrupted')
+        return 'arrive'
+
+    monkeypatch.setattr(cage_route, 'prefer_cage_walk', verified)
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', walk)
+    if case == 'interrupt':
+        with pytest.raises(RuntimeError, match='interrupted'):
+            mg.route_walk(via, stop)
+    else:
+        assert mg.route_walk(via, stop) == 'arrive'
+    assert mg.map_mount and mg.NAV_FLY == (case != 'disabled')
+    assert ('NAV_FLY' not in vars(mg)) == (case == 'inherited')
 
 
 @pytest.mark.parametrize('bad', ['drop', 'lip', 'layer', 'water', 'missing', 'outside'])

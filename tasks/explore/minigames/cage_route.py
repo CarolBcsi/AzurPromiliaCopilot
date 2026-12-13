@@ -1,4 +1,4 @@
-"""Approach a covered T28 cage from an open landing on its own floor."""
+"""Keep T28 arrivals on the cage floor at bridges and cliff edges."""
 import math
 
 from alasio.base.timer import Timer
@@ -26,6 +26,59 @@ def _floor(mesh, point):
     if max(heights) - min(heights) > .75:
         return None
     return heights[0]
+
+
+def prefer_cage_walk(ui, stop, via) -> bool:
+    """Keep the short ground route to PL20401 when the flight would end at the waterfall lip."""
+    target = stop.target
+    if (not via or target.ref != 20401 or target.spawner != 28 or target.position != stop.position
+            or getattr(ui, '_last_fly_lip_target', None) or ui.nav_flying or any(hasattr(p, 'kind') for p in via)):
+        return False
+    spec = minigame_spec(target.ref)
+    if (target.plane != spec.plane or stop.position != spec.pos[:2] or target.height != spec.pos[2]
+            or ui.minimap.plane != target.plane or ui.minimap.position is None):
+        return False
+    here = ui.minimap.position
+    distance = math.dist(here, stop.position)
+    if not 15. <= distance <= 90. or math.dist(via[-1], stop.position) > ui.route_threshold(stop):
+        return False
+    walk = ui.nav_walk(target.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return False
+    height, tracked = _floor(mesh, here), ui.nav_height_here(here)
+    if height is None or (tracked is not None and abs(height - tracked) > 2.):
+        return False
+
+    # The 69 m shortcut carried 3.9 m past the cage onto the 231.6 m shelf.
+    # A horizontal arrival 2.51 m away was still 8.7 m below the rescue.
+    beyond = tuple(b + (b - a) * 4. / distance for a, b in zip(here, stop.position))
+    for point in _samples(stop.position, beyond, .5):
+        floor = _floor(mesh, point)
+        if floor is None or abs(floor - target.height) > 1.25:
+            break
+    else:
+        return False
+
+    # The last few points inside the arrival radius may have been pruned by
+    # _cage_approach. Verify the complete directed path, including those bends.
+    plan = walk.plan(here, stop.position, radius=ui.route_threshold(stop), heights=(height, target.height))
+    if (plan.status != 'mesh' or plan.points[:len(via)] != list(via)
+            or plan.points[-1] != stop.position or walk.length(here, plan.points) > 90.):
+        return False
+    for end in plan.points:
+        if hasattr(end, 'kind') or not ui.nav_flight_clear_of_gates(target.plane, here, end):
+            return False
+        line = walk.line(here, end)
+        if line.is_blocked or line.water or line.steep:
+            return False
+        for point in _samples(here, end, .75):
+            floor = _floor(mesh, point)
+            if floor is None or abs(floor - height) > .85:
+                return False
+            height = floor
+        here = end
+    return abs(height - target.height) <= 1.25
 
 
 def _clear_pad(walk, point, height):

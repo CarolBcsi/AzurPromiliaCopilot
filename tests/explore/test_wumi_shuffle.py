@@ -794,6 +794,7 @@ def _north_bank_session():
 
 @pytest.mark.parametrize('outcome', [
     'arrive', 'timeout', 'under_deck', 'interrupted', 'gap', 'late', 'edge_timeout', 'overshoot', 'edge_combat',
+    'long_drop', 'direct_combat', 'edge_dead',
 ])
 def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatch, outcome):
     from tasks.explore.collectibles import WorldCollectibles
@@ -805,7 +806,12 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
 
     def correct(plane, point, **kw):
         assert plane == stop.target.plane and not kw['allow_fly'] and kw['speed'] == 'walk'
-        assert point[:2] == (874.14, 1077.43)
+        if calls[-1] == 'drop':
+            assert outcome == 'long_drop' and not ui.map_mount
+            assert point == pytest.approx((871.05, 1072.72, 228.41), abs=.02)
+            calls.append('corner')
+        else:
+            assert point[:2] == (874.14, 1077.43)
         ui.minimap.position = point[:2]
         return True
 
@@ -820,11 +826,13 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
         assert _floor(ui.nav_walk().mesh, landing) == pytest.approx(228.41, abs=.02)
         if outcome == 'interrupted':
             raise RuntimeError('interrupted')
-        ui.minimap.position = (872.30, 1077.38) if outcome == 'gap' else (869.1, 1074.1)
+        ui.minimap.position = {'gap': (872.30, 1077.38), 'long_drop': (866.66, 1073.21)}.get(
+            outcome, (869.1, 1074.1))
         return 'failed' if outcome in ('gap', 'late') else 'over'
 
     ui._mg_move_to = correct
     ui.nav_link = drop
+    ui.handle_world_dead = lambda: calls.append('revive')
 
     def approach(wp, end):
         assert end and wp.precise and wp.speed == 'walk' and wp.threshold == .5
@@ -837,6 +845,10 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
                 return ['timeout']
             if outcome == 'edge_combat':
                 return ['is_world_combat']
+            if outcome == 'direct_combat':
+                return ['combat']
+            if outcome == 'edge_dead':
+                return ['is_world_dead']
         return ['arrive']
 
     ui.joystick = nullcontext()
@@ -856,7 +868,8 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
             return 'arrive'
         assert not self.map_mount and 'FLY_DASH_REMAIN' not in vars(self)
         assert not any(hasattr(p, 'kind') for p in points)
-        assert destination is stop and self.minimap.position == (869.1, 1074.1)
+        assert destination is stop
+        assert self.minimap.position == ((871.05, 1072.72) if outcome == 'long_drop' else (869.1, 1074.1))
         assert self.nav_height_at == self.minimap.position
         assert self.nav_height == pytest.approx(228.4, abs=.05)
         assert points[0] == pytest.approx((871.31, 1072.41), abs=.02)
@@ -868,12 +881,17 @@ def test_pl20241_land_on_north_bank_then_cross_only_the_measured_drop(monkeypatc
             ui.route_walk([], stop)
     else:
         expected = {'under_deck': 'stuck', 'gap': 'stuck', 'edge_timeout': 'timeout', 'late': 'arrive',
-                    'overshoot': 'stuck', 'edge_combat': 'combat'}
+                    'overshoot': 'stuck', 'edge_combat': 'combat', 'direct_combat': 'combat',
+                    'edge_dead': 'stuck', 'long_drop': 'arrive'}
         assert ui.route_walk([], stop) == expected.get(outcome, outcome)
     if outcome in ('timeout', 'under_deck'):
         assert calls == ['via']
-    elif outcome in ('edge_timeout', 'edge_combat', 'overshoot'):
+    elif outcome == 'edge_dead':
+        assert calls == ['via', 'walk', 'revive']
+    elif outcome in ('edge_timeout', 'edge_combat', 'direct_combat', 'overshoot'):
         assert calls == ['via', 'walk']
+    elif outcome == 'long_drop':
+        assert calls == ['via', 'walk', 'drop', 'corner', 'minigame']
     elif outcome in ('gap', 'interrupted'):
         assert calls == ['via', 'walk', 'drop']
     else:
@@ -951,6 +969,62 @@ def test_pl20241_no_crossing_without_a_confirmed_stance_and_deck(bad):
     assert not ridge_crossing(ui, stop.target, takeoff, landing)
     assert len(crossed) == int(bad in ('off_axis', 'too_far', 'short', 'late_combat', 'unknown', 'late_shiny'))
     assert ui.LINK_HOLD is original
+
+
+@pytest.mark.parametrize('bad', [
+    'failed', 'reverse', 'too_far', 'off_axis', 'missing', 'next_bend', 'gate', 'gap', 'lower', 'disconnected',
+    'jump', 'detour', 'missed', 'drift', 'global', 'combat', 'no_move',
+])
+def test_pl20241_long_drop_requires_a_connected_deck_and_a_fresh_stop(monkeypatch, bad):
+    from tasks.explore.minigames import cage_route, wumi_shuffle
+    from tasks.map.route.navmesh import LinkPoint, NavRoute
+
+    ui, stop = _north_bank_session()
+    takeoff = LinkPoint(873.58, 1077.32, 'drop', -2.83)
+    landing = (871.22, 1075.84)
+    via = (871.31, 1072.41)
+    ui.minimap.position = (874.17, 1077.45)
+    end = (866.66, 1073.21)
+    calls = []
+
+    def drop(*a):
+        ui.minimap.position = {
+            'reverse': (876., 1077.5), 'too_far': (866., 1073.), 'off_axis': (867., 1072.2),
+        }.get(bad, end)
+        return 'failed' if bad == 'failed' else 'over'
+
+    def walk(plane, point, **kw):
+        calls.append(point)
+        if bad != 'no_move':
+            ui.minimap.position = point[:2]
+        if bad in ('drift', 'global'):
+            fixes = iter([point[:2], (870.52, 1072.72)])
+            ui.minimap.update = lambda *a, **k: SimpleNamespace(
+                plane=plane, position=next(fixes), local=bad != 'global', similarity=.95, inlier=.72)
+        if bad == 'combat':
+            ui.is_field_combat = lambda: True
+        return bad != 'missed'
+
+    ui.nav_link = drop
+    ui._mg_move_to = walk
+    if bad == 'missing':
+        via = None
+    if bad == 'next_bend':
+        via = (871.71, 1071.48)
+    if bad == 'gate':
+        ui.nav_flight_clear_of_gates = lambda plane, a, b: a != end
+    if bad in ('gap', 'lower'):
+        floor = cage_route._floor
+        blocked = None if bad == 'gap' else 225.
+        monkeypatch.setattr(cage_route, '_floor',
+                            lambda mesh, p: blocked if 868. < p[0] < 869. and p[1] < 1073.5 else floor(mesh, p))
+    if bad in ('disconnected', 'jump', 'detour'):
+        path = {'disconnected': [], 'jump': [LinkPoint(871.05, 1072.72, 'jump'), via],
+                'detour': [(866.66, 1075.), via]}[bad]
+        route = NavRoute(path, 'mesh' if path else 'no_route', 'found' if path else 'graph')
+        monkeypatch.setattr(ui.nav_walk(), 'mesh_route', lambda *a, **k: route)
+    assert not wumi_shuffle.ridge_crossing(ui, stop.target, takeoff, landing, deck_via=via)
+    assert len(calls) == int(bad in ('missed', 'drift', 'global', 'combat', 'no_move'))
 
 
 @pytest.mark.parametrize('bad', ['flat', 'uphill', 'wrong_drop', 'gate', 'combat', 'global'])

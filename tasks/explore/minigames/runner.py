@@ -278,10 +278,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         wp = Waypoint(p, speed='walk', threshold=.5, precise=True, expected_end=checks)
                         outcome = self._goto(wp, end=True)
                         if not _mg_arrived(outcome):
-                            if outcome == ['is_world_combat']:
+                            if outcome in (['is_world_combat'], ['combat']):
                                 return 'combat'
+                            if outcome == ['is_world_dead']:
+                                self.handle_world_dead()
                             return outcome[-1] if outcome and outcome[-1] in ('timeout', 'lost') else 'stuck'
-                if not ridge_crossing(self, target, path[edge], path[edge + 1]):
+                first_on_deck = path[edge + 2] if edge + 2 < len(path) else None
+                if not ridge_crossing(self, target, path[edge], path[edge + 1], deck_via=first_on_deck):
                     logger.warning('T31 pl=20241: no verified crossing onto the north deck')
                     return 'stuck'
                 return super().route_walk(path[edge + 2:], stop)
@@ -289,7 +292,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 self.map_mount = mount
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 28
                 and threshold is None and height is None):
-            from tasks.explore.minigames.cage_route import cage_landing, landed_near_cage
+            from tasks.explore.minigames.cage_route import cage_landing, landed_near_cage, prefer_cage_walk
             from tasks.map.route.planner import RouteStop
 
             pad = None if any(hasattr(p, 'kind') for p in via) else cage_landing(self, stop)
@@ -311,6 +314,20 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     self.map_mount = mount
             if via:
                 via = self._cage_approach(via, stop)
+                if game_lang() == 'cn' and prefer_cage_walk(self, stop, via):
+                    # The 69 m shortcut can strand the player below the
+                    # waterfall. Keep the validated ground route for this leg.
+                    inherited = 'NAV_FLY' not in vars(self)
+                    previous = self.NAV_FLY
+                    try:
+                        self.NAV_FLY = False
+                        logger.info(f'T28 pl={target.ref}: following the upper bank to the cage')
+                        return super().route_walk(via, stop)
+                    finally:
+                        if inherited:
+                            del self.NAV_FLY
+                        else:
+                            self.NAV_FLY = previous
         result = super().route_walk(via, stop, threshold=threshold, height=height)
         if (result == 'timeout' and threshold is None and height is None
                 and getattr(target, 'kind', '') == 'minigame' and target.spawner == 12 and target.ref == 20294):
@@ -2179,6 +2196,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def collect_minigame(self, stop) -> str:
         """Dispatch a `RouteStop(kind='minigame')` to its type-specific solver."""
+        self._mg_unfinished_stronghold = None
         if hasattr(self, 'is_stop_blocked_by_energy_door') and self.is_stop_blocked_by_energy_door(stop):
             logger.warning(f'WorldMinigames: {stop} is inside a still-locked energy door, returning FAILED')
             return FAILED
@@ -2274,6 +2292,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if (changed is not None and spec.counts_for_exploration
                 and (res == DONE or self.chest_count > before_chests)):
             changed.add(spec.plane)
+        if spec.type == 29 and res != DONE:
+            self._mg_unfinished_stronghold = spec
         self._mg_stats_record(spec, res)
         return res
 
@@ -2442,6 +2462,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         """
         rec = record if record is not None else RouteRecord.for_config(self.config.config_name)
         self._mg_changed_planes = set()
+        self._mg_unfinished_stronghold = None
         # The kinds that clear first, one kind after the other; a kind that failed over and over today rests
         order = self.mg_stats().order(MINIGAME_EASY_TO_HARD_TIERS, time.time())
         # Sort stably inside the two groups. Optional field rewards have no bearing on the
@@ -2465,5 +2486,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 logger.warning(f'Explore Challenges T{ptype:02d} failed {self.mg_stats().types[ptype]["failed_today"]} '
                                f'times today without a clear, it rests until the next server day')
         changed, self._mg_changed_planes = self._mg_changed_planes, None
+        last, self._mg_unfinished_stronghold = self._mg_unfinished_stronghold, None
+        if last is not None:
+            from tasks.explore.minigames.stronghold import leave_unfinished
+
+            if not leave_unfinished(self, last):
+                from assets.explore.asset import MG_STRONGHOLD_TREASURE
+
+                if self.appear(MG_STRONGHOLD_TREASURE):
+                    logger.info(f'T29 pl={last.id}: stronghold still active, deferring the panel check')
+                    return rec
         self._refresh_challenge_panels(rec, changed)
         return rec

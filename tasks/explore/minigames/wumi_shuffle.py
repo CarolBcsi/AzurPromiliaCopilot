@@ -180,7 +180,49 @@ def ridge_walk_in(ui, target, pad, height):
     return via
 
 
-def ridge_crossing(ui, target, takeoff, landing):
+def _rejoin_deck(ui, target, landing, here, lower, via):
+    """Rejoin the first bend on the wooden boards after a longer drop."""
+    from tasks.explore.minigames.cage_route import _floor, _samples, _stable_position
+
+    if (target.ref != 20241 or target.plane != 101000 or via is None or hasattr(via, 'kind')
+            or math.dist(via, (871.31, 1072.41)) > .15):
+        return None
+    walk = ui.nav_walk(target.plane)
+
+    def clear(a, b):
+        line = walk.line(a, b)
+        if line.is_blocked or line.water or line.steep or not ui.nav_flight_clear_of_gates(target.plane, a, b):
+            return False
+        for point in (a, *_samples(a, b, .15)):
+            floor = _floor(walk.mesh, point)
+            if floor is None or abs(floor - lower) > .2:
+                return False
+        return True
+
+    # At (866.66, 1073.21) the direct line to the second bend cuts
+    # across a hole. Follow the short directed route towards the first
+    # bend, without letting a running via waypoint skip this corner.
+    if not clear(landing, here):
+        return None
+    route = walk.mesh_route(here, via, heights=(lower, lower), radius=.35)
+    if (not route or route.status != 'mesh' or not 1 <= len(route.points) <= 2
+            or any(hasattr(p, 'kind') for p in route.points)
+            or math.dist(route.points[-1], via) > .1 or math.dist(route.points[0], via) > .6
+            or walk.length(here, route.points) > math.dist(here, via) + .5):
+        return None
+    corner = route.points[0]
+    if not clear(here, corner) or not clear(corner, via):
+        return None
+    logger.info(f'T31 pl=20241: on the far side of the deck at {here}, walking to {corner}')
+    if not ui._mg_move_to(target.plane, (*corner, lower), threshold=.4, speed='walk', allow_fly=False, timeout=8.):
+        return None
+    end = _stable_position(ui, target.plane)
+    if end is None or ui.is_mounted() or math.dist(end, via) > .85 or not clear(end, via):
+        return None
+    return end
+
+
+def ridge_crossing(ui, target, takeoff, landing, *, deck_via=None):
     """Cross from the measured stance, and check where the character actually stopped."""
     from tasks.explore.minigames.cage_route import _floor, _samples, _stable_position
 
@@ -245,9 +287,20 @@ def ridge_crossing(ui, target, takeoff, landing):
     along = (dx * x + dz * z) / span
     cross = abs(dx * z - dz * x) / span
     logger.info(f'T31 pl=20241: drop {result}, settled at {end}, y={y}, along={along:.1f}, off={cross:.1f}')
-    if (y is None or abs(y - lower) > .5 or not span - .15 <= along <= 7. or cross > 1.6
+    if (y is None or abs(y - lower) > .5 or along < span - .15 or cross > 1.6
             or not ui.nav_flight_clear_of_gates(target.plane, landing, end)):
         return False
+    if along > 7.:
+        # PL20241 19:07:18: 8.05m forward, 0.20m lateral. Require
+        # both a confirmed crossing and a verified walk back on the deck.
+        if result != 'over' or along > 8.5 or cross > .55:
+            return False
+        end = _rejoin_deck(ui, target, landing, end, lower, deck_via)
+        if end is None:
+            return False
+        y = _floor(mesh, end)
+        if y is None or abs(y - lower) > .2:
+            return False
     ui.nav_height_set(y, end)
     return True
 

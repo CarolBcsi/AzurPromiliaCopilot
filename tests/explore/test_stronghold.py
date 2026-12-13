@@ -45,6 +45,67 @@ def _scene(monkeypatch, pid=11018):
     return ui, spec, fix, row
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'completed', 'no_progress', 'different', 'lost', 'other_plane', 'out_of_range', 'unsteady',
+    'flying', 'combo', 'combat', 'popup', 'unknown', 'inside', 'jp', 'other_type', 'locked', 'blocked',
+    'late_popup', 'still_active', 'one_clear', 'neighbor', 'cross_plane', 'refused', 'wrong_landing', 'treasure',
+])
+def test_leave_unfinished_stronghold_requires_stable_objectives_and_an_activated_exit(monkeypatch, bad):
+    from tasks.map.bigmap.bigmap import BigmapUnavailable
+    from tasks.map.keywords import Teleport
+
+    ui, spec, fix, _ = _scene(monkeypatch, 20320)
+    if bad == 'jp':
+        monkeypatch.setattr(stronghold, 'game_lang', lambda: 'jp')
+    if bad == 'other_type':
+        spec = minigame_spec(20405)
+    node, far, inside, neighbor, other = map(Teleport.find, (1010005, 1010006, 1010012, 1010010, 1000101))
+    unseen = Mock(kind='star_node', landing=(420., -108.), plane_id=101000, arrival_plane_id=101000)
+    ui.world_teleports.return_value = [inside, neighbor, other, far, unseen, node]
+    ui.teleports_activated = {'unknown': set(), 'inside': {inside}, 'neighbor': {neighbor},
+                              'cross_plane': {other}}.get(bad, {inside, far, node})
+    ui.appear.side_effect = lambda a, **kw: (a == stronghold.MG_STRONGHOLD_TREASURE and bad == 'treasure') or (
+        a == POPUP_CONFIRM and (bad == 'popup' or (bad == 'late_popup' and ui._teleport_confirm.called)))
+    ui.is_field_combat.return_value = bad == 'combat'
+    ui.is_combo.return_value = bad == 'combo'
+    ui.is_flying.return_value = bad == 'flying'
+    ui._teleport_state.return_value = bad != 'locked'
+    ui._teleport_confirm.return_value = bad != 'refused'
+    if bad == 'blocked':
+        ui._teleport_state.side_effect = BigmapUnavailable
+    landing = SimpleNamespace(**vars(fix))
+    landing.position = node.landing if bad != 'wrong_landing' else spec.pos[:2]
+    ui.minimap.update.side_effect = lambda *a, **k: landing if ui._teleport_confirm.called else fix
+    ui._mg_is_challenge_hud.side_effect = [bad == 'still_active' or (bad == 'one_clear' and j < 4) for j in range(5)]
+    fix.local = bad != 'lost'
+    if bad == 'other_plane':
+        fix.plane = 100000
+    if bad == 'out_of_range':
+        fix.position = (460., -110.)
+    if bad == 'unsteady':
+        other = SimpleNamespace(**vars(fix))
+        other.position = (fix.position[0] + 1., fix.position[1])
+        ui.minimap.update.side_effect = [fix, other, fix, other, fix]
+    states = [(1, 0), (0, 0)] * 3 if bad == 'different' else [
+        {'completed': (2, 1), 'no_progress': None}.get(bad, (1, 0))] * 5
+    monkeypatch.setattr(stronghold, 'progress', Mock(side_effect=states))
+    assert stronghold.leave_unfinished(ui, spec) is (bad is None)
+    if bad in (None, 'locked', 'blocked', 'refused', 'late_popup', 'still_active', 'one_clear',
+               'wrong_landing', 'treasure'):
+        ui._teleport_state.assert_called_once_with(node)
+        if bad not in ('locked', 'blocked'):
+            ui._teleport_confirm.assert_called_once_with(max_clicks=1)
+        if bad not in ('locked', 'blocked', 'refused'):
+            ui.map_init.assert_called_once_with(node.arrival_plane, node.landing)
+            ui.nav_height_set.assert_called_once_with(node.landing_height, node.landing)
+    else:
+        ui._teleport_state.assert_not_called()
+    ui.teleport.assert_not_called()
+    ui.joystick_hold.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
 def test_t29_single_action_after_verified_hud_clear(monkeypatch):
     ui, spec, *_ = _scene(monkeypatch)
 

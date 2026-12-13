@@ -24,6 +24,7 @@ from assets.explore.mole.asset import (
     MG_MOLE_UNLOCKED,
 )
 from module.base.button import ClickButton, get_button
+from module.base.lang import game_lang
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.camps import _close_plate
@@ -122,7 +123,30 @@ def _project_x(dist, angle, focal=940.):
     return 640 + focal * dist * math.sin(a) / (dist * math.cos(a) + 4)
 
 
-def _visible_hole(image, fix, holes):
+def _side_projection(x, dist, angle, focal, rx, projection, spec):
+    """Check a distant approach, never identify a target within striking range."""
+    if not 5.5 <= dist <= 8. or abs(angle) >= 30.:
+        return False
+    predicted = _project_x(dist, angle, focal)
+    if abs(x - predicted) < 45.:
+        return True
+    # 09:43 PL12055: a 0.5° change in cone reading moved the one-ring
+    # residual from 38 to 45.4px. Across six views the separation between
+    # the exposed mound and a different front ring fit a 632–637px focal
+    # length with an apparent optical centre 9–19px right of screen centre.
+    if (getattr(spec, 'id', None) != 12055 or game_lang() != 'cn'
+            or not x < 640. < rx or abs(predicted - x) > 50.):
+        return False
+    ring_slope = (projection - 640.) / 940.
+    mound_slope = (predicted - 640.) / focal
+    if ring_slope - mound_slope < .25:
+        return False
+    fitted = (rx - x) / (ring_slope - mound_slope)
+    centre = rx - fitted * ring_slope
+    return abs(fitted - 640.) <= 15. and 640. <= centre <= 660.
+
+
+def _visible_hole(image, fix, holes, spec=None):
     """Match the target's screen centre against its world bearing, size and ground layer."""
     matches = []
     for x, y, scale in mole_targets(image):
@@ -163,8 +187,8 @@ def _visible_hole(image, fix, holes):
             for hole in holes:
                 dist = math.dist(fix.position, hole[:2])
                 angle = angle_diff(bearing(fix.position, hole), fix.camera)
-                if (5.5 <= dist <= 8. and abs(angle) < 30. and abs(x - _project_x(dist, angle, focal)) < 45.
-                        and abs(scale - 10.4 / (dist + 4)) < .16):
+                if (abs(scale - 10.4 / (dist + 4)) < .16
+                        and _side_projection(x, dist, angle, focal, rx, projection, spec)):
                     matches.append((dist, hole))
     return matches[0] if len(matches) == 1 else None
 
@@ -479,7 +503,7 @@ def _play(ui, spec, holes):
         # question mark can disappear in 2s. Stage while the ring is empty.
         # A visible pair always has priority over an empty ring, even if
         # the walk to that ring was blocked on the previous frame.
-        visible = _visible_hole(ui.device.image, fix, holes)
+        visible = _visible_hole(ui.device.image, fix, holes, spec)
         ring = None
         if not visible and not moves and not score and steps < 3:
             if staged is None:

@@ -55,6 +55,72 @@ def progress(ui, groups):
     return cleared, found
 
 
+def leave_unfinished(ui, spec):
+    """A live stronghold can block Home even after a restart. Leave it at the end of the sweep."""
+    from tasks.map.bigmap.bigmap import BigmapUnavailable
+
+    if spec.type != 29 or game_lang() != 'cn' or not ui.teleports_activated:
+        return False
+    groups = len(spec.objects_by_tag('monster'))
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=6.):
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_flying():
+            return False
+        if ui.is_field_combat() or ui.is_combo():
+            previous = None
+            continue
+        state = progress(ui, groups)
+        if state is None or state[1]:
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or fix.plane != spec.plane or not fix.local
+                or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, spec.pos[:2]) > spec.range):
+            return False
+        if previous and previous[0] == state and math.dist(previous[1], fix.position) <= .45:
+            break
+        previous = state, fix.position
+    else:
+        return False
+    # 1010012 lands inside PL20320. Avoid entering another stronghold
+    # too, and skip cross-map destinations and scene transitions.
+    camps = [s for s in minigame_specs(spec.plane) if s.type == 29]
+    nodes = [node for node in ui.world_teleports(spec.plane)
+             if node in ui.teleports_activated and node.kind in ('star_node', 'simple_node')
+             and node.plane_id == node.arrival_plane_id == spec.plane
+             and all(math.dist(node.landing, camp.pos[:2]) > camp.range + 5. for camp in camps)]
+    if not nodes:
+        return False
+    node = min(nodes, key=lambda n: (n.region_id != spec.region, math.dist(n.landing, fix.position)))
+    logger.info(f'T29 pl={spec.id}: leave unfinished challenge at {state} via {node.cn}')
+    try:
+        # A nearby guard can still be on screen without a combo. Never
+        # run to break aggro if a teleport is refused at task handoff.
+        if not ui._teleport_state(node) or not ui._teleport_confirm(max_clicks=1):
+            if not ui.appear(POPUP_CONFIRM) and not ui.is_in_main():
+                ui.ui_goto_main()
+            return False
+    except BigmapUnavailable:
+        return False
+    ui.view = None
+    ui.map_init(node.arrival_plane, node.landing)
+    ui.nav_height_set(node.landing_height, node.landing)
+    clear = 0
+    for _ in ui.loop(skip_first=False, timeout=8.):
+        if ui.appear(POPUP_CONFIRM):
+            return False
+        if (not ui.is_in_main() or ui._mg_is_challenge_hud() or ui.appear(MG_STRONGHOLD_TREASURE)
+                or ui.is_field_combat() or ui.is_combo()):
+            clear = 0
+            continue
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        landed = (fix.position is not None and fix.plane == spec.plane and fix.local
+                  and fix.similarity >= .68 and fix.inlier >= .42 and math.dist(fix.position, node.landing) < 5.)
+        clear = clear + 1 if landed else 0
+        if clear >= 2:
+            return True
+    return False
+
+
 def _other_interactions(spec, target):
     """Exclude competing interactions, including eggs which can share a nest with the treasure."""
     obstacles = []

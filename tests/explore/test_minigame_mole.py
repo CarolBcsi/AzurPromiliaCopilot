@@ -402,6 +402,59 @@ def test_t24_094256_distant_mound_on_front_ring_bearing_is_not_in_reach(monkeypa
     assert mole._visible_hole(None, fix, holes) is None
 
 
+@pytest.mark.parametrize('bad', [
+    'none', 'missing_ring', 'duplicate', 'wrong_scale', 'far', 'other_board', 'other_server', 'wrong_side',
+])
+def test_t24_12055_side_mound_bearing_jitter_only_recovers_a_distant_walk(monkeypatch, bad):
+    spec = minigame_spec(12055)
+    holes = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    fix = SimpleNamespace(position=(-214.84, -575.), camera=352.9, local=True)
+    # watch_5672442825: the one-ring model missed this middle frame by .4px.
+    # Check that the existing single-landmark path alone cannot accept it.
+    image = _sunlit()
+    if bad != 'missing_ring':
+        image[371:397, 707:778] = get_button(mole.MG_MOLE_RING).templates[-1].image
+    if bad == 'duplicate':
+        holes.append((-217.49, -569.23, 138.841))
+    if bad == 'other_board':
+        spec = minigame_spec(12056)
+    if bad == 'other_server':
+        monkeypatch.setattr(mole, 'game_lang', lambda: 'other')
+    hit = (538, 354, 1.)
+    if bad == 'wrong_scale':
+        hit = (542, 354, 1.)
+    if bad == 'far':
+        hit = (722, 334, .8)
+    if bad == 'wrong_side':
+        hit = (930, 354, 1.)
+    monkeypatch.setattr(mole, 'mole_targets', lambda _: [hit])
+    assert mole._visible_hole(image, fix, holes) is None
+    result = mole._visible_hole(image, fix, holes, spec)
+    if bad == 'none':
+        assert result[1] == holes[4] and result[0] == pytest.approx(6.34, abs=.03)
+    else:
+        assert result is None
+
+
+def test_12055_second_side_frame_completes_an_approach_only(monkeypatch):
+    detect = mole._visible_hole
+    ui, spec, _, fix = _playback(monkeypatch, [0, 0])
+    holes = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    ui.device.image = _sunlit()
+    ui.device.image[371:397, 707:778] = get_button(mole.MG_MOLE_RING).templates[-1].image
+    fixes = [SimpleNamespace(position=p, local=True, camera=a, similarity=.98, inlier=.73, rotation=349.)
+             for p, a in [((-214.82, -575.), 352.4), ((-214.84, -575.), 352.9)]]
+    ui.minimap.update = Mock(side_effect=fixes)
+    monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=lambda: 0.))
+    monkeypatch.setattr(mole, '_visible_hole', detect)
+    monkeypatch.setattr(mole, 'mole_targets', Mock(side_effect=[[(537, 350, 1.)], [(538, 354, 1.)]]))
+    assert mole._play(ui, spec, holes) == FAILED
+    mole.walk_pulse.assert_called_once()
+    assert mole.walk_pulse.call_args.args[2] == 1450
+    ui.field_attack.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
 @pytest.mark.parametrize('bad', ['none', 'missing', 'far', 'ambiguous', 'nonlocal'])
 def test_t24_094256_side_mound_needs_an_independent_ring(monkeypatch, bad):
     spec = minigame_spec(12055)
