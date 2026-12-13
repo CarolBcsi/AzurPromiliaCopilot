@@ -396,9 +396,9 @@ def _start(ui, spec, course):
         on_map = ui.is_in_main()
         if started and on_map and _active(ui):
             score = _score(ui, len(course.seeds))
-            water_flight = (spec.id == 10041 and game_lang() == 'cn' and score == 0
-                            and ui.is_flying() and ui.is_fly_up_visible())
-            if (course.kind == 1 or water_flight) and not anchored and score in (0, 1):
+            airborne = (spec.id in (10041, 10053) and game_lang() == 'cn' and score == 0
+                        and ui.is_flying() and ui.is_fly_up_visible())
+            if (course.kind == 1 or airborne) and not anchored and score in (0, 1):
                 # The fly-through can last long enough to lose the old
                 # minimap. A full search on PL12061 took 1.94s and the
                 # first confirmed position arrived after the flight gap limit.
@@ -597,13 +597,28 @@ def _fly_race(ui, course, timer, stick, *, took_off):
                 return False
             stamina = ui.flight_stamina()
             if stamina is not None and stamina < ui.FLY_STAMINA_LAND_MIN:
+                stick.release()
+                stick.fly_vertical_release()
+                if (stamina == 0. and not took_off and course.kind == 0 and not low and not index and not rate
+                        and previous is not None and not retried and predicted is None and pending is None
+                        and ui.nav_fly_has_stamina is False):
+                    from tasks.explore.minigames.race_flash import verify_first_orb
+
+                    if not verify_first_orb(ui, course, timer, previous):
+                        return False
+                    logger.info('T02 pl=10053: 1/13 confirmed after the first pickup flash')
+                    index = last_score = 1
+                    height = seeds[0][2]
+                    low = True
+                    previous = approach = None
+                    last_time = timer.current_time()
+                    deadline = last_time + 16.
+                    continue
                 # PL12061: orange ground during the countdown produced
                 # one empty reading. Release and reacquire two clean
                 # frames only on a previously verified stamina-free mount.
                 if low or ui.nav_fly_has_stamina is not False or index or rate or previous is not None:
                     return False
-                stick.release()
-                stick.fly_vertical_release()
                 low = recheck = True
                 launch = None
                 continue
