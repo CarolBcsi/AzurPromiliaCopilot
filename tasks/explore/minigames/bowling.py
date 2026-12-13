@@ -13,6 +13,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_BOWLING_ROLL
+from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.explore.minigames.data import best_bowling_angles
 from tasks.map.world.world import FAILED, SKIP
@@ -102,15 +103,24 @@ def barrel_centres(image):
     return out
 
 
-def _visible_lane(image):
-    barrels = barrel_centres(image)
-    if not barrels:
-        return None
+def _rear_view(image):
     # In the overhead replay both the HUD and roll button can be visible. The
     # controllable rear view has the armadillo's orange back below the lane.
-    # Keep below the large red MISS text flashed during the replay.
-    hud = cv2.cvtColor(image[596:670, 490:790], cv2.COLOR_RGB2HSV)
-    if cv2.countNonZero(cv2.inRange(hud, (0, 60, 155), (23, 255, 255))) < 250:
+    if getattr(image, 'shape', ()) != (720, 1280, 3):
+        return False
+    hud = cv2.cvtColor(image[596:682, 490:790], cv2.COLOR_RGB2HSV)
+    warm = cv2.inRange(hud, (0, 60, 155), (23, 255, 255))
+    # PL12036 02:35:25: MISS extended 17 px into this strip (610 px total).
+    # The orange markings in the rear view form a taller connected region.
+    _, _, stats, _ = cv2.connectedComponentsWithStats(warm)
+    return any(h >= 20 and area >= 250 for _, _, _, h, area in stats[1:].tolist())
+
+
+def _visible_lane(image):
+    if not _rear_view(image):
+        return None
+    barrels = barrel_centres(image)
+    if not barrels:
         return None
     # Given the same shot count, prefer the closest (largest) barrel. Its
     # projection is less affected by an occluded rear row or a partial rail.
@@ -122,36 +132,74 @@ def _visible_lane(image):
     return max(barrels, key=priority)
 
 
+def _lane_angle(x, size):
+    """Approximate the barrel bearing from the player, allowing for the camera behind it."""
+    # PL12036: fitting the two rear views with the same four-barrel column
+    # gives 616–662 px focal length and 2.6–3.7 m camera setback. A full-size
+    # face was the front barrel at 8.2 m. Always measure again after a pan.
+    observed = math.atan2(x - 640., 640.)
+    distance = max(6., 11.2 / size - 3.)
+    return math.degrees(observed + math.asin(3. * math.sin(observed) / distance))
+
+
 def aim_roll(ui, total, remaining, floor):
     """Two consistent, current views of a launchable lane are required after every pan."""
     previous = None
     turns = 0
-    for _ in ui.loop(skip_first=False, timeout=24.0):
+    sweeps = 0
+    correction = None
+    for _ in ui.loop(skip_first=False, timeout=35.0):
         if ui.appear(POPUP_CONFIRM) or ui.is_in_main():
             return None
         if not ui.appear(MG_BOWLING_ROLL) or not ui._mg_is_challenge_hud():
             previous = None
             continue
-        lane = _visible_lane(ui.device.image)
-        if lane is None:
+        image = ui.device.image
+        if not _rear_view(image):
             previous = None
             continue
-        state = read_rolls(ui.device.image, total)
+        state = read_rolls(image, total)
         if state is None or state[1] != remaining or state[0] < floor:
             previous = None
             continue
+        lane = _visible_lane(image)
+        if previous and state == previous[0] and state[0] == total:
+            return total, None, None
+        if lane is None:
+            # PL12036: the camera can reset to a cliff or a tree after
+            # transforming. A sweep can only request another view, never a roll.
+            stable = previous and state == previous[0] and previous[1] is None
+            previous = state, None
+            if not stable:
+                continue
+            if sweeps >= 6:
+                return None
+            logger.info(f'T19: no barrels in rear view, scanning right (pass {sweeps + 1})')
+            ui.joystick.camera_turn(35.)
+            ui._mg_settle(.65)
+            sweeps += 1
+            previous = correction = None
+            continue
         x, y, size = lane
-        stable = previous and state == previous[0] and math.dist(previous[1], (x, y)) <= 12
+        stable = (previous and state == previous[0] and previous[1] is not None
+                  and math.dist(previous[1], (x, y)) <= 12)
         previous = state, (x, y)
         if not stable:
             continue
-        if abs(x - 640) <= 42:
+        if abs(x - 640) <= 28:
             return state[0], x, size
-        if turns >= 4:
+        if turns >= 5:
             return None
-        # The transformation can reset the camera by ~25° even after camera_set.
-        # Apply a partial correction and measure the resulting scene again.
-        delta = math.degrees(math.atan2(x - 640, 915.0)) * 0.80
+        angle = _lane_angle(x, size)
+        gain = 1.
+        if correction:
+            old_angle, old_y, old_size, requested = correction
+            observed = (old_angle - angle) / requested
+            # A newly selected row is not a measurement of camera sensitivity.
+            if abs(y - old_y) <= 45 and abs(size - old_size) <= .25 and .45 <= observed <= 2.8:
+                gain = observed
+        delta = math.copysign(min(32., max(1.5, abs(angle) * .68 / gain)), angle)
+        correction = angle, y, size, delta
         logger.info(f'T19: barrel at ({x}, {y}), correcting camera by {delta:.1f} degrees')
         ui.joystick.camera_turn(delta)
         ui._mg_settle(0.65)
@@ -210,22 +258,47 @@ def finish_bowling(ui, spec, total, knocked):
     return FAILED
 
 
+def _launch_side(spec, entrance):
+    """Approach the sign from inside the launch area, clear of the untransformed armadillo."""
+    starts = spec.objects_by_tag('start')
+    if len(starts) != 1:
+        return None
+    start = spec.object_world_pos(starts[0])
+    distance = math.dist(start[:2], entrance[:2])
+    if distance < 1. or abs(start[2] - entrance[2]) > 1.5:
+        return None
+    pose = tuple(a + (b - a) * .85 / distance for a, b in zip(entrance, start))
+    if any(math.dist(pose[:2], spec.object_world_pos(o)[:2]) < 1. for o in spec.objects_by_tag('qb')):
+        return None
+    return pose
+
+
 def _enter(ui, spec, entrance, heading):
-    # PL20009: a nominal arrival 1.58 m short coasted to 1.0 m and still showed
-    # no prompt. PL12036 displayed 奇波变身 at 0.43 m. Approach the sign on foot.
-    for radius in (0.62, 0.40):
-        if not ui._mg_move_to(spec.plane, entrance, threshold=radius, speed='walk', allow_fly=False, timeout=12.):
+    # PL20009: 1.0 m behind the sign gave no prompt. PL12036 showed the
+    # transformation on the launch side at 0.43 and 0.71 m, not behind it at 0.84 m.
+    for goal, radius in ((entrance, .62), (_launch_side(spec, entrance), .40)):
+        if goal is None or not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+            return False
+        arrived = ui._mg_move_to(spec.plane, goal, threshold=radius, speed='walk', allow_fly=False, timeout=12.)
+        if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+            return False
+        if not arrived:
+            fix = ui.minimap.update(ui.device.image, rotation=False)
+            if (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
+                    or math.dist(fix.position, entrance[:2]) > 2.5):
+                continue
+        if goal != entrance:
+            ui._mg_face_nearby(entrance)
+        # A camera turn is only an initial guess. The game selects another
+        # heading during transformation, so the roll needs its own visual check.
+        ui.camera_set(heading, threshold=8)
+        if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+            return False
+        triggers = ('奇波变身', '滚地飞犰')
+        trigger = ui._mg_trigger_prompt(spec, keywords=triggers, wait_s=3.)
+        if trigger is None:
             continue
-        if not ui.camera_set(heading, threshold=8):
-            return False
-        trigger = ui._mg_trigger_prompt(spec, keywords=('奇波变身', '滚地飞犰'), wait_s=3.)
-        if trigger == 'overlay':
-            return False
-        if trigger:
-            return True
-        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
-            return False
-        ui._mg_face_nearby(entrance)
+        return any(trigger in variants(word) for word in triggers)
     return False
 
 

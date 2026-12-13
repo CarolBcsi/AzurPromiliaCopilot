@@ -1,8 +1,13 @@
 """Reproduce the head measurements and timestamped release decisions of PL10220."""
+from unittest.mock import Mock
+
 import numpy as np
 import pytest
 
+from tasks.explore.minigames import rewards, totem
+from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.totem import carrier, crossing_delay
+from tasks.map.world.world import DONE, FAILED
 
 
 def _sunlit():
@@ -63,3 +68,90 @@ def test_turn_at_almost_the_same_x_still_needs_consistent_vertical_travel():
     assert crossing_delay((0., 837, 119), (.34, 840, 118), .78) is None
     assert crossing_delay((0., 837, 35), (.1, 840, 118), .78) is None
     assert crossing_delay((0., 460, 71), (.34, 840, 118), .78) is None
+
+
+def _panel(*, header=153, exit_top=590):
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    if header:
+        image = totem.get_button(totem.MG_LINK_RESULT_HEADER).templates[0].image
+        frame[header:header + 22, 558:721] = image
+    if exit_top:
+        image = totem.get_button(totem.MG_CLOUD_RESULT_EXIT).templates[0].image
+        frame[exit_top:exit_top + 56, 363:409] = image
+    return frame
+
+
+def test_071702_stack_exit_uses_the_shifted_door_not_the_retry_button():
+    assert tuple(totem._result_exit(_panel()).button) == (425, 605, 540, 631)
+    assert totem._result_exit(_panel(header=None)) is None
+    assert totem._result_exit(_panel(exit_top=None)) is None
+    assert totem._result_exit(_panel(header=185, exit_top=555)) is None
+    assert totem._result_exit(None) is None
+
+
+@pytest.mark.parametrize('score, stack, expected', [
+    ('6', '6/10', 6), ('07', '7／10', 7), ('0', '0/10', 0),
+    ('7', '6/10', None), ('7', '7/12', None), ('11', '11/10', None),
+    ('7', '7110', None), ('7', '', None), ('7?', '7/10', None),
+])
+def test_071702_current_score_must_agree_with_the_stack_counter(monkeypatch, score, stack, expected):
+    monkeypatch.setattr(totem.OCR_STACK_SCORE, 'ocr_single_line', lambda _: score)
+    monkeypatch.setattr(totem.OCR_STACK_RESULT, 'ocr_single_line', lambda _: stack)
+    assert totem._stack_score(None, 10) == expected
+
+
+@pytest.mark.parametrize('readings, clicks, collect, outcome', [
+    ([6, 6, 'main'], 1, False, FAILED),
+    ([6, 7, 7, 'main'], 1, True, DONE),
+    ([7, 7, 7, 'main'], 1, True, DONE),
+    ([7, 7, 'popup'], 1, False, FAILED),
+    ([7, 7], 1, False, FAILED),
+    ([7, 'popup', 7, 'main'], 0, False, FAILED),
+    ([7, None, 7, 'main'], 0, False, FAILED),
+    ([7, 'animation', 7, 'main'], 0, False, FAILED),
+    ([6, 7, 'main'], 0, False, FAILED),
+])
+def test_stack_result_requires_two_matching_reads_and_exit_to_world(
+        monkeypatch, readings, clicks, collect, outcome):
+    ui = Mock()
+    spec = minigame_spec(10220)
+    panel = _panel()
+    ui.appear.side_effect = lambda a: a == totem.POPUP_CONFIRM and ui.state == 'popup'
+    ui.is_in_main.side_effect = lambda: ui.state == 'main'
+
+    def frames(**kw):
+        for ui.state in readings:
+            ui.device.image = None if ui.state == 'animation' else panel
+            yield None
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(totem, '_stack_score', lambda *args: ui.state)
+    claim = Mock(return_value=DONE)
+    monkeypatch.setattr(rewards, 'collect_result', claim)
+    assert totem._finish_stack(ui, spec, 10) == outcome
+    assert ui.device.click.call_count == clicks
+    if clicks:
+        assert tuple(ui.device.click.call_args.args[0].button) == (425, 605, 540, 631)
+    if collect:
+        claim.assert_called_once_with(ui, spec, gold=True)
+    else:
+        claim.assert_not_called()
+    ui.device.key_back.assert_not_called()
+
+
+def test_071702_last_attempt_transitions_to_settlement_without_a_tenth_hud_update(monkeypatch):
+    ui = Mock()
+    spec = minigame_spec(10220)
+    ui.loop.side_effect = lambda **kw: range(32)
+    ui.appear.side_effect = lambda a: a in (totem.MG_TOTEM_CHECK, totem.MG_TOTEM_PLACE)
+    ui.is_in_main.return_value = False
+    counts = iter(i for i in range(10) for _ in range(2))
+    monkeypatch.setattr(totem, 'stack_count', lambda *a: next(counts))
+    monkeypatch.setattr(totem, 'carrier', lambda _: (840, 106))
+    monkeypatch.setattr(totem, 'crossing_delay', lambda *a: .22)
+    finish = Mock(return_value=FAILED)
+    monkeypatch.setattr(totem, '_finish_stack', finish)
+    assert totem.play_totem(ui, spec) == FAILED
+    assert ui.device.touch_send.call_count == 10
+    finish.assert_called_once_with(ui, spec, 10)
+    ui.device.screenshot_interval_set.assert_called_with()

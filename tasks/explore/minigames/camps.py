@@ -70,13 +70,14 @@ def _observe(ui, waves, opening=False):
     started = time.monotonic()
     turns = 0
     blocked = False
-    for _ in ui.loop(skip_first=False, timeout=18. if opening else 5.):
+    timeout = 18. if opening else (12. if waves else 5.)
+    for _ in ui.loop(skip_first=False, timeout=timeout):
         if not ui.is_in_main():
             previous = None
             continue
         if _protected(ui):
             return SKIP, None
-        if not waves and _close_plate(ui.device.image):
+        if _close_plate(ui.device.image):
             # Do not move or start a fight during a fly-by. Once it passes, require
             # two fresh reads again before resuming the ordinary camp checks.
             previous = None
@@ -106,6 +107,10 @@ def _observe(ui, waves, opening=False):
         state = ('combat' if combat else 'quiet', cleared)
         if previous == state:
             elapsed = time.monotonic() - started
+            if opening and cleared is None and elapsed < 4.5:
+                # The landing and 3D field transition precede the wave objective.
+                # A normal quest tracker cannot establish a quiet first wave.
+                continue
             if opening and not combat and cleared == 0 and elapsed < 14.:
                 # PL20122 still showed 0/3 after 8.27 s. Its first spawn is at the player's
                 # feet, so facing the spawn point does not look behind the shield.
@@ -141,6 +146,39 @@ def _guards(spec):
             return []
         guards.append(spec.object_world_pos(group[0]))
     return guards
+
+
+def _wave_approach(ui, spec, spawn, reward, here):
+    """Some airborne spawn coordinates do not denote the walkable layer underneath."""
+    from tasks.map.route.navmesh import WATER_TAG
+
+    if abs(spawn[2] - reward[2]) <= 4.:
+        return spawn
+    if not ui._has_nav_context():
+        return None
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None:
+        return None
+    # PL10096: wave 1 spawns at 114.84 m over the 109.3 m floor. There is
+    # also a 130 m roof. Never change floors or fly to the spawn to find it.
+    height = ui.nav_height_here(here)
+    if height is None or abs(height - reward[2]) > 2.:
+        return None
+    floors = [float(mesh.height(t, spawn[:2])) for t in mesh.candidates(spawn[:2])
+              if mesh.tags[t] != WATER_TAG and mesh.contains(t, spawn[:2])]
+    same = [h for h in floors if abs(h - reward[2]) <= 1.25]
+    if not same or max(same) - min(same) > .5:
+        return None
+    layer = same[0]
+    route = mesh.route(here, spawn[:2], heights=(height, layer), radius=2.)
+    if route.status != 'mesh' or not route.points or any(hasattr(p, 'kind') for p in route.points):
+        return None
+    length = sum(math.dist(a, b) for a, b in zip([here, *route.points], route.points))
+    if length > math.dist(here, spawn[:2]) + 6.:
+        return None
+    logger.info(f'T03 pl={spec.id}: observe spawn at {spawn[2]:.1f}m from floor {layer:.1f}m')
+    return (*spawn[:2], layer)
 
 
 def _t12_lid_blocks_view(ui, here, reward, guard):
@@ -272,6 +310,10 @@ def clear_camp(ui, spec):
     deadline = time.monotonic() + (300 if waves else 180)
     checked = set()
     fights = 0
+    wave_attempts = {}
+    rescanned = set()
+    highest_wave = 0
+    visited_core = False
     returned = False
     rechecked = False
     stepped_away = False
@@ -284,8 +326,24 @@ def clear_camp(ui, spec):
         logger.info(f'T{spec.type:02d} pl={spec.id}: {state}{progress}')
         if state in (FAILED, SKIP):
             return state
+        if waves:
+            if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
+                return FAILED
+            if _protected(ui) or _close_plate(ui.device.image):
+                return SKIP
+            if cleared is not None:
+                if cleared < highest_wave:
+                    logger.warning(f'T03 pl={spec.id}: wave counter regressed {highest_wave} -> {cleared}')
+                    return FAILED
+                highest_wave = cleared
         if state == 'combat':
-            if fights >= max(2, waves + 1):
+            # PL20122 took two distinct encounters at 0/3 alone. Do not spend
+            # later waves' retries on an early wave, or re-enter on stale evidence.
+            if waves:
+                if cleared is None or cleared >= waves or wave_attempts.get(cleared, 0) >= 2:
+                    return FAILED
+                wave_attempts[cleared] = wave_attempts.get(cleared, 0) + 1
+            elif fights >= 2:
                 return FAILED
             remaining = deadline - time.monotonic()
             if remaining < 1:
@@ -307,6 +365,18 @@ def clear_camp(ui, spec):
         here = _position(ui)
         if here is None or math.dist(here, spec.pos[:2]) > spec.range:
             return FAILED
+        if waves and not fights and cleared is None and not visited_core:
+            # PL20129's route marker is 11.2 m away from the core of the
+            # purification field. Check the actual trigger before visiting guards.
+            cores = spec.objects_by_tag('core')
+            if len(cores) != 1 or cores[0].spawner != 6021280:
+                return FAILED
+            core = spec.object_world_pos(cores[0])
+            visited_core = True
+            if 2.5 < math.dist(here, core[:2]) <= 20. and abs(core[2] - reward[2]) <= 2.:
+                logger.info(f'T03 pl={spec.id}: recheck the purification objective at {core[:2]}')
+                ui._mg_move_to(spec.plane, core, threshold=1.6, speed='walk', allow_fly=False, timeout=15.)
+                continue
         incomplete = cleared is not None and cleared < waves
         if not incomplete and math.dist(here, reward[:2]) <= 1.8:
             if ui.interact_until_gone(CHEST_INTERACTIONS, wait=3., settle=0.6):
@@ -357,24 +427,40 @@ def clear_camp(ui, spec):
             ui._mg_settle(1.)
             continue
 
-        if incomplete or not fights:
+        if incomplete or (not waves and not fights):
             # Face the actual spawn, then recheck the battle state. If out of range take
             # one short approach per group. No flight into a different layer (PL10047).
             index = cleared if incomplete else 0
             if index not in checked:
                 checked.add(index)
-                point = guards[index]
-                if abs(point[2] - reward[2]) > 4.:
+                point = _wave_approach(ui, spec, guards[index], reward, here) if waves else guards[index]
+                if point is None or abs(point[2] - reward[2]) > 4.:
                     return FAILED
                 if not ui.is_in_main() or _protected(ui):
                     return SKIP
                 if math.dist(here, point[:2]) > 3.:
-                    ui._mg_move_to(spec.plane, point, threshold=2.5, speed='walk', allow_fly=False, timeout=12.)
+                    # PL10096 at 2/3: the preceding fight left us 30.9m from
+                    # wave three. A 12s walk at 1.3m/s covers only half that gap.
+                    far = waves and math.dist(here, point[:2]) > 14.
+                    ui._mg_move_to(spec.plane, point, threshold=2.5, speed='run' if far else 'walk',
+                                   allow_fly=False, timeout=18. if far else 12.)
                 elif math.dist(here, point[:2]) > 0.5:
                     ui.camera_set(bearing(here, point), threshold=25, trials=2)
                 ui._mg_settle(max(1., interval))
                 continue
             if incomplete:
+                # The grey field can hide a new group when the camera is inside
+                # a wall. A new angle permits observation only, never a blind attack.
+                if index not in rescanned:
+                    rescanned.add(index)
+                    fix = ui.minimap.update(ui.device.image, rotation=False)
+                    if (fix.position is not None and getattr(fix, 'camera', None) is not None
+                            and fix.similarity >= .68 and fix.inlier >= .42
+                            and math.dist(fix.position, guards[index][:2]) <= 5.):
+                        logger.info(f'T03 pl={spec.id}: recheck quiet wave {index + 1} from another angle')
+                        ui.camera_set((fix.camera + 120.) % 360., threshold=20, trials=2)
+                        ui._mg_settle(interval + .5)
+                        continue
                 return FAILED
 
         if returned:

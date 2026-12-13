@@ -396,6 +396,51 @@ def _text(raw):
     return re.sub(r'[\s，,。.!！?？…]', '', raw or '')
 
 
+def _board_retry(ui, spec, pos):
+    """PL20406: walking to the centre left us 0.18m away without any interaction row."""
+    from tasks.explore.minigames.flower_music import _level_floor
+    from tasks.map.resource.resource import bearing
+
+    if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
+        return False
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.position is None or fix.plane != spec.plane or not fix.local
+            or fix.similarity < .68 or fix.inlier < .42):
+        return False
+    gap = math.dist(fix.position, pos[:2])
+    if gap >= .8:
+        if not ui._mg_move_to(spec.plane, pos, threshold=1.2, allow_fly=False, speed='walk', timeout=6.):
+            return False
+    else:
+        stage = spec.objects_by_tag('camStartPos')
+        if len(stage) != 1:
+            return False
+        x, z, y = pos
+        dx, dz, _ = spec.object_world_pos(stage[0])
+        length = math.hypot(dx - x, dz - z)
+        if length < 1.:
+            return False
+
+        def at(r):
+            return x + (dx - x) * r / length, z + (dz - z) * r / length
+
+        mesh = ui.nav_walk(spec.plane).mesh
+        if mesh is None or not all(_level_floor(mesh, at(r), y, 1.) for r in (0., .45, .90, 1.45, 1.95)):
+            return False
+        ui._mg_move_to(spec.plane, (*at(1.45), y), threshold=.4, allow_fly=False, speed='walk', timeout=6.)
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or not fix.local or fix.plane != spec.plane
+                or fix.similarity < .68 or fix.inlier < .42 or not .8 <= math.dist(fix.position, pos[:2]) <= 2.):
+            return False
+        ui.camera_set(bearing(fix.position, pos), threshold=18, trials=2)
+    if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
+        return False
+    ui._mg_face_nearby(pos)
+    return True
+
+
 def _trigger(ui, spec):
     from tasks.explore.minigames.runner import find_safe_interact_row
 
@@ -407,11 +452,8 @@ def _trigger(ui, spec):
     if not ui._mg_move_to(spec.plane, pos, threshold=1.8, allow_fly=False, timeout=15.):
         return False
     for approach in range(2):
-        if approach:
-            # PL20406: the player had run beyond the board and was facing away.
-            if not ui._mg_move_to(spec.plane, pos, threshold=1.2, allow_fly=False, speed='walk', timeout=6.):
-                return False
-            ui._mg_face_nearby(pos)
+        if approach and not _board_retry(ui, spec, pos):
+            return False
         previous = False
         for _ in ui.loop(skip_first=False, timeout=4.):
             if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):

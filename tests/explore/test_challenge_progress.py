@@ -484,7 +484,7 @@ def test_pl62072_revisit_silver_from_the_stage_side(monkeypatch):
     assert ui.chest_count == 1 and seen == [pos]
 
 
-@pytest.mark.parametrize('pl', [62067, 20278, 20404])
+@pytest.mark.parametrize('pl', [10219, 62067, 20278, 20404])
 def test_three_star_result_survives_reload_without_replaying_or_inventing_a_chest(tmp_path, pl):
     from tasks.explore.minigames.rewards import collect_result, has_pending_gold
     from tasks.map.route.planner import RouteStop

@@ -301,7 +301,7 @@ def _music_finish_position(ui, spec):
 def has_pending_gold(ui, spec):
     """Only games with a verified result and a reward site close to the start can resume in place."""
     record = getattr(ui, '_active_route_record', None)
-    if spec.type not in (18, 35, 41) or not isinstance(record, RouteRecord):
+    if spec.type not in (16, 18, 35, 41) or not isinstance(record, RouteRecord):
         return False
     entry = record.entries.get(spec.to_route_target().key, {})
     return entry.get('status') != DONE and entry.get('rewards', {}).get('gold') is True

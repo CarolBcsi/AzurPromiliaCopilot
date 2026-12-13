@@ -1,13 +1,17 @@
 """Recognise the build challenge and its three separate chest ticks before making a choice."""
 import math
+import re
 import time
 
 import cv2
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.explore.asset import MG_DRAWER_CHECKED, MG_DRAWER_START, MG_TOTEM_TITLE
+from assets.explore.asset import (
+    MG_CLOUD_RESULT_EXIT, MG_DRAWER_CHECKED, MG_DRAWER_START, MG_LINK_RESULT_HEADER, MG_TOTEM_TITLE,
+)
 from assets.explore.totem.asset import MG_TOTEM_CHECK, MG_TOTEM_END, MG_TOTEM_PAUSED, MG_TOTEM_PLACE
+from module.base.button import ClickButton, get_button
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Ocr
 from tasks.map.world.world import FAILED
@@ -44,6 +48,8 @@ def inspect_totem(ui):
 
 OCR_STACK_CURRENT = Ocr((1097, 79, 1152, 140), name='OCR_STACK_CURRENT')
 OCR_STACK_MAX = Ocr((1180, 82, 1247, 136), name='OCR_STACK_MAX')
+OCR_STACK_SCORE = Ocr((731, 391, 784, 420), name='OCR_STACK_SCORE')
+OCR_STACK_RESULT = Ocr((700, 488, 783, 521), name='OCR_STACK_RESULT')
 
 
 def running(ui):
@@ -134,11 +140,65 @@ def stack_count(ui, total):
     return int(text)
 
 
+def _result_exit(image):
+    """The stack panel places the header 32px higher and the exit 35px lower than Link."""
+    if getattr(image, 'shape', ()) != (720, 1280, 3):
+        return None
+    header = get_button(MG_LINK_RESULT_HEADER).match(image, search=(545, 142, 735, 185))
+    if not header:
+        return None
+    door = get_button(MG_CLOUD_RESULT_EXIT).match(image, search=(346, 578, 432, 657))
+    if not door:
+        return None
+    return ClickButton(door.button, name='T16_RESULT_EXIT')
+
+
+def _stack_score(image, total):
+    # PL10220: current score 6, historical best 7, blocks stacked 6/10.
+    # Reward ticks persist across runs, so neither the middle row nor ticks
+    # establish that this particular round earned gold.
+    score = OCR_STACK_SCORE.ocr_single_line(image).strip()
+    stack = OCR_STACK_RESULT.ocr_single_line(image).replace(' ', '')
+    pair = re.fullmatch(r'([0-9]{1,2})[/／]([0-9]{1,2})', stack)
+    if not pair or not re.fullmatch(r'[0-9]{1,2}', score):
+        return None
+    found = int(score)
+    if int(pair[1]) != found or int(pair[2]) != total or found > total:
+        return None
+    return found
+
+
+def _finish_stack(ui, spec, total):
+    """Wait for two matching scores, exit once, then verify the world before approaching any rewards."""
+    from tasks.explore.minigames.rewards import collect_result
+
+    previous = None
+    exited = False
+    gold = False
+    for _ in ui.loop(skip_first=False, timeout=20.):
+        if ui.appear(POPUP_CONFIRM):
+            return FAILED
+        if ui.is_in_main():
+            return collect_result(ui, spec, gold=True) if exited and gold else FAILED
+        if exited:
+            continue
+        door = _result_exit(ui.device.image)
+        if door is None:
+            previous = None
+            continue
+        score = _stack_score(ui.device.image, total)
+        if score is not None and score == previous:
+            goal = spec.target_3star_score
+            gold = goal is not None and 0 < goal <= score
+            logger.info(f'T16 pl={spec.id}: stack result {score}/{total}, gold requires {goal}, earned={gold}')
+            ui.device.click(door)
+            exited = True
+        previous = score
+    return FAILED
+
+
 def play_totem(ui, spec):
     """Place a block only after the previous drop has advanced the visible counter."""
-    from tasks.explore.minigames.kibo_link import _result
-    from assets.explore.asset import MG_LINK_RESULT_EXIT, MG_LINK_RESULT_HEADER
-
     total = int(spec.parsed_params().get('TargetMaxCount', 0))
     if not 1 <= total <= 20:
         return FAILED
@@ -155,10 +215,6 @@ def play_totem(ui, spec):
             frame_start = now
             if ui.appear(POPUP_CONFIRM) or ui.is_in_main():
                 return FAILED
-            if ui.appear(MG_LINK_RESULT_HEADER) and ui.appear(MG_LINK_RESULT_EXIT):
-                if count < (spec.target_3star_score or total) - 1:
-                    return FAILED
-                return _result(ui, spec, 0., 0)
             if not running(ui):
                 previous = last_count = None
                 if ui.handle_guide_card(interval=1.):
@@ -167,8 +223,6 @@ def play_totem(ui, spec):
             if not ready:
                 seen = stack_count(ui, total)
                 if seen == last_count == count:
-                    if count == total:
-                        continue
                     ready = True
                     logger.info(f'T16 pl={spec.id}: verified {count}/{total} on the stack HUD')
                     ui.device.stuck_record_clear()
@@ -193,6 +247,10 @@ def play_totem(ui, spec):
                 press.wait(round(1000 * delay))
             press.down(1039, 531).commit().wait(45).up().commit().send()
             count += 1
+            if count == total:
+                # The last in-game counter stayed at 09/10 until the score animation.
+                # Give that animation its own timeout even after a slow final release.
+                return _finish_stack(ui, spec, total)
             previous = last_count = None
             ready = False
             frame_start = time.monotonic()

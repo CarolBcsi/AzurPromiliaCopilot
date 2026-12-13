@@ -470,3 +470,39 @@ def test_pl20406_turning_horn_joins_a_strong_side_view():
     tracker = CloudTracker()
     assert tracker.pick([Cloud(148, 423, 17, .73)], 0., 32) is None
     assert tracker.pick([Cloud(171, 429, 26, .83)], .5, 32) is not None
+
+
+def test_pl20406_step_off_the_board_to_the_dry_side(monkeypatch):
+    from tasks.explore.minigames import flower_music
+
+    spec = minigame_spec(20406)
+    ui = _session(monkeypatch, [])
+    ui.page = 'world'
+    ui.is_field_combat = lambda: False
+    ui.nav_walk = lambda _: SimpleNamespace(mesh=object())
+    ui.camera_set = Mock()
+    stable = lambda pos: SimpleNamespace(plane=spec.plane, position=pos, local=True, similarity=.98, inlier=.7)
+    fixes = iter([stable((727.52, 431.18)), stable((727.70, 432.84))])
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: next(fixes))
+    monkeypatch.setattr(flower_music, '_level_floor', lambda mesh, point, height, tol: True)
+    assert count_cloud._board_retry(ui, spec, spec.pos)
+    side = ui._mg_move_to.call_args.args[1]
+    assert 727.5 < side[0] < 728.0 and 432.6 < side[1] < 433.0
+    ui._mg_face_nearby.assert_called_once_with(spec.pos)
+
+
+@pytest.mark.parametrize('bad', ['edge', 'world', 'combat'])
+def test_t41_no_step_off_an_unconfirmed_or_steep_approach(monkeypatch, bad):
+    from tasks.explore.minigames import flower_music
+
+    spec = minigame_spec(20406)
+    ui = _session(monkeypatch, [])
+    ui.page = 'confirm' if bad == 'world' else 'world'
+    ui.is_field_combat = lambda: bad == 'combat'
+    ui.nav_walk = lambda _: SimpleNamespace(mesh=object())
+    fix = SimpleNamespace(plane=spec.plane, position=spec.pos[:2], local=True, similarity=.97, inlier=.6)
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: fix)
+    monkeypatch.setattr(flower_music, '_level_floor', lambda mesh, point, height, tol: point[1] < 432.2)
+    assert not count_cloud._board_retry(ui, spec, spec.pos)
+    ui._mg_move_to.assert_not_called()
+    ui.device.click.assert_not_called()

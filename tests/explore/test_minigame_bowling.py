@@ -48,6 +48,8 @@ def test_missing_transformation_never_sends_touch():
     ui._mg_trigger_prompt.return_value = '奇波变身'
     ui.loop.return_value = range(4)
     ui.appear.return_value = False
+    ui.is_in_main.return_value = True
+    ui.is_field_combat.return_value = False
     assert bowling.play_bowling(ui, minigame_spec(12036)) == FAILED
     ui.device.touch.down.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
@@ -107,6 +109,7 @@ def test_t19_rechecks_camera_before_each_roll(monkeypatch):
 
 
 def test_t19_never_launches_at_a_wall_or_if_camera_ignores_the_turn(monkeypatch):
+    monkeypatch.setattr(bowling, '_enter', lambda *args: True)
     monkeypatch.setattr(bowling, 'wait_for_roll', lambda *args: (0, 3))
     monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (0, 3))
     for frame in (_camera_frame(), _camera_frame(1056), _camera_frame(646, overhead=True)):
@@ -148,6 +151,7 @@ def test_t19_20009_reapproaches_the_sign_on_foot_without_firing():
     spec = minigame_spec(20009)
     ui = Mock()
     ui.is_in_main.return_value = True
+    ui.is_field_combat.return_value = False
     ui.appear.return_value = False
     ui._mg_trigger_prompt.side_effect = [None, '奇波变身']
     assert bowling._enter(ui, spec, spec.pos, 4.)
@@ -160,7 +164,148 @@ def test_t19_20009_reapproaches_the_sign_on_foot_without_firing():
 def test_t19_never_repositions_after_an_unknown_overlay():
     spec = minigame_spec(20009)
     ui = Mock()
+    ui.is_in_main.return_value = True
+    ui.is_field_combat.return_value = False
+    ui.appear.return_value = False
     ui._mg_trigger_prompt.return_value = 'overlay'
     assert not bowling._enter(ui, spec, spec.pos, 4.)
     ui._mg_move_to.assert_called_once()
     ui._mg_face_nearby.assert_not_called()
+
+
+def test_t19_approach_is_towards_the_launch_area_and_clear_of_the_armadillo():
+    import math
+
+    from tasks.explore.minigames.data import minigame_specs
+
+    for spec in minigame_specs(types=[19]):
+        sign = spec.object_world_pos(spec.objects_by_tag('npc')[0])
+        start = spec.object_world_pos(spec.objects_by_tag('start')[0])
+        armadillo = spec.object_world_pos(spec.objects_by_tag('qb')[0])
+        pose = bowling._launch_side(spec, sign)
+        assert math.dist(pose[:2], sign[:2]) == pytest.approx(.85)
+        assert math.dist(pose[:2], start[:2]) < math.dist(start[:2], sign[:2])
+        assert math.dist(pose[:2], armadillo[:2]) >= 1.2
+        if spec.id == 12036:
+            assert math.dist(pose[:2], (-308.33, -138.86)) < .5
+    assert bowling._launch_side(replace(spec, objects=()), sign) is None
+
+
+@pytest.mark.parametrize('local, distance, trigger, expected', [
+    (False, 1., '奇波变身', False), (True, 3., '奇波变身', False), (True, 1., '奇波变身', True),
+    (True, 1., 'キボ変身', True), (True, 1., 'ごろごろグラゴ', True),
+])
+def test_t19_a_stopped_approach_only_rechecks_the_row_at_the_sign(local, distance, trigger, expected):
+    spec = minigame_spec(20009)
+    ui = Mock()
+    ui.is_in_main.return_value = True
+    ui.is_field_combat.return_value = False
+    ui.appear.return_value = False
+    ui._mg_move_to.return_value = False
+    ui.minimap.update.return_value = SimpleNamespace(position=(spec.pos[0], spec.pos[1] + distance),
+                                                      local=local, similarity=.93, inlier=.8)
+    ui.camera_set.return_value = False
+    ui._mg_trigger_prompt.return_value = trigger
+    assert bowling._enter(ui, spec, spec.pos, 4.) == expected
+    assert ui._mg_trigger_prompt.called == expected
+    ui.device.touch.down.assert_not_called()
+
+
+@pytest.mark.parametrize('combat, popup', [(True, False), (False, True)])
+def test_t19_no_approach_during_combat_or_confirmation(combat, popup):
+    spec = minigame_spec(20009)
+    ui = Mock()
+    ui.is_in_main.return_value = True
+    ui.is_field_combat.return_value = combat
+    ui.appear.return_value = popup
+    assert not bowling._enter(ui, spec, spec.pos, 4.)
+    ui._mg_move_to.assert_not_called()
+    ui.device.touch.down.assert_not_called()
+
+
+def test_t19_rear_view_rejects_miss_text_even_when_low_in_the_frame():
+    frame = _camera_frame(655, overhead=True)
+    frame[596:613, 584:675] = (246, 93, 56)
+    assert not bowling._rear_view(frame)
+    assert bowling._visible_lane(frame) is None
+
+
+def test_t19_fitted_camera_accounts_for_distance_to_the_avatar():
+    # PL12036 02:35:12 and 02:35:36, same front barrel of the four-barrel column.
+    assert bowling._lane_angle(1056, 1.) == pytest.approx(45., abs=1.)
+    assert bowling._lane_angle(873, .8) == pytest.approx(26., abs=1.)
+    assert bowling._lane_angle(407, .8) == -bowling._lane_angle(873, .8)
+    assert bowling._lane_angle(640, 1.) == 0.
+
+
+def test_t19_scan_only_from_a_ready_rear_view_and_reacquire_before_rolling(monkeypatch):
+    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (3, 2))
+    frames = [_camera_frame(650, overhead=True)] * 3 + [_camera_frame()] * 2
+    frames += [_camera_frame(1056)] * 2 + [_camera_frame(645)] * 2
+    ui = _lane_ui(frames)
+    assert bowling.aim_roll(ui, 10, 2, 2)[:2] == pytest.approx((3, 645), abs=3)
+    turns = [call.args[0] for call in ui.joystick.camera_turn.call_args_list]
+    assert len(turns) == 2 and turns[0] == 35. and 0 < turns[1] <= 32.
+    ui.device.touch.down.assert_not_called()
+
+
+def test_t19_a_stale_roll_counter_cannot_authorize_even_a_pan(monkeypatch):
+    ui = _lane_ui([_camera_frame()] * 6)
+    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (3, 3))
+    assert bowling.aim_roll(ui, 10, 2, 2) is None
+    ui.joystick.camera_turn.assert_not_called()
+
+
+def test_t19_all_barrels_down_no_longer_requires_a_visible_barrel(monkeypatch):
+    ui = _lane_ui([_camera_frame()] * 2)
+    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (6, 1))
+    assert bowling.aim_roll(ui, 6, 1, 4) == (6, None, None)
+    ui.joystick.camera_turn.assert_not_called()
+    ui.device.touch.down.assert_not_called()
+
+
+@pytest.mark.parametrize('pl, yaw, gain, grouped', [
+    (12036, -22.65, 1.25, 4), (12036, 52.35, .8, 4), (20009, -40.89, 1.25, 4),
+    (20095, 219.74, 1.2, 4), (20202, 310.76, 1.2, 4), (20203, 202.82, 1.2, 3),
+])
+def test_t19_camera_loop_reacquires_a_real_group_after_variable_pan(monkeypatch, pl, yaw, gain, grouped):
+    """Project actual layouts onto a moving rear camera, independent of in-game collision scoring."""
+    import math
+    import cv2
+    from pathlib import Path
+
+    spec = minigame_spec(pl)
+    origin = spec.object_world_pos(spec.objects_by_tag('start')[0])[:2]
+    points = []
+    for obj in spec.objects_by_tag('blq'):
+        x, z = spec.object_world_pos(obj)[:2]
+        heading = math.degrees(math.atan2(x - origin[0], z - origin[1]))
+        points.append((math.dist(origin, (x, z)), heading))
+    path = Path(__file__).resolve().parents[2] / 'assets' / 'explore' / 'MG_BOWLING_BARREL.webp'
+    face = cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB)
+
+    def frames():
+        for _ in range(16):
+            image = _camera_frame()
+            for distance, heading in sorted(points, reverse=True):
+                angle = math.radians(heading - yaw)
+                depth = distance * math.cos(angle) + 3.
+                if depth < 5:
+                    continue
+                x = round(640 + 640 * distance * math.sin(angle) / depth)
+                y = round(202 + 1960 / depth)
+                if 115 <= x <= 1195 and y < 451:
+                    w, h = round(680 / depth), round(600 / depth)
+                    image[y - h // 2:y - h // 2 + h, x - w // 2:x - w // 2 + w] = cv2.resize(face, (w, h))
+            yield image
+
+    def steer(delta):
+        nonlocal yaw
+        yaw += gain * delta
+
+    ui = _lane_ui(frames())
+    ui.joystick.camera_turn.side_effect = steer
+    monkeypatch.setattr(bowling, 'read_rolls', lambda *args: (0, 3))
+    aimed = bowling.aim_roll(ui, len(points), 3, 0)
+    assert aimed and abs(aimed[1] - 640) <= 28
+    assert sum(abs((heading - yaw + 180.) % 360. - 180.) <= 5. for _, heading in points) >= grouped
