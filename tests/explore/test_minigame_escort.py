@@ -356,6 +356,34 @@ def test_t28_foreign_objective_or_large_drift_stops_current_encounter(monkeypatc
     assert not ui.moves and not ui.prompts and not ui.chest_count
 
 
+@pytest.mark.parametrize('pl,position,scene', [
+    (20398, (1112.25, 1355.9), 'nest'),
+    (20399, (914.74, 1056.55), 'rescue'),
+])
+def test_t28_returning_guards_have_the_same_cage_boundary(monkeypatch, pl, position, scene):
+    ui, spec, cage, old, _ = _watched_cage(monkeypatch, pl)
+    monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: (0, 0))
+    monkeypatch.setattr(escort, '_approach_cage', lambda *a: False)
+    monkeypatch.setattr(escort, '_guards_returned', lambda ui, anchor: anchor == cage)
+
+    def fight(**kw):
+        ui.fights.append(kw)
+        if len(ui.fights) == 1:
+            return 'win'
+        ui.minimap.observer(scene, SimpleNamespace(
+            plane=spec.plane, position=position, local=True, similarity=.892, inlier=.637))
+        pytest.fail('must stop when a returning guard leads away from the rescue')
+
+    ui.field_fight = fight
+    assert ui.solve_t28_chick_escort(spec) == FAILED
+    assert len(ui.fights) == 2
+    assert ui.fights[1] == {'provoke': False, 'timeout': 80, 'shiny_action': 'abort'}
+    assert ui.minimap.observer is old
+    old.assert_called_once()
+    ui.device.screenshot_interval_set.assert_called_once_with()
+    assert not ui.prompts and not ui.chest_count
+
+
 @pytest.mark.parametrize('bad', [
     'one', 'shiny', 'wild', 'low_hp', 'no_bars', 'changed', 'rescued', 'timeout', 'distant', 'again', None,
 ])

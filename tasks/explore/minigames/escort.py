@@ -173,15 +173,16 @@ def _guard_check(ui, spec, cage):
     return False
 
 
-def _cage_encounter(ui, spec, cage, engaged):
+def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
     """Use one encounter budget, including any time spent rechecking a dash away from the cage."""
+    timeout = 80 if returning else 140
     if spec.id not in (20398, 20399) or game_lang() != 'cn':
-        return _escort_fight(ui, timeout=140, provoke=not engaged)
+        return _escort_fight(ui, timeout=timeout, provoke=not engaged)
     # PL20398 ended 20.44 m from the cage and 4.91 m from PL20092, fighting
     # its nest instead. PL20399 still showed the rescue at 24.68 m. The
     # minimap observer runs during FieldWorldGuard's normal position refresh.
     previous = getattr(ui.minimap, 'observer', None)
-    deadline = time.monotonic() + 140.
+    deadline = time.monotonic() + timeout
 
     def observe(image, fix):
         if previous is not None:
@@ -199,7 +200,7 @@ def _cage_encounter(ui, spec, cage, engaged):
             raise _CageBoundary
 
     for attempt in range(2):
-        remaining = 140 if not attempt else deadline - time.monotonic()
+        remaining = timeout if not attempt else deadline - time.monotonic()
         if remaining <= 1:
             return FAILED
         ui.minimap.observer = observe
@@ -209,7 +210,7 @@ def _cage_encounter(ui, spec, cage, engaged):
             # FieldCombat releases its controller in finally. The ordinary
             # interval restoration is after that block, so do it here too.
             ui.device.screenshot_interval_set()
-            if attempt or not isinstance(interrupted, _CageDrift):
+            if returning or attempt or not isinstance(interrupted, _CageDrift):
                 logger.info(f'T28 pl={spec.id}: no longer at the active rescue, stopping the encounter')
                 return FAILED
         finally:
@@ -594,7 +595,8 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
             if _escort_progress(ui) != (0, 0):
                 return FAILED
             logger.info(f'T28 pl={spec.id}: still in combat at the cage, rechecking guards')
-            result = _escort_fight(ui, provoke=False)
+            # The same drift into a neighbouring nest can happen on the way back.
+            result = _cage_encounter(ui, spec, points['cage'], engaged=True, returning=True)
             if result:
                 return result
             if not _approach_cage(ui, spec, points):

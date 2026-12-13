@@ -169,6 +169,57 @@ def test_pl11021_five_delayed_objective_frames_do_not_trigger_a_blind_approach(m
     ui.field_fight.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'cave', 'unknown', 'gate', 'stale', 'mounted', 'plate', 'lost', 'water', 'ridge', 'void', 'detour', 'blocked',
+])
+def test_pl11025_stop_on_the_bank_above_the_cave_without_walking_to_the_egg(monkeypatch, bad):
+    from contextlib import nullcontext
+
+    from tasks.explore.minigames import cage_route
+    from tasks.map.route.navmesh import WATER_TAG
+    from tasks.map.route.walk import load_walk
+
+    ui, spec, fix, _ = _scene(monkeypatch, 11025)
+    fix.position = (-88.19, 557.58)
+    nest = spec.object_world_pos(spec.objects_by_spawner(6040908, 6040909)[0])
+    ui.nav_height_here.return_value = {'cave': 101.52, 'unknown': None}.get(bad, spec.pos[2])
+    ui.nav_walk.return_value = walk = load_walk(spec.plane)
+    ui.nav_flight_clear_of_gates.return_value = bad != 'gate'
+    ui.is_mounted.return_value = bad == 'mounted'
+    ui.is_flying.return_value = ui.is_auto_fighting.return_value = False
+    ui.world_interrupts.return_value = [(ui.is_world_combat, ui.handle_world_combat)]
+    ui.joystick = nullcontext()
+    ui._goto.return_value = ['stuck' if bad == 'blocked' else 'arrive']
+    if bad == 'plate':
+        ui.field_kibo_plates.return_value = [object()]
+    if bad == 'lost':
+        fix.local = False
+    if bad == 'stale':
+        monkeypatch.setattr(cage_route, '_stable_position', lambda *args: (-87., 557.5))
+    if bad in ('water', 'ridge', 'void', 'detour'):
+        mesh = Mock(wraps=walk.mesh)
+        mesh.tags = walk.mesh.tags
+        if bad == 'water':
+            mesh.tags = np.full_like(walk.mesh.tags, WATER_TAG)
+        if bad == 'void':
+            mesh.height.return_value = 101.24
+        if bad == 'ridge':
+            mesh.height.side_effect = lambda t, p: 269. if p[0] > -80 else walk.mesh.height(t, p)
+        if bad == 'detour':
+            mesh.route.return_value = SimpleNamespace(status='mesh', points=[(-74., 566.), (-74., 559.)])
+        ui.nav_walk.return_value = SimpleNamespace(mesh=mesh)
+    assert stronghold._reenter(ui, spec, nest) == (bad is None)
+    if bad in (None, 'blocked'):
+        wp, = ui._goto.call_args.args
+        assert wp.position == (-74., 559.) and wp.precise and wp.speed == 'walk'
+        assert wp.expected_end == [ui.is_world_combat] and ui._goto.call_args.kwargs['end']
+    else:
+        ui._goto.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+    ui.device.click.assert_not_called()
+    ui.field_fight.assert_not_called()
+
+
 def test_pl11021_landing_on_true_ground_rechecks_near_the_nest_once(monkeypatch):
     from tasks.map.route.walk import load_walk
 
@@ -466,6 +517,161 @@ def test_t29_recheck_closed_gate_even_on_a_short_nest_approach(monkeypatch):
     ui.device.click.assert_not_called()
 
 
+def _stalled_guard(monkeypatch):
+    from tasks.map.route.walk import load_walk
+
+    ui, spec, fix, _ = _scene(monkeypatch, 20090)
+    fix.position = (-43.81, 1178.61)
+    fix.camera = 107.
+    ui.is_mounted.return_value = ui.is_flying.return_value = False
+    ui.nav_walk.side_effect = load_walk
+    ui.nav_flight_clear_of_gates.return_value = True
+    ui.device.image[254:273, 35:53] = 0
+    monkeypatch.setattr(stronghold.OCR_STRONGHOLD_GROUPS, 'ocr_single_line', lambda _: '213')
+    guard = spec.object_world_pos(spec.objects_by_tag('monster')[1])
+    return ui, spec, fix, guard
+
+
+@pytest.mark.parametrize('bad', [
+    'global', 'plane', 'moving', 'far', 'weak', 'missing', 'counter', 'found', 'timer', 'popup', 'mounted',
+    'gate', 'different_floor', 'special', 'plate', 'close_combat', 'close', None,
+])
+def test_pl20090_only_reobserve_verified_guard_after_a_stalled_walk(monkeypatch, bad):
+    from tasks.explore.minigames import camps
+
+    ui, spec, fix, guard = _stalled_guard(monkeypatch)
+    ui.loop.side_effect = lambda **kw: range(2)
+    monkeypatch.setattr(camps, '_close_plate', lambda _: bad in ('close_combat', 'close'))
+    if bad == 'global':
+        fix.local = False
+    elif bad == 'plane':
+        fix.plane = 100000
+    elif bad == 'moving':
+        other = SimpleNamespace(**vars(fix))
+        other.position = (-44.51, 1178.63)
+        ui.minimap.update.side_effect = [fix, other]
+    elif bad == 'far':
+        fix.position = (-44.57, 1192.66)
+    elif bad == 'weak':
+        fix.inlier = .3
+    elif bad == 'missing':
+        fix.position = None
+    elif bad == 'counter':
+        readings = iter(['213', '113'])
+        monkeypatch.setattr(stronghold.OCR_STRONGHOLD_GROUPS, 'ocr_single_line', lambda _: next(readings))
+    elif bad == 'found':
+        ui.device.image[282:301, 35:53] = (12, 168, 96)
+    elif bad == 'popup':
+        ui.appear.side_effect = lambda *a, **k: True
+    elif bad == 'mounted':
+        ui.is_mounted.return_value = True
+    elif bad == 'gate':
+        ui.nav_flight_clear_of_gates.return_value = False
+    elif bad == 'different_floor':
+        guard = (*guard[:2], 250.34)
+    elif bad == 'special':
+        ui.field_special_kibo.side_effect = [None, None, 'shiny']
+    elif bad == 'plate':
+        ui.field_kibo_plates.side_effect = [[], [object()]]
+    elif bad == 'close_combat':
+        ui.is_combo.return_value = True
+    expected = {None: 'watch', 'close': 'turned', 'close_combat': SKIP, 'special': SKIP, 'plate': SKIP}
+    deadline = 0. if bad == 'timer' else float('inf')
+    assert stronghold._recheck_guard(ui, spec, guard, 3, deadline) == expected.get(bad, FAILED)
+    if bad == 'close':
+        ui.camera_set.assert_called_once_with(pytest.approx(183.3, abs=.2), threshold=20, trials=2)
+    else:
+        ui.camera_set.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('after', ['quiet', 'protected', 'late_plate', 'lost_hud', 'bar', 'distant', 'stale'])
+def test_pl20090_timeout_only_reopens_observation_not_a_long_pursuit_or_treasure(monkeypatch, after):
+    from tasks.explore.minigames import camps
+
+    ui, spec, fix, guard = _stalled_guard(monkeypatch)
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(stronghold, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    fix.position = (-37.14, 1195.95)
+    calls = []
+
+    def move(plane, target, **kw):
+        assert plane == spec.plane and not kw['allow_fly']
+        calls.append(target)
+        fix.position = (-44.57, 1192.66) if len(calls) == 1 else (-43.81, 1178.61)
+        return len(calls) == 1
+
+    def frames(**kw):
+        if kw.get('timeout') == 5.:
+            yield
+            yield
+            return
+        for clock.now in (0., .5, 1., 3.5, 4., 9., 10., 11., 16., 21.):
+            if clock.now >= 10.:
+                ui.field_special_kibo.return_value = 'shiny' if after == 'protected' else None
+                ui.is_combo.return_value = after in ('bar', 'distant') and not ui.field_fight.called
+                if after == 'distant':
+                    fix.position = (-44.57, 1192.66)
+            yield
+
+    def state(*a):
+        if clock.now >= 10.:
+            if after == 'lost_hud':
+                return None
+            if after == 'stale':
+                return (1, 0)
+        return 2, 0
+
+    ui.loop.side_effect = frames
+    ui._mg_move_to.side_effect = move
+    ui.field_fight.return_value = 'none'
+    monkeypatch.setattr(stronghold, 'progress', state)
+    monkeypatch.setattr(camps, '_close_plate', lambda _: len(calls) == 2 and (
+        clock.now == 9. or after == 'late_plate'))
+    assert stronghold.clear_stronghold(ui, spec) == (SKIP if after in ('protected', 'late_plate') else FAILED)
+    assert len(calls) == 2 and calls[-1] == guard
+    assert ui.field_fight.call_count == int(after == 'bar')
+    assert ui.camera_set.call_count == 2
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('after', ['four', 'one_frame', 'three', 'lost'])
+def test_pl11017_reobserve_from_444cm_but_never_count_three_of_four_as_clear(monkeypatch, after):
+    from tasks.map.route.walk import load_walk
+
+    ui, spec, fix, _ = _scene(monkeypatch, 11017)
+    fix.position = (-723.26, 22.73)
+    fix.camera = 131.
+    ui.is_mounted.return_value = ui.is_flying.return_value = False
+    ui.nav_walk.side_effect = load_walk
+    ui.nav_flight_clear_of_gates.return_value = True
+    ui._mg_move_to.return_value = False
+    ui.loop.side_effect = lambda **kw: range(2 if kw.get('timeout') == 5. else 4)
+    # W's two local fixes agreed at 3/4, 0/1 on the 118.58m surface.
+    # Only later new evidence may send control to the treasure checks.
+    ui.device.image[254:273, 35:53] = 0
+    readings = iter(['314'] * 4 + {
+        'four': ['414', '414'], 'one_frame': ['414', '314'], 'three': ['314', '314'], 'lost': ['', ''],
+    }[after])
+
+    def groups(image):
+        value = next(readings)
+        image[254:273, 35:53] = (12, 168, 96) if value == '414' else 0
+        return value
+
+    monkeypatch.setattr(stronghold.OCR_STRONGHOLD_GROUPS, 'ocr_single_line', groups)
+    claim = Mock(return_value=FAILED)
+    monkeypatch.setattr(stronghold, '_claim', claim)
+    assert stronghold.clear_stronghold(ui, spec) == FAILED
+    assert claim.call_count == int(after == 'four')
+    ui._mg_move_to.assert_called_once()
+    assert ui._mg_move_to.call_args.args[1] == (-720.72, 26.37, 119.26)
+    ui.field_fight.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
 def test_sweep_checks_gate_at_both_the_original_marker_and_the_adjusted_stance(tmp_path, monkeypatch):
     from module.config.config_file import ConfigFile
     from tasks.explore.minigames import runner
@@ -494,3 +700,42 @@ def test_sweep_checks_gate_at_both_the_original_marker_and_the_adjusted_stance(t
     ui.sweep_minigame_types([29], planes=[101000], record=record)
     assert visited == [targets[1].key]
     assert not record.entries
+
+
+@pytest.mark.parametrize('bad', [
+    'heading', 'treasure_label', 'missing_groups', 'wrong_groups', 'wrong_total', 'missing_treasure',
+    'wrong_treasure', 'green_groups', 'green_treasure', 'missing_tick', 'other_language', None,
+])
+def test_pl20322_sunlit_rock_only_replaces_the_heading_match(monkeypatch, bad):
+    from module.base.button import get_button
+
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    title = stronghold.MG_SUBMAP_CHALLENGE_CHECK
+    label = stronghold.MG_STRONGHOLD_TREASURE
+    header = get_button(title).templates[0]
+    x, y, right, bottom = header.area
+    # A bright/dark split through the white title, as on W frames
+    # 81–86. Preserve the glyph shapes but not the original background.
+    crop = frame[y:bottom, x:right]
+    crop[:, :34] = (189, 171, 148)
+    if bad != 'heading':
+        crop[header.image.min(axis=2) >= 215] = 245
+    if bad != 'treasure_label':
+        treasure = get_button(label).templates[0]
+        x, y, right, bottom = treasure.area
+        frame[y:bottom, x:right] = treasure.image
+    if bad == 'green_groups':
+        frame[254:273, 35:53] = (12, 168, 96)
+    if bad == 'green_treasure':
+        frame[282:301, 35:53] = (12, 168, 96)
+    if bad == 'other_language':
+        monkeypatch.setattr(stronghold, 'game_lang', lambda: 'jp')
+    ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
+    ui.device = SimpleNamespace(image=frame, stuck_record_add=lambda b: None)
+    assert not ui.appear(title, similarity=.75)
+    assert ui.match_white(title, threshold=215, similarity=.90) is (bad != 'heading')
+    groups = {'missing_groups': '', 'wrong_groups': '4/3', 'wrong_total': '0/4', 'missing_tick': '3/3'}
+    found = {'missing_treasure': '', 'wrong_treasure': '0/2'}
+    monkeypatch.setattr(stronghold.OCR_STRONGHOLD_GROUPS, 'ocr_single_line', lambda _: groups.get(bad, '013'))
+    monkeypatch.setattr(stronghold.OCR_STRONGHOLD_TREASURE, 'ocr_single_line', lambda _: found.get(bad, '0/1'))
+    assert stronghold.progress(ui, 3) == ((0, 0) if bad is None else None)

@@ -10,6 +10,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_STRONGHOLD_TREASURE, MG_SUBMAP_CHALLENGE_CHECK
+from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.data import minigame_specs
@@ -35,7 +36,14 @@ def _checked(image, y):
 
 
 def progress(ui, groups):
-    if not (ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.75) and ui.appear(MG_STRONGHOLD_TREASURE)):
+    # PL20322: six consecutive views against a sunlit rock scored
+    # .699–.746 in luma, while the white title glyphs stayed above .92.
+    # Only the heading uses this fallback. The treasure label, both
+    # objective counts and the corresponding completion ticks must agree.
+    if not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75) and not (
+            game_lang() == 'cn' and ui.match_white(MG_SUBMAP_CHALLENGE_CHECK, threshold=215, similarity=.90)):
+        return None
+    if not ui.appear(MG_STRONGHOLD_TREASURE):
         return None
     image = ui.device.image
     cleared = _counter(OCR_STRONGHOLD_GROUPS.ocr_single_line(image), groups)
@@ -225,6 +233,45 @@ def _nest_path(ui, spec, here, point):
     return length <= math.dist(here, point[:2]) + 6.
 
 
+def _upper_bank(ui, spec, here):
+    """PL11025 has a lower cave and a separate nest on a small rock. Stop on the approach bank."""
+    from tasks.explore.minigames.cage_route import _samples, _stable_position
+    from tasks.map.control.waypoint import Waypoint
+    from tasks.map.route.navmesh import WATER_TAG
+
+    dest = (-74., 559.)
+    fresh = _stable_position(ui, spec.plane)
+    if (fresh is None or math.dist(here, fresh) > .45 or math.dist(fresh, spec.pos[:2]) > 2.5
+            or ui.is_mounted() or not ui.nav_flight_clear_of_gates(spec.plane, fresh, dest)):
+        return False
+    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return False
+    # The marker is at 280.76 m. The observed landing was on the 267 m bank,
+    # with a 101 m cavern underneath. The nest itself has no walkable link.
+    tracked = ui.nav_height_here(fresh)
+    if tracked is None or min(abs(tracked - spec.pos[2]), abs(tracked - 267.)) > 1.5:
+        return False
+    for point in (fresh, *_samples(fresh, dest, .5)):
+        # Water at 101.24 m is underneath this path. Reject water or a
+        # second close surface anywhere on the upper route.
+        upper = [(y, mesh.tags[t]) for t in mesh.candidates(point)
+                 if mesh.contains(t, point) and (y := mesh.height(t, point)) > 250.]
+        if not upper or any(tag == WATER_TAG or abs(y - 267.) > .85 for y, tag in upper):
+            return False
+    route = mesh.route(fresh, dest, heights=(267., 267.), radius=.6)
+    if (route.status != 'mesh' or len(route.points) != 1 or hasattr(route.points[0], 'kind')
+            or math.dist(route.points[0], dest) > .6 or _other_interactions(spec, (*dest, 267.))):
+        return False
+    # Keep the walk on the verified leg without replanning towards the
+    # nest. A successful walk permits another HUD read only.
+    wp = Waypoint(dest, threshold=1.2, speed='walk', timeout=18., precise=True,
+                  expected_end=[check for check, _ in ui.world_interrupts()])
+    logger.info(f'T29 pl={spec.id}: approach the upper bank from {fresh} towards {dest}')
+    with ui.joystick:
+        return ui._goto(wp, end=True) == ['arrive']
+
+
 def _reenter(ui, spec, target):
     """An arrival at the route marker can leave the nest outside the objective trigger."""
     fix = ui.minimap.update(ui.device.image, rotation=False)
@@ -234,6 +281,8 @@ def _reenter(ui, spec, target):
     distance = math.dist(fix.position, target[:2])
     if not 2.5 < distance <= 21. or math.dist(fix.position, spec.pos[:2]) > spec.range:
         return False
+    if spec.id == 11025 and game_lang() == 'cn':
+        return _upper_bank(ui, spec, fix.position)
     point = approach_point(target, _other_interactions(spec, target))
     if distance <= 8.:
         height = ui.nav_height_here(fix.position)
@@ -309,8 +358,51 @@ def _claim(ui, spec, target, groups):
     return FAILED
 
 
+def _recheck_guard(ui, spec, guard, groups, deadline):
+    """A stalled last approach can still be close enough to watch, never to claim."""
+    from tasks.explore.minigames.camps import _close_plate
+    from tasks.map.resource.resource import bearing
+
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=5.):
+        if (time.monotonic() >= deadline or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                or ui.is_mounted() or ui.is_flying()):
+            return FAILED
+        if ui.field_special_kibo() is not None or ui.field_kibo_plates():
+            return SKIP
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        here = fix.position
+        if (here is None or not fix.local or fix.plane != spec.plane or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(here, guard[:2]) > 4.5 or math.dist(here, spec.pos[:2]) > spec.range):
+            return FAILED
+        state = progress(ui, groups)
+        if state not in ((groups - 1, 0), (groups, 0)):
+            return FAILED
+        if previous is None or previous[0] != state or math.dist(previous[1], here) > .35:
+            previous = state, here
+            continue
+        if (not _nest_path(ui, spec, here, guard) or time.monotonic() >= deadline
+                or not ui.nav_flight_clear_of_gates(spec.plane, here, guard[:2])):
+            return FAILED
+        if ui.field_special_kibo() is not None or ui.field_kibo_plates():
+            return SKIP
+        logger.info(f'T29 pl={spec.id}: rechecked guard after a short walk stopped at {here}, HUD={state}')
+        if _close_plate(ui.device.image):
+            # PL20090: a sleeping wild kibo was visible on the right
+            # after the 3.67m stop. Look toward the guard once, without
+            # advancing or engaging. Recheck protections on fresh frames.
+            if _combat(ui) or fix.camera is None or math.dist(here, guard[:2]) < 1.:
+                return SKIP
+            if not ui.camera_set(bearing(here, guard), threshold=20, trials=2):
+                return SKIP
+            return 'turned'
+        return 'watch'
+    return FAILED
+
+
 def clear_stronghold(ui, spec):
     from tasks.combat.field import FIELD_ENGAGE
+    from tasks.explore.minigames.camps import _close_plate
     from tasks.map.resource.resource import angle_diff, bearing
 
     treasure = spec.objects_by_spawner(6040908, 6040909)
@@ -334,13 +426,18 @@ def clear_stronghold(ui, spec):
     approached = False
     watching = None
     turned = False
+    rechecked = False
     lost = 0
     for _ in ui.loop(skip_first=False, timeout=220.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
-        if ui.field_special_kibo() is not None or ui.field_kibo_plates():
+        if (ui.field_special_kibo() is not None or ui.field_kibo_plates()
+                or (rechecked and _close_plate(ui.device.image))):
             return SKIP
         state = progress(ui, len(guards))
+        if rechecked and (state is None or state[0] < len(guards) - 1 or time.monotonic() >= deadline
+                          or ui.is_mounted() or ui.is_flying()):
+            return FAILED
         if state is None:
             previous = None
             if first_miss is None:
@@ -380,6 +477,8 @@ def clear_stronghold(ui, spec):
             continue
         lost = 0
         if math.dist(fix.position, spec.pos[:2]) > spec.range:
+            return FAILED
+        if rechecked and math.dist(fix.position, watching[0][:2]) > 12.:
             return FAILED
         engaged = ui.is_field_combat() or ui.is_combo()
         if engaged or enemy_bars(ui.device.image):
@@ -431,9 +530,19 @@ def clear_stronghold(ui, spec):
             return FAILED
         guard = min(remaining, key=lambda pos: math.dist(fix.position, pos[:2]))
         remaining.remove(guard)
-        if not ui._mg_move_to(spec.plane, guard, threshold=3.0, allow_fly=False, timeout=20.):
+        # PL20090: the next spawn was 35m away across a ridge. Do not
+        # convert a nearby observation into another long pursuit.
+        if rechecked and (math.dist(fix.position, guard[:2]) > 21. or not _nest_path(ui, spec, fix.position, guard)):
             return FAILED
-        watching = guard, time.monotonic()
         turned = False
+        if not ui._mg_move_to(spec.plane, guard, threshold=3.0, allow_fly=False, timeout=20.):
+            if rechecked or not cleared or cleared != len(guards) - 1 or game_lang() != 'cn':
+                return FAILED
+            outcome = _recheck_guard(ui, spec, guard, len(guards), deadline)
+            if outcome in (FAILED, SKIP):
+                return outcome
+            rechecked = True
+            turned = outcome == 'turned'
+        watching = guard, time.monotonic()
         previous = None
     return FAILED
