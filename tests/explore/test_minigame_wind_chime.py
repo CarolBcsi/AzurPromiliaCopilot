@@ -168,6 +168,87 @@ def test_t06_uses_an_existing_investigate_row_before_moving(monkeypatch, pl):
     ui.follower_set.assert_not_called()
 
 
+def _sprite_frame(index, tent):
+    image = np.full((720, 1280, 3), (40, 100, 54), np.uint8)
+    if tent:
+        image[160:200, 750:770] = (195, 55, 45)
+        image[160:200, 770:790] = (235, 230, 215)
+    image[320:350, 566:626] = 15 * index
+    return image
+
+
+@pytest.mark.parametrize('pl', [10114, 20215, 20219])
+@pytest.mark.parametrize('bad', [
+    'unchanged', 'single', 'frozen', 'stale', 'plate', 'special', 'close', 'enemy', 'combat', 'overlay',
+    'popup', 'stronghold', 'other_plane', 'other_row', 'drift', 'no_hud', 'one_hud', 'jp', None,
+])
+def test_t06_sprite_transition_only_extends_observation_until_two_hud_frames(monkeypatch, clock, pl, bad):
+    ui, spec, starter = _entry(pl)
+    start = spec.object_world_pos(starter)
+    fix = _fix(start[:2])
+    fix.plane = spec.plane
+    ui.minimap.update.return_value = fix
+    ui.device.image = _sprite_frame(0, True)
+    ui.is_flying.return_value = ui.is_auto_fighting.return_value = False
+    monkeypatch.setattr(wind, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: ('调查', 'investigate'))
+    assert wind.start_trail(ui, spec, starter) is True
+    assert bool(ui._wind_investigation) == (bad != 'jp')
+    if bad == 'jp':
+        return
+    visited = []
+
+    def frames(skip_first, timeout):
+        assert not skip_first
+        assert timeout.limit == min(35., 5. + 2. * len(wind.flowers(spec)))
+        for i in range(1, 10):
+            clock.tick(1.)
+            visited.append(i)
+            ui.device.image = _sprite_frame(1 if bad == 'frozen' else i,
+                                            bad == 'unchanged' or (bad == 'single' and i != 3))
+            if i == 3:
+                if bad == 'overlay':
+                    ui.is_in_main.return_value = False
+                elif bad == 'popup':
+                    ui.appear.side_effect = lambda a, **kw: a == wind.POPUP_CONFIRM
+                elif bad == 'stronghold':
+                    ui.appear.side_effect = lambda a, **kw: a == wind.MG_STRONGHOLD_TREASURE
+                elif bad == 'other_plane':
+                    fix.plane = 101000 if spec.plane == 100000 else 100000
+                elif bad == 'stale':
+                    fix.local = False
+                elif bad == 'drift':
+                    fix.position = (start[0] + .6, start[1])
+                elif bad == 'plate':
+                    ui.field_kibo_plates.return_value = [object()]
+                elif bad == 'special':
+                    ui.field_special_kibo.return_value = 'rare'
+                elif bad == 'close':
+                    monkeypatch.setattr(wind, '_close_plate', lambda _: True)
+                elif bad == 'enemy':
+                    monkeypatch.setattr(wind, 'enemy_bars', lambda _: [object()])
+                elif bad == 'combat':
+                    ui.is_combo.return_value = True
+            ui._mg_is_challenge_hud.return_value = (i >= 8 and bad != 'no_hud' and (i == 8 or bad != 'one_hud'))
+            yield None
+
+    ui.loop.side_effect = frames
+    rows = [SimpleNamespace(center=(809, 364), ocr_text='其他')] if bad == 'other_row' else []
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows)
+    assert wind.wait_started(ui, spec, start) is (bad is None)
+    if bad in ('unchanged', 'single', 'frozen'):
+        assert len(visited) <= 6
+    if bad is None:
+        assert len(visited) == 9
+    assert '_wind_investigation' not in vars(ui)
+    ui.device.click.assert_called_once_with('investigate')
+    ui._mg_move_to.assert_not_called()
+    ui.follower_set.assert_not_called()
+    ui.handle_guide_card.assert_not_called()
+    ui.joystick.__enter__.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+
+
 def test_t06_pl10114_only_one_throw_then_recheck_the_prompt(monkeypatch):
     ui, spec, starter = _entry(10114)
     ui.minimap.update.return_value = _fix((7.28, 714.41))

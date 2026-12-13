@@ -2,11 +2,13 @@
 import math
 from types import SimpleNamespace
 
+import cv2
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_STRONGHOLD_TREASURE, MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from module.base.lang import game_lang
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_KIBO
@@ -41,6 +43,22 @@ def _position(ui):
     if fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42:
         return None
     return fix
+
+
+def _sprite_badge(image):
+    """Track the red-and-white world marker above the sprite. Its disappearance only buys time."""
+    if getattr(image, 'shape', ()) != (720, 1280, 3):
+        return False
+    area = image[125:300, 360:920]
+    r, g, b = cv2.split(area)
+    red = (r > 141) & (cv2.subtract(r, g) > 47) & (cv2.subtract(r, b) > 44)
+    white = area.min(axis=2) > 180
+
+    def density(mask):
+        return cv2.boxFilter(mask.astype('uint8'), cv2.CV_32F, (50, 50), normalize=False,
+                             borderType=cv2.BORDER_CONSTANT)
+
+    return bool(((density(red) >= 450) & (density(white) >= 550)).any())
 
 
 def safe_sprite_action(ui, start):
@@ -87,6 +105,12 @@ def _read_entry(ui, spec, start, timeout):
             return SKIP
         glimpsed = True
         if previous == hit[0]:
+            if (hit[0] == '调查' and spec.id in (10114, 20215, 20219) and game_lang() == 'cn'
+                    and _sprite_badge(ui.device.image)):
+                if (fix.plane != spec.plane or ui.field_special_kibo() is not None or ui.field_kibo_plates()
+                        or _close_plate(ui.device.image) or enemy_bars(ui.device.image)):
+                    return SKIP
+                ui._wind_investigation = spec.id, fix.position
             logger.info(f'T06 pl={spec.id}: {hit[0]} at {fix.position}')
             ui.device.click(hit[1])
             return True
@@ -99,6 +123,7 @@ def _read_entry(ui, spec, start, timeout):
 def start_trail(ui, spec, starter):
     """Several signs offer 调查 on arrival. Try that row before repositioning or using a follower."""
     start = spec.object_world_pos(starter)
+    ui._wind_investigation = None
     if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
         return FAILED
     if ui.appear(MG_STRONGHOLD_TREASURE) or _active(ui) or ui.is_combo():
@@ -147,6 +172,9 @@ def start_trail(ui, spec, starter):
 
 def wait_started(ui, spec, start):
     """A tap on 调查 by itself does not establish that the flower trail has started."""
+    pending = vars(ui).pop('_wind_investigation', None)
+    if pending and pending[0] == spec.id and game_lang() == 'cn':
+        return _wait_for_melody(ui, spec, start, pending[1])
     active = 0
     for _ in ui.loop(skip_first=False, timeout=Timer(5)):
         if ui.appear(POPUP_CONFIRM) or ui.appear(MG_STRONGHOLD_TREASURE) or ui.is_field_combat():
@@ -162,6 +190,57 @@ def wait_started(ui, spec, start):
         else:
             active = 0
     logger.info(f'T06 pl={spec.id}: no challenge HUD after 调查 at {start[:2]}')
+    ui._mg_diag(spec, 'after_investigate')
+    return False
+
+
+def _wait_for_melody(ui, spec, start, origin):
+    """PL20215 lit the first flower 3.3s after 调查. The sprite was still moving at 5.2s."""
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    # Give a visible transition time for the rest of the notes. Neither
+    # the particles nor the disappearing row ever authorize a sprint.
+    initial = Timer(5.).start()
+    extended = False
+    active = missing = 0
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(min(35., 5. + 2. * len(flowers(spec))))):
+        if not extended and initial.reached():
+            break
+        image = ui.device.image
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.appear(MG_STRONGHOLD_TREASURE)
+                or ui.is_mounted() or ui.is_flying() or ui.is_field_combat() or ui.is_combo()
+                or ui.is_auto_fighting() or enemy_bars(image)):
+            return False
+        fix = _position(ui)
+        if (not fix or fix.plane != spec.plane or math.dist(fix.position, start[:2]) > 2.5
+                or math.dist(fix.position, origin) > .5 or ui.field_special_kibo() is not None
+                or ui.field_kibo_plates() or _close_plate(image)):
+            return False
+        sample = image[120:540:8, 240:1060:8].tobytes()
+        if sample == previous:
+            continue
+        previous = sample
+        if _active(ui):
+            active += 1
+            if active >= 2:
+                return True
+            continue
+        active = 0
+        if extended:
+            continue
+        if _sprite_badge(image):
+            missing = 0
+            continue
+        rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image)
+                if 775 <= r.center[0] <= 915 and 310 <= r.center[1] <= 415]
+        if rows:
+            return False
+        missing += 1
+        if missing >= 2:
+            logger.info(f'T06 pl={spec.id}: sprite marker and row gone, waiting for the melody HUD')
+            extended = True
+    logger.info(f'T06 pl={spec.id}: no verified challenge HUD after investigation')
     ui._mg_diag(spec, 'after_investigate')
     return False
 

@@ -1857,6 +1857,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def solve_t09_spirit_steps(self, spec: MinigameSpec) -> str:
         """祭火之坛. Each 调查 toggles several fires, so a missed or repeated tap invalidates the plan."""
         from tasks.explore.minigames.altar import fire_child_plan
+        from tasks.explore.minigames.fire_approach import approach_first_fire
         from tasks.map.route.navmesh import WATER_TAG
 
         child = spec.type == 39
@@ -1940,6 +1941,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             for _ in self.loop(skip_first=False, timeout=4.2):
                 if not self.is_in_main():
                     return False
+                if walk is not None and (self.appear(POPUP_CONFIRM) or self.is_field_combat()):
+                    return False
                 if started and not active():
                     previous = None
                     continue
@@ -1984,8 +1987,25 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             # PL20239 spans 32 m; walking the full leg at 1.3 m/s can expire before
             # the last fire. Slow down for the close approach.
             speed = 'run' if math.dist(here, pos[:2]) > 9 else 'walk'
-            self._mg_move_to(spec.plane, pos, threshold=1.3, allow_fly=False, speed=speed, timeout=18.)
-            if not investigate(pos, child or i > 0):
+            short = approach_first_fire(self, spec, here, pos, walk) if not i and not child else None
+            if short is False:
+                return FAILED
+            if short is None:
+                self._mg_move_to(spec.plane, pos, threshold=1.3, allow_fly=False, speed=speed, timeout=18.)
+            investigated = investigate(pos, child or i > 0)
+            if not investigated and spec.id == 20239 and node.idx == 1 and not child and i > 0:
+                from tasks.explore.minigames.fire_facing import face_second_fire
+
+                facing = face_second_fire(self, spec, node)
+                if facing in (FAILED, SKIP):
+                    return facing
+                if facing == 'turned':
+                    if not investigate(pos, True):
+                        return FAILED
+                    investigated = True
+            if not investigated:
+                if short:
+                    return FAILED
                 # Landing on the first bowl can leave the character facing away. Approach from a
                 # different side, also walking around any intervening bowl in a row of fires.
                 here = location() if self.is_in_main() else None
@@ -2389,7 +2409,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 targets = [photo_route_target(t) if t.spawner == 21 else t for t in targets]
             gates = self.nav_gates_closed(pid)
             targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
-            if (any(t in t_list for t in (2, 12, 26, 28, 29, 31)) and self.nav_fly_has_stamina is not True
+            if (any(t in t_list for t in (2, 9, 12, 26, 28, 29, 31)) and self.nav_fly_has_stamina is not True
                     and self.nav_fly_plane_allowed(plane=pid)):
                 from tasks.explore.minigames.escort import escort_route_target
                 from tasks.explore.minigames.race_approach import race_route_target
@@ -2399,6 +2419,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 # The nest or the sign may have little space to land. Both
                 # the original challenge and the staging point must be accessible.
                 adjusted = {28: escort_route_target, 29: stronghold_route_target, 31: crate_route_target}
+                if 9 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                    from tasks.explore.minigames.fire_facing import fire_route_target
+
+                    adjusted[9] = lambda target: fire_route_target(self, target)
                 if 12 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
                     from tasks.explore.minigames.camp_marker import camp_marker_target
 

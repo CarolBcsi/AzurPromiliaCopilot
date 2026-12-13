@@ -163,7 +163,7 @@ def test_t09_no_unverified_shortcut_past_the_middle_fire(monkeypatch, bad):
                            height=lambda *a: 225. if bad == 'layer' else 228.)
     ui.nav_walk = lambda _: SimpleNamespace(line=lambda *a: line, mesh=None if bad == 'no_mesh' else mesh)
     ui.nav_flight_clear_of_gates = lambda *a: bad != 'wall'
-    ui.is_field_combat = lambda: bad == 'combat'
+    ui.is_field_combat = lambda: bad == 'combat' and len(ui.clicked) == 1
     original = ui.appear
 
     def appear(button, **kw):
