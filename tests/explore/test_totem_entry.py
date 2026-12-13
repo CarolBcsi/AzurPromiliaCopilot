@@ -10,16 +10,18 @@ from tasks.explore.minigames.data import minigame_spec
 from tasks.map.route.walk import load_walk
 
 
-@pytest.mark.parametrize('pl,here,yaw,facing,duration', [
-    (10222, (647.92, -257.92), 230., 308., 160),
-    (10223, (238.61, 89.53), 308., 123., 110),
+@pytest.mark.parametrize('pl,here,yaw,facing,duration,heading', [
+    (10222, (647.92, -257.92), 230., 308., 160, -50.),
+    (10223, (238.61, 89.53), 308., 123., 110, -10.),
+    (10223, (237.16, 90.12), 309., 314., 80, -195.),
 ])
 @pytest.mark.parametrize('case', [
     'ok', 'available', 'still_empty', 'one_read', 'one_build', 'frozen', 'moving', 'yaw', 'turned',
     'overlay', 'popup', 'battle', 'wild', 'rare', 'gate', 'lower', 'global', 'plane', 'unknown',
     'reset', 'remove', 'remove_then_build', 'mixed', 'shifted', 'wrong_text', 'off_centre', 'plate_after',
 ])
-def test_t16_face_base_once_then_require_a_stable_build_row(monkeypatch, pl, here, yaw, facing, duration, case):
+def test_t16_face_base_once_then_require_a_stable_build_row(
+        monkeypatch, pl, here, yaw, facing, duration, heading, case):
     spec = minigame_spec(pl)
     base = spec.object_world_pos(spec.objects_by_tag('base')[0])
     ui = Mock()
@@ -78,7 +80,7 @@ def test_t16_face_base_once_then_require_a_stable_build_row(monkeypatch, pl, her
     assert result is (case in ('ok', 'available'))
     ui._mg_move_to.assert_called_once_with(spec.plane, base, threshold=2.2, allow_fly=False, timeout=12.)
     if case in ('ok', 'still_empty', 'one_build', 'shifted', 'wrong_text', 'off_centre', 'plate_after'):
-        pulse.assert_called_once_with(ui.device, pytest.approx(-50. if pl == 10222 else -10., abs=2.), duration)
+        pulse.assert_called_once_with(ui.device, pytest.approx(heading, abs=2.), duration)
     else:
         pulse.assert_not_called()
     if result:

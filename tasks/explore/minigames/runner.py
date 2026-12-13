@@ -2409,7 +2409,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 targets = [photo_route_target(t) if t.spawner == 21 else t for t in targets]
             gates = self.nav_gates_closed(pid)
             targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
-            if (any(t in t_list for t in (2, 9, 12, 26, 28, 29, 31)) and self.nav_fly_has_stamina is not True
+            if (any(t in t_list for t in (2, 9, 12, 16, 26, 28, 29, 31)) and self.nav_fly_has_stamina is not True
                     and self.nav_fly_plane_allowed(plane=pid)):
                 from tasks.explore.minigames.escort import escort_route_target
                 from tasks.explore.minigames.race_approach import race_route_target
@@ -2430,6 +2430,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     # A confirmed pending marker permits a normal visit next time.
                     adjusted[12] = lambda t: (camp_marker_target(t) if t.ref == 10195
                                                and rec.entries.get(t.key, {}).get('status') == 'skipped' else t)
+                if 16 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                    from tasks.explore.minigames.totem_entry import totem_route_target
+
+                    adjusted[16] = lambda target: totem_route_target(self, target)
                 if 26 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
                     from tasks.explore.minigames.herd_route import herd_route_target
 

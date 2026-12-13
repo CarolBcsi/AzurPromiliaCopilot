@@ -11,6 +11,34 @@ from tasks.explore.minigames.totem import inspect_totem
 from tasks.map.world.world import DONE, FAILED
 
 
+@pytest.mark.parametrize('case', ['cn', 'jp', 'glider', 'unknown', 'gate', 'pad_gate'])
+def test_totem_sweep_checks_access_at_both_pedestal_and_landing(monkeypatch, case):
+    from dataclasses import replace
+
+    from tasks.explore.minigames import runner, totem_entry
+
+    target = minigame_spec(10222).to_route_target()
+    pad = replace(target, position=(target.position[0], target.position[1] + 2.))
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui.mg_rest_enabled = False
+    ui._region_options = lambda: (None, None, False)
+    ui.nav_fly_has_stamina = {'glider': True, 'unknown': None}.get(case, False)
+    ui.nav_fly_plane_allowed = lambda plane: True
+    blocked = {'gate': target.position, 'pad_gate': pad.position}.get(case)
+    ui.nav_gates_closed = lambda _: [SimpleNamespace(covers=lambda x, z: (x, z) == blocked)]
+    ui.bigmap_plane_set = MagicMock(return_value=False)
+    route = MagicMock(return_value=pad)
+    monkeypatch.setattr(totem_entry, 'totem_route_target', route)
+    monkeypatch.setattr(runner, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
+    monkeypatch.setattr(runner, 'minigame_targets', lambda *a, **k: [target])
+    ui.sweep_minigame_types([16], planes=[target.plane], record=SimpleNamespace(filter=list, save=MagicMock()))
+    if case in ('cn', 'pad_gate'):
+        route.assert_called_once_with(ui, target)
+    else:
+        route.assert_not_called()
+    assert ui.bigmap_plane_set.called == (blocked is None)
+
+
 def _drawer(rows):
     ui = MagicMock()
     ui.is_in_main.return_value = False

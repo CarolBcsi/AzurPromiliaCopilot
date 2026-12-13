@@ -1,5 +1,6 @@
 """Verify the build action on two pedestals where the player arrived facing away."""
 import math
+from dataclasses import replace
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -10,10 +11,68 @@ from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _samples
 from tasks.explore.minigames.camps import _close_plate, _protected
+from tasks.explore.minigames.data import minigame_spec
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.navmesh import WATER_TAG
+
+
+def _upper_floor(mesh, point, height):
+    """PL10222 has both a valley and a platform under the same map pin."""
+    layers = [t for t in mesh.candidates(point) if mesh.contains(t, point)]
+    if not layers:
+        return None
+    top = max(layers, key=lambda t: mesh.height(t, point))
+    y = float(mesh.height(top, point))
+    return y if mesh.tags[top] != WATER_TAG and abs(y - height) < .9 else None
+
+
+def totem_route_target(ui, target):
+    """Aim inside the PL10222 ledge. Keep the original base for interaction and rewards."""
+    if (target.ref != 10222 or target.plane != 100000 or game_lang() != 'cn'
+            or ui.nav_fly_has_stamina is not False or not ui.collectible_flight_enabled(target.plane)):
+        return target
+    spec = minigame_spec(target.ref)
+    if (not spec or spec.type != 16 or spec.forbid_fly or spec.forbid_mount
+            or target != spec.to_route_target()):
+        return target
+    bases = spec.objects_by_tag('base')
+    if len(bases) != 1 or bases[0].spawner != 6040970:
+        return target
+    base = spec.object_world_pos(bases[0])
+    if base[:2] != target.position or abs(base[2] - target.height) > .2:
+        return target
+    # 00:10 and 00:11: landing .75 m east and 2.21–2.43 m south
+    # put the player on the 213.4 m floor below the 255.8 m deck.
+    pad = base[0], base[1] + 2.
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return target
+    height = _upper_floor(mesh, pad, base[2])
+    if (height is None or ui.nav_gate_at(spec.plane, pad) or ui.nav_gate_at(spec.plane, target.position)
+            or ui._nav_target_has_roof(spec.plane, pad, height=height)):
+        return target
+
+    def clear(point):
+        line = walk.line(pad, point)
+        if line.water or line.steep or line.is_blocked or not ui.nav_flight_clear_of_gates(spec.plane, pad, point):
+            return False
+        return all(_upper_floor(mesh, p, base[2]) is not None for p in _samples(pad, point, .25))
+
+    for i in range(16):
+        angle = math.tau * i / 16
+        if not clear((pad[0] + 1.25 * math.sin(angle), pad[1] + 1.25 * math.cos(angle))):
+            return target
+    # Check the measured glide corridor as well as a circle around the new aim.
+    for south in (2.21, 2.43):
+        if not clear((pad[0] + .75, pad[1] - south)):
+            return target
+    route = mesh.route(pad, target.position, heights=(height, base[2]), radius=.2)
+    if route.status != 'mesh' or route.points != [target.position] or not clear(target.position):
+        return target
+    return replace(target, position=pad, height=height)
 
 
 def _pedestal_floor(ui, spec, here, base):
@@ -89,8 +148,14 @@ def face_pedestal(ui, spec, base):
             previous = None
             continue
         if stable and previous[3] is not None and abs(angle_diff(previous[3], fix.rotation)) < 12.:
-            logger.info(f'T16 pl={spec.id}: facing {fix.rotation:.0f}°, turn on foot towards {direction:.0f}°')
-            walk_pulse(ui.device, direction - fix.camera - GotoController.CONE_OFFSET, 110 if gap < .8 else 160)
+            duration = 110 if gap < .8 else 160
+            # PL10223 00:12:30: a 160ms reversal moved .95m from a
+            # 1.01m gap. Facing error went from 4° mid-turn to 66° at rest.
+            if spec.id == 10223 and .8 <= gap <= 1.15 and abs(angle_diff(direction, fix.camera)) >= 145.:
+                duration = 80
+            logger.info(f'T16 pl={spec.id}: facing {fix.rotation:.0f}°, turn on foot towards {direction:.0f}° '
+                        f'from {gap:.2f}m for {duration}ms')
+            walk_pulse(ui.device, direction - fix.camera - GotoController.CONE_OFFSET, duration)
             stepped = True
             previous = None
             continue
