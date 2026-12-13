@@ -65,7 +65,7 @@ def _close_plate(frame):
     return False
 
 
-def _purification_guard(ui):
+def _purification_guard(ui, pair_spec=None):
     """Keep inputs off during even weak plate hits in the grey purification effect."""
     if ui.field_special_kibo() is not None:
         logger.warning('T03: special kibo in the protection radius, leaving')
@@ -74,9 +74,16 @@ def _purification_guard(ui):
     if not plates:
         return None
     frame = ui.device.image
-    if (getattr(frame, 'shape', None) != (720, 1280, 3) or len(plates) != 1
+    if (getattr(frame, 'shape', None) != (720, 1280, 3)
             or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75)
             or _close_plate(frame) or ui.appear(POPUP_CONFIRM)):
+        return SKIP
+    if len(plates) != 1:
+        if pair_spec is not None and len(plates) == 2:
+            from tasks.explore.minigames.purification_glints import wait_for_pair
+
+            if wait_for_pair(ui, pair_spec, plates):
+                return 'wait_pair'
         return SKIP
     # PL20127 (262,201), PL20128 (756,145), PL20129 (342,71):
     # a floating speck scored .70–.72 but had neither cyan rim nor white
@@ -113,12 +120,13 @@ def _arrival_bars(ui, spec, reward):
             and fix.inlier >= .42 and math.dist(fix.position, reward[:2]) <= 2.5)
 
 
-def _observe(ui, waves, opening=False, arrival=False):
+def _observe(ui, waves, opening=False, arrival=False, spec=None):
     """Wait for two agreeing HUD reads. Return the number of waves cleared, or None off the challenge."""
     previous = None
     started = time.monotonic()
     turns = 0
     blocked = False
+    pair_seen = False
     clear_frames = 0
     last_sample = None
     timeout = 18. if opening else (12. if waves else 5.)
@@ -126,15 +134,25 @@ def _observe(ui, waves, opening=False, arrival=False):
     # Discarding the first meant only the following empty frames agreed.
     for _ in ui.loop(skip_first=arrival, timeout=timeout):
         if not ui.is_in_main():
+            if pair_seen:
+                return SKIP, None
             previous = None
             clear_frames = 0
             continue
         if waves:
-            guard = _purification_guard(ui)
+            pair_spec = spec if opening and waves == 3 and (pair_seen or previous == ('quiet', 0)) else None
+            guard = _purification_guard(ui, pair_spec)
             if guard == SKIP:
                 logger.warning('T03: protected kibo or plate detected, leaving')
                 return SKIP, None
-            if guard == 'wait':
+            if guard == 'wait_pair':
+                pair_seen = True
+            elif pair_seen:
+                from tasks.explore.minigames.purification_glints import opening_view
+
+                if guard is not None or not opening_view(ui, spec):
+                    return SKIP, None
+            if guard in ('wait', 'wait_pair'):
                 if not blocked:
                     logger.info('T03: weak plate signal in the field effect, waiting for clear frames')
                 previous = last_sample = None
@@ -185,8 +203,11 @@ def _observe(ui, waves, opening=False, arrival=False):
             # (PL10044, revisited after opening its chest). Wait for the wave objective.
             previous = None
             continue
+        if pair_seen and cleared != 0:
+            return SKIP, None
         state = ('combat' if combat else 'quiet', cleared)
         if previous == state:
+            pair_seen = False
             elapsed = time.monotonic() - started
             if opening and cleared is None and elapsed < 4.5:
                 # The landing and 3D field transition precede the wave objective.
@@ -1137,7 +1158,11 @@ def clear_camp(ui, spec):
     # 180s expired. Allow one last observation after a return walk, without
     # starting another fight, camera search or approach beyond the deadline.
     while returned or time.monotonic() < deadline:
-        state, cleared = _observe(ui, waves, bool(waves and not fights and not checked), arrival)
+        opening = bool(waves and not fights and not checked)
+        if opening and spec.id == 20126 and game_lang() == 'cn':
+            state, cleared = _observe(ui, waves, opening, arrival, spec)
+        else:
+            state, cleared = _observe(ui, waves, opening, arrival)
         arrival = False
         if chest_seen and state == SKIP:
             return _recheck_chest(ui, spec, reward, deadline)
