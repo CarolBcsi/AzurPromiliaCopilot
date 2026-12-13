@@ -89,9 +89,15 @@ def _purification_guard(ui):
         return SKIP
     tile = frame[y-12:y+13, x-12:x+13]
     red, green, blue = cv2.split(tile)
-    if (np.any(tile.min(axis=2) >= 175)
-            or np.any((cv2.subtract(blue, red) > 40) & (cv2.subtract(green, red) > 24))):
+    if np.any(tile.min(axis=2) >= 175):
         return SKIP
+    cyan = (cv2.subtract(blue, red) > 40) & (cv2.subtract(green, red) > 24)
+    if cyan.any():
+        # PL20128 at 2/3: the blue skill wash covered 450 of 625 pixels.
+        # Broad, almost uniform tint without a glyph is still a reason
+        # to stop and wait for fresh clean frames. A ring is not.
+        if not ui.is_combo() or cyan.mean() < .65 or float(cv2.subtract(blue, green)[cyan].std()) > 4.:
+            return SKIP
     return 'wait'
 
 
@@ -279,6 +285,15 @@ def _offset_camp(spec, reward, guard):
             and max(abs(spec.pos[2] - p[2]) for p in (guard, reward)) < 1.)
 
 
+def _offset_visit(ui, spec, point):
+    """Only a measured local visit counts. A successful move can finish short of the marker."""
+    if not ui._has_nav_context():
+        return False
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    return (getattr(fix, 'plane', None) == spec.plane and fix.local and fix.position is not None
+            and fix.similarity >= .68 and fix.inlier >= .42 and math.dist(fix.position, point[:2]) <= 1.4)
+
+
 def _camp_lookout(walk, spec, here):
     """Choose a dry approach from which the minimap arrow cannot cover the camp."""
     from tasks.map.minimap.radar import MIN_RADAR_RADIUS_PX
@@ -327,9 +342,12 @@ def _quiet_reentry(ui, spec, here, reward):
     from tasks.explore.minigames.marker import MarkerConfirmation
     from tasks.map.minimap.radar import minimap_check_target_icon
 
+    guards = _guards(spec) if spec.type == 12 else []
+    offset = len(guards) == 1 and _offset_camp(spec, reward, guards[0])
+
     def safe():
         return (ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat()
-                and (spec.type != 3 or not ui._mg_is_challenge_hud())
+                and (not (spec.type == 3 or offset) or not ui._mg_is_challenge_hud())
                 and not ui.is_combo() and not ui.is_auto_fighting() and not enemy_bars(ui.device.image)
                 and not _protected(ui) and not _close_plate(ui.device.image))
 
@@ -338,6 +356,8 @@ def _quiet_reentry(ui, spec, here, reward):
     if not safe():
         return SKIP
     if chest_indicators(ui):
+        return FAILED
+    if offset and (not _offset_visit(ui, spec, reward) or ui.interact_rows(CHEST_INTERACTIONS)):
         return FAILED
     pad = _camp_lookout(ui.nav_walk(spec.plane), spec, here)
     if not pad or not ui.nav_flight_clear_of_gates(spec.plane, here, pad[:2]):
@@ -350,6 +370,8 @@ def _quiet_reentry(ui, spec, here, reward):
     for _ in ui.loop(skip_first=False, timeout=5.):
         if not safe():
             return SKIP
+        if offset and chest_indicators(ui):
+            return FAILED
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
                 or math.dist(fix.position, pad[:2]) > 2.5):
@@ -358,10 +380,18 @@ def _quiet_reentry(ui, spec, here, reward):
             continue
         # A completed tent stays on the map with a separate tick. The old
         # tent-only radar reports "present" for both states (PL20066).
-        if marker.observe(ui.device.image, fix) is True and not spec.is_three_star:
+        confirmed = marker.observe(ui.device.image, fix)
+        if confirmed is True and not spec.is_three_star:
             logger.info(f'T{spec.type:02d} pl={spec.id}: verified prior completion tick at {fix.position}')
             ui._mg_checked_camp = spec.id
             return DONE
+        # PL10257 has already been checked on the square and at the chest.
+        # The generic tent radar cannot distinguish a tick, and returning
+        # from this lookout would revisit the same silent guard a third time.
+        if offset:
+            if confirmed is False:
+                return FAILED
+            continue
         seen = minimap_check_target_icon(ui.device.image, spec.plane, fix.position, spec.pos[:2], 'minigame')
         if seen is not None and previous and previous[0] == seen and math.dist(previous[1], fix.position) <= .4:
             logger.info(f'T{spec.type:02d} pl={spec.id}: marker present={seen} at {fix.position}')
@@ -413,6 +443,7 @@ def clear_camp(ui, spec):
     rechecked = False
     stepped_away = False
     checked_anchor = False
+    visited_anchor = False
     probed = False
     offset = _offset_camp(spec, reward, guards[0])
     # PL20282 finished its last step onto the unlocked chest just as the
@@ -493,6 +524,8 @@ def clear_camp(ui, spec):
             here = _position(ui)
         if here is None or math.dist(here, spec.pos[:2]) > spec.range:
             return FAILED
+        if offset and not fights and not visited_anchor and math.dist(here, spec.pos[:2]) <= 1.4:
+            visited_anchor = _offset_visit(ui, spec, spec.pos)
         if waves and not fights and cleared is None and not visited_core:
             # PL20129's route marker is 11.2 m away from the core of the
             # purification field. Check the actual trigger before visiting guards.
@@ -598,7 +631,11 @@ def clear_camp(ui, spec):
             quiet_purification = (waves and not wave_seen and not fights and visited_core
                                   and math.dist(here, reward[:2]) <= 1.8
                                   and not ui._mg_is_challenge_hud() and not ui.interact_rows(CHEST_INTERACTIONS))
-            if ((not waves or quiet_purification) and not fights and not stepped_away and not probed and not offset
+            # PL10257: even at 0.70 m from the reward the tent only projects
+            # 11 px from the arrow. A confirmed visit to the offset anchor
+            # and an empty reward site permit a single on-foot tick check.
+            if ((not waves or quiet_purification) and not fights and not stepped_away and not probed
+                    and (not offset or visited_anchor)
                     and spec.plane in (100000, 101000) and deadline - time.monotonic() > 52.):
                 probed = True
                 outcome = _quiet_reentry(ui, spec, here, reward)

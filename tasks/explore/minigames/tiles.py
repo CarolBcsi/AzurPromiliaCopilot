@@ -3,6 +3,7 @@ import math
 from collections import Counter
 from dataclasses import replace
 
+import cv2
 import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -15,6 +16,7 @@ from assets.explore.asset import (
     MG_TILE_RESET_BODY,
     MG_TILE_RESET_CHECK,
 )
+from module.base.button import get_button
 from module.ocr.ocr import DigitCounter
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
@@ -24,6 +26,30 @@ from tasks.map.route.walk import load_walk
 
 OCR_TILE_COUNT = DigitCounter((187, 249, 266, 274), name='OCR_TILE_COUNT')
 OCR_TILE_COUNT_TIGHT = DigitCounter((184, 248, 255, 276), name='OCR_TILE_COUNT_TIGHT')
+
+
+def _tile_hud_on_bright_ground(image):
+    """Confirm both HUD anchors against bright grass and crystals without permitting a click."""
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return False
+
+    def edges(gray):
+        return cv2.addWeighted(gray, 1.75, cv2.GaussianBlur(gray, (0, 0), 1.5), -.95, 0.)
+
+    # PL20208: 1/10 over the white grass. PL10193: 2/28 on a sunlit
+    # crystal. Both labels slide in from the left with the same offset.
+    offsets = []
+    for asset, threshold in ((MG_SUBMAP_CHALLENGE_CHECK, .68), (MG_SUBMAP_RESTART, .60)):
+        template = get_button(asset).templates[0]
+        x, y, right, bottom = template.search
+        gray = cv2.cvtColor(image[y:bottom, x:right], cv2.COLOR_RGB2GRAY)
+        match = cv2.matchTemplate(edges(gray), edges(template.image_luma), cv2.TM_CCOEFF_NORMED)
+        _, score, _, (u, v) = cv2.minMaxLoc(match)
+        dx, dy = x + u - template.area[0], y + v - template.area[1]
+        if score < threshold or not -6 <= dx <= 1 or abs(dy) > 1:
+            return False
+        offsets.append((dx, dy))
+    return math.dist(*offsets) <= 1.
 
 
 def _tile_reset_dialog(image):
@@ -138,9 +164,10 @@ def _lit_entry_pair(image, fix, entry, incoming, neighbours):
     # PL10193: the near side of the board extends past the screen. A side-on
     # view of the approach leaves both flanks and the far pad in frame.
     direction = fix.camera + GotoController.CONE_OFFSET
-    if not 65. <= abs(angle_diff(bearing(entry, incoming), direction)) <= 115.:
+    if not 62. <= abs(angle_diff(bearing(entry, incoming), direction)) <= 115.:
         return False
     samples = {}
+    blue = {}
     for tile in [entry, *neighbours]:
         distance = math.dist(fix.position, tile[:2])
         angle = math.radians(bearing(fix.position, tile) - direction)
@@ -149,12 +176,22 @@ def _lit_entry_pair(image, fix, entry, incoming, neighbours):
         y = round(592 - 56 * distance * math.cos(angle))
         if 388 <= y <= 660 and 340 <= x <= 925:
             samples[tile] = float(np.median(image[y - 13:y + 14, x - 17:x + 18]))
+            crop = image[y - 24:y + 25, x - 28:x + 29]
+            blue[tile] = float(np.median(cv2.subtract(crop[:, :, 2], crop[:, :, 0])))
     if incoming not in samples or entry not in samples:
         return False
     a, b = samples.pop(entry), samples.pop(incoming)
     # The counter proves two pads are lit. Reject an equally bright rival,
     # occlusion, or a scene change instead of assuming a fixed light colour.
-    return len(samples) >= 2 and abs(a - b) <= 35. and min(a, b) >= max(samples.values()) + 15.
+    if len(samples) < 2 or abs(a - b) > 35.:
+        return False
+    if min(a, b) >= max(samples.values()) + 15.:
+        return True
+    # PL10193 at noon: unlit stone was as bright as a lit tile. Both
+    # lit pads instead carried a blue glow (B-R 31..53 versus 15..20).
+    first, second = blue.pop(entry), blue.pop(incoming)
+    return (min(a, b) >= 150 and abs(first - second) <= 15
+            and min(first, second) >= max(30., max(blue.values()) + 12.))
 
 
 def claim_tile_chest(ui, spec, *, resume=False):
@@ -382,7 +419,8 @@ class TileWalk:
     def _count(self):
         ui = self.ui
         self._hud = (ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.78)
-                     or ui.appear(MG_SUBMAP_RESTART, similarity=0.78))
+                     or ui.appear(MG_SUBMAP_RESTART, similarity=0.78)
+                     or _tile_hud_on_bright_ground(ui.device.image))
         if not self._hud:
             return None
         count, _, total = OCR_TILE_COUNT.ocr_single_line(ui.device.image)
@@ -523,7 +561,8 @@ class TileWalk:
             if not ui.is_in_main() or ui.is_mounted() or ui.is_flying():
                 return None
             fix = ui.minimap.update(ui.device.image, rotation=False)
-            if (not located(fix, entry) or math.dist(fix.position, entry[:2]) > .48
+            if (not located(fix, entry) or math.dist(fix.position, entry[:2]) > .65
+                    or any(math.dist(fix.position, p[:2]) <= .85 for p in neighbours)
                     or abs(angle_diff(fix.camera, before.camera)) > 8.
                     or self._count() != (2, self.total)
                     or not _lit_entry_pair(ui.device.image, fix, entry, incoming, neighbours)):

@@ -13,7 +13,9 @@ from tasks.map.route.walk import load_walk
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 
-@pytest.mark.parametrize('pl, here', [(20066, (355.12, 954.64)), (20314, (64.87, 1128.04))])
+@pytest.mark.parametrize('pl, here', [
+    (20066, (355.12, 954.64)), (20314, (64.87, 1128.04)), (10257, (-453.17, 318.01)),
+])
 def test_surveyed_lookout_is_dry_and_outside_the_player_arrow(pl, here):
     spec = minigame_spec(pl)
     walk = load_walk(spec.plane)
@@ -125,3 +127,92 @@ def test_one_tick_on_a_disappearing_tent_cannot_confirm(monkeypatch):
     monkeypatch.setattr('tasks.explore.minigames.marker.completed_marker', ticks)
     assert camps._quiet_reentry(ui, spec, chest[:2], chest) == FAILED
     assert not ui.chest_count
+
+
+def _offset_session(monkeypatch, states, bad=None):
+    import numpy as np
+
+    from assets.explore.marker.asset import MG_MARKER_COMPLETE, MG_MARKER_PENDING
+    from module.base.button import get_button
+    from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
+
+    ui, _, _, _ = _session(monkeypatch, states)
+    spec = minigame_spec(10257)
+    chest = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
+    guard = camps._guards(spec)[0]
+    here = (-453.17, 318.01)  # 06:54:42.765. The old view still had the player arrow covering the tent.
+    pad = (-444.655, 336.285, 104.595)
+    mp = load_map(spec.plane)
+    assert math.dist(here, spec.pos[:2]) * mp.px_per_m < MIN_RADAR_RADIUS_PX
+    assert math.dist(here, chest[:2]) < .75 and math.dist(here, guard[:2]) < 1.1
+    ui.minimap.position = (-457.38, 325.02)
+    ui._mg_is_challenge_hud.return_value = bad == 'active'
+    ui.interact_rows.return_value = [object()] if bad == 'row' else []
+    ui.nav_flight_clear_of_gates.return_value = bad != 'gate'
+    ui.minimap.update.side_effect = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, plane=spec.plane,
+        local=not (bad == 'global' and ui.minimap.position == spec.pos[:2]),
+        similarity=.96, inlier=.72,
+    )
+    ui.field_special_kibo.side_effect = lambda: (
+        'special' if bad == 'special' and ui.minimap.position == pad[:2] else None)
+    ui.field_kibo_plates.side_effect = lambda: [object()] if bad == 'wild' and ui.minimap.position == pad[:2] else []
+
+    def move(plane, target, **kw):
+        assert plane == spec.plane and not kw['allow_fly']
+        if target == spec.pos and bad == 'short':
+            return True
+        ui.minimap.position = here if target == guard else target[:2]
+        return True
+
+    def frames(**kw):
+        if ui.minimap.position != pad[:2]:
+            yield from range(4)
+            return
+        xy = mp.world_to_image(*spec.pos[:2])
+        player = mp.world_to_image(*pad[:2])
+        x, y = [round(a + b + c - d) for a, b, c, d in zip(MINIMAP_CENTER, MINIMAP_CENTER_OFFSET, xy, player)]
+        if bad == 'neighbour':
+            x += 16
+        for state in states:
+            ui.device.image = np.full((720, 1280, 3), (82, 124, 98), np.uint8)
+            if state is not None:
+                face = MG_MARKER_COMPLETE if state else MG_MARKER_PENDING
+                ui.device.image[y - 10:y + 11, x - 8:x + 9] = get_button(face).templates[0].image
+            yield None
+
+    ui.loop.side_effect = frames
+    ui._mg_move_to.side_effect = move
+    monkeypatch.setattr(camps, '_camp_lookout', lambda *args: pad)
+    monkeypatch.setattr('tasks.chest.indicator.chest_indicators',
+                        lambda _: [object()] if bad == 'indicator' and ui.minimap.position == pad[:2] else [])
+    monkeypatch.setattr('tasks.map.minimap.radar.minimap_check_target_icon',
+                        lambda *a: pytest.fail('A generic tent cannot verify an offset challenge'))
+    return ui, spec, pad
+
+
+@pytest.mark.parametrize('states,expected', [
+    ([True, True], DONE), ([None, True, True], DONE), ([True, None, True], FAILED), ([False, False], FAILED),
+])
+def test_10257_rechecks_the_specific_tent_only_after_both_site_visits(monkeypatch, states, expected):
+    ui, spec, pad = _offset_session(monkeypatch, states)
+    assert camps.clear_camp(ui, spec) == expected
+    assert [c.args[1] for c in ui._mg_move_to.call_args_list] == [spec.pos, camps._guards(spec)[0], pad]
+    if expected == DONE:
+        assert ui._mg_checked_camp == spec.id
+    else:
+        assert '_mg_checked_camp' not in vars(ui)
+    assert not ui.chest_count
+    ui.field_fight.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    'short', 'global', 'gate', 'active', 'row', 'special', 'wild', 'indicator', 'neighbour',
+])
+def test_10257_unconfirmed_marker_or_protected_observation_cannot_count(monkeypatch, bad):
+    ui, spec, pad = _offset_session(monkeypatch, [True, True], bad=bad)
+    assert camps.clear_camp(ui, spec) in (FAILED, SKIP)
+    if bad in ('short', 'global', 'gate', 'active', 'row'):
+        assert all(c.args[1] != pad for c in ui._mg_move_to.call_args_list)
+    assert not ui.chest_count
+    ui.field_fight.assert_not_called()

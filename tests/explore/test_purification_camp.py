@@ -228,6 +228,27 @@ def test_t03_20127_wait_for_three_fresh_clean_frames_then_two_new_wave_reads(mon
     ui.camera_set.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', ['glyph', 'partial', 'contrast', 'no_combo', 'strong', 'special', None])
+def test_t03_20128_blue_effect_never_permits_action_on_a_suspect_frame(monkeypatch, bad):
+    ui = _grey_field(monkeypatch, [])
+    tile = ui.device.image[222:247, 383:408]
+    tile[:18] = (76, 103, 158)
+    ui.field_kibo_plates.return_value = [SimpleNamespace(icon=(395, 234), similarity=.86 if bad == 'strong' else .70)]
+    if bad == 'glyph':
+        tile[12, 12] = 241
+    elif bad == 'partial':
+        tile[:8] = (77, 97, 124)
+    elif bad == 'contrast':
+        tile[:8, :, 2] += 18
+    elif bad == 'no_combo':
+        ui.is_combo.return_value = False
+    elif bad == 'special':
+        ui.field_special_kibo.return_value = ('shiny',)
+    assert camps._purification_guard(ui) == (SKIP if bad else 'wait')
+    ui.field_fight.assert_not_called()
+    ui.camera_set.assert_not_called()
+
+
 @pytest.mark.parametrize('status', [DONE, SKIP, FAILED])
 def test_t03_20120_empty_core_requires_a_real_completion_tick(monkeypatch, status):
     ui, spec = _playback(monkeypatch, 20120, [('quiet', None), ('quiet', None)])

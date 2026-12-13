@@ -352,6 +352,61 @@ def test_10193_two_lit_tiles_cannot_identify_the_approach_alone(monkeypatch, bad
     walk.ui.appear_then_click.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', ['', 'rival', 'one', 'too_far', 'wrong_count'])
+def test_10193_daylight_needs_two_blue_lit_pads_and_two_duller_neighbours(bad):
+    import numpy as np
+
+    walk, path = _enclosed_board()
+    here = (-251.82, -321.22) if bad != 'too_far' else (-251.76, -321.34)
+    walk.ui.minimap.update = Mock(side_effect=[
+        SimpleNamespace(plane=100000, camera=85.6, position=p, local=True, similarity=.97, inlier=.69)
+        for p in [(-251.22, -321.37), here, here]
+    ])
+    # 15:18:55: both lit and unlit stones are about as bright as the grass.
+    frame = np.full((720, 1280, 3), (184, 187, 200), dtype=np.uint8)
+    frame[582:635, 535:594] = (178, 191, 216)
+    if bad != 'one':
+        frame[545:599, 731:793] = (173, 188, 218)
+    if bad == 'rival':
+        frame[505:562, 430:495] = (173, 188, 218)
+    walk.ui.device.image = frame
+    walk._count = Mock(side_effect=[(2, 28), (1, 28) if bad == 'wrong_count' else (2, 28)])
+    result = walk._entered_pair(path)
+    if bad:
+        assert result is None
+    else:
+        assert result[:2] == [path[5], path[0]]
+        assert len(result) == len(set(result)) == 28 and set(result) == set(path)
+    walk.ui.appear_then_click.assert_not_called()
+    walk.ui._mg_move_to.assert_not_called()
+
+
+@pytest.mark.parametrize('shift, second_shift, valid', [(0, 0, True), (-5, -5, True), (0, -4, False),
+                                                         (0, None, False), (None, 0, False)])
+def test_20208_bright_grass_counter_requires_two_registered_anchors(monkeypatch, shift, second_shift, valid):
+    import numpy as np
+
+    from module.base.button import get_button
+    from tasks.explore.minigames import tiles
+
+    walk, _ = _board(20208)
+    frame = np.full((720, 1280, 3), 191, dtype=np.uint8)
+    for asset, offset in ((tiles.MG_SUBMAP_CHALLENGE_CHECK, shift), (MG_SUBMAP_RESTART, second_shift)):
+        if offset is not None:
+            template = get_button(asset).templates[0]
+            x, y, right, bottom = template.area
+            frame[y:bottom, x + offset:right + offset] = template.image
+    walk.ui.appear = lambda *a, **k: False
+    walk.ui.device.image = frame
+    monkeypatch.setattr(OCR_TILE_COUNT, 'ocr_single_line', lambda _: (1, 9, 10))
+    assert walk._count() == ((1, 10) if valid else None)
+    monkeypatch.setattr(OCR_TILE_COUNT, 'ocr_single_line', lambda _: (1, 27, 28))
+    monkeypatch.setattr(OCR_TILE_COUNT_TIGHT, 'ocr_single_line', lambda _: (1, 27, 28))
+    assert walk._count() is None
+    assert not tiles._tile_hud_on_bright_ground(frame[:500])
+    walk.ui.appear_then_click.assert_not_called()
+
+
 def test_10193_solves_only_the_unlit_remainder_from_the_actual_starter():
     walk, path = _enclosed_board()
     walk._count = Mock(side_effect=[None, (2, 28), (2, 28)])
