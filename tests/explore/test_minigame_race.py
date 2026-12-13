@@ -553,12 +553,13 @@ class MountReplay:
     """Integrate requested joystick headings. Count seeds on the game side, independently of controller progress."""
 
     def __init__(self, clock, pl, *, frame=.4, speed=race.MountMotion.RUN_SPEED, reject=None, stuck=False,
-                 always_miss=False):
+                 always_miss=False, lag=race.MountMotion.INPUT_LAG):
         self.clock = clock
         self.course = race.Course.from_spec(minigame_spec(pl))
         # PL10048 at 11:03:09 and PL10039 at 09:13:12, after the automatic starting movement.
         self.pos = {10048: (-498.5, -86.7), 10039: (-402.82, -457.23)}.get(pl, self.course.start[:2])
         self.frame, self.speed = frame, speed
+        self.lag = lag
         self.reject = reject
         self.stuck = stuck
         self.always_miss = always_miss
@@ -617,9 +618,8 @@ class MountReplay:
             timeout.start()
         start = self.clock.now
         while self.clock.now - start < self.course.limit + 1.:
-            lag = race.MountMotion.INPUT_LAG
-            self._move(lag, self.applied)
-            self._move(self.frame - lag, self.heading)
+            self._move(self.lag, self.applied)
+            self._move(self.frame - self.lag, self.heading)
             self.applied = self.heading
             self.clock.tick(self.frame)
             self.frames += 1
@@ -668,6 +668,38 @@ def test_t02_boost_can_cover_two_nearby_seeds_in_one_slow_frame(clock, monkeypat
     assert model.run(monkeypatch)
     assert model.visits == list(range(1, len(model.course.seeds) + 1))
     model.ui.joystick.__exit__.assert_called_once()
+
+
+@pytest.mark.parametrize('pl', [s.id for s in minigame_specs(types=[2]) if race.Course.from_spec(s).kind in (0, 2)])
+@pytest.mark.parametrize('lag', [.1, .3])
+def test_t02_boost_and_delayed_steering_on_ground_and_water(clock, monkeypatch, pl, lag):
+    # One second at 13.4 m/s exceeds the normal 12 m interpolation window.
+    # PL10048 can pass the first two seeds together and PL10039 the final pair.
+    model = MountReplay(clock, pl, frame=1., speed=13.4, lag=lag)
+    assert model.run(monkeypatch)
+    assert model.visits == list(range(1, len(model.course.seeds) + 1))
+    model.ui._mg_claim_all_rewards.assert_not_called()
+    model.ui.joystick.__exit__.assert_called_once()
+
+
+@pytest.mark.parametrize('previous,here,interval,expected', [
+    ((0, 0), (0, 13.4), 1., True), ((0, 0), (0, 13.4), .3, False),
+    ((0, 0), (0, 13.4), 1.8, False), ((0, 0), (0, 20.), 1., False),
+    ((2., 0), (2., 13.4), 1., False), (None, (0, 13.4), 1., False),
+])
+def test_t02_extended_crossing_must_be_close_and_physically_plausible(previous, here, interval, expected):
+    assert race._boost_crossing(previous, here, (0., 6., 0.), interval) is expected
+    assert not race.crossed(previous, here, (0., 6., 0.))
+
+
+@pytest.mark.parametrize('previous,here,interval,expected', [
+    ((0., 0.), (0., 14.), 1., True), ((0., 0.), (0., 11.), 1., False),
+    ((10., 2.), (0., 14.), 1., False), ((0., 10.), (0., 15.), 1., False),
+    ((0., 0.), (0., 14.), .25, False), (None, (0., 14.), 1., False),
+])
+def test_t02_final_pair_must_cross_in_order_and_end_inside_last_seed(previous, here, interval, expected):
+    course = race.Course((0, 0, 0), (0, 0, 0), ((0, 5, 0), (0, 14, 0)), 0, 30, 50)
+    assert race._finish_pair(previous, here, course, interval) is expected
 
 
 @pytest.mark.parametrize('pl', [10048, 10039, 20117])

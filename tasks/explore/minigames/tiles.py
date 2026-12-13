@@ -6,7 +6,14 @@ from dataclasses import replace
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
+from assets.explore.asset import (
+    MG_BOWLING_LEAVE,
+    MG_SUBMAP_CHALLENGE_CHECK,
+    MG_SUBMAP_RESTART,
+    MG_TILE_RESET_BODY,
+    MG_TILE_RESET_CHECK,
+)
 from module.ocr.ocr import DigitCounter
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
@@ -16,6 +23,15 @@ from tasks.map.route.walk import load_walk
 
 OCR_TILE_COUNT = DigitCounter((187, 249, 266, 274), name='OCR_TILE_COUNT')
 OCR_TILE_COUNT_TIGHT = DigitCounter((184, 248, 255, 276), name='OCR_TILE_COUNT_TIGHT')
+
+
+def _tile_reset_dialog(image):
+    """The button is shared with bowling. The title and question must both be specific to this action."""
+    from tasks.explore.minigames.runner import OCR_MG_DIALOG
+
+    rows = (''.join(str(r.ocr_text or '').split()) for r in OCR_MG_DIALOG.detect_and_ocr(image))
+    texts = [s for s in rows if s not in ('X', 'x', '×')]
+    return texts == ['放弃挑战', '是否要放弃当前挑战', '取消', '放弃挑战']
 
 
 def entry_approach(path, plane=None):
@@ -83,7 +99,7 @@ def tile_portals(spec):
     return {start: end for pair in pairs.values() if len(pair) == 2 for start, end in (pair, pair[::-1])}
 
 
-def _toward_next(here, tile, following):
+def _toward_next(here, tile, following, *, margin=.55):
     """Already past this centre but still following the next segment, before the next centre."""
     dx, dz = following[0] - tile[0], following[1] - tile[1]
     length = math.hypot(dx, dz)
@@ -92,7 +108,26 @@ def _toward_next(here, tile, following):
     px, pz = here[0] - tile[0], here[1] - tile[1]
     along = (px * dx + pz * dz) / length
     lateral = abs(px * dz - pz * dx) / length
-    return 0.1 <= along <= length * 0.70 and lateral <= 0.55
+    return 0.1 <= along <= length * 0.70 and lateral <= margin
+
+
+def _at_portal_exit(pos, exit_tile, following):
+    """A short coast is admissible only on the segment leaving the paired pad."""
+    return (math.dist(pos, exit_tile[:2]) <= .70
+            or (following is not None and _toward_next(pos, exit_tile, following, margin=.35)))
+
+
+def _corner_aim(here, incoming, previous, target):
+    """Rejoin a right-angle turn after sliding straight beyond its vertex."""
+    if not (1.2 <= math.dist(incoming[:2], previous[:2]) <= 1.8
+            and 1.2 <= math.dist(previous[:2], target[:2]) <= 1.8
+            and .72 < math.dist(here, previous[:2]) <= 1.02):
+        return None
+    along = bearing(incoming, previous)
+    if (abs(angle_diff(bearing(previous, here), along)) > 15.
+            or not 80. <= abs(angle_diff(bearing(previous, target), along)) <= 100.):
+        return None
+    return tuple(a + .2 * (b - a) for a, b in zip(previous[:2], target[:2]))
 
 
 def claim_tile_chest(ui, spec, *, resume=False):
@@ -149,6 +184,9 @@ class TileWalk:
         self._last_heading = None
         self._following = None
         self._retry_starter = False
+        self._corner = None
+        self._expected = None
+        self._edge = None
 
     def _pulse(self, heading, seconds, *, hop=False):
         walk_pulse(self.ui.device, heading, round(seconds * 1000), hop=hop)
@@ -159,11 +197,14 @@ class TileWalk:
         # Reuse the last counter frame as the first of two fixes. The new frame must
         # still agree before the next pulse. No extra screenshots just for a turn.
         last, self._last_fix = self._last_fix, None
+        corner, self._corner = self._corner, None
+        edge, self._edge = self._edge, None
         origin = None
         seconds = 0.
         pulses = 0
         hopped = False
         settling = None
+        entered = False
         for _ in ui.loop(skip_first=False, timeout=18.0 if previous is None else 10.0):
             if not ui.is_in_main():
                 return False
@@ -171,37 +212,74 @@ class TileWalk:
                 continue
             fix = ui.minimap.update(ui.device.image, rotation=False)
             here = fix.position
-            if here is None or fix.similarity < 0.68 or fix.inlier < 0.42:
+            if here is None or fix.similarity < 0.68 or fix.inlier < 0.42 or not getattr(fix, 'local', True):
                 last = None
                 continue
             # Do not steer off a single frame of coasting, a frozen global fix or an occluded minimap.
             prior, last = last, fix
             if prior is None or math.dist(prior.position, here) > 0.45:
                 continue
-            if portal and math.dist(here, portal[:2]) <= 0.70:
-                return True
             dist = math.dist(here, target[:2])
-            if dist <= 0.58:
-                if portal:
+            if portal:
+                # PL20208: entrance and exit are 5.25m apart. The counter
+                # stays at 3/10 through the transfer and the following double
+                # tile. Only two positions at the exit prove the transfer.
+                if _at_portal_exit(here, portal, self._following):
+                    if _at_portal_exit(prior.position, portal, self._following):
+                        logger.info(f'T08 pl={self.spec.id}: portal exit at {here}, expected {portal[:2]}')
+                        return True
                     continue
+                # A stale image of the approach during the warp must not
+                # prompt a second push or a walk back across the board.
+                if dist <= .58:
+                    entered = True
+                if entered:
+                    continue
+            elif dist <= 0.58:
                 return True
+            elif pulses and self._expected and dist <= .80 and self._count() == self._expected:
+                # The minimap rounds to ~0.8m. PL10176 lit 1/29 at .61m
+                # and a centring push triggered tile two. PL20208 lit 5/10
+                # at .78m on the return to a double tile. Require a real
+                # increment and exclude any competing pad beside the segment.
+                rivals = (self.spec.object_world_pos(o) for o in self.spec.objects
+                          if o.spawner in (6040720, 8001520))
+                if all(math.dist(here, p[:2]) > .85 for p in rivals if p not in (previous, target)):
+                    logger.info(f'T08 pl={self.spec.id}: lit at {dist:.2f}m from centre, checking {self._expected}')
+                    self._edge = target, self._expected
+                    return True
             # PL20082: 8/18 was lit and the player had already travelled 0.90 m
             # towards tile 9. Backtracking to the centre would risk a second touch.
             # _progress still requires the correct count on this and another frame.
-            if pulses and self._following and dist <= 1.10 and _toward_next(here, target, self._following):
+            if (not portal and pulses and self._following and dist <= 1.10
+                    and _toward_next(here, target, self._following)):
                 logger.info(f'T08 pl={self.spec.id}: coasted towards next tile, checking counter at {here}')
                 return True
             if previous is not None and (dist > 2.4 or math.dist(here, previous[:2]) > 2.25):
                 logger.warning(f'T08 pl={self.spec.id}: off path at {here}, expected {target[:2]}')
                 return False
+            correction = None
             if previous is not None:
                 # The player must stay on the one-cell segment. PL20082 slid onto tile 9
                 # during turn 11 -> 12. Both endpoint distances alone still looked legal.
                 dx, dz = target[0] - previous[0], target[1] - previous[1]
                 lateral = abs(dx * (here[1] - previous[1]) - dz * (here[0] - previous[0]))
-                if lateral > 0.72 * math.hypot(dx, dz):
-                    logger.warning(f'T08 pl={self.spec.id}: left tile segment at {here}, expected {target[:2]}')
-                    return False
+                # PL20082: 8/18 appeared at (116.38,1155.39), .74m
+                # outside the centre line. Only allow the *start* of the
+                # next stride from that edge, while the same count is shown.
+                margin = .72
+                if (edge and not pulses and previous == edge[0] and math.dist(here, previous[:2]) <= .80
+                        and self._count() == edge[1]):
+                    margin = .80
+                if lateral > margin * math.hypot(dx, dz):
+                    # PL20082: 9/18 was confirmed at (114.56,1155.40), then
+                    # the player coasted another 0.64m before turning. Never
+                    # recover a sideways slip during a pulse or a changed count.
+                    if corner and not pulses:
+                        correction = _corner_aim(here, corner[0], previous, target)
+                    if not correction or self._count() != corner[1]:
+                        logger.warning(f'T08 pl={self.spec.id}: left tile segment at {here}, expected {target[:2]}')
+                        return False
             # PL10172: the hop uses the third pulse but ends 0.60 m from the centre with
             # 1/14 lit. Spend one short step centring on the starter before the first turn.
             if pulses >= 3:
@@ -210,6 +288,14 @@ class TileWalk:
                     logger.info(f'T08 pl={self.spec.id}: stopped at {here}, {dist:.2f}m off, count={count}')
                     return False
             if fix.camera is None or prior.camera is None or abs(angle_diff(fix.camera, prior.camera)) > 15.:
+                continue
+            if correction:
+                heading = bearing(here, correction) - (fix.camera + GotoController.CONE_OFFSET)
+                logger.info(f'T08 pl={self.spec.id}: rejoin corner from {here}, stick={heading:.0f}')
+                self._pulse(heading, .40)
+                settling = Timer(.55).start()
+                last = None
+                pulses += 1
                 continue
             hop = False
             if origin is not None:
@@ -294,8 +380,13 @@ class TileWalk:
             if count == previous == (completed, self.total):
                 if not final and hasattr(self.ui, 'minimap'):
                     fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
-                    if fix.position is not None and fix.similarity >= 0.68 and fix.inlier >= 0.42:
+                    if (fix.position is not None and fix.similarity >= 0.68 and fix.inlier >= 0.42
+                            and getattr(fix, 'local', True)):
                         self._last_fix = fix
+                        if (len(visited) >= 2 and visited[-1] not in self.portals
+                                and visited[-2] not in self.portals and required[visited[-1]] == 1
+                                and math.dist(fix.position, visited[-1][:2]) <= 1.02):
+                            self._corner = visited[-2], count
                 return True
             previous = count
         # Completion can dismiss the goal before the last read. A chest at its own position
@@ -318,16 +409,38 @@ class TileWalk:
                 break
         else:
             return False
-        # No blind confirmation on an overlay. Resume only from a new start or a cleared board.
+        # PL20082: 重新挑战 first opens 放弃挑战. Only accept that exact
+        # question immediately after our own restart of an unfinished board.
+        # The exchange alone never establishes a reset or a completion.
         previous = None
-        for _ in ui.loop(skip_first=False, timeout=6.):
+        matching = 0
+        accepted = False
+        for _ in ui.loop(skip_first=False, timeout=10.):
             if not ui.is_in_main():
                 previous = None
+                if accepted or ui.device.image is None:
+                    continue
+                if ui.appear(POPUP_CONFIRM):
+                    return False
+                if not all(ui.appear(a) for a in (
+                        MG_TILE_RESET_CHECK, MG_TILE_RESET_BODY, POPUP_CANCEL, MG_BOWLING_LEAVE)):
+                    matching = 0
+                    continue
+                matching += 1
+                if matching >= 2:
+                    if not _tile_reset_dialog(ui.device.image):
+                        return False
+                    ui.device.click(MG_BOWLING_LEAVE)
+                    accepted = True
                 continue
+            matching = 0
             count = self._count()
+            if count and count != before and count != (1, before[1]):
+                return False
             reset = not self._hud or count == (1, before[1])
             fix = ui.minimap.update(ui.device.image, rotation=False)
-            if not reset or fix.position is None or fix.similarity < 0.68 or fix.inlier < 0.42:
+            if (not reset or fix.position is None or fix.similarity < 0.68 or fix.inlier < 0.42
+                    or not getattr(fix, 'local', True)):
                 previous = None
                 continue
             if previous is not None and math.dist(previous, fix.position) <= 0.45:
@@ -350,6 +463,8 @@ class TileWalk:
     def _walk(self, path):
         ui = self.ui
         self._last_fix = self._last_heading = None
+        self._corner = None
+        self._edge = None
         self._retry_starter = False
         here = ui.minimap.position
         entry = path[0]
@@ -367,9 +482,14 @@ class TileWalk:
                 return False
         visited = []
         previous = None
+        completed = 0
         for index, tile in enumerate(path, 1):
-            self._following = (path[index] if 1 < index < len(path) and tile not in self.portals
-                               and path.count(tile) == 1 else None)
+            self._expected = None
+            if tile not in self.portals and tile not in path[index:]:
+                completed += 1
+                if index > 1 or not started:
+                    self._expected = completed, self.total
+            self._following = path[index] if 1 < index < len(path) and path.count(tile) == 1 else None
             if not self._step(tile, previous):
                 logger.warning(f'T08 pl={self.spec.id}: stopped at step {index}/{len(path)}')
                 return False

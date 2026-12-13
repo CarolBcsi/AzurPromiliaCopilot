@@ -25,9 +25,18 @@ if TYPE_CHECKING:
     from tasks.explore.minigames.runner import WorldMinigames
 
 
+class RescueCounter(DigitCounter):
+    """The rescue objectives are binary. Recover only the witnessed 0/1 slash substitution."""
+
+    def format_result(self, result):
+        if ''.join(result.split()) == '011':
+            return 0, 1, 1
+        return super().format_result(result)
+
+
 # Both goals are under the minimap on the normal world HUD. Only read their counters.
-OCR_RESCUED = DigitCounter((111, 252, 149, 274), name='OCR_T28_RESCUED')
-OCR_ESCORTED = DigitCounter((151, 282, 190, 303), name='OCR_T28_ESCORTED')
+OCR_RESCUED = RescueCounter((111, 252, 149, 274), name='OCR_T28_RESCUED')
+OCR_ESCORTED = RescueCounter((151, 282, 190, 303), name='OCR_T28_ESCORTED')
 # With the task line included, the slash stays legible at night (narrow crop read 0/3 as 013).
 OCR_HERD = DigitCounter((23, 248, 147, 274), name='OCR_T26_HERD')
 OCR_HERD_SCORE = DigitCounter((555, 94, 720, 159), name='OCR_T26_HERD_SCORE')
@@ -62,6 +71,33 @@ def _escort_progress(ui: WorldMinigames, wait_s=3.0, wait_rescue=False) -> tuple
             return previous
         previous = rescued, escorted
     return None
+
+
+def _land_at_trigger(ui, spec, trigger):
+    """PL20402: a dash after the approach left both flight controls up throughout the fight."""
+    if not ui.is_flying():
+        return True
+    logger.info(f'T28 pl={spec.id}: still flying at the trigger, landing before checking objectives')
+    if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.field_special_kibo() is not None:
+        return False
+    if not ui.ensure_on_foot():
+        return False
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(5., count=2)):
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.field_special_kibo() is not None:
+            return False
+        if ui.is_flying() or ui.is_mounted():
+            previous = None
+            continue
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (not fix.local or fix.plane != spec.plane or fix.position is None
+                or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, trigger[:2]) > 4.):
+            previous = None
+            continue
+        if previous is not None and math.dist(previous, fix.position) <= .35:
+            return True
+        previous = fix.position
+    return False
 
 
 def _escort_ambush(spec: MinigameSpec):
@@ -264,6 +300,72 @@ def claim_escort_chest(ui: WorldMinigames, spec: MinigameSpec) -> bool:
     return False
 
 
+def _quiet_escort_fix(ui, spec):
+    """A missing objective alone cannot distinguish a finished rescue from a late spawn."""
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.camps import _close_plate, _protected
+
+    if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or escort_hud(ui)
+            or ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image)
+            or _close_plate(ui.device.image) or _protected(ui) or chest_indicators(ui)
+            or ui.interact_rows([WorldInteraction_120, *CHEST_INTERACTIONS])):
+        return None
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.plane != spec.plane or not fix.local or fix.position is None
+            or fix.similarity < .68 or fix.inlier < .42):
+        return None
+    return fix
+
+
+def _quiet_escort(ui: WorldMinigames, spec: MinigameSpec, points) -> str:
+    """PL11007: two visits without a HUD, the arrow hid the tent at both stopping positions."""
+    from module.base.lang import game_lang
+    from tasks.explore.minigames.camps import _camp_lookout
+    from tasks.explore.minigames.marker import MarkerConfirmation
+
+    if spec.type != 28 or spec.is_three_star or game_lang() != 'cn' or not ui._has_nav_context():
+        return FAILED
+    out = points['outCagePoint']
+    fix = _quiet_escort_fix(ui, spec)
+    if fix is None or math.dist(fix.position, points['trigger02'][:2]) > 4.:
+        return FAILED
+    if not _at_cage_exit(fix.position, points):
+        if math.dist(fix.position, out[:2]) > 5. or not ui.nav_flight_clear_of_gates(spec.plane, fix.position, out[:2]):
+            return FAILED
+        if not ui._mg_move_to(spec.plane, out, speed='walk', threshold=.8, allow_fly=False, timeout=9.):
+            return FAILED
+
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(5., count=2)):
+        fix = _quiet_escort_fix(ui, spec)
+        if fix is None or not _at_cage_exit(fix.position, points):
+            return FAILED
+        if previous is not None and math.dist(previous, fix.position) <= .35:
+            break
+        previous = fix.position
+    else:
+        return FAILED
+    pad = _camp_lookout(ui.nav_walk(spec.plane), spec, fix.position)
+    if not pad or not ui.nav_flight_clear_of_gates(spec.plane, fix.position, pad[:2]):
+        return FAILED
+    logger.info(f'T28 pl={spec.id}: quiet cage, checking the tent from {pad[:2]}')
+    if not ui._mg_move_to(spec.plane, pad, speed='walk', threshold=1.5, allow_fly=False, timeout=21.):
+        return FAILED
+    marker = MarkerConfirmation(spec)
+    for _ in ui.loop(skip_first=False, timeout=Timer(6., count=2)):
+        fix = _quiet_escort_fix(ui, spec)
+        if fix is None or math.dist(fix.position, pad[:2]) > 2.5:
+            return FAILED
+        confirmed = marker.observe(ui.device.image, fix)
+        if confirmed is True:
+            logger.info(f'T28 pl={spec.id}: confirmed prior completion at {fix.position}')
+            ui._mg_checked_escort = spec.id
+            return DONE
+        if confirmed is False:
+            return FAILED
+    return FAILED
+
+
 def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
     """T28. Defeat the guards, return to release the chick, then escort it to the adult."""
     points = {o.tag: spec.object_world_pos(o) for o in spec.objects if o.tag}
@@ -273,13 +375,15 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
         return SKIP
     if not ui._mg_move_to(spec.plane, points['trigger02'], threshold=3.6, allow_fly=False, timeout=15.0):
         return FAILED
+    if not _land_at_trigger(ui, spec, points['trigger02']):
+        return FAILED
     progress = _escort_progress(ui, wait_s=6.0)
     if progress is None and ui.minimap.position and math.dist(ui.minimap.position, points['trigger02'][:2]) > 2.0:
         if ui._mg_move_to(spec.plane, points['trigger02'], threshold=2.0, speed='walk', allow_fly=False, timeout=7.0):
             progress = _escort_progress(ui)
     if progress is None:
         logger.info(f'T28 pl={spec.id}: rescue objectives not visible at the cage')
-        return FAILED
+        return _quiet_escort(ui, spec, points)
     if progress == (0, 0):
         result = _escort_fight(ui, groups=len(spec.objects_by_tag('group01')))
         if result:
@@ -306,11 +410,13 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
 
     if progress == (1, 0):
         logger.info(f'T28 pl={spec.id}: chick rescued, escorting on foot')
-        if not ui._mg_move_to(spec.plane, _escort_ambush(spec), threshold=2.3, allow_fly=False, timeout=36.0):
+        ambush = _escort_ambush(spec)
+        if not ui._mg_move_to(spec.plane, ambush, threshold=2.3, allow_fly=False, timeout=36.0):
             return FAILED
-        if _escort_progress(ui) != (1, 0):
+        if not _land_at_trigger(ui, spec, ambush) or _escort_progress(ui) != (1, 0):
             return FAILED
-        result = _escort_fight(ui)
+        # PL11011 and PL20088 both have two waves at the ambush as well as at the cage.
+        result = _escort_fight(ui, groups=len(spec.objects_by_tag('group02')))
         if result:
             return result
         if not ui._mg_move_to(spec.plane, points['trigger03'], threshold=1.8, allow_fly=False, timeout=40.0):

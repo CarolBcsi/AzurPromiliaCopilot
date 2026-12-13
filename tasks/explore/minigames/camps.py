@@ -64,25 +64,86 @@ def _close_plate(frame):
     return False
 
 
+def _purification_guard(ui):
+    """Keep inputs off during even weak plate hits in the grey purification effect."""
+    if ui.field_special_kibo() is not None:
+        logger.warning('T03: special kibo in the protection radius, leaving')
+        return SKIP
+    plates = ui.field_kibo_plates()
+    if not plates:
+        return None
+    frame = ui.device.image
+    if (getattr(frame, 'shape', None) != (720, 1280, 3) or len(plates) != 1
+            or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75)
+            or _close_plate(frame) or ui.appear(POPUP_CONFIRM)):
+        return SKIP
+    # PL20127 (262,201), PL20128 (756,145), PL20129 (342,71):
+    # a floating speck scored .70–.72 but had neither cyan rim nor white
+    # glyph. Never count that frame as safe. Wait without moving for the
+    # original, unmodified detector to stop reporting *any* plate.
+    plate = plates[0]
+    if getattr(plate, 'similarity', 1.) > .73 or not hasattr(plate, 'icon'):
+        return SKIP
+    x, y = plate.icon
+    if not (12 <= x < 1268 and 12 <= y < 708):
+        return SKIP
+    tile = frame[y-12:y+13, x-12:x+13]
+    red, green, blue = cv2.split(tile)
+    if (np.any(tile.min(axis=2) >= 175)
+            or np.any((cv2.subtract(blue, red) > 40) & (cv2.subtract(green, red) > 24))):
+        return SKIP
+    return 'wait'
+
+
 def _observe(ui, waves, opening=False):
     """Wait for two agreeing HUD reads. Return the number of waves cleared, or None off the challenge."""
     previous = None
     started = time.monotonic()
     turns = 0
     blocked = False
+    clear_frames = 0
+    last_sample = None
     timeout = 18. if opening else (12. if waves else 5.)
     for _ in ui.loop(skip_first=False, timeout=timeout):
         if not ui.is_in_main():
             previous = None
+            clear_frames = 0
             continue
-        if _protected(ui):
+        if waves:
+            guard = _purification_guard(ui)
+            if guard == SKIP:
+                logger.warning('T03: protected kibo or plate detected, leaving')
+                return SKIP, None
+            if guard == 'wait':
+                if not blocked:
+                    logger.info('T03: weak plate signal in the field effect, waiting for clear frames')
+                previous = last_sample = None
+                clear_frames = 0
+                blocked = True
+                continue
+        elif _protected(ui):
             return SKIP, None
         if _close_plate(ui.device.image):
+            if waves:
+                return SKIP, None
             # Do not move or start a fight during a fly-by. Once it passes, require
             # two fresh reads again before resuming the ordinary camp checks.
             previous = None
             blocked = True
+            clear_frames = 0
             continue
+        if waves and blocked:
+            if ui.appear(POPUP_CONFIRM):
+                return SKIP, None
+            sample = ui.device.image[60:600:8, 150:1100:8]
+            if last_sample is not None and np.array_equal(sample, last_sample):
+                continue
+            last_sample = sample.copy()
+            clear_frames += 1
+            # Reacquire the objective and battle state independently afterwards.
+            if clear_frames <= 3:
+                previous = None
+                continue
         combat = bool(ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image))
         cleared = None
         if waves and ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.75):
@@ -181,6 +242,17 @@ def _wave_approach(ui, spec, spawn, reward, here):
     return (*spawn[:2], layer)
 
 
+def _purification_position(ui, spec):
+    """Confirm the current fix is still on this challenge before following a wave."""
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.position is None or not getattr(fix, 'local', True)
+            or getattr(fix, 'plane', spec.plane) != spec.plane
+            or fix.similarity < .68 or fix.inlier < .42
+            or math.dist(fix.position, spec.pos[:2]) > spec.range):
+        return None
+    return fix.position
+
+
 def _t12_lid_blocks_view(ui, here, reward, guard):
     """A closed chest can hide its own interact row and the guard directly behind it."""
     from tasks.chest.indicator import chest_indicators
@@ -257,6 +329,7 @@ def _quiet_reentry(ui, spec, here, reward):
 
     def safe():
         return (ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat()
+                and (spec.type != 3 or not ui._mg_is_challenge_hud())
                 and not ui.is_combo() and not ui.is_auto_fighting() and not enemy_bars(ui.device.image)
                 and not _protected(ui) and not _close_plate(ui.device.image))
 
@@ -269,7 +342,7 @@ def _quiet_reentry(ui, spec, here, reward):
     pad = _camp_lookout(ui.nav_walk(spec.plane), spec, here)
     if not pad or not ui.nav_flight_clear_of_gates(spec.plane, here, pad[:2]):
         return FAILED
-    logger.info(f'T12 pl={spec.id}: no chest or guard at {here}, checking the marker from {pad[:2]}')
+    logger.info(f'T{spec.type:02d} pl={spec.id}: no chest or guard at {here}, checking the marker from {pad[:2]}')
     if not ui._mg_move_to(spec.plane, pad, threshold=1.5, speed='walk', allow_fly=False, timeout=21.):
         return FAILED
     marker = MarkerConfirmation(spec)
@@ -286,12 +359,12 @@ def _quiet_reentry(ui, spec, here, reward):
         # A completed tent stays on the map with a separate tick. The old
         # tent-only radar reports "present" for both states (PL20066).
         if marker.observe(ui.device.image, fix) is True and not spec.is_three_star:
-            logger.info(f'T12 pl={spec.id}: verified prior completion tick at {fix.position}')
+            logger.info(f'T{spec.type:02d} pl={spec.id}: verified prior completion tick at {fix.position}')
             ui._mg_checked_camp = spec.id
             return DONE
         seen = minimap_check_target_icon(ui.device.image, spec.plane, fix.position, spec.pos[:2], 'minigame')
         if seen is not None and previous and previous[0] == seen and math.dist(previous[1], fix.position) <= .4:
-            logger.info(f'T12 pl={spec.id}: marker present={seen} at {fix.position}')
+            logger.info(f'T{spec.type:02d} pl={spec.id}: marker present={seen} at {fix.position}')
             ui._mg_diag(spec, 'camp_marker')
             if not seen:
                 return FAILED
@@ -302,7 +375,7 @@ def _quiet_reentry(ui, spec, here, reward):
             ui._mg_move_to(spec.plane, (*here, reward[2]), threshold=1., speed='walk', allow_fly=False, timeout=21.)
             return 'reentered'
         previous = seen, fix.position
-    logger.info(f'T12 pl={spec.id}: marker inconclusive')
+    logger.info(f'T{spec.type:02d} pl={spec.id}: marker inconclusive')
     return FAILED
 
 
@@ -320,6 +393,8 @@ def clear_camp(ui, spec):
     checked = set()
     fights = 0
     wave_attempts = {}
+    missing_fixes = 0
+    wave_seen = False
     rescanned = set()
     highest_wave = 0
     visited_core = False
@@ -353,10 +428,25 @@ def clear_camp(ui, spec):
                 return DONE
             return FAILED
         if waves:
+            if cleared is not None:
+                wave_seen = True
             if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
                 return FAILED
+            # PL10096: the previous encounter can displace the player by
+            # 30 m. Refresh the position before checking the local kibo
+            # census, even if the wave HUD and combat indicator both agree.
+            here = _purification_position(ui, spec)
             if _protected(ui) or _close_plate(ui.device.image):
                 return SKIP
+            if here is None:
+                # The first fix after a cut-in can be a global match. Do
+                # not act on it. Reacquire the objective as well as the map.
+                missing_fixes += 1
+                logger.info(f'T03 pl={spec.id}: no local position within the purification area ({missing_fixes}/2)')
+                if missing_fixes < 2:
+                    continue
+                return FAILED
+            missing_fixes = 0
             if cleared is not None:
                 if cleared < highest_wave:
                     logger.warning(f'T03 pl={spec.id}: wave counter regressed {highest_wave} -> {cleared}')
@@ -388,7 +478,8 @@ def clear_camp(ui, spec):
                 ui._mg_settle(interval + 0.5)
             continue
 
-        here = _position(ui)
+        if not waves:
+            here = _position(ui)
         if here is None or math.dist(here, spec.pos[:2]) > spec.range:
             return FAILED
         if waves and not fights and cleared is None and not visited_core:
@@ -490,7 +581,13 @@ def clear_camp(ui, spec):
                 return FAILED
 
         if returned:
-            if (not waves and not fights and not stepped_away and not probed and not offset
+            # PL20120: no wave objective on either visit to the core and no
+            # chest at the reward slot. Only a verified completion tick can
+            # close this case. Never reuse the check in a lull between waves.
+            quiet_purification = (waves and not wave_seen and not fights and visited_core
+                                  and math.dist(here, reward[:2]) <= 1.8
+                                  and not ui._mg_is_challenge_hud() and not ui.interact_rows(CHEST_INTERACTIONS))
+            if ((not waves or quiet_purification) and not fights and not stepped_away and not probed and not offset
                     and spec.plane in (100000, 101000) and deadline - time.monotonic() > 52.):
                 probed = True
                 outcome = _quiet_reentry(ui, spec, here, reward)
@@ -511,5 +608,10 @@ def clear_camp(ui, spec):
             continue
         ui._mg_move_to(spec.plane, reward, threshold=1.4, allow_fly=False, timeout=20.)
         if ui.is_in_main() and not ui.is_field_combat():
+            if waves:
+                if ui.appear(POPUP_CONFIRM):
+                    return FAILED
+                if _protected(ui) or _close_plate(ui.device.image):
+                    return SKIP
             ui._mg_face_nearby(reward)
     return FAILED

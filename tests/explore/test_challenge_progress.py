@@ -484,6 +484,34 @@ def test_pl62072_revisit_silver_from_the_stage_side(monkeypatch):
     assert ui.chest_count == 1 and seen == [pos]
 
 
+@pytest.mark.parametrize('pl,kind,checked,expected', [
+    (11007, 'escort', 11007, DONE), (11007, 'escort', 11011, FAILED), (11007, 'escort', None, FAILED),
+    (10039, 'escort', 10039, FAILED), (20120, 'camp', 20120, DONE), (20120, 'camp', None, FAILED),
+    (20120, 'escort', 20120, FAILED), (11007, 'camp', 11007, FAILED), (20066, 'camp', 20066, DONE),
+])
+def test_tent_tick_only_certifies_the_current_unscored_camp_or_rescue(pl, kind, checked, expected):
+    from tasks.map.route.planner import RouteStop
+
+    spec = minigame_spec(pl)
+    target = spec.to_route_target()
+    stop = RouteStop(position=target.position, kind='minigame', target=target)
+    ui = scored_board(spec)
+    ui._mg_checked_escort = pl
+    ui._mg_checked_camp = pl
+    ui.mg_rest_enabled = False
+    ui.is_stop_blocked_by_energy_door = lambda stop: False
+    ui._mg_stats_record = ui._mg_diag = lambda *a: None
+    ui._verify_minimap_icon_cleared = lambda stop: False
+
+    def run(_):
+        assert ui._mg_checked_escort is None and ui._mg_checked_camp is None
+        setattr(ui, '_mg_checked_' + kind, checked)
+        return DONE
+
+    ui.solver_for_type = lambda _: run
+    assert ui.collect_minigame(stop) == expected
+
+
 @pytest.mark.parametrize('pl', [10200, 10219, 62067, 20278, 20404])
 def test_three_star_result_survives_reload_without_replaying_or_inventing_a_chest(tmp_path, pl):
     from tasks.explore.minigames.rewards import collect_result, has_pending_gold

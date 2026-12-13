@@ -42,6 +42,58 @@ def sign_approach(spec):
     return max(sides, key=lambda p: min(math.dist(p[:2], c[:2]) for c in crates))
 
 
+def crate_route_target(target):
+    """Keep the landing circle on the deck if the sign is right on its edge."""
+    from dataclasses import replace
+
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.route.navmesh import WATER_TAG
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(target.ref)
+    if (spec is None or spec.type != 31 or spec.forbid_fly or spec.plane != target.plane
+            or spec.pos[:2] != target.position or len(spec.objects_by_spawner(6041162)) != 1):
+        return target
+    crates = ordered_crates(spec)
+    mesh = getattr(load_walk(spec.plane), 'mesh', None)
+    if not crates or mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return target
+    x, z, y = spec.pos
+
+    def deck(p):
+        tiles = [t for t in mesh.candidates(p, radius=.4) if mesh.contains(t, p)]
+        return bool(tiles) and all(mesh.tags[t] != WATER_TAG and abs(mesh.height(t, p) - y) < 1.6 for t in tiles)
+
+    circle = [(math.cos(i * math.pi / 6), math.sin(i * math.pi / 6)) for i in range(12)]
+    if not deck((x, z)) or all(deck((x + .6 * dx, z + .6 * dz)) for dx, dz in circle):
+        return target
+    # PL20241: a 7.7m overshoot fell off the 228.6m platform. PL20240
+    # stopped on the wrong roof. Require a clear, walkable line to the sign.
+    best = None
+    for radius in (2., 2.5, 3., 3.5, 4., 4.5, 5., 5.5):
+        for dx, dz in circle:
+            p = x + dx * radius, z + dz * radius
+            if any(math.dist(p, crate[:2]) < 1.5 for crate in crates):
+                continue
+            if not all(deck((x + dx * i * .5, z + dz * i * .5)) for i in range(1, int(2 * radius) + 1)):
+                continue
+            clearance = 0.
+            for gap in (.6, 1.2, 1.8, 2.4, 3., 3.6):
+                if not all(deck((p[0] + gap * u, p[1] + gap * v)) for u, v in circle):
+                    break
+                clearance = gap
+            if clearance < 2.4:
+                continue
+            path = mesh.route(p, target.position, heights=(y, y), radius=.6)
+            if path.status != 'mesh' or not path.points or any(hasattr(q, 'kind') for q in path.points):
+                continue
+            if sum(math.dist(a, b) for a, b in zip([p, *path.points], path.points)) > radius + 1.:
+                continue
+            if best is None or clearance > best[0]:
+                best = clearance, p
+    return replace(target, position=best[1]) if best else target
+
+
 def crate_approach(spec, crates, index):
     """Stand on the player's side, directly in front of this crate, 1.3 m from either neighbour."""
     x, z, y = crates[index]

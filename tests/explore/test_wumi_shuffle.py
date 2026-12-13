@@ -608,3 +608,35 @@ def test_t31_missing_sign_never_starts_from_a_floating_name_or_new_combat():
     prompts, moved = [], []
     assert ui.solve_t31_hidden_wumi_photo(spec) == 'failed'
     assert len(moved) == 1 and prompts == [('深藏器中',)]
+
+
+@pytest.mark.parametrize('pl,expected', [(20240, (709.14, 1024.08)), (20241, (872.55, 1064.47))])
+def test_wumi_rim_uses_wide_landing_then_short_level_walk(pl, expected):
+    import math
+
+    from tasks.explore.minigames.wumi_shuffle import crate_route_target
+    from tasks.map.route.navmesh import WATER_TAG
+    from tasks.map.route.walk import load_walk
+
+    original = minigame_spec(pl).to_route_target()
+    target = crate_route_target(original)
+    assert target.key == original.key and target.ref == original.ref
+    assert target.position == pytest.approx(expected, abs=.015)
+    assert 1.99 <= math.dist(target.position, original.position) <= 5.51
+    mesh = load_walk(target.plane).mesh
+    for angle in range(0, 360, 30):
+        x, z = target.position
+        p = x + 2.4 * math.cos(math.radians(angle)), z + 2.4 * math.sin(math.radians(angle))
+        triangles = [t for t in mesh.candidates(p) if mesh.contains(t, p)]
+        assert triangles and all(mesh.tags[t] != WATER_TAG and abs(mesh.height(t, p) - target.height) < 1.6
+                                 for t in triangles)
+    path = mesh.route(target.position, original.position, heights=(target.height, original.height), radius=.6)
+    assert path.status == 'mesh' and path.points and not any(hasattr(q, 'kind') for q in path.points)
+
+
+@pytest.mark.parametrize('pl', [20242, 20243, 20083, 20066])
+def test_wumi_unchanged_approach_on_other_decks_and_activities(pl):
+    from tasks.explore.minigames.wumi_shuffle import crate_route_target
+
+    original = minigame_spec(pl).to_route_target()
+    assert crate_route_target(original) == original

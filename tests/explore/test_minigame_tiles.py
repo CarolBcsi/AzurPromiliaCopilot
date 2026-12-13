@@ -76,6 +76,39 @@ def test_double_tile_only_counts_when_complete_and_portal_only_moves(pl):
     assert len(completed) == total
 
 
+@pytest.mark.parametrize('bad', ['none', 'old_frame', 'drift', 'global', 'off_axis', 'wrong_count'])
+def test_20208_portal_rechecks_the_exit_without_steering_back_across_the_board(monkeypatch, bad):
+    walk, path = _board(20208)
+    entry, following = path[4:6]
+    exit_pos = walk.portals[entry]
+    assert math.dist(entry[:2], exit_pos[:2]) == pytest.approx(5.25, abs=.01)
+    # The first visit to the double tile after the exit leaves the
+    # counter at three. It cannot prove the camera has reached the exit.
+    walk._following = following
+    landing = tuple(a + .57 * (b - a) for a, b in zip(exit_pos[:2], following[:2]))
+    if bad == 'off_axis':
+        landing = (exit_pos[0], exit_pos[1] + .86)
+    points = [entry[:2], entry[:2], None, landing, landing]
+    if bad == 'old_frame':
+        points[2:2] = [path[3][:2], path[3][:2]]
+    if bad == 'drift':
+        points[-1] = (landing[0], landing[1] - .65)
+    fixes = iter(SimpleNamespace(position=p, local=bad != 'global', camera=148., similarity=.98, inlier=.73)
+                 for p in points)
+    walk.ui.loop = lambda **kw: range(len(points))
+    walk.ui.minimap.update = lambda *a, **k: next(fixes)
+    walk._pulse = Mock()
+    monkeypatch.setattr('tasks.explore.minigames.tiles.Timer.reached', lambda self: True)
+    accepted = bad in ('none', 'old_frame', 'wrong_count')
+    assert walk._step(entry, path[3]) is accepted
+    walk._pulse.assert_not_called()
+    if accepted:
+        walk._count = lambda: (4 if bad == 'wrong_count' else 3, 10)
+        walk.ui.minimap.update = lambda *a, **k: SimpleNamespace(
+            position=landing, local=True, similarity=.98, inlier=.73)
+        assert walk._progress([*path[:5], exit_pos], path, False) is (bad != 'wrong_count')
+
+
 @pytest.mark.parametrize('pl', [10157, 10172, 10176, 10193, 20082, 20205, 20208])
 def test_walk_stops_at_each_cell_and_does_not_walk_across_a_portal(monkeypatch, pl):
     walk, path = _board(pl)
@@ -184,6 +217,88 @@ def test_20082_brakes_before_straight_entry_to_corner(monkeypatch):
     walk._pulse.assert_called_once()
     heading, seconds = walk._pulse.call_args.args
     assert 168. < heading < 175. and .84 < seconds <= .95
+
+
+@pytest.mark.parametrize('bad', ['none', 'ahead', 'reset', 'lateral', 'unchanged', 'global'])
+def test_20082_rejoin_corner_once_before_tile_ten_with_fresh_nine_of_eighteen(monkeypatch, bad):
+    walk, path = _board(20082)
+
+    def fix(p):
+        return SimpleNamespace(position=p, local=bad != 'global', camera=118., similarity=.99, inlier=.47)
+
+    # 08:41:43 to 08:41:45: 9/18 remained visible throughout the
+    # 0.64m coast at the corner. A later correction must stay on 9->10.
+    walk.ui.minimap.update = lambda *a, **k: fix((114.56, 1155.40))
+    walk._count = lambda: (9, 18)
+    assert walk._progress(path[:9], path, False)
+    missed = (113.92, 1155.39) if bad != 'lateral' else (114., 1154.7)
+    after = missed if bad == 'unchanged' else (114.55, 1154.65)
+    frames = iter(fix(p) for p in (missed, after, path[9][:2]) for _ in range(2))
+    walk.ui.loop = lambda **kw: range(6)
+    walk.ui.minimap.update = lambda *a, **k: next(frames)
+    walk._pulse = Mock()
+    walk._count = lambda: {'ahead': (10, 18), 'reset': None}.get(bad, (9, 18))
+    monkeypatch.setattr('tasks.explore.minigames.tiles.Timer.reached', lambda self: True)
+    assert walk._step(path[9], path[8]) is (bad == 'none')
+    if bad == 'none':
+        assert walk._pulse.call_count == 2
+        heading, duration = walk._pulse.call_args_list[0].args
+        assert 12. < heading < 18. and duration == .4
+    elif bad == 'unchanged':
+        walk._pulse.assert_called_once()
+    else:
+        walk._pulse.assert_not_called()
+
+
+@pytest.mark.parametrize('pl,number,start,edge,lit', [
+    (10176, 1, (-264.36, 391.25), (-265.85, 391.14), 1),
+    (20082, 8, (117.21, 1154.57), (116.38, 1155.39), 8),
+    (20208, 9, (478.58, 1210.25), (477.76, 1211.03), 5),
+])
+def test_t08_real_lit_edges_wait_for_the_counter_before_pushing_again(monkeypatch, pl, number, start, edge, lit):
+    walk, path = _board(pl)
+    ui = walk.ui
+    expected = (lit, walk.total)
+    walk._expected = expected
+    current = path[number - 1]
+    samples = iter(SimpleNamespace(position=p, local=True, camera=120., similarity=.98, inlier=.55)
+                   for p in (start, start, edge, edge, edge, edge, path[number][:2], path[number][:2]))
+    ui.minimap.update = lambda *a, **k: next(samples)
+    walk._pulse = Mock()
+    walk._count = lambda: expected
+    monkeypatch.setattr('tasks.explore.minigames.tiles.Timer.reached', lambda self: True)
+    assert walk._step(current, path[number - 2] if number > 1 else None)
+    walk._pulse.assert_called_once()
+    assert walk._progress(path[:number], path, False)
+    assert walk._step(path[number], current)
+    assert walk._pulse.call_count == 2
+
+
+@pytest.mark.parametrize('count', [None, (7, 18), (9, 18), (8, 17)])
+def test_20082_no_wider_turn_from_an_unconfirmed_edge(monkeypatch, count):
+    walk, path = _board(20082)
+    positions = iter([(117.21, 1154.57)] * 2 + [(116.38, 1155.39)] * 2)
+    walk.ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=next(positions), local=True, camera=107., similarity=.98, inlier=.52)
+    walk._expected = (8, 18)
+    walk._count = lambda: count
+    walk._pulse = Mock()
+    monkeypatch.setattr('tasks.explore.minigames.tiles.Timer.reached', lambda self: True)
+    assert not walk._step(path[7], path[6])
+    walk._pulse.assert_called_once()
+
+
+def test_20208_visit_only_checks_the_edge_for_a_real_count_increment():
+    walk, path = _board(20208)
+    walk.ui.minimap.position = path[0][:2]
+    walk._count = lambda: (1, 10)
+    expected = []
+    walk._step = lambda *args: not expected.append(walk._expected)
+    walk._progress = lambda *args: True
+    assert walk._walk(path)
+    # The first visit to each double and both portals are excluded.
+    assert expected == [None if n is None else (n, 10)
+                        for n in (None, None, 2, 3, None, None, 4, None, 5, 6, 7, 8, 9, 10)]
 
 
 def test_20208_starter_lit_before_approach_must_reenter_after_reset():

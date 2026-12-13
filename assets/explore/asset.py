@@ -618,12 +618,38 @@ MG_SUBMAP_CHALLENGE_CHECK = Asset(
 MG_SUBMAP_RESTART = Asset(
     path=_path_, name='MG_SUBMAP_RESTART',
     search=(16, 282, 130, 324),
-    button=(20, 286, 126, 318),
+    button=(54, 296, 109, 308),
     match=Template.match_template_luma,
     template=lambda: (
         Template(
             area=(27, 292, 117, 314), color=(63, 106, 108)
             # source='~T31_pl20242_f47.webp'
+        ),
+    )
+)
+# T08 prompt to abandon the current unfinished challenge
+MG_TILE_RESET_BODY = Asset(
+    path=_path_, name='MG_TILE_RESET_BODY',
+    search=(554, 337, 728, 377),
+    match=Template.match_template_luma,
+    similarity=0.9,
+    template=lambda: (
+        Template(
+            area=(563, 345, 719, 369), color=(203, 203, 206)
+            # source='~tile_retry_masked.webp'
+        ),
+    )
+)
+# T08 abandon title after using the tile board restart control
+MG_TILE_RESET_CHECK = Asset(
+    path=_path_, name='MG_TILE_RESET_CHECK',
+    search=(291, 255, 381, 296),
+    match=Template.match_template_luma,
+    similarity=0.9,
+    template=lambda: (
+        Template(
+            area=(302, 263, 372, 286), color=(192, 196, 197)
+            # source='~tile_retry_masked.webp'
         ),
     )
 )

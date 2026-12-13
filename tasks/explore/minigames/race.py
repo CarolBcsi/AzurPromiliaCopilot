@@ -88,7 +88,7 @@ class Course:
         return cls(spec.object_world_pos(entrances[0]), spec.object_world_pos(starts[0]), seeds, kind, gold, limit)
 
 
-def crossed(previous, here, target, radius=2.4):
+def crossed(previous, here, target, radius=2.4, *, max_span=12.):
     """The mount can cross a seed between two frames. Reject long gaps and side passes."""
     if math.dist(here, target[:2]) <= radius:
         return True
@@ -96,13 +96,37 @@ def crossed(previous, here, target, radius=2.4):
         return False
     dx, dz = here[0] - previous[0], here[1] - previous[1]
     length_sq = dx * dx + dz * dz
-    if not 0 < length_sq <= 12 ** 2:
+    if not 0 < length_sq <= max_span ** 2:
         return False
     t = ((target[0] - previous[0]) * dx + (target[1] - previous[1]) * dz) / length_sq
     if not 0 < t < 1:
         return False
     closest = previous[0] + t * dx, previous[1] + t * dz
     return math.dist(closest, target[:2]) <= radius
+
+
+def _boost_crossing(previous, here, target, interval):
+    """A long stride is a reason to read the counter, never a pickup on its own."""
+    if previous is None or not .55 <= interval <= 1.25:
+        return False
+    span = math.dist(previous, here)
+    if not 12. < span <= min(18., interval * MountMotion.SPEED_MAX):
+        return False
+    return crossed(previous, here, target, radius=1.8, max_span=18.)
+
+
+def _finish_pair(previous, here, course, interval):
+    """The HUD can vanish on the last two seeds of a short straight in one frame."""
+    penultimate, last = course.seeds[-2:]
+    if previous is None or not .1 <= interval <= 1.25 or math.dist(here, last[:2]) > 2.4:
+        return False
+    span = math.dist(previous, here)
+    if not 4.8 < span <= min(18., interval * MountMotion.SPEED_MAX):
+        return False
+    if (math.dist(previous, penultimate[:2]) >= math.dist(previous, last[:2])
+            or math.dist(here, penultimate[:2]) <= 2.4):
+        return False
+    return crossed(previous, here, penultimate, max_span=18.)
 
 
 def _overshot(previous, here, target):
@@ -314,12 +338,15 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
                     return False
                 active = _active(ui)
+                finish_pair = False
                 if not active:
                     if final is not None:
                         return True
                     # The HUD and mount may both disappear on contact with the final seed.
                     # Release immediately and require an independent final position fix.
-                    if index != len(course.seeds) - 1:
+                    finish_pair = (not flying and index == len(course.seeds) - 2
+                                   and index > 0 and last_score == index)
+                    if not finish_pair and index != len(course.seeds) - 1:
                         return False
                     stick.release()
                     stick.fly_vertical_release()
@@ -347,6 +374,11 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 ui.device.stuck_record_clear()
                 if not fix.local:
                     previous = None
+                if finish_pair:
+                    # PL10039 has a short final straight. This only permits
+                    # checking for finish-line rewards after the HUD is gone.
+                    # Credit still requires an independent gold chest.
+                    return _finish_pair(previous, here, course, interval)
                 if final is not None:
                     # The time stamp of the last location is not a score.
                     # Allow for the delayed counter before dismounting or retrying.
@@ -385,7 +417,9 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 # Only sample around crossings. A cloud frame may miss a 2.4 m seed even on a
                 # straight line. Confirm the game count before driving past a missed seed.
                 score = None
-                if active and (braking is not None or confirmed < index or distance <= 6
+                boost = (not flying and fix.local and active and distance > 2.4
+                         and _boost_crossing(previous, here, course.seeds[index], interval))
+                if active and (boost or braking is not None or confirmed < index or distance <= 6
                                or (index == 0 and first_at_start)):
                     score = _score(ui, len(course.seeds))
                     if score is not None and score == last_score and confirmed <= score <= index + 1:
@@ -411,6 +445,14 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     last_score = score
                 seed = course.seeds[index]
                 passed = crossed(previous, here, seed) and (not flying or abs(seed[2] - altitude) <= 2.4)
+                # PL20117: the first two seeds are only 6.86 m apart. At
+                # 13.4 m/s a slow frame can cross the first and finish on
+                # the second. Only extend the geometry window with a matching
+                # count. Leave confirmation and missed-seed recovery intact.
+                if boost and (score == index + 1 or (
+                        score == index + 2 and index + 1 < len(course.seeds)
+                        and crossed(previous, here, course.seeds[index + 1], max_span=18.))):
+                    passed = True
                 advanced = passed or confirmed == index + 1
                 if advanced:
                     # A HUD increment does not stop the mount. On a tight bend,
@@ -437,7 +479,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     # pickup to inside the final circle in one slow frame.
                     if fix.local and 2.4 < math.dist(here, seed[:2]) <= 12.:
                         approaches[index] = here
-                    if ground and math.dist(here, seed[:2]) <= 2.4:
+                    if not flying and math.dist(here, seed[:2]) <= 2.4:
                         # PL10048: the first two seeds are only 7.64 m apart.
                         # One fast frame may cross the first and end inside the
                         # second. A new controller here would immediately return
@@ -499,7 +541,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 command = controller.step(here, elapsed, local=fix.local)
                 # PL10039: 6/15 was visible 24.8 m away from the sixth location.
                 # A stall outside the 6 m OCR window needs a stationary counter check.
-                if course.kind == 0 and (overshot or command.action == 'stuck') and brakes.get(index, 0) < 2:
+                if not flying and (overshot or command.action == 'stuck') and brakes.get(index, 0) < 2:
                     # PL10039 ran 12.7 m past seed 4, then circled 6–14 m to either side.
                     logger.info(f'T02: braking before retrying seed {index + 1} from {math.dist(here, seed[:2]):.1f}m')
                     stick.release()

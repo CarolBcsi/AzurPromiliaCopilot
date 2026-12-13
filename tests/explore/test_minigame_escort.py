@@ -19,6 +19,8 @@ def _ui(spec):
     ui.device = SimpleNamespace(image=None)
     ui.is_in_main = lambda: True
     ui.is_field_combat = lambda: False
+    ui.is_flying = lambda: False
+    ui.is_mounted = lambda: False
     ui.appear = lambda button: button == MG_SUBMAP_CHALLENGE_CHECK
     ui.match_white = lambda *a, **kw: False
     ui.loop = lambda **kwargs: range(4)
@@ -60,6 +62,40 @@ def test_t28_two_valid_reads_required(monkeypatch):
     monkeypatch.setattr(escort.OCR_RESCUED, 'ocr_single_line', lambda _: (0, 1, 1))
     monkeypatch.setattr(escort.OCR_ESCORTED, 'ocr_single_line', lambda _: (1, 0, 1))
     assert escort._escort_progress(ui) is None
+
+
+def test_t28_pl20085_slash_in_the_delivery_counter_is_not_a_completed_rescue():
+    assert escort.OCR_ESCORTED.format_result('011') == (0, 1, 1)
+    assert escort.OCR_RESCUED.format_result('0 / 1') == (0, 1, 1)
+    assert escort.OCR_RESCUED.format_result('1/1') == (1, 0, 1)
+    for bad in ('11', '111', '1011'):
+        assert escort.OCR_RESCUED.format_result(bad) == (0, 0, 0)
+
+
+@pytest.mark.parametrize('bad', ['flying', 'mounted', 'unknown', 'drift', 'dialog', 'protected', 'late', None])
+def test_t28_pl20402_requires_a_nearby_grounded_fix_after_landing(monkeypatch, bad):
+    spec = minigame_spec(20402)
+    ui = _ui(spec)
+    trigger = spec.object_world_pos(spec.objects_by_tag('trigger02')[0])
+    land = []
+    ui.ensure_on_foot = lambda: land.append(True) or True
+    ui.is_flying = lambda: not land or bad == 'flying'
+    ui.is_mounted = lambda: bad == 'mounted'
+    ui.field_special_kibo = lambda: 'special' if bad == 'protected' and land else None
+    ui.appear = lambda _: bad == 'dialog'
+    pos = trigger[:2] if bad != 'drift' else (trigger[0] + 8, trigger[1])
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=pos, local=bad != 'unknown', similarity=.97, inlier=.75, plane=spec.plane)
+    if bad == 'late':
+        ui.loop = lambda **kw: range(1)
+    observations = []
+    monkeypatch.setattr(escort, '_escort_progress', lambda *a, **k: observations.append(len(land)) or (0, 0))
+    ui.field_fight = lambda **kw: ui.fights.append(kw) or 'retreat'
+    assert ui.solve_t28_chick_escort(spec) == FAILED
+    assert land == ([] if bad == 'dialog' else [True])
+    assert observations == ([] if bad else [1])
+    assert bool(ui.fights) == (bad is None)
+    assert not ui.prompts and ui.map_mount
 
 
 @pytest.mark.parametrize('pl', [20084, 20087, 20400])
@@ -198,6 +234,125 @@ def test_t28_special_kibo_after_approach_blocks_attack(monkeypatch):
     monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: (0, 0))
     assert ui.solve_t28_chick_escort(spec) == SKIP
     assert not ui.fights and not ui.chest_count
+
+
+@pytest.mark.parametrize('pl,seconds', [(11011, 140), (20088, 140), (11012, 80)])
+def test_t28_double_ambush_uses_its_own_guard_count(monkeypatch, pl, seconds):
+    spec = minigame_spec(pl)
+    ui = _ui(spec)
+    samples = iter([(1, 0), (1, 0), (1, 1)])
+    monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: next(samples))
+    ui.field_fight = lambda **kw: ui.fights.append(kw) or 'win'
+    assert ui.solve_t28_chick_escort(spec) == DONE
+    assert ui.fights == [{'provoke': True, 'timeout': seconds, 'shiny_action': 'abort'}]
+
+
+def _quiet_11007(monkeypatch, marks):
+    import numpy as np
+
+    from assets.explore.marker.asset import MG_MARKER_COMPLETE, MG_MARKER_PENDING
+    from module.base.button import get_button
+    from tasks.explore.minigames import camps
+
+    spec = minigame_spec(11007)
+    pad = (318.78, 122.53, 240.45)
+    ui = _ui(spec)
+    ui.appear = lambda _: False
+    ui.is_combo = lambda: False
+    ui.field_kibo_plates = lambda: []
+    ui.interact_rows = lambda _: []
+    ui.nav_flight_clear_of_gates = lambda *a: True
+    ui.nav_walk = lambda _: None
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, similarity=.98, inlier=.71, local=True, plane=spec.plane)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    monkeypatch.setattr(escort, 'chest_indicators', lambda _: [])
+    monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: None)
+    monkeypatch.setattr(camps, '_camp_lookout', lambda *a: pad)
+
+    def frames(**kw):
+        for mark in marks if ui.minimap.position == pad[:2] else [None, None]:
+            ui.device.image = np.full((720, 1280, 3), (82, 124, 98), np.uint8)
+            if mark is not None:
+                marker = MG_MARKER_COMPLETE if mark else MG_MARKER_PENDING
+                ui.device.image[125:146, 125:142] = get_button(marker).templates[0].image
+            yield
+
+    ui.loop = frames
+    return ui, spec, pad
+
+
+@pytest.mark.parametrize('marks,expected', [
+    ([True], FAILED), ([True, None, True], FAILED), ([False, False], FAILED),
+    ([False, True], FAILED), ([True, True], DONE),
+])
+def test_t28_quiet_cage_only_certified_by_two_ticks_on_site(monkeypatch, marks, expected):
+    ui, spec, pad = _quiet_11007(monkeypatch, marks)
+    assert ui.solve_t28_chick_escort(spec) == expected
+    assert ui.moves[-2:] == [spec.object_world_pos(spec.objects_by_tag('outCagePoint')[0]), pad]
+    assert getattr(ui, '_mg_checked_escort', None) == (spec.id if expected == DONE else None)
+    assert not ui.prompts and not ui.fights and not ui.chest_count and ui.map_mount
+
+
+@pytest.mark.parametrize('danger', ['rare', 'wild', 'reward', 'row', 'combat', 'dialog', 'objective',
+                                    'gate', 'lost', 'wrong_plane', 'scored', 'no_path', 'wrong_site'])
+def test_t28_quiet_cage_blocks_unsafe_rechecks(monkeypatch, danger):
+    from dataclasses import replace
+
+    from assets.base.popup.asset import POPUP_CONFIRM
+    from tasks.explore.minigames import camps
+
+    ui, spec, pad = _quiet_11007(monkeypatch, [True, True])
+    if danger == 'rare':
+        ui.field_special_kibo = lambda: 'special' if ui.moves else None
+    elif danger == 'wild':
+        ui.field_kibo_plates = lambda: [object()]
+    elif danger == 'reward':
+        monkeypatch.setattr(escort, 'chest_indicators', lambda _: [object()])
+    elif danger == 'row':
+        ui.interact_rows = lambda _: [object()]
+    elif danger == 'combat':
+        ui.is_field_combat = lambda: True
+    elif danger in ('dialog', 'objective'):
+        ui.appear = lambda a: a == (POPUP_CONFIRM if danger == 'dialog' else MG_SUBMAP_CHALLENGE_CHECK)
+    elif danger == 'gate':
+        ui.nav_flight_clear_of_gates = lambda *a: False
+    elif danger in ('lost', 'wrong_plane'):
+        ui.minimap.update = lambda *a, **k: SimpleNamespace(plane=101000 if danger == 'wrong_plane' else spec.plane,
+                                                           local=False)
+    elif danger == 'scored':
+        spec = replace(spec, scores=(1, 2, 3))
+    elif danger == 'no_path':
+        monkeypatch.setattr(camps, '_camp_lookout', lambda *a: None)
+    else:
+        ui._mg_move_to = lambda *a, **kw: True
+        ui.minimap.position = (300., 103.)
+    assert ui.solve_t28_chick_escort(spec) == FAILED
+    assert pad not in ui.moves
+    assert not ui.prompts and not ui.fights and not ui.chest_count
+
+
+def test_t28_quiet_cage_rechecks_safety_before_the_second_tick(monkeypatch):
+    ui, spec, pad = _quiet_11007(monkeypatch, [True, True])
+    states = iter([False, True])
+    ui.is_field_combat = lambda: ui.minimap.position == pad[:2] and next(states)
+    assert ui.solve_t28_chick_escort(spec) == FAILED
+    assert ui.moves[-1] == pad and not ui.prompts and not ui.fights and not ui.chest_count
+
+
+def test_t28_pl11007_has_a_walkable_lookout_beyond_the_arrow():
+    from tasks.explore.minigames.camps import _camp_lookout
+    from tasks.map.minimap.radar import MIN_RADAR_RADIUS_PX
+    from tasks.map.resource.resource import load_map
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(11007)
+    here = spec.object_world_pos(spec.objects_by_tag('outCagePoint')[0])[:2]
+    walk = load_walk(spec.plane)
+    pad = _camp_lookout(walk, spec, here)
+    assert pad and (math.dist(spec.pos[:2], pad[:2]) - 2.5) * load_map(spec.plane).px_per_m > MIN_RADAR_RADIUS_PX
+    line = walk.line(here, pad[:2])
+    assert not line.is_blocked and not line.water and not line.steep
 
 
 def test_t28_escort_order_all_layouts(monkeypatch):

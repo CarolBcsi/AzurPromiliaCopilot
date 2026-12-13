@@ -1992,6 +1992,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         before_chests = self.chest_count
         self._mg_checked_totem = None
         self._mg_checked_camp = None
+        self._mg_checked_escort = None
         self._mg_wumi_found = False
         res = FAILED
         try:
@@ -2007,7 +2008,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             # then a shutter press and automatic return to the world. T29 verifies both
             # objectives and the 0/1 -> 1/1 change at the treasure itself (PL11018).
             checked = spec.type in (7, 16) and self._mg_checked_totem == spec.id
-            checked = checked or (spec.type == 12 and not spec.is_three_star and self._mg_checked_camp == spec.id)
+            checked = checked or (spec.type in (3, 12) and not spec.is_three_star and self._mg_checked_camp == spec.id)
+            checked = checked or (spec.type == 28 and not spec.is_three_star and self._mg_checked_escort == spec.id)
             # PL20243: the directly rewarded Wumi stayed at 1/1 across three frames.
             # Walking away for a radar check lost the evidence behind the player icon.
             checked = checked or (spec.type == 31 and self._mg_wumi_found)
@@ -2102,12 +2104,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 targets = [photo_route_target(t) if t.spawner == 21 else t for t in targets]
             gates = self.nav_gates_closed(pid)
             targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
-            if 29 in t_list and self.nav_fly_has_stamina is not True and self.nav_fly_plane_allowed(plane=pid):
+            if (any(t in t_list for t in (29, 31)) and self.nav_fly_has_stamina is not True
+                    and self.nav_fly_plane_allowed(plane=pid)):
                 from tasks.explore.minigames.stronghold import stronghold_route_target
+                from tasks.explore.minigames.wumi_shuffle import crate_route_target
 
-                # The nest may be on a different level from the map icon. Both
+                # The nest or the sign may have little space to land. Both
                 # the original challenge and the staging point must be accessible.
-                targets = [stronghold_route_target(t) if t.spawner == 29 else t for t in targets]
+                adjusted = {29: stronghold_route_target, 31: crate_route_target}
+                targets = [adjusted[t.spawner](t) if t.spawner in adjusted else t for t in targets]
                 targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
             if not targets:
                 logger.info(f'WorldMinigames: 0 remaining targets on {MapPlane.find(pid).cn} for types={t_list}')
