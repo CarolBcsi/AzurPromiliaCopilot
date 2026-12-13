@@ -294,6 +294,30 @@ def test_pl10254_special_guard_after_empty_chest_row_is_protected(monkeypatch):
     assert not ui.chest_count
 
 
+@pytest.mark.parametrize('bad', ['none', 'distant', 'ambiguous', 'combat', 'no_reward', 'special'])
+def test_pl20282_return_reaches_the_chest_at_the_deadline(monkeypatch, bad):
+    ui, spec = _camp(20282, monkeypatch)
+    ui.minimap.position = (653.8, -3.5)
+    now = [0.]
+    monkeypatch.setattr(camps, 'time', SimpleNamespace(monotonic=lambda: now[0]))
+    ui.is_auto_fighting = lambda: not ui.field_fight.called or (bad == 'combat' and now[0] > 180)
+    ui.field_special_kibo = lambda: 'special' if bad == 'special' and now[0] > 180 else None
+    ui.interact_rows = lambda _: [object()] * (2 if bad == 'ambiguous' else 1)
+    ui.interact_until_gone.return_value = bad != 'no_reward'
+
+    def arrive(plane, target, **kw):
+        now[0] = 181.
+        ui.minimap.position = (656.12, -7.96) if bad != 'distant' else spec.pos[:2]
+        return True
+
+    ui._mg_move_to.side_effect = arrive
+    assert (camps.clear_camp(ui, spec) == DONE) == (bad == 'none')
+    assert ui.chest_count == int(bad == 'none')
+    assert ui.interact_until_gone.call_count == int(bad in ('none', 'no_reward'))
+    ui.field_fight.assert_called_once()
+    ui._mg_move_to.assert_called_once()
+
+
 def test_pl10168_close_plate_prevents_engagement_even_with_a_red_bar(monkeypatch):
     ui, _ = _camp(10168, monkeypatch)
     frame = np.full((720, 1280, 3), (50, 70, 30), np.uint8)

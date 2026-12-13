@@ -320,12 +320,29 @@ def clear_camp(ui, spec):
     checked_anchor = False
     probed = False
     offset = _offset_camp(spec, reward, guards[0])
-    while time.monotonic() < deadline:
+    # PL20282 finished its last step onto the unlocked chest just as the
+    # 180s expired. Allow one last observation after a return walk, without
+    # starting another fight, camera search or approach beyond the deadline.
+    while returned or time.monotonic() < deadline:
         state, cleared = _observe(ui, waves, bool(waves and not fights and not checked))
         progress = f', waves={cleared}/{waves}' if cleared is not None else ''
         logger.info(f'T{spec.type:02d} pl={spec.id}: {state}{progress}')
         if state in (FAILED, SKIP):
             return state
+        if time.monotonic() >= deadline:
+            if (not returned or state != 'quiet' or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                    or ui.is_field_combat() or _protected(ui) or _close_plate(ui.device.image)
+                    or (waves and cleared is not None and cleared < waves)):
+                return FAILED
+            here = _position(ui)
+            if (here is None or math.dist(here, reward[:2]) > 1.8
+                    or math.dist(here, spec.pos[:2]) > spec.range
+                    or len(ui.interact_rows(CHEST_INTERACTIONS)) != 1):
+                return FAILED
+            if ui.interact_until_gone(CHEST_INTERACTIONS, wait=1., taps=1, settle=.6):
+                ui.chest_count += 1
+                return DONE
+            return FAILED
         if waves:
             if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
                 return FAILED

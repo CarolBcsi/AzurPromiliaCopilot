@@ -34,7 +34,9 @@ class SeedCounter(DigitCounter):
     def format_result(self, result):
         # PL20040: "2/15" became "2715" against the grass. Only repair the
         # separator in a whole numeric token. _score verifies the course total.
-        match = re.fullmatch(r'(0|[1-9]\d?)[17／]([1-9]\d)', result.replace(' ', ''))
+        # PL10048 and PL12061 are the two eight-seed courses. The compact
+        # fraction 0/8 read as 018 throughout the entire PL10048 start.
+        match = re.fullmatch(r'(0|[1-9]\d?)[17／]([1-9]\d|8)', result.replace(' ', ''))
         if match:
             current, total = int(match[1]), int(match[2])
             if current <= total:
@@ -174,7 +176,17 @@ def _start(ui, spec, course):
     # on the interaction list opened the race drawer and the "overlay" return
     # immediately closed it. The preview sets its own camera on the starting line.
     if ui.is_in_main():
-        trigger = ui._mg_trigger_prompt(spec, keywords=('坐骑挑战', '开启挑战', '挑战开始', '开始挑战'), wait_s=3.5)
+        keywords = ('坐骑挑战', '开启挑战', '挑战开始', '开始挑战')
+        trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=3.5)
+        if (trigger is None and ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
+                and not ui.is_field_combat() and not _active(ui)):
+            # PL10039: the only visible row was a shrub at 1.76 m. Recheck
+            # from the sign itself before leaving, without any camera drags.
+            if ui._mg_move_to(spec.plane, course.entrance, threshold=1.15, speed='walk', allow_fly=False,
+                              timeout=7.) and ui.is_in_main() and not ui.is_field_combat():
+                ui._mg_face_nearby(course.entrance)
+                if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat():
+                    trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.5)
         if not trigger or trigger == 'overlay':
             if not _drawer(ui):
                 return False

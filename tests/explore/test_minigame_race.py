@@ -38,6 +38,17 @@ def test_t02_all_courses_keep_asset_order_and_independent_time_limits():
     assert race.Course.from_spec(minigame_spec(20017)).limit == 70
 
 
+@pytest.mark.parametrize('raw,expected', [('018', 0), ('078', 0), ('218', 2), ('8／8', 8),
+                                          ('978', None), ('0/18', None), ('2/9', None), ('Lv218', None)])
+def test_short_courses_accept_only_their_actual_denominator(monkeypatch, raw, expected):
+    ui = MagicMock()
+    parsed = race.OCR_SEEDS.format_result(raw)
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: parsed)
+    for pid in (10048, 12061):
+        course = race.Course.from_spec(minigame_spec(pid))
+        assert race._score(ui, len(course.seeds)) == expected
+
+
 def test_t02_invalid_course_skips_without_input():
     spec = minigame_spec(10053)
     for version in (replace(spec, int_param='tier3#99|tier1#50'), replace(spec, int_param=''),
@@ -498,3 +509,18 @@ def test_t02_no_stale_counter_brake_on_interpolated_crossing(monkeypatch, clock)
     ui.loop.side_effect = frames
     assert race._race(ui, course, Timer(50).start())
     ui.joystick.__enter__.return_value.release.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['combat', 'overlay', 'wrong_row'])
+def test_t02_pl10039_second_approach_only_from_a_quiet_world(bad):
+    spec = minigame_spec(10039)
+    ui = _ui()
+    ui.is_in_main.side_effect = lambda: True
+    ui._mg_trigger_prompt.side_effect = [None, None]
+    ui.is_field_combat.return_value = bad == 'combat'
+    ui._mg_is_challenge_hud.return_value = bad == 'overlay'
+    assert not race._start(ui, spec, race.Course.from_spec(spec))
+    assert ui._mg_move_to.call_count == (2 if bad == 'wrong_row' else 1)
+    assert ui._mg_trigger_prompt.call_count == ui._mg_move_to.call_count
+    ui.device.click.assert_not_called()
+    ui.camera_set.assert_not_called()
