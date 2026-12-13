@@ -125,6 +125,7 @@ class BankAim:
     """Start from the verified pair of columns. A camera drag alone never authorizes a roll."""
 
     def __init__(self, spec):
+        self.spec = spec
         self.angles = _bank_angles(spec)
         self.front = None
 
@@ -162,6 +163,7 @@ class BankAim:
                 previous = None
                 continue
             yaw, corner = view
+            outer = None
             if sent is None:
                 if abs(yaw) > 9.:
                     previous = None
@@ -169,13 +171,20 @@ class BankAim:
                 lane = _visible_lane(image, 20095)
                 if (not (lane and 565 <= lane[0] <= 712 and 330 <= lane[1] <= 360)
                         and not _same_front(self.front, _front(image), yaw)):
-                    previous = None
-                    continue
+                    if state == (0, 3) and floor == 0:
+                        from tasks.explore.minigames.bowling_outer import opening_pair
+
+                        outer = opening_pair(self.spec, image, yaw)
+                    if not outer:
+                        previous = None
+                        continue
             elif not corner:
                 previous = None
                 continue
-            stable = previous and previous[0] == state and abs(previous[1] - yaw) <= 1.5
-            previous = state, yaw
+            stable = (previous and previous[0] == state and abs(previous[1] - yaw) <= 1.5
+                      and bool(previous[2]) == bool(outer)
+                      and (not outer or all(math.dist(a, b) <= 3. for a, b in zip(previous[2], outer))))
+            previous = state, yaw, outer
             if not stable:
                 continue
             gain = 1.35
@@ -186,7 +195,7 @@ class BankAim:
                 if abs(target - yaw) <= 2.:
                     logger.info(f'T19 pl=20095: confirmed bank angle {yaw:.1f}° for {target:.1f}°')
                     return state[0], None, None
-            else:
+            elif not outer:
                 self.front = _front(image), yaw
             if turns >= 3:
                 return None

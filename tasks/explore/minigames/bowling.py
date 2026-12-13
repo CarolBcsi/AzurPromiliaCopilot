@@ -394,8 +394,12 @@ def _leave_dialog(image):
     return set(texts) - {'X', 'x', '×'} == expected
 
 
-def _leave_bowling(ui):
+def _leave_bowling(ui, spec=None):
     """Open T19's exit once and wait for the world. BACK cancels the abandonment dialog."""
+    if spec is not None and spec.id == 20009 and game_lang() == 'cn':
+        from tasks.explore.minigames.bowling_exit import leave_20009
+
+        return leave_20009(ui, spec)
     opened = confirmed = False
     seen = 0
     for _ in ui.loop(skip_first=False, timeout=(12., 2)):
@@ -662,14 +666,28 @@ def play_bowling(ui, spec):
         return SKIP
     entrance = spec.object_world_pos(entrances[0])
     ui._mg_dismount()
-    if not _enter(ui, spec, entrance, lanes[0][0]):
-        return FAILED
-    ui._mg_settle(1.5)
-    ui._mg_dismiss_intro()
-    result = _play_turns(ui, spec, lanes)
-    if result == FAILED and not ui.is_in_main():
-        _leave_bowling(ui)
-    return result
+    guarded = spec.id == 20009 and game_lang() == 'cn'
+    if guarded:
+        from tasks.explore.minigames.bowling_exit import clear_20009_round
+
+        clear_20009_round(ui)
+    try:
+        if not _enter(ui, spec, entrance, lanes[0][0]):
+            return FAILED
+        ui._mg_settle(1.5)
+        ui._mg_dismiss_intro()
+        result = _play_turns(ui, spec, lanes)
+        if result == FAILED and not ui.is_in_main():
+            _leave_bowling(ui, spec)
+        return result
+    finally:
+        if guarded:
+            clear_20009_round(ui)
+            if not ui.is_in_main():
+                # The generic blank tap and BACK closed the validated
+                # abandon page and trapped navigation inside PL20009.
+                ui._mg_exit_unresolved = True
+                logger.warning('T19 pl=20009: bowling exit unconfirmed, stopping this sweep')
 
 
 def _play_turns(ui, spec, lanes):
@@ -678,6 +696,10 @@ def _play_turns(ui, spec, lanes):
         return FAILED
     if wait_for_roll(ui, total, 3) != (0, 3):
         return FAILED
+    if spec.id == 20009 and game_lang() == 'cn':
+        from tasks.explore.minigames.bowling_exit import mark_20009_round
+
+        mark_20009_round(ui, spec)
     ui.device.stuck_record_clear()
     # Both counters and the launch control are visible during the opening countdown.
     ui._mg_settle(3.2)

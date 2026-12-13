@@ -117,7 +117,7 @@ def test_unconfirmed_race_prevents_egg_sweep_and_world_handoff(tmp_path, monkeyp
     monkeypatch.setattr(region_plan.ExplorePanelStore, 'for_config', lambda _: None)
     monkeypatch.setattr(region_plan, 'update_live_scanning_region', Mock())
     monkeypatch.setattr(reset, 'consume_pending_region_reset', lambda *args, **kw: [])
-    games = Mock(_mg_race_unresolved=True, chest_count=0)
+    games = Mock(_mg_exit_unresolved=True, chest_count=0)
     monkeypatch.setattr(runner, 'WorldMinigames', Mock(return_value=games))
     main = WorldCollectibles.__new__(WorldCollectibles)
     main.config, main.device = Mock(config_name='test'), object()
@@ -174,10 +174,34 @@ def test_unresolved_finale_never_falls_through_to_back_or_another_type(tmp_path,
     ui.sweep_minigame_types = sweep
     ui.sweep_easy_to_hard(record=record(tmp_path))
     assert ui._mg_active_race is None
-    assert ui._mg_race_unresolved == (error != 'done')
+    assert ui._mg_exit_unresolved == (error != 'done')
     assert visited == ([2, 13] if error == 'done' else [2])
     assert ui._refresh_challenge_panels.called == (error == 'done')
     assert wait.call_count == int(error != 'done')
+
+
+@pytest.mark.parametrize('error', [GameStuckError, None])
+def test_unconfirmed_bowling_exit_cannot_click_through_the_abandon_dialog(monkeypatch, error):
+    from tasks.explore.minigames import bowling
+
+    spec = minigame_spec(20009)
+    target = spec.to_route_target()
+    ui = scored_board(spec)
+    ui.is_stop_blocked_by_energy_door = lambda stop: False
+    ui.mg_rest_enabled = False
+    ui._mg_stats_record = ui._mg_diag = Mock()
+    ui.is_in_main = lambda: False
+    ui._mg_dismiss_intro = Mock()
+    ui.device.click = ui.device.key_back = ui._mg_safe_exit = ui.ui_goto_main = Mock(side_effect=AssertionError)
+    ui.solver_for_type = lambda _: lambda s: bowling.play_bowling(ui, s)
+    monkeypatch.setattr(bowling, '_enter', lambda *a: True)
+    monkeypatch.setattr(bowling, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(bowling, '_play_turns', Mock(return_value=FAILED, side_effect=error))
+    monkeypatch.setattr(bowling, '_leave_bowling', Mock(return_value=False))
+    assert ui.collect_minigame(RouteStop(target.position, 'minigame', target=target)) == FAILED
+    assert ui._mg_exit_unresolved
+    assert not hasattr(ui, '_bowling_20009_round')
+    ui._mg_safe_exit.assert_not_called()
 
 
 @pytest.mark.parametrize('text,result', [

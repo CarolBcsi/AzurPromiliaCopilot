@@ -5967,8 +5967,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         regions=regions,
                     )
                     self.collected_counts['chest'] += mg_runner.chest_count
-                    if getattr(mg_runner, '_mg_race_unresolved', False) is True:
-                        # The race still owns the screen. Do not start a new
+                    if getattr(mg_runner, '_mg_exit_unresolved', False) is True:
+                        # A timed challenge still owns the screen. Do not start a new
                         # route or press BACK through an unknown result.
                         self.config.task_delay(minute=1)
                         return
