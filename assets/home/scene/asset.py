@@ -76,6 +76,10 @@ FARM_MODE_EXIT = Asset(
             area=(1148, 327, 1220, 349), color=(139, 153, 116)
             # source='~farm_mode.webp'
         ),
+        Template(
+            lang='jp', area=(1136, 323, 1248, 351), color=(86, 98, 79)
+            # source='~jp_farm_mode.webp'
+        ),
     )
 )
 # 耕作模式, 吸附对齐 switched off (关闭 on white); the button switches it on
@@ -87,6 +91,10 @@ FARM_SNAP_OFF = Asset(
             area=(1050, 38, 1125, 61), color=(231, 232, 232)
             # source='~farm_mode.webp'
         ),
+        Template(
+            lang='jp', area=(1034, 35, 1117, 63), color=(219, 221, 221)
+            # source='~jp_farm_mode.webp'
+        ),
     )
 )
 # 耕作模式, 吸附对齐 switched on (开启 on white)
@@ -96,6 +104,10 @@ FARM_SNAP_ON = Asset(
         Template(
             area=(1160, 38, 1235, 61), color=(233, 234, 234)
             # source='~farm_mode_snap.webp'
+        ),
+        Template(
+            lang='jp', area=(1138, 36, 1250, 63), color=(230, 234, 233)
+            # source='~jp_farm_snap_on.webp'
         ),
     )
 )
