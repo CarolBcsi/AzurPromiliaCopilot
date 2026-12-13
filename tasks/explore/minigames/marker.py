@@ -1,0 +1,91 @@
+"""Verify the completion tick on a specific, unscored exploration tent."""
+import math
+
+import cv2
+import numpy as np
+
+from assets.explore.marker.asset import MG_MARKER_COMPLETE, MG_MARKER_PENDING
+from module.base.button import get_button
+from module.base.lang import game_lang
+from tasks.map.minimap.radar import MIN_RADAR_RADIUS_PX, RADAR_SPECS
+from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
+from tasks.map.resource.resource import load_map
+
+
+def _tick(face):
+    """The lower-right corner changes from a white tent leg to a green tick in a dark disc."""
+    red, green, blue = np.moveaxis(face[12:21, 9:17].astype(np.int16), 2, 0)
+    dark = max(green[1:4, 3:7].mean(), green[7:9, 4:7].mean())
+    bright = ((green > 145) & (green - red > 18) & (green - blue > 3) & (green > dark + 25))
+    # Both arms of the tick must be lighter than the disc. PL10179 before and
+    # after opening: the white leg occupies 70% and 0% of the upper patch.
+    white = np.mean(green[1:5, 1:7] > 205)
+    if (dark <= 142 and white < .21 and bright[4:7, 2:8].sum() >= 4
+            and bright[4:6, 5:8].any() and bright[5:7, 2:5].any()
+            and green[4:6, 5:8].max() >= dark + 40 and green[5:7, 2:5].max() >= dark + 40):
+        return True
+    if white >= .42 and green[1:4, 3:7].mean() > 166:
+        return False
+    return None
+
+
+def _classify(crop):
+    """Allow two pixels of minimap rounding, never search the rest of the map."""
+    if (crop.shape != (25, 21, 3) or (crop.max(axis=2) < 45).mean() > .20):
+        return None
+    gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
+    best = []
+    for asset in (MG_MARKER_COMPLETE, MG_MARKER_PENDING):
+        scores = [cv2.matchTemplate(gray, t.image_luma, cv2.TM_CCOEFF_NORMED)
+                  for t in get_button(asset).templates]
+        _, score, _, (x, y) = cv2.minMaxLoc(np.maximum.reduce(scores))
+        best.append((score, x, y))
+    checked, pending = best
+    if max(checked[0], pending[0]) < .79 or abs(checked[0] - pending[0]) < .06:
+        return None
+    expected = checked[0] > pending[0]
+    _, x, y = checked if expected else pending
+    face = crop[y:y + 21, x:x + 17]
+    if _tick(face) != expected:
+        return None
+    # Verify the tick pattern independently of the much larger white tent.
+    area = np.s_[12:21, 9:17]
+    patch = gray[y:y + 21, x:x + 17][area]
+    asset = MG_MARKER_COMPLETE if expected else MG_MARKER_PENDING
+    score = max(cv2.matchTemplate(patch, t.image_luma[area], cv2.TM_CCOEFF_NORMED)[0, 0]
+                for t in get_button(asset).templates)
+    return expected if score >= .62 else None
+
+
+def completed_marker(image, fix, spec):
+    """True for a checked tent, False for a clear unmarked tent, None without positive evidence."""
+    if (game_lang() != 'cn' or spec.is_three_star or spec.plane not in (100000, 101000)
+            or getattr(image, 'shape', ()) != (720, 1280, 3)
+            or fix is None or fix.plane != spec.plane or not fix.local or fix.position is None
+            or not (fix.similarity >= .68 and fix.inlier >= .42)):
+        return None
+    mp = load_map(spec.plane)
+    u, v = mp.world_to_image(*spec.pos[:2])
+    pu, pv = mp.world_to_image(*fix.position[:2])
+    dx, dy = u - pu, v - pv
+    if not MIN_RADAR_RADIUS_PX <= math.hypot(dx, dy) <= RADAR_SPECS['minigame'][2]:
+        return None
+    x = round(MINIMAP_CENTER[0] + MINIMAP_CENTER_OFFSET[0] + dx)
+    y = round(MINIMAP_CENTER[1] + MINIMAP_CENTER_OFFSET[1] + dy)
+    return _classify(image[y - 12:y + 13, x - 10:x + 11])
+
+
+class MarkerConfirmation:
+    """Keep one instance per site. Supply fresh, successive world HUD frames."""
+
+    def __init__(self, spec):
+        self.spec = spec
+        self.previous = None
+
+    def observe(self, image, fix):
+        value = completed_marker(image, fix, self.spec)
+        previous = self.previous
+        self.previous = (value, tuple(fix.position)) if value is not None else None
+        if previous and value is previous[0] and math.dist(previous[1], fix.position) <= .45:
+            return value
+        return None

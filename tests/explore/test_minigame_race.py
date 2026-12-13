@@ -1,4 +1,5 @@
 """T02 race geometry, timed travel and challenge-state boundaries."""
+import math
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -68,6 +69,7 @@ def _ui():
     ui = MagicMock()
     ui.is_in_main.side_effect = lambda: not ui._mg_trigger_prompt.called or ui.device.click.called
     ui.appear.return_value = False
+    ui.is_field_combat.return_value = False
     ui.match_white.return_value = False
     ui.loop.side_effect = lambda **kwargs: range(20)
     ui._mg_move_to.return_value = True
@@ -150,6 +152,17 @@ def _fix(x, z):
     return SimpleNamespace(position=(x, z), camera=3, local=True, similarity=.93, inlier=.8)
 
 
+def _finish_counter(monkeypatch, ui, course, frame):
+    """Motion-only traces end on the final pickup with the HUD still visible.
+
+    Earlier frames carry no counter evidence. Keep these tests about steering
+    and provide the otherwise missing last read instead of accepting an empty HUD.
+    """
+    total = len(course.seeds)
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (
+        (total, 0, total) if ui.minimap.update.call_count == frame else (0, 0, 0)))
+
+
 def test_t02_mid_race_hud_loss_or_localization_failure_releases_stick():
     for fail_hud in (True, False):
         ui = _ui()
@@ -170,10 +183,11 @@ def test_t02_disappearing_hud_requires_measured_final_seed(at_finish):
     assert race._race(ui, course, Timer(50).start()) is at_finish
 
 
-def test_t02_flying_seeds_use_vertical_controls_without_repeated_mounting(clock):
+def test_t02_flying_seeds_use_vertical_controls_without_repeated_mounting(clock, monkeypatch):
     ui = _ui()
     course = race.Course((0, 0, 0), (0, 0, 0), ((0, 8, 4), (0, 16, -2.5)), 1, 30, 50)
     ui.minimap.update.side_effect = [_fix(0, 0), _fix(0, 8), _fix(0, 16)]
+    _finish_counter(monkeypatch, ui, course, 3)
 
     def frames(**kwargs):
         for _ in range(3):
@@ -206,10 +220,11 @@ def test_t02_partial_finish_cannot_claim_gold(monkeypatch, clock):
 
 
 @pytest.mark.parametrize('safe, dashes', [(False, 0), (True, 1)])
-def test_t02_straight_sprint_only_with_navigation_clearance(safe, dashes, clock):
+def test_t02_straight_sprint_only_with_navigation_clearance(safe, dashes, clock, monkeypatch):
     ui = _ui()
     course = race.Course((0, 0, 0), (0, 0, 0), ((0, 40, 0),), 0, 30, 50)
     ui.minimap.update.side_effect = [_fix(0, 0), _fix(0, 4), _fix(0, 8), _fix(0, 40)]
+    _finish_counter(monkeypatch, ui, course, 4)
     ui._nav_mount_dash_due.return_value = safe
 
     def frames(**kw):
@@ -241,7 +256,7 @@ def test_t02_pl10039_rechecks_missed_seed_from_the_counter(monkeypatch, clock):
     ui._mg_claim_all_rewards.assert_not_called()
 
 
-def test_t02_pl10039_brakes_at_missed_fourth_seed_and_reacquires_from_rest(clock):
+def test_t02_pl10039_brakes_at_missed_fourth_seed_and_reacquires_from_rest(clock, monkeypatch):
     ui = _ui()
     actual = race.Course.from_spec(minigame_spec(10039))
     seed = actual.seeds[3]
@@ -253,6 +268,7 @@ def test_t02_pl10039_brakes_at_missed_fourth_seed_and_reacquires_from_rest(clock
         (-386.6, -388.9), (-386.55, -388.9), seed[:2],
     ]
     ui.minimap.update.side_effect = [_fix(*point) for point in coords]
+    _finish_counter(monkeypatch, ui, course, len(coords))
     log = []
     stick = ui.joystick.__enter__.return_value
     stick.steer.side_effect = lambda angle, **kw: log.append((clock.now, angle))
@@ -272,10 +288,11 @@ def test_t02_pl10039_brakes_at_missed_fourth_seed_and_reacquires_from_rest(clock
     stick.dash.assert_not_called()
 
 
-def test_t02_pl10039_short_straights_need_no_extra_dash(clock):
+def test_t02_pl10039_short_straights_need_no_extra_dash(clock, monkeypatch):
     ui = _ui()
     course = race.Course((0, 0, 0), (0, 0, 0), ((0, 25, 0),), 0, 60, 120)
     ui.minimap.update.side_effect = [_fix(0, z) for z in (0, 5, 12, 20, 25)]
+    _finish_counter(monkeypatch, ui, course, 5)
     ui._nav_mount_dash_due.return_value = True
 
     def frames(**kw):
@@ -288,13 +305,14 @@ def test_t02_pl10039_short_straights_need_no_extra_dash(clock):
     ui.joystick.__enter__.return_value.dash.assert_not_called()
 
 
-def test_t02_stops_a_close_orbit_instead_of_chasing_around_the_seed(clock):
+def test_t02_stops_a_close_orbit_instead_of_chasing_around_the_seed(clock, monkeypatch):
     ui = _ui()
     course = race.Course((5, 0, 0), (5, 0, 0), ((0, 0, 0),), 0, 60, 120)
     # A perfect half circle keeps the distance constant. The overshoot heuristic alone
     # will not catch this case. The mount controller identifies the orbit at 180 degrees.
     positions = [(5, 0), (0, 5), (-5, 0), (-5.1, 0), (0, 0)]
     ui.minimap.update.side_effect = [_fix(*p) for p in positions]
+    _finish_counter(monkeypatch, ui, course, len(positions))
 
     def frames(**kw):
         for _ in positions:
@@ -317,7 +335,7 @@ def test_t02_boost_past_counter_window_rechecks_after_stall(monkeypatch, clock):
 
     def score(image):
         samples.append(clock.now)
-        return 1, 1, 2
+        return (2, 0, 2) if ui.minimap.update.call_count == len(fixes) else (1, 1, 2)
 
     def frames(**kw):
         for _ in fixes:
@@ -374,7 +392,7 @@ def test_t02_pl10039_brake_before_ocr_and_wait_for_drift_after_fifth_seed(monkey
 
     def score(image):
         events.append((ui.step, 'ocr'))
-        count = int(ui.step >= 3)
+        count = int(ui.step >= 3) + int(ui.step == len(positions) - 1)
         return count, 2 - count, 2
 
     def frames(**kw):
@@ -444,7 +462,11 @@ def test_t02_pl10039_steers_through_confirmed_boost_without_waiting_for_a_stop(m
             yield None
 
     ui.loop.side_effect = frames
-    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (1, 1, 2) if ui.step >= 2 else (0, 2, 2))
+    def score(_):
+        count = int(ui.step >= 2) + int(ui.step == len(positions) - 1)
+        return count, 2 - count, 2
+
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', score)
     assert race._race(ui, course, Timer(50).start())
     assert (2, 'release') in events
     assert any(step == 3 and 90. < angle < 130. for step, angle in events if angle != 'release')
@@ -499,7 +521,8 @@ def test_t02_no_stale_counter_brake_on_interpolated_crossing(monkeypatch, clock)
     ui = _ui()
     course = race.Course((0, 0, 0), (0, 0, 0), ((0, 8, 0), (0, 27, 0)), 0, 30, 50)
     ui.minimap.update.side_effect = [_fix(0, z) for z in (4., 15., 20., 27.)]
-    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (0, 2, 2))
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line',
+                        lambda _: (2, 0, 2) if ui.minimap.update.call_count == 4 else (0, 2, 2))
 
     def frames(**kw):
         for _ in range(4):
@@ -524,3 +547,200 @@ def test_t02_pl10039_second_approach_only_from_a_quiet_world(bad):
     assert ui._mg_trigger_prompt.call_count == ui._mg_move_to.call_count
     ui.device.click.assert_not_called()
     ui.camera_set.assert_not_called()
+
+
+class MountReplay:
+    """Integrate requested joystick headings. Count seeds on the game side, independently of controller progress."""
+
+    def __init__(self, clock, pl, *, frame=.4, speed=race.MountMotion.RUN_SPEED, reject=None, stuck=False,
+                 always_miss=False):
+        self.clock = clock
+        self.course = race.Course.from_spec(minigame_spec(pl))
+        # PL10048 at 11:03:09 and PL10039 at 09:13:12, after the automatic starting movement.
+        self.pos = {10048: (-498.5, -86.7), 10039: (-402.82, -457.23)}.get(pl, self.course.start[:2])
+        self.frame, self.speed = frame, speed
+        self.reject = reject
+        self.stuck = stuck
+        self.always_miss = always_miss
+        self.count = self.misses = self.frames = 0
+        self.heading = self.applied = None
+        self.steers = self.releases = 0
+        self.visits = []
+        self.inside = False
+        self.ui = _ui()
+        self.ui.loop.side_effect = self.loop
+        self.ui.is_mounted.side_effect = lambda: True
+        self.ui.is_flying.return_value = False
+        self.ui._mg_is_challenge_hud.side_effect = lambda: self.count < len(self.course.seeds)
+        self.ui.minimap.update.side_effect = lambda *a, **k: _fix(*self.pos)
+        self.ui._nav_mount_dash_due.return_value = False
+        self.ui.is_field_combat.return_value = False
+        self.stick = self.ui.joystick.__enter__.return_value
+        self.stick.steer.side_effect = self.steer
+        self.stick.release.side_effect = self.release
+
+    def steer(self, angle, **kw):
+        self.steers += 1
+        self.heading = angle
+
+    def release(self):
+        self.releases += 1
+        self.heading = None
+
+    def _move(self, dt, heading):
+        if heading is None or self.stuck:
+            return
+        steps = max(1, math.ceil(dt * self.speed / .25))
+        dx = math.sin(math.radians(heading)) * dt * self.speed / steps
+        dz = math.cos(math.radians(heading)) * dt * self.speed / steps
+        for _ in range(steps):
+            self.pos = self.pos[0] + dx, self.pos[1] + dz
+            if self.count >= len(self.course.seeds):
+                break
+            gap = math.dist(self.pos, self.course.seeds[self.count][:2])
+            # Synthetic contact circle. It models the counter as a separate observation,
+            # and can reject a geometrically valid crossing just as PL20040 did.
+            if gap > 2.4:
+                self.inside = False
+            elif not self.inside:
+                self.inside = True
+                self.visits.append(self.count + 1)
+                if self.count + 1 == self.reject and (self.misses == 0 or self.always_miss):
+                    self.misses += 1
+                    continue
+                self.count += 1
+                self.inside = False
+
+    def loop(self, **kw):
+        timeout = kw.get('timeout')
+        if timeout:
+            timeout.start()
+        start = self.clock.now
+        while self.clock.now - start < self.course.limit + 1.:
+            lag = race.MountMotion.INPUT_LAG
+            self._move(lag, self.applied)
+            self._move(self.frame - lag, self.heading)
+            self.applied = self.heading
+            self.clock.tick(self.frame)
+            self.frames += 1
+            if timeout and timeout.reached():
+                break
+            yield None
+
+    def read(self, image):
+        total = len(self.course.seeds)
+        return self.count, total - self.count, total
+
+    def run(self, monkeypatch):
+        monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', self.read)
+        return race._race(self.ui, self.course, Timer(self.course.limit).start())
+
+
+@pytest.mark.parametrize('pl', [10048, 10039, 20117])
+@pytest.mark.parametrize('frame', [.3, .4, .55, .8])
+@pytest.mark.parametrize('skip', ['none', 'third', 'last'])
+def test_t02_closed_loop_replays_require_every_pickup(clock, monkeypatch, pl, frame, skip):
+    # This is a planar control test, not a claim about terrain, mount speed or live scoring.
+    total = len(race.Course.from_spec(minigame_spec(pl)).seeds)
+    reject = {'none': None, 'third': 3, 'last': total}[skip]
+    model = MountReplay(clock, pl, frame=frame, reject=reject)
+    assert model.run(monkeypatch)
+    assert model.count == total
+    expected = list(range(1, total + 1))
+    if reject is not None:
+        expected.insert(reject, reject)
+    assert model.visits == expected
+    assert model.frames * frame < model.course.limit
+    model.ui._mg_claim_all_rewards.assert_not_called()
+    model.ui._mg_dismount.assert_not_called()
+    model.stick.dash.assert_not_called()
+    model.ui.joystick.__exit__.assert_called_once()
+    model.ui.device.screenshot_interval_set.assert_called_with()
+
+
+@pytest.mark.parametrize('pl', [10048, 10039, 20117])
+@pytest.mark.parametrize('speed', [11., 13.4, 15.])
+def test_t02_boost_can_cover_two_nearby_seeds_in_one_slow_frame(clock, monkeypatch, pl, speed):
+    # PL10039 drifted 27.5 m between 09:13:20.87 and 09:13:22.92 (~13.4m/s).
+    # Exercise the same speed on each layout without assuming a real boost lasts
+    # the whole course. In particular PL10048 starts with a 7.64 m spacing.
+    model = MountReplay(clock, pl, frame=.8, speed=speed)
+    assert model.run(monkeypatch)
+    assert model.visits == list(range(1, len(model.course.seeds) + 1))
+    model.ui.joystick.__exit__.assert_called_once()
+
+
+@pytest.mark.parametrize('pl', [10048, 10039, 20117])
+@pytest.mark.parametrize('failure', ['blocked', 'third', 'last'])
+def test_t02_persistent_failure_exits_without_stuck_input(clock, monkeypatch, pl, failure):
+    total = len(race.Course.from_spec(minigame_spec(pl)).seeds)
+    reject = {'blocked': None, 'third': 3, 'last': total}[failure]
+    model = MountReplay(clock, pl, reject=reject, stuck=failure == 'blocked', always_miss=True)
+    assert not model.run(monkeypatch)
+    assert model.count == (0 if reject is None else reject - 1)
+    assert model.misses == (0 if reject is None else 2)
+    assert model.frames * model.frame < model.course.limit
+    model.ui._mg_claim_all_rewards.assert_not_called()
+    model.ui.joystick.__exit__.assert_called_once()
+    model.ui.device.screenshot_interval_set.assert_called_with()
+
+
+@pytest.mark.parametrize('failure', ['popup', 'combat', 'lost', 'nonlocal', 'dismount', 'hud', 'timeout', 'exception'])
+def test_t02_recross_always_releases_after_an_interruption(clock, failure):
+    ui = _ui()
+    course = race.Course.from_spec(minigame_spec(10048))
+    x, z = course.seeds[-1][:2]
+    ui.is_mounted.side_effect = lambda: True
+    second = _fix(x, z)
+    if failure == 'popup':
+        ui.appear.side_effect = [False, True]
+    elif failure == 'combat':
+        ui.is_field_combat.side_effect = [False, True]
+    elif failure == 'lost':
+        second.position = None
+    elif failure == 'nonlocal':
+        second.local = False
+    elif failure == 'dismount':
+        ui.is_mounted.side_effect = [True, False]
+    elif failure == 'hud':
+        ui._mg_is_challenge_hud.side_effect = [True, False]
+    elif failure == 'exception':
+        second = RuntimeError('frame unavailable')
+    ui.minimap.update.side_effect = [_fix(x, z), second]
+    ui.loop.side_effect = lambda **kw: range(1 if failure == 'timeout' else 2)
+    stick = ui.joystick.__enter__.return_value
+    args = stick, ui, course, len(course.seeds) - 1, (x + 5., z), Timer(10.).start()
+    if failure == 'exception':
+        with pytest.raises(RuntimeError, match='frame unavailable'):
+            race._recross(*args)
+    else:
+        assert not race._recross(*args)
+    stick.steer.assert_called_once()
+    assert stick.method_calls[-1][0] == 'release'
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('raw', [(0, 0, 0), (0, 1, 1), (12, 3, 15)])
+def test_t02_last_location_does_not_override_active_unreadable_or_wrong_count(clock, monkeypatch, raw):
+    ui = _ui()
+    course = race.Course((0, 0, 0), (0, 0, 0), ((0, 7, 0),), 0, 30, 50)
+    ui.minimap.update.return_value = _fix(0, 7)
+    ui.loop.side_effect = lambda **kw: range(3)
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: raw)
+    assert not race._race(ui, course, Timer(50).start())
+    ui.joystick.__enter__.return_value.steer.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('transition', ['score', 'world'])
+def test_t02_last_pickup_can_register_after_the_coordinate_crossing(clock, monkeypatch, transition):
+    ui = _ui()
+    course = race.Course((0, 0, 0), (0, 0, 0), ((0, 7, 0),), 0, 30, 50)
+    ui.minimap.update.return_value = _fix(0, 7)
+    ui.loop.side_effect = lambda **kw: range(3)
+    ui._mg_is_challenge_hud.side_effect = [True, True, transition != 'world']
+    readings = iter([(0, 0, 0), (1, 0, 1), (1, 0, 1)])
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: next(readings))
+    assert race._race(ui, course, Timer(50).start())
+    ui.joystick.__enter__.return_value.steer.assert_not_called()
+    ui.joystick.__enter__.return_value.release.assert_called_once()

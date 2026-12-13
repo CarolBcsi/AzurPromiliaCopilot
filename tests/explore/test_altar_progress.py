@@ -52,6 +52,25 @@ def test_jp_aggregate_and_individual_labels_survive_the_region_upgrade():
     assert altar.repaired([_row('石柱を修復する 13/3')]) is None
 
 
+@pytest.mark.parametrize('pl,here', [(10200, (-531.03, -26.72)), (10199, (214.2, -322.7))])
+def test_parent_sign_accepts_only_the_stable_single_action(monkeypatch, pl, here):
+    spec = minigame_spec(pl)
+    ui = _ui(spec)
+    origin = spec.object_world_pos(spec.objects_by_tag('main')[0])
+    ui.appear = lambda *a, **k: False
+    fix = SimpleNamespace(position=here, local=True, similarity=.98, inlier=.75)
+    ui.minimap.update = lambda *a, **k: fix
+    for rows in ([_row('开启宝箱')], [_row('开启', (803, 339))], [_row('开启'), _row('开启宝箱')]):
+        monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows)
+        assert not altar._press(ui, origin, altar.START_ALTAR)
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('开启')])
+    fix.local = False
+    assert not altar._press(ui, origin, altar.START_ALTAR)
+    fix.local = True
+    assert altar._press(ui, origin, altar.START_ALTAR)
+    assert ui.clicks == ['开启']
+
+
 @pytest.mark.parametrize('bad', [
     [_row('修复石柱', (110, 260)), _row('0/3', (225, 260)), _row('2/3', (303, 260))],
     [_row('修复石柱', (110, 260)), _row('0/3', (84, 260))],

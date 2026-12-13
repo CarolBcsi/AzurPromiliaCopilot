@@ -648,3 +648,22 @@ def test_pl20402_guard_recheck_rejects_unrelated_encounters(monkeypatch, danger)
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: next(bars))
     assert escort._guards_returned(ui, cage) is (danger is None)
     assert not ui.fights and not ui.prompts
+
+
+def test_t26_pl20002_marker_survives_bright_field_after_camera_turn(monkeypatch):
+    from tasks.explore.minigames import dulu
+
+    ui = _ui(minigame_spec(20002))
+    ui.appear = lambda a: False
+    ui.match_white = lambda a, **kw: a == MG_SUBMAP_CHALLENGE_CHECK and kw['threshold'] == 215
+    ui.minimap.position = (387.32, 435.72)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(position=ui.minimap.position, camera=118.,
+                                                        similarity=.97, inlier=.8)
+    monkeypatch.setattr(dulu, '_markers', lambda image: [dulu.ChestIndicator((966, 296), 9)])
+    point, turn = dulu._observe(ui, (389.097, 425.86))
+    assert turn is None and point == pytest.approx((390.53, 427.31), abs=.1)
+    monkeypatch.setattr(escort.OCR_HERD, 'ocr_single_line', lambda _: (0, 3, 3))
+    assert escort._herd_count(ui, 3) == 0
+    assert not escort._herd_advanced(ui, 3, 3)
+    ui.match_white = lambda *a, **k: False
+    assert dulu._observe(ui, (389.097, 425.86)) == (None, None)

@@ -123,11 +123,18 @@ def locate_dulu(image, position, camera, expected):
     return _track(_markers(image), position, camera, expected)[0]
 
 
+def escort_hud(ui) -> bool:
+    """Bright sky and grass behind the heading lower its luma score on 20002, 12039 and 20084."""
+    return ui.appear(MG_SUBMAP_CHALLENGE_CHECK) or ui.match_white(
+        MG_SUBMAP_CHALLENGE_CHECK, similarity=.83, threshold=215,
+    )
+
+
 def _observe(ui, expected):
     """Two consistent positions for a walk, two consistent edge hints for a camera correction."""
     last = last_turn = last_camera = None
     for _ in ui.loop(skip_first=False, timeout=Timer(3.2, count=3)):
-        if not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
+        if not ui.is_in_main() or not escort_hud(ui):
             return None, None
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if fix.position is None or fix.camera is None or fix.similarity < .68 or fix.inlier < .42:
@@ -159,7 +166,7 @@ def _reacquire(ui, expected, budget):
                 aim = bearing(here, expected)
             else:
                 return point
-        if attempt == 3 or not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
+        if attempt == 3 or not ui.is_in_main() or not escort_hud(ui):
             break
         if aim is None:
             if not ui.minimap.position or attempt:

@@ -1991,6 +1991,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         logger.hr(f'Minigame T{spec.type:02d} pl={spec.id} (3★={spec.target_3star_score})', level=2)
         before_chests = self.chest_count
         self._mg_checked_totem = None
+        self._mg_checked_camp = None
         self._mg_wumi_found = False
         res = FAILED
         try:
@@ -2006,6 +2007,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             # then a shutter press and automatic return to the world. T29 verifies both
             # objectives and the 0/1 -> 1/1 change at the treasure itself (PL11018).
             checked = spec.type in (7, 16) and self._mg_checked_totem == spec.id
+            checked = checked or (spec.type == 12 and not spec.is_three_star and self._mg_checked_camp == spec.id)
             # PL20243: the directly rewarded Wumi stayed at 1/1 across three frames.
             # Walking away for a radar check lost the evidence behind the player icon.
             checked = checked or (spec.type == 31 and self._mg_wumi_found)

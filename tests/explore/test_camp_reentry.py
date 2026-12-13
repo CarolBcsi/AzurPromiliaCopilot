@@ -104,3 +104,24 @@ def test_still_present_retries_once_and_only_opening_can_complete(monkeypatch, c
     assert sum(c.args[1] == pad for c in ui._mg_move_to.call_args_list) == 1
     ui.field_fight.assert_not_called()
     assert ui.chest_count == int(claimed)
+
+
+@pytest.mark.parametrize('radar', [True, None])
+def test_positive_tick_survives_tent_presence_or_inconclusive_radar(monkeypatch, radar):
+    ui, spec, chest, pad = _session(monkeypatch, [radar, radar, radar])
+    ticks = Mock(side_effect=[True, True])
+    monkeypatch.setattr('tasks.explore.minigames.marker.completed_marker', ticks)
+    assert camps._quiet_reentry(ui, spec, chest[:2], chest) == DONE
+    assert ticks.call_count == 2 and ui._mg_checked_camp == spec.id
+    assert ui._mg_move_to.call_count == 1 and ui._mg_move_to.call_args.args[1] == pad
+    assert not ui.chest_count
+    ui.field_fight.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+
+
+def test_one_tick_on_a_disappearing_tent_cannot_confirm(monkeypatch):
+    ui, spec, chest, _ = _session(monkeypatch, [None, None, False, False])
+    ticks = Mock(side_effect=[True, None, True, False])
+    monkeypatch.setattr('tasks.explore.minigames.marker.completed_marker', ticks)
+    assert camps._quiet_reentry(ui, spec, chest[:2], chest) == FAILED
+    assert not ui.chest_count

@@ -168,6 +168,43 @@ def _drawer(ui):
     return ui.appear(MG_DRAWER_GOLD) and ui.appear(MG_DRAWER_SILVER) and ui.appear(MG_DRAWER_START)
 
 
+def _recross(stick, ui, course, index, approach, timer):
+    """Release, then retrace a measured approach if still inside a missed pickup.
+
+    PL20040 crossed the nominal circle at 2/15. Reassigning the same seed while
+    still in the circle would pass it again without moving. Only back out along
+    the observed short segment, never towards an invented detour or an obstacle.
+    """
+    stick.release()
+    seed = course.seeds[index]
+    if course.kind == 1 or approach is None:
+        return False
+    previous = None
+    # One short backtrack at most. A stationary or invalid fix cannot prolong it.
+    try:
+        for _ in ui.loop(skip_first=False, timeout=Timer(3.5)):
+            if (timer.reached() or not ui.is_in_main() or not _active(ui)
+                    or not ui.is_mounted() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat()):
+                return False
+            fix = ui.minimap.update(ui.device.image, rotation=False)
+            if (fix.position is None or fix.camera is None or not fix.local
+                    or fix.similarity < .68 or fix.inlier < .42):
+                return False
+            here = fix.position
+            if previous is not None and math.dist(previous, here) > 12.:
+                return False
+            if not 2.4 < math.dist(approach, seed[:2]) <= 12. or math.dist(here, approach) > 12.:
+                return False
+            if math.dist(here, seed[:2]) > 2.4:
+                return True
+            stick.camera = (fix.camera + GotoController.CONE_OFFSET) % 360
+            stick.steer(bearing(here, approach), run=False)
+            previous = here
+        return False
+    finally:
+        stick.release()
+
+
 def _start(ui, spec, course):
     if not ui._mg_move_to(spec.plane, course.entrance, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0):
         return False
@@ -254,6 +291,8 @@ def _race(ui, course: Course, timer: Timer) -> bool:
     last_score = confirmed = 0
     missed = Timer(1.3)
     retried = set()
+    approaches = {}
+    final = None
     brakes = {}
     braking = None
     altitude = course.start[2]
@@ -272,10 +311,12 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 interval = elapsed - last_time
                 altitude += vertical * min(interval, 1.0)
                 last_time = elapsed
-                if not ui.is_in_main():
+                if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
                     return False
                 active = _active(ui)
                 if not active:
+                    if final is not None:
+                        return True
                     # The HUD and mount may both disappear on contact with the final seed.
                     # Release immediately and require an independent final position fix.
                     if index != len(course.seeds) - 1:
@@ -306,7 +347,32 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 ui.device.stuck_record_clear()
                 if not fix.local:
                     previous = None
+                if final is not None:
+                    # The time stamp of the last location is not a score.
+                    # Allow for the delayed counter before dismounting or retrying.
+                    score = _score(ui, len(course.seeds))
+                    stable = score is not None and score == last_score
+                    last_score = score
+                    if stable and score == len(course.seeds):
+                        return True
+                    if elapsed - final > 3.5:
+                        return False
+                    if not stable or elapsed - final < 1.3:
+                        continue
+                    if score != index or index in retried or flying or not fix.local:
+                        return False
+                    retried.add(index)
+                    if (math.dist(here, course.seeds[index][:2]) <= 2.4
+                            and not _recross(stick, ui, course, index, approaches.get(index), timer)):
+                        return False
+                    logger.info(f'T02: HUD {score}/{len(course.seeds)}, retrying the final seed once')
+                    final = previous = controller = braking = None
+                    confirmed = score
+                    missed.clear()
+                    continue
                 distance = math.dist(here, course.seeds[index][:2])
+                if fix.local and 2.4 < distance <= 12.:
+                    approaches[index] = here
                 drift = math.dist(previous, here) if previous is not None else 0.
                 # PL10039: the fifth pickup accelerates into a 49 degree turn,
                 # with just 9 m to seed six. Don't hold through a slow OCR call.
@@ -335,6 +401,11 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                             controller = previous = None
                             braking = None
                             missed.clear()
+                            if math.dist(here, course.seeds[index][:2]) <= 2.4:
+                                if not fix.local or not _recross(
+                                        stick, ui, course, index, approaches.get(index), timer):
+                                    return False
+                                continue
                         elif confirmed >= index:
                             missed.clear()
                     last_score = score
@@ -350,9 +421,30 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     logger.info(f'T02: passed seed location {index}/{len(course.seeds)} in {elapsed:.1f}s '
                                 f'at {here}, camera={fix.camera:.0f}, counter={score}')
                     if index == len(course.seeds):
-                        return True
+                        if not active or score == index:
+                            return True
+                        # The HUD is still up and the count is incomplete or unreadable.
+                        # Stay mounted until the transition or two confirmed readings.
+                        stick.release()
+                        stick.fly_vertical_release()
+                        index -= 1
+                        final = elapsed
+                        previous = None
+                        continue
                     seed = course.seeds[index]
                     controller = None
+                    # PL10039's short 14 -> 15 stretch can go from the previous
+                    # pickup to inside the final circle in one slow frame.
+                    if fix.local and 2.4 < math.dist(here, seed[:2]) <= 12.:
+                        approaches[index] = here
+                    if ground and math.dist(here, seed[:2]) <= 2.4:
+                        # PL10048: the first two seeds are only 7.64 m apart.
+                        # One fast frame may cross the first and end inside the
+                        # second. A new controller here would immediately return
+                        # "arrive" and abort. Read the next frame before steering.
+                        stick.release()
+                        previous = here
+                        continue
                     if ground and confirmed < index and score is not None and score < index:
                         # PL20040: the course passed within 2.4 m of seed three, but
                         # the HUD stayed at 2/15. Limit drift while awaiting confirmation.

@@ -144,7 +144,9 @@ def _distant_views():
     views = []
     for asset in (MG_CLOUD_DISTANT_HORN, MG_CLOUD_DISTANT_SMALL, MG_CLOUD_DISTANT_PROFILE):
         tile = get_button(asset).templates[0].image_luma
-        for width in (12, 16, 20, 26):
+        # PL20405 wave 2: 23 px curls at dusk. PL20406: 30 px on
+        # the near bank. A 10 px coil also matched the horse's mane.
+        for width in (12, 14, 16, 18, 20, 23, 26, 30):
             height = round(width * tile.shape[0] / tile.shape[1])
             sample = cv2.resize(tile, (width, height), interpolation=cv2.INTER_AREA)
             views.extend((sample, sample[:, ::-1]))
@@ -152,15 +154,16 @@ def _distant_views():
 
 
 def _distant(gray, x, y, w, h):
-    """Full-resolution search for the small coils across the riverbank on PL20406."""
+    """Full-resolution search for coils across the riverbank and pasture."""
     roi = gray[y-3:y+h+3, x-3:x+w+3]
-    best = .79
+    best = .745
     for tile in _distant_views():
         th, tw = tile.shape
-        if not h * .33 <= tw <= min(w * .75, h * .74) or th > roi.shape[0]:
+        if not h * .31 <= tw <= min(w * .75, h * .76) or th > roi.shape[0]:
             continue
         _, score, _, (u, v) = cv2.minMaxLoc(cv2.matchTemplate(roi, tile, cv2.TM_CCOEFF_NORMED))
-        if score < best:
+        # A lamb's pale ear and the dark grass above it can mimic a curl.
+        if score < best or not .22 * h <= v + th / 2 - 3 <= .8 * h:
             continue
         crop = roi[v:v+th, u:u+tw]
         inner = crop[round(.27*th):round(.74*th), round(.27*tw):round(.74*tw)]
@@ -169,7 +172,7 @@ def _distant(gray, x, y, w, h):
             best = score
             if best >= .84:
                 break
-    if best > .79:
+    if best > .745:
         return Cloud(x + w // 2, y + h // 2, round(.4 * h), best)
     return None
 
@@ -228,25 +231,46 @@ def _faces(image, wool, overhead=False, distant=False):
                 break
 
 
-def _backs(red, green, blue, wool):
+def _backs(red, green, blue, wool, *, distant=False):
     """PL20404 wave 2 faces away. The hanging violet feet sit at the base of a round fleece."""
     red, green, blue = red[186:587], green[186:587], blue[186:587]
+    if distant:
+        # Dusk shifts the violet ribbons slightly towards blue, e.g.
+        # PL20405 frame 44 RGB (109,111,150). Keep the round fleece test.
+        colour = cv2.subtract(green, red) <= 8
+        radii = (15, 19, 23, 28, 33, 39, 45, 54)
+    else:
+        colour = red >= green
+        radii = (17, 22, 29, 39)
     violet = ((cv2.subtract(blue, green) >= 13) & (cv2.subtract(blue, red) >= 4)
-              & (green < 138) & (green > 52) & (red >= green) & (red > 70)).astype(np.uint8)
+              & (green < 138) & (green > 52) & colour & (red > 70)).astype(np.uint8)
     violet = cv2.morphologyEx(violet, cv2.MORPH_CLOSE, np.ones((4, 3), np.uint8))
     _, _, stats, _ = cv2.connectedComponentsWithStats(violet)
     for x, y, w, h, area in stats[1:].tolist():
         y += 186
         if not (70 < x < 1210 and 195 <= y < 570 and 5 <= h <= 30 and w <= min(25, 2 * h) and area >= 8):
             continue
+        # A horse passing the lower edge of PL20406 at 09:55:05
+        # exposed a similarly coloured leg but only part of its silhouette.
+        if distant:
+            if y + h > 551:
+                continue
+            # A bright horizontal row above dark grass left five violet
+            # pixels at B-G 14. Real trailing ribbons have a saturated core.
+            rows = slice(y - 186, y + h - 186)
+            core = cv2.subtract(blue[rows, x:x+w], green[rows, x:x+w])
+            if cv2.countNonZero(cv2.inRange(core, 20, 255)) < 8:
+                continue
         best = None
-        for radius in (17, 22, 29, 39):
+        for radius in radii:
             cy = y + h - round(.96 * radius)
             for dx in (0, -round(.45 * radius), round(.45 * radius)):
                 cx = x + w // 2 + dx
+                if cx < radius or cx + radius > 1280:
+                    continue
                 block = wool[cy-radius:cy+radius, cx-radius:cx+radius]
                 score = float(block.mean())
-                if score < .62 or (best and score <= best.confidence):
+                if score < (.76 if distant else .62) or (best and score <= best.confidence):
                     continue
                 if wool[cy+radius+3:cy+radius+10, cx-radius:cx+radius].mean() > .2:
                     continue
@@ -272,8 +296,12 @@ def cloud_targets(image, *, overhead=False, distant=False) -> list[Cloud]:
     wool = (warm | cool).astype(np.uint8)
     wool[:93 if overhead else 150] = wool[573:] = 0
     hits = [*_faces(image, wool, overhead, distant), *_backs(red, green, blue, wool)]
+    # Existing face tracks take precedence over a partially visible back.
+    hits.sort(key=lambda hit: -hit.confidence)
+    if distant:
+        hits.extend(_backs(red, green, blue, wool, distant=True))
     clouds = []
-    for hit in sorted(hits, key=lambda a: -a.confidence):
+    for hit in hits:
         # A horn on the edge of a profile can be only a few pixels from a decoy.
         # Move the tap in towards the fleece, without joining two touching animals.
         x, y, radius, confidence = hit
@@ -314,8 +342,16 @@ def _already_counted(image, cloud):
     star = ((r > 205) & (g > 125) & (g < 225) & (cv2.subtract(r, g) > 22)
             & (cv2.subtract(g, b) > 30)).astype(np.uint8)
     _, _, stats, _ = cv2.connectedComponentsWithStats(star)
-    return any(7 <= w <= 26 and 8 <= h <= 25 and .55 <= w / h <= 1.55 and a > .47 * w * h
-               for _, _, w, h, a in stats[1:].tolist())
+    for x, y, w, h, area in stats[1:].tolist():
+        if 7 <= w <= 26 and 8 <= h <= 25 and .55 <= w / h <= 1.55 and area > .47 * w * h:
+            return True
+        # PL20405: at the rear of the second wave the star shrank from
+        # 8x9 to 5x6. Limit the smaller test to the area over a distant head.
+        if (cloud.size <= 21 and 5 <= w <= 11 and 4 <= h <= 10 and .65 <= w / h <= 1.5
+                and area >= max(19, .6 * w * h) and y >= 22
+                and abs(max(0, cloud.x - reach) + x + w / 2 - cloud.x) <= 35):
+            return True
+    return False
 
 
 @dataclass
@@ -638,7 +674,10 @@ def _count(ui, spec, total, gold, tolerance):
         if previous is not None and np.array_equal(sample, previous):
             continue
         previous = sample.copy()
-        hits = cloud_targets(image, overhead=camera == '154' and wave == total, distant=camera == '134')
+        overhead = camera == '154' and wave == total
+        distant = (camera == '134' or (camera == '154' and not overhead)
+                   or (camera == '152' and wave == total))
+        hits = cloud_targets(image, overhead=overhead, distant=distant)
         # OCR frames still aid motion tracking. Do not send an input based on a
         # position measured before a slow read of the moving scene.
         point = tracker.pick(hits, now, tolerance, image=image,

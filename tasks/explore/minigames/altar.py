@@ -29,6 +29,7 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 
 OCR_ALTAR_GOALS = Ocr((22, 246, 403, 376), name='OCR_ALTAR_GOALS')
 REPAIR = ('修复', '修复石柱')
+START_ALTAR = ('调查', '开启玩法', '开启挑战', '开启')
 RINGS = ('上层', '中层', '下层')
 # CN words. A plain repair is also an individual goal (e.g. PL10209).
 # PL10194 uses the same text for both kinds of rotary pillar.
@@ -222,7 +223,11 @@ def _press(ui, pos, labels, *, layer=None):
                 or math.dist(fix.position, pos[:2]) > 2.8):
             previous = None
             continue
-        rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image) if r.ocr_text.strip() in actions]
+        detected = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+        if labels == START_ALTAR and len(detected) != 1:
+            previous = None
+            continue
+        rows = [r for r in detected if r.ocr_text.strip() in actions]
         if layer is not None:
             if sorted(actions[r.ocr_text.strip()] for r in rows) != sorted(RINGS):
                 previous = None
@@ -232,6 +237,13 @@ def _press(ui, pos, labels, *, layer=None):
             previous = None
             continue
         row = rows[0]
+        if labels == START_ALTAR and actions[row.ocr_text.strip()] == '开启':
+            # PL10200 and PL10199 show just 开启 on the central pillar.
+            # Require the sole centred interaction and a close same-plane fix.
+            if (not getattr(fix, 'local', False) or math.dist(fix.position, pos[:2]) > 2.2
+                    or not 762 <= row.center[0] <= 918 or abs(row.center[1] - 364) > 10):
+                previous = None
+                continue
         if previous is not None:
             last_pos, last_text, last_centre = previous
             if (math.dist(fix.position, last_pos) <= .45 and row.ocr_text == last_text
@@ -362,7 +374,7 @@ def altar(ui, spec: MinigameSpec):
 
     ids = parse_t14_child_ids(spec)
     main = spec.objects_by_tag('main')
-    if len(set(ids)) != 3 or len(main) != 1:
+    if len(set(ids)) != 3 or len(main) != 1 or main[0].spawner != 6021620:
         return SKIP
     children = [child_playable_spec(spec, cid) for cid in ids]
     for cid, child in zip(ids, children):
@@ -373,7 +385,7 @@ def altar(ui, spec: MinigameSpec):
     if not _walk(ui, spec, origin, 2.2):
         return FAILED
     if not _active(ui):
-        if not _interact_at_pillar(ui, spec, origin, ('调查', '开启玩法', '开启挑战')):
+        if not _interact_at_pillar(ui, spec, origin, START_ALTAR):
             return FAILED
         if not ui.is_in_main():
             ui._mg_dismiss_intro(start_drawer=True)

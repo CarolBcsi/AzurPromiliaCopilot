@@ -472,6 +472,49 @@ def test_pl20406_turning_horn_joins_a_strong_side_view():
     assert tracker.pick([Cloud(171, 429, 26, .83)], .5, 32) is not None
 
 
+@pytest.mark.parametrize('width, height', [(8, 7), (7, 7), (5, 6), (6, 4)])
+def test_pl20405_recognizes_small_stars_only_directly_over_a_distant_head(width, height):
+    frame = _pasture()
+    frame[189:189 + height, 320:320 + width] = (248, 179, 120)
+    assert count_cloud._already_counted(frame, Cloud(312, 218, 16, .85))
+    assert not count_cloud._already_counted(frame, Cloud(312, 218, 32, .85))
+    assert not count_cloud._already_counted(frame, Cloud(278, 218, 16, .85))
+    assert not count_cloud._already_counted(frame, Cloud(312, 247, 16, .85))
+    tracker = CloudTracker()
+    assert tracker.pick([Cloud(316, 219, 16, .81)], 1., 32, image=frame) is None
+    assert tracker.pick([Cloud(312, 218, 16, .85)], 1.4, 32, image=frame) is None
+
+
+@pytest.mark.parametrize('colour, y, expected', [
+    ((109, 111, 150), 362, True),  # PL20405 dusk ribbon
+    ((109, 111, 125), 362, False),  # grass under a pale interaction label
+    ((109, 111, 150), 552, False),  # PL20406 horse at the bottom edge
+])
+def test_back_requires_saturated_ribbon_and_space_under_the_fleece(colour, y, expected):
+    frame = _pasture()
+    wool = np.zeros(frame.shape[:2], dtype=np.uint8)
+    cv2.circle(wool, (437, y - 25), 25, 1, -1)
+    frame[wool != 0] = (171, 168, 178)
+    frame[y - 15:y, 435:440] = colour
+    hits = list(count_cloud._backs(*cv2.split(frame), wool, distant=True))
+    assert bool(hits) == expected
+
+
+@pytest.mark.parametrize('pid, wave, total, distant, overhead', [
+    (20405, 1, 3, True, False), (20405, 2, 3, True, False), (20405, 3, 3, False, True),
+    (20403, 1, 4, False, False), (20403, 4, 4, True, False),
+    (20406, 3, 5, True, False), (20404, 5, 5, False, False),
+])
+def test_t41_distant_search_only_on_confirmed_camera_routes(monkeypatch, pid, wave, total, distant, overhead):
+    ui = _rail(monkeypatch, ['running'] * 3 + ['world'], wave=f'第{wave}/{total}波')
+    search = Mock(return_value=[])
+    monkeypatch.setattr(count_cloud, 'cloud_targets', search)
+    assert count_cloud._count(ui, minigame_spec(pid), total, 15, 32) == (wave, 0, 0)
+    assert search.called and all(call.kwargs == {'distant': distant, 'overhead': overhead}
+                                 for call in search.call_args_list)
+    ui.device.click.assert_not_called()
+
+
 def test_pl20406_step_off_the_board_to_the_dry_side(monkeypatch):
     from tasks.explore.minigames import flower_music
 

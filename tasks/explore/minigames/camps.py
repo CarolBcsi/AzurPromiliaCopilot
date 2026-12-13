@@ -250,8 +250,9 @@ def _camp_lookout(walk, spec, here):
 
 
 def _quiet_reentry(ui, spec, here, reward):
-    """Check a silent, empty T12 site once. Even a vanished icon cannot prove opening."""
+    """Recheck a quiet camp. Only a positive tick can certify a previously cleared site."""
     from tasks.chest.indicator import chest_indicators
+    from tasks.explore.minigames.marker import MarkerConfirmation
     from tasks.map.minimap.radar import minimap_check_target_icon
 
     def safe():
@@ -271,6 +272,7 @@ def _quiet_reentry(ui, spec, here, reward):
     logger.info(f'T12 pl={spec.id}: no chest or guard at {here}, checking the marker from {pad[:2]}')
     if not ui._mg_move_to(spec.plane, pad, threshold=1.5, speed='walk', allow_fly=False, timeout=21.):
         return FAILED
+    marker = MarkerConfirmation(spec)
     previous = None
     for _ in ui.loop(skip_first=False, timeout=5.):
         if not safe():
@@ -278,8 +280,15 @@ def _quiet_reentry(ui, spec, here, reward):
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
                 or math.dist(fix.position, pad[:2]) > 2.5):
+            marker = MarkerConfirmation(spec)
             previous = None
             continue
+        # A completed tent stays on the map with a separate tick. The old
+        # tent-only radar reports "present" for both states (PL20066).
+        if marker.observe(ui.device.image, fix) is True and not spec.is_three_star:
+            logger.info(f'T12 pl={spec.id}: verified prior completion tick at {fix.position}')
+            ui._mg_checked_camp = spec.id
+            return DONE
         seen = minimap_check_target_icon(ui.device.image, spec.plane, fix.position, spec.pos[:2], 'minigame')
         if seen is not None and previous and previous[0] == seen and math.dist(previous[1], fix.position) <= .4:
             logger.info(f'T12 pl={spec.id}: marker present={seen} at {fix.position}')
@@ -482,7 +491,7 @@ def clear_camp(ui, spec):
 
         if returned:
             if (not waves and not fights and not stepped_away and not probed and not offset
-                    and spec.plane == 101000 and deadline - time.monotonic() > 52.):
+                    and spec.plane in (100000, 101000) and deadline - time.monotonic() > 52.):
                 probed = True
                 outcome = _quiet_reentry(ui, spec, here, reward)
                 if outcome == 'reentered':

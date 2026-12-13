@@ -9,13 +9,12 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
 from assets.story.asset import STORY_AUTO, STORY_HIDE, STORY_SKIP
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.explore.minigames.data import MinigameSpec
-from tasks.explore.minigames.dulu import drive_dulu
+from tasks.explore.minigames.dulu import drive_dulu, escort_hud
 from tasks.explore.minigames.rewards import open_reward as _open_reward
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import WorldInteraction_120
@@ -47,18 +46,11 @@ def on_foot(ui: WorldMinigames):
         ui.map_mount = mount
 
 
-def _escort_hud(ui: WorldMinigames) -> bool:
-    """Bright sky and grass behind the heading lower its luma score on 20084/20087/20400."""
-    return ui.appear(MG_SUBMAP_CHALLENGE_CHECK) or ui.match_white(
-        MG_SUBMAP_CHALLENGE_CHECK, similarity=.83, threshold=215,
-    )
-
-
 def _escort_progress(ui: WorldMinigames, wait_s=3.0, wait_rescue=False) -> tuple[int, int] | None:
     """Require two matching frames. Unknown, awaiting rescue, following and delivered are distinct."""
     previous = None
     for _ in ui.loop(skip_first=False, timeout=Timer(wait_s)):
-        if not ui.is_in_main() or not _escort_hud(ui):
+        if not ui.is_in_main() or not escort_hud(ui):
             previous = None
             continue
         rescued, _, total = OCR_RESCUED.ocr_single_line(ui.device.image)
@@ -102,7 +94,7 @@ def _guards_returned(ui, cage):
 
     seen = 0
     for _ in ui.loop(skip_first=False, timeout=3.):
-        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or not _escort_hud(ui)
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or not escort_hud(ui)
                 or ui.field_special_kibo() is not None or ui.field_kibo_plates() or _close_plate(ui.device.image)):
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)
@@ -120,7 +112,7 @@ def _cage_position(ui: WorldMinigames):
     previous = None
     last_camera = None
     for _ in ui.loop(skip_first=False, timeout=Timer(5.0)):
-        if not ui.is_in_main() or not _escort_hud(ui):
+        if not ui.is_in_main() or not escort_hud(ui):
             # The first frame after combat (20087) may still show the last skill effect.
             previous = last_camera = None
             continue
@@ -195,7 +187,7 @@ def _open_cage(ui: WorldMinigames, points) -> bool:
     for _ in ui.loop(skip_first=False, timeout=Timer(5.0)):
         if not ui.is_in_main() or ui.is_auto_fighting() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
-        if not _escort_hud(ui):
+        if not escort_hud(ui):
             previous = None
             continue
         rows = _cage_rows(ui)
@@ -242,7 +234,7 @@ def claim_escort_chest(ui: WorldMinigames, spec: MinigameSpec) -> bool:
     target = spec.object_world_pos(chests[0])[:2]
     previous = None
     for _ in ui.loop(skip_first=False, timeout=Timer(5.0)):
-        if not ui.is_in_main() or ui.is_field_combat() or _escort_hud(ui):
+        if not ui.is_in_main() or ui.is_field_combat() or escort_hud(ui):
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
@@ -329,13 +321,13 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
                 break
         # The panel may disappear on completion. A still-open objective blocks credit, and
         # disappearance alone cannot earn credit without the specific golden chest.
-        if progress not in (None, (1, 1)) or (progress is None and _escort_hud(ui)):
+        if progress not in (None, (1, 1)) or (progress is None and escort_hud(ui)):
             return FAILED
     return DONE if claim_escort_chest(ui, spec) else FAILED
 
 
 def _herd_count(ui: WorldMinigames, total: int) -> int | None:
-    if not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
+    if not ui.is_in_main() or not escort_hud(ui):
         return None
     for counter in (OCR_HERD, OCR_HERD_SCORE):
         found, _, expected = counter.ocr_single_line(ui.device.image)
@@ -425,7 +417,7 @@ def _herd_advanced(ui, goal, total):
             if count == previous:
                 return count == goal
         previous = count
-    return goal == total and not ui.appear(MG_SUBMAP_CHALLENGE_CHECK)
+    return goal == total and not escort_hud(ui)
 
 
 def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
@@ -452,7 +444,7 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         route = herd_approach(ui.minimap.position or pen, animal, pen, obstacles)
         if not route:
             return FAILED
-        if budget.reached() or not ui.is_in_main() or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK):
+        if budget.reached() or not ui.is_in_main() or not escort_hud(ui):
             return FAILED
         # Braking at the flank and starting a second walk cost 38 s on 12039. Keep the
         # flank as a via point and stop only behind the animal, before measuring its marker.
