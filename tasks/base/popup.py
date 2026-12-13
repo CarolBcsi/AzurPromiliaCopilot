@@ -38,7 +38,8 @@ STORY_SUMMARY_SKIP = '跳过剧情'
 # Full-screen overlays with "点击空白处继续" / "点击空白处关闭" at bottom-center (e.g. 普罗米利亚奇波乘骑天赋)
 OCR_CLICK_BLANK = Ocr((540, 650, 740, 712), name='OCR_CLICK_BLANK')
 CLICK_BLANK_CONTINUE = ClickButton((560, 660, 720, 700), name='CLICK_BLANK_CONTINUE')
-CLICK_BLANK_TOKENS = ('点击空白处继续', '点击空白处关闭')
+# JP: 任意の場所をタップして閉じる (the abyss relic overlay), …して続ける
+CLICK_BLANK_TOKENS = ('点击空白处继续', '点击空白处关闭', 'タップして閉', 'タップして続')
 # Wild Kibo Egg obtained full-screen starburst splash (live-calibrated 2026-12-06: '获得!' + '稀有的恩赞奇波蛋',
 # no '点击空白处继续' text, dismissed by tapping blank area)
 OCR_EGG_OBTAINED_TITLE = Ocr((570, 110, 720, 180), name='OCR_EGG_OBTAINED_TITLE')

@@ -28,6 +28,16 @@ class TestMainPageAndRecovery:
         assert clicks[0].name == 'CLICK_BLANK_CONTINUE'
 
     @image('base/world_day.webp')
+    def test_handle_click_blank_dismisses_the_jp_overlay(self, main: UI, monkeypatch):
+        # the abyss relic overlay of the JP client: 任意の場所をタップして閉じる
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(btn))
+        monkeypatch.setattr(popup_mod.OCR_CLICK_BLANK, 'ocr_single_line', lambda img: '意の場所をタップして閉じ')
+        main.click_blank_timer.clear()
+        assert main.handle_click_blank() is True
+        assert clicks[0].name == 'CLICK_BLANK_CONTINUE'
+
+    @image('base/world_day.webp')
     def test_handle_adventure_map_exits_overlay_and_secret_modal(self, main: UI, monkeypatch):
         clicks = []
         monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(btn.name))
