@@ -10,6 +10,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from module.base.words import has_word
 from module.ocr.ocr import Ocr
 from tasks.explore.minigames.data import (
     MinigameSpec,
@@ -119,7 +120,7 @@ def repaired(rows):
     values = set()
     for row in rows:
         text = ''.join(row.ocr_text.split())
-        if '石柱' not in text or '修复' not in text:
+        if '石柱' not in text or not has_word(text, '修复'):
             continue
         match = re.search(r'(?<!\d)([0-3])[/／]3(?!\d)', text)
         if match:

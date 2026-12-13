@@ -43,3 +43,32 @@ def test_cn_words_are_not_matched_on_a_jp_screen_by_accident(monkeypatch):
 def test_start_label_in_both_languages():
     assert is_minigame_start_label('开始') and is_minigame_start_label('挑戦開始')
     assert not is_minigame_start_label('購入')
+
+
+@pytest.mark.parametrize('cn_keywords, row', [
+    (('奇波变身', '滚地飞犰'), 'キボ変身'),             # bowling sign: the row is the kibo transform
+    (('奇波变身', '滚地飞犰'), 'ごろごろグラゴ'),
+    (('坐骑挑战', '开启挑战', '挑战开始', '开始挑战'), 'マウントの試練'),
+    (('坐骑挑战', '开启挑战', '挑战开始', '开始挑战'), '挑戦開始'),
+    (('坐骑挑战', '开启挑战', '挑战开始', '开始挑战'), 'チャレンジ開始'),
+    (('嘟噜回巢', '挑战开始', '对话'), '話しかける'),
+    (('嘟噜回巢', '挑战开始', '对话'), '巣に帰るドゥル'),
+    (('传送', '进入石门'), 'ワープ'),
+])
+def test_explicit_cn_keywords_match_the_jp_row_of_the_game_table(monkeypatch, cn_keywords, row):
+    # the solvers name their trigger rows in CN; the JP texts come from the game's own world_interact table
+    _rows(monkeypatch, row)
+    assert runner.find_safe_interact_row(None, keywords=cn_keywords)[0] == row
+
+
+def test_explicit_keywords_still_ignore_other_rows_and_guards(monkeypatch):
+    _rows(monkeypatch, '調べる', '宝箱を開ける')
+    assert runner.find_safe_interact_row(None, keywords=('奇波变身', '滚地飞犰')) is None
+    _rows(monkeypatch, 'キボ変身を購入')
+    assert runner.find_safe_interact_row(None, keywords=('奇波变身',)) is None
+
+
+def test_altar_objective_in_jp():
+    from tasks.explore.minigames import altar
+    assert altar.repaired([_Result('石柱を修復する 2/3')]) == 2
+    assert altar.repaired([_Result('松明を灯す 3/3')]) is None
