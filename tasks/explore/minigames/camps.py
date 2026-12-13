@@ -1084,6 +1084,7 @@ def clear_camp(ui, spec):
     visited_core = False
     returned = False
     rechecked = False
+    checking_lid = False
     stepped_away = False
     checked_anchor = False
     visited_anchor = False
@@ -1104,6 +1105,8 @@ def clear_camp(ui, spec):
         logger.info(f'T{spec.type:02d} pl={spec.id}: {state}{progress}')
         if state in (FAILED, SKIP):
             return state
+        if checking_lid and not fights and state != 'combat':
+            return FAILED
         if time.monotonic() >= deadline:
             if (not returned or state != 'quiet' or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
                     or ui.is_field_combat() or _protected(ui) or _close_plate(ui.device.image)
@@ -1218,6 +1221,21 @@ def clear_camp(ui, spec):
                     and (ui.is_field_combat() or ui.is_combo() or ui.is_auto_fighting())):
                 rechecked = True
                 continue
+            # PL20283: a 7m walk to the guard dropped us 4.65m below the
+            # chest. PL20313 and PL20291 reached the lid on the return leg.
+            if (not fights and spec.type == 12 and spec.plane == 101000 and game_lang() == 'cn'
+                    and not spec.is_three_star and len(guards) == 1
+                    and ((spec.id == 20283 and not checked) or (spec.id in (20313, 20291) and returned))):
+                from tasks.explore.minigames.camp_chest import face_camp_chest
+
+                outcome = face_camp_chest(ui, spec, here, reward, deadline)
+                if outcome == 'combat':
+                    # A bar exposed by the turn needs the ordinary independent
+                    # observations. A transient bar must not send us downhill.
+                    checking_lid = True
+                    continue
+                if outcome is not None:
+                    return outcome
 
         # A first turn from 1.88 m did not expose the PL10168 marker. The later
         # return at 1.1 m did, so check the new view before exhausting this stop.
@@ -1298,6 +1316,13 @@ def clear_camp(ui, spec):
                 and deadline - time.monotonic() > 35.):
             return _quiet_reentry(ui, spec, here, reward, at_guard=True)
         if returned:
+            if (spec.id == 20316 and spec.type == 12 and game_lang() == 'cn'
+                    and not fights and 0 in checked and not stepped_away):
+                from tasks.chest.indicator import chest_indicators
+                from tasks.explore.minigames.camp_perch import ORIGIN, claim_perch
+
+                if math.dist(here, ORIGIN) <= .35 and chest_indicators(ui):
+                    return claim_perch(ui, spec, here, reward, deadline)
             # PL20120: no wave objective on either visit to the core and no
             # chest at the reward slot. Only a verified completion tick can
             # close this case. Never reuse the check in a lull between waves.
