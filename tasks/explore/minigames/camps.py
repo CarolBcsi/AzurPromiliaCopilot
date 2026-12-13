@@ -521,6 +521,14 @@ def retry_camp_approach(ui, stop):
     return bool(arrived and math.dist(arrived[0], end) <= 3.5)
 
 
+def _beside_ledge_guard(here, guard, marker):
+    """PL20301: walking to the guard can coast slightly beyond the tent on the same bank."""
+    distance = math.dist(here, guard[:2])
+    # At (800.49,306.27) we were only .78 m from the guard, but
+    # 2.52 m from the tent. The ordinary return went under the ledge.
+    return distance <= 2. and math.dist(here, marker[:2]) <= (2.8 if distance <= 1. else 2.)
+
+
 def _quiet_reentry(ui, spec, here, reward, *, at_guard=False):
     """Recheck a quiet camp. Only a positive tick can certify a previously cleared site."""
     from tasks.chest.indicator import chest_indicators
@@ -555,7 +563,7 @@ def _quiet_reentry(ui, spec, here, reward, *, at_guard=False):
         if not start:
             return FAILED
         here, height = start
-        if (math.dist(here, guards[0][:2]) > 2. or math.dist(here, spec.pos[:2]) > 2.
+        if (not _beside_ledge_guard(here, guards[0], spec.pos)
                 or reward[2] - height < 2. or ui.interact_rows(CHEST_INTERACTIONS)):
             return FAILED
         route = mesh.route(here, reward[:2], heights=(height, reward[2]), radius=1.4)
@@ -1034,15 +1042,24 @@ def _camp_fight(ui, spec, guard, timeout):
 
     # FieldWorldGuard refreshes the minimap before acting. Keep its special
     # kibo census, plate checks and normal field combat cleanup in force.
+    from tasks.explore.minigames.camp_boundary import CampPursuit, PursuitStopped
+
+    previous_pursuit = getattr(ui, '_mg_camp_pursuit', None)
+    ui._mg_camp_pursuit = CampPursuit(spec, guard)
     ui.minimap.observer = observe
     try:
         return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
+    except PursuitStopped as exc:
+        ui.device.screenshot_interval_set()
+        logger.info(f'T12 pl=20286: leaving the encounter, {exc}')
+        return exc.result
     except _CampBoundary:
         ui.device.screenshot_interval_set()
         logger.info('T12 pl=20286: lost the guard position or saw a neighbouring boss, leaving the encounter')
         return FAILED
     finally:
         ui.minimap.observer = previous
+        ui._mg_camp_pursuit = previous_pursuit
 
 
 def clear_camp(ui, spec):
@@ -1277,7 +1294,7 @@ def clear_camp(ui, spec):
 
         if (spec.id == 20301 and spec.type == 12 and spec.plane == 101000 and game_lang() == 'cn'
                 and not returned and not fights and 0 in checked and not stepped_away
-                and math.dist(here, guards[0][:2]) <= 2. and math.dist(here, spec.pos[:2]) <= 2.
+                and _beside_ledge_guard(here, guards[0], spec.pos)
                 and deadline - time.monotonic() > 35.):
             return _quiet_reentry(ui, spec, here, reward, at_guard=True)
         if returned:

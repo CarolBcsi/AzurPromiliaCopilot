@@ -242,14 +242,14 @@ def _ground_session(monkeypatch, pl, here):
     return ui, spec
 
 
+@pytest.mark.parametrize('here', [(800.4, 307.98), (800.49, 306.27)])
 @pytest.mark.parametrize('states,bad,expected', [
     ([True, True], None, DONE), ([False, False], None, FAILED), ([True, None, True], None, FAILED),
     ([True, True], 'neighbour', FAILED), ([True, True], 'special', SKIP), ([True, True], 'chest', FAILED),
 ])
-def test_20301_rechecks_from_guard_before_the_ledge(monkeypatch, states, bad, expected):
+def test_20301_rechecks_from_guard_before_the_ledge(monkeypatch, here, states, bad, expected):
     ui, spec = _ground_session(monkeypatch, 20301, (801.19, 311.39))
     guard = camps._guards(spec)[0]
-    here = (800.4, 307.98)
     pad = camps._camp_lookout(ui.nav_walk(spec.plane), spec, here)
     assert camps._camp_lookout(ui.nav_walk(spec.plane), spec, (803.52, 304.03)) is None
 
@@ -278,6 +278,14 @@ def test_20301_rechecks_from_guard_before_the_ledge(monkeypatch, states, bad, ex
     assert not ui.chest_count
     ui.field_fight.assert_not_called()
     ui.interact_until_gone.assert_not_called()
+
+
+def test_20301_inland_margin_only_applies_next_to_the_guard():
+    spec = minigame_spec(20301)
+    guard = camps._guards(spec)[0]
+    assert camps._beside_ledge_guard((800.49, 306.27), guard, spec.pos)
+    assert not camps._beside_ledge_guard((801.7, 307.05), guard, spec.pos)
+    assert not camps._beside_ledge_guard((803.59, 304.05), guard, spec.pos)
 
 
 @pytest.mark.parametrize('bad', [None, 'gate', 'drift', 'stuck', 'plate', 'chest', 'pending', 'one_tick'])

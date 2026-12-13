@@ -1241,7 +1241,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         return clear_camp(self, spec)
 
     def field_far_walk(self, bars):
-        """T03 only: consume an unsafe pursuit frame without falling through to an attack."""
+        """Consume an unsafe camp pursuit frame without falling through to an attack."""
+        pursuit = getattr(self, '_mg_camp_pursuit', None)
+        if pursuit is not None and pursuit.hold(self, bars):
+            return True
         spec = getattr(self, '_mg_purification', None)
         if spec is not None and spec.type == 3:
             from tasks.explore.minigames.camps import hold_purification_step
