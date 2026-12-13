@@ -647,6 +647,73 @@ def _reward_in_view(ui, spec, reward):
     return len(ui.interact_rows(CHEST_INTERACTIONS)) == 1
 
 
+def _blank_plate_hit(image, plates):
+    """PL20294: a speck at (309,460) scored .722 against the night icon."""
+    if len(plates) != 1 or getattr(image, 'shape', ()) != (720, 1280, 3):
+        return False
+    plate = plates[0]
+    if not .70 <= getattr(plate, 'similarity', 1.) <= .73 or not hasattr(plate, 'icon'):
+        return False
+    x, y = plate.icon
+    if not (215 <= x < 800 and 320 <= y < 580):
+        return False
+    icon = image[y-8:y+8, x-8:x+8]
+    level = image[y-10:y+10, x-65:x-9]
+    red, green, blue = cv2.split(image[y-12:y+13, x-12:x+13])
+    cyan = (cv2.subtract(blue, red) > 40) & (cv2.subtract(green, red) > 24)
+    return not cyan.any() and all(p.max() < 175 and p.std(axis=(0, 1)).max() <= 12. for p in (icon, level))
+
+
+def _recheck_chest(ui, spec, reward, deadline):
+    """Wait in place after one weak hit. The flagged frame never authorizes an interaction."""
+    from tasks.map.keywords import WorldInteraction_23
+
+    def quiet():
+        return (ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui._mg_is_challenge_hud()
+                and not ui.is_mounted() and not ui.is_flying() and not ui.is_field_combat()
+                and not ui.is_auto_fighting() and not ui.is_combo() and not enemy_bars(ui.device.image)
+                and ui.field_special_kibo() is None and not _close_plate(ui.device.image))
+
+    if (time.monotonic() >= deadline or getattr(ui.device.image, 'shape', ()) != (720, 1280, 3)
+            or not quiet() or not _blank_plate_hit(ui.device.image, ui.field_kibo_plates())):
+        return SKIP
+    logger.info(f'T12 pl={spec.id}: weak plate hit after chest row, waiting without input')
+    sample = ui.device.image[60:600:8, 150:1100:8].copy()
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=(6., 3)):
+        if (time.monotonic() >= deadline or getattr(ui.device.image, 'shape', ()) != (720, 1280, 3)
+                or not quiet() or ui.field_kibo_plates()):
+            return SKIP
+        current = ui.device.image[60:600:8, 150:1100:8]
+        # Two encodings of the same view at 19:39:35 differed by more
+        # than 20 levels at just one sampled pixel. Do not count it twice.
+        if np.count_nonzero(cv2.absdiff(sample, current).max(axis=2) > 20) < 8:
+            continue
+        sample = current.copy()
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (not fix.local or fix.plane != spec.plane or fix.position is None
+                or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, reward[:2]) > 1.8
+                or ui.field_special_kibo() is not None):
+            return SKIP
+        rows = ui.interact_rows(CHEST_INTERACTIONS)
+        if (len(rows) != 1 or getattr(rows[0], 'matched_keyword', None) != WorldInteraction_23
+                or rows[0].ocr_text != WorldInteraction_23.cn):
+            return SKIP
+        centre = rows[0].center
+        if not (775 <= centre[0] <= 915 and abs(centre[1] - 364) <= 10):
+            return SKIP
+        if previous is not None:
+            if (math.dist(previous[0], fix.position) > .35 or math.dist(previous[1], centre) > 6.
+                    or time.monotonic() >= deadline):
+                return SKIP
+            if ui.interact_until_gone(CHEST_INTERACTIONS, wait=1., taps=1, settle=.6):
+                ui.chest_count += 1
+                return DONE
+            return FAILED
+        previous = fix.position, centre
+    return SKIP
+
+
 def approach_river_camp(ui, stop, route_walk):
     """PL20300: approach the upper bank from the forest node, leaving room to slow down."""
     from dataclasses import replace
@@ -879,12 +946,16 @@ def clear_camp(ui, spec):
     probed = False
     offset = _offset_camp(spec, reward, guards[0])
     arrival = _arrival_bars(ui, spec, reward)
+    chest_seen = False
     # PL20282 finished its last step onto the unlocked chest just as the
     # 180s expired. Allow one last observation after a return walk, without
     # starting another fight, camera search or approach beyond the deadline.
     while returned or time.monotonic() < deadline:
         state, cleared = _observe(ui, waves, bool(waves and not fights and not checked), arrival)
         arrival = False
+        if chest_seen and state == SKIP:
+            return _recheck_chest(ui, spec, reward, deadline)
+        chest_seen = False
         progress = f', waves={cleared}/{waves}' if cleared is not None else ''
         logger.info(f'T{spec.type:02d} pl={spec.id}: {state}{progress}')
         if state in (FAILED, SKIP):
@@ -934,6 +1005,15 @@ def clear_camp(ui, spec):
             if waves:
                 if cleared is None or cleared >= waves or wave_attempts.get(cleared, 0) >= 2:
                     return FAILED
+                # PL20126 reached the last group at 2/3 with 30 s left
+                # for its second encounter. Allow that existing attempt
+                # to finish, plus a short return to the chest. Require
+                # observed progress from an earlier wave in this run.
+                if (spec.id == 20126 and game_lang() == 'cn' and waves == 3 and cleared == 2
+                        and wave_attempts.get(2) == 1 and (0 in wave_attempts or 1 in wave_attempts)
+                        and 1. <= deadline - time.monotonic() < 60.):
+                    deadline += 90.
+                    logger.info('T03 pl=20126: allowing the final wave and chest return to finish at 2/3')
                 wave_attempts[cleared] = wave_attempts.get(cleared, 0) + 1
             elif fights >= 2:
                 return FAILED
@@ -1122,6 +1202,8 @@ def clear_camp(ui, spec):
             # introduced a sparkling effect that resembled a wild nameplate.
             # Keep the view and recheck all guards on the normal next pass.
             if not waves and fights and _reward_in_view(ui, spec, reward):
+                chest_seen = (last_win and spec.type == 12 and spec.id == 20294 and not spec.is_three_star
+                              and spec.plane == 101000 and game_lang() == 'cn')
                 continue
             ui._mg_face_nearby(reward)
     return FAILED

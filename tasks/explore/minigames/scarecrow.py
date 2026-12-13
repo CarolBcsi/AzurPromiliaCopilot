@@ -370,8 +370,9 @@ def defend_scarecrow(ui, spec):
             # after FAILED. Use the same team controller for one verified frame at a time.
             if boss_hp_ratio(frame) is not None or boss_active_layer_ratio(frame) is not None:
                 return SKIP
-            if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or now >= deadline
-                    or not ui.is_hp_bar()):
+            if (fix.position is None or not fix.local or fix.plane != spec.plane
+                    or fix.similarity < .68 or fix.inlier < .42 or not ui.is_hp_bar()
+                    or time.monotonic() >= deadline):
                 seen = quiet = 0
                 last_bar = last_camera = None
                 if manual:
@@ -379,6 +380,10 @@ def defend_scarecrow(ui, spec):
                 continue
             if ui.hp_ratio() < FIELD_RETREAT_HP:
                 return FAILED
+            if time.monotonic() >= deadline:
+                if manual:
+                    ui.control_release()
+                continue
             distance = math.dist(fix.position, anchor[:2])
             if distance > spec.range:
                 return FAILED

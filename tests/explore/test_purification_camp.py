@@ -89,6 +89,33 @@ def test_late_wave_can_resume_after_multiple_short_earlier_encounters(monkeypatc
                for c in ui.field_fight.call_args_list)
 
 
+@pytest.mark.parametrize('case', ['finish', 'stalled', 'other', 'jp', 'no_progress', 'protected'])
+def test_20126_final_encounter_budget_requires_progress_and_never_grants_an_extra_attempt(monkeypatch, case):
+    states = [('combat', 2), ('combat', 2), ('combat', 2) if case == 'stalled' else ('quiet', 3)]
+    if case != 'no_progress':
+        states[:0] = [('combat', 0), ('combat', 1)]
+    ui, spec = _playback(monkeypatch, 20127 if case == 'other' else 20126, states)
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(camps, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(camps, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
+    times = iter([270., 335.] if case == 'no_progress' else [51., 164., 270., 335.])
+
+    def fight(**kw):
+        assert not kw['provoke'] and kw['shiny_action'] == 'abort'
+        clock.now = next(times)
+        if case == 'protected' and clock.now == 270.:
+            ui.field_kibo_plates.return_value = [object()]
+        return 'timeout'
+
+    ui.field_fight.side_effect = fight
+    expected = DONE if case == 'finish' else SKIP if case == 'protected' else FAILED
+    assert camps.clear_camp(ui, spec) == expected
+    assert ui.field_fight.call_count == (2 if case == 'no_progress' else 3 if case == 'protected' else 4)
+    if case != 'protected':
+        assert ui.field_fight.call_args.kwargs['timeout'] == (100. if case in ('finish', 'stalled') else 30.)
+    assert ui.chest_count == int(case == 'finish')
+
+
 @pytest.mark.parametrize('counts', [(1, 1, 1), (2, 1), (3,), (None,)])
 def test_repeat_regression_and_lost_objective_do_not_authorise_combat(monkeypatch, counts):
     ui, spec = _playback(monkeypatch, 20127, [('combat', n) for n in counts])

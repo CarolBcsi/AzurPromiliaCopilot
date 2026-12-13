@@ -26,7 +26,7 @@ def _scene(monkeypatch, spec, frames):
     ui.is_hp_bar = lambda: True
     ui.hp_ratio = lambda: .94
     ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
-        position=spec.pos[:2], similarity=.95, inlier=.8, camera=0.))
+        position=spec.pos[:2], similarity=.95, inlier=.8, camera=0., local=True, plane=spec.plane))
     ui.joystick = MagicMock()
     monkeypatch.setattr(scarecrow, 'enemy_bars', lambda img: ['enemy'] if img == 'wave' else [])
     monkeypatch.setattr(scarecrow, '_wave_bars', lambda img: scarecrow.enemy_bars(img))
@@ -226,7 +226,8 @@ def test_scarecrow_unverified_target_never_starts_manual_input(monkeypatch, reas
         ui.is_auto_fighting = lambda: ui.device.image == 'wave'
     else:
         ui.minimap.update = lambda *a, **k: SimpleNamespace(
-            position=None if ui.now >= 5 else spec.pos[:2], similarity=.95, inlier=.8, camera=None)
+            position=None if ui.now >= 5 else spec.pos[:2], similarity=.95, inlier=.8, camera=None,
+            local=True, plane=spec.plane)
     assert ui.solve_t23_defense_wave(spec) == FAILED
     assert ui.actions == ['repair']
     ui.control_reset.assert_not_called()
@@ -237,7 +238,8 @@ def test_scarecrow_drifts_away_then_returns_towards_dummy_without_chasing(monkey
     ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['wave'] * 4 + ['failed'] * 3)
     anchor = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
-        position=(anchor[0], anchor[1] + 8) if ui.now >= 6 else anchor[:2], similarity=.9, inlier=.8, camera=3.)
+        position=(anchor[0], anchor[1] + 8) if ui.now >= 6 else anchor[:2], similarity=.9, inlier=.8, camera=3.,
+        local=True, plane=spec.plane)
     ui.joystick = MagicMock()
     contact = MagicMock()
     contact.down.return_value = contact.move.return_value = contact.up.return_value = contact
@@ -417,7 +419,7 @@ def test_scarecrow_camera_turns_back_to_guard_after_dash_without_pursuit(monkeyp
     spec = minigame_spec(20396)
     ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['quiet'] * 3)
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
-        position=(595.6, 726.8), similarity=.99, inlier=.8, camera=21.)
+        position=(595.6, 726.8), similarity=.99, inlier=.8, camera=21., local=True, plane=spec.plane)
     assert ui.solve_t23_defense_wave(spec) == FAILED
     assert ui.joystick.camera_turn.call_count == 1
     assert -82. <= ui.joystick.camera_turn.call_args.args[0] < -70.
@@ -431,7 +433,7 @@ def test_scarecrow_pl20396_first_wave_preserves_a_good_view_past_the_dummy(monke
     # 09:46:29 yaw 354°, only 1.2m north of the dummy. Aiming at its centre
     # would turn 179° away from the first incoming flock.
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
-        position=(593.1, 727.55), similarity=.99, inlier=.8, camera=354.)
+        position=(593.1, 727.55), similarity=.99, inlier=.8, camera=354., local=True, plane=spec.plane)
     assert ui.solve_t23_defense_wave(spec) == FAILED
     ui.joystick.camera_turn.assert_not_called()
     assert ui.actions == ['repair', 'wave']
@@ -443,7 +445,8 @@ def test_scarecrow_pl20396_first_wave_oblique_camera_adjusts_once_then_waits(mon
     # 08:06:52 yaw 128°, turning to the close dummy used to choose the long arc.
     def update(*a, **kw):
         yaw = 128. if ui.now <= 5 else (70. if ui.now <= 6 else 12.)
-        return SimpleNamespace(position=(594.1, 725.8), similarity=.99, inlier=.8, camera=yaw)
+        return SimpleNamespace(position=(594.1, 725.8), similarity=.99, inlier=.8, camera=yaw,
+                               local=True, plane=spec.plane)
 
     ui.minimap.update = update
     assert ui.solve_t23_defense_wave(spec) == FAILED
@@ -457,7 +460,7 @@ def test_scarecrow_camera_does_not_reverse_during_ultimate_recovery(monkeypatch)
     ui.is_in_main = lambda: ui.device.image != 'cut'
     yaw = iter([354., 354., 354., 354., 354., 202., 333., 194., 246.])
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
-        position=(593.1, 727.55), camera=next(yaw), similarity=.95, inlier=.8)
+        position=(593.1, 727.55), camera=next(yaw), similarity=.95, inlier=.8, local=True, plane=spec.plane)
     assert ui.solve_t23_defense_wave(spec) == FAILED
     ui.joystick.camera_turn.assert_not_called()
     assert ui.actions == ['repair', 'wave']
@@ -485,6 +488,26 @@ def test_scarecrow_low_elite_health_at_edge_needs_the_entire_secondary_gauge(mon
     assert bar.y == 279 and bar.w == 30
 
 
+@pytest.mark.parametrize('bad', ['global', 'plane', 'late'])
+def test_scarecrow_cannot_act_on_a_relocation_or_late_health_read(monkeypatch, bad):
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['wave'] * 3)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=spec.pos[:2], similarity=.98, inlier=.81, camera=20.,
+        local=bad != 'global', plane=0 if bad == 'plane' else spec.plane)
+
+    def read_hp():
+        if bad == 'late' and ui.now == 5.:
+            ui.now = 95.
+        return .92
+
+    ui.hp_ratio = read_hp
+    assert ui.solve_t23_defense_wave(spec) == FAILED
+    assert ui.actions == ['repair']
+    ui.control_reset.assert_not_called()
+    ui.joystick.camera_turn.assert_not_called()
+
+
 @pytest.mark.parametrize('bad', ['special', 'plate', 'stale', 'camera', 'duplicate', None])
 def test_scarecrow_pl20396_return_needs_a_fresh_safe_position(monkeypatch, bad):
     spec = minigame_spec(20396)
@@ -493,7 +516,7 @@ def test_scarecrow_pl20396_return_needs_a_fresh_safe_position(monkeypatch, bad):
     ui.field_kibo_plates = lambda: [object()] if bad == 'plate' and ui.now >= 6 else []
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         position=(593.0, 731.85) if ui.now >= 6 else spec.pos[:2], similarity=.95, inlier=.8,
-        camera=None if bad == 'camera' else 30.)
+        camera=None if bad == 'camera' else 30., local=True, plane=spec.plane)
     step = Mock()
     monkeypatch.setattr(scarecrow, '_return_step', step)
 
