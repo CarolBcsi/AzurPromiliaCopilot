@@ -24,6 +24,7 @@ from assets.story.asset import (
 from module.base.base import ModuleBase
 from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
+from module.base.words import has_word
 from module.ocr.ocr import Ocr
 
 # Sign-in page 来自星海的礼赠: x centres of the day tiles 01..07
@@ -454,7 +455,7 @@ class PopupHandler(ModuleBase):
         img = self.device.image
         if img is not None and float(img.mean()) < 105.0:
             grid_txt = OCR_PUZZLE_GRID.ocr_single_line(img).replace(' ', '')
-            if '奇波解谜' in grid_txt or '解谜技能' in grid_txt:
+            if has_word(grid_txt, '奇波解谜') or has_word(grid_txt, '解谜技能'):
                 if self.click_interval(PUZZLE_GRID_CLOSE, interval=interval):
                     logger.info(f'Kibo puzzle grid ({grid_txt}) open, dismiss via outside tap')
                     if hasattr(self.device, 'key_back'):

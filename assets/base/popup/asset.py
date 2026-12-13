@@ -87,6 +87,10 @@ KIBO_EXCHANGE_CHECK = Asset(
             area=(721, 106, 920, 127), color=(149, 172, 190)
             # source='~kibo_exchange.webp'
         ),
+        Template(
+            lang='jp', area=(719, 105, 981, 127), color=(159, 181, 184)
+            # source='~jp_kibo_exchange.webp'
+        ),
     )
 )
 # Kibo puzzle grid editor (EXCHANGE): top-right circular X close button

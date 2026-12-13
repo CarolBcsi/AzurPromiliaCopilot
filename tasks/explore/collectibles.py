@@ -3525,9 +3525,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             check_timer = Timer(2.4, count=4).start()
             for _ in self.loop(timeout=5.5):
                 title = OCR_PUZZLE_GRID_TITLE.ocr_single_line(self.device.image).replace(' ', '')
-                if '奇波解谜' in title or '解谜技能' in title:
+                if has_word(title, '奇波解谜') or has_word(title, '解谜技能'):
                     return True
-                if '已经唤出' in title or '请稍等' in title:
+                if has_word(title, '已经唤出') or has_word(title, '请稍等'):
                     busy_toast = True
                     break
                 if check_timer.reached():
@@ -3632,7 +3632,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             for _ in self.loop(timeout=12):
                 tut = OCR_PUZZLE_GRID_TUTORIAL.ocr_single_line(self.device.image).replace(' ', '')
                 slot5 = self.device.image[355:405, 945:1015]
-                if equip_taps > 0 and '一键装配' not in tut and float(slot5.std()) > 20.0:
+                if equip_taps > 0 and not has_word(tut, '一键装配') and float(slot5.std()) > 20.0:
                     logger.info('WorldCollectibles: 9-slot 奇波解谜网格 auto-equipped successfully!')
                     break
                 if equip_taps >= 4 and equip_interval.reached():
