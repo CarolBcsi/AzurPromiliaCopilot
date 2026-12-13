@@ -1177,6 +1177,7 @@ def mount_race(ui, spec: MinigameSpec) -> str:
             ui._mg_safe_exit()
         return FAILED
     logger.info(f'T02 pl={spec.id}: {len(course.seeds)} seeds, gold {course.gold}s, course limit {course.limit}s')
+    ui._mg_active_race = course
     timer = Timer(course.limit).start()
     try:
         if (spec.id in (10077, 10117, 12061, 20116) and course.kind == 1 and game_lang() == 'cn'

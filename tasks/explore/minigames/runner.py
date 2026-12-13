@@ -2305,6 +2305,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return SKIP
         logger.hr(f'Minigame T{spec.type:02d} pl={spec.id} (3★={spec.target_3star_score})', level=2)
         before_chests = self.chest_count
+        self._mg_active_race = None
         self._mg_checked_totem = None
         self._mg_checked_grass = None
         self._mg_checked_camp = None
@@ -2367,7 +2368,19 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         finally:
             if res == FAILED:
                 self._mg_diag(spec, 'failed')
-            if not self.is_in_main():
+            race_exit = None
+            if spec.type == 2 and self._mg_active_race is not None and res != DONE:
+                from tasks.explore.minigames.race_result import wait_race_result
+
+                try:
+                    race_exit = wait_race_result(self, spec, self._mg_active_race)
+                except (GameTooManyClickError, GameStuckError):
+                    race_exit = False
+                if race_exit is False:
+                    logger.warning(f'T02 pl={spec.id}: race end unconfirmed, stopping this sweep')
+                    self._mg_race_unresolved = True
+            self._mg_active_race = None
+            if race_exit is None and not self.is_in_main():
                 try:
                     from tasks.explore.minigames.mole import wait_mole_end
 
@@ -2421,6 +2434,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         t_list = [int(t) for t in types]
 
         def all_resting():
+            if getattr(self, '_mg_race_unresolved', False) is True:
+                return True
             return (getattr(self, 'mg_rest_enabled', True)
                     and all(self.mg_stats().resting(t, time.time()) for t in t_list))
 
@@ -2586,6 +2601,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         rec = record if record is not None else RouteRecord.for_config(self.config.config_name)
         self._mg_changed_planes = set()
         self._mg_unfinished_stronghold = None
+        self._mg_race_unresolved = False
         # The kinds that clear first, one kind after the other; a kind that failed over and over today rests
         order = self.mg_stats().order(MINIGAME_EASY_TO_HARD_TIERS, time.time())
         # Sort stably inside the two groups. Optional field rewards have no bearing on the
@@ -2605,11 +2621,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 region_mode=region_mode,
                 regions=regions,
             )
+            if self._mg_race_unresolved:
+                break
             if self.mg_stats().resting(ptype, time.time()):
                 logger.warning(f'Explore Challenges T{ptype:02d} failed {self.mg_stats().types[ptype]["failed_today"]} '
                                f'times today without a clear, it rests until the next server day')
         changed, self._mg_changed_planes = self._mg_changed_planes, None
         last, self._mg_unfinished_stronghold = self._mg_unfinished_stronghold, None
+        if self._mg_race_unresolved:
+            return rec
         if last is not None:
             from tasks.explore.minigames.stronghold import leave_unfinished
 

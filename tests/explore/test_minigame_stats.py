@@ -76,6 +76,9 @@ def test_rest_stops_an_active_route_before_the_next_leg_or_plane(monkeypatch, tm
         assert enough()
         mg.mg_rest_enabled = False
         assert not enough()
+        mg._mg_race_unresolved = True
+        assert enough()
+        mg._mg_race_unresolved = False
         mg.mg_rest_enabled = True
 
     mg.route_run = route_run

@@ -5959,6 +5959,11 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         regions=regions,
                     )
                     self.collected_counts['chest'] += mg_runner.chest_count
+                    if getattr(mg_runner, '_mg_race_unresolved', False) is True:
+                        # The race still owns the screen. Do not start a new
+                        # route or press BACK through an unknown result.
+                        self.config.task_delay(minute=1)
+                        return
 
             # Sweep periodic wild `kibo_egg` nests AFTER permanent 100% regional exploration targets & challenges
             if core_categories and has_egg_category and not limit.reached():
