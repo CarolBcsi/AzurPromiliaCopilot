@@ -274,6 +274,7 @@ def _guard_check(ui, spec, cage, *, arrival=None, interrupted_frame=None):
 def _waterfall_guards(ui, spec, cage, engaged, timeout):
     """PL20401: stop chasing through the cage towards the waterfall."""
     from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.cage_pursuit import engaged_after_walk, watch_cage
     from tasks.explore.minigames.camps import _close_plate, _protected
 
     guards = spec.objects_by_tag('group01')
@@ -315,12 +316,14 @@ def _waterfall_guards(ui, spec, cage, engaged, timeout):
                 raise _CageBoundary
         last = now, z, frame
 
+    deadline = time.monotonic() + timeout
     ui.minimap.observer = observe
     try:
         # A return to the cage after a fight needs a fresh guard-side fix as well.
         if ui.minimap.update(ui.device.image, rotation=False).position is None:
             return FAILED
-        return _escort_fight(ui, timeout=timeout, provoke=not engaged)
+        with watch_cage(ui, spec, cage, deadline, time.monotonic):
+            return _escort_fight(ui, timeout=timeout, provoke=not (engaged or engaged_after_walk(ui)))
     except _CageBoundary:
         ui.device.screenshot_interval_set()
         logger.info('T28 pl=20401: guard chase near the waterfall or rescue lost, stopping')
@@ -336,6 +339,8 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
         return _waterfall_guards(ui, spec, cage, engaged, timeout)
     if spec.id not in (20398, 20399) or game_lang() != 'cn':
         return _escort_fight(ui, timeout=timeout, provoke=not engaged)
+    from tasks.explore.minigames.cage_pursuit import engaged_after_walk, watch_cage
+
     # PL20398 ended 20.44 m from the cage and 4.91 m from PL20092, fighting
     # its nest instead. PL20399 still showed the rescue at 24.68 m. The
     # minimap observer runs during FieldWorldGuard's normal position refresh.
@@ -380,7 +385,8 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
             return FAILED
         ui.minimap.observer = observe
         try:
-            return _escort_fight(ui, timeout=remaining, provoke=not (attempt or engaged))
+            with watch_cage(ui, spec, cage, deadline, time.monotonic):
+                return _escort_fight(ui, timeout=remaining, provoke=not (attempt or engaged or engaged_after_walk(ui)))
         except _CageBoundary as interrupted:
             # FieldCombat releases its controller in finally. The ordinary
             # interval restoration is after that block, so do it here too.
