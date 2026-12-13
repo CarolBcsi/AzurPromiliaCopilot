@@ -406,7 +406,51 @@ def _at_sign(ui, spec, pos):
             and math.dist(fix.position, pos[:2]) <= 2.0)
 
 
-def _face_field(ui, sign, holes):
+def _plaza_framed(spec, fix, holes, error):
+    # PL20267: at 114° two nearby rings were on screen. A
+    # small drag to aim at one overshot to 175° and hid all five.
+    if getattr(spec, 'id', None) != 20267 or game_lang() != 'cn' or abs(error) > 22.:
+        return False
+    return sum(
+        math.dist(fix.position, p[:2]) <= 8. and abs(angle_diff(bearing(fix.position, p), fix.camera)) <= 24.
+        for p in holes) >= 2
+
+
+def _recheck_field(ui, spec, holes, point, origin, before, drag):
+    """Recheck the first drag while still at the sign. Never move or start the round here."""
+    last = None
+    for _ in ui.loop(skip_first=False, timeout=4.):
+        image = ui.device.image
+        if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.is_field_combat()
+                or ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or _protected(ui) or _locked(ui)
+                or ui.is_flying() or ui.is_mounted() or enemy_bars(image) or ui._mg_is_challenge_hud()):
+            return SKIP
+        fix = ui.minimap.update(image, rotation=False)
+        if (fix.position is None or not fix.local or fix.plane != spec.plane or fix.camera is None
+                or not (fix.similarity >= .68 and fix.inlier >= .42 and math.isfinite(fix.camera))
+                or math.dist(fix.position, origin) > .35 or _view_hole(fix, holes) != point):
+            return FAILED
+        error = angle_diff(bearing(fix.position, point), fix.camera)
+        if abs(error) <= 14.:
+            return None
+        # 20016 and 20505 turned by 1.43 and 1.37 times the requested
+        # angle. Only correct a measured undershoot, never reverse on noise.
+        gain = angle_diff(fix.camera, before) / drag
+        if error * drag <= 0. or not .75 <= gain <= 2.5 or abs(error) > 72.:
+            return None
+        view = image[120:540:8, 240:1060:8]
+        if (last and abs(angle_diff(last[0], fix.camera)) <= 5. and math.dist(last[1], fix.position) <= .25
+                and np.count_nonzero(cv2.absdiff(view, last[2]).max(axis=2) > 20) >= 8):
+            correction = max(-40., min(40., .85 * error / gain))
+            logger.info(f'T24 pl={spec.id}: field still {error:.1f}° off, correcting by {correction:.1f}°')
+            ui.joystick.camera_turn(correction)
+            ui._mg_settle(.7)
+            return None
+        last = fix.camera, fix.position, view.copy()
+    return FAILED
+
+
+def _face_field(ui, sign, holes, spec=None):
     """Aim at the front holes before reading. The timer should start with the plaza in view."""
     previous = None
     for _ in ui.loop(skip_first=False, timeout=3.):
@@ -424,15 +468,18 @@ def _face_field(ui, sign, holes):
         if hole is None:
             return None
         error = angle_diff(bearing(fix.position, hole), fix.camera)
-        if abs(error) <= 14:
+        if abs(error) <= 14 or _plaza_framed(spec, fix, holes, error):
             return None
         if (previous and previous[0] == hole and math.dist(fix.position, previous[1]) < .35
                 and abs(angle_diff(fix.camera, previous[2])) < 6):
             # At yaw 308° a leaf at (1081,256) looked like a wild kibo
             # on the very next countdown frame. Pan while still at the sign.
             logger.info(f'T24: facing the field from {fix.position}, yaw {fix.camera:.0f}°, error {error:+.0f}°')
-            ui.joystick.camera_turn(max(-65., min(65., error * .55)))
+            drag = max(-65., min(65., error * .55))
+            ui.joystick.camera_turn(drag)
             ui._mg_settle(.7)
+            if getattr(spec, 'id', None) in (20016, 20505) and game_lang() == 'cn':
+                return _recheck_field(ui, spec, holes, hole, fix.position, fix.camera, drag)
             return None
         previous = hole, fix.position, fix.camera
     return FAILED
@@ -542,6 +589,7 @@ def _play(ui, spec, holes):
     next_sample = time.monotonic() + 4.
     clock = None
     end_frames = 0
+    sand_reviewed = False
     for _ in ui.loop(skip_first=False, timeout=limit + 12):
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_field_combat():
             return FAILED
@@ -585,6 +633,14 @@ def _play(ui, spec, holes):
         if _protected(ui):
             return SKIP
         if _locked(ui) or enemy_bars(ui.device.image) or ui.is_mounted() or ui.is_flying():
+            if (not sand_reviewed and spec.id == 20015 and game_lang() == 'cn'
+                    and not (score or attempted or moves or steps or turns)):
+                from tasks.explore.minigames.mole_sand import review_sand_view
+
+                sand_reviewed = True
+                if review_sand_view(ui, spec, holes):
+                    previous = last_pan = staged = None
+                    continue
             logger.info(f'T24 pl={spec.id}: lock, enemy or mount visible, stopping without a strike')
             return SKIP
         current, _, total = OCR_MOLE_GOAL.ocr_single_line(ui.device.image)
@@ -649,7 +705,7 @@ def _play(ui, spec, holes):
                 continue
             direction = bearing(fix.position, point)
             error = angle_diff(direction, fix.camera)
-            if abs(error) <= 14:
+            if abs(error) <= 14 or _plaza_framed(spec, fix, holes, error):
                 previous = None
                 continue
             if (not previous or previous[:2] != ('pan', point)
@@ -721,7 +777,7 @@ def observe_mole(ui, spec):
     if not ui._mg_move_to(spec.plane, sign, threshold=1.65, allow_fly=False, timeout=18.):
         return FAILED
     positions = [spec.object_world_pos(o) for o in holes]
-    stopped = _face_field(ui, sign, positions)
+    stopped = _face_field(ui, sign, positions, spec)
     if stopped:
         return stopped
     previous = False
