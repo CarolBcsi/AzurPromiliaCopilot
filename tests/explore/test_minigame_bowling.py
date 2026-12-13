@@ -4,8 +4,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from assets.base.popup.asset import POPUP_CONFIRM
-from assets.explore.asset import MG_BOWLING_ROLL
+from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
+from assets.explore.asset import MG_BOWLING_LEAVE, MG_BOWLING_LEAVE_CHECK, MG_BOWLING_ROLL, MG_EXIT
 from tasks.explore.minigames import bowling
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.world.world import FAILED
@@ -29,6 +29,15 @@ def test_bowling_validates_both_hud_counters(monkeypatch, text, rolls):
     monkeypatch.setattr(bowling.OCR_ROLLS, 'ocr_single_line', lambda _: text)
     assert bowling.read_rolls(None, 10) == ((0, rolls) if rolls is not None else None)
     assert bowling.read_rolls(None, 6) is None
+
+
+@pytest.mark.parametrize('text,expected', [
+    ('016', (0, 6, 6)), ('316', (3, 3, 6)), ('0/10', (0, 10, 10)),
+    ('10110', (10, 0, 10)), ('7/6', (0, 0, 0)), ('6', (0, 0, 0)),
+    ('0166', (0, 0, 0)), ('16/10', (0, 0, 0)), ('0/6X', (0, 0, 0)),
+])
+def test_t19_only_repairs_the_separator_between_valid_barrel_counts(text, expected):
+    assert bowling.OCR_BARRELS.format_result(text) == expected
 
 
 def test_bowling_new_roll_requires_actual_attempt_consumption_and_active_hud(monkeypatch):
@@ -96,6 +105,25 @@ def test_t19_barrel_shape_at_different_scales(position, scale):
     assert bowling._visible_lane(_camera_frame()) is None
 
 
+@pytest.mark.parametrize('asset,x,y,offset', [('FENCED_RIM', 604, 328, 23), ('RIM', 876, 365, 30)])
+def test_t19_accepts_a_verified_rim_above_a_fence_or_in_night_light(asset, x, y, offset):
+    from pathlib import Path
+
+    import cv2
+
+    path = Path(__file__).resolve().parents[2] / 'assets' / 'explore' / f'MG_BOWLING_{asset}.webp'
+    crop = cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB)
+    height, width = crop.shape[:2]
+    frame = _camera_frame()
+    frame[y + height:y + height + 30, x:x + width] = (85, 86, 78) if asset == 'FENCED_RIM' else (64, 95, 97)
+    frame[y:y + height, x:x + width] = crop
+    result = bowling._visible_lane(frame)
+    assert result is not None
+    assert result[:2] == pytest.approx((x + width / 2, y + offset), abs=3)
+    frame[y + height:y + height + 30, x:x + width] = (250, 18, 30)
+    assert bowling._visible_lane(frame) is None
+
+
 def test_t19_rechecks_camera_before_each_roll(monkeypatch):
     # PL12036 opening barrel at x=1056, target is far to the right of the roll.
     # A single transient near-centre frame after a pan must not authorize a roll.
@@ -145,6 +173,95 @@ def test_t19_marker_can_only_certify_the_specific_gold_chest(monkeypatch):
         point = spec.object_world_pos(spec.objects_by_tag(tag)[0])[:2]
         monkeypatch.setattr(indicator, 'indicator_position', lambda *a, p=point: p)
         assert bowling._gold_marker(ui, spec) == (tag == 'chest_2')
+
+
+def test_t19_finish_waits_for_a_stable_marker_after_the_world_returns(monkeypatch):
+    ui = _lane_ui([None] * 4)
+    ui.is_in_main.return_value = True
+    ui._mg_is_challenge_hud.return_value = False
+    ui._mg_claim_all_rewards.return_value = 'done'
+    monkeypatch.setattr(bowling, '_gold_marker', Mock(side_effect=[False, True, True]))
+    assert bowling.finish_bowling(ui, minigame_spec(12036), 10, 0) == 'done'
+    ui._mg_claim_all_rewards.assert_called_once()
+
+
+_ACTIVE = (MG_BOWLING_ROLL, MG_EXIT)
+_LEAVE = (MG_BOWLING_LEAVE_CHECK, MG_BOWLING_LEAVE, POPUP_CANCEL)
+_DIALOG = ('重新挑战', '是否重新开始当前挑战', '取消', '放弃挑战', 'X')
+
+
+def _exit_ui(monkeypatch, frames, texts=_DIALOG):
+    from tasks.explore.minigames.runner import OCR_MG_DIALOG
+
+    monkeypatch.setattr(OCR_MG_DIALOG, 'detect_and_ocr', lambda _: [SimpleNamespace(ocr_text=t) for t in texts])
+    ui = _lane_ui(frames)
+    ui.appear.side_effect = lambda button: button in ui.device.image
+    ui.is_in_main.side_effect = lambda: ui.device.image == ('main',)
+    return ui
+
+
+def test_t19_failure_exits_once_after_two_matching_hud_and_dialog_frames(monkeypatch):
+    frames = [_ACTIVE, _ACTIVE, (), _LEAVE, (), _LEAVE, _LEAVE, _LEAVE, _LEAVE, ('main',)]
+    ui = _exit_ui(monkeypatch, frames)
+    assert bowling._leave_bowling(ui)
+    assert [call.args[0] for call in ui.device.click.call_args_list] == [MG_EXIT, MG_BOWLING_LEAVE]
+    ui.device.key_back.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('text', [
+    (), _DIALOG + ('购买',), _DIALOG + ('未知内容',), _DIALOG + ('ログアウト',),
+    ('重新挑战', '取消', '放弃挑战'), ('退出游戏', '是否确认返回登录界面', '取消', '确认'),
+])
+def test_t19_abandon_refuses_unknown_text_even_if_both_templates_match(monkeypatch, text):
+    ui = _exit_ui(monkeypatch, [_ACTIVE, _ACTIVE, _LEAVE, _LEAVE], text)
+    assert not bowling._leave_bowling(ui)
+    ui.device.click.assert_called_once_with(MG_EXIT)
+
+
+@pytest.mark.parametrize('frames,opened', [
+    ([_LEAVE] * 3, False), ([_ACTIVE, (), _LEAVE, _LEAVE], False),
+    ([_ACTIVE, _ACTIVE, _LEAVE], True), ([_ACTIVE, _ACTIVE, _LEAVE[:2], _LEAVE], True),
+    ([_ACTIVE, _ACTIVE, _LEAVE[1:], _LEAVE], True),
+    ([_ACTIVE, _ACTIVE, _LEAVE, _LEAVE + (POPUP_CONFIRM,)], True),
+])
+def test_t19_a_stale_or_partial_exit_dialog_never_authorizes_abandon(monkeypatch, frames, opened):
+    ui = _exit_ui(monkeypatch, frames)
+    assert not bowling._leave_bowling(ui)
+    assert [call.args[0] for call in ui.device.click.call_args_list] == ([MG_EXIT] if opened else [])
+
+
+def test_t19_unreadable_counters_do_not_leave_generic_recovery_in_an_active_challenge(monkeypatch):
+    ui = _exit_ui(monkeypatch, [_ACTIVE, _ACTIVE, _LEAVE, _LEAVE, ('main',)])
+    ui.device.image = _ACTIVE
+    monkeypatch.setattr(bowling, '_enter', lambda *args: True)
+    monkeypatch.setattr(bowling, 'wait_for_roll', lambda *args: None)
+    assert bowling.play_bowling(ui, minigame_spec(20203)) == FAILED
+    assert ui.is_in_main()
+    ui.device.touch.down.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_t19_20009_walks_around_the_sign_after_stalling_on_its_back():
+    import math
+
+    spec = minigame_spec(20009)
+    sign = spec.object_world_pos(spec.objects_by_tag('npc')[0])
+    animal = spec.object_world_pos(spec.objects_by_tag('qb')[0])
+    ui = Mock()
+    ui.is_in_main.return_value = True
+    ui.is_field_combat.return_value = False
+    ui.appear.return_value = False
+    ui.minimap.update.return_value = SimpleNamespace(position=(97.28, 813.82), local=True, similarity=.98, inlier=.58)
+    ui._mg_move_to.side_effect = [False, True, True, True]
+    ui._mg_trigger_prompt.side_effect = [None, '奇波变身']
+    assert bowling._enter(ui, spec, sign, 4.)
+    positions = [call.args[1] for call in ui._mg_move_to.call_args_list]
+    assert positions[0] == sign and positions[-1] == bowling._launch_side(spec, sign)
+    assert positions[1][0] < sign[0] < positions[2][0]
+    for pos in positions[1:3]:
+        assert math.dist(pos[:2], sign[:2]) > 1.2 and math.dist(pos[:2], animal[:2]) > 1.2
+    assert all(not call.kwargs['allow_fly'] for call in ui._mg_move_to.call_args_list)
 
 
 def test_t19_20009_reapproaches_the_sign_on_foot_without_firing():

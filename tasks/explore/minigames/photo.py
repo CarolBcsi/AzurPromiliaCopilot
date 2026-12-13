@@ -328,11 +328,37 @@ def on_platform(ui, spec, target, *, radius=1.8):
             and _only_layer(mesh, here, target[2]) and _only_layer(mesh, target[:2], target[2]))
 
 
+def _observe_platform_beam(ui, target, radius, *, allow_occluded=False):
+    """Wait for a stable pair of ground fixes, including two misses before a camera turn."""
+    from assets.base.popup.asset import POPUP_CONFIRM
+    from tasks.map.resource.resource import angle_diff
+
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=3.):
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat()
+                or ui.is_mounted() or ui.is_flying()):
+            break
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        beam = _platform_beam(ui.device.image)
+        if (fix.position is None or fix.camera is None or not fix.local
+                or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, target[:2]) > radius):
+            break
+        if not beam and not allow_occluded:
+            previous = None
+            continue
+        if (previous is None or math.dist(previous[0], fix.position) > .3
+                or abs(angle_diff(previous[1], fix.camera)) > 6 or bool(previous[2]) != bool(beam)
+                or (beam and math.dist(previous[2], beam) > 16)):
+            previous = fix.position, fix.camera, beam
+            continue
+        return fix, beam
+    return None, None
+
+
 def step_to_platform_beam(ui, spec, target, *, continuing=False):
     """PL10148: the map put us within 0.11 m, but the beam was behind the character."""
     from alasio.logger import logger
 
-    from assets.base.popup.asset import POPUP_CONFIRM
     from tasks.map.control.joystick import walk_pulse
     from tasks.map.control.waypoint import GotoController
     from tasks.map.resource.resource import angle_diff
@@ -340,40 +366,39 @@ def step_to_platform_beam(ui, spec, target, *, continuing=False):
     # The moving flower's visible beam can be several metres from its map
     # anchor. Keep the 1.8m entry gate for initiating a correction, then
     # allow short additional steps only along the verified upper deck.
-    radius = 5. if continuing and spec.pos == target else 1.8
+    following = continuing and spec.pos == target
+    radius = 5. if following else 1.8
     if not on_platform(ui, spec, target, radius=radius):
         return False
     mesh = ui.nav_walk(spec.plane).mesh
-    previous = None
-    for _ in ui.loop(skip_first=False, timeout=3.):
-        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat()
-                or ui.is_mounted() or ui.is_flying()):
+    fix, beam = _observe_platform_beam(ui, target, radius, allow_occluded=following)
+    if fix is None:
+        return False
+    if beam is None:
+        # PL10148 at 182°: after one step the character hid the entire shaft.
+        # At 161° it stayed visible on the right throughout three steps.
+        if not _only_layer(mesh, fix.position, target[2]):
             return False
-        fix = ui.minimap.update(ui.device.image, rotation=False)
-        beam = _platform_beam(ui.device.image)
-        if (fix.position is None or fix.camera is None or not fix.local
-                or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, target[:2]) > radius):
+        view = (fix.camera - 21.) % 360.
+        logger.info(f'T21 pl={spec.id}: look around the character, camera={view:.0f}')
+        if not ui.camera_set(view, threshold=4, trials=3):
             return False
-        if not beam:
-            previous = None
-            continue
-        if (previous is None or math.dist(previous[0], fix.position) > .3
-                or abs(angle_diff(previous[1], fix.camera)) > 6 or math.dist(previous[2], beam) > 16):
-            previous = fix.position, fix.camera, beam
-            continue
-        # Estimate only the direction. Each pulse is shorter than the 1m interaction radius.
-        screen = math.degrees(math.atan2(beam[0] - 640, max(65., (570 - beam[1]) * 2.)))
-        direction = math.radians(fix.camera + GotoController.CONE_OFFSET + screen)
-        for distance in (0., .4, .85, 1.2):
-            point = (fix.position[0] + distance * math.sin(direction),
-                     fix.position[1] + distance * math.cos(direction))
-            if not _only_layer(mesh, point, target[2]):
-                return False
-        logger.info(f'T21 pl={spec.id}: step towards visible beam {beam}, camera={fix.camera:.0f}')
-        walk_pulse(ui.device, screen, 325)
-        ui._mg_settle(.55)
-        return True
-    return False
+        before = fix.position
+        fix, beam = _observe_platform_beam(ui, target, radius)
+        if fix is None or abs(angle_diff(view, fix.camera)) > 6. or math.dist(before, fix.position) > .35:
+            return False
+    # Estimate only the direction. Each pulse is shorter than the 1m interaction radius.
+    screen = math.degrees(math.atan2(beam[0] - 640, max(65., (570 - beam[1]) * 2.)))
+    direction = math.radians(fix.camera + GotoController.CONE_OFFSET + screen)
+    for distance in (0., .4, .85, 1.2):
+        point = (fix.position[0] + distance * math.sin(direction),
+                 fix.position[1] + distance * math.cos(direction))
+        if not _only_layer(mesh, point, target[2]):
+            return False
+    logger.info(f'T21 pl={spec.id}: step towards visible beam {beam}, camera={fix.camera:.0f}')
+    walk_pulse(ui.device, screen, 325)
+    ui._mg_settle(.55)
+    return True
 
 
 def terrace_approach(mesh, target):
@@ -440,10 +465,12 @@ def _terrace_aim(mesh, start, target, anchor):
     if not .25 <= math.dist(anchor[:2], target[:2]) <= .8 or abs(anchor[2] - target[2]) > .5:
         return target
     distance = math.dist(start[:2], anchor[:2])
-    if not 3.5 <= distance <= 14.:
+    if not 1. <= distance <= 14.:
         return target
     dx, dz = ((a - b) / distance for a, b in zip(start[:2], anchor[:2]))
     for r in (-.4, 0., .4, .8, 1.2, 1.6, 2., 3., 4.):
+        if r > distance:
+            break
         layers = _floors(mesh, (anchor[0] + r * dx, anchor[1] + r * dz))
         if r <= .4 and not any(abs(h - target[2]) < 1. for h in layers):
             return target
@@ -452,13 +479,33 @@ def _terrace_aim(mesh, start, target, anchor):
     return anchor[:2] + (target[2],)
 
 
+def _terrace_glide(mesh, air, aim):
+    """Project the mount's forward carry onto the remaining glide."""
+    from tasks.map.control.waypoint import GotoController
+    from tasks.map.resource.resource import angle_diff, bearing
+
+    distance = math.dist(air.position, aim[:2])
+    direction = angle_diff(bearing(air.position, aim), air.camera + GotoController.CONE_OFFSET)
+    if distance <= 1.2 and any(abs(h - aim[2]) < 1. for h in _floors(mesh, air.position)):
+        return direction, 0
+    # At 12:02 a 92° turn still needed 2.40m across the gap. A straight
+    # dismount moved 0.64m north, away from the shelf. At 10:47 a 397ms
+    # banking pulse moved 2.10m, slower than the straight 7.2m/s glide.
+    carry = 2.2 if abs(direction) <= 5. else 2.2 * max(0., math.cos(math.radians(direction)))
+    if distance < 3.5:
+        carry = min(carry, .65)
+    speed = 5.3 if abs(direction) >= 75. else 7.2
+    duration = round(1000 * (distance - carry) / speed)
+    return direction, min(820, max(80, duration))
+
+
 def approach_terrace(ui, spec, target, *, from_stage=False):
     """Retry a roofed beam from the exposed side. None means the layout does not apply."""
     from alasio.logger import logger
 
     from tasks.map.control.joystick import walk_pulse
     from tasks.map.control.waypoint import GotoController
-    from tasks.map.resource.resource import bearing
+    from tasks.map.resource.resource import angle_diff, bearing
 
     if not ui._has_nav_context() or ui.nav_fly_has_stamina is not False:
         return None
@@ -476,16 +523,16 @@ def approach_terrace(ui, spec, target, *, from_stage=False):
     if not ui._mg_move_to(spec.plane, launch, threshold=.8, allow_fly=False, speed='walk', timeout=12.):
         return False
 
-    def fix():
+    def fix(*, rotation=False):
         for _ in ui.loop(skip_first=False, timeout=3.):
             if not ui.is_in_main() or ui.is_field_combat():
                 return None
-            sample = ui.minimap.update(ui.device.image, rotation=False)
+            sample = ui.minimap.update(ui.device.image, rotation=rotation)
             if sample.position is not None and sample.similarity >= .68 and sample.inlier >= .42 and sample.local:
                 return sample
         return None
 
-    here = fix()
+    here = fix(rotation=True)
     if here is None or math.dist(here.position, launch[:2]) > 1.2:
         logger.warning(f'T21 pl={spec.id}: no local fix on the takeoff pad')
         return False
@@ -501,6 +548,27 @@ def approach_terrace(ui, spec, target, *, from_stage=False):
     # camera north. The normal 45 degree tolerance missed the balcony by 5m.
     if not 1. <= climb <= 6.5 or not ui.camera_set(heading, threshold=5, trials=5):
         return False
+    # On two passes the flyer retained the *character's* bearing at mount
+    # (1° -> 358°, 337° -> 338°) despite a camera turn towards the shelf.
+    # Face it on foot first. The dry lip can end just 0.55m ahead.
+    facing = getattr(here, 'rotation', None)
+    if facing is not None and abs(angle_diff(heading, facing)) > 6.:
+        if not ui.is_in_main() or ui.is_field_combat() or ui.is_mounted() or ui.is_flying():
+            return False
+        angle = math.radians(heading)
+        for r in (.2, .45):
+            step = here.position[0] + r * math.sin(angle), here.position[1] + r * math.cos(angle)
+            if not _only_layer(mesh, step, launch[2]):
+                return False
+        logger.info(f'T21 pl={spec.id}: face the shelf on foot, {facing:.0f}° -> {heading:.0f}°')
+        walk_pulse(ui.device, -GotoController.CONE_OFFSET, 80)
+        ui._mg_settle(.4)
+        turned = fix(rotation=True)
+        if (turned is None or math.dist(here.position, turned.position) > .5
+                or not _only_layer(mesh, turned.position, launch[2])
+                or (turned.rotation is not None and abs(angle_diff(heading, turned.rotation)) > 12.)
+                or not ui.nav_flight_clear_of_gates(spec.plane, turned.position, takeoff_aim[:2])):
+            return False
     if not ui.is_in_main() or ui.is_field_combat() or not ui.fly_takeoff(climb_s=climb, heading=heading):
         return False
     try:
@@ -516,25 +584,22 @@ def approach_terrace(ui, spec, target, *, from_stage=False):
             return False
         # Queue release with the touch. A 0.7s screenshot delay adds 3.4m to a
         # joystick hold, enough to cross the whole balcony before dismounting.
-        direction = bearing(air.position, aim) - air.camera - GotoController.CONE_OFFSET
-        # PL10149: the 1184ms pulse travelled 10.74m from (618.2,-255.9),
-        # clearing the far edge. Keep the 2.2m dismount carry, measure a fresh
-        # heading after the short first leg and trim any remaining gap.
-        duration = min(820, round(1000 * max(0., distance - 2.2) / 7.2))
+        direction, duration = _terrace_glide(mesh, air, aim)
         logger.info(f'T21 pl={spec.id}: glide from {air.position} to {aim[:2]}, '
                     f'camera={air.camera:.1f}, stick={direction:.1f}, {duration}ms')
-        if duration >= 80:
+        if duration:
             walk_pulse(ui.device, direction, duration)
         if distance > 9.:
             correction = fix()
             if correction is None or correction.camera is None or not ui.is_flying():
                 return False
             left = math.dist(correction.position, aim[:2])
-            if 3.5 < left < distance - 1.:
+            if left < distance - 1.:
                 if not ui.nav_flight_clear_of_gates(spec.plane, correction.position, aim[:2]):
                     return False
-                direction = bearing(correction.position, aim) - correction.camera - GotoController.CONE_OFFSET
-                walk_pulse(ui.device, direction, min(740, round(1000 * (left - 2.2) / 7.2)))
+                direction, duration = _terrace_glide(mesh, correction, aim)
+                if duration:
+                    walk_pulse(ui.device, direction, min(740, duration))
     finally:
         ui.fly_land(dismount=True, quick=True, drop_height=2.4)
     landed = fix()

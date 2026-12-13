@@ -11,14 +11,28 @@ import numpy as np
 
 from alasio.logger import logger
 
-from assets.base.popup.asset import POPUP_CONFIRM
-from assets.explore.asset import MG_BOWLING_ROLL
+from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
+from assets.explore.asset import MG_BOWLING_LEAVE, MG_BOWLING_LEAVE_CHECK, MG_BOWLING_ROLL, MG_EXIT
 from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.explore.minigames.data import best_bowling_angles
 from tasks.map.world.world import FAILED, SKIP
 
-OCR_BARRELS = DigitCounter((125, 121, 185, 146), name='OCR_BARRELS')
+
+class BarrelCounter(DigitCounter):
+    def format_result(self, result):
+        # PL20203 rendered a 0/6 as 016 on all 28 observed frames. Only
+        # recover a separator in a complete counter with a known denominator.
+        text = ''.join(result.split()).replace('O', '0')
+        match = re.fullmatch(r'([0-9]|10)[/／1](6|10)', text)
+        if match:
+            knocked, total = map(int, match.groups())
+            if knocked <= total:
+                return knocked, total - knocked, total
+        return 0, 0, 0
+
+
+OCR_BARRELS = BarrelCounter((125, 121, 185, 146), name='OCR_BARRELS')
 OCR_ROLLS = Ocr((125, 148, 185, 174), name='OCR_ROLLS')
 
 
@@ -47,7 +61,9 @@ def read_rolls(image, total):
 
 def wait_for_roll(ui, total, remaining, floor=0):
     previous = None
-    for _ in ui.loop(skip_first=False, timeout=14.):
+    # A seconds-only Alasio timeout waits for 2 frames per second as well.
+    # PL20203 needed 29 s for 28 frames. Bound waits on a slow cloud stream.
+    for _ in ui.loop(skip_first=False, timeout=(14., 2)):
         if ui.appear(POPUP_CONFIRM):
             return None
         if not ui.appear(MG_BOWLING_ROLL) or not ui._mg_is_challenge_hud():
@@ -62,17 +78,26 @@ def wait_for_roll(ui, total, remaining, floor=0):
 
 @lru_cache(maxsize=1)
 def _faces():
-    """The same green barrel face is smaller and less inclined in the rear rows."""
-    path = Path(__file__).resolve().parents[3] / 'assets' / 'explore' / 'MG_BOWLING_BARREL.webp'
-    face = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
-    if face is None:
-        return ()
+    """Match the full emblem, the upper half at night and the rim above the fence."""
+    root = Path(__file__).resolve().parents[3] / 'assets' / 'explore'
     out = []
-    for angle in (0, 10):
-        matrix = cv2.getRotationMatrix2D((34, 30), angle, 1)
-        level = cv2.warpAffine(face, matrix, (68, 60), borderMode=cv2.BORDER_REPLICATE)
-        for size in (0.50, 0.60, 0.70, 0.80, 0.90, 1.0, 1.10):
-            out.append((size, cv2.resize(level, None, fx=size / 2, fy=size / 2, interpolation=cv2.INTER_AREA)))
+    # The upper crops have different offsets to the barrel centre. Return
+    # scales relative to the 68 px-wide face used for bearing estimation.
+    for name, angles, scales, offset, threshold in (
+        ('BARREL', (0, 10), (.5, .6, .7, .8, .9, 1., 1.1), 0, .71),
+        ('RIM', (0, 10, 20), (.6, .75, .9, 1., 1.12), 30, .735),
+        ('FENCED_RIM', (0,), (.8, 1., 1.2, 1.4), 23, .76),
+    ):
+        face = cv2.imread(str(root / f'MG_BOWLING_{name}.webp'), cv2.IMREAD_GRAYSCALE)
+        if face is None:
+            continue
+        h, w = face.shape
+        for angle in angles:
+            matrix = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1)
+            level = cv2.warpAffine(face, matrix, (w, h), borderMode=cv2.BORDER_REPLICATE)
+            for scale in scales:
+                patch = cv2.resize(level, None, fx=scale / 2, fy=scale / 2, interpolation=cv2.INTER_AREA)
+                out.append((scale * w / 68, patch, round(offset * scale), threshold))
     return tuple(out)
 
 
@@ -84,17 +109,23 @@ def barrel_centres(image):
     small = cv2.resize(gray, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
     candidates = []
     kernel = np.ones((9, 9), dtype=np.uint8)
-    for size, face in _faces():
+    for size, face, offset, threshold in _faces():
         scores = cv2.matchTemplate(small, face, cv2.TM_CCOEFF_NORMED)
-        peaks = (scores >= 0.71) & (scores == cv2.dilate(scores, kernel))
+        peaks = (scores >= threshold) & (scores == cv2.dilate(scores, kernel))
         for y, x in zip(*np.where(peaks)):
-            px, py = 80 + int(x) * 2 + face.shape[1], 250 + int(y) * 2 + face.shape[0]
+            px, py = 80 + int(x) * 2 + face.shape[1], 250 + int(y) * 2 + (offset or face.shape[0])
             r = round(size * 18)
-            top = image[py - round(size * 24):py - round(size * 8), px - r:px + r]
             body = image[py:py + round(size * 20), px - r:px + r]
             red, green, blue = body.mean(axis=(0, 1))
-            contrast = green - top[:, :, 1].mean()
-            if 18 <= contrast <= 76 and green >= 130 and green > red and green >= blue - 35:
+            if offset:
+                # PL20095 has a brown fence in front of the emblem. PL12036
+                # has a blue night cast. Keep the high rim threshold for both.
+                valid = 55 <= green <= 210 and green >= red - 5 and green >= blue - 25
+            else:
+                top = image[py - round(size * 24):py - round(size * 8), px - r:px + r]
+                contrast = green - top[:, :, 1].mean()
+                valid = 18 <= contrast <= 76 and green >= 130 and green > red and green >= blue - 35
+            if valid:
                 candidates.append((float(scores[y, x]), px, py, size))
     out = []
     for _, x, y, size in sorted(candidates, reverse=True):
@@ -148,7 +179,7 @@ def aim_roll(ui, total, remaining, floor):
     turns = 0
     sweeps = 0
     correction = None
-    for _ in ui.loop(skip_first=False, timeout=35.0):
+    for _ in ui.loop(skip_first=False, timeout=(35., 2)):
         if ui.appear(POPUP_CONFIRM) or ui.is_in_main():
             return None
         if not ui.appear(MG_BOWLING_ROLL) or not ui._mg_is_challenge_hud():
@@ -230,11 +261,57 @@ def _gold_marker(ui, spec):
     return False
 
 
+def _leave_dialog(image):
+    """Confirm only the exact, known T19 abandon prompt, including its body."""
+    from tasks.explore.minigames.runner import FORBIDDEN_DIALOG_WORDS, OCR_MG_DIALOG
+
+    texts = [''.join(str(r.ocr_text or '').split()) for r in OCR_MG_DIALOG.detect_and_ocr(image)]
+    if any(word in ''.join(texts) for word in FORBIDDEN_DIALOG_WORDS):
+        return False
+    expected = {'重新挑战', '是否重新开始当前挑战', '取消', '放弃挑战'}
+    return set(texts) - {'X', 'x', '×'} == expected
+
+
+def _leave_bowling(ui):
+    """Open T19's exit once and wait for the world. BACK cancels the abandonment dialog."""
+    opened = confirmed = False
+    seen = 0
+    for _ in ui.loop(skip_first=False, timeout=(12., 2)):
+        if ui.is_in_main():
+            return True
+        if ui.appear(POPUP_CONFIRM):
+            return False
+        if confirmed:
+            continue
+        if not opened:
+            # A stale prompt, a replay without controls or another challenge
+            # cannot establish that this is a live bowling session.
+            if not (ui.appear(MG_BOWLING_ROLL) and ui.appear(MG_EXIT) and ui._mg_is_challenge_hud()):
+                return False
+            seen += 1
+            if seen >= 2:
+                ui.device.click(MG_EXIT)
+                seen = 0
+                opened = True
+            continue
+        if not (ui.appear(MG_BOWLING_LEAVE_CHECK) and ui.appear(MG_BOWLING_LEAVE) and ui.appear(POPUP_CANCEL)):
+            seen = 0
+            continue
+        seen += 1
+        if seen >= 2:
+            if not _leave_dialog(ui.device.image):
+                logger.warning('T19: unexpected exit dialog, leaving it untouched')
+                return False
+            ui.device.click(MG_BOWLING_LEAVE)
+            confirmed = True
+    return False
+
+
 def finish_bowling(ui, spec, total, knocked):
     """A low score, an unknown score or the return to the world alone cannot award gold."""
     previous = None
-    markers = 0
-    for _ in ui.loop(skip_first=False, timeout=14.):
+    markers = misses = 0
+    for _ in ui.loop(skip_first=False, timeout=(14., 2)):
         if ui.appear(POPUP_CONFIRM):
             return FAILED
         if ui._mg_is_challenge_hud():
@@ -254,7 +331,9 @@ def finish_bowling(ui, spec, total, knocked):
         if markers >= 2:
             return ui._mg_claim_all_rewards(spec, require_chest=True)
         if not markers:
-            return FAILED
+            misses += 1
+            if misses >= 3:
+                return FAILED
     return FAILED
 
 
@@ -273,6 +352,24 @@ def _launch_side(spec, entrance):
     return pose
 
 
+def _around_sign(spec, entrance, fix):
+    """PL20009 stopped 0.7 m behind the solid sign. Walk around its free side."""
+    start = _launch_side(spec, entrance)
+    if start is None:
+        return ()
+    dx, dz = ((a - b) / .85 for a, b in zip(start[:2], entrance[:2]))
+    x, z, y = entrance
+    here = fix.position
+    if math.dist(here, (x, z)) > 1.4 or (here[0] - x) * dx + (here[1] - z) * dz > -.25:
+        return ()
+    animals = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('qb')]
+    for side in (-1.35, 1.35):
+        via = tuple((x + dx * t - dz * side, z + dz * t + dx * side, y) for t in (-.70, .90))
+        if all(math.dist(p[:2], animal) >= 1.2 for p in via for animal in animals):
+            return via
+    return ()
+
+
 def _enter(ui, spec, entrance, heading):
     # PL20009: 1.0 m behind the sign gave no prompt. PL12036 showed the
     # transformation on the launch side at 0.43 and 0.71 m, not behind it at 0.84 m.
@@ -282,11 +379,14 @@ def _enter(ui, spec, entrance, heading):
         arrived = ui._mg_move_to(spec.plane, goal, threshold=radius, speed='walk', allow_fly=False, timeout=12.)
         if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
+        detour = ()
         if not arrived:
             fix = ui.minimap.update(ui.device.image, rotation=False)
             if (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
                     or math.dist(fix.position, entrance[:2]) > 2.5):
                 continue
+            if goal == entrance:
+                detour = _around_sign(spec, entrance, fix)
         if goal != entrance:
             ui._mg_face_nearby(entrance)
         # A camera turn is only an initial guess. The game selects another
@@ -296,9 +396,13 @@ def _enter(ui, spec, entrance, heading):
             return False
         triggers = ('奇波变身', '滚地飞犰')
         trigger = ui._mg_trigger_prompt(spec, keywords=triggers, wait_s=3.)
-        if trigger is None:
-            continue
-        return any(trigger in variants(word) for word in triggers)
+        if trigger is not None:
+            return any(trigger in variants(word) for word in triggers)
+        for pos in detour:
+            if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+                return False
+            if not ui._mg_move_to(spec.plane, pos, threshold=.45, speed='walk', allow_fly=False, timeout=6.):
+                return False
     return False
 
 
@@ -313,9 +417,17 @@ def play_bowling(ui, spec):
         return FAILED
     ui._mg_settle(1.5)
     ui._mg_dismiss_intro()
+    result = _play_turns(ui, spec, lanes)
+    if result == FAILED and not ui.is_in_main():
+        _leave_bowling(ui)
+    return result
+
+
+def _play_turns(ui, spec, lanes):
     total = len(spec.objects_by_tag('blq'))
     if wait_for_roll(ui, total, 3) != (0, 3):
         return FAILED
+    ui.device.stuck_record_clear()
     # Both counters and the launch control are visible during the opening countdown.
     ui._mg_settle(3.2)
     knocked = 0
@@ -334,6 +446,8 @@ def play_bowling(ui, spec):
         logger.info(f'T19 pl={spec.id}: {knocked}/{total}, roll {turn + 1}, barrel x={x}, {hold_ms}ms')
         touch = ui.device.touch
         touch.down(1156, 610).commit().wait(hold_ms).up().commit().send()
+        # A raw touch does not notify the normal button-click watchdog.
+        ui.device.stuck_record_clear()
         if turn < 2:
             # The reset camera can point at the wall after the roll, then move
             # through an overhead replay. Reacquire from the active view only.

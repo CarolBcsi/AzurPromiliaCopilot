@@ -418,3 +418,107 @@ def test_pl10149_align_before_auto_glide_and_check_near_landing(monkeypatch, ali
     assert ui.camera_set.call_args.kwargs['threshold'] == 5
     assert ui.fly_takeoff.call_count == ui.fly_land.call_count == int(aligned)
     pulse.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['none', 'missing', 'single', 'drift', 'stale', 'combat', 'initial'])
+def test_pl10148_turn_once_after_two_occluded_frames_and_reacquire(monkeypatch, bad):
+    from unittest.mock import MagicMock
+
+    import numpy as np
+
+    from tasks.explore.minigames import photo
+    from tasks.map.control import joystick
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(10148)
+    ui = MagicMock()
+    ui.nav_walk.return_value = load_walk(spec.plane)
+    ui.appear.return_value = ui.is_mounted.return_value = ui.is_flying.return_value = False
+    ui.is_field_combat.return_value = False
+    # 12:00 after the first step, 10:45 from the same spot looking left.
+    ui.minimap.position = (-399.51, 172.40)
+    blank = np.full((720, 1280, 3), 75, np.uint8)
+    visible = blank.copy()
+    visible[352:457, 737:751] = (101, 173, 247)
+    visible[360:380, 724:764] = (101, 173, 247)
+
+    def frames(**kw):
+        turned = ui.camera_set.called
+        position = (-399.61, 172.35) if turned else ui.minimap.position
+        if turned and bad == 'drift':
+            position = (-400.11, 170.97)
+        camera = 160.8 if turned and bad != 'stale' else 181.6
+        ui.minimap.update.return_value = SimpleNamespace(position=position, camera=camera,
+                                                         similarity=.94, inlier=.8, local=True)
+        for i in range(2):
+            ui.is_field_combat.return_value = turned and bad == 'combat'
+            seen = turned and bad != 'missing' and not (i and bad == 'single')
+            ui.device.image = visible if seen else blank
+            yield None
+
+    ui.loop = frames
+    pulse = MagicMock()
+    monkeypatch.setattr(joystick, 'walk_pulse', pulse)
+    assert photo.step_to_platform_beam(ui, spec, spec.pos, continuing=bad != 'initial') is (bad == 'none')
+    if bad == 'initial':
+        ui.camera_set.assert_not_called()
+    else:
+        ui.camera_set.assert_called_once_with(pytest.approx(160.6), threshold=4, trials=3)
+    if bad == 'none':
+        pulse.assert_called_once_with(ui.device, pytest.approx(24.7, abs=.5), 325)
+    else:
+        pulse.assert_not_called()
+
+
+@pytest.mark.parametrize('pos,camera,stick,ms', [
+    ((618.76, -246.74), 357.9, -111.4, 820),  # 10:47, 397ms only turned the mount partway
+    ((616.84, -247.48), 336.1, -93.3, 569),  # 12:02, 28ms was suppressed before landing below
+    ((615.36, -248.91), 328., -59.5, 80),    # 08:55, close to the beam but still off the deck
+    ((614.54, -248.99), 326., 66.2, 0),       # directly over the shelf
+])
+def test_pl10149_project_carry_and_keep_near_turns_over_the_gap(pos, camera, stick, ms):
+    from tasks.explore.minigames.photo import _terrace_aim, _terrace_glide
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(10149)
+    mesh = load_walk(spec.plane).mesh
+    target = spec.object_world_pos(spec.objects_by_spawner(30127)[0])
+    aim = _terrace_aim(mesh, pos, target, spec.pos)
+    air = SimpleNamespace(position=pos, camera=camera)
+    assert _terrace_glide(mesh, air, aim) == (pytest.approx(stick, abs=.1), ms)
+
+
+@pytest.mark.parametrize('bad', ['none', 'lip', 'drift', 'facing', 'lower'])
+def test_pl10149_face_the_shelf_on_foot_before_auto_glide(monkeypatch, bad):
+    from unittest.mock import MagicMock
+
+    from tasks.explore.minigames import photo
+    from tasks.map.control import joystick
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(10149)
+    target = spec.object_world_pos(spec.objects_by_spawner(30127)[0])
+    ui = MagicMock()
+    ui.nav_walk.return_value = load_walk(spec.plane)
+    ui.nav_fly_has_stamina = False
+    ui.is_field_combat.return_value = ui.is_mounted.return_value = False
+    ui.is_flying.side_effect = lambda: ui.fly_takeoff.called
+    ui.loop.side_effect = lambda **kw: range(1)
+    # Last P-batch grounded, airborne and lower floor fixes. Insert a
+    # post-turn observation while replaying the old miss in the air.
+    here = (618.62, -255.13) if bad != 'lip' else (618.42, -254.84)
+    turned = (618.52, -254.98) if bad != 'drift' else (618.76, -255.81)
+    landed = (616.73, -246.86) if bad == 'lower' else (614.54, -248.99)
+    ui.minimap.update.side_effect = [
+        SimpleNamespace(position=p, local=True, camera=c, rotation=r, similarity=.97, inlier=.69)
+        for p, c, r in [(here, 146.6, 337.), (turned, 325., 338. if bad == 'facing' else 325.),
+                        ((616.84, -247.48), 336.1, 338.), (landed, 337., 338.)]
+    ]
+    ui._mg_move_to.return_value = True
+    pulse = MagicMock()
+    monkeypatch.setattr(joystick, 'walk_pulse', pulse)
+    assert photo.approach_terrace(ui, spec, target) is (bad == 'none')
+    assert ui.fly_takeoff.call_count == ui.fly_land.call_count == int(bad in ('none', 'lower'))
+    assert ui._mg_move_to.call_count == 1 + int(bad == 'none')
+    assert [call.args[2] for call in pulse.call_args_list] == (
+        [] if bad == 'lip' else [80, 569] if bad in ('none', 'lower') else [80])

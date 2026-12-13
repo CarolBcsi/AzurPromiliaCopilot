@@ -21,6 +21,33 @@ EXPLORE_PANEL_CHECK = Asset(
         ),
     )
 )
+# T19 abandon challenge button in the rolling armadillo dialog
+MG_BOWLING_LEAVE = Asset(
+    path=_path_, name='MG_BOWLING_LEAVE',
+    search=(838, 435, 948, 488),
+    button=(840, 452, 933, 471),
+    match=Template.match_template_luma,
+    similarity=0.9,
+    template=lambda: (
+        Template(
+            area=(848, 447, 932, 476), color=(94, 96, 96)
+            # source='~bowling_leave_masked.webp'
+        ),
+    )
+)
+# T19 challenge dialog title after pressing the exit icon
+MG_BOWLING_LEAVE_CHECK = Asset(
+    path=_path_, name='MG_BOWLING_LEAVE_CHECK',
+    search=(291, 255, 381, 296),
+    match=Template.match_template_luma,
+    similarity=0.9,
+    template=lambda: (
+        Template(
+            area=(302, 263, 372, 286), color=(191, 195, 195)
+            # source='~bowling_leave_masked.webp'
+        ),
+    )
+)
 # Rolling armadillo transformation control
 MG_BOWLING_ROLL = Asset(
     path=_path_, name='MG_BOWLING_ROLL',
