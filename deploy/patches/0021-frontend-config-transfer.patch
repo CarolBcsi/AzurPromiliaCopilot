@@ -1,0 +1,872 @@
+diff --git a/frontend/src/i18n/ConfigTransfer.json b/frontend/src/i18n/ConfigTransfer.json
+new file mode 100644
+index 0000000..88ff179
+--- /dev/null
++++ b/frontend/src/i18n/ConfigTransfer.json
+@@ -0,0 +1,177 @@
++{
++  "Title": {
++    "en-US": "Import / Export Config",
++    "zh-CN": "导入 / 导出配置",
++    "ja-JP": "設定の入出力",
++    "zh-TW": "匯入 / 匯出設定",
++    "es-ES": "Importar / exportar"
++  },
++  "Privacy": {
++    "en-US": "Login credentials and run progress are excluded from imports, exports and backups.",
++    "zh-CN": "导入、导出和备份均不包含登录凭证与运行进度。",
++    "ja-JP": "ログイン情報と実行の進捗は、入出力とバックアップの対象外です。",
++    "zh-TW": "匯入、匯出與備份均不包含登入憑證和執行進度。",
++    "es-ES": "Se excluyen las credenciales y el progreso de las importaciones, exportaciones y copias."
++  },
++  "Target": {
++    "en-US": "Target config",
++    "zh-CN": "目标配置",
++    "ja-JP": "対象の設定",
++    "zh-TW": "目標設定",
++    "es-ES": "Configuración de destino"
++  },
++  "Exporting": {
++    "en-US": "Exporting…",
++    "zh-CN": "正在导出…",
++    "ja-JP": "出力中…",
++    "zh-TW": "正在匯出…",
++    "es-ES": "Exportando…"
++  },
++  "Export": {
++    "en-US": "Export JSON",
++    "zh-CN": "导出 JSON",
++    "ja-JP": "JSON を出力",
++    "zh-TW": "匯出 JSON",
++    "es-ES": "Exportar JSON"
++  },
++  "Reading": {
++    "en-US": "Checking file…",
++    "zh-CN": "正在检查文件…",
++    "ja-JP": "ファイルを確認中…",
++    "zh-TW": "正在檢查檔案…",
++    "es-ES": "Comprobando…"
++  },
++  "Select": {
++    "en-US": "Choose JSON file",
++    "zh-CN": "选择 JSON 文件",
++    "ja-JP": "JSON を選択",
++    "zh-TW": "選擇 JSON 檔案",
++    "es-ES": "Elegir archivo JSON"
++  },
++  "Success": {
++    "en-US": "Import complete. Updated {count} settings.",
++    "zh-CN": "导入成功，已更新 {count} 项设置。",
++    "ja-JP": "{count} 件の設定を更新しました。",
++    "zh-TW": "匯入成功，已更新 {count} 項設定。",
++    "es-ES": "Importación completa. Se actualizaron {count} ajustes."
++  },
++  "BackupHint": {
++    "en-US": "A backup of the previous settings was saved on the server. Download a copy before refreshing.",
++    "zh-CN": "导入前的配置已自动备份到服务器。刷新前可下载一份。",
++    "ja-JP": "変更前の設定はサーバーに保存されました。再読み込み前にダウンロードできます。",
++    "zh-TW": "匯入前的設定已自動備份至伺服器。重新整理前可下載一份。",
++    "es-ES": "La copia anterior se guardó en el servidor. Puedes descargarla antes de actualizar."
++  },
++  "Backup": {
++    "en-US": "Download backup",
++    "zh-CN": "下载导入前备份",
++    "ja-JP": "バックアップを保存",
++    "zh-TW": "下載匯入前備份",
++    "es-ES": "Descargar copia"
++  },
++  "Preview": {
++    "en-US": "Import preview",
++    "zh-CN": "导入预览",
++    "ja-JP": "読み込みの確認",
++    "zh-TW": "匯入預覽",
++    "es-ES": "Vista previa"
++  },
++  "Diff": {
++    "en-US": "Settings to change {changed} · Tasks {tasks} · Skipped {skipped}",
++    "zh-CN": "将更新 {changed} 项设置，涉及 {tasks} 个任务，跳过 {skipped} 项。",
++    "ja-JP": "変更 {changed} 件・対象タスク {tasks} 件・スキップ {skipped} 件",
++    "zh-TW": "將更新 {changed} 項設定，涉及 {tasks} 個任務，略過 {skipped} 項。",
++    "es-ES": "{changed} ajustes por actualizar, {tasks} tareas afectadas y {skipped} omitidos."
++  },
++  "AffectedTasks": {
++    "en-US": "Affected tasks",
++    "zh-CN": "查看受影响的任务",
++    "ja-JP": "対象のタスク",
++    "zh-TW": "查看受影響的任務",
++    "es-ES": "Tareas afectadas"
++  },
++  "Warning": {
++    "en-US": "Stop the target scheduler before confirming. Importing replaces the listed settings and saves a backup first.",
++    "zh-CN": "请先停止目标配置的调度。确认后将先备份，再覆盖上述设置。",
++    "ja-JP": "対象のスケジューラーを停止してください。確定するとバックアップ後に対象の設定を上書きします。",
++    "zh-TW": "請先停止目標設定的排程。確認後會先備份，再覆寫上述設定。",
++    "es-ES": "Detén el programador de destino antes de confirmar. Se guardará una copia antes de sobrescribir los ajustes."
++  },
++  "Unchanged": {
++    "en-US": "No settings need updating.",
++    "zh-CN": "没有需要更新的设置。",
++    "ja-JP": "変更する設定はありません。",
++    "zh-TW": "沒有需要更新的設定。",
++    "es-ES": "No hay cambios que aplicar."
++  },
++  "Instructions": {
++    "en-US": "Choose an APC JSON file up to 2 MiB to preview changes. Nothing is written until you confirm.",
++    "zh-CN": "选择不超过 2 MiB 的 APC 配置文件即可预览差异。确认导入后才会写入。",
++    "ja-JP": "2 MiB 以下の APC 設定ファイルを選択すると、変更を確認できます。確定するまで書き込まれません。",
++    "zh-TW": "選擇不超過 2 MiB 的 APC 設定檔即可預覽差異。確認匯入後才會寫入。",
++    "es-ES": "Elige un archivo JSON de APC de hasta 2 MiB para revisar los cambios. No se aplicarán hasta que confirmes."
++  },
++  "Running": {
++    "en-US": "Stop the target scheduler, then confirm again.",
++    "zh-CN": "目标配置正在运行。请先停止调度，再次确认导入。",
++    "ja-JP": "対象のスケジューラーを停止してから、もう一度確定してください。",
++    "zh-TW": "目標設定正在執行。請先停止排程，再次確認匯入。",
++    "es-ES": "Detén el programador de destino y vuelve a confirmar."
++  },
++  "Refresh": {
++    "en-US": "Refresh config",
++    "zh-CN": "刷新配置",
++    "ja-JP": "設定を再読み込み",
++    "zh-TW": "重新整理設定",
++    "es-ES": "Actualizar"
++  },
++  "Importing": {
++    "en-US": "Importing…",
++    "zh-CN": "正在导入…",
++    "ja-JP": "読み込み中…",
++    "zh-TW": "正在匯入…",
++    "es-ES": "Importando…"
++  },
++  "Confirm": {
++    "en-US": "Confirm import",
++    "zh-CN": "确认导入",
++    "ja-JP": "読み込みを確定",
++    "zh-TW": "確認匯入",
++    "es-ES": "Confirmar importación"
++  },
++  "Stale": {
++    "en-US": "The target changed after preview. Choose the file again to review the latest changes.",
++    "zh-CN": "预览后目标配置已变更，请重新选择文件并核对差异。",
++    "ja-JP": "プレビュー後に対象の設定が変更されました。ファイルを選び直してください。",
++    "zh-TW": "預覽後目標設定已變更，請重新選擇檔案並核對差異。",
++    "es-ES": "El destino cambió. Vuelve a elegir el archivo para revisar los cambios."
++  },
++  "InvalidTarget": {
++    "en-US": "Select an existing APC config before trying again.",
++    "zh-CN": "请选择已有的 APC 配置后重试。",
++    "ja-JP": "既存の APC 設定を選択してください。",
++    "zh-TW": "請選擇現有的 APC 設定後再試。",
++    "es-ES": "Selecciona una configuración de APC existente."
++  },
++  "InvalidFile": {
++    "en-US": "Invalid file. Choose a JSON file exported by APC.",
++    "zh-CN": "文件格式无效，请选择 APC 导出的 JSON 文件。",
++    "ja-JP": "APC から出力した有効な JSON ファイルを選択してください。",
++    "zh-TW": "檔案格式無效，請選擇 APC 匯出的 JSON 檔案。",
++    "es-ES": "Archivo inválido. Elige un JSON exportado por APC."
++  },
++  "TooLarge": {
++    "en-US": "Choose a file no larger than 2 MiB.",
++    "zh-CN": "文件过大，请选择不超过 2 MiB 的文件。",
++    "ja-JP": "2 MiB 以下のファイルを選択してください。",
++    "zh-TW": "檔案過大，請選擇不超過 2 MiB 的檔案。",
++    "es-ES": "Elige un archivo de hasta 2 MiB."
++  },
++  "Failed": {
++    "en-US": "Could not complete the request. Check the connection and the current config before retrying.",
++    "zh-CN": "操作未完成，请检查连接和当前配置后重试。",
++    "ja-JP": "接続と現在の設定を確認してから再試行してください。",
++    "zh-TW": "操作未完成，請檢查連線和目前設定後再試。",
++    "es-ES": "Comprueba la conexión y la configuración antes de volver a intentarlo."
++  }
++}
+diff --git a/frontend/src/i18ngen/index.ts b/frontend/src/i18ngen/index.ts
+index c985f28..76d3037 100644
+--- a/frontend/src/i18ngen/index.ts
++++ b/frontend/src/i18ngen/index.ts
+@@ -2,6 +2,7 @@
+ import * as AssetManager from "./AssetManager";
+ import * as Auth from "./Auth";
+ import * as ConfigScan from "./ConfigScan";
++import * as ConfigTransfer from "./ConfigTransfer";
+ import * as Dashboard from "./Dashboard";
+ import * as DevTool from "./DevTool";
+ import * as Device from "./Device";
+@@ -19,6 +20,7 @@ export const t = {
+   AssetManager,
+   Auth,
+   ConfigScan,
++  ConfigTransfer,
+   Dashboard,
+   DevTool,
+   Device,
+diff --git a/frontend/src/routes/(private)/config/[config_name]/+layout.svelte b/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
+index da0a163..fbbc56e 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
+@@ -146,7 +146,15 @@
+     />
+     <div class="mx-3 border-t border-border"></div>
+     <ScrollArea class="min-h-0 w-full flex-1" bind:viewportRef={navViewport}>
+-      <ConfigNav {config_name} {onCardClick} {onOverviewClick} {onDeviceClick} viewport={navViewport} />
++      <ConfigNav
++        {config_name}
++        {workerState}
++        taskLabels={taskQueueI18nClient.data}
++        {onCardClick}
++        {onOverviewClick}
++        {onDeviceClick}
++        viewport={navViewport}
++      />
+     </ScrollArea>
+     <CommunityQuickBar class="shrink-0" />
+   </div>
+diff --git a/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte b/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
+index 9dc41a0..7167b9f 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
+@@ -9,6 +9,8 @@
+     i18nTextToOneLine,
+   } from "$lib/components/arg/utils.svelte";
+   import SafeBold from "$lib/components/aside/SafeBold.svelte";
++  import type { WORKER_STATE } from "$lib/components/aside/types";
++  import type { TaskQueueI18n } from "$lib/components/scheduler/types";
+   import {
+     SidebarAccordion,
+     SidebarAccordionContent,
+@@ -22,11 +24,14 @@
+   import { HeaderContext } from "$lib/slotcontext.svelte";
+   import { cn } from "$lib/utils.js";
+   import { useTopic } from "$lib/ws";
++  import ConfigTransfer from "./ConfigTransfer.svelte";
+   import NavButton from "./NavButton.svelte";
+   import { uiState as ui } from "./state.svelte";
+
+   type $props = {
+     config_name?: string;
++    workerState?: WORKER_STATE;
++    taskLabels?: TaskQueueI18n;
+     onCardClick?: (nav_name: string, card_name: string) => void;
+     onOverviewClick?: () => void;
+     onDeviceClick?: () => void;
+@@ -35,7 +40,7 @@
+   };
+
+   // Assign props to reactive variables, providing default empty functions for callbacks.
+-  let { config_name = "", onCardClick, onOverviewClick, onDeviceClick, viewport, class: className }: $props = $props();
++  let { config_name = "", workerState, taskLabels, onCardClick, onOverviewClick, onDeviceClick, viewport, class: className }: $props = $props();
+
+   // --- WebSocket & RPC Setup ---
+   // ConfigNav topic data: {nav_name: {card_name: {i18n, scheduler?}}}
+@@ -232,6 +237,11 @@
+     <SidebarRow active={ui.isDevice} onclick={onDeviceClick}>
+       <SafeBold active={ui.isDevice} text={t.Device.CloudTitle()} normalClass="font-medium" />
+     </SidebarRow>
++    {#if activeConfigName}
++      {#key activeConfigName}
++        <ConfigTransfer config={activeConfigName} {workerState} {taskLabels} />
++      {/key}
++    {/if}
+   </div>
+
+   {#if navItems.length}
+diff --git a/frontend/src/routes/(private)/config/[config_name]/ConfigTransfer.svelte b/frontend/src/routes/(private)/config/[config_name]/ConfigTransfer.svelte
+new file mode 100644
+index 0000000..89ec59d
+--- /dev/null
++++ b/frontend/src/routes/(private)/config/[config_name]/ConfigTransfer.svelte
+@@ -0,0 +1,240 @@
++<script lang="ts">
++  import { onDestroy } from "svelte";
++  import ArrowLeftRight from "@lucide/svelte/icons/arrow-left-right";
++  import Download from "@lucide/svelte/icons/download";
++  import FileJson from "@lucide/svelte/icons/file-json";
++  import Upload from "@lucide/svelte/icons/upload";
++  import type { WORKER_STATE } from "$lib/components/aside/types";
++  import type { TaskQueueI18n } from "$lib/components/scheduler/types";
++  import { SidebarRow } from "$lib/components/sidebar-accordion";
++  import { Button } from "$lib/components/ui/button";
++  import {
++    Dialog,
++    DialogContent,
++    DialogDescription,
++    DialogFooter,
++    DialogHeader,
++    DialogTitle,
++  } from "$lib/components/ui/dialog";
++  import { Help } from "$lib/components/ui/help";
++  import { t } from "$lib/i18n";
++  import {
++    type ConfigFile,
++    type Imported,
++    type Preview,
++    downloadConfig,
++    exportConfig,
++    importConfig,
++    previewConfig,
++    readConfigFile,
++    refreshConfig,
++    transferError,
++  } from "./configTransfer";
++
++  let {
++    config,
++    workerState,
++    taskLabels,
++  }: {
++    config: string;
++    workerState?: WORKER_STATE;
++    taskLabels?: TaskQueueI18n;
++  } = $props();
++  let open = $state(false);
++  let input = $state<HTMLInputElement>();
++  let pending = $state<"export" | "preview" | "import" | null>(null);
++  let preview = $state.raw<{ file: ConfigFile; summary: Preview } | null>(null);
++  let imported = $state.raw<Imported | null>(null);
++  let error = $state("");
++  let controller: AbortController | undefined;
++  const busy = $derived(pending !== null);
++  const writing = $derived(pending === "import");
++  const running = $derived(workerState !== undefined && workerState !== "idle" && workerState !== "error");
++
++  // ConfigNav keys this component by the active profile. A new profile
++  // never inherits the previous file, preview or revision.
++  onDestroy(() => controller?.abort());
++
++  function close() {
++    if (writing) return;
++    controller?.abort();
++    pending = null;
++    preview = null;
++    error = "";
++    open = false;
++    // Keep the downloadable backup available until the result is dismissed.
++    if (imported) refreshConfig();
++  }
++
++  async function run(action: NonNullable<typeof pending>, task: (signal: AbortSignal) => Promise<void>) {
++    if (busy) return;
++    controller = new AbortController();
++    const { signal } = controller;
++    pending = action;
++    error = "";
++    try {
++      await task(signal);
++    } catch (reason) {
++      if (!signal.aborted) {
++        error = transferError(reason);
++        if (action === "import" && !(reason instanceof Error && reason.message === "WORKER_RUNNING")) {
++          preview = null;
++        }
++      }
++    } finally {
++      if (!signal.aborted) pending = null;
++    }
++  }
++
++  function save() {
++    return run("export", async (signal) => {
++      const file = await exportConfig(config, signal);
++      if (!signal.aborted) downloadConfig(config, file);
++    });
++  }
++
++  function selectFile() {
++    if (!input) return;
++    const chosen = input.files?.[0];
++    input.value = "";
++    if (!chosen || busy) return;
++    preview = null;
++    return run("preview", async (signal) => {
++      const file = await readConfigFile(chosen);
++      if (signal.aborted) return;
++      const summary = await previewConfig(config, file, signal);
++      if (!signal.aborted) preview = { file, summary };
++    });
++  }
++
++  function confirm() {
++    if (!preview || !preview.summary.changed || imported || running) return;
++    const { file, summary } = preview;
++    return run("import", async (signal) => {
++      const result = await importConfig(config, file, summary.revision, signal);
++      if (signal.aborted) return;
++      imported = result;
++      preview = null;
++    });
++  }
++
++  function saveBackup() {
++    if (!imported?.backup) return;
++    try {
++      downloadConfig(config, imported.backup, true);
++      error = "";
++    } catch (reason) {
++      error = transferError(reason);
++    }
++  }
++</script>
++
++<SidebarRow onclick={() => (open = true)} aria-haspopup="dialog">
++  <span class="min-w-0 whitespace-normal">{t.ConfigTransfer.Title()}</span>
++</SidebarRow>
++
++<Dialog
++  {open}
++  onOpenChange={(value) => {
++    if (!value) close();
++  }}
++>
++  <DialogContent
++    class="max-h-[90dvh] gap-4 overflow-y-auto sm:max-w-lg"
++    showCloseButton={!writing}
++    escapeKeydownBehavior={writing ? "ignore" : "close"}
++    interactOutsideBehavior={busy || imported ? "ignore" : "close"}
++  >
++    <DialogHeader>
++      <DialogTitle class="flex items-center gap-2 pr-6">
++        <ArrowLeftRight class="size-4 shrink-0" />
++        {t.ConfigTransfer.Title()}
++      </DialogTitle>
++      <DialogDescription>{t.ConfigTransfer.Privacy()}</DialogDescription>
++    </DialogHeader>
++
++    <div class="flex items-center justify-between gap-3 rounded-md border bg-muted/40 px-3 py-2">
++      <span class="shrink-0 text-muted-foreground">{t.ConfigTransfer.Target()}</span>
++      <bdi class="text-right font-mono break-all">{config}</bdi>
++    </div>
++
++    {#if !imported}
++      <div class="grid gap-2 sm:grid-cols-2">
++        <Button variant="outline" onclick={save} disabled={busy}>
++          <Download class="size-4" />
++          {pending === "export" ? t.ConfigTransfer.Exporting() : t.ConfigTransfer.Export()}
++        </Button>
++        <input
++          bind:this={input}
++          type="file"
++          class="hidden"
++          accept=".json,application/json"
++          onchange={selectFile}
++          disabled={busy}
++        />
++        <Button variant="outline" onclick={() => input?.click()} disabled={busy}>
++          <FileJson class="size-4" />
++          {pending === "preview" ? t.ConfigTransfer.Reading() : t.ConfigTransfer.Select()}
++        </Button>
++      </div>
++    {/if}
++
++    <div aria-live="polite">
++      {#if imported}
++        <p class="font-medium">{t.ConfigTransfer.Success({ count: imported.changed })}</p>
++        {#if imported.backup}
++          <p class="mt-1 text-sm break-words text-muted-foreground">{t.ConfigTransfer.BackupHint()}</p>
++          <Button class="mt-3" variant="outline" onclick={saveBackup}>
++            <Download class="size-4" />
++            {t.ConfigTransfer.Backup()}
++          </Button>
++        {/if}
++      {:else if preview}
++        <section class="space-y-2 rounded-md border px-3 py-3">
++          <h3 class="font-medium">{t.ConfigTransfer.Preview()}</h3>
++          <p>
++            {t.ConfigTransfer.Diff({
++              changed: preview.summary.changed,
++              tasks: preview.summary.tasks.length,
++              skipped: preview.summary.skipped,
++            })}
++          </p>
++          {#if preview.summary.tasks.length}
++            <details>
++              <summary class="cursor-pointer font-medium">{t.ConfigTransfer.AffectedTasks()}</summary>
++              <ul class="mt-2 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
++                {#each preview.summary.tasks as task}
++                  <li class="rounded-md bg-muted px-2 py-1 text-xs break-all">{taskLabels?.[task] || task}</li>
++                {/each}
++              </ul>
++            </details>
++          {/if}
++          <p class="text-sm text-muted-foreground">
++            {preview.summary.changed ? t.ConfigTransfer.Warning() : t.ConfigTransfer.Unchanged()}
++          </p>
++        </section>
++      {:else}
++        <p class="text-sm text-muted-foreground">{t.ConfigTransfer.Instructions()}</p>
++      {/if}
++    </div>
++    {#if error}
++      <Help variant="error" role="alert">{error}</Help>
++    {:else if running && preview?.summary.changed}
++      <Help role="status">{t.ConfigTransfer.Running()}</Help>
++    {/if}
++
++    <DialogFooter>
++      {#if imported}
++        <Button onclick={close}>{t.ConfigTransfer.Refresh()}</Button>
++      {:else}
++        <Button variant="outline" onclick={close} disabled={writing}>{t.ConfigScan.Cancel()}</Button>
++        {#if preview?.summary.changed}
++          <Button onclick={confirm} disabled={busy || running}>
++            <Upload class="size-4" />
++            {writing ? t.ConfigTransfer.Importing() : t.ConfigTransfer.Confirm()}
++          </Button>
++        {/if}
++      {/if}
++    </DialogFooter>
++  </DialogContent>
++</Dialog>
+diff --git a/frontend/src/routes/(private)/config/[config_name]/ConfigTransfer.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/ConfigTransfer.svelte.test.ts
+new file mode 100644
+index 0000000..1a6e477
+--- /dev/null
++++ b/frontend/src/routes/(private)/config/[config_name]/ConfigTransfer.svelte.test.ts
+@@ -0,0 +1,199 @@
++import { mount, unmount } from "svelte";
++import { afterEach, beforeEach, expect, it, vi } from "vitest";
++import { setLang } from "$lib/i18n";
++import { flushEffects } from "$lib/test-utils/flush-effects";
++import { isElectron } from "$lib/use/useElectronEnv.svelte";
++import ConfigTransfer from "./ConfigTransfer.svelte";
++import { readConfigFile, refreshConfig } from "./configTransfer";
++
++const profile = "测试-config";
++const payload = { settings: { Task: { value: "private-value" } } };
++const summary = { changed: 3, skipped: 2, tasks: ["Task"], revision: "preview-revision" };
++const request = vi.fn();
++const downloads: string[] = [];
++let instance: ReturnType<typeof mount>;
++
++function button(text: string) {
++  return [...document.querySelectorAll("button")].find((item) => item.textContent?.trim() === text);
++}
++
++function response(data: unknown, status = 200) {
++  return { ok: status === 200, status, json: async () => data };
++}
++
++async function select() {
++  const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
++  const file = { size: 100, text: async () => JSON.stringify(payload) };
++  Object.defineProperty(input, "files", { configurable: true, value: [file] });
++  input.dispatchEvent(new Event("change", { bubbles: true }));
++  await flushEffects();
++  await flushEffects();
++}
++
++beforeEach(async () => {
++  setLang("en-US");
++  downloads.length = 0;
++  request.mockReset();
++  vi.stubGlobal("fetch", request);
++  vi.stubGlobal(
++    "ResizeObserver",
++    class {
++      observe() {}
++      unobserve() {}
++      disconnect() {}
++    },
++  );
++  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
++    downloads.push(this.download);
++  });
++  URL.createObjectURL = vi.fn(() => "blob:test");
++  URL.revokeObjectURL = vi.fn();
++  instance = mount(ConfigTransfer, {
++    target: document.body,
++    props: { config: profile, taskLabels: { Task: "Localized task" } },
++  });
++  await flushEffects();
++  button("Import / Export Config")!.click();
++  await flushEffects();
++});
++
++afterEach(async () => {
++  isElectron.value = false;
++  await unmount(instance);
++  document.body.innerHTML = "";
++  vi.unstubAllGlobals();
++  vi.restoreAllMocks();
++  setLang("en-US");
++});
++
++it("exports just the selected profile to a local JSON file", async () => {
++  request.mockResolvedValueOnce(response(payload));
++  button("Export JSON")!.click();
++  await flushEffects();
++  expect(request).toHaveBeenCalledWith(
++    "/api/mod/apc/config/export",
++    expect.objectContaining({
++      method: "POST",
++      credentials: "same-origin",
++      body: JSON.stringify({ config: profile }),
++    }),
++  );
++  expect(downloads).toEqual([profile + ".json"]);
++  expect(document.body.textContent).not.toContain("private-value");
++});
++
++it("preserves the host contract on desktop after SPA navigation", () => {
++  const location = { href: "http://localhost/config/apc/overview", replace: vi.fn(), reload: vi.fn() };
++  refreshConfig(location);
++  expect(location.reload).toHaveBeenCalledOnce();
++  expect(location.replace).not.toHaveBeenCalled();
++  isElectron.value = true;
++  window.dispatchEvent(
++    new MessageEvent("message", {
++      source: window as unknown as MessageEventSource,
++      data: { type: "alasio:frame", controls: { width: 172 } },
++    }),
++  );
++  refreshConfig(location);
++  const url = new URL(location.replace.mock.calls[0][0]);
++  expect(url.pathname).toBe("/config/apc/overview");
++  expect(url.searchParams.get("embedded")).toBe("electron");
++  expect(url.searchParams.get("controlsWidth")).toBe("172");
++});
++
++it("previews while running but never attempts to import", async () => {
++  await unmount(instance);
++  document.body.innerHTML = "";
++  instance = mount(ConfigTransfer, { target: document.body, props: { config: profile, workerState: "running" } });
++  await flushEffects();
++  button("Import / Export Config")!.click();
++  await flushEffects();
++  request.mockResolvedValueOnce(response(summary));
++  await select();
++  const confirm = button("Confirm import")!;
++  expect(confirm.disabled).toBe(true);
++  confirm.click();
++  expect(request).toHaveBeenCalledTimes(1);
++});
++
++it("previews counts and localized tasks, confirms the exact revision and offers the backup", async () => {
++  request.mockResolvedValueOnce(response(summary)).mockResolvedValueOnce(response({ ...summary, backup: payload }));
++  expect(button("Confirm import")).toBeUndefined();
++  await select();
++  expect(request).toHaveBeenCalledTimes(1);
++  expect(request.mock.calls[0][0]).toBe("/api/mod/apc/config/preview");
++  expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ config: profile, document: payload });
++  expect(document.body.textContent).toContain(profile);
++  expect(document.body.textContent).toContain("Settings to change 3");
++  expect(document.body.textContent).toContain("Skipped 2");
++  expect(document.querySelector("details")?.textContent).toContain("Localized task");
++  expect(document.body.textContent).not.toContain("private-value");
++  const confirm = button("Confirm import")!;
++  confirm.click();
++  confirm.click();
++  await flushEffects();
++  expect(request).toHaveBeenCalledTimes(2);
++  expect(request.mock.calls[1][0]).toBe("/api/mod/apc/config/import");
++  expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({
++    config: profile,
++    document: payload,
++    revision: summary.revision,
++  });
++  expect(button("Confirm import")).toBeUndefined();
++  button("Download backup")!.click();
++  expect(downloads).toEqual([profile + ".before-import.json"]);
++  expect(button("Refresh config")).toBeDefined();
++  expect(document.body.textContent).not.toContain("private-value");
++});
++
++it("requires a fresh preview on conflict, while a running scheduler permits retry", async () => {
++  request
++    .mockResolvedValueOnce(response(summary))
++    .mockResolvedValueOnce(response({ err: "WORKER_RUNNING" }, 409))
++    .mockResolvedValueOnce(response({ err: "STALE_PREVIEW" }, 409));
++  await select();
++  button("Confirm import")!.click();
++  await flushEffects();
++  await vi.waitFor(() => expect(document.body.textContent).toContain("Stop the target scheduler, then confirm again."));
++  button("Confirm import")!.click();
++  await flushEffects();
++  await vi.waitFor(() => expect(document.body.textContent).toContain("The target changed"));
++  expect(button("Confirm import")).toBeUndefined();
++});
++
++it("never writes when preview has no changes or after a new invalid file", async () => {
++  request
++    .mockResolvedValueOnce(response({ ...summary, changed: 0 }))
++    .mockResolvedValueOnce(response(summary))
++    .mockResolvedValueOnce(response({ err: "INVALID_DOCUMENT", message: "private-value" }, 400));
++  await select();
++  expect(button("Confirm import")).toBeUndefined();
++  await select();
++  expect(button("Confirm import")).toBeDefined();
++  await select();
++  expect(button("Confirm import")).toBeUndefined();
++  expect(document.body.textContent).not.toContain("private-value");
++  expect(request.mock.calls.every(([url]) => url.endsWith("/preview"))).toBe(true);
++});
++
++it.each([
++  [413, "DOCUMENT_TOO_LARGE", "文件过大"],
++  [400, "INVALID_DOCUMENT", "文件格式无效"],
++  [400, "INVALID_CONFIG", "已有的 APC 配置"],
++  [500, "CONFIG_TRANSFER_FAILED", "操作未完成"],
++] as const)("localizes %s %s without exposing server details", async (status, err, message) => {
++  setLang("zh-CN");
++  request.mockResolvedValueOnce(response({ err, message: "private-value" }, status));
++  await select();
++  expect(document.body.textContent).toContain("导入 / 导出配置");
++  expect(document.body.textContent).toContain(message);
++  expect(document.body.textContent).not.toContain("private-value");
++});
++
++it("rejects oversized or malformed files locally", async () => {
++  const text = vi.fn(async () => "[]");
++  await expect(readConfigFile({ size: 2097153, text } as unknown as File)).rejects.toThrow("DOCUMENT_TOO_LARGE");
++  expect(text).not.toHaveBeenCalled();
++  await expect(readConfigFile({ size: 2, text } as unknown as File)).rejects.toThrow("INVALID_DOCUMENT");
++  expect(request).not.toHaveBeenCalled();
++});
+diff --git a/frontend/src/routes/(private)/config/[config_name]/configTransfer.ts b/frontend/src/routes/(private)/config/[config_name]/configTransfer.ts
+new file mode 100644
+index 0000000..b89b36e
+--- /dev/null
++++ b/frontend/src/routes/(private)/config/[config_name]/configTransfer.ts
+@@ -0,0 +1,130 @@
++import { i18nState, t } from "$lib/i18n";
++import { isElectron, isElectronSession } from "$lib/use/useElectronEnv.svelte";
++import { frame } from "$lib/window/frame.svelte";
++
++export type ConfigFile = Record<string, unknown>;
++type Summary = { changed: number; skipped: number; tasks: string[] };
++export type Preview = Summary & { revision: string };
++export type Imported = Summary & { backup: ConfigFile | null };
++
++const MAX_BYTES = 2 * 1024 * 1024;
++
++export function refreshConfig(location: Pick<Location, "href" | "reload" | "replace"> = window.location) {
++  if (!isElectron.value && !isElectronSession) {
++    location.reload();
++    return;
++  }
++  // SPA navigation can remove the iframe's original query. Restore the
++  // embedding hint used by the ready handshake and the drag-region reporter.
++  const url = new URL(location.href);
++  url.searchParams.set("embedded", "electron");
++  url.searchParams.set("controlsWidth", String(frame.controls.width));
++  url.searchParams.set("lang", i18nState.l);
++  url.searchParams.set("langConfig", i18nState.configLang);
++  url.searchParams.set("theme", document.documentElement.classList.contains("dark") ? "dark" : "light");
++  location.replace(url.href);
++}
++
++function isObject(value: unknown): value is ConfigFile {
++  return typeof value === "object" && !!value && !Array.isArray(value);
++}
++
++function isSummary(value: ConfigFile): value is ConfigFile & Summary {
++  return (
++    [value.changed, value.skipped].every((n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0) &&
++    Array.isArray(value.tasks) &&
++    value.tasks.every((task) => typeof task === "string")
++  );
++}
++
++// Never surface server messages, rejected values or JSON parser excerpts.
++export function transferError(error: unknown): string {
++  switch (error instanceof Error && error.message) {
++    case "WORKER_RUNNING":
++      return t.ConfigTransfer.Running();
++    case "STALE_PREVIEW":
++      return t.ConfigTransfer.Stale();
++    case "INVALID_CONFIG":
++      return t.ConfigTransfer.InvalidTarget();
++    case "INVALID_DOCUMENT":
++      return t.ConfigTransfer.InvalidFile();
++    case "DOCUMENT_TOO_LARGE":
++      return t.ConfigTransfer.TooLarge();
++    default:
++      return t.ConfigTransfer.Failed();
++  }
++}
++
++export async function readConfigFile(file: File): Promise<ConfigFile> {
++  if (file.size > MAX_BYTES) throw new Error("DOCUMENT_TOO_LARGE");
++  try {
++    const value: unknown = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
++    if (isObject(value)) return value;
++  } catch {
++    // All invalid files get the same localized error.
++  }
++  throw new Error("INVALID_DOCUMENT");
++}
++
++async function post(action: "export" | "preview" | "import", data: ConfigFile, signal: AbortSignal) {
++  const response = await fetch(`/api/mod/apc/config/${action}`, {
++    method: "POST",
++    credentials: "same-origin",
++    headers: { Accept: "application/json", "Content-Type": "application/json" },
++    body: JSON.stringify(data),
++    cache: "no-store",
++    signal,
++  });
++  const result: unknown = await response.json().catch(() => null);
++  if (!response.ok) {
++    if (response.status === 413) throw new Error("DOCUMENT_TOO_LARGE");
++    if (response.status === 400) {
++      throw new Error(isObject(result) && result.err === "INVALID_CONFIG" ? "INVALID_CONFIG" : "INVALID_DOCUMENT");
++    }
++    if (response.status === 409) {
++      throw new Error(isObject(result) && result.err === "WORKER_RUNNING" ? "WORKER_RUNNING" : "STALE_PREVIEW");
++    }
++    throw new Error("CONFIG_TRANSFER_FAILED");
++  }
++  if (!isObject(result)) throw new Error("CONFIG_TRANSFER_FAILED");
++  return result;
++}
++
++export async function exportConfig(config: string, signal: AbortSignal) {
++  return post("export", { config }, signal);
++}
++
++export async function previewConfig(config: string, document: ConfigFile, signal: AbortSignal): Promise<Preview> {
++  const result = await post("preview", { config, document }, signal);
++  if (!isSummary(result) || typeof result.revision !== "string" || !result.revision) {
++    throw new Error("CONFIG_TRANSFER_FAILED");
++  }
++  return { ...result, revision: result.revision };
++}
++
++export async function importConfig(
++  config: string,
++  document: ConfigFile,
++  revision: string,
++  signal: AbortSignal,
++): Promise<Imported> {
++  const result = await post("import", { config, document, revision }, signal);
++  if (!isSummary(result) || !(result.backup === null || isObject(result.backup))) {
++    throw new Error("CONFIG_TRANSFER_FAILED");
++  }
++  return { ...result, backup: result.backup };
++}
++
++export function downloadConfig(config: string, data: ConfigFile, backup = false) {
++  const link = document.createElement("a");
++  link.download = `${config}${backup ? ".before-import" : ""}.json`;
++  link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
++  try {
++    document.body.append(link);
++    link.click();
++  } finally {
++    link.remove();
++    // Give the browser time to consume the URL before releasing the file.
++    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
++  }
++}
+diff --git a/webapp/renderer/routes/app/+page.svelte b/webapp/renderer/routes/app/+page.svelte
+index 4dd3a17..2eece14 100644
+--- a/webapp/renderer/routes/app/+page.svelte
++++ b/webapp/renderer/routes/app/+page.svelte
+@@ -188,6 +188,6 @@
+     class="w-full flex-1 border-0 opacity-0 transition-opacity duration-150"
+     class:opacity-100={iframeVisible}
+     title="Alasio App"
+-    sandbox="allow-scripts allow-same-origin allow-forms"
++    sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"
+   ></iframe>
+ </div>

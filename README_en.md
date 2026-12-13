@@ -49,6 +49,12 @@ Download the package of your system from [Releases](https://github.com/X-Zero-L/
 
 > **Which servers?** Android supports **CN Official (Manjuu / TapTap)**, **CN Bilibili (B服 native APK)**, and **CN Bilibili Cloud Game (Bilibili App Game Center `云试玩 / 秒玩`)**; emulator-free Cloud Game supports **Official CN Cloud Game** (Manjuu account), **Bilibili Cloud Game (native Bilibili v2 + Haima protocol, no Android/emulator/browser required — scan QR with Bilibili App)**, and custom web cloud URLs. Resolution is 1280x720 landscape.
 
+## Import and export settings
+
+Select the source profile and choose **Import / Export Config → Export JSON** in the sidebar. In the new installation, select the destination profile and stop its scheduler. Choose the JSON file, review the changes and select **Confirm import**. Download the automatic backup before refreshing if you want a local copy.
+
+The file includes task switches, preferences and recognized squad selections. Device connections, credentials, progress and Kibo Box settings stay local. For older installations without the export menu, see the [migration guide](docs/INSTALL.md#迁移配置).
+
 ## Using the Scheduler Correctly
 
 - **Tasks and the scheduler**

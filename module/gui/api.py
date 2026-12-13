@@ -246,7 +246,9 @@ async def cloud_sms_submit(request: Request):
 
 def get_routers():
     """Hook discovered by Alasio backend (`create_app`) to mount mod routers under `/api/mod/<mod>`."""
-    return [router]
+    from module.gui.config_transfer import router as transfer_router
+
+    return [router, transfer_router]
 
 
 def shutdown():
