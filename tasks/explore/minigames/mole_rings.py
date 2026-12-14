@@ -110,7 +110,9 @@ def _sunlit_pair(image):
         return ((s < 55) & (v > 170)).astype(np.float32)
 
     def smooth(mask):
-        return cv2.GaussianBlur(mask, (7, 7), 1.2)
+        # Match both crops on the same integral intensity scale. The
+        # Gaussian tails are tiny on the otherwise flat, empty grass.
+        return cv2.convertScaleAbs(cv2.GaussianBlur(mask, (7, 7), 1.2), alpha=255.)
 
     def third(tile, offset):
         mask = pale(tile)

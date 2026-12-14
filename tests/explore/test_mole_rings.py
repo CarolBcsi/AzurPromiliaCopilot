@@ -265,6 +265,16 @@ def _exposure(i, bad):
     return image
 
 
+@pytest.mark.parametrize('padding', [0, 1, 13, 64])
+@pytest.mark.parametrize('scene', ['sunlit', 'exposed'])
+def test_sunlit_ring_locations_do_not_depend_on_image_alignment(padding, scene):
+    source = _noon(0) if scene == 'sunlit' else _exposure(0, None)
+    frame = np.zeros((720, 1280 + padding, 3), np.uint8)[:, padding:]
+    frame[:] = source
+    expected = ((432, 378), (715, 381) if scene == 'sunlit' else (714, 380))
+    assert mole_rings._sunlit_pair(frame) == (expected, scene)
+
+
 @pytest.mark.parametrize('bad', [
     None, 'missing_rim', 'no_third', 'no_mound', 'no_question', 'wrong_colour', 'decoy', 'mixed', 'unsafe',
     'still_question', 'still_body', 'close',
@@ -286,6 +296,8 @@ def test_122255_distant_exposure_requires_two_moving_parts_and_other_rim(plaza, 
             ui.device.image = _exposure(i, bad)
             if not bad:
                 pair = mole_rings.paired_rings(ui, spec, fix, holes)
+                assert pair is not None, (mole_rings._empty_pair(ui.device.image),
+                                          mole_rings._sunlit_pair(ui.device.image))
                 assert pair.source == 'exposed' and pair.point == holes[3] and pair.other == holes[4]
                 assert mole._visible_hole(ui.device.image, fix, holes, spec) is None
             yield None
