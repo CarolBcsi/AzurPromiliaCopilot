@@ -368,6 +368,7 @@ def test_pillar_turn_still_requires_two_matching_rows(monkeypatch):
 
 @pytest.mark.parametrize('case', [
     'wolves', 'wild', 'special', 'displaced', 'wrong_plane', 'late_combat', 'miss', 'single', 'ready', 'turn',
+    'herd',
 ])
 def test_10145_rechecks_displacement_and_the_camera_before_trying_again(monkeypatch, case):
     import numpy as np
@@ -378,9 +379,10 @@ def test_10145_rechecks_displacement_and_the_camera_before_trying_again(monkeypa
     ui.device.image = np.zeros((720, 1280, 3), np.uint8)
     ui.is_combo = ui.is_auto_fighting = ui.is_flying = ui.is_mounted = lambda: False
     ui.appear = lambda *a, **k: False
-    ui.field_kibo_plates = lambda: [object()] if case == 'wild' else []
-    ui.field_special_kibo = lambda: 'rare' if case == 'special' else None
     ui.camera_set = MagicMock()
+    # PL10199 d15: a far herd in the arrival view, gone once the camera faced the pillar.
+    ui.field_kibo_plates = lambda: [object()] if case == 'wild' or (case == 'herd' and not ui.camera_set.called) else []
+    ui.field_special_kibo = lambda: 'rare' if case == 'special' else None
     ui._mg_face_nearby = MagicMock()
     ui.is_field_combat = lambda: case == 'late_combat' and ui._mg_face_nearby.called
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [object()] if case == 'wolves' else [])
@@ -398,16 +400,19 @@ def test_10145_rechecks_displacement_and_the_camera_before_trying_again(monkeypa
     rows = iter([[_row('开启')]] + [[]] * 3)
 
     def prompts(_):
-        if case == 'ready' or case == 'turn' and ui.camera_set.call_count == 2:
+        if case == 'ready' or case in ('turn', 'herd') and ui.camera_set.call_count == 2:
             return [_row('开启')]
         if case == 'single' and ui.camera_set.call_count == 2:
             return next(rows)
         return []
 
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', prompts)
-    assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is (case in ('ready', 'turn'))
-    if case in ('wolves', 'wild', 'special', 'ready', 'wrong_plane'):
+    assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is (case in ('ready', 'turn', 'herd'))
+    if case in ('wolves', 'special', 'ready', 'wrong_plane'):
         assert not ui.moves and not ui.camera_set.called
+    elif case == 'wild':
+        # The plates stayed after the turn: nothing walked, nothing pressed.
+        assert not ui.moves and ui.camera_set.call_count == 1
     elif case == 'displaced':
         assert not ui.moves and not ui._mg_face_nearby.called
     elif case == 'late_combat':
@@ -415,7 +420,7 @@ def test_10145_rechecks_displacement_and_the_camera_before_trying_again(monkeypa
     else:
         assert ui.camera_set.call_count == 2
         assert ui.camera_set.call_args.args[0] == pytest.approx(167., abs=.5)
-    assert ui.clicks == (['开启'] if case in ('turn', 'ready') else [])
+    assert ui.clicks == (['开启'] if case in ('turn', 'ready', 'herd') else [])
 
 
 @pytest.mark.parametrize('bad', [

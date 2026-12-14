@@ -279,15 +279,20 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
     return None
 
 
-def _quiet_entrance(ui):
+def _quiet_entrance(ui, plates=True):
     """PL10145: nearby wolves hit the player without triggering the auto-combat banner."""
     from tasks.combat.enemy import enemy_bars
     from tasks.explore.minigames.camps import _close_plate, _protected
 
-    return (ui.device.image is not None and ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
+    if not (ui.device.image is not None and ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
             and not ui.is_field_combat() and not ui.is_auto_fighting() and not ui.is_combo()
             and not ui.is_flying() and not ui.is_mounted() and not enemy_bars(ui.device.image)
-            and not _protected(ui) and not _close_plate(ui.device.image))
+            and not _close_plate(ui.device.image)):
+        return False
+    if plates:
+        return not _protected(ui)
+    # Only the far plates may still be in view. A special kibo still stops everything.
+    return ui.field_special_kibo() is None
 
 
 def _without_tracked_marker(rows, entrance=12062, image=None):
@@ -431,7 +436,9 @@ def _interact_at_pillar(ui, spec, position, labels):
     guarded = entrance is not None
     if _press(ui, position, labels, entrance=entrance):
         return True
-    if guarded and not _quiet_entrance(ui):
+    # PL10199 05:17 (d15): the 加杜 herd 25 m behind the pillar was in view on arrival. Never press
+    # with its plates on screen, but turn towards the pillar first: on 12-14 that view held none.
+    if guarded and not _quiet_entrance(ui, plates=False):
         return False
     if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM) or _active(ui) != (labels == REPAIR):
         return False
