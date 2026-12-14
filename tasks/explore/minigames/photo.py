@@ -453,6 +453,32 @@ def terrace_approach(mesh, target):
     return min(candidates)[1] if candidates else None
 
 
+def _terrace_runup(mesh, spec, beam, launch):
+    """Leave room for the mount's forward motion during the climb to the narrow balcony."""
+    if (game_lang() != 'cn' or spec.id != 10149 or spec.plane != 100000 or spec.forbid_fly
+            or beam != (614.737, -248.638, 219.1) or spec.pos != (614.237, -248.998, 219.276)
+            or launch is None or math.dist(launch, (618.737, -255.566, 214.568)) > .1):
+        return launch
+    # 10:47 and 12:02: the 1.8 s ascent advanced 9.07 and 7.82 m
+    # before the first steering correction. At 8 m there was no space
+    # for the banking turn. Start 1.5 m farther back on the same slab.
+    point = tuple(a + (a - b) * (1.5 / 8.) for a, b in zip(launch[:2], beam))
+    heights = _floors(mesh, point)
+    if not heights or not all(214.9 <= y <= 215.2 for y in heights):
+        return launch
+    y = max(heights)
+    for i in range(16):
+        angle = math.tau * i / 16
+        for r in (.5, 1., 1.5):
+            step = point[0] + r * math.sin(angle), point[1] + r * math.cos(angle)
+            if not _only_layer(mesh, step, y):
+                return launch
+    # The final approach and landing remain the original flight path.
+    if _terrace_aim(mesh, point, beam, spec.pos)[:2] != spec.pos[:2]:
+        return launch
+    return *point, y
+
+
 def photo_route_target(target):
     """Route to the dry staging area when the roofed beam has a narrow exposed lip."""
     from dataclasses import replace
@@ -487,7 +513,7 @@ def photo_route_target(target):
                     and walk.length(point, route.points) <= 2.5):
                 return replace(target, position=point, height=y)
         return target
-    launch = terrace_approach(mesh, beam)
+    launch = _terrace_runup(mesh, spec, beam, terrace_approach(mesh, beam))
     return replace(target, position=launch[:2], height=launch[2]) if launch else target
 
 
@@ -592,6 +618,8 @@ def approach_terrace(ui, spec, target, *, from_stage=False):
     launch = terrace_approach(mesh, target)
     if launch is None:
         return None
+    if from_stage:
+        launch = _terrace_runup(mesh, spec, target, launch)
     if from_stage and (ui.minimap.position is None or math.dist(ui.minimap.position, launch[:2]) > 4.):
         return None
     if not ui.nav_flight_clear_of_gates(spec.plane, launch[:2], target[:2]):

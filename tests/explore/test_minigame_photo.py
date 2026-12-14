@@ -187,6 +187,8 @@ def test_t21_losing_fix_midair_lands_without_horizontal_input(monkeypatch):
 
 
 def test_t21_10149_route_to_open_pad_preserves_original_record():
+    import math
+
     from tasks.explore.minigames.photo import photo_route_target, terrace_approach
     from tasks.map.route.walk import load_walk
 
@@ -194,9 +196,43 @@ def test_t21_10149_route_to_open_pad_preserves_original_record():
     original = spec.to_route_target()
     stage = photo_route_target(original)
     beam = spec.object_world_pos(spec.objects_by_spawner(30127)[0])
-    assert (*stage.position, stage.height) == terrace_approach(load_walk(spec.plane).mesh, beam)
+    mesh = load_walk(spec.plane).mesh
+    pad = terrace_approach(mesh, beam)
+    assert math.dist(stage.position, pad[:2]) == pytest.approx(1.5)
+    assert math.dist(stage.position, beam[:2]) == pytest.approx(9.5)
+    assert stage.height == pytest.approx(215.02, abs=.05)
     assert stage.key == original.key and stage.ref == original.ref
-    assert stage.height == pytest.approx(214.57, abs=.1)
+    assert pad[2] == pytest.approx(214.57, abs=.1)
+
+
+@pytest.mark.parametrize('bad', ['jp', 'beam', 'shifted', 'missing', 'second_layer', 'lip', 'roof', 'forbid'])
+def test_10149_extra_room_requires_the_verified_takeoff_slab(monkeypatch, bad):
+    from dataclasses import replace
+
+    from tasks.explore.minigames import photo
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(10149)
+    beam = spec.object_world_pos(spec.objects_by_spawner(30127)[0])
+    mesh = load_walk(spec.plane).mesh
+    pad = photo.terrace_approach(mesh, beam)
+    if bad == 'jp':
+        monkeypatch.setattr(photo, 'game_lang', lambda: 'jp')
+    if bad == 'beam':
+        beam = spec.pos
+    if bad == 'shifted':
+        pad = (pad[0] + .3, *pad[1:])
+    if bad == 'missing':
+        pad = None
+    if bad == 'second_layer':
+        monkeypatch.setattr(photo, '_floors', lambda *args: [215.02, 207.8])
+    if bad == 'lip':
+        monkeypatch.setattr(photo, '_only_layer', lambda *args: False)
+    if bad == 'roof':
+        monkeypatch.setattr(photo, '_terrace_aim', lambda *args: beam)
+    if bad == 'forbid':
+        spec = replace(spec, forbid_fly=True)
+    assert photo._terrace_runup(mesh, spec, beam, pad) == pad
 
 
 def test_pl10148_southern_landing_preserves_beam_and_avoids_the_north_drop():
