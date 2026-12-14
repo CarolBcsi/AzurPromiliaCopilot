@@ -239,7 +239,10 @@ def test_recorded_late_seed_below_the_ledge_is_attributed():
         assert chick._passed_seed(here, WEST, remaining, 1, 133.484) == LOW
     assert chick._passed_seed((172.36, -478.18), WEST, remaining, 2, 133.484) is None
     assert chick._passed_seed((172.36, -478.18), LOW, remaining, 1, 133.484) is None
+    # Between the low seed and the target, either could have paid.
     assert chick._passed_seed((170.3, -476.3), WEST, remaining, 1, 133.484) is None
+    # A seed 0.9-3.2 m away that is not the target is never credited.
+    assert chick._passed_seed((171.2, -477.4), WEST, remaining, 1, 133.484) is None
     # Two columns in reach cannot be told apart.
     assert chick._passed_seed((172.36, -478.18), WEST, [*remaining, (172.9, -478.6, 128.)], 1, 133.484) is None
 

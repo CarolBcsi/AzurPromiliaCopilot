@@ -462,11 +462,16 @@ def _column_pickup(here, target, remaining, gained):
 
 
 def _passed_seed(here, target, remaining, gained, height):
-    """PL10105 05:03: stepping off the ledge 0.24 m beside a deferred low seed scored it on the way down."""
+    """PL10105 05:03: stepping off the ledge scored the deferred low seed 0.24 m away, 5.3 m from the target.
+
+    Only a seed directly under the player, the sole one within reach. A late
+    pickup of the target itself keeps its own, narrower checks above.
+    """
     if gained != 1:
         return None
-    columns = {p[:2] for p in remaining if p[:2] != target[:2] and math.dist(here, p[:2]) <= .9}
-    if len(columns) != 1 or any(.9 < math.dist(here, p[:2]) <= 3.2 and p[:2] != target[:2] for p in remaining):
+    reach = [p for p in remaining if p[:2] != target[:2] and math.dist(here, p[:2]) <= 3.2 and p[2] - height <= 3.]
+    columns = {p[:2] for p in reach}
+    if len(columns) != 1 or math.dist(here, next(iter(columns))) > .9:
         return None
     column = columns.pop()
     return min((p for p in remaining if p[:2] == column), key=lambda p: abs(p[2] - height))
