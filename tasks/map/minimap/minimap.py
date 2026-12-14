@@ -143,6 +143,13 @@ class MinimapTracker:
     # View cone: radius band used, minimum contrast in luma
     CONE_RADIUS = (14, 56)
     CONE_CONTRAST = 4.
+    # A coloured HUD icon over the map is no part of the cone: the pulsing gold glow round a tracked target or a
+    # blue crystal (嘟噜回巢 20113, 20004, 20111, 20115) won the 90 degree window on 22% of 207 frames with a
+    # camera known from two far Dulu markers (232 -> 39 -> 233 at rest; 4 -> 67 while the markers gave 1.3). The
+    # cone lightens all channels alike, an icon does not: leave out pixels whose per-channel residuals against the
+    # map spread over CONE_OUTLIER, and CONE_OUTLIER_GROW around them (8 of 207 off by more than 15 degrees)
+    CONE_OUTLIER = 35.
+    CONE_OUTLIER_GROW = 13
     # The rim of the minimap: share of the 10 degree sectors where the circle is brighter than both sides.
     # The world HUD scores 0.69-0.83, other pages at most 0.22 (560 captures)
     RIM_RADII = (75.5, 76.5, 77.5)
@@ -514,8 +521,21 @@ class MinimapTracker:
         c = fix.crop.astype(np.float32) @ luma
         p = fix.patch.astype(np.float32) @ luma
         sel = (rr >= self.CONE_RADIUS[0]) & (rr <= self.CONE_RADIUS[1]) & (1 - glyph_mask(fix.crop)).astype(bool)
+        crop, patch = fix.crop.astype(np.float32), fix.patch.astype(np.float32)
+        channels = []
+        for i in range(3):
+            g, o = _fit_line(patch[..., i][sel], crop[..., i][sel])
+            channels.append(crop[..., i] - (g * patch[..., i] + o))
+        channels = np.stack(channels, axis=-1)
+        outlier = (sel & (channels.max(axis=-1) - channels.min(axis=-1) > self.CONE_OUTLIER)).astype(np.uint8)
+        if outlier.any():
+            grow = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (self.CONE_OUTLIER_GROW, self.CONE_OUTLIER_GROW))
+            kept = sel & ~cv2.dilate(outlier, grow).astype(bool)
+            # Keep the old read when icons would cover most of the ring
+            if kept.sum() * 2 >= sel.sum():
+                sel = kept
+        gain, offset = _fit_line(p[sel], c[sel])
         x, y = p[sel], c[sel]
-        gain, offset = _fit_line(x, y)
         residual = y - (gain * x + offset)
         return self._cone_peak(residual, theta[sel], self.CONE_CONTRAST)
 
