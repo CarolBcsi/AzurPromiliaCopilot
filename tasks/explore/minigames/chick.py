@@ -452,6 +452,10 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
     settling = None
     vertical = None
     settle_stack = Timer(2.6).start() if rising else None
+    ledge = (spec.id == 10105 and game_lang() == 'cn' and total == 19 and collected == 12
+             and rising and same_column and not via and height == 135.364
+             and target == (161.336, -475.379, 138.116))
+    last_view = takeoff = None
     pulses = 0
     blocked = 0
     waypoints = list(via)
@@ -464,6 +468,8 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             return None
         if settling is not None and not settling.reached():
             continue
+        if ledge:
+            prior_image, last_view = last_view, ui.device.image
         if not _active(ui):
             last = None
             continue
@@ -497,6 +503,17 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             # 10:02:52: 2/18 was still visible 2.1 s after takeoff, then 4/18.
             if vertical.reached():
                 return None
+            if takeoff is not None:
+                from tasks.explore.minigames.chick_ascent import landed_on_ledge
+
+                if landed_on_ledge(takeoff, prior[0], fix, prior_image, last_view):
+                    if budget.reached() or not ui.appear(CHICK_FLIGHT):
+                        return None
+                    logger.info(f'T05 pl={spec.id}: lifting from the ledge at {fix.position}')
+                    ui.device.click(CHICK_FLIGHT)
+                    takeoff = last = None
+                    vertical.reset()
+                    settling = Timer(.65).start()
             continue
         if pulses >= (8 if transfer else 6) + 2 * len(via):
             return None
@@ -518,6 +535,10 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 continue
             # A partial stack identifies the horizontal column, not which
             # layers were collected. Try the flight button once at that column.
+            if ledge:
+                from tasks.explore.minigames.chick_ascent import ledge_view
+
+                takeoff = ledge_view(prior[0], fix, prior_image, last_view)
             if budget.reached() or not ui.appear(CHICK_FLIGHT):
                 return None
             logger.info(f'T05 pl={spec.id}: flight at {fix.position}, target={target}')

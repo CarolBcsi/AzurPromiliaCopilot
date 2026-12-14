@@ -1,8 +1,43 @@
-"""Stop a failed PL10106 climb before retrying flight at a different column."""
+"""Decide whether another lift can reach the seeds on the next level."""
 import math
+
+import numpy as np
 
 from module.base.lang import game_lang
 from tasks.explore.minigames.data import minigame_spec
+from tasks.map.resource.resource import angle_diff
+
+
+def _ledge_pair(first, second, before, after, state):
+    from tasks.explore.minigames.chick_airborne import air_state
+
+    # 09:15:59: the flight button remains visible both in flight and on foot.
+    # Compare independent pictures while stopped just below the next two seeds.
+    column = (161.336, -475.379)
+    if not all(fix.camera is not None and math.dist(fix.position, column) <= .55
+               and abs(angle_diff(fix.camera, 219.)) <= 6. for fix in (first, second)):
+        return False
+    if not all(isinstance(im, np.ndarray) and im.shape == (720, 1280, 3) for im in (before, after)):
+        return False
+    change = np.abs(before[348:505, 531:741].astype(np.int16) - after[348:505, 531:741])
+    return (np.count_nonzero(change.max(axis=2) > 15) >= 24
+            and air_state(before) == air_state(after) == state)
+
+
+def ledge_view(first, second, before, after):
+    if _ledge_pair(first, second, before, after, 'airborne'):
+        return second.position, second.camera, after.copy()
+    return None
+
+
+def landed_on_ledge(takeoff, first, second, before, after):
+    from tasks.explore.minigames.chick_airborne import same_height
+
+    pos, camera, air = takeoff
+    return (all(fix.camera is not None and abs(angle_diff(fix.camera, camera)) <= 3.
+                and math.dist(fix.position, pos) <= .35 for fix in (first, second))
+            and _ledge_pair(first, second, before, after, 'grounded')
+            and same_height(air, before) and same_height(air, after))
 
 
 def would_repeat_unverified_lift(spec, seeds, dest, height, total):
