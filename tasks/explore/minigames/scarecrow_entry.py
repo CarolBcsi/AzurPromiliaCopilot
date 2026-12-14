@@ -50,13 +50,13 @@ def _ground(ui, spec, dummy, here):
 
 
 def _observe(ui, spec, dummy, image, *, west=False, turned=False):
-    from tasks.explore.minigames.scarecrow import _active, _wave_bars, _wheat_pair
+    from tasks.explore.minigames.scarecrow import _active, _wave_bars
 
     if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
             or ui.is_mounted() or ui.is_flying() or ui.is_field_combat() or ui.is_auto_fighting()
             or ui.is_combo() or ui.is_field_locked_on(image) or not ui.is_hp_bar() or ui.hp_ratio() <= FIELD_RETREAT_HP
             or boss_hp_ratio(image) is not None or boss_active_layer_ratio(image) is not None
-            or enemy_bars(image) or _wave_bars(image) or _wheat_pair(image) or _active(ui)):
+            or enemy_bars(image) or _wave_bars(image) or _active(ui)):
         return FAILED
     fix = ui.minimap.update(image, rotation=True)
     here = fix.position

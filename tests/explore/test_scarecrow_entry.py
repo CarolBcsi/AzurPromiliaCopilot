@@ -42,7 +42,6 @@ def arrival(monkeypatch):
         monkeypatch.setattr(mod, '_close_plate', lambda _: False)
         monkeypatch.setattr(mod, 'enemy_bars', lambda _: [])
     monkeypatch.setattr(scarecrow, '_wave_bars', lambda _: [])
-    monkeypatch.setattr(scarecrow, '_wheat_pair', lambda _: [])
     monkeypatch.setattr(entry, 'walk_pulse', Mock())
     yield ui, spec, dummy, fix
     ui.field_fight.assert_not_called()
@@ -87,8 +86,6 @@ def _play(ui, fix, monkeypatch, event):
                     ui.is_in_main.return_value = False
                 if event == 'bar':
                     monkeypatch.setattr(entry, 'enemy_bars', lambda _: [1])
-                if event == 'wheat':
-                    monkeypatch.setattr(scarecrow, '_wheat_pair', lambda _: [1])
                 if event == 'boss':
                     monkeypatch.setattr(entry, 'boss_hp_ratio', lambda _: .6)
                 if event == 'auto':
@@ -154,7 +151,7 @@ def _play(ui, fix, monkeypatch, event):
 
 
 @pytest.mark.parametrize('bad', [
-    'pre_wild', 'pre_special', 'pre_close', 'pre_bar', 'pre_only', 'wild', 'special', 'close', 'bar', 'wheat',
+    'pre_wild', 'pre_special', 'pre_close', 'pre_bar', 'pre_only', 'wild', 'special', 'close', 'bar',
     'boss', 'auto', 'locked', 'low_hp', 'popup', 'gate', 'flying', 'no_main', 'lost', 'plane', 'heading', 'camera',
     'drift', 'layer', 'untracked', 'active', 'single', 'duplicate', 'ambiguous', 'weak', 'text', 'other', 'offset',
     'late', 'gap', 'frozen', 'replaced', None,
