@@ -535,6 +535,7 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
     pulses = 0
     hover = None
     toggled = False
+    wall_lift = False
     blocked = 0
     waypoints = list(via)
     courtyard = spec.id == 20010 and not collected and bool(via)
@@ -654,7 +655,7 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 # The same lift produced 2 -> 3 -> 4 in two separate
                 # readings. Do not toggle flight off between them.
                 continue
-            if target[2] <= height + 1.3 and not same_column:
+            if (target[2] <= height + 1.3 or wall_lift) and not same_column:
                 if descending and pulses and not waypoints:
                     from tasks.explore.minigames.chick_descent import over_stack
 
@@ -767,6 +768,21 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 # Do not learn speed from a collision or a short turn in place.
                 speed = max(2.5, min(7.5, (speed + moved / duration) / 2))
             blocked = blocked + 1 if gain < .2 else 0
+            # PL10104 09:59-10:00: six seeds on the platform 4.5 m above the ring,
+            # each walk stalled against its side. PL20010 12:46: the low roof
+            # against the wall under the 216 m row. Take off once at the edge.
+            if (blocked >= 2 and not wall_lift and not waypoints and target[2] >= height + 2.5 and gap <= 6.
+                    and not (first_seed or courtyard or ledge or west or roof or descending)):
+                if budget.reached() or not ui.appear(CHICK_FLIGHT):
+                    return None
+                logger.info(f'T05 pl={spec.id}: blocked {gap:.2f}m below {target} at {fix.position}, '
+                            f'lift over the edge')
+                _flight(ui)
+                wall_lift = True
+                blocked, origin, last = 0, None, None
+                speed = 2.7
+                settling = Timer(1.6).start()
+                continue
             if blocked >= 2:
                 logger.info(f'T05 pl={spec.id}: stalled at {fix.position}, next waypoint {aim}')
                 return None

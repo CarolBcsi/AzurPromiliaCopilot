@@ -274,3 +274,40 @@ def test_one_fold_through_a_lower_column_after_a_lift(monkeypatch, clock, hoveri
     assert chick._pick_up(ui, spec, top, 19, 1, 133.484, chick.Timer(150).start(),
                           remaining=remaining, hovering=hovering) is None
     assert ui.device.click.call_count == folds
+
+
+@pytest.mark.parametrize('target, lifts', [
+    ((549.623, -286.203, 218.185), 1),
+    ((549.5, -291.13, 223.45), 0),
+    ((542.59, -287.89, 213.69), 0),
+])
+def test_one_lift_at_the_platform_edge(monkeypatch, clock, target, lifts):
+    # PL10104 09:59:46-50: 8/19 on the ring at 213.69 m, two strides stalled at the platform side.
+    from tests.explore.test_minigame_chick import _transformed
+
+    ui = _transformed()
+    spec = minigame_spec(10104)
+    fix = ui.minimap.update.return_value
+    fix.plane, fix.position, fix.camera = 100000, (551.97, -283.65), 140.
+    pulses = []
+    flown = []
+
+    def frames(**kw):
+        for _ in range(30):
+            clock.tick(.4)
+            yield None
+
+    def pulse(device, heading, ms):
+        pulses.append(ms)
+        clock.tick(ms / 1000)
+        if flown:
+            # Airborne strides clear the edge and reach the seed.
+            fix.position = target[:2]
+
+    ui.loop.side_effect = frames
+    ui.device.click.side_effect = lambda button: flown.append(button)
+    monkeypatch.setattr(chick, 'walk_pulse', pulse)
+    monkeypatch.setattr(chick, '_score', lambda *_: 9 if flown and fix.position == target[:2] else 8)
+    result = chick._pick_up(ui, spec, target, 19, 8, 213.69, chick.Timer(150).start(), remaining=[target])
+    assert flown == [chick.CHICK_FLIGHT] * lifts
+    assert result == (9 if lifts else None)
