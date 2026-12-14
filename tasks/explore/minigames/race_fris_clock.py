@@ -10,7 +10,42 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from module.base.lang import game_lang
 from tasks.explore.minigames.data import minigame_spec
+from tasks.map.minimap.minimap import MinimapResult
 from tasks.map.resource.resource import angle_diff, bearing
+
+_LAUNCHES = {(1, 16): 20017, (0, 12): 20018, (0, 15): 20040}
+
+
+def _view_changed(previous, current):
+    return np.count_nonzero(cv2.absdiff(previous, current).max(axis=2) > 20) >= 8
+
+
+def departure_view(ui, course):
+    """Keep the running clock's local fix for the first airborne steering decision only."""
+    from tasks.explore.minigames.race import Course
+
+    pid = _LAUNCHES.get((course.kind, len(course.seeds)))
+    if pid is None or game_lang() != 'cn' or course != Course.from_spec(minigame_spec(pid)):
+        return None
+    fix = getattr(ui.minimap, 'result', None)
+    frame = ui.device.image
+    if (not isinstance(fix, MinimapResult) or getattr(frame, 'shape', None) != (720, 1280, 3)
+            or not _starting_line(fix, course, short=pid == 20018) or fix.camera is None
+            or not abs(angle_diff(fix.camera, bearing(course.start, course.seeds[0]))) <= 15.):
+        return None
+    return fix, frame[120:540:8, 240:1060:8].copy()
+
+
+def departure_agrees(reference, frame, fix):
+    """A conflicting cone can only veto an input. Never substitute a stale heading."""
+    prior, sample = reference
+    # PL20017, 01:40:19–22: 26.4° became 259.9° over .02 m, with
+    # the rider's arrow still at 17°. The next reading was 29.5°.
+    return (getattr(frame, 'shape', None) == (720, 1280, 3)
+            and fix.local and fix.plane == prior.plane and fix.position is not None and fix.camera is not None
+            and fix.similarity >= .68 and fix.inlier >= .42
+            and abs(angle_diff(fix.camera, prior.camera)) <= 15.
+            and _view_changed(sample, frame[120:540:8, 240:1060:8]))
 
 
 def _starting_line(fix, course, *, short=False, river=False):
@@ -64,6 +99,7 @@ def wait_fris_clock(ui, spec, course):
         return False
     previous = None
     anchored = False
+    check_motion = river or spec.id in _LAUNCHES.values()
     for _ in ui.loop(skip_first=True, timeout=Timer(8., count=3)):
         frame = ui.device.image
         if (getattr(frame, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
@@ -81,13 +117,13 @@ def wait_fris_clock(ui, spec, course):
         if _score(ui, len(course.seeds)) != 0:
             return False
         sample = frame[120:540:8, 240:1060:8]
-        view = sample.copy() if river else sample.tobytes()
+        view = sample.copy() if check_motion else sample.tobytes()
         gap = math.dist(fix.position, course.seeds[0][:2])
-        if river and previous is not None:
+        if check_motion and previous is not None:
             # Ignore a re-encoded countdown frame with only JPEG noise.
-            if np.count_nonzero(cv2.absdiff(previous[1], view).max(axis=2) > 20) < 8:
+            if not _view_changed(previous[1], view):
                 continue
-        if (previous is not None and (river or previous[1] != view)
+        if (previous is not None and (check_motion or previous[1] != view)
                 and math.dist(previous[0], fix.position) <= (1. if river else .35 if short else 2.1)
                 and gap <= previous[2] + .35):
             # PL20042 reached 7.04 m by 01:29. PL20118 moved another

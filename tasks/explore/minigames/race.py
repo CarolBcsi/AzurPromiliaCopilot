@@ -400,6 +400,12 @@ def _start(ui, spec, course):
                                          timeout=7.)
                 if not arrived and spec.id == 12061 and game_lang() == 'cn':
                     trigger = _stalled_sign(ui, spec, course)
+                elif not arrived and spec.id == 20041 and game_lang() == 'cn':
+                    from tasks.explore.minigames.race_water_sign import stalled_water_sign
+
+                    if not stalled_water_sign(ui, spec, course):
+                        return False
+                    trigger = '坐骑挑战'
                 elif arrived and ui.is_in_main() and not ui.is_field_combat():
                     ui._mg_face_nearby(course.entrance)
                     if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat():
@@ -634,6 +640,7 @@ def _fly_race(ui, course, timer, stick, *, took_off):
     from tasks.explore.minigames.race_cave_launch import FirstClimb
     from tasks.explore.minigames.race_descent import SecondDescent
     from tasks.explore.minigames.race_fourth_bend import fourth_bend
+    from tasks.explore.minigames.race_fris_clock import departure_agrees, departure_view
     from tasks.explore.minigames.race_fris_cone import FrisLaunch
 
     descent = SecondDescent.for_course(course, took_off=took_off)
@@ -641,6 +648,7 @@ def _fly_race(ui, course, timer, stick, *, took_off):
     slowing = False
     retry_turn = None
     launch_cone = FrisLaunch.for_course(course, took_off=took_off)
+    departure = None if took_off else departure_view(ui, course)
     if not took_off and course.kind == 1 and len(course.seeds) == 23:
         from tasks.explore.minigames.race_ridge_cone import RidgeLaunch
 
@@ -787,6 +795,16 @@ def _fly_race(ui, course, timer, stick, *, took_off):
                     camera = None
         else:
             launch = None
+        if departure is not None and valid and camera is not None:
+            # Keep both contacts up on a reflected heading. Reuse the
+            # ordinary lost-fix timeout and require a fresh camera reading.
+            if departure_agrees(departure, ui.device.image, fix):
+                departure = None
+            else:
+                if not lost.started():
+                    logger.info(f'T02: waiting for a fresh launch view at {fix.position}, '
+                                f'clock heading={departure[0].camera:.1f}°, current={camera:.1f}°')
+                camera = None
         if not valid or camera is None:
             stick.release()
             stick.fly_vertical_release()

@@ -8,13 +8,17 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import GET_REWARD
 from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _clear_pad, _floor, _samples
 from tasks.explore.minigames.camp_chest import _saddle_colour
+from tasks.explore.minigames.chick_camera import _cones
 from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.photo_arrow import _arrow
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
+from tasks.map.route.navmesh import WATER_TAG
 
 _STAIRS = (-461.71, 411.484)
 _ENTRIES = {
@@ -70,6 +74,97 @@ def _settled(previous, current):
     # At the verified 22:16 stance those numbers were 59-339 and 0-23.
     change = cv2.absdiff(previous, current) > 14
     return bool(8 <= np.count_nonzero(change) <= 460 and np.count_nonzero(change[:20]) <= 90)
+
+
+def _east_floor(ui, walk, start, end, pillar):
+    """Keep the short turn on the 161 m bank, above water and below the 293 m shelf."""
+    segment = walk.line(start, end)
+    if (segment.water or segment.steep or segment.is_blocked
+            or not ui.nav_flight_clear_of_gates(100000, start, end)):
+        return False
+    mesh = walk.mesh
+    for p in (start, *_samples(start, end, .08)):
+        layers = [t for t in mesh.candidates(p) if mesh.contains(t, p)]
+        lower = [t for t in layers if abs(mesh.height(t, p) - pillar[2]) <= .35]
+        if (not lower or any(mesh.tags[t] == WATER_TAG for t in lower)
+                or any(t not in lower and mesh.height(t, p) < 290. for t in layers)
+                or ui.nav_gate_at(100000, p) or math.dist(p, pillar[:2]) < 1.25):
+            return False
+    route = mesh.route(start, end, heights=(pillar[2], pillar[2]), radius=.1)
+    return route.status == 'mesh' and route.points == [end] and not hasattr(route.points[0], 'kind')
+
+
+def face_east_side(ui, spec, pillar, here):
+    """PL10200 at 17:37. The fresh cone read 208°, but the next walk used 63° and left interaction range."""
+    from tasks.explore.minigames.altar import _active, _quiet_entrance
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    if math.dist(here, (-530.49, -27.41)) > .28:
+        return None
+    if (spec != minigame_spec(10200) or game_lang() != 'cn' or pillar != _ENTRIES[10200][0]
+            or not ui._has_nav_context() or ui.nav_gate_at(100000, pillar[:2])):
+        return False
+    walk = ui.nav_walk(100000)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return False
+    origin = previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(9., count=4)):
+        stamp = time.monotonic()
+        image = ui.device.image
+        if (getattr(image, 'shape', None) != (720, 1280, 3) or _active(ui) or not _quiet_entrance(ui)
+                or ui.is_world_dead() or ui.appear(GET_REWARD) or ui.is_field_locked_on() or ui.joystick.is_down
+                or not ui.is_hp_bar() or ui.hp_ratio() != 1. or _saddle_colour(image) != 'white'):
+            return False
+        fix = ui.minimap.update(image, rotation=True)
+        p = fix.position
+        if (not fix.local or fix.plane != 100000 or p is None or fix.camera is None
+                or not (fix.similarity >= .9 and fix.inlier >= .6 and math.dist(p, here) <= .34)
+                or not 1.32 <= math.dist(p, pillar[:2]) <= 2. or ui.nav_gate_at(100000, p)):
+            return False
+        tracked = ui.nav_height_here(p)
+        if tracked is None or not abs(tracked - pillar[2]) <= .4:
+            return False
+        inner, _ = _cones(ui.minimap, image, fix)
+        rotation = _arrow(ui.minimap, image)
+        if (inner is None or not abs(angle_diff(inner, fix.camera)) <= 6. or rotation is None
+                or (fix.rotation is not None and not abs(angle_diff(rotation, fix.rotation)) <= 6.)):
+            return False
+        rows = OCR_MG_INTERACT.detect_and_ocr(image)
+        if rows and (len(rows) != 1 or rows[0].ocr_text.strip() != '开启' or not rows[0].score >= .94
+                     or math.dist(rows[0].center, (808, 364)) > 8.):
+            return False
+        aim = bearing(p, pillar)
+        error = abs(angle_diff(aim, rotation))
+        if origin is not None:
+            if math.dist(origin, p) > .32 or not _east_floor(ui, walk, origin, p, pillar):
+                return False
+            if not rows or not error <= 25.:
+                previous = None
+                continue
+        elif not rows and not error >= 45.:
+            return False
+        view = _stair_view(image)
+        if (previous and .1 <= stamp-previous[0] <= 2.5 and math.dist(previous[1], p) <= .16
+                and abs(angle_diff(previous[2], inner)) <= 5. and abs(angle_diff(previous[3], rotation)) <= 6.
+                and bool(rows) == previous[4] and _settled(previous[5], view)):
+            if rows:
+                # The ordinary activation routine must still read the row twice.
+                return image is ui.device.image and time.monotonic() - stamp <= 1.5
+            for delta in (-10., 0., 10.):
+                yaw = math.radians(aim + delta)
+                end = p[0] + .36 * math.sin(yaw), p[1] + .36 * math.cos(yaw)
+                if not _east_floor(ui, walk, p, end, pillar):
+                    return False
+            if image is not ui.device.image or time.monotonic() - stamp > 1.5:
+                return False
+            walk_pulse(ui.device, angle_diff(aim, inner + GotoController.CONE_OFFSET), 85)
+            origin, previous = p, None
+            continue
+        if image is not ui.device.image or time.monotonic() - stamp > 1.5:
+            return False
+        previous = stamp, p, inner, rotation, bool(rows), view
+    return False
 
 
 def _walk_stairs(ui, spec, walk, initial):

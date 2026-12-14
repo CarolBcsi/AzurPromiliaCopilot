@@ -277,6 +277,25 @@ def _meadow_entry(ui, spec, base):
     return False
 
 
+def _east_tent(image):
+    """The tent over the upper deck is about half as wide as at the meadow."""
+    tile = get_button(MG_MEADOW_TENT).templates[0].image_luma
+    gray = cv2.cvtColor(image[210:259, 866:918], cv2.COLOR_RGB2GRAY)
+    for scale in (.46, .44):
+        icon = cv2.resize(tile, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(gray, icon, cv2.TM_CCOEFF_NORMED))
+        centre = 866+x+icon.shape[1]//2, 210+y+icon.shape[0]//2
+        if score >= .84 and math.dist(centre, (890, 235)) <= 5.:
+            return True
+    return False
+
+
+def _east_distance(row):
+    """The right edge of the OCR column can clip the 108m distance to its first two digits."""
+    return (row.ocr_text.strip() in ('10', '108m') and row.score >= .95
+            and math.dist(row.center, (983, 482)) <= 6.)
+
+
 def face_pedestal(ui, spec, base):
     """An empty row may allow one short turn on foot. Only the exact build row permits a tap."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
@@ -289,8 +308,12 @@ def face_pedestal(ui, spec, base):
     if spec.id == 10219:
         return _meadow_entry(ui, spec, base)
     stepped = False
+    deck_turn = False
+    deck_view = None
     previous = last_view = None
     for _ in ui.loop(skip_first=False, timeout=Timer(9., count=5)):
+        stamp = time.monotonic()
+        image = ui.device.image
         if (getattr(ui.device.image, 'shape', ()) != (720, 1280, 3) or not ui.is_in_main()
                 or ui.appear(POPUP_CONFIRM) or ui.appear(MG_TOTEM_TITLE)
                 or ui._mg_is_challenge_hud() or ui.is_flying() or ui.is_mounted() or ui.is_field_combat()
@@ -306,20 +329,73 @@ def face_pedestal(ui, spec, base):
         if view == last_view:
             continue
         last_view = view
-        rows = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+        rows = OCR_MG_INTERACT.detect_and_ocr(image)
+        if image is not ui.device.image:
+            return False
         if any(word in row.ocr_text for row in rows for word in ('拆除', '重置', '重新搭建')):
             return False
-        rows = [r for r in rows if 770 <= r.center[0] <= 935 and 300 <= r.center[1] <= 428]
+        actions = [r for r in rows if 770 <= r.center[0] <= 935 and 300 <= r.center[1] <= 428]
+        if deck_turn:
+            if (ui.is_field_locked_on() or not ui.is_hp_bar() or not .98 <= ui.hp_ratio() <= 1.
+                    or ui.joystick.is_down or fix.rotation is None or fix.camera is None
+                    or math.dist(here, deck_view[0]) > 1.3 or abs(angle_diff(fix.camera, 140.)) > 8.
+                    or ui.nav_gate_at(spec.plane, here) or time.monotonic()-stamp > 1.25
+                    or len(rows)-len(actions) > 1 or any(not _east_distance(r) for r in rows if r not in actions)):
+                return False
+            if actions and (actions[0].score < .95 or abs(angle_diff(bearing(here, base), fix.rotation)) > 25.
+                            or not .65 <= math.dist(here, base[:2]) <= 1.8):
+                return False
+        # 17:02:12: direction to the pedestal was 200°, facing 296°.
+        # The clipped distance at x=983 is outside the interaction list.
+        # Verify the tent against the upper deck before turning. A turn
+        # never consumes a previous observation of the build prompt.
+        if (spec.id == 10222 and not stepped and not actions and math.dist(here, (648.70, -257.31)) <= .16
+                and fix.camera is not None and abs(angle_diff(fix.camera, 140.)) <= 4.
+                and fix.rotation is not None and abs(angle_diff(fix.rotation, 296.)) <= 4.):
+            if (spec != minigame_spec(10222) or not (fix.similarity >= .92 and fix.inlier >= .62)
+                    or not 1.88 <= math.dist(here, base[:2]) <= 2.15 or ui.joystick.is_down
+                    or not 90. <= abs(angle_diff(bearing(here, base), fix.rotation)) <= 104.
+                    or ui.is_field_locked_on() or not ui.is_hp_bar() or not .98 <= ui.hp_ratio() <= 1.
+                    or ui.nav_gate_at(spec.plane, here) or ui.nav_gate_at(spec.plane, base[:2])
+                    or _upper_floor(ui.nav_walk(spec.plane).mesh, here, base[2]) is None
+                    or len(rows) > 1 or any(not _east_distance(r) for r in rows)):
+                return False
+            previous = None
+            if not _east_tent(image) or time.monotonic()-stamp > 1.25:
+                deck_view = None
+                continue
+            sample = cv2.resize(image[120:540, 240:1060], (103, 53), interpolation=cv2.INTER_AREA)
+            if (deck_view and .12 <= stamp-deck_view[1] <= 1.8 and math.dist(here, deck_view[0]) <= .12
+                    and abs(angle_diff(fix.camera, deck_view[2])) <= 3.
+                    and np.count_nonzero(cv2.absdiff(sample, deck_view[3]).max(axis=2) > 10) >= 12):
+                heading = bearing(here, base) - fix.camera - GotoController.CONE_OFFSET
+                logger.info(f'T16 pl=10222: face the upper pedestal after confirming the tent at {here}')
+                walk_pulse(ui.device, heading, 160)
+                stepped = deck_turn = True
+            else:
+                deck_view = here, stamp, fix.camera, sample
+            continue
+        if not deck_turn:
+            deck_view = None
+        rows = actions
         stable = (previous and math.dist(previous[0], here) <= .25 and fix.camera is not None
                   and previous[2] is not None and abs(angle_diff(previous[2], fix.camera)) < 8.)
         if rows:
             if (len(rows) != 1 or ''.join(rows[0].ocr_text.split()) != '搭建祖赞卡之梯'
                     or math.dist(rows[0].center, (849, 364)) > 15.):
                 return False
+            reading = None
+            if deck_turn:
+                sample = cv2.resize(image[120:540, 240:1060], (103, 53), interpolation=cv2.INTER_AREA)
+                reading = stamp, sample
+                if stable and previous[3]:
+                    when, old = previous[3]
+                    stable = (.12 <= stamp-when <= 1.8
+                              and np.count_nonzero(cv2.absdiff(sample, old).max(axis=2) > 10) >= 12)
             if stable and previous[1] and math.dist(previous[1], rows[0].center) <= 6.:
                 ui.device.click(rows[0].button)
                 return True
-            previous = here, rows[0].center, fix.camera, None
+            previous = here, rows[0].center, fix.camera, reading
             continue
         # PL10222 camera 125° -> 230° left the player's arrow at 308–315°,
         # facing away from the base at 176°. PL10223 had the same 172° error.

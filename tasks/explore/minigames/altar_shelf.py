@@ -9,7 +9,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.asset import MG_STRONGHOLD_TREASURE, MG_SUBMAP_CHALLENGE_CHECK
 from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
@@ -20,8 +20,11 @@ from tasks.explore.minigames import altar
 from tasks.explore.minigames.cage_route import _samples
 from tasks.explore.minigames.camp_boundary import PursuitStopped
 from tasks.explore.minigames.camps import _close_plate, _protected
+from tasks.explore.minigames.chick_camera import _cones
 from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.photo_arrow import _arrow
 from tasks.explore.minigames.solvers_extra import child_playable_spec
+from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.navmesh import WATER_TAG
@@ -77,6 +80,80 @@ def _isolated(pillar):
             and math.dist(nearby[0][3], pillar) <= .1)
 
 
+def _next_pillar(pin, position, tracked, centre):
+    child = child_playable_spec(minigame_spec(10194), 10217)
+    if not child or len(child.objects_by_spawner(30100)) != 1:
+        return False
+    dest = child.object_world_pos(child.objects_by_spawner(30100)[0])
+    return ((pin.ocr_text or '').strip() == '109m' and pin.score >= .95
+            and math.dist(pin.center, centre) <= 5. and abs(math.dist((*position, tracked), dest) - 109.) <= 1.)
+
+
+class _FacePillar:
+    """Reacquire the verified view if only the next objective's distance is visible."""
+
+    def __init__(self):
+        self.panned = self.finished = False
+        self.origin = None
+        self.previous = None
+
+    def observe(self, ui, walk, pillar, fix, image, stamp, deadline):
+        from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+        prior, self.previous = self.previous, None
+        p = fix.position
+        # 17:40:05: facing west at 271 degrees, while the nearby pillar is southeast.
+        # The 109m marker shifted to (966,528). No action was present in the strip.
+        yaw, centre = (263.1, (954, 535)) if self.panned else (276.1, (966, 528))
+        if self.origin is not None and math.dist(p, self.origin) > .18:
+            self.finished = True
+        if (self.finished or fix.camera is None or not abs(angle_diff(fix.camera, yaw)) <= 5.
+                or not (fix.similarity >= .92 and fix.inlier >= .60)
+                or not math.dist(p, INVESTIGATION) <= .22 or not 1.33 <= math.dist(p, pillar[:2]) <= 1.6
+                or not .98 <= ui.hp_ratio() <= 1. or ui.joystick.is_down or ui.appear(GET_REWARD)
+                or ui.is_world_dead() or ui.is_fly_up_visible() or image is not ui.device.image):
+            return False
+        tracked = ui.nav_height_here(p)
+        if tracked is None or not abs(tracked - pillar[2]) <= .55:
+            return False
+        rotation = _arrow(ui.minimap, image)
+        if (rotation is None or not abs(angle_diff(rotation, 271.)) <= 8.
+                or not abs(angle_diff(rotation, bearing(p, pillar))) >= 134.
+                or (fix.rotation is not None and not abs(angle_diff(fix.rotation, rotation)) <= 6.)):
+            return False
+        inner, _ = _cones(ui.minimap, image, fix)
+        if inner is None or not abs(angle_diff(inner, fix.camera)) <= 4.:
+            return False
+        rows = OCR_MG_INTERACT.detect_and_ocr(image)
+        if len(rows) != 1 or not _next_pillar(rows[0], p, tracked, centre):
+            if rows:
+                self.finished = True
+            return False
+        line = walk.line(p, pillar[:2])
+        path = walk.mesh.route(p, pillar[:2], heights=(tracked, pillar[2]), radius=.2)
+        if (line.water or line.steep or line.is_blocked or path.status != 'mesh' or path.points != [pillar[:2]]
+                or hasattr(path.points[0], 'kind') or ui.nav_gate_at(100000, pillar[:2])
+                or ui.device.image is not image or time.monotonic() >= min(stamp + 2.5, deadline)):
+            return False
+        view = cv2.resize(image[120:540, 240:1060], (103, 53), interpolation=cv2.INTER_AREA)
+        if (prior and .15 <= stamp-prior[0] <= 3.5 and math.dist(prior[1], p) <= .15
+                and abs(angle_diff(prior[2], fix.camera)) <= 4. and abs(angle_diff(prior[3], rotation)) <= 5.
+                and math.dist(prior[4], rows[0].center) <= 4.
+                and 10 <= np.count_nonzero(cv2.absdiff(view, prior[5]).max(axis=2) > 10) <= 450):
+            if not self.panned:
+                ui.joystick.camera_turn(.7 * angle_diff(263.1, fix.camera))
+                self.panned = True
+                self.origin = p
+            else:
+                # One short facing correction. Only _investigation can return a button.
+                heading = angle_diff(bearing(p, pillar), fix.camera + GotoController.CONE_OFFSET)
+                walk_pulse(ui.device, heading, 85)
+                self.finished = True
+            return True
+        self.previous = stamp, p, fix.camera, rotation, rows[0].center, view
+        return False
+
+
 def _investigation(ui, walk, pillar, fix):
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
@@ -106,15 +183,8 @@ def _investigation(ui, walk, pillar, fix):
     # 11:25:49 also showed 109m at (954,535), 171 px below the
     # action. The next pillar is 109.52 m away in 3D. A distance never
     # establishes an action, and no other extra row is accepted.
-    if len(rows) == 2:
-        pin = rows[1]
-        next_child = child_playable_spec(minigame_spec(10194), 10217)
-        if not next_child or len(next_child.objects_by_spawner(30100)) != 1:
-            return None
-        dest = next_child.object_world_pos(next_child.objects_by_spawner(30100)[0])
-        if ((pin.ocr_text or '').strip() != '109m' or not pin.score >= .95
-                or math.dist(pin.center, (954, 535)) > 5. or abs(math.dist((*p, tracked), dest) - 109.) > 1.):
-            return None
+    if len(rows) == 2 and not _next_pillar(rows[1], p, tracked, (954, 535)):
+        return None
     return action, len(rows)
 
 
@@ -216,9 +286,12 @@ def shelf_guard(ui, child, before, goals):
     quiet = time.monotonic() + 9.
     previous = None
     can_investigate = before == 0 and _isolated(pillar)
+    facing = _FacePillar()
     tapped = fought = False
     for _ in ui.loop(skip_first=False, timeout=Timer(90., count=2)):
-        if time.monotonic() >= min(quiet, deadline):
+        stamp = time.monotonic()
+        image = ui.device.image
+        if stamp >= min(quiet, deadline):
             return FAILED
         fix = _safe_fix(ui, walk, pillar, rotation=can_investigate)
         if isinstance(fix, str):
@@ -234,9 +307,14 @@ def shelf_guard(ui, child, before, goals):
             signal = 'repaired'
         elif state == start and can_investigate:
             result = _investigation(ui, walk, pillar, fix)
+            if ui.device.image is not image or (facing.panned and ui.joystick.is_down):
+                return FAILED
             if result is None:
                 previous = None
+                if facing.observe(ui, walk, pillar, fix, image, stamp, min(quiet, deadline)):
+                    quiet = time.monotonic() + 9.
                 continue
+            facing.previous = None
             row, count = result
             signal = 'investigate', count
         elif state == start:

@@ -343,6 +343,8 @@ def _press(ui, pos, labels, *, layer=None, entrance=None):
             continue
         image = ui.device.image
         detected = OCR_MG_INTERACT.detect_and_ocr(image)
+        if entrance is not None and image is not ui.device.image:
+            return False
         marker = None
         if labels == START_ALTAR and entrance == 12062 and len(detected) == 2:
             from tasks.explore.minigames.altar_marker import lower_view, same_lower_view
@@ -376,6 +378,9 @@ def _press(ui, pos, labels, *, layer=None, entrance=None):
             previous = None
             continue
         row = rows[0]
+        if (entrance == 10200 and (row.ocr_text.strip() != '开启' or not getattr(row, 'score', 0.) >= .94
+                                  or math.dist(row.center, (808, 364)) > 8.)):
+            return False
         if labels == START_ALTAR and actions[row.ocr_text.strip()] == '开启':
             # PL10200 and PL10199 show just 开启 on the central pillar.
             # Require the sole centred interaction and a close same-plane fix.
@@ -421,7 +426,7 @@ def _interact_at_pillar(ui, spec, position, labels):
         handled = open_from_south(ui, spec, position)
         if handled is not None:
             return handled
-    entrance = (spec.id if spec.id in (10145, 10199, 12062) and spec.plane == 100000
+    entrance = (spec.id if spec.type == 14 and spec.plane == 100000
                 and labels == START_ALTAR and game_lang() == 'cn' else None)
     guarded = entrance is not None
     if _press(ui, position, labels, entrance=entrance):
@@ -435,6 +440,12 @@ def _interact_at_pillar(ui, spec, position, labels):
             or fix.similarity < .68 or fix.inlier < .42
             or not .55 <= math.dist(fix.position, position[:2]) <= 2.8):
         return False
+    if entrance == 10200:
+        from tasks.explore.minigames.altar_entry import face_east_side
+
+        turned = face_east_side(ui, spec, position, fix.position)
+        if turned is not None:
+            return turned and _press(ui, position, labels, entrance=entrance)
     # world_interact 4120: repair has a three-metre radius and a hero-facing constraint.
     ui.camera_set(bearing(fix.position, position), threshold=15, trials=2)
     if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
