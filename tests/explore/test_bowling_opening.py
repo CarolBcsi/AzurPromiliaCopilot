@@ -23,6 +23,48 @@ def _fix(pid):
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'angle', 'origin', 'jp', 'other_board', 'expired', 'frozen', 'one_missing', 'no_parallax', 'old_wall',
+])
+def test_20009_near_hedge_and_far_arch_must_both_match(monkeypatch, bad):
+    rng = np.random.default_rng(411)
+    ui = _lane_ui([])
+    before = ui.device.image = _camera_frame()
+    after = _camera_frame()
+    for x, y, dx, dy in ((84, 44, 24, 32), (144, 80, 54, 54), (564, 8, -18, 3),
+                         (804, 8, -2, 1), (804, 44, -2, 1), (804, 116, -18, 7)):
+        x, y = x+160, y+120
+        tile = rng.integers(10, 125, (34, 45, 1), dtype=np.uint8)
+        before[y:y+34, x:x+45] = tile
+        if bad == 'one_missing' and y == 236:
+            continue
+        if bad == 'old_wall' and dx == 24:
+            dx = 12
+        if bad == 'no_parallax':
+            dx = dy = 0
+        after[y+dy:y+dy+34, x+dx:x+dx+45] = tile
+    fix = _fix(20009)
+    fix.position = (98., 812.8) if bad == 'origin' else (99.68, 812.86)
+    fix.camera = 344.4
+    monkeypatch.setattr(opening, '_inner_cone', lambda *_: 329. if bad == 'angle' else 344.17)
+    monkeypatch.setattr(opening, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    monkeypatch.setattr(bowling, '_rear_view', lambda _: True)
+    opening.remember_opening(ui, minigame_spec(20009), fix)
+    pan = opening.take_opening(ui, 20203 if bad == 'other_board' else 20009, 6, 3, 0)
+    if bad in ('angle', 'origin', 'jp', 'other_board'):
+        assert pan is None
+        return
+    assert pan.hedge and pan.requested == pytest.approx(15.11, abs=.08)
+    pan.stamp -= 25. if bad == 'expired' else 4.
+    assert pan.observe(after) is None
+    second = after.copy()
+    if bad != 'frozen':
+        second[400:460, 750:820] = 252
+    assert pan.observe(second) == (None if bad else pan.requested)
+    ui.device.touch.down.assert_not_called()
+    ui.joystick.camera_turn.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
     None, 'angle', 'unknown', 'outside', 'global', 'weak', 'missing', 'plane', 'nan', 'jp', 'other', 'stale',
     'changed_barrel', 'other_turn', 'floor', 'total', 'other_round',
 ])

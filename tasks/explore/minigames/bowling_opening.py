@@ -33,6 +33,20 @@ def _same_view(before, current):
             and sum(score >= .86 for _, _, score in matches) >= 2)
 
 
+def _hedge_view(before, current):
+    """PL20009. The nearby wall moves more than the distant arch during transformation."""
+    for x, y, dx, dy in ((84, 44, 24, 32), (144, 80, 54, 54), (564, 8, -18, 3),
+                         (804, 8, -2, 1), (804, 44, -2, 1), (804, 116, -18, 7)):
+        tile = before[y:y+34, x:x+45]
+        if tile.std() < 9.:
+            return False
+        strip = current[y-8:y+100, x-24:x+120]
+        _, score, _, (u, v) = cv2.minMaxLoc(cv2.matchTemplate(strip, tile, cv2.TM_CCOEFF_NORMED))
+        if not score >= .86 or abs(u - 24 - dx) > 3 or abs(v - 8 - dy) > 3:
+            return False
+    return True
+
+
 @dataclass
 class _Opening:
     board: int
@@ -40,12 +54,14 @@ class _Opening:
     stamp: float
     sky: np.ndarray
     first: np.ndarray | None = None
+    hedge: bool = False
 
     def observe(self, image):
         from tasks.explore.minigames.bowling import _rear_view
 
+        check = _hedge_view if self.hedge else _same_view
         if (not 0. < time.monotonic() - self.stamp <= 22. or not _rear_view(image)
-                or not _same_view(self.sky, _scene(image))):
+                or not check(self.sky, _scene(image))):
             self.first = None
             return None
         scene = image[230:560:5, 100:1170:5]
@@ -83,6 +99,13 @@ def remember_opening(ui, spec, fix):
         origin, expected = (393.2, 289.82), 52.
         # Two groups, offset from the middle by 8° on either side.
         request = (angle_diff(direction, angle) + 8.) / 1.42 - 70.
+    elif (math.dist(fix.position, (99.68, 812.86)) <= .26 and abs(angle_diff(angle, 344.)) <= 2.5
+          and abs(angle_diff(fix.camera, 344.)) <= 2.5):
+        # 00:13:21. The first 35° sweep passed the barrels between frames.
+        request = angle_diff(direction, angle) / 1.42
+        if 13. <= request <= 17.:
+            ui._bowling_opening = _Opening(spec.id, request, time.monotonic(), _scene(image), hedge=True)
+        return
     elif (math.dist(fix.position, (98.22, 813.69)) <= .30
           and abs(angle_diff(angle, 81.)) <= 3. and abs(angle_diff(fix.camera, 81.)) <= 3.):
         # 21:55:23: the initial view faced the hay bale and city at

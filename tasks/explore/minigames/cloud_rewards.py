@@ -1,6 +1,8 @@
 """Avoid walking the three T41 reward positions again on a confirmed lower result."""
 import math
 
+import cv2
+import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
@@ -9,9 +11,123 @@ from module.base.lang import game_lang
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.route.record import RouteRecord
-from tasks.map.world.world import FAILED
+from tasks.map.world.world import DONE, FAILED
 
 _BOARDS = {20403: (4, 7, 11, 14), 20406: (7, 14, 21, 27)}
+
+
+def last_cloud_chest(ui, spec, positions):
+    """Two lower chests were claimed before the gold run. Never replay it to recover the last one."""
+    from tasks.chest.indicator import chest_indicators
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.camps import _close_plate, _protected
+    from tasks.explore.minigames.rewards import OCR_RACE_CRYSTALS
+
+    record = getattr(ui, '_active_route_record', None)
+    if (game_lang() != 'cn' or spec != minigame_spec(20403) or not isinstance(record, RouteRecord)
+            or spec.reward != '6001303|6001203|6001103'):
+        return None
+    entry = record.entries.get(spec.to_route_target().key, {})
+    progress = entry.get('rewards') or {}
+    if (entry.get('taken') or entry.get('status') == DONE or progress.get('gold') is not True
+            or type(progress.get('opened')) is not int or progress['opened'] != 2):
+        return None
+    gold = positions['chest_2']
+    if (ui.minimap.plane != spec.plane or not ui._has_nav_context() or ui.appear(POPUP_CONFIRM)
+            or ui.appear(GET_REWARD) or ui.appear(MG_RACE_CRYSTAL) or ui.is_field_combat()):
+        return FAILED
+    # 00:31:39. The global search after the final camera sweep lost the
+    # player for 53 s. A local search recovered (209.18,1089.74) at .98.
+    # Use the NPC only as a prior. Never steer or tap from the prior itself.
+    ui.minimap.set_plane(spec.plane, position=spec.pos[:2], radius=22.)
+    fixed = False
+    try:
+        previous = tapped = None
+        rewarded = moved = False
+        for _ in ui.loop(skip_first=False, timeout=24.):
+            if ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
+                return FAILED
+            if ui.appear(GET_REWARD):
+                if tapped is None:
+                    return FAILED
+                rewarded = True
+                previous = None
+                ui.appear_then_click(GET_REWARD, interval=1.5)
+                continue
+            if not ui.is_in_main():
+                previous = None
+                continue
+            image = ui.device.image
+            here = _at_site(ui, spec, spec.pos, 7.)
+            if (here is None or ui.is_world_dead() or ui.joystick.is_down or not ui.is_hp_bar()
+                    or not .45 < ui.hp_ratio() <= 1. or ui.nav_gate_at(spec.plane, here)
+                    or _protected(ui) or _close_plate(image) or enemy_bars(image) or image is not ui.device.image):
+                return FAILED
+            if tapped is not None and math.dist(tapped, here) > .4:
+                return FAILED
+            if ui.appear(MG_RACE_CRYSTAL):
+                if tapped is None:
+                    return FAILED
+                amount = OCR_RACE_CRYSTALS.ocr_single_line(image).strip()
+                if amount.isdecimal() and amount != '15':
+                    return FAILED
+                if amount == '15':
+                    rewarded = True
+                previous = None
+                continue
+            rows = ui.interact_rows(CHEST_INTERACTIONS)
+            near = [i for i in chest_indicators(ui) if i.distance is not None and i.distance <= 5]
+            if len(rows) > 1 or len(near) > 1 or ui.device.image is not image:
+                return FAILED
+            sample = image[120:540:8, 240:1060:8]
+            prev, previous = previous, (here, sample.copy(), rows[0].center if rows else None,
+                                        near[0].distance if near else None)
+            if (not prev or math.dist(prev[0], here) > .25
+                    or np.count_nonzero(cv2.absdiff(sample, prev[1]).max(axis=2) > 18) < 10):
+                continue
+            fixed = True
+            if tapped is not None:
+                if rewarded and not rows and not near and prev[2] is None and prev[3] is None:
+                    logger.info('T41 pl=20403: confirmed the final gold drop and two clear views')
+                    ui.chest_count += 1
+                    return DONE
+                if near:
+                    previous = None
+                continue
+            gap = math.dist(here, gold[:2])
+            isolated = all(math.dist(here, positions[key][:2]) > 2.5 for key in ('chest_0', 'chest_1'))
+            if (rows and near and isolated and .55 <= gap <= 2.55 and 1 <= near[0].distance <= 3
+                    and abs(near[0].distance-gap) <= .85 and prev[2] is not None and prev[3] == near[0].distance
+                    and math.dist(rows[0].center, prev[2]) <= 5.
+                    and math.dist(rows[0].center, (809, 364)) <= 12.):
+                from tasks.explore.minigames.cage_delivery import _row
+
+                row = _row(ui)
+                if not row or image is not ui.device.image or ui.appear(POPUP_CONFIRM):
+                    return FAILED
+                logger.info(f'T41 pl=20403: one isolated chest at {gap:.2f}m after two lower rewards')
+                ui.device.click(row.button)
+                tapped = here
+                previous = None
+                continue
+            if moved or (rows and near and isolated and .55 <= gap <= 2.55):
+                continue
+            # Approach from the side facing the NPC. Both other lids are
+            # farther than 3m from this stopping point.
+            if (not ui.nav_flight_clear_of_gates(spec.plane, here, gold[:2])
+                    or ui.nav_gate_at(spec.plane, gold[:2])):
+                return FAILED
+            target = tuple(a + (b-a) * 1.35/math.dist(spec.pos[:2], gold[:2]) for a, b in zip(gold, spec.pos))
+            if (ui.nav_gate_at(spec.plane, target[:2])
+                    or not ui.nav_flight_clear_of_gates(spec.plane, here, target[:2])):
+                return FAILED
+            moved = True
+            previous = None
+            ui._mg_move_to(spec.plane, target, threshold=.45, speed='walk', allow_fly=False, timeout=8.)
+        return FAILED
+    finally:
+        if not fixed:
+            ui.minimap.set_plane(spec.plane)
 
 
 def _lower_tier(spec, stable, result, taps):

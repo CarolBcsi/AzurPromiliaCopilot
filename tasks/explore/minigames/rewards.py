@@ -460,6 +460,13 @@ def claim_scored_rewards(ui: WorldMinigames, spec: MinigameSpec) -> str:
     if not ui.is_in_main() or ui._mg_is_challenge_hud():
         return FAILED
 
+    if spec.type == 41 and spec.id == 20403:
+        from tasks.explore.minigames.cloud_rewards import last_cloud_chest
+
+        recovered = last_cloud_chest(ui, spec, positions)
+        if recovered is not None:
+            return recovered
+
     # Race rewards can be several hundred metres from the start. Only approach a reward
     # after the course has actually carried us to its finish, never fly to an unspawned chest.
     here = _music_finish_position(ui, spec) if spec.type == 18 else ui.minimap.position

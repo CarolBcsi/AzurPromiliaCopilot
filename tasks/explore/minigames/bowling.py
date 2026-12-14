@@ -524,6 +524,7 @@ def _around_sign(spec, entrance, fix):
 def _pasture_entry(ui, spec, entrance):
     """Approach PL20203 from the open west side and read the row before touching the camera."""
     from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.bowling_brake import brake_point
     from tasks.explore.minigames.cage_route import _floor, _samples, _stable_position
     from tasks.explore.minigames.camps import _close_plate, _protected
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
@@ -558,12 +559,17 @@ def _pasture_entry(ui, spec, entrance):
                 if (y is None or abs(y - entrance[2]) > .6 or math.dist(point, entrance[:2]) < .65
                         or math.dist(point, animal[:2]) < 1.2):
                     return False
-            logger.info(f'T19 pl={spec.id}: approach the launch side from {here} towards {goal}')
+            requested = brake_point(ui, spec, walk, here, goal)
+            if requested is None:
+                return False
+            logger.info(f'T19 pl={spec.id}: approach the launch side from {here} towards {requested}')
             # A walk timeout was followed by the exact row on W. Verify
             # the actual stop rather than authorizing a tap from the walk.
-            ui._mg_move_to(spec.plane, (*goal, entrance[2]), threshold=radius, speed='walk',
+            ui._mg_move_to(spec.plane, (*requested, entrance[2]), threshold=radius, speed='walk',
                            allow_fly=False, timeout=14.)
             here = _stable_position(ui, spec.plane)
+            # Always check the original western interaction radius, even
+            # when the movement command ended earlier on the same line.
             if (here is None or ui.is_mounted() or ui._mg_is_challenge_hud()
                     or math.dist(here, goal) > radius + .45):
                 return False
