@@ -30,6 +30,7 @@ from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.cloud_readings import StableDigits
 from tasks.explore.minigames.mole_sight import Sightings, visible_mole
 from tasks.explore.minigames.mole_stance import run_and_strike, run_pulse, stance_for
+from tasks.map.control.state import MOUNT_AREA
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
@@ -138,6 +139,23 @@ def _locked(ui):
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return True
     return not _reticle_idle(image)
+
+
+def _riding(ui):
+    """The saddle of the mount button turns yellow when riding, its middle included.
+
+    PL12056 19:14 and PL20015 22:47 stood on foot over yellow grass and sand: 260-300 yellow pixels behind the
+    white saddle (489-532 white, 0-3 yellow in the middle 30 px). Riding in the race recordings: 270-363 yellow
+    in the middle, 156-210 white.
+    """
+    if not ui.is_mounted():
+        return False
+    image = ui.device.image
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return True
+    x1, y1, x2, y2 = MOUNT_AREA
+    r, g, b = cv2.split(image[y1 + 15:y2 - 15, x1 + 15:x2 - 15].astype(np.int16))
+    return np.count_nonzero((r > 220) & (g > 180) & (b < 170) & (r - b > 60)) >= 100
 
 
 def _at_sign(ui, spec, pos):
@@ -462,7 +480,7 @@ def _play(ui, spec, holes, stance=None):
             sightings.clear()
             continue
         plates = None
-        if enemy_bars(image) or ui.is_mounted() or ui.is_flying():
+        if enemy_bars(image) or _riding(ui) or ui.is_flying():
             logger.info(f'T24 pl={spec.id}: enemy or mount visible, stopping without a strike')
             return SKIP
         if _locked(ui):

@@ -371,6 +371,20 @@ def test_t24_pl12055_sand_colour_behind_white_reticle_does_not_mask_a_real_lock(
     assert mole._locked(ui)
 
 
+@pytest.mark.parametrize('riding', [False, True])
+def test_yellow_ground_behind_the_saddle_is_no_ride(riding):
+    """PL12056 19:14 and PL20015 22:47: 260-300 yellow pixels from the grass and sand behind the white saddle."""
+    from tasks.map.control.state import MOUNT_AREA
+
+    ui = WorldMinigames.__new__(WorldMinigames)
+    image = np.full((720, 1280, 3), (235, 195, 110), np.uint8)
+    x1, y1, x2, y2 = MOUNT_AREA
+    image[y1 + 12:y2 - 12, x1 + 12:x2 - 12] = (240, 200, 90) if riding else (245, 245, 245)
+    ui.device = SimpleNamespace(image=image, stuck_record_add=lambda *a: None)
+    assert ui.is_mounted()
+    assert mole._riding(ui) == riding
+
+
 def test_white_reticle_on_yellow_grass_is_idle():
     """PL12056 19:14: the field gold share passed on grass behind the idle button for the whole round."""
     ui = WorldMinigames.__new__(WorldMinigames)
