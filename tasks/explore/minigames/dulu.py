@@ -12,7 +12,9 @@ from module.base.lang import game_lang
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit
 from tasks.chest.indicator import ChestIndicator, arrow_side
-from tasks.map.control.joystick import CONTACT_JOYSTICK, JOYSTICK_CENTER, RADIUS_RUN, angle_to_point, walk_pulse
+from tasks.map.control.joystick import (
+    CONTACT_CAMERA, CONTACT_JOYSTICK, JOYSTICK_CENTER, JUMP_BUTTON, RADIUS_RUN, angle_to_point, walk_pulse,
+)
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
 
@@ -653,18 +655,28 @@ def _entry_aim(animal, pen, props):
     return best
 
 
-def _step(ui, here, dest):
+def _intended(distance):
+    """Metres one _step is meant to cover towards a destination this far away."""
+    return max(.15, distance - .25) if distance < 2 else min(6., distance - .65)
+
+
+def _step(ui, here, dest, hop=False):
     """Release within the same touch sequence. A delayed cloud frame must never extend the drive."""
     heading = bearing(here, dest) - ui.map_camera
     distance = math.dist(here, dest)
-    if distance < 2:
-        walk_pulse(ui.device, heading, round(1000 * max(.15, distance - .25) / MotionModel.WALK_SPEED))
+    if distance < 2 and not hop:
+        walk_pulse(ui.device, heading, round(1000 * _intended(distance) / MotionModel.WALK_SPEED))
     else:
         touch = TouchBuilder(ui.device, contact=CONTACT_JOYSTICK)
         touch.down(*JOYSTICK_CENTER).commit().wait(30)
         for scale in (.35, .7, 1.):
             touch.move(*angle_to_point(heading, scale * RADIUS_RUN)).commit().wait(15)
-        travel = min(6., distance - .65)
+        if hop:
+            # PL20002 14:58: a knee-high rope fence round the wheat field held
+            # every circle step. Jump once while the stick is held.
+            logger.info('T26: jump over a low fence on the way to the rear')
+            touch.down(*JUMP_BUTTON, contact=CONTACT_CAMERA).commit().wait(60).up(contact=CONTACT_CAMERA).commit()
+        travel = _intended(max(distance, 2.))
         touch.wait(round(1000 * travel / MotionModel.RUN_SPEED)).up().commit().send()
         ui.device.stuck_record_clear()
     if game_lang() != 'cn':
@@ -691,6 +703,8 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
     stalls = 0
     reviewed = False
     north = None
+    circled = None
+    hop = hopped = False
     if spawn[:2] == (-8.39, -481.398) and pen[:2] == (2.153, -492.812) and reference is not None:
         from tasks.explore.minigames.dulu_gate import north_aim, north_opening, north_pen, safe_step
 
@@ -739,6 +753,14 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                 return False
         else:
             stalls = 0
+        if circled:
+            start, end = circled
+            if math.dist(start, end) - math.dist(here, end) < .35 * _intended(math.dist(start, end)):
+                # 14:58:33-59: eight circle steps bounced along the rope for 26 s.
+                if hopped:
+                    logger.warning('T26: the rear stays blocked after a jump')
+                    return False
+                hop = True
         aim = _entry_aim(animal, pen, props)
         rear = _lineup(here, animal, aim)
         if (rear and last is not None and not last_circle and reference is None and game_lang() == 'cn'
@@ -821,7 +843,14 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             return False
         logger.info(f'T26: {action} from {here} towards {destination}, Dulu={animal}, aim={aim[:2]}, '
                     f'pen gap={math.dist(animal, pen[:2]):.1f}m')
-        _step(ui, here, destination)
+        jump = hop and action == 'circle'
+        if jump:
+            _step(ui, here, destination, hop=True)
+        else:
+            _step(ui, here, destination)
+        hopped = hopped or jump
+        hop = False
+        circled = (here, destination) if action == 'circle' else None
         last = here
         if delivered():
             return True
