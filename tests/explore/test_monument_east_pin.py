@@ -124,3 +124,84 @@ def test_20386_departure_can_only_resume_the_original_measured_east_approach(mon
     ui._mg_move_to.assert_not_called()
     ui.field_fight.assert_not_called()
     ui.joystick.jump.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'angle', 'range', 'unit', 'score', 'right', 'top', 'small', 'no_star', 'misaligned', 'dim', 'wrong_action',
+])
+def test_212933_further_east_marker_needs_the_star_and_a_reachable_distance(monkeypatch, bad):
+    monkeypatch.setattr(pin, 'game_lang', lambda: 'cn')
+    image = np.zeros((720, 1280, 3), np.uint8)
+    if bad != 'no_star':
+        _stamp(image, 939 if bad == 'misaligned' else 942, 234)
+    row = SimpleNamespace(center=(943, 267), box=(918, 256, 968, 278), score=.9999, ocr_text='1207m')
+    if bad == 'range':
+        row.ocr_text = '1206m'
+    if bad == 'unit':
+        row.ocr_text = '1207'
+    if bad == 'score':
+        row.score = .97
+    if bad == 'right':
+        row.center, row.box = (951, 267), (926, 256, 976, 278)
+        _stamp(image, 951, 233)
+    if bad == 'top':
+        row.center, row.box = (943, 262), (918, 251, 968, 273)
+        _stamp(image, 942, 228)
+    if bad == 'small':
+        row.box = (922, 256, 964, 278)
+    if bad == 'dim':
+        image //= 2
+    if bad == 'wrong_action':
+        row.ocr_text = '推动'
+    assert pin.east_pin(image, minigame_spec(20386), (755.67, -149.66),
+                        339. if bad == 'angle' else 334.7, row) is (bad is None)
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'old_push', 'extra_action', 'second_marker', 'bad_range', 'weak', 'jam', 'wild', 'locked', 'count',
+    'single', 'mixed', 'late', 'no_contact',
+])
+def test_212933_requires_the_original_two_new_push_readings_after_the_turn(monkeypatch, bad):
+    board, first, second = _session(monkeypatch, (755.66, -149.68), bad={
+        'jam': 'stuck', 'wild': 'wild', 'count': 'wrong_count', 'single': 'single', 'late': 'gap',
+    }.get(bad))
+    ui = board.ui
+    ui.camera = 334.7
+    _stamp(ui.device.image, 942, 234)
+    if bad == 'locked':
+        ui.is_field_locked_on.return_value = True
+
+    def rows(image):
+        action = SimpleNamespace(ocr_text='推动', center=(808, 364), score=.99, button=f'row{ui.index}')
+        if ui.aim_reads:
+            if bad == 'no_contact':
+                return []
+            if bad == 'mixed' and ui.aim_reads == 2:
+                action.ocr_text = '按压'
+            return [action]
+        x, y = ui.minimap.position
+        marker = SimpleNamespace(center=(943, 267), box=(918, 256, 968, 278),
+                                 score=.9999, ocr_text=f'{1207-round(y+149.68)}m')
+        if bad == 'weak':
+            marker.score = .96
+        if bad == 'extra_action':
+            return [marker, SimpleNamespace(center=(811, 364), ocr_text='调查', score=.99)]
+        if bad == 'old_push':
+            return [marker, action]
+        if bad == 'second_marker':
+            return [marker, marker]
+        if bad == 'bad_range':
+            marker.ocr_text = '1218m'
+        return [marker]
+
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
+    assert east.push_second(board, first, second) is (bad is None)
+    if bad:
+        ui.device.click.assert_not_called()
+        if bad in ('old_push', 'extra_action', 'second_marker', 'bad_range', 'weak', 'locked', 'count'):
+            east.walk_pulse.assert_not_called()
+    else:
+        assert 4 <= east.walk_pulse.call_count <= 9 and ui.aim_reads == 2
+        ui.device.click.assert_called_once_with(f'row{ui.index}')
+    ui.field_fight.assert_not_called()
+    ui.joystick.jump.assert_not_called()

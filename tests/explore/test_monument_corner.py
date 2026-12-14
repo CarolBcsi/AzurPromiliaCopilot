@@ -15,6 +15,30 @@ from tasks.map.route.walk import load_walk
 STARTS = {20385: (117.25, 1223.39), 20386: (749.69, -147.12), 20388: (891.49, -9.74)}
 
 
+@pytest.mark.parametrize('bad', [None, 'other', 'before', 'blocked', 'plate', 'different_tablet'])
+def test_20388_western_stop_below_the_first_slide_uses_the_checked_bends(monkeypatch, bad):
+    board, target, _ = _session(monkeypatch, 20388, bad)
+    ui = board.ui
+    ui.minimap.position = (891.39, -10.51) if bad != 'other' else (891.49, -11.19)
+    ui.yaw = 349.
+    if bad == 'before':
+        board.raised.add(target)
+    if bad == 'different_tablet':
+        board.tablets = [p if p[0] < 900 else (906., -6., 245.78) for p in board.tablets]
+    outcome = corner.approach_corner(board, target)
+    if bad in ('other', 'before', 'different_tablet'):
+        assert outcome is None
+        corner.walk_pulse.assert_not_called()
+    elif bad:
+        assert outcome is False
+        corner.walk_pulse.assert_called_once()
+    else:
+        assert outcome is True
+        assert math.dist(ui.minimap.position, target[:2]) <= 2.35
+    ui.device.click.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+
+
 def _session(monkeypatch, pl, bad=None, speed=1.3):
     spec = minigame_spec(pl)
     ui = Mock()

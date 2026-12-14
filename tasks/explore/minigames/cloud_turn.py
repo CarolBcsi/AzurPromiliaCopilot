@@ -52,17 +52,20 @@ def _turn(views):
 
 
 class TurnHistory:
-    """Three fresh horn detections. No prediction across a missing or ambiguous observation."""
+    """Follow a turn or a separating pair. Never bridge a missing or ambiguous observation."""
 
     def __init__(self):
         self.views = deque(maxlen=4)
         self.sent_at = None
         self.last = None
+        self.split = None
 
     def follow(self, image, now, trail):
         from tasks.explore.minigames.cloud_pair import _available
+        from tasks.explore.minigames.cloud_split import split_lead, split_view
         from tasks.explore.minigames.count_cloud import Cloud, _crowded
 
+        prior, self.split = self.split, None
         if len(trail) != 1:
             self.views.clear()
             return None
@@ -82,7 +85,8 @@ class TurnHistory:
                     and 0 < body.mark_x-current.mark_x <= 44 and abs(current.y-body.y) <= 23
                     and math.dist(body[:2], current[:2]) <= 120.*(now-stamp)):
                 self.last = now, current
-        if len(self.views) < 3:
+        self.split = split_view(image, current, gap)
+        if len(self.views) < 2:
             return None
         # A faster capture can insert another view during the bend.
         # All intermediate frames must still show one continuous track.
@@ -91,6 +95,8 @@ class TurnHistory:
             point = _turn((a, b, self.views[-1]))
             if point:
                 break
+        if not point and self.split:
+            point = split_lead(prior, self.split, now-self.views[-2][0])
         if (not point or math.dist(point, current[:2]) > 32. or not _available(image, point)
                 or _crowded(image, Cloud(x, y, 20, current.score), point)):
             return None

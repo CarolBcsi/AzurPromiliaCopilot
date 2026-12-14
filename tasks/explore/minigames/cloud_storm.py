@@ -77,24 +77,68 @@ def _marked_again(old, current, now, tap):
             and max(map(abs, dy)) <= 16 and abs(dy[0] - dy[1]) <= 12)
 
 
+def _low_horn(image, hits):
+    """A smaller curl below the same scored foreground star at the left edge."""
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return None
+    front = [p for p in hits if 16 <= p.size <= 19 and p.confidence >= .73
+             and 142 <= p.x <= 266 and 379 <= p.y <= 406]
+    if len(front) != 1:
+        return None
+    hit = front[0]
+    stars = list(_stars(image))
+    own = [(u, v) for u, v, w in stars if 22 <= w <= 27
+           and 43 <= u-hit.x <= 65 and 68 <= hit.y-v <= 86]
+    if len(own) != 1:
+        return None
+    x, y = own[0]
+    right = [(u, v) for u, v, w in stars if 12 <= w <= 17 and 185 <= u-x <= 258 and 27 <= y-v <= 57]
+    horns = [p for p in hits if 21 <= p.size <= 31 and p.confidence >= .81
+             and 215 <= p.x-hit.x <= 289 and 55 <= hit.y-p.y <= 87]
+    if len(right) != 1 or len(horns) != 1 or not 16 <= right[0][0]-horns[0].x <= 38:
+        return None
+    return hit, own[0], right[0], horns[0]
+
+
+def _low_repeat(previous, current, now, tap):
+    # 21:27:39: the 17px curl moved 80px beside its own star
+    # (291,318) -> (210,315). A second marked sheep moved 40px.
+    if not previous or not current or math.dist(tap, current[0][:2]) > 44.:
+        return False
+    dt = now-previous[0]
+    dx = [p[0]-q[0] for p, q in zip(current, previous[1])]
+    dy = [p[1]-q[1] for p, q in zip(current, previous[1])]
+    return (.23 <= dt <= .61 and all(-245. <= d/dt <= -135. for d in dx[:2])
+            and all(-159. <= d/dt <= -65. for d in dx[2:]) and dx[2]-dx[0] >= 16
+            and abs(dx[0]-dx[1]) <= 10 and abs(dx[2]-dx[3]) <= 14
+            and max(map(abs, dy)) <= 16 and abs(dy[0]-dy[1]) <= 8)
+
+
 class BetweenStars:
     """One supplementary opportunity and a check for a repeated tap on a marked ram."""
 
     def __init__(self):
         self.previous = None
         self.foreground = None
+        self.low = None
         self.used = False
 
     def reset(self):
-        self.previous = self.foreground = None
+        self.previous = self.foreground = self.low = None
 
     def observe(self, image, hits, now, tap, observe_only):
         from tasks.explore.minigames.count_cloud import _crowded
 
         old, self.previous = self.previous, None
         last, self.foreground = self.foreground, None
+        prior, self.low = self.low, None
         if game_lang() != 'cn':
             return tap
+        edge = _low_horn(image, hits)
+        if edge:
+            self.low = now, edge
+            if tap and _low_repeat(prior, edge, now, tap):
+                return None
         front = _foreground(image, hits)
         if front:
             self.foreground = now, front

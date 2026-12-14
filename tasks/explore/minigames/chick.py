@@ -463,13 +463,18 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
     ledge = (spec.id == 10105 and game_lang() == 'cn' and total == 19 and collected == 12
              and rising and same_column and not via and height == 135.364
              and target == (161.336, -475.379, 138.116))
+    west = False
+    if spec.id == 10105 and collected == 13 and rising and same_column and not via:
+        from tasks.explore.minigames.chick_west_return import west_landed, west_spread, west_stack
+
+        west = west_stack(spec, target, remaining, height, total, collected, rising, same_column, via)
     roof = False
     if spec.id == 20010 and collected == 4 and rising and same_column and not via:
         from tasks.explore.minigames.chick_roof import landed_on_roof, roof_stack, roof_view
 
         roof = roof_stack(spec, target, remaining, height, total)
     last_view = takeoff = None
-    if ledge:
+    if ledge or west:
         history = deque(maxlen=3)
     pulses = 0
     blocked = 0
@@ -486,27 +491,36 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             return None
         if settling is not None and not settling.reached():
             continue
-        if ledge or roof:
+        if ledge or west or roof:
             prior_image, last_view = last_view, ui.device.image
         if not _active(ui):
+            if west:
+                history.clear()
+                takeoff = None
             last = None
             continue
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or fix.plane != spec.plane or not fix.local
                 or fix.similarity < .68 or fix.inlier < .42):
+            if west:
+                history.clear()
+                takeoff = None
             last = None
             continue
         count = _score(ui, total)
-        if (roof or ledge) and takeoff is not None and count is not None and count > collected:
+        if (roof or ledge or west) and takeoff is not None and count is not None and count > collected:
             # A late pickup still needs a second reading, but even one
             # higher value retires the evidence for an extra launch.
             takeoff = None
         if count is None or count < collected:
+            if west:
+                history.clear()
+                takeoff = None
             last = None
             continue
         prior, last = last, (fix, count)
         prior_view, view = view, camera_check.observe(ui, fix) if camera_check else None
-        if ledge and vertical is None:
+        if (ledge or west) and vertical is None:
             if (prior is None or prior[1] != collected or count != collected
                     or math.dist(prior[0].position, fix.position) > .5):
                 history.clear()
@@ -540,8 +554,16 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             if takeoff is not None:
                 from tasks.explore.minigames.chick_ascent import landed_on_ledge
 
-                landed = landed_on_roof if roof else landed_on_ledge
+                landed = landed_on_roof if roof else west_landed if west else landed_on_ledge
                 if landed(takeoff, prior[0], fix, prior_image, last_view):
+                    if west:
+                        from tasks.combat.enemy import enemy_bars
+                        from tasks.explore.minigames.camps import _close_plate, _protected
+
+                        if (_protected(ui) or _close_plate(last_view) or enemy_bars(last_view)
+                                or ui.is_auto_fighting() or ui.is_field_combat() or ui.is_combo()
+                                or last_view is not ui.device.image or ui.appear(POPUP_CONFIRM) or not _active(ui)):
+                            return None
                     if budget.reached() or not ui.appear(CHICK_FLIGHT):
                         return None
                     logger.info(f'T05 pl={spec.id}: lifting from the verified landing at {fix.position}')
@@ -576,6 +598,9 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 takeoff = ledge_view(prior[0], fix, prior_image, last_view)
                 if takeoff is None:
                     takeoff = spread_above_ledge(history)
+                history.clear()
+            elif west:
+                takeoff = west_spread(history)
                 history.clear()
             elif roof:
                 takeoff = roof_view(prior[0], fix, prior_image, last_view)
@@ -804,6 +829,12 @@ def _collect(ui, spec, seeds):
             flight_window = None
         last_column = dest[:2]
         logger.info(f'T05 pl={spec.id}: seeds {count}/{total}')
+        if spec.id == 10105 and count == 16 and total == 19 and deferred and len(seeds) == 3:
+            from tasks.explore.minigames.chick_course import return_to_last_stack
+
+            if return_to_last_stack(ui, spec, ui.minimap.result, seeds, dest, height):
+                deferred.discard(seeds[0][:2])
+                logger.info('T05 pl=10105: eastern pickup confirmed, return to the last stack')
     returned = 0
     for _ in ui.loop(skip_first=False, timeout=Timer(8)):
         if ui.is_in_main() and not ui._mg_is_challenge_hud():

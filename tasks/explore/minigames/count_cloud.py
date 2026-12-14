@@ -1050,11 +1050,13 @@ def _count(ui, spec, total, gold, tolerance):
     taps = paused = 0
     falling = sunny = False
     trailing = between = None
-    opening = None
+    opening = afterglow = None
     if tracker.dense and spec.id == 20403 and total == 4 and tolerance == 32:
+        from tasks.explore.minigames.cloud_afterglow import Afterglow
         from tasks.explore.minigames.cloud_open_pair import OpeningPair
 
         opening = OpeningPair()
+        afterglow = Afterglow()
     lit = None
     start = time.monotonic()
     for _ in ui.loop(skip_first=False, timeout=24 + 16 * total):
@@ -1075,6 +1077,7 @@ def _count(ui, spec, total, gold, tolerance):
             score_digits.clear()
             if opening:
                 opening.reset()
+                afterglow = Afterglow()
             if between:
                 between.reset()
             previous = None
@@ -1088,6 +1091,7 @@ def _count(ui, spec, total, gold, tolerance):
             score_digits.clear()
             if opening:
                 opening.reset()
+                afterglow = Afterglow()
             if between:
                 between.reset()
             previous = None
@@ -1158,6 +1162,7 @@ def _count(ui, spec, total, gold, tolerance):
             continue
         previous = sample.copy()
         sunny = bool(flock) and sunlit_field(image)
+        fading = bool(afterglow and wave in (1, 2) and afterglow.light(image, sunny))
         if between and (sunny or wave != 3):
             between.reset()
         # 11:28 PL20406: 18 of 27 at dusk. The older search made one tap in wave 3
@@ -1169,7 +1174,8 @@ def _count(ui, spec, total, gold, tolerance):
         if sunny:
             tracker.last = None
             curls = None
-            sent = _sunlit_taps(ui, flock, image, now, confirmed and not falling, sunlit_flock)
+            search = afterglow.find if afterglow and wave in (1, 2) else sunlit_flock
+            sent = _sunlit_taps(ui, flock, image, now, confirmed and not falling, search)
             taps += sent
             if opening and wave in (1, 2):
                 if sent:
@@ -1177,7 +1183,8 @@ def _count(ui, spec, total, gold, tolerance):
                 else:
                     point = opening.observe(image, now, None, not confirmed or falling or flock[0].strikes >= GIVE_UP
                                             or time.monotonic() - now >= .3,
-                                            first=wave == 1 and taps == 0 and score == last_score == 0)
+                                            first=wave == 1 and taps == 0 and score == last_score == 0,
+                                            second=wave == 2)
                     if point and time.monotonic() - now < .3:
                         x, y = point
                         logger.info(f'T41 pl=20403: opening at {point}')
@@ -1185,7 +1192,7 @@ def _count(ui, spec, total, gold, tolerance):
                         flock[0].note(time.monotonic(), point)
                         taps += 1
             continue
-        if not dusk:
+        if not dusk and not fading:
             _interrupt(None, flock)
         overhead = camera == '154' and wave == total
         distant = (camera == '134' or (camera == '154' and not overhead)
@@ -1219,7 +1226,8 @@ def _count(ui, spec, total, gold, tolerance):
         point = tracker.pick(hits, now, tolerance, image=image, observe_only=observe_only)
         if opening and wave in (1, 2):
             point = opening.observe(image, now, point, observe_only or time.monotonic() - now >= .3,
-                                    first=wave == 1 and taps == 0 and score == last_score == 0)
+                                    first=wave == 1 and taps == 0 and score == last_score == 0,
+                                    second=wave == 2)
             if time.monotonic() - now >= .3:
                 point = None
         if tracker.dense and spec.id == 20403 and total == 4 and wave == 3 and tolerance == 32:
@@ -1242,13 +1250,13 @@ def _count(ui, spec, total, gold, tolerance):
             x, y = point
             ui.device.click(ClickButton((x - 3, y - 3, x + 3, y + 3), name=f'T41_{x // 32}_{y // 32}'))
             taps += 1
-        if dusk:
+        if dusk or fading:
             if point:
                 flock[0].note(time.monotonic(), point)
             # The older search earned 18 here on its own. Once two points are
             # lost the added search stands down a point before everything does.
             taps += _sunlit_taps(ui, flock, image, now, confirmed and not halted and flock[0].strikes < GIVE_UP - 1,
-                                 dusk_flock, int(bool(point)))
+                                 afterglow.find if fading else dusk_flock, int(bool(point)))
     return None
 
 

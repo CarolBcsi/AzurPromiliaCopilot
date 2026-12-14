@@ -331,7 +331,7 @@ MG_CLOUD_RESULT_FACE = Asset(
         ),
     )
 )
-# PL20404 checked gold chest on the completion panel
+# Checked gold chest on the completion panels at PL20404 and PL20406
 MG_CLOUD_RESULT_GOLD = Asset(
     path=_path_, name='MG_CLOUD_RESULT_GOLD',
     search=(689, 405, 727, 437),
@@ -341,6 +341,10 @@ MG_CLOUD_RESULT_GOLD = Asset(
         Template(
             area=(694, 409, 722, 432), color=(132, 160, 119)
             # source='~cloud_gold_masked.webp'
+        ),
+        Template(
+            frame=2, area=(694, 409, 722, 432), color=(172, 183, 122)
+            # source='~cloud_river_check_masked.webp'
         ),
     )
 )

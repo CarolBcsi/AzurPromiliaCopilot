@@ -78,3 +78,21 @@ def ledge_target(ui, spec, fix, seeds, height, last_column, flying, dest):
         return dest
     logger.info(f'T05 pl=10105: west seed verified at 12/19, return to stack from {p}')
     return BASE
+
+
+def return_to_last_stack(ui, spec, fix, remaining, previous, height):
+    """The single eastern pickup puts the last stack back within reach on the lower level."""
+    from tasks.explore.minigames.chick import _active
+
+    # 21:35:48: hovering over the stack at 15/19 did not collect
+    # anything. Moving east then produced 16/19 at (177.95,-459.35).
+    # Recheck the return on the new level only after a real pickup.
+    if (game_lang() != 'cn' or spec != minigame_spec(10105)
+            or previous != FAR[0] or height != FAR[0][2]
+            or sorted(remaining) != sorted(FAR[1:]) or fix.plane != spec.plane or not fix.local
+            or fix.position is None or not all(map(math.isfinite, fix.position))
+            or not math.dist(fix.position, FAR[0][:2]) <= 2. or not (fix.similarity >= .88 and fix.inlier >= .58)
+            or fix.camera is None or not math.isfinite(fix.camera) or not ui._has_nav_context()
+            or ui.appear(POPUP_CONFIRM) or not _active(ui)):
+        return False
+    return _passage(ui, spec, fix.position, FAR[1][:2])

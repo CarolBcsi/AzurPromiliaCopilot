@@ -159,7 +159,7 @@ def _companion_star(image, centre):
     return stars[0] if len(stars) == 1 else None
 
 
-def _bodies(image, *, storm=None, lightning=None):
+def _bodies(image, *, storm=None, lightning=None, rolling=None):
     """The small cloud floats above a violet shadow. The nearer one wears a blue ribbon."""
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return None
@@ -172,6 +172,7 @@ def _bodies(image, *, storm=None, lightning=None):
     near, far = [], []
     ribbon, detached = [], []
     split_ends, low_cloud = [], []
+    ribbons, shadows = [], []
     for (x, y, w, h, area), (cx, cy) in zip(stats[1:].tolist(), centres[1:]):
         if not (60 <= w <= 200 and 50 <= h <= 125 and .37 <= area/(w*h) <= .84):
             continue
@@ -182,6 +183,15 @@ def _bodies(image, *, storm=None, lightning=None):
         r, g, b = cv2.split(image[y:y+h+14, x:x+w].astype(np.int16))
         violet = ((b - r >= 18) & (b - g >= 16) & (g < 158) & (g > 40) & (r > 46)).astype(np.uint8)
         shapes = cv2.connectedComponentsWithStats(violet)[2][1:].tolist()
+        if rolling is not None:
+            from tasks.explore.minigames.cloud_violet import lower_shadow, tassel
+
+            if (260 <= centre[0] <= 445 and 316 <= centre[1] <= 345 and 132 <= w <= 172
+                    and 93 <= h <= 111 and 7200 <= area <= 10200 and tassel(shapes, w, h)):
+                ribbons.append(centre)
+            if (575 <= centre[0] <= 706 and 301 <= centre[1] <= 324 and 78 <= w <= 114
+                    and 56 <= h <= 71 and 3100 <= area <= 4700 and lower_shadow(image, centre, shapes, w, h)):
+                shadows.append(centre)
         if storm is not None:
             # 18:39:54. The far sheep was clear of the lightning,
             # while the nearer ribbon split into two separate ends.
@@ -238,6 +248,10 @@ def _bodies(image, *, storm=None, lightning=None):
         a, b = split_ends[0], low_cloud[0]
         if 248 <= b[0] - a[0] <= 287 and 8 <= a[1] - b[1] <= 22:
             lightning.append((a, b))
+    if (rolling is not None and len(ribbons) == len(shadows) == 1
+            and all(a == ribbons[0] for a in near) and all(b == shadows[0] for b in far)
+            and 253 <= shadows[0][0] - ribbons[0][0] <= 315 and 8 <= ribbons[0][1] - shadows[0][1] <= 23):
+        rolling.append((ribbons[0], shadows[0]))
     if len(near) != 1 or len(far) != 1:
         return None
     first, second = near[0], far[0]
@@ -252,16 +266,18 @@ class OpeningPair:
     def __init__(self):
         self.previous = None
         self.landing = None
+        self.rolling = None
         self.used = set()
 
     def reset(self):
-        self.previous = self.landing = None
+        self.previous = self.landing = self.rolling = None
 
-    def observe(self, image, now, tap, observe_only, *, first=False):
+    def observe(self, image, now, tap, observe_only, *, first=False, second=False):
         from tasks.explore.minigames.count_cloud import Cloud, _already_counted, _bank_star, _crowded
 
         old, self.previous = self.previous, None
         landing, self.landing = self.landing, None
+        prior, self.rolling = self.rolling, None
         if game_lang() != 'cn' or len(self.used) == 2:
             return tap
         if first and _jumping(image, tap):
@@ -275,7 +291,24 @@ class OpeningPair:
                     if point:
                         return point
         storm, lightning = [], []
-        pair = _bodies(image, storm=storm, lightning=lightning if old and old[4] else None)
+        rolling = [] if second and not first and 1 not in self.used else None
+        pair = _bodies(image, storm=storm, lightning=lightning if old and old[4] else None, rolling=rolling)
+        if rolling:
+            from tasks.explore.minigames.cloud_violet import violet_lead
+
+            near, far = rolling[0]
+            if tap and math.dist(tap, far) <= 98.:
+                self.used.add(1)
+            elif tap and math.dist(tap, near) <= 98.:
+                self.used.add(0)
+            cloud = Cloud(*far, 24, .9)
+            if not (_already_counted(image, cloud) or _bank_star(image, cloud) or _crowded(image, cloud, far)):
+                self.rolling = now, near, far
+                if prior and not tap and not observe_only and not pair and not storm and not lightning:
+                    point = violet_lead(image, prior, self.rolling)
+                    if point:
+                        self.used.add(1)
+                        return point
         shadow_only = not pair and bool(storm)
         if shadow_only:
             pair = storm[0][0]

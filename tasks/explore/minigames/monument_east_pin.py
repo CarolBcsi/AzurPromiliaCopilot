@@ -17,9 +17,17 @@ def east_pin(image, spec, here, camera, row):
             or camera is None or not abs(angle_diff(camera, 335.7)) <= 6.):
         return False
     x, y = row.center
-    if (not 906 <= x <= 938 or not 259 <= y <= 275 or not getattr(row, 'score', 0.) >= .95
+    if (not 906 <= x <= 950 or not 259 <= y <= 275 or not getattr(row, 'score', 0.) >= .95
             or not re.fullmatch(r'12[0-1][0-9]m', row.ocr_text or '') or not hasattr(row, 'box')):
         return False
+    if x > 938:
+        # 21:29:31–34: departure at (755.66,-149.68), 1207m centred
+        # at (943,267) with the star at (942,234). Along the east path
+        # a fixed marker's range cannot change faster than our displacement.
+        travel = math.dist(here, (755.66, -149.68))
+        if (abs(angle_diff(camera, 335.)) > 3. or abs(y - 267) > 4 or row.score < .98
+                or abs(int(row.ocr_text[:-1]) - 1207) > travel + .85):
+            return False
     left, top, right, bottom = row.box
     if (not 45 <= right - left <= 59 or not 17 <= bottom - top <= 28 or bottom >= 290
             or math.dist((x, y), ((left + right) / 2, (top + bottom) / 2)) > 1.):

@@ -25,6 +25,20 @@ def _scene(x, y, *, seed=15, marked=False):
     return a
 
 
+@pytest.mark.parametrize('bad', ['height', 'width', 'missing', 'dtype', 'grayscale'])
+def test_changed_frame_layout_interrupts_curl_and_pair_tracking(bad):
+    history = CurlHistory()
+    tracker = cloud.CloudTracker(dense=True)
+    tracker.distant = True
+    image = _scene(621, 335)
+    history.observe(tracker, image, [], 1., 32, 4, None, False)
+    assert history.frames and history.pair and history.wave == 4
+    invalid = {'height': image[:510], 'width': image[:, :748], 'missing': None,
+               'dtype': image.astype(np.float32), 'grayscale': image[:, :, 0]}[bad]
+    assert history.observe(tracker, invalid, [], 1.4, 32, 4, (605, 334), False) is None
+    assert not history.frames and history.pair is None and history.wave is None
+
+
 @pytest.mark.parametrize('bad', [
     'weak', 'first_star', 'middle_star', 'last_star', 'bank_star', 'decoy', 'wrong_core', 'missing', 'nearby',
     'crowd', 'old_crowd', 'slow', 'cut', 'same', 'earlier_tap', 'last_tap', 'watch_only', 'jump', 'wrong_way',

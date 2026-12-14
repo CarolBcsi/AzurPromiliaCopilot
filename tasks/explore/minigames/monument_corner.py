@@ -39,7 +39,15 @@ def _route(board, target):
         # triggered a jump. Leave from its west side towards the south.
         box = (892.802, -9.623, 245.22)
         if (target != (895.854, -18.089, 245.22) or target in board.raised
-                or box not in board.tablets or math.dist(origin, (891.49, -9.74)) > .65):
+                or box not in board.tablets):
+            return None
+        # 21:30:48: the verified push row was slightly farther south.
+        # The direct run slid past the switch and lost the press row.
+        if (math.dist(origin, (891.49, -9.74)) > .65
+                and not (math.dist(origin, (891.39, -10.51)) <= .25
+                         and 1.4 <= math.dist(origin, box[:2]) <= 2.1
+                         and board.raised == {(905.338, -17.86, 245.22)}
+                         and (907.93, -7.359, 245.78) in board.tablets)):
             return None
         return box, ((891.2, -11.6), (893.6, -12.9), (895., -15.7), (895.6, -16.76))
     box = (748.415, -147.263, 237.056)

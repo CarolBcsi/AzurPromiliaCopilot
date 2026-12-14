@@ -75,6 +75,10 @@ class CurlHistory:
         self.pair = None
 
     def observe(self, tracker, image, hits, now, tolerance, wave, tap, observe_only):
+        if getattr(image, 'shape', None) != (720, 1280, 3) or image.dtype != np.uint8:
+            self.frames.clear()
+            self.pair = self.wave = None
+            return None
         if self.wave != wave:
             self.frames.clear()
             self.wave = wave

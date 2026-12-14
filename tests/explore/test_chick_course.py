@@ -186,3 +186,70 @@ def test_collector_preserves_the_east_bottom_for_a_distinct_thirteenth_check(fie
         (11, course.WEST, True, False), (12, course.BASE, True, False), (13, course.STACK[1], False, True),
     ]
     assert sorted(seeds) == sorted((*course.STACK[1:], *course.FAR))
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'wrong_site', 'jp', 'other_column', 'missing', 'old_height', 'changed', 'inaccurate', 'no_camera',
+    'global', 'off_course', 'unknown', 'gate', 'popup', 'lost_hud', 'wall',
+])
+def test_last_stack_requires_the_verified_lower_pickup(field, monkeypatch, bad):
+    ui, spec = field
+    fix = replace(ui.fix, position=(177.95, -459.35), camera=220.4)
+    remaining = list(course.FAR[1:])
+    dest = course.FAR[0]
+    if bad == 'wrong_site':
+        spec = course.minigame_spec(10106)
+    if bad == 'jp':
+        monkeypatch.setattr(course, 'game_lang', lambda: 'jp')
+    if bad == 'other_column':
+        dest = course.BASE
+    if bad == 'missing':
+        remaining.pop()
+    if bad == 'changed':
+        remaining[0] = course.WEST
+    if bad == 'gate':
+        ui.nav_gate_at.side_effect = lambda _, p: 173. <= p[0] <= 175.
+    if bad == 'wall':
+        ui.nav_flight_clear_of_gates.return_value = False
+    if bad == 'popup':
+        ui.appear.side_effect = lambda _: True
+    if bad == 'lost_hud':
+        ui.appear.side_effect = lambda _: False
+    fix = replace(fix, **{
+        'no_camera': {'camera': None}, 'off_course': {'position': (171.02, -458.54)},
+        'unknown': {'position': None}, 'global': {'local': False}, 'inaccurate': {'inlier': .45},
+    }.get(bad, {}))
+    assert course.return_to_last_stack(ui, spec, fix, remaining, dest,
+                                       140.286 if bad == 'old_height' else dest[2]) is (bad is None)
+
+
+def test_new_height_reopens_the_final_column_after_a_return_pass(field, monkeypatch, clock):
+    ui, spec = field
+    seeds = [spec.object_world_pos(o) for o in spec.objects_by_tag('zz')]
+    ui.fix = replace(ui.fix, position=spec.pos[:2])
+    counts = iter((1, 2, 4, 5, 6, 8, 9, 10, 11, 12, 13, None, None, None, 15, None, 16, None))
+    stops = []
+
+    def pickup(ui, spec, target, total, collected, height, budget, **kw):
+        stops.append((collected, target, height))
+        value = next(counts)
+        p = {
+            11: APPROACHES[-1][0], 12: (157.05, -474.65), 13: (161.18, -475.34),
+            15: (161.79, -475.4), 16: (177.95, -459.35),
+        }.get(value, target[:2])
+        if value is None and collected == 13:
+            p = (161.78, -475.39)
+        if value is None and collected == 15:
+            p = (171.02, -458.54)
+        ui.fix = ui.minimap.result = replace(ui.fix, position=p, camera=220.)
+        ui.device.image = object()
+        clock.tick(.5)
+        return value
+
+    monkeypatch.setattr(chick, '_pick_up', pickup)
+    monkeypatch.setattr(chick, '_can_change_target', lambda *_: True)
+    assert chick._collect(ui, spec, seeds) == chick.FAILED
+    assert stops[-3:] == [
+        (15, course.FAR[1], 140.286), (15, course.FAR[0], 140.286), (16, course.FAR[2], 133.101),
+    ]
+    assert sorted(seeds) == sorted(course.FAR[1:])

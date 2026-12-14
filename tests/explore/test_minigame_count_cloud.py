@@ -575,6 +575,23 @@ def test_t41_shared_settlement_requires_both_anchors_and_follows_the_actual_door
     assert count_cloud._result_panel(transition) == (button, False)
 
 
+@pytest.mark.parametrize('star', [True, False])
+def test_20406_sunlit_gold_check_needs_the_illuminated_third_star(star):
+    # 21/27 showed a brighter gold lid. The tick was visible one
+    # frame before the animated third star reached its final position.
+    image = _settlement(star=star)
+    template = get_button(count_cloud.MG_CLOUD_RESULT_GOLD).templates[1]
+    image[409:432, 694:722] = template.image
+    for heading in (True, False):
+        if not heading:
+            image[164:222, 480:799] = 0
+        panel = count_cloud._result_panel(image)
+        if heading:
+            assert panel and panel[1] is star
+        else:
+            assert panel is None
+
+
 @pytest.mark.parametrize('count, taps, lit, chest, expected', [
     (11, 12, True, DONE, DONE),  # The last tap scored during the transition.
     (12, 12, True, FAILED, FAILED),
