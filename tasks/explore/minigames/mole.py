@@ -401,6 +401,8 @@ def _play(ui, spec, holes, stance=None):
     # (time, hole) of the last strike, until the score moves or the mole has dug back in
     struck = None
     strikes = 0
+    # Since when a kibo plate shows
+    plates = None
     next_sample = time.monotonic() + 4.
     clock = None
     end_frames = 0
@@ -448,8 +450,18 @@ def _play(ui, spec, holes, stance=None):
                 or not getattr(fix, 'local', True) or getattr(fix, 'plane', spec.plane) != spec.plane):
             sightings.clear()
             continue
-        if _protected(ui):
+        if ui.field_special_kibo() is not None or _close_plate(image):
             return SKIP
+        if ui.field_kibo_plates():
+            # PL12055 01:53: a firefly in the night forest matched the plate icon at .70-.72 for about a second and
+            # ended the round. Hold every input while a plate shows, a wild kibo that stays 2 s ends it.
+            plates = plates or now
+            if now - plates > 2.:
+                logger.info(f'T24 pl={spec.id}: kibo plate for 2 s, stopping without a strike')
+                return SKIP
+            sightings.clear()
+            continue
+        plates = None
         if enemy_bars(image) or ui.is_mounted() or ui.is_flying():
             logger.info(f'T24 pl={spec.id}: enemy or mount visible, stopping without a strike')
             return SKIP
