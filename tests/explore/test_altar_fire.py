@@ -39,10 +39,17 @@ def _session(monkeypatch, bad=None):
         ui.minimap.position = target[:2]
         return bad != 'blocked'
 
+    left = set()
+
     def read(_):
         gap, index = min((math.dist(pos, ui.minimap.position), i) for i, pos in bowls.items())
-        if gap > 2.2 or (index in ui.clicks and bad != 'stays'):
+        if gap > 2.2:
             return []
+        if index in ui.clicks and bad != 'stays':
+            # Live 05:20: the lit bowl offered 调查 again two seconds after the cast.
+            if bad != 'returns' or index not in left:
+                left.add(index)
+                return []
         row = _row('调查')
         row.button = index
         return [row] * (2 if bad == 'rows' else 1)
@@ -55,8 +62,9 @@ def _session(monkeypatch, bad=None):
     return ui, child, bowls
 
 
-def test_10174_six_bowls_from_the_inner_aisle(monkeypatch):
-    ui, child, bowls = _session(monkeypatch)
+@pytest.mark.parametrize('bad', [None, 'returns'])
+def test_10174_six_bowls_from_the_inner_aisle(monkeypatch, bad):
+    ui, child, bowls = _session(monkeypatch, bad)
     assert ui.solve_t09_spirit_steps(child) == DONE
     assert ui.clicks == [3, 5, 6, 8, 9, 10]
     for i in ui.clicks:

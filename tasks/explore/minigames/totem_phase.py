@@ -19,10 +19,14 @@ def fit_arc(samples):
         return None
     t, x, y = np.asarray(samples, dtype=np.float64).T
     if (not np.isfinite((t, x, y)).all() or t[-1]-t[0] > 1.9 or np.any(np.diff(t) < .09)
-            or np.any(np.diff(t) > .62) or not np.all((x >= 443) & (x <= 853) & (y >= 50) & (y <= 199))):
+            or np.any(np.diff(t) > .62) or not np.all((x >= 443) & (x <= 853) & (y >= 50) & (y <= 215))):
         return None
     angle = _PHASES[:, None] - _RATE * (t-t[-1])
-    residual = (649. + 191.*np.cos(angle) - x)**2 + (123. - 58.*np.sin(2.*angle) - y)**2
+    # PL10221 21:53: the same arc sat lower on the screen (heads down to y=203) as the camera rose with
+    # the tower. Fit the vertical centre of the eight with the phase, within 30 px of 123.
+    level = y + 58.*np.sin(2.*angle)
+    centre = np.clip(level.mean(axis=1), 93., 153.)
+    residual = (649. + 191.*np.cos(angle) - x)**2 + (level - centre[:, None])**2
     loss = residual.mean(axis=1)
     best = int(loss.argmin())
     if loss[best] > 13.**2 or residual[best].max() > 19.**2:
@@ -31,19 +35,31 @@ def fit_arc(samples):
     return float((phase % math.pi) / _RATE), 'left' if phase >= math.pi else 'right', math.sqrt(loss[best])
 
 
+# Release from the right turn. The live score counter (bottom left) gave the true outcome of 54 recorded
+# releases on PL10219, 10221, 10223 and 10224 (12-13/14). With tau the time from the press to the bird's next
+# centre crossing, fitted on the frames around it: from the right, 7 of 8 presses at tau .87-.99 stacked
+# (the turn itself is at .975), 4 of 17 at .71-.86. From the left, hits and misses overlapped at .75-.96.
+RIGHT_LEAD = .93
+_BOARDS = {
+    10219: ('12', 'TestDieDieLe_2'), 10221: ('16', 'TestDieDieLe_4'), 10222: ('20', 'TestDieDieLe_5'),
+    10223: ('17', 'TestDieDieLe_6'), 10224: ('14', 'TestDieDieLe_7'),
+}
+
+
 class CarrierTrack:
     """One approach per visible throw counter. A pause, missing head or discontinuity discards the track."""
 
-    def __init__(self):
+    def __init__(self, side='right'):
+        self.side = side
         self.samples = []
         self.pending = None
 
     @classmethod
     def for_board(cls, spec):
-        if game_lang() != 'cn' or spec.id != 10222 or spec != minigame_spec(10222):
+        if game_lang() != 'cn' or spec.id not in _BOARDS or spec != minigame_spec(spec.id):
             return None
         params = spec.parsed_params()
-        if (params.get('TargetMaxCount') != '20' or params.get('JengaArchiveName') != 'TestDieDieLe_5'
+        if ((params.get('TargetMaxCount'), params.get('JengaArchiveName')) != _BOARDS[spec.id]
                 or params.get('SculptureCreateHeight') != '0.7' or params.get('CameraUpHeight') != '0.35'):
             return None
         return cls()
@@ -59,32 +75,30 @@ class CarrierTrack:
             self.reset()
             return None
         x, y = point
-        t = now - .25 * interval
-        if (not 443 <= x <= 853 or not 50 <= y <= 199
+        # The right lead was measured on receipt times, the left one on the estimated capture time.
+        t = now if self.side == 'right' else now - .25 * interval
+        if (not 443 <= x <= 853 or not 50 <= y <= 215
                 or self.samples and not .09 <= t-self.samples[-1][0] <= .62):
             self.reset()
             return None
         if self.samples and math.dist(self.samples[-1][1:], point) < 3.:
             self.reset()
             return None
-        if self.samples and math.dist(self.samples[-1][1:], point) > 370.*(t-self.samples[-1][0]) + 15.:
+        # PL10221 21:53:33: (648,140) -> (754,83) in .25 s of receipt time. Receipt jitter needs a wider bound.
+        if self.samples and math.dist(self.samples[-1][1:], point) > 520.*(t-self.samples[-1][0]) + 20.:
+            # A jump starts a new track from this head rather than losing it.
             self.reset()
-            return None
         self.samples = self.samples[-3:] + [(t, x, y)]
-        if len(self.samples) < 3 or x > 512:
+        if len(self.samples) < 3 or (x > 512 if self.side == 'left' else x < 600):
             return None
         fitted = fit_arc(self.samples)
         if not fitted:
             return None
         crossing, side, error = fitted
-        # PL10223 and PL10224: the clearest right approaches missed
-        # much more often. Wait for a left turn with a consistent track.
-        if side != 'left':
+        if side != self.side:
             return None
-        # Times are measured on receipt of the frame. The left-handed
-        # successes closest to the model put the release about .78s
-        # ahead of the crossing, including the fall and input delay.
-        delay = crossing - (now-t) - .78
+        # The left lead of .78s came from the left-handed successes closest to the model.
+        delay = crossing - (now-t) - (RIGHT_LEAD if side == 'right' else .78)
         if not .055 <= delay <= .50:
             return None
         self.pending = side, error

@@ -148,13 +148,15 @@ def test_play_totem_retains_prompt_and_count_gates_without_marking_a_score(monke
             yield
 
     ui.loop.side_effect = frames
-    spec = minigame_spec(10220 if issue == 'gold' else 10223)
+    # PL10223 now waits for a fitted right turn (test_totem_phase). The single-pair gates
+    # remain on PL10220, whose tower already earned gold.
+    spec = minigame_spec(10220)
     assert totem.play_totem(ui, spec) == FAILED
     delays = [call.kwargs['builder'].delay - 45 for call in ui.device.touch_send.call_args_list]
     assert len(delays) == (2 if issue in ('none', 'gold') else 1)
     assert delays[0] == pytest.approx(284, abs=1.)
     if len(delays) == 2:
-        assert delays[1] == pytest.approx(128 if issue == 'gold' else 209, abs=1.)
+        assert delays[1] == pytest.approx(128, abs=1.)
     ui.device.click.assert_not_called()
     ui.device.key_back.assert_not_called()
     totem._finish_stack.assert_not_called()

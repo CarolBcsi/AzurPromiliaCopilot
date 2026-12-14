@@ -55,9 +55,21 @@ def _leg_height(ui, spec, walk, start, end, obstacles):
     return height
 
 
-def _position(ui, plane, *, released=False):
+def released(ui):
+    """PL10174 05:20: the row left during the cast and the lit bowl offered 调查 again two seconds later."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
+    for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=3)):
+        frame = ui.device.image
+        if getattr(frame, 'shape', None) != (720, 1280, 3) or not ui.is_in_main():
+            return False
+        if not any((r.ocr_text or '').replace(' ', '') in ('调查', '調べる')
+                   for r in OCR_MG_INTERACT.detect_and_ocr(frame)):
+            return True
+    return False
+
+
+def _position(ui, plane):
     last = None
     for _ in ui.loop(skip_first=False, timeout=Timer(4., count=3)):
         frame = ui.device.image
@@ -70,10 +82,6 @@ def _position(ui, plane, *, released=False):
         fix = ui.minimap.update(frame, rotation=False)
         if (fix.plane != plane or not fix.local or fix.position is None or fix.similarity < .68 or fix.inlier < .42):
             return None
-        if released and any((r.ocr_text or '').replace(' ', '') == '调查'
-                            for r in OCR_MG_INTERACT.detect_and_ocr(frame)):
-            last = None
-            continue
         view = frame[120:540:8, 240:1060:8].tobytes()
         if last and last[1] != view and math.dist(last[0], fix.position) <= .35:
             return fix.position
@@ -103,7 +111,7 @@ def approach_altar_fire(ui, spec, node, here):
     ordinal = plan.index(node)
     prev = plan[ordinal-1].idx if ordinal else None
     origin = fires[prev] if prev else totem
-    start = _position(ui, spec.plane, released=bool(prev))
+    start = _position(ui, spec.plane)
     if (start is None or math.dist(here, start) > .8 or math.dist(start, origin[:2]) > (2.3 if prev else 3.)
             or (prev and math.dist(start, _inside(fires, prev, 1.55)) > 1.2)):
         logger.info(f'T14 pl=10174: unconfirmed departure before fire {node.idx}')

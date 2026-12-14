@@ -279,15 +279,20 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
     return None
 
 
-def _quiet_entrance(ui):
+def _quiet_entrance(ui, plates=True):
     """PL10145: nearby wolves hit the player without triggering the auto-combat banner."""
     from tasks.combat.enemy import enemy_bars
     from tasks.explore.minigames.camps import _close_plate, _protected
 
-    return (ui.device.image is not None and ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
+    if not (ui.device.image is not None and ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
             and not ui.is_field_combat() and not ui.is_auto_fighting() and not ui.is_combo()
             and not ui.is_flying() and not ui.is_mounted() and not enemy_bars(ui.device.image)
-            and not _protected(ui) and not _close_plate(ui.device.image))
+            and not _close_plate(ui.device.image)):
+        return False
+    if plates:
+        return not _protected(ui, labelled=True)
+    # Only the far plates may still be in view. A special kibo still stops everything.
+    return ui.field_special_kibo() is None
 
 
 def _without_tracked_marker(rows, entrance=12062, image=None):
@@ -416,6 +421,38 @@ def _walk(ui, spec, position, radius=2.1):
             and (height is None or abs(height - position[2]) <= 3.))
 
 
+# Ground spots where the main pillar offered 开启 live. PL10194: 12-13 22:04 (274.01, -318.5),
+# 12-14 10:32 (274.01, -318.42), 11:25 (274.1, -317.84), 17:39 (274.08, -318.06), all west of the
+# plinth. On 12-15 05:21 a flight dropped the hero onto the plinth at (274.89, -317.91), 1.06 m
+# from the anchor, and no prompt came in 13 s, before or after facing it.
+_MAIN_STANDS = {10194: (274.05, -318.2)}
+
+
+def _from_stand(ui, spec, position, labels, entrance):
+    """Step to the verified spot, then read the prompt there before any facing pulse."""
+    from tasks.map.resource.resource import bearing
+
+    stand = _MAIN_STANDS[spec.id]
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.plane != spec.plane or fix.position is None or not getattr(fix, 'local', False)
+            or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, stand) > 4.):
+        return False
+    if math.dist(fix.position, stand) > .4:
+        ui._mg_move_to(spec.plane, (*stand, position[2]), threshold=.35, speed='walk', allow_fly=False, timeout=6.)
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _quiet_entrance(ui):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.plane != spec.plane or fix.position is None or not getattr(fix, 'local', False)
+                or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, stand) > .6):
+            return False
+    if _press(ui, position, labels, entrance=entrance):
+        return True
+    ui.camera_set(bearing(fix.position, position), threshold=15, trials=2)
+    if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _quiet_entrance(ui):
+        return False
+    return _press(ui, position, labels, entrance=entrance)
+
+
 def _interact_at_pillar(ui, spec, position, labels):
     """Try the existing row first. Turning away from an altar hides its interaction."""
     from tasks.map.resource.resource import angle_diff, bearing
@@ -431,8 +468,12 @@ def _interact_at_pillar(ui, spec, position, labels):
     guarded = entrance is not None
     if _press(ui, position, labels, entrance=entrance):
         return True
-    if guarded and not _quiet_entrance(ui):
+    # PL10199 05:17 (d15): the 加杜 herd 25 m behind the pillar was in view on arrival. Never press
+    # with its plates on screen, but turn towards the pillar first: on 12-14 that view held none.
+    if guarded and not _quiet_entrance(ui, plates=False):
         return False
+    if entrance in _MAIN_STANDS:
+        return _from_stand(ui, spec, position, labels, entrance)
     if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM) or _active(ui) != (labels == REPAIR):
         return False
     fix = ui.minimap.update(ui.device.image, rotation=False)
@@ -486,6 +527,28 @@ def _interact_at_pillar(ui, spec, position, labels):
         else:
             return False
     return _press(ui, position, labels, entrance=entrance)
+
+
+def _entrance_fight(ui, spec, origin):
+    """PL10145: the Lv.9 伶牙狼 pack at the pillar attacks on arrival (12-13 22:07, 12-14 10:33).
+    Answer only enemies that already fight, as the guard objective does, then walk back."""
+    from tasks.combat.enemy import enemy_bars
+
+    if spec.type != 14 or spec.plane != 100000 or game_lang() != 'cn':
+        return False
+    # The bars come and go as the wolves circle: 10:33 showed none on arrival, one bar 2 s later.
+    for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=4)):
+        if (not ui.is_in_main() or _active(ui) or ui.field_special_kibo() is not None
+                or ui.appear(POPUP_CONFIRM)):
+            return False
+        if enemy_bars(ui.device.image) or ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo():
+            break
+    else:
+        return False
+    logger.info(f'T14 pl={spec.id}: enemies fight at the entrance, answering them first')
+    if ui.field_fight(timeout=90, provoke=False, shiny_action='abort') != 'win':
+        return False
+    return _walk(ui, spec, origin, 2.2)
 
 
 def _rotary(ui, spec, pos, before, goals=()):
@@ -598,7 +661,8 @@ def altar(ui, spec: MinigameSpec):
         return FAILED
     entered = not _active(ui)
     if entered:
-        if not _interact_at_pillar(ui, spec, origin, START_ALTAR):
+        if (not _interact_at_pillar(ui, spec, origin, START_ALTAR)
+                and not (_entrance_fight(ui, spec, origin) and _interact_at_pillar(ui, spec, origin, START_ALTAR))):
             return FAILED
         if not ui.is_in_main():
             ui._mg_dismiss_intro(start_drawer=True)

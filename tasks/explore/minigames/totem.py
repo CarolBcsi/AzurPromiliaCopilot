@@ -65,6 +65,9 @@ OCR_STACK_CURRENT = Ocr((1097, 79, 1152, 140), name='OCR_STACK_CURRENT')
 OCR_STACK_MAX = Ocr((1180, 82, 1247, 136), name='OCR_STACK_MAX')
 OCR_STACK_SCORE = Ocr((731, 391, 784, 420), name='OCR_STACK_SCORE')
 OCR_STACK_RESULT = Ocr((700, 488, 783, 521), name='OCR_STACK_RESULT')
+# The five-digit score beside the height bar at the bottom left counts the carvings that stayed on the
+# tower (10223 09:20: 00001 -> 00002 on the GOOD of the 4th throw). The top-right 03/17 counts throws.
+OCR_STACK_STACKED = Ocr((118, 606, 280, 654), name='OCR_STACK_STACKED')
 
 
 def running(ui):
@@ -260,7 +263,9 @@ def _finish_stack(ui, spec, total):
         if ui.appear(POPUP_CONFIRM):
             return FAILED
         if ui.is_in_main():
-            return collect_result(ui, spec, gold=True) if exited and gold else FAILED
+            # A lower result still leaves its chests by the tower (10224 12:32: 宝箱 beside 拆除 after 6/14).
+            # Open them: they mark the challenge done even when gold must wait for another round.
+            return collect_result(ui, spec, gold=gold) if exited else FAILED
         if exited:
             continue
         door = _result_exit(ui.device.image)
@@ -272,10 +277,22 @@ def _finish_stack(ui, spec, total):
             goal = spec.target_3star_score
             gold = goal is not None and 0 < goal <= score
             logger.info(f'T16 pl={spec.id}: stack result {score}/{total}, gold requires {goal}, earned={gold}')
+            from tasks.explore.minigames.totem_demolish import remember_stack
+
+            remember_stack(ui, spec, score)
             ui.device.click(door)
             exited = True
         previous = score
     return FAILED
+
+
+def leftover_chest(ui):
+    """A standing tower from an earlier round with its lower-tier chest still unopened beside it."""
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
+        return False
+    return any((row.ocr_text or '').strip() == '宝箱' for row in OCR_MG_INTERACT.detect_and_ocr(ui.device.image))
 
 
 def play_totem(ui, spec):
@@ -287,9 +304,10 @@ def play_totem(ui, spec):
     if not 1 <= total <= 20:
         return FAILED
     verify_resume = spec.type == 16 and game_lang() == 'cn'
-    prefer_right = verify_resume and spec.id in (10219, 10221)
-    tower = TowerTop.for_board(spec) if verify_resume else None
     track = CarrierTrack.for_board(spec) if verify_resume else None
+    # The fitted right turn replaces the older single-pair timings and their tower shift.
+    prefer_right = verify_resume and spec.id in (10219, 10221) and track is None
+    tower = TowerTop.for_board(spec) if verify_resume and track is None else None
     ready_at = None
     count = 0
     ready = False
@@ -332,7 +350,10 @@ def play_totem(ui, spec):
                     ready = True
                     if ready_at is None:
                         ready_at = time.monotonic()
-                    logger.info(f'T16 pl={spec.id}: verified {count}/{total} on the stack HUD')
+                    stacked = (OCR_STACK_STACKED.ocr_single_line(ui.device.image).strip()
+                               if count and getattr(ui.device.image, 'shape', None) == (720, 1280, 3) else '')
+                    logger.info(f'T16 pl={spec.id}: verified {count}/{total} on the stack HUD'
+                                + (f', stacked {stacked}' if stacked else ''))
                     ui.device.stuck_record_clear()
                 last_count = seen
                 frame_start = time.monotonic()

@@ -39,3 +39,17 @@ class TestPlate:
         # Daylight, the plate of a 嘟噜 over bright wheat (the fourth template)
         plates = kibo_plates(main.device.image)
         assert any(near(p, 422, 326) for p in plates)
+
+
+def test_a_plate_needs_its_level_box_left_of_the_icon():
+    """PL10222 17:02: a firefly over the night sky matched the icon at 0.71 with nothing left of it."""
+    import numpy as np
+
+    from tasks.kibo.plate import KiboPlate, has_label
+
+    sky = np.full((720, 1280, 3), 24, np.uint8)
+    plate = KiboPlate(icon=(892, 193), similarity=.71)
+    assert not has_label(sky, plate)
+    # 「Lv.14」: light strokes in a dark box
+    sky[189:198, 852:880:3] = 230
+    assert has_label(sky, plate)

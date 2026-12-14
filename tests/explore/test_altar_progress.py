@@ -368,6 +368,7 @@ def test_pillar_turn_still_requires_two_matching_rows(monkeypatch):
 
 @pytest.mark.parametrize('case', [
     'wolves', 'wild', 'special', 'displaced', 'wrong_plane', 'late_combat', 'miss', 'single', 'ready', 'turn',
+    'herd',
 ])
 def test_10145_rechecks_displacement_and_the_camera_before_trying_again(monkeypatch, case):
     import numpy as np
@@ -378,9 +379,10 @@ def test_10145_rechecks_displacement_and_the_camera_before_trying_again(monkeypa
     ui.device.image = np.zeros((720, 1280, 3), np.uint8)
     ui.is_combo = ui.is_auto_fighting = ui.is_flying = ui.is_mounted = lambda: False
     ui.appear = lambda *a, **k: False
-    ui.field_kibo_plates = lambda: [object()] if case == 'wild' else []
-    ui.field_special_kibo = lambda: 'rare' if case == 'special' else None
     ui.camera_set = MagicMock()
+    # PL10199 d15: a far herd in the arrival view, gone once the camera faced the pillar.
+    ui.field_kibo_plates = lambda: [object()] if case == 'wild' or (case == 'herd' and not ui.camera_set.called) else []
+    ui.field_special_kibo = lambda: 'rare' if case == 'special' else None
     ui._mg_face_nearby = MagicMock()
     ui.is_field_combat = lambda: case == 'late_combat' and ui._mg_face_nearby.called
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [object()] if case == 'wolves' else [])
@@ -398,16 +400,19 @@ def test_10145_rechecks_displacement_and_the_camera_before_trying_again(monkeypa
     rows = iter([[_row('开启')]] + [[]] * 3)
 
     def prompts(_):
-        if case == 'ready' or case == 'turn' and ui.camera_set.call_count == 2:
+        if case == 'ready' or case in ('turn', 'herd') and ui.camera_set.call_count == 2:
             return [_row('开启')]
         if case == 'single' and ui.camera_set.call_count == 2:
             return next(rows)
         return []
 
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', prompts)
-    assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is (case in ('ready', 'turn'))
-    if case in ('wolves', 'wild', 'special', 'ready', 'wrong_plane'):
+    assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is (case in ('ready', 'turn', 'herd'))
+    if case in ('wolves', 'special', 'ready', 'wrong_plane'):
         assert not ui.moves and not ui.camera_set.called
+    elif case == 'wild':
+        # The plates stayed after the turn: nothing walked, nothing pressed.
+        assert not ui.moves and ui.camera_set.call_count == 1
     elif case == 'displaced':
         assert not ui.moves and not ui._mg_face_nearby.called
     elif case == 'late_combat':
@@ -415,7 +420,7 @@ def test_10145_rechecks_displacement_and_the_camera_before_trying_again(monkeypa
     else:
         assert ui.camera_set.call_count == 2
         assert ui.camera_set.call_args.args[0] == pytest.approx(167., abs=.5)
-    assert ui.clicks == (['开启'] if case in ('turn', 'ready') else [])
+    assert ui.clicks == (['开启'] if case in ('turn', 'ready', 'herd') else [])
 
 
 @pytest.mark.parametrize('bad', [
@@ -473,3 +478,69 @@ def test_12062_only_excludes_the_remote_tracked_marker_from_the_start_row(monkey
     assert ui.clicks == (['开启'] if bad is None else [])
     if bad is None:
         ui.camera_set.assert_not_called()
+
+
+@pytest.mark.parametrize('case', ['plinth', 'stand', 'far', 'stays'])
+def test_10194_reads_the_prompt_from_the_ground_west_of_the_plinth(monkeypatch, case):
+    """12-15 05:21: dropped on the plinth 1.06 m from the anchor, no 开启 before or after facing it."""
+    import numpy as np
+
+    spec = minigame_spec(10194)
+    origin = spec.object_world_pos(spec.objects_by_tag('main')[0])
+    ui = _ui(spec)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.is_combo = ui.is_auto_fighting = ui.is_flying = ui.is_mounted = lambda: False
+    ui.appear = lambda *a, **k: False
+    ui.field_kibo_plates = lambda: []
+    ui.camera_set = MagicMock()
+    ui._mg_face_nearby = MagicMock()
+    ui.minimap.position = {'plinth': (274.89, -317.91), 'stand': (274.1, -317.84),
+                           'far': (279.6, -318.6), 'stays': (274.89, -317.91)}[case]
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, local=True, plane=spec.plane, similarity=.95, inlier=.7)
+    monkeypatch.setattr(altar, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
+
+    def move(plane, pos, **kw):
+        assert not kw['allow_fly'] and kw['speed'] == 'walk'
+        ui.moves.append(pos)
+        if case != 'stays':
+            ui.minimap.position = pos[:2]
+        return True
+
+    ui._mg_move_to = move
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: (
+        [_row('开启')] if abs(ui.minimap.position[0] - 274.05) <= .1 else []))
+    assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is (case in ('plinth', 'stand'))
+    assert ui.clicks == (['开启'] if case in ('plinth', 'stand') else [])
+    assert len(ui.moves) == (1 if case in ('plinth', 'stays') else 0)
+    ui._mg_face_nearby.assert_not_called()
+
+
+@pytest.mark.parametrize('case', ['wolves', 'quiet', 'special', 'lost', 'jp'])
+def test_10145_answers_the_pack_that_attacks_at_the_entrance(monkeypatch, case):
+    """12-13 22:07 and 12-14 10:33: Lv.9 伶牙狼 with HP bars bit the hero at the pillar."""
+    import numpy as np
+
+    spec = minigame_spec(10145)
+    origin = spec.object_world_pos(spec.objects_by_tag('main')[0])
+    ui = _ui(spec)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.appear = lambda *a, **k: False
+    ui.is_combo = ui.is_auto_fighting = lambda: False
+    ui.is_field_combat = lambda: case != 'quiet' and not ui.field_fight.called
+    ui.field_special_kibo = lambda: 'rare' if case == 'special' else None
+    ui.field_fight = MagicMock(return_value='avoid' if case == 'lost' else 'win')
+    monkeypatch.setattr(altar, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
+    tries = []
+    monkeypatch.setattr(altar, '_interact_at_pillar', lambda *a: tries.append(a) or len(tries) > 1)
+    monkeypatch.setattr(altar, '_walk', lambda *a: True)
+    monkeypatch.setattr(altar, '_count', lambda *a, **k: None)
+    assert altar.altar(ui, spec) == FAILED
+    fought = case in ('wolves', 'lost')
+    assert ui.field_fight.call_count == fought
+    if fought:
+        assert ui.field_fight.call_args.kwargs == {'timeout': 90, 'provoke': False, 'shiny_action': 'abort'}
+    assert len(tries) == (2 if case == 'wolves' else 1)
+    assert all(t[2] == origin for t in tries)
