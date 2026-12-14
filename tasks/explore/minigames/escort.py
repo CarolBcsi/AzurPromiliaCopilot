@@ -1089,6 +1089,13 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
                 return FAILED
         elif not ui._mg_move_to(spec.plane, points['npc'], threshold=2.6, allow_fly=False, timeout=15.0):
             return FAILED
+        if spec.id in (20111, 20112) and game_lang() == 'cn':
+            from tasks.explore.minigames.dulu_fris_entry import fris_dialogue
+
+            entered = fris_dialogue(ui, spec)
+            if entered is False:
+                return FAILED
+    if entered is None:
         trigger = ui._mg_trigger_prompt(spec, keywords=('嘟噜回巢', '挑战开始', '对话'), wait_s=3.5)
         if trigger is None:
             from tasks.explore.minigames.dulu import retry_herd_dialogue
@@ -1134,6 +1141,12 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         if spec.id in (12054, 20115) and i < 2 and total == 3:
             early = short_rear(ui, spec, animal, side, behind, props)
         batch = flank or [(side, 2.0), (early, 3.25) if early else (behind, 1.5)]
+        if i == 0 and spec.id == 20002 and game_lang() == 'cn' and ui._has_nav_context():
+            from tasks.explore.minigames.dulu_west import west_approach
+
+            batch = west_approach(ui, spec, ordered, pen, budget)
+            if not batch:
+                return FAILED
         logger.info(f'T26 pl={spec.id}: approach {i + 1}/{total} at {animal[:2]} via {batch[0][0][:2]}, '
                     f'rear {batch[-1][0][:2]}')
         segmented = None

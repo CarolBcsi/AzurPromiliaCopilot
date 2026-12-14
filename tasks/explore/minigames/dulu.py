@@ -40,7 +40,7 @@ def marker_centres(image):
             yield x + 180, y + 120
 
 
-def _markers(image, *, include_distant=False):
+def _markers(image, *, include_distant=False, minimum=25):
     """Distinguish clamped edge hints from markers whose screen X carries a bearing."""
     clipped = []
     visible = False
@@ -60,7 +60,7 @@ def _markers(image, *, include_distant=False):
         if 2 <= distance <= 15:
             visible = True
             yield ChestIndicator((x, y), distance)
-        elif include_distant and 25 <= distance <= 70:
+        elif include_distant and minimum <= distance <= 70:
             # Only used to measure the bearing to the remaining spawn.
             # _herd_position still never walks toward a far marker.
             yield ChestIndicator((x, y), distance)
@@ -291,10 +291,22 @@ def _observe(ui, expected, reference=None, *, rear_spec=None):
             continue
         camera = fix.camera
         paired = reference is not None and game_lang() == 'cn'
-        if camera is None and not paired:
+        compass = rear_spec is not None and rear_spec.id == 20004
+        if camera is None and not paired and not compass:
             last_camera = None
             continue
-        if rear_spec and rear_spec.id == 20111 and paired:
+        if compass:
+            from tasks.explore.minigames.dulu_compass import east_bearing
+
+            markers = list(_markers(ui.device.image, include_distant=True, minimum=22))
+            measured = east_bearing(markers, fix)
+            paired = measured is not None
+            if paired:
+                camera = measured
+            elif len(markers) == 4 and sum(m.distance >= 22 for m in markers) == 3:
+                # Conflicting references cannot authorise a move.
+                camera = None
+        elif rear_spec and rear_spec.id == 20111 and paired:
             from tasks.explore.minigames.dulu_meadow import western_pair
 
             markers = list(_markers(ui.device.image, include_distant=True))
@@ -323,6 +335,10 @@ def _observe(ui, expected, reference=None, *, rear_spec=None):
             continue
         last_view = None
         point, turn = _track(markers, fix.position, camera, expected)
+        if rear_spec and rear_spec.id == 12054 and reference is not None and not paired:
+            # The far marker is the only stable bearing on the second
+            # drive. A raw cone can still support a camera check.
+            point = None
         # PL12054: the cone disappeared after a turn. Require two complete
         # pairs in the new view. Never combine one pair with one cone.
         if (last_camera is not None and last_reference == paired and abs(angle_diff(last_camera, camera)) < 8
@@ -666,11 +682,19 @@ def _step(ui, here, dest):
 
 def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, rear_plan=None, meadow=None):
     """Reacquire after each sidestep or push. Only the game counter can confirm arrival."""
+    from tasks.explore.minigames.dulu_compass import meadow_reference
+
+    compass = meadow_reference(ui, spawn, pen) if not (reference or rear_plan or meadow or props) else None
     expected = spawn[:2]
     last = None
     last_circle = False
     stalls = 0
     reviewed = False
+    north = None
+    if spawn[:2] == (-8.39, -481.398) and pen[:2] == (2.153, -492.812) and reference is not None:
+        from tasks.explore.minigames.dulu_gate import north_aim, north_pen, safe_step
+
+        north = north_pen(ui, spawn, pen, reference, props)
     if meadow:
         from tasks.explore.minigames.dulu_meadow import WEST, clear_entry, first_meadow, would_scatter
 
@@ -688,12 +712,17 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             animal = review_overlap(ui, spawn, pen, budget)
             if animal is False:
                 return False
-        if meadow or rear_plan:
-            animal = _reacquire(ui, expected, budget, reference, rear_spec=meadow or rear_plan[0])
+        if meadow or rear_plan or north or compass:
+            animal = _reacquire(ui, expected, budget, reference, rear_spec=meadow or north or compass or rear_plan[0])
             if not animal or budget.reached():
                 return False
         elif animal is None:
             animal = _reacquire(ui, expected, budget, reference)
+            if (not animal and last is not None and not last_circle and reference is None
+                    and spawn[:2] == (728.884, -78.418) and pen[:2] == (720.446, -110.24)):
+                from tasks.explore.minigames.dulu_ridge import recover_first
+
+                animal = recover_first(ui, spawn, pen, props, expected, last, budget)
         if not animal or budget.reached():
             logger.info('T26: no stable Dulu marker, checking the pen counter')
             return delivered()
@@ -707,6 +736,17 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             stalls = 0
         aim = _entry_aim(animal, pen, props)
         rear = _lineup(here, animal, aim)
+        if (rear and last is not None and not last_circle and reference is None and game_lang() == 'cn'
+                and spawn[:2] == (728.884, -78.418) and pen[:2] == (720.446, -110.24)):
+            from tasks.explore.minigames.dulu_ridge import east_review, recover_first
+
+            if east_review(here, last, expected, animal, ui.map_camera):
+                animal = recover_first(ui, spawn, pen, props, expected, last, budget, east=True)
+                if not animal or budget.reached():
+                    return False
+                here = ui.minimap.position
+                aim = pen
+                rear = None
         opening = None
         if rear_plan:
             spec, behind = rear_plan
@@ -718,7 +758,15 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                 if not opening:
                     return False
                 rear = None
+        bend = north_aim(here, animal, props, aim) if north and not opening else None
+        if bend:
+            aim = bend
+            rear = _lineup(here, animal, aim)
         reversing = rear is not None and last_circle and math.dist(rear, last) < 2.0
+        if (north or compass) and reversing:
+            # The old midpoint pushed inside the flight zone from the side.
+            logger.info(f'T26 pl={(north or compass).id}: stopping before reversing the northern flank')
+            return False
         if reversing or (meadow and ((rear is not None and would_scatter(here, animal, rear))
                                      or not clear_entry(ui, meadow, here, animal, aim, props))):
             # Opposite sidesteps on successive sightings indicate projection disagreement.
@@ -756,6 +804,9 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             # even if it runs off to one side or the fence blocks the rest of the line.
             destination = opening or _drive_target(here, animal, aim)
             action = 'drive'
+        if bend and (not safe_step(ui, north, here, animal, bend, destination, props, circle=last_circle)
+                     or budget.reached()):
+            return False
         logger.info(f'T26: {action} from {here} towards {destination}, Dulu={animal}, aim={aim[:2]}, '
                     f'pen gap={math.dist(animal, pen[:2]):.1f}m')
         _step(ui, here, destination)

@@ -1,0 +1,171 @@
+"""Recheck Guagua after coasting past the stool or stopping behind the Fris fence."""
+import math
+import time
+
+import cv2
+import numpy as np
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from assets.base.popup.asset import POPUP_CONFIRM
+from assets.story.asset import STORY_AUTO, STORY_HIDE
+from module.base.lang import game_lang
+from module.ocr.ocr import Ocr
+from tasks.explore.minigames.cage_route import _floor, _samples
+from tasks.explore.minigames.camp_chest import _saddle_colour
+from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.dulu import _flank_clearance
+from tasks.explore.minigames.purification_entry import _quiet
+from tasks.explore.minigames.race_fris_cone import _inner_cone
+from tasks.map.control.joystick import walk_pulse
+from tasks.map.control.waypoint import GotoController
+from tasks.map.resource.resource import angle_diff, bearing
+
+# NPC, measured stop facing away, end of the checked turn lane,
+# camera, facing before the correction, maximum pulse in milliseconds.
+_STOPS = {
+    20111: ((848.777, 1297.66, 172.73), (848.45, 1296.4), (848.66, 1297.21), 35., 226., 110),
+    20112: ((6.81, 1232.17, 245.065), (4.38, 1232.49), (5.34, 1232.73), 344., 304., 190),
+}
+_COAST = (849.37, 1298.01)
+# Keep the three interaction rows, excluding the "26" at (984,479)
+# that remained on screen after Guagua's row disappeared at 15:03:21.
+OCR_GUAGUA_ROWS = Ocr((735, 260, 982, 462), name='OCR_T26_GUAGUA_ROWS')
+
+
+def _lane(ui, spec, walk, start, end):
+    """Stay on a single dry segment, outside both the boxes and the animals' flight zone."""
+    props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850, 6040808)]
+    animals = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('qibo') if o.spawner == 112]
+    if (len(props) != 7 or len(animals) != 3 or math.dist(start, end) > 1.3
+            or _flank_clearance(start, end, props) < 1.65 or _flank_clearance(start, end, animals) < 6.75
+            or not ui.nav_flight_clear_of_gates(spec.plane, start, end)):
+        return False
+    line = walk.line(start, end)
+    if line.water or line.steep or line.is_blocked:
+        return False
+    floor = _floor(walk.mesh, start)
+    if floor is None or not math.isfinite(floor):
+        return False
+    for p in (start, *_samples(start, end, .1)):
+        height = _floor(walk.mesh, p)
+        if height is None or not abs(height - floor) <= .25 or ui.nav_gate_at(spec.plane, p):
+            return False
+    route = walk.mesh.route(start, end, heights=(floor, height), radius=.15)
+    return route.status == 'mesh' and route.points == [end]
+
+
+def _pose(ui, spec, walk, image):
+    if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.is_mounted()
+            or ui.joystick.is_down or ui.is_field_locked_on() or not ui.is_hp_bar()
+            or _saddle_colour(image) != 'white'):
+        return None
+    fix = ui.minimap.update(image, rotation=True)
+    here = fix.position
+    if (not fix.local or fix.plane != spec.plane or here is None or fix.rotation is None or fix.camera is None
+            or not all(map(math.isfinite, (*here, fix.rotation, fix.camera)))
+            or not (fix.similarity >= .9 and fix.inlier >= .48) or not _quiet(ui)):
+        return None
+    npc, _, _, expected, _, _ = _STOPS[spec.id]
+    y = _floor(walk.mesh, here)
+    tracked = ui.nav_height_here(here)
+    if (y is None or not abs(y - npc[2]) <= 1.05 or (tracked is not None and not abs(tracked - y) <= 1.25)
+            or ui.nav_gate_at(spec.plane, here) or ui.nav_gate_at(spec.plane, npc[:2])
+            or not ui.nav_flight_clear_of_gates(spec.plane, here, npc[:2])):
+        return None
+    # 15:01:56–58: the full cone alternated between 125° and 345°
+    # while the two disjoint inner rings both stayed near 344°.
+    inner = _inner_cone(ui.minimap, image, fix)
+    if (inner is None or not abs(angle_diff(inner, expected)) <= 6.
+            or (abs(angle_diff(inner, fix.camera)) > 6.
+                and not (spec.id == 20112 and 120. <= fix.camera <= 140.))):
+        return None
+    return here, inner, fix.rotation
+
+
+def _story_started(ui):
+    # The two verified 08:30 and 08:31 transitions took 6.98 and
+    # 6.87 seconds. Do not retry the click or wait out an empty HUD.
+    for _ in ui.loop(skip_first=False, timeout=Timer(9., count=3)):
+        if ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
+            return False
+        if not ui.is_in_main() and (ui.appear(STORY_AUTO) or ui.appear(STORY_HIDE)):
+            return True
+        if ui.is_in_main() and ui._mg_is_challenge_hud():
+            return True
+    return False
+
+
+def fris_dialogue(ui, spec):
+    """None retains the usual entry at other poses. True only hands off to the existing story checks."""
+    if spec.id not in _STOPS or game_lang() != 'cn' or not ui._has_nav_context():
+        return None
+    npc, stop, end, _, facing, duration = _STOPS[spec.id]
+    origin = ui.minimap.position
+    if origin is None or (math.dist(origin, stop) > .3
+                          and not (spec.id == 20111 and math.dist(origin, _COAST) <= .3)):
+        return None
+    if (spec.type != 26 or spec.plane != 101000 or spec != minigame_spec(spec.id)
+            or [spec.object_world_pos(o) for o in spec.objects_by_tag('npc') if o.spawner == 6041161] != [npc]):
+        return False
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return False
+    last = stepped = None
+    hp = 0.
+    deadline = Timer(9., count=4).start()
+    for _ in ui.loop(skip_first=False, timeout=deadline):
+        stamp = time.monotonic()
+        frame = ui.device.image
+        pose = _pose(ui, spec, walk, frame)
+        if pose is None:
+            return False
+        here, camera, rotation = pose
+        health = ui.hp_ratio()
+        if not .45 < health <= 1. or health < hp:
+            return False
+        hp = health
+        near = math.dist(here, stop) <= .28
+        if stepped is not None:
+            if math.dist(here, stepped) > 1.3 or math.dist(here, end) > 1.15:
+                return False
+        elif not near and not (spec.id == 20111 and math.dist(here, _COAST) <= .28):
+            return False
+        sample = frame[120:540:8, 240:1060:8]
+        if last and np.count_nonzero(cv2.absdiff(last[4], sample).max(axis=2) > 20) < 8:
+            continue
+        rows = OCR_GUAGUA_ROWS.detect_and_ocr(frame)
+        if rows and (len(rows) != 1 or rows[0].ocr_text.strip() != '对话' or not rows[0].score >= .9
+                     or not math.dist(rows[0].center, (809, 364)) <= 9.):
+            return False
+        if ui.device.image is not frame or deadline.reached():
+            return False
+        if time.monotonic() - stamp > .65:
+            last = None
+            continue
+        previous, last = last, (stamp, here, camera, rotation, sample.copy(), rows[0].center if rows else None)
+        if (not previous or not 0. < stamp - previous[0] <= 1.6 or math.dist(here, previous[1]) > .2
+                or abs(angle_diff(camera, previous[2])) > 5. or abs(angle_diff(rotation, previous[3])) > 9.
+                or bool(rows) != bool(previous[5])):
+            continue
+        gap = math.dist(here, npc[:2])
+        error = abs(angle_diff(rotation, bearing(here, npc)))
+        if rows:
+            if (not .35 <= gap <= 2.25 or error > 60. or math.dist(previous[5], rows[0].center) > 5.
+                    or (stepped is not None and (math.dist(here, stepped) < .15
+                                                 or not _lane(ui, spec, walk, stepped, here)))):
+                return False
+            if time.monotonic() - stamp > .65 or deadline.reached():
+                return False
+            ui.device.click(rows[0].button)
+            return _story_started(ui)
+        if stepped is not None or not near:
+            continue
+        if (error < 135. or abs(angle_diff(rotation, facing)) > 10. or not _lane(ui, spec, walk, here, end)
+                or time.monotonic() - stamp > .65 or deadline.reached()):
+            return False
+        logger.info(f'T26 pl={spec.id}: turn back towards Guagua from {here}')
+        walk_pulse(ui.device, angle_diff(bearing(here, end), camera + GotoController.CONE_OFFSET), duration)
+        stepped, last = here, None
+    return False

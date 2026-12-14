@@ -2076,6 +2076,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 fresh_20237 = not active()
             investigated = investigate(pos, child or i > 0,
                                        verify_third=bool(fresh_20237 and i == 2 and short is True))
+            if not investigated and fresh_20237 and i == 2 and not short and node.idx == 3:
+                from tasks.explore.minigames.fire_third import face_third
+
+                turned = face_third(self, spec, walk, node)
+                if turned is not None:
+                    if not turned or not investigate(pos, True, verify_third=True):
+                        return FAILED
+                    investigated = True
             if not investigated and spec.id == 20239 and node.idx == 1 and not child and i > 0:
                 from tasks.explore.minigames.fire_facing import face_second_fire
 

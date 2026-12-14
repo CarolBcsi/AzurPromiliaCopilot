@@ -21,6 +21,7 @@ from tasks.map.resource.resource import angle_diff, bearing
 
 NORTH_STOP = (282., 619.76)
 STANCE = (284., 620.)
+DRIFT = (284.66, 620.47)
 
 
 def safe_third_read(ui):
@@ -31,6 +32,62 @@ def safe_third_read(ui):
             and not ui.is_flying() and not ui.is_mounted() and not ui.is_field_combat() and not ui.is_combo()
             and not ui.is_auto_fighting() and not ui.is_field_locked_on() and not enemy_bars(image)
             and not _protected(ui) and not _close_plate(image) and ui.is_hp_bar() and .98 <= ui.hp_ratio() <= 1.)
+
+
+def face_third(ui, spec, walk, node):
+    """PL20237: the last half metre of drift hid 调查. Turn once and require a new prompt."""
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    if (game_lang() != 'cn' or spec != minigame_spec(20237) or node.idx != 3 or node.spawner != 6021522
+            or not ui._has_nav_context() or not walk or walk.plane != spec.plane or ui.minimap.position is None
+            or math.dist(ui.minimap.position, DRIFT) > .25):
+        return None
+    plan = solve_t09_pillar_toggles(spec)
+    if not plan or [o.idx for o in plan] != [0, 1, 3] or node != plan[-1]:
+        return False
+    target = spec.object_world_pos(node)
+    others = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('sz') if o != node]
+    previous = last_view = origin = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(8., count=4)):
+        if not safe_third_read(ui):
+            return False
+        image = ui.device.image
+        fix = ui.minimap.update(image, rotation=True)
+        p = fix.position
+        if (not fix.local or fix.plane != spec.plane or p is None or fix.rotation is None or fix.camera is None
+                or not all(map(math.isfinite, (*p, fix.rotation, fix.camera)))
+                or not (fix.similarity >= .86 and fix.inlier >= .5) or ui.nav_height_here(p) is None
+                or ui.nav_gate_at(spec.plane, p) or ui.nav_gate_at(spec.plane, target[:2])
+                or not _clear_approach(ui, spec, walk, p, target, others) or _protected(ui) or _close_plate(image)
+                or not .55 <= math.dist(p, target[:2]) <= 1.25 or any(math.dist(q, p) < 2. for q in others)):
+            return False
+        sample = image[120:540:8, 240:1060:8]
+        if last_view is not None and np.count_nonzero(cv2.absdiff(sample, last_view).max(axis=2) > 20) < 8:
+            continue
+        last_view = sample.copy()
+        stable = (previous and math.dist(previous.position, p) <= .15
+                  and abs(angle_diff(previous.rotation, fix.rotation)) < 10.
+                  and abs(angle_diff(previous.camera, fix.camera)) < 7.)
+        previous = fix
+        direction = bearing(p, target)
+        error = abs(angle_diff(fix.rotation, direction))
+        if origin is not None:
+            if math.dist(p, origin) > .42:
+                return False
+            if stable and error <= 35.:
+                return True
+            continue
+        if (math.dist(p, DRIFT) > .25 or not 50. <= error <= 106. or not 40 <= fix.rotation <= 95
+                or abs(angle_diff(fix.camera, 6.)) > 16. or not .9 <= math.dist(p, target[:2]) <= 1.2):
+            return False
+        # A skill icon at y=473 is outside the interaction list.
+        if any(300 <= row.center[1] <= 428 for row in OCR_MG_INTERACT.detect_and_ocr(image)):
+            return False
+        if stable and safe_third_read(ui):
+            logger.info(f'T09 pl=20237: face the final fire at {direction:.0f}° after coasting to {p}')
+            walk_pulse(ui.device, direction - fix.camera - GotoController.CONE_OFFSET, 125)
+            origin, previous = p, None
+    return False
 
 
 def _north_path(ui, spec, walk, start, end, fires):

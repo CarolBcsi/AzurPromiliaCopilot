@@ -21,6 +21,9 @@ from tasks.map.resource.resource import angle_diff, bearing
 NPC = (-7.744, 502.186, 102.137)
 FIRST = (-11.5, 506.162, 101.553)
 TURNS = ((-4.65, 483.7), (-4.55, 500.1), (-5.83, 501.45))
+NORTH_STOP = (-10.2, 485.84)
+SOUTH = (-10.2, 484.4)
+FENCE = (-7.869, 486.404)
 
 
 def _lane(ui, walk, a, b, props, height):
@@ -47,6 +50,19 @@ def _standing(fix):
     return (math.dist(p, TURNS[-1]) <= .4 and math.dist(p, NPC[:2]) <= 2.45
             and math.dist(p, FIRST[:2]) >= 6.75 and fix.rotation is not None
             and abs(angle_diff(fix.rotation, bearing(p, NPC))) <= 65.)
+
+
+def _south_route(view, here):
+    """14:44:39: the first chord missed the fence by just 1.36 m. Back up before turning east."""
+    ui, spec, walk = view.ui, view.spec, view.walk
+    if (not all(map(math.isfinite, here)) or math.dist(here, NORTH_STOP) > .4
+            or FENCE not in view.props or not ui.nav_flight_clear_of_gates(spec.plane, here, TURNS[0])
+            or not 1. <= dulu._flank_clearance(here, TURNS[0], [FENCE]) < 1.65
+            or not _lane(ui, walk, here, SOUTH, view.props, spec.pos[2])):
+        return False
+    # Preflight the full southward leg and the original three legs before the first input.
+    legs = [(SOUTH, .3), (TURNS[0], 1.), (TURNS[1], 1.), (TURNS[2], .4)]
+    return bool(dulu._flank_batch(ui, spec, here, legs, view.props))
 
 
 class _Approach:
@@ -174,9 +190,10 @@ def approach_guagua(ui, spec, approach):
     """True after one measured talk click. None retains the ordinary approach for unrelated cases."""
     if spec.id != 12040 or game_lang() != 'cn' or not hasattr(ui, 'device'):
         return None
-    if (spec != minigame_spec(12040) or not approach or not ui._has_nav_context()
+    if (spec != minigame_spec(12040) or not ui._has_nav_context()
             or ui.minimap.plane != spec.plane or ui.minimap.position is None
-            or approach != dulu.pen_flank(ui, spec) or tuple(p[:2] for p, _ in approach) != TURNS
+            or approach != dulu.pen_flank(ui, spec)
+            or (approach is not None and tuple(p[:2] for p, _ in approach) != TURNS)
             or [spec.object_world_pos(o) for o in spec.objects_by_tag('npc')] != [NPC]
             or FIRST not in [spec.object_world_pos(o) for o in spec.objects_by_tag('qibo') if o.spawner == 112]):
         return False
@@ -185,10 +202,23 @@ def approach_guagua(ui, spec, approach):
     if mesh is None or mesh.vertex_y is None or mesh.tags is None:
         return False
     view = _Approach(ui, spec, walk)
+    if approach is None and not _south_route(view, ui.minimap.position):
+        return False
     with ui.joystick:
         fix = view.pair(ui.minimap.position)
         if not fix or approach != dulu.pen_flank(ui, spec):
             return False
+        if approach is None:
+            if not _south_route(view, fix.position):
+                return False
+            fix = view.leg(fix, SOUTH)
+            if not fix or math.dist(fix.position, SOUTH) > .3:
+                return False
+            resumed = dulu.pen_flank(ui, spec)
+            if not resumed or tuple(p[:2] for p, _ in resumed) != TURNS:
+                return False
+            logger.info(f'T26 pl=12040: clear of the southern fence at {fix.position}')
+            ui.nav_height_set(_floor(mesh, fix.position), fix.position)
         for end in TURNS:
             fix = view.leg(fix, end)
             if not fix:

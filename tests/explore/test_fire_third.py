@@ -136,6 +136,24 @@ def test_north_shelf_and_both_off_axis_stops_use_different_layers():
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'other', 'camera', 'frozen', 'late_wild', 'wild', 'large', 'lower', 'header', 'reset', 'global',
+    'weak', 'special', 'enemy', 'mount', 'combat', 'popup', 'single', 'wrong_row', 'stall', 'late_jump', 'gate',
+    'facing', 'wrong_angle', 'wrong_fire', 'lock', 'jp', 'wall',
+])
+def test_20237_after_coasting_turn_only_at_the_last_bowl(monkeypatch, bad):
+    ui = _session(monkeypatch, bad=bad)
+    ui.minimap.position = third.DRIFT if bad != 'other' else NORTH
+    ui.camera = 358. if bad != 'wrong_angle' else 130.
+    ui.rotation = 85.
+    node = PLAN[1] if bad == 'wrong_fire' else PLAN[2]
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr',
+                        lambda _: [SimpleNamespace(center=(896, 364 if bad == 'wrong_row' else 473))])
+    assert bool(third.face_third(ui, SPEC, load_walk(SPEC.plane), node)) is (bad is None)
+    assert ui.pulses == ([125] if bad in (None, 'late_wild', 'stall', 'late_jump') else [])
+    assert not ui.moves and not ui.clicked and not ui.chest_count
+
+
+@pytest.mark.parametrize('bad', [
     None, 'unverified', 'wrong_landing', 'stalled', 'row_lost', 'reset', 'no_chest', 'late_plate',
 ])
 def test_fresh_plan_only_reaches_the_third_bowl_after_two_confirmed_investigations(monkeypatch, bad):

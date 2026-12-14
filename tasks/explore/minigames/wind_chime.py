@@ -77,7 +77,7 @@ def safe_sprite_action(ui, start):
     return height is None or abs(height - start[2]) <= 3
 
 
-def _read_entry(ui, spec, start, timeout):
+def _read_entry(ui, spec, start, timeout, *, turned=False):
     """Wait for two consecutive exact readings at the sprite before tapping."""
     from tasks.explore.minigames.runner import find_safe_interact_row
     from tasks.explore.minigames.wind_contact import entry_risk
@@ -104,6 +104,8 @@ def _read_entry(ui, spec, start, timeout):
         if not hit:
             previous = None
             continue
+        if turned and (hit[0] != '调查' or not _sprite_badge(ui.device.image) or ui._has_nav_context() is not True):
+            return SKIP
         if hit[0] not in ENTRY_ROWS:
             return SKIP
         glimpsed = True
@@ -145,6 +147,14 @@ def start_trail(ui, spec, starter):
         return SKIP
     # PL10114 had a valid row at 1 m. Walking right through the sprite first
     # lost it on another run. A local fix and two exact reads govern the tap.
+    if spec.id == 10114 and game_lang() == 'cn':
+        from tasks.explore.minigames.wind_forest import face_first
+
+        turned = face_first(ui, spec, start)
+        if turned is not None:
+            if turned is not True:
+                return SKIP
+            return _read_entry(ui, spec, start, 4., turned=True) or SKIP
     row = _read_entry(ui, spec, start, 2.5)
     if row is not None:
         return row

@@ -250,3 +250,59 @@ def test_confirmed_12040_talk_keeps_the_verified_first_herd_route(field, monkeyp
     ui._mg_sprint_batch.assert_called_once_with(spec.plane, flank, timeout=14.)
     ui._mg_trigger_prompt.assert_not_called()
     drive.assert_not_called()
+
+
+@pytest.mark.parametrize('point,scale,yaw', [
+    ((-10.2, 485.84), 1., 0.), ((-10.2, 485.89), .82, -5.), ((-10.13, 485.84), 1.12, 4.),
+])
+def test_12040_back_up_south_only_when_the_actual_landing_cuts_the_fence(field, point, scale, yaw):
+    ui, spec = field
+    ui.minimap.position = point
+    ui.camera, ui.scale, ui.yaw = 65., scale, yaw
+    view = guagua._Approach(ui, spec, ui.nav_walk(spec.plane))
+    assert dulu.pen_flank(ui, spec) is None
+    assert 1.30 < dulu._flank_clearance(point, guagua.TURNS[0], view.props) < 1.40
+    assert dulu._flank_clearance(point, guagua.SOUTH, view.props) > 2.1
+    assert dulu._flank_clearance(guagua.SOUTH, guagua.TURNS[0], view.props) > 2.2
+    assert guagua.approach_guagua(ui, spec, None)
+    stops = [call.args[1] for call in ui.nav_height_set.call_args_list]
+    assert len(stops) == 4
+    assert all(math.dist(a, b) <= .3 for a, b in zip(stops, (guagua.SOUTH, *guagua.TURNS)))
+    assert all(dulu._flank_clearance(a, b, view.props) >= 1.65 for a, b in zip([point, *ui.positions], ui.positions))
+    assert ui.positions[0][1] < point[1] - .8
+    assert ui.read.call_count == 2
+    ui.device.click.assert_called_once_with('talk')
+    ui._mg_trigger_prompt.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    'outside', 'gate', 'first_turn', 'second_turn', 'stand', 'frozen', 'stalled', 'late_gate', 'plate', 'fall',
+])
+def test_12040_missing_direct_route_does_not_permit_an_unchecked_detour(field, monkeypatch, bad):
+    ui, spec = field
+    ui.minimap.position = (-10.2, 486.4) if bad == 'outside' else guagua.NORTH_STOP
+    assert not dulu.pen_flank(ui, spec)
+    if bad == 'gate':
+        ui.nav_gate_at.side_effect = lambda _, p: math.dist(p, guagua.SOUTH) < .15
+    if bad in ('first_turn', 'second_turn', 'stand'):
+        turn = guagua.TURNS[('first_turn', 'second_turn', 'stand').index(bad)]
+        ui.nav_flight_clear_of_gates.side_effect = lambda plane, a, b: b != turn
+    if bad == 'frozen':
+        ui.loop.side_effect = lambda **kwargs: range(4)
+    if bad == 'stalled':
+        guagua.walk_pulse.side_effect = None
+    if bad == 'late_gate':
+        ui.nav_flight_clear_of_gates.side_effect = lambda plane, a, b: not ui.positions or b != guagua.TURNS[1]
+    if bad == 'plate':
+        ui.field_kibo_plates.side_effect = lambda: ['wild'] if ui.positions else []
+    if bad == 'fall':
+        ui.nav_height_here.side_effect = lambda p: 94.
+    start = Mock()
+    monkeypatch.setattr(escort, '_start_herd', start)
+    assert escort.dulu_herding(ui, spec) == FAILED
+    assert guagua.walk_pulse.call_count == int(bad in ('stalled', 'late_gate', 'plate'))
+    ui.device.click.assert_not_called()
+    ui._mg_trigger_prompt.assert_not_called()
+    ui._mg_sprint_batch.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+    start.assert_not_called()

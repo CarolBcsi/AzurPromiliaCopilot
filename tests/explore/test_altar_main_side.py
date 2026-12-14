@@ -1,0 +1,229 @@
+"""Reproduce the two successful PL10202 stances and the later landing inside the pedestal."""
+import math
+from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import numpy as np
+import pytest
+
+from module.ocr.ocr import BoxedResult
+from tasks.explore.minigames import altar, altar_main_side as side, runner
+from tasks.explore.minigames.data import minigame_spec
+from tasks.map.control.waypoint import GotoController, MotionModel
+from tasks.map.resource.resource import angle_diff, bearing
+from tasks.map.route.walk import load_walk
+
+
+@pytest.fixture
+def field(monkeypatch):
+    ui = Mock()
+    spec = minigame_spec(10202)
+    ui.nav_walk.side_effect = load_walk
+    ui.nav_height_here.return_value = 189.97
+    ui.nav_flight_clear_of_gates.return_value = ui._has_nav_context.return_value = ui.is_hp_bar.return_value = True
+    ui.hp_ratio.return_value = 1.
+    for fn in (ui.appear, ui.is_world_dead, ui.is_field_locked_on, ui.is_fly_up_visible, ui.nav_gate_at,
+               ui.is_mounted, ui.is_flying, ui.is_field_combat, ui.is_auto_fighting, ui.is_combo):
+        fn.return_value = False
+    ui.joystick.is_down = False
+    ui.is_in_main.return_value = True
+    ui.field_special_kibo.return_value = None
+    ui.field_kibo_plates.return_value = []
+    ui.minimap.position = side.SOUTH
+    ui.camera = 156.
+    ui.rotation = 151.
+    ui.ok = True
+    ui.clock = 0.
+    ui.offsets = []
+    ui.delta = 120
+    ui.frames = 3
+    ui.change = lambda i: None
+    ui.row = BoxedResult((789, 353, 827, 376), '开启', .99)
+    ui.interaction = lambda: [ui.row] if len(ui.offsets) == 2 else []
+
+    def frames(skip_first, **kw):
+        assert not skip_first
+        for i in range(ui.frames):
+            ui.clock += .55
+            ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+            ui.device.image[335:420, 494:598] = (i % 2) * ui.delta
+            ui.change(i)
+            yield None
+
+    def move(device, angle, ms):
+        assert device is ui.device
+        heading = (angle + ui.camera + GotoController.CONE_OFFSET) % 360.
+        before = ui.minimap.position
+        travel = MotionModel.WALK_SPEED * ms / 1000.
+        rad = math.radians(heading)
+        ui.minimap.position = before[0] + travel * math.sin(rad), before[1] + travel * math.cos(rad)
+        ui.rotation = heading
+        ui.offsets.append((heading, travel))
+
+    ui.loop.side_effect = frames
+    ui.minimap.update.side_effect = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, local=ui.ok, plane=100000, camera=ui.camera, rotation=ui.rotation,
+        similarity=.96, inlier=.61)
+    monkeypatch.setattr(altar, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(side, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(side, 'time', SimpleNamespace(monotonic=lambda: ui.clock))
+    monkeypatch.setattr(side, '_saddle_colour', lambda _: 'white')
+    monkeypatch.setattr(side, 'walk_pulse', move)
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: ui.interaction())
+    yield ui, spec
+    ui.camera_set.assert_not_called()
+    ui._mg_face_nearby.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+    ui.field_fight.assert_not_called()
+
+
+def test_152059_back_to_the_pillar_steps_to_the_known_east_side(field):
+    ui, spec = field
+    assert altar._interact_at_pillar(ui, spec, side.MAIN, altar.START_ALTAR)
+    assert len(ui.offsets) == 2
+    assert ui.offsets[0][1] == pytest.approx(1.75, abs=.002)
+    assert ui.offsets[1][1] == pytest.approx(.18, abs=.002)
+    assert abs(angle_diff(ui.offsets[0][0], bearing(side.SOUTH, side.EAST))) < .2
+    assert math.dist(ui.minimap.position, side.ACTIVATE) < .22
+    assert math.dist(ui.minimap.position, side.MAIN[:2]) > 1.5
+    ui.device.click.assert_called_once()
+    assert ui.device.click.call_args.args[0].area == ui.row.box
+
+
+@pytest.mark.parametrize('bad', [None, 'only_one_empty', 'action_strip', 'high_score'])
+def test_square_hud_interruption_discards_the_prior_empty_read(field, bad):
+    ui, _ = field
+    ui.frames = 3 if bad == 'only_one_empty' else 4
+    box = (779, 333, 839, 394) if bad == 'action_strip' else (867, 441, 927, 502)
+    icon = BoxedResult(box, '?', .96 if bad == 'high_score' else .61)
+    ui.interaction = Mock(side_effect=[[], [icon], [], []])
+    reading = side._pair(ui, load_walk(100000), 'south')
+    assert bool(reading) == (bad is None)
+    assert ui.interaction.call_count == (2 if bad in ('action_strip', 'high_score') else ui.frames)
+    ui.device.click.assert_not_called()
+    assert not ui.offsets
+
+
+@pytest.mark.parametrize('bad', [
+    'one', 'frozen', 'falling', 'late', 'plate', 'rare', 'close', 'after', 'combat', 'auto', 'low_hp',
+    'world', 'mounted', 'flying', 'died', 'lock', 'held', 'gate', 'wall', 'height', 'no_mesh', 'off_stand',
+    'global', 'camera', 'no_facing', 'shift', 'too_close', 'early', 'wrong_row', 'other_row', 'late_click',
+    'no_row', 'one_row', 'duplicate', 'weak', 'off_centre', 'off_after', 'lost_after', 'unknown',
+])
+def test_ambiguous_stances_or_rows_never_reach_the_old_centre_walk(field, monkeypatch, bad):
+    ui, spec = field
+    if bad == 'one':
+        ui.frames = 1
+    if bad == 'frozen':
+        ui.delta = 0
+    if bad == 'close':
+        monkeypatch.setattr('tasks.explore.minigames.camps._close_plate', lambda _: True)
+    if bad == 'wall':
+        ui.nav_flight_clear_of_gates.return_value = False
+    if bad == 'no_mesh':
+        ui.nav_walk.side_effect = lambda _: None
+
+    def changes(i):
+        if bad == 'falling':
+            ui.device.image[108:552, 250:1020] = (i % 2) * 145
+        if i and bad == 'late':
+            ui.clock += 2.
+        if bad == 'after' and ui.offsets:
+            ui.field_special_kibo.return_value = 'rare'
+        if bad == 'lost_after' and len(ui.offsets) == 2:
+            ui.ok = False
+        if bad == 'off_after' and len(ui.offsets) == 2:
+            ui.minimap.position = (207.74, 278.31)
+        if not i or ui.offsets:
+            return
+        if bad == 'plate':
+            ui.field_kibo_plates.return_value = ['wild']
+        if bad == 'rare':
+            ui.field_special_kibo.return_value = 'rare'
+        if bad == 'combat':
+            ui.is_field_combat.return_value = True
+        if bad == 'auto':
+            ui.is_auto_fighting.return_value = True
+        if bad == 'low_hp':
+            ui.hp_ratio.return_value = .7
+        if bad == 'world':
+            ui.is_in_main.return_value = False
+        if bad == 'mounted':
+            ui.is_mounted.return_value = True
+        if bad == 'flying':
+            ui.is_flying.return_value = True
+        if bad == 'died':
+            ui.is_world_dead.return_value = True
+        if bad == 'lock':
+            ui.is_field_locked_on.return_value = True
+        if bad == 'held':
+            ui.joystick.is_down = True
+        if bad == 'gate':
+            ui.nav_gate_at.return_value = True
+        if bad == 'height':
+            ui.nav_height_here.return_value = 192.
+        if bad == 'off_stand':
+            ui.minimap.position = (208.1, 277.6)
+        if bad == 'global':
+            ui.ok = False
+        if bad == 'camera':
+            ui.camera = 332.
+        if bad == 'no_facing':
+            ui.rotation = None
+        if bad == 'shift':
+            ui.rotation = 125. if i == 1 else 151.
+        if bad == 'too_close':
+            ui.minimap.position = (207.8, 277.85)
+
+    ui.change = changes
+    if bad == 'early':
+        ui.interaction = lambda: [ui.row]
+    if bad == 'wrong_row':
+        ui.row.ocr_text = '调查'
+    if bad == 'other_row':
+        ui.row.ocr_text = '修复'
+    if bad == 'late_click':
+        ui.interaction = lambda: (setattr(ui, 'clock', ui.clock + 1.5) or [ui.row]) if len(ui.offsets) == 2 else []
+    if bad == 'no_row':
+        ui.interaction = lambda: []
+    if bad == 'one_row':
+        ui.interaction = Mock(side_effect=[[], [], [], [], [ui.row], [], []])
+    if bad == 'duplicate':
+        ui.interaction = lambda: [ui.row, ui.row] if len(ui.offsets) == 2 else []
+    if bad == 'weak':
+        ui.row.score = .7
+    if bad == 'off_centre':
+        ui.row = BoxedResult((826, 350, 864, 375), '开启', .99)
+    if bad == 'unknown':
+        ui.interaction = lambda: [BoxedResult((867, 441, 927, 502), '?', .61)]
+    assert not altar._interact_at_pillar(ui, spec, side.MAIN, altar.START_ALTAR)
+    ui.device.click.assert_not_called()
+    assert len(ui.offsets) <= 2
+
+
+@pytest.mark.parametrize('position', [side.ACTIVATE, (207.18, 279.79)])
+def test_both_original_activation_positions_retain_their_first_prompt(field, monkeypatch, position):
+    ui, spec = field
+    ui.minimap.position = position
+    press = Mock(return_value=True)
+    monkeypatch.setattr(altar, '_press', press)
+    assert altar._interact_at_pillar(ui, spec, side.MAIN, altar.START_ALTAR)
+    press.assert_called_once()
+    assert not ui.offsets
+
+
+@pytest.mark.parametrize('bad', ['jp', 'other', 'stale', 'position', 'no_nav'])
+def test_unrelated_sites_keep_the_normal_entry(field, monkeypatch, bad):
+    ui, spec = field
+    if bad == 'jp':
+        monkeypatch.setattr(side, 'game_lang', lambda: 'jp')
+    if bad == 'other':
+        spec = minigame_spec(10200)
+    if bad == 'stale':
+        spec = replace(spec, objects=spec.objects[:-1])
+    if bad == 'no_nav':
+        ui._has_nav_context.return_value = False
+    assert side.open_from_south(ui, spec, spec.pos if bad == 'position' else side.MAIN) is None
+    assert not ui.offsets

@@ -402,6 +402,12 @@ def _interact_at_pillar(ui, spec, position, labels):
     """Try the existing row first. Turning away from an altar hides its interaction."""
     from tasks.map.resource.resource import angle_diff, bearing
 
+    if spec.id == 10202 and labels == START_ALTAR and game_lang() == 'cn':
+        from tasks.explore.minigames.altar_main_side import open_from_south
+
+        handled = open_from_south(ui, spec, position)
+        if handled is not None:
+            return handled
     entrance = (spec.id if spec.id in (10145, 10199, 12062) and spec.plane == 100000
                 and labels == START_ALTAR and game_lang() == 'cn' else None)
     guarded = entrance is not None
