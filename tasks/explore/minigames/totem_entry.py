@@ -18,9 +18,9 @@ from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIELD_RETREAT_HP
 from tasks.explore.minigames.cage_route import _samples
-from tasks.explore.minigames.camps import _close_plate, _protected
+from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.data import minigame_spec
-from tasks.kibo.plate import kibo_plates
+from tasks.kibo.plate import has_label, kibo_plates
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
@@ -186,6 +186,22 @@ def _meadow_build_seam(image, x, y):
     return False
 
 
+def stack_guarded(ui, image, *, meadow=False, build=False):
+    """
+    Stacking attacks nothing (coordinator 12-15, as main's wind sign d50de867). A special kibo stops the
+    visit; a plain wild plate (10219 16:59/09:07: Lv.8 木灵苞 by the meadow) is logged and the entry goes on.
+    Enemy bars are checked by each caller and still stop it.
+    """
+
+    if ui.field_special_kibo() is not None:
+        logger.warning('T16: special kibo in the protection radius, leaving')
+        return True
+    plates = [p for p in ui.field_kibo_plates() if not hasattr(p, 'icon') or has_label(image, p)]
+    if plates or _close_plate(image) or (meadow and _meadow_plate(image, build=build)):
+        logger.info('T16: passive wild kibo plate near the pedestal, stacking only')
+    return False
+
+
 def _meadow_plate(image, *, build=False):
     # 09:07:04: the distant Lv.8 plate at (988,244) scored .636.
     # At dusk the same species crossed the pedestal at (695,259).
@@ -231,7 +247,7 @@ def _meadow_entry(ui, spec, base):
                 or not fix.similarity >= .68 or not fix.inlier >= .42 or abs(angle_diff(fix.camera, 335.)) > 12.
                 or ui.nav_gate_at(spec.plane, here) or ui.nav_gate_at(spec.plane, base[:2])
                 or not _pedestal_floor(ui, spec, here, base)
-                or _protected(ui, labelled=True) or _close_plate(image)):
+                or stack_guarded(ui, image)):
             return False
         gap = math.dist(here, base[:2])
         direction = bearing(here, base)
@@ -246,7 +262,7 @@ def _meadow_entry(ui, spec, base):
         if rows and (len(rows) != 1 or rows[0].ocr_text.strip() != '搭建祖赞卡之梯'
                      or not rows[0].score >= .9 or math.dist(rows[0].center, (849, 364)) > 10.):
             return False
-        if _meadow_plate(image, build=bool(rows)) or image is not ui.device.image:
+        if stack_guarded(ui, image, meadow=True, build=bool(rows)) or image is not ui.device.image:
             return False
         if time.monotonic() - stamp > .65:
             # A slow reading cannot authorise movement or a click. Only
@@ -323,7 +339,7 @@ def face_pedestal(ui, spec, base):
         fix = ui.minimap.update(ui.device.image, rotation=True)
         here = fix.position
         if (not fix.local or fix.plane != spec.plane or here is None or fix.similarity < .68 or fix.inlier < .42
-                or math.dist(here, base[:2]) > 2.2 or _protected(ui, labelled=True) or _close_plate(ui.device.image)
+                or math.dist(here, base[:2]) > 2.2 or stack_guarded(ui, ui.device.image)
                 or not _pedestal_floor(ui, spec, here, base)):
             return False
         view = ui.device.image[120:540:8, 240:1060:8].tobytes()

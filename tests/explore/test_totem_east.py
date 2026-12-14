@@ -32,9 +32,11 @@ def test_170212_confirm_the_upper_tent_then_recheck_the_rotated_action(monkeypat
     ui.nav_gate_at.return_value = bad == 'gate'
     ui.nav_height_here.return_value = 212.8 if bad == 'low' else 255.759
     ui.nav_flight_clear_of_gates.return_value = True
-    ui.field_special_kibo.return_value = 'rare' if bad == 'rare' else None
     pulse = Mock()
-    ui.field_kibo_plates.side_effect = lambda: [1] if bad == 'wild' or (bad == 'plate_after' and pulse.called) else []
+    # Stacking attacks nothing: only a special kibo stops it, a plain plate is logged.
+    ui.field_special_kibo.side_effect = lambda: 'rare' if bad in ('rare', 'wild') or (
+        bad == 'plate_after' and pulse.called) else None
+    ui.field_kibo_plates.return_value = []
     timer = SimpleNamespace(now=0.)
     monkeypatch.setattr(entry, 'time', SimpleNamespace(monotonic=lambda: timer.now))
     monkeypatch.setattr(entry, 'walk_pulse', pulse)
@@ -108,8 +110,8 @@ def test_eastern_shelf_turn_is_followed_by_two_independent_build_rows(monkeypatc
     ui.nav_gate_at.return_value = bad == 'gate'
     ui.nav_height_here.return_value = {'low': 212.8, 'stale': None}.get(bad, 255.759)
     ui.nav_flight_clear_of_gates.return_value = True
-    ui.field_special_kibo.return_value = 'rare' if bad == 'special' else None
-    ui.field_kibo_plates.return_value = [1] if bad == 'plate' else []
+    ui.field_special_kibo.return_value = 'rare' if bad in ('special', 'plate') else None
+    ui.field_kibo_plates.return_value = []
     pulse = Mock()
     monkeypatch.setattr(entry, 'walk_pulse', pulse)
     monkeypatch.setattr(entry, 'enemy_bars', lambda _: [])

@@ -18,9 +18,8 @@ from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.camp_chest import _saddle_colour
-from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.data import minigame_spec
-from tasks.explore.minigames.totem_entry import _pedestal_floor
+from tasks.explore.minigames.totem_entry import _pedestal_floor, stack_guarded
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController
 from tasks.map.minimap.minimap import MinimapTracker
@@ -87,7 +86,7 @@ def _pillow_view(ui, spec, image, *, turned=False):
             or not all(map(math.isfinite, (*p, fix.rotation)))
             or not (fix.similarity >= .86 and fix.inlier >= .5)
             or ui.nav_gate_at(spec.plane, p) or ui.nav_gate_at(spec.plane, _BASE[:2])
-            or not _pedestal_floor(ui, spec, p, _BASE) or _protected(ui, labelled=True) or _close_plate(image)):
+            or not _pedestal_floor(ui, spec, p, _BASE) or stack_guarded(ui, image)):
         return None
     gap = math.dist(p, _BASE[:2])
     error = abs(angle_diff(bearing(p, _BASE), fix.rotation))

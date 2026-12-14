@@ -40,7 +40,10 @@ def test_t16_face_base_once_then_require_a_stable_build_row(
     monkeypatch.setattr(totem_entry, 'walk_pulse', pulse)
     monkeypatch.setattr(totem_entry, 'enemy_bars', lambda _: [])
     monkeypatch.setattr(totem_entry, '_close_plate', lambda _: False)
-    ui.field_kibo_plates.side_effect = lambda: [1] if case == 'wild' or (case == 'plate_after' and pulse.called) else []
+    ui.field_kibo_plates.return_value = []
+    # Stacking attacks nothing: only a special kibo stops the entry, a plain plate is logged.
+    ui.field_special_kibo.side_effect = lambda: ('special',) if case in ('rare', 'wild') or (
+        case == 'plate_after' and pulse.called) else None
     i = 0
 
     def frames(skip_first, **kw):
@@ -110,7 +113,7 @@ def test_t16_jp_uses_original_localized_entry(monkeypatch):
     'after_drift', 'lower', 'gate', 'wall', 'bar', 'wild', 'special', 'close', 'weak', 'after_weak', 'after_wild',
     'combat', 'boss', 'hp', 'popup', 'flight', 'overlay', 'wrong_plane', 'global', 'low_fix', 'late', 'cached',
     'reset', 'remove', 'remove_then_build', 'rebuild', 'short', 'low_score', 'other', 'double', 'off_row',
-    'drift_row', 'unknown_then_build', None,
+    'drift_row', 'unknown_then_build', 'passive', None,
 ])
 def test_10219_northwest_landing_needs_two_fresh_build_rows_and_an_uncontested_pedestal(monkeypatch, bad):
     spec = minigame_spec(10219)
@@ -129,14 +132,17 @@ def test_10219_northwest_landing_needs_two_fresh_build_rows_and_an_uncontested_p
     ui.nav_gate_at.return_value = bad == 'gate'
     ui.nav_flight_clear_of_gates.return_value = bad != 'wall'
     ui.appear.side_effect = lambda button: button == totem_entry.POPUP_CONFIRM and bad == 'popup'
-    ui.field_special_kibo.return_value = 'rare' if bad == 'special' else None
-    ui.field_kibo_plates.side_effect = lambda: [1] if bad == 'wild' or (bad == 'after_wild' and ui.i > 1) else []
+    # Stacking attacks nothing: the former plate risks now come from a special kibo, a plain plate only logs
+    # ('passive': a wild plate, a close plate and the weak meadow plate on every frame).
+    ui.field_special_kibo.side_effect = lambda: 'rare' if bad in ('special', 'wild', 'close', 'weak') or (
+        bad == 'after_wild' and ui.i > 1) or (bad == 'after_weak' and ui.i == 3) else None
+    ui.field_kibo_plates.side_effect = lambda: [1] if bad == 'passive' else []
     clock = SimpleNamespace(now=0.)
     monkeypatch.setattr(totem_entry, 'time', SimpleNamespace(monotonic=lambda: clock.now))
     monkeypatch.setattr(totem_entry, 'game_lang', lambda: 'cn')
     monkeypatch.setattr('module.base.lang.game_lang', lambda: 'cn')
     monkeypatch.setattr(totem_entry, 'walk_pulse', Mock())
-    monkeypatch.setattr(totem_entry, '_close_plate', lambda _: bad == 'close')
+    monkeypatch.setattr(totem_entry, '_close_plate', lambda _: bad == 'passive')
     monkeypatch.setattr(totem_entry, 'enemy_bars', lambda _: [1] if bad == 'bar' else [])
     monkeypatch.setattr(totem_entry, 'boss_hp_ratio', lambda _: .9 if bad == 'boss' else None)
 
@@ -146,7 +152,7 @@ def test_10219_northwest_landing_needs_two_fresh_build_rows_and_an_uncontested_p
             clock.now = .5 * ui.i + (2. if bad == 'stale' and ui.i == 3 else 0.)
             ui.device.image = np.full((720, 1280, 3), 30, np.uint8)
             ui.device.image[120:280, 240:420] = 50 if bad == 'frozen' else 50 * ui.i
-            if bad == 'weak' or (bad == 'after_weak' and ui.i == 3):
+            if bad in ('weak', 'passive') or (bad == 'after_weak' and ui.i == 3):
                 ui.device.image[240:248, 984:992] = 210
                 ui.device.image[240:244, 956:967] = 219
             ui.device.click.assert_not_called()
@@ -195,7 +201,7 @@ def test_10219_northwest_landing_needs_two_fresh_build_rows_and_an_uncontested_p
     monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
     result = runner.WorldMinigames._t16_start(ui, spec, base)
     # 15:23:42: the exact build row is in reach whatever the facing ('old_heading').
-    assert result is (bad in (None, 'available', 'old_heading'))
+    assert result is (bad in (None, 'available', 'old_heading', 'passive'))
     if result:
         ui.device.click.assert_called_once_with('row1' if bad == 'available' else 'row3')
     else:
@@ -408,8 +414,10 @@ def test_10219_northern_build_tent_needs_new_reads_after_a_slow_ocr(monkeypatch,
     ui.loop.side_effect = frames
     monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
     monkeypatch.setattr(totem_entry, 'kibo_plates', plates)
-    assert totem_entry._meadow_entry(ui, spec, base) is (bad in (None, 'cold'))
-    if bad in (None, 'cold'):
+    # A plain plate, also the weak meadow one beside a hidden tent, is logged and the build goes on.
+    passive = (None, 'cold', 'hidden', 'plate', 'ordinary')
+    assert totem_entry._meadow_entry(ui, spec, base) is (bad in passive)
+    if bad in passive:
         ui.device.click.assert_called_once_with(2 if bad == 'cold' else 1)
     else:
         ui.device.click.assert_not_called()

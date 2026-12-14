@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from module.ocr.ocr import BoxedResult
-from tasks.explore.minigames import runner, totem_pillow as pillow
+from tasks.explore.minigames import runner, totem_entry, totem_pillow as pillow
 from tasks.explore.minigames.data import minigame_spec
 
 
@@ -49,7 +49,7 @@ def pillow_ui(monkeypatch):
     monkeypatch.setattr(pillow, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(pillow, '_pedestal_floor', lambda *a: True)
     monkeypatch.setattr(pillow, '_saddle_colour', lambda _: 'white')
-    monkeypatch.setattr(pillow, '_close_plate', lambda _: False)
+    monkeypatch.setattr(totem_entry, '_close_plate', lambda _: False)
     monkeypatch.setattr(pillow, 'enemy_bars', lambda _: [])
     monkeypatch.setattr(pillow, 'boss_hp_ratio', lambda _: None)
     monkeypatch.setattr(pillow, 'boss_active_layer_ratio', lambda _: None)
@@ -88,7 +88,7 @@ def test_025759_north_edge_needs_two_independent_views_before_and_after_turn(ent
         if bad != 'no_turn':
             ui.fix.rotation = 166.
         if bad == 'plate':
-            ui.field_kibo_plates.return_value = [1]
+            ui.field_special_kibo.return_value = 'special'  # a plain plate no longer blocks
 
     def changed():
         if bad == 'angle':
@@ -147,7 +147,7 @@ def test_recheck_both_inner_cones_and_a_new_build_row(entry, monkeypatch, bad, o
         if bad != 'no_turn':
             ui.fix.rotation = 222. if outer else 198.
         if bad == 'plate':
-            ui.field_kibo_plates.return_value = [1]
+            ui.field_special_kibo.return_value = 'special'  # a plain plate no longer blocks
 
     def changed():
         if bad == 'angle':
@@ -199,7 +199,7 @@ def test_184118_two_cones_after_eastern_overshoot_only_turn_to_reread(entry, mon
         if bad != 'still_away':
             ui.fix.rotation = 276.
         if bad == 'late_plate':
-            ui.field_kibo_plates.return_value = [1]
+            ui.field_special_kibo.return_value = 'special'  # a plain plate no longer blocks
 
     def rows(_):
         if bad == 'blocked':
@@ -239,7 +239,7 @@ def test_north_stop_needs_a_new_offer_after_the_turn(entry, monkeypatch, bad):
         if bad != 'no_turn':
             ui.fix.rotation = 157.
         if bad == 'plate':
-            ui.field_kibo_plates.return_value = [1]
+            ui.field_special_kibo.return_value = 'special'  # a plain plate no longer blocks
 
     def changed():
         if bad == 'motion':
@@ -283,7 +283,7 @@ def test_eastern_pillow_prompt_after_coasting(entry, monkeypatch, bad):
         if bad == 'near':
             ui.fix.position = (-96.88, 622.09)
         if bad == 'wild':
-            ui.field_kibo_plates.return_value = [1]
+            ui.field_special_kibo.return_value = 'special'  # a plain plate no longer blocks
         if bad == 'unclear':
             ui.fix.inlier = .4
         if bad == 'demolish':
@@ -357,11 +357,11 @@ def test_no_turn_or_tap_from_an_empty_or_unconfirmed_view(entry, monkeypatch, ba
         if bad == 'world':
             ui.is_in_main.return_value = False
         if bad == 'wild':
-            ui.field_kibo_plates.return_value = ['wild']
+            ui.field_special_kibo.return_value = 'special'  # a plain plate no longer blocks
         if bad == 'special':
             ui.field_special_kibo.return_value = 'rare'
         if bad == 'close':
-            monkeypatch.setattr(pillow, '_close_plate', lambda _: True)
+            ui.field_special_kibo.return_value = 'special'  # a plain close plate no longer blocks
         if bad == 'enemy':
             monkeypatch.setattr(pillow, 'enemy_bars', lambda _: [1])
         if bad == 'boss':
