@@ -744,6 +744,74 @@ def claim_escort_chest(ui: WorldMinigames, spec: MinigameSpec) -> bool:
     return False
 
 
+def chest_stances(mesh, chest, end, radius=1.7):
+    """Stances around the gold chest, the delivery side first, then alternately left and right of it."""
+    from tasks.explore.minigames.cage_route import _floor
+
+    first = math.atan2(end[0] - chest[0], end[1] - chest[1])
+    stances = []
+    for step in (0, 1, -1, 2, -2, 3):
+        angle = first + step * math.pi / 3
+        point = chest[0] + radius * math.sin(angle), chest[1] + radius * math.cos(angle)
+        if mesh is not None:
+            y = _floor(mesh, point)
+            if y is None or abs(y - chest[2]) > 1.2:
+                continue
+        stances.append((*point, chest[2]))
+    return stances
+
+
+def _left_chest_row(ui):
+    """One chest within 3 m by its indicator, and one chest row to tap."""
+    if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM) or _rescue_hud(ui):
+        return False
+    near = [i for i in chest_indicators(ui) if i.distance <= 3]
+    if len(near) != 1 or near[0].side:
+        return False
+    return len(ui.interact_rows(CHEST_INTERACTIONS)) == 1
+
+
+def claim_left_chest(ui: WorldMinigames, spec: MinigameSpec) -> bool:
+    """
+    Open the gold chest at its slot, left there by a delivery that already counted.
+
+    PL11004 (12-13 20:22) and PL11010 (12-14 21:43) both read rescued 1/1 and escorted 1/1, then the claim stopped:
+    1.9 m from the solid chest with its single 开启宝箱 row and a 2 m indicator on screen (11004), or on its rim at
+    0 m facing away, without a row (11010). Later visits found the cage open and empty, no rescue objectives.
+    """
+    from tasks.map.control.joystick import walk_pulse
+
+    chests, ends = spec.objects_by_tag('chest'), spec.objects_by_tag('trigger03')
+    if spec.type != 28 or len(chests) != 1 or chests[0].spawner != 50030 or len(ends) != 1:
+        return False
+    chest, end = spec.object_world_pos(chests[0]), spec.object_world_pos(ends[0])
+    here = ui.minimap.position
+    if here is None or math.dist(here, chest[:2]) > 6.:
+        logger.info(f'T28 pl={spec.id}: checking the delivery chest at {chest[:2]}')
+        if not ui._mg_move_to(spec.plane, end, threshold=2.5, allow_fly=False, timeout=60.):
+            return False
+        ui._mg_dismount()
+    walk = ui.nav_walk(spec.plane) if ui._has_nav_context() else None
+    for stance in chest_stances(getattr(walk, 'mesh', None), chest, end):
+        if not ui.is_in_main() or ui.is_field_combat() or ui.field_special_kibo() is not None:
+            return False
+        # The solid chest can stop the walk 1.9 m out. The row is still there.
+        ui._mg_move_to(spec.plane, stance, threshold=.6, speed='walk', allow_fly=False, timeout=8.)
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if getattr(fix, 'position', None) is None or math.dist(fix.position, chest[:2]) > 2.8:
+            continue
+        if not _left_chest_row(ui) and getattr(fix, 'camera', None) is not None:
+            # On the rim the character can face away from the lid. Turn towards it in place.
+            heading = bearing(fix.position, chest) - fix.camera - GotoController.CONE_OFFSET
+            walk_pulse(ui.device, heading, 120)
+            ui._mg_settle(.6)
+        if _left_chest_row(ui) and ui.interact_until_gone(CHEST_INTERACTIONS, wait=2.5, settle=.6):
+            logger.info(f'T28 pl={spec.id}: opened the gold chest left at the delivery from {fix.position}')
+            ui.chest_count += 1
+            return True
+    return False
+
+
 def _quiet_escort_fix(ui, spec):
     """A missing objective alone cannot distinguish a finished rescue from a late spawn."""
     from tasks.combat.enemy import enemy_bars
@@ -899,7 +967,12 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
             progress = _escort_progress(ui)
     if progress is None:
         logger.info(f'T28 pl={spec.id}: rescue objectives not visible at the cage')
-        return _quiet_escort(ui, spec, points)
+        result = _quiet_escort(ui, spec, points)
+        if result == DONE or not ui.is_in_main():
+            return result
+        # An open, empty cage without objectives: the delivery may have counted on an
+        # earlier visit, with its gold chest still waiting at the slot (PL11004, PL11010).
+        return DONE if claim_left_chest(ui, spec) else result
     if progress == (0, 0):
         # PL20398 has just one group but several Lv66 guards still fighting
         # after 80 s. Use a single bounded encounter with FieldCombat's guards.
@@ -967,8 +1040,8 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
     if spec.id == 11010 and game_lang() == 'cn' and progress == (1, 1):
         from tasks.explore.minigames.cage_delivery import claim_delivery
 
-        return DONE if claim_delivery(ui, spec, progress) else FAILED
-    return DONE if claim_escort_chest(ui, spec) else FAILED
+        return DONE if claim_delivery(ui, spec, progress) or claim_left_chest(ui, spec) else FAILED
+    return DONE if claim_escort_chest(ui, spec) or claim_left_chest(ui, spec) else FAILED
 
 
 def _herd_count(ui: WorldMinigames, total: int) -> int | None:
