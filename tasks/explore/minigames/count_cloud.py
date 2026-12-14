@@ -840,6 +840,15 @@ def _conversation(ui, accepted):
 
     rows = OCR_CLOUD_LINE.detect_and_ocr(ui.device.image)
     lines = [_text(r.ocr_text) for r in rows]
+    # PL20403: the first line can split at the comma. OCR returned
+    # the taller right fragment first, or mistook the left one for
+    # a separate speaker label. Only join these two adjacent boxes.
+    if not accepted and game_lang() == 'cn' and sorted(lines) == ['你怎么了', '呱呱']:
+        left, right = rows[lines.index('呱呱')], rows[lines.index('你怎么了')]
+        if (min(left.score, right.score) >= .95 and math.dist(left.center, (583, 518)) <= 6.
+                and math.dist(right.center, (663, 518)) <= 6. and abs(left.center[1] - right.center[1]) <= 3
+                and -8 <= right.box[0] - left.box[2] <= 5):
+            return '呱呱你怎么了', STORY_SCENE_LINE
     # In 90002802/05 a moving hand crosses the divider at (660, 560).
     # Keep the first question at y=518. Discard only the tiny divider
     # fragment between a known speaker and a complete expected reply.
