@@ -202,6 +202,17 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     chest_count = 0
 
+    def field_kibo_plates(self):
+        """
+        Plates of kibo around the character. Inside a running T03 / T29 challenge whose objective is confirmed, the
+        plates of its own enemies, and plates without a readable tag, are left out (challenge_plates.py).
+        """
+        plates = super().field_kibo_plates()
+        gate = getattr(self, '_mg_plate_gate', None)
+        if plates and gate is not None:
+            plates = gate.filter(self, plates)
+        return plates
+
     @contextmanager
     def _brake_before_landing(self, metres):
         """Stop boosting early for just this approach, preserving stricter flight settings."""

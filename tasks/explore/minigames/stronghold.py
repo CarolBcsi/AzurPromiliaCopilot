@@ -18,6 +18,8 @@ from tasks.map.keywords import WorldInteraction_30, WorldInteraction_120, WorldI
 from tasks.map.route.objects import load_objects
 from tasks.map.world.world import DONE, FAILED, SKIP
 
+# Screenshots in a row with another kibo's plate beside a running challenge before it is left alone
+PAUSE_FRAMES = 3
 OCR_STRONGHOLD_GROUPS = Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS')
 OCR_STRONGHOLD_TREASURE = Ocr((138, 279, 180, 305), name='OCR_STRONGHOLD_TREASURE')
 
@@ -761,6 +763,15 @@ def _watch_local_guard(ui, spec, spawns, fix, cleared, deadline):
 
 
 def clear_stronghold(ui, spec):
+    if spec.type == 29 and game_lang() == 'cn':
+        from tasks.explore.minigames.challenge_plates import challenge_gate
+
+        with challenge_gate(ui, spec):
+            return _clear_stronghold(ui, spec)
+    return _clear_stronghold(ui, spec)
+
+
+def _clear_stronghold(ui, spec):
     from tasks.combat.field import FIELD_ENGAGE
     from tasks.explore.minigames.camps import _close_plate
     from tasks.explore.minigames.stronghold_edge import guard_bout, guard_destination, upper_approach, upper_arrival
@@ -812,13 +823,32 @@ def clear_stronghold(ui, spec):
     local_review = False
     glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
     first_view = FirstView.for_site(spec) if game_lang() == 'cn' else None
+    paused = 0
     for _ in ui.loop(skip_first=False, timeout=220.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
         guard_close = ridge or rechecked or lookout or road or reviewed or local_review
         if (ui.field_special_kibo() is not None or ui.field_kibo_plates()
                 or (guard_close and _close_plate(ui.device.image))):
-            return SKIP
+            # PL11020 05:06: two 焰火雀 attacking while the group's own 火花雀 stood by with its plate. Once the
+            # objective is confirmed, plates of the group's species are its members (challenge_plates.py).
+            gate = getattr(ui, '_mg_plate_gate', None)
+            if (gate is None or ui.appear(POPUP_CONFIRM)
+                    or not (ui.is_combo() or ui.is_auto_fighting() or enemy_bars(ui.device.image))):
+                return SKIP
+            if not gate.confirmed:
+                # The heading and the treasure row are templates: a wing over the counter (PL11020 05:06, 0/1 read
+                # as 01/1) does not hide that the objective runs
+                gate.hud(ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75) and ui.appear(MG_STRONGHOLD_TREASURE))
+            verdict = gate.verdict(ui)
+            paused = paused + 1 if verdict == 'pause' else 0
+            if verdict == 'stop' or paused >= PAUSE_FRAMES:
+                return SKIP
+            if verdict == 'pause':
+                previous = None
+                continue
+        else:
+            paused = 0
         if glow is None:
             state = _objectives(ui, spec, len(guards))
         else:
@@ -1073,4 +1103,5 @@ def clear_stronghold(ui, spec):
             turned = outcome == 'turned'
         watching = guard, time.monotonic()
         previous = None
-    return FAILED
+    # Time up while another kibo stood beside the challenge: it is left alone
+    return SKIP if paused else FAILED
