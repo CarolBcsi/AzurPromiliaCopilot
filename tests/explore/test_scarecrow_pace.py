@@ -21,6 +21,42 @@ _MEASURED = {
 }
 
 
+@pytest.mark.parametrize('pl, path', [
+    (20396, [(0., 596.43, 729.19, 32.), (1.01, 593.85, 735., 356.),
+             (1.21, 593.81, 735.03, 353.), (1.41, 593.79, 735.06, 354.)]),
+    (20393, [(0., 428.28, 453.9, 4.), (1.42, 428.72, 453.86, 4.), (1.65, 428.97, 454.82, 3.),
+             (1.93, 428.97, 455.48, 0.), (2.26, 428.99, 454.8, 3.), (2.68, 429.02, 454.73, 2.)]),
+])
+@pytest.mark.parametrize('bad', [None, 'frozen', 'camera', 'weak', 'stale', 'turned_again'])
+def test_settle_after_skill_before_first_return(pl, path, bad):
+    spec = minigame_spec(pl)
+    anchor = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
+    pace = scarecrow_pace.GuardPace(spec, anchor, 4.196)
+    image = np.zeros((720, 1280, 3), np.uint8)
+    pace.record(1., 'skill')
+    if pl == 20396:
+        pace.record(2., 'attack')
+    for i, (t, x, z, view) in enumerate(path):
+        fix = SimpleNamespace(position=(x, z), camera=view, similarity=.96, inlier=.73)
+        if bad != 'frozen':
+            image[120:240, 240:420] = 30 * i
+        last = i == len(path)-1
+        if last and bad == 'camera':
+            fix.camera += 38.
+        if last and bad == 'weak':
+            fix.similarity = .8
+        if last and bad == 'stale':
+            assert pace.returning(fix, image, 8.) is None
+            return
+        assert pace.returning(fix, image, t+3.) is (last and bad in (None, 'turned_again'))
+    if bad == 'turned_again':
+        # A failed return still cannot be repeated in the same direction.
+        fix.position = x, z+1.6
+        assert pace.returning(fix, image, t+4.) is False
+        image[120:240, 240:420] = 255
+        assert pace.returning(fix, image, t+4.5) is False
+
+
 @pytest.mark.parametrize('bad', [
     None, 'duplicate', 'moving', 'camera', 'still_wrong', 'late', 'early', 'beyond', 'weak', 'missing', 'closer',
     'normal', 'reset',

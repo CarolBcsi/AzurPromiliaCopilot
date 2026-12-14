@@ -7,6 +7,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from module.base.lang import game_lang
+from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_pursuit import engaged_after_walk
 from tasks.explore.minigames.cage_route import WATERFALL_BANK, WATERFALL_STEPS, _bank_leg, _floor
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -33,12 +34,15 @@ class _BankWalk:
             if check():
                 if check == ui.is_world_dead:
                     ui.handle_world_dead()
+                if check == ui.is_world_combat:
+                    logger.info(f'T28 pl={self.target.ref}: bank interrupted by world combat')
                 return 'combat' if check == ui.is_world_combat else 'stuck'
         if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_flying() or ui.is_mounted()
                 or ui.NAV_FLY or ui.nav_flying or ui.joystick.is_down):
             return 'stuck'
         interrupted = ui.nav_interrupted()
         if interrupted:
+            logger.info(f'T28 pl={self.target.ref}: bank navigation interrupted ({interrupted})')
             return interrupted if interrupted in ('lost', 'timeout', 'combat') else 'stuck'
         fix = ui.minimap.update(image, rotation=False)
         here = fix.position
@@ -52,7 +56,16 @@ class _BankWalk:
         if not ui.is_hp_bar():
             return 'stuck'
         hp = ui.hp_ratio()
-        if not ui.FLEE_HP <= hp <= 1. or hp < self.peak_hp or engaged_after_walk(ui):
+        if not ui.FLEE_HP <= hp <= 1. or hp < self.peak_hp:
+            logger.info(f'T28 pl={self.target.ref}: bank health at {here} changed from {self.peak_hp:.3f} to {hp:.3f}')
+            return 'combat'
+        if engaged_after_walk(ui):
+            # 21:50:23: lossy captures reduced a thin bar to one row.
+            # Record the live evidence before the route releases the frame.
+            bars = [(bar.x, bar.y, bar.w, bar.h) for bar in enemy_bars(image)[:4]]
+            logger.info(f'T28 pl={self.target.ref}: bank contact at {here}, hp={hp:.3f}, '
+                        f'combo={ui.is_combo()}, field={ui.is_field_combat()}, '
+                        f'auto={ui.is_auto_fighting()}, bars={bars}')
             return 'combat'
         self.peak_hp = hp
         y, tracked = _floor(self.walk.mesh, here), ui.nav_height_here(here)

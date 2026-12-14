@@ -46,18 +46,54 @@ class GuardPace:
         self.recent = []
         self.limited = None
         self.started = None
+        self.settling = None
         self.departure = self.stopped = None
 
     def reset_return(self):
+        self.settling = None
         self.departure = self.stopped = None
+
+    def _after_dash(self, fix, image, now):
+        """Before the first return, let a dash finish moving both the camera and the player."""
+        # 20396 21:38:10: a return issued at 4.45 m arrived while
+        # the skill was still moving to 8.69 m and turning 36 degrees.
+        # 20393 22:02:26: 7.11 -> 7.23 -> 8.22 -> 8.83 m.
+        if self.settling is None:
+            if not any(action == 'skill' and 0. <= now - t <= 2.8 for t, action in self.recent):
+                return True
+            start = now
+            last = None
+        else:
+            start, last = self.settling
+        if (now - start > 3.5 or math.dist(fix.position, self.anchor) > 14.
+                or getattr(image, 'shape', None) != (720, 1280, 3)):
+            return None
+        if not (fix.similarity >= .88 and fix.inlier >= .55):
+            self.settling = start, None
+            return False
+        sample = image[120:540:8, 240:1060:8]
+        if last and .22 <= now - last[0] <= 1.5 and math.dist(fix.position, last[1]) <= .22:
+            if (abs(angle_diff(fix.camera, last[2])) <= 6.
+                    and np.count_nonzero(cv2.absdiff(sample, last[3]).max(axis=2) > 20) >= 8):
+                logger.info(f'T23: settled after skill at {fix.position}, view {fix.camera:.0f}°')
+                self.settling = None
+                return True
+        if (not last or now - last[0] >= .22 or math.dist(fix.position, last[1]) > .22
+                or abs(angle_diff(fix.camera, last[2])) > 6.):
+            self.settling = start, (now, fix.position, fix.camera, sample.copy())
+        return False
 
     def returning(self, fix, image, now):
         """A wrong-way pulse must not turn into a series of longer runs away from the post."""
         if not self.layout or not self.enabled:
             return True
         if not math.isfinite(fix.camera) or not all(map(math.isfinite, fix.position)):
-            self.stopped = None
+            self.stopped = self.settling = None
             return False
+        if self.departure is None:
+            settled = self._after_dash(fix, image, now)
+            if settled is not True:
+                return settled
         p = fix.position
         distance = math.dist(p, self.anchor)
         if self.departure and distance > self.departure[0] + .6:

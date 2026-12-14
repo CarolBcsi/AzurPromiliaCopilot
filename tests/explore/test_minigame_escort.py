@@ -712,7 +712,15 @@ def test_t28_20085_waiting_at_delivery_requires_verified_active_encounter_and_re
 
 
 def test_t28_escort_order_all_layouts(monkeypatch):
-    from tasks.explore.minigames import cage_pursuit
+    from tasks.explore.minigames import cage_delivery, cage_pursuit
+
+    def at_delivery(ui, spec, progress):
+        assert spec.id == 11010 and progress == (1, 1)
+        assert ui.moves[-1] == spec.object_world_pos(spec.objects_by_tag('trigger03')[0])
+        ui.chest_count += 1
+        return True
+
+    monkeypatch.setattr(cage_delivery, 'claim_delivery', at_delivery)
 
     monkeypatch.setattr(cage_pursuit, 'review_first_contact', lambda *a: 'active')
     for spec in minigame_specs(types=[28]):
@@ -730,6 +738,8 @@ def test_t28_escort_order_all_layouts(monkeypatch):
         assert ui.solve_t28_chick_escort(spec) == DONE
         ambush = 'group02' if spec.id == 11005 else 'trigger01'
         tags = ('trigger02', 'outCagePoint', ambush, 'trigger03', 'chest')
+        if spec.id == 11010:
+            tags = tags[:-1]
         assert ui.moves == [spec.object_world_pos(spec.objects_by_tag(t)[0]) for t in tags]
         assert ui.fights == [ui.moves[0][:2], ui.moves[2][:2]]
         assert ui.chest_count == 1 and ui.map_mount

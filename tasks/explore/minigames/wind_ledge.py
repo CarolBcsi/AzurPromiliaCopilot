@@ -5,6 +5,7 @@ import time
 import cv2
 import numpy as np
 from alasio.base.timer import Timer
+from alasio.logger import logger
 
 from module.base.lang import game_lang
 from tasks.chest.indicator import chest_indicators
@@ -96,6 +97,32 @@ def _sparkles(image):
     return sparks
 
 
+def _node_floor(ui, walk, node, start, lower):
+    """Recheck a missing height only beside node 1000017, after the caller's two stationary fixes."""
+    tracked = ui.nav_height_here(start)
+    if tracked is not None:
+        return abs(tracked-lower) <= 1.25
+    # 21:40:03: the leg teleported straight to the node without
+    # world_start's second teleport. map_init sets the minimap prior,
+    # not a new height. Never reuse the previous leg's elevation.
+    fix = ui.minimap.result
+    if (node.id != 1000017 or math.dist(node.landing, start) > .3 or fix.position != start
+            or not fix.local or fix.plane != 100000 or not (fix.similarity >= .92 and fix.inlier >= .72)
+            or not abs(lower-109.59) <= .15 or not ui.nav_flight_clear_of_gates(100000, node.landing, start)):
+        return False
+    line = walk.line(node.landing, start)
+    if line.water or line.steep or line.is_blocked:
+        return False
+    for p in (node.landing, *_samples(node.landing, start, .08)):
+        y = _floor(walk.mesh, p)
+        if y is None or not abs(y-lower) <= .08 or ui.nav_gate_at(100000, p):
+            return False
+    # Use the same dry origin the ordinary controller independently
+    # obtains when nav_height_here is unknown. Do not write a height.
+    y, _, _ = ui.nav_flight_profile(100000, start, MARKER[:2], MARKER[2])
+    return y is not None and abs(y-lower) <= .08
+
+
 def upper_flight(ui, stop, start):
     """Only check the northern departure supplied by the caller. Never set a position or height."""
     from tasks.combat.field import SPECIAL_KIBO_REFRESH
@@ -112,10 +139,14 @@ def upper_flight(ui, stop, start):
             or not ui._has_nav_context() or getattr(ui, '_last_fly_lip_target', None)
             or ui.nav_fly_has_stamina is not False or ui.nav_flying or spec.plane not in ui._fly_plane_confirmed_set()
             or not ui.nav_fly_allowed(spec.plane) or not ui.collectible_flight_enabled(spec.plane)
-            or not _quiet(ui) or ui.joystick.is_down or ui.is_world_dead() or ui.nav_interrupted()
-            or (getattr(ui.minimap, 'map', None) is not None
-                and time.time() - ui.minimap.position_time >= SPECIAL_KIBO_REFRESH - .15)
-            or entry_risk(ui) or not 193. <= bearing(start, MARKER) <= 197.):
+            or not _quiet(ui) or ui.joystick.is_down or ui.is_world_dead() or ui.nav_interrupted()):
+        return False
+    if (getattr(ui.minimap, 'map', None) is not None
+            and time.time() - ui.minimap.position_time >= SPECIAL_KIBO_REFRESH - .15):
+        logger.info('T06 pl=10191: stale northern fix before the special kibo check')
+        return False
+    if entry_risk(ui) or not 193. <= bearing(start, MARKER) <= 197.:
+        logger.info('T06 pl=10191: unverified contact or bearing at the northern node')
         return False
     walk = ui.nav_walk(spec.plane)
     mesh = getattr(walk, 'mesh', None)
@@ -123,14 +154,16 @@ def upper_flight(ui, stop, start):
         return False
     lower = _floor(mesh, start)
     upper = _upper(mesh, MARKER[:2])
-    tracked = ui.nav_height_here(start)
     if (lower is None or not abs(lower-node.landing_height) <= 1. or not _clear_pad(walk, start, lower)
-            or tracked is None or not abs(tracked-lower) <= 1.25 or upper is None or not abs(upper-246.18) <= .2
-            or any(ui.nav_gate_at(spec.plane, p) for p in (start, MARKER[:2], SPRITE[:2]))
+            or not _node_floor(ui, walk, node, start, lower) or upper is None or not abs(upper-246.18) <= .2):
+        logger.info(f'T06 pl=10191: unverified departure or landing floor at {start}')
+        return False
+    if (any(ui.nav_gate_at(spec.plane, p) for p in (start, MARKER[:2], SPRITE[:2]))
             or ui._nav_target_has_roof(spec.plane, start, height=lower)
             or ui._nav_target_has_roof(spec.plane, MARKER[:2], height=MARKER[2], start=start)
             or not _clear_flight(ui, spec.plane, mesh, start, MARKER[:2], MARKER[2])
             or not ui._should_fly_shortcut(start, MARKER[:2], [MARKER[:2]], walk=walk, height=MARKER[2])):
+        logger.info('T06 pl=10191: northern flight failed the gate, roof, profile or shortcut check')
         return False
     # From the south the flight crosses within 3.45m of the first
     # PL11025 guard. From the north the closest approach is 11.89m.

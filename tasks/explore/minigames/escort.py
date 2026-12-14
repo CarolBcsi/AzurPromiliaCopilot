@@ -964,6 +964,10 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
         # disappearance alone cannot earn credit without the specific golden chest.
         if progress not in (None, (1, 1)) or (progress is None and _rescue_hud(ui)):
             return FAILED
+    if spec.id == 11010 and game_lang() == 'cn' and progress == (1, 1):
+        from tasks.explore.minigames.cage_delivery import claim_delivery
+
+        return DONE if claim_delivery(ui, spec, progress) else FAILED
     return DONE if claim_escort_chest(ui, spec) else FAILED
 
 

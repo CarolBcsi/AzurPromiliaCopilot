@@ -141,7 +141,7 @@ def test_only_two_new_clean_ticking_frames_can_end_the_pause(monkeypatch, pid, b
     ui._mg_move_to.assert_not_called()
 
 
-@pytest.mark.parametrize('bad', [None, 'blocked', 'special', 'large', 'twice', 'interrupted'])
+@pytest.mark.parametrize('bad', [None, 'blocked', 'special', 'large', 'twice', 'interrupted', 'in_motion'])
 def test_scarecrow_loop_discards_old_bars_and_holds_all_input_during_recheck(monkeypatch, bad):
     ui, spec, anchor = _session(monkeypatch, 20396)
     ui.is_combo.return_value = True
@@ -154,12 +154,17 @@ def test_scarecrow_loop_discards_old_bars_and_holds_all_input_during_recheck(mon
         events += ['return', 'flash']
     if bad == 'interrupted':
         events = ['bars', 'bars', 'bars', 'return', 'quiet', 'flash']
+    if bad != 'in_motion':
+        # A first outside fix after the skill is no longer a return.
+        # Hold the same position in two distinct frames before moving.
+        events.insert(3, 'return')
 
     def loop(**kw):
         for event in events:
             ui.live = event
             ui.now += .5
             ui.hit = event == 'flash'
+            ui.device.image[120:240, 460:540] = int(ui.now * 60) % 256
             ui.fix.position = plate._FLASHES[20396][1] if event in ('return', 'flash') else anchor[:2]
             yield None
 
@@ -178,7 +183,9 @@ def test_scarecrow_loop_discards_old_bars_and_holds_all_input_during_recheck(mon
     monkeypatch.setattr(sc, '_return_step', Mock())
     monkeypatch.setattr(plate, 'wait_after_return', Mock(side_effect=recheck))
     assert sc.defend_scarecrow(ui, spec) == (FAILED if bad is None else SKIP)
-    assert plate.wait_after_return.call_count == int(bad not in ('special', 'large', 'interrupted'))
+    assert plate.wait_after_return.call_count == int(bad not in ('special', 'large', 'interrupted', 'in_motion'))
+    if bad == 'in_motion':
+        sc._return_step.assert_not_called()
     assert ui.control_step.call_count == (2 if bad in (None, 'twice') else 1)
     ui.device.click.assert_not_called()
     ui.joystick.camera_turn.assert_not_called()

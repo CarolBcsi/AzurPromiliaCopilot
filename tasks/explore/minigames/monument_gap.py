@@ -14,6 +14,7 @@ from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.monument import OCR_MONUMENT_PROGRESS, push_aligned
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController
+from tasks.map.keywords import Teleport
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.target import select_targets
@@ -26,6 +27,7 @@ _RIM_ROUTE = ((1000.76, 1373.91), *_NORTHEAST[1:])
 NORTH_PAD = (987.5, 1378.)
 _PAD_ROUTE = ((989.5, 1376.), (990.95, 1373.45), _NORTHEAST[-1])
 _SOUTH = (988.9, 1364.)
+_ALTAR = (676.564, 1096.729)
 
 
 def _pad_lane(ui, walk, end):
@@ -83,21 +85,50 @@ def monument_flight(ui, stop, via):
     start = ui.minimap.position
     if start is None or not all(map(math.isfinite, start)):
         return False
+    # 21:56:11–20: route planning outlasted the landing prior. The
+    # tracker needed an unknown and a global fix before it went local.
+    # Only wait beside this confirmed node. Neither view counts as
+    # either of the two stable observations required for departure.
+    node = Teleport.instances.get(1010010)
+    altar = (node and node.arrival_plane_id == 101000 and node.landing == _ALTAR
+             and math.dist(start, _ALTAR) <= .45)
+    skipped = []
     for _ in ui.loop(skip_first=False, timeout=5.):
         if not _quiet(ui) or ui.is_mounted() or ui.is_field_locked_on():
             return False
         image = ui.device.image
         fix = ui.minimap.update(image, rotation=False)
         p = fix.position
-        if (fix.plane != 101000 or p is None or not fix.local or not all(map(math.isfinite, p))
-                or not (fix.similarity >= .8 and fix.inlier >= .5) or math.dist(start, p) > 2.):
+        if (fix.plane != 101000 or image is not ui.device.image
+                or (p is not None and (not all(map(math.isfinite, p)) or math.dist(start, p) > 2.))):
             return False
         sample = image[120:540:8, 240:1060:8].tobytes()
+        if p is None or not fix.local or not (fix.similarity >= .8 and fix.inlier >= .5):
+            if (not altar or prior or len(skipped) >= 3
+                    or not isinstance(ui.teleports_activated, (set, frozenset)) or node not in ui.teleports_activated
+                    or (p is not None and math.dist(p, _ALTAR) > .6)):
+                return False
+            skipped.append(sample)
+            continue
+        if skipped:
+            floor = _floor(ui.nav_walk(101000).mesh, p)
+            tracked = ui.nav_height_here(p)
+            if (math.dist(p, _ALTAR) > .6 or floor is None or not abs(floor-node.landing_height) <= .55
+                    or (tracked is not None and not abs(floor-tracked) <= 1.25)
+                    or not ui.is_hp_bar() or not ui.FLEE_HP < ui.hp_ratio() <= 1.
+                    or ui.nav_gate_at(101000, p) or _protected(ui) or _close_plate(image)):
+                return False
+        if image is not ui.device.image:
+            return False
+        if sample in skipped:
+            continue
         if prior and sample != prior[1] and math.dist(prior[0], p) <= .3:
             break
         prior = p, sample
     else:
         return False
+    if skipped:
+        logger.info(f'T13 pl=20389: two local fixes after the altar search at {p}')
     walk = ui.nav_walk(101000)
     yaw = bearing(p, NORTH_PAD)
     if (not 41. <= yaw <= 53. or math.dist(p, NORTH_PAD) < 55. or ui.nav_gate_at(101000, p)
