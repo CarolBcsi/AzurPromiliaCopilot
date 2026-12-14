@@ -1861,6 +1861,7 @@ class MapControl(MountSnackMixin, NavState):
         no_stam_streak = 0
         best_fly_remain = math.inf
         orbit_sweep = 0.
+        wide_sweep = 0.
         orbit_escapes = 0
         last_target_bearing = None
         last_stall_pos = None
@@ -1974,11 +1975,19 @@ class MapControl(MountSnackMixin, NavState):
                         orbit_sweep += abs(angle_diff(cur_tb, last_target_bearing))
                     else:
                         orbit_sweep = 0.
+                    # T06 PL10114 06:02:59-06:03:20: with 1.0-1.5 s between frames the flyer
+                    # circled the flat target at 9.5-13.5 m until timeout. Neither ring above
+                    # was ever entered, so also count a whole loop just outside them.
+                    if remain <= 15.0 and last_target_bearing is not None:
+                        wide_sweep += abs(angle_diff(cur_tb, last_target_bearing))
+                    else:
+                        wide_sweep = 0.
                     last_target_bearing = cur_tb
                     if controller.steer_bearing is not None:
                         closing = abs(angle_diff(controller.steer_bearing, cur_tb)) <= 35.
                     if (best_fly_remain <= 7.5 and best_fly_remain + 1.0 <= remain <= 12.0) or (
-                            remain <= 10.0 and orbit_sweep >= 150.0):
+                            remain <= 10.0 and orbit_sweep >= 150.0) or (
+                            not target_has_drop and wide_sweep >= 270.0):
                         if target_has_drop and not _safe_upper_plateau_drop(position) and (
                             not _over_upper_platform(position) or remain > 2.0
                         ):
@@ -2010,8 +2019,9 @@ class MapControl(MountSnackMixin, NavState):
                                 continue
                         else:
                             orbit_break = True
+                            sweep = max(orbit_sweep, wide_sweep)
                             logger.info(f'GotoFly {fly_wp}: near-miss/orbit at {remain:.1f}m '
-                                        f'(best={best_fly_remain:.1f}m, sweep={orbit_sweep:.0f}deg), dropping to foot')
+                                        f'(best={best_fly_remain:.1f}m, sweep={sweep:.0f}deg), dropping to foot')
                 if v_eff >= 6.0 and closing and not target_has_drop:
                     drop_radius = max(fly_threshold, min(tuning['drop_cap_m'], tuning['drop_lead_s'] * v_eff))
                 elif target_has_drop:
@@ -2489,6 +2499,7 @@ class MapControl(MountSnackMixin, NavState):
                         controller.best_time = now_after
                         best_fly_remain = math.inf
                         orbit_sweep = 0.
+                        wide_sweep = 0.
                         last_target_bearing = None
                         prev_fly_remain = None
                         steer_since = now_after
