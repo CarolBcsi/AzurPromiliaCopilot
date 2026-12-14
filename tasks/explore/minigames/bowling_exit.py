@@ -54,6 +54,62 @@ def mark_20009_round(ui, spec):
     return True
 
 
+def _opening_ink(image):
+    """Confirm both 3s and the diagonal slash without accepting a typed 7 as a separator."""
+    x1, y1, x2, y2 = bowling.OCR_ROLLS.area
+    gray = image[y1:y2, x1:x2].min(axis=2).astype(np.int16)
+    if gray.shape != (26, 60):
+        return None
+    # 10:18:26: a pale wall and wheat behind the slash caused 373.
+    # Preserve the three strokes in the unscaled 1280x720 HUD.
+    ink = np.clip((gray - 164) * 4, 0, 255).astype(np.uint8)
+    digits = ink[7:19]
+    slash = digits[:, 23:28]
+    if (np.count_nonzero(slash.max(axis=1) > 70) < 10
+            or np.count_nonzero(slash[2:, :] > 70) > 18
+            or not np.array_equal(slash[2:].argmax(axis=1), (3, 3, 3, 2, 2, 2, 1, 1, 1, 0))):
+        return None
+    for digit in (digits[:, 9:17], digits[:, 35:43]):
+        mask = digit > 70
+        if (not 20 <= mask.sum() <= 44 or mask.any(axis=1).sum() < 11
+                or mask[:2].sum() < 3 or mask[5].sum() < 3 or mask[-2:].sum() < 6
+                or mask[7:9, :3].any() or mask[7:9, -3:].sum() < 2):
+            return None
+    if cv2.matchTemplate(digits[:, 34:44], digits[:, 9:17], cv2.TM_CCOEFF_NORMED).max() < .7:
+        return None
+    # Discard the bright scenery outside the measured glyphs, then
+    # submit the real pixels to the same single-line reader.
+    ink[:6] = ink[20:] = 0
+    ink[:, :8] = ink[:, 17:23] = ink[:, 28:35] = ink[:, 42:] = 0
+    return cv2.cvtColor(ink, cv2.COLOR_GRAY2RGB)
+
+
+def _checked_opening(ui, current):
+    if (not isinstance(current, _Round) or current.device is not ui.device
+            or current.spec != minigame_spec(20009) or game_lang() != 'cn'
+            or not 0. <= time.monotonic() - current.started <= 150.
+            or ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.appear(POPUP_CANCEL)
+            or ui.appear(MG_BOWLING_LEAVE_CHECK) or ui.appear(MG_BOWLING_LEAVE) or not _controls(ui)):
+        return None
+    image = ui.device.image
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return None
+    ink = _opening_ink(image)
+    if (ink is None or bowling.OCR_BARRELS.ocr_single_line(image) != (0, 6, 6)
+            or bowling.OCR_ROLLS.ocr_single_line(image).strip() != '373'):
+        return None
+    clean = bowling.OCR_ROLLS.ocr_single_line(ink, direct_ocr=True).strip()
+    if (clean in ('313', '3/3', '3／3') and image is ui.device.image
+            and time.monotonic() - current.started <= 150.):
+        return 0, 3
+    return None
+
+
+def checked_opening(ui):
+    """Recheck only a previously registered opening. No authorization to enter or release a roll."""
+    return _checked_opening(ui, vars(ui).get('_bowling_20009_round'))
+
+
 def leave_20009(ui, spec):
     """Consume one round's exit permission. Never start, retry, or confirm an unowned dialog."""
     current = vars(ui).pop('_bowling_20009_round', None)
@@ -97,6 +153,8 @@ def leave_20009(ui, spec):
             state = None
         else:
             state = bowling.read_rolls(image, 6)
+            if state is None:
+                state = _checked_opening(ui, current)
             if state is None or not 0 <= state[0] < 6 or not 1 <= state[1] <= 3:
                 return False
         if previous and previous[0] == dialog and previous[2] == state:

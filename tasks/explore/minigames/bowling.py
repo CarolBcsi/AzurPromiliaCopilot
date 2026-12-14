@@ -309,6 +309,11 @@ def aim_roll(ui, total, remaining, floor, *, board=None):
             previous = None
             continue
         state = read_rolls(image, total)
+        if (state is None and board == 20009 and (total, remaining, floor) == (6, 3, 0)
+                and game_lang() == 'cn'):
+            from tasks.explore.minigames.bowling_exit import checked_opening
+
+            state = checked_opening(ui)
         if state is None or state[1] != remaining or state[0] < floor:
             previous = None
             continue
@@ -718,6 +723,10 @@ def _play_turns(ui, spec, lanes):
         from tasks.explore.minigames.bowling_bank import BankAim
 
         bank = BankAim(spec)
+    if spec.id == 12035 and game_lang() == 'cn':
+        from tasks.explore.minigames.bowling_side import FanAim
+
+        bank = FanAim(spec)
     for turn in range(3):
         aim = bank.aim(ui, 3 - turn, knocked) if bank else aim_roll(ui, total, 3 - turn, knocked, board=spec.id)
         if aim is None:
