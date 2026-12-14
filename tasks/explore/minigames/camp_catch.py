@@ -100,7 +100,9 @@ def special_near(ui, spec, guard):
     if not ui.bigmap_plane_set(plane):
         ui.ui_goto_main()
         return 'big map did not open on the camp plane'
-    # All marker types: a marker is named by the icon it matches best, a kibo icon alone names other markers too
+    # All marker types: a marker is named by the icon it matches best, a kibo icon alone names other markers too.
+    # The view is the one bigmap_markers() localised now, never one left from an earlier visit of the map.
+    ui.view = None
     markers = ui.bigmap_markers()
     view = getattr(ui, 'view', None)
     covered = view is not None and all(

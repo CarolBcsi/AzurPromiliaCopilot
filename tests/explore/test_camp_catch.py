@@ -230,8 +230,14 @@ def _bigmap(monkeypatch, markers=(), census=None, opens=True, covered=True):
     ui = SimpleNamespace(config='camp_test', ui_goto_main=Mock())
     ui.field_special_kibo = lambda: census
     ui.bigmap_plane_set = Mock(return_value=opens)
-    ui.bigmap_markers = Mock(return_value=list(markers))
-    ui.view = SimpleNamespace(contains=lambda x, z, area: covered)
+    view = SimpleNamespace(contains=lambda x, z, area: covered)
+
+    def located():
+        ui.view = view
+        return list(markers)
+
+    ui.bigmap_markers = Mock(side_effect=located)
+    ui.view = view
     return ui
 
 
@@ -252,12 +258,15 @@ def test_special_marker_on_the_big_map_near_the_guards_is_recorded_and_ends_the_
     assert camp_catch.special_near(ui, spec, guard) is None
 
 
-@pytest.mark.parametrize('case', ['census', 'closed', 'uncovered'])
+@pytest.mark.parametrize('case', ['census', 'closed', 'uncovered', 'unlocated'])
 def test_a_census_row_or_a_big_map_that_does_not_show_the_camp_ends_the_visit(monkeypatch, case):
     spec = minigame_spec(20288)
     guard = spec.object_world_pos(spec.objects_by_spawner(99010)[0])
     ui = _bigmap(monkeypatch, census=('special_kibo', 1., 2., 0) if case == 'census' else None,
                  opens=case != 'closed', covered=case != 'uncovered')
+    if case == 'unlocated':
+        # The view of an earlier visit of the map is still there, this one was not localised.
+        ui.bigmap_markers = Mock(return_value=[])
     assert camp_catch.special_near(ui, spec, guard)
     if case == 'census':
         ui.bigmap_plane_set.assert_not_called()
