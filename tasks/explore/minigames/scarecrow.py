@@ -304,6 +304,11 @@ def _start(ui, spec, dummy):
             return 'active'
         if ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image):
             return FAILED
+        if spec.id == 20354 and game_lang() == 'cn' and isinstance(ui.device.image, np.ndarray):
+            from tasks.explore.minigames.scarecrow_plate import wheat_plate
+
+            if wheat_plate(ui.device.image):
+                return SKIP
         row = find_safe_interact_row(ui.device.image, keywords=actions)
         name = row[0] if row and row[0] in actions else None
         if name and previous == name:

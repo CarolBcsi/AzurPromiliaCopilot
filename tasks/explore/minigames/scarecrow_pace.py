@@ -5,14 +5,24 @@ from alasio.logger import logger
 
 from module.base.lang import game_lang
 from tasks.combat.field import FIELD_SWITCH_HP
+from tasks.explore.minigames.data import minigame_spec
+
+
+# The two single-bar positions where a second input closely followed
+# a skill. They share neither the outward drift nor the earlier chain.
+_AFTER_SKILL = {20395: (417.27, 598.01), 20351: (696.79, 600.59)}
 
 
 class GuardPace:
     """Keep the original controller in charge of all decisions, including defensive swaps."""
 
     def __init__(self, spec, anchor, radius):
-        self.enabled = (spec.id in (20396, 20355) and spec.plane == 101000 and spec.type == 23
-                        and game_lang() == 'cn' and 4.1 <= radius <= 4.3)
+        self.after_skill = _AFTER_SKILL.get(spec.id)
+        if self.after_skill and (spec != minigame_spec(spec.id) or not 4.19 <= radius <= 4.20
+                                 or [spec.object_world_pos(o) for o in spec.objects_by_tag('dummy')] != [anchor]):
+            self.after_skill = None
+        self.enabled = ((spec.id in (20396, 20355) or self.after_skill is not None)
+                        and spec.plane == 101000 and spec.type == 23 and game_lang() == 'cn' and 4.1 <= radius <= 4.3)
         self.anchor = anchor[:2]
         self.radius = radius
         self.recent = []
@@ -53,7 +63,18 @@ class GuardPace:
         # repeating this on every attack when standing near the edge.
         edge = (action == 'attack' and gap >= .89 * self.radius and gap >= before - .2
                 and now - stamp >= .8)
-        if not (outward or chain or edge):
+        if self.after_skill:
+            # 20395 08:14:26: skill then switch at 3.4 m, followed by
+            # three returns. 20351 08:17:45: two skills at 3.0 m.
+            # Limit only the next decision at the same measured stance.
+            if not (action == 'skill' and .3 <= now - stamp <= .85 and len(bars) == 1
+                    and fix.similarity >= .9 and fix.inlier >= .5
+                    and min(before, gap) >= .7 * self.radius and abs(gap - before) <= .2
+                    and math.dist(previous[1], fix.position) <= .35
+                    and math.dist(previous[1], self.after_skill) <= .35
+                    and math.dist(fix.position, self.after_skill) <= .35):
+                return False
+        elif not (outward or chain or edge):
             return False
         # Never replace the player's rotation, a telegraphed counter,
         # a dodge, or a low-health response with the light-input branch.

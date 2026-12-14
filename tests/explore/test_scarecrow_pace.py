@@ -1,5 +1,6 @@
 """Reproduce the two T23 return clusters without changing the configured team."""
 import math
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
@@ -11,6 +12,12 @@ from tasks.explore.minigames import scarecrow, scarecrow_pace
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.world.world import FAILED, SKIP
 from tests.explore.test_minigame_scarecrow import _scene
+
+
+_MEASURED = {
+    20395: ((417.26, 598.), (417.29, 597.99), .615),
+    20351: ((696.79, 600.59), (696.79, 600.59), .487),
+}
 
 
 def _session(monkeypatch, pid):
@@ -121,3 +128,96 @@ def test_real_scarecrow_loop_only_limits_one_existing_input_and_still_aborts(mon
     ui.field_fight.assert_not_called()
     assert ui.actions == ['repair']
     assert not ui.chest_count
+
+
+@pytest.mark.parametrize('pid', _MEASURED)
+@pytest.mark.parametrize('bad', [
+    None, 'other_side', 'drift', 'inward', 'wrong_action', 'short', 'late', 'interrupted', 'two_bars',
+    'quiet', 'telegraph', 'counter', 'rotation', 'low', 'no_hp', 'no_combo', 'wrong_plane', 'global',
+    'weak', 'inlier', 'jp', 'different_anchor', 'different_board', 'different_radius',
+])
+def test_adjacent_skill_is_local_to_a_verified_single_bar_at_the_same_position(monkeypatch, pid, bad):
+    ui, pace, new_fix = _session(monkeypatch, pid)
+    old, pos, elapsed = _MEASURED[pid]
+    fix = new_fix(0.)
+    fix.position = pos
+    if bad == 'other_side':
+        old = fix.position = tuple(2 * a - b for a, b in zip(pace.anchor, pos))
+    if bad == 'drift':
+        old = pos[0], pos[1] + .65
+    if bad == 'inward':
+        old = pos[0] + (.3 if pid == 20395 else -.3), pos[1]
+    if bad in ('different_anchor', 'different_board', 'different_radius', 'jp'):
+        spec = minigame_spec(pid)
+        anchor = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
+        if bad == 'different_anchor':
+            anchor = spec.pos
+        if bad == 'different_board':
+            spec = replace(spec, objects=spec.objects[:-1])
+        if bad == 'jp':
+            monkeypatch.setattr(scarecrow_pace, 'game_lang', lambda: 'jp')
+        pace = scarecrow_pace.GuardPace(spec, anchor, 4.3 if bad == 'different_radius' else pace.radius)
+    if bad == 'short':
+        elapsed = .2
+    if bad == 'late':
+        elapsed = .9
+    if bad in ('telegraph', 'counter'):
+        ui.control_detect_telegraph = lambda: 'red' if bad == 'telegraph' else 'gold'
+    if bad == 'rotation':
+        ui._control_rotation_runner = object()
+    ui.is_hp_bar = lambda: bad != 'no_hp'
+    ui.hp_ratio = lambda: .45 if bad == 'low' else .89
+    ui.is_combo = lambda: bad != 'no_combo'
+    fix.plane = 100000 if bad == 'wrong_plane' else 101000
+    fix.local = bad != 'global'
+    fix.similarity = .86 if bad == 'weak' else .96
+    fix.inlier = .48 if bad == 'inlier' else .74
+    bars = [] if bad == 'quiet' else [1, 2] if bad == 'two_bars' else [1]
+    pace.record(4., 'switch' if bad == 'wrong_action' else 'skill')
+    previous = None if bad == 'interrupted' else (4., old)
+    assert pace.limit(ui, previous, 4. + elapsed, fix, bars) is (bad is None)
+    if bad is None:
+        pace.record(5., 'skill')
+        assert not pace.limit(ui, (5., old), 5. + elapsed, fix, bars)
+        pace.record(7., 'skill')
+        assert pace.limit(ui, (7., old), 7. + elapsed, fix, bars)
+
+
+@pytest.mark.parametrize('pid', _MEASURED)
+@pytest.mark.parametrize('bad', [None, 'wild', 'rare', 'boss', 'rotation', 'telegraph', 'low'])
+def test_only_the_second_decision_is_limited_and_the_original_guard_still_owns_the_turn(monkeypatch, pid, bad):
+    spec = minigame_spec(pid)
+    old, pos, elapsed = _MEASURED[pid]
+    ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['wave'] * 6)
+    source = ui.loop
+
+    def frames(**kw):
+        for frame in source(**kw):
+            if ui.now == 6.:
+                ui.now = 5. + elapsed
+            yield frame
+
+    ui.loop = frames
+    ui.is_combo = lambda: ui.device.image == 'wave'
+    ui.control_detect_telegraph = lambda: 'red' if bad == 'telegraph' else 'none'
+    ui._control_rotation_runner = object() if bad == 'rotation' else None
+    ui.control_step = Mock(side_effect=['skill', 'attack', 'attack', 'attack'])
+    ui.field_kibo_plates = lambda: [1] if bad == 'wild' and ui.now > 5. else []
+    ui.field_special_kibo = lambda: 'rare' if bad == 'rare' and ui.now > 5. else None
+    ui.hp_ratio = lambda: .18 if bad == 'low' and ui.now > 5. else .89
+    monkeypatch.setattr(scarecrow, 'boss_hp_ratio', lambda _: .5 if bad == 'boss' and ui.now > 5. else None)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=spec.pos[:2] if ui.now < 5. else old if ui.now == 5. else pos,
+        similarity=.96, inlier=.75, camera=318. if pid == 20395 else 24.6, local=True, plane=spec.plane)
+    result = ui.solve_t23_defense_wave(spec)
+    assert result == (SKIP if bad in ('wild', 'rare', 'boss') else FAILED)
+    if bad is None:
+        assert ui.control_step.call_args_list == [call(['enemy']), call(['enemy'], throttle=True),
+                                                  call(['enemy']), call(['enemy'])]
+    else:
+        assert all(not c.kwargs for c in ui.control_step.call_args_list)
+    if bad in ('wild', 'rare', 'boss', 'low'):
+        ui.control_step.assert_called_once()
+    ui.control_end.assert_called_once()
+    ui.field_fight.assert_not_called()
+    assert ui.actions == ['repair'] and not ui.chest_count
