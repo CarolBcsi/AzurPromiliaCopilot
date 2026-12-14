@@ -385,7 +385,13 @@ class ExtraMinigameSolversMixin:
 
                 logger.info(f'T16 pl={spec.id}: a standing tower left its chest, opening it')
                 collect_result(self, spec, gold=False)
-            return FAILED
+                return FAILED
+            # Phase 2: no chest left, a below-gold tower of a challenge the panel counted.
+            from tasks.explore.minigames.totem_demolish import demolish, may_demolish
+
+            if not (may_demolish(self, spec) and demolish(self, spec)
+                    and self._t16_start(spec, spec.object_world_pos(bases[0]))):
+                return FAILED
         pillow = spec.id == 20100 and game_lang() == 'cn'
         if pillow:
             from tasks.explore.minigames.totem_pillow import inspect_pillow

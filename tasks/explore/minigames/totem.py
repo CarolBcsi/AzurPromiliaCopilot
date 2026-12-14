@@ -277,6 +277,9 @@ def _finish_stack(ui, spec, total):
             goal = spec.target_3star_score
             gold = goal is not None and 0 < goal <= score
             logger.info(f'T16 pl={spec.id}: stack result {score}/{total}, gold requires {goal}, earned={gold}')
+            from tasks.explore.minigames.totem_demolish import remember_stack
+
+            remember_stack(ui, spec, score)
             ui.device.click(door)
             exited = True
         previous = score
