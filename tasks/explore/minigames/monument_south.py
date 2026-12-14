@@ -25,14 +25,20 @@ def _tracker(row, centre):
 def _overlap(rows):
     if len(rows) != 3:
         return None
-    tracked, switch, push = sorted(rows, key=lambda row: row.center[1])
-    if not _tracker(tracked, (903, 294)):
+    tracked, first, second = sorted(rows, key=lambda row: row.center[1])
+    # 19:27:08. A slightly closer stop moved the same tracker 19 px
+    # left and reversed the order of the two offers. Neither is tapped.
+    if _tracker(tracked, (903, 294)):
+        switch, push = first, second
+    elif _tracker(tracked, (884, 294)):
+        switch, push = second, first
+    else:
         return None
     x1, y1, x2, y2 = tracked.box
     x, y = CAMERA_DRAG_START
     if (not x1 <= x <= x2 or not y1 <= y <= y2 or switch.ocr_text.strip() not in monument.PRESS
             or push.ocr_text.strip() not in monument.PUSH or not min(switch.score, push.score) >= .95
-            or math.dist(switch.center, (808, 340)) > 6. or math.dist(push.center, (808, 389)) > 6.):
+            or math.dist(first.center, (808, 340)) > 6. or math.dist(second.center, (808, 389)) > 6.):
         return None
     return tracked.ocr_text.strip(), switch.center, push.center
 
@@ -105,6 +111,16 @@ def _verify(board, origin):
         rows = sorted(OCR_MG_INTERACT.detect_and_ocr(image), key=lambda row: row.center[1])
         if len(rows) == 2 and _tracker(rows[1], (937, 523)):
             rows.pop()
+        if len(rows) == 2:
+            face = tablet_face(board, MOVED, observed, rows)
+            if not face or image is not ui.device.image or time.monotonic() - stamp > 1.25:
+                return False
+            if (previous and 0. < stamp - previous[0] <= 2.5 and monument_corner._steady(previous[1], observed)
+                    and math.dist(previous[2], face) <= 4.):
+                logger.info(f'T13 pl=20385: verified tablet face at {face} after moving past the tracker')
+                return True
+            previous = stamp, observed, face
+            continue
         if (len(rows) != 1 or rows[0].ocr_text.strip() not in monument.PUSH or not rows[0].score >= .95
                 or math.dist(rows[0].center, (808, 364)) > 8. or not _zero(image)
                 or image is not ui.device.image or time.monotonic() - stamp > 1.25):

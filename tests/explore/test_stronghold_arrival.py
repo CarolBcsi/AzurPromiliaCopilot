@@ -4,10 +4,12 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from tasks.explore.collectibles import WorldCollectibles
-from tasks.explore.minigames import runner, stronghold, stronghold_arrival as arrival
+from tasks.explore.minigames import runner, stronghold, stronghold_arrival as arrival, stronghold_edge
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.keywords import Teleport
@@ -41,6 +43,89 @@ def _session(monkeypatch, pid):
     return ui, spec, tp, RouteStop(target.position, 'minigame', target=target)
 
 
+def _ridge_views(ui, monkeypatch, bad=None):
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(arrival, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    ui.device = SimpleNamespace(click=Mock())
+    ui.field_fight = ui._mg_move_to = Mock(side_effect=AssertionError)
+    ui.is_in_main = lambda: bad != 'other_hud'
+    ui.is_world_dead = lambda: bad == 'dead'
+    ui.is_mounted = lambda: bad == 'mounted'
+    ui.is_flying = lambda: bad == 'flying'
+    ui.is_hp_bar = lambda: bad != 'no_hp'
+    ui.hp_ratio = lambda: .1 if bad == 'low' else 1.
+    ui.field_kibo_plates = lambda: [1] if bad == 'wild' and ui.index else []
+    ui.field_special_kibo = lambda: 'shiny' if bad == 'rare' and ui.index else None
+    ui.appear = lambda b: (bad == 'reward' and b == GET_REWARD) or (bad == 'popup' and b == POPUP_CONFIRM)
+    ui.nav_height, ui.nav_height_at = 159.19, (-491.94, 130.02)
+    if bad == 'boss':
+        monkeypatch.setattr(stronghold_edge, 'boss_hp_ratio', lambda image: .9)
+    if bad == 'close':
+        monkeypatch.setattr(stronghold_edge, '_close_plate', lambda image: True)
+
+    def frames(**kw):
+        assert not kw['skip_first']
+        for ui.index in range(1 if bad == 'single' else 2):
+            clock.now += 2.45 if bad == 'late' else .5
+            image = np.zeros((720, 1280, 3), np.uint8)
+            if ui.index and bad != 'frozen':
+                image[250:320, 420:560] = 90
+            ui.device.image = image
+            yield
+
+    def update(image, rotation):
+        assert image is ui.device.image and not rotation
+        point = (-491.90, 130.) if ui.index else (-491.94, 130.02)
+        if ui.index:
+            if bad == 'drift':
+                point = (-491., 130.)
+            elif bad == 'west':
+                point = (-492.11, 125.95)
+            elif bad == 'outside':
+                point = (-487.29, 130.)
+            elif bad == 'cliff':
+                point = (-498.38, 127.35)
+            elif bad == 'height':
+                ui.nav_height = 139.44
+            elif bad == 'wall':
+                ui.nav_flight_clear_of_gates = lambda *a: False
+            elif bad == 'gate':
+                ui.nav_gate_at = lambda *a: True
+            elif bad == 'changed':
+                ui.device.image = image.copy()
+        ui.minimap.position = point
+        return SimpleNamespace(position=point, plane=101000 if bad == 'plane' else 100000,
+                               local=bad != 'global', similarity=.95, inlier=.35 if bad == 'weak' else .68)
+
+    ui.loop = frames
+    ui.minimap.update = update
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'late', 'single', 'frozen', 'drift', 'west', 'outside', 'cliff', 'global', 'weak', 'plane',
+    'wall', 'gate', 'height', 'changed', 'boss', 'rare', 'wild', 'close', 'reward', 'popup', 'other_hud',
+    'mounted', 'flying', 'low', 'no_hp', 'dead',
+])
+def test_11021_measured_landing_still_requires_two_clear_local_views(monkeypatch, bad):
+    ui, _, _, stop = _session(monkeypatch, 11021)
+    _ridge_views(ui, monkeypatch, bad)
+    walker = Mock(return_value='arrive')
+    assert arrival.ridge_nest_landing(ui, stop, 159.19, walker) == ('stuck' if bad else 'arrive')
+    walker.assert_called_once_with([], stop, threshold=3., height=159.19)
+    ui.device.click.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+
+
+@pytest.mark.parametrize('failure', ['stuck', 'timeout', 'combat', 'lost'])
+def test_11021_failed_route_is_never_reclassified_by_a_landing(monkeypatch, failure):
+    ui, _, _, stop = _session(monkeypatch, 11021)
+    ui.loop = Mock(side_effect=AssertionError)
+    walker = Mock(return_value=failure)
+    assert arrival.ridge_nest_landing(ui, stop, 159.19, walker) == failure
+    ui.loop.assert_not_called()
+
+
 @pytest.mark.parametrize('pid,eta,air', [(11017, 47, 353.), (11021, 33, 216.)])
 def test_direct_route_start_has_no_via_and_final_waypoint_uses_the_checked_height(monkeypatch, pid, eta, air):
     ui, spec, tp, stop = _session(monkeypatch, pid)
@@ -65,7 +150,8 @@ def test_direct_route_start_has_no_via_and_final_waypoint_uses_the_checked_heigh
 
     def goto(*waypoints):
         point, = waypoints
-        assert point.precise and point.position == stop.position and point.threshold == 2.
+        assert point.precise and point.position == stop.position
+        assert point.threshold == (3. if pid == 11021 else 2.)
         assert point.height == pytest.approx(expected)
         assert ui.FLY_DASH_REMAIN == max(80., original[0])
         assert ui.DASH_REMAIN == max(15., original[1])
@@ -73,6 +159,8 @@ def test_direct_route_start_has_no_via_and_final_waypoint_uses_the_checked_heigh
             # At 10.77m past the nest the old remaining-distance rule
             # allowed two dashes, one frame apart. Neither is eligible now.
             assert not ui._nav_dash_due(point, (-743.03, 1.11), True, False, 2.)
+        else:
+            _ridge_views(ui, monkeypatch)
         return ['arrive']
 
     ui.goto = Mock(side_effect=goto)
@@ -125,7 +213,7 @@ def test_only_measured_direct_stops_temporarily_change_dash_limits(monkeypatch, 
 
     def walk(self, path, destination, **kwargs):
         assert path == via and destination == stop
-        assert kwargs.get('threshold') == kw.get('threshold')
+        assert kwargs.get('threshold') == (3. if armed and pid == 11021 else kw.get('threshold'))
         if armed:
             assert self.FLY_DASH_REMAIN == max(values[0], 80.) and self.DASH_REMAIN == max(values[1], 15.)
             assert kwargs['height'] == pytest.approx(_floor(load_walk(100000).mesh, stop.position))

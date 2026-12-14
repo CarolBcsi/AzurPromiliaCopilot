@@ -10,7 +10,10 @@ from tasks.explore.minigames.monument import _switch_leg
 
 # 03:17:16: the generic flank at (749.29,-149.64) was just .46m
 # from the other tablet after its slide to (749.45,-150.08).
-WEST_PATH = ((749.5, -154.9), (746.65, -152.4))
+# At 19:29 the second corner (746.65,-152.4) released at (746.5,-153.03).
+# That left 5.17 m and an extra mesh bend before the fourth stance.
+# Balance the two legs at 3.88 m each, leaving room for the .9 m drift.
+WEST_PATH = ((749.5, -154.9), (747.3, -151.7))
 
 
 def _corner(board, origin, radius):

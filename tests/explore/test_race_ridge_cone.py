@@ -45,6 +45,42 @@ def _image(n, x=653):
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'border', 'moved', 'weak', 'missing', 'disagree', 'off_course', 'old', 'elsewhere', 'unknown',
+])
+def test_10117_launch_annuli_must_agree_at_the_actual_start(monkeypatch, bad):
+    ui, course, fix = _session(monkeypatch)
+    fix = replace(fix, similarity=.907, inlier=.594)
+    if bad == 'elsewhere':
+        fix = replace(fix, position=(176., 287.))
+    tracker = ui.minimap
+    tracker.result = replace(fix) if bad == 'old' else fix
+    tracker.map = SimpleNamespace(screen_to_bearing=lambda v: v)
+    tracker.get_minimap.return_value = np.zeros((128, 128, 3), np.uint8)
+    match = SimpleNamespace(similarity=.907, inlier=.574 if bad == 'weak' else .594, border=bad == 'border',
+                            position=(178.02, 286.09) if bad == 'moved' else fix.position)
+    tracker._locate.return_value = None if bad == 'missing' else match
+    tracker.update_camera.side_effect = [314.83, {'unknown': None, 'disagree': 311., 'off_course': 60.}.get(bad, 315.5)]
+    reading = ridge._launch_bands(tracker, _image(1), fix)
+    assert reading == (None if bad else 314.83)
+    assert tracker.result.camera == .8
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [None, 'gray', 'blank', 'two', 'not_white'])
+def test_10117_dark_mount_needs_an_isolated_white_outline_and_blue_core(bad):
+    image = _image(1)
+    if bad == 'gray':
+        image[:] = image.mean(axis=2, keepdims=True)
+    if bad == 'blank':
+        image[:] = 0
+    if bad == 'two':
+        image[360:380, 600:624] = image[405:425, 641:665]
+    if bad == 'not_white':
+        image = np.minimum(image, 221)
+    assert ridge._rim(image) == (None if bad else (653, 415))
+
+
+@pytest.mark.parametrize('bad', [
     None, 'old', 'global', 'weak', 'moved', 'other_plane', 'no_heading', 'wrong_arrow', 'inner', 'bad_cone',
     'one', 'missing', 'duplicate', 'side', 'combat', 'wild', 'special', 'stamina', 'flight', 'locked',
     'other', 'jp', 'changed', 'frozen', 'stale', 'gate', 'wall', 'normal',

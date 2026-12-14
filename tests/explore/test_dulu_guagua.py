@@ -345,6 +345,35 @@ def test_12040_back_up_south_only_when_the_actual_landing_cuts_the_fence(field, 
     ui._mg_trigger_prompt.assert_not_called()
 
 
+@pytest.mark.parametrize('bias', [-5., 0., 5.])
+def test_southern_backup_from_eastern_stop_increases_clearance(field, bias):
+    ui, spec = field
+    here = ui.minimap.position = (-9.52, 485.88)
+    ui.camera, ui.yaw = 53., bias
+    view = guagua._Approach(ui, spec, ui.nav_walk(spec.plane))
+    assert dulu.pen_flank(ui, spec) is None
+    assert 1.1 < dulu._flank_clearance(here, guagua.TURNS[0], view.props) < 1.2
+    assert guagua.approach_guagua(ui, spec, None)
+    assert math.dist(ui.positions[0], guagua.FENCE) > math.dist(here, guagua.FENCE)
+    assert all(dulu._flank_clearance(a, b, view.props) >= 1.65 for a, b in zip([here, *ui.positions], ui.positions))
+    ui.device.click.assert_called_once_with('talk')
+
+
+@pytest.mark.parametrize('bad', ['close', 'uncertain', 'coast', 'blocked', 'plate'])
+def test_do_not_squeeze_past_the_southern_post(field, bad):
+    ui, spec = field
+    ui.minimap.position = {'close': (-9.46, 485.88), 'uncertain': (-9.52, 485.59)}.get(bad, (-9.52, 485.88))
+    if bad == 'coast':
+        ui.nav_gate_at.side_effect = lambda _, p: p[0] < -9.9 and p[1] < 484.1
+    if bad == 'blocked':
+        ui.nav_flight_clear_of_gates.return_value = False
+    if bad == 'plate':
+        ui.field_kibo_plates.return_value = ['wild']
+    assert not guagua.approach_guagua(ui, spec, None)
+    guagua.walk_pulse.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
 @pytest.mark.parametrize('bad', [
     'outside', 'gate', 'first_turn', 'second_turn', 'stand', 'frozen', 'stalled', 'late_gate', 'plate', 'fall',
 ])

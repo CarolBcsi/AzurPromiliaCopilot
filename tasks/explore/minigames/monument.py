@@ -660,6 +660,8 @@ class MonumentSquare:
         check_light = (before and self._check_ring(point)
                        and pillar_up(self.ui.device.image) is not True)
         side_light = check_light and _side_light(self.ui.device.image) is True
+        pressed_image = (self.ui.device.image.copy()
+                         if self.spec.id == 20388 and not before and game_lang() == 'cn' else None)
         if not self._row(PRESS, click=True):
             return False
         self.ui._mg_settle(1.0)
@@ -689,7 +691,7 @@ class MonumentSquare:
         if self.spec.id == 20388 and not before and game_lang() == 'cn':
             from tasks.explore.minigames.monument_fork import verify_west_lift
 
-            if verify_west_lift(self, point):
+            if verify_west_lift(self, point, pressed_image):
                 self.raised.add(point)
                 return True
         return False

@@ -60,6 +60,10 @@ def _screen_x(fix, point):
 def _surface(mesh, p, site):
     triangles = [t for t in mesh.candidates(p) if mesh.contains(t, p)]
     if not triangles:
+        if site == 10114:
+            from tasks.explore.minigames.wind_path import rock_surface
+
+            return rock_surface(mesh, p, site)
         return None
     levels = [float(mesh.height(t, p)) for t in triangles]
     if not all(map(math.isfinite, levels)) or max(levels) - min(levels) > .75:
@@ -199,7 +203,7 @@ class Melody:
 
     def _lit(self, anchor, index):
         from tasks.explore.minigames.wind_chime import _sprite_badge
-        from tasks.explore.minigames.wind_notes import played_and_next
+        from tasks.explore.minigames.wind_notes import hidden_bloom, played_and_next
 
         flower = self.path[index]
         previous = sounded = None
@@ -229,6 +233,9 @@ class Melody:
                     and 4.5 <= math.dist(fix.position, flower[:2]) <= 10.5):
                 previous = None
                 result = played_and_next(image, x)
+                if (not result and index == 1 and 335. <= fix.camera <= 342.
+                        and math.dist(fix.position, (5.08, 717.26)) <= .28):
+                    result = hidden_bloom(image, x)
                 if not result:
                     sounded = None
                     continue
@@ -236,10 +243,11 @@ class Melody:
                     return None
                 if (sounded and math.dist(fix.position, sounded[0].position) <= .2
                         and abs(angle_diff(fix.camera, sounded[0].camera)) <= 6.
+                        and (not result.occluded or .15 <= observed - sounded[2] <= 1.65)
                         and result.follows(sounded[1])):
                     logger.info(f'T06 pl=10114: notes at flower {index}, next plant at {result.next_plant}')
                     return fix
-                sounded = fix, result
+                sounded = fix, result, observed
                 continue
             sounded = None
             if len(columns) != 1 or abs(columns[0][0] - x) > 92.:
@@ -306,6 +314,10 @@ class Melody:
     def _approach(self, fix, point):
         """One lit stop only. Do not infer the next one from crossing a line."""
         ui, spec, walk = self.ui, self.spec, self.walk
+        if spec.id == 10114 and point in self.path[7:9]:
+            from tasks.explore.minigames.wind_path import approach_rock
+
+            return approach_rock(self, fix, point)
         floor = _surface(walk.mesh, point[:2], spec.id)
         if floor is None or not abs(floor - point[2]) <= 1.25:
             return None

@@ -13,6 +13,63 @@ from tests.explore.test_wind_melody import _session
 FIRST_STOP = (5.16, 716.99)
 
 
+def _behind_player(i, bad=None):
+    a = np.full((720, 1280, 3), (145, 165, 72), np.uint8)
+    if bad != 'no_leaf':
+        a[406:454, 580:588] = (43, 154, 90)
+        a[423:430, 588:594] = (43, 154, 90)
+    if bad != 'no_target':
+        for x in ([745, 782] if bad == 'two' else [759]):
+            a[282:312, x-13:x-1] = (43, 154, 90)
+            a[300:305, x-1:x+13] = (43, 154, 90)
+            if bad != 'buds':
+                a[270:274, x-19:x-7] = (194, 194, 219)
+    for j, (x, y) in enumerate(((685, 341), (703, 325))):
+        if j and bad == 'single':
+            continue
+        if i and bad != 'static' and not (j and bad == 'one_static'):
+            x += 16
+            y -= 36
+        a[y-6:y+6, x-5:x+5] = (125, 168, 231)
+    if bad == 'extra':
+        a[310:322, 653:664] = (119, 161, 233)
+    return a
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'no_leaf', 'no_target', 'buds', 'two', 'static', 'single', 'one_static', 'extra', 'reverse',
+    'wrong_heading', 'wrong_size', 'plate', 'other_column', 'moving', 'glitch', 'stale',
+])
+def test_hidden_first_bloom_needs_two_rising_notes_and_one_projected_target(monkeypatch, bad):
+    ui, spec = _session(monkeypatch)
+    ui.minimap.position = (5.08, 717.26)
+    ui.camera = 357.7 if bad == 'wrong_heading' else 338.4
+    ui.following = True
+    obs = melody.Melody(ui, spec, ui.walk, ui.path)
+    stamp = [obs.deadline - 20.]
+    monkeypatch.setattr(melody, 'time', SimpleNamespace(monotonic=lambda: stamp[0]))
+
+    def frames(**kw):
+        for i in range(2):
+            stamp[0] += 2. if bad == 'stale' else .04 if bad == 'glitch' else .78
+            ui.device.image = _behind_player(1-i if bad == 'reverse' else i, bad)
+            if bad == 'wrong_size':
+                ui.device.image = ui.device.image[:-1]
+            if bad == 'plate' and i:
+                ui.field_kibo_plates.return_value = ['wild']
+            if bad == 'moving' and i:
+                ui.minimap.position = (5.31, 717.26)
+            yield
+
+    ui.loop.side_effect = frames
+    if bad == 'other_column':
+        monkeypatch.setattr(melody, '_columns', lambda _: [(635, 325, True)])
+    result = obs._lit(ui.minimap.position, 1)
+    assert bool(result) == (bad is None)
+    melody.walk_pulse.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
 def _view(i, *, bad=None):
     a = np.full((720, 1280, 3), (145, 165, 72), np.uint8)
     if bad != 'no_bloom':

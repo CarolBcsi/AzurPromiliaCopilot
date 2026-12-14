@@ -57,7 +57,20 @@ def _standing(fix):
 def _south_route(view, here):
     """14:44:39: the first chord missed the fence by just 1.36 m. Back up before turning east."""
     ui, spec, walk = view.ui, view.spec, view.walk
-    if (not all(map(math.isfinite, here)) or math.dist(here, NORTH_STOP) > .4
+    # 19:43:06: the player stopped 68 cm farther east, on the same
+    # side of the fence. Both the turn and the coast must increase
+    # clearance from the post, even with a small steering error.
+    if math.dist(here, NORTH_STOP) > .4:
+        if math.dist(here, (-9.52, 485.88)) > .18 or not math.dist(here, FENCE) >= 1.7:
+            return False
+        angle = math.radians(bearing(here, SOUTH))
+        for offset in (-.12, 0., .12):
+            dx, dz = math.sin(angle+offset), math.cos(angle+offset)
+            end = here[0] + 2.2 * dx, here[1] + 2.2 * dz
+            if ((here[0]-FENCE[0])*dx + (here[1]-FENCE[1])*dz <= 0.
+                    or not _lane(ui, walk, here, end, view.props, spec.pos[2])):
+                return False
+    if (not all(map(math.isfinite, here))
             or FENCE not in view.props or not ui.nav_flight_clear_of_gates(spec.plane, here, TURNS[0])
             or not 1. <= dulu._flank_clearance(here, TURNS[0], [FENCE]) < 1.65
             or not _lane(ui, walk, here, SOUTH, view.props, spec.pos[2])):

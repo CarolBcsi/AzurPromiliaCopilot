@@ -138,6 +138,47 @@ def test_distance_must_cover_the_original_drag_origin(bad):
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'swap', 'miss_pin', 'pin_no_unit', 'hidden', 'changes', 'one_frame', 'drift', 'old_pin', 'positive',
+])
+def test_left_marker_and_reordered_offers_require_a_second_view_after_turning(field, bad):
+    board, box, _ = field
+    ui = board.ui
+    ui.minimap.position = (118.73, 1221.62)
+    pin = BoxedResult((860, 282, 908, 307), '637m' if bad != 'pin_no_unit' else '637', .999)
+    if bad == 'miss_pin':
+        pin = BoxedResult((860, 282, 898, 307), '637m', .999)
+    offers = [BoxedResult(PRESS.box, '推动', .999), BoxedResult(PUSH.box, '按压', .999)]
+    ui.rows = [pin, *offers]
+    if bad == 'swap':
+        ui.rows = [pin, PRESS, PUSH]
+    if bad == 'old_pin':
+        ui.rows = [TRACK, *offers]
+    ui.frames = [60, 130, 195, 220]
+    stamp = south.get_button(south.MG_TABLET_FRONT).templates[0].image
+
+    def change(i):
+        if not ui.device.touch_send.called:
+            if bad == 'changes' and ui.joystick.camera_turn.called and i == 0:
+                ui.rows = [TRACK, PRESS, PUSH]
+            return
+        ui.rows = offers
+        ui.yaw = 15.
+        if bad == 'positive':
+            ui.count = '1/2'
+        if bad == 'hidden' or bad == 'one_frame' and i == 1:
+            ui.device.image[195:294, 590:686] = 0
+        else:
+            ui.device.image[195:294, 590:686] = 0
+            dx = 10 if bad == 'drift' and i % 2 else 0
+            ui.device.image[195:294, 590+dx:676+dx] = stamp
+
+    ui.change = change
+    assert corner.verify_south(board, box) is (bad is None)
+    assert ui.device.touch_send.call_count == int(bad not in ('swap', 'miss_pin', 'pin_no_unit', 'changes', 'old_pin'))
+    assert board.solved == 0
+
+
+@pytest.mark.parametrize('bad', [
     'jp', 'stale_board', 'solved', 'second_step', 'wrong_position', 'already_turned', 'unrelated', 'locked',
     'low_hp', 'held', 'frozen', 'empty', 'single', 'wrong_count', 'plate', 'popup', 'moved', 'gate', 'late',
     'changed_pin', 'extra_action', 'stale_image',

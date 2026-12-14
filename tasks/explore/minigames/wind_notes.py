@@ -11,11 +11,18 @@ class Chime:
     bloom: tuple
     next_plant: tuple
     notes: tuple
+    occluded: bool = False
 
     def follows(self, previous):
-        if (math.dist(self.bloom, previous.bloom) > 18.
+        if (self.occluded != previous.occluded or math.dist(self.bloom, previous.bloom) > 18.
                 or math.dist(self.next_plant, previous.next_plant) > 8.):
             return False
+        if self.occluded:
+            # At 13:35:16 the next pair of notes rose 24 and 40 px.
+            # Neither one static note nor a second encoding can qualify.
+            return (math.dist(self.bloom, previous.bloom) <= 5.
+                    and all(abs(x-u) <= 23 and 11 <= v-y <= 57
+                            for (x, y), (u, v) in zip(self.notes, previous.notes)))
         # A second encoding of the same view cannot prove that the notes rose.
         return any(all(math.dist(p, q) >= 8. for q in previous.notes) for p in self.notes)
 
@@ -66,3 +73,32 @@ def played_and_next(image, expected_x):
         return None
     centre = tuple(sum(p[0][i] for p in active) / len(active) for i in range(2))
     return Chime(centre, plants[0], tuple(sorted({p for _, group in active for p in group})))
+
+
+def hidden_bloom(image, expected_x):
+    """PL10114 at 338°. Only the first leaf is visible to the left of the player."""
+    if (getattr(image, 'shape', None) != (720, 1280, 3) or image.dtype != np.uint8
+            or not 735 <= expected_x <= 780):
+        return None
+    r, g, b = cv2.split(image[225:470, 515:862].astype(np.int16))
+    leaf = (g-r >= 46) & (b-r >= 11) & (g-b >= 23) & (g >= 92) & (b < 149)
+    bud = (b-g >= 8) & (b-r >= 5) & (abs(r-g) < 26) & (r > 135) & (b > 152)
+    foliage = cv2.morphologyEx(leaf.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((4, 4), np.uint8))
+    close, far = [], []
+    for x, y, w, h, area in _components(foliage):
+        u, v = x + 515, y + 225
+        if 564 <= u <= 630 and 405 <= v <= 445 and 11 <= w <= 19 and 40 <= h <= 55 and 340 <= area <= 495:
+            close.append((u, v))
+        if (abs(u - expected_x) <= 37 and 278 <= v <= 319 and 20 <= w <= 35 and 22 <= h <= 37
+                and 285 <= area <= 545 and 20 <= bud[y-h//2-20:y, x-w//2-24:x+w//2+24].sum() <= 105):
+            far.append((u, v))
+    if len(close) != 1 or len(far) != 1 or not 151 <= far[0][0] - close[0][0] <= 191:
+        return None
+    blue = (b-r >= 45) & (b-g >= 24) & (b >= 178) & (r >= 80) & (g >= 110)
+    notes = sorted((x+515, y+225) for x, y, w, h, area in _components(blue)
+                   if 5 <= w <= 27 and 6 <= h <= 35 and 24 <= area <= 335
+                   and 60 <= x+515-close[0][0] <= 145 and 67 <= close[0][1]-(y+225) <= 164)
+    if (len(notes) != 2 or not 9 <= notes[1][0]-notes[0][0] <= 33
+            or abs(notes[0][1]-notes[1][1]) > 33 or far[0][0]-notes[1][0] < 30):
+        return None
+    return Chime(close[0], far[0], tuple(notes), occluded=True)

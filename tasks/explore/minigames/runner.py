@@ -275,6 +275,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             landing = arrival_height(self, stop)
             if landing is not None:
                 with self._brake_before_landing(80.), brake_touchup(self):
+                    if target.ref == 11021:
+                        from tasks.explore.minigames.stronghold_arrival import ridge_nest_landing
+
+                        return ridge_nest_landing(self, stop, landing, super().route_walk)
                     return super().route_walk(via, stop, height=landing)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 29
                 and target.ref in (20091, 20094, 20322) and threshold is None and height is None):
@@ -293,6 +297,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 # PL10107 dashed 44m and 35m out. On PL20116 the last
                 # two dashes at 68m and 58m preceded a missed bank.
                 with self._brake_before_landing(72. if target.ref == 20116 else 55.):
+                    return super().route_walk(via, stop)
+        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 13 and target.ref == 20389
+                and target.plane == 101000 and game_lang() == 'cn'):
+            from tasks.explore.minigames.monument_gap import NORTH_PAD, monument_flight
+
+            if target.position == NORTH_PAD:
+                if height is not None or threshold is not None or not monument_flight(self, stop, via):
+                    return 'stuck'
+                with self._brake_before_landing(55.):
                     return super().route_walk(via, stop)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 13
                 and target.ref in (20385, 20386) and target.plane == 101000
@@ -2568,7 +2581,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 targets = [photo_stop(t) for t in targets]
             gates = self.nav_gates_closed(pid)
             targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
-            if (any(t in t_list for t in (2, 3, 9, 12, 14, 16, 26, 28, 29, 31)) and self.nav_fly_has_stamina is not True
+            if (any(t in t_list for t in (2, 3, 9, 12, 13, 14, 16, 26, 28, 29, 31))
+                    and self.nav_fly_has_stamina is not True
                     and self.nav_fly_plane_allowed(plane=pid)):
                 from tasks.explore.minigames.escort import escort_route_target
                 from tasks.explore.minigames.race_approach import race_route_target
@@ -2612,6 +2626,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     adjusted[12] = lambda t: (camp_marker_target(t) if t.ref == 10195
                                                and rec.entries.get(t.key, {}).get('status') == 'skipped'
                                                else bank_route_target(self, t))
+                if 13 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
+                    from tasks.explore.minigames.monument_gap import monument_target
+
+                    adjusted[13] = lambda target: monument_target(self, target)
                 if 14 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
                     from tasks.explore.minigames.altar_entry import stair_target
 

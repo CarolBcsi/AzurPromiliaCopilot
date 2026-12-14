@@ -125,3 +125,61 @@ def test_20386_pose_preserves_independent_prompt_and_direction_checks(monkeypatc
     else:
         board._row.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [None, 'drift', 'blocked', 'lost'])
+def test_20386_allow_for_measured_release_errors_before_fourth_push(monkeypatch, bad):
+    board, plan = _board(monkeypatch, (752.21, -157.27))
+    board.solved = 1
+    step, ui = plan[3], board.ui
+    target = step['stand_pos'][:2]
+    # Both local fixes were within the .9 m corner tolerance, but
+    # neither had a legal direct final leg from the old corner.
+    for p in ((746.50, -153.03), (746.47, -153.04)):
+        assert math.dist(p, target) > 5.
+        assert not monument._switch_leg(ui, board.spec, p, target, step['stand_pos'][2], board.tablets)
+    errors = [(-.53, .28), (-.18, -.64)]
+    path = [ui.minimap.position]
+
+    def arrive(point, threshold):
+        if not errors:
+            assert point == step['stand_pos']
+            ui.minimap.position = target
+            ui.minimap.result.position = target
+            return True
+        dx, dz = errors.pop(0)
+        if not errors:
+            if bad == 'drift':
+                dz = -1.05
+            elif bad == 'blocked':
+                ui.nav_flight_clear_of_gates.return_value = False
+            elif bad == 'lost':
+                ui.minimap.update.side_effect = lambda *a, **k: SimpleNamespace(position=None, local=False)
+        ui.minimap.position = point[0] + dx, point[1] + dz
+        path.append(ui.minimap.position)
+        return True
+
+    board._walk.side_effect = arrive
+    ui.camera_set.return_value = True
+    board._row = Mock(return_value=True)
+    assert board._pose(step, monument.PUSH) is (bad is None)
+    assert not errors
+    if bad:
+        board._row.assert_not_called()
+        ui.camera_set.assert_not_called()
+    else:
+        assert all(math.dist(a, b) <= 5. for a, b in zip(path, [*path[1:], target]))
+        board._row.assert_called_once_with(monument.PUSH, click=True, push=step)
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('angle', range(0, 360, 45))
+def test_20386_corner_tolerance_keeps_both_west_legs_direct(monkeypatch, angle):
+    board, plan = _board(monkeypatch)
+    target = plan[3]['stand_pos']
+    first, second = monument_west.WEST_PATH
+    radians = math.radians(angle)
+    for corner, end in ((first, second), (second, target[:2])):
+        for error in (.65, .9):
+            here = corner[0] + error * math.cos(radians), corner[1] + error * math.sin(radians)
+            assert monument._switch_leg(board.ui, board.spec, here, end, target[2], board.tablets)

@@ -1,0 +1,153 @@
+"""Reproduce the 19:31 landing beside group 6202 and verify the alternative northern line."""
+import math
+from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from tasks.explore.minigames import monument, monument_gap as gap, purification_entry
+from tasks.explore.minigames.dulu import _flank_clearance
+from tests.explore.test_monument_northeast import entry as entry
+
+
+ORIGIN = (676.564, 1096.729)
+FLYING = (671., 1103.)
+WALL = (1001.92, 1375.19)
+
+
+@pytest.fixture
+def flight(entry, monkeypatch):
+    ui, board, step = entry
+    ui.nav_fly_has_stamina = False
+    ui._last_fly_lip_target = None
+    ui.collectible_flight_enabled.return_value = ui.nav_fly_allowed.return_value = True
+    ui._nav_target_has_roof.return_value = False
+    ui._should_fly_shortcut.return_value = True
+    ui.minimap.plane = board.spec.plane
+    ui.minimap.position = ORIGIN
+    monkeypatch.setattr(purification_entry, '_quiet', lambda ui: True)
+    monkeypatch.setattr(gap, 'game_lang', lambda: 'cn')
+    return ui, board, step
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'jp', 'other', 'shifted', 'mount', 'unknown', 'disabled', 'gate', 'wall', 'roof', 'kibo', 'mesh',
+])
+def test_pad_needs_the_intact_board_and_a_clear_dry_stopping_area(flight, monkeypatch, bad):
+    ui, board, _ = flight
+    target = board.spec.to_route_target()
+    if bad == 'jp':
+        monkeypatch.setattr(gap, 'game_lang', lambda: 'jp')
+    if bad == 'other':
+        target = gap.minigame_spec(20388).to_route_target()
+    if bad == 'shifted':
+        target = replace(target, position=WALL)
+    if bad in ('mount', 'unknown'):
+        ui.nav_fly_has_stamina = True if bad == 'mount' else None
+    if bad == 'disabled':
+        ui.collectible_flight_enabled.return_value = False
+    if bad == 'gate':
+        ui.nav_gate_at.side_effect = lambda plane, p: math.dist(p, gap.NORTH_PAD) >= 2.5 and p != target.position
+    if bad == 'wall':
+        ui.nav_flight_clear_of_gates.return_value = False
+    if bad == 'roof':
+        ui._nav_target_has_roof.return_value = True
+    if bad == 'kibo':
+        monkeypatch.setattr(gap, 'select_targets', lambda *a, **k: [Mock(position=(990., 1378.))])
+    if bad == 'mesh':
+        ui.nav_walk.side_effect = None
+        ui.nav_walk.return_value = None
+    pad = gap.monument_target(ui, target)
+    if bad:
+        assert pad is target
+    else:
+        assert pad.key == target.key and pad.position == gap.NORTH_PAD
+        assert pad.height == pytest.approx(171.805, abs=.01)
+        assert _flank_clearance(ORIGIN, target.position, [gap._SOUTH]) < 1.
+        assert _flank_clearance(ORIGIN, pad.position, [gap._SOUTH]) > 11.
+        assert _flank_clearance(FLYING, pad.position, [gap._SOUTH]) > 11.
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'via', 'plane', 'unknown', 'unsafe_chord', 'east', 'gate', 'too_close', 'short', 'stale',
+    'drift', 'locked', 'mounted', 'frozen', 'stamina', 'overrun', 'changed_stop', 'other_target',
+])
+def test_verify_the_actual_departure_before_the_flight(flight, bad):
+    ui, board, _ = flight
+    target = gap.monument_target(ui, board.spec.to_route_target())
+    stop = SimpleNamespace(position=target.position, target=target, kind='minigame')
+    if bad == 'plane':
+        ui.minimap.plane = 100000
+    if bad == 'unknown':
+        ui.minimap.position = None
+    if bad == 'unsafe_chord':
+        ui.minimap.position = (916., 1297.)
+    if bad == 'east':
+        ui.minimap.position = (1100., 1300.)
+    if bad == 'gate':
+        ui.nav_flight_clear_of_gates.side_effect = lambda plane, a, b: a != ORIGIN
+    if bad == 'too_close':
+        ui.minimap.position = (952., 1346.)
+    if bad == 'short':
+        ui._should_fly_shortcut.return_value = False
+    if bad in ('stale', 'drift'):
+        update = ui.minimap.update.side_effect
+
+        def altered(*a, **k):
+            fix = update(*a, **k)
+            fix.local = bad != 'stale'
+            if bad == 'drift':
+                fix.position = ORIGIN[0] + (ui.tick % 2)*.5, ORIGIN[1]
+            return fix
+
+        ui.minimap.update.side_effect = altered
+    if bad == 'locked':
+        ui.is_field_locked_on.return_value = True
+    if bad == 'mounted':
+        ui.is_mounted.return_value = True
+    if bad == 'frozen':
+        ui.loop.side_effect = lambda **kw: range(6)
+    if bad == 'stamina':
+        ui.nav_fly_has_stamina = True
+    if bad == 'overrun':
+        ui.nav_gate_at.side_effect = lambda plane, p: 4.9 <= math.dist(gap.NORTH_PAD, p) <= 5.3
+    if bad == 'changed_stop':
+        stop.position = WALL
+    if bad == 'other_target':
+        stop.target = replace(target, ref=20388)
+    assert gap.monument_flight(ui, stop, [WALL] if bad == 'via' else []) is (not bad)
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('here', [WALL, (1002.5, 1375.3), (1003.63, 1375.84), (1003.53, 1377.66)])
+def test_surveyed_east_wall_cannot_fall_back_to_the_south_run(entry, here):
+    ui, board, step = entry
+    ui.minimap.position = here
+    assert not board._pose(step, monument.START)
+    assert not ui.steps
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('here', [(984.5, 1374.3), (1002.5, 1373.9), (998.5, 1381.72)])
+def test_unrelated_landing_keeps_the_normal_review_channel(entry, here):
+    ui, board, step = entry
+    ui.minimap.position = here
+    assert gap.start_from_east(board, step) is None
+    assert not ui.steps
+
+
+@pytest.mark.parametrize('offset', [(0., 0.), (1.7, 1.7), (-1.6, -.95), (.55, -.3)])
+@pytest.mark.parametrize('yaw,coast', [(0., 0.), (5., .15), (-5., .24)])
+def test_verified_northern_lane_ends_at_the_single_start_row(entry, offset, yaw, coast):
+    ui, board, step = entry
+    origin = tuple(x+y for x, y in zip(gap.NORTH_PAD, offset))
+    ui.minimap.position = origin
+    ui.error, ui.coast = yaw, coast
+    assert board._pose(step, monument.START)
+    assert len(ui.steps) <= 14
+    assert all(math.dist(p, gap._SOUTH) >= 7. for p in (origin, *ui.steps))
+    assert all(math.dist(p, t[:2]) >= 1.4 for p in ui.steps for t in board.tablets)
+    assert 1. <= math.dist(ui.steps[-1], step['box_pos'][:2]) <= 2.35
+    ui.device.click.assert_called_once_with('start')

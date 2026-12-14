@@ -1,6 +1,7 @@
 """Verify the heading at PL10117's airborne start while the large cone points north."""
 import math
 import time
+from copy import copy
 
 import cv2
 import numpy as np
@@ -31,6 +32,54 @@ def _centre(image):
         return None
     x1, y1, x2, y2 = hits[0].area
     return (x1+x2)//2, (y1+y2)//2
+
+
+def _rim(image):
+    """19:48:53: the blue circle lies directly over the dark mount at the start."""
+    button = get_button(MG_RACE_SEED)
+    hits = button.match_multi(image, search=None, similarity=.83)
+    if len(hits) != 1:
+        return None
+    x, y, u, v = hits[0].area
+    tile = button.templates[0].image_luma
+    patch = image[y:v, x:u]
+    if patch.shape[:2] != tile.shape:
+        return None
+    mask = cv2.inRange(cv2.cvtColor(patch, cv2.COLOR_RGB2GRAY), 223, 255)
+    white = cv2.inRange(tile, 223, 255)
+    if cv2.matchTemplate(mask, white, cv2.TM_CCOEFF_NORMED)[0, 0] < .79:
+        return None
+    r, g, b = cv2.split(patch)
+    if np.count_nonzero((cv2.subtract(b, r) > 65) & (g > 85) & (b > 170)) < 94:
+        return None
+    return (x+u)//2, (y+v)//2
+
+
+def _launch_bands(tracker, image, fix):
+    """Require matching near and middle cones when the map agrees on slightly under 60% of the disc."""
+    if (getattr(tracker, 'result', None) is not fix or tracker.map is None or math.dist(fix.position, _START) > .6
+            or not fix.similarity >= .9 or not fix.inlier >= .58):
+        return None
+    crop = np.ascontiguousarray(tracker.get_minimap(image))
+    match = tracker._locate(crop, tracker.get_mask(crop), fix.position, 0.)
+    if (not match or match.border or not match.similarity >= .9 or not .58 <= match.inlier < .6
+            or not math.dist(match.position, fix.position) <= .1):
+        return None
+    reader = copy(tracker)
+    reader.CONE_CONTRAST = 10.
+    angles = []
+    for band in ((14, 30), (22, 38)):
+        reader.CONE_RADIUS = band
+        screen = reader.update_camera(match)
+        if screen is None:
+            return None
+        yaw = reader.map.screen_to_bearing(screen)
+        if not abs(angle_diff(yaw, 314.)) <= 4.:
+            return None
+        angles.append(yaw)
+    if abs(angle_diff(*angles)) > 2.5:
+        return None
+    return angles[0]
 
 
 class RidgeLaunch:
@@ -71,6 +120,11 @@ class RidgeLaunch:
         now = time.monotonic()
         inner, _ = _cones(ui.minimap, frame, fix)
         marker = _centre(frame)
+        if math.dist(here, _START) <= .6 and (inner is None or marker is None):
+            if inner is None:
+                inner = _launch_bands(ui.minimap, frame, fix)
+            if inner is not None and marker is None:
+                marker = _rim(frame)
         if inner is None or not abs(angle_diff(inner, 314.)) <= 6. or marker is None:
             self.previous = None
             return None

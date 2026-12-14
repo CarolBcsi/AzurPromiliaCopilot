@@ -16,6 +16,7 @@ from tasks.map.route.navmesh import WATER_TAG
 
 _SWITCH = (895.854, -18.089, 245.22)
 _STAND = (896.52, -17.10)
+_NORTH_STAND = (895.65, -16.42)
 
 
 def _fork(image):
@@ -59,9 +60,10 @@ def _fork(image):
     return x + 335, y + 574, w
 
 
-def verify_west_lift(board, point):
+def verify_west_lift(board, point, pressed_image=None):
     """Observe only after the existing blue check, verified first push and one press."""
     from tasks.explore.minigames.monument import OCR_MONUMENT_PROGRESS
+    from tasks.explore.minigames.monument_lift import lifted_tile, lowered_tile, same_lift
     from tasks.explore.minigames.runner import OCR_MG_INTERACT, parse_progress_pair
 
     ui, spec = board.ui, board.spec
@@ -73,6 +75,7 @@ def verify_west_lift(board, point):
     mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
     if mesh is None or mesh.tags is None or mesh.vertex_y is None:
         return False
+    tile = lowered_tile(pressed_image)
     previous = None
     for _ in ui.loop(skip_first=False, timeout=Timer(5., count=3)):
         image = ui.device.image
@@ -82,9 +85,17 @@ def verify_west_lift(board, point):
             return False
         fix = ui.minimap.update(image, rotation=False)
         p = fix.position
-        if (not fix.local or fix.plane != spec.plane or p is None or fix.camera is None
-                or not (fix.similarity >= .88 and fix.inlier >= .60 and abs(angle_diff(fix.camera, 330.)) <= 6.)
-                or not math.dist(p, _STAND) <= .43 or not .8 <= math.dist(p, point[:2]) <= 1.65
+        # 19:25:10: standing farther north puts the raised rim below the
+        # ordinary colour window, with the blue paving still in that window.
+        if p is None:
+            return False
+        north = tile is not None and math.dist(p, _NORTH_STAND) <= .28
+        if not north and not math.dist(p, _STAND) <= .43:
+            return False
+        near, far, heading = (1.45, 1.94, 321.5) if north else (.8, 1.65, 330.)
+        if (not fix.local or fix.plane != spec.plane or fix.camera is None
+                or not (fix.similarity >= .88 and fix.inlier >= .60 and abs(angle_diff(fix.camera, heading)) <= 6.)
+                or not near <= math.dist(p, point[:2]) <= far
                 or ui.nav_gate_at(spec.plane, p) or ui.nav_gate_at(spec.plane, point[:2])
                 or not ui.nav_flight_clear_of_gates(spec.plane, p, point[:2])):
             return False
@@ -94,8 +105,11 @@ def verify_west_lift(board, point):
                 or not any(mesh.contains(t, p) and mesh.tags[t] != WATER_TAG
                            and abs(mesh.height(t, p) - point[2]) <= .5 for t in mesh.candidates(p))):
             return False
-        shape = _fork(image)
-        if shape is None or board._pillar_state(point) is False:
+        if north:
+            shape, mask = lifted_tile(image, tile) or (None, None)
+        else:
+            shape, mask = _fork(image), None
+        if shape is None or (not north and board._pillar_state(point) is False):
             previous = None
             continue
         rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image) if 292 <= r.center[1] <= 435]
@@ -107,10 +121,12 @@ def verify_west_lift(board, point):
         # A re-encoded copy of the same view changed nine individual
         # samples by >20, but none of the averaged blocks changed by 10.
         sample = cv2.resize(image[120:550, 240:1060], (103, 54), interpolation=cv2.INTER_AREA)
-        if (previous and math.dist(previous[0], p) <= .20 and abs(angle_diff(previous[1], fix.camera)) <= 3.
-                and math.dist(previous[2], shape) <= 7. and math.dist(previous[3], rows[0].center) <= 5.
-                and np.count_nonzero(cv2.absdiff(sample, previous[4]).max(axis=2) > 10) >= 10):
-            logger.info(f'T13 pl=20388: confirmed the raised west switch at {p} from the lower orange rim')
-            return True
-        previous = p, fix.camera, shape, rows[0].center, sample
+        if (previous and math.dist(previous[0], p) <= .20
+                and abs(angle_diff(previous[1], fix.camera)) <= (6. if north else 3.)
+                and math.dist(previous[2], shape) <= 7. and math.dist(previous[3], rows[0].center) <= 5.):
+            changes = np.count_nonzero(cv2.absdiff(sample, previous[4]).max(axis=2) > 10)
+            if changes >= 10 and (not north or same_lift(previous[5], mask, changes)):
+                logger.info(f'T13 pl=20388: confirmed the raised west switch at {p} from the lower orange rim')
+                return True
+        previous = p, fix.camera, shape, rows[0].center, sample, mask
     return False

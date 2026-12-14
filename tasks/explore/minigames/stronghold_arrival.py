@@ -1,7 +1,11 @@
 """Avoid a late flight dash and a second dash on landing at the measured nests."""
 import math
+import time
 from contextlib import contextmanager
 
+import cv2
+import numpy as np
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.base.lang import game_lang
@@ -127,3 +131,50 @@ def arrival_height(ui, stop):
                 return None
     logger.info(f'T29 pl=11021: landing height {y:.2f}m, pin height {target.height:.2f}m')
     return y
+
+
+def ridge_nest_landing(ui, stop, landing, walker):
+    """Observe PL11021 from the verified pad. The encounter still needs its own HUD and counters."""
+    from assets.base.popup.asset import GET_REWARD
+    from tasks.combat.field import FIELD_RETREAT_HP
+    from tasks.explore.minigames.camp_boundary import PursuitStopped
+    from tasks.explore.minigames.stronghold_edge import RIDGE, _check, _clear, _walk
+
+    spec = minigame_spec(11021)
+    if (game_lang() != 'cn' or not spec or stop.target != spec.to_route_target()
+            or stop.position != spec.pos[:2] or landing is None or not abs(landing - 159.19) <= .3):
+        return 'stuck'
+    # arrival_height verified all 24 spokes out to 3 m. At 17:20:37
+    # the 2.90 m landing was on that floor, but chasing the pin around
+    # the tree led to a second flight onto the cliff edge.
+    result = walker([], stop, threshold=3., height=landing)
+    if result != 'arrive':
+        return result
+    walk = _walk(ui, spec)
+    if walk is None:
+        return 'stuck'
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(5., count=3)):
+        stamp = time.monotonic()
+        image = ui.device.image
+        try:
+            fix = _check(ui, walk, spec.id)
+        except PursuitStopped as exc:
+            logger.info(f'T29 pl=11021: landing not confirmed, {exc}')
+            return 'stuck'
+        here = fix.position
+        # A blocked waypoint may also report arrival. At (-492.11,125.95)
+        # the pin was within 3 m but the guard was 6.2 m away, outside
+        # the 5.5 m shelf. Require the actual layer and both direct paths.
+        if (math.dist(here, stop.position) > 3. or ui.appear(GET_REWARD) or ui.is_world_dead()
+                or not ui.is_hp_bar() or not FIELD_RETREAT_HP < ui.hp_ratio() <= 1.
+                or not _clear(ui, walk, here, stop.position, spec.id)
+                or not _clear(ui, walk, here, RIDGE, spec.id) or image is not ui.device.image):
+            return 'stuck'
+        sample = image[60:600:8, 150:1100:8]
+        if (previous and 0. < stamp - previous[0] <= 2. and math.dist(previous[1], here) <= .35
+                and np.count_nonzero(cv2.absdiff(previous[2], sample).max(axis=2) > 20) >= 8):
+            logger.info(f'T29 pl=11021: upper landing verified at {here}, recheck the objectives')
+            return 'arrive'
+        previous = stamp, here, sample.copy()
+    return 'stuck'

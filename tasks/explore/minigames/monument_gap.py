@@ -1,24 +1,120 @@
 """Confirm isolated tablet approaches on the two close-set Fris boards."""
 import math
 import time
+from dataclasses import replace
 
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
+from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
-from tasks.explore.minigames.cage_route import _floor, _samples
+from tasks.explore.minigames.cage_route import _clear_pad, _floor, _level_passage_pad, _samples
 from tasks.explore.minigames.camps import _close_plate, _protected
+from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.monument import OCR_MONUMENT_PROGRESS, push_aligned
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.navmesh import WATER_TAG
+from tasks.map.route.target import select_targets
 
 _NORTH = ((997., 1373.6), (993.7, 1372.4), (991.7, 1370.6))
 _NORTHEAST_STOP = (1001.82, 1374.43)
 _NORTHEAST = ((999.7, 1374.8), _NORTH[0], (993.7, 1373.), (991.56, 1371.1))
 _RIM_STOP = (1001.01, 1375.16)
 _RIM_ROUTE = ((1000.76, 1373.91), *_NORTHEAST[1:])
+NORTH_PAD = (987.5, 1378.)
+_PAD_ROUTE = ((989.5, 1376.), (990.95, 1373.45), _NORTHEAST[-1])
+_SOUTH = (988.9, 1364.)
+
+
+def _pad_lane(ui, walk, end):
+    line = walk.line(NORTH_PAD, end)
+    if line.water or line.steep or line.is_blocked or not ui.nav_flight_clear_of_gates(101000, NORTH_PAD, end):
+        return False
+    for point in (NORTH_PAD, *_samples(NORTH_PAD, end, .4)):
+        y = _floor(walk.mesh, point)
+        if y is None or not abs(y-171.88) <= .45 or ui.nav_gate_at(101000, point):
+            return False
+    return True
+
+
+def monument_target(ui, target):
+    """Keep PL20389's identity while landing on the dry northern side of the three tablets."""
+    if (target.ref != 20389 or target.plane != 101000 or target.spawner != 13 or game_lang() != 'cn'
+            or ui.nav_fly_has_stamina is not False or not ui.collectible_flight_enabled(101000)):
+        return target
+    spec = minigame_spec(20389)
+    if (not spec or spec.forbid_fly or spec.forbid_mount or target != spec.to_route_target()
+            or spec.pos != (1000.22, 1374.296, 171.88) or ui.nav_gate_at(101000, target.position)
+            or len(spec.objects_by_spawner(6021480)) != 3):
+        return target
+    walk = ui.nav_walk(101000)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return target
+    y = _floor(mesh, NORTH_PAD)
+    if (y is None or not abs(y-171.805) <= .1 or ui._nav_target_has_roof(101000, NORTH_PAD, height=y)
+            or not _clear_pad(walk, NORTH_PAD, y) or not _level_passage_pad(mesh, NORTH_PAD, y)):
+        return target
+    hazards = select_targets(101000, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
+    if any(math.dist(obj.position, NORTH_PAD) < 12. for obj in hazards):
+        return target
+    for i in range(24):
+        angle = math.tau*i/24
+        edge = NORTH_PAD[0] + 2.6*math.sin(angle), NORTH_PAD[1] + 2.6*math.cos(angle)
+        if not _pad_lane(ui, walk, edge):
+            return target
+    return replace(target, position=NORTH_PAD, height=y)
+
+
+def monument_flight(ui, stop, via):
+    """Recheck the actual departure. The old flight passed 42cm from group 6202 before landing."""
+    from tasks.explore.minigames.dulu import _flank_clearance
+    from tasks.explore.minigames.purification_entry import _quiet
+
+    spec = minigame_spec(20389)
+    if (not spec or via or stop.position != NORTH_PAD or stop.kind != 'minigame'
+            or not stop.target or stop.target.position != NORTH_PAD or ui.minimap.plane != 101000
+            or getattr(ui, '_last_fly_lip_target', None) or not ui._has_nav_context()
+            or not ui.nav_fly_allowed(101000) or monument_target(ui, spec.to_route_target()) != stop.target):
+        return False
+    prior = None
+    start = ui.minimap.position
+    if start is None or not all(map(math.isfinite, start)):
+        return False
+    for _ in ui.loop(skip_first=False, timeout=5.):
+        if not _quiet(ui) or ui.is_mounted() or ui.is_field_locked_on():
+            return False
+        image = ui.device.image
+        fix = ui.minimap.update(image, rotation=False)
+        p = fix.position
+        if (fix.plane != 101000 or p is None or not fix.local or not all(map(math.isfinite, p))
+                or not (fix.similarity >= .8 and fix.inlier >= .5) or math.dist(start, p) > 2.):
+            return False
+        sample = image[120:540:8, 240:1060:8].tobytes()
+        if prior and sample != prior[1] and math.dist(prior[0], p) <= .3:
+            break
+        prior = p, sample
+    else:
+        return False
+    walk = ui.nav_walk(101000)
+    yaw = bearing(p, NORTH_PAD)
+    if (not 41. <= yaw <= 53. or math.dist(p, NORTH_PAD) < 55. or ui.nav_gate_at(101000, p)
+            or _flank_clearance(p, NORTH_PAD, [_SOUTH]) < 11.
+            or not ui.nav_flight_clear_of_gates(101000, p, NORTH_PAD)
+            or ui._nav_target_has_roof(101000, NORTH_PAD, height=stop.target.height, start=p)
+            or not ui._should_fly_shortcut(p, NORTH_PAD, [NORTH_PAD], walk=walk, height=stop.target.height)):
+        return False
+    # 19:31:24: drift of 4.7m after the last boost. Check a longer
+    # landing strip even when boosts on the final approach are disabled.
+    for error in (-7., 0., 7.):
+        angle = math.radians(yaw + error)
+        end = NORTH_PAD[0] + 5.25*math.sin(angle), NORTH_PAD[1] + 5.25*math.cos(angle)
+        if not _pad_lane(ui, walk, end):
+            return False
+    logger.info(f'T13 pl=20389: clear northern landing from {p}, heading={yaw:.1f}°')
+    return True
 
 
 def _northern_leg(board, here, end, height):
@@ -31,14 +127,13 @@ def _northern_leg(board, here, end, height):
     for pos in (here, *_samples(here, end, .25)):
         y = _floor(mesh, pos)
         if (y is None or abs(y - height) > .45 or ui.nav_gate_at(spec.plane, pos)
-                or math.dist(pos, (988.9, 1364.)) < 7.):
+                or math.dist(pos, _SOUTH) < 7.):
             return False
     return True
 
 
 def start_from_east(board, step):
     """PL20389: approach the exposed first tablet before entering the gap between three stones."""
-    from tasks.explore.minigames.data import minigame_spec
     from tasks.explore.minigames.monument import _switch_leg
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
@@ -55,13 +150,23 @@ def start_from_east(board, step):
     # 1368.73), with two tablets in reach and a nearby hostile bar.
     # 16:25:12: one metre northwest of the other landing the mesh
     # turned at (1000.92,1374.80) on both straight approaches.
+    pad = game_lang() == 'cn' and math.dist(origin, NORTH_PAD) <= 2.6
     rim = math.dist(origin, _RIM_STOP) <= .22
-    anchor = _RIM_STOP if rim else _NORTHEAST_STOP
-    northeast = rim or math.dist(origin, _NORTHEAST_STOP) <= .45
+    anchor = origin if pad else _RIM_STOP if rim else _NORTHEAST_STOP
+    northeast = pad or rim or math.dist(origin, _NORTHEAST_STOP) <= .45
     north = northeast or math.dist(origin, (1000.3, 1375.)) <= 1.
     if not north and math.dist(origin, (992.67, 1369.27)) > 1.:
+        # 19:31:29–35: (1001.92,1375.19) is off the mesh on the
+        # broken wall. The fallback dash headed south, hit the steps
+        # and lost health before recrossing the water to the north.
+        if (game_lang() == 'cn' and spec == minigame_spec(20389)
+                and 1001.7 <= origin[0] <= 1003.9 and 1375. <= origin[1] <= 1377.8):
+            logger.info(f'T13 pl=20389: stop on the eastern wall at {origin}')
+            return False
         return None
     route = _RIM_ROUTE if rim else _NORTHEAST if northeast else _NORTH if north else ()
+    if pad:
+        route = _PAD_ROUTE if math.dist(origin, NORTH_PAD) <= .8 else (NORTH_PAD, *_PAD_ROUTE)
     # 03:09:20: at (991.04,1368.50) two tablets were within
     # 2.3 m. The character took damage beside the southern encounter.
     # Move north of that stance. Never use a start prompt to push.
@@ -107,7 +212,7 @@ def start_from_east(board, step):
         if (not fix.local or fix.plane != spec.plane or here is None or not all(map(math.isfinite, here))
                 or fix.similarity < .68
                 or fix.inlier < .42 or _protected(ui) or _close_plate(image)
-                or ui.nav_gate_at(spec.plane, here) or math.dist(here, (988.9, 1364.)) < 5.65):
+                or ui.nav_gate_at(spec.plane, here) or math.dist(here, _SOUTH) < 5.65):
             return False
         floor = _floor(mesh, here)
         if floor is None or abs(floor - box[2]) > .45:
@@ -128,7 +233,7 @@ def start_from_east(board, step):
             from tasks.map.control.waypoint import MotionModel
 
             drift = 2. if steps else (.85 if northeast else .45)
-            if (fix.camera is None or not math.isfinite(fix.camera) or math.dist(here, (988.9, 1364.)) < 7.
+            if (fix.camera is None or not math.isfinite(fix.camera) or math.dist(here, _SOUTH) < 7.
                     or math.dist(here, last or origin) > drift):
                 return False
             current = here, fix.camera, image[120:540:8, 240:1060:8].copy()
@@ -155,7 +260,7 @@ def start_from_east(board, step):
             walk_pulse(ui.device, bearing(here, route[0]) - fix.camera - GotoController.CONE_OFFSET, duration)
             ui._mg_settle(.45)
             continue
-        if north and (math.dist(here, east) > .8 or math.dist(here, (988.9, 1364.)) < 7.):
+        if north and (math.dist(here, east) > .8 or math.dist(here, _SOUTH) < 7.):
             return False
         rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image) if 300 <= r.center[1] <= 427]
         if rows and (len(rows) != 1 or rows[0].ocr_text.strip() != '开启玩法'
