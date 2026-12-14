@@ -81,8 +81,8 @@ class Marker:
         return edge is not None and edge[1] < -.6
 
 
-def read_markers(image):
-    """Every blue seed marker on screen with the distance printed under it."""
+def read_markers(image, ranged=True):
+    """Every blue seed marker on screen, with the distance printed under it if `ranged`."""
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return []
     hits = get_button(MG_RACE_SEED).match_multi(image, similarity=.85, search=MARKER_SEARCH)
@@ -92,15 +92,29 @@ def read_markers(image):
         x, y = (x1 + x2) // 2, (y1 + y2) // 2
         metres = None
         label = image[y + 11:y + 28, x - 20:x + 20]
-        if label.shape == (17, 40, 3):
-            canvas = np.zeros((100, 240, 3), dtype=np.uint8)
-            canvas[8:93, 20:220] = cv2.resize(label, (200, 85), interpolation=cv2.INTER_CUBIC)
-            text = OCR_SEED_METRES.ocr_single_line(canvas).replace(' ', '')
-            match = re.fullmatch(r'(\d{1,3})m', text)
-            if match:
-                metres = int(match[1])
+        if ranged and label.shape == (17, 40, 3):
+            metres = _read_range(label)
         markers.append(Marker(x, y, metres))
     return markers
+
+
+_RANGES = {}
+
+
+def _read_range(label):
+    """The printed range, OCR only for text pixels not seen recently: a hovering rider repeats them."""
+    key = (cv2.cvtColor(label, cv2.COLOR_RGB2GRAY) > 200).tobytes()
+    if key in _RANGES:
+        return _RANGES[key]
+    canvas = np.zeros((100, 240, 3), dtype=np.uint8)
+    canvas[8:93, 20:220] = cv2.resize(label, (200, 85), interpolation=cv2.INTER_CUBIC)
+    text = OCR_SEED_METRES.ocr_single_line(canvas).replace(' ', '')
+    match = re.fullmatch(r'(\d{1,3})m', text)
+    metres = int(match[1]) if match else None
+    if len(_RANGES) >= 64:
+        _RANGES.clear()
+    _RANGES[key] = metres
+    return metres
 
 
 def marker_rise(marker, forward):
@@ -272,6 +286,16 @@ class CameraFilter:
         return self.camera
 
 
+def _clock_running(ui):
+    """The race clock is on screen: the race is still on, whatever the challenge HUD check says."""
+    from tasks.explore.minigames.race import OCR_RACE_CLOCK
+
+    image = ui.device.image
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return False
+    return re.fullmatch(r'\d{2}[:：][0-5]\d', OCR_RACE_CLOCK.ocr_single_line(image).replace(' ', '')) is not None
+
+
 def fly_pulse(device, direction, seconds):
     """Press a flight button for a measured time, shorter than a frame."""
     button = FLY_UP_BUTTON if direction > 0 else FLY_DOWN_BUTTON
@@ -297,10 +321,11 @@ class Pilot:
     COUNT_LAG = .6
     # Give up without any planar fix for this long
     LOST = 3.
-    # Turn the camera after the next seed when it is this far off the view, at most this often. The
-    # marker is only on screen in front of the camera, and the height reading needs it.
-    VIEW_ANGLE = 35.
-    VIEW_INTERVAL = 1.5
+    # Read the counter, and the marker's range, on every frame this close to the seed, planar metres
+    COUNT_NEAR = 10.
+    RANGE_NEAR = 25.
+    # Longest flight-button pulse, seconds. A pulse blocks the loop, a longer gap is held across frames.
+    PULSE_MAX = .35
 
     def __init__(self, ui, course, timer, stick, *, index=0, height=None):
         self.ui, self.course, self.timer, self.stick = ui, course, timer, stick
@@ -324,8 +349,9 @@ class Pilot:
         self.towards = 1
         self.frame = .4
         self.last = None
-        self.view = None
         self.picked = None
+        # Frames since the counter was read
+        self.unread = 0
 
     @property
     def total(self):
@@ -346,6 +372,18 @@ class Pilot:
         self.misses = 0
         self.stalls = 0
         self.escape = None
+        return True
+
+    def _counter_due(self, planar):
+        """
+        Read the counter near the seed, else every third frame. Counter and range OCR took 0.3-0.9 s
+        of each 1.3-2.5 s frame on the first live run (2026-12-15 07:25), on a mount covering 15 m.
+        A pickup only happens at the seed; a skipped read is caught on a later frame.
+        """
+        self.unread += 1
+        if planar is not None and planar > self.COUNT_NEAR and self.unread < 3 and self.pending is None:
+            return False
+        self.unread = 0
         return True
 
     def _account(self, now):
@@ -378,7 +416,15 @@ class Pilot:
         after = self.seeds[self.index + 1] if self.index + 1 < self.total else None
         best = None
         for marker in markers:
-            if marker.metres is None or not planar - 2. <= marker.metres <= planar + 60.:
+            if marker.metres is None:
+                # Range not read on a far seed: only a marker in view where the seed should be
+                if planar < 20. or marker.edge is not None or abs(relative) >= 45.:
+                    continue
+                column = 640 + FOCAL * math.tan(math.radians(relative))
+                if abs(marker.x - column) <= 150 and (best is None or abs(marker.x - column) < best[0]):
+                    best = abs(marker.x - column), marker
+                continue
+            if not planar - 2. <= marker.metres <= planar + 60.:
                 continue
             if after is not None and planar < 8.:
                 # Just past a pickup the marker moves on before the counter is read. A range that
@@ -399,7 +445,7 @@ class Pilot:
                 best = score, marker
         return best[1] if best else None
 
-    def _steer_vertical(self, rise):
+    def _steer_vertical(self, rise, hold=False):
         if not self.ui.is_flying():
             self._set_vertical(0)
             return
@@ -409,10 +455,12 @@ class Pilot:
             return
         rate = self.altitude.climb if want > 0 else self.altitude.dive
         seconds = abs(rise) / rate
-        if seconds < self.frame:
-            # Holding through a whole frame would overshoot the seed. Press for the gap only.
+        if seconds < self.frame and not hold:
+            # Holding through a frame would overshoot the seed. Press for the gap, a part of it at most
+            # per frame: a pulse blocks the loop, and PL10077 went from 15 m over to 20 m under its
+            # fifth orb on 1.3-3 s frames.
             self._set_vertical(0)
-            seconds = max(.06, seconds)
+            seconds = min(self.PULSE_MAX, max(.06, seconds))
             fly_pulse(self.ui.device, want, seconds)
             self.altitude.move(want, seconds)
             return
@@ -434,8 +482,13 @@ class Pilot:
             self.stall = None
             return 'brake'
         rate = self.altitude.climb if rise > 0 else self.altitude.dive
+        if abs(rise) / rate < self.frame:
+            # Short gaps go in one pulse per frame
+            rate *= min(1., self.PULSE_MAX / self.frame)
         climb_time = max(0., abs(rise) - self.LEVEL) / rate
-        run = planar > self.RUN_DISTANCE and abs(error) < self.RUN_ANGLE and climb_time < planar / 9.
+        # Full speed only when the height is fixed a frame before arriving at the current speed
+        run = (planar > self.RUN_DISTANCE and abs(error) < self.RUN_ANGLE
+               and climb_time + (self.frame if climb_time else 0.) < planar / max(9., speed))
         if not run and speed > 3. and abs(error) < 20. and abs(rise) < self.LEVEL + .4:
             # Already on the line through the seed and at its height: keep the speed through it
             run = abs(planar * math.sin(math.radians(error))) < .8
@@ -522,8 +575,9 @@ class Pilot:
                 return False
             if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
                 return False
-            if not _active(ui):
-                # The HUD goes when the last seed registers. Anything else is a failure.
+            if not _active(ui) and not _clock_running(ui):
+                # The HUD goes when the last seed registers. Anything else is a failure. PL20041,
+                # 07:35:53: the HUD check missed twice over bright water while the clock showed 00:40.
                 self._release()
                 inactive += 1
                 if inactive >= 2:
@@ -535,13 +589,14 @@ class Pilot:
             if grounded >= 3:
                 logger.warning(f'T02: landed on a flight course at {self.index}/{total}')
                 return False
-            if self._count(_score(ui, total)):
+            fix = ui.minimap.update(ui.device.image, rotation=False)
+            valid = (fix.position is not None and fix.local and fix.similarity >= .68 and fix.inlier >= .42)
+            planar = math.dist(fix.position, self.seeds[self.index][:2]) if valid else None
+            if self._counter_due(planar) and self._count(_score(ui, total)):
                 self.picked = now
                 logger.info(f'T02: HUD {self.index}/{total} in {now:.1f}s, height {self.altitude.height:.1f}m')
                 if self.index >= total:
                     return True
-            fix = ui.minimap.update(ui.device.image, rotation=False)
-            valid = (fix.position is not None and fix.local and fix.similarity >= .68 and fix.inlier >= .42)
             camera = self.camera.update(fix.camera) if valid else None
             if not valid or camera is None:
                 self._release()
@@ -564,7 +619,9 @@ class Pilot:
             planar = math.dist(here, seed[:2])
             marker = None
             if planar <= 45.:
-                marker = self._pick(read_markers(ui.device.image), here, seed, camera)
+                # Far off the range adds little to the row, read it on every other frame only
+                ranged = planar <= self.RANGE_NEAR or self.unread % 2 == 0
+                marker = self._pick(read_markers(ui.device.image, ranged=ranged), here, seed, camera)
                 forward = max(0., planar * math.cos(math.radians(angle_diff(bearing(here, seed), camera))))
                 if (marker is not None and self.picked is not None and now - self.picked <= .8
                         and abs(self.altitude.height - self.altitude.anchored) < 1.):
@@ -573,26 +630,13 @@ class Pilot:
             self._missed(seed, planar, marker, now)
             rise = seed[2] - self.altitude.height
             steer = self._escape_rise(here, seed, rise, now)
-            self._face(here, seed, camera, now)
+            escaping = self.escape is not None and now < self.escape[0] and bool(self.escape[1])
             mode = self._steer_planar(here, seed, rise, now)
-            self._steer_vertical(steer)
-            logger.info(f'T02 pilot {self.index}/{total} P={here} h={planar:.1f}m '
+            self._steer_vertical(steer, hold=escaping)
+            logger.info(f'T02 pilot {self.index}/{total} dt={dt:.2f} P={here} h={planar:.1f}m '
                         f'y={self.altitude.height:.1f} rise={rise:+.1f} '
                         f'M={None if marker is None else (marker.x, marker.y, marker.metres)} {mode} v={self.vertical}')
         return False
-
-    def _face(self, here, seed, camera, now):
-        """Keep the next seed in front of the camera, so its marker and range stay readable."""
-        if math.dist(here, seed[:2]) < 3. or (self.view is not None and now - self.view < self.VIEW_INTERVAL):
-            return
-        error = angle_diff(bearing(here, seed), camera)
-        if abs(error) < self.VIEW_ANGLE:
-            return
-        turn = max(-90., min(90., .85 * error))
-        self.stick.camera_turn(turn)
-        self.view = now
-        # The next cone reading confirms the turn within the filter's tolerance
-        self.camera.camera = (camera + turn) % 360
 
     def _missed(self, seed, planar, marker, now):
         """

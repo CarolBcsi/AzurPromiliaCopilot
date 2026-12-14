@@ -48,7 +48,6 @@ class Rider:
         self.applied = (None, 0)
         self.point = 0. if held else None
         self.pulses = []
-        self.turns = 0
         self.closed = False
         self.ui = SimpleNamespace(
             device=SimpleNamespace(image=None, stuck_record_clear=lambda: None),
@@ -85,10 +84,6 @@ class Rider:
     def action_keepalive(self):
         pass
 
-    def camera_turn(self, degree):
-        self.camera = (self.camera + degree * self.random.uniform(.8, 1.2)) % 360
-        self.clock.tick(.25)
-        self.turns += 1
 
     def pulse(self, device, direction, seconds):
         self.pulses.append(direction * seconds)
@@ -149,7 +144,7 @@ class Rider:
         return SimpleNamespace(position=(self.pos[0] + noise[0], self.pos[1] + noise[1]), plane=100000,
                                camera=camera, local=True, similarity=.95, inlier=.8)
 
-    def markers(self, image):
+    def markers(self, image, ranged=True):
         """The flight camera 6 m behind the rider at its height, 7.5 degrees down, along the camera yaw."""
         if self.count >= len(self.course.seeds):
             return []
@@ -172,7 +167,7 @@ class Rider:
         if radius > 1.:
             x, y = cx + (x - cx) / radius, cy + (y - cy) / radius
         x, y = int(x), int(y)
-        return [Marker(x, y, round(math.dist(self.pos, seed)))]
+        return [Marker(x, y, round(math.dist(self.pos, seed)) if ranged else None)]
 
     def score(self, image):
         total = len(self.course.seeds)
@@ -207,6 +202,9 @@ def test_pilot_collects_every_seed_with_unknown_vertical_rates(fly, pl, climb, d
 @pytest.mark.parametrize('frames,lag,turn', [
     ((.35, .45, .6, .35, .42, 1.1), .2, 90.),
     ((.4,), .1, 140.),
+    # The first live run (2026-12-15 07:25) had 1.3-2.5 s frames; without camera drags and repeated
+    # OCR a frame is the screenshot, one counter check, the minimap and the marker
+    ((.6, .7, .8), .2, 110.),
 ])
 def test_pilot_collects_every_seed_with_slow_frames_and_wide_turns(fly, pl, frames, lag, turn):
     rider, result, elapsed = fly(pl, frames=frames, lag=lag, turn=turn, seed=pl)
