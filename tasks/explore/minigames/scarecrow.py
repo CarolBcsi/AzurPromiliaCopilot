@@ -10,10 +10,10 @@ view to the lane of the current wave when nothing has been hit for a while, step
 character away, and only read the clock every few seconds. 12 live attempts (12-13 to 12-15) made 4-21 inputs in
 20-36 s, waiting for a red bar to be confirmed on two frames over the wheat, and lost the scarecrow with 42-65 s left.
 """
-import difflib
 import math
 import re
 import time
+from functools import lru_cache
 
 import cv2
 import numpy as np
@@ -28,7 +28,7 @@ from module.ocr.ocr import Ocr
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import EnemyBar, enemy_bars
 from tasks.combat.field import FIELD_RETREAT_HP
-from tasks.explore.minigames.camps import _close_plate, _position, _protected
+from tasks.explore.minigames.camps import _close_plate, _position
 from tasks.explore.minigames.rewards import open_reward
 from tasks.map.control.joystick import CONTACT_JOYSTICK, JOYSTICK_CENTER, RADIUS_RUN, angle_to_point
 from tasks.map.control.waypoint import GotoController, MotionModel
@@ -186,21 +186,50 @@ def attacker_names(enemies=ATTACKER_ENEMIES):
     return tuple(sorted(s.cn for s in KiboSpecies.instances.values() if s.cn and set(s.enemies) & set(enemies)))
 
 
+def _edits(a, b):
+    """Levenshtein distance of two short names."""
+    row = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        prev, row[0] = row[0], i
+        for j, cb in enumerate(b, 1):
+            prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (ca != cb))
+    return row[-1]
+
+
+@lru_cache(maxsize=1)
+def _species_names():
+    from tasks.kibo.keywords import KiboSpecies
+
+    return tuple(sorted({s.cn for s in KiboSpecies.instances.values() if s.cn}))
+
+
 def _plate_verdict(text, names):
     """
+    Live 20351 07:13: the attackers read as 桑风, 风勇庭, 乘风图 and held the strike twice. Only a name that
+    resolves to another species of the kibo table (at most one edit, e.g. 小岩醉 -> 小岩蹄) is a stranger.
+
     Returns:
-        bool | None: True for the name of an attacker, False for a clearly different species,
-            None if the name is not readable enough to tell
+        bool: False for a read that resolves to a species outside the attackers, True otherwise
     """
     name = ''.join(c for c in text if '\u4e00' <= c <= '\u9fff')
-    if len(name) < 2 or not names:
-        return None
-    best = max(difflib.SequenceMatcher(None, name, n).ratio() for n in names)
-    if best >= .66:
+    if len(name) < 2:
         return True
-    if best < .34:
-        return False
-    return None
+    if any(_edits(name, n) <= 1 for n in names):
+        return True
+    return not any(_edits(name, n) <= 1 for n in _species_names() if n not in names)
+
+
+def _plate_level(image, plate):
+    """
+    A kibo plate has a white Lv.NN left of its card icon. 20355 07:12: a 0.71 icon match on a far hillside
+    had none (0 white pixels) and skipped the challenge; real plates had 9-23, on sky, wheat and at night.
+    """
+    icon = getattr(plate, 'icon', None)
+    if not isinstance(image, np.ndarray) or image.shape != (720, 1280, 3) or icon is None:
+        return True
+    x, y = icon
+    level = image[max(0, y - 9):y + 9, max(0, x - 60):max(0, x - 10)]
+    return level.size == 0 or int((level.min(axis=2) > 175).sum()) >= 6
 
 
 def _plate_name(image, plate):
@@ -218,7 +247,7 @@ def _stranger(ui, names):
         return None
     for plate in ui.field_kibo_plates()[:2]:
         text = _plate_name(ui.device.image, plate)
-        if _plate_verdict(text, names) is False:
+        if not _plate_verdict(text, names):
             return text
     return None
 
@@ -291,7 +320,12 @@ def _start(ui, spec, dummy):
     for _ in ui.loop(skip_first=False, timeout=Timer(7., count=4)):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
-        if _protected(ui) or _close_plate(ui.device.image):
+        if ui.field_special_kibo() is not None:
+            logger.warning(f'T23 pl={spec.id}: special kibo near the post, leaving')
+            return SKIP
+        plates = [p for p in ui.field_kibo_plates() if _plate_level(ui.device.image, p)]
+        if plates or _close_plate(ui.device.image):
+            logger.warning(f'T23 pl={spec.id}: wild kibo plate before the investigation {plates}, leaving')
             return SKIP
         here = _position(ui)
         if here is None or math.dist(here, dummy[:2]) > 3.:
@@ -355,10 +389,12 @@ def defend_scarecrow(ui, spec):
         return SKIP
     guard, interval = int(params['GuardTime']), int(params['SpawnIntervals'])
     anchor = spec.object_world_pos(dummy[0])
-    # Stay in the central quarter of the distance to the nearest spawn (~4.2 m).
+    # Fight within half the distance to the nearest spawn (~8.4 m): the fliers come to the post.
+    # Live 20351/20396 07:13-07:16: a quarter (4.2 m) sent the character back 9 and 10 times at 4.3-7.4 m,
+    # each return a second without input while the post was under attack.
     spawns = [spec.object_world_pos(o) for o in attackers]
-    radius = min(math.dist(p[:2], anchor[:2]) for p in spawns) / 4
-    if radius <= 2 or math.dist(spec.object_world_pos(friendly[0])[:2], anchor[:2]) > 1:
+    radius = min(math.dist(p[:2], anchor[:2]) for p in spawns) / 2
+    if radius <= 4 or math.dist(spec.object_world_pos(friendly[0])[:2], anchor[:2]) > 1:
         return SKIP
     state = _start(ui, spec, anchor)
     if state in (FAILED, SKIP):

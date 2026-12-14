@@ -333,11 +333,21 @@ def test_scarecrow_stranger_plate_holds_the_strike_then_resumes(monkeypatch):
 
 @pytest.mark.parametrize('text, verdict', [
     ('柔风鹰', True), ('风剪鹰', True), ('柔风膺', True), ('Lv.51柔风鹰', True),
-    ('嘟噜', False), ('雷羽鹰', False), ('目绒兔', False),
-    ('', None), ('Lv.51', None), ('鹰', None), ('风铃鹰', True),
+    # Live 20351 07:13: garbled attacker plates held the strike twice
+    ('桑风', True), ('风勇庭', True), ('乘风图', True), ('14001', True), ('', True), ('鹰', True),
+    # Other species of the kibo table, at most one edit away: 20354/20393 read 小岩蹄 as 小岩醉 / 小岩路
+    ('嘟噜', False), ('目绒兔', False), ('小岩醉', False), ('小岩路', False),
 ])
 def test_scarecrow_plate_name_matches_the_attacker_group(text, verdict):
     assert scarecrow._plate_verdict(text, ('柔风鹰', '风剪鹰')) is verdict
+
+
+@pytest.mark.parametrize('level, real', [(0, False), (5, False), (9, True)])
+def test_scarecrow_plate_needs_its_level_text(level, real):
+    # 20355 07:12: a 0.71 icon match on a far hillside had no white Lv.NN and skipped the challenge
+    image = np.full((720, 1280, 3), (150, 120, 60), np.uint8)
+    image[200, 870:870 + level] = 230
+    assert scarecrow._plate_level(image, SimpleNamespace(icon=(919, 205))) is real
 
 
 def test_scarecrow_attacker_names_come_from_the_enemy_group():
@@ -347,7 +357,7 @@ def test_scarecrow_attacker_names_come_from_the_enemy_group():
 @pytest.mark.parametrize('lang, texts, expected', [
     ('cn', ['柔风鹰', '风剪鹰'], None),
     ('cn', ['', '嘟噜'], '嘟噜'),
-    ('cn', ['柔风', '鹰'], None),
+    ('cn', ['桑风', '风勇庭'], None),
     ('jp', ['嘟噜'], None),
 ])
 def test_scarecrow_stranger_reads_up_to_two_plates(monkeypatch, lang, texts, expected):
@@ -362,8 +372,8 @@ def test_scarecrow_stranger_reads_up_to_two_plates(monkeypatch, lang, texts, exp
 
 def test_scarecrow_returns_only_from_a_steady_reading(monkeypatch):
     ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 8)
-    away = (anchor[0] + 6., anchor[1])
-    path = {5: (anchor[0] + 9., anchor[1]), 6: away, 7: away}
+    away = (anchor[0] + 10., anchor[1])
+    path = {5: (anchor[0] + 13., anchor[1]), 6: away, 7: away}
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         position=path.get(int(ui.now), anchor[:2]), similarity=.95, inlier=.8, camera=0., local=True,
         plane=spec.plane)
