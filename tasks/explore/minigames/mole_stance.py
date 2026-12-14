@@ -1,0 +1,181 @@
+"""T24: where to stand and look while the moles pop up, and how to get to one before it digs back in.
+
+Blueprint ast_level_puzzle_whack_mole: a mole pops up every 2-3 s (phase1_Interval) for the first half of the round
+and up to every second after it (phase2_IntervalMax, phase2_TriggerByElapsedRatio .5); one of the three pop-up
+entities is the decoy. PL12055 05:16 showed a raised mole with its question mark for 2.1-2.6 s, so from the second
+sighting about 1.5 s are left for the run and the strike. The sign is 4-15 m from the holes and runs at 4.25 m/s
+(MotionModel.RUN_SPEED) cover 6 m in that time only from a standstill close to the holes: stand among them first.
+"""
+import math
+from dataclasses import dataclass
+from functools import lru_cache
+
+import numpy as np
+
+from module.device.control import TouchBuilder
+from tasks.combat.field import FIGHT_ATTACK
+from tasks.explore.minigames.cage_route import _floor
+from tasks.explore.minigames.mole_sight import mound_y
+from tasks.map.control.joystick import CONTACT_JOYSTICK, JOYSTICK_CENTER, RADIUS_RUN, angle_to_point
+from tasks.map.control.waypoint import MotionModel
+
+# A hole to watch from the stance: close enough to reach within the time left after the second sighting,
+# inside the view (the screen spans +-34 degrees) and not behind the character
+NEAR, FAR = 1.8, 8.
+HALF_VIEW = 31.
+BESIDE_PLAYER = 70.
+# Two watched mounds closer than this on the screen could be read for each other
+APART_X, APART_Y = 70., 35.
+# The run stops this far from the mole: the release coasts on, the normal attack lunges
+STOP_SHORT = 1.
+SLOW = 2.5
+
+
+@dataclass(frozen=True)
+class Stance:
+    point: tuple
+    camera: float
+    floor: float
+    watched: tuple
+
+
+def _worth(dist):
+    """A hole within 5 m can be reached after its second sighting, a farther one less and less often."""
+    return np.where(dist <= 5., 1., np.maximum(.2, 1. - (dist - 5.) * .25))
+
+
+def _views(here, floor, holes):
+    """
+    Every camera bearing (4 degree steps) from `here`: the watched holes and their worth.
+
+    Returns:
+        list[tuple[float, float, np.ndarray]]: (worth, camera, indexes of the watched holes)
+    """
+    holes = np.asarray(holes, dtype=np.float64)
+    dx, dz = holes[:, 0] - here[0], holes[:, 1] - here[1]
+    dist = np.hypot(dx, dz)
+    cameras = np.arange(0., 360., 4.)
+    angle = (np.degrees(np.arctan2(dx, dz))[None, :] - cameras[:, None] + 180.) % 360. - 180.
+    rad = np.radians(angle)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        # A hole 4 m straight behind has no column, it is outside the view anyway
+        x = 640. + 940. * dist * np.sin(rad) / (dist * np.cos(rad) + 4.)
+    y = np.broadcast_to(mound_y(dist, holes[:, 2] - floor), x.shape)
+    seen = ((NEAR <= dist) & (dist <= FAR) & (np.abs(angle) <= HALF_VIEW) & (np.abs(x - 640.) >= BESIDE_PLAYER)
+            & (y >= 280.) & (y <= 520.))
+    worth = (seen * _worth(dist)).sum(axis=1)
+    out = []
+    for row in np.flatnonzero(seen.sum(axis=1) >= 2):
+        index = np.flatnonzero(seen[row])
+        u, v = x[row, index], y[row, index]
+        close = (np.abs(u[:, None] - u[None, :]) <= APART_X) & (np.abs(v[:, None] - v[None, :]) <= APART_Y)
+        if np.count_nonzero(close) > len(index):
+            continue
+        out.append((float(worth[row]), float(cameras[row]), index))
+    return out
+
+
+def plan_stance(walk, start, holes, step=.5, reach=10.):
+    """
+    The standing point and camera from which most holes can be watched and reached on foot.
+
+    Args:
+        walk: WalkGrid of the plane, with its navmesh
+        start: (x, z) of the sign, where the round starts
+        holes: (x, z, y) of the catalogue holes
+
+    Returns:
+        Stance: or None without a level point that watches two holes
+    """
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or len(holes) < 2:
+        return None
+    level = float(np.mean([h[2] for h in holes]))
+    cx = float(np.mean([h[0] for h in holes]))
+    cz = float(np.mean([h[1] for h in holes]))
+    options = []
+    for gx in np.arange(cx - reach, cx + reach + 1e-6, step):
+        for gz in np.arange(cz - reach, cz + reach + 1e-6, step):
+            here = (float(gx), float(gz))
+            if min(math.dist(here, h[:2]) for h in holes) < NEAR:
+                continue
+            # The ground under a stance is checked below, rank on the mean level of the holes first
+            for worth, camera, seen in _views(here, level, holes):
+                options.append((worth, -math.dist(start[:2], here), here, camera))
+    options.sort(reverse=True)
+    rejected = set()
+    for _, _, here, camera in options:
+        if here in rejected:
+            continue
+        floor = _floor(mesh, here)
+        line = walk.line(start[:2], here)
+        if floor is None or line.is_blocked or line.water or line.steep:
+            rejected.add(here)
+            continue
+        for worth, cam, seen in _views(here, floor, holes):
+            if cam != camera:
+                continue
+            watched = tuple(tuple(holes[i]) for i in seen)
+            if any(walk.line(here, h[:2]).is_blocked or walk.line(here, h[:2]).water for h in watched):
+                break
+            return Stance(point=(round(here[0], 2), round(here[1], 2)), camera=camera, floor=floor, watched=watched)
+    return None
+
+
+@lru_cache(maxsize=8)
+def stance_for(plane, start, holes):
+    """Plan once per challenge: the navmesh and the catalogue do not change during a round."""
+    from tasks.map.route.walk import load_walk
+
+    return plan_stance(load_walk(plane), start, list(holes))
+
+
+def run_press(dist):
+    """Seconds of a full joystick push that end STOP_SHORT before a mole `dist` metres away, 0 to walk."""
+    if dist <= SLOW:
+        return 0.
+    return max(0., (dist - STOP_SHORT - MotionModel.COAST_RUN) / MotionModel.RUN_SPEED)
+
+
+def run_and_strike(device, heading, dist, taps=2):
+    """
+    One touch sequence: run (or turn with a short step) towards the mole, then the normal attack.
+
+    Args:
+        device:
+        heading: Screen angle of the joystick, degrees
+        dist: Metres to the mole
+    """
+    touch = TouchBuilder(device, contact=CONTACT_JOYSTICK)
+    press = run_press(dist)
+    touch.down(*JOYSTICK_CENTER).commit().wait(30)
+    if press > 0:
+        for scale in (.5, 1.):
+            touch.move(*angle_to_point(heading, scale * RADIUS_RUN)).commit().wait(15)
+        touch.wait(round(press * 1000)).up().commit().wait(120)
+    else:
+        # Face the mole and close a step at walking pace
+        touch.move(*angle_to_point(heading, .5 * RADIUS_RUN)).commit().wait(15)
+        walk = max(.12, (dist - STOP_SHORT) / MotionModel.WALK_SPEED)
+        touch.wait(round(min(walk, .9) * 1000)).up().commit().wait(60)
+    for _ in range(taps):
+        touch.down(*FIGHT_ATTACK, contact=0).commit().wait(40)
+        touch.up(contact=0).commit().wait(160)
+    touch.send()
+    device.stuck_record_clear()
+
+
+def run_pulse(device, heading, dist):
+    """Close `dist` metres to the stance: a run for longer distances, a walk for the last metres."""
+    touch = TouchBuilder(device, contact=CONTACT_JOYSTICK)
+    touch.down(*JOYSTICK_CENTER).commit().wait(30)
+    if dist > SLOW:
+        press = max(.15, (dist - MotionModel.COAST_RUN) / MotionModel.RUN_SPEED)
+        for scale in (.5, 1.):
+            touch.move(*angle_to_point(heading, scale * RADIUS_RUN)).commit().wait(15)
+    else:
+        press = max(.12, (dist - MotionModel.COAST_WALK) / MotionModel.WALK_SPEED)
+        touch.move(*angle_to_point(heading, .45 * RADIUS_RUN)).commit().wait(15)
+    touch.wait(round(min(press, 1.5) * 1000)).up().commit()
+    touch.send()
+    device.stuck_record_clear()

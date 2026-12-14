@@ -1,0 +1,184 @@
+"""T24 阻止捣乱的地息灵: which hole holds a live 地息灵, from the question mark floating over it.
+
+Game data. A real mole (world_item 604076, pre_puzzle_mole) carries pre_puzzle_mole_question and can be hit for
++1 (hitMoleScore) while its rise timeline plays; the blueprint ast_level_puzzle_whack_mole_mole sets canAttack
+when the rise starts and clears it when the mole digs back in. The decoy (604078, pre_puzzle_fake) is a sapling of
+leaves and a trunk (fbx_world_collection021) with no question effect, a hit costs 2 points (hitFakeScore -2).
+So a question mark at the place of a hole is the only thing worth a strike.
+
+PL12055 05:16 (d15): after a 2.2 m step the left near hole showed a mole four times and the right one three times
+in 44 seconds; the decoy rose at the far right hole for 4 seconds with no question mark. The older reading started
+from golden blobs and a mound template: it found the left mole on 3 of 15 frames and turned them away by one pixel
+of a 65 px sideways limit, the shaded right one never. Daylight (PL20505 07:25) turns the grass as golden as the
+question, there only the shape of the glyph on the yellow ink channel stands out: .82-.89 on the glyph, at most
+.72 on grass, on the decoy and on a mole without its question.
+"""
+import math
+from functools import lru_cache
+
+import cv2
+import numpy as np
+
+from assets.explore.mole.asset import MG_MOLE_QUESTION
+from module.base.button import get_button
+from tasks.map.resource.resource import angle_diff, bearing
+
+# Question glyph on the yellow ink channel: .88-.95 over a mole at night, .82-.89 in daylight
+QUESTION_MIN = .8
+# Mound centre from the middle of the question mark at the size of the recorded glyph: (-21..-29, +45..+51)
+# from 4.5 to 7 m. The glyph matched best at .9-1.0 of its size from 4.5 to 7 m and at .7 from 9 m.
+MOUND_FROM_QUESTION = (-24, 48)
+GLYPH_SCALES = (.65, .8, .9, 1., 1.1, 1.25, 1.45, 1.7)
+# Mound centre below a hole at d metres on level ground: 346 at 7.03 m, 380 at 4.86 m, 390 at 4.52 m.
+# A hole h metres above the character's floor shows (focal 940 px) h * 940 / (d + 4) pixels higher.
+MOUND_Y = (248., 1160.)
+FOCAL = 940.
+Y_BAND = 25.
+# Sideways error of the projection: 7 and 12 px on two views, 66 px on a third, 24° off the axis at 4.86 m
+X_FAR, X_NEAR, NEAR_METRES = 65., 90., 5.5
+# Holes the reading looks at
+VIEW_METRES = (1.2, 10.)
+VIEW_ANGLE = 34.
+# The character stands here on the screen: a question mark behind it cannot be seen, golden ink on it is hers.
+# 05:16 frames 119-128: a mole half hidden by her hair still showed its whole question mark above it.
+PLAYER_BOX = (585, 290, 700, 570)
+# The same question on two screenshots this close
+STILL = 15.
+
+
+def project_x(dist, angle, focal=FOCAL):
+    """Screen column of a point `dist` metres away, `angle` degrees right of the camera."""
+    a = math.radians(angle)
+    return 640 + focal * dist * math.sin(a) / (dist * math.cos(a) + 4)
+
+
+def mound_y(dist, rise=0.):
+    """Screen row of a mound `dist` metres away, its hole `rise` metres above the character's floor."""
+    return MOUND_Y[0] + (MOUND_Y[1] - FOCAL * rise) / (dist + 4.)
+
+
+def ink(rgb):
+    """Yellow against everything else: the golden question on dark ground, its outline on golden grass."""
+    r, g, b = cv2.split(rgb.astype(np.int16))
+    return np.clip(.6 * (r + g - 2 * b) - 20, 0, 160).astype(np.uint8)
+
+
+@lru_cache(maxsize=1)
+def _glyphs():
+    out = []
+    for template in get_button(MG_MOLE_QUESTION).templates[:2]:
+        size = 31. / template.image.shape[0]
+        for scale in GLYPH_SCALES:
+            size_ = scale * size
+            out.append((scale, cv2.resize(ink(template.image), None, fx=size_, fy=size_, interpolation=cv2.INTER_AREA)))
+    return tuple(out)
+
+
+def behind_player(x, y):
+    left, top, right, bottom = PLAYER_BOX
+    return left <= x <= right and top <= y <= bottom
+
+
+def _question_near(image, x0, y0, limit):
+    """
+    The question mark that would float over a mound at (x0, y0).
+
+    Returns:
+        tuple: (score, x, y, scale) of its centre, or None outside the screen
+    """
+    dx, dy = MOUND_FROM_QUESTION
+    # Wide enough for the glyph at any of its sizes
+    left, right = x0 - 1.7 * dx - limit, x0 - .65 * dx + limit
+    top, bottom = y0 - 1.7 * dy - Y_BAND, y0 - .65 * dy + Y_BAND
+    pad = 30
+    x1, y1 = max(0, int(left) - pad), max(0, int(top) - pad)
+    x2, y2 = min(1280, int(right) + pad), min(720, int(bottom) + pad)
+    if x2 - x1 < 2 * pad or y2 - y1 < 2 * pad:
+        return None
+    channel = ink(image[y1:y2, x1:x2])
+    best = None
+    for scale, glyph in _glyphs():
+        h, w = glyph.shape
+        if channel.shape[0] < h or channel.shape[1] < w:
+            continue
+        scores = cv2.matchTemplate(channel, glyph, cv2.TM_CCOEFF_NORMED)
+        # Only centres inside the window around this hole
+        u1, v1 = max(0, int(left) - x1 - w // 2), max(0, int(top) - y1 - h // 2)
+        scores = scores[v1:int(bottom) - y1 - h // 2 + 1, u1:int(right) - x1 - w // 2 + 1]
+        if scores.size == 0:
+            continue
+        _, score, _, (u, v) = cv2.minMaxLoc(scores)
+        if best is None or score > best[0]:
+            best = (float(score), x1 + u1 + u + w / 2., y1 + v1 + v + h / 2., scale)
+    return best
+
+
+def visible_moles(image, here, camera, holes, floor=None):
+    """
+    Args:
+        image: RGB screenshot
+        here: (x, z) of the character
+        camera: Camera bearing, degrees
+        holes: (x, z, y) of the catalogue holes
+        floor: Ground height under the character, None for the level of the holes
+
+    Returns:
+        list[tuple]: (metres, hole, (x, y) of its question mark) of each question mark that one hole explains
+            better than any other, nearest first
+    """
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return []
+    found = []
+    for hole in holes:
+        dist = math.dist(here, hole[:2])
+        angle = angle_diff(bearing(here, hole), camera)
+        if not (VIEW_METRES[0] <= dist <= VIEW_METRES[1] and abs(angle) < VIEW_ANGLE):
+            continue
+        x0 = project_x(dist, angle)
+        y0 = mound_y(dist, 0. if floor is None else hole[2] - floor)
+        limit = X_NEAR if dist <= NEAR_METRES else X_FAR
+        question = _question_near(image, x0, y0, limit)
+        if question is None or question[0] < QUESTION_MIN:
+            continue
+        _, qx, qy, scale = question
+        mx, my = qx + MOUND_FROM_QUESTION[0] * scale, qy + MOUND_FROM_QUESTION[1] * scale
+        residual = ((mx - x0) / limit) ** 2 + ((my - y0) / Y_BAND) ** 2
+        if residual > 1. or behind_player(qx, qy):
+            continue
+        found.append((residual, dist, hole, (qx, qy)))
+    out = []
+    for residual, dist, hole, question in found:
+        # The same question read for another hole: keep it only if this hole explains it twice as well
+        rivals = [r for r, _, other, q in found if other != hole and math.dist(q, question) <= STILL]
+        if all(residual * 2. <= r for r in rivals):
+            out.append((dist, hole, question))
+    return sorted(out)
+
+
+def visible_mole(image, here, camera, holes, floor=None):
+    """The nearest hole with a question mark over it as (hole, question), None without one."""
+    moles = visible_moles(image, here, camera, holes, floor)
+    return moles[0][1:] if moles else None
+
+
+class Sightings:
+    """A passer-by crosses a place once. A mole counts on its second sighting in a row at the same hole."""
+
+    def __init__(self):
+        self.previous = None
+
+    def clear(self):
+        self.previous = None
+
+    def observe(self, sight):
+        """
+        Args:
+            sight: (hole, (x, y)) from `visible_mole`, or None
+
+        Returns:
+            The hole once the same hole was read within STILL pixels on the previous call, else None
+        """
+        last, self.previous = self.previous, sight
+        if sight is None or last is None or last[0] != sight[0] or math.dist(last[1], sight[1]) > STILL:
+            return None
+        return sight[0]
