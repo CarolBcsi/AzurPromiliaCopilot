@@ -459,7 +459,7 @@ def short_rear(ui, spec, spawn, side, rear, props):
     return *rear[:2], height
 
 
-def _early_target(here, animal, aim):
+def _early_target(here, animal, aim, *, paired=False):
     """Cross the 6m flight boundary inside the same 20% alignment tolerance as _lineup."""
     length = math.dist(animal, aim[:2])
     if length < 10.:
@@ -467,7 +467,7 @@ def _early_target(here, animal, aim):
     ux, uz = (animal[0] - aim[0]) / length, (animal[1] - aim[1]) / length
     dx, dz = here[0] - animal[0], here[1] - animal[1]
     behind, lateral = dx * ux + dz * uz, abs(dx * uz - dz * ux)
-    if not 9. <= behind <= 12.25 or lateral > 3.:
+    if not (8.8 if paired else 9.) <= behind <= 12.25 or lateral > (1.6 if paired else 3.):
         return None
     # Aim 4.3m behind the marker. At 6m the residual lateral error
     # scales by (6-4.3)/(behind-4.3). Allow .55m drift and .8m
@@ -489,6 +489,20 @@ def _rear_opening(ui, spec, spawn, animal, aim, rear, props):
         return False
     others = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('qibo') if spec.object_world_pos(o) != spawn]
     target = _early_target(here, animal, aim)
+    if (target is None and spec.id == 20115 and spec.plane == 101000 and game_lang() == 'cn'
+            and spawn[:2] == (754.306, -111.535) and aim[:2] == (720.446, -110.24)
+            and math.dist(here, (763.93, -110.)) <= .55 and math.dist(animal, spawn[:2]) <= .85
+            and (696.8, -115.21) in others and ui.map_camera is not None):
+        # 08:11:31–32: after two 9m/67m pairs the longitudinal
+        # distance was 8.87m. The additional rear walk merged both
+        # discs. Recheck the current projection before moving.
+        markers = list(_markers(ui.device.image, include_distant=True))
+        camera = _reference_camera(markers, here, (696.8, -115.21))
+        if (camera is not None and abs(angle_diff(camera + GotoController.CONE_OFFSET, ui.map_camera)) <= 1.
+                and sorted(m.distance for m in markers) == [9, 67]):
+            projected, _ = _track(markers, here, camera, spawn)
+            if projected and math.dist(projected, animal) <= .20:
+                target = _early_target(here, animal, aim, paired=True)
     if (target is not None and math.dist(animal, spawn[:2]) <= 1.6
             and _rear_lane(ui, walk, here, target, props, others, .6)):
         logger.info(f'T26 pl={spec.id}: starting the first push from {here} towards {target}')
@@ -638,11 +652,19 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
     for _ in range(15):
         if budget.reached():
             break
+        animal = None
+        if (last is None and not rear_plan and reference is None and spawn[:2] == (-2.984, -509.985)
+                and pen[:2] == (2.153, -492.812) and game_lang() == 'cn'):
+            from tasks.explore.minigames.dulu_overlap import review_overlap
+
+            animal = review_overlap(ui, spawn, pen, budget)
+            if animal is False:
+                return False
         if rear_plan:
             animal = _reacquire(ui, expected, budget, reference, rear_spec=rear_plan[0])
             if not animal or budget.reached():
                 return False
-        else:
+        elif animal is None:
             animal = _reacquire(ui, expected, budget, reference)
         if not animal or budget.reached():
             logger.info('T26: no stable Dulu marker, checking the pen counter')

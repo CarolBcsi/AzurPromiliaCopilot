@@ -1128,7 +1128,12 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         batch = flank or [(side, 2.0), (early, 3.25) if early else (behind, 1.5)]
         logger.info(f'T26 pl={spec.id}: approach {i + 1}/{total} at {animal[:2]} via {batch[0][0][:2]}, '
                     f'rear {batch[-1][0][:2]}')
-        if not ui._mg_sprint_batch(spec.plane, batch, timeout=14.0):
+        segmented = None
+        if i == 0 and spec.id == 12054 and game_lang() == 'cn' and total == 3 and ui._has_nav_context():
+            from tasks.explore.minigames.dulu_flank import approach_first
+
+            segmented = approach_first(ui, spec, animal, pen, props, side, behind, budget)
+        if segmented is False or (segmented is None and not ui._mg_sprint_batch(spec.plane, batch, timeout=14.0)):
             return FAILED
         delivered = lambda goal=i + 1: _herd_advanced(ui, goal, total)
         use_reference = i == 1 and total == 3 and spec.id in (12054, 20115) and game_lang() == 'cn'

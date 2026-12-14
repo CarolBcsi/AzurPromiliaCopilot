@@ -187,6 +187,54 @@ def test_alignment_reserves_room_for_marker_error_and_drift(behind, lateral, acc
         assert (6. - target[1]) * (lateral + .8) / (behind - .55 - target[1]) <= 1.2
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'no_far', 'wrong_far', 'shift', 'merged', 'arrow', 'no_pair', 'frozen', 'gate', 'plate', 'prop',
+])
+def test_20115_start_the_second_drive_before_the_discs_overlap(monkeypatch, bad):
+    ui, spec, spawn, pen, props, side, rear = _session(monkeypatch, 20115, 1)
+    early = dulu.short_rear(ui, spec, spawn, side, rear, props)
+    assert early
+    fix = ui.minimap.update.return_value
+    fix.position = ui.minimap.position = (763.93, -110.)
+    fix.camera = 261.4
+    pair = [dulu.ChestIndicator((736, 249), 67), dulu.ChestIndicator((681, 262), 9)]
+    reference = (696.8, -115.21, 235.66)
+    camera = dulu._reference_camera(pair, fix.position, reference)
+    animal, _ = dulu._track(pair, fix.position, camera, spawn)
+    assert math.dist(spawn[:2], animal) < .8
+    assert dulu._early_target(fix.position, animal, pen) is None
+    check = {
+        'no_far': pair[1:], 'wrong_far': [dulu.ChestIndicator((736, 249), 59), pair[1]],
+        'shift': [pair[0], dulu.ChestIndicator((650, 262), 9)],
+        'merged': [pair[0], dulu.ChestIndicator((733, 262), 9)],
+        'arrow': [pair[0], dulu.ChestIndicator((681, 262), 9, 'right')],
+    }.get(bad, pair)
+    if bad == 'frozen':
+        ui.views = [32, 32]
+    if bad == 'no_pair':
+        ui.views = [32]
+    if bad == 'gate':
+        ui.nav_gate_at.return_value = True
+    if bad == 'plate':
+        ui.field_kibo_plates.return_value = [object()]
+    if bad == 'prop':
+        props.append((761., -111.))
+    readings = iter([pair, pair, check])
+    monkeypatch.setattr(dulu, '_markers', lambda *a, **k: next(readings))
+    delivered = Mock(return_value=True)
+    ok = dulu.drive_dulu(ui, spawn, pen, budget=Timer(12).start(), props=props, delivered=delivered,
+                         reference=reference, rear_plan=(spec, early))
+    assert ok == (bad is None)
+    if bad is None:
+        ui._mg_move_to.assert_not_called()
+        dulu._step.assert_called_once()
+        assert dulu._step.call_args.args[2] == pytest.approx((759.317, -111.387), abs=.01)
+        delivered.assert_called_once()
+    else:
+        dulu._step.assert_not_called()
+        delivered.assert_not_called()
+
+
 @pytest.mark.parametrize('pid,limit', [(20115, 3.25), (12054, 1.5)])
 def test_herding_only_widens_a_certified_rear_leg(monkeypatch, pid, limit):
     ui, spec, _, _, _, _, rear = _session(monkeypatch, pid, 0)
