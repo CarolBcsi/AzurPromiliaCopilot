@@ -54,6 +54,35 @@ def _available(image, position):
             and not _crowded(image, cloud, position))
 
 
+def _fence_tick(image, point):
+    """The small apricot star moves with its own sheep, even under the orange question mark."""
+    x, y = point
+    r, g, b = cv2.split(image[y-27:y-6, x+6:x+31].astype(np.int16))
+    gold = (r > 210) & (g > 163) & (g < 225) & (b > 110) & (b < 188) & (r-g >= 24) & (g-b >= 31)
+    _, _, stats, centres = cv2.connectedComponentsWithStats(gold.astype(np.uint8))
+    # 16:46:16/17: the question mark split the left star into two
+    # highlights. The right star was a single 10x9 component on both views.
+    parts = [(u, v, w, h, n) for (u, v, w, h, n), (cx, cy) in zip(stats[1:].tolist(), centres[1:])
+             if 3 <= w <= 12 and 5 <= h <= 12 and n >= 12 and 7 <= cx <= 16 and 6 <= cy <= 14]
+    if not 1 <= len(parts) <= 2:
+        return False
+    width = max(x+w for x, _, w, _, _ in parts) - min(p[0] for p in parts)
+    height = max(y+h for _, y, _, h, _ in parts) - min(p[1] for p in parts)
+    return 7 <= width <= 12 and 7 <= height <= 12 and 39 <= sum(p[4] for p in parts) <= 103
+
+
+def _parallel(old, pair, now):
+    if not old or not .16 <= now - old[0] <= 1.15:
+        return None
+    dt = now - old[0]
+    dx = [p[0] - q[0] for p, q in zip(pair, old[1])]
+    dy = [p[1] - q[1] for p, q in zip(pair, old[1])]
+    if (not all(-68. <= d / dt <= -15. for d in dx)
+            or max(abs(v) for v in dy) > 6 or abs(dx[0] - dx[1]) > 5):
+        return None
+    return sum(dx) / (2 * dt)
+
+
 class FencePair:
     """Only add a tap on a free frame after two views show a matching, unmarked pair."""
 
@@ -61,7 +90,9 @@ class FencePair:
         from tasks.explore.minigames.cloud_front import FrontRow
 
         self.previous = None
-        self.used = set()
+        self.marked = set()
+        self.attempted = {}
+        self.retried = set()
         self.front = FrontRow()
 
     def observe(self, image, now, tolerance, tap, observe_only):
@@ -72,36 +103,47 @@ class FencePair:
         if (not spec or spec.parsed_params().get('cameraId') != '152'
                 or len([o for o in spec.objects_by_tag('qibo4') if o.spawner == 7000]) != 7):
             return tap
-        tap = self._fence(image, now, tolerance, tap, observe_only, old)
-        return self.front.observe(image, now, tap, observe_only)
+        point = self._fence(image, now, tolerance, tap, observe_only, old)
+        return self.front.observe(image, now, point, observe_only or tap is not None)
 
     def _fence(self, image, now, tolerance, tap, observe_only, old):
         pair = _find_pair(image)
         if not pair:
             return tap
-        clear = [_available(image, point) for point in pair]
-        self.previous = now, pair, clear
+        ticks = [_fence_tick(image, p) for p in pair]
+        clear = [not ticks[i] and _available(image, point) for i, point in enumerate(pair)]
+        self.previous = now, pair, clear, ticks
+        speed = _parallel(old, pair, now)
+        if speed is not None:
+            self.marked.update(i for i in range(2) if ticks[i] and old[3][i])
         if tap:
-            for i, p in enumerate(pair):
-                if math.dist(p, tap) < 42:
-                    self.used.add(i)
+            near = [i for i, p in enumerate(pair) if math.dist(p, tap) <= 32.]
+            if len(near) != 1:
+                return tap
+            i = near[0]
+            if i in self.marked or ticks[i] or i in self.retried:
+                return None
+            if i in self.attempted:
+                # The click itself does not prove a hit. Honour at most one
+                # fresh proposal, with two clear views on the same rail.
+                stamp, original = self.attempted[i]
+                dt = now - stamp
+                if (speed is None or observe_only or not 2.5 <= dt <= 5.
+                        or not -68. <= (pair[i][0] - original[0]) / dt <= -15.
+                        or abs(pair[i][1] - original[1]) > 12
+                        or not clear[i] or not old[2][i] or not _available(image, tap)):
+                    return None
+                self.retried.add(i)
+            self.attempted[i] = now, pair[i]
             return tap
-        if not old or observe_only:
-            return None
-        dt = now - old[0]
-        if not .16 <= dt <= 1.15:
-            return None
-        dx = [p[0] - q[0] for p, q in zip(pair, old[1])]
-        dy = [p[1] - q[1] for p, q in zip(pair, old[1])]
-        if (not all(-68. <= d / dt <= -15. for d in dx)
-                or max(abs(v) for v in dy) > 6 or abs(dx[0] - dx[1]) > 5):
+        if speed is None or observe_only:
             return None
         # The nearest other moving animal can cross the same row. The
         # second sheep is clear of the question mark on the first one.
-        offset = round(max(-tolerance, .48 * sum(dx) / (2 * dt)))
+        offset = round(max(-tolerance, .48 * speed))
         for i in (1, 0):
-            if i not in self.used and clear[i] and old[2][i]:
-                self.used.add(i)
+            if i not in self.attempted and i not in self.marked and clear[i] and old[2][i]:
+                self.attempted[i] = now, pair[i]
                 return pair[i][0] + offset, pair[i][1]
         return None
 

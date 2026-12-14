@@ -92,6 +92,56 @@ def test_152059_back_to_the_pillar_steps_to_the_known_east_side(field):
     assert ui.device.click.call_args.args[0].area == ui.row.box
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'angle', 'camera', 'too_close', 'further', 'lateral', 'trigger', 'ambiguous', 'single', 'paused',
+    'plate', 'wild', 'height', 'turn_stalled', 'drift',
+])
+def test_165853_too_close_with_the_arrow_already_pointing_north(field, bad):
+    ui, spec = field
+    ui.minimap.position = (207.82, 277.58)
+    ui.camera, ui.rotation = 158., 339.
+    if bad == 'angle':
+        ui.rotation = 320.
+    if bad == 'camera':
+        ui.camera = 149.
+    if bad == 'too_close':
+        ui.minimap.position = (207.82, 277.65)
+    if bad == 'further':
+        ui.minimap.position = (207.82, 277.49)
+    if bad == 'lateral':
+        ui.minimap.position = (207.7, 277.58)
+    if bad == 'trigger':
+        ui.interaction = lambda: [ui.row]
+    if bad == 'ambiguous':
+        ui.interaction = lambda: [BoxedResult((787, 353, 827, 375), '调查', .99)]
+    if bad == 'single':
+        ui.frames = 1
+    if bad == 'paused':
+        ui.appear.return_value = True
+    if bad == 'height':
+        ui.nav_height_here.return_value = 187.4
+
+    def changes(i):
+        if bad == 'plate' and i:
+            ui.field_kibo_plates.return_value = ['wild']
+        if bad == 'wild' and i:
+            ui.field_special_kibo.return_value = 'rare'
+        if bad == 'turn_stalled' and ui.offsets:
+            ui.minimap.position = (207.82, 277.58)
+        if bad == 'drift' and i:
+            ui.minimap.position = (207.74, 277.71)
+
+    ui.change = changes
+    assert altar._interact_at_pillar(ui, spec, side.MAIN, altar.START_ALTAR) is (not bad)
+    if bad:
+        ui.device.click.assert_not_called()
+        assert len(ui.offsets) == int(bad == 'turn_stalled')
+    else:
+        ui.device.click.assert_called_once()
+        assert len(ui.offsets) == 2
+        assert math.dist(ui.minimap.position, side.ACTIVATE) <= .25
+
+
 @pytest.mark.parametrize('bad', [None, 'only_one_empty', 'action_strip', 'high_score'])
 def test_square_hud_interruption_discards_the_prior_empty_read(field, bad):
     ui, _ = field

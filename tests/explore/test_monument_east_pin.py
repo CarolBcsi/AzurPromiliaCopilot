@@ -1,0 +1,126 @@
+"""Replay the off-centre 1207m beside PL20386's first slide."""
+from dataclasses import replace
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from assets.explore.nest_pin.asset import MG_NEST_DISTANCE_STAR
+from module.base.button import get_button
+from tasks.explore.minigames import monument_east as east, monument_east_pin as pin, runner
+from tasks.explore.minigames.data import minigame_spec
+from tests.explore.test_monument_east import _session
+
+LANDING = (756.33, -149.67)
+
+
+def _stamp(a, x=911, y=233):
+    a[y-16:y+16, x-16:x+16] = get_button(MG_NEST_DISTANCE_STAR).templates[0].image
+
+
+def _row():
+    return SimpleNamespace(center=(912, 267), box=(886, 256, 938, 278), score=.99992, ocr_text='1207m')
+
+
+@pytest.mark.parametrize('bad', [
+    'other', 'jp', 'layout', 'away', 'stance', 'angle', 'no_camera', 'other_distance', 'unit', 'score',
+    'small', 'tall', 'action', 'misaligned', 'right', 'star_high', 'star_left', 'missing', 'dim', 'shape', None,
+])
+def test_20386_shifted_distance_needs_both_compass_glyphs(monkeypatch, bad):
+    spec, point, heading = minigame_spec(20386), LANDING, 335.7
+    a = np.zeros((720, 1280, 3), np.uint8)
+    if bad != 'missing':
+        _stamp(a, 908 if bad == 'star_left' else 911, 229 if bad == 'star_high' else 233)
+    row = _row()
+    if bad == 'jp':
+        monkeypatch.setattr(pin, 'game_lang', lambda: 'jp')
+    if bad == 'other':
+        spec = minigame_spec(20385)
+    if bad == 'layout':
+        spec = replace(spec, objects=spec.objects[:-1])
+    if bad == 'away':
+        point = (747.24, -148.81)
+    if bad == 'stance':
+        point = (756.3, -142.6)
+    if bad == 'angle':
+        heading = 250.
+    if bad == 'no_camera':
+        heading = None
+    if bad == 'other_distance':
+        row.ocr_text = '987m'
+    if bad == 'unit':
+        row.ocr_text = '1207'
+    if bad == 'score':
+        row.score = .82
+    if bad == 'small':
+        row.box = (892, 256, 930, 278)
+    if bad == 'tall':
+        row.box = (886, 252, 938, 282)
+    if bad == 'action':
+        row.ocr_text = '开启玩法'
+    if bad == 'misaligned':
+        row.center = (914, 269)
+    if bad == 'right':
+        row.center = (960, 267)
+    if bad == 'dim':
+        a = a // 2
+    if bad == 'shape':
+        a = a[:540]
+    assert pin.east_pin(a, spec, point, heading, row) is (bad is None)
+
+
+@pytest.mark.parametrize('bad', [
+    'no_pin', 'duplicate', 'extra_action', 'unknown', 'old_push', 'wrong_progress', 'wild', 'lost', 'low',
+    'frozen', 'stalled', 'no_new_row', 'ambiguous', 'single', None,
+])
+def test_20386_departure_can_only_resume_the_original_measured_east_approach(monkeypatch, bad):
+    board, first, second = _session(monkeypatch, LANDING, bad={
+        'stalled': 'stuck', 'wrong_progress': 'wrong_count', 'single': 'single', 'lost': 'global',
+    }.get(bad))
+    ui = board.ui
+    ui.camera = 335.7
+    _stamp(ui.device.image)
+    if bad == 'no_pin':
+        ui.device.image[:] = 0
+    if bad == 'wild':
+        ui.field_kibo_plates.return_value = [object()]
+    if bad == 'frozen':
+        ui.loop.side_effect = lambda **kwargs: range(4)
+
+    def rows(image):
+        distance = _row()
+        action = SimpleNamespace(ocr_text='推动', center=(808, 364), score=.99, button=f'row{ui.index}')
+        if ui.aim_reads:
+            if bad == 'no_new_row':
+                return []
+            if bad == 'ambiguous':
+                return [action, action]
+            return [action]
+        if bad == 'duplicate':
+            return [distance, distance]
+        if bad == 'extra_action':
+            return [distance, SimpleNamespace(center=(807, 364), ocr_text='按压', score=.99)]
+        if bad == 'unknown':
+            distance.ocr_text = '重新挑战'
+        if bad == 'old_push':
+            return [distance, action]
+        if bad == 'low':
+            distance.score = .89
+        assert image is ui.device.image
+        return [distance]
+
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
+    result = east.push_second(board, first, second)
+    if bad:
+        assert result is False
+        ui.device.click.assert_not_called()
+        if bad not in ('stalled', 'no_new_row', 'ambiguous', 'single'):
+            east.walk_pulse.assert_not_called()
+    else:
+        assert result is True and ui.aim_reads == 2
+        ui.device.click.assert_called_once_with(f'row{ui.index}')
+        assert 4 <= east.walk_pulse.call_count <= 9
+        assert east._at_stance(board, second, first['box_pos'], ui.minimap.position)
+    ui._mg_move_to.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.joystick.jump.assert_not_called()

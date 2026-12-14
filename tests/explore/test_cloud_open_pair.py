@@ -168,3 +168,35 @@ def test_lone_ram_only_before_the_first_point_with_live_wave_confirmation(monkey
     spec = minigame_spec(20405 if case == 'other' else 20403)
     cloud._count(ui, spec, 4, 11, 32)
     assert ui.device.click.call_count == int(case is None)
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'band', 'strip', 'far', 'bright', 'one', 'opposite', 'ambiguous', 'star', 'unconfirmed', 'stale',
+])
+def test_split_lightning_shadow_needs_an_independent_lower_cloud_and_two_moving_views(bad):
+    def sunset(x, y):
+        image = _pasture(x, y, 'shadow')
+        image[346:361, y-50:y-24] = (85, 89, 134)
+        if bad != 'one':
+            image[346:361, y+5:y+46] = (85, 89, 134)
+        if bad != 'strip':
+            width = 32 if bad == 'far' else 79
+            image[366:410, y-width:y+width] = (157, 145, 182) if bad == 'bright' else (85, 89, 134)
+        if bad == 'band':
+            image[372:396, x+8:x+16] = (221, 202, 189)
+        if bad == 'ambiguous':
+            image[:, 215:395] = image[:, x-90:x+90]
+        if bad == 'star':
+            cv2.circle(image, (y, 272), 10, (252, 182, 91), -1)
+        return image
+
+    pair_seen = pair.OpeningPair()
+    initial = sunset(595, 834)
+    assert pair_seen.observe(initial, 10., (541, 333), False) == (541, 333)
+    frame = sunset(536, 874 if bad == 'opposite' else 776)
+    result = pair_seen.observe(frame, 11.6 if bad == 'stale' else 10.77, None, bad == 'unconfirmed')
+    if bad:
+        assert result is None
+    else:
+        assert result == pytest.approx((739, 318), abs=4.)
+        assert pair_seen.observe(sunset(476, 722), 11.48, None, False) is None

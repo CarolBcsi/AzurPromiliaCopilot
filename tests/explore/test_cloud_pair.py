@@ -79,6 +79,60 @@ def test_normal_tap_near_one_sheep_blocks_a_second_attempt_on_it():
     assert pair.observe(_scene(777), 2., 32, None, False) is None
 
 
+def _ticked(x, sheep=0):
+    a = _scene(x)
+    u = x + sheep * 73
+    a[324:333, u+12:u+22] = (238, 185, 135)
+    if sheep == 0:
+        # The orange question mark cuts the left star into two parts.
+        a[324:333, u+16:u+18] = (242, 109, 41)
+    return a
+
+
+@pytest.mark.parametrize('sheep', [0, 1])
+def test_confirmed_star_follows_one_sheep_after_a_dropout(sheep):
+    pair = cloud_pair.FencePair()
+    offset = sheep * 73
+    assert pair.observe(_ticked(819, sheep), 1., 32, (801 + offset, 343), False) is None
+    assert not pair.marked
+    assert pair.observe(_ticked(798, sheep), 1.5, 32, (780 + offset, 343), False) is None
+    assert pair.marked == {sheep}
+    assert pair.observe(_scene(777), 2., 32, (759 + offset, 343), False) is None
+    other = (738 + (1 - sheep)*73, 343)
+    assert pair.observe(_scene(756), 2.5, 32, other, False) == other
+
+
+@pytest.mark.parametrize('bad', ['reverse', 'stale', 'gap', 'different_sheep', 'no_star'])
+def test_a_single_or_discontinuous_star_never_confirms_a_hit(bad):
+    pair = cloud_pair.FencePair()
+    assert pair.observe(_ticked(819), 1., 32, None, True) is None
+    if bad == 'gap':
+        assert pair.observe(_scene(810, question=False), 1.2, 32, None, True) is None
+    x = 840 if bad == 'reverse' else 798
+    a = _scene(x) if bad == 'no_star' else _ticked(x, int(bad == 'different_sheep'))
+    assert pair.observe(a, 2.3 if bad == 'stale' else 1.5, 32, None, True) is None
+    assert not pair.marked
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'recent', 'expired', 'gap', 'reverse', 'jump', 'previous_star', 'current_star', 'paused',
+])
+def test_an_attempt_may_be_rechecked_once_after_two_fresh_clear_views(bad):
+    pair = cloud_pair.FencePair()
+    assert pair.observe(_scene(819), 1., 32, (801, 343), False) == (801, 343)
+    now = {'recent': 3.4, 'expired': 6.1}.get(bad, 4.)
+    x = 425 if bad == 'jump' else 693
+    prev_x = x - 21 if bad == 'reverse' else x + 21
+    prev = _ticked(prev_x) if bad == 'previous_star' else _scene(prev_x, question=bad != 'gap')
+    assert pair.observe(prev, now - .5, 32, None, True) is None
+    frame = _ticked(x) if bad == 'current_star' else _scene(x)
+    tap = (x - 18, 343)
+    assert pair.observe(frame, now, 32, tap, bad == 'paused') == (None if bad else tap)
+    if not bad:
+        assert pair.observe(_scene(588), 6.5, 32, None, True) is None
+        assert pair.observe(_scene(567), 7., 32, (549, 343), False) is None
+
+
 def _rainbow(x, *, missing=False, marked=False):
     a = np.full((720, 1280, 3), (55, 74, 51), np.uint8)
     cv2.ellipse(a, (x, 310), (55, 36), 0, 0, 360, (229, 211, 207), -1)

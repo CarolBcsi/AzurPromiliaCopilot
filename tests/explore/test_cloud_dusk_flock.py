@@ -12,6 +12,8 @@ from tests.explore.test_cloud_flock import _cloud, _watch
 from tests.explore.test_minigame_count_cloud import _rail
 
 GRASS, FLEECE, HORN = (88, 95, 65), (190, 197, 208), (140, 130, 128)
+# 16:48, the last wave of a round that ended one short of gold.
+NIGHT = (35, 44, 41)
 
 
 def _pasture():
@@ -113,7 +115,7 @@ def test_cloud_the_older_search_just_tapped_is_left_alone_until_its_star_can_sho
     assert elsewhere.aim(ready[0], now, .5) is not None
 
 
-def _dusk_rail(monkeypatch, scenes, *, speed=60., lang='cn', **options):
+def _dusk_rail(monkeypatch, scenes, *, speed=60., lang='cn', night=False, **options):
     ui = _rail(monkeypatch, [], **{'wave': '第1/5波', **options})
     monkeypatch.setattr(count_cloud, 'game_lang', lambda: lang)
     rng = np.random.default_rng(5)
@@ -125,8 +127,12 @@ def _dusk_rail(monkeypatch, scenes, *, speed=60., lang='cn', **options):
             ui.page = scene
             ui.now += .47
             offset = round(speed * ui.now)
-            frame = _pasture()
-            frame[..., 1] += texture[:, 800 - offset:2080 - offset] // 3
+            if night:
+                # 16:48: every channel carries the blades, and green stays 3 over blue.
+                frame = np.full((720, 1280, 3), NIGHT, np.uint8) + texture[:, 800 - offset:2080 - offset, None] // 6
+            else:
+                frame = _pasture()
+                frame[..., 1] += texture[:, 800 - offset:2080 - offset] // 3
             _body(frame, 300 + offset, 350, 22)
             ui.device.image = frame
             yield None
@@ -209,3 +215,79 @@ def test_banner_or_empty_pasture_gives_no_tint_and_therefore_no_cloud():
     # 22:30 FINISH: a bright yellow-white banner is not this evening's fleece.
     frame[150:330, 200:1100] = (253, 249, 205)
     assert dusk_flock(frame) == ([], [])
+
+
+def _nightfall():
+    return np.full((720, 1280, 3), NIGHT, np.uint8)
+
+
+def test_night_is_told_by_the_middle_colour_once_the_grass_is_no_greener_than_blue():
+    grass = _nightfall()
+    r, g, b = (grass[284:539:4, 100:1180:4, i].astype(int) for i in range(3))
+    # The share that tells dusk is nil here. 16:48: it swung between 16% and 21% around the 22% asked for.
+    assert not ((g - r >= 5) & (g - b >= 5)).any()
+    assert dusk_field(grass) and not sunlit_field(grass) and cloud_dusk._night(grass) == NIGHT
+    # 11:28, 12:15 and 22:28 are dusk and stay what they were. 16:47, the first wave, is night already.
+    for dusk in ((62, 77, 63), (54, 65, 50), (51, 62, 48), GRASS):
+        assert cloud_dusk._night(np.full((720, 1280, 3), dusk, np.uint8)) is None
+    assert cloud_dusk._night(np.full((720, 1280, 3), (39, 59, 51), np.uint8))
+    # 14:38, late daylight under smoke. The river alone. The lit banner after the last wave.
+    for other in ((100, 86, 52), (30, 45, 75), (39, 52, 53), (253, 249, 205)):
+        frame = np.full((720, 1280, 3), other, np.uint8)
+        assert cloud_dusk._night(frame) is None and not dusk_field(frame)
+
+
+def test_night_rail_keeps_the_horn_search_through_every_screenshot(monkeypatch):
+    ui = _dusk_rail(monkeypatch, ['running'] * 4 + ['world'], night=True)
+    monkeypatch.setattr(count_cloud, 'cloud_targets', lambda *a, **k: [])
+    lights = []
+    real = cloud_dusk.dusk_field
+    monkeypatch.setattr(cloud_dusk, 'dusk_field', lambda image: lights.append(real(image)) or lights[-1])
+    assert count_cloud._count(ui, minigame_spec(20406), 5, 21, 32) == (1, 0, 1)
+    assert lights and all(lights)
+    left, top, right, bottom = ui.device.click.call_args.args[0].area
+    assert (left + right) / 2 == pytest.approx(371 + 60 * .5, abs=10) and abs((top + bottom) / 2 - 350) <= 6
+
+
+@pytest.mark.parametrize('patch', [
+    # Grass in shade, dull blades, the river, its bank and a moonlit ripple, as measured at 16:47.
+    (31, 41, 40), (37, 46, 43), (49, 51, 38), (52, 53, 39), (50, 50, 38), (30, 45, 75), (34, 55, 60), (121, 159, 182),
+])
+def test_night_grass_river_and_bank_leave_a_cloud_its_free_ground(patch):
+    frame = _nightfall()
+    _body(frame, 640, 360, 20)
+    cv2.rectangle(frame, (688, 350), (734, 382), patch, -1)
+    cloud, = dusk_flock(frame)[0]
+    assert cloud.coiled and not cloud.counted and cloud.room == ROOM
+
+
+def test_dull_patch_is_still_an_object_at_dusk_where_nothing_was_measured_against_it():
+    frame = _pasture()
+    _body(frame, 640, 360, 20)
+    cv2.rectangle(frame, (688, 350), (734, 382), (50, 50, 38), -1)
+    cloud, = dusk_flock(frame)[0]
+    assert cloud.coiled and cloud.room < 50
+
+
+@pytest.mark.parametrize('neighbour', [
+    # Pale blue kibo and its shaded side, a ball in a teal glow, a pale kibo lying down, a barrel, a black kibo.
+    (149, 157, 178), (82, 85, 94), (158, 176, 195), (116, 120, 123), (28, 31, 36), (28, 28, 34),
+])
+def test_room_at_night_still_ends_at_a_kibo_or_a_barrel(neighbour):
+    frame = _nightfall()
+    _body(frame, 640, 360, 20)
+    cv2.circle(frame, (702, 366), 14, neighbour, -1)
+    cloud, = dusk_flock(frame)[0]
+    assert cloud.coiled and cloud.room < 50
+
+
+def test_bluish_speckled_coat_is_no_cloud_at_night_and_dusk_is_as_it_was():
+    # 12:15 last wave: marks on a pale kibo closed like a coil on seven screenshots.
+    # Scaled to this evening's fleece its coat read 7–11 bluer than red.
+    for grass, found in ((NIGHT, [400]), (GRASS, [400, 800])):
+        frame = np.full((720, 1280, 3), grass, np.uint8)
+        _body(frame, 400, 360, 30)
+        _body(frame, 800, 360, 20, colour=(180, 190, 208))
+        clouds, bodies = dusk_flock(frame)
+        assert sorted(round(cloud.x, -2) for cloud in clouds) == found
+        assert all(abs(body.x - 800) > 60 for body in bodies)

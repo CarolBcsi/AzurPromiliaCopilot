@@ -14,6 +14,7 @@ from tests.explore.test_minigame_chick import _transformed
     None, 'no_progress', 'one_score', 'first_score', 'already_grounded', 'partial', 'spinning',
     'shift', 'camera', 'dropped', 'same_frame', 'popup', 'unknown', 'one_ground', 'expired',
     'different_course', 'jp', 'not_rising', 'other_column', 'missing_gear', 'score_changed', 'slower',
+    'transient_score',
 ])
 def test_10105_single_lift_only_after_confirmed_landing(monkeypatch, clock, bad):
     ui = _transformed()
@@ -45,13 +46,15 @@ def test_10105_single_lift_only_after_confirmed_landing(monkeypatch, clock, bad)
             state[6] = 0
         if bad == 'unknown':
             state[5:7] = [0, 0]
+        if bad == 'transient_score':
+            state[7:10] = [2, 2, 2]
         for i, leaf in enumerate(state):
             ui.index = i
             clock.tick({'expired': 7., 'slower': 4.3}.get(bad, .7) if i == 6 else .7)
             ui.score = 12
             if (i >= 7 and bad is None) or (i >= 5 and bad == 'first_score'):
                 ui.score = 14
-            if bad == 'one_score' and i == 7 or bad == 'score_changed' and i == 6:
+            if bad == 'one_score' and i == 7 or bad in ('score_changed', 'transient_score') and i == 6:
                 ui.score = 13
             ui.minimap.update.return_value = SimpleNamespace(
                 position=(161.55 if i >= 5 and bad == 'shift' else 161.12, -475.36),

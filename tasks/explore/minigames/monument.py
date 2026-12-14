@@ -686,6 +686,12 @@ class MonumentSquare:
                     return True
             else:
                 stable = 0
+        if self.spec.id == 20388 and not before and game_lang() == 'cn':
+            from tasks.explore.minigames.monument_fork import verify_west_lift
+
+            if verify_west_lift(self, point):
+                self.raised.add(point)
+                return True
         return False
 
     def _check_slide(self, step):

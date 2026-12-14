@@ -1,0 +1,116 @@
+"""Recheck the orange fork at the bottom of PL20388's third switch view."""
+import math
+
+import cv2
+import numpy as np
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from assets.base.popup.asset import POPUP_CONFIRM
+from module.base.lang import game_lang
+from tasks.combat.enemy import enemy_bars
+from tasks.explore.minigames.camps import _close_plate, _protected
+from tasks.explore.minigames.data import minigame_spec
+from tasks.map.resource.resource import angle_diff
+from tasks.map.route.navmesh import WATER_TAG
+
+_SWITCH = (895.854, -18.089, 245.22)
+_STAND = (896.52, -17.10)
+
+
+def _fork(image):
+    """The stem and both branches must form one luminous surface, without the blue flash."""
+    if getattr(image, 'shape', None) != (720, 1280, 3) or image.dtype != np.uint8:
+        return None
+    # 16:28:59: the companion and shoulder cover the right half of
+    # the switch. Ignore that half, the player and the skill buttons.
+    rgb = image[574:650, 335:558]
+    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
+    if cv2.countNonZero(cv2.inRange(hsv, (94, 68, 170), (132, 255, 255))) > 120:
+        return None
+    orange = cv2.inRange(hsv, (3, 86, 150), (32, 255, 255))
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(orange)
+    large = np.flatnonzero(stats[1:, 4] > 420) + 1
+    if len(large) != 1:
+        return None
+    idx = large[0]
+    x, y, w, h, area = stats[idx].tolist()
+    if (not 15 <= x <= 51 or not 1 <= y <= 16 or not 136 <= w <= 178
+            or not 60 <= h <= 75 or y+h != 76 or not 1540 <= area <= 2310):
+        return None
+    pixels = labels == idx
+    r, g, b = np.median(rgb[pixels], axis=0)
+    if not (r >= 242 and 177 <= g <= 215 and 130 <= b <= 174 and g-b >= 29):
+        return None
+    # Normalise the 155x67 profile. A slanted stem slopes left
+    # into the junction. Farther down the two arcs spread apart.
+    mask = cv2.resize(pixels[y:y+h, x:x+w].astype(np.uint8), (155, 67), interpolation=cv2.INTER_NEAREST)
+    stem = mask[:36]
+    top, neck = (np.nonzero(section)[1] for section in (stem[:9], stem[-9:]))
+    if (not 590 <= stem.sum() <= 860 or np.count_nonzero(stem.sum(axis=1) >= 12) < 33
+            or not len(top) or not len(neck) or not 87 <= np.median(top) <= 107
+            or not 74 <= np.median(neck) <= 96 or not 4 <= np.median(top)-np.median(neck) <= 18):
+        return None
+    outer = mask[54:64]
+    if (outer[:, :40].sum() < 83 or outer[:, 125:].sum() < 83 or outer[:, 46:112].sum() > 25
+            or mask[42:49, 40:74].sum() < 63 or mask[42:49, 99:131].sum() < 63
+            or mask[:32, :58].sum() > 16 or mask[:32, 118:].sum() > 16):
+        return None
+    return x + 335, y + 574, w
+
+
+def verify_west_lift(board, point):
+    """Observe only after the existing blue check, verified first push and one press."""
+    from tasks.explore.minigames.monument import OCR_MONUMENT_PROGRESS
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT, parse_progress_pair
+
+    ui, spec = board.ui, board.spec
+    if (spec.id != 20388 or spec.plane != 101000 or spec.type != 13 or game_lang() != 'cn'
+            or spec != minigame_spec(20388) or not ui._has_nav_context() or point != _SWITCH or board.solved
+            or board.raised != {(905.338, -17.86, 245.22)}
+            or set(board.tablets) != {(892.802, -9.623, 245.22), (907.93, -7.359, 245.78)}):
+        return False
+    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return False
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(5., count=3)):
+        image = ui.device.image
+        if (not ui.is_in_main() or not board._active() or ui.appear(POPUP_CONFIRM)
+                or ui.is_field_combat() or ui.is_combo() or ui.is_auto_fighting() or ui.is_flying() or ui.is_mounted()
+                or _protected(ui) or _close_plate(image) or enemy_bars(image)):
+            return False
+        fix = ui.minimap.update(image, rotation=False)
+        p = fix.position
+        if (not fix.local or fix.plane != spec.plane or p is None or fix.camera is None
+                or not (fix.similarity >= .88 and fix.inlier >= .60 and abs(angle_diff(fix.camera, 330.)) <= 6.)
+                or not math.dist(p, _STAND) <= .43 or not .8 <= math.dist(p, point[:2]) <= 1.65
+                or ui.nav_gate_at(spec.plane, p) or ui.nav_gate_at(spec.plane, point[:2])
+                or not ui.nav_flight_clear_of_gates(spec.plane, p, point[:2])):
+            return False
+        # A second floor lies 11 m below the board under the same pin.
+        height = ui.nav_height_here(p)
+        if (height is None or not abs(height - point[2]) <= .9
+                or not any(mesh.contains(t, p) and mesh.tags[t] != WATER_TAG
+                           and abs(mesh.height(t, p) - point[2]) <= .5 for t in mesh.candidates(p))):
+            return False
+        shape = _fork(image)
+        if shape is None or board._pillar_state(point) is False:
+            previous = None
+            continue
+        rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image) if 292 <= r.center[1] <= 435]
+        if (len(rows) != 1 or rows[0].ocr_text.strip() != '按压' or not rows[0].score >= .94
+                or not math.dist(rows[0].center, (808, 364)) <= 8.
+                or parse_progress_pair(OCR_MONUMENT_PROGRESS.ocr_single_line(image)) != (0, 2)
+                or ui.device.image is not image):
+            return False
+        # A re-encoded copy of the same view changed nine individual
+        # samples by >20, but none of the averaged blocks changed by 10.
+        sample = cv2.resize(image[120:550, 240:1060], (103, 54), interpolation=cv2.INTER_AREA)
+        if (previous and math.dist(previous[0], p) <= .20 and abs(angle_diff(previous[1], fix.camera)) <= 3.
+                and math.dist(previous[2], shape) <= 7. and math.dist(previous[3], rows[0].center) <= 5.
+                and np.count_nonzero(cv2.absdiff(sample, previous[4]).max(axis=2) > 10) >= 10):
+            logger.info(f'T13 pl=20388: confirmed the raised west switch at {p} from the lower orange rim')
+            return True
+        previous = p, fix.camera, shape, rows[0].center, sample
+    return False

@@ -64,6 +64,18 @@ def _lead(image, previous, current, dt):
     return None if _crowded(image, body, point) else point
 
 
+def _low_shadow(image, centre):
+    """PL20403 at sunset: lightning splits the violet strip right below the wool."""
+    x, y = centre
+    r, g, b = cv2.split(image[y+29:y+98, x-90:x+90].astype(np.int16))
+    violet = ((b - r >= 18) & (b - g >= 16) & (g < 158) & (g > 40) & (r > 46)).astype(np.uint8)
+    if not 5100 <= cv2.countNonZero(violet) <= 9700 or np.median(g[violet != 0]) > 120:
+        return False
+    closed = cv2.morphologyEx(violet, cv2.MORPH_CLOSE, np.ones((7, 13), np.uint8))
+    return any(u <= 15 and v <= 12 and w >= 145 and h >= 55 and area >= 5700
+               for u, v, w, h, area in cv2.connectedComponentsWithStats(closed)[2][1:].tolist())
+
+
 def _bodies(image):
     """The small cloud floats above a violet shadow. The nearer one wears a blue ribbon."""
     if getattr(image, 'shape', None) != (720, 1280, 3):
@@ -91,8 +103,15 @@ def _bodies(image):
                    for u, v, wd, ht, n in shapes):
                 near.append(centre)
         elif 78 <= w <= 161 and 54 <= h <= 81 and 3150 <= area <= 6700:
-            if any(wd >= .61*w and 10 <= ht <= 44 and n >= 500 and v >= .52*h
-                   for u, v, wd, ht, n in shapes):
+            solid = any(wd >= .61*w and 10 <= ht <= 44 and n >= 500 and v >= .52*h
+                        for u, v, wd, ht, n in shapes)
+            # At 16:46:02 the nearer ribbon remained visible. Under the
+            # farther animal two separate fragments met in the lower cloud.
+            pieces = [(u, wd) for u, v, wd, ht, n in shapes
+                      if wd >= 18 and 10 <= ht <= 32 and n >= 200 and v >= .63*h]
+            split = (len(pieces) == 2 and max(u + wd for u, wd in pieces) - min(u for u, _ in pieces) >= .7*w
+                     and sum(wd for _, wd in pieces) >= .53*w and _low_shadow(image, centre))
+            if solid or split:
                 far.append(centre)
     if len(near) != 1 or len(far) != 1:
         return None

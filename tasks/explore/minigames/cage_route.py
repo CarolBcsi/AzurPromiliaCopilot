@@ -1,6 +1,8 @@
 """Keep T28 arrivals on the cage floor at bridges and cliff edges."""
 import math
 
+import cv2
+import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -232,6 +234,56 @@ def _walk_in(ui, walk, start, height, target):
     return plan.points if math.dist(here, target.position) <= 3.6 and abs(height - target.height) <= 2. else []
 
 
+def _passage_neighbour(ui, walk, target, origin, height, fix):
+    """Only accept a neighbouring fix with two clear, reversible, level connections."""
+    first, doorway = PASSAGE_BENDS
+    if (fix is None or not fix.local or fix.plane != target.plane or fix.position is None
+            or not (fix.similarity >= .85 and fix.inlier >= .5)
+            or not math.dist(fix.position, first) <= 1. or ui.nav_gate_at(target.plane, fix.position)):
+        return False
+    p = fix.position
+    y = _segment_height(ui, walk, origin, p, height, target)
+    tracked = ui.nav_height_here(p)
+    if y is None or tracked is None or not abs(y - 161.95) <= .25 or not abs(y - tracked) <= 1.25:
+        return False
+    end_y = _segment_height(ui, walk, p, doorway, y, target)
+    if end_y is None or not abs(end_y - 161.925) <= .2:
+        return False
+    for a, b, low, high in ((origin, p, height, y), (p, doorway, y, end_y)):
+        reverse = _segment_height(ui, walk, b, a, high, target)
+        if reverse is None or not abs(reverse - low) <= .15:
+            return False
+        # 16:57:19: the fix at (-85.3,354.9) was on the bridge.
+        # A nearby 140.6 m floor, a link or a detour cannot replace it.
+        for src, dst, levels in ((a, b, (low, high)), (b, a, (high, low))):
+            route = walk.mesh.route(src, dst, heights=levels, radius=.1)
+            if route.status != 'mesh' or route.points != [dst] or hasattr(route.points[0], 'kind'):
+                return False
+    return True
+
+
+def _confirm_passage_turn(ui, walk, target, origin, height):
+    """The stop request has already released the joystick. Check the actual coast before turning."""
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=3)):
+        frame = ui.device.image
+        if (getattr(frame, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                or ui.nav_riding or ui.nav_flying or ui.is_mounted() or ui.is_flying() or ui.is_field_combat()
+                or ui.is_combo() or ui.is_auto_fighting() or ui.joystick.is_down or enemy_bars(frame)
+                or _protected(ui) or _close_plate(frame)):
+            return None
+        fix = ui.minimap.update(frame, rotation=False)
+        if not _passage_neighbour(ui, walk, target, origin, height, fix):
+            previous = None
+            continue
+        scene = frame[120:540:8, 240:1060:8]
+        if (previous and math.dist(previous[0], fix.position) <= .23
+                and np.count_nonzero(cv2.absdiff(scene, previous[1]).max(axis=2) > 20) >= 8):
+            return fix
+        previous = fix.position, scene.copy()
+    return None
+
+
 def walk_to_covered_cage(ui, stop):
     """PL11010: brake at the doorway before turning into the lower passage."""
     target = stop.target
@@ -253,25 +305,41 @@ def walk_to_covered_cage(ui, stop):
     checks = [check for check, _ in ui.world_interrupts()]
     logger.info(f'T28 pl=11010: walking the lower passage from {here}, y={height:.1f}')
     with ui.joystick:
-        for end in path:
+        for index, end in enumerate(path):
             if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or _protected(ui) or _close_plate(ui.device.image):
                 return 'stuck'
             y = _segment_height(ui, walk, here, end, height, target)
             if y is None:
                 return 'stuck'
             radius = .4 if end in PASSAGE_BENDS else 1.15
-            wp = Waypoint(end, speed='walk', threshold=radius, height=y, precise=True, expected_end=checks)
+            first = (index == 0 and tuple(path[:2]) == PASSAGE_BENDS and game_lang() == 'cn')
+            initial = getattr(ui.minimap, 'result', None)
+
+            def brake_at_passage():
+                # _goto checks expected ends before locating its new frame.
+                # Use the last fix to brake only. Never count that fix towards arrival.
+                recent = getattr(ui.minimap, 'result', None)
+                return (recent is not initial and _passage_neighbour(ui, walk, target, here, height, recent))
+
+            wp = Waypoint(end, speed='walk', threshold=radius, height=y, precise=True,
+                          expected_end=[*checks, brake_at_passage] if first else checks)
             result = ui._goto(wp, end=True)
-            if result != ['arrive']:
+            if first and result == ['brake_at_passage']:
+                fix = _confirm_passage_turn(ui, walk, target, here, height)
+                if fix is None:
+                    return 'stuck'
+                logger.info(f'T28 pl=11010: both sides of the first bend clear at {fix.position}')
+            elif result != ['arrive']:
                 if result in (['is_world_combat'], ['combat']):
                     return 'combat'
                 if result == ['is_world_dead']:
                     ui.handle_world_dead()
                 return result[-1] if result and result[-1] in ('lost', 'timeout') else 'stuck'
-            fix = ui.minimap.result
-            if (not fix.local or fix.plane != target.plane or fix.position is None or fix.similarity < .68
-                    or fix.inlier < .42 or math.dist(fix.position, end) > wp.threshold):
-                return 'stuck'
+            else:
+                fix = ui.minimap.result
+                if (not fix.local or fix.plane != target.plane or fix.position is None or fix.similarity < .68
+                        or fix.inlier < .42 or math.dist(fix.position, end) > wp.threshold):
+                    return 'stuck'
             height = _segment_height(ui, walk, here, fix.position, height, target)
             here = fix.position
             tracked = ui.nav_height_here(here)

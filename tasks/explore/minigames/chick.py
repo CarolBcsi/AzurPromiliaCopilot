@@ -493,7 +493,7 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             last = None
             continue
         count = _score(ui, total)
-        if roof and takeoff is not None and count is not None and count > collected:
+        if (roof or ledge) and takeoff is not None and count is not None and count > collected:
             # A late pickup still needs a second reading, but even one
             # higher value retires the evidence for an extra launch.
             takeoff = None

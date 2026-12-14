@@ -16,6 +16,8 @@ from tests.explore.test_stronghold import _scene
 
 WEST = (-735.17, 5.3)
 EAST = (-733.2, 7.2)
+SOUTHEAST_ARRIVAL = (-733.04, 6.16)
+SOUTHEAST_SETTLED = (-733.14, 6.53)
 
 
 @pytest.fixture
@@ -56,7 +58,9 @@ def scene(monkeypatch):
     stronghold._claim.assert_not_called()
 
 
-@pytest.mark.parametrize('pos,state', [(WEST, (2, 0)), (EAST, (3, 0))])
+@pytest.mark.parametrize('pos,state', [
+    (WEST, (2, 0)), (EAST, (3, 0)), (SOUTHEAST_ARRIVAL, (3, 0)), (SOUTHEAST_SETTLED, (3, 0)),
+])
 def test_11017_stops_on_road_without_crossing_first_spawn(scene, pos, state):
     ui, spec, fix = scene
     fix.position = pos
@@ -66,11 +70,37 @@ def test_11017_stops_on_road_without_crossing_first_spawn(scene, pos, state):
     assert 8 < road.walk_pulse.call_count < 24
     assert ui.nav_height_track.call_count == road.walk_pulse.call_count + 1
     path = [call.args[0] for call in ui.nav_height_track.call_args_list]
+    if pos in (SOUTHEAST_ARRIVAL, SOUTHEAST_SETTLED):
+        assert not road._leg(ui, spec, load_walk(spec.plane), pos, (-730., 9.), guards, [])
+        assert path[1][0] > pos[0] + 1. and abs(path[1][1] - pos[1]) < .2
+        assert math.dist(path[2], guards[0][:2]) > 2.
     assert min(math.dist(guards[0][:2], p) for p in path) >= min(2., math.dist(guards[0][:2], pos))
     assert all(math.dist(g[:2], p) >= 8. for p in path for g in guards[1:])
     assert 9. <= math.dist(fix.position, guards[1][:2]) <= 10.6
     assert math.dist(fix.position, road.ROAD[-1]) <= .85
     ui.camera_set.assert_called_once_with(bearing(fix.position, guards[1]), threshold=15, trials=2)
+
+
+@pytest.mark.parametrize('bad', ['wrong_side', 'drift', 'earlier_count', 'gate', 'wild', 'hazard'])
+def test_southeast_turn_requires_a_confirmed_departure_and_a_clear_road(scene, monkeypatch, bad):
+    ui, spec, fix = scene
+    here = SOUTHEAST_SETTLED
+    if bad == 'wrong_side':
+        here = (-733.5, 6.4)
+    fix.position = (-733.32, 6.53) if bad == 'drift' else here
+    state = (2, 0) if bad == 'earlier_count' else (3, 0)
+    stronghold.progress.return_value = state
+    if bad == 'gate':
+        ui.nav_flight_clear_of_gates.side_effect = lambda _, a, b: b != (-730.5, 6.5)
+    if bad == 'wild':
+        ui.field_kibo_plates.side_effect = [[], [object()]]
+    if bad == 'hazard':
+        hazard = SimpleNamespace(kind='enemy_fixed', position=(-725., 4.))
+        monkeypatch.setattr(road, 'select_targets', lambda *a, **k: [hazard])
+    assert road.observe_road_guard(ui, spec, here, state, time.monotonic() + 120.) == (
+        SKIP if bad == 'wild' else FAILED)
+    road.walk_pulse.assert_not_called()
+    ui.camera_set.assert_not_called()
 
 
 @pytest.mark.parametrize('bad', [

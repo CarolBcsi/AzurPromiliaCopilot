@@ -21,6 +21,16 @@ EAST = (209.54, 277.43)
 ACTIVATE = (209.20, 277.63)
 
 
+def _south_facing(fix, error):
+    # 16:58:53–58. The character had turned toward the pillar but
+    # still stood only .69 m from its centre. Eight reads had no row.
+    return (error >= 120. or
+            (math.dist(fix.position, (207.82, 277.58)) <= .09
+             and .64 <= math.dist(fix.position, MAIN[:2]) <= .77
+             and abs(angle_diff(fix.rotation, 339.)) <= 6.
+             and abs(angle_diff(fix.camera, 158.)) <= 5. and 15. <= error <= 35.))
+
+
 def _level(ui, walk, start, end, clearance):
     line = walk.line(start, end)
     if (line.water or line.steep or line.is_blocked or not ui.nav_flight_clear_of_gates(100000, start, end)):
@@ -98,7 +108,8 @@ def _pair(ui, walk, phase):
                 return None
             row = rows[0]
         else:
-            if phase == 'activate' or error < 120.:
+            if (phase == 'activate' or (phase == 'turn' and error < 120.)
+                    or (phase == 'south' and not _south_facing(fix, error))):
                 previous = None
                 continue
             row = None

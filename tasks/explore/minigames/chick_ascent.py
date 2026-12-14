@@ -76,7 +76,7 @@ def ridge_column(spec, seeds, dest, height, total, mesh, before, after):
 
 
 def _ledge_pair(first, second, before, after, state, *, takeoff_camera=None):
-    from tasks.explore.minigames.chick_airborne import air_state, oblique_still
+    from tasks.explore.minigames.chick_airborne import air_state, left_still, oblique_still
 
     # 09:15:59: the flight button remains visible both in flight and on foot.
     # Compare independent pictures while stopped just below the next two seeds.
@@ -88,6 +88,12 @@ def _ledge_pair(first, second, before, after, state, *, takeoff_camera=None):
     change = np.abs(before[348:505, 531:741].astype(np.int16) - after[348:505, 531:741])
     if np.count_nonzero(change.max(axis=2) > 15) < 24 or not air_state(before) == air_state(after) == state:
         return False
+    left = left_still(before, after)
+    if left is not None:
+        return (left and all(222. <= fix.camera <= 227. for fix in (first, second))
+                and abs(angle_diff(first.camera, second.camera)) <= 2.
+                and (takeoff_camera is None or all(abs(angle_diff(fix.camera, takeoff_camera)) <= 3.
+                                                   for fix in (first, second))))
     if all(abs(angle_diff(fix.camera, 219.)) <= 6.
            and (takeoff_camera is None or abs(angle_diff(fix.camera, takeoff_camera)) <= 3.)
            for fix in (first, second)):

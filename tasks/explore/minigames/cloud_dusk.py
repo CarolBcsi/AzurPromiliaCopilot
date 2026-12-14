@@ -9,15 +9,33 @@ from tasks.explore.minigames.cloud_sunlit import _BOTTOM, _TOP, flock
 _DARKEST = 150
 
 
-def dusk_field(image):
-    """Dim grass, greener than it is red or blue, in the lower view.
+def _night(image):
+    """The middle colour of the lower view when night has fallen on the pasture, else None.
 
-    11:28 and 22:28: 37–75% of it. 12:15, darker by the wave and under smoke at the end: 28–70%.
-    Daylight straw: at most 18%, and daylight is ruled out before this is asked.
+    16:47, every wave: grass from (39,59,51) to (35,44,41), dark and at most 11
+    greener than blue. 11:28, 12:15 and 22:28, dusk: green 62–99 and 13–35 over
+    blue, where the rules for dusk hold and nothing here is to change. 14:38,
+    late daylight under smoke: (100,86,52), red.
     """
-    r, g, b = (channel[284:539:4, 100:1180:4] for channel in cv2.split(image))
+    red, green, blue = (int(v) for v in np.median(image[284:539:4, 100:1180:4].reshape(-1, 3), axis=0))
+    if green <= 60 and green - red >= 4 and 0 <= green - blue < 12:
+        return red, green, blue
+    return None
+
+
+def dusk_field(image):
+    """Dim grass in the lower view.
+
+    Greener than red and blue by 5: 37–75% of it at 11:28 and 22:28, 28–70% at
+    12:15 under smoke, at most 18% in daylight, which is ruled out before this
+    is asked. 16:48, night: grass (35,44,41) is 3 greener than blue, the share
+    fell to 16–21% through the last wave and the horn search was reset on every
+    other screenshot: 12 of 24 seen, no tap. There the middle colour decides.
+    """
+    view = image[284:539:4, 100:1180:4]
+    r, g, b = cv2.split(view)
     grass = (cv2.subtract(g, r) >= 5) & (cv2.subtract(g, b) >= 5) & (g <= 140)
-    return float(grass.mean()) >= .22
+    return float(grass.mean()) >= .22 or _night(image) is not None
 
 
 def _fleece(view):
@@ -68,5 +86,38 @@ def dusk_flock(image):
     # and a pale blue one has more red than the river.
     ground = (cv2.subtract(g, r) >= 3) & (cv2.subtract(g, b) >= 8)
     ground |= (cv2.subtract(b, r) >= 40) & (cv2.subtract(g, r) >= 40)
+    coat = None
+    night = _night(image)
+    if night:
+        red, green, blue = night
+        # 16:47: 63% of the lower view was an object by the two rules above and a
+        # cloud alone on the grass had 22–36px of free ground; 21 of 27 needed,
+        # 20 counted. Grass as dark as most of the view and tinted like it.
+        raw = cv2.max(cv2.max(r, g), b)
+        dim = raw <= 1.6 * green + 30
+        spare = green - blue - 6
+        tinted = cv2.subtract(g, b) >= spare if spare > 0 else cv2.subtract(b, g) <= -spare
+        ground |= dim & (cv2.subtract(g, r) >= max(2, green - red - 6)) & tinted
+        # Patches of it as large as 46x32px: (31,41,40) and (37,46,43), green
+        # over red and not bluer than green; blades (49,51,38), (52,53,39) and
+        # (50,50,38), no redder than green and short of blue. Barrels and pots
+        # (28,31,36), the only dark bodies on the four dim recordings, lean to
+        # blue, as do the shaded sides of the pale kibo (82,85,94).
+        dark = raw <= 110
+        ground |= dark & (cv2.subtract(g, r) >= 4) & (cv2.subtract(b, g) <= 1)
+        ground |= dark & (g >= r) & (cv2.subtract(g, b) >= 5)
+        ground |= dim & (cv2.subtract(g, r) >= 2) & (cv2.subtract(g, b) >= 8)
+        # The river (30,45,75), its bank (34,55,60) and its moonlit ripples
+        # (121,159,182): one pixel in six was teal enough for dusk, and water
+        # bounded every cloud grazing at the bank. A pale blue kibo
+        # (149,157,178) and a ball in a teal glow (158,176,195) are neither
+        # that dark nor that blue: 0–2% of each.
+        ground |= dark & (cv2.subtract(g, r) >= 12) & (b >= g)
+        ground |= (cv2.subtract(b, r) >= 50) & (cv2.subtract(g, r) >= 30)
+        # 12:15 last wave: a speckled pale kibo lying in tall grass passed for
+        # a coil on seven screenshots and only the grass, an object then, kept
+        # it from being tapped. Once scaled its coat is 7–11 bluer than red;
+        # starred clouds: 5% under +1 that evening and at 16:47, median +8 to +10.
+        coat = np.clip(nr.astype(np.int16) - nb + 100, 0, 255).astype(np.uint8), 96
     scaled = cv2.merge((nr, ng, nb))
-    return flock(scaled, fleece, horn, (~ground).astype(np.uint8), _stars(r, g, b), _DARKEST)
+    return flock(scaled, fleece, horn, (~ground).astype(np.uint8), _stars(r, g, b), _DARKEST, coat)

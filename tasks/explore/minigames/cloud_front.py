@@ -57,9 +57,12 @@ def _profile(image):
         return None
     r, g, b = cv2.split(image[263:375, 248:870])
     orange = ((r > 213) & (g > 52) & (g < 170) & (b < 96) & (cv2.subtract(r, g) > 70))
-    markers = [(x + 248 + w//2, y + 263 + h//2)
+    # 16:46:20: the dot merged with the question mark for one frame.
+    # A full-height component is valid only above the measured left turn.
+    markers = [(x + 248 + w//2, y + 263 + h//2, h)
                for x, y, w, h, area in cv2.connectedComponentsWithStats(orange.astype(np.uint8))[2][1:].tolist()
-               if 9 <= w <= 21 and 10 <= h <= 34 and 65 <= area <= 330
+               if 9 <= w <= 21 and (10 <= h <= 34 or (35 <= h <= 39 and 16 <= w <= 21 and area >= 230))
+               and 65 <= area <= 330
                and 270 <= x + 248 + w//2 <= 830 and 302 <= y + 263 + h//2 <= 338]
     if not markers:
         return None
@@ -79,7 +82,8 @@ def _profile(image):
             continue
         if any((u, v) != (x, y) and math.hypot(u-x, v-y) < 75. for u, v, *_ in bodies):
             continue
-        marks = [(u, v) for u, v in markers if 82 <= y-v <= 134 and (
+        marks = [(u, v) for u, v, mh in markers if 82 <= y-v <= 134
+                 and (mh <= 34 or (510 <= x <= 610 and 640 <= u <= 730 and 105 <= u-x <= 156)) and (
             (crossing and 490 <= u <= 632 and 193 <= u-x <= 272)
             or (middle and (92 <= u-x <= 193 or 228 <= x-u <= 333)))]
         if len(marks) != 1 or not _available(image, (x, y)):
@@ -114,6 +118,12 @@ def _lead(image, old, current, dt):
                                         and abs(current.height - old.height) <= 8):
         return None
     lead = min(.43, 32. / math.hypot(vx, (current.y - old.y) / dt))
+    # The left profile slowed to 17 px/s relative to the rail, dipped
+    # and reversed from x548 to x562. At this turn aim at the centre.
+    rail = (current.mark_x - old.mark_x) / dt
+    if (current.lane == 'left' and 510 <= current.x <= 585 and 420 <= current.y <= 443
+            and -60. <= vx <= -35. and -23. <= vx - rail <= 0. and current.y - old.y >= 6):
+        lead = 0.
     point = current.x + int(lead * vx), current.y + round(min(.16, lead) * (current.y - old.y) / dt)
     cloud = Cloud(current.x, current.y, 20, current.score)
     if (math.dist(point, cloud[:2]) > 32. or not _available(image, point)

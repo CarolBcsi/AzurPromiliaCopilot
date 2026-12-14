@@ -42,6 +42,18 @@ def air_state(image):
                 and 26 <= np.nonzero(base)[1].mean() - np.nonzero(top)[1].mean() <= 40
                 and _oblique_pair(image) is not None):
             return 'grounded'
+    # 16:53:19–20 at 224°: the upright leaf is taller than the 219°
+    # silhouette, with a much smaller lean than the 212° fold.
+    if (61 <= h <= 66 and 68 <= w <= 91 and 1850 <= area <= 2010 and leaf.sum() <= area + 44
+            and .33 <= fill <= .44 and .27 <= bright <= .41 and 95 <= cx <= 107 and 50 <= cy <= 58
+            and 46 <= x <= 68 and 20 <= y <= 28):
+        body = labels[y:y+h, x:x+w] == idx
+        top, shoulder, stem, base = np.array_split(body, 4)
+        if (390 <= top.sum() <= 515 and 615 <= shoulder.sum() <= 735 and 370 <= stem.sum() <= 450
+                and 340 <= base.sum() <= 480
+                and 14 <= np.nonzero(base)[1].mean() - np.nonzero(top)[1].mean() <= 24
+                and _left_pair(image) is not None):
+            return 'grounded'
     if not (89 <= cx <= 110 and 43 <= cy <= 58 and 36 <= x <= 71 and 20 <= y <= 38):
         return None
     # Frames 126–137: two wide wings. Frames 138–141: ambivalent
@@ -55,9 +67,11 @@ def air_state(image):
     return None
 
 
-def _seed_light(image, upper, *, oblique=False):
+def _seed_light(image, upper, *, oblique=False, left=False):
     """Verify separate white glow and green seed pixels, including their bright vertical extent."""
-    if oblique:
+    if left:
+        x0, y0, x1, y1 = (566, 108, 666, 215) if upper else (772, 352, 855, 430)
+    elif oblique:
         x0, y0, x1, y1 = (612, 118, 720, 224) if upper else (830, 356, 935, 451)
     else:
         x0, y0, x1, y1 = (583, 97, 687, 208) if upper else (798, 350, 902, 434)
@@ -77,7 +91,12 @@ def _seed_light(image, upper, *, oblique=False):
     y = y0 + float(top + bottom) / 2
     if upper:
         inside = (654 <= x <= 673 and 161 <= y <= 185) if oblique else (622 <= x <= 648 and 139 <= y <= 166)
+        if left:
+            inside = 611 <= x <= 627 and 155 <= y <= 171
         if not (17 <= width <= 58 and 39 <= bottom - top <= 54 and inside):
+            return None
+    elif left:
+        if not (807 <= x <= 819 and 385 <= y <= 398 and 15 <= width <= 42 and 26 <= bottom - top <= 41):
             return None
     else:
         inside = (875 <= x <= 892 and 397 <= y <= 417) if oblique else (836 <= x <= 857 and 383 <= y <= 404)
@@ -101,6 +120,23 @@ def _oblique_pair(image):
     return None
 
 
+def _left_pair(image):
+    """At 224° the two lights are 190–198 px apart, both left of the earlier projections."""
+    high = _seed_light(image, True, left=True)
+    side = _seed_light(image, False, left=True)
+    if high and side and 188 <= side[0] - high[0] <= 200 and 220 <= side[1] - high[1] <= 233:
+        return high, side
+    return None
+
+
+def left_still(before, after):
+    first, second = _left_pair(before), _left_pair(after)
+    if not first and not second:
+        return None
+    return bool(first and second and all(abs(x - u) <= 4 and abs(y - v) <= 7
+                                        for (x, y), (u, v) in zip(first, second)))
+
+
 def oblique_still(before, after):
     """Corroborate the oblique camera on consecutive spread or consecutive folded views."""
     first, second = _oblique_pair(before), _oblique_pair(after)
@@ -116,6 +152,15 @@ def same_height(before, after):
     """
     if air_state(before) != 'airborne' or air_state(after) != 'grounded':
         return False
+    first, second = _left_pair(before), _left_pair(after)
+    if first or second:
+        if not first or not second:
+            return False
+        # A real fold shifted the upper seed 8 px and the side seed
+        # 5–6 px, with almost no change in their vertical separation.
+        (dx, dy), (rx, ry) = [(b[0]-a[0], b[1]-a[1]) for a, b in zip(first, second)]
+        return (4 <= dx <= 14 and 2 <= rx <= 9 and abs(dx - 2*rx) <= 6
+                and abs(dy) <= 10 and abs(ry) <= 9 and abs(dy - ry) <= 7)
     first, second = _oblique_pair(before), _oblique_pair(after)
     if first is None and second is None:
         first = [_seed_light(before, upper) for upper in (True, False)]

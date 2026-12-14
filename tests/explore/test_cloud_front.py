@@ -62,6 +62,35 @@ def test_flat_fleece_is_not_a_curl():
     assert not front._horn(a, 568, 419, 60, 46)
 
 
+@pytest.mark.parametrize('x', [480, 548, 615])
+def test_question_joined_to_its_dot_only_counts_near_the_left_turn(monkeypatch, x):
+    a = _scene(x, question=False)
+    orange = (242, 109, 41)
+    cv2.ellipse(a, (x + 135, 305), (7, 7), 0, -180, 90, orange, 3)
+    cv2.line(a, (x + 135, 312), (x + 135, 330), orange, 3)
+    cv2.circle(a, (x + 135, 330), 3, orange, -1)
+    monkeypatch.setattr(front, '_horn', lambda *args: .81)
+    assert bool(front._profile(a)) == (x == 548)
+
+
+@pytest.mark.parametrize('bad', [None, 'stale', 'weak', 'occupied', 'marked', 'decoy'])
+def test_bearing_change_relative_to_the_rail_stops_the_lead(monkeypatch, bad):
+    old = front.Profile(580, 418, 51, 51, 1245, .813, 703, 317)
+    current = front.Profile(548, 429, 58, 54, 1095, .771, 683, 315)
+    if bad == 'weak':
+        old = old._replace(score=.78)
+    if bad == 'decoy':
+        monkeypatch.setattr(count_cloud, '_crowded', lambda *args: True)
+    if bad == 'marked':
+        monkeypatch.setattr(cloud_pair, '_available', lambda *args: False)
+    monkeypatch.setattr(front, '_profile', Mock(side_effect=[old, current]))
+    row = front.FrontRow()
+    assert row.observe(_scene(580), 1., None, False) is None
+    occupied = (325, 360) if bad == 'occupied' else None
+    point = row.observe(_scene(548), 2.2 if bad == 'stale' else 1.698, occupied, False)
+    assert point == (occupied if bad else (548, 429))
+
+
 @pytest.mark.parametrize('bad', [
     'opposite', 'old', 'too_fast', 'standing', 'up', 'off_axis', 'jump', 'no_turn', 'large', 'small',
     'weak', 'both_weak', 'decoy', 'future_star', 'old_star', 'primary', 'occupied', 'paused', None,

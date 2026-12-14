@@ -149,6 +149,7 @@ def verify_south(board, target):
     # This side view is for inspection only, never a directional push.
     direction = bearing(target, (119.548, 1226.024))
     turns = 0
+    before_turn = None
     previous = row = None
     for _ in ui.loop(skip_first=False, timeout=Timer(24., count=3)):
         observed = _observation(board, target)
@@ -167,8 +168,15 @@ def verify_south(board, target):
             row = None
             if not steady:
                 continue
+            if turns == 1 and abs(angle_diff(camera, before_turn)) <= 6.:
+                from tasks.explore.minigames.monument_south import clear_marker_turn
+
+                handled = clear_marker_turn(board, target, observed)
+                if handled is not None:
+                    return handled
             if turns >= 4:
                 return False
+            before_turn = camera
             ui.joystick.camera_turn(.55 * error)
             ui._mg_settle(.8)
             previous = None

@@ -11,6 +11,7 @@ from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.data import minigame_spec, solve_t13_monument_square
 from tasks.explore.minigames.monument import OCR_MONUMENT_PROGRESS, PUSH, _switch_leg, push_aligned
 from tasks.explore.minigames.monument_corner import _observation, _steady
+from tasks.explore.minigames.monument_east_pin import east_pin
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
@@ -43,11 +44,16 @@ def _read(board, step, origin):
     # A distant waypoint above the strip read 1207m on both departure
     # frames. It can never count as a push or suppress another action.
     actions = [row for row in rows if 300 <= row.center[1] <= 427]
-    if len(rows) - len(actions) > 1 or any(
-            not (re.fullmatch(r'[1-9]\d{3}m', row.ocr_text.strip())
-                 and 824 <= row.center[0] <= 905 and 253 <= row.center[1] <= 278)
-            for row in rows if not 300 <= row.center[1] <= 427):
+    if len(rows) - len(actions) > 1:
         return None
+    for row in rows:
+        if 300 <= row.center[1] <= 427:
+            continue
+        if (re.fullmatch(r'[1-9]\d{3}m', row.ocr_text.strip())
+                and 824 <= row.center[0] <= 905 and 253 <= row.center[1] <= 278):
+            continue
+        if not east_pin(image, board.spec, here, observed[1], row):
+            return None
     if (len(actions) > 1 or (actions and (actions[0].ocr_text.strip() not in PUSH
             or not actions[0].score >= .9 or math.dist(actions[0].center, (808, 364)) > 8.))):
         return None

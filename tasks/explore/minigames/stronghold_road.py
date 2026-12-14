@@ -23,6 +23,19 @@ from tasks.map.world.world import FAILED, SKIP
 ROAD = ((-729.75, 12.), (-727., 19.))
 
 
+def _shoulder(here, first, state):
+    # 04:56:14 and 18:38:53 landed on opposite sides of the first spawn.
+    if here[0] < first[0]:
+        return -737.5, 10.
+    # 17:23:53–17:24:03: (-733.04,6.16) settled at (-733.14,6.53).
+    # From the southeast the former diagonal initially heads *into* the
+    # spawn. Leave east first, then turn north on the same dry road.
+    if (state == (3, 0) and math.dist(here, first) < 2.
+            and here[0] - first[0] >= .35 and first[1] - here[1] >= .65):
+        return -730.5, 6.5
+    return -730., 9.
+
+
 def _leg(ui, spec, walk, start, end, guards, hazards):
     if (math.dist(start, end) > 8.5 or ui.nav_gate_at(spec.plane, end)
             or not ui.nav_flight_clear_of_gates(spec.plane, start, end)):
@@ -98,14 +111,13 @@ def observe_road_guard(ui, spec, here, state, deadline):
     if (mesh is None or mesh.tags is None or mesh.vertex_y is None or here is None
             or math.dist(here, guards[0][:2]) > 4.5 or math.dist(here, guards[1][:2]) > 32.):
         return FAILED
-    # 04:56:14 (-735.1,5.3) and 18:38:53 (-733.2,7.2) were on opposite
-    # sides of the same spawn. Follow the nearer shoulder in both cases.
-    shoulder = (-737.5, 10.) if here[0] < guards[0][0] else (-730., 9.)
+    shoulder = _shoulder(here, guards[0][:2], state)
     route = (shoulder, *ROAD)
     hazards = [o for o in select_targets(spec.plane, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
                if math.dist(o.position, guards[0][:2]) < 30.]
     for a, b in zip((here, *route), route):
         if not _leg(ui, spec, walk, a, b, guards, hazards):
+            logger.info(f'T29 pl=11017: road check stopped before {a} -> {b}, HUD={state}')
             return FAILED
     logger.info(f'T29 pl=11017: check the road from {here} via {shoulder}, HUD={state}')
     last, gap = here, None
@@ -119,6 +131,8 @@ def observe_road_guard(ui, spec, here, state, deadline):
             return FAILED
         if stop:
             return 'watch'
+        if gap is None and _shoulder(pos, guards[0][:2], state) != shoulder:
+            return FAILED
         if gap is not None and math.dist(pos, route[0]) > gap - .1:
             return FAILED
         ui.nav_height_track(pos)

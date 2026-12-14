@@ -68,6 +68,37 @@ def entry(monkeypatch):
     ui.joystick.camera_turn.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', [None, 'gate', 'lost_height', 'bar', 'wild', 'other', 'miss'])
+def test_20389_rim_landing_turns_before_crossing_the_northern_strip(entry, monkeypatch, bad):
+    ui, board, step = entry
+    ui.minimap.position = (1001.01, 1375.16)
+    height = step['box_pos'][2]
+    assert not gap._northern_leg(board, ui.minimap.position, gap._NORTH[0], height)
+    assert not gap._northern_leg(board, ui.minimap.position, gap._NORTHEAST[0], height)
+    assert gap._northern_leg(board, ui.minimap.position, gap._RIM_ROUTE[0], height)
+    if bad == 'gate':
+        ui.nav_gate_at.side_effect = lambda plane, p: math.dist(p, gap._RIM_ROUTE[0]) < .2
+    if bad == 'lost_height':
+        ui.nav_height_here.return_value = None
+    if bad == 'bar':
+        monkeypatch.setattr(gap, 'enemy_bars', lambda _: [1])
+    if bad == 'wild':
+        ui.field_kibo_plates.return_value = [1]
+    if bad == 'other':
+        ui.row.ocr_text = '按压'
+    if bad == 'miss':
+        ui.speed = 0.
+    assert bool(board._pose(step, monument.START)) == (bad is None)
+    if bad:
+        ui.device.click.assert_not_called()
+        if bad not in ('other', 'miss'):
+            assert not ui.steps
+    else:
+        assert math.dist(ui.steps[0], gap._RIM_ROUTE[0]) < .4
+        assert min(math.dist(p, ENCOUNTER) for p in ui.steps) > 7.
+        ui.device.click.assert_called_once_with('start')
+
+
 def test_original_saddle_stop_could_not_reach_the_interaction_without_leaving_the_safe_strip(entry):
     ui, board, step = entry
     assert math.dist(STOP, (1000.3, 1375.)) > 1.6

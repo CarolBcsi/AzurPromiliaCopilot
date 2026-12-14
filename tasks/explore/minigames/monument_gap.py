@@ -17,6 +17,8 @@ from tasks.map.route.navmesh import WATER_TAG
 _NORTH = ((997., 1373.6), (993.7, 1372.4), (991.7, 1370.6))
 _NORTHEAST_STOP = (1001.82, 1374.43)
 _NORTHEAST = ((999.7, 1374.8), _NORTH[0], (993.7, 1373.), (991.56, 1371.1))
+_RIM_STOP = (1001.01, 1375.16)
+_RIM_ROUTE = ((1000.76, 1373.91), *_NORTHEAST[1:])
 
 
 def _northern_leg(board, here, end, height):
@@ -51,10 +53,15 @@ def start_from_east(board, step):
     # 10:41:26: a second landing left the player 1.62 m from the
     # original northern stop. The fallback dash ended at (991.98,
     # 1368.73), with two tablets in reach and a nearby hostile bar.
-    northeast = math.dist(origin, _NORTHEAST_STOP) <= .45
+    # 16:25:12: one metre northwest of the other landing the mesh
+    # turned at (1000.92,1374.80) on both straight approaches.
+    rim = math.dist(origin, _RIM_STOP) <= .22
+    anchor = _RIM_STOP if rim else _NORTHEAST_STOP
+    northeast = rim or math.dist(origin, _NORTHEAST_STOP) <= .45
     north = northeast or math.dist(origin, (1000.3, 1375.)) <= 1.
     if not north and math.dist(origin, (992.67, 1369.27)) > 1.:
         return None
+    route = _RIM_ROUTE if rim else _NORTHEAST if northeast else _NORTH if north else ()
     # 03:09:20: at (991.04,1368.50) two tablets were within
     # 2.3 m. The character took damage beside the southern encounter.
     # Move north of that stance. Never use a start prompt to push.
@@ -67,7 +74,7 @@ def start_from_east(board, step):
         return False
     if northeast and (spec != minigame_spec(20389) or board.solved or board.raised
                       or board.tablets != [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021480)]
-                      or not _northern_leg(board, origin, _NORTHEAST[0], box[2])):
+                      or not _northern_leg(board, origin, route[0], box[2])):
         return False
     previous = health = None
     if northeast:
@@ -82,7 +89,6 @@ def start_from_east(board, step):
         if not ui.FLEE_HP < health <= 1.:
             return False
     moved = False
-    route = _NORTHEAST if northeast else _NORTH if north else ()
     last = pending = None
     steps = 0
     quiet_deadline = time.monotonic() + 4.
@@ -113,7 +119,7 @@ def start_from_east(board, step):
         if enemy_bars(image):
             # Only wait stationary at the new landing. A bar on the
             # walk, or any of the other safety signals, always aborts.
-            if not northeast or steps or math.dist(here, _NORTHEAST_STOP) > .85:
+            if not northeast or steps or math.dist(here, anchor) > .85:
                 return False
             previous = None
             continue
