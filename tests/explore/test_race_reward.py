@@ -13,12 +13,52 @@ from tests.explore.test_challenge_progress import scored_board
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'ambiguous', 'wild', 'layer', 'hud', 'far', 'unknown', 'closed', 'nonlocal', 'blocked',
+    'wrong_plane', 'no_prompt', 'jp', 'other_tag',
+])
+def test_12039_coasted_gold_approach_needs_a_single_verified_chest(monkeypatch, bad):
+    from tasks.chest import indicator
+    from tasks.explore.minigames import camps
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(12039)
+    ui = scored_board(spec)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.minimap.position = (414.5, 209.45) if bad == 'far' else (414.86, 209.45)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, local=bad != 'nonlocal', similarity=.95, inlier=.8,
+        plane=101000 if bad == 'wrong_plane' else 100000)
+    ui._mg_move_to = lambda *a, **k: True
+    ui._has_nav_context = lambda: True
+    ui.is_mounted = ui.is_flying = ui.is_combo = ui.is_auto_fighting = lambda: False
+    ui._mg_is_challenge_hud = lambda: bad == 'hud'
+    ui.nav_flight_clear_of_gates = lambda *a: bad != 'blocked'
+    ui.nav_gate_at = lambda *a: bad == 'closed'
+    ui.nav_walk = load_walk
+    ui.interact_until_gone = Mock(side_effect=AssertionError)
+    monkeypatch.setattr(camps, '_protected', lambda _: bad == 'wild')
+    monkeypatch.setattr(rewards, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    if bad == 'layer':
+        monkeypatch.setattr('tasks.explore.minigames.cage_route._floor', lambda *args: 202.)
+    near = indicator.ChestIndicator((796, 439), 0 if bad == 'unknown' else 1)
+    far = indicator.ChestIndicator((1046, 411), 5)
+    monkeypatch.setattr(indicator, 'chest_indicators', lambda _: [near, far] + ([near] if bad == 'ambiguous' else []))
+    inspect = Mock(return_value=bad != 'no_prompt')
+    monkeypatch.setattr(rewards, '_face_isolated_chest', inspect)
+    assert rewards.open_reward(ui, spec, 'chest_1' if bad == 'other_tag' else 'chest_2') == (bad is None)
+    assert inspect.called == (bad in (None, 'no_prompt'))
+    assert ui.chest_count == int(bad is None)
+
+
+@pytest.mark.parametrize('bad', [
     None, 'silver', 'other_reward', 'nonrace', 'jp', 'popup', 'lost_position', 'remote', 'global', 'weak',
     'drift', 'overlay', 'wrong_plane', 'combat', 'active', 'no_icon', 'lost_icon', 'missing', 'single',
     'wrong_number', 'switch', 'frozen', 'reencoded',
 ])
-def test_10048_twice_confirmed_race_drop_near_the_finish(monkeypatch, bad):
-    spec = minigame_spec(10048)
+@pytest.mark.parametrize('pid', [10048, 12039])
+def test_twice_confirmed_race_or_herd_drop_near_the_finish(monkeypatch, bad, pid):
+    spec = minigame_spec(pid)
+    position_at_lid = (-645.33, -129.07) if pid == 10048 else (415.40, 210.07)
     if bad == 'other_reward':
         spec = replace(spec, reward='6001301|6001201|6001503')
     if bad == 'nonrace':
@@ -39,9 +79,10 @@ def test_10048_twice_confirmed_race_drop_near_the_finish(monkeypatch, bad):
         yield
 
     def locate(*args, **kw):
-        position = (-645.33, -129.07)
+        position = position_at_lid
         if last:
-            position = {'lost_position': None, 'remote': (-640., -130.), 'drift': (-645.9, -129.)}.get(bad, position)
+            x, z = position
+            position = {'lost_position': None, 'remote': (x - 6., z), 'drift': (x + .52, z)}.get(bad, position)
         return SimpleNamespace(plane=101000 if bad == 'wrong_plane' else spec.plane, position=position,
                                local=bad != 'global', similarity=.58 if bad == 'weak' else .89, inlier=.82)
 

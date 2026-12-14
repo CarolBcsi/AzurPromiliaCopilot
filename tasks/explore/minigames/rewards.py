@@ -33,8 +33,14 @@ def _known_race_drops(spec):
 
 
 def _race_reward_tier(ui, spec, positions):
-    """Resolve a single ambiguous chest immediately after a verified race opening."""
-    if not _known_race_drops(spec) or not ui.appear(MG_RACE_CRYSTAL):
+    """Resolve an ambiguous opening on a course with known three-tier drops."""
+    from tasks.explore.minigames.data import minigame_spec
+
+    # PL12039 uses the same three drop IDs and amounts as PL10048.
+    herd = (spec.type == 26 and spec.id == 12039 and spec.plane == 100000 and game_lang() == 'cn'
+            and spec.reward == '6001301|6001201|6001101' and spec.scores == (1, 2, 3)
+            and spec == minigame_spec(12039))
+    if not (herd or _known_race_drops(spec)) or not ui.appear(MG_RACE_CRYSTAL):
         return None
     previous = None
     for _ in ui.loop(skip_first=True, timeout=Timer(2., count=2)):
@@ -229,6 +235,38 @@ def open_music_remainder(ui, spec, tag):
     return True
 
 
+def _herd_lid(ui, spec, pos, others):
+    """PL12039 coasted from 1.51m to 1.83m on the isolated side of the gold lid."""
+    from tasks.chest.indicator import chest_indicators
+    from tasks.explore.minigames.cage_route import _floor
+    from tasks.explore.minigames.camps import _close_plate, _protected
+    from tasks.explore.minigames.data import minigame_spec
+
+    if (game_lang() != 'cn' or spec != minigame_spec(12039) or pos != (416.676, 209.259, 212.949)
+            or not ui._has_nav_context() or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+            or ui._mg_is_challenge_hud() or ui.is_mounted() or ui.is_flying() or ui.is_combo()
+            or ui.is_auto_fighting() or ui.is_field_combat() or ui.minimap.position is None
+            or not .55 <= math.dist(ui.minimap.position, pos[:2]) <= 2.):
+        return False
+    walk = ui.nav_walk(spec.plane)
+    if walk is None or walk.mesh is None or walk.mesh.tags is None or walk.mesh.vertex_y is None:
+        return False
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    here = fix.position
+    if (not fix.local or fix.plane != spec.plane or here is None or not (fix.similarity >= .68 and fix.inlier >= .42)
+            or not 1.8 < math.dist(here, pos[:2]) <= 2. or any(math.dist(here, p) <= 3. for p in others)
+            or ui.nav_gate_at(spec.plane, here) or not ui.nav_flight_clear_of_gates(spec.plane, here, pos[:2])
+            or _protected(ui) or _close_plate(ui.device.image)):
+        return False
+    floor = _floor(walk.mesh, here)
+    line = walk.line(here, pos[:2])
+    if floor is None or abs(floor - pos[2]) > .6 or line.water or line.steep or line.is_blocked:
+        return False
+    near = [marker for marker in chest_indicators(ui) if marker.distance <= 2]
+    return (len(near) == 1 and not near[0].side and near[0].distance in (1, 2)
+            and _face_isolated_chest(ui, pos, others))
+
+
 def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=()) -> bool:
     """Only credit the row at this reward slot. A nearby field chest cannot complete the challenge."""
     matches = spec.objects_by_tag(tag)
@@ -272,6 +310,9 @@ def open_reward(ui: WorldMinigames, spec: MinigameSpec, tag: str, *, cluster=())
     if here is None:
         return False
     if math.dist(here, pos[:2]) > 1.8:
+        if tag == 'chest_2' and spec.id == 12039 and _herd_lid(ui, spec, pos, others):
+            ui.chest_count += 1
+            return True
         if (tag == 'chest_2' and (spec.type == 18 or (spec.id == 10048 and game_lang() == 'cn'))
                 and _face_isolated_chest(ui, pos, others)):
             ui.chest_count += 1
