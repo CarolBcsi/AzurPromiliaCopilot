@@ -1,4 +1,16 @@
-"""T23 守护稻草人. The scarecrow must survive multiple waves until the timer runs out."""
+"""T23 守护稻草人. The scarecrow must survive the waves until the timer runs out.
+
+Game data, the same on all ten CN fields (20351-20356, 20393-20396): GuardTime 90 s, SpawnIntervals 10 s and four
+MonsterGroupIndexes, each a world_enemy_group 23110 trio (two 柔风鹰 310031 and a 风剪鹰 elite 310032, groupType 0)
+16-17 m around the post. The fliers go for the scarecrow, not for the player.
+
+Decision: the fliers come to the post, so the post is where to fight. Stand within a quarter of the spawn distance
+and give the fight controller every frame of the defence; its attack, skills and lock-on find the fliers. Turn the
+view to the lane of the current wave when nothing has been hit for a while, step back after a skill carried the
+character away, and only read the clock every few seconds. 12 live attempts (12-13 to 12-15) made 4-21 inputs in
+20-36 s, waiting for a red bar to be confirmed on two frames over the wheat, and lost the scarecrow with 42-65 s left.
+"""
+import difflib
 import math
 import re
 import time
@@ -23,6 +35,15 @@ from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
+# world_enemy_group 23110, the hostile trio of every wave: enemyList 310032|310031|310031 (CN tables)
+ATTACKER_GROUP = 23110
+ATTACKER_ENEMIES = (310031, 310032)
+# Beyond this the character is walked back by the navigator instead of a joystick pulse
+FAR_RETURN = 14.
+# Seconds between clock reads once the defence runs
+CLOCK_INTERVAL = 2.
+# Seconds without a bar or a combo before the view turns to the lane of the current wave
+QUIET_TURN = 2.5
 OCR_GUARD_TIMER = Ocr((548, 12, 716, 50), name='OCR_T23_TIMER')
 OCR_GUARD_HP = Ocr((59, 270, 111, 292), name='OCR_T23_HP')
 
@@ -144,107 +165,62 @@ def _wave_bars(image):
     return distinct
 
 
-def _wheat_pair(image):
-    """Recover two approaching birds whose red bars blend into sunlit wheat on PL20396."""
-    if getattr(image, 'shape', None) != (720, 1280, 3):
-        return []
-    crop = image[160:365, 470:1110]
-    r, g, b = cv2.split(crop)
-    red = ((r > 130) & (cv2.subtract(r, g) > 51) & (cv2.subtract(r, b) > 32)).astype(np.uint8)
-    strip = cv2.morphologyEx(red, cv2.MORPH_OPEN, np.ones((1, 27), np.uint8))
-    stats = cv2.connectedComponentsWithStats(strip)[2]
-    hits = []
-    for x, y, w, h, area in stats[1:].tolist():
-        if not (4 <= h <= 13 and 62 <= w <= 222 and 14 <= w / h <= 20 and area >= .79 * w * h):
-            continue
-        x, y = x + 470, y + 160
-        # A skill flash brightens the ground and the frame, but the
-        # red fill retains its bright upper edge and a shaded lower edge.
-        fill = image[y:y+h, x+4:x+w-4]
-        rows = fill.mean(axis=1)
-        upper = rows[:h//2, 1].argmax()
-        lower = h//2 + rows[h//2:, 1].argmin()
-        if (rows[upper, 0] < (205 if w < 80 else 222)
-                or rows[upper, 2] < 102 or rows[upper, 1] - rows[lower, 1] < 51
-                or rows[lower, 0] - rows[lower, 1] < 83 or rows[lower, 1] > 98
-                or (fill[upper, :, 1].astype(float) - fill[lower, :, 1] > 40).mean() < .72):
-            continue
-        # The white emblem and level glyphs occupy separate parts of
-        # the label. Reject a bright patch without the intervening shadow.
-        label = image[y-4*h:y-2, x:x+w//2].min(axis=2)
-        icon, text = label[:, :3*h], label[:, 3*h:]
-        if ((icon > 175).sum() < 7 or (text > 175).sum() < 6
-                or (text < 150).mean() < .5 or (text > 175).mean() > .40):
-            continue
-        hits.append(EnemyBar(x, y, w, h))
-    if len(hits) != 2:
-        return []
-    a, b = sorted(hits, key=lambda bar: bar.y)
-    # In both distant and near views the second bar is lower, larger
-    # and to the right. A lone red line can never extend a sighting.
-    if (1.2 <= b.w / a.w <= 1.55 and .20 <= (b.y - a.y) / b.w <= .40
-            and .8 <= (b.center[0] - a.center[0]) / b.w <= 1.35):
-        return [a, b]
-    return []
+def _lane_view(anchor, spawns, elapsed, interval):
+    """The view from the post toward the spawn of the latest wave."""
+    wave = max(0, min(len(spawns) - 1, int(elapsed // interval)))
+    return bearing(anchor, spawns[wave])
 
 
-def _opening_view(anchor, spawns):
-    """Look between the first and last spawn lanes, never walk to a spawn.
-
-    PL20396: both earlier runs saw the first flier at 357°. In the third
-    and fourth runs the player was 1.2 m from the dummy and turning to its
-    centre swung the view 170° away from the same incoming flock.
-    """
-    a, b = bearing(anchor, spawns[0]), bearing(anchor, spawns[-1])
-    return (a + angle_diff(b, a) / 2) % 360.
-
-
-def _first_lane_view(fix, opening, first_lane):
-    """Keep the incoming side of the first lane clear of the right-hand portrait column."""
-    # All ten fields have the same four lanes. Starting at 296–340°, the
-    # first bars on 20394–6 appeared at x=949–1191. Aiming halfway from
-    # the opening toward the first lane puts the 20–35° group in view.
-    # Keep a settled northerly view and the original long turn from the east.
-    if (fix.camera is not None and 15. < angle_diff(opening, fix.camera) <= 80.
-            and 40. <= angle_diff(first_lane, opening) <= 46.
-            and fix.similarity >= .9 and fix.inlier >= .5):
-        return (opening + angle_diff(first_lane, opening) / 2.) % 360.
-    return opening
-
-
-def _view_turn(fix, anchor, distance, opening, quiet, previous):
-    """Do not chase a changing camera reading or reverse a pan on the next frame."""
-    if fix.camera is None or previous is None or abs(angle_diff(fix.camera, previous)) > 12.:
-        return None
-    if opening is not None and distance <= 2.:
-        direction = opening
-    elif distance >= 1.6:
-        direction = bearing(fix.position, anchor)
-    elif quiet >= 4:
-        # Too close to the dummy for a reliable bearing. Search one sector
-        # at a time instead of turning back towards the position we just left.
-        return 58.
-    else:
-        return None
-    delta = angle_diff(direction, fix.camera)
+def _view_turn(camera, view):
+    """A partial turn: the cone reading after a drag is only approximate."""
+    delta = angle_diff(view, camera)
     if abs(delta) < 35.:
         return None
     return max(-72., min(72., delta * .62))
 
 
-def _crossed_guard(previous, now, here, anchor, radius):
-    """A skill can carry the character through the centre and out the other side."""
-    if previous is None or not .1 <= now - previous[0] <= 1.8:
+def attacker_names(enemies=ATTACKER_ENEMIES):
+    """CN species names of the attackers, from the kibo species of their enemy ids."""
+    from tasks.kibo.keywords import KiboSpecies
+
+    return tuple(sorted(s.cn for s in KiboSpecies.instances.values() if s.cn and set(s.enemies) & set(enemies)))
+
+
+def _plate_verdict(text, names):
+    """
+    Returns:
+        bool | None: True for the name of an attacker, False for a clearly different species,
+            None if the name is not readable enough to tell
+    """
+    name = ''.join(c for c in text if '\u4e00' <= c <= '\u9fff')
+    if len(name) < 2 or not names:
+        return None
+    best = max(difflib.SequenceMatcher(None, name, n).ratio() for n in names)
+    if best >= .66:
+        return True
+    if best < .34:
         return False
-    before = previous[1]
-    distance = math.dist(here, anchor[:2])
-    if not .65 * radius <= distance <= radius or math.dist(before, anchor[:2]) > radius:
-        return False
-    # PL20396: (592.2,724.4) -> (594.0,729.2) in 1.23s. A switch on
-    # this frame put the player 5.4m away and cost three return steps.
-    heading = abs(angle_diff(bearing(before, here), bearing(anchor, here)))
-    return (math.dist(before, here) >= radius and heading <= 25.
-            and distance - math.dist(before, anchor[:2]) >= .5)
+    return None
+
+
+def _plate_name(image, plate):
+    """The species name under the level box of a kibo plate, '' outside the screen."""
+    x, y = plate.icon
+    area = (x - 62, y + 6, x + 4, y + 24)
+    if area[0] < 0 or area[3] > 720:
+        return ''
+    return Ocr(area, name='OCR_T23_PLATE').ocr_single_line(image)
+
+
+def _stranger(ui, names):
+    """A plate of a species outside the attacker group: a wild kibo that wandered in."""
+    if game_lang() != 'cn' or not isinstance(ui.device.image, np.ndarray):
+        return None
+    for plate in ui.field_kibo_plates()[:2]:
+        text = _plate_name(ui.device.image, plate)
+        if _plate_verdict(text, names) is False:
+            return text
+    return None
 
 
 def _return_step(ui, fix, anchor, distance):
@@ -264,8 +240,12 @@ def _return_step(ui, fix, anchor, distance):
     logger.info(f'T23: back to guard from {distance:.1f}m, {duration}ms at {heading % 360:.0f}°')
 
 
-def _remaining(ui):
-    """MM:SS:hundredths. PL20396 froze at 00:53:04 after the scarecrow's HP disappeared."""
+def _reading(ui):
+    """
+    Returns:
+        tuple[float, int] | None: Seconds left (MM:SS:hundredths) and the scarecrow's HP percent.
+            PL20396 froze at 00:53:04 after the scarecrow's HP disappeared.
+    """
     timer = OCR_GUARD_TIMER.ocr_single_line(ui.device.image).replace(' ', '')
     if not re.fullmatch(r'(?:00:[0-5]\d|01:[0-2]\d):\d{2}', timer) or timer == '00:00:00':
         return None
@@ -273,7 +253,12 @@ def _remaining(ui):
     if not re.fullmatch(r'(?:[1-9]\d?|100)%', hp):
         return None
     minutes, seconds, hundredths = map(int, timer.split(':'))
-    return minutes * 60 + seconds + hundredths / 100
+    return minutes * 60 + seconds + hundredths / 100, int(hp[:-1])
+
+
+def _remaining(ui):
+    reading = _reading(ui)
+    return None if reading is None else reading[0]
 
 
 def _active(ui):
@@ -342,10 +327,16 @@ def _start(ui, spec, dummy):
     return FAILED
 
 
-def defend_scarecrow(ui, spec):
-    from tasks.explore.minigames.scarecrow_pace import GuardPace
-    from tasks.explore.minigames.scarecrow_wheat import same_bar, wheat_bar
 
+
+def _steady(previous, now, fix):
+    """Two close looks without a dash in between: a return heading read from them is trustworthy."""
+    # 20:35:08: four returns issued while a skill still carried the character went from 7.4 to 21.9 m.
+    return (previous is not None and .1 <= now - previous[0] <= 1.5 and math.dist(previous[1], fix.position) <= .6
+            and abs(angle_diff(fix.camera, previous[2])) <= 10.)
+
+
+def defend_scarecrow(ui, spec):
     dummy = spec.objects_by_tag('dummy')
     chest = spec.objects_by_tag('chest')
     if len(dummy) != 1 or dummy[0].spawner != 6040891 or len(chest) != 1 or chest[0].spawner != 50030:
@@ -358,7 +349,7 @@ def defend_scarecrow(ui, spec):
     indexes = params.get('MonsterGroupIndexes', '').split(',')
     attackers = [o for idx in indexes for o in spec.objects if str(o.idx) == idx]
     if (len(attackers) != 4 or len(indexes) != 4 or len({o.idx for o in attackers}) != 4
-            or any(o.spawner != 99010 or o.expand_id != 23110 for o in attackers)):
+            or any(o.spawner != 99010 or o.expand_id != ATTACKER_GROUP for o in attackers)):
         return SKIP
     if not all(params.get(k, '').isdecimal() and int(params[k]) > 0 for k in ('GuardTime', 'SpawnIntervals')):
         return SKIP
@@ -372,237 +363,128 @@ def defend_scarecrow(ui, spec):
     state = _start(ui, spec, anchor)
     if state in (FAILED, SKIP):
         return state
+    names = attacker_names()
 
     start = time.monotonic()
-    deadline = previous = None
+    deadline = clock = lost_at = previous = None
     manual = False
-    missing = seen = 0
-    next_step = start
-    lost_at = None
-    last_bar = None
-    quiet = 0
-    next_turn = start
-    last_camera = None
-    opening = _opening_view(anchor, spawns)
-    first_lane = bearing(anchor, spawns[0])
-    last_fix = None
-    check_drift = spec.id == 20396 and game_lang() == 'cn'
-    pace = GuardPace(spec, anchor, radius)
-    check_wheat = spec.id == 20356 and pace.layout and game_lang() == 'cn'
-    wheat = None
-    returned_at = None
-    waited = False
+    missing = 0
+    hp = None
+    next_clock = next_turn = start
+    last_hit = start
+    stranger = None
     try:
         for _ in ui.loop(skip_first=False, timeout=guard + interval + 24):
             now = time.monotonic()
-            prior_wheat, wheat = wheat, None
-            prior_fix, last_fix = last_fix, None
-            if prior_fix is None:
-                pace.interrupt_return()
             if ui.appear(POPUP_CONFIRM) or (deadline is None and now - start > 20):
                 return FAILED
             if not ui.is_in_main():
+                # The ultimate cuts away from the HUD
                 if manual:
                     ui.control_release()
-                if deadline is None:
-                    previous = None
-                missing = seen = quiet = 0
-                last_bar = last_camera = None
-                if manual:
-                    # The ultimate cuts away from the minimap. Do not pan on
-                    # the first returning frame while its camera is still moving.
-                    next_turn = now + 2.
+                previous = None
                 if deadline is None and not ui.handle_guide_card(interval=1):
                     ui._mg_try_start_intro_drawer()
                 continue
-            # Refresh the census position once, before both kibo guards, using the
-            # same screenshot that will be inspected for a possible controller step.
             frame = ui.device.image
-            fix = ui.minimap.update(frame, rotation=False)
-            if (manual and returned_at is not None and spec.id in (20395, 20396)
-                    and (ui.field_special_kibo() is not None or _close_plate(frame))):
+            if ui.field_special_kibo() is not None:
+                logger.warning(f'T23 pl={spec.id}: special kibo near the post, leaving')
                 return SKIP
-            if _protected(ui) or _close_plate(frame):
-                if not manual or waited or returned_at is None or spec.id not in (20395, 20396):
-                    return SKIP
-                from tasks.explore.minigames.scarecrow_plate import wait_after_return
-
-                ui.control_release()
-                verified = wait_after_return(ui, spec, fix, anchor, deadline, returned_at, previous)
-                if not verified:
-                    return SKIP
-                previous = verified
-                waited = True
-                returned_at = last_fix = last_camera = last_bar = None
-                seen = quiet = missing = 0
-                next_turn = time.monotonic() + 2.
-                pace = GuardPace(spec, anchor, radius)
-                continue
-            returned_at = None
             if not _active(ui):
                 if manual:
                     ui.control_release()
-                if deadline is None:
-                    previous = None
-                seen = quiet = 0
-                last_bar = last_camera = None
                 if deadline is not None:
                     if not missing:
                         lost_at = now
                     missing += 1
                     if missing >= 3:
-                        if lost_at < deadline:
-                            logger.warning(f'T23 pl={spec.id}: guard lost with {deadline - lost_at:.1f}s left')
+                        if lost_at < deadline - 2.:
+                            logger.warning(f'T23 pl={spec.id}: guard lost with {deadline - lost_at:.1f}s left, '
+                                           f'scarecrow last at {hp}%')
                             return FAILED
                         break
                 continue
             missing = 0
-            if deadline is None or now - previous[0] >= interval:
-                # Require the defence HP and a ticking clock before the first input. Also
-                # permits resuming a defence already in progress when arriving at the dummy.
-                left = _remaining(ui)
-                if left is None or left > guard:
+            if deadline is None or now >= next_clock:
+                reading = _reading(ui)
+                if reading is not None:
+                    left, hp = reading
                     if deadline is None:
-                        previous = None
-                    if manual:
-                        ui.control_release()
-                    seen = quiet = 0
-                    last_bar = None
-                    continue
-                valid = previous and left < previous[1] and abs(now + left - (previous[0] + previous[1])) <= 2.
-                previous = (now, left)
-                if not valid:
-                    if deadline is not None:
-                        logger.warning(f'T23 pl={spec.id}: clock no longer consistent')
-                        return FAILED
-                    continue
+                        # Two ticking reads: the timer and the objective are live, the attackers are on their way
+                        if clock and left < clock[1] and abs(now + left - (clock[0] + clock[1])) <= 2.:
+                            deadline = now + left
+                            logger.info(f'T23 pl={spec.id}: guarding for {left:.1f}s, spawn interval {interval}s')
+                        clock = now, left
+                    else:
+                        if abs(now + left - deadline) > 3.:
+                            logger.info(f'T23 pl={spec.id}: clock moved {now + left - deadline:+.1f}s')
+                        deadline = now + left
+                        logger.info(f'T23 pl={spec.id}: {left:.0f}s left, scarecrow {hp}%')
+                        next_clock = now + CLOCK_INTERVAL
+                    ui.device.stuck_record_clear()
+                elif deadline is not None:
+                    # A skill effect over the timer: keep fighting, read again soon
+                    next_clock = now + .5
                 if deadline is None:
-                    deadline = max(now + left, start + guard) if state == 'triggered' else now + left
-                    logger.info(f'T23 pl={spec.id}: guarding for {left:.1f}s, spawn interval {interval}s')
-                # The guard lasts longer than the ordinary stuck timer. Only reset it
-                # when the actual countdown has advanced and HP is still positive.
-                ui.device.stuck_record_clear()
-
-            # PL20396: field_fight pursued a distant bird, then continued for 12 seconds
-            # after FAILED. Use the same team controller for one verified frame at a time.
+                    continue
             if boss_hp_ratio(frame) is not None or boss_active_layer_ratio(frame) is not None:
                 return SKIP
-            if (fix.position is None or not fix.local or fix.plane != spec.plane
-                    or fix.similarity < .68 or fix.inlier < .42 or not ui.is_hp_bar()
-                    or time.monotonic() >= deadline):
-                seen = quiet = 0
-                last_bar = last_camera = None
-                if manual:
-                    ui.control_release()
-                continue
-            if ui.hp_ratio() < FIELD_RETREAT_HP:
+            if ui.is_hp_bar() and ui.hp_ratio() < FIELD_RETREAT_HP:
                 return FAILED
-            if time.monotonic() >= deadline:
+            if now >= deadline:
                 if manual:
                     ui.control_release()
                 continue
-            distance = math.dist(fix.position, anchor[:2])
-            last_fix = now, fix.position
-            if distance > spec.range:
-                return FAILED
-            if distance > radius:
-                seen = quiet = 0
-                last_bar = last_camera = None
-                if manual:
-                    ui.control_release()
-                if fix.camera is not None and now >= next_step and time.monotonic() - now < .7:
-                    returning = pace.returning(fix, frame, now)
-                    if returning is None:
-                        logger.info(f'T23 pl={spec.id}: no verified return direction at {distance:.1f}m')
-                        return FAILED
-                    if not returning:
-                        continue
-                    _return_step(ui, fix, anchor, distance)
-                    # The next frame may have been captured during the return.
-                    returned_at = time.monotonic()
-                    next_step = returned_at + .55
-                else:
-                    pace.interrupt_return()
-                continue
-            pace.reset_return()
-            auto = ui.is_auto_fighting()
-            bars = [] if auto else _wave_bars(frame)
-            if (not auto and not bars and check_drift and manual
-                    and last_bar is not None and now - last_bar <= 2.):
-                bars = _wheat_pair(frame)
-            # 00:57:08: a flier crossed behind the party column and
-            # subsequent bars vanished against the wheat. Only resume a
-            # live combo after two independent sightings under the lock.
-            if (check_wheat and manual and not auto and not bars
-                    and getattr(frame, 'shape', None) == (720, 1280, 3)
-                    and fix.similarity >= .85 and fix.inlier >= .5 and ui.is_combo() and ui.is_field_locked_on()):
-                bar = wheat_bar(frame)
-                if bar is not None and frame is ui.device.image and time.monotonic() - now <= .7:
-                    wheat = now, bar, frame[120:540:8, 240:1060:8].copy()
-                    if not same_bar(prior_wheat, wheat):
+            fix = ui.minimap.update(frame, rotation=False)
+            located = (fix.position is not None and fix.local and fix.plane == spec.plane
+                       and fix.similarity >= .68 and fix.inlier >= .42 and fix.camera is not None)
+            if located:
+                distance = math.dist(fix.position, anchor[:2])
+                if distance > spec.range:
+                    return FAILED
+                if distance > radius:
+                    if manual:
                         ui.control_release()
-                        seen = quiet = 0
-                        last_bar = last_camera = None
+                    if not _steady(previous, now, fix):
+                        previous = now, fix.position, fix.camera
                         continue
-                    if not seen:
-                        logger.info(f'T23 pl=20356: confirmed fire bar over the wheat at {bar.center}')
-                    bars = [bar]
-            prior_camera, last_camera = last_camera, fix.camera
-            if not bars:
-                seen = 0
+                    previous = None
+                    if distance > FAR_RETURN:
+                        logger.info(f'T23 pl={spec.id}: {distance:.1f}m from the post, walking back')
+                        if not ui._mg_move_to(spec.plane, anchor, threshold=2., allow_fly=False, speed='run',
+                                              timeout=8.):
+                            return FAILED
+                    else:
+                        _return_step(ui, fix, anchor, distance)
+                    continue
+                previous = now, fix.position, fix.camera
+            name = _stranger(ui, names)
+            if name is not None:
                 if manual:
                     ui.control_release()
-                if auto:
-                    quiet = 0
-                    last_bar = None
-                    continue
-                quiet += 1
-                # The ring can vanish for one frame behind a skill effect.
-                # A combo delays the next camera move, never authorises input.
-                if manual and last_bar is not None and now - last_bar < 2. and ui.is_combo():
-                    continue
-                first_wave = not manual and guard - (deadline - now) < interval
-                aim = opening if first_wave else None
-                if (first_wave and distance <= 2. and last_bar is None and game_lang() == 'cn'
-                        and not ui.is_combo() and time.monotonic() - now < .7):
-                    aim = _first_lane_view(fix, opening, first_lane)
-                turn = _view_turn(fix, anchor, distance, aim, quiet, prior_camera)
-                if turn is not None and now >= next_turn and quiet >= 2:
-                    logger.info(f'T23 pl={spec.id}: view {fix.camera:.0f}°, turn {turn:+.0f}° at {distance:.1f}m')
-                    ui.joystick.camera_turn(turn)
-                    quiet = 0
-                    last_camera = None
-                    next_turn = now + 2.
+                if name != stranger:
+                    logger.warning(f'T23 pl={spec.id}: plate {name!r} is not one of {names}, holding the strike')
+                stranger = name
                 continue
-            quiet = 0
-            seen += 1
-            # A brief flash can cover one frame. A live combo only connects two
-            # recent bar sightings, and can never authorise input without a bar.
-            linked = seen == 1 and manual and last_bar is not None and now - last_bar <= 2. and ui.is_combo()
-            last_bar = now
-            if seen < 2 and not linked and wheat is None:
-                continue
+            stranger = None
+            bars = _wave_bars(frame)
+            if bars or ui.is_combo():
+                last_hit = now
             if not manual:
                 manual = True
                 ui.control_reset(keep_team=True, record_ocr=False)
-            if (check_drift and _crossed_guard(prior_fix, now, fix.position, anchor, radius)
-                    and ui.is_combo()):
-                # Avoid chaining an offensive switch into the displacement.
-                # Keep the controller's low-HP behaviour and only limit this frame.
-                action = ui.control_step(bars, throttle=True)
-                logger.info(f'T23 pl={spec.id}: crossed guard at {distance:.1f}m, limited input to {action}')
-            elif (game_lang() == 'cn' and guard - (deadline - now) < interval
-                  and (pace.distant_opening(ui, prior_fix, now, fix, bars) or pace.incoming_flier(ui, fix, bars))):
-                action = ui.control_step(bars, throttle=True)
-                logger.info(f'T23 pl={spec.id}: distant first wave, hold position with {action}')
-            elif game_lang() == 'cn' and pace.limit(ui, prior_fix, now, fix, bars):
-                action = ui.control_step(bars, throttle=True)
-                logger.info(f'T23 pl={spec.id}: spacing input at {distance:.1f}m, limited input to {action}')
-            else:
-                action = ui.control_step(bars)
-            pace.record(now, action)
-            if action in ('switch', 'ultimate', 'skill'):
-                logger.info(f'T23 pl={spec.id}: {action}, {len(bars)} visible bars, {distance:.1f}m from guard')
+            action = ui.control_step(bars)
+            if action in ('switch', 'ultimate', 'skill', 'kibo'):
+                logger.info(f'T23 pl={spec.id}: {action}, {len(bars)} visible bars')
+            if located and now - last_hit >= QUIET_TURN and now >= next_turn:
+                view = _lane_view(anchor, spawns, guard - (deadline - now), interval)
+                turn = _view_turn(fix.camera, view)
+                if turn is not None:
+                    logger.info(f'T23 pl={spec.id}: quiet, view {fix.camera:.0f}° turn {turn:+.0f}° to the lane')
+                    ui.control_release()
+                    ui.joystick.camera_turn(turn)
+                    previous = None
+                next_turn = now + QUIET_TURN
         else:
             return FAILED
     finally:
@@ -611,7 +493,6 @@ def defend_scarecrow(ui, spec):
             ui.device.screenshot_interval_set()
 
     here = _position(ui)
-    if (here is None or math.dist(here, anchor[:2]) > spec.range or ui.is_field_combat()
-            or enemy_bars(ui.device.image)):
+    if here is None or math.dist(here, anchor[:2]) > spec.range:
         return FAILED
     return DONE if open_reward(ui, spec, 'chest') else FAILED
