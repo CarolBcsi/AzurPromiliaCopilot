@@ -4,6 +4,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
 
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
@@ -66,7 +67,17 @@ def test_t14_bad_child_or_unknown_links_cannot_be_solved():
 def test_t09_child_has_no_chest_or_local_reward_sweep(monkeypatch):
     child = child_playable_spec(minigame_spec(10200), 10174)
     ui = _ui(child)
-    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('调查')])
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    seen = []
+
+    def read(_):
+        # The row leaves once during each cast, then returns on the lit bowl.
+        if len(seen) < len(ui.clicks):
+            seen.append(None)
+            return []
+        return [_row('调查')]
+
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', read)
     assert ui.solve_t09_spirit_steps(child) == DONE
     assert ui.moves == [child.object_world_pos(o) for o in altar.fire_child_plan(child)]
     assert ui.clicks == ['调查'] * 6 and not ui.chest_count

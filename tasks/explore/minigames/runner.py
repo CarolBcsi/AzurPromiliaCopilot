@@ -2184,6 +2184,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 if not investigate(pos, child or i > 0):
                     logger.warning(f'T09 pl={spec.id}: no confirmed 调查 at fire {node.idx}')
                     return FAILED
+            if child and spec.id == 10174:
+                from tasks.explore.minigames.altar_fire import released
+
+                # The row returns on the lit bowl. Only its brief absence shows the tap was taken.
+                if not released(self):
+                    logger.warning(f'T09 pl={spec.id}: 调查 never left fire {node.idx}')
+                    return FAILED
             self._mg_settle(0.9)
             if not self.is_in_main():
                 self._mg_dismiss_intro(start_drawer=False)
