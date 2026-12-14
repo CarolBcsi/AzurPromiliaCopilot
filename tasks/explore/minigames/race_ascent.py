@@ -18,10 +18,10 @@ from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 
 OCR_SEED_METRES = Ocr((0, 0, 240, 100), name='OCR_T02_SEED_METRES')
+OCR_LAUNCH = Ocr((0, 0, 240, 100), name='OCR_T02_LAUNCH')
 
 
-def _range_marker(image):
-    """Only the distance under the blue seed icon, never a quest or chest distance elsewhere."""
+def _marker_centre(image):
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return None
     hits = get_button(MG_RACE_SEED).match_multi(image, search=None)
@@ -31,6 +31,15 @@ def _range_marker(image):
     x, y = (x1 + x2) // 2, (y1 + y2) // 2
     if abs(x - 640) > 60:
         return None
+    return x, y
+
+
+def _range_marker(image):
+    """Only the distance under the blue seed icon, never a quest or chest distance elsewhere."""
+    centre = _marker_centre(image)
+    if not centre:
+        return None
+    x, y = centre
     label = image[y+11:y+28, x-20:x+20]
     canvas = np.zeros((100, 240, 3), dtype=np.uint8)
     canvas[8:93, 20:220] = cv2.resize(label, (200, 85), interpolation=cv2.INTER_CUBIC)
@@ -38,6 +47,48 @@ def _range_marker(image):
     if not re.fullmatch(r'[1-9]\d?m', text):
         return None
     return x, y, int(text[:-1])
+
+
+def _launch_labels(image, centre):
+    from tasks.explore.minigames.race import OCR_SEEDS
+
+    left, top, right, bottom = OCR_SEEDS.area
+    x, y = centre
+    counter = image[top:bottom, left:right]
+    distance = image[y+11:y+28, x-20:x+20]
+    # The first fix reads 0/8 and 26m independently. Check the three
+    # counter glyphs and both digits again before combining a new read.
+    score = cv2.cvtColor(counter, cv2.COLOR_RGB2GRAY) > 180
+    metres = cv2.cvtColor(distance, cv2.COLOR_RGB2GRAY) > 230
+    if (not 23 <= score[:, 8:20].sum() <= 55 or not 8 <= score[:, 22:32].sum() <= 22
+            or not 23 <= score[:, 34:47].sum() <= 55 or not 10 <= metres[:, 3:12].sum() <= 32
+            or not 14 <= metres[:, 13:22].sum() <= 35):
+        return None
+    return counter, distance, score, metres
+
+
+def _read_launch(image, reference):
+    """The second stationary frame still needs its own complete fraction and distance."""
+    centre = _marker_centre(image)
+    if centre is None or centre != reference[0]:
+        return None
+    labels = _launch_labels(image, centre)
+    if labels is None:
+        return None
+    counter, distance, score, metres = labels
+    if (np.count_nonzero(score != reference[1]) > 4 or np.count_nonzero(metres != reference[2]) > 4):
+        return None
+    # PL12061 at 13:23:14: two separate recognitions took .64 s of
+    # the .8 s input window. Read the current frame in one pass instead.
+    canvas = np.zeros((100, 240, 3), dtype=np.uint8)
+    canvas[24:76, 4:108] = cv2.resize(counter[:, 5:61], (104, 52), interpolation=cv2.INTER_CUBIC)
+    canvas[24:76, 114:236] = cv2.resize(distance, (122, 52), interpolation=cv2.INTER_CUBIC)
+    gray = cv2.cvtColor(canvas, cv2.COLOR_RGB2GRAY).astype(np.int16)
+    canvas[:] = np.clip((gray - 110) * 2, 0, 255).astype(np.uint8)[..., None]
+    match = re.fullmatch(r'(0)/8 +(26)m', OCR_LAUNCH.ocr_single_line(canvas))
+    if not match:
+        return None
+    return int(match[1]), (*centre, int(match[2]))
 
 
 def _correction(marker, horizontal):
@@ -116,21 +167,31 @@ def first_ascent(ui, course, timer, stick):
     brake_gap = None
     adjusted = False
     first_read = None
+    launch = None
     begin = stamp = timer.current_time()
     try:
         for _ in ui.loop(skip_first=True, timeout=16.):
             now = timer.current_time()
-            if timer.reached() or now - begin > 16. or now - stamp > 2.5 or not _flying(ui):
+            if timer.reached() or now - begin > 16. or now - stamp > 2.5:
                 return False
             image = ui.device.image
+            # Refresh the local fix before the special-kibo census. A
+            # slow first frame otherwise makes the census locate the
+            # same screenshot a second time before launch.
+            if getattr(image, 'shape', None) != (720, 1280, 3):
+                return False
+            fix = ui.minimap.update(image, rotation=False) if not started else None
+            if not _flying(ui):
+                return False
             fresh = image[120:540:8, 240:1060:8]
             if view is not None and np.count_nonzero(cv2.absdiff(view, fresh).max(axis=2) > 15) < 8:
                 stick.release()
                 stick.fly_vertical_release()
-                distance_hint = hint = None
+                distance_hint = hint = launch = None
                 continue
             view = fresh.copy()
-            fix = ui.minimap.update(image, rotation=False)
+            if started:
+                fix = ui.minimap.update(image, rotation=False)
             if not _valid(fix) or not _corridor(ui, mesh, fix.position, seed):
                 return False
             here = fix.position
@@ -143,16 +204,19 @@ def first_ascent(ui, course, timer, stick):
                 # Reading the counter and range can take another .3 s.
                 # Stop the previous horizontal input before either OCR.
                 stick.release()
-            score = _score(ui, 8)
+            reading = _read_launch(image, launch) if not started and launch is not None else None
+            score, marker = reading if reading else (_score(ui, 8), None)
             if score not in (0, 1):
                 return False
             if not started:
-                marker = _range_marker(image)
+                marker = marker or _range_marker(image)
                 if (score or not marker or not 23.5 <= gap <= 26.5 or not 110 <= marker[1] <= 170
                         or abs(marker[2] - math.dist((*here, course.start[2]), seed)) > 1.
                         or math.dist(here, (-404.26, 352.23)) > 1.):
                     return False
                 if last is None or math.dist(here, last) > .35:
+                    labels = _launch_labels(image, marker[:2]) if marker[2] == 26 else None
+                    launch = (marker[:2], *labels[2:]) if labels is not None else None
                     last, stamp = here, now
                     continue
                 # The tap queues its own release. Wait for the next safe

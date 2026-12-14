@@ -574,10 +574,16 @@ def _fly_race(ui, course, timer, stick, *, took_off):
     launch = None
     low = False
     recheck = False
-    if not took_off and course.kind == 1 and len(seeds) == 8:
-        from tasks.explore.minigames.race_ascent import first_ascent
+    if not took_off and course.kind == 1 and len(seeds) in (8, 13):
+        if len(seeds) == 13:
+            from tasks.explore.minigames.race_fris_first import fris_first
 
-        first = first_ascent(ui, course, timer, stick)
+            first = fris_first(ui, course, timer, stick)
+        else:
+            from tasks.explore.minigames.race_ascent import first_ascent
+
+            first = first_ascent(ui, course, timer, stick)
+
         if first is False:
             return False
         if first:
@@ -585,7 +591,7 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             height = seeds[0][2]
             last_time = timer.current_time()
             deadline = last_time + 16.
-            logger.info('T02 pl=12061: confirmed the first pickup at 1/8')
+            logger.info(f'T02: confirmed the first pickup at 1/{len(seeds)} from {course.start}')
     for _ in ui.loop(skip_first=False):
         now = timer.current_time()
         dt = now - last_time
@@ -880,6 +886,14 @@ def _fly_race(ui, course, timer, stick, *, took_off):
                 from tasks.explore.minigames.race_fourth import fourth_aim
 
                 aim = fourth_aim(ui, course, previous, fix, dt, height, aim)
+            if (index == 3 and course.kind == 2 and not took_off and not retried
+                    and predicted is None and seed == seeds[3]):
+                from tasks.explore.minigames.race_river_drop import river_drop_aim
+
+                inbound = river_drop_aim(ui, course, previous, fix, dt, height, aim, run)
+                if inbound is None:
+                    return False
+                aim, run = inbound
             if descent is not None and index <= 1 and predicted is None:
                 aim, run = descent.steer(ui, fix, previous, dt, index, score, retried, aim, run)
             stick.steer(aim, run=run)

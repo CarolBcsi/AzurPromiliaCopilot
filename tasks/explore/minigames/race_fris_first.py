@@ -1,0 +1,170 @@
+"""Approach the first orb on the short PL20116 and PL20118 opening straights."""
+import math
+
+import cv2
+import numpy as np
+from alasio.logger import logger
+
+from assets.explore.race.asset import MG_RACE_SEED
+from module.base.button import get_button
+from module.base.lang import game_lang
+from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.race_river import _flying
+from tasks.map.control.joystick import CONTACT_ACTION, FLY_UP_BUTTON, walk_pulse
+from tasks.map.control.waypoint import GotoController
+from tasks.map.resource.resource import angle_diff, bearing
+
+# Running clock, not the fly-through. Coordinates and blue indicator
+# centres agree in the 01:44/13:37 and 01:48/13:42 recordings.
+_STARTS = {
+    20116: ((331.08, -275.79), (565, 158), 19.),
+    20118: ((-310.83, 107.19), (626, 185), 88.),
+}
+
+
+def _marker(image):
+    hits = get_button(MG_RACE_SEED).match_multi(image, search=None)
+    if len(hits) != 1:
+        return None
+    x1, y1, x2, y2 = hits[0].area
+    return (x1+x2)//2, (y1+y2)//2
+
+
+def _course(course):
+    from tasks.explore.minigames.race import Course
+
+    if course.kind != 1 or len(course.seeds) != 13 or game_lang() != 'cn':
+        return None
+    for pid in _STARTS:
+        spec = minigame_spec(pid)
+        if (spec and spec.type == 2 and spec.plane == 101000 and course == Course.from_spec(spec)
+                and 2.5 <= course.seeds[0][2] - course.start[2] <= 2.7):
+            return pid
+    return None
+
+
+def _launch_camera(pid, previous, fix, marker):
+    if previous is None or marker is None:
+        return None
+    origin, centre, expected = _STARTS[pid]
+    prior, last = previous
+    if (last is None or math.dist(prior.position, fix.position) > .35 or math.dist(last, marker) > 5.
+            or any(math.dist(view, centre) > 9. for view in (last, marker))):
+        return None
+    # 20118: 87.8° -> 73.1° with an unchanged x626 indicator and 89°
+    # player arrow. Repeating the false turn missed the orb by 2.39 m.
+    cameras = []
+    for sample in (prior, fix):
+        if (math.dist(sample.position, origin) > .55 or sample.rotation is None
+                or not abs(angle_diff(sample.rotation, 8. if pid == 20116 else 89.)) <= 6.):
+            return None
+        if abs(angle_diff(sample.camera, expected)) <= 5.:
+            cameras.append(sample.camera)
+        elif pid != 20118 or not 71. <= sample.camera <= 78.:
+            return None
+    return sum(cameras) / len(cameras) if cameras else None
+
+
+def _corridor(ui, fix, origin, seed):
+    if (fix.plane != 101000 or not fix.local or fix.position is None or fix.camera is None
+            or not all(map(math.isfinite, (*fix.position, fix.camera)))
+            or not (fix.similarity >= .88 and fix.inlier >= .5)
+            or ui.nav_gate_at(101000, fix.position) or ui.nav_gate_at(101000, seed)
+            or not ui.nav_flight_clear_of_gates(101000, fix.position, seed)):
+        return False
+    x, z = (p-a for p, a in zip(fix.position, origin))
+    dx, dz = (b-a for b, a in zip(seed, origin))
+    distance = math.hypot(dx, dz)
+    return (-.8 <= (x*dx + z*dz) / distance <= distance + 5.5
+            and abs(x*dz - z*dx) / distance <= 2.4)
+
+
+def fris_first(ui, course, timer, stick):
+    """Run after the verified clock. Only two new 1/13 readings near the first orb can return True."""
+    from tasks.explore.minigames.race import _score, crossed
+
+    pid = _course(course)
+    if pid is None or ui.nav_fly_has_stamina is not False:
+        return None
+    if not ui._has_nav_context():
+        return False
+    origin, centre, _ = _STARTS[pid]
+    seed = course.seeds[0][:2]
+    begin = stamp = timer.current_time()
+    previous = camera = view = last_step = None
+    steps = 0
+    contact = first_read = False
+    stick.release()
+    stick.fly_vertical_release()
+    for _ in ui.loop(skip_first=True, timeout=16.):
+        now = timer.current_time()
+        frame = ui.device.image
+        if (timer.reached() or now - begin > 16. or now - stamp > 2.5
+                or getattr(frame, 'shape', None) != (720, 1280, 3)):
+            return False
+        fix = ui.minimap.update(frame, rotation=camera is None)
+        if not _corridor(ui, fix, origin, seed) or not _flying(ui):
+            return False
+        fresh = frame[120:540:8, 240:1060:8]
+        if view is not None and np.count_nonzero(cv2.absdiff(view, fresh).max(axis=2) > 20) < 8:
+            continue
+        view = fresh.copy()
+        here = fix.position
+        gap = math.dist(here, seed)
+        prior = previous[0].position if previous else None
+        if prior and math.dist(prior, here) > min(14., max(1., (now-stamp) * 16.)):
+            return False
+        stamp = now
+        score = _score(ui, 13)
+        if score not in (0, 1) or timer.reached() or timer.current_time() - begin > 16.:
+            return False
+        if steps and crossed(prior, here, seed, max_span=12.):
+            contact = True
+        if score == 1:
+            if not contact or gap > 5.5:
+                return False
+            if first_read:
+                return True
+            first_read = True
+            previous = fix, None
+            continue
+        if first_read:
+            return False
+        marker = _marker(frame)
+        if camera is None:
+            camera = _launch_camera(pid, previous, fix, marker)
+            previous = fix, marker
+            if camera is None:
+                continue
+            # At 13:37:37 horizontal separation was only 1.49 m but the
+            # first orb was still 4 m away below the rider. Queue release
+            # before the next screenshot, then wait for a measured shift.
+            if (not _flying(ui) or timer.reached() or timer.current_time() - now > .8
+                    or timer.current_time() - begin > 16.):
+                return False
+            logger.info(f'T02 pl={pid}: short lift below first orb from {here}, camera={camera:.1f}°')
+            stick.tap(FLY_UP_BUTTON, contact=CONTACT_ACTION, wait_ms=380)
+            continue
+        previous = fix, marker
+        if contact or gap <= 1.4:
+            continue
+        if (steps >= 5 or (last_step and gap > last_step + .8)
+                or (abs(angle_diff(fix.camera, camera)) > 8.
+                    and not (pid == 20118 and 71. <= fix.camera <= 78.))):
+            return False
+        # Do not keep nudging on a frozen position, a hidden marker or
+        # a light pinned to the bottom after overshooting vertically.
+        if (not marker or not centre[1] + 30 <= marker[1] <= 480 or abs(marker[0] - 640) > 110
+                or (last_step and gap > last_step - .5)):
+            continue
+        if (not _flying(ui) or timer.reached() or timer.current_time() - now > .65
+                or timer.current_time() - begin > 16.):
+            return False
+        # The mount covered 13.96 m between two frames with the stick
+        # held. Use only a bounded walk pulse, remeasuring on each step.
+        heading = angle_diff(bearing(here, seed), camera + GotoController.CONE_OFFSET)
+        ms = min(680, max(90, round(1000 * (gap-1.) / 8.)))
+        walk_pulse(ui.device, heading, ms)
+        last_step = gap
+        steps += 1
+    return False
