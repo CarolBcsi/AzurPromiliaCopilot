@@ -79,3 +79,15 @@ def kibo_plates(image, area=PLATE_AREA, similarity=None):
             continue
         plates.append(KiboPlate(icon=icon, similarity=round(float(sim), 3)))
     return plates
+
+
+def has_label(image, plate):
+    """
+    A plate carries 「Lv.N」 in a dark box left of its icon. A firefly above the PL10222 tent matched the icon at
+    0.71 with a flat night sky there (grey std 2.3); real plates measured 28-48, near or far, day or night.
+    """
+    x, y = plate.icon
+    if getattr(image, 'shape', None) is None or x < 44 or y < 6:
+        return True
+    level = cv2.cvtColor(np.ascontiguousarray(image[y - 6:y + 6, x - 44:x - 10]), cv2.COLOR_RGB2GRAY)
+    return level.size == 0 or float(level.std()) >= 12.

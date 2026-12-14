@@ -23,11 +23,16 @@ OCR_WAVE_CURRENT = Ocr((128, 247, 146, 276), name='OCR_WAVE_CURRENT')
 OCR_WAVE_TOTAL = Ocr((154, 247, 173, 276), name='OCR_WAVE_TOTAL')
 
 
-def _protected(ui):
+def _protected(ui, labelled=False):
     if ui.field_special_kibo() is not None:
         logger.warning('Camp: special kibo in the protection radius, leaving')
         return True
-    if ui.field_kibo_plates():
+    plates = ui.field_kibo_plates()
+    if labelled and plates:
+        from tasks.kibo.plate import has_label
+
+        plates = [p for p in plates if not hasattr(p, 'icon') or has_label(ui.device.image, p)]
+    if plates:
         logger.warning('Camp: wild kibo plate visible, leaving')
         return True
     return False

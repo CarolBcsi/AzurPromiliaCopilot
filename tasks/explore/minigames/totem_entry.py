@@ -231,7 +231,7 @@ def _meadow_entry(ui, spec, base):
                 or not fix.similarity >= .68 or not fix.inlier >= .42 or abs(angle_diff(fix.camera, 335.)) > 12.
                 or ui.nav_gate_at(spec.plane, here) or ui.nav_gate_at(spec.plane, base[:2])
                 or not _pedestal_floor(ui, spec, here, base)
-                or _protected(ui) or _close_plate(image)):
+                or _protected(ui, labelled=True) or _close_plate(image)):
             return False
         gap = math.dist(here, base[:2])
         direction = bearing(here, base)
@@ -322,7 +322,7 @@ def face_pedestal(ui, spec, base):
         fix = ui.minimap.update(ui.device.image, rotation=True)
         here = fix.position
         if (not fix.local or fix.plane != spec.plane or here is None or fix.similarity < .68 or fix.inlier < .42
-                or math.dist(here, base[:2]) > 2.2 or _protected(ui) or _close_plate(ui.device.image)
+                or math.dist(here, base[:2]) > 2.2 or _protected(ui, labelled=True) or _close_plate(ui.device.image)
                 or not _pedestal_floor(ui, spec, here, base)):
             return False
         view = ui.device.image[120:540:8, 240:1060:8].tobytes()

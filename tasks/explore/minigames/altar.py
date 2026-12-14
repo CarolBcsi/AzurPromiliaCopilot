@@ -290,7 +290,7 @@ def _quiet_entrance(ui, plates=True):
             and not _close_plate(ui.device.image)):
         return False
     if plates:
-        return not _protected(ui)
+        return not _protected(ui, labelled=True)
     # Only the far plates may still be in view. A special kibo still stops everything.
     return ui.field_special_kibo() is None
 

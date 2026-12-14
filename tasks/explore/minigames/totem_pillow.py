@@ -87,7 +87,7 @@ def _pillow_view(ui, spec, image, *, turned=False):
             or not all(map(math.isfinite, (*p, fix.rotation)))
             or not (fix.similarity >= .86 and fix.inlier >= .5)
             or ui.nav_gate_at(spec.plane, p) or ui.nav_gate_at(spec.plane, _BASE[:2])
-            or not _pedestal_floor(ui, spec, p, _BASE) or _protected(ui) or _close_plate(image)):
+            or not _pedestal_floor(ui, spec, p, _BASE) or _protected(ui, labelled=True) or _close_plate(image)):
         return None
     gap = math.dist(p, _BASE[:2])
     error = abs(angle_diff(bearing(p, _BASE), fix.rotation))
