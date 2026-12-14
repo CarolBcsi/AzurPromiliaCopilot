@@ -319,7 +319,9 @@ class Pilot:
         self.misses = 0
         self.stall = None
         self.stalls = 0
-        self.climb_over = None
+        # (until, vertical input, steering offset, where it stalled) while getting free of an obstacle
+        self.escape = None
+        self.towards = 1
         self.frame = .4
         self.last = None
         self.view = None
@@ -342,6 +344,8 @@ class Pilot:
         self.altitude.anchor(self.seeds[score - 1][2])
         self.inside = None
         self.misses = 0
+        self.stalls = 0
+        self.escape = None
         return True
 
     def _account(self, now):
@@ -440,23 +444,56 @@ class Pilot:
             self.stick.release()
             self.stall = None
             return 'lift'
-        moving = speed > .6
-        if moving or self.stick.point is None:
+        # Fixes jitter by a few decimetres: stalled is less than a metre from where it was STALL ago
+        if self.stick.point is None:
             self.stall = None
-        elif self.stall is None:
-            self.stall = now
-        elif now - self.stall > self.STALL:
-            # PL20134: the stick held from the countdown did not move the rider. Press it again,
-            # and if a second press does not help either, climb over whatever is in the way.
-            self.stalls += 1
-            self.stall = None
-            self.stick.release()
-            if self.stalls >= 2 and self.ui.is_flying():
-                self.climb_over = now + 1.2
-            logger.info(f'T02: no planar motion towards seed {self.index + 1} at {here}, press again')
+        elif self.stall is None or math.dist(self.stall[1], here) > 1.:
+            self.stall = now, here
+        elif now - self.stall[0] > self.STALL:
+            self._escape(here, rise, now)
             return 'stall'
+        if self.escape is not None and now < self.escape[0]:
+            aim = (aim + self.escape[2]) % 360
+            run = False
         self.stick.steer(aim, run=run)
         return 'run' if run else 'walk'
+
+    def _escape(self, here, rise, now):
+        """
+        PL20134: the stick held from the countdown did not move the rider, press it again.
+        PL10041: the rider stuck in the canopy of the tree over the river, and PL20039 between
+        a roof and a tree. Then try the seed's side vertically, the other side, and both sides.
+        """
+        self.stalls += 1
+        self.stall = None
+        self.stick.release()
+        step = (self.stalls - 1) % 5
+        if step == 1:
+            # The seed's side first, decided before the first move changes the estimate
+            self.towards = 1 if rise >= 0 else -1
+        towards = self.towards
+        vertical, offset = ((0, 0.), (towards, 0.), (-towards, 0.), (0, 70.), (0, -70.))[step]
+        if not self.ui.is_flying():
+            vertical = 0
+        self.escape = (now + 1.2, vertical, offset, here) if step else None
+        logger.info(f'T02: no planar motion towards seed {self.index + 1} at {here}, '
+                    f'press again, vertical {vertical}, aside {offset:.0f}')
+
+    def _escape_rise(self, here, seed, rise, now):
+        """
+        Vertical input while getting free: the escape's own, then hold the new height until 6 m
+        closer to the seed than where it stalled, past the obstacle, or 6 m from the seed.
+        """
+        if self.escape is None:
+            return rise
+        until, vertical, _, origin = self.escape
+        if now < until:
+            return 3. * vertical if vertical else rise
+        planar = math.dist(here, seed[:2])
+        if vertical and now < until + 5. and planar > min(6., math.dist(origin, seed[:2]) - 6.):
+            return 0.
+        self.escape = None
+        return rise
 
     def run(self):
         """
@@ -534,14 +571,11 @@ class Pilot:
                     self.altitude.calibrate(marker, forward, seed)
                 self.altitude.measure(seed, planar, marker, forward)
             self._missed(seed, planar, marker, now)
-            if self.climb_over is not None and now < self.climb_over:
-                rise = 3.
-            else:
-                self.climb_over = None
-                rise = seed[2] - self.altitude.height
+            rise = seed[2] - self.altitude.height
+            steer = self._escape_rise(here, seed, rise, now)
             self._face(here, seed, camera, now)
             mode = self._steer_planar(here, seed, rise, now)
-            self._steer_vertical(rise)
+            self._steer_vertical(steer)
             logger.info(f'T02 pilot {self.index}/{total} P={here} h={planar:.1f}m '
                         f'y={self.altitude.height:.1f} rise={rise:+.1f} '
                         f'M={None if marker is None else (marker.x, marker.y, marker.metres)} {mode} v={self.vertical}')

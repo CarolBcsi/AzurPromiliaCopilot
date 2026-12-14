@@ -24,7 +24,7 @@ class Rider:
 
     def __init__(self, clock, pl, *, climb=6.5, dive=6.5, run=11., walk=4., turn=110., lag=.15,
                  frames=(.4,), pickup=1.6, seed=0, miss_first=False, eye=0., pitch=7.5, noise=.3,
-                 misread=0., held=False):
+                 misread=0., held=False, wall=None):
         self.clock = clock
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.climb, self.dive, self.run_speed, self.walk_speed = climb, dive, run, walk
@@ -33,6 +33,8 @@ class Rider:
         self.eye, self.pitch, self.noise, self.misread = eye, pitch, noise, misread
         # PL20134: a stick held from the countdown does nothing until it is pressed again
         self.held = held
+        # PL10041: a tree canopy, (x, z, radius, top), that stops planar motion under its top
+        self.wall = wall
         self.pos = list(self.course.start)
         self.velocity = [0., 0.]
         self.count = 0
@@ -112,8 +114,11 @@ class Rider:
                 heading += max(-limit, min(limit, error))
                 speed += max(-9. * dt, min(6. * dt, target - speed))
             self.velocity = [speed * math.sin(heading), speed * math.cos(heading)]
-            self.pos[0] += self.velocity[0] * dt
-            self.pos[1] += self.velocity[1] * dt
+            x, z = self.pos[0] + self.velocity[0] * dt, self.pos[1] + self.velocity[1] * dt
+            if self.wall is not None and math.dist((x, z), self.wall[:2]) < self.wall[2] and self.pos[2] < self.wall[3]:
+                self.velocity = [0., 0.]
+            else:
+                self.pos[0], self.pos[1] = x, z
             self.pos[2] += (self.climb if lift > 0 else -self.dive if lift < 0 else 0.) * dt
             if self.count >= len(seeds):
                 continue
@@ -305,3 +310,14 @@ def test_pilot_interrupt_releases_every_input_and_claims_nothing(fly, monkeypatc
     assert rider.count == 0
     assert rider.command is None and rider.lift == 0
     assert elapsed < 10.
+
+
+@pytest.mark.parametrize('pl,seed,above', [(10041, 4, 3.), (20039, 2, 4.), (12081, 3, 3.)])
+def test_pilot_gets_over_a_canopy_on_the_way(fly, pl, seed, above):
+    course = race.Course.from_spec(minigame_spec(pl))
+    a, b = course.seeds[seed - 1], course.seeds[seed]
+    # Half way between two seeds, up to a few metres over the higher one
+    wall = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 3., max(a[2], b[2]) + above)
+    rider, result, _ = fly(pl, wall=wall)
+    assert result
+    assert rider.count == len(rider.course.seeds)
