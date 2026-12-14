@@ -73,6 +73,8 @@ _GROUPS = {
     9510: ((), True, False, False),
     9511: ((), True, False, False),
 }
+# world_enemy_group id: members, where not 3 (enemyList of the same tables).
+_MEMBERS = {3282: 1, 5225: 2, 6122: 2}
 _BY_ID = {row[0]: row for row in _CAMPS}
 
 
@@ -88,6 +90,8 @@ class CampRoster:
     special: bool
     # Species whose name plate carries no card icon, which the plate check cannot see.
     plateless: tuple
+    # Guards the group puts out at once
+    members: int = 3
 
     @property
     def fights(self):
@@ -98,6 +102,14 @@ class CampRoster:
     def catchable(self):
         """The guards are wild kibo. Whether catching them unseals the chest has not been seen."""
         return self.kind in (KIBO, KIBO_CHASER)
+
+    @property
+    def passive(self):
+        """
+        Wild kibo that never start a fight: world_obj_property 2019 / 2020 of every member (IsAggressive 0,
+        alertStateType 0, no alert gain) and no chase subtree. The camp stays sealed until they are taken out of it.
+        """
+        return self.kind == KIBO
 
 
 def camp_roster(spec):
@@ -131,4 +143,4 @@ def camp_roster(spec):
     from tasks.kibo.farm import PLATELESS_SPECIES
 
     return CampRoster(spec.id, group, kind, species, special,
-                      tuple(kibo for kibo in species if kibo in PLATELESS_SPECIES))
+                      tuple(kibo for kibo in species if kibo in PLATELESS_SPECIES), _MEMBERS.get(group, 3))

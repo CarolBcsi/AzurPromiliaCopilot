@@ -917,6 +917,15 @@ class TestStarlinkCardScrollAndBoxFull:
         assert selected_indices == [0, 1, 2, 3, 4]
         assert stub.last_card_min_index == 4
         assert len(stub.throws_log) == 1 and stub.throws_log[0]['rate'] == 100.0
+        # The guarded camps keep the cheapest card above the reserve: no step-up, any rate is thrown at.
+        selected_indices.clear()
+        min_rates = []
+        stub = _StepUpStub()
+        aim = stub.starlink_aim
+        stub.starlink_aim = lambda **kwargs: min_rates.append(kwargs.get('min_rate', 0.)) or aim(**kwargs)
+        stub.catch(card='cheapest', reserve=5, throws=1, step_up=False)
+        assert selected_indices == [0] and min_rates == [0.]
+        assert len(stub.throws_log) == 1 and stub.throws_log[0]['rate'] == 0.0
 
 
 class TestCatchJP:

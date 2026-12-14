@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from tasks.chest.indicator import ChestIndicator
+from tasks.explore.minigames import camp_catch
 from tasks.explore.minigames import camp_chest, camps
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.control.state import NavState
@@ -14,6 +15,13 @@ from tasks.map.keywords import WorldInteraction_23, WorldInteraction_24
 from tasks.map.resource.resource import bearing
 from tasks.map.route.walk import load_walk
 from tasks.map.world.world import DONE, FAILED, SKIP
+
+
+@pytest.fixture(autouse=True)
+def guards_out_of_view(monkeypatch):
+    """These camps are passive kibo camps (camp_roster.KIBO). The catch path found no guard tag in view and did not
+    reach the chest, so the ordinary approach goes on (camp_catch.catch_camp_guards returns None)."""
+    monkeypatch.setattr(camp_catch, 'catch_camp_guards', lambda *args: None)
 
 RETURNS = {
     20283: ((-86.08, 391.79), 303.2, (912, 505)),
