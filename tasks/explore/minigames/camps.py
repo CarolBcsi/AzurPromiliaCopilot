@@ -1178,11 +1178,16 @@ def clear_camp(ui, spec):
     waves = len(guards) if spec.type == 3 else 0
     interval = float(spec.parsed_params().get('waveIntervals', 0))
     checking_lid = False
+    roster = None
+    if spec.type == 12 and game_lang() == 'cn':
+        from tasks.explore.minigames.camp_roster import camp_roster
+
+        roster = camp_roster(spec)
     if (spec.id == 20307 and spec.type == 12 and spec.plane == 101000 and game_lang() == 'cn'
             and len(guards) == 1 and not spec.is_three_star):
         from tasks.explore.minigames.camp_chest import prepare_camp_arrival
 
-        outcome = prepare_camp_arrival(ui, spec, reward)
+        outcome = prepare_camp_arrival(ui, spec, reward, catchable=roster is not None and roster.catchable)
         if outcome == 'combat':
             checking_lid = True
         elif outcome is not None:
@@ -1192,18 +1197,14 @@ def clear_camp(ui, spec):
     # PL10096 and PL20122 were still at 2/3 after 100 s. A nearby
     # elite at PL20323 cannot be attributed to the group by elapsed time.
     deadline = time.monotonic() + (300 if waves else 180)
-    if spec.type == 12 and not waves and game_lang() == 'cn':
-        from tasks.explore.minigames.camp_roster import camp_roster
+    if roster is not None and roster.catchable and not checking_lid:
+        # Wild kibo guard the chest: 星结 them, never an attack (camp_catch.py). PL20286's one chasing
+        # bat goes on to the bounded fight below if it starts one.
+        from tasks.explore.minigames.camp_catch import catch_camp_guards
 
-        roster = camp_roster(spec)
-        if roster is not None and roster.catchable:
-            # Wild kibo guard the chest: 星结 them, never an attack (camp_catch.py). PL20286's one chasing
-            # bat goes on to the bounded fight below if it starts one.
-            from tasks.explore.minigames.camp_catch import catch_camp_guards
-
-            outcome = catch_camp_guards(ui, spec, roster, reward, guards[0], deadline)
-            if outcome is not None:
-                return outcome
+        outcome = catch_camp_guards(ui, spec, roster, reward, guards[0], deadline)
+        if outcome is not None:
+            return outcome
     checked = set()
     fights = 0
     last_win = False

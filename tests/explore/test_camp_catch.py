@@ -291,3 +291,19 @@ def test_read_guards_needs_a_tag_for_every_plate_and_two_empty_views(monkeypatch
     assert camp_catch.read_guards(ui, Reader(pending, RAMS)) == RAMS
     plates.append(KiboPlate((300, 500), .8))
     assert camp_catch.read_guards(ui, Reader(*[RAMS] * 6)).status == UNKNOWN
+
+
+@pytest.mark.parametrize('special', [False, True])
+def test_20307_arrival_lets_its_deer_plates_through_to_the_catch_path(monkeypatch, special):
+    from tasks.explore.minigames import camp_chest
+
+    spec = minigame_spec(20307)
+    ui = SimpleNamespace(device=SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8)), is_in_main=lambda: True,
+                         appear=lambda *a, **k: False, _mg_is_challenge_hud=lambda: False, is_mounted=lambda: False,
+                         is_flying=lambda: False, _mg_dismount=Mock(), field_kibo_plates=lambda: [object()],
+                         field_special_kibo=lambda: ('special_kibo', 0., 0., 0) if special else None)
+    monkeypatch.setattr(camp_chest, '_saddle_colour', lambda image: 'white')
+    reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
+    # 棕木鹿 plates at the chest: the catch path reads them. A special kibo near still ends the arrival.
+    assert camp_chest.prepare_camp_arrival(ui, spec, reward, catchable=True) == (SKIP if special else None)
+    assert camp_chest.prepare_camp_arrival(ui, spec, reward) == SKIP

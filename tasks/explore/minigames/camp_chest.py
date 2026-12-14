@@ -65,13 +65,19 @@ def _saddle_colour(image):
     return None
 
 
-def prepare_camp_arrival(ui, spec, reward):
-    """PL20307: tapping the white saddle at 1.4m took off and carried the player 24.6m away."""
+def prepare_camp_arrival(ui, spec, reward, catchable=False):
+    """
+    PL20307: tapping the white saddle at 1.4m took off and carried the player 24.6m away.
+
+    Args:
+        catchable (bool): The guards are the wild kibo of camp_roster, whose plates camp_catch reads. Only a
+            special kibo near stops the arrival then
+    """
     image = ui.device.image
     if (getattr(image, 'shape', ()) != (720, 1280, 3) or not ui.is_in_main()
             or ui.appear(POPUP_CONFIRM) or ui._mg_is_challenge_hud()):
         return FAILED
-    if _protected(ui) or _close_plate(image):
+    if ui.field_special_kibo() is not None if catchable else (_protected(ui) or _close_plate(image)):
         return SKIP
     if ui.is_mounted() and not ui.is_flying():
         colour = _saddle_colour(image)
