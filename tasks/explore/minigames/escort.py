@@ -1161,7 +1161,7 @@ def _herd_rewards(ui, spec, within_tier):
         # then two separate rows beside wood. Require real 2 -> 1 -> 0
         # transitions at that position, not merely two taps on one row.
         cluster = tuple(spec.object_world_pos(spec.objects_by_tag(tag)[0]) for tag in tags)
-    before = ui.chest_count
+    before = ui.chest_count if cluster else None
     gold = False
     for tag in tags:
         if cluster:
@@ -1174,7 +1174,8 @@ def _herd_rewards(ui, spec, within_tier):
             gold = opened
         if cluster and ui.chest_count - before >= 3:
             break
+    if not cluster:
+        return DONE if within_tier and gold else FAILED
     total = ui.chest_count - before
-    if cluster:
-        logger.info(f'T26 pl={spec.id}: verified {total}/3 opened chests, isolated gold={gold}')
-    return DONE if within_tier and (gold or (cluster and total == 3)) else FAILED
+    logger.info(f'T26 pl={spec.id}: verified {total}/3 opened chests, isolated gold={gold}')
+    return DONE if within_tier and (gold or total == 3) else FAILED
