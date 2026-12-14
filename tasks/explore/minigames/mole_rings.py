@@ -182,11 +182,21 @@ def paired_rings(ui, spec, fix, holes):
             or getattr(image, 'shape', None) != (720, 1280, 3) or not getattr(fix, 'local', False)
             or fix.plane != spec.plane or fix.position is None or fix.camera is None
             or not (fix.similarity >= .68 and fix.inlier >= .42 and math.isfinite(fix.camera))
-            or not math.dist(fix.position, (-215.57, -575.68)) <= .55
             or list(holes) != [spec.object_world_pos(o) for o in spec.objects_by_spawner(6040770)]):
         return None
+    # 01:52:22–25: five clear views from the east side of the sign,
+    # .61 m from the previous stance. Keep the original radius for the
+    # other views. This stance needs both empty rims in their new places.
+    east = math.dist(fix.position, (-215.57, -575.68)) > .55
+    if east and (not math.dist(fix.position, (-214.96, -575.66)) <= .10
+                 or not (fix.similarity >= .93 and fix.inlier >= .60)
+                 or abs(angle_diff(fix.camera, 359.)) > 2.):
+        return None
     pair = _empty_pair(image)
-    source = 'shade'
+    source = 'east' if east else 'shade'
+    if east and (not pair or math.dist(pair[0], (390, 375)) > 4.
+                 or math.dist(pair[1], (676, 375)) > 4. or abs(pair[0][1] - pair[1][1]) > 2):
+        return None
     if not pair:
         found = _sunlit_pair(image)
         if not found:
@@ -194,6 +204,9 @@ def paired_rings(ui, spec, fix, holes):
         pair, source = found
     left, right = (_projected_hole(fix, holes, centre) for centre in pair)
     if not left or not right or left[0] == right[0] or abs(angle_diff(left[1], right[1])) > 2.:
+        return None
+    if east and (left[0] != (-217.49, -569.23, 138.841) or right[0] != (-214.27, -569.38, 138.827)
+                 or abs(angle_diff(left[1], right[1])) > 1.25):
         return None
     point = right[0]
     distance = math.dist(fix.position, point[:2])

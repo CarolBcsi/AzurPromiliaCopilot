@@ -2,11 +2,41 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 
 from tasks.explore.minigames import race
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.world.world import FAILED
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'slash_as_one', 'other_board', 'jp', 'third_digit', 'no_zero', 'no_slash', 'digit', 'point', 'unknown',
+])
+def test_12061_dark_branch_after_the_eight_needs_a_full_independent_read(monkeypatch, bad):
+    a = np.zeros((720, 1280, 3), np.uint8)
+    patch = a[247:275, 108:175]
+    patch[8:19, [10, 17, 36, 43]] = 224
+    patch[[8, 18], 10:18] = 224
+    patch[[8, 13, 18], 36:44] = 224
+    for y in range(7, 20):
+        patch[y, 28-(y-7)//4] = 211
+    if bad == 'third_digit':
+        patch[7:18, 53] = 240
+    if bad == 'no_slash':
+        patch[:, 22:32] = 0
+    if bad == 'no_zero':
+        patch[:, 8:16] = 0
+    if bad == 'digit':
+        patch[:, 22:32] = 0
+        patch[7:19, 26] = 211
+    ui = SimpleNamespace(device=SimpleNamespace(image=a))
+    monkeypatch.setattr(race, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (0, 81, 81))
+    second = Mock(return_value={'slash_as_one': '018', 'point': '1/8', 'unknown': '0/81'}.get(bad, '0/8'))
+    monkeypatch.setattr(race.OCR_SHORT_SEEDS, 'ocr_single_line', second)
+    assert race._score(ui, 13 if bad == 'other_board' else 8) == (0 if bad in (None, 'slash_as_one') else None)
+    assert second.call_count == int(bad in (None, 'slash_as_one', 'point', 'unknown'))
 
 
 @pytest.mark.parametrize('pl,here,score,readings', [

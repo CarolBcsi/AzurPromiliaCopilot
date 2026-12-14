@@ -63,6 +63,81 @@ def test_12055_exact_rim_pair_still_cannot_identify_a_target(plaza):
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'left', 'right', 'original', 'shift', 'skew', 'frozen', 'heading', 'weak', 'floor', 'lock',
+    'other', 'owner', 'sunlit', 'old_pair', 'single', 'expired', 'rare', 'wild', 'hp', 'combat', 'bar',
+    'gate', 'water', 'progress', 'local', 'jp', 'position',
+])
+def test_015223_east_side_needs_a_new_empty_pair_before_the_first_step(plaza, monkeypatch, clock, bad):
+    ui, spec, fix, holes = plaza
+    fix.position = (-214.96, -575.66)
+    fix.camera, fix.similarity, fix.inlier = 359.1, .974, .656
+    monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=clock.perf_counter))
+    monkeypatch.setattr(mole, '_wait_plaza_clear', lambda *args: False)
+    if bad == 'heading':
+        fix.camera = 27.3
+    if bad == 'weak':
+        fix.inlier = .5
+    if bad == 'local':
+        fix.local = False
+    if bad == 'position':
+        fix.position = (-214.7, -575.66)
+    if bad == 'lock':
+        ui.is_field_locked_on = lambda: True
+    if bad == 'other':
+        spec = minigame_spec(12056)
+    if bad == 'owner':
+        ui._mole_sign_read = None
+    if bad == 'floor':
+        monkeypatch.setattr(mole_rings, '_floor', lambda *a: 132.)
+    if bad == 'rare':
+        ui.field_special_kibo = lambda: 'special' if ui.index else None
+    if bad == 'wild':
+        ui.field_kibo_plates = lambda: [object()] if ui.index else []
+    if bad == 'hp':
+        ui.hp_ratio = lambda: .75
+    if bad == 'combat':
+        ui.is_field_combat = lambda: True
+    if bad == 'bar':
+        monkeypatch.setattr(mole, 'enemy_bars', lambda _: [object()])
+    if bad == 'gate':
+        ui.nav_gate_at = lambda *a: True
+    if bad == 'water':
+        monkeypatch.setattr(mole, '_level_walk', lambda *args: False)
+    if bad == 'jp':
+        monkeypatch.setattr(mole_rings, 'game_lang', lambda: 'jp')
+
+    def frames(**kw):
+        for ui.index in range(1 if bad == 'single' else 2):
+            clock.tick(2.1 if bad == 'expired' else .67)
+            ui.score = 1 if bad == 'progress' else 0
+            left, right = (390, 375), (677-ui.index, 375)
+            if bad == 'shift':
+                left, right = (397, 375), (683, 375)
+            if bad == 'skew':
+                left = (390, 371)
+            if bad == 'original' or (bad == 'old_pair' and not ui.index):
+                left, right = (426, 374), (709, 375)
+            if bad == 'frozen':
+                right = (676, 375)
+            centres = (left,) if bad == 'right' else (right,) if bad == 'left' else (left, right)
+            tick = 0 if bad == 'frozen' else ui.index * 60
+            ui.device.image = _noon(tick) if bad == 'sunlit' else _scene(tick, centres)
+            yield
+
+    # Isolate the paired-rim path from the ordinary single-ring reader.
+    monkeypatch.setattr(mole, '_front_ring', lambda *a: None)
+    ui.loop = frames
+    assert mole._play(ui, spec, holes) in (FAILED, SKIP)
+    if bad is None:
+        mole.walk_pulse.assert_called_once_with(ui.device, pytest.approx(-349.8, abs=.2), 1450)
+    else:
+        mole.walk_pulse.assert_not_called()
+    ui.field_attack.assert_not_called()
+    ui.device.click.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
     'one', 'three', 'shift', 'row', 'wrong_heading', 'wrong_depth', 'blocked_left', 'blocked_right', 'empty',
     'other', 'missing_sign', 'jp', 'position', 'global', 'weak', 'plane', 'unknown_camera', 'holes',
     'locked', 'low_hp', 'auto', 'combo', 'wall', 'gate', 'water', 'cliff', 'missing_mesh',

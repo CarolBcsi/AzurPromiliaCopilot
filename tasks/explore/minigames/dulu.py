@@ -719,6 +719,11 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
         elif animal is None:
             animal = _reacquire(ui, expected, budget, reference)
             if (not animal and last is not None and not last_circle and reference is None
+                    and spawn[:2] == (-2.984, -509.985) and pen[:2] == (2.153, -492.812)):
+                from tasks.explore.minigames.dulu_grass import recover_first
+
+                animal = recover_first(ui, spawn, pen, props, expected, last, budget)
+            if (not animal and last is not None and not last_circle and reference is None
                     and spawn[:2] == (728.884, -78.418) and pen[:2] == (720.446, -110.24)):
                 from tasks.explore.minigames.dulu_ridge import recover_first
 

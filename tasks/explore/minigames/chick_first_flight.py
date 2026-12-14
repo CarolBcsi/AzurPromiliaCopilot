@@ -18,6 +18,9 @@ from tasks.map.route.target import select_targets
 FIRST = (185.866, -476.309, 133.484)
 START = (183.45, -467.52)
 EAST = (186.05, -468.04)
+_LIDS = ((186.340, -475.824), (184.916, -474.422), (183.335, -472.819))
+_SOUTH = (188.16, -477.87)
+_LIFT = (185.50, -476.84)
 
 
 def _outward(spec, start, end):
@@ -122,6 +125,19 @@ def _near(fix):
             and fix.similarity >= .89 and fix.inlier >= .60 and math.dist(fix.position, FIRST[:2]) <= .7)
 
 
+def _two_chests(image):
+    """Read only. These rows can be visible even on the transformed HUD."""
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image) if 292 <= r.center[1] <= 428]
+    return len(rows) == 2 and all(r.ocr_text.strip() == '宝箱' and math.dist(r.center, (809, y)) <= 9.
+                                  for r, y in zip(sorted(rows, key=lambda r: r.center[1]), (340, 390)))
+
+
+def _past_lids(start, end):
+    return all(math.dist(p, lid) >= 1.10 for p in (start, *_samples(start, end, .10)) for lid in _LIDS)
+
+
 class FirstFlight:
     """One-use evidence. Never extend the general flight window or the pickup radius."""
 
@@ -129,8 +145,41 @@ class FirstFlight:
         self.started = None
         self.verified = None
         self.detour = False
+        self.chest_aim = None
         self.hazards = ()
         self.blocked = False
+
+    def approach(self, ui, spec, prior, fix, before, image, seeds):
+        """Only change the approach on the east side of the two solid reward chests."""
+        from tasks.explore.minigames.chick_course import _passage
+
+        p = fix.position
+        if self.chest_aim is None:
+            # At 01:32 the second lid deflected the chick east. Pulses
+            # aimed straight at the seed then stopped 2.10m short.
+            if not any(all(math.dist(q.position, here) <= .24 for q in (prior, fix))
+                       for here in ((187.56, -474.69), (187.70, -475.29))):
+                return FIRST[:2]
+            if (game_lang() != 'cn' or spec != minigame_spec(10105) or not ui._has_nav_context()
+                    or not _fresh(before, image) or not _two_chests(before) or not _two_chests(image)):
+                return None
+            layout = [spec.object_world_pos(o) for o in spec.objects_by_tag('zz') if o.spawner == 6021410]
+            if (len(set(layout)) != 19 or sorted(seeds) != sorted(layout) or any(
+                    [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag(f'chest_{i}')] != [point]
+                    for i, point in enumerate(_LIDS))):
+                return None
+            rows = select_targets(spec.plane, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
+            self.hazards = tuple(o.position for o in rows if math.dist(o.position, START) <= 30.)
+            if (not _past_lids(_SOUTH, _LIFT) or not _passage(ui, spec, _SOUTH, _LIFT)
+                    or not _floor_lane(ui, spec, _SOUTH, _LIFT, self.hazards)):
+                return None
+            self.chest_aim = _SOUTH
+            self.detour = True
+        if self.chest_aim == _SOUTH and math.dist(p, _SOUTH) <= .85 and _past_lids(p, _LIFT):
+            self.chest_aim = _LIFT
+        if not .05 <= math.dist(p, self.chest_aim) <= 3.65 or not _past_lids(p, self.chest_aim):
+            return None
+        return self.chest_aim
 
     def opening(self, ui, spec, fix, seeds, destination):
         """Only change the route when the northern spawn made the isolated eastern seed nearer."""
@@ -165,6 +214,9 @@ class FirstFlight:
         p = fix.position
         if aim == EAST:
             if math.dist(p, START) > 2.7 or not _outward(spec, p, aim):
+                return False
+        elif self.chest_aim is not None and aim == self.chest_aim:
+            if not _passage(ui, spec, p, aim):
                 return False
         elif aim != FIRST[:2] or (math.dist(p, aim) > .7 and not _passage(ui, spec, p, aim)):
             return False

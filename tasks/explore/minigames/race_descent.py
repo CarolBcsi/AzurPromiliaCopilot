@@ -34,6 +34,18 @@ class SecondDescent:
         self.beyond = False
         self.last = None
         self.braked = False
+        self.held_third = False
+
+    def wait_third(self, ui, course, timer, stick, previous, fix, dt, height, now, deadline):
+        """One stationary recheck on the slope, without changing the race deadline or pickup count."""
+        from tasks.explore.minigames.race_descent_hold import clear_slope
+
+        stick.release()
+        stick.fly_vertical_release()
+        if self.held_third or self.second != course.seeds[1][:2]:
+            return None
+        self.held_third = True
+        return clear_slope(ui, course, timer, previous, fix, dt, height, now, deadline)
 
     @staticmethod
     def _controls(ui, fix):

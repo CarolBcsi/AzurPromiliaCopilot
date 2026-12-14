@@ -55,6 +55,53 @@ def test_10041_westward_boost_exits_the_river_before_the_fourth_seed(leg):
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'plate', 'wild', 'locked', 'health', 'enemy', 'combat', 'reward', 'stamina', 'gate', 'mesh',
+    'weak', 'camera', 'single', 'wrong_count', 'turn', 'late', 'slow', 'no_orb', 'other_course', 'jp',
+])
+def test_fifth_brakes_before_the_high_speed_turn_only_on_two_fours(leg, monkeypatch, bad):
+    ui, course, fix = leg
+    before = (-53.95, -396.48)
+    fix = replace(fix, position=(-55.41, -390.27), camera=7.4, similarity=.96, inlier=.83)
+    ui.minimap = SimpleNamespace(result=fix)
+    ui.nav_walk = lambda plane: None if bad == 'mesh' else load_walk(plane)
+    ui.nav_gate_at = lambda _, p: bad == 'gate' and p == course.seeds[4][:2]
+    ui._has_nav_context = lambda: True
+    ui.is_field_locked_on = lambda: bad == 'locked'
+    ui.is_hp_bar = lambda: True
+    ui.hp_ratio = lambda: .42 if bad == 'health' else 1.
+    ui.is_field_combat = lambda: bad == 'combat'
+    ui.appear = lambda button: bad == 'reward' and button == river.GET_REWARD
+    ui.field_special_kibo = lambda: 'rare' if bad == 'wild' else None
+    ui.flight_stamina = lambda: .18 if bad == 'stamina' else None
+    if bad == 'plate':
+        before, fix = fix.position, replace(fix, position=(-56.72, -385.43), camera=3.7)
+        ui.field_kibo_plates = lambda: [1]
+    if bad == 'enemy':
+        monkeypatch.setattr(river, 'enemy_bars', lambda _: [1])
+    if bad == 'weak':
+        fix = replace(fix, inlier=.69)
+    if bad == 'turn':
+        before = (-58.5, -391.65)
+    if bad == 'other_course':
+        course = race.Course.from_spec(minigame_spec(12081))
+    if bad == 'jp':
+        monkeypatch.setattr(river, 'game_lang', lambda: 'jp')
+    monkeypatch.setattr(river, '_cones', lambda *args: (15. if bad == 'camera' else 7.72, None))
+    marker = SimpleNamespace(area=SimpleNamespace(center=lambda: (413, 352)))
+    detect = Mock(return_value=[] if bad == 'no_orb' else [marker])
+    monkeypatch.setattr(river, 'get_button', lambda _: SimpleNamespace(match_multi=detect))
+    dt = {'plate': .38, 'late': 1.4, 'slow': .80}.get(bad, .58)
+    state = ui, course, before, fix, dt, 100.44 if bad == 'plate' else 102.91, 3 if bad == 'wrong_count' else 4
+    answer = river.river_fifth_run(*state, True, stable=bad != 'single')
+    if bad in ('plate', 'wild', 'locked', 'health', 'enemy', 'combat', 'reward', 'stamina', 'gate', 'mesh'):
+        assert answer is None
+    else:
+        assert answer is (bad is not None)
+    # Never accelerate an existing slow approach.
+    assert river.river_fifth_run(*state, False, stable=True) is False
+
+
+@pytest.mark.parametrize('bad', [
     None, 'angle', 'cam_missing', 'lost_arrow', 'weak', 'old_fix', 'late', 'far', 'odd_motion', 'fast',
     'no_marker', 'duplicate', 'shift', 'off_channel', 'unknown', 'gate', 'stale', 'plate', 'expired',
 ])

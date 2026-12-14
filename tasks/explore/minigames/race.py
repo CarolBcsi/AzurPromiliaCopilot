@@ -51,6 +51,7 @@ class SeedCounter(DigitCounter):
 
 
 OCR_SEEDS = SeedCounter((108, 247, 175, 275), name='OCR_T02_SEEDS')
+OCR_SHORT_SEEDS = Ocr((0, 0, 240, 100), name='OCR_T02_SHORT_SEEDS')
 OCR_RACE_CLOCK = Ocr((631, 24, 696, 50), name='OCR_T02_CLOCK')
 
 
@@ -63,6 +64,31 @@ def _score(ui, total):
     current, _, required = OCR_SEEDS.ocr_single_line(ui.device.image)
     if required == total and 0 <= current <= total:
         return current
+    if current == 0 and required == 81 and total == 8 and game_lang() == 'cn':
+        return _verify_short_start(ui.device.image)
+    return None
+
+
+def _verify_short_start(image):
+    """PL12061: the dark tree past the eight was read as an extra digit during the countdown."""
+    if getattr(image, 'shape', None) != (720, 1280, 3) or image.dtype != np.uint8:
+        return None
+    x1, y1, x2, y2 = OCR_SEEDS.area
+    gray = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY)
+    ink = gray >= 188
+    if (not 23 <= ink[:, 8:20].sum() <= 48 or not 8 <= ink[:, 22:32].sum() <= 22
+            or not 26 <= ink[:, 34:47].sum() <= 51 or ink[:, 47:].any()
+            or ink[:, 8:12].sum() < 5 or ink[:, 15:20].sum() < 5):
+        return None
+    # Check the slope of the slash, including when OCR appends a vertical stroke.
+    ys, xs = np.nonzero(ink[:, 22:32])
+    if not (8 <= np.ptp(ys) <= 16 and 2 <= np.ptp(xs) <= 6 and np.corrcoef(ys, xs)[0, 1] < -.75):
+        return None
+    canvas = np.zeros((100, 240, 3), np.uint8)
+    digits = np.clip((gray[:, 5:51].astype(np.int16)-151)*4, 0, 255).astype(np.uint8)
+    canvas[8:92, 43:197] = cv2.resize(digits, (154, 84), interpolation=cv2.INTER_CUBIC)[..., None]
+    if re.fullmatch(r'0[/／17]8', OCR_SHORT_SEEDS.ocr_single_line(canvas).replace(' ', '')):
+        return 0
     return None
 
 
@@ -550,12 +576,12 @@ def _downhill_brake(distance, speed, dt, drop, down):
     return distance <= 2.4 + speed * (descent + reaction)
 
 
-def _third_descent(ui, previous, fix, dt, height, seed, down):
+def _third_descent(ui, previous, fix, dt, height, seed, down, reason=None):
     """PL12081, after the second pickup. Adjust steering only on the inbound slope."""
     from tasks.explore.minigames.cage_route import _floor, _samples
     from tasks.explore.minigames.race_river import _flying, _valid
 
-    if (not _valid(fix) or not _flying(ui) or not ui._has_nav_context()
+    if (not _valid(fix) or not _flying(ui, reason=reason) or not ui._has_nav_context()
             or not math.isfinite(height) or not ui.nav_flight_clear_of_gates(fix.plane, fix.position, seed[:2])
             or ui.nav_gate_at(fix.plane, fix.position)):
         return None
@@ -605,11 +631,13 @@ def _third_descent(ui, previous, fix, dt, height, seed, down):
 
 def _fly_race(ui, course, timer, stick, *, took_off):
     """Keep vertical control independent of the minimap's planar steering."""
+    from tasks.explore.minigames.race_cave_launch import FirstClimb
     from tasks.explore.minigames.race_descent import SecondDescent
     from tasks.explore.minigames.race_fourth_bend import fourth_bend
     from tasks.explore.minigames.race_fris_cone import FrisLaunch
 
     descent = SecondDescent.for_course(course, took_off=took_off)
+    first_climb = None if took_off else FirstClimb.for_course(course)
     slowing = False
     retry_turn = None
     launch_cone = FrisLaunch.for_course(course, took_off=took_off)
@@ -677,6 +705,17 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             if stamina is not None and stamina < ui.FLY_STAMINA_LAND_MIN:
                 stick.release()
                 stick.fly_vertical_release()
+                if (stamina == 0. and not took_off and course.kind == 1 and not low and index == 2 and not rate
+                        and previous is not None and retried and predicted is None and pending is None
+                        and last_score == 2 and ui.nav_fly_has_stamina is False):
+                    from tasks.explore.minigames.race_third_flash import verify_retry
+
+                    if not verify_retry(ui, course, timer, previous, deadline):
+                        return False
+                    low = True
+                    previous = approach = last_score = None
+                    last_time = timer.current_time()
+                    continue
                 if (stamina == 0. and not took_off and course.kind == 0 and not low and not index and not rate
                         and previous is not None and not retried and predicted is None and pending is None
                         and ui.nav_fly_has_stamina is False):
@@ -798,7 +837,7 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             early_pair = here, ui.device.image[120:540:8, 240:1060:8].tobytes()
             previous, last_score = here, score
             continue
-        last_score = score
+        prior_score, last_score = last_score, score
         # A missing read may look ahead for one frame only. Do not book
         # that pickup until the HUD catches up. If it stays behind, stop
         # here and retry the original target rather than chaining guesses.
@@ -824,11 +863,26 @@ def _fly_race(ui, course, timer, stick, *, took_off):
                     and getattr(fix, 'plane', None) == 100000 and callable(getattr(ui, '_has_nav_context', None)))
         if downhill:
             frame = ui.device.image
-            leg = _third_descent(ui, previous, fix, dt, height, seeds[2], down)
+            rejected = []
+            leg = _third_descent(ui, previous, fix, dt, height, seeds[2], down, rejected.append)
             checked = timer.current_time()
-            if (leg is None or frame is not ui.device.image or timer.reached()
+            if (frame is not ui.device.image or timer.reached()
                     or checked > deadline or checked - now > 2.5):
                 return False
+            if leg is None:
+                if (rejected != ['plate'] or index != 2 or score is not None or prior_score != 2
+                        or rate != -down or vertical_return or retry_lift or backtrack or revisit or crossing):
+                    return False
+                resumed = descent.wait_third(ui, course, timer, stick, previous, fix, dt, height, now, deadline)
+                if resumed is None:
+                    return False
+                now, fix, leg = resumed
+                last_time = now
+                here = fix.position
+                previous = None
+                rate = 0.
+                distance = math.dist(here, seed[:2])
+                stick.camera = (fix.camera + GotoController.CONE_OFFSET) % 360.
             height, brake, slope_aim = leg
             if brake and not slowing:
                 logger.info(f'T02 pl=12081: slow on descent at {here}, height={height:.1f}m')
@@ -993,6 +1047,18 @@ def _fly_race(ui, course, timer, stick, *, took_off):
         # Release at the nearer frame boundary and pace approach to the
         # vertical travel still required, especially on the steep PL12061.
         desired = up if delta > .7 else -down if delta < -.8 else 0.
+        if (first_climb and not index and not retried and predicted is None and revisit is None
+                and not vertical_return and seed == seeds[0]):
+            frame = ui.device.image
+            level = first_climb.check(ui, fix, previous, now, dt, rate > 0.)
+            checked = timer.current_time()
+            if (level is None or frame is not ui.device.image or timer.reached()
+                    or checked > deadline or checked-now > 1.):
+                return False
+            if level:
+                if rate > 0.:
+                    logger.info(f'T02 pl=10107: end the first climb at {distance:.1f}m from the orb')
+                desired = 0.
         if downhill and index == 2 and slowing and distance <= 1.4 and abs(delta) < 1.5:
             # Do not keep descending through another one-second frame.
             # This releases both contacts without inferring a pickup.
@@ -1041,6 +1107,17 @@ def _fly_race(ui, course, timer, stick, *, took_off):
                 aim, run = inbound
             if descent is not None and index <= 1 and predicted is None:
                 aim, run = descent.steer(ui, fix, previous, dt, index, score, retried, aim, run)
+            if (index == 4 and course.kind == 2 and len(seeds) == 16 and not took_off and not retried
+                    and predicted is None and revisit is None and seed == seeds[4]):
+                from tasks.explore.minigames.race_river import river_fifth_run
+
+                frame = ui.device.image
+                started = timer.current_time()
+                run = river_fifth_run(ui, course, previous, fix, dt, height, score, run, stable=stable)
+                checked = timer.current_time()
+                if (run is None or frame is not ui.device.image or timer.reached() or checked > deadline
+                        or checked - started > .5 or checked - now > .8):
+                    return False
             if (descent is not None and index == 4 and predicted is None
                     and revisit is None and seed == seeds[4]):
                 from tasks.explore.minigames.race_descent_turn import brake_fifth

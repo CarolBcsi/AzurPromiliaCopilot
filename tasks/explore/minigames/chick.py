@@ -583,7 +583,8 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                     vertical.reset()
                     settling = Timer(.65).start()
             continue
-        if pulses >= (8 if transfer else 6) + 2 * len(via):
+        extra_turn = first_seed and first_flight.chest_aim is not None
+        if pulses >= (8 if transfer else 6) + 2 * (len(via) + extra_turn):
             return None
         at_column = (same_column and origin is not None and math.dist(origin, fix.position) < .4
                      and _column_pickup(fix.position, target, remaining, 1))
@@ -669,6 +670,14 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 origin = None
                 blocked = 0
         aim = waypoints[0] if waypoints else target[:2]
+        if first_seed and pulses and not waypoints:
+            previous_aim = first_flight.chest_aim
+            aim = first_flight.approach(ui, spec, prior[0], fix, prior_image, last_view, remaining)
+            if aim is None:
+                return None
+            if previous_aim != first_flight.chest_aim:
+                logger.info(f'T05 pl=10105: pass the two chests via {aim} from {fix.position}')
+                origin, blocked = None, 0
         gap = math.dist(fix.position, aim)
         if first_seed and first_flight.detour and not first_flight.step(
                 ui, spec, prior[0], fix, prior_image, last_view, aim):

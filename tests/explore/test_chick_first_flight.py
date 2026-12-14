@@ -1,6 +1,7 @@
 """Verify the northern start and the first high transfer on PL10105."""
 import math
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import numpy as np
@@ -281,3 +282,86 @@ def test_protected_transfer_cannot_defer_and_fall_through_to_another_column(monk
     assert len(seeds) == 18
     retry.assert_not_called()
     pulse.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'short', 'single', 'mixed', 'stacked', 'frozen', 'lost', 'yaw', 'wild', 'gate', 'combat', 'bar',
+    'no_map', 'stalled', 'wrong_layout', 'no_lift', 'one_count', 'unsafe_return',
+])
+def test_two_chests_blocking_the_first_column_only_change_the_walk(monkeypatch, clock, bad):
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    ui, spec, seeds = _session(monkeypatch)
+    if bad == 'wrong_layout':
+        seeds[-1] = (1., 2., 3.)
+    flight = first.FirstFlight()
+    pulse = Mock()
+    monkeypatch.setattr(chick, 'walk_pulse', pulse)
+    monkeypatch.setattr(chick, '_score', lambda *args: ui.score)
+    upper = SimpleNamespace(ocr_text='宝箱', center=(809, 340))
+    lower = SimpleNamespace(ocr_text='宝箱', center=(809, 390))
+    altered = {'single': [upper], 'mixed': [upper, SimpleNamespace(ocr_text='开启', center=(809, 390))],
+               'stacked': [upper, upper]}
+    reader = Mock(side_effect=[[upper, lower], altered.get(bad, [lower, upper])])
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', reader)
+    # 01:32:07–17, followed by the proposed turn and a synthetic return.
+    points = [(183.50, -468.85), (183.53, -468.93), (185.52, -472.66), (187.56, -474.69)]
+    if bad == 'short':
+        points.append((188.1, -477.15))
+    if bad == 'stalled':
+        points.extend([(187.56, -474.69)] * 2)
+    points.extend([first._SOUTH, first._LIFT])
+
+    def frames(**kw):
+        assert kw['timeout'] == 16.
+        for i, p in enumerate(points):
+            for j in range(2):
+                clock.tick(.55)
+                ui.fix = replace(START_FIX, position=p)
+                ui.score = 0
+                ui.device.image = _image(2*i+j, folded=True)
+                if i == 3 and j:
+                    if bad == 'frozen':
+                        ui.device.image = _image(2*i, folded=True)
+                    if bad == 'lost':
+                        ui.fix = replace(ui.fix, similarity=.82)
+                    if bad == 'yaw':
+                        ui.fix = replace(ui.fix, camera=234.)
+                    if bad == 'wild':
+                        ui.field_kibo_plates.return_value = [1]
+                    if bad == 'combat':
+                        ui.is_auto_fighting.return_value = True
+                    if bad == 'bar':
+                        monkeypatch.setattr(first, 'enemy_bars', lambda _: [1])
+                    if bad == 'gate':
+                        ui.nav_gate_at.side_effect = lambda _plane, point: point == first._SOUTH
+                    if bad == 'no_map':
+                        ui._has_nav_context.return_value = False
+                if p == first._SOUTH and bad == 'unsafe_return':
+                    ui.field_special_kibo.return_value = 'rare'
+                if p == first._LIFT and bad == 'no_lift':
+                    ui.is_field_combat.return_value = True
+                yield
+        for j in range(1 if bad == 'one_count' else 2):
+            clock.tick(.85)
+            ui.score = 1
+            ui.device.image = _image(j)
+            yield
+
+    ui.loop.side_effect = frames
+    result = chick._pick_up(ui, spec, first.FIRST, 19, 0, spec.pos[2], chick.Timer(150).start(),
+                            remaining=seeds, first_flight=flight)
+    assert result == (1 if bad in (None, 'short') else None)
+    if bad in (None, 'short', 'one_count', 'no_lift', 'unsafe_return', 'stalled'):
+        turn = chick.bearing(points[3], first._SOUTH) - START_FIX.camera - chick.GotoController.CONE_OFFSET
+        assert pulse.call_args_list[3].args[1] == pytest.approx(turn)
+        assert pulse.call_count == {'unsafe_return': 4, 'short': 6}.get(bad, 5)
+        if bad in (None, 'short', 'one_count'):
+            ui.device.click.assert_called_once_with(chick.CHICK_FLIGHT)
+        else:
+            ui.device.click.assert_not_called()
+    else:
+        assert pulse.call_count == 3
+        ui.device.click.assert_not_called()
+    assert len(seeds) == 19
+    ui._mg_claim_all_rewards.assert_not_called()

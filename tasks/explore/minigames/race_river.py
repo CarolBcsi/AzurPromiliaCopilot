@@ -5,11 +5,14 @@ import cv2
 import numpy as np
 from alasio.logger import logger
 
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
+from assets.explore.race.asset import MG_RACE_SEED
+from module.base.button import get_button
 from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _samples
 from tasks.explore.minigames.camps import _close_plate
+from tasks.explore.minigames.chick_camera import _cones
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import FlyMotion, GotoController
@@ -98,6 +101,53 @@ def _flying(ui, *, observe_plates=False, reason=None):
     if stamina is None or stamina >= ui.FLY_STAMINA_LAND_MIN:
         return True
     return reject('stamina')
+
+
+def river_fifth_run(ui, course, previous, fix, dt, height, score, run, *, stable):
+    """Reduce only horizontal speed after a verified boosted crossing of the fourth orb."""
+    from tasks.explore.minigames.race import Course
+
+    if (not run or not stable or score != 4 or previous is None or course.kind != 2 or len(course.seeds) != 16
+            or game_lang() != 'cn' or course != Course.from_spec(minigame_spec(10041))
+            or not callable(getattr(ui, '_has_nav_context', None))):
+        return run
+    if not _valid(fix) or not all(map(math.isfinite, previous)):
+        return None
+    fourth, fifth = course.seeds[3:5]
+    here = fix.position
+    gap = math.dist(here, fifth[:2])
+    if (not .28 <= dt <= .85 or not 5. <= gap <= 12.5 or not 99.9 <= height <= 104.2
+            or math.dist(previous, fourth[:2]) > 4.3 or not 1.8 <= here[1]-fourth[1] <= 9.
+            or not 318. <= bearing(here, fifth) <= 340.):
+        return run
+    image = ui.device.image
+    if (not ui._has_nav_context() or not _flying(ui) or ui.appear(GET_REWARD) or ui.is_field_locked_on()
+            or not ui.is_hp_bar() or not .45 < ui.hp_ratio() <= 1.):
+        return None
+    # 01:49:51: 6.38m in 0.58s, then 11.50m -> 6.69m -> 3.68m
+    # beyond the bend. Waiting for the 5m slowdown missed the whole turn.
+    speed = math.dist(previous, here) / dt
+    if (not 9. <= speed <= 16. or math.dist(previous, fifth[:2])-gap < 3.
+            or abs(angle_diff(bearing(previous, here), bearing(here, fifth))) > 27.
+            or gap > speed * (2.*dt + FlyMotion.INPUT_LAG) + FlyMotion.COAST_RUN
+            or not (fix.similarity >= .92 and fix.inlier >= .7 and 2. <= fix.camera <= 12.)):
+        return run
+    inner, _ = _cones(ui.minimap, image, fix)
+    if inner is None or not abs(angle_diff(inner, fix.camera)) <= 4.:
+        return run
+    markers = get_button(MG_RACE_SEED).match_multi(image, search=(255, 80, 975, 619))
+    if len(markers) != 1:
+        return run
+    x, y = markers[0].area.center()
+    if not (370 <= x <= 440 and 312 <= y <= 464):
+        return run
+    mesh = getattr(ui.nav_walk(100000), 'mesh', None)
+    if (mesh is None or mesh.tags is None or mesh.vertex_y is None or ui.device.image is not image
+            or any(ui.nav_gate_at(100000, p) for p in (previous, here, fifth[:2]))
+            or not _clear(ui, mesh, previous, here) or not _clear(ui, mesh, here, fifth[:2])):
+        return None
+    logger.info(f'T02 pl=10041: slow before seed 5 at {here}, gap={gap:.2f}m, speed={speed:.1f}m/s')
+    return False
 
 
 def river_pass(ui, course, timer, stick, fix, height, rate):
