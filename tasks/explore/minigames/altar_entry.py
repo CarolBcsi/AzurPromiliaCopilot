@@ -1,12 +1,20 @@
 """Use the side of the main pillar where the activation prompt was visible."""
 import math
+import time
 from dataclasses import replace
 
+import cv2
+import numpy as np
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _clear_pad, _floor, _samples
+from tasks.explore.minigames.camp_chest import _saddle_colour
 from tasks.explore.minigames.data import minigame_spec
+from tasks.map.control.joystick import walk_pulse
+from tasks.map.control.waypoint import GotoController, MotionModel
+from tasks.map.resource.resource import angle_diff, bearing
 
 _STAIRS = (-461.71, 411.484)
 _ENTRIES = {
@@ -51,6 +59,94 @@ def stair_target(ui, target):
     return replace(target, position=_STAIRS, height=y)
 
 
+def _stair_view(image):
+    return cv2.resize(cv2.cvtColor(image[108:552, 250:1020], cv2.COLOR_RGB2GRAY),
+                      (96, 56), interpolation=cv2.INTER_AREA)
+
+
+def _settled(previous, current):
+    # 11:45:31: the white saddle and two fixes agreed while still falling.
+    # Over 4400 of 5376 cells changed, including 1856 in the upper scenery.
+    # At the verified 22:16 stance those numbers were 59-339 and 0-23.
+    change = cv2.absdiff(previous, current) > 14
+    return bool(8 <= np.count_nonzero(change) <= 460 and np.count_nonzero(change[:20]) <= 90)
+
+
+def _walk_stairs(ui, spec, walk, initial):
+    """Wait for a stable view of the actual terrace, then stop short of the pillar."""
+    from tasks.explore.minigames.altar import _active, _quiet_entrance
+
+    pillar, end = _ENTRIES[12062]
+    deadline = time.monotonic() + 30.
+    peak = 0.
+    origin = initial
+    limit = 1.1
+    for step in range(9):
+        previous = None
+        stable = 0
+        for _ in ui.loop(skip_first=False, timeout=Timer(7., count=4)):
+            image = ui.device.image
+            if (time.monotonic() >= deadline or getattr(image, 'shape', ()) != (720, 1280, 3)
+                    or _active(ui) or not _quiet_entrance(ui) or ui.is_field_locked_on() or ui.is_world_dead()
+                    or ui.is_fly_up_visible() or ui.joystick.is_down or _saddle_colour(image) != 'white'
+                    or not ui.is_hp_bar()):
+                return False
+            hp = ui.hp_ratio()
+            if not .45 < hp <= 1. or hp < peak:
+                return False
+            peak = hp
+            fix = ui.minimap.update(image, rotation=False)
+            p = fix.position
+            if (p is None or not fix.local or fix.plane != spec.plane or not all(map(math.isfinite, p))
+                    or not (fix.similarity >= .8 and fix.inlier >= .5) or fix.camera is None
+                    or not math.isfinite(fix.camera) or math.dist(p, origin) > limit
+                    or ui.nav_gate_at(spec.plane, p)):
+                return False
+            y = _floor(walk.mesh, p)
+            tracked = ui.nav_height_here(p)
+            if (y is None or not abs(y - pillar[2]) <= .55 or tracked is None or not abs(tracked - y) <= .55
+                    or math.dist(p, pillar[:2]) < 1.3):
+                return False
+            gap = math.dist(p, end)
+            if step:
+                dx, dz = end[0] - origin[0], end[1] - origin[1]
+                lateral = abs(dx * (p[1] - origin[1]) - dz * (p[0] - origin[0])) / math.hypot(dx, dz)
+                if lateral > .42 or gap > math.dist(origin, end) + .12:
+                    return False
+                if gap > math.dist(origin, end) - .08:
+                    previous = None
+                    stable = 0
+                    continue
+            view = _stair_view(image)
+            if (previous and math.dist(previous[0], p) <= .2
+                    and abs(angle_diff(previous[1], fix.camera)) <= 7. and _settled(previous[2], view)):
+                stable += 1
+                if stable >= 2:
+                    break
+            else:
+                stable = 0
+            previous = p, fix.camera, view
+        else:
+            return False
+        if step and _lane(ui, spec.plane, walk, origin, p, pillar) is None:
+            return False
+        if gap <= .45 and math.dist(p, pillar[:2]) <= 2.2:
+            logger.info(f'T14 pl=12062: confirmed activation side at {p}')
+            return True
+        if (step == 8 or gap > 5.5 or _lane(ui, spec.plane, walk, p, end, pillar) is None
+                or time.monotonic() >= deadline):
+            return False
+        # A long walk started during descent remained 1.93 m short even
+        # though 开启 briefly appeared. Only an observed step permits another.
+        travel = min(.72, gap - .25)
+        limit = min(gap + .08, travel * 1.4 + .20)
+        heading = angle_diff(bearing(p, end), fix.camera + GotoController.CONE_OFFSET)
+        logger.info(f'T14 pl=12062: measured step from {p} towards {end}, gap={gap:.2f}m')
+        walk_pulse(ui.device, heading, round(1000 * travel / MotionModel.WALK_SPEED))
+        origin = p
+    return False
+
+
 def approach_main(ui, spec, pillar):
     """Walk only from a confirmed dry approach. The caller must still check the activation row."""
     from tasks.explore.minigames.altar import _active, _quiet_entrance
@@ -70,6 +166,9 @@ def approach_main(ui, spec, pillar):
     if spec.id == 10200 and (initial[0] < -531.75 or initial[1] < -27.1):
         return None
     ui._mg_dismount()
+    if (spec.id == 12062 and math.dist(initial, _STAIRS) <= 2.25
+            and getattr(ui.device.image, 'shape', ()) == (720, 1280, 3)):
+        return _walk_stairs(ui, spec, walk, initial)
     previous = None
     for _ in ui.loop(skip_first=False, timeout=4.):
         if _active(ui) or not _quiet_entrance(ui):

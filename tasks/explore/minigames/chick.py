@@ -461,6 +461,11 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
     ledge = (spec.id == 10105 and game_lang() == 'cn' and total == 19 and collected == 12
              and rising and same_column and not via and height == 135.364
              and target == (161.336, -475.379, 138.116))
+    roof = False
+    if spec.id == 20010 and collected == 4 and rising and same_column and not via:
+        from tasks.explore.minigames.chick_roof import landed_on_roof, roof_stack, roof_view
+
+        roof = roof_stack(spec, target, remaining, height, total)
     last_view = takeoff = None
     pulses = 0
     blocked = 0
@@ -477,7 +482,7 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             return None
         if settling is not None and not settling.reached():
             continue
-        if ledge:
+        if ledge or roof:
             prior_image, last_view = last_view, ui.device.image
         if not _active(ui):
             last = None
@@ -488,6 +493,10 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             last = None
             continue
         count = _score(ui, total)
+        if roof and takeoff is not None and count is not None and count > collected:
+            # A late pickup still needs a second reading, but even one
+            # higher value retires the evidence for an extra launch.
+            takeoff = None
         if count is None or count < collected:
             last = None
             continue
@@ -521,10 +530,11 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             if takeoff is not None:
                 from tasks.explore.minigames.chick_ascent import landed_on_ledge
 
-                if landed_on_ledge(takeoff, prior[0], fix, prior_image, last_view):
+                landed = landed_on_roof if roof else landed_on_ledge
+                if landed(takeoff, prior[0], fix, prior_image, last_view):
                     if budget.reached() or not ui.appear(CHICK_FLIGHT):
                         return None
-                    logger.info(f'T05 pl={spec.id}: lifting from the ledge at {fix.position}')
+                    logger.info(f'T05 pl={spec.id}: lifting from the verified landing at {fix.position}')
                     ui.device.click(CHICK_FLIGHT)
                     takeoff = last = None
                     vertical.reset()
@@ -554,6 +564,8 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 from tasks.explore.minigames.chick_ascent import ledge_view
 
                 takeoff = ledge_view(prior[0], fix, prior_image, last_view)
+            elif roof:
+                takeoff = roof_view(prior[0], fix, prior_image, last_view)
             if budget.reached() or not ui.appear(CHICK_FLIGHT):
                 return None
             logger.info(f'T05 pl={spec.id}: flight at {fix.position}, target={target}')
