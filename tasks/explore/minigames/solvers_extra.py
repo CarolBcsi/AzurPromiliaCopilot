@@ -335,7 +335,7 @@ class ExtraMinigameSolversMixin:
         # walk around the tower left the player facing away, hiding the interaction.
         if not self._mg_move_to(spec.plane, base, threshold=2.2, allow_fly=False, timeout=12.):
             return False
-        if spec.id in (10222, 10223) and game_lang() == 'cn':
+        if spec.id in (10219, 10222, 10223) and game_lang() == 'cn':
             from tasks.explore.minigames.totem_entry import face_pedestal
 
             return face_pedestal(self, spec, base)

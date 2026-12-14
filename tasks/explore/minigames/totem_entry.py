@@ -1,17 +1,23 @@
-"""Verify the build action on two pedestals where the player arrived facing away."""
+"""Verify the build action at pedestals where the player arrived facing away."""
 import math
+import time
 from dataclasses import replace
 
+import cv2
+import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_TOTEM_TITLE
 from module.base.lang import game_lang
+from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import enemy_bars
+from tasks.combat.field import FIELD_RETREAT_HP
 from tasks.explore.minigames.cage_route import _samples
 from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.data import minigame_spec
+from tasks.kibo.plate import kibo_plates
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
@@ -95,15 +101,93 @@ def _pedestal_floor(ui, spec, here, base):
     return route.status == 'mesh' and route.points == [base[:2]]
 
 
+def _meadow_plate(image):
+    # 09:07:04: the distant Lv.8 plate at (988,244) scored .636.
+    # At dusk the same species crossed the pedestal at (695,259).
+    # This additional check can only stop a visit.
+    for plate in kibo_plates(image, area=(475, 157, 1178, 360), similarity=.47):
+        x, y = plate.icon
+        glyph = image[y-9:y+10, x-9:x+10]
+        level = image[y-6:y+7, x-40:x-9]
+        if (np.count_nonzero(glyph.min(axis=2) > 175) >= 8
+                and np.count_nonzero(level.min(axis=2) > 175) >= 4):
+            return True
+    return False
+
+
+def _meadow_entry(ui, spec, base):
+    """Turn once from the measured northwest landing. Check a fresh exact build pair before any tap."""
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    if spec != minigame_spec(10219) or base != (-276.631, -507.357, 128.426):
+        return False
+    previous = None
+    stepped = False
+    for _ in ui.loop(skip_first=False, timeout=Timer(9., count=5)):
+        stamp = time.monotonic()
+        image = ui.device.image
+        if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main()
+                or ui.appear(POPUP_CONFIRM) or ui.appear(MG_TOTEM_TITLE) or ui._mg_is_challenge_hud()
+                or ui.is_flying() or ui.is_mounted() or ui.is_field_combat() or ui.is_auto_fighting()
+                or ui.is_combo() or ui.is_field_locked_on(image)
+                or not ui.is_hp_bar() or not ui.hp_ratio() > FIELD_RETREAT_HP
+                or boss_hp_ratio(image) is not None or boss_active_layer_ratio(image) is not None or enemy_bars(image)):
+            return False
+        fix = ui.minimap.update(image, rotation=True)
+        here = fix.position
+        if (not fix.local or fix.plane != spec.plane or here is None or fix.camera is None or fix.rotation is None
+                or not all(map(math.isfinite, (*here, fix.camera, fix.rotation)))
+                or not fix.similarity >= .68 or not fix.inlier >= .42 or abs(angle_diff(fix.camera, 335.)) > 12.
+                or ui.nav_gate_at(spec.plane, here) or ui.nav_gate_at(spec.plane, base[:2])
+                or not _pedestal_floor(ui, spec, here, base)
+                or _protected(ui) or _close_plate(image) or _meadow_plate(image)):
+            return False
+        gap = math.dist(here, base[:2])
+        direction = bearing(here, base)
+        error = abs(angle_diff(direction, fix.rotation))
+        if not .65 <= gap <= 1.78 or abs(angle_diff(direction, 148.)) > 17.:
+            return False
+        rows = OCR_MG_INTERACT.detect_and_ocr(image)
+        if image is not ui.device.image or time.monotonic() - stamp > .65:
+            return False
+        # Refuse the entire visit if demolition, reset or an unrelated
+        # action is present, even outside the central interaction strip.
+        if rows and (len(rows) != 1 or rows[0].ocr_text.strip() != '搭建祖赞卡之梯'
+                     or not rows[0].score >= .9 or math.dist(rows[0].center, (849, 364)) > 10.):
+            return False
+        sample = image[120:540:8, 240:1060:8]
+        stable = (previous and 0. < stamp - previous[0] <= 1.6 and math.dist(previous[1], here) <= .25
+                  and abs(angle_diff(previous[2], fix.camera)) < 8. and abs(angle_diff(previous[3], fix.rotation)) < 12.
+                  and np.count_nonzero(cv2.absdiff(sample, previous[4]).max(axis=2) > 20) >= 8)
+        if rows:
+            if error > 22.:
+                return False
+            if stable and previous[5] and math.dist(previous[5], rows[0].center) <= 6.:
+                ui.device.click(rows[0].button)
+                return True
+        elif not stepped:
+            if (math.dist(here, (-277.6, -506.04)) > .2 or not 1.55 <= gap <= 1.75 or error < 155.):
+                return False
+            if stable and not previous[5]:
+                logger.info(f'T16 pl=10219: turn from {here} towards the base at {direction:.0f}°')
+                walk_pulse(ui.device, direction - fix.camera - GotoController.CONE_OFFSET, 125)
+                stepped, previous = True, None
+                continue
+        previous = stamp, here, fix.camera, fix.rotation, sample.copy(), rows[0].center if rows else None
+    return False
+
+
 def face_pedestal(ui, spec, base):
     """An empty row may allow one short turn on foot. Only the exact build row permits a tap."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
     bases = spec.objects_by_tag('base')
-    if (game_lang() != 'cn' or spec.type != 16 or spec.plane != 100000 or spec.id not in (10222, 10223)
+    if (game_lang() != 'cn' or spec.type != 16 or spec.plane != 100000 or spec.id not in (10219, 10222, 10223)
             or len(bases) != 1 or bases[0].spawner != 6040970
             or spec.object_world_pos(bases[0]) != base or not ui._has_nav_context()):
         return False
+    if spec.id == 10219:
+        return _meadow_entry(ui, spec, base)
     stepped = False
     previous = last_view = None
     for _ in ui.loop(skip_first=False, timeout=Timer(9., count=5)):
