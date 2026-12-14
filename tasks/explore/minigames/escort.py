@@ -1124,6 +1124,13 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
     total = len(animals)
     if not _start_herd(ui, spec, total):
         return FAILED
+    here = ui.minimap.position
+    if (here is not None and getattr(ui.minimap, 'plane', None) == spec.plane
+            and math.dist(here, points['npc'][:2]) <= 6.):
+        # PL20003 14:56: Guagua's 25 s dialogue outlasted the local search, the
+        # whole-plane search found nothing on the night minimap and the first
+        # approach was lost after 13 s. The player stood still beside Guagua.
+        ui.minimap.reckon(here, 6.)
     pen = points['trigger']
     props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850)]
     obstacles = props + [a[:2] for a in animals]

@@ -1641,3 +1641,26 @@ def test_pl20398_early_stop_keeps_other_observers_and_the_original_hard_limit(mo
     assert reached == [5.3, 6.9, 9.16]
     assert ui.minimap.observer is old and old.call_count == 4
     assert not ui.moves and not ui.prompts
+
+
+def test_t26_reprimes_the_minimap_beside_guagua_after_the_dialogue(monkeypatch):
+    # PL20003 14:56: the 25 s dialogue outlasted the local search and the
+    # whole-plane search failed on the night minimap. The player stood still.
+    spec = minigame_spec(20003)
+    ui = _ui(spec)
+    npc = spec.object_world_pos(spec.objects_by_tag('npc')[0])
+    calls = []
+    ui.minimap.plane = spec.plane
+    ui.minimap.reckon = lambda position, radius: calls.append((position, radius))
+
+    class Planned(Exception):
+        pass
+
+    def order(*a):
+        raise Planned
+
+    monkeypatch.setattr(escort, '_start_herd', lambda *a: True)
+    monkeypatch.setattr(escort, '_herd_order', order)
+    with pytest.raises(Planned):
+        ui.solve_t26_dulu_herding(spec)
+    assert calls == [(npc[:2], 6.)]
