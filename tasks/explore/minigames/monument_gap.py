@@ -1,5 +1,6 @@
 """Confirm isolated tablet approaches on the two close-set Fris boards."""
 import math
+import time
 
 from alasio.logger import logger
 
@@ -14,6 +15,8 @@ from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.navmesh import WATER_TAG
 
 _NORTH = ((997., 1373.6), (993.7, 1372.4), (991.7, 1370.6))
+_NORTHEAST_STOP = (1001.82, 1374.43)
+_NORTHEAST = ((999.7, 1374.8), _NORTH[0], (993.7, 1373.), (991.56, 1371.1))
 
 
 def _northern_leg(board, here, end, height):
@@ -33,6 +36,7 @@ def _northern_leg(board, here, end, height):
 
 def start_from_east(board, step):
     """PL20389: approach the exposed first tablet before entering the gap between three stones."""
+    from tasks.explore.minigames.data import minigame_spec
     from tasks.explore.minigames.monument import _switch_leg
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
@@ -44,29 +48,49 @@ def start_from_east(board, step):
         return None
     # 06:18:59 the ordinary two-stage walk passed the safe eastern
     # stance and reached the elite group at the south edge of the board.
-    north = math.dist(origin, (1000.3, 1375.)) <= 1.
+    # 10:41:26: a second landing left the player 1.62 m from the
+    # original northern stop. The fallback dash ended at (991.98,
+    # 1368.73), with two tablets in reach and a nearby hostile bar.
+    northeast = math.dist(origin, _NORTHEAST_STOP) <= .45
+    north = northeast or math.dist(origin, (1000.3, 1375.)) <= 1.
     if not north and math.dist(origin, (992.67, 1369.27)) > 1.:
         return None
     # 03:09:20: at (991.04,1368.50) two tablets were within
     # 2.3 m. The character took damage beside the southern encounter.
     # Move north of that stance. Never use a start prompt to push.
-    east = _NORTH[-1]
+    east = _NORTHEAST[-1] if northeast else _NORTH[-1]
     if not ui._has_nav_context() or len(board.tablets) != 3:
         return False
     walk = ui.nav_walk(spec.plane)
     mesh = getattr(walk, 'mesh', None)
     if mesh is None or mesh.tags is None or mesh.vertex_y is None:
         return False
+    if northeast and (spec != minigame_spec(20389) or board.solved or board.raised
+                      or board.tablets != [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021480)]
+                      or not _northern_leg(board, origin, _NORTHEAST[0], box[2])):
+        return False
     previous = health = None
+    if northeast:
+        # Record the landing health before waiting out the last
+        # movement frame. Never start the walk after a hit.
+        if (getattr(ui.device.image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main()
+                or board._active() or ui.appear(POPUP_CONFIRM) or ui.is_mounted() or ui.is_flying()
+                or not ui.is_hp_bar() or ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo()
+                or ui.is_field_locked_on() or _protected(ui) or _close_plate(ui.device.image)):
+            return False
+        health = ui.hp_ratio()
+        if not ui.FLEE_HP < health <= 1.:
+            return False
     moved = False
-    route = _NORTH if north else ()
+    route = _NORTHEAST if northeast else _NORTH if north else ()
     last = pending = None
     steps = 0
+    quiet_deadline = time.monotonic() + 4.
     for _ in ui.loop(skip_first=False, timeout=54. if north else 12.):
         image = ui.device.image
         if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or board._active()
                 or ui.appear(POPUP_CONFIRM) or ui.is_flying() or ui.is_mounted() or ui.is_field_combat()
-                or ui.is_auto_fighting() or ui.is_combo() or not ui.is_hp_bar() or enemy_bars(image)):
+                or ui.is_auto_fighting() or ui.is_combo() or not ui.is_hp_bar()):
             return False
         hp = ui.hp_ratio()
         if hp <= ui.FLEE_HP or (health is not None and hp < health - .01):
@@ -74,19 +98,32 @@ def start_from_east(board, step):
         health = max(health or 0., hp)
         fix = ui.minimap.update(image, rotation=False)
         here = fix.position
-        if (not fix.local or fix.plane != spec.plane or here is None or fix.similarity < .68
+        if (not fix.local or fix.plane != spec.plane or here is None or not all(map(math.isfinite, here))
+                or fix.similarity < .68
                 or fix.inlier < .42 or _protected(ui) or _close_plate(image)
                 or ui.nav_gate_at(spec.plane, here) or math.dist(here, (988.9, 1364.)) < 5.65):
             return False
         floor = _floor(mesh, here)
         if floor is None or abs(floor - box[2]) > .45:
             return False
+        if northeast and (ui.is_field_locked_on() or not ui.FLEE_HP < hp <= 1. or hp < health
+                          or not steps and time.monotonic() >= quiet_deadline
+                          or any(math.dist(here, p[:2]) < 1.4 for p in board.tablets)):
+            return False
+        if enemy_bars(image):
+            # Only wait stationary at the new landing. A bar on the
+            # walk, or any of the other safety signals, always aborts.
+            if not northeast or steps or math.dist(here, _NORTHEAST_STOP) > .85:
+                return False
+            previous = None
+            continue
         if route:
             from tasks.explore.minigames.monument_corner import _steady
             from tasks.map.control.waypoint import MotionModel
 
+            drift = 2. if steps else (.85 if northeast else .45)
             if (fix.camera is None or not math.isfinite(fix.camera) or math.dist(here, (988.9, 1364.)) < 7.
-                    or math.dist(here, last or origin) > (2. if steps else .45)):
+                    or math.dist(here, last or origin) > drift):
                 return False
             current = here, fix.camera, image[120:540:8, 240:1060:8].copy()
             if not _steady(previous, current):
