@@ -120,6 +120,17 @@ def test_unconfirmed_race_prevents_egg_sweep_and_world_handoff(tmp_path, monkeyp
     games = Mock(_mg_exit_unresolved=True, chest_count=0)
     monkeypatch.setattr(runner, 'WorldMinigames', Mock(return_value=games))
     main = WorldCollectibles.__new__(WorldCollectibles)
+    north, other = object(), object()
+    main.teleports_activated = {north}
+    main.teleport_locked = {other}
+
+    def visit(**kwargs):
+        assert games.teleports_activated == {north}
+        assert games.teleport_locked == {other}
+        games.teleports_activated.remove(north)
+        games.teleport_locked.add(north)
+
+    games.sweep_easy_to_hard.side_effect = visit
     main.config, main.device = Mock(config_name='test'), object()
     main._run_options = lambda: ([100000], ('chest', 'minigame', 'kibo_egg'), 2)
     main._minigame_mode = lambda: 'always'
@@ -133,6 +144,7 @@ def test_unconfirmed_race_prevents_egg_sweep_and_world_handoff(tmp_path, monkeyp
     main.collect_plane = Mock()
     main.run()
     games.sweep_easy_to_hard.assert_called_once()
+    assert not main.teleports_activated and main.teleport_locked == {north, other}
     rec.save.assert_called_once()
     main.config.task_delay.assert_called_once_with(minute=1)
     main.collect_plane.assert_called_once()

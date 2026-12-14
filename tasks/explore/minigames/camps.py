@@ -82,6 +82,12 @@ def _purification_guard(ui, pair_spec=None, landing=None, first=None):
         if landing_flash(ui, landing, plates):
             return 'wait_landing'
     if not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75):
+        if first is not None or landing is not None:
+            from tasks.explore.minigames.purification_mist import descent_mist
+
+            pause = descent_mist(ui, first or landing, plates)
+            if pause is not None:
+                return pause
         return SKIP
     if first is not None and len(plates) == 3:
         from tasks.explore.minigames.purification_mist import LandingPause, opening_mist

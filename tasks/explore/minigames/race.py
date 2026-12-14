@@ -610,7 +610,7 @@ def _fly_race(ui, course, timer, stick, *, took_off):
 
     descent = SecondDescent.for_course(course, took_off=took_off)
     slowing = False
-    fifth_turn = None
+    retry_turn = None
     launch_cone = FrisLaunch.for_course(course, took_off=took_off)
     if not took_off and course.kind == 1 and len(course.seeds) == 23:
         from tasks.explore.minigames.race_ridge_cone import RidgeLaunch
@@ -966,10 +966,10 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             retried = True
             if revisit is None:
                 logger.info(f'T02: flight retry seed {index + 1} at {here}')
-                if index == 4 and not took_off and not retry_lift and not vertical_return and backtrack is None:
-                    from tasks.explore.minigames.race_turn import FifthTurn
+                if index in (1, 4) and not took_off and not retry_lift and not vertical_return and backtrack is None:
+                    from tasks.explore.minigames.race_turn import RetryTurn
 
-                    fifth_turn = FifthTurn.for_course(course)
+                    retry_turn = RetryTurn.for_course(course, index)
         if backtrack is not None:
             if math.dist(here, backtrack) > 14.:
                 return False
@@ -1033,10 +1033,10 @@ def _fly_race(ui, course, timer, stick, *, took_off):
                 aim, run = inbound
             if descent is not None and index <= 1 and predicted is None:
                 aim, run = descent.steer(ui, fix, previous, dt, index, score, retried, aim, run)
-            if (fifth_turn is not None and index == 4 and retried and not rate and not vertical_return
-                    and predicted is None and revisit is None and seed == seeds[4]):
+            if (retry_turn is not None and index == retry_turn.index and retried and not rate and not vertical_return
+                    and predicted is None and revisit is None and seed == retry_turn.seed):
                 frame = ui.device.image
-                run = fifth_turn.observe(ui, fix, previous, now, dt, height, score, run)
+                run = retry_turn.observe(ui, fix, previous, now, dt, height, score, run)
                 checked = timer.current_time()
                 if (run is None or frame is not ui.device.image or timer.reached()
                         or checked > deadline or checked - now > 2.5):

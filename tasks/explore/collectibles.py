@@ -5958,6 +5958,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 if mg_planes:
                     from tasks.explore.minigames.runner import WorldMinigames
                     mg_runner = WorldMinigames(config=self.config, device=self.device)
+                    # The child uses the same account and device. Keep the node
+                    # checks made before the sweep and save changes in our finally.
+                    mg_runner.teleports_activated = self.teleports_activated
+                    mg_runner.teleport_locked = self.teleport_locked
                     mg_runner.nav_fly_has_stamina = self.nav_fly_has_stamina
                     mg_runner.sweep_easy_to_hard(
                         planes=mg_planes,

@@ -324,6 +324,64 @@ def test_three_fresh_clear_frames_then_two_new_readings_after_full_field_mist(ar
     ui.field_fight.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'no_approach', 'high_score', 'near', 'extra', 'level', 'glyph', 'ring', 'motion', 'light', 'header',
+    'health', 'special', 'danger', 'combat', 'bar', 'position', 'camera', 'mounted', 'lost', 'boss', 'hp_missing',
+])
+def test_falling_spark_only_pauses_for_a_new_challenge_read(arrival, monkeypatch, bad):
+    ui, spec, fix = arrival
+    fix.position = (-354.68, 713.55)
+    fix.camera = 283.
+    ui.is_hp_bar.return_value = bad != 'hp_missing'
+    ui.hp_ratio.return_value = .5 if bad == 'health' else 1.
+    ui.hud = bad == 'header'
+    ui.is_mounted.return_value = bad == 'mounted'
+    ui.is_field_combat.return_value = bad == 'combat'
+    ui.is_field_locked_on.return_value = bad == 'danger'
+    ui.field_special_kibo.return_value = ('rare',) if bad == 'special' else None
+    if bad == 'lost':
+        fix.local = False
+    if bad == 'position':
+        fix.position = (-356.35, 713.4)
+    if bad == 'camera':
+        fix.camera = 163.
+    image = ui.device.image = np.full((720, 1280, 3), (98, 111, 148), np.uint8)
+    image[249:255, 507:511] = (146, 160, 197)
+    image[251:254, 508:510] = (198, 208, 240)
+    if bad == 'level':
+        image[244:253, 465:482] = 15
+    if bad == 'glyph':
+        image[247:257, 504:514] = 225
+    if bad == 'ring':
+        image[243:245, 505:513] = (16, 200, 254)
+    if bad == 'light':
+        image[135:265] = 230
+    if bad == 'motion':
+        image[265:268, 517:522] = (154, 168, 201)
+    if bad == 'bar':
+        monkeypatch.setattr(mist, 'enemy_bars', lambda _: [object()])
+    if bad == 'boss':
+        monkeypatch.setattr(mist, 'boss_hp_ratio', lambda _: .9)
+    ui.plates[:] = [SimpleNamespace(icon=(509, 252), similarity=.75 if bad == 'high_score' else .72)]
+    if bad == 'extra':
+        ui.plates.append(ui.plates[0])
+    monkeypatch.setattr(camps, '_close_plate', lambda _: bad == 'near')
+    guard = camps._purification_guard(ui, first=None if bad == 'no_approach' else spec)
+    if spec.id != 20128 or bad:
+        assert not isinstance(guard, mist.LandingPause)
+        return
+    assert isinstance(guard, mist.LandingPause)
+    ui.plates.clear()
+    assert guard.check(ui, spec) == 'wait'
+    ui.hud = True
+    for i in range(4):
+        image[400:540, 500:600] = i * 50
+        ui.now += .5
+        assert guard.check(ui, spec) == ('wait' if i < 3 else None)
+    camps.OCR_WAVE_CURRENT.ocr_single_line.assert_called_once()
+    ui.field_fight.assert_not_called()
+
+
 def test_header_after_three_seconds_cannot_clear_a_pre_wave_flash(monkeypatch):
     ui = Mock()
     spec = minigame_spec(20128)

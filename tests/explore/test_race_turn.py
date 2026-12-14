@@ -1,4 +1,4 @@
-"""Use the two ordinary fifth-orb retries without granting any pickup."""
+"""Exercise measured turns during ordinary retries without granting a pickup."""
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -47,7 +47,7 @@ def retry(request, monkeypatch):
 ])
 def test_only_two_fresh_unchanged_scores_and_reliable_poses_allow_braking(retry, bad):
     ui, course, a, b, dt, height = retry
-    turn = race_turn.FifthTurn.for_course(course)
+    turn = race_turn.RetryTurn.for_course(course, 4)
     if bad == 'direct':
         x, z = b.position
         tx, tz = course.seeds[4][:2]
@@ -93,7 +93,7 @@ def test_only_two_fresh_unchanged_scores_and_reliable_poses_allow_braking(retry,
 ])
 def test_fifth_retry_stops_on_a_safety_interruption(retry, monkeypatch, danger):
     ui, course, a, b, dt, height = retry
-    turn = race_turn.FifthTurn.for_course(course)
+    turn = race_turn.RetryTurn.for_course(course, 4)
     assert turn.observe(ui, a, None, 1., .42, height, 4, True)
     ui.device.image[160:230, 300:410] = 90
     if danger == 'plate':
@@ -132,15 +132,15 @@ def test_fifth_retry_stops_on_a_safety_interruption(retry, monkeypatch, danger):
 
 def test_course_identity_and_river_restriction(retry, monkeypatch):
     ui, course, a, b, dt, height = retry
-    assert race_turn.FifthTurn.for_course(replace(course, gold=55)) is None
-    assert race_turn.FifthTurn.for_course(race.Course.from_spec(minigame_spec(12081))) is None
-    turn = race_turn.FifthTurn.for_course(course)
+    assert race_turn.RetryTurn.for_course(replace(course, gold=55), 4) is None
+    assert race_turn.RetryTurn.for_course(race.Course.from_spec(minigame_spec(12081)), 4) is None
+    turn = race_turn.RetryTurn.for_course(course, 4)
     monkeypatch.setattr(race_turn, '_clear', lambda *args: False)
     assert turn.observe(ui, a, None, 1., dt, height, 4, True)
     ui.device.image[160:230, 300:410] = 90
     assert turn.observe(ui, b, a.position, 1. + dt, dt, height, 4, True) is (course.kind == 2)
     monkeypatch.setattr(race_turn, 'game_lang', lambda: 'jp')
-    assert race_turn.FifthTurn.for_course(course) is None
+    assert race_turn.RetryTurn.for_course(course, 4) is None
 
 
 @pytest.mark.parametrize('case', ['ordinary', 'jp', 'special', 'stale', 'changed', 'deadline', 'first_pass'])
@@ -196,4 +196,106 @@ def test_flight_loop_only_changes_speed_after_the_existing_retry(retry, case, mo
         assert len(speeds) == len(trace)
         assert speeds[-1].args == (race._intercept(a.position, b.position, course.seeds[4], dt),)
         assert speeds[-1].kwargs['run'] is (case in ('jp', 'first_pass'))
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'wrong_index', 'other_plane', 'other_layout', 'jp', 'changed_score', 'low_quality',
+    'heading', 'camera_gap', 'stale', 'same', 'plate', 'rare', 'enemy', 'gate', 'stamina',
+])
+def test_10107_after_the_stalled_climb_only_the_supported_arc_can_slow(monkeypatch, bad):
+    course = race.Course.from_spec(minigame_spec(20042 if bad == 'other_layout' else 10107))
+    monkeypatch.setattr(race_turn, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    turn = race_turn.RetryTurn.for_course(course, 4 if bad == 'wrong_index' else 1)
+    if bad in ('wrong_index', 'other_layout', 'jp'):
+        assert turn is None
+        return
+    assert turn.index == 1 and turn.seed == course.seeds[1]
+    ui = SimpleNamespace(
+        nav_fly_has_stamina=False, is_in_main=lambda: True, is_mounted=lambda: True, is_flying=lambda: True,
+        is_fly_up_visible=lambda: True, is_fly_up_locked=lambda: False, is_combo=lambda: False,
+        is_field_combat=lambda: False, is_auto_fighting=lambda: False, is_hp_bar=lambda: True, hp_ratio=lambda: 1.,
+        field_special_kibo=lambda: 'rare' if bad == 'rare' else None,
+        field_kibo_plates=lambda: [object()] if bad == 'plate' else [],
+        flight_stamina=lambda: .05 if bad == 'stamina' else None, FLY_STAMINA_LAND_MIN=.2,
+        _has_nav_context=lambda: True, nav_gate_at=lambda *a: bad == 'gate', nav_flight_clear_of_gates=lambda *a: True,
+        appear=lambda *a: False, _mg_is_challenge_hud=lambda: True,
+        device=SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8)),
+    )
+    monkeypatch.setattr(race_river, 'enemy_bars', lambda _: [1] if bad == 'enemy' else [])
+    first = MinimapResult(plane=100000, position=(-98.53, 634.8), local=True, camera=116.4,
+                          similarity=.945, inlier=.785)
+    last = replace(first, position=(-94.48, 634.87), camera=117.3)
+    if bad == 'other_plane':
+        last = replace(last, plane=101000)
+    if bad == 'low_quality':
+        last = replace(last, inlier=.57)
+    if bad == 'heading':
+        last = replace(last, camera=148.)
+    if bad == 'camera_gap':
+        last = replace(last, camera=124.)
+    assert turn.observe(ui, first, None, 15.601, .471, 171.65, 1, False) is False
+    if bad != 'same':
+        ui.device.image[160:230, 300:410] = 90
+    result = turn.observe(ui, last, first.position, 16.22 if bad != 'stale' else 16.93,
+                          .619, 171.65, 2 if bad == 'changed_score' else 1, True)
+    if bad in ('plate', 'rare', 'enemy', 'gate', 'stamina'):
+        assert result is None
+    else:
+        assert result is (bad is not None)
+
+
+@pytest.mark.parametrize('case', ['retry', 'first_pass', 'missed', 'expired', 'changed'])
+def test_10107_loop_keeps_its_height_heading_score_and_retry_budget(monkeypatch, case):
+    course = race.Course.from_spec(minigame_spec(10107))
+    first, second = course.seeds[:2]
+    start, finish = (-98.53, 634.8), (-94.48, 634.87)
+    clock = SimpleNamespace(now=0.)
+    timer = SimpleNamespace(current_time=lambda: clock.now, reached=lambda: False)
+    ui = SimpleNamespace(
+        nav_fly_has_stamina=False, is_in_main=lambda: True, is_flying=lambda: True, is_fly_up_locked=lambda: False,
+        is_field_combat=lambda: False, flight_stamina=lambda: None, is_hp_bar=lambda: True, hp_ratio=lambda: 1.,
+        _has_nav_context=lambda: True, nav_gate_at=lambda *a: None, nav_flight_clear_of_gates=lambda *a: True,
+        appear=lambda *a: False, _mg_is_challenge_hud=lambda: True,
+        device=SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), click=Mock(), stuck_record_clear=Mock()),
+    )
+    trace = [(.4, 0, course.start[:2]), (1., 0, (-132., 659.)), (1., 0, (-127., 655.)),
+             (1., 0, (-120., 653.)), (1.1, 1, first[:2]), (1.12, 1, (-107., 642.)), (1.12, 1, (-102., 636.))]
+    if case != 'first_pass':
+        trace.extend([(1.17, 1, second[:2]), (.7, 1, start), (.7, 1, start)])
+    trace.extend([(.471, 1, start), (.619, 1, finish)])
+    stick = Mock()
+    events = []
+
+    def frames(**kw):
+        for i, (span, count, point) in enumerate(trace):
+            ui.value = count
+            ui.device.image[160:230, 300:410] = (i % 3) * 70
+            clock.now += span
+            fix = MinimapResult(plane=100000, position=point, local=True, similarity=.945, inlier=.785, camera=117.)
+            ui.minimap = SimpleNamespace(update=lambda *args, **kwargs: fix)
+            stick.reset_mock()
+            yield
+            events.append(stick.steer.call_args)
+
+    def checked(ui):
+        if case == 'expired':
+            clock.now += 16.
+        if case == 'changed':
+            ui.device.image = ui.device.image.copy()
+        return case != 'missed'
+
+    ui.loop = frames
+    guard = Mock(side_effect=checked)
+    monkeypatch.setattr(race_turn, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(race_turn, '_flying', guard)
+    monkeypatch.setattr(race, '_score', lambda ui, total: ui.value)
+    assert not race._fly_race(ui, course, timer, stick, took_off=False)
+    if case in ('retry', 'first_pass'):
+        assert len(events) == len(trace)
+        assert events[-1].args == (pytest.approx(race._intercept(start, finish, second, .619)),)
+        assert events[-1].kwargs['run'] is (case == 'first_pass')
+    else:
+        stick.steer.assert_not_called()
+    assert guard.call_count == int(case != 'first_pass')
     ui.device.click.assert_not_called()

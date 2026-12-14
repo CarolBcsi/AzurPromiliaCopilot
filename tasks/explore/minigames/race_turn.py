@@ -1,4 +1,4 @@
-"""Reduce horizontal speed on a measured oblique return to the fifth orb."""
+"""Reduce horizontal speed on a measured oblique return to an uncollected orb."""
 import math
 
 import cv2
@@ -20,22 +20,31 @@ def inside_turn(distance, speed, error, interval, lag):
     return error >= 45. and distance <= radius + speed * (interval + lag)
 
 
-class FifthTurn:
+class RetryTurn:
     @classmethod
-    def for_course(cls, course):
+    def for_course(cls, course, index):
         from tasks.explore.minigames.race import Course
 
-        pid = {(1, 13): 10077, (2, 16): 10041}.get((course.kind, len(course.seeds)))
-        if not pid or game_lang() != 'cn':
+        # 10107: P went around seed two twice at 7.85 m/s with a
+        # 5.19 m bend radius. The late camera readings were 116–119°.
+        pose = {
+            (1, 22, 1): (10107, 118.),
+            (1, 13, 4): (10077, 164.),
+            (2, 16, 4): (10041, 6.),
+        }.get((course.kind, len(course.seeds), index))
+        if not pose or game_lang() != 'cn':
             return None
+        pid, camera = pose
         spec = minigame_spec(pid)
         if not spec or spec.plane != 100000 or course != Course.from_spec(spec):
             return None
-        return cls(pid, course.seeds[4])
+        return cls(pid, course.seeds[index], index, camera)
 
-    def __init__(self, pid, seed):
+    def __init__(self, pid, seed, index, camera):
         self.pid = pid
         self.seed = seed
+        self.index = index
+        self.camera = camera
         self.previous = None
 
     def observe(self, ui, fix, previous, now, dt, height, score, run):
@@ -44,14 +53,13 @@ class FifthTurn:
 
         prior, self.previous = self.previous, None
         image = ui.device.image
-        if (score != 4 or getattr(image, 'shape', None) != (720, 1280, 3)
+        if (score != self.index or getattr(image, 'shape', None) != (720, 1280, 3)
                 or not _valid(fix) or not (fix.similarity >= .9 and fix.inlier >= .6)
                 or not abs(height - self.seed[2]) <= 1.15 or not .2 <= dt <= 1.2):
             return run
         here, camera = fix.position, fix.camera
         distance = math.dist(here, self.seed[:2])
-        reference = 164. if self.pid == 10077 else 6.
-        if not 2.4 < distance <= 8. or abs(angle_diff(camera, reference)) > 10.:
+        if not 2.4 < distance <= 8. or abs(angle_diff(camera, self.camera)) > 10.:
             return run
         view = image[120:540:8, 240:1060:8]
         self.previous = now, here, camera, view.copy()
@@ -75,5 +83,6 @@ class FifthTurn:
             if (mesh is None or mesh.tags is None or mesh.vertex_y is None
                     or not _clear(ui, mesh, previous, here) or not _clear(ui, mesh, here, self.seed[:2])):
                 return run
-        logger.info(f'T02 pl={self.pid}: slow fifth retry at {distance:.1f}m, {speed:.1f}m/s, turn={error:.0f}°')
+        logger.info(f'T02 pl={self.pid}: slow retry for seed {self.index+1} at {distance:.1f}m, '
+                    f'{speed:.1f}m/s, turn={error:.0f}°')
         return False

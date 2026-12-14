@@ -105,7 +105,7 @@ def _zero(image):
             and OCR_WAVE_TOTAL.ocr_single_line(image).strip() == '3')
 
 
-def _core_pose(ui, spec):
+def _core_pose(ui, spec, *, entering=False):
     """The objective was already active in the first frame after both 14:50 landings."""
     image = ui.device.image
     if (game_lang() != 'cn' or spec.id not in _LANDINGS or spec != minigame_spec(spec.id)
@@ -114,7 +114,7 @@ def _core_pose(ui, spec):
             or ui.is_flying() or ui.is_field_locked_on(image) or ui.field_special_kibo() is not None
             or not ui.is_hp_bar() or not .55 <= ui.hp_ratio() <= 1.
             or boss_hp_ratio(image) is not None or boss_active_layer_ratio(image) is not None
-            or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75)):
+            or (not entering and not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75))):
         return None
     fix = ui.minimap.update(image, rotation=False)
     if (fix.local and fix.plane == spec.plane and fix.position is not None and fix.camera is not None
@@ -155,23 +155,63 @@ def opening_mist(ui, spec, plates):
     return pose if _zero(image) else None
 
 
+def descent_mist(ui, spec, plates):
+    """Wait through a falling spark before the objective appears. A name or card still stops the visit."""
+    if spec.id != 20128 or len(plates) != 1 or ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75):
+        return None
+    image = ui.device.image
+    plate = plates[0]
+    icon = getattr(plate, 'icon', None)
+    if (getattr(image, 'shape', None) != (720, 1280, 3) or not isinstance(icon, tuple) or len(icon) != 2
+            or not all(isinstance(z, (int, np.integer)) for z in icon)
+            or not .70 <= getattr(plate, 'similarity', 1.) <= .72):
+        return None
+    x, y = icon
+    if not (280 <= x <= 960 and 150 <= y <= 520):
+        return None
+    # 18:58:33, PL20128. Fog filled 95.6% of the field. The six pale
+    # pixels at (509,252) were surrounded by a featureless blue strip
+    # all the way through the level box and the species line.
+    r, g, b = cv2.split(image[135:595:5, 250:1000:5].astype(np.int16))
+    if np.mean((b-g > 21) & (b-g < 69) & (g-r >= -6) & (g-r <= 34)) < .93:
+        return None
+    text = image[y-18:y+30, x-67:x-15]
+    if text.min() < 76 or text.max() > 188 or text.std(axis=(0, 1)).max() > 4.:
+        return None
+    r, g, b = cv2.split(image[y-14:y+15, x-14:x+15].astype(np.int16))
+    bright = r > 132
+    if (not 86 <= np.median(r) <= 113 or r.min() < 76 or r.max() > 220 or not 8 <= bright.sum() <= 38
+            or np.count_nonzero(r >= 175) > 10 or bright[8:21, 8:21].sum() != bright.sum()
+            or np.any(g-r < 0) or np.any(g-r > 33) or np.any(b-g < 16) or np.any(b-g > 68)):
+        return None
+    if (ui.is_field_combat() or ui.is_combo() or ui.is_auto_fighting() or enemy_bars(image)
+            or enemy_bars(cv2.addWeighted(image, 1.5, image, 0., -85.))):
+        return None
+    pose = _core_pose(ui, spec, entering=True)
+    if (pose is None or math.dist(pose[0], spec.pos[:2]) > 1.25 or abs(angle_diff(pose[1], 283.)) > 6.
+            or ui.device.image is not image):
+        return None
+    return LandingPause(image, pose, descent=True)
+
+
 class LandingPause:
     """Consume only fresh pictures from the existing observation loop. No controls or additional timeout."""
 
-    def __init__(self, image, pose=None):
+    def __init__(self, image, pose=None, *, descent=False):
         self.started = time.monotonic()
         self.pose = pose
+        self.descent = descent
         self.samples = [image[60:600:8, 150:1100:8].copy()]
 
     def check(self, ui, spec):
+        entering = spec.id == 20128 and len(self.samples) == 1
         if self.pose is not None:
-            here = _core_pose(ui, spec)
+            here = _core_pose(ui, spec, entering=True) if self.descent and entering else _core_pose(ui, spec)
             if (here is None or math.dist(here[0], self.pose[0]) > .45
                     or abs(angle_diff(here[1], self.pose[1])) > 8.):
                 return SKIP
         elif not _at_landing(ui, spec):
             return SKIP
-        entering = spec.id == 20128 and len(self.samples) == 1
         if entering and time.monotonic() - self.started > 3.:
             return SKIP
         if not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75):
