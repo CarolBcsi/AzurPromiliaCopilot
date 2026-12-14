@@ -229,8 +229,8 @@ def _engage(ui, spec, npc):
     if hasattr(ui.device, 'stuck_record_add'):
         from tasks.explore.minigames.chick_entry import face_chick
 
-        # The arrival usually leaves the chick in reach but behind the player.
-        # Turn to it in place before the longer walk around Guagua.
+        # The arrival can leave the chick in reach but behind the camera or
+        # the player. Turn to it in place before the longer walk around Guagua.
         if face_chick(ui, spec, chicks[0]):
             return True
         if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):

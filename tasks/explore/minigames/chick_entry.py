@@ -1,4 +1,4 @@
-"""T05 entry. The 奇波变身 row is only offered while the chick is in front of the player."""
+"""T05 entry. The 奇波变身 row is only offered while the chick is ahead of the camera."""
 import math
 
 from alasio.logger import logger
@@ -8,10 +8,12 @@ from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
 
-# PL20011 09:34, PL10104 09:28, PL20010 09:33 and PL10101 16:56 all stopped
-# 1.1-2.3 m from the chick with it 94-133° off the facing, and no row in any
-# frame. The PL10104 arrival frame showed the row while the character was
-# still turning, gone 0.6 s later at 94°.
+# Recorded entries 1.1-3.5 m from the chick, bearing relative to the camera.
+# With the row: PL10105 21:33 -8°, PL10101 21:41 11-25°, PL11027 12:37 23-26°.
+# Without: PL20011 09:34 125-141° and PL10104 09:28 131-133°, the chick
+# beside or behind the camera; PL20010 09:33 the same, with a 金沙南瓜 row
+# instead; PL10101 16:56 -50°, in view but with the player turned away.
+# Turn the camera to the chick first, then step at it so the player faces it too.
 REACH = 3.6
 STOP = 1.6
 
@@ -43,7 +45,7 @@ def pulse_ms(distance):
 
 
 def face_chick(ui, spec, chick):
-    """Walk a short step straight at the chick so it is ahead of the player, then read the row twice."""
+    """Bring the chick ahead of the camera, then step straight at it, reading the row twice after each."""
     from tasks.combat.enemy import enemy_bars
     from tasks.explore.minigames.camps import _close_plate, _protected
     from tasks.explore.minigames.chick import _tap_transform
@@ -60,11 +62,17 @@ def face_chick(ui, spec, chick):
         distance = math.dist(fix.position, bird[:2])
         if not .6 <= distance <= REACH:
             return False
-        heading = bearing(fix.position, bird) - fix.camera - GotoController.CONE_OFFSET
-        duration = pulse_ms(distance)
-        logger.info(f'T05 pl={spec.id}: face the chick from {fix.position}, {distance:.2f}m, '
-                    f'stick={heading:.0f}, duration={duration}ms')
-        walk_pulse(ui.device, heading, duration)
+        aim = bearing(fix.position, bird)
+        if not attempt:
+            logger.info(f'T05 pl={spec.id}: chick {angle_diff(aim, fix.camera):.0f}° off the camera at '
+                        f'{distance:.2f}m, turn the camera to it')
+            ui.camera_set(aim, threshold=20, trials=3)
+        else:
+            heading = aim - fix.camera - GotoController.CONE_OFFSET
+            duration = pulse_ms(distance)
+            logger.info(f'T05 pl={spec.id}: step at the chick from {fix.position}, {distance:.2f}m, '
+                        f'stick={heading:.0f}, duration={duration}ms')
+            walk_pulse(ui.device, heading, duration)
         ui._mg_settle(.6)
         if _tap_transform(ui, spec):
             return True

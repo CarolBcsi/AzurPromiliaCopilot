@@ -14,7 +14,7 @@ from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED
 
-# Recorded arrival fixes. 20011 09:34 and 10104 09:28: the chick in reach, 133° and 94° off the facing, no row.
+# Recorded arrival fixes and cameras, all 1.1-2.3 m from the chick with no 奇波变身 row.
 ARRIVALS = {
     20011: ((81.5, 711.71), 58.),
     10104: ((552.57, -273.28), 144.),
@@ -24,7 +24,7 @@ ARRIVALS = {
 ROW = SimpleNamespace(center=(825, 365), button='奇波变身')
 
 
-def _entry(pid, bad=None):
+def _entry(pid, bad=None, needs='camera'):
     spec = minigame_spec(pid)
     chicken = spec.objects_by_tag('qb')[0]
     position, camera = ARRIVALS[pid]
@@ -38,18 +38,29 @@ def _entry(pid, bad=None):
     for name in ('is_mounted', 'is_flying', 'is_auto_fighting', 'is_combo'):
         getattr(ui, name).return_value = False
     pulses = []
+    view = {'camera': camera}
     frame = 0
 
     def update(*a, **kw):
         nonlocal frame
         frame += 1
         shift = .5 * (frame % 2) if bad == 'moving' else 0.
-        return SimpleNamespace(position=(position[0] + shift, position[1]), camera=camera, plane=spec.plane,
-                               local=bad != 'global', similarity=.97, inlier=.6)
+        return SimpleNamespace(position=(position[0] + shift, position[1]), camera=view['camera'],
+                               plane=spec.plane, local=bad != 'global', similarity=.97, inlier=.6)
+
+    def turn(aim, **kw):
+        view['camera'] = aim
+        return True
+
+    def rows(*a):
+        if bad == 'no_row':
+            return []
+        return [ROW] if (pulses if needs == 'step' else ui.camera_set.called) else []
 
     ui.minimap.update.side_effect = update
+    ui.camera_set.side_effect = turn
     ui.loop.side_effect = lambda **kw: range(4)
-    ui.interact_rows.side_effect = lambda *a: [ROW] if pulses and bad != 'no_row' else []
+    ui.interact_rows.side_effect = rows
     return ui, spec, chicken, pulses
 
 
@@ -60,15 +71,30 @@ def quiet(monkeypatch):
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: [])
 
 
+def test_recorded_arrivals_had_the_chick_off_the_camera():
+    for pid, (position, camera) in ARRIVALS.items():
+        spec = minigame_spec(pid)
+        bird = spec.object_world_pos(spec.objects_by_tag('qb')[0])
+        assert abs(angle_diff(bearing(position, bird), camera)) > 45.
+        assert 1. <= math.dist(position, bird[:2]) <= 2.5
+
+
+@pytest.mark.parametrize('needs', ['camera', 'step'])
 @pytest.mark.parametrize('pid', sorted(ARRIVALS))
-def test_turn_to_the_chick_from_the_recorded_arrival(monkeypatch, quiet, pid):
-    ui, spec, chicken, pulses = _entry(pid)
+def test_turn_to_the_chick_from_the_recorded_arrival(monkeypatch, quiet, pid, needs):
+    ui, spec, chicken, pulses = _entry(pid, needs=needs)
     monkeypatch.setattr(chick_entry, 'walk_pulse', lambda device, heading, ms: pulses.append((heading, ms)))
     assert chick_entry.face_chick(ui, spec, chicken)
     position, camera = ARRIVALS[pid]
     bird = spec.object_world_pos(chicken)
+    ui.camera_set.assert_called_once_with(pytest.approx(bearing(position, bird)), threshold=20, trials=3)
+    ui.device.click.assert_called_once_with('奇波变身')
+    if needs == 'camera':
+        assert not pulses
+        return
     (heading, ms), = pulses
-    assert heading + camera + GotoController.CONE_OFFSET == pytest.approx(bearing(position, bird))
+    # Straight ahead on the turned camera.
+    assert heading == pytest.approx(-GotoController.CONE_OFFSET)
     assert 120 <= ms <= 550
     # Never walk through the chick, and stay in the three-metre range.
     from tasks.map.control.waypoint import MotionModel
@@ -76,20 +102,10 @@ def test_turn_to_the_chick_from_the_recorded_arrival(monkeypatch, quiet, pid):
     travel = MotionModel.WALK_SPEED * ms / 1000 + MotionModel.COAST_WALK
     assert travel <= math.dist(position, bird[:2]) - .4
     assert math.dist(position, bird[:2]) - travel <= 3.
-    ui.device.click.assert_called_once_with('奇波变身')
-
-
-def test_recorded_arrivals_face_away_from_the_chick():
-    # Minimap rotations at the four arrivals: the chick was never ahead of the player.
-    rotations = {20011: 50., 10104: 11., 10101: 61.}
-    for pid, rotation in rotations.items():
-        spec = minigame_spec(pid)
-        bird = spec.object_world_pos(spec.objects_by_tag('qb')[0])
-        assert abs(angle_diff(bearing(ARRIVALS[pid][0], bird), rotation)) > 90.
 
 
 @pytest.mark.parametrize('bad', ['far', 'popup', 'moving', 'global', 'special', 'plate', 'mounted'])
-def test_no_step_without_a_steady_safe_fix_in_reach(monkeypatch, quiet, bad):
+def test_no_turn_or_step_without_a_steady_safe_fix_in_reach(monkeypatch, quiet, bad):
     ui, spec, chicken, pulses = _entry(20011, bad)
     if bad == 'special':
         monkeypatch.setattr(camps, '_protected', lambda ui: True)
@@ -100,14 +116,15 @@ def test_no_step_without_a_steady_safe_fix_in_reach(monkeypatch, quiet, bad):
     monkeypatch.setattr(chick_entry, 'walk_pulse', lambda device, heading, ms: pulses.append((heading, ms)))
     assert not chick_entry.face_chick(ui, spec, chicken)
     assert not pulses
+    ui.camera_set.assert_not_called()
     ui.device.click.assert_not_called()
 
 
-def test_two_steps_at_most_and_never_a_tap_without_the_row(monkeypatch, quiet):
+def test_one_turn_one_step_and_never_a_tap_without_the_row(monkeypatch, quiet):
     ui, spec, chicken, pulses = _entry(20011, 'no_row')
     monkeypatch.setattr(chick_entry, 'walk_pulse', lambda device, heading, ms: pulses.append((heading, ms)))
     assert not chick_entry.face_chick(ui, spec, chicken)
-    assert len(pulses) == 2
+    assert len(pulses) == 1 and ui.camera_set.call_count == 1
     ui.device.click.assert_not_called()
 
 
@@ -121,7 +138,7 @@ def test_engage_turns_in_place_before_walking_around_guagua(monkeypatch, quiet):
     # Only the approach to Guagua. No second walk to the far side of the pair.
     assert ui._mg_move_to.call_count == 1
     ui._mg_face_nearby.assert_not_called()
-    assert len(pulses) == 1
+    assert not pulses
 
 
 def _guard():
