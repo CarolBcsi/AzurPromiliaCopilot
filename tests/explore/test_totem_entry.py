@@ -194,7 +194,8 @@ def test_10219_northwest_landing_needs_two_fresh_build_rows_and_an_uncontested_p
     monkeypatch.setattr(totem_entry, 'kibo_plates', weak)
     monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
     result = runner.WorldMinigames._t16_start(ui, spec, base)
-    assert result is (bad in (None, 'available'))
+    # 15:23:42: the exact build row is in reach whatever the facing ('old_heading').
+    assert result is (bad in (None, 'available', 'old_heading'))
     if result:
         ui.device.click.assert_called_once_with('row1' if bad == 'available' else 'row3')
     else:

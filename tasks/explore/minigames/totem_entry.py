@@ -260,8 +260,9 @@ def _meadow_entry(ui, spec, base):
                   and abs(angle_diff(previous[2], fix.camera)) < 8. and abs(angle_diff(previous[3], fix.rotation)) < 12.
                   and np.count_nonzero(cv2.absdiff(sample, previous[4]).max(axis=2) > 20) >= 8)
         if rows:
-            if error > 22.:
-                return False
+            # 15:23:42: at the measured stance, facing away (the camera looked at the base past the
+            # hero's face), the exact build row stood at (849,364) on all four frames. The game offers
+            # it in reach whatever the facing; the stable exact row is enough.
             if stable and previous[5] and math.dist(previous[5], rows[0].center) <= 6.:
                 ui.device.click(rows[0].button)
                 return True
