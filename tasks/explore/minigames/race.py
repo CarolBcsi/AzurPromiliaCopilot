@@ -53,6 +53,8 @@ class SeedCounter(DigitCounter):
 OCR_SEEDS = SeedCounter((108, 247, 175, 275), name='OCR_T02_SEEDS')
 OCR_SHORT_SEEDS = Ocr((0, 0, 240, 100), name='OCR_T02_SHORT_SEEDS')
 OCR_RACE_CLOCK = Ocr((631, 24, 696, 50), name='OCR_T02_CLOCK')
+# Returns to a seed the counter did not take, on the ground, while the clock allows
+SEED_RETRIES = 3
 
 
 def _active(ui):
@@ -406,10 +408,16 @@ def _start(ui, spec, course):
                     if not stalled_water_sign(ui, spec, course):
                         return False
                     trigger = '坐骑挑战'
-                elif arrived and ui.is_in_main() and not ui.is_field_combat():
-                    ui._mg_face_nearby(course.entrance)
-                    if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat():
-                        trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.5)
+                else:
+                    if not arrived and ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat():
+                        # PL20017, 05:25: the landing left the rider behind a rock from the sign and the
+                        # straight step stalled against it for 7 s. The planned way round is 80 m.
+                        arrived = ui._mg_move_to(spec.plane, course.entrance, threshold=1.15, allow_fly=False,
+                                                 timeout=30.)
+                    if arrived and ui.is_in_main() and not ui.is_field_combat():
+                        ui._mg_face_nearby(course.entrance)
+                        if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat():
+                            trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.5)
         if not trigger or trigger == 'overlay':
             if not _drawer(ui, course):
                 return False
@@ -421,7 +429,6 @@ def _start(ui, spec, course):
     started = False
     anchored = False
     first_gap = math.dist(course.start[:2], course.seeds[0][:2])
-    first_at_start = first_gap <= 2.4
     # 10039 showed a 12 s fly-through of the race *after* 开始, followed by 3-2-1.
     # Keep the race clock separate from the preview and check the seed total on two frames.
     for _ in ui.loop(skip_first=False, timeout=Timer(35.0)):
@@ -430,28 +437,13 @@ def _start(ui, spec, course):
         on_map = ui.is_in_main()
         if started and on_map and _active(ui):
             score = _score(ui, len(course.seeds))
-            airborne = (spec.id in (10041, 10053) and game_lang() == 'cn' and score == 0
-                        and ui.is_flying() and ui.is_fly_up_visible())
-            if (course.kind == 1 or airborne) and not anchored and score in (0, 1):
-                # The fly-through can last long enough to lose the old
-                # minimap. A full search on PL12061 took 1.94s and the
-                # first confirmed position arrived after the flight gap limit.
+            if not anchored and score in (0, 1):
+                # The fly-through can last long enough to lose the old minimap. A full search
+                # on PL12061 took 1.94s. The race puts the rider on the starting line.
                 ui.minimap.set_plane(spec.plane, position=course.start[:2], radius=40.)
                 anchored = True
-            nearby = False
-            if course.kind == 1 and not first_at_start and first_gap <= 6. and score == 1:
-                # PL10077: the countdown carries the rider through the
-                # first orb. Both 1/13 frames were within 2.4m of it.
-                fix = ui.minimap.update(ui.device.image, rotation=False)
-                nearby = (fix.position is not None and fix.plane == spec.plane and fix.local
-                          and fix.similarity >= .68 and fix.inlier >= .42
-                          and math.dist(fix.position, course.seeds[0][:2]) <= 2.4)
-                if not nearby:
-                    previous = None
-                    continue
-            # PL10048 starts 1.07 m from its first seed. The mount is moved
-            # several metres automatically before control passes to the player.
-            if score == previous and (score == 0 or (score == 1 and (first_at_start or nearby))):
+            # PL10048 and PL10077: the countdown carries the rider through a first seed near the start
+            if score == previous and (score == 0 or (score == 1 and first_gap <= 6.)):
                 return True
             previous = score
             continue
@@ -473,738 +465,43 @@ def _start(ui, spec, course):
     return False
 
 
-def _wait_flight_clock(ui, spec, course):
-    """Wait for control to pass from the automatic countdown to the player."""
+def _wait_clock(ui, spec, course):
+    """
+    Control passes to the player when the race clock starts to run after 3-2-1. Before that the
+    countdown ignores the stick, and a stick held from it can stay ignored (PL20134, PL10107).
+    Two readings with the seconds going down confirm it. An unreadable clock is no reason to give up:
+    the pilot presses the stick again when it does not move.
+    """
     previous = None
-    for _ in ui.loop(skip_first=False, timeout=Timer(9., count=3)):
-        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat()
-                or not _active(ui) or not ui.is_flying()):
+    for _ in ui.loop(skip_first=False, timeout=Timer(12., count=6)):
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _active(ui):
             return False
-        # PL10077 already showed 1/13 for the whole 3-2-1 sequence.
-        # Holding through it left the joystick down and the rider still
-        # for 16s. PL12061 counted the same delay as 12m of false climb.
         text = OCR_RACE_CLOCK.ocr_single_line(ui.device.image).replace(' ', '')
         if not re.fullmatch(r'\d{2}[:：][0-5]\d', text):
-            previous = None
             continue
         left = 60 * int(text[:2]) + int(text[3:])
-        if not course.limit - 8 <= left <= course.limit:
-            previous = None
-            continue
-        fix = ui.minimap.update(ui.device.image, rotation=False)
-        if (not fix.local or fix.plane != spec.plane or fix.position is None
-                or fix.similarity < .68 or fix.inlier < .42):
-            previous = None
-            continue
-        if math.dist(fix.position, course.start[:2]) > 8.:
-            return False
-        if previous and 0 < previous[0] - left <= 3 and math.dist(previous[1], fix.position) <= .55:
-            score = _score(ui, len(course.seeds))
-            if score == 0 or (score == 1 and math.dist(fix.position, course.seeds[0][:2]) <= 2.4):
-                logger.info(f'T02 pl={spec.id}: clock running at {left}s, launch at {fix.position}, HUD={score}')
-                return True
-        previous = left, fix.position
-    return False
-
-
-def _air_crossing(previous, here, before, height, seed, span):
-    """Interpolate height at closest approach, including a nearly vertical crossing."""
-    end = (*here, height)
-    if math.dist(end, seed) <= 2.4:
-        return True
-    if previous is None or math.dist(previous, here) > span:
-        return False
-    start = (*previous, before)
-    vector = tuple(b - a for a, b in zip(start, end))
-    length = sum(v * v for v in vector)
-    if not length:
-        return False
-    t = sum((b - a) * v for a, b, v in zip(start, seed, vector)) / length
-    return 0. < t < 1. and math.dist(tuple(a + v * t for a, v in zip(start, vector)), seed) <= 2.4
-
-
-def _launch_heading(fix, previous, course):
-    """Only substitute an arrow on the straight automatic run through the first orb."""
-    yaw = getattr(fix, 'rotation', None)
-    if yaw is None or previous is None or not fix.local or len(course.seeds) < 2:
-        return None
-    before, direction = previous
-    first, second = course.seeds[:2]
-    if (math.dist(fix.position, before) > .35 or math.dist(fix.position, first[:2]) > 1.
-            or abs(angle_diff(yaw, direction)) > 6.
-            or abs(angle_diff(yaw, bearing(course.start, first))) > 12.
-            or abs(angle_diff(yaw, bearing(fix.position, second))) > 12.):
-        return None
-    return yaw - GotoController.CONE_OFFSET
-
-
-def _late_flight_pair(course, index, here, height):
-    """The HUD counts pickups, without identifying which of two nearby orbs registered."""
-    if course.kind != 1 or index + 2 >= len(course.seeds) or game_lang() != 'cn':
-        return False
-    lower, upper = course.seeds[index:index + 2]
-    return (5. <= math.dist(lower[:2], upper[:2]) <= 9. and 4. < upper[2] - lower[2] <= 7.
-            and math.dist(here, upper[:2]) <= 1.4 and abs(upper[2] - height) <= 5.5)
-
-
-def _climb_retry(course, index, distance):
-    """Only PL12061's upper four orbs have been checked for room below the seed."""
-    from tasks.explore.minigames.data import minigame_spec
-
-    if course.kind != 1 or index < 4 or distance > 1.4 or game_lang() != 'cn':
-        return False
-    seed = course.seeds[index]
-    if seed[2] - course.start[2] < 70. or seed[2] - course.seeds[index - 1][2] < 16.:
-        return False
-    spec = minigame_spec(12061)
-    return spec is not None and spec.plane == 100000 and course == Course.from_spec(spec)
-
-
-def _opening_double(course, previous, here, dt, fix):
-    """PL10077: 1/13 turned into 3/13 as the automatic launch crossed two close orbs."""
-    from tasks.explore.minigames.data import minigame_spec
-
-    if (game_lang() != 'cn' or course.kind != 1 or len(course.seeds) != 13 or previous is None
-            or getattr(fix, 'plane', None) != 100000 or not .15 <= dt <= 1.4
-            or course != Course.from_spec(minigame_spec(10077))):
-        return False
-    second, third = course.seeds[1:3]
-    return (3. <= math.dist(previous, second[:2]) <= 6.6 and math.dist(here, third[:2]) <= 2.4
-            and crossed(previous, here, second, radius=1.6, max_span=min(12., dt * 15.)))
-
-
-def _downhill_brake(distance, speed, dt, drop, down):
-    """Reserve time for the remaining descent and one delayed steering frame."""
-    descent = max(0., drop - .8) / down
-    # 19:44:52: a .52 s interval was followed by a 1.04 s gap at the
-    # marker. A fast screenshot just before OCR is a poor lag estimate.
-    reaction = min(.8, max(.6, dt)) + FlyMotion.INPUT_LAG
-    return distance <= 2.4 + speed * (descent + reaction)
-
-
-def _third_descent(ui, previous, fix, dt, height, seed, down, reason=None):
-    """PL12081, after the second pickup. Adjust steering only on the inbound slope."""
-    from tasks.explore.minigames.cage_route import _floor, _samples
-    from tasks.explore.minigames.race_river import _flying, _valid
-
-    if (not _valid(fix) or not _flying(ui, reason=reason) or not ui._has_nav_context()
-            or not math.isfinite(height) or not ui.nav_flight_clear_of_gates(fix.plane, fix.position, seed[:2])
-            or ui.nav_gate_at(fix.plane, fix.position)):
-        return None
-    here = fix.position
-    unchanged = height, False, None
-    if (previous is None or not .2 <= dt <= 1.4 or not all(map(math.isfinite, previous))
-            or not (fix.similarity >= .85 and fix.inlier >= .5)
-            or not 288. <= here[0] <= 295. or not -597. <= here[1] <= seed[1] + 2.4):
-        return unchanged
-    speed = math.dist(previous, here) / dt
-    gap = math.dist(here, seed[:2])
-    if (not 2.5 <= speed <= 16. or math.dist(previous, seed[:2]) <= gap + .6
-            or abs(angle_diff(bearing(previous, here), 350.)) > 35.):
-        return unchanged
-    mesh = getattr(ui.nav_walk(fix.plane), 'mesh', None)
-    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
-        return None
-    # 19:44:51: dead reckoning reached 192.7 m while the only dry
-    # floor was still at 198.1 m. Do not count descent through rock.
-    floor = _floor(mesh, here)
-    if floor is None or not seed[2] <= floor <= seed[2] + 7.:
-        return unchanged
-    height = max(height, floor)
-    brake = _downhill_brake(gap, speed, dt, height - seed[2], down)
-    # A direct line from the second seed crosses the tree cutout at
-    # (289.8,-581). Only turn toward the east side while it is ahead.
-    east = (291.6, -582.4)
-    if east[1] - here[1] < 2.5:
-        return height, brake, None
-    if (ui.nav_gate_at(fix.plane, east)
-            or not ui.nav_flight_clear_of_gates(fix.plane, here, east)
-            or not ui.nav_flight_clear_of_gates(fix.plane, east, seed[:2])):
-        return None
-    for a, b in ((here, east), (east, seed[:2])):
-        for offset in (-.4, 0., .4):
-            last = None
-            for x, z in _samples(a, b, .25):
-                y = _floor(mesh, (x + offset, z))
-                if y is None or not seed[2] <= y <= seed[2] + 7. or (last is not None and abs(y - last) > .4):
-                    return height, brake, None
-                last = y
-    aim = _intercept(previous, here, east, dt)
-    if abs(angle_diff(aim, bearing(here, seed))) > 25.:
-        return height, brake, None
-    return height, brake, aim
-
-
-def _fly_race(ui, course, timer, stick, *, took_off):
-    """Keep vertical control independent of the minimap's planar steering."""
-    from tasks.explore.minigames.race_cave_launch import FirstClimb
-    from tasks.explore.minigames.race_descent import SecondDescent
-    from tasks.explore.minigames.race_fourth_bend import fourth_bend
-    from tasks.explore.minigames.race_fris_clock import departure_agrees, departure_view
-    from tasks.explore.minigames.race_fris_cone import FrisLaunch
-
-    descent = SecondDescent.for_course(course, took_off=took_off)
-    first_climb = None if took_off else FirstClimb.for_course(course)
-    slowing = False
-    retry_turn = None
-    launch_cone = FrisLaunch.for_course(course, took_off=took_off)
-    departure = None if took_off else departure_view(ui, course)
-    if not took_off and course.kind == 1 and len(course.seeds) == 23:
-        from tasks.explore.minigames.race_ridge_cone import RidgeLaunch
-
-        launch_cone = RidgeLaunch.for_course(course)
-    seeds = course.seeds
-    up = 3. if ui.nav_fly_has_stamina is True else 4.
-    down = 6.5
-    # A jump launch has some lift even at climb_s=0. This is a steering
-    # estimate only. A race that started mounted already has a spawn height.
-    height = course.start[2] + (1.5 if took_off else 0.)
-    rate = 0.
-    index = 0
-    previous = None
-    last_time = timer.current_time()
-    pending = None
-    predicted = None
-    revisit = None
-    retried = False
-    backtrack = None
-    vertical_return = 0.
-    retry_lift = 0.
-    approach = None
-    lost = Timer(2.5)
-    last_score = None
-    early_pair = None
-    first_pass = None
-    deadline = last_time + 16.
-    launch = None
-    low = False
-    recheck = False
-    if not took_off and course.kind == 1 and len(seeds) in (8, 13):
-        if len(seeds) == 13:
-            from tasks.explore.minigames.race_fris_first import fris_first
-
-            first = fris_first(ui, course, timer, stick)
-        else:
-            from tasks.explore.minigames.race_ascent import first_ascent
-
-            first = first_ascent(ui, course, timer, stick)
-
-        if first is False:
-            return False
-        if first:
-            index = last_score = 1
-            height = seeds[0][2]
-            last_time = timer.current_time()
-            deadline = last_time + 16.
-            logger.info(f'T02: confirmed the first pickup at 1/{len(seeds)} from {course.start}')
-            if len(seeds) == 13:
-                from tasks.explore.minigames.race_fris_lift import fris_lift_second
-
-                passed = fris_lift_second(ui, course, timer, stick, last_time)
-                if passed is False:
-                    return False
-                if passed:
-                    index = last_score = 2
-                    height = seeds[1][2]
-                    last_time = timer.current_time()
-                    deadline = last_time + 16.
-                    logger.info('T02 pl=20116: confirmed second pickup at 2/13')
-    for _ in ui.loop(skip_first=False):
-        now = timer.current_time()
-        dt = now - last_time
-        last_time = now
-        if timer.reached() or now > deadline or dt > 2.5:
-            return False
-        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
-            return False
-        active = _active(ui)
-        if active:
-            if not ui.is_flying() or ui.is_fly_up_locked():
-                return False
-            stamina = ui.flight_stamina()
-            if stamina is not None and stamina < ui.FLY_STAMINA_LAND_MIN:
-                stick.release()
-                stick.fly_vertical_release()
-                if (stamina == 0. and not took_off and course.kind == 1 and not low and index == 2 and not rate
-                        and previous is not None and retried and predicted is None and pending is None
-                        and last_score == 2 and ui.nav_fly_has_stamina is False):
-                    from tasks.explore.minigames.race_third_flash import verify_retry
-
-                    if not verify_retry(ui, course, timer, previous, deadline):
-                        return False
-                    low = True
-                    previous = approach = last_score = None
-                    last_time = timer.current_time()
-                    continue
-                if (stamina == 0. and not took_off and course.kind == 0 and not low and not index and not rate
-                        and previous is not None and not retried and predicted is None and pending is None
-                        and ui.nav_fly_has_stamina is False):
-                    from tasks.explore.minigames.race_flash import review_first_arc, verify_first_orb
-
-                    reviewed = review_first_arc(ui, course, timer, previous, deadline)
-                    if reviewed is False:
-                        return False
-                    if reviewed:
-                        low = True
-                        previous = approach = last_score = None
-                        last_time = timer.current_time()
-                        continue
-                    if not verify_first_orb(ui, course, timer, previous):
-                        return False
-                    logger.info('T02 pl=10053: 1/13 confirmed after the first pickup flash')
-                    index = last_score = 1
-                    height = seeds[0][2]
-                    low = True
-                    previous = approach = None
-                    last_time = timer.current_time()
-                    deadline = last_time + 16.
-                    continue
-                # PL12061: orange ground during the countdown produced
-                # one empty reading. Release and reacquire two clean
-                # frames only on a previously verified stamina-free mount.
-                if low or ui.nav_fly_has_stamina is not False or index or rate or previous is not None:
-                    return False
-                low = recheck = True
-                launch = None
-                continue
-            if recheck:
-                recheck = False
-                continue
-        # A long screenshot still leaves the vertical contact held for its
-        # entire duration. Estimate where it will be when release takes effect.
-        before = height
-        height += rate * dt
-        opening = (active and not took_off and index <= 1 and now <= 7.
-                   and math.dist(course.start, seeds[0]) <= 6.)
-        fix = ui.minimap.update(ui.device.image, rotation=opening)
-        camera = fix.camera if fix.position is not None else None
-        valid = fix.position is not None and fix.local and fix.similarity >= .68 and fix.inlier >= .42
-        if (launch_cone is not None and active and index == 0 and not retried
-                and (now <= 7. or (course.kind == 1 and len(seeds) == 23 and now <= deadline - 9.))
-                and valid and camera is not None):
-            camera = launch_cone.camera(ui, fix)
-        launch_score = None
-        if valid and opening and camera is None and getattr(fix, 'rotation', None) is not None:
-            # PL10077: the cone disappeared behind a map icon, but
-            # the arrow stayed at 161–162° on the first marked orb.
-            camera = _launch_heading(fix, launch, course)
-            launch = fix.position, fix.rotation
-            if camera is not None:
-                launch_score = _score(ui, len(seeds))
-                if launch_score != 1:
-                    camera = None
-        else:
-            launch = None
-        if departure is not None and valid and camera is not None:
-            # Keep both contacts up on a reflected heading. Reuse the
-            # ordinary lost-fix timeout and require a fresh camera reading.
-            if departure_agrees(departure, ui.device.image, fix):
-                departure = None
-            else:
-                if not lost.started():
-                    logger.info(f'T02: waiting for a fresh launch view at {fix.position}, '
-                                f'clock heading={departure[0].camera:.1f}°, current={camera:.1f}°')
-                camera = None
-        if not valid or camera is None:
-            stick.release()
-            stick.fly_vertical_release()
-            previous = last_score = None
-            rate = 0.
-            if (not active or first_pass is not None or early_pair is not None
-                    or revisit is not None or retry_lift or lost.start().reached()):
-                return False
-            continue
-        lost.clear()
-        ui.device.stuck_record_clear()
-        here = fix.position
-        stick.camera = (camera + GotoController.CONE_OFFSET) % 360.
-        seed = revisit if revisit is not None and retried else seeds[index]
-        distance = math.dist(here, seed[:2])
-        if retry_lift and (distance > 1.4 or dt > .95 or getattr(fix, 'plane', None) != 100000):
-            return False
-        span = min(18., max(2.4, dt * FlyMotion.SPEED_MAX))
-        crossing = crossed(previous, here, seed, max_span=span)
-        through = crossing and _air_crossing(previous, here, before, height, seed, span)
-        if not active:
-            # The natural transition may clear the HUD on contact. The
-            # caller still requires the separate finish-line reward check.
-            # The last contact can stop movement halfway through a long
-            # descent. Require the current vertical interval to overlap
-            # the pickup band and actual proximity in the horizontal plane.
-            low, high = sorted((before, height))
-            return (index == len(seeds) - 1 and predicted is None
-                    and (through or (distance <= 2.4 and low - 2.4 <= seed[2] <= high + 2.4)))
-        score = None
-        if (not index and not took_off and course.kind == 0 and not low and not rate and not crossing
-                and previous is not None and last_score == 0 and not retried and pending is None
-                and predicted is None and 1.1 <= dt <= 1.65):
-            from tasks.explore.minigames.race_flash import long_first_pass
-
-            if long_first_pass(course, previous, fix, dt, height):
-                # The launch crossed the first orb between two slow
-                # screenshots. Release before OCR, then use a second
-                # live 1/13 for the usual stable-score path below.
-                stick.release()
-                stick.fly_vertical_release()
-                if _score(ui, len(seeds)) != 1:
-                    return False
-                first_pass = here, ui.device.image[120:540:8, 240:1060:8].copy()
-                previous, last_score = None, 1
-                continue
-        if (distance <= 8. or crossing or pending is not None or predicted is not None or backtrack is not None
-                or early_pair is not None
-                or revisit is not None
-                or last_score == index + 1):
-            score = launch_score if launch_score is not None else _score(ui, len(seeds))
-        stable = score is not None and score == last_score
-        if first_pass is not None:
-            delta = cv2.absdiff(first_pass[1], ui.device.image[120:540:8, 240:1060:8])
-            if (not stable or score != 1 or dt > 1.8 or getattr(fix, 'plane', None) != 100000
-                    or not (fix.similarity >= .8 and fix.inlier >= .5)
-                    or math.dist(here, first_pass[0]) > 6. or not 4. <= math.dist(here, seeds[1][:2]) <= 12.
-                    or np.count_nonzero(delta.max(axis=2) > 20) < 8):
-                return False
-            first_pass = None
-            logger.info('T02 pl=10053: verified the first orb after a long frame')
-        if (not took_off and index == 1 and not retried and predicted is None and pending is None
-                and score == 3 and last_score == 1 and _opening_double(course, previous, here, dt, fix)):
-            # Do not steer back towards #2 while waiting for a fresh read.
-            stick.release()
-            stick.fly_vertical_release()
-            rate = 0.
-            early_pair = here, ui.device.image[120:540:8, 240:1060:8].tobytes()
-            previous, last_score = here, score
-            continue
-        prior_score, last_score = last_score, score
-        # A missing read may look ahead for one frame only. Do not book
-        # that pickup until the HUD catches up. If it stays behind, stop
-        # here and retry the original target rather than chaining guesses.
-        pair = (predicted is not None and score == index + 2
-                and _air_crossing(previous, here, before, height, seeds[index + 1], span))
-        if early_pair is not None:
-            if (not stable or score != 3 or getattr(fix, 'plane', None) != 100000 or dt > 1.5
-                    or math.dist(here, early_pair[0]) > 7. or math.dist(here, seeds[2][:2]) > 6.
-                    or early_pair[1] == ui.device.image[120:540:8, 240:1060:8].tobytes()):
-                return False
-            early_pair = None
-            previous = None
-            pair = True
-            height = seeds[2][2]
-            logger.info('T02 pl=10077: confirmed 1/13 to 3/13 across the opening pair')
-        pickup = pair or (score == index + 1 and (crossing or stable or predicted is not None))
-        # SecondDescent is restricted to the verified CN 12081 layout.
-        # Check the ground only after making the normal pickup decision.
-        slope_aim = None
-        downhill = (descent is not None and (index == 2 or (index == 1 and pickup and score == 2))
-                    and predicted is None and not retried and pending is None
-                    and previous is not None and math.dist(previous, here) > .6
-                    and getattr(fix, 'plane', None) == 100000 and callable(getattr(ui, '_has_nav_context', None)))
-        if downhill:
-            frame = ui.device.image
-            rejected = []
-            leg = _third_descent(ui, previous, fix, dt, height, seeds[2], down, rejected.append)
-            checked = timer.current_time()
-            if (frame is not ui.device.image or timer.reached()
-                    or checked > deadline or checked - now > 2.5):
-                return False
-            if leg is None:
-                if (rejected != ['plate'] or index != 2 or score is not None or prior_score != 2
-                        or rate != -down or vertical_return or retry_lift or backtrack or revisit or crossing):
-                    return False
-                resumed = descent.wait_third(ui, course, timer, stick, previous, fix, dt, height, now, deadline)
-                if resumed is None:
-                    return False
-                now, fix, leg = resumed
-                last_time = now
-                here = fix.position
-                previous = None
-                rate = 0.
-                distance = math.dist(here, seed[:2])
-                stick.camera = (fix.camera + GotoController.CONE_OFFSET) % 360.
-            height, brake, slope_aim = leg
-            if brake and not slowing:
-                logger.info(f'T02 pl=12081: slow on descent at {here}, height={height:.1f}m')
-                slowing = True
-        if pickup:
-            # PL10077: after a provisional crossing at #4 the HUD stayed
-            # at 3/13 for two frames. The fourth pickup only registered
-            # within .56m of #5. Keep the lower orb as a retry candidate.
-            revisit = (seed if pending is not None and not retried and not pair and stable
-                       and _late_flight_pair(course, index, here, height) else None)
-            if retry_lift:
-                # Only a new count near the same orb can re-anchor the steering estimate.
-                height = seed[2]
-                retry_lift = 0.
-            index = score
-            logger.info(f'T02: flight HUD {index}/{len(seeds)} at {here}, estimated height={height:.1f}m')
-            if index == len(seeds):
-                return True
-            if (launch_cone is not None and course.kind == 2 and index == 1 and not took_off
-                    and not retried and predicted is None):
-                from tasks.explore.minigames.race_fris_second import fris_second
-
-                passed = fris_second(ui, course, timer, stick, fix, height, rate, now)
-                if passed is False:
-                    return False
-                if passed:
-                    index = last_score = 2
-                    height = seeds[1][2]
-                    rate = vertical_return = retry_lift = 0.
-                    predicted = pending = backtrack = approach = previous = revisit = None
-                    retried = False
-                    last_time = timer.current_time()
-                    deadline = last_time + 16.
-                    continue
-            if index == 6 and course.kind == 2 and getattr(fix, 'plane', None) == 100000:
-                from tasks.explore.minigames.race_river import river_pass
-
-                passed = river_pass(ui, course, timer, stick, fix, height, rate)
-                if passed is False:
-                    return False
-                if passed:
-                    index = last_score = 7
-                    height = seeds[index - 1][2]
-                    rate = vertical_return = retry_lift = 0.
-                    predicted = pending = backtrack = approach = previous = revisit = None
-                    retried = False
-                    last_time = timer.current_time()
-                    deadline = last_time + 16.
-                    continue
-            seed = seeds[index]
-            distance = math.dist(here, seed[:2])
-            predicted = pending = backtrack = approach = None
-            if revisit is not None:
-                pending = now
-            vertical_return = 0.
-            retried = False
-            deadline = now + 16.
-        elif predicted is not None:
-            pending, predicted = predicted, None
-        elif (descent is not None and index == 1 and pending is None and not retried
-              and descent.return_crossing(ui, fix, previous, dt, score, stable)):
-            pending = now
-        elif (pending is None and index + 1 < len(seeds) and not retried
-              and ((score is None and through)
-                   or (score == index + 1 and crossed(previous, here, seed, radius=3., max_span=span)))):
-            # PL10053: 1/13 appeared 2.62m beyond the first orb. Allow
-            # one provisional turn only. Verify again even outside 8m.
-            logger.info(f'T02: predicted flight crossing {index + 1}, awaiting HUD')
-            predicted = now
-            seed = seeds[index + 1]
-            distance = math.dist(here, seed[:2])
-        elif (distance <= 1.4 and backtrack is None and not vertical_return and pending is None
-              and (height >= seed[2] + retry_lift - 1.15 if retry_lift else abs(height - seed[2]) <= 1.15)):
-            pending = now
-        if pending is not None:
-            stick.release()
-            stick.fly_vertical_release()
-            rate = 0.
-            previous = None
-            if (now == pending and index == 4 and score == 4 and course.kind == 2
-                    and not took_off and not retried and revisit is None and predicted is None):
-                from tasks.explore.minigames.race_river_fifth import retry_fifth
-
-                passed = retry_fifth(ui, course, timer, stick, fix, height, now, deadline)
-                if passed is False:
-                    return False
-                if passed:
-                    index = last_score = 5
-                    height = seeds[4][2]
-                    rate = vertical_return = retry_lift = 0.
-                    predicted = pending = backtrack = approach = previous = revisit = None
-                    retried = False
-                    last_time = timer.current_time()
-                    deadline = last_time + 16.
-                    continue
-            if now - pending > 3.5:
-                return False
-            if now - pending < 1.3 or not stable:
-                continue
-            if score != index or (retried and revisit is None):
-                return False
-            pending = None
-            # Re-enter from the measured inbound leg. A vertical stack
-            # (PL20134 seeds 12/13) has no horizontal approach to retrace.
-            if revisit is not None:
-                if distance > 2.4:
-                    return False
-                if not retried:
-                    # The count stayed one short over the upper orb.
-                    # Estimate height from this contact for steering
-                    # only. Do not book either orb without a HUD change.
-                    height = seeds[index][2]
-                    seed = revisit
-                    logger.info(f'T02: checking lower seed {index} from {here} at HUD {score}/{len(seeds)}')
-                else:
-                    # The first increment might have been late. Return
-                    # to the upper orb once if the lower one was empty.
-                    revisit = None
-                    seed = seeds[index]
-                distance = math.dist(here, seed[:2])
-            elif distance <= 2.4:
-                if (ui.nav_fly_has_stamina is False and dt <= .95 and abs(height - seed[2]) <= 1.15
-                        and getattr(fix, 'plane', None) == 100000 and _climb_retry(course, index, distance)):
-                    # PL12061 climbs 139m. A 2.5% rate error leaves the mount
-                    # 3.5m off despite a centred minimap fix. Spend the existing
-                    # single retry crossing the height band instead of flying
-                    # out and back at the height that already missed.
-                    retry_lift = 3.5
-                    vertical_return = -down
-                elif approach is not None:
-                    backtrack = approach
-                elif index and abs(seeds[index - 1][2] - seed[2]) > 4.:
-                    vertical_return = up if seeds[index - 1][2] > seed[2] else -down
-                else:
-                    return False
-            retried = True
-            if revisit is None:
-                logger.info(f'T02: flight retry seed {index + 1} at {here}')
-                if index in (1, 4) and not took_off and not retry_lift and not vertical_return and backtrack is None:
-                    from tasks.explore.minigames.race_turn import RetryTurn
-
-                    retry_turn = RetryTurn.for_course(course, index)
-        if backtrack is not None:
-            if math.dist(here, backtrack) > 14.:
-                return False
-            if distance <= 3.:
-                stick.steer(bearing(here, backtrack), run=False)
-                previous = None
-                continue
-            backtrack = None
-        if predicted is None and 3.5 <= distance <= 12.:
-            approach = here
-        if (index == 2 and course.kind == 1 and not took_off and not retried and predicted is None
-                and seed == seeds[2] and fourth_bend(ui, course, previous, fix, dt, height, score)):
-            stick.release()
-            stick.fly_vertical_release()
-            rate = 0.
-            previous = here
-            continue
-        delta = seed[2] - height + retry_lift
-        # A single slow frame of diving can exceed the pickup's diameter.
-        # Release at the nearer frame boundary and pace approach to the
-        # vertical travel still required, especially on the steep PL12061.
-        desired = up if delta > .7 else -down if delta < -.8 else 0.
-        if (first_climb and not index and not retried and predicted is None and revisit is None
-                and not vertical_return and seed == seeds[0]):
-            frame = ui.device.image
-            level = first_climb.check(ui, fix, previous, now, dt, rate > 0.)
-            checked = timer.current_time()
-            if (level is None or frame is not ui.device.image or timer.reached()
-                    or checked > deadline or checked-now > 1.):
-                return False
-            if level:
-                if rate > 0.:
-                    logger.info(f'T02 pl=10107: end the first climb at {distance:.1f}m from the orb')
-                desired = 0.
-        if downhill and index == 2 and slowing and distance <= 1.4 and abs(delta) < 1.5:
-            # Do not keep descending through another one-second frame.
-            # This releases both contacts without inferring a pickup.
-            desired = 0.
-        if vertical_return:
-            if abs(seed[2] - height) < 3.5:
-                desired = vertical_return
-            else:
-                vertical_return = 0.
-        if desired != rate:
-            stick.fly_vertical_release()
-            if desired > 0.:
-                stick.fly_up_hold()
-            elif desired < 0.:
-                stick.fly_down_hold()
-            rate = desired
-        if rate:
-            stick.action_keepalive()
-        if distance < 1.4 or retry_lift:
-            stick.release()
-        else:
-            climb_time = max(0., abs(delta) - .8) / (up if delta > 0 else down)
-            run = distance >= 5. and distance >= 10. * climb_time
-            aim = _intercept(previous, here, seed, dt)
-            if downhill and index == 2 and predicted is None:
-                run = run and not slowing
-                if slope_aim is not None:
-                    aim = slope_aim
-            if (index == 2 and course.kind == 0 and not took_off and not retried
-                    and predicted is None and seed == seeds[2]):
-                from tasks.explore.minigames.race_third import third_aim
-
-                aim, run = third_aim(ui, course, previous, fix, dt, height, aim, run)
-            if (index == 3 and course.kind == 0 and not took_off and not retried
-                    and predicted is None and seed == seeds[3]):
-                from tasks.explore.minigames.race_fourth import fourth_aim
-
-                aim = fourth_aim(ui, course, previous, fix, dt, height, aim)
-            if (index == 3 and course.kind == 2 and not took_off and not retried
-                    and predicted is None and seed == seeds[3]):
-                from tasks.explore.minigames.race_river_drop import river_drop_aim
-
-                inbound = river_drop_aim(ui, course, previous, fix, dt, height, aim, run)
-                if inbound is None:
-                    return False
-                aim, run = inbound
-            if descent is not None and index <= 1 and predicted is None:
-                aim, run = descent.steer(ui, fix, previous, dt, index, score, retried, aim, run)
-            if (index == 4 and course.kind == 2 and len(seeds) == 16 and not took_off and not retried
-                    and predicted is None and revisit is None and seed == seeds[4]):
-                from tasks.explore.minigames.race_river import river_fifth_run
-
-                frame = ui.device.image
-                started = timer.current_time()
-                run = river_fifth_run(ui, course, previous, fix, dt, height, score, run, stable=stable)
-                checked = timer.current_time()
-                if (run is None or frame is not ui.device.image or timer.reached() or checked > deadline
-                        or checked - started > .5 or checked - now > .8):
-                    return False
-            if (descent is not None and index == 4 and predicted is None
-                    and revisit is None and seed == seeds[4]):
-                from tasks.explore.minigames.race_descent_turn import brake_fifth
-
-                frame = ui.device.image
-                started = timer.current_time()
-                run = brake_fifth(ui, course, previous, fix, dt, height, score, run,
-                                  retried=retried, vertical=bool(rate or vertical_return))
-                checked = timer.current_time()
-                if (run is None or frame is not ui.device.image or timer.reached() or checked > deadline
-                        or checked - started > .5 or checked - now > .8):
-                    return False
-            if (retry_turn is not None and index == retry_turn.index and retried and not rate and not vertical_return
-                    and predicted is None and revisit is None and seed == retry_turn.seed):
-                frame = ui.device.image
-                run = retry_turn.observe(ui, fix, previous, now, dt, height, score, run)
-                checked = timer.current_time()
-                if (run is None or frame is not ui.device.image or timer.reached()
-                        or checked > deadline or checked - now > 2.5):
-                    return False
-            stick.steer(aim, run=run)
-        previous = here
-    return False
+        if previous is not None and 0 < previous - left <= 3:
+            logger.info(f'T02 pl={spec.id}: clock running at {text}')
+            return True
+        previous = left
+    logger.info(f'T02 pl={spec.id}: clock not confirmed, starting anyway')
+    return True
 
 
 def _race(ui, course: Course, timer: Timer) -> bool:
     """Hold the mount through the course without routing around seeds or dismounting at each point."""
     flying = course.kind == 1
-    took_off = False
     if ui.is_mounted() and (not flying or ui.is_flying()):
-        # 10039 started on the player's winged mount, even on a 奔腾 course.
+        # 10039 started on the player's winged mount, even on a 奔腾 course. PL10041, PL12081,
+        # PL20018 and PL20040 hand over a flying mount on water and ground courses: fly those
+        # too, through the seeds' heights. A swimming or running mount stays on the ground loop.
         ui.nav_riding = True
         ui.nav_flying = ui.is_flying()
-        # PL10041 is categorized as water, but the game starts the player
-        # airborne. The fourth orb is 16.53m below the third. Passing over
-        # it twice left 3/16 unchanged. Never launch or climb from a
-        # swimming mount just because the course has a waterfall.
-        # PL12081 likewise starts in the air on a ground course. The
-        # first orb was 3.86m below spawn even though its planar miss
-        # was just .24m. Check the actual controls before changing axes.
-        if (not flying and ui.nav_flying and ui.is_fly_up_visible()
-                and any(abs(a[2] - b[2]) > 3.5 for a, b in zip((course.start, *course.seeds), course.seeds))):
-            flying = True
-            logger.info('T02: both flight controls visible on a multi-level course')
-        logger.info('T02: already mounted at countdown')
+        flying = ui.nav_flying
+        logger.info(f'T02: already mounted at countdown, flying={flying}')
     elif flying:
         if not ui.fly_takeoff(climb_s=0, heading=bearing(course.start, course.seeds[0])):
             return False
-        took_off = True
     elif not ui.mount_set(True):
         return False
     motion = FlyMotion if flying else MountMotion
@@ -1219,7 +516,8 @@ def _race(ui, course: Course, timer: Timer) -> bool:
     pair_seen = None
     flanked = set()
     missed = Timer(1.3)
-    retried = set()
+    # Seed index -> returns for it. PL10039 gave up at 14/15 after one return with 76 s left.
+    retried = {}
     approaches = {}
     final = None
     brakes = {}
@@ -1230,7 +528,9 @@ def _race(ui, course: Course, timer: Timer) -> bool:
     try:
         with ui.joystick as stick:
             if flying:
-                return _fly_race(ui, course, timer, stick, took_off=took_off)
+                from tasks.explore.minigames.race_pilot import fly_course
+
+                return fly_course(ui, course, timer, stick)
             for _ in ui.loop(skip_first=False):
                 elapsed = timer.current_time()
                 if timer.reached():
@@ -1283,23 +583,24 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     last_score = score
                     if stable and score == len(course.seeds):
                         return True
-                    if elapsed - final > 3.5:
-                        return False
-                    if not stable or elapsed - final < 1.3:
+                    waited = elapsed - final
+                    if waited <= 3.5 and (not stable or waited < 1.3):
                         continue
-                    if index in retried and score == index and _late_finish(course, here, score, fix):
+                    if (waited <= 3.5 and index in retried and score == index
+                            and _late_finish(course, here, score, fix)):
                         # At 03:58:50 the HUD was still 14/15 after 1.6 s.
                         # When the player stopped by the penultimate orb three
-                        # finish indicators appeared. Retain the 3.5 s cap
-                        # and wait for an actual count or world transition.
+                        # finish indicators appeared. Wait up to 3.5 s for an
+                        # actual count or world transition, then return again.
                         continue
-                    if score != index or index in retried or not fix.local:
+                    if score != index or retried.get(index, 0) >= SEED_RETRIES or not fix.local:
                         return False
-                    retried.add(index)
+                    retried[index] = retried.get(index, 0) + 1
                     if (math.dist(here, course.seeds[index][:2]) <= 2.4
                             and not _recross(stick, ui, course, index, approaches.get(index), timer)):
                         return False
-                    logger.info(f'T02: HUD {score}/{len(course.seeds)}, retrying the final seed once')
+                    logger.info(f'T02: HUD {score}/{len(course.seeds)}, retrying the final seed '
+                                f'({retried[index]}/{SEED_RETRIES})')
                     final = previous = controller = braking = None
                     confirmed = score
                     missed.clear()
@@ -1350,12 +651,12 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                     if score is not None and score == last_score and confirmed <= score <= index + 1:
                         confirmed = score
                         if confirmed < index and missed.start().reached():
-                            if confirmed in retried:
+                            if retried.get(confirmed, 0) >= SEED_RETRIES:
                                 logger.warning(f'T02: seed {confirmed + 1} still missing on the HUD')
                                 return False
                             logger.info(f'T02: HUD {confirmed}/{len(course.seeds)}, returning for seed {confirmed + 1} '
                                         f'from {here}')
-                            retried.add(confirmed)
+                            retried[confirmed] = retried.get(confirmed, 0) + 1
                             index = confirmed
                             controller = previous = None
                             braking = None
@@ -1462,13 +763,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                         logger.info(f'T02: steering into seed {index + 1} during boost from {here}')
                 overshot = not advanced and _overshot(previous, here, seed)
                 travel = bearing(previous, here) if previous and math.dist(previous, here) > 1 else None
-                compensate = ground or (course.kind == 2 and ui.nav_flying and index - 1 in course.boosts)
-                aim = _intercept(previous, here, seed, interval) if compensate and fix.local else None
-                if (index == 1 and course.kind == 2 and ui.nav_flying
-                        and index not in brakes and confirmed == score == 1):
-                    from tasks.explore.minigames.race_bend import water_bend_aim
-
-                    aim = water_bend_aim(ui, course, previous, fix, interval, aim)
+                aim = _intercept(previous, here, seed, interval) if ground and fix.local else None
                 previous = here
                 if controller is None:
                     waypoint = Waypoint(seed[:2], threshold=2.4, height=seed[2], precise=True, timeout=15.0)
@@ -1516,28 +811,11 @@ def mount_race(ui, spec: MinigameSpec) -> str:
         return FAILED
     logger.info(f'T02 pl={spec.id}: {len(course.seeds)} seeds, gold {course.gold}s, course limit {course.limit}s')
     ui._mg_active_race = course
-    timer = Timer(course.limit).start()
     try:
-        if spec.id == 20134 and game_lang() == 'cn' and ui.is_mounted() and ui.is_flying():
-            from tasks.explore.minigames.race_20134_clock import wait_ridge_clock
-
-            if not wait_ridge_clock(ui, spec, course):
-                return FAILED
-        # 10107 also supplies a flying mount during the countdown. Holding
-        # the stick across 3-2-1 left it at the start for the full 16s.
-        if (game_lang() == 'cn' and ((spec.id in (10077, 10107, 10117, 12061, 20116) and course.kind == 1)
-                                     or (spec.id == 12081 and course.kind == 0
-                                         and ui.is_fly_up_visible() and not ui.is_fly_up_locked()))
-                and ui.is_mounted() and ui.is_flying() and not _wait_flight_clock(ui, spec, course)):
-            logger.warning(f'T02 pl={spec.id}: could not confirm the starting clock')
+        if not _wait_clock(ui, spec, course):
             return FAILED
-        if (spec.id in (10041, 20017, 20018, 20040, 20042, 20118)
-                and (spec.id != 10041 or ui.is_fly_up_visible())
-                and game_lang() == 'cn' and ui.is_mounted() and ui.is_flying()):
-            from tasks.explore.minigames.race_fris_clock import wait_fris_clock
-
-            if not wait_fris_clock(ui, spec, course):
-                return FAILED
+        # The game's clock starts now
+        timer = Timer(course.limit).start()
         passed = _race(ui, course, timer)
         finish_time = timer.current_time()
     finally:

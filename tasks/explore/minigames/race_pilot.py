@@ -1,0 +1,599 @@
+"""T02: fly a course seed by seed in three dimensions.
+
+The minimap gives the planar position and the camera yaw, the game data gives every seed
+in (x, z, y), and the seed counter is the only truth about which seed is next. Height is the
+one quantity the screen does not show directly. The blue guidance marker above the next seed
+shows its straight-line range, so with the planar distance from the minimap the vertical gap
+is sqrt(range^2 - planar^2). The marker's screen row gives the side: a seed under the rider
+sits on the bottom edge of the view. Dead reckoning with the measured climb and dive rates
+carries the estimate between readings, and each pickup anchors it to the seed's height.
+
+What was seen live (2026-12-14/15) and what this replaces:
+- PL10107 climbed 16 m at about 7 m/s while the old fixed 4 m/s estimate kept climbing, then
+  circled 9 m above the second seed for 16 s ("10m" marker on the bottom edge at 1.6 m planar).
+- PL10053 and PL20116 orbited a seed at 4-10 m: the turning circle at full speed was larger
+  than the gap. Brake and turn on the spot instead of chasing around it.
+- PL20134 hovered against a rock for 16 s with the stick held from the countdown. Re-press
+  the stick when it does not move, then climb over the obstacle.
+- PL12081 and PL10077 left the course on per-course guards after a correct pickup.
+"""
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from assets.base.popup.asset import POPUP_CONFIRM
+from assets.explore.race.asset import MG_RACE_SEED
+from module.base.button import get_button
+from module.device.control import TouchBuilder
+from tasks.explore.minigames.race import _active, _score
+from tasks.explore.minigames.race_ascent import OCR_SEED_METRES
+from tasks.map.control.joystick import CONTACT_ACTION, FLY_DOWN_BUTTON, FLY_UP_BUTTON
+from tasks.map.control.waypoint import FlyMotion, GotoController
+from tasks.map.resource.resource import angle_diff, bearing
+
+MARKER_SEARCH = (0, 60, 1280, 640)
+# A seed out of the view puts its marker on this ellipse, centre and half axes in px. Fitted on
+# 27 attempts: y=132 at the top, 600 at the bottom centre, 552 at x=894, x=225 and x=1047 at the sides.
+MARKER_EDGE = (640, 366, 418, 234)
+# Vertical focal length: 60 degrees over 720 px
+FOCAL = 623.5
+# The flight camera: pitch down, degrees, and distance behind the rider, metres
+CAMERA_PITCH = 7.5
+CAMERA_BACK = 6.
+# A seed registers within this distance of the rider, in metres
+PICKUP = 2.
+# Vertical rates of the flight buttons, m/s. Measured live and corrected by every marker reading
+CLIMB = 6.5
+DIVE = 6.5
+
+
+@dataclass(frozen=True)
+class Marker:
+    x: int
+    y: int
+    metres: int | None
+
+    @property
+    def edge(self):
+        """Normalised position on the edge ellipse, None while the seed is in view"""
+        cx, cy, a, b = MARKER_EDGE
+        u, v = (self.x - cx) / a, (self.y - cy) / b
+        radius = math.hypot(u, v)
+        return (u / radius, v / radius) if radius >= .95 else None
+
+    @property
+    def bottom(self):
+        """The seed is out of the view under the rider"""
+        edge = self.edge
+        return edge is not None and edge[1] > .6
+
+    @property
+    def top(self):
+        """The seed is out of the view over the rider"""
+        edge = self.edge
+        return edge is not None and edge[1] < -.6
+
+
+def read_markers(image):
+    """Every blue seed marker on screen with the distance printed under it."""
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return []
+    hits = get_button(MG_RACE_SEED).match_multi(image, similarity=.85, search=MARKER_SEARCH)
+    markers = []
+    for hit in hits[:3]:
+        x1, y1, x2, y2 = hit.area
+        x, y = (x1 + x2) // 2, (y1 + y2) // 2
+        metres = None
+        label = image[y + 11:y + 28, x - 20:x + 20]
+        if label.shape == (17, 40, 3):
+            canvas = np.zeros((100, 240, 3), dtype=np.uint8)
+            canvas[8:93, 20:220] = cv2.resize(label, (200, 85), interpolation=cv2.INTER_CUBIC)
+            text = OCR_SEED_METRES.ocr_single_line(canvas).replace(' ', '')
+            match = re.fullmatch(r'(\d{1,3})m', text)
+            if match:
+                metres = int(match[1])
+        markers.append(Marker(x, y, metres))
+    return markers
+
+
+def marker_rise(marker, forward):
+    """
+    Height of the seed over the rider from the marker's screen row, metres, or None on the edge.
+
+    Fitted on marker readings just after pickups on seven courses, where the rider is at the
+    last seed's height (2026-12-15, 34 readings, residual 16-23 px): the camera looks 7.5 degrees
+    down from 6 m behind the rider, at the rider's height.
+    """
+    if marker.edge is not None:
+        return None
+    angle = math.atan((marker.y - 360) / FOCAL) + math.radians(CAMERA_PITCH)
+    return -(forward + CAMERA_BACK) * math.tan(angle)
+
+
+def vertical_gap(metres, planar):
+    """Bounds of the unsigned vertical gap from a rounded range and a planar distance, metres."""
+    low = max(0., metres - .5) ** 2 - (planar + .8) ** 2
+    high = (metres + .5) ** 2 - max(0., planar - .8) ** 2
+    if high < 0.:
+        return None
+    return math.sqrt(max(0., low)), math.sqrt(high)
+
+
+class Altitude:
+    """
+    Rider height from dead reckoning with the flight buttons, anchored at every pickup and
+    corrected by the marker: its row gives the side and a first value, its range bounds the gap.
+    The climb and dive rates are fitted on the height between pickups.
+    """
+
+    def __init__(self, height, climb=CLIMB, dive=DIVE):
+        self.height = float(height)
+        self.climb, self.dive = climb, dive
+        # Seconds of climb and dive since the last pickup, and the fitted equations
+        self.up = self.down = 0.
+        self.anchored = None
+        self.rows = []
+        # Error of the row reading: offset plus slope with the depth, fitted after pickups
+        self.samples = []
+        self.offset = self.slope = 0.
+
+    def move(self, direction, seconds):
+        if direction > 0:
+            self.height += self.climb * seconds
+            self.up += seconds
+        elif direction < 0:
+            self.height -= self.dive * seconds
+            self.down += seconds
+
+    def anchor(self, height):
+        """A pickup puts the rider at the seed's height. The climb since the last one fits the rates."""
+        height = float(height)
+        if self.anchored is not None and self.up + self.down >= .5:
+            self.rows.append((self.up, self.down, height - self.anchored))
+            self._fit()
+        self.height = self.anchored = height
+        self.up = self.down = 0.
+
+    def _fit(self):
+        """Least squares on climb * up - dive * down = rise, pulled towards the default rates."""
+        weight = 2.
+        a11 = weight + sum(u * u for u, _, _ in self.rows)
+        a22 = weight + sum(d * d for _, d, _ in self.rows)
+        a12 = -sum(u * d for u, d, _ in self.rows)
+        b1 = weight * CLIMB + sum(u * r for u, _, r in self.rows)
+        b2 = weight * DIVE - sum(d * r for _, d, r in self.rows)
+        det = a11 * a22 - a12 * a12
+        if det <= 0:
+            return
+        self.climb = min(12., max(3., (b1 * a22 - a12 * b2) / det))
+        self.dive = min(12., max(3., (a11 * b2 - a12 * b1) / det))
+
+    def calibrate(self, marker, forward, seed):
+        """
+        Just after a pickup the rider is at the last seed's height. A row reading then shows the
+        error of the camera model on this course: a different pitch or camera height.
+        """
+        rise = marker_rise(marker, forward)
+        if rise is None or self.anchored is None:
+            return
+        depth = forward + CAMERA_BACK
+        self.samples.append((depth, rise - (seed[2] - self.height)))
+        # Least squares on offset + slope * depth = error, with priors of 1 m and 3 degrees
+        sr, sa, sb = 1.2, 1., .05
+        a11 = len(self.samples) / sr ** 2 + 1 / sa ** 2
+        a12 = sum(d for d, _ in self.samples) / sr ** 2
+        a22 = sum(d * d for d, _ in self.samples) / sr ** 2 + 1 / sb ** 2
+        b1 = sum(e for _, e in self.samples) / sr ** 2
+        b2 = sum(d * e for d, e in self.samples) / sr ** 2
+        det = a11 * a22 - a12 * a12
+        self.offset = (b1 * a22 - a12 * b2) / det
+        self.slope = (a11 * b2 - a12 * b1) / det
+
+    def measure(self, seed, planar, marker, forward):
+        """
+        Correct the estimate with a marker reading.
+
+        Args:
+            seed: (x, z, y)
+            planar: Planar distance to the seed, metres
+            marker (Marker):
+            forward: Planar distance to the seed along the camera's view, metres
+
+        Returns:
+            float: Correction applied, metres
+        """
+        if marker is None:
+            return 0.
+        target = seed[2]
+        before = self.height
+        rise = marker_rise(marker, forward)
+        side = None
+        if rise is not None:
+            rise -= self.offset + self.slope * (forward + CAMERA_BACK)
+            # Two thirds of the way to the row's reading. Its error grows with the depth.
+            sigma = .4 + (forward + CAMERA_BACK) * 20. / FOCAL
+            self.height += .66 * (target - rise - self.height)
+            if abs(rise) > max(1., 1.5 * sigma):
+                side = 1 if rise > 0 else -1
+        elif marker.bottom:
+            side = -1
+        elif marker.top:
+            side = 1
+        bounds = vertical_gap(marker.metres, planar) if marker.metres is not None else None
+        if bounds is not None:
+            low, high = bounds
+            if marker.top or marker.bottom:
+                # Out of the view above or below: not level with the rider
+                low = min(high, max(low, 1.))
+            under = (target - high, target - low)
+            over = (target + low, target + high)
+            if side is None:
+                interval = min((under, over), key=lambda b: _outside(self.height, b))
+            else:
+                interval = under if side > 0 else over
+            self.height = min(max(self.height, interval[0]), interval[1])
+        elif side is not None and (target - self.height) * side < 0:
+            # The seed is on the other side of the estimate: at least level with it
+            self.height = target
+        return self.height - before
+
+
+def _outside(value, bounds):
+    low, high = bounds
+    return max(0., low - value, value - high)
+
+
+class CameraFilter:
+    """The minimap cone can misread by 60-110 degrees for a frame. Follow agreeing readings only."""
+
+    JUMP = 25.
+
+    def __init__(self):
+        self.camera = None
+        self.pending = None
+
+    def update(self, reading):
+        if reading is None:
+            return self.camera
+        if self.camera is None or abs(angle_diff(reading, self.camera)) <= self.JUMP:
+            self.camera = reading if self.camera is None else (self.camera + angle_diff(reading, self.camera) / 2) % 360
+            self.pending = None
+        elif self.pending is not None and abs(angle_diff(reading, self.pending)) <= 15.:
+            self.camera, self.pending = reading, None
+        else:
+            self.pending = reading
+        return self.camera
+
+
+def fly_pulse(device, direction, seconds):
+    """Press a flight button for a measured time, shorter than a frame."""
+    button = FLY_UP_BUTTON if direction > 0 else FLY_DOWN_BUTTON
+    TouchBuilder(device, contact=CONTACT_ACTION).down(*button).commit().wait(int(seconds * 1000)).up().commit().send()
+
+
+class Pilot:
+    """Fly through every remaining seed of a course. The counter decides which seed is next."""
+
+    # Planar distance and height tolerance at a seed, metres
+    LEVEL = .8
+    # Brake and turn on the spot when the seed is this close and this far off the travel direction
+    TURN_DISTANCE = 16.
+    TURN_ANGLE = 75.
+    # Full speed only on a straight approach further than this
+    RUN_DISTANCE = 7.
+    RUN_ANGLE = 30.
+    # Seconds without planar motion while steering before pressing the stick again, then climbing
+    STALL = 1.2
+    # Seconds inside the pickup sphere without a count before the height estimate is moved out of it,
+    # and after passing through it, the counter's delay
+    MISS = .9
+    COUNT_LAG = .6
+    # Give up without any planar fix for this long
+    LOST = 3.
+    # Turn the camera after the next seed when it is this far off the view, at most this often. The
+    # marker is only on screen in front of the camera, and the height reading needs it.
+    VIEW_ANGLE = 35.
+    VIEW_INTERVAL = 1.5
+
+    def __init__(self, ui, course, timer, stick, *, index=0, height=None):
+        self.ui, self.course, self.timer, self.stick = ui, course, timer, stick
+        self.seeds = course.seeds
+        self.index = index
+        if height is None:
+            height = course.seeds[index - 1][2] if index else course.start[2]
+        self.altitude = Altitude(height)
+        self.camera = CameraFilter()
+        self.vertical = 0
+        self.accounted = 0.
+        self.previous = None
+        self.velocity = (0., 0.)
+        self.pending = None
+        self.inside = None
+        self.misses = 0
+        self.stall = None
+        self.stalls = 0
+        self.climb_over = None
+        self.frame = .4
+        self.last = None
+        self.view = None
+        self.picked = None
+
+    @property
+    def total(self):
+        return len(self.seeds)
+
+    def _count(self, score):
+        """Book the counter: one more at once, a larger jump only when read twice."""
+        if score is None or score <= self.index or score > self.total:
+            self.pending = None
+            return False
+        if score != self.index + 1 and score != self.pending:
+            self.pending = score
+            return False
+        self.pending = None
+        self.index = score
+        self.altitude.anchor(self.seeds[score - 1][2])
+        self.inside = None
+        self.misses = 0
+        return True
+
+    def _account(self, now):
+        """Dead-reckon the held flight button up to now."""
+        if self.vertical:
+            self.altitude.move(self.vertical, max(0., now - self.accounted))
+        self.accounted = now
+
+    def _set_vertical(self, want):
+        if want == self.vertical:
+            if want:
+                self.stick.action_keepalive()
+            return
+        self._account(self.timer.current_time())
+        self.stick.fly_vertical_release()
+        if want > 0:
+            self.stick.fly_up_hold()
+        elif want < 0:
+            self.stick.fly_down_hold()
+        self.vertical = want
+
+    def _release(self):
+        self.stick.release()
+        self._set_vertical(0)
+
+    def _pick(self, markers, here, seed, camera):
+        """The seed's marker: a printed range that fits the planar distance, near the expected column."""
+        planar = math.dist(here, seed[:2])
+        relative = angle_diff(bearing(here, seed), camera)
+        after = self.seeds[self.index + 1] if self.index + 1 < self.total else None
+        best = None
+        for marker in markers:
+            if marker.metres is None or not planar - 2. <= marker.metres <= planar + 60.:
+                continue
+            if after is not None and planar < 8.:
+                # Just past a pickup the marker moves on before the counter is read. A range that
+                # fits the next seed far better is that seed's marker, not a height error here.
+                height = self.altitude.height
+                here_gap = abs(marker.metres - math.hypot(planar, seed[2] - height))
+                after_gap = abs(marker.metres - math.hypot(math.dist(here, after[:2]), after[2] - height))
+                if after_gap < 3. and after_gap < here_gap - 3.:
+                    continue
+            if abs(relative) < 45. and planar > 3. and marker.edge is None:
+                column = 640 + FOCAL * math.tan(math.radians(relative))
+                if abs(marker.x - column) > 220:
+                    continue
+                score = abs(marker.x - column)
+            else:
+                score = 1000.
+            if best is None or score < best[0]:
+                best = score, marker
+        return best[1] if best else None
+
+    def _steer_vertical(self, rise):
+        if not self.ui.is_flying():
+            self._set_vertical(0)
+            return
+        want = 1 if rise > self.LEVEL else -1 if rise < -self.LEVEL else 0
+        if not want:
+            self._set_vertical(0)
+            return
+        rate = self.altitude.climb if want > 0 else self.altitude.dive
+        seconds = abs(rise) / rate
+        if seconds < self.frame:
+            # Holding through a whole frame would overshoot the seed. Press for the gap only.
+            self._set_vertical(0)
+            seconds = max(.06, seconds)
+            fly_pulse(self.ui.device, want, seconds)
+            self.altitude.move(want, seconds)
+            return
+        self._set_vertical(want)
+
+    def _steer_planar(self, here, seed, rise, now):
+        planar = math.dist(here, seed[:2])
+        speed = math.hypot(*self.velocity)
+        aim = bearing(here, seed)
+        error = angle_diff(aim, math.degrees(math.atan2(*self.velocity)) % 360) if speed > 1.5 else 0.
+        if planar <= self.LEVEL + .4:
+            # Over or under the seed: hold the position and fix the height
+            self.stick.release()
+            self.stall = None
+            return 'hold'
+        if speed > 3. and abs(error) > self.TURN_ANGLE and planar < self.TURN_DISTANCE:
+            # Inside the turning circle at speed. Chasing it orbits the seed, stop first.
+            self.stick.release()
+            self.stall = None
+            return 'brake'
+        rate = self.altitude.climb if rise > 0 else self.altitude.dive
+        climb_time = max(0., abs(rise) - self.LEVEL) / rate
+        run = planar > self.RUN_DISTANCE and abs(error) < self.RUN_ANGLE and climb_time < planar / 9.
+        if not run and speed > 3. and abs(error) < 20. and abs(rise) < self.LEVEL + .4:
+            # Already on the line through the seed and at its height: keep the speed through it
+            run = abs(planar * math.sin(math.radians(error))) < .8
+        if climb_time > planar / 3. and planar < 6.:
+            # Far too high or low for the remaining distance. Fix the height first.
+            self.stick.release()
+            self.stall = None
+            return 'lift'
+        moving = speed > .6
+        if moving or self.stick.point is None:
+            self.stall = None
+        elif self.stall is None:
+            self.stall = now
+        elif now - self.stall > self.STALL:
+            # PL20134: the stick held from the countdown did not move the rider. Press it again,
+            # and if a second press does not help either, climb over whatever is in the way.
+            self.stalls += 1
+            self.stall = None
+            self.stick.release()
+            if self.stalls >= 2 and self.ui.is_flying():
+                self.climb_over = now + 1.2
+            logger.info(f'T02: no planar motion towards seed {self.index + 1} at {here}, press again')
+            return 'stall'
+        self.stick.steer(aim, run=run)
+        return 'run' if run else 'walk'
+
+    def run(self):
+        """
+        Returns:
+            bool: If every seed was counted, or the HUD went on the last one. Inputs are released.
+        """
+        try:
+            return self._run()
+        finally:
+            self._release()
+
+    def _run(self):
+        ui, stick, total = self.ui, self.stick, self.total
+        lost = Timer(self.LOST)
+        inactive = grounded = 0
+        self.last = self.timer.current_time()
+        for _ in ui.loop(skip_first=False):
+            now = self.timer.current_time()
+            dt = now - self.last
+            self.last = now
+            if .1 <= dt <= 1.5:
+                self.frame = .7 * self.frame + .3 * dt
+            self._account(now)
+            if self.timer.reached():
+                logger.warning(f'T02: out of time at {self.index}/{total}')
+                return False
+            if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
+                return False
+            if not _active(ui):
+                # The HUD goes when the last seed registers. Anything else is a failure.
+                self._release()
+                inactive += 1
+                if inactive >= 2:
+                    return self.index >= total - 1 and self._near_last()
+                continue
+            inactive = 0
+            # A flight course cannot be finished on the ground: the mount landed or ran out of stamina
+            grounded = 0 if self.course.kind != 1 or ui.is_flying() else grounded + 1
+            if grounded >= 3:
+                logger.warning(f'T02: landed on a flight course at {self.index}/{total}')
+                return False
+            if self._count(_score(ui, total)):
+                self.picked = now
+                logger.info(f'T02: HUD {self.index}/{total} in {now:.1f}s, height {self.altitude.height:.1f}m')
+                if self.index >= total:
+                    return True
+            fix = ui.minimap.update(ui.device.image, rotation=False)
+            valid = (fix.position is not None and fix.local and fix.similarity >= .68 and fix.inlier >= .42)
+            camera = self.camera.update(fix.camera) if valid else None
+            if not valid or camera is None:
+                self._release()
+                self.previous = None
+                if lost.start().reached():
+                    logger.warning(f'T02: lost the position at {self.index}/{total}')
+                    return False
+                continue
+            lost.clear()
+            ui.device.stuck_record_clear()
+            stick.camera = (camera + GotoController.CONE_OFFSET) % 360
+            here = fix.position
+            if self.previous is not None and .05 < now - self.previous[0] <= 1.5:
+                span = now - self.previous[0]
+                step = here[0] - self.previous[1][0], here[1] - self.previous[1][1]
+                if math.hypot(*step) <= FlyMotion.SPEED_MAX * span:
+                    self.velocity = step[0] / span, step[1] / span
+            self.previous = now, here
+            seed = self.seeds[self.index]
+            planar = math.dist(here, seed[:2])
+            marker = None
+            if planar <= 45.:
+                marker = self._pick(read_markers(ui.device.image), here, seed, camera)
+                forward = max(0., planar * math.cos(math.radians(angle_diff(bearing(here, seed), camera))))
+                if (marker is not None and self.picked is not None and now - self.picked <= .8
+                        and abs(self.altitude.height - self.altitude.anchored) < 1.):
+                    self.altitude.calibrate(marker, forward, seed)
+                self.altitude.measure(seed, planar, marker, forward)
+            self._missed(seed, planar, marker, now)
+            if self.climb_over is not None and now < self.climb_over:
+                rise = 3.
+            else:
+                self.climb_over = None
+                rise = seed[2] - self.altitude.height
+            self._face(here, seed, camera, now)
+            mode = self._steer_planar(here, seed, rise, now)
+            self._steer_vertical(rise)
+            logger.info(f'T02 pilot {self.index}/{total} P={here} h={planar:.1f}m '
+                        f'y={self.altitude.height:.1f} rise={rise:+.1f} '
+                        f'M={None if marker is None else (marker.x, marker.y, marker.metres)} {mode} v={self.vertical}')
+        return False
+
+    def _face(self, here, seed, camera, now):
+        """Keep the next seed in front of the camera, so its marker and range stay readable."""
+        if math.dist(here, seed[:2]) < 3. or (self.view is not None and now - self.view < self.VIEW_INTERVAL):
+            return
+        error = angle_diff(bearing(here, seed), camera)
+        if abs(error) < self.VIEW_ANGLE:
+            return
+        turn = max(-90., min(90., .85 * error))
+        self.stick.camera_turn(turn)
+        self.view = now
+        # The next cone reading confirms the turn within the filter's tolerance
+        self.camera.camera = (camera + turn) % 360
+
+    def _missed(self, seed, planar, marker, now):
+        """
+        Through the pickup sphere by the estimate but no count: the estimate is wrong. Decide when
+        the rider leaves the sphere, or stays in it, after the counter had time to change.
+        """
+        rise = seed[2] - self.altitude.height
+        inside = planar <= PICKUP and math.hypot(planar, rise) <= PICKUP
+        if inside and self.inside is None:
+            self.inside = now
+        if self.inside is None:
+            return
+        if now - self.inside < (self.MISS if inside else self.COUNT_LAG):
+            if not inside:
+                self.inside = None
+            return
+        self.inside = None
+        # The marker on an edge of the view gives the side. Without it, search both sides in turn,
+        # further each time.
+        self.misses += 1
+        gap = math.sqrt(max(0., PICKUP ** 2 - min(planar, PICKUP) ** 2)) + .5 * self.misses
+        if marker is not None and (marker.bottom or marker.top):
+            above = marker.bottom
+        else:
+            above = self.misses % 2 == 1
+        self.altitude.height = seed[2] + gap if above else seed[2] - gap
+        logger.info(f'T02: no count at seed {self.index + 1}, '
+                    f'rider taken as {gap:.1f}m {"above" if above else "below"} it')
+
+    def _near_last(self):
+        if self.previous is None:
+            return False
+        # The HUD goes on the frame of the last pickup, a frame or two after the last fix
+        return math.dist(self.previous[1], self.seeds[-1][:2]) <= 15.
+
+
+def fly_course(ui, course, timer, stick, *, index=0, height=None):
+    return Pilot(ui, course, timer, stick, index=index, height=height).run()

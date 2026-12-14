@@ -1,0 +1,307 @@
+"""T02 pilot: closed-loop flight through every course in a simulator with unknown dynamics.
+
+Only the simulator knows the rider's true height, climb and dive rates and turning circle. The
+pilot sees what the device shows: a noisy minimap fix, the seed counter, and the blue marker with
+its range rounded to whole metres, on the bottom edge of the view when the seed is under the rider.
+"""
+import math
+import random
+from types import SimpleNamespace
+
+import pytest
+from alasio.base.timer import Timer
+
+from tasks.explore.minigames import race, race_pilot
+from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.race_pilot import Altitude, Marker, Pilot, vertical_gap
+
+ALL_COURSES = [10053, 12081, 10048, 10077, 10039, 10041, 10107, 10117, 12061, 20017, 20018, 20039, 20040,
+               20041, 20117, 20042, 20116, 20118, 20134]
+
+
+class Rider:
+    """A flying mount: speed and turn rate limits, lagging inputs, rates the pilot does not know."""
+
+    def __init__(self, clock, pl, *, climb=6.5, dive=6.5, run=11., walk=4., turn=110., lag=.15,
+                 frames=(.4,), pickup=1.6, seed=0, miss_first=False, eye=0., pitch=7.5, noise=.3,
+                 misread=0., held=False):
+        self.clock = clock
+        self.course = race.Course.from_spec(minigame_spec(pl))
+        self.climb, self.dive, self.run_speed, self.walk_speed = climb, dive, run, walk
+        self.turn, self.lag, self.frames, self.pickup = turn, lag, frames, pickup
+        self.random = random.Random(seed)
+        self.eye, self.pitch, self.noise, self.misread = eye, pitch, noise, misread
+        # PL20134: a stick held from the countdown does nothing until it is pressed again
+        self.held = held
+        self.pos = list(self.course.start)
+        self.velocity = [0., 0.]
+        self.count = 0
+        self.miss_first = miss_first
+        self.inside = False
+        self.frame = 0
+        self.camera = self.random.uniform(0, 360)
+        # Inputs as sent, and as the game applies them after the lag
+        self.command = None
+        self.lift = 0
+        self.applied = (None, 0)
+        self.point = None
+        self.pulses = []
+        self.turns = 0
+        self.closed = False
+        self.ui = SimpleNamespace(
+            device=SimpleNamespace(image=None, stuck_record_clear=lambda: None),
+            minimap=SimpleNamespace(update=self.fix),
+            is_in_main=lambda: True, is_field_combat=lambda: False, appear=lambda *a, **k: False,
+            match_white=lambda *a, **k: False, is_flying=lambda: True,
+            _mg_is_challenge_hud=lambda: self.count < len(self.course.seeds),
+            loop=self.loop,
+        )
+
+    # Joystick
+    def steer(self, angle, run=False):
+        if self.held and self.point is not None:
+            return
+        self.held = False
+        self.command = (angle, self.run_speed if run else self.walk_speed)
+        self.point = angle
+
+    def release(self):
+        self.command = None
+        if not self.held:
+            self.point = None
+        self.held = False
+
+    def fly_up_hold(self):
+        self.lift = 1
+
+    def fly_down_hold(self):
+        self.lift = -1
+
+    def fly_vertical_release(self):
+        self.lift = 0
+
+    def action_keepalive(self):
+        pass
+
+    def camera_turn(self, degree):
+        self.camera = (self.camera + degree * self.random.uniform(.8, 1.2)) % 360
+        self.clock.tick(.25)
+        self.turns += 1
+
+    def pulse(self, device, direction, seconds):
+        self.pulses.append(direction * seconds)
+        self._advance(seconds, self.applied[0], direction)
+        self.clock.tick(seconds)
+
+    # Physics
+    def _advance(self, seconds, command, lift):
+        steps = max(1, math.ceil(seconds * 50))
+        dt = seconds / steps
+        seeds = self.course.seeds
+        for _ in range(steps):
+            vx, vz = self.velocity
+            speed = math.hypot(vx, vz)
+            if command is None:
+                speed = max(0., speed - 9. * dt)
+                heading = math.atan2(vx, vz)
+            else:
+                angle, target = command
+                heading = math.atan2(vx, vz) if speed > .3 else math.radians(angle)
+                error = (math.radians(angle) - heading + math.pi) % (2 * math.pi) - math.pi
+                limit = math.radians(self.turn * (2. if target <= self.walk_speed else 1.)) * dt
+                heading += max(-limit, min(limit, error))
+                speed += max(-9. * dt, min(6. * dt, target - speed))
+            self.velocity = [speed * math.sin(heading), speed * math.cos(heading)]
+            self.pos[0] += self.velocity[0] * dt
+            self.pos[1] += self.velocity[1] * dt
+            self.pos[2] += (self.climb if lift > 0 else -self.dive if lift < 0 else 0.) * dt
+            if self.count >= len(seeds):
+                continue
+            near = math.dist(self.pos, seeds[self.count]) <= self.pickup
+            if near and not self.inside:
+                if self.miss_first:
+                    self.miss_first = False
+                else:
+                    self.count += 1
+            self.inside = near
+
+    def loop(self, **kwargs):
+        while self.frame < 2000:
+            dt = self.frames[self.frame % len(self.frames)]
+            self._advance(self.lag, *self.applied)
+            self.applied = (self.command, self.lift)
+            self._advance(dt - self.lag, *self.applied)
+            self.clock.tick(dt)
+            self.frame += 1
+            yield None
+
+    # Readings
+    def fix(self, image, rotation=False):
+        noise = self.random.uniform(-self.noise, self.noise), self.random.uniform(-self.noise, self.noise)
+        camera = self.camera
+        if self.random.random() < self.misread:
+            camera = (camera + self.random.choice((-1, 1)) * self.random.uniform(60, 110)) % 360
+        return SimpleNamespace(position=(self.pos[0] + noise[0], self.pos[1] + noise[1]), plane=100000,
+                               camera=camera, local=True, similarity=.95, inlier=.8)
+
+    def markers(self, image):
+        """The flight camera 6 m behind the rider at its height, 7.5 degrees down, along the camera yaw."""
+        if self.count >= len(self.course.seeds):
+            return []
+        seed = self.course.seeds[self.count]
+        yaw = math.radians(self.camera)
+        eye = self.pos[0] - 6. * math.sin(yaw), self.pos[1] - 6. * math.cos(yaw), self.pos[2] + self.eye
+        dx, dz, dy = (s - e for s, e in zip(seed, eye))
+        forward = dx * math.sin(yaw) + dz * math.cos(yaw)
+        side = dx * math.cos(yaw) - dz * math.sin(yaw)
+        if forward > .5:
+            x = 640 + 623.5 * side / forward
+            below = math.atan2(-dy, forward) - math.radians(self.pitch)
+            y = 360 + 623.5 * math.tan(max(-1.4, min(1.4, below))) + self.random.uniform(-15, 15)
+        else:
+            # Behind the camera: on the side of the view
+            x, y = 640 + (1e4 if side > 0 else -1e4), 366 - dy * 10
+        # Out of the view: on the edge ellipse towards the seed
+        cx, cy, a, b = race_pilot.MARKER_EDGE
+        radius = math.hypot((x - cx) / a, (y - cy) / b)
+        if radius > 1.:
+            x, y = cx + (x - cx) / radius, cy + (y - cy) / radius
+        x, y = int(x), int(y)
+        return [Marker(x, y, round(math.dist(self.pos, seed)))]
+
+    def score(self, image):
+        total = len(self.course.seeds)
+        if self.random.random() < self.misread:
+            return 0, 0, 0
+        return self.count, total - self.count, total
+
+
+@pytest.fixture
+def fly(clock, monkeypatch):
+    def run(pl, **kwargs):
+        rider = Rider(clock, pl, **kwargs)
+        monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', rider.score)
+        monkeypatch.setattr(race_pilot, 'read_markers', rider.markers)
+        monkeypatch.setattr(race_pilot, 'fly_pulse', rider.pulse)
+        timer = Timer(rider.course.limit).start()
+        result = Pilot(rider.ui, rider.course, timer, rider).run()
+        return rider, result, timer.current_time()
+    return run
+
+
+@pytest.mark.parametrize('pl', ALL_COURSES)
+@pytest.mark.parametrize('climb,dive', [(4.5, 5.), (6.5, 6.5), (9., 9.)])
+def test_pilot_collects_every_seed_with_unknown_vertical_rates(fly, pl, climb, dive):
+    rider, result, elapsed = fly(pl, climb=climb, dive=dive)
+    assert result
+    assert rider.count == len(rider.course.seeds)
+    assert elapsed <= rider.course.limit
+
+
+@pytest.mark.parametrize('pl', ALL_COURSES)
+@pytest.mark.parametrize('frames,lag,turn', [
+    ((.35, .45, .6, .35, .42, 1.1), .2, 90.),
+    ((.4,), .1, 140.),
+])
+def test_pilot_collects_every_seed_with_slow_frames_and_wide_turns(fly, pl, frames, lag, turn):
+    rider, result, elapsed = fly(pl, frames=frames, lag=lag, turn=turn, seed=pl)
+    assert result
+    assert rider.count == len(rider.course.seeds)
+
+
+@pytest.mark.parametrize('pl', ALL_COURSES)
+@pytest.mark.parametrize('variant', [
+    # The fit's spread: 16 px at 20 m is about 0.5 m or 1.5 degrees
+    dict(eye=.5, pitch=5.5, run=12.5),
+    dict(eye=-.5, pitch=9.5, noise=.6, run=12.5),
+    dict(misread=.15, frames=(.35, .5, .45, .8)),
+], ids=['camera_high', 'camera_low', 'misreads'])
+def test_pilot_tolerates_a_different_camera_and_misreads(fly, pl, variant):
+    rider, result, elapsed = fly(pl, seed=pl + 1, **variant)
+    assert result
+    assert rider.count == len(rider.course.seeds)
+
+
+@pytest.mark.parametrize('pl', [20134, 10107, 12081])
+def test_pilot_presses_a_stick_held_from_the_countdown_again(fly, pl):
+    rider, result, _ = fly(pl, held=True)
+    rider.point = 1.
+    assert result
+
+
+@pytest.mark.parametrize('pl', [10077, 10107, 20041, 12081])
+def test_pilot_returns_to_a_seed_passed_without_a_count(fly, pl):
+    rider, result, _ = fly(pl, miss_first=True)
+    assert result
+    assert rider.count == len(rider.course.seeds)
+
+
+def test_range_bounds_the_vertical_gap():
+    # PL10107: 30 m range at 24.7 m planar on the starting line, the second seed 16 m higher
+    low, high = vertical_gap(30, 24.7)
+    assert low <= 16.1 <= high and high - low < 4.5
+    # Planar further than the range: no reading
+    assert vertical_gap(5, 9.) is None
+
+
+def test_marker_on_the_bottom_edge_puts_the_seed_under_the_rider():
+    # PL10107, 01:38:44: 9 m on the bottom edge 1.6 m from the seed, estimated level with it
+    altitude = Altitude(157.3)
+    altitude.measure((-114.9, 649.4, 157.3), 1.6, Marker(631, 600, 9), 1.6)
+    assert altitude.height >= 157.3 + 7.
+
+
+@pytest.mark.parametrize('planar,rise,row', [
+    # Readings just after a pickup, the rider at the last seed's height (2026-12-15)
+    (27.7, -16.5, 553), (34.2, -16.5, 513), (16., -5.9, 452), (12.7, -6., 471), (20.3, 3.4, 191),
+    (11.8, -.3, 277), (24.9, 0., 299),
+])
+def test_marker_row_gives_the_side_and_size_of_the_gap(planar, rise, row):
+    measured = race_pilot.marker_rise(Marker(640, row, None), planar)
+    assert abs(measured - rise) <= 1.5 + .1 * planar
+
+
+def test_range_corrects_an_underestimated_climb():
+    altitude = Altitude(141.3, climb=4.)
+    altitude.move(1, 1.)
+    # True climb 8 m/s: 8 m up, 8 m under a seed 16 m above the start at 10 m planar
+    altitude.measure((0., 10., 157.3), 10., Marker(640, 160, 13), 10.)
+    assert altitude.height > 147.
+
+
+def test_pickups_fit_the_climb_and_dive_rates():
+    altitude = Altitude(100.)
+    altitude.anchor(100.)
+    for up, down in ((2., 0.), (0., 1.5), (3., .5), (1., 0.)):
+        altitude.move(1, up)
+        altitude.move(-1, down)
+        altitude.anchor(altitude.anchored + 8.5 * up - 4.5 * down)
+    assert abs(altitude.climb - 8.5) < 1. and abs(altitude.dive - 4.5) < 1.2
+
+
+@pytest.mark.parametrize('failure', ['combat', 'popup', 'lost', 'global', 'landed', 'no_hud'])
+def test_pilot_interrupt_releases_every_input_and_claims_nothing(fly, monkeypatch, failure):
+    original = Rider.fix
+
+    def patch(rider):
+        ui = rider.ui
+        if failure == 'combat':
+            ui.is_field_combat = lambda: rider.frame > 3
+        if failure == 'popup':
+            ui.appear = lambda button, **kw: button is race.POPUP_CONFIRM and rider.frame > 3
+        if failure == 'lost':
+            ui.minimap.update = lambda *a, **k: SimpleNamespace(position=None, camera=None, local=False)
+        if failure == 'global':
+            ui.minimap.update = lambda *a, **k: SimpleNamespace(position=(1, 2), camera=3, local=False,
+                                                                similarity=.9, inlier=.8)
+        if failure == 'landed':
+            ui.is_flying = lambda: rider.frame < 3
+        if failure == 'no_hud':
+            ui._mg_is_challenge_hud = lambda: rider.frame < 3
+
+    monkeypatch.setattr(Rider, 'fix', lambda self, *a, **k: (patch(self), original(self, *a, **k))[1])
+    rider, result, elapsed = fly(10107)
+    assert not result
+    assert rider.count == 0
+    assert rider.command is None and rider.lift == 0
+    assert elapsed < 10.
