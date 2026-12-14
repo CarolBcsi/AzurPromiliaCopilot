@@ -3,10 +3,16 @@ import cv2
 import numpy as np
 import pytest
 
-from tasks.explore.minigames import count_cloud as cloud
+from tasks.explore.minigames import cloud_dusk, count_cloud as cloud
 from tasks.explore.minigames.cloud_curls import CurlHistory
 from tasks.explore.minigames.data import minigame_spec
 from tests.explore.test_minigame_count_cloud import _rail, _stamp
+
+
+@pytest.fixture(autouse=True)
+def older_search_alone(monkeypatch):
+    # At dusk the horn search now taps beside this one. Its own tests are in test_cloud_dusk_flock.py.
+    monkeypatch.setattr(cloud_dusk, 'dusk_field', lambda image: False)
 
 
 def _scene(x, y, *, seed=15, marked=False):

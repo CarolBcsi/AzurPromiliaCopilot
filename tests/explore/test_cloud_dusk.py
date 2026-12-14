@@ -4,9 +4,15 @@ import numpy as np
 import pytest
 
 from module.base.button import get_button
-from tasks.explore.minigames import count_cloud as cloud
+from tasks.explore.minigames import cloud_dusk, count_cloud as cloud
 from tasks.explore.minigames.data import minigame_spec
 from tests.explore.test_minigame_count_cloud import _rail
+
+
+@pytest.fixture(autouse=True)
+def older_search_alone(monkeypatch):
+    # At dusk the horn search now taps beside this one. Its own tests are in test_cloud_dusk_flock.py.
+    monkeypatch.setattr(cloud_dusk, 'dusk_field', lambda image: False)
 
 
 def _pasture(x=355, *, grass=(71, 86, 61), fleece=True, horn=True, star=False, weak=False):

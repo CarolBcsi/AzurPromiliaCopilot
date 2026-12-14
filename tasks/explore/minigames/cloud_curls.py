@@ -72,6 +72,7 @@ class CurlHistory:
     def __init__(self):
         self.frames = deque(maxlen=3)
         self.wave = None
+        self.pair = None
 
     def observe(self, tracker, image, hits, now, tolerance, wave, tap, observe_only):
         if self.wave != wave:
@@ -85,6 +86,16 @@ class CurlHistory:
                 self.frames.clear()
         if not tap and not observe_only and len(self.frames) >= 2:
             tap = self._recover(tracker, image, now, tolerance)
+        if wave == 4 and getattr(tracker, 'dense', False) and getattr(tracker, 'distant', False):
+            # Only PL20403's fourth wave uses dense tracking here. A
+            # normal tracked point or a recovered curl has priority.
+            if self.pair is None:
+                from tasks.explore.minigames.cloud_pair import FencePair
+
+                self.pair = FencePair()
+            tap = self.pair.observe(image, now, tolerance, tap, observe_only)
+        else:
+            self.pair = None
         self.frames.append((now, image.copy(), hits, tap))
         return tap
 

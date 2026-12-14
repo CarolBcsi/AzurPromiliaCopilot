@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from tasks.explore.minigames import cloud_horn, count_cloud as cloud
+from tasks.explore.minigames import cloud_horn, cloud_sunlit, count_cloud as cloud
 from tasks.explore.minigames.data import minigame_spec
 from tests.explore.test_minigame_count_cloud import _rail
 
@@ -90,6 +90,9 @@ def test_20403_horn_still_needs_two_fresh_matches_and_the_normal_motion_limit(mo
 def test_20403_only_before_the_first_tap_and_score_on_a_confirmed_opening(monkeypatch, case):
     total = 5 if case in ('wrong_total', 'other') else 4
     spec = minigame_spec(20404 if case == 'other' else 20403)
+    # Daylight on this board now belongs to the horn-and-fleece search. Keep
+    # the older tracker reachable here so its opening flag stays covered.
+    monkeypatch.setattr(cloud_sunlit, 'sunlit_field', lambda _: False)
     ui = _rail(monkeypatch, [], score='01' if case == 'score' else '00',
                wave=f'第{2 if case == "later" else 1}/{total}波')
     if case == 'jp':

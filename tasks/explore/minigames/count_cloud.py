@@ -652,6 +652,7 @@ class CloudTracker:
         self.dense = dense
         self.distant = False
         self.riverbank = False
+        self.bank_turn = False
         self.horn_check = False
         self._gray = None
         self._gap = None
@@ -746,6 +747,11 @@ class CloudTracker:
             if image is not None and (_already_counted(image, target.cloud, sunlit=sunlit, horn_hits=horn_hits)
                                       or _crowded(image, target.cloud, point)):
                 continue
+            if self.bank_turn:
+                from tasks.explore.minigames.cloud_bank_turn import unsafe_bank_turn
+
+                if unsafe_bank_turn(image, target.cloud, target.velocity, point):
+                    continue
             target.tapped_at = now
             target.attempts += 1
             return point
@@ -960,21 +966,79 @@ def _result_panel(image):
     return door.button, bool(three)
 
 
-def _result_count(image, gold):
+def _result_fraction(image, gold):
     text = OCR_CLOUD_RESULT.ocr_single_line(image).replace(' ', '')
     match = re.fullmatch(r'([0-9]{1,2})/([0-9]{1,2})', text)
     if match and int(match[1]) <= int(match[2]) and int(match[2]) >= gold:
-        return int(match[1])
+        return int(match[1]), int(match[2])
     return None
+
+
+def _result_count(image, gold):
+    pair = _result_fraction(image, gold)
+    return pair[0] if pair else None
+
+
+def _interrupt(tracker, flock):
+    """A pause, a dialog, an unread label or another light: positions before it say nothing about those after."""
+    if tracker is not None:
+        tracker.last = None
+    if flock:
+        flock[0].reset()
+        flock[1].previous = None
+
+
+def _sunlit_taps(ui, flock, image, now, confirmed, find, sent=0):
+    """Tap an unmarked, twice-seen coiled horn where it will be on landing. `find` reads this light."""
+    from tasks.explore.minigames.cloud_flock import GIVE_UP, TAPS_PER_FRAME
+
+    flock, ground, landing = flock
+    landing.observe(image, now)
+    clouds, bodies = find(image)
+    ready = flock.observe(clouds, now, ground.shift(image), bodies)
+    # Motion is still learnt while the wave label or the score is unread, and
+    # after the counter has gone down three times nothing more is risked.
+    if not confirmed or flock.strikes >= GIVE_UP:
+        landing.rest(time.monotonic())
+        return 0
+    placed = []
+    for track in ready:
+        # `sent`: taps the older search has already made on this screenshot.
+        if len(placed) + sent >= (1 if flock.strikes else TAPS_PER_FRAME):
+            break
+        when = time.monotonic()
+        point = flock.aim(track, when, landing.seconds, placed, landing.spread)
+        if point is None or _crowded(image, track.cloud, (track.cloud.x, track.cloud.y)):
+            continue
+        x, y = point
+        ui.device.click(ClickButton((x - 3, y - 3, x + 3, y + 3), name=f'T41_{x // 32}_{y // 32}'))
+        flock.tapped(track, when)
+        landing.sent(when, point)
+        placed.append(point)
+    landing.rest(time.monotonic())
+    return len(placed)
 
 
 def _count(ui, spec, total, gold, tolerance):
     from tasks.explore.minigames.cloud_curls import CurlHistory
+    from tasks.explore.minigames.cloud_dusk import dusk_field, dusk_flock
+    from tasks.explore.minigames.cloud_flock import GIVE_UP, Ground, Landing, SunlitFlock
+    from tasks.explore.minigames.cloud_readings import StableDigits, read_cloud_pair
+    from tasks.explore.minigames.cloud_sunlit import sunlit_field, sunlit_flock
     from tasks.explore.minigames.solvers_extra import OCR_T41_SCORE
 
     camera = spec.parsed_params().get('cameraId')
     tracker = CloudTracker(dense=camera == '152' and game_lang() == 'cn')
     tracker.riverbank = camera == '134' and spec.id == 20406 and game_lang() == 'cn'
+    # Both boards were recorded in daylight on the CN client only.
+    flock = (SunlitFlock(), Ground(), Landing()) if spec.id in (20403, 20406) and game_lang() == 'cn' else None
+    wave_digits = StableDigits(wave=True)
+    score_digits = StableDigits()
+
+    def read_score():
+        raw = OCR_T41_SCORE.ocr_single_line(ui.device.image).strip()
+        return int(raw) if re.fullmatch(r'[0-9]{1,2}', raw) else None
+
     curls = None
     previous = None
     check_after = 0.
@@ -984,6 +1048,14 @@ def _count(ui, spec, total, gold, tolerance):
     last_score = None
     score = 0
     taps = paused = 0
+    falling = sunny = False
+    trailing = None
+    opening = None
+    if tracker.dense and spec.id == 20403 and total == 4 and tolerance == 32:
+        from tasks.explore.minigames.cloud_open_pair import OpeningPair
+
+        opening = OpeningPair()
+    lit = None
     start = time.monotonic()
     for _ in ui.loop(skip_first=False, timeout=24 + 16 * total):
         now = time.monotonic()
@@ -998,14 +1070,22 @@ def _count(ui, spec, total, gold, tolerance):
             paused += 1
             if last_seen is not None and paused == 2:
                 ui.click_interval(MG_CLOUD_RESUME, interval=2.)
-            tracker.last = None
+            _interrupt(tracker, flock)
+            wave_digits.clear()
+            score_digits.clear()
+            if opening:
+                opening.reset()
             previous = None
             confirmed = False
             continue
         paused = 0
         # The portrait is visible during 3-2-1. The door appears after START.
         if not (ui.appear(MG_CLOUD_COUNTER) and ui.appear(MG_CLOUD_RUNNING)):
-            tracker.last = None
+            _interrupt(tracker, flock)
+            wave_digits.clear()
+            score_digits.clear()
+            if opening:
+                opening.reset()
             previous = None
             confirmed = False
             if last_seen is None:
@@ -1016,28 +1096,54 @@ def _count(ui, spec, total, gold, tolerance):
             continue
         last_seen = now
         if not confirmed or now >= check_after:
-            current = _read_wave(ui, total)
+            pair = None
+            if flock and confirmed and not falling:
+                if wave_digits.peek(ui.device.image, now) is None and score_digits.peek(ui.device.image, now) is None:
+                    pair = read_cloud_pair(ui.device.image, spec, total, wave, score, last_score, taps,
+                                           confirmed=confirmed, falling=falling)
+                current = wave_digits.read(ui.device.image, now, lambda: pair[0] if pair else _read_wave(ui, total))
+            else:
+                current = _read_wave(ui, total)
             # PL20405: reading two numbers on each pass cost up to 630 ms,
             # longer than a useful observation of a moving flock. Before there
             # have been enough taps for gold, read the counter at wave changes.
             count = last_score
-            reading_score = not confirmed or current != wave or taps >= gold - 2
+            # 09:03 PL20406: a tap on any other kibo costs a point. On these two
+            # boards the counter is watched throughout, whichever search is tapping.
+            reading_score = not confirmed or current != wave or taps >= gold - 2 or bool(flock)
             if reading_score:
-                raw = OCR_T41_SCORE.ocr_single_line(ui.device.image).strip()
-                count = int(raw) if re.fullmatch(r'[0-9]{1,2}', raw) else None
+                if flock and confirmed and current == wave and not falling and score < gold - 2:
+                    count = score_digits.read(ui.device.image, now, lambda: pair[1] if pair else read_score())
+                else:
+                    score_digits.clear()
+                    count = read_score()
             if current is None or current < wave or count is None:
+                # The pasture keeps moving behind an unread label. Only taps wait for it.
                 tracker.last = None
+                if opening:
+                    opening.reset()
+                score_digits.clear()
+                wave_digits.clear()
                 confirmed = False
                 continue
             if reading_score and count == last_score:
+                if flock and count < score:
+                    flock[0].strikes += score - count
+                    logger.info(f'T41 pl={spec.id}: count fell from {score} to {count}')
                 score = count
+            # One lower reading may be a misread. Taps wait for the next to settle it.
+            falling = bool(flock) and count < score
             last_score = count
             confirmed = current == wave
             if current > wave:
+                wave_digits.clear()
+                score_digits.clear()
                 wave = current
                 ui.device.stuck_record_clear()
                 logger.info(f'T41 pl={spec.id}: wave {wave}/{total}, count={count}, taps={taps}')
-            check_after = time.monotonic() + (1.25 if count >= gold - 2 else 2.5)
+            # The older search cannot tap on a screenshot that waited for a reading,
+            # so it keeps its interval. The daylight search allows for the wait.
+            check_after = time.monotonic() + (1. if sunny or falling else 1.25 if count >= gold - 2 else 2.5)
         if score >= gold or last_score >= gold:
             continue
         image = ui.device.image
@@ -1045,6 +1151,34 @@ def _count(ui, spec, total, gold, tolerance):
         if previous is not None and np.array_equal(sample, previous):
             continue
         previous = sample.copy()
+        sunny = bool(flock) and sunlit_field(image)
+        # 11:28 PL20406: 18 of 27 at dusk. The older search made one tap in wave 3
+        # and four in the last, so the horn search adds its own beside it there.
+        dusk = bool(flock) and not sunny and spec.id == 20406 and dusk_field(image)
+        if (sunny or dusk) and (sunny, dusk) != lit:
+            lit = sunny, dusk
+            logger.info(f'T41 pl={spec.id}: {"daylight" if sunny else "dusk"} search')
+        if sunny:
+            tracker.last = None
+            curls = None
+            sent = _sunlit_taps(ui, flock, image, now, confirmed and not falling, sunlit_flock)
+            taps += sent
+            if opening and wave in (1, 2):
+                if sent:
+                    opening.reset()
+                else:
+                    point = opening.observe(image, now, None, not confirmed or falling or flock[0].strikes >= GIVE_UP
+                                            or time.monotonic() - now >= .3,
+                                            first=wave == 1 and taps == 0 and score == last_score == 0)
+                    if point and time.monotonic() - now < .3:
+                        x, y = point
+                        logger.info(f'T41 pl=20403: opening at {point}')
+                        ui.device.click(ClickButton((x - 3, y - 3, x + 3, y + 3), name=f'T41_{x // 32}_{y // 32}'))
+                        flock[0].note(time.monotonic(), point)
+                        taps += 1
+            continue
+        if not dusk:
+            _interrupt(None, flock)
         overhead = camera == '154' and wave == total
         distant = (camera == '134' or (camera == '154' and not overhead)
                    or (camera == '152' and wave == total))
@@ -1067,24 +1201,50 @@ def _count(ui, spec, total, gold, tolerance):
             # A normal wave transition keeps the previous tracking stamp
             # even when the previous wave did not use curl recovery.
             curls = CurlHistory()
-        observe_only = not confirmed or time.monotonic() - now >= .3
+        # A brief loss of the daylight view must not hand the taps to a search
+        # that ignores the falling counter.
+        halted = bool(flock) and (falling or flock[0].strikes >= GIVE_UP)
+        observe_only = not confirmed or halted or time.monotonic() - now >= .3
         tracker.horn_check = (tracker.dense and spec.id == 20403 and wave == 1 and total == 4 and confirmed
                               and taps == 0 and score == last_score == 0)
+        tracker.bank_turn = tracker.riverbank and wave == total == 5 and not dusk and tolerance == 32
         point = tracker.pick(hits, now, tolerance, image=image, observe_only=observe_only)
+        if opening and wave in (1, 2):
+            point = opening.observe(image, now, point, observe_only or time.monotonic() - now >= .3,
+                                    first=wave == 1 and taps == 0 and score == last_score == 0)
+            if time.monotonic() - now >= .3:
+                point = None
+        if tracker.dense and spec.id == 20403 and total == 4 and wave == 3 and tolerance == 32:
+            from tasks.explore.minigames.cloud_pair import LastRam
+
+            if trailing is None:
+                trailing = LastRam()
+            point = trailing.observe(image, hits, now, point, observe_only or time.monotonic() - now >= .3)
+            if time.monotonic() - now >= .3:
+                point = None
         if curls is not None:
             point = curls.observe(tracker, image, hits, now, tolerance, wave, point,
                                   observe_only or time.monotonic() - now >= .3)
             if time.monotonic() - now >= .3:
-                continue
+                point = None
         if point:
             x, y = point
             ui.device.click(ClickButton((x - 3, y - 3, x + 3, y + 3), name=f'T41_{x // 32}_{y // 32}'))
             taps += 1
+        if dusk:
+            if point:
+                flock[0].note(time.monotonic(), point)
+            # The older search earned 18 here on its own. Once two points are
+            # lost the added search stands down a point before everything does.
+            taps += _sunlit_taps(ui, flock, image, now, confirmed and not halted and flock[0].strikes < GIVE_UP - 1,
+                                 dusk_flock, int(bool(point)))
     return None
 
 
 def _finish(ui, spec, score, taps, bronze, gold):
     previous = revealed = None
+    stable = score
+    lower = None
     stars = world = 0
     exited = False
     for _ in ui.loop(skip_first=False, timeout=17.):
@@ -1098,6 +1258,12 @@ def _finish(ui, spec, score, taps, bronze, gold):
             # permits a gold claim, and the chest collector must still confirm it.
             if taps < bronze or score < bronze:
                 return FAILED
+            if exited and lower is not None and score < gold and spec.id in (20403, 20406) and game_lang() == 'cn':
+                from tasks.explore.minigames.cloud_rewards import collect_lower_rewards
+
+                handled = collect_lower_rewards(ui, spec, stable, lower, taps)
+                if handled is not None:
+                    return FAILED
             from tasks.explore.minigames.rewards import collect_result
 
             return collect_result(ui, spec, gold=taps >= gold and score >= gold, verified=score <= taps)
@@ -1110,14 +1276,18 @@ def _finish(ui, spec, score, taps, bronze, gold):
             stars = 0
             continue
         button, three = result
-        count = _result_count(ui.device.image, gold)
-        if previous != (button, count):
+        fraction = _result_fraction(ui.device.image, gold)
+        count = fraction[0] if fraction else None
+        if previous != (button, fraction):
             revealed = time.monotonic()
-            previous = button, count
+            previous = button, fraction
             stars = int(three)
             continue
+        was_three = stars > 0
         stars = stars + 1 if three else 0
         if stars >= 2 or (not three and time.monotonic() - revealed >= 3.2):
+            if not three and not was_three:
+                lower = fraction
             if count is not None:
                 score = count
             elif stars >= 2:
