@@ -80,18 +80,23 @@ class FanAim:
 
     def aim(self, ui, remaining, floor):
         from tasks.explore.minigames.bowling import _rear_view, read_rolls
-        from tasks.explore.minigames.bowling_fan import fan_yaw
+        from tasks.explore.minigames.bowling_fan import fan_yaw, opening_view
 
         if not self.angles:
             return None
         previous = sent = sample = None
         turns = 0
+        # A first turn can start facing entirely away from the board.
+        # Never resume this search after seeing the fan or aiming a shot.
+        seeking = self.first is None and remaining == 3 and floor == 0
+        stage, seen = 0, False
         for _ in ui.loop(skip_first=False, timeout=(32., 2)):
             if ui.appear(POPUP_CONFIRM) or ui.is_in_main():
                 return None
             image = ui.device.image
             if not (ui.appear(MG_BOWLING_ROLL) and ui._mg_is_challenge_hud() and _rear_view(image)):
                 previous = sample = None
+                seen = False
                 continue
             view = image[230:560:4, 100:1170:4]
             if sample is not None and np.count_nonzero(cv2.absdiff(view, sample).max(axis=2) > 15) < 10:
@@ -101,8 +106,28 @@ class FanAim:
             state = read_rolls(image, 10)
             if not state or state[1] != remaining or not floor <= state[0] <= 10:
                 previous = None
+                seen = False
                 continue
             yaw = fan_yaw(self.spec, image)
+            if seeking and yaw is None and state == (0, 3):
+                # Only a new pair of the next measured launch-line
+                # shape can request another pan. No heading is inferred.
+                visible = opening_view(self.spec, image)
+                previous = None
+                if visible != stage or time.monotonic() - started > 1.5:
+                    seen = False
+                    continue
+                if not seen:
+                    seen = True
+                    continue
+                logger.info(f'T19 pl=12035: reacquire the fan from opening view {stage + 1}')
+                ui.joystick.camera_turn(35.)
+                ui._mg_settle(.7)
+                stage += 1
+                seen = False
+                seeking = stage < 3
+                continue
+            seeking = False
             if yaw is None or not math.isfinite(yaw) or abs(yaw) > 65. or time.monotonic() - started > 1.5:
                 previous = None
                 continue

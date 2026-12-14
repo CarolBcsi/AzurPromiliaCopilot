@@ -144,3 +144,55 @@ def fan_yaw(spec, image):
         return None
     _, yaw = max(candidates)
     return yaw if _rail(image, depth, yaw) else None
+
+
+# 07:34:32–40: three successive rear views before the front rail
+# became visible. 11:43 started on the same first view in daylight.
+# Each pair describes separate sections of the glowing boundary.
+_APPROACH = (
+    ((360, 520, 0., 484), (900, 1060, 0., 456)),
+    ((400, 600, -.39, 450), (660, 960, .08, 420)),
+    ((300, 580, -.12, 425), (720, 900, .49, 482)),
+)
+
+
+def _boundary(image, x0, x1, slope, centre):
+    """Verify a continuous glow with a crest between two less blue edges."""
+    xs = np.arange(x0, x1)
+    ys = np.rint(centre + (xs - (x0 + x1) / 2.) * slope).astype(int)
+    strip = image[ys + np.arange(-60, 61)[:, None], xs]
+    r, g, b = cv2.split(strip.astype(np.int16))
+    luma = cv2.cvtColor(strip, cv2.COLOR_RGB2GRAY)
+    bands = (slice(9, 24), slice(55, 74), slice(99, 114))
+    high, mid, low = (np.median((b - r)[band], axis=0) for band in bands)
+    support = (mid > 88) & (mid - high > 13) & (mid - low > 23)
+    if support.mean() < .52 or min(chunk.mean() for chunk in np.array_split(support, 3)) < .18:
+        return False
+    up, crest, down = (float(np.median(luma[band])) for band in bands)
+    if crest - min(up, down) < 9 or np.median(mid) - np.median(low) < 32:
+        return False
+    # A bright sky or a flat blue panel lacks a narrow ridge with
+    # the measured slope along the segment.
+    cyan = (b > 130) & (g > 84) & (b - r > 56) & (b - g > 17)
+    counts = cyan.reshape(121, -1, 20).sum(axis=2)
+    rows = np.argmax(counts.cumsum(axis=0) >= .5 * counts.sum(axis=0), axis=0)
+    return np.count_nonzero((counts.sum(axis=0) >= 180) & (abs(rows - 60) <= 16)) >= .75 * len(rows)
+
+
+def opening_view(spec, image):
+    """Return a search stage only, never a camera yaw or a launch decision."""
+    from tasks.explore.minigames.bowling import _rear_view
+
+    if (_layout(spec) is None or getattr(image, 'shape', None) != (720, 1280, 3)
+            or image.dtype != np.uint8 or not _rear_view(image)):
+        return None
+    # The sloping boundary is shared by other boards. In these three
+    # views the ground below the left edge is a muted blue (median
+    # blue minus red 48–66). PL20095 has grass here instead.
+    floor = image[524:561, 380:545].astype(np.int16)
+    blue = floor[:, :, 2] - floor[:, :, 0]
+    if not 46 <= np.median(blue) <= 72 or np.mean(blue >= 42) < .58 or np.mean(blue > 85) > .06:
+        return None
+    stages = [i for i, segments in enumerate(_APPROACH)
+              if all(_boundary(image, *segment) for segment in segments)]
+    return stages[0] if len(stages) == 1 else None

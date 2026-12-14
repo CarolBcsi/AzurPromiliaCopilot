@@ -113,6 +113,14 @@ def _read_entry(ui, spec, start, timeout):
                 if (fix.plane != spec.plane or ui.field_special_kibo() is not None or ui.field_kibo_plates()
                         or _close_plate(ui.device.image) or enemy_bars(ui.device.image)):
                     return SKIP
+                if getattr(ui, '_has_nav_context', lambda: False)() is True:
+                    from tasks.explore.minigames.wind_melody import prepare
+
+                    melody = prepare(ui, spec, start, fix.position, flowers(spec))
+                    if melody is None:
+                        return FAILED
+                    ui._wind_melody = melody
+                    return True
                 ui._wind_investigation = spec.id, fix.position
             logger.info(f'T06 pl={spec.id}: {hit[0]} at {fix.position}')
             ui.device.click(hit[1])
@@ -129,6 +137,7 @@ def start_trail(ui, spec, starter):
 
     start = spec.object_world_pos(starter)
     ui._wind_investigation = None
+    vars(ui).pop('_wind_melody', None)
     if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
         return FAILED
     if ui.appear(MG_STRONGHOLD_TREASURE) or _active(ui) or ui.is_combo():
@@ -402,6 +411,11 @@ def _reward(ui, spec):
 
 
 def run_trail(ui, spec, start, path):
+    melody = vars(ui).pop('_wind_melody', None)
+    if melody is not None:
+        if melody.spec != spec or start != spec.pos or path != melody.path or game_lang() != 'cn':
+            return FAILED
+        return DONE if melody.follow() == DONE else FAILED
     if not wait_started(ui, spec, start):
         return FAILED
     budget = Timer(100.).start()

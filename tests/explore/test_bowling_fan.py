@@ -108,3 +108,38 @@ def test_hidden_central_barrel_is_never_an_independent_camera_heading():
     _rail(image, 0.)
     _barrel(image, 642, 342)
     assert fan.fan_yaw(minigame_spec(12035), image) is None
+
+
+def _opening(stage, bad=None):
+    image = _camera_frame(overhead=bad == 'overhead')
+    # Samples at the endpoints of the visible launch-line sections.
+    sections = (
+        ((360, 483, 520, 485), (900, 458, 1060, 454)),
+        ((400, 490, 600, 411), (660, 408, 960, 431)),
+        ((300, 442, 580, 408), (720, 438, 900, 526)),
+    )
+    for i, (x0, y0, x1, y1) in enumerate(sections[stage]):
+        if i and bad == 'one':
+            continue
+        if i and bad == 'tilt':
+            y0 -= 48
+            y1 += 48
+        for x in range(x0, x1):
+            y = round(y0 + (y1 - y0) * (x - x0) / (x1 - x0))
+            image[y-14:y+15, x] = (40, 152, 220)
+    if bad == 'grass':
+        image[524:561, 380:545] = (64, 87, 67)
+    if bad == 'blue':
+        image[524:561, 380:450] = (36, 110, 147)
+    return image
+
+
+@pytest.mark.parametrize('stage', [0, 1, 2])
+@pytest.mark.parametrize('bad', [None, 'one', 'tilt', 'overhead', 'grass', 'blue', 'other', 'jp'])
+def test_opening_requires_both_launch_lines_and_the_ground_below(monkeypatch, stage, bad):
+    if bad == 'jp':
+        monkeypatch.setattr(fan, 'game_lang', lambda: 'jp')
+    spec = minigame_spec(20095 if bad == 'other' else 12035)
+    image = _opening(stage, bad)
+    assert fan.opening_view(spec, image) == (None if bad else stage)
+    assert fan.fan_yaw(spec, image) is None
