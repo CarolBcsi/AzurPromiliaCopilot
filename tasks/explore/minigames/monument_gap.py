@@ -1,5 +1,6 @@
 """Confirm isolated tablet approaches on the two close-set Fris boards."""
 import math
+import re
 import time
 from dataclasses import replace
 
@@ -33,6 +34,7 @@ NORTH_PAD = (987.5, 1378.)
 # reached (988.70,1376.60). Stay west until past that stretch.
 _PAD_ROUTE = ((986.6, 1374.6), (988., 1373.), (990.95, 1373.45), _NORTHEAST[-1])
 _WEST_ROW = (988.58, 1372.53)
+_NORTH_ROW = (989.33, 1373.31)
 _WEST_STEP = (989.48, 1372.14)
 _SOUTH = (988.9, 1364.)
 _ALTAR = (676.564, 1096.729)
@@ -201,7 +203,7 @@ def _alert_plate(image):
     return False
 
 
-def _west_row(board, fix, image, stamp):
+def _west_row(board, fix, image, stamp, *, north=False):
     """Observe the sole prompt on the northwest side. This never authorizes a push."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
@@ -214,6 +216,12 @@ def _west_row(board, fix, image, stamp):
     if tracked is None or not abs(tracked - 171.88) <= .45:
         return None
     rows = OCR_MG_INTERACT.detect_and_ocr(image)
+    if north and len(rows) == 2:
+        # 02:35:16: the 408m marker was 131px below the start
+        # prompt. Reject any second interaction or unknown label.
+        rows = [r for r in rows if not (math.dist(r.center, (974, 496)) <= 10.
+                                        and getattr(r, 'score', 0.) >= .96
+                                        and re.fullmatch(r'4[0-9]{2}m', r.ocr_text.strip()))]
     if (len(rows) != 1 or rows[0].ocr_text.strip() != '开启玩法'
             or not getattr(rows[0], 'score', 0.) >= .96
             or not math.dist(rows[0].center, (824, 364)) <= 7.
@@ -311,7 +319,7 @@ def start_from_east(board, step):
             return False
     moved = False
     last = pending = None
-    west = seen = None
+    west = seen = approach = None
     steps = 0
     quiet_deadline = time.monotonic() + 4.
     for _ in ui.loop(skip_first=False, timeout=54. if north else 12.):
@@ -354,19 +362,26 @@ def start_from_east(board, step):
         # pavement. A 900 ms east step lost the prompt before the next
         # turn, then stalled. The starting gap of 2.6 m is too far to
         # click. Use the row only to choose a shorter approach.
-        close = (pad and route == _PAD_ROUTE[-2:] and steps and math.dist(here, _WEST_ROW) <= .15
-                 and 2.4 < math.dist(here, box[:2]) <= 2.8 and fix.camera is not None
-                 and fix.similarity >= .85 and fix.inlier >= .75 and hp >= .98)
-        if west is not None or close:
+        if (approach is None and pad and route == _PAD_ROUTE[-2:] and steps and fix.camera is not None
+                and fix.similarity >= .85 and fix.inlier >= .75 and hp >= .98):
+            distance = math.dist(here, box[:2])
+            if math.dist(here, _WEST_ROW) <= .15 and 2.4 < distance <= 2.8:
+                approach = _WEST_ROW
+            # At 02:35:16 the next eastbound pulse lost the row. The
+            # north side can reach the same dry stance in one short step.
+            elif math.dist(here, _NORTH_ROW) <= .15 and 2.85 <= distance <= 3.15:
+                approach = _NORTH_ROW
+        if approach is not None:
             from tasks.explore.minigames.monument_corner import _steady
             from tasks.map.control.waypoint import MotionModel
 
             if (fix.camera is None or not math.isfinite(fix.camera) or math.dist(here, _SOUTH) < 7.
-                    or math.dist(here, last) > 2. or not _northern_leg(board, _WEST_ROW, _WEST_STEP, box[2])):
+                    or math.dist(here, last) > 2. or not _northern_leg(board, approach, _WEST_STEP, box[2])
+                    or (west is None and math.dist(here, approach) > .15)):
                 return False
             if west is not None and not _west_arrived(board, west, here, box):
                 return False
-            row = _west_row(board, fix, image, stamp)
+            row = _west_row(board, fix, image, stamp, north=approach == _NORTH_ROW)
             if row is None:
                 return False
             current = here, fix.camera, image[120:540:8, 240:1060:8].copy()
@@ -385,8 +400,9 @@ def start_from_east(board, step):
                     or not _northern_leg(board, here, _WEST_STEP, box[2])):
                 return False
             distance = math.dist(here, _WEST_STEP)
-            ms = min(520, round((distance - .36) * 1000 / MotionModel.WALK_SPEED))
-            if not 300 <= ms <= 520 or image is not ui.device.image or time.monotonic() - stamp > 1.25:
+            cap = 620 if approach == _NORTH_ROW else 520
+            ms = min(cap, round((distance - .36) * 1000 / MotionModel.WALK_SPEED))
+            if not 300 <= ms <= cap or image is not ui.device.image or time.monotonic() - stamp > 1.25:
                 return False
             logger.info(f'T13 pl=20389: short approach from the northwest at {here}, {ms}ms')
             walk_pulse(ui.device, bearing(here, _WEST_STEP) - fix.camera - GotoController.CONE_OFFSET, ms)

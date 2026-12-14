@@ -689,6 +689,18 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             last_time = timer.current_time()
             deadline = last_time + 16.
             logger.info(f'T02: confirmed the first pickup at 1/{len(seeds)} from {course.start}')
+            if len(seeds) == 13:
+                from tasks.explore.minigames.race_fris_lift import fris_lift_second
+
+                passed = fris_lift_second(ui, course, timer, stick, last_time)
+                if passed is False:
+                    return False
+                if passed:
+                    index = last_score = 2
+                    height = seeds[1][2]
+                    last_time = timer.current_time()
+                    deadline = last_time + 16.
+                    logger.info('T02 pl=20116: confirmed second pickup at 2/13')
     for _ in ui.loop(skip_first=False):
         now = timer.current_time()
         dt = now - last_time
@@ -719,8 +731,16 @@ def _fly_race(ui, course, timer, stick, *, took_off):
                 if (stamina == 0. and not took_off and course.kind == 0 and not low and not index and not rate
                         and previous is not None and not retried and predicted is None and pending is None
                         and ui.nav_fly_has_stamina is False):
-                    from tasks.explore.minigames.race_flash import verify_first_orb
+                    from tasks.explore.minigames.race_flash import review_first_arc, verify_first_orb
 
+                    reviewed = review_first_arc(ui, course, timer, previous, deadline)
+                    if reviewed is False:
+                        return False
+                    if reviewed:
+                        low = True
+                        previous = approach = last_score = None
+                        last_time = timer.current_time()
+                        continue
                     if not verify_first_orb(ui, course, timer, previous):
                         return False
                     logger.info('T02 pl=10053: 1/13 confirmed after the first pickup flash')
@@ -1480,6 +1500,11 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     ui._mg_active_race = course
     timer = Timer(course.limit).start()
     try:
+        if spec.id == 20134 and game_lang() == 'cn' and ui.is_mounted() and ui.is_flying():
+            from tasks.explore.minigames.race_20134_clock import wait_ridge_clock
+
+            if not wait_ridge_clock(ui, spec, course):
+                return FAILED
         # 10107 also supplies a flying mount during the countdown. Holding
         # the stick across 3-2-1 left it at the start for the full 16s.
         if (game_lang() == 'cn' and ((spec.id in (10077, 10107, 10117, 12061, 20116) and course.kind == 1)

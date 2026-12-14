@@ -28,13 +28,15 @@ _STATIONS = {
     20094: (268.35, ((678.49, 1317.11), (676.80, 1319.60))),
     20320: (263.56, ((329.35, -108.27), (328.60, -106.90))),
 }
+CENTRE = (884.96, 1118.03)
 
 
 def _ground(ui, spec, position, guard, *, untracked=False):
     """Check both directions on the same dry shelf. This never approves a walk."""
     expected, stations = _STATIONS[spec.id]
     minimum = 0. if untracked and spec.id == 20320 and guard == spec.pos else 1.8
-    if (min(math.dist(position, p) for p in stations) > .65
+    centre = spec.id == 20093 and math.dist(position, CENTRE) <= .25
+    if ((not centre and min(math.dist(position, p) for p in stations) > .65)
             or not minimum <= math.dist(position, guard[:2]) <= 7.):
         return False
     walk = ui.nav_walk(spec.plane)
@@ -96,6 +98,7 @@ class FirstView:
         self.sent = None
         self.flyby = None
         self.finished = False
+        self.stationary = False
 
     def observe(self, ui, state, deadline):
         """Only consume the opening 0/2, 0/1 pair. Any uncertain post-turn view suppresses input."""
@@ -163,14 +166,22 @@ class FirstView:
             return 'wait'
         if before:
             west = self.spec.id == 20093 and math.dist(p, (883.10, 1117.25)) <= .28
-            if west:
+            centre = self.spec.id == 20093 and math.dist(p, CENTRE) <= .25
+            if west or centre:
                 # 00:40:55: the western landing sees the same shelf
                 # from 69–71° off axis. Verify a separate inner ring.
                 from tasks.explore.minigames.race_fris_cone import _inner_cone
 
                 inner = _inner_cone(ui.minimap, image, fix)
+                if centre:
+                    # 02:36:25: the guard was 91 degrees left. The old
+                    # short approach replanned east to (892.3,1120.6),
+                    # inside the neighbouring group. Only pan from here.
+                    self.stationary = True
                 if (inner is None or not abs(angle_diff(yaw, inner)) <= 3.
-                        or not -75. <= error <= -65. or not 78. <= yaw <= 86.):
+                        or not 78. <= yaw <= 86.
+                        or (west and not -75. <= error <= -65.)
+                        or (centre and not -98. <= error <= -85.)):
                     return stop
             if (not west and not 75. <= abs(error) <= 165.) or deadline-now < 5.:
                 return None

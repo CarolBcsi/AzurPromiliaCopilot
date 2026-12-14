@@ -106,3 +106,78 @@ def test_003859_stall_or_interrupted_read_never_clicks_or_repeats(entry, monkeyp
     assert 6 <= len(ui.calls) <= 7
     ui.device.click.assert_not_called()
     ui.joystick.jump.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'without_marker', 'coast', 'single', 'low_confidence', 'other_label', 'second_row', 'not_far',
+    'shifted', 'frozen', 'lost_stance', 'wall', 'bar', 'health', 'locked', 'wild', 'alert', 'late',
+    'no_movement', 'too_far', 'one_after', 'lost_after', 'push', 'crossed',
+])
+def test_023516_north_pair_changes_only_the_last_step_and_never_opens_from_three_metres(entry, monkeypatch, bad):
+    ui, board, step = entry
+    before = [(987.84, 1379.94), (987.75, 1378.52), (987.05, 1377.46), (986.95, 1376.59),
+              (986.94, 1375.19), (987.09, 1374.14), (987.77, 1373.30), (989.33, 1373.29)]
+    ui.minimap.position = before[0]
+    ui.hp_ratio.return_value = 1.
+    ui.is_world_dead.return_value = ui.is_fly_up_visible.return_value = ui.joystick.is_down = False
+    ui.clock = 0.
+    monkeypatch.setattr(gap, 'time', SimpleNamespace(monotonic=lambda: ui.clock))
+    monkeypatch.setattr(gap, 'enemy_bars', lambda _: [1] if bad == 'bar' and ui.tick == 17 else [])
+    monkeypatch.setattr(gap, '_alert_plate', lambda _: bad == 'alert' and ui.tick == 15)
+    ui.field_kibo_plates.side_effect = lambda: [1] if bad == 'wild' and ui.tick == 17 else []
+    ui.is_field_locked_on.side_effect = lambda: bad == 'locked' and ui.tick == 15
+    ui.nav_flight_clear_of_gates.side_effect = lambda plane, a, b: bad != 'wall' or b != gap._WEST_STEP
+    ui.minimap.update.side_effect = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, camera=52., similarity=.86, inlier=.804, plane=101000, local=True)
+
+    def frames(**kw):
+        for ui.tick in range({'single': 15, 'one_after': 17}.get(bad, 18)):
+            ui.clock += .71
+            image = np.zeros((720, 1280, 3), np.uint8)
+            image[120:240, 240:420] = 60 if bad == 'frozen' and ui.tick >= 14 else 60 * (ui.tick % 3)
+            ui.device.image = image
+            if ui.tick == 15:
+                ui.minimap.position = (989.56, 1373.32) if bad == 'lost_stance' else (989.34, 1373.32)
+            if ui.tick == 17 and bad == 'health':
+                ui.is_hp_bar.return_value = False
+            yield
+
+    def pulse(device, direction, ms):
+        assert not ui.device.click.called and device is ui.device
+        ui.steps.append((ui.tick, direction, ms))
+        if len(ui.steps) < len(before):
+            ui.minimap.position = before[len(ui.steps)]
+            return
+        assert len(ui.steps) == 8 and ui.tick == 15 and ms == 620
+        p = ui.minimap.position
+        assert 2.95 < math.dist(p, step['box_pos'][:2]) < 3.1
+        theta = math.radians(direction + 52. + GotoController.CONE_OFFSET)
+        length = {'coast': 1.10, 'too_far': .42, 'no_movement': 0., 'crossed': 1.75}.get(bad, ms * .0013)
+        ui.minimap.position = p[0] + length*math.sin(theta), p[1] + length*math.cos(theta)
+
+    def rows(image):
+        if bad == 'late' and ui.tick == 15:
+            ui.clock += 1.26
+        if bad == 'lost_after' and ui.tick == 17:
+            return []
+        row = SimpleNamespace(ocr_text='推动' if bad == 'push' and ui.tick == 17 else '开启玩法',
+                              center=(823, 365), score=1., button=ui.tick)
+        if bad == 'without_marker':
+            return [row]
+        text = {'other_label': '未知', 'not_far': '4m', 'second_row': '开启玩法'}.get(bad, '408m')
+        marker = SimpleNamespace(ocr_text=text, center=(823, 410) if bad == 'shifted' else (974, 496),
+                                 score=.9 if bad == 'low_confidence' else .994)
+        return [marker, row]
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(gap, 'walk_pulse', pulse)
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
+    success = bad in (None, 'without_marker', 'coast')
+    assert gap.start_from_east(board, step) is success
+    if success:
+        ui.device.click.assert_called_once_with(17)
+        assert len(ui.steps) == 8
+        assert 1.4 <= math.dist(ui.minimap.position, step['box_pos'][:2]) <= 2.35
+    else:
+        assert len(ui.steps) in (7, 8)
+        ui.device.click.assert_not_called()

@@ -2582,6 +2582,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         eff_regions = regions if regions is not None else cfg_regions
         panel_store = ExplorePanelStore.for_config(getattr(self, 'config', None))
         t_list = [int(t) for t in types]
+        # A first teleport normally loads this in map_init, after the
+        # planner has already chosen a landing. PL11020's pin is 13m
+        # above a disconnected shelf, so it needs the profile earlier.
+        self.nav_mount_profile_load()
 
         def all_resting():
             if getattr(self, '_mg_exit_unresolved', False) is True:

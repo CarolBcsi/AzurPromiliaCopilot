@@ -115,3 +115,90 @@ def test_race_clock_only_applies_to_confirmed_automatic_launches(monkeypatch, pl
     assert race.mount_race(ui, minigame_spec(pl)) == FAILED
     wait.assert_not_called()
     launch.assert_called_once()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'full_width', 'same', 'single', 'jump', 'reverse', 'bronze', 'other_clock', 'late', 'frozen',
+    'weak', 'global', 'wrong_plane', 'drift', 'moved', 'cone', 'missing', 'two', 'wrong_orb', 'wild', 'stamina',
+    'combat', 'locked', 'health', 'no_control', 'popup', 'gate', 'wall', 'score', 'changed', 'replaced',
+])
+def test_20134_waits_for_the_actual_clock_without_changing_the_bronze_budget(monkeypatch, bad):
+    from dataclasses import replace
+
+    from tasks.explore.minigames import race_20134_clock as ridge
+    from tasks.map.minimap.minimap import MinimapResult
+
+    spec = minigame_spec(20134)
+    course = race.Course.from_spec(spec)
+    ui = Mock()
+    ui._has_nav_context.return_value = ui.is_in_main.return_value = ui._mg_is_challenge_hud.return_value = True
+    ui.is_mounted.return_value = ui.is_flying.return_value = True
+    ui.is_fly_up_visible.return_value = bad != 'no_control'
+    ui.is_combo.return_value = ui.is_auto_fighting.return_value = ui.is_fly_up_locked.return_value = False
+    ui.is_field_combat.return_value = bad == 'combat'
+    ui.is_field_locked_on.return_value = bad == 'locked'
+    ui.appear.return_value = bad == 'popup'
+    ui.field_special_kibo.return_value = None
+    ui.field_kibo_plates.return_value = [1] if bad == 'wild' else []
+    ui.nav_fly_has_stamina = False
+    ui.flight_stamina.return_value = .1 if bad == 'stamina' else None
+    ui.FLY_STAMINA_LAND_MIN = .2
+    ui.is_hp_bar.return_value = True
+    ui.hp_ratio.return_value = .42 if bad == 'health' else 1.
+    ui.nav_gate_at.return_value = bad == 'gate'
+    ui.nav_flight_clear_of_gates.return_value = bad != 'wall'
+    texts = {
+        'single': ['01:39'], 'same': ['01:39', '01:39'], 'jump': ['01:39', '01:37'],
+        'reverse': ['01:38', '01:39'], 'bronze': ['01:10', '01:09'], 'other_clock': ['01:29', '01:28'],
+        'late': ['01:22', '01:21'], 'full_width': ['01：39', '01：38'],
+    }.get(bad, ['', '1', '01:39', '01:39', '01:38'])
+
+    def frames(*, skip_first, timeout):
+        assert not skip_first
+        for ui.index, _ in enumerate(texts):
+            image = np.zeros((720, 1280, 3), np.uint8)
+            image[233:420, 555:670] = 50 if bad == 'frozen' else 40 * ui.index
+            ui.device.image = image
+            yield
+
+    def pose(*args, **kw):
+        p = (967.15, -10.42)
+        if bad == 'moved':
+            p = (967., -8.)
+        if bad == 'drift' and ui.index == len(texts)-1:
+            p = (967.48, -10.42)
+        return MinimapResult(plane=100000 if bad == 'wrong_plane' else 101000, position=p,
+                             local=bad != 'global', camera=342., similarity=.95, inlier=.55 if bad == 'weak' else .65)
+
+    def score(_, total):
+        assert total == 16
+        if bad == 'replaced':
+            ui.device.image = ui.device.image.copy()
+        return 1 if bad == 'score' else 0
+
+    ui.loop.side_effect = frames
+    ui.minimap.update.side_effect = pose
+    monkeypatch.setattr(race, '_start', lambda *args: True)
+    monkeypatch.setattr(race, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(ridge, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(race.OCR_RACE_CLOCK, 'ocr_single_line', lambda _: texts[ui.index])
+    monkeypatch.setattr(race, '_score', score)
+    monkeypatch.setattr(ridge, '_cones', lambda *args: (352. if bad == 'cone' else 344.2, None))
+    marker = SimpleNamespace(area=SimpleNamespace(center=lambda: (490 if bad == 'wrong_orb' else 457, 263)))
+    rows = [marker] * {'missing': 0, 'two': 2}.get(bad, 1)
+    monkeypatch.setattr(ridge, 'get_button', lambda _: SimpleNamespace(match_multi=lambda *a, **k: rows))
+    launch = Mock(return_value=False)
+    monkeypatch.setattr(race, '_race', launch)
+    if bad == 'changed':
+        assert not ridge.wait_ridge_clock(ui, spec, replace(course, seeds=course.seeds[::-1]))
+        ui.loop.assert_not_called()
+        return
+    assert race.mount_race(ui, spec) == FAILED
+    assert launch.call_count == int(bad in (None, 'full_width'))
+    if launch.called:
+        assert ui.index == len(texts)-1
+        ui.minimap.set_plane.assert_called_once_with(101000, position=course.start[:2], radius=40.)
+        assert (launch.call_args.args[1].limit, launch.call_args.args[1].gold) == (70, 50)
+    ui.device.click.assert_not_called()
+    ui.joystick.steer.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()

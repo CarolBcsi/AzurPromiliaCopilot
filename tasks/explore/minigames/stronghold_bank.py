@@ -8,7 +8,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.asset import MG_STRONGHOLD_TREASURE
 from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
@@ -30,6 +30,7 @@ from tasks.map.world.world import FAILED, SKIP
 
 ISLAND = (391., -131.)
 LOOKOUT = {11024: (390.5, -128.25), 11025: (-72.5, 557.5)}
+EAST_BANK = (-71.40, 557.63)
 
 
 def _layout(spec):
@@ -181,11 +182,37 @@ def _blurred_treasure(ui, image):
             and image is ui.device.image)
 
 
+def _flyby(ui, spec, fix, bars):
+    """Capture only the thin locked bar on the PL11024 island. Never pursue it."""
+    if (spec.id != 11024 or len(bars) != 1 or not isinstance(bars[0], EnemyBar)
+            or not ui.is_field_locked_on() or not ui.is_hp_bar() or ui.hp_ratio() != 1.
+            or math.dist(fix.position, ISLAND) > 1.5 or ui.appear(GET_REWARD)):
+        return None
+    bar = bars[0]
+    if not (180 <= bar.center[0] <= 1100 and bar.h <= FAR_BAR_HEIGHT and 40. <= bar.y <= 160.
+            and 60 <= bar.w <= 150):
+        return None
+    return bar, fix.position, fix.camera, ui.device.image[60:600:8, 150:1100:8].copy(), time.monotonic()
+
+
+def _descending(before, after):
+    """02:22:10–12. A single 93x2 bar at y=75 moved to 101x2 at y=112."""
+    if not before or not after:
+        return False
+    a, p, yaw, view, t = before
+    b, q, angle, sample, now = after
+    return (a.y <= ENEMY_TOP_BAR_Y < b.y and 10 <= b.y - a.y <= 70 and a.h == b.h
+            and abs(b.center[0] - a.center[0]) <= 160 and .9 <= b.w/a.w <= 1.2
+            and .1 <= now-t <= 2. and math.dist(p, q) <= .2 and abs(angle_diff(yaw, angle)) <= 5.
+            and np.count_nonzero(cv2.absdiff(view, sample).max(axis=2) > 20) >= 8)
+
+
 def _view(ui, spec, walk, expected, *, contact=None, stationary=None, deadline=math.inf):
     """No movement unless two fresh fixes agree on the bank, protection and objective."""
     previous = None
     guarded = spec.id == 11025 and expected == (0, 0)
     hold = None
+    flyby = None
     for _ in ui.loop(skip_first=False, timeout=Timer(6., count=3)):
         image = ui.device.image
         if (time.monotonic() >= deadline or getattr(image, 'shape', None) != (720, 1280, 3)
@@ -229,6 +256,14 @@ def _view(ui, spec, walk, expected, *, contact=None, stationary=None, deadline=m
         # camera at y=26 during the second read. Stay on the island
         # until both the bar and any displacement have been rechecked.
         overhead = False
+        if (spec.id == 11024 and expected == (0, 0) and contact is None and not engaged
+                and stationary is None and hold is None):
+            last, flyby = flyby, _flyby(ui, spec, fix, bars)
+            if _descending(last, flyby):
+                if time.monotonic() >= deadline or image is not ui.device.image:
+                    return FAILED
+                logger.info('T29 pl=11024: descending bar, stay on the island and recheck')
+                return 'watch'
         if (spec.id == 11024 and expected == (0, 0) and contact is None and not engaged
                 and len(bars) == 1 and isinstance(bars[0], EnemyBar)
                 and bars[0].y <= ENEMY_TOP_BAR_Y and math.dist(here, ISLAND) <= 1.5):
@@ -307,6 +342,69 @@ def upper_contact(ui, spec, here, state, deadline):
     return _view(ui, spec, walk, state, contact=here, deadline=deadline)
 
 
+def _east_look(ui, spec, walk, here, deadline):
+    """Reacquire the upper group after the approach has already coasted past the lookout."""
+    # 02:23:55: the walk stopped at (-72.81,558.89). Two frames
+    # later the character was 1.1m east of the lookout, still on
+    # the 266.65m bank with the guard 160 degrees behind the camera.
+    if (spec.id != 11025 or math.dist(here, EAST_BANK) > .3 or not _bank_path(walk, spec.id, here)
+            or not ui.is_field_locked_on() or not ui.is_hp_bar() or ui.hp_ratio() != 1.):
+        return FAILED
+    guard = spec.object_world_pos(spec.objects_by_tag('monster')[1])
+    previous = None
+    start = None
+    turned = None
+    for _ in ui.loop(skip_first=False, timeout=9.):
+        now = time.monotonic()
+        image = ui.device.image
+        if (now >= deadline or getattr(image, 'shape', None) != (720, 1280, 3)
+                or not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD)
+                or ui.is_mounted() or ui.is_flying() or ui.is_auto_fighting() or ui.joystick.is_down
+                or not ui.is_hp_bar() or ui.hp_ratio() != 1. or boss_hp_ratio(image) is not None
+                or boss_active_layer_ratio(image) is not None):
+            return FAILED
+        fix = ui.minimap.update(image, rotation=False)
+        p = fix.position
+        if (not fix.local or fix.plane != spec.plane or p is None or fix.camera is None
+                or not all(map(math.isfinite, (*p, fix.camera))) or not (fix.similarity >= .9 and fix.inlier >= .6)
+                or math.dist(p, here) > .35 or math.dist(p, EAST_BANK) > .35 or not _bank_path(walk, spec.id, p)
+                or ui.nav_gate_at(spec.plane, p) or not ui.nav_flight_clear_of_gates(spec.plane, p, LOOKOUT[spec.id])
+                or not ui.nav_flight_clear_of_gates(spec.plane, p, guard[:2])):
+            return FAILED
+        if _protected(ui) or _close_plate(image):
+            return SKIP
+        floor = _surface(walk.mesh, spec.id, p)
+        tracked = ui.nav_height_here(p)
+        if (floor is None or tracked is None or not abs(floor-tracked) <= 1.25
+                or ui.interact_rows([WorldInteraction_30, WorldInteraction_120, WorldInteraction_124])
+                or stronghold.progress(ui, 2) != (0, 0) or image is not ui.device.image):
+            return FAILED
+        sample = image[60:600:8, 150:1100:8]
+        error = angle_diff(bearing(p, guard), fix.camera + GotoController.CONE_OFFSET)
+        if turned is None:
+            if (not ui.is_field_locked_on() or not 148. <= error <= 169. or ui.is_field_combat() or ui.is_combo()
+                    or stronghold.enemy_bars(image)):
+                return FAILED
+        elif (abs(error) > 42. or abs(angle_diff(fix.camera, start)) < 100.
+              or np.count_nonzero(cv2.absdiff(sample, turned).max(axis=2) > 20) < 80):
+            previous = None
+            continue
+        if (previous and .1 <= now-previous[0] <= 2. and math.dist(previous[1], p) <= .2
+                and abs(angle_diff(previous[2], fix.camera)) <= 6.
+                and np.count_nonzero(cv2.absdiff(sample, previous[3]).max(axis=2) > 20) >= 8):
+            checked = time.monotonic()
+            if checked >= deadline or checked-now > 1.:
+                return FAILED
+            if turned is not None:
+                return 'watch'
+            logger.info('T29 pl=11025: check the upper group from the eastern bank without stepping')
+            turned, start, previous = sample.copy(), fix.camera, None
+            ui.joystick.camera_turn(min(110., error*.68))
+            continue
+        previous = now, p, fix.camera, sample.copy()
+    return FAILED
+
+
 def _approach(ui, spec, here, expected, deadline):
     if not _layout(spec) or not ui._has_nav_context():
         return FAILED
@@ -319,6 +417,8 @@ def _approach(ui, spec, here, expected, deadline):
         if math.dist(here, ISLAND) > 2.6 and math.dist(here, view) > 1.:
             return FAILED
     elif math.dist(here, (-73.43, 559.01)) > 1.2:
+        if expected == (0, 0):
+            return _east_look(ui, spec, walk, here, deadline)
         return FAILED
     arrived = _view(ui, spec, walk, expected, deadline=deadline)
     if isinstance(arrived, str):

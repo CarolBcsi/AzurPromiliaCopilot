@@ -31,6 +31,42 @@ def ledge_setup(monkeypatch):
     return ui, spec
 
 
+@pytest.mark.parametrize('stored,live,ledge_used', [
+    (False, None, True), (True, None, False), (None, None, False), ('false', None, False),
+    (0, None, False), (False, True, False), (True, False, True),
+])
+def test_11020_first_route_uses_mount_profile_before_first_teleport(ledge_setup, monkeypatch, stored, live, ledge_used):
+    from tasks.explore import region_plan
+    from tasks.explore.minigames import runner
+    from tasks.explore.minigames.stats import MinigameStats
+    from tasks.map.control import control
+
+    ui, spec = ledge_setup
+    ui.nav_fly_has_stamina = live
+    ui._nav_fly_plane_confirmed = set()
+    ui.config = SimpleNamespace(config_name='test')
+    ui._mg_stats = MinigameStats()
+    ui._region_options = lambda: ('auto', None, False)
+    ui.bigmap_plane_set = Mock(return_value=False)
+    rec = Mock()
+    rec.filter.side_effect = lambda targets: targets
+    profile = Mock()
+    profile.return_value.load.return_value = {'fly_has_stamina': stored}
+    monkeypatch.setattr(control, 'ConfigFile', profile)
+    monkeypatch.setattr(region_plan.ExplorePanelStore, 'for_config', lambda _: None)
+    monkeypatch.setattr(runner, 'minigame_targets', lambda *args, **kw: [spec.to_route_target()])
+    monkeypatch.setattr(runner, 'game_lang', lambda: 'cn')
+    adjust = Mock(wraps=ledge.nest_bank_target)
+    monkeypatch.setattr(ledge, 'nest_bank_target', adjust)
+    ui.sweep_minigame_types([29], planes=[100000], record=rec)
+    assert adjust.called == ledge_used
+    assert ui._nav_fly_plane_confirmed == set()
+    assert ui.nav_fly_has_stamina is (live if live is not None else stored if type(stored) is bool else None)
+    ui.bigmap_plane_set.assert_called_once_with(100000)
+    rec.done.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+
+
 def test_11020_rejects_the_low_landing_and_preserves_the_actual_egg_clearance(ledge_setup):
     ui, spec = ledge_setup
     original = spec.to_route_target()

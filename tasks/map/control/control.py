@@ -637,10 +637,8 @@ class MapControl(MountSnackMixin, NavState):
         except Exception:
             pass
 
-    def nav_learned_load(self):
-        """
-        Load the walked cells of this config into the walk grid of the current plane, once per plane
-        """
+    def nav_mount_profile_load(self):
+        """Load the known mount class before choosing a route. Do not mark any plane as flight-tested."""
         if self.nav_fly_has_stamina is None:
             cfg = getattr(self, 'config', None)
             cname = cfg if isinstance(cfg, str) else getattr(cfg, 'config_name', '')
@@ -651,6 +649,12 @@ class MapControl(MountSnackMixin, NavState):
                         self.nav_fly_has_stamina = prof['fly_has_stamina']
                 except Exception:
                     pass
+
+    def nav_learned_load(self):
+        """
+        Load the walked cells of this config into the walk grid of the current plane, once per plane
+        """
+        self.nav_mount_profile_load()
         plane = self.minimap.plane
         if not plane or plane in self._nav_learned_planes:
             return

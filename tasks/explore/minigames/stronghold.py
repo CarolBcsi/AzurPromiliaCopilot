@@ -759,7 +759,7 @@ def clear_stronghold(ui, spec):
     from tasks.combat.field import FIELD_ENGAGE
     from tasks.explore.minigames.camps import _close_plate
     from tasks.explore.minigames.stronghold_edge import guard_bout, guard_destination, upper_approach, upper_arrival
-    from tasks.explore.minigames.stronghold_facing import FirstView
+    from tasks.explore.minigames.stronghold_facing import CENTRE, FirstView
     from tasks.explore.minigames.stronghold_glow import GlowWait
     from tasks.map.resource.resource import angle_diff, bearing
 
@@ -1035,6 +1035,15 @@ def clear_stronghold(ui, spec):
         if (check_edge or ridge) and not upper_approach(ui, spec, fix, guard):
             return FAILED
         remaining.remove(guard)
+        if (spec.id == 20093 and first_view and guard == first_view.guard
+                and (first_view.stationary or math.dist(fix.position, CENTRE) <= .25)):
+            # Running to a blocked spawn here could replan off the
+            # plateau before the field guard can intervene. Only the
+            # ordinary objective loop can reacquire a live encounter.
+            if first_view.sent is None or math.dist(fix.position, CENTRE) > .45:
+                return FAILED
+            watching, turned, previous = (guard, time.monotonic()), True, None
+            continue
         if spec.id in (11024, 11025) and game_lang() == 'cn':
             from tasks.explore.minigames.stronghold_bank import observe_upper_guard
 

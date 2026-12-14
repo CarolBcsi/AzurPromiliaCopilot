@@ -447,6 +447,12 @@ class MonumentSquare:
                 return False
             if not click and actions == PUSH and self._inspect_object(box, PUSH):
                 return True
+            if scale == .8 and not click and actions == PUSH and self.spec.id == 20388 and game_lang() == 'cn':
+                from tasks.explore.minigames.monument_sixth import verify_sixth
+
+                verified = verify_sixth(self, step)
+                if verified is not None:
+                    return verified
             if actions == START and self._start_from_here():
                 return True
             # Use a coarse initial turn only. Final alignment is measured in _row, where

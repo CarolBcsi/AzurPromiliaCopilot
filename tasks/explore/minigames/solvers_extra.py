@@ -335,6 +335,10 @@ class ExtraMinigameSolversMixin:
         # walk around the tower left the player facing away, hiding the interaction.
         if not self._mg_move_to(spec.plane, base, threshold=2.2, allow_fly=False, timeout=12.):
             return False
+        if spec.id == 20100 and game_lang() == 'cn':
+            from tasks.explore.minigames.totem_pillow import open_pillow
+
+            return open_pillow(self, spec, base)
         if spec.id in (10219, 10222, 10223) and game_lang() == 'cn':
             from tasks.explore.minigames.totem_entry import face_pedestal
 
@@ -363,6 +367,7 @@ class ExtraMinigameSolversMixin:
     def solve_t16_zuzanka_stack(self, spec: MinigameSpec) -> str:
         """Start only from the build row. An existing tower offers a single-tap teardown."""
         from assets.explore.asset import MG_DRAWER_START
+        from module.base.lang import game_lang
         from tasks.explore.minigames.totem import inspect_totem, play_totem
         from tasks.map.world.world import DONE
 
@@ -372,8 +377,16 @@ class ExtraMinigameSolversMixin:
         self._mg_dismount()
         if not self._t16_start(spec, spec.object_world_pos(bases[0])):
             return FAILED
-        tiers = inspect_totem(self)
+        pillow = spec.id == 20100 and game_lang() == 'cn'
+        if pillow:
+            from tasks.explore.minigames.totem_pillow import inspect_pillow
+
+            tiers = inspect_pillow(self, spec)
+        else:
+            tiers = inspect_totem(self)
         if tiers is None:
+            if pillow and not self.is_in_main():
+                self._mg_exit_unresolved = True
             return FAILED
         if tiers == (0, 1, 2):
             # The green ticks persist when the physical tower has been taken down.
@@ -387,9 +400,20 @@ class ExtraMinigameSolversMixin:
                     self._mg_checked_totem = spec.id
                     return DONE
             return FAILED
+        if pillow and tiers:
+            # Only the empty, first-run pillow preview has been verified.
+            # A partial tower can offer a paid reset or demolition.
+            self.device.key_back()
+            return FAILED
         if not self.appear_then_click(MG_DRAWER_START):
             return FAILED
-        return play_totem(self, spec)
+        if not pillow:
+            return play_totem(self, spec)
+        self._mg_exit_unresolved = True
+        result = play_totem(self, spec)
+        if self.is_in_main() and not self.appear(POPUP_CONFIRM) and not self._mg_is_challenge_hud():
+            self._mg_exit_unresolved = False
+        return result
 
     def _t18_sync(self, charts):
         from assets.base.popup.asset import GUIDE_CARD_CHECK

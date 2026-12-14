@@ -83,3 +83,108 @@ def verify_first_orb(ui, course, timer, previous):
             return True
         last_view = view.copy()
     return False
+
+
+def _narrow_arc(image):
+    """02:05:49: the cyan rim crossed the lower icon before the first pickup, with no coloured bar."""
+    from tasks.explore.minigames.race_third_flash import _colours
+    from tasks.map.control.state import STAMINA_BAR_AREA
+
+    green, warning = _colours(image, STAMINA_ICON_AREA)
+    bar, orange = _colours(image, STAMINA_BAR_AREA)
+    if warning.any() or orange.any() or bar.any() or not 6 <= green.sum() <= 32:
+        return False
+    y, x = np.nonzero(green)
+    if y.min() < 10 or x.min() < 6 or x.max() > 15 or np.ptp(x) > 4:
+        return False
+    # A thin, inclined highlight continues well above the icon, unlike
+    # a lightning bolt or the filled left edge of an actual gauge.
+    r, g, b = cv2.split(image[578:605, 513:533].astype(np.int16))
+    line = (g >= 164) & (b >= 145) & (g-r > 24) & (b-r > 14)
+    rows, cols = np.nonzero(line)
+    if not (54 <= len(rows) <= 144 and len(np.unique(rows)) >= 24
+            and line[:6].sum() >= 12 and line[-6:].sum() >= 8):
+        return False
+    slope = np.median(cols[rows < 6]) - np.median(cols[rows >= 21])
+    return bool(2. <= slope <= 7. and np.std(cols + rows*.19) <= 1.9)
+
+
+def _side_metres(image):
+    from assets.explore.race.asset import MG_RACE_SEED
+    from module.base.button import get_button
+    from tasks.explore.minigames.race_ascent import OCR_SEED_METRES
+
+    hits = get_button(MG_RACE_SEED).match_multi(image, search=(302, 253, 986, 620))
+    if len(hits) != 1:
+        return False
+    x, y = hits[0].area.center()
+    if math.dist((x, y), (958, 517)) > 12.:
+        return False
+    canvas = np.zeros((100, 240, 3), dtype=np.uint8)
+    canvas[8:93, 20:220] = cv2.resize(image[y+11:y+28, x-20:x+20], (200, 85), interpolation=cv2.INTER_CUBIC)
+    return OCR_SEED_METRES.ocr_single_line(canvas).replace(' ', '') == '6m'
+
+
+def review_first_arc(ui, course, timer, previous, deadline):
+    """A read-only check at 0/13. Return None outside this approach, leaving the pickup check intact."""
+    from assets.base.popup.asset import GET_REWARD
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.camps import _close_plate, _protected
+    from tasks.explore.minigames.race import Course, _active, _score
+    from tasks.explore.minigames.race_river import _valid
+    from tasks.explore.minigames.race_third_flash import _clear
+    from tasks.map.resource.resource import angle_diff
+
+    if (game_lang() != 'cn' or previous is None or not math.dist(previous, (228.8, -416.62)) <= .55
+            or course != Course.from_spec(minigame_spec(10053))):
+        return None
+    if (ui.nav_fly_has_stamina is not False or not ui._has_nav_context()
+            or getattr(ui.device.image, 'shape', None) != (720, 1280, 3)):
+        return False
+    if _flash(ui.device.image):
+        return None
+    first = course.seeds[0][:2]
+    until = min(deadline, timer.current_time() + 2.5)
+    original = prior = count = None
+    for _ in ui.loop(skip_first=True, timeout=Timer(2.5, count=3)):
+        now = timer.current_time()
+        image = ui.device.image
+        if (timer.reached() or now >= until or getattr(image, 'shape', None) != (720, 1280, 3)
+                or image.dtype != np.uint8 or ui.nav_fly_has_stamina is not False
+                or not ui.is_in_main() or not _active(ui) or ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD)
+                or not ui.is_mounted() or not ui.is_flying() or not ui.is_fly_up_visible() or ui.is_fly_up_locked()
+                or ui.is_field_combat() or ui.is_combo() or ui.is_auto_fighting() or ui.is_field_locked_on()
+                or not ui.is_hp_bar() or not .45 < ui.hp_ratio() <= 1. or enemy_bars(image)):
+            return False
+        fix = ui.minimap.update(image, rotation=False)
+        if (not _valid(fix) or not (fix.similarity >= .85 and fix.inlier >= .5)
+                or _protected(ui) or _close_plate(image)
+                or ui.nav_gate_at(fix.plane, fix.position)
+                or not ui.nav_flight_clear_of_gates(fix.plane, previous, fix.position)):
+            return False
+        here = fix.position
+        gap = math.dist(here, first)
+        view = image[120:540:8, 240:1060:8]
+        if original is None:
+            if (ui.flight_stamina() != 0. or not _narrow_arc(image) or not 5.65 <= gap <= 6.85
+                    or not math.dist(here, (229.45, -413.41)) <= .6
+                    or abs(angle_diff(fix.camera, 217.5)) > 6.
+                    or not _side_metres(image) or _score(ui, 13) != 0
+                    or image is not ui.device.image or timer.current_time() >= until):
+                return False
+            original = view.copy()
+            continue
+        if (ui.flight_stamina() is not None or not _clear(image) or gap > 7.
+                or math.dist(here, previous) > 11. or math.dist(here, course.seeds[1][:2]) <= 8.):
+            return False
+        if any(np.count_nonzero(cv2.absdiff(view, old).max(axis=2) > 20) < 8
+               for old in (original, prior) if old is not None):
+            continue
+        score = _score(ui, 13)
+        if (score not in (0, 1) or (score == 1 and gap > 2.4) or (count == 1 and score == 0)
+                or image is not ui.device.image or timer.reached() or timer.current_time() >= until):
+            return False
+        if score == count:
+            return True
+        prior, count = view.copy(), score
+    return False
