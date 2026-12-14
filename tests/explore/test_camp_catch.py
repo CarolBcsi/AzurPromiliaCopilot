@@ -316,3 +316,18 @@ def test_20307_arrival_lets_its_deer_plates_through_to_the_catch_path(monkeypatc
     # 棕木鹿 plates at the chest: the catch path reads them. A special kibo near still ends the arrival.
     assert camp_chest.prepare_camp_arrival(ui, spec, reward, catchable=True) == (SKIP if special else None)
     assert camp_chest.prepare_camp_arrival(ui, spec, reward) == SKIP
+
+
+def test_unreadable_far_tags_take_a_walk_towards_the_passive_spawn_first(monkeypatch):
+    # PL20313 16:59: 啵啵丁 read as 吸版丁 from 20 m. Its spawn is 4.9 m from the chest.
+    tags = Reading(CONFIRMED, ((500357, 56, 620, 255, 21),))
+    camp = _camp(monkeypatch, pl=20313, readings=[Reading(UNKNOWN), tags, tags], results=['caught'],
+                 chest=lambda caught: OPEN if caught else SEALED)
+    ui, spec, _, _, guard = camp
+    assert _run(*camp) == DONE
+    ui._mg_move_to.assert_called_once_with(spec.plane, guard, threshold=camp_catch.CLOSE_ENOUGH, speed='walk',
+                                           allow_fly=False, timeout=10.)
+    # Two walks at most, then the unknown tag ends the visit.
+    camp = _camp(monkeypatch, pl=20313, readings=[Reading(UNKNOWN)] * 3, results=['caught'])
+    assert _run(*camp) == SKIP
+    assert camp[0]._mg_move_to.call_count == 2 and not camp[0].catch.called

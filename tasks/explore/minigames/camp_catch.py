@@ -38,6 +38,9 @@ THROWS = 3
 VISITS = 6
 # The guards stand around their object; the catch starts from no farther than this, metres
 CATCH_FROM = 18.
+# Walks towards the spawn of passive guards whose tags were not read, and where they end, metres
+CLOSER = 2
+CLOSE_ENOUGH = 3.
 # Seconds to read the tags on two different screenshots, and turns of the camera to look for the rest
 READ_SECONDS = 9.
 LOOK_TURNS = 2
@@ -194,7 +197,7 @@ def catch_camp_guards(ui, spec, roster, reward, guard, deadline):
         return FAILED
     logger.info(f'T12 pl={spec.id}: {roster.members} passive wild kibo guard the chest, catching them '
                 f'(reserve {reserve}, {"sweep" if roster.plateless else "plates"}); chest {chest_state(ui)}')
-    caught = visits = turns = 0
+    caught = visits = turns = closer = 0
     while visits < VISITS and time.monotonic() < deadline - 15.:
         if _busy(ui):
             logger.info(f'T12 pl={spec.id}: not on a quiet world HUD, no star-link')
@@ -219,6 +222,15 @@ def catch_camp_guards(ui, spec, roster, reward, guard, deadline):
             logger.info(f'T12 pl={spec.id}: no guard tag in view, looking around ({turns}/{LOOK_TURNS})')
             continue
         if reading.status != CONFIRMED:
+            # PL20313 16:59: 啵啵丁's 11 px name read as 吸版丁 / 吸暖丁 from 20 m. The passive guards let us walk up
+            # to their spawn for a larger tag; the chasing bat of PL20286 does not.
+            if (closer < CLOSER and roster.passive and math.dist(here, guard[:2]) > CLOSE_ENOUGH
+                    and time.monotonic() < deadline - 60.):
+                closer += 1
+                logger.info(f'T12 pl={spec.id}: tags not read as guards ({reading.status}), closer to the spawn '
+                            f'({closer}/{CLOSER})')
+                ui._mg_move_to(spec.plane, guard, threshold=CLOSE_ENOUGH, speed='walk', allow_fly=False, timeout=10.)
+                continue
             logger.warning(f'T12 pl={spec.id}: a tag in view is not a known guard ({reading.status}), no throw')
             return SKIP
         # Every approach: the census and the big map, then the tags again on the view the throw starts from
