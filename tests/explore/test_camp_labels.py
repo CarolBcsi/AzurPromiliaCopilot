@@ -91,20 +91,37 @@ def test_an_empty_or_unknown_view_between_starts_over(camp):
     assert reader.observe(screenshot(RAM, EWE)).status == PENDING
     assert reader.observe(screenshot(TRACKER)).status == EMPTY
     assert reader.observe(screenshot(RAM)).status == PENDING
-    assert reader.observe(screenshot(RAM, (('Lv.22', 348, 187, 387, 205),))).status == UNKNOWN
+    hawk = (('Lv.22', 348, 187, 387, 205), ('柔风鹰', 354, 201, 392, 219))
+    assert reader.observe(screenshot(RAM, hawk)).status == UNKNOWN
     assert reader.observe(screenshot(RAM)).status == PENDING
+
+
+def test_tags_without_a_readable_name_neither_confirm_nor_block(camp):
+    reader, screenshot = camp
+    blank = (('Lv.22', 348, 187, 387, 205),)
+    # PL20281 00:44: 啵啵丁 under a 14 px tag read as 暖暖丁; small garbles are no name of something else.
+    far = (('Lv.51', 1015, 161, 1045, 175), ('暖暖丁', 1017, 173, 1048, 187))
+    assert reader.observe(screenshot(blank)).status == UNKNOWN
+    assert reader.observe(screenshot(far)).status == UNKNOWN
+    first = reader.observe(screenshot(RAM, blank, far))
+    assert first.status == PENDING and [g[:2] for g in first.guards] == [(500039, 23)]
+    assert len(first.tags) == 3
+    assert reader.observe(screenshot(RAM, far)).status == CONFIRMED
+    # The same garble under a near tag is a name of something else.
+    near = (('Lv.51', 931, 224, 976, 244), ('暖暖丁', 937, 241, 983, 263))
+    assert reader.observe(screenshot(RAM, near)).status == UNKNOWN
 
 
 @pytest.mark.parametrize('name', [
     # 02:57: 炎灼角羊 read with two wrong characters. The special names of pet.nameSp and petColorName, other
     # prefixes, a suffix, a missing character, another species, no name.
-    '卖询角羊', '异色尾火羊', '星彩尾火羊', '珍迹尾火羊', '闪光尾火羊', '特殊尾火羊', '尾火羊王', '火羊', '柔风鹰', '',
+    '卖询角羊', '异色尾火羊', '星彩尾火羊', '珍迹尾火羊', '闪光尾火羊', '特殊尾火羊', '尾火羊王', '火羊', '柔风鹰',
 ])
 def test_any_name_that_is_not_wholly_a_roster_species_is_unknown_and_starts_over(camp, name):
     reader, screenshot = camp
     assert reader.observe(screenshot(RAM, EWE)).status == PENDING
-    odd = (('Lv.22', 348, 187, 387, 205),) + ((name, 354, 201, 392, 219),) * bool(name)
-    assert reader.observe(screenshot(RAM, odd)) == labels.Reading(UNKNOWN)
+    odd = (('Lv.22', 348, 187, 387, 205), (name, 354, 201, 392, 219))
+    assert reader.observe(screenshot(RAM, odd)).status == UNKNOWN
     # The good view that follows is a first sighting again.
     assert reader.observe(screenshot(RAM, EWE)).status == PENDING
     assert reader.observe(screenshot(RAM, EWE)).status == CONFIRMED
@@ -125,14 +142,14 @@ def test_one_misread_character_is_the_roster_name_only_when_no_other_species_is_
 
 def test_every_plate_icon_needs_a_tag_left_of_it():
     # PL10311 00_arrival: Lv.22 at (869, 165), 21 px high, its card icon at (930, 176).
-    ewe = (500038, 22, 869, 165, 21)
+    ewe = labels.Reading(CONFIRMED, ((500038, 22, 869, 165, 21),))
     icon = KiboPlate((930, 176), .8)
-    assert unlabelled_plates([icon], (ewe,)) == []
+    assert unlabelled_plates([icon], ewe) == []
     # PL20288 01_settle: Lv.68 at (732, 198), 35 px high, its icon at (845, 215).
-    assert unlabelled_plates([KiboPlate((845, 215), .8)], ((500187, 68, 732, 198, 35),)) == []
+    assert unlabelled_plates([KiboPlate((845, 215), .8)], labels.Reading(PENDING, (), ((732, 198, 35),))) == []
     # Another plate elsewhere, or right on the tag, has no tag of its own.
     stray, on_tag = KiboPlate((400, 300), .8), KiboPlate((875, 170), .8)
-    assert unlabelled_plates([icon, stray, on_tag], (ewe,)) == [stray, on_tag]
+    assert unlabelled_plates([icon, stray, on_tag], ewe) == [stray, on_tag]
 
 
 @pytest.mark.parametrize('level', ['Lv.', 'Lv.2x', 'Lv.0', 'Lv.123', 'LvII'])

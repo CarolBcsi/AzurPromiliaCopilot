@@ -153,7 +153,7 @@ def read_guards(ui, reader, timeout=READ_SECONDS):
         reading = reader.observe(ui.device.image)
         if reading.status == DUPLICATE:
             continue
-        if reading.status in (PENDING, CONFIRMED) and unlabelled_plates(ui.field_kibo_plates(), reading.guards):
+        if reading.status in (PENDING, CONFIRMED) and unlabelled_plates(ui.field_kibo_plates(), reading):
             reader.reset()
             reading = Reading(UNKNOWN)
         last = reading

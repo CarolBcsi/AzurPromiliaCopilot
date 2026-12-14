@@ -27,6 +27,9 @@ NAME_DX = (-8, 10)
 NAME_DY = (-8, 4)
 NAME_SCALE_X = (-.6, .7)
 NAME_SCALE_Y = (-.6, .35)
+# Height of a level tag, px, from which the name under it reads reliably: PL20281 啵啵丁 under 11-16 px tags read as
+# 暖暖丁 / 咳破丁 / 吸版丁, under a 20 px one right; PL20288 布鲁达 under 14 px right
+NEAR_TAG = 17
 # The card icon of a plate from the upper left corner of its level tag, in heights of the tag. PL10311: Lv.22 at
 # (869, 165), 21 px high, its icon at (930, 176); PL20288: Lv.68 at (732, 198), 35 px high, its icon at (845, 215).
 PLATE_DX = (1.5, 4.5)
@@ -65,12 +68,14 @@ class Label:
 
 @dataclass(frozen=True)
 class Reading:
-    # EMPTY: no level tag. UNKNOWN: a tag that is not exactly a roster species with a level.
-    # PENDING: all known, not yet seen twice. CONFIRMED: the same guards on two different still screenshots.
+    # EMPTY: no level tag. UNKNOWN: a near tag naming something else, or no tag naming a guard.
+    # PENDING: guards named, nothing else named, not yet seen twice. CONFIRMED: so on two different screenshots.
     # DUPLICATE: the same picture as the last one, which is no second sighting.
     status: str
     # ((species id, level, x, y, height), ...) of this screenshot, empty unless PENDING or CONFIRMED
     guards: tuple = ()
+    # ((x, y, height), ...) of every level tag of this screenshot, the guards' and the unreadable ones
+    tags: tuple = ()
 
 
 def _boxes(image):
@@ -178,24 +183,37 @@ class CampLabels:
             self.previous = None
             return Reading(EMPTY)
         # A prefix, a suffix, a misread character, a name of another species, a level alone: not known.
-        species = [name_of(label.name, self.names, self.every) for label in labels]
-        if any(label.level is None for label in labels) or None in species:
+        tags = tuple((label.x, label.y, label.h) for label in labels)
+        guards = []
+        for label in labels:
+            kibo = name_of(label.name, self.names, self.every)
+            if kibo is not None and label.level is not None:
+                guards.append((kibo, label.level, label.x, label.y, label.h))
+            elif label.name and label.h >= NEAR_TAG:
+                # A readable name of something else beside the guards: a prefix (异色, 星彩), another species, or a
+                # misread that a closer view may fix
+                self.previous = None
+                return Reading(UNKNOWN, tags=tags)
+            # A tag without a name, or a name too small to read (PL20281: 啵啵丁 under a 14 px Lv.51 read as
+            # 暖暖丁 / 咳破丁 / 酸该丁, under a 20 px one as 啵啵丁), neither confirms nor blocks
+        if not guards:
             self.previous = None
-            return Reading(UNKNOWN)
-        guards = tuple(sorted((kibo, label.level, label.x, label.y, label.h) for kibo, label in zip(species, labels)))
+            return Reading(UNKNOWN, tags=tags)
+        guards = tuple(sorted(guards))
         previous, self.previous = self.previous, guards
-        return Reading(PENDING if previous is None else CONFIRMED, guards)
+        return Reading(PENDING if previous is None else CONFIRMED, guards, tags)
 
 
-def unlabelled_plates(plates, guards):
+def unlabelled_plates(plates, reading):
     """
     Args:
         plates (list[KiboPlate]): Card icons of name plates on the same screenshot
-        guards (tuple): Reading.guards, (species, level, x, y, h) of each level tag
+        reading (Reading): Its tags
 
     Returns:
         list[KiboPlate]: Icons with no level tag left of them: a plate whose tag was not read is no known guard
     """
+    tags = reading.tags or tuple(guard[2:] for guard in reading.guards)
     return [plate for plate in plates
             if not any(PLATE_DX[0] * h <= plate.icon[0] - x <= PLATE_DX[1] * h
-                       and PLATE_DY[0] * h <= plate.icon[1] - y <= PLATE_DY[1] * h for _, _, x, y, h in guards)]
+                       and PLATE_DY[0] * h <= plate.icon[1] - y <= PLATE_DY[1] * h for x, y, h in tags)]
