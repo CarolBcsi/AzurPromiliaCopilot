@@ -13,7 +13,7 @@ from tests.explore.test_minigame_chick import _transformed
 @pytest.mark.parametrize('bad', [
     None, 'no_progress', 'one_score', 'first_score', 'already_grounded', 'partial', 'spinning',
     'shift', 'camera', 'dropped', 'same_frame', 'popup', 'unknown', 'one_ground', 'expired',
-    'different_course', 'jp', 'not_rising', 'other_column', 'missing_gear', 'score_changed',
+    'different_course', 'jp', 'not_rising', 'other_column', 'missing_gear', 'score_changed', 'slower',
 ])
 def test_10105_single_lift_only_after_confirmed_landing(monkeypatch, clock, bad):
     ui = _transformed()
@@ -47,7 +47,7 @@ def test_10105_single_lift_only_after_confirmed_landing(monkeypatch, clock, bad)
             state[5:7] = [0, 0]
         for i, leaf in enumerate(state):
             ui.index = i
-            clock.tick(.7 if bad != 'expired' or i != 6 else 5.)
+            clock.tick({'expired': 7., 'slower': 4.3}.get(bad, .7) if i == 6 else .7)
             ui.score = 12
             if (i >= 7 and bad is None) or (i >= 5 and bad == 'first_score'):
                 ui.score = 14
@@ -68,7 +68,7 @@ def test_10105_single_lift_only_after_confirmed_landing(monkeypatch, clock, bad)
     ui.loop.side_effect = frames
     result = chick._pick_up(ui, spec, target, 19, 12, 135.364, chick.Timer(150).start(),
                             same_column=True, rising=bad != 'not_rising')
-    expected = 2 if bad in (None, 'no_progress', 'one_score') else 1
+    expected = 2 if bad in (None, 'no_progress', 'one_score', 'slower') else 1
     assert ui.device.click.call_args_list == [call(chick.CHICK_FLIGHT)] * expected
     assert result == (14 if bad in (None, 'first_score') else None)
     chick.walk_pulse.assert_not_called()

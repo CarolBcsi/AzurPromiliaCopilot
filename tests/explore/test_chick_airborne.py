@@ -125,3 +125,65 @@ def test_same_height_requires_two_independent_lights_and_a_real_fold(bad):
     if bad == 'boundary':
         new = new[:, :-1]
     assert same_height(old, new) is (bad in (None, 'bob'))
+
+
+def _oblique(air, high, side, *, mirrored=False):
+    image = _leaves('airborne') if air else np.full((720, 1280, 3), 12, np.uint8)
+    if not air:
+        # 12:35:15.527 and 12:35:17.190: a narrow fold pointing down to
+        # the right. The four horizontal quarters have unequal coverage.
+        slopes = ((18, 44, 30), (39, 43, 36), (46, 65, 22), (57, 67, 30))
+        for rows, (left, right, width) in zip(np.array_split(np.arange(66), 4), slopes):
+            for row, x in zip(rows, np.linspace(left, right, len(rows))):
+                x = 605 + round(85 - x if mirrored else x) - width // 2
+                image[398 + row, x:x + width] = (126, 184, 69) if row < 17 else (112, 155, 65)
+    _seed(image, *high, True)
+    _seed(image, *side, False)
+    return image
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'same_air', 'same_ground', 'high_only', 'side_only', 'split', 'overlap',
+    'raised', 'mirrored', 'spinning', 'jump', 'wrong_view', 'missing', 'old_air',
+])
+def test_10105_oblique_ledge_needs_the_fold_and_both_lights_in_each_pair(bad):
+    from types import SimpleNamespace
+
+    from tasks.explore.minigames.chick_ascent import landed_on_ledge, ledge_view
+
+    def fix(camera):
+        return SimpleNamespace(position=(161.32, -475.31), camera=camera)
+
+    first = _oblique(True, (660, 172), (879, 406))
+    spread = _oblique(True, (657, 171), (878, 404))
+    folded = _oblique(False, (667, 169), (886, 406), mirrored=bad == 'mirrored')
+    landed = _oblique(False, (669, 170), (886, 405))
+    first[410:415, 580:600] = 52
+    folded[412:417, 580:600] = 52
+    if bad == 'same_air':
+        first = spread.copy()
+    if bad == 'same_ground':
+        landed = folded.copy()
+    if bad == 'high_only':
+        first[356:451, 830:935] = 12
+    if bad == 'side_only':
+        landed[118:224, 612:720] = 12
+    if bad == 'split':
+        landed = _oblique(False, (656, 171), (890, 405))
+    if bad == 'overlap':
+        _seed(landed, 636, 183, True)
+    if bad == 'raised':
+        landed = _oblique(False, (669, 181), (886, 416))
+    if bad == 'missing':
+        folded = None
+    if bad == 'old_air':
+        spread = _scene('airborne')
+    takeoff = ledge_view(fix(211.5), fix(201.7 if bad == 'wrong_view' else 211.7), first, spread)
+    if bad in ('same_air', 'high_only', 'wrong_view', 'old_air'):
+        assert takeoff is None
+        return
+    assert takeoff is not None
+    final = fix(218. if bad == 'spinning' else 216.7)
+    if bad == 'jump':
+        final.position = (161.71, -475.31)
+    assert landed_on_ledge(takeoff, fix(211.6), final, folded, landed) is (bad is None)

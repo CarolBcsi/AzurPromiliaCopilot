@@ -27,6 +27,9 @@ class _View:
 
 def market_camera(ui, spec, total):
     """Only during one confirmed CN seed course with the world minimap available."""
+    if (spec.id == 11027 and total == 18 and game_lang() == 'cn' and spec == minigame_spec(11027)
+            and isinstance(ui.minimap, MinimapTracker)):
+        return RidgeCamera()
     if (spec.id == 10101 and spec.plane == 100000 and spec.type == 5 and total == 18
             and game_lang() == 'cn' and spec == minigame_spec(10101)
             and isinstance(ui.minimap, MinimapTracker)):
@@ -167,3 +170,45 @@ class MarketCamera:
         logger.info(f'T05 pl=10101: corner cone {fix_b.camera:.1f}°, measured {estimates[-1]:.1f}°, '
                     f'keeping {heading:.1f}° towards the log')
         return heading
+
+
+class RidgeCamera(MarketCamera):
+    """Keep the cone from flipping over the first two seeds on the forest course."""
+
+    def observe(self, ui, fix):
+        image = ui.device.image
+        if (getattr(image, 'shape', None) != (720, 1280, 3) or fix.camera is None or not fix.local
+                or fix.plane != 100000 or not (.86 <= fix.similarity and .6 <= fix.inlier)
+                or not math.dist(fix.position, (-85., -466.)) <= 7.):
+            return None
+        inner, _ = _cones(ui.minimap, image, fix)
+        if inner is None or not math.isfinite(inner):
+            return None
+        return _View(time.monotonic(), fix.position, fix.camera, inner, None, image[120:540:8, 240:1060:8].copy())
+
+    def resolve(self, previous, current, raw):
+        if not current or not self.pulse or not previous:
+            return raw
+        stamp, origin, aim, stick, duration = self.pulse
+        if aim not in ((-83.733, -469.287), (-80.577, -465.77)):
+            return raw
+        # 12:38:02: the outer cone jumped from 349° to 313°. Both
+        # inner readings stayed at 351° and the actual stride gave 349°.
+        if not (25. <= abs(angle_diff(current.inner, raw)) <= 55.
+                and abs(angle_diff(current.inner, 350.)) <= 9.):
+            return raw
+        if (not .1 <= current.stamp - previous.stamp <= 2.
+                or abs(angle_diff(previous.inner, current.inner)) > 5.
+                or abs(angle_diff(previous.camera, raw)) > 6.
+                or math.dist(previous.position, current.position) > .3
+                or np.count_nonzero(cv2.absdiff(previous.scene, current.scene).max(axis=2) > 20) < 8):
+            return None
+        if not self._travel(current):
+            return None
+        measured = bearing(origin, current.position) - stick - GotoController.CONE_OFFSET
+        if not (abs(angle_diff(measured, current.inner)) <= 10.
+                and abs(angle_diff(measured, raw)) >= 24. and .5 <= duration <= 1.15
+                and stamp < previous.stamp):
+            return None
+        logger.info(f'T05 pl=11027: verified first stride against the inner cone at {current.inner:.1f}°')
+        return current.inner

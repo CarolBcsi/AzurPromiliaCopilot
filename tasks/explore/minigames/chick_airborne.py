@@ -24,14 +24,26 @@ def air_state(image):
     idx = large[0]
     x, y, w, h, area = stats[idx].tolist()
     cx, cy = centres[idx]
-    if (leaf.sum() > area + 320 or not 89 <= cx <= 110 or not 43 <= cy <= 58
-            or not 36 <= x <= 71 or not 20 <= y <= 38):
+    if leaf.sum() > area + 320:
         return None
     fill = area / (w * h)
     light = green[labels == idx]
     if not 8. <= light.std() <= 25.:
         return None
     bright = np.mean(light > 170)
+    # 12:35:15–22: in the oblique view the folded leaves reach 66–68
+    # rows and lean to the right. Reject a broad flap or a partial fold.
+    if (64 <= h <= 70 and 66 <= w <= 96 and 1700 <= area <= 2100 and leaf.sum() <= area + 55
+            and .30 <= fill <= .40 and .19 <= bright <= .33 and 98 <= cx <= 117 and 53 <= cy <= 62
+            and 50 <= x <= 78 and 21 <= y <= 30):
+        body = labels[y:y+h, x:x+w] == idx
+        top, _, _, base = np.array_split(body, 4)
+        if (420 <= top.sum() <= 550 and 370 <= base.sum() <= 560
+                and 26 <= np.nonzero(base)[1].mean() - np.nonzero(top)[1].mean() <= 40
+                and _oblique_pair(image) is not None):
+            return 'grounded'
+    if not (89 <= cx <= 110 and 43 <= cy <= 58 and 36 <= x <= 71 and 20 <= y <= 38):
+        return None
     # Frames 126–137: two wide wings. Frames 138–141: ambivalent
     # folds. Frames 142–148: narrow, upright leaves at the same point.
     if (86 <= w <= 115 and 36 <= h <= 47 and 1980 <= area <= 2720
@@ -43,9 +55,12 @@ def air_state(image):
     return None
 
 
-def _seed_light(image, upper):
+def _seed_light(image, upper, *, oblique=False):
     """Verify separate white glow and green seed pixels, including their bright vertical extent."""
-    x0, y0, x1, y1 = (583, 97, 687, 208) if upper else (798, 350, 902, 434)
+    if oblique:
+        x0, y0, x1, y1 = (612, 118, 720, 224) if upper else (830, 356, 935, 451)
+    else:
+        x0, y0, x1, y1 = (583, 97, 687, 208) if upper else (798, 350, 902, 434)
     hue, sat, value = cv2.split(cv2.cvtColor(image[y0:y1, x0:x1], cv2.COLOR_RGB2HSV))
     light = value > 134
     white = (value > 204) & (sat < 88)
@@ -61,10 +76,13 @@ def _seed_light(image, upper):
     x = x0 + float(np.median(xs))
     y = y0 + float(top + bottom) / 2
     if upper:
-        if not (17 <= width <= 58 and 39 <= bottom - top <= 54 and 622 <= x <= 648 and 139 <= y <= 166):
+        inside = (654 <= x <= 673 and 161 <= y <= 185) if oblique else (622 <= x <= 648 and 139 <= y <= 166)
+        if not (17 <= width <= 58 and 39 <= bottom - top <= 54 and inside):
             return None
-    elif not (15 <= width <= 45 and 26 <= bottom - top <= 37 and 836 <= x <= 857 and 383 <= y <= 404):
-        return None
+    else:
+        inside = (875 <= x <= 892 and 397 <= y <= 417) if oblique else (836 <= x <= 857 and 383 <= y <= 404)
+        if not (15 <= width <= 45 and 26 <= bottom - top <= 37 and inside):
+            return None
     # Each light has its own dark surroundings. A single horizontal
     # streak, a scattered effect or two independent lights cannot stand in.
     joined = cv2.morphologyEx(light.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
@@ -72,6 +90,22 @@ def _seed_light(image, upper):
     if np.count_nonzero(areas >= .12 * len(xs)) != 1 or areas.max() < .80 * len(xs):
         return None
     return x, y
+
+
+def _oblique_pair(image):
+    """The upper and right seeds shift by different amounts at 212°."""
+    high = _seed_light(image, True, oblique=True)
+    side = _seed_light(image, False, oblique=True)
+    if high and side and 212 <= side[0] - high[0] <= 226 and 228 <= side[1] - high[1] <= 242:
+        return high, side
+    return None
+
+
+def oblique_still(before, after):
+    """Corroborate the oblique camera on consecutive spread or consecutive folded views."""
+    first, second = _oblique_pair(before), _oblique_pair(after)
+    return bool(first and second and all(abs(x - u) <= 5 and abs(y - v) <= 6
+                                        for (x, y), (u, v) in zip(first, second)))
 
 
 def same_height(before, after):
@@ -82,12 +116,13 @@ def same_height(before, after):
     """
     if air_state(before) != 'airborne' or air_state(after) != 'grounded':
         return False
-    shifts = []
-    for upper in (True, False):
-        a, b = _seed_light(before, upper), _seed_light(after, upper)
-        if a is None or b is None:
-            return False
-        shifts.append((b[0] - a[0], b[1] - a[1]))
+    first, second = _oblique_pair(before), _oblique_pair(after)
+    if first is None and second is None:
+        first = [_seed_light(before, upper) for upper in (True, False)]
+        second = [_seed_light(after, upper) for upper in (True, False)]
+    if not first or not second or not all(first) or not all(second):
+        return False
+    shifts = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(first, second)]
     (dx, dy), (rx, ry) = shifts
     # The two seeds bob at different apparent scales. At 09:15:58
     # their vertical shifts were a few pixels. Even from the upper

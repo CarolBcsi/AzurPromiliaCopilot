@@ -63,3 +63,27 @@ def test_interrupted_chick_waits_for_world_without_pressing_back(monkeypatch, er
     ui.device.click.assert_not_called()
     ui.device.key_back.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [None, 'wrong_board', 'jp', 'weak', 'missing', 'frozen', 'popup'])
+def test_20010_covered_counter_can_only_wait_for_a_real_decrement(monkeypatch, clock, bad):
+    ui = _ui()
+    ui._mg_chick_course = 10106 if bad == 'wrong_board' else 20010
+    ui.is_in_main.return_value = False
+    ui.appear.side_effect = lambda button: ((button == chick.CHICK_FLIGHT and bad != 'missing')
+                                            or (button == chick.POPUP_CONFIRM and bad == 'popup'))
+    ui.match_white.return_value = bad != 'weak'
+    monkeypatch.setattr(chick, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    times = iter(['01:13', '01:13' if bad == 'frozen' else '01:10'])
+    monkeypatch.setattr(chick.OCR_CHICK_TIME, 'ocr_single_line', lambda _: next(times))
+
+    def frames(**kw):
+        for _ in range(2):
+            clock.tick(3.2)
+            yield
+
+    ui.loop.side_effect = frames
+    assert not chick._wait_for_end(ui)
+    assert ui.device.stuck_record_clear.call_count == int(bad is None)
+    ui.device.click.assert_not_called()
+    ui.device.key_back.assert_not_called()

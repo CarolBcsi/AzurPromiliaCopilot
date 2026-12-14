@@ -75,20 +75,29 @@ def ridge_column(spec, seeds, dest, height, total, mesh, before, after):
     return RidgeColumn(high, low, stack[1] - high, stack[2] - high)
 
 
-def _ledge_pair(first, second, before, after, state):
-    from tasks.explore.minigames.chick_airborne import air_state
+def _ledge_pair(first, second, before, after, state, *, takeoff_camera=None):
+    from tasks.explore.minigames.chick_airborne import air_state, oblique_still
 
     # 09:15:59: the flight button remains visible both in flight and on foot.
     # Compare independent pictures while stopped just below the next two seeds.
     column = (161.336, -475.379)
-    if not all(fix.camera is not None and math.dist(fix.position, column) <= .55
-               and abs(angle_diff(fix.camera, 219.)) <= 6. for fix in (first, second)):
+    if not all(fix.camera is not None and math.dist(fix.position, column) <= .55 for fix in (first, second)):
         return False
     if not all(isinstance(im, np.ndarray) and im.shape == (720, 1280, 3) for im in (before, after)):
         return False
     change = np.abs(before[348:505, 531:741].astype(np.int16) - after[348:505, 531:741])
-    return (np.count_nonzero(change.max(axis=2) > 15) >= 24
-            and air_state(before) == air_state(after) == state)
+    if np.count_nonzero(change.max(axis=2) > 15) < 24 or not air_state(before) == air_state(after) == state:
+        return False
+    if all(abs(angle_diff(fix.camera, 219.)) <= 6.
+           and (takeoff_camera is None or abs(angle_diff(fix.camera, takeoff_camera)) <= 3.)
+           for fix in (first, second)):
+        return True
+    # At 12:35:15–17 the cone alternated between 211.6° and 216.7°.
+    # Both lights moved at most two pixels. Verify those landmarks in
+    # both frames before allowing this separate camera observation.
+    return (all(210. <= fix.camera <= 218.
+                and (takeoff_camera is None or abs(angle_diff(fix.camera, takeoff_camera)) <= 5.5)
+                for fix in (first, second)) and oblique_still(before, after))
 
 
 def ledge_view(first, second, before, after):
@@ -101,9 +110,8 @@ def landed_on_ledge(takeoff, first, second, before, after):
     from tasks.explore.minigames.chick_airborne import same_height
 
     pos, camera, air = takeoff
-    return (all(fix.camera is not None and abs(angle_diff(fix.camera, camera)) <= 3.
-                and math.dist(fix.position, pos) <= .35 for fix in (first, second))
-            and _ledge_pair(first, second, before, after, 'grounded')
+    return (all(math.dist(fix.position, pos) <= .35 for fix in (first, second))
+            and _ledge_pair(first, second, before, after, 'grounded', takeoff_camera=camera)
             and same_height(air, before) and same_height(air, after))
 
 

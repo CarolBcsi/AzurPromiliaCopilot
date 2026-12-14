@@ -327,7 +327,7 @@ def chick_seeds(ui, spec: MinigameSpec):
                 result = FAILED
             finally:
                 ui.device.screenshot_interval_set()
-        if result == FAILED and (_seed_label(ui) or (spec.id in (10106, 11027) and game_lang() == 'cn'
+        if result == FAILED and (_seed_label(ui) or (spec.id in (10106, 11027, 20010) and game_lang() == 'cn'
                                                      and ui.appear(CHICK_FLIGHT))):
             ui._mg_exit_unresolved = True
             if _wait_for_end(ui):
@@ -346,7 +346,13 @@ def _wait_for_end(ui):
     for _ in ui.loop(skip_first=False, timeout=165.):
         if ui.appear(POPUP_CONFIRM):
             return False
-        if not _seed_label(ui):
+        # A seed flew across the text on PL20010. In recovery only,
+        # the remaining flight control and bright heading allow reading
+        # the real countdown, never a movement or another takeoff.
+        covered = (getattr(ui, '_mg_chick_course', None) == 20010 and game_lang() == 'cn'
+                   and ui.appear(CHICK_FLIGHT)
+                   and ui.match_white(MG_SUBMAP_CHALLENGE_CHECK, threshold=215, similarity=.93))
+        if not _seed_label(ui) and not covered:
             if not ui.appear(CHICK_FLIGHT) and ui.is_in_main() and not ui._mg_is_challenge_hud():
                 clear += 1
                 if clear >= 2:
@@ -501,6 +507,12 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                     or (not waypoints and count == collected + 1
                         and _crossed_seed(origin, fix.position, target, duration))):
                 return count
+            if (spec.id == 11027 and total == 18 and collected == 1 and count == 2 and height == 120.232
+                    and pulses and not (via or waypoints or airborne or same_column or rising or vertical)):
+                from tasks.explore.minigames.chick_ridge import second_seed
+
+                if second_seed(spec, target, remaining, origin, duration, prior[0], fix):
+                    return count
             return None
         if vertical is not None:
             # 10:02:52: 2/18 was still visible 2.1 s after takeoff, then 4/18.
@@ -546,7 +558,9 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 return None
             logger.info(f'T05 pl={spec.id}: flight at {fix.position}, target={target}')
             ui.device.click(CHICK_FLIGHT)
-            vertical = Timer(4.5).start()
+            # PL10105 on the ledge: the second independent folded view
+            # was almost six seconds after the last spread view.
+            vertical = Timer(7. if takeoff is not None else 4.5).start()
             last = None
             settling = Timer(.65).start()
             continue
@@ -567,6 +581,10 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             turn = gap <= 1.0 or (pulses and gap <= 2.5 and _can_cut_corner(spec, fix.position, following))
             if turn and courtyard:
                 turn = courtyard_step(ui, spec, fix.position, following)
+            if turn and spec.id == 10101 and collected == 9 and len(via) == 3:
+                from tasks.explore.minigames.chick_market import market_corner
+
+                turn = market_corner(ui, spec, fix.position, waypoints[0], following)
             if turn:
                 waypoints.pop(0)
                 origin = None
@@ -575,6 +593,11 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
         gap = math.dist(fix.position, aim)
         if courtyard and (gap < .2 or not courtyard_step(ui, spec, fix.position, aim)):
             return None
+        if spec.id == 10101 and collected == 9 and len(via) == 3:
+            from tasks.explore.minigames.chick_market import market_step
+
+            if not market_step(ui, spec, fix.position, aim):
+                return None
         if origin is not None:
             moved = math.dist(origin, fix.position)
             gain = math.dist(origin, aim) - gap
@@ -706,6 +729,10 @@ def _collect(ui, spec, seeds):
                 logger.info(f'T05 pl={spec.id}: approach the stack outside the tent at {lift[:2]}')
                 dest = lift
         via = _bypass_pair(spec, fix.position, dest) if collected else []
+        if spec.id == 10101 and collected == 9 and not via and not flying and not column:
+            from tasks.explore.minigames.chick_market import market_transfer
+
+            via = market_transfer(ui, spec, fix, seeds, dest, height, total)
         if not collected and spec.id == 20010 and game_lang() == 'cn' and hasattr(ui, '_has_nav_context'):
             from tasks.explore.minigames.chick_courtyard import opening
 

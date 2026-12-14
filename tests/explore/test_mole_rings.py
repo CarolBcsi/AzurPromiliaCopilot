@@ -3,10 +3,11 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import cv2
 import numpy as np
 import pytest
 
-from assets.explore.mole.asset import MG_MOLE_SHADED_RING
+from assets.explore.mole.asset import MG_MOLE_MOUND, MG_MOLE_QUESTION, MG_MOLE_SHADED_RING
 from module.base.button import get_button
 from tasks.explore.minigames import mole, mole_rings
 from tasks.explore.minigames.data import minigame_spec
@@ -159,6 +160,140 @@ def test_only_first_step_can_use_the_new_pair(plaza, monkeypatch, bad):
         assert result == FAILED
         assert see.call_count == 2 and follow.call_count == 2
         mole.walk_pulse.assert_called_once_with(ui.device, pytest.approx(9.7, abs=.2), 1450)
+    else:
+        mole.walk_pulse.assert_not_called()
+    ui.field_attack.assert_not_called()
+    ui.device.click.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def _noon(tick):
+    """Rebuild the two 12:22 rim profiles from the existing stamp, without storing a game frame."""
+    image = _scene(tick, centres=())
+    stamp = get_button(MG_MOLE_SHADED_RING).templates[0].image
+    for x, y, offset in ((432, 378, 16), (715, 381, 32)):
+        tile = image[y-21:y+21, x-44:x+45]
+        tile[:26, 56:] = stamp[:26, 56:]
+        tile[29:34, 42+offset:47+offset] = 225
+        for i, level in enumerate((165, 175, 150, 135, 110, 90, 105, 132)):
+            tile[5*i:5*i+5, 28:58] = (level+28, level, level-62)
+    return image
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'left_mound', 'right_mound', 'no_shadow', 'missing', 'duplicate', 'mirror', 'off_axis',
+    'frozen', 'stale', 'plate', 'lock', 'sign', 'weak', 'other_plane', 'third', 'incomplete', 'mixed',
+])
+def test_122255_sunlit_rims_guide_one_step_only(plaza, monkeypatch, bad):
+    ui, spec, fix, holes = plaza
+    fix.position, fix.camera = (-215.11, -575.55), 358.6
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    if bad == 'plate':
+        ui.field_kibo_plates = lambda: [object()] if clock.now > 1. else []
+    if bad == 'lock':
+        ui.is_field_locked_on = lambda: True
+        monkeypatch.setattr(mole, '_wait_plaza_clear', lambda *a: False)
+    if bad == 'sign':
+        ui._mole_sign_read = None
+    if bad == 'weak':
+        fix.inlier = .39
+    if bad == 'other_plane':
+        fix.plane = 101000
+    if bad == 'off_axis':
+        fix.camera = 9.
+
+    def frames(**kw):
+        for i in range(1 if bad == 'incomplete' else 2 if bad else 4):
+            ui.score = 0
+            clock.now += 2.4 if bad == 'stale' else .65
+            image = ui.device.image = _noon(0 if bad == 'frozen' else i * 60)
+            if bad in ('left_mound', 'right_mound'):
+                x, y = (432, 378) if bad == 'left_mound' else (715, 381)
+                image[y-21:y+1, x-12:x+12] = (82, 55, 39)
+            elif bad == 'no_shadow':
+                image[384:390, 699:729] = (195, 164, 120)
+            elif bad == 'missing':
+                image[385:395, 441:458] = (105, 92, 63)
+            elif bad == 'duplicate':
+                image[360:402, 671:760] = image[357:399, 388:477]
+            elif bad == 'mirror':
+                image[357:399, 388:477] = image[360:402, 671:760]
+            elif bad == 'third':
+                image[357:399, 525:614] = image[357:399, 388:477]
+            elif bad == 'mixed' and i:
+                ui.device.image = _scene(60, ((432, 378), (715, 381)))
+            yield None
+
+    ui.loop = frames
+    mole._play(ui, spec, holes)
+    if not bad:
+        mole.walk_pulse.assert_called_once()
+        _, heading, duration = mole.walk_pulse.call_args.args
+        assert heading % 360. == pytest.approx(12.2, abs=.2)
+        assert duration == 1450
+    else:
+        mole.walk_pulse.assert_not_called()
+    ui.field_attack.assert_not_called()
+    ui.device.click.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def _exposure(i, bad):
+    image = _noon(60 * i)
+    if bad == 'mixed' and not i:
+        return image
+    image[355:402, 660:770] = (121, 102, 62)
+    if bad == 'missing_rim':
+        image[357:399, 388:477] = (105, 92, 63)
+    if bad == 'no_third':
+        image[385:395, 441:458] = (105, 92, 63)
+    for button, x, y in (
+        (MG_MOLE_QUESTION, 741 if bad == 'still_question' else 741 + 2 * i, 308),
+        (MG_MOLE_MOUND, 713 if bad == 'still_body' else 713 + 2 * i, 359),
+    ):
+        if button == MG_MOLE_QUESTION and bad == 'no_question' or button == MG_MOLE_MOUND and bad == 'no_mound':
+            continue
+        tile = cv2.resize(get_button(button).templates[-1].image, None, fx=1.5, fy=1.5)
+        if button == MG_MOLE_QUESTION and bad == 'wrong_colour':
+            tile = tile[:, :, ::-1]
+        if button == MG_MOLE_MOUND and bad == 'decoy':
+            tile[:] = (75, 181, 38)
+        h, w = tile.shape[:2]
+        u, v = x - w // 2, y - h // 2
+        image[v:v+h, u:u+w] = tile
+    return image
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'missing_rim', 'no_third', 'no_mound', 'no_question', 'wrong_colour', 'decoy', 'mixed', 'unsafe',
+    'still_question', 'still_body', 'close',
+])
+def test_122255_distant_exposure_requires_two_moving_parts_and_other_rim(plaza, monkeypatch, bad):
+    ui, spec, fix, holes = plaza
+    fix.position, fix.camera = (-215.11, -575.55), 358.6
+    if bad == 'close':
+        fix.position = (-214.51, -571.35)
+    if bad == 'unsafe':
+        ui.nav_gate_at = lambda *a: True
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+
+    def frames(**kw):
+        for i in range(2):
+            ui.score = 0
+            clock.now += .65
+            ui.device.image = _exposure(i, bad)
+            if not bad:
+                pair = mole_rings.paired_rings(ui, spec, fix, holes)
+                assert pair.source == 'exposed' and pair.point == holes[3] and pair.other == holes[4]
+                assert mole._visible_hole(ui.device.image, fix, holes, spec) is None
+            yield None
+
+    ui.loop = frames
+    mole._play(ui, spec, holes)
+    if not bad:
+        mole.walk_pulse.assert_called_once()
     else:
         mole.walk_pulse.assert_not_called()
     ui.field_attack.assert_not_called()

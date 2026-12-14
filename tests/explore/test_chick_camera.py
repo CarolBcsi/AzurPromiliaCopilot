@@ -29,6 +29,44 @@ def _reference(plan):
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'inconsistent', 'frozen', 'stale', 'moved', 'other', 'ordinary', 'wrong_turn', 'unrelated',
+])
+def test_11027_infer_the_first_transfer_from_two_inner_cones_and_a_completed_stride(bad):
+    p = camera.RidgeCamera()
+    aim = (-83.733, -469.287)
+    if bad == 'other':
+        aim = (-82.06, -460.46)
+    p.pulse = (0., (-89.72, -464.88), aim, -219. if bad != 'wrong_turn' else -137., 1.15)
+    a = _view(2.19, 10, raw=312.3, inner=350.7, position=(-83.98, -469.11))
+    b = _view(2.61, 110, raw=312.6, inner=351.2, position=(-83.98, -469.10))
+    if bad == 'inconsistent':
+        a.inner = 335.
+    if bad == 'frozen':
+        b.scene[:] = 10
+    if bad == 'stale':
+        a.stamp += 5.
+        b.stamp += 5.
+    if bad == 'moved':
+        b.position = (-83.90, -469.49)
+    if bad == 'ordinary':
+        b.camera = 352.
+    if bad == 'unrelated':
+        b.inner = 288.
+    expected = b.camera if bad in ('other', 'ordinary', 'unrelated') else b.inner if bad is None else None
+    assert p.resolve(a, b, b.camera) == expected
+
+
+def test_ridge_cones_are_limited_to_the_measured_board(monkeypatch):
+    ui = SimpleNamespace(minimap=MinimapTracker())
+    spec = minigame_spec(11027)
+    assert isinstance(camera.market_camera(ui, spec, 18), camera.RidgeCamera)
+    assert camera.market_camera(ui, spec, 19) is None
+    assert camera.market_camera(ui, replace(spec, type=12), 18) is None
+    monkeypatch.setattr(camera, 'game_lang', lambda: 'jp')
+    assert camera.market_camera(ui, spec, 18) is None
+
+
+@pytest.mark.parametrize('bad', [
     None, 'lang', 'other', 'stale', 'total', 'area', 'global', 'weak', 'inlier', 'missing', 'plane',
     'border', 'drift', 'fit', 'flat', 'contrast', 'invalid', 'small',
 ])
