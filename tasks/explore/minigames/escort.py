@@ -1076,19 +1076,27 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
     if not animals or not {'npc', 'trigger', 'chest_2', 'chest_1', 'chest_0'} <= points.keys():
         return SKIP
     approach = pen_flank(ui, spec)
-    if approach:
-        if not ui._mg_sprint_batch(spec.plane, approach, timeout=14.):
-            return FAILED
-    elif not ui._mg_move_to(spec.plane, points['npc'], threshold=2.6, allow_fly=False, timeout=15.0):
-        return FAILED
-    trigger = ui._mg_trigger_prompt(spec, keywords=('嘟噜回巢', '挑战开始', '对话'), wait_s=3.5)
-    if trigger is None:
-        from tasks.explore.minigames.dulu import retry_herd_dialogue
+    entered = None
+    if spec.id == 12040 and game_lang() == 'cn' and ui._has_nav_context():
+        from tasks.explore.minigames.dulu_guagua import approach_guagua
 
-        if not retry_herd_dialogue(ui, spec):
-            return FAILED
-    elif not trigger or trigger == 'overlay':
+        entered = approach_guagua(ui, spec, approach)
+    if entered is False:
         return FAILED
+    if entered is None:
+        if approach:
+            if not ui._mg_sprint_batch(spec.plane, approach, timeout=14.):
+                return FAILED
+        elif not ui._mg_move_to(spec.plane, points['npc'], threshold=2.6, allow_fly=False, timeout=15.0):
+            return FAILED
+        trigger = ui._mg_trigger_prompt(spec, keywords=('嘟噜回巢', '挑战开始', '对话'), wait_s=3.5)
+        if trigger is None:
+            from tasks.explore.minigames.dulu import retry_herd_dialogue
+
+            if not retry_herd_dialogue(ui, spec):
+                return FAILED
+        elif not trigger or trigger == 'overlay':
+            return FAILED
     total = len(animals)
     if not _start_herd(ui, spec, total):
         return FAILED
@@ -1138,6 +1146,8 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         delivered = lambda goal=i + 1: _herd_advanced(ui, goal, total)
         use_reference = i == 1 and total == 3 and spec.id in (12054, 20115) and game_lang() == 'cn'
         options = {'rear_plan': (spec, early)} if early else {}
+        if i == 0 and spec.id == 20111 and total == 3 and game_lang() == 'cn' and ui._has_nav_context():
+            options['meadow'] = spec
         if not drive_dulu(ui, animal, pen, budget=budget, delivered=delivered, props=props,
                           reference=ordered[2] if use_reference else None, **options):
             logger.warning(f'T26 pl={spec.id}: missing progress after animal {i + 1}/{total}')

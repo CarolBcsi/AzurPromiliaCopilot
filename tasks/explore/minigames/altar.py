@@ -44,6 +44,7 @@ OCR_ALTAR_GOALS = Ocr((22, 246, 403, 376), name='OCR_ALTAR_GOALS')
 # PL10200: the three CN counters are centred at y=260, 286, 313.
 # Exclude the overlapping world distance at y=340 and restart row at 356.
 OCR_ALTAR_ROWS_CN = Ocr((15, 244, 258, 330), name='OCR_ALTAR_ROWS_CN')
+OCR_ALTAR_DISTANCE = Ocr((919, 194, 1058, 262), name='OCR_ALTAR_DISTANCE')
 OCR_ALTAR_GUARD_CN = GuardFraction((195, 280, 229, 294), name='OCR_ALTAR_GUARD_CN')
 REPAIR = ('修复', '修复石柱')
 START_ALTAR = ('调查', '开启玩法', '开启挑战', '开启')
@@ -288,7 +289,7 @@ def _quiet_entrance(ui):
             and not _protected(ui) and not _close_plate(ui.device.image))
 
 
-def _without_tracked_marker(rows, entrance=12062):
+def _without_tracked_marker(rows, entrance=12062, image=None):
     """PL12062: the map pin and its distance are below the right end of the interaction strip."""
     if entrance == 10199 and len(rows) == 2:
         # A tracked destination was far above the single activation
@@ -298,6 +299,15 @@ def _without_tracked_marker(rows, entrance=12062):
                 and re.fullmatch(r'[1-9]\d{2,3}m', distance.ocr_text.strip())
                 and math.dist(distance.center, (963, 213)) <= 6.):
             return [action]
+        # 11:44:49: the far-right edge clipped the final m from 363m.
+        # Confirm the complete number with its unit in a second crop.
+        if (image is not None and action.ocr_text.strip() == '开启'
+                and math.dist(action.center, (808, 364)) <= 6. and math.dist(distance.center, (980, 233)) <= 6.
+                and re.fullmatch(r'[1-9]\d{2}', distance.ocr_text.strip())):
+            ranges = [r for r in OCR_ALTAR_DISTANCE.detect_and_ocr(image) if 221 <= r.center[1] <= 245]
+            if (len(ranges) == 1 and ranges[0].score >= .95 and math.dist(ranges[0].center, (989, 233)) <= 6.
+                    and ranges[0].ocr_text.strip() == distance.ocr_text.strip() + 'm'):
+                return [action]
     if entrance != 12062:
         return rows
     if len(rows) != 3:
@@ -333,7 +343,7 @@ def _press(ui, pos, labels, *, layer=None, entrance=None):
         if labels == START_ALTAR and entrance in (10199, 12062) and len(detected) != 1:
             from tasks.explore.minigames.cage_route import _floor
 
-            filtered = _without_tracked_marker(detected, entrance)
+            filtered = _without_tracked_marker(detected, entrance, ui.device.image)
             if len(filtered) == 1:
                 mesh = getattr(ui.nav_walk(fix.plane), 'mesh', None)
                 if mesh is None or mesh.vertex_y is None or mesh.tags is None:
@@ -454,6 +464,11 @@ def _rotary(ui, spec, pos, before, goals=()):
 
     if not _walk(ui, spec, pos):
         return FAILED
+    if spec.id == 10210 and game_lang() == 'cn':
+        from tasks.explore.minigames.altar_rotary import investigate
+
+        if investigate(ui, spec, pos, before, goals) is False:
+            return FAILED
     for layer in T14_PILLAR_HAMILTONIAN:
         if not _press(ui, pos, RINGS, layer=layer):
             return FAILED

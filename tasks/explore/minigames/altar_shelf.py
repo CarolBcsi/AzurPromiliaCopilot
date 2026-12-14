@@ -25,12 +25,14 @@ from tasks.explore.minigames.solvers_extra import child_playable_spec
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.navmesh import WATER_TAG
+from tasks.map.route.objects import load_objects
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 # The bundled child coordinates omit the group IDs. CN playable_object
 # 10216/1 and /2 point to 1760 (310001) and 1772 (310010), respectively.
 # The two reused pet portraits do not identify a target.
 GUARDS = {'厄卒': (253.91, -316.06), '谜狼': (253.78, -318.64)}
+INVESTIGATION = (247.63, -313.68)
 OCR_SHELF_GUARD = Ocr((380, 95, 900, 420), name='OCR_SHELF_GUARD')
 
 
@@ -41,14 +43,14 @@ def _upper(mesh, p):
     return bool(layers) and all(mesh.tags[t] != WATER_TAG for t in layers)
 
 
-def _safe_fix(ui, walk, pillar):
+def _safe_fix(ui, walk, pillar, *, rotation=False):
     image = ui.device.image
     if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
             or ui.appear(MG_STRONGHOLD_TREASURE) or ui.is_mounted() or ui.is_flying() or not ui.is_hp_bar()
             or not .45 < ui.hp_ratio() <= 1. or boss_hp_ratio(image) is not None
             or boss_active_layer_ratio(image) is not None):
         return FAILED
-    fix = ui.minimap.update(image, rotation=False)
+    fix = ui.minimap.update(image, rotation=rotation)
     if _protected(ui) or _close_plate(image):
         return SKIP
     p = fix.position
@@ -64,6 +66,56 @@ def _safe_fix(ui, walk, pillar):
     if not (altar._active(ui) or ui.match_white(MG_SUBMAP_CHALLENGE_CHECK, threshold=215, similarity=.89)):
         return FAILED
     return fix
+
+
+def _isolated(pillar):
+    """Only the challenge pillar is interactable on this part of the upper shelf."""
+    nearby = [(kind, ident, spawner, (x, z, y)) for kind, objects in load_objects(100000).objects.items()
+              for x, z, y, ident, spawner, *_ in objects
+              if abs(y - pillar[2]) <= 3. and math.dist((x, z), INVESTIGATION) <= 3.6]
+    return (len(nearby) == 1 and nearby[0][:3] == ('challenge', 1200239, 6040000)
+            and math.dist(nearby[0][3], pillar) <= .1)
+
+
+def _investigation(ui, walk, pillar, fix):
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    p = fix.position
+    rotation = getattr(fix, 'rotation', None)
+    if (rotation is None or fix.camera is None or not all(map(math.isfinite, (rotation, fix.camera)))
+            or math.dist(p, INVESTIGATION) > .40 or not 1.05 <= math.dist(p, pillar[:2]) <= 1.85
+            or abs(angle_diff(bearing(p, pillar), rotation)) > 20. or abs(angle_diff(fix.camera, 263.1)) > 10.
+            or not .98 <= ui.hp_ratio() <= 1.):
+        return None
+    tracked = ui.nav_height_here(p)
+    if tracked is None or not abs(tracked - pillar[2]) <= .55:
+        return None
+    line = walk.line(p, pillar[:2])
+    if line.water or line.steep or line.is_blocked:
+        return None
+    route = walk.mesh.route(p, pillar[:2], heights=(tracked, pillar[2]), radius=.2)
+    if route.status != 'mesh' or route.points != [pillar[:2]] or hasattr(route.points[0], 'kind'):
+        return None
+    rows = sorted(OCR_MG_INTERACT.detect_and_ocr(ui.device.image), key=lambda r: r.center[1])
+    if len(rows) not in (1, 2):
+        return None
+    action = rows[0]
+    if ((action.ocr_text or '').strip() != '调查' or not action.score >= .95
+            or math.dist(action.center, (808, 364)) > 6.):
+        return None
+    # 11:25:49 also showed 109m at (954,535), 171 px below the
+    # action. The next pillar is 109.52 m away in 3D. A distance never
+    # establishes an action, and no other extra row is accepted.
+    if len(rows) == 2:
+        pin = rows[1]
+        next_child = child_playable_spec(minigame_spec(10194), 10217)
+        if not next_child or len(next_child.objects_by_spawner(30100)) != 1:
+            return None
+        dest = next_child.object_world_pos(next_child.objects_by_spawner(30100)[0])
+        if ((pin.ocr_text or '').strip() != '109m' or not pin.score >= .95
+                or math.dist(pin.center, (954, 535)) > 5. or abs(math.dist((*p, tracked), dest) - 109.) > 1.):
+            return None
+    return action, len(rows)
 
 
 def _objective(ui, goals):
@@ -143,7 +195,7 @@ def _brief_encounter(ui, watcher):
 
 
 def shelf_guard(ui, child, before, goals):
-    """Recheck the live parent rows, keeping quiet or ambiguous views strictly passive."""
+    """Investigate only the surveyed sign. The row cannot identify a guard or count a repair."""
     parent = minigame_spec(10194)
     if (game_lang() != 'cn' or not parent or child != child_playable_spec(parent, 10216)
             or before not in (0, 2) or goals != altar.repair_goals(parent) or not ui._has_nav_context()):
@@ -163,16 +215,30 @@ def shelf_guard(ui, child, before, goals):
     deadline = time.monotonic() + 90.
     quiet = time.monotonic() + 9.
     previous = None
+    can_investigate = before == 0 and _isolated(pillar)
+    tapped = fought = False
     for _ in ui.loop(skip_first=False, timeout=Timer(90., count=2)):
         if time.monotonic() >= min(quiet, deadline):
             return FAILED
-        fix = _safe_fix(ui, walk, pillar)
+        fix = _safe_fix(ui, walk, pillar, rotation=can_investigate)
         if isinstance(fix, str):
             return fix
         state = _objective(ui, goals)
         bars = enemy_bars(ui.device.image)
-        if state == success and not bars and not (ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo()):
+        engaged = ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo()
+        if bars or engaged or ui.is_field_locked_on():
+            can_investigate = False
+        if state == success and not bars and not engaged:
+            if tapped and not fought:
+                return FAILED
             signal = 'repaired'
+        elif state == start and can_investigate:
+            result = _investigation(ui, walk, pillar, fix)
+            if result is None:
+                previous = None
+                continue
+            row, count = result
+            signal = 'investigate', count
         elif state == start:
             signal = _threat(ui, walk, fix, bars)
             if not signal:
@@ -188,13 +254,28 @@ def shelf_guard(ui, child, before, goals):
                 return FAILED
             if signal == 'repaired':
                 return DONE
+            if can_investigate:
+                if (math.dist(previous[3], row.center) > 4. or abs(angle_diff(fix.camera, previous[4])) > 5.
+                        or time.monotonic() - previous[5] > 3.5 or ui.is_field_locked_on()
+                        or ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo()
+                        or enemy_bars(ui.device.image)):
+                    return FAILED
+                if _protected(ui) or _close_plate(ui.device.image):
+                    return SKIP
+                logger.info(f'T14 pl=10194: investigate the first upper pillar once at {fix.position}')
+                ui.device.click(row.button)
+                tapped, can_investigate, previous = True, False, None
+                quiet = time.monotonic() + 9.
+                continue
             logger.info('T14 pl=10194: confirmed the named upper guard at the first pillar')
             watcher = _GuardOnly(walk, pillar, goals, start, signal, deadline)
             result = _brief_encounter(ui, watcher)
             if result is not None:
                 return result
+            fought = True
             quiet = time.monotonic() + 9.
             previous = None
             continue
-        previous = signal, fix.position, view.copy()
+        previous = (signal, fix.position, view.copy(), row.center if can_investigate and state == start else None,
+                    fix.camera, time.monotonic())
     return FAILED

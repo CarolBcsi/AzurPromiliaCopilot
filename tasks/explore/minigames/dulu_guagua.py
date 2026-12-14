@@ -1,0 +1,199 @@
+"""Approach Guagua on the outside of the PL12040 fence before starting the timer."""
+import math
+
+import cv2
+import numpy as np
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from assets.base.popup.asset import POPUP_CONFIRM
+from module.base.lang import game_lang
+from tasks.combat.enemy import enemy_bars
+from tasks.explore.minigames import dulu
+from tasks.explore.minigames.cage_route import _floor, _samples
+from tasks.explore.minigames.camp_chest import _saddle_colour
+from tasks.explore.minigames.camps import _close_plate, _protected
+from tasks.explore.minigames.data import minigame_spec
+from tasks.map.control.joystick import walk_pulse
+from tasks.map.control.waypoint import GotoController, MotionModel
+from tasks.map.resource.resource import angle_diff, bearing
+
+NPC = (-7.744, 502.186, 102.137)
+FIRST = (-11.5, 506.162, 101.553)
+TURNS = ((-4.65, 483.7), (-4.55, 500.1), (-5.83, 501.45))
+
+
+def _lane(ui, walk, a, b, props, height):
+    """Recheck the remaining chord and the measured step, including both endpoints."""
+    if not ui.nav_flight_clear_of_gates(walk.plane, a, b) or dulu._flank_clearance(a, b, props) < 1.65:
+        return False
+    line = walk.line(a, b)
+    if line.water or line.is_blocked or line.steep:
+        return False
+    last = height
+    for p in (a, *_samples(a, b, .25)):
+        y = _floor(walk.mesh, p)
+        if y is None or abs(y - height) > 1. or abs(y - last) > .5 or ui.nav_gate_at(walk.plane, p):
+            return False
+        last = y
+    route = walk.plan(a, b, radius=.3, heights=(_floor(walk.mesh, a), last))
+    return route.status == 'straight' and route.points == [b]
+
+
+def _standing(fix):
+    # 08:28 reached the stand facing 158 degrees away. 11:12 had a talk row, but
+    # had coasted past the turn to (-5.96,502.47), only 6.66 m from the first Dulu.
+    p = fix.position
+    return (math.dist(p, TURNS[-1]) <= .4 and math.dist(p, NPC[:2]) <= 2.45
+            and math.dist(p, FIRST[:2]) >= 6.75 and fix.rotation is not None
+            and abs(angle_diff(fix.rotation, bearing(p, NPC))) <= 65.)
+
+
+class _Approach:
+    def __init__(self, ui, spec, walk):
+        self.ui, self.spec, self.walk = ui, spec, walk
+        self.props = [spec.object_world_pos(o)[:2]
+                      for o in spec.objects_by_spawner(6040750, 6021850, 6040808, 6021860)]
+        self.deadline = Timer(105.).start()
+        self.hp = 0.
+        self.previous = None
+
+    def _frame(self, talk):
+        ui = self.ui
+        image = ui.device.image
+        if (self.deadline.reached() or getattr(image, 'shape', None) != (720, 1280, 3)
+                or not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui._mg_is_challenge_hud()
+                or ui.is_mounted() or ui.is_flying() or ui.is_field_combat() or ui.is_auto_fighting()
+                or ui.is_field_locked_on() or ui.is_combo() or ui.joystick.is_down or enemy_bars(image)
+                or _saddle_colour(image) != 'white' or not ui.is_hp_bar()):
+            return None
+        hp = ui.hp_ratio()
+        if not .45 < hp <= 1. or hp < self.hp:
+            return None
+        self.hp = hp
+        fix = ui.minimap.update(image, rotation=talk)
+        p = fix.position
+        if (fix.plane != self.spec.plane or not fix.local or p is None or fix.camera is None
+                or not all(map(math.isfinite, (*p, fix.camera))) or not (fix.similarity >= .68 and fix.inlier >= .42)
+                or ui.nav_gate_at(self.spec.plane, p) or _protected(ui) or _close_plate(image)
+                or any(math.dist(q, p) < 1.65 for q in self.props)):
+            return None
+        y = _floor(self.walk.mesh, p)
+        tracked = ui.nav_height_here(p)
+        if y is None or abs(y - self.spec.pos[2]) > 1. or (tracked is not None and not abs(y - tracked) <= 1.25):
+            return None
+        return fix
+
+    def _fresh(self):
+        view = self.ui.device.image[120:540:8, 240:1060:8]
+        if self.previous is not None and np.count_nonzero(cv2.absdiff(view, self.previous).max(axis=2) > 20) < 8:
+            return False
+        self.previous = view.copy()
+        return True
+
+    def pair(self, start, end=None, limit=None):
+        last = None
+        for _ in self.ui.loop(skip_first=False, timeout=Timer(5., count=3)):
+            fix = self._frame(False)
+            if not fix:
+                return None
+            p = fix.position
+            if end is None:
+                if math.dist(p, start) > .65 or math.dist(p, self.spec.pos[:2]) > 2.5:
+                    return None
+            else:
+                gap = math.dist(start, end)
+                side = abs((end[0] - start[0]) * (p[1] - start[1]) - (end[1] - start[1]) * (p[0] - start[0]))
+                if math.dist(p, start) > limit or side > .6 * gap or math.dist(p, end) > gap + .15:
+                    return None
+                if math.dist(p, end) > gap - .08:
+                    last = None
+                    continue
+                if not _lane(self.ui, self.walk, start, p, self.props, self.spec.pos[2]):
+                    return None
+            if not self._fresh():
+                continue
+            if last and math.dist(p, last.position) <= .16 and abs(angle_diff(last.camera, fix.camera)) <= 7.:
+                return fix
+            last = fix
+        return None
+
+    def leg(self, fix, end):
+        # A continuous sprint overshot each turn by 4-5 m. Release the stick
+        # in the touch sequence, before looking at another streamed frame.
+        for _ in range(20):
+            p = fix.position
+            gap = math.dist(p, end)
+            if gap <= .3:
+                return fix
+            travel = min(1.45, gap - .1)
+            limit = min(gap + .35, travel * 1.35 + .25)
+            beyond = tuple(a + (b - a) * limit / gap for a, b in zip(p, end))
+            if (not _lane(self.ui, self.walk, p, end, self.props, self.spec.pos[2])
+                    or not _lane(self.ui, self.walk, p, beyond, self.props, self.spec.pos[2])
+                    or self.deadline.reached()):
+                return None
+            heading = angle_diff(bearing(p, end), fix.camera + GotoController.CONE_OFFSET)
+            walk_pulse(self.ui.device, heading, round(1000 * travel / MotionModel.WALK_SPEED))
+            fix = self.pair(p, end, limit)
+            if not fix:
+                return None
+        return None
+
+    def talk(self, arrived):
+        from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+        previous = None
+        for _ in self.ui.loop(skip_first=False, timeout=Timer(6., count=3)):
+            fix = self._frame(True)
+            if not fix or math.dist(fix.position, arrived.position) > .22 or not _standing(fix):
+                return False
+            if not self._fresh():
+                continue
+            rows = OCR_MG_INTERACT.detect_and_ocr(self.ui.device.image)
+            if not rows:
+                previous = None
+                continue
+            if (len(rows) != 1 or rows[0].ocr_text != '对话' or not rows[0].score >= .9
+                    or not math.dist(rows[0].center, (809, 364)) <= 9.):
+                return False
+            if (previous and math.dist(previous[0].position, fix.position) <= .16
+                    and abs(angle_diff(previous[0].camera, fix.camera)) <= 7.
+                    and abs(angle_diff(previous[0].rotation, fix.rotation)) <= 10.
+                    and math.dist(previous[1], rows[0].center) <= 5.):
+                if not dulu.pen_flank(self.ui, self.spec, animal=FIRST) or self.deadline.reached():
+                    return False
+                logger.info(f'T26 pl=12040: confirmed Guagua dialogue on the east side at {fix.position}')
+                self.ui.device.click(rows[0].button)
+                return True
+            previous = fix, rows[0].center
+        return False
+
+
+def approach_guagua(ui, spec, approach):
+    """True after one measured talk click. None retains the ordinary approach for unrelated cases."""
+    if spec.id != 12040 or game_lang() != 'cn' or not hasattr(ui, 'device'):
+        return None
+    if (spec != minigame_spec(12040) or not approach or not ui._has_nav_context()
+            or ui.minimap.plane != spec.plane or ui.minimap.position is None
+            or approach != dulu.pen_flank(ui, spec) or tuple(p[:2] for p, _ in approach) != TURNS
+            or [spec.object_world_pos(o) for o in spec.objects_by_tag('npc')] != [NPC]
+            or FIRST not in [spec.object_world_pos(o) for o in spec.objects_by_tag('qibo') if o.spawner == 112]):
+        return False
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return False
+    view = _Approach(ui, spec, walk)
+    with ui.joystick:
+        fix = view.pair(ui.minimap.position)
+        if not fix or approach != dulu.pen_flank(ui, spec):
+            return False
+        for end in TURNS:
+            fix = view.leg(fix, end)
+            if not fix:
+                logger.info(f'T26 pl=12040: no verified stop at {end}')
+                return False
+            logger.info(f'T26 pl=12040: stopped at {fix.position} on approach to Guagua')
+            ui.nav_height_set(_floor(mesh, fix.position), fix.position)
+        return view.talk(fix)

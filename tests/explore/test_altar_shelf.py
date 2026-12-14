@@ -109,7 +109,7 @@ def _session(monkeypatch, case, *, name='厄卒', before=0):
         ui.in_action = True
         if case == 'late_wild':
             ui.field_kibo_plates = lambda: [object()]
-        assert ui._mg_camp_pursuit.hold(ui, bars(None)) is False
+        assert ui._mg_camp_pursuit.hold(ui, shelf.enemy_bars(ui.device.image)) is False
         return 'avoid' if case == 'avoid' else 'win'
 
     ui.loop = frames
@@ -176,3 +176,113 @@ def test_10216_requires_exact_child_and_both_rotary_identities_on_resume(monkeyp
     result = shelf.shelf_guard(ui, child, 1 if bad == 'ambiguous' else 2, GOALS)
     assert result == (DONE if bad is None else FAILED)
     assert ui.field_fight.call_count == int(bad is None)
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'no_distance', 'duplicated_frame', 'one', 'weak_action', 'second_row', 'wrong_action', 'wrong_position',
+    'other_distance', 'wrong_pin', 'changed_pin', 'weak_pin', 'heading', 'camera', 'missing', 'lower', 'obstacle',
+    'ambiguous', 'wild', 'special', 'enemy', 'lock', 'combat', 'hurt', 'drift', 'expired', 'quiet_after',
+    'unconfirmed_clear', 'missing_identity',
+])
+def test_10194_investigate_only_the_unique_upper_row_once(monkeypatch, bad):
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    ui = _session(monkeypatch, 'quiet')
+    ui.fix.position = shelf.INVESTIGATION
+    ui.fix.camera = 263.1
+    ui.fix.rotation = 141.
+    ui.is_field_locked_on = lambda: bad == 'lock' and ui.i == 1
+    ui.is_combo = lambda: bad == 'combat' and ui.i == 1
+    ui.hp_ratio = lambda: .75 if bad == 'hurt' else 1.
+    if bad == 'lower':
+        ui.nav_height_here = lambda _: 139.63
+    if bad == 'heading':
+        ui.fix.rotation = 275.
+    if bad == 'camera':
+        ui.fix.camera = 83.
+    if bad == 'missing':
+        ui.fix.rotation = None
+    if bad == 'wild':
+        ui.field_kibo_plates = lambda: [object()] if ui.i else []
+    if bad == 'special':
+        ui.field_special_kibo = lambda: ('shiny',) if ui.i else None
+    if bad == 'ambiguous':
+        objects = {'challenge': [(248.8, -314.6, 275.8, 1200239, 6040000)],
+                   'other': [(247.6, -313.7, 275.9, 10, 123)]}
+        monkeypatch.setattr(shelf, 'load_objects', lambda _: SimpleNamespace(objects=objects))
+    if bad == 'obstacle':
+        monkeypatch.setattr(load_walk(100000), 'line', lambda *a: SimpleNamespace(water=.4))
+    if bad == 'unconfirmed_clear':
+        monkeypatch.setattr(shelf, '_objective', lambda *a: (1, {0}) if ui.clicks else (0, set()))
+    if bad in ('missing_identity', 'enemy'):
+        monkeypatch.setattr(shelf, 'enemy_bars', lambda _: [NEAR] if ui.i >= (1 if bad == 'enemy' else 2) else [])
+        monkeypatch.setattr(shelf.OCR_SHELF_GUARD, 'detect_and_ocr', lambda _: [])
+        ui.is_combo = lambda: ui.i >= 2
+        ui.is_field_locked_on = lambda: ui.i >= 2
+
+    def frames(**kw):
+        for ui.i in range(1 if bad == 'one' else 5 if bad in ('quiet_after', 'missing_identity',
+                                                                 'unconfirmed_clear') else 2):
+            ui.clock += 4. if bad == 'expired' else .55
+            ui.device.image[120:280, 240:420] = 45 if bad == 'duplicated_frame' else ui.i * 50
+            if ui.i and bad == 'drift':
+                ui.fix.position = (248.1, -313.7)
+            yield None
+
+    def rows(_):
+        action = _row('调查详情' if bad == 'wrong_action' else '调查',
+                      (808, 340 if bad == 'wrong_position' else 364))
+        action.score = .8 if bad == 'weak_action' else .99
+        if bad == 'no_distance' or (bad == 'changed_pin' and ui.i):
+            return [action]
+        pin = _row('113m' if bad == 'other_distance' else '109m', (954, 432 if bad == 'wrong_pin' else 535))
+        pin.score = .8 if bad == 'weak_pin' else .99
+        return [action, pin, _row('对话')] if bad == 'second_row' else [action, pin]
+
+    ui.loop = frames
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', rows)
+    assert altar._child(ui, CHILD, 0, GOALS) in (FAILED, SKIP)
+    clicked = bad in (None, 'no_distance', 'quiet_after', 'unconfirmed_clear', 'missing_identity')
+    assert ui.clicks == (['调查'] if clicked else [])
+    assert not ui.moves and not ui.chest_count
+    ui.field_fight.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [None, 'one_guard', 'unknown', 'no_progress', 'one_clear', 'wild_after'])
+def test_10194_investigation_still_needs_two_guard_and_two_repair_observations(monkeypatch, bad):
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    ui = _session(monkeypatch, 'quiet')
+    ui.fix.position, ui.fix.rotation = shelf.INVESTIGATION, 141.
+    ui.is_combo = ui.is_field_locked_on = lambda: 2 <= ui.i <= 3
+    ui.field_kibo_plates = lambda: [object()] if bad == 'wild_after' and ui.i == 2 else []
+
+    def frames(**kw):
+        for ui.i in range(5 if bad == 'one_clear' else 6):
+            ui.clock += .55
+            ui.device.image[120:280, 240:420] = ui.i * 45
+            ui.fix.camera = 263.1 if ui.i < 2 else bearing(ui.fix.position, shelf.GUARDS['厄卒']) + 3.
+            yield None
+
+    def bars(_):
+        return [NEAR] if ui.i == 2 or (ui.i == 3 and bad != 'one_guard') else []
+
+    def objectives(_):
+        done = ui.i >= 4 and bad != 'no_progress'
+        return [_row(title + f'{int(done and j == 0)}/1', (128, 260 + j * 26)) for j, title in enumerate(GOALS)]
+
+    action = _row('调查', (808, 364))
+    action.score = .99
+    ui.loop = frames
+    monkeypatch.setattr(altar.OCR_ALTAR_GOALS, 'detect_and_ocr', objectives)
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [action])
+    monkeypatch.setattr(shelf, 'enemy_bars', bars)
+    if bad == 'unknown':
+        monkeypatch.setattr(shelf.OCR_SHELF_GUARD, 'detect_and_ocr', lambda _: [])
+    result = altar._child(ui, CHILD, 0, GOALS)
+    assert result == {None: DONE, 'wild_after': SKIP}.get(bad, FAILED)
+    assert ui.clicks == ['调查']
+    assert ui.field_fight.call_count == int(bad in (None, 'no_progress', 'one_clear'))
+    assert not ui.moves and not ui.chest_count
+    ui._mg_claim_all_rewards.assert_not_called()

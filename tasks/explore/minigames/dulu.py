@@ -294,7 +294,15 @@ def _observe(ui, expected, reference=None, *, rear_spec=None):
         if camera is None and not paired:
             last_camera = None
             continue
-        if paired:
+        if rear_spec and rear_spec.id == 20111 and paired:
+            from tasks.explore.minigames.dulu_meadow import western_pair
+
+            markers = list(_markers(ui.device.image, include_distant=True))
+            measured = western_pair(markers, fix)
+            paired = measured is not None
+            if paired:
+                camera = measured
+        elif paired:
             markers = list(_markers(ui.device.image, include_distant=True))
             paired = any(m.distance >= 25 for m in markers)
             if paired:
@@ -656,12 +664,19 @@ def _step(ui, here, dest):
             break
 
 
-def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, rear_plan=None):
+def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, rear_plan=None, meadow=None):
     """Reacquire after each sidestep or push. Only the game counter can confirm arrival."""
     expected = spawn[:2]
     last = None
     last_circle = False
     stalls = 0
+    reviewed = False
+    if meadow:
+        from tasks.explore.minigames.dulu_meadow import WEST, clear_entry, first_meadow, would_scatter
+
+        if not first_meadow(meadow, spawn, pen, props) or reference is not None or rear_plan:
+            return False
+        reference = WEST
     for _ in range(15):
         if budget.reached():
             break
@@ -673,8 +688,8 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             animal = review_overlap(ui, spawn, pen, budget)
             if animal is False:
                 return False
-        if rear_plan:
-            animal = _reacquire(ui, expected, budget, reference, rear_spec=rear_plan[0])
+        if meadow or rear_plan:
+            animal = _reacquire(ui, expected, budget, reference, rear_spec=meadow or rear_plan[0])
             if not animal or budget.reached():
                 return False
         elif animal is None:
@@ -703,17 +718,30 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                 if not opening:
                     return False
                 rear = None
-        if rear is not None and last_circle and math.dist(rear, last) < 2.0:
+        reversing = rear is not None and last_circle and math.dist(rear, last) < 2.0
+        if reversing or (meadow and ((rear is not None and would_scatter(here, animal, rear))
+                                     or not clear_entry(ui, meadow, here, animal, aim, props))):
             # Opposite sidesteps on successive sightings indicate projection disagreement.
             # Centre the actual marker, then require a fresh double reading before moving.
+            if meadow:
+                if reviewed or budget.reached():
+                    return False
+                reviewed = True
+                logger.info('T26 pl=20111: check the Dulu and the gate again before closing in')
             ui.camera_set(bearing(here, animal), threshold=8, trials=0)
-            centred, _ = _observe(ui, animal, reference)
+            centred, _ = (_observe(ui, animal, reference, rear_spec=meadow)
+                          if meadow else _observe(ui, animal, reference))
             if not centred or budget.reached():
-                return delivered()
+                return False if meadow else delivered()
             here, animal = ui.minimap.position, centred
             aim = _entry_aim(animal, pen, props)
             rear = _lineup(here, animal, aim)
-            if rear is not None and math.dist(rear, last) < 2.0:
+            if meadow:
+                # 11:17:04: the fallback arc would have ended only 2.82 m
+                # from the animal. Never drive it sideways on an uncertain line.
+                if rear is not None or not clear_entry(ui, meadow, here, animal, aim, props):
+                    return False
+            elif rear is not None and math.dist(rear, last) < 2.0:
                 # Do not undo the entire previous sidestep. Use both projections to make
                 # a smaller correction and close in on the line behind the animal.
                 midpoint = tuple((a + b) / 2 for a, b in zip(expected, animal))

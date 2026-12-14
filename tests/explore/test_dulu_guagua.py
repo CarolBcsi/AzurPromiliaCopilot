@@ -1,0 +1,252 @@
+"""Reproduce the two PL12040 overruns and walk each original approach leg on the CN map."""
+import math
+from contextlib import nullcontext
+from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import numpy as np
+import pytest
+
+from tasks.explore.minigames import dulu, dulu_guagua as guagua, escort, runner
+from tasks.explore.minigames.cage_route import _floor
+from tasks.explore.minigames.data import minigame_spec
+from tasks.map.control.waypoint import GotoController, MotionModel
+from tasks.map.resource.resource import bearing
+from tasks.map.route.walk import load_walk
+from tasks.map.world.world import FAILED
+
+
+@pytest.fixture
+def field(monkeypatch):
+    spec = minigame_spec(12040)
+    ui = Mock()
+    ui._has_nav_context.return_value = ui.nav_flight_clear_of_gates.return_value = True
+    ui.is_in_main.return_value = ui.is_hp_bar.return_value = True
+    ui.appear.return_value = ui._mg_is_challenge_hud.return_value = ui.is_field_locked_on.return_value = False
+    ui.is_mounted.return_value = ui.is_flying.return_value = ui.is_auto_fighting.return_value = False
+    ui.is_combo.return_value = ui.is_field_combat.return_value = False
+    ui.field_special_kibo.return_value = None
+    ui.field_kibo_plates.return_value = []
+    ui.hp_ratio.return_value = 1.
+    ui.joystick = nullcontext()
+    ui.joystick.is_down = False
+    ui.nav_gate_at.return_value = None
+    walk = load_walk(spec.plane)
+    ui.nav_walk.return_value = walk
+    ui.nav_height_here.side_effect = lambda p: _floor(walk.mesh, p)
+    ui.minimap.plane = spec.plane
+    ui.minimap.position = (-11.53, 483.92)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.camera, ui.heading = 147., 0.
+    ui.positions = []
+    ui.frames, ui.scale, ui.yaw = 0, 1., 0.
+
+    def frames(skip_first, **kwargs):
+        assert not skip_first
+        for _ in range(5):
+            ui.frames += 1
+            ui.device.image[160:260, 440:520] = 45 if ui.frames % 2 else 215
+            yield None
+
+    def update(image, rotation):
+        return SimpleNamespace(position=ui.minimap.position, plane=ui.minimap.plane, local=True,
+                               rotation=ui.heading if rotation else None, camera=ui.camera, similarity=.96, inlier=.8)
+
+    def step(device, direction, duration):
+        assert device is ui.device and 0 < duration <= 1120
+        ui.heading = (direction + ui.camera + GotoController.CONE_OFFSET + ui.yaw) % 360.
+        angle = math.radians(ui.heading)
+        distance = duration * MotionModel.WALK_SPEED * ui.scale / 1000.
+        x, z = ui.minimap.position
+        ui.minimap.position = (x + distance * math.sin(angle), z + distance * math.cos(angle))
+        ui.positions.append(ui.minimap.position)
+
+    ui.loop.side_effect = frames
+    ui.minimap.update.side_effect = update
+    ui.row = SimpleNamespace(ocr_text='对话', score=.995, center=(808, 365), button='talk')
+    ui.read = Mock(return_value=[ui.row])
+    monkeypatch.setattr(guagua, '_saddle_colour', lambda _: 'white')
+    monkeypatch.setattr(guagua, '_close_plate', lambda _: False)
+    monkeypatch.setattr(guagua, 'enemy_bars', lambda _: [])
+    monkeypatch.setattr(guagua, 'walk_pulse', Mock(side_effect=step))
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', ui.read)
+    return ui, spec
+
+
+@pytest.mark.parametrize('start,camera', [((-11.53, 483.92), 147.), ((-10.9, 483.6), 107.), ((-10.41, 485.03), 44.)])
+@pytest.mark.parametrize('scale,yaw', [(1., 0.), (.81, -6.), (1.12, 4.)])
+def test_walk_all_three_legs_before_rereading_the_only_talk_row(field, start, camera, scale, yaw):
+    ui, spec = field
+    ui.minimap.position, ui.camera, ui.scale, ui.yaw = start, camera, scale, yaw
+    props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850, 6040808, 6021860)]
+    assert guagua.approach_guagua(ui, spec, dulu.pen_flank(ui, spec))
+    stops = [call.args[1] for call in ui.nav_height_set.call_args_list]
+    assert len(stops) == 3
+    assert all(math.dist(a, b) <= .3 for a, b in zip(stops, guagua.TURNS))
+    assert all(dulu._flank_clearance(a, b, props) >= 1.65 for a, b in zip([start, *ui.positions], ui.positions))
+    assert dulu.pen_flank(ui, spec, animal=guagua.FIRST)
+    assert ui.read.call_count == 2
+    ui.device.click.assert_called_once_with('talk')
+    ui._mg_trigger_prompt.assert_not_called()
+    ui._mg_sprint_batch.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+
+
+@pytest.mark.parametrize('p,rotation', [
+    ((-5.96, 502.47), 160.), ((-5.89, 501.27), 139.), ((-10.13, 502.56), 42.),
+    ((-4.7, 501.2), 145.), (guagua.TURNS[-1], None), (guagua.TURNS[-1], float('nan')),
+])
+def test_drift_fence_side_or_missing_facing_never_permit_a_talk(p, rotation):
+    assert not guagua._standing(SimpleNamespace(position=p, rotation=rotation))
+
+
+@pytest.mark.parametrize('bad', [
+    'other', 'jp', 'changed_board', 'modified_route', 'lost_gate', 'second_leg', 'frozen_frame', 'frozen_position',
+    'wrong_plane', 'no_ground', 'low_hp', 'hp_drop', 'lock', 'combat', 'wild', 'rare', 'close', 'enemy', 'saddle',
+    'popup', 'challenge', 'wrong_floor', 'wander', 'wrong_heading', 'no_rotation', 'after_dialogue_route',
+])
+def test_uncertain_ground_or_unsafe_frames_never_tap(field, monkeypatch, bad):
+    ui, spec = field
+    route = dulu.pen_flank(ui, spec)
+    if bad == 'other':
+        spec = minigame_spec(12039)
+    if bad == 'jp':
+        monkeypatch.setattr(guagua, 'game_lang', lambda: 'jp')
+    if bad == 'changed_board':
+        spec = replace(spec, objects=spec.objects[:-1])
+    if bad == 'modified_route':
+        route.pop()
+    if bad == 'lost_gate':
+        ui.nav_flight_clear_of_gates.return_value = False
+    if bad == 'second_leg':
+        ui.nav_gate_at.side_effect = lambda _, p: 497. <= p[1] <= 498.
+    if bad == 'frozen_frame':
+        ui.loop.side_effect = lambda **kwargs: range(4)
+    if bad == 'frozen_position':
+        guagua.walk_pulse.side_effect = None
+    if bad == 'wrong_plane':
+        ui.minimap.plane = 101000
+    if bad == 'no_ground':
+        ui.nav_walk.return_value = None
+    if bad == 'low_hp':
+        ui.hp_ratio.return_value = .35
+    if bad == 'hp_drop':
+        ui.hp_ratio.side_effect = [1., 1., .99]
+    if bad == 'lock':
+        ui.is_field_locked_on.return_value = True
+    if bad == 'combat':
+        ui.is_field_combat.return_value = True
+    if bad == 'wild':
+        ui.field_kibo_plates.return_value = [1]
+    if bad == 'rare':
+        ui.field_special_kibo.return_value = 'rare'
+    if bad == 'close':
+        monkeypatch.setattr(guagua, '_close_plate', lambda _: True)
+    if bad == 'enemy':
+        monkeypatch.setattr(guagua, 'enemy_bars', lambda _: [1])
+    if bad == 'saddle':
+        monkeypatch.setattr(guagua, '_saddle_colour', lambda _: None)
+    if bad == 'popup':
+        ui.appear.return_value = True
+    if bad == 'challenge':
+        ui._mg_is_challenge_hud.return_value = True
+    if bad == 'wrong_floor':
+        ui.nav_height_here.side_effect = lambda _: 93.
+    if bad == 'wander':
+        guagua.walk_pulse.side_effect = lambda *a: setattr(ui.minimap, 'position', (-5.96, 502.47))
+    if bad in ('wrong_heading', 'no_rotation'):
+        read = ui.minimap.update.side_effect
+
+        def altered(image, rotation):
+            fix = read(image, rotation)
+            fix.rotation = 139. if bad == 'wrong_heading' else None
+            return fix
+
+        ui.minimap.update.side_effect = altered
+    if bad == 'after_dialogue_route':
+        # A newly blocked path behind the first animal must cancel before the click.
+        ui.nav_flight_clear_of_gates.side_effect = lambda plane, a, b: b[1] < 510.
+    result = guagua.approach_guagua(ui, spec, route)
+    assert result is (None if bad in ('other', 'jp') else False)
+    ui.device.click.assert_not_called()
+    ui._mg_trigger_prompt.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    'another', 'shifted', 'ambiguous', 'prefix', 'score', 'missing', 'frozen', 'late_popup', 'late_plate',
+])
+def test_only_two_fresh_exact_dialogue_rows_authorise_one_tap(field, bad):
+    ui, spec = field
+    ui.minimap.position = guagua.TURNS[-1]
+    ui.heading = bearing(ui.minimap.position, guagua.NPC)
+    walk = ui.nav_walk(spec.plane)
+    view = guagua._Approach(ui, spec, walk)
+    if bad == 'another':
+        ui.read.side_effect = [[ui.row], []] + [[]] * 3
+    if bad == 'shifted':
+        ui.row.center = (810, 315)
+    if bad == 'ambiguous':
+        ui.read.return_value = [ui.row, ui.row]
+    if bad == 'prefix':
+        ui.row.ocr_text = '对话记录'
+    if bad == 'score':
+        ui.row.score = .69
+    if bad == 'missing':
+        ui.read.return_value = []
+    if bad == 'frozen':
+        ui.loop.side_effect = lambda **kwargs: range(4)
+    if bad == 'late_popup':
+        ui.appear.side_effect = [False, True]
+    if bad == 'late_plate':
+        ui.field_kibo_plates.side_effect = [[], [object()]]
+    assert not view.talk(SimpleNamespace(position=ui.minimap.position))
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('confirmed', [True, False])
+def test_checked_talk_preserves_the_original_objective_gate(field, monkeypatch, confirmed):
+    ui, spec = field
+    if not confirmed:
+        ui.read.return_value = []
+    start = Mock(return_value=False)
+    monkeypatch.setattr(escort, '_start_herd', start)
+    assert escort.dulu_herding(ui, spec) == FAILED
+    assert ui.device.click.call_count == int(confirmed)
+    assert start.call_count == int(confirmed)
+    ui._mg_sprint_batch.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+    ui._mg_trigger_prompt.assert_not_called()
+
+
+def test_missing_12040_approach_never_walks_through_the_fence_on_device(field, monkeypatch):
+    ui, spec = field
+    ui.nav_flight_clear_of_gates.return_value = False
+    assert dulu.pen_flank(ui, spec) is None
+    start = Mock()
+    monkeypatch.setattr(escort, '_start_herd', start)
+    assert escort.dulu_herding(ui, spec) == FAILED
+    guagua.walk_pulse.assert_not_called()
+    ui._mg_sprint_batch.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+    ui._mg_trigger_prompt.assert_not_called()
+    ui.device.click.assert_not_called()
+    start.assert_not_called()
+
+
+def test_confirmed_12040_talk_keeps_the_verified_first_herd_route(field, monkeypatch):
+    ui, spec = field
+    start = Mock(return_value=True)
+    monkeypatch.setattr(escort, '_start_herd', start)
+    monkeypatch.setattr(escort, 'escort_hud', lambda _: True)
+    drive = Mock()
+    monkeypatch.setattr(escort, 'drive_dulu', drive)
+    ui._mg_sprint_batch.return_value = False
+    assert escort.dulu_herding(ui, spec) == FAILED
+    ui.device.click.assert_called_once_with('talk')
+    start.assert_called_once_with(ui, spec, 3)
+    flank = dulu.pen_flank(ui, spec, animal=guagua.FIRST)
+    assert flank and flank[0][0][:2] == (2., 510.)
+    ui._mg_sprint_batch.assert_called_once_with(spec.plane, flank, timeout=14.)
+    ui._mg_trigger_prompt.assert_not_called()
+    drive.assert_not_called()

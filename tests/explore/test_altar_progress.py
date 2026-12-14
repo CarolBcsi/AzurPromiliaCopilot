@@ -79,6 +79,24 @@ def test_10199_remote_distance_above_the_activation_row(monkeypatch, bad):
         ui.camera_set.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'no_unit', 'moved', 'wrong_distance', 'weak', 'double', 'other', 'missing', 'action', 'short',
+])
+def test_10199_clipped_map_distance_requires_a_complete_second_read(monkeypatch, bad):
+    a = _row('363' if bad != 'short' else '36', (980, 233))
+    b = _row('开启' if bad != 'action' else '对话', (808, 364))
+    label = _row({'no_unit': '363', 'wrong_distance': '365m'}.get(bad, '363m'),
+                 (971 if bad == 'moved' else 989, 233))
+    label.score = .82 if bad == 'weak' else .999
+    labels = [_row('X', (989, 206)), label]
+    if bad == 'double':
+        labels.append(_row('111m', (934, 233)))
+    monkeypatch.setattr(altar.OCR_ALTAR_DISTANCE, 'detect_and_ocr', lambda _: labels)
+    rows = altar._without_tracked_marker([b, a], 12062 if bad == 'other' else 10199,
+                                         None if bad == 'missing' else object())
+    assert rows == ([b] if bad is None else [b, a])
+
+
 def test_three_independent_counters_are_order_insensitive_and_can_split():
     goals = altar.repair_goals(minigame_spec(10200))
     rows = [_row('修复石柱 0/1'), _row('击败守卫怪物修复石柱（1／1）'),
