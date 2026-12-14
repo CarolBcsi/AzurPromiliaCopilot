@@ -105,15 +105,71 @@ def _zero(image):
             and OCR_WAVE_TOTAL.ocr_single_line(image).strip() == '3')
 
 
+def _core_pose(ui, spec):
+    """The objective was already active in the first frame after both 14:50 landings."""
+    image = ui.device.image
+    if (game_lang() != 'cn' or spec.id not in _LANDINGS or spec != minigame_spec(spec.id)
+            or spec.type != 3 or spec.plane != 101000 or getattr(image, 'shape', None) != (720, 1280, 3)
+            or not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_mounted()
+            or ui.is_flying() or ui.is_field_locked_on(image) or ui.field_special_kibo() is not None
+            or not ui.is_hp_bar() or not .55 <= ui.hp_ratio() <= 1.
+            or boss_hp_ratio(image) is not None or boss_active_layer_ratio(image) is not None
+            or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75)):
+        return None
+    fix = ui.minimap.update(image, rotation=False)
+    if (fix.local and fix.plane == spec.plane and fix.position is not None and fix.camera is not None
+            and math.isfinite(fix.camera) and fix.similarity >= .86 and fix.inlier >= .60
+            and math.dist(fix.position, spec.pos[:2]) <= 2.25 and not ui.nav_gate_at(spec.plane, fix.position)):
+        return fix.position, fix.camera
+    return None
+
+
+def opening_mist(ui, spec, plates):
+    """Request a stationary pause only. Never transfer an ambiguous picture into combat."""
+    if len(plates) != 3 or ui.is_combo() or ui.is_auto_fighting():
+        return None
+    pose = _core_pose(ui, spec)
+    if pose is None:
+        return None
+    image = ui.device.image
+    r, g, b = cv2.split(image[135:595:5, 250:1000:5].astype(np.int16))
+    # 20126 and 20128: mist covers 92% and 73% of the field. Its
+    # specks extend through the level strip without a cyan ring or dark label.
+    if np.mean((b - g > 21) & (b - g < 69) & (g - r >= -6) & (g - r <= 34)) < .70:
+        return None
+    seen = []
+    for plate in plates:
+        icon = getattr(plate, 'icon', None)
+        if (not isinstance(icon, tuple) or len(icon) != 2 or not all(isinstance(z, (int, np.integer)) for z in icon)
+                or not .70 <= getattr(plate, 'similarity', 1.) <= .72 or any(math.dist(icon, p) < 70 for p in seen)):
+            return None
+        x, y = icon
+        if not (250 <= x <= 1050 and 150 <= y <= 575):
+            return None
+        r, g, b = cv2.split(image[y-14:y+15, x-75:x+15].astype(np.int16))
+        if (r.min() < 96 or np.any(g - r > 20) or np.any(g - r < -4) or np.any(b - g < 3)
+                or np.any(b - g > 60) or np.mean(b - g >= 30) < .91
+                or np.count_nonzero(r >= 175) > 160 or np.std(r) > 22.):
+            return None
+        seen.append(icon)
+    return pose if _zero(image) else None
+
+
 class LandingPause:
     """Consume only fresh pictures from the existing observation loop. No controls or additional timeout."""
 
-    def __init__(self, image):
+    def __init__(self, image, pose=None):
         self.started = time.monotonic()
+        self.pose = pose
         self.samples = [image[60:600:8, 150:1100:8].copy()]
 
     def check(self, ui, spec):
-        if not _at_landing(ui, spec):
+        if self.pose is not None:
+            here = _core_pose(ui, spec)
+            if (here is None or math.dist(here[0], self.pose[0]) > .45
+                    or abs(angle_diff(here[1], self.pose[1])) > 8.):
+                return SKIP
+        elif not _at_landing(ui, spec):
             return SKIP
         entering = spec.id == 20128 and len(self.samples) == 1
         if entering and time.monotonic() - self.started > 3.:

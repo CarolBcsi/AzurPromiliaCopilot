@@ -211,7 +211,8 @@ def test_11010_brakes_at_passage_and_verifies_arrival_on_the_lower_floor(passage
     visited = []
 
     def walk(wp, end):
-        assert end and wp.speed == 'walk' and wp.precise and wp.threshold == 1.15
+        assert end and wp.speed == 'walk' and wp.precise
+        assert wp.threshold == (.4 if wp.position in ((-85.91, 354.51), (-77.11, 352.19)) else 1.15)
         assert ui.is_world_dead in wp.expected_end
         assert 161.5 < wp.height < 166.
         visited.append(wp.position)
@@ -225,6 +226,35 @@ def test_11010_brakes_at_passage_and_verifies_arrival_on_the_lower_floor(passage
     assert (-77.11, 352.19) in visited and (-65.2, 343.6) in visited
     assert math.dist(ui.minimap.position, stop.position) <= 3.6
     assert ui.nav_height_here(ui.minimap.position) == pytest.approx(164.56, abs=.2)
+
+
+def test_11010_do_not_cut_the_corner_at_the_observed_short_stop(passage):
+    ui, stop = passage
+    walk = ui.nav_walk()
+    start = (-90.9607, 353.5276)
+    held = (-86.61, 354.27)
+    ui.minimap.position = start
+    ui.nav_height_set(163.2, start)
+    first, doorway = (-85.91, 354.51), (-77.11, 352.19)
+    assert math.dist(held, first) < 1.15 and walk.line(held, doorway).is_blocked
+    turns = []
+
+    def approach(wp, end):
+        destination = wp.position
+        if destination in (first, doorway):
+            turns.append(destination)
+            if destination == first:
+                _observe(ui, held)
+                assert wp.threshold < math.dist(held, first)
+            # Stop just inside the new radius on the less favourable side.
+            destination = (destination[0] - .8 * wp.threshold, destination[1] - .5 * wp.threshold)
+        for point in cage_route._samples(ui.minimap.position, destination, 1.):
+            _observe(ui, point)
+        return ['arrive']
+
+    ui._goto = approach
+    assert cage_route.walk_to_covered_cage(ui, stop) == 'arrive'
+    assert turns == [first, doorway]
 
 
 @pytest.mark.parametrize('bad, expected', [

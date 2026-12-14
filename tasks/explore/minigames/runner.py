@@ -276,6 +276,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if landing is not None:
                 with self._brake_before_landing(80.), brake_touchup(self):
                     return super().route_walk(via, stop, height=landing)
+        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 29
+                and target.ref in (20091, 20094, 20322) and threshold is None and height is None):
+            from tasks.explore.minigames.stronghold_arrival import brake_fris, brake_touchup
+
+            # PL20094 boosted 38 m out and landed 11.2 m past the
+            # upper shelf in water. PL20322 missed by 20.7 m and 13.3 m.
+            if brake_fris(self, stop, via):
+                with self._brake_before_landing(80.), brake_touchup(self):
+                    return super().route_walk(via, stop)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 2 and target.ref in (10107, 20116)
                 and not via and threshold is None and height is None and game_lang() == 'cn'):
             from tasks.explore.minigames.race_approach import brake_at_race_pad

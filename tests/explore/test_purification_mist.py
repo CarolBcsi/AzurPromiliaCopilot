@@ -210,6 +210,120 @@ def test_three_clean_frames_then_two_new_zero_wave_reads(arrival, monkeypatch, e
         ui.field_fight.assert_not_called()
 
 
+def _opening(arrival):
+    ui, spec, fix = arrival
+    fix.position = (423.21, 96.46) if spec.id == 20126 else (-355.63, 714.31)
+    fix.camera = 347. if spec.id == 20126 else 287.7
+    ui.is_hp_bar.return_value = ui.hud = True
+    ui.hp_ratio.return_value = .88
+    ui.device.image[:] = (145, 156, 196)
+    points = ((478, 365), (523, 530), (354, 531)) if spec.id == 20126 else ((346, 218), (298, 498), (383, 566))
+    for x, y in points:
+        ui.device.image[y-3:y+3, x-2:x+3] = 224, 233, 250
+    ui.plates = [SimpleNamespace(icon=p, similarity=.711) for p in points]
+    ui.field_kibo_plates.return_value = ui.plates
+    return ui, spec, fix
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'special', 'close', 'plate', 'label', 'ring', 'unknown', 'two', 'duplicate', 'popup', 'auto', 'combo',
+    'early', 'wave', 'absent', 'outside', 'hp', 'wrong_plane', 'global', 'gate', 'stale', 'jp', 'no_mist',
+])
+def test_three_specks_at_an_active_core_can_only_request_a_pause(arrival, monkeypatch, bad):
+    ui, spec, fix = _opening(arrival)
+    x, y = ui.plates[0].icon
+    if bad == 'special':
+        ui.field_special_kibo.return_value = 'rare'
+    if bad == 'close':
+        monkeypatch.setattr(camps, '_close_plate', lambda _: True)
+    if bad == 'plate':
+        ui.plates[1].similarity = .76
+    if bad == 'label':
+        ui.device.image[y-3:y+4, x-50:x-28] = 54
+    if bad == 'ring':
+        ui.device.image[y-8:y+9, x-3:x] = 117, 200, 237
+    if bad == 'unknown':
+        ui.plates[0].icon = None
+    if bad == 'two':
+        ui.plates.pop()
+    if bad == 'duplicate':
+        ui.plates[1] = ui.plates[0]
+    if bad == 'popup':
+        ui.popup = POPUP_CONFIRM
+    if bad == 'auto':
+        ui.is_auto_fighting.return_value = True
+    if bad == 'combo':
+        ui.is_combo.return_value = True
+    if bad == 'wave':
+        monkeypatch.setattr(mist, '_zero', lambda _: False)
+    if bad == 'absent':
+        ui.hud = False
+    if bad == 'outside':
+        fix.position = (spec.pos[0] + 3., spec.pos[1])
+    if bad == 'hp':
+        ui.hp_ratio.return_value = .2
+    if bad == 'wrong_plane':
+        fix.plane = 100000
+    if bad == 'global':
+        fix.local = False
+    if bad == 'gate':
+        ui.nav_gate_at.return_value = True
+    if bad == 'stale':
+        spec = replace(spec, objects=())
+    if bad == 'jp':
+        monkeypatch.setattr(mist, 'game_lang', lambda: 'jp')
+    if bad == 'no_mist':
+        ui.device.image[:, 540:] = (65, 123, 80)
+    guard = camps._purification_guard(ui, first=None if bad == 'early' else spec)
+    if bad:
+        assert guard == SKIP
+    else:
+        assert isinstance(guard, mist.LandingPause)
+    ui.field_fight.assert_not_called()
+
+
+@pytest.mark.parametrize('case', [
+    None, 'turn', 'slide', 'repeated', 'frame', 'before', 'late', 'skip', 'combat_lock', 'new_plate', 'wave',
+])
+def test_three_fresh_clear_frames_then_two_new_readings_after_full_field_mist(arrival, case):
+    ui, spec, fix = _opening(arrival)
+    scene = ui.device.image.copy()
+    reads = []
+
+    def frames(**kw):
+        for i in range(6):
+            ui.i = i
+            ui.now = .38 * i + (2.5 if case == 'late' else 0.)
+            ui.device.image = scene.copy()
+            ui.device.image[120:180, 640:690] = 30 * (4 if case == 'frame' and i == 5 else i)
+            ui.field_kibo_plates.return_value = ui.plates if i == 0 or i == 1 and case == 'repeated' else []
+            if i == 3:
+                if case == 'turn':
+                    fix.camera += 14.
+                if case == 'slide':
+                    fix.position = fix.position[0] + .7, fix.position[1]
+                if case == 'skip':
+                    ui.hud = False
+                if case == 'new_plate':
+                    ui.field_kibo_plates.return_value = [SimpleNamespace(icon=(505, 200), similarity=.99)]
+                if case == 'combat_lock':
+                    ui.is_field_locked_on.return_value = True
+            ui.is_combo.return_value = i >= 4
+            yield
+
+    def current(_):
+        reads.append(ui.i)
+        return '1' if case == 'wave' and ui.i >= 4 else '0'
+
+    ui.loop.side_effect = frames
+    camps.OCR_WAVE_CURRENT.ocr_single_line.side_effect = current
+    result = camps._observe(ui, 3, opening=case != 'before', spec=spec)
+    assert result == (('combat', 0) if not case else (SKIP, None))
+    if not case:
+        assert reads == [0, 1, 4, 5]
+    ui.field_fight.assert_not_called()
+
+
 def test_header_after_three_seconds_cannot_clear_a_pre_wave_flash(monkeypatch):
     ui = Mock()
     spec = minigame_spec(20128)

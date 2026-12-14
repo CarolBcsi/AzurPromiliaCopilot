@@ -16,6 +16,9 @@ from tasks.map.route.target import select_targets
 # PL11010, west of the lower passage. Both centres and all sixteen
 # samples on each 2.25 m landing circle have a dry walk to the cage.
 PASSAGE_PADS = ((-91., 354.5), (-91., 354.))
+# At (-86.61, 354.27) we were only .74 m short of the first bend,
+# but the next straight segment already crossed a blocked grid cell.
+PASSAGE_BENDS = ((-85.91, 354.51), (-77.11, 352.19))
 
 
 def _samples(a, b, step):
@@ -256,7 +259,8 @@ def walk_to_covered_cage(ui, stop):
             y = _segment_height(ui, walk, here, end, height, target)
             if y is None:
                 return 'stuck'
-            wp = Waypoint(end, speed='walk', threshold=1.15, height=y, precise=True, expected_end=checks)
+            radius = .4 if end in PASSAGE_BENDS else 1.15
+            wp = Waypoint(end, speed='walk', threshold=radius, height=y, precise=True, expected_end=checks)
             result = ui._goto(wp, end=True)
             if result != ['arrive']:
                 if result in (['is_world_combat'], ['combat']):

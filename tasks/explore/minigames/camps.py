@@ -65,7 +65,7 @@ def _close_plate(frame):
     return False
 
 
-def _purification_guard(ui, pair_spec=None, landing=None):
+def _purification_guard(ui, pair_spec=None, landing=None, first=None):
     """Keep inputs off during even weak plate hits in the grey purification effect."""
     if ui.field_special_kibo() is not None:
         logger.warning('T03: special kibo in the protection radius, leaving')
@@ -83,6 +83,12 @@ def _purification_guard(ui, pair_spec=None, landing=None):
             return 'wait_landing'
     if not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75):
         return SKIP
+    if first is not None and len(plates) == 3:
+        from tasks.explore.minigames.purification_mist import LandingPause, opening_mist
+
+        pose = opening_mist(ui, first, plates)
+        if pose is not None:
+            return LandingPause(frame, pose)
     if len(plates) != 1:
         if pair_spec is not None and len(plates) == 2:
             from tasks.explore.minigames.purification_glints import wait_for_pair
@@ -127,6 +133,8 @@ def _arrival_bars(ui, spec, reward):
 
 def _observe(ui, waves, opening=False, arrival=False, spec=None):
     """Wait for two agreeing HUD reads. Return the number of waves cleared, or None off the challenge."""
+    from tasks.explore.minigames.purification_mist import LandingPause
+
     previous = None
     started = time.monotonic()
     turns = 0
@@ -152,13 +160,13 @@ def _observe(ui, waves, opening=False, arrival=False, spec=None):
                     and spec is not None and spec.id in (20126, 20128) and time.monotonic() - started <= 6.
                     and previous == ('quiet', 0 if spec.id == 20126 else None)):
                 landing = spec
-            guard = _purification_guard(ui, pair_spec, landing)
+            first = (spec if opening and waves == 3 and previous is None and not blocked and not turns
+                     and spec is not None and spec.id in (20126, 20128) and time.monotonic() - started <= 2. else None)
+            guard = _purification_guard(ui, pair_spec, landing, first)
             if landing_pause is not None and guard is not None:
                 return SKIP, None
-            if guard == 'wait_landing':
-                from tasks.explore.minigames.purification_mist import LandingPause
-
-                landing_pause = LandingPause(ui.device.image)
+            if guard == 'wait_landing' or isinstance(guard, LandingPause):
+                landing_pause = guard if isinstance(guard, LandingPause) else LandingPause(ui.device.image)
                 logger.info(f'T03 pl={spec.id}: waiting for the landing effect to clear')
                 previous = None
                 blocked = True

@@ -166,3 +166,114 @@ def test_11021_never_lower_an_uncertain_pad_or_an_unclear_flight(monkeypatch, ba
     if bad == 'ridge':
         monkeypatch.setattr(arrival, '_clear_flight', lambda *a: False)
     assert arrival.arrival_height(ui, stop) is None
+
+
+def _fris_start(monkeypatch, pid):
+    ui, spec, _, stop = _session(monkeypatch, pid)
+    tp = Teleport.find(1010005 if pid == 20322 else 1010010)
+    ui.minimap.plane, ui.minimap.position = 101000, tp.landing
+    ui.nav_height, ui.nav_height_at = tp.landing_height, tp.landing
+    ui.nav_walk = lambda *a: load_walk(101000)
+    ui.world_teleports = lambda _: [tp]
+    del ui.world_open_sky_teleports, ui.nav_gate_at, ui.nav_gates_closed
+    ui.nav_story = lambda _: None
+    ui.nav_fly_speed = 8.
+    return ui, spec, tp, stop
+
+
+@pytest.mark.parametrize('pid,via_count', [(20091, 13), (20094, 0), (20322, 0)])
+def test_fris_approach_brakes_on_the_real_route_without_replacing_links_or_height(monkeypatch, pid, via_count):
+    ui, spec, tp, stop = _fris_start(monkeypatch, pid)
+    chosen, via = ui.route_start(tp, stop)
+    assert chosen == tp and len(via) == via_count
+    height = stop.target.height
+    assert ui.nav_flight_clear_of_gates(101000, tp.landing, stop.position)
+    assert not ui._nav_target_has_roof(101000, stop.position, height=height, start=tp.landing)
+    assert arrival.brake_fris(ui, stop, via)
+    if pid == 20091:
+        assert [p.kind for p in via if hasattr(p, 'kind')] == ['drop', 'drop']
+        assert ui.nav_walk().length(tp.landing, [*via, stop.position]) == pytest.approx(47.53, abs=.05)
+        ui.nav_fly_speed = 4.2
+        assert not arrival.brake_fris(ui, stop, [])
+        assert arrival.brake_fris(ui, stop, via)
+    if pid == 20094:
+        # 05:10:17 overshot the shelf and reached only the water surface.
+        mesh = ui.nav_walk().mesh
+        assert _floor(mesh, (676.98, 1329.07)) is None
+        assert _floor(mesh, stop.position) == pytest.approx(268.351, abs=.01)
+        assert height == 274.45
+    original = list(via)
+
+    def walk(self, path, destination, **kwargs):
+        assert path is via and path == original and destination is stop
+        assert not kwargs and destination.target.height == height
+        assert self.FLY_DASH_REMAIN >= 80. and self.DASH_REMAIN >= 15.
+        return 'stuck'
+
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', walk)
+    assert ui.route_walk(via, stop) == 'stuck'
+    assert stop.target.key == spec.to_route_target().key
+    assert 'DASH_REMAIN' not in vars(ui) and 'FLY_DASH_REMAIN' not in vars(ui)
+    ui.teleport.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    'other', 'stale', 'mismatch', 'jp', 'glider', 'unknown', 'gate', 'wall', 'roof', 'near', 'lip', 'disabled',
+    'missing_mesh', 'lower', 'plane', 'slow', 'threshold', 'height', 'iterator', 'stricter', 'error',
+])
+def test_fris_brake_is_local_and_never_arms_a_new_flight(monkeypatch, bad):
+    ui, spec, tp, stop = _fris_start(monkeypatch, 20093 if bad == 'other' else 20322)
+    if bad == 'stale':
+        stop.target = replace(stop.target, height=236.1)
+    if bad == 'mismatch':
+        stop.position = spec.pos[:2]
+    if bad == 'jp':
+        monkeypatch.setattr(arrival, 'game_lang', lambda: 'jp')
+    if bad in ('glider', 'unknown'):
+        ui.nav_fly_has_stamina = True if bad == 'glider' else None
+    if bad == 'gate':
+        ui.nav_gate_at = lambda plane, p: p == spec.pos[:2]
+    if bad == 'wall':
+        ui.nav_flight_clear_of_gates = lambda *args: False
+    if bad == 'roof':
+        ui._nav_target_has_roof = lambda *args, **kw: True
+    if bad == 'near':
+        ui.minimap.position = stop.position
+    if bad == 'lip':
+        ui._last_fly_lip_target = (stop.position, stop.target.height)
+    if bad == 'disabled':
+        ui.collectible_flight_enabled = lambda _: False
+    if bad == 'missing_mesh':
+        ui.nav_walk = lambda *args: None
+    if bad == 'lower':
+        monkeypatch.setattr(arrival, '_floor', lambda *args: 215.)
+    if bad == 'plane':
+        ui.minimap.plane = 100000
+    if bad == 'slow':
+        ui.nav_fly_speed = 4.2
+    if bad == 'stricter':
+        ui.DASH_REMAIN = 19.
+        ui.FLY_DASH_REMAIN = 92.
+    values = ui.FLY_DASH_REMAIN, ui.DASH_REMAIN
+    via = iter([tp.landing]) if bad == 'iterator' else []
+    kwargs = {'threshold': 1.} if bad == 'threshold' else {'height': 113.} if bad == 'height' else {}
+
+    def walk(self, path, destination, **kw):
+        assert path is via and destination is stop
+        if bad == 'iterator':
+            assert list(path) == [tp.landing]
+        if bad == 'error':
+            assert self.FLY_DASH_REMAIN == 80.
+            raise RuntimeError('interrupted')
+        assert (self.FLY_DASH_REMAIN, self.DASH_REMAIN) == values
+        assert kw.get('threshold') == kwargs.get('threshold') and kw.get('height') == kwargs.get('height')
+        return 'timeout'
+
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', walk)
+    if bad == 'error':
+        with pytest.raises(RuntimeError, match='interrupted'):
+            ui.route_walk(via, stop, **kwargs)
+    else:
+        assert ui.route_walk(via, stop, **kwargs) == 'timeout'
+    assert (ui.FLY_DASH_REMAIN, ui.DASH_REMAIN) == values
+    assert ('DASH_REMAIN' in vars(ui)) == ('FLY_DASH_REMAIN' in vars(ui)) == (bad == 'stricter')
