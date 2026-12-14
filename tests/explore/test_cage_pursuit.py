@@ -98,14 +98,15 @@ def test_20398_manual_refresh_catches_the_entire_1420ms_departure(monkeypatch):
         pytest.fail('must stop at 9.16 m before the next 12.08 m fix')
 
     ui.field_fight.side_effect = fight
-    assert escort._cage_encounter(ui, spec, cage, True) == FAILED
+    # The guards did not follow back to the cage: the cage approach rechecks them.
+    assert escort._cage_encounter(ui, spec, cage, True) is None
     assert ui.minimap.update.call_count == old.call_count == 3
     assert ui.minimap.observer is old and ui._mg_camp_pursuit is None
     assert parent.call_count == 2
     retry.assert_called_once()
-    ui.control_release.assert_called_once()
+    assert ui.control_release.called
     ui.device.screenshot_interval_set.assert_called_once_with()
-    ui._mg_move_to.assert_not_called()
+    ui._mg_move_to.assert_called_once_with(spec.plane, cage, threshold=4., allow_fly=False, timeout=12.)
     ui.interact_until_gone.assert_not_called()
 
 

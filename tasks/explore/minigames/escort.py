@@ -363,7 +363,7 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
         gap = math.dist(fix.position, cage[:2])
         if gap > 12.:
             logger.info(f'T28 pl={spec.id}: guard drift to {gap:.1f}m from the cage')
-            if gap <= 15. and _rescue_frame(image):
+            if gap <= 20. and _rescue_frame(image):
                 if spec.id == 20398:
                     interrupted_frame = _cage_view(image)
                 raise _CageDrift
@@ -403,8 +403,17 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
                 return FAILED
         finally:
             ui.minimap.observer = previous
-        if time.monotonic() >= deadline or not _guard_check(ui, spec, cage, interrupted_frame=interrupted_frame):
+        # 12-14 06:28: the Lv66 guard kited the fight 12.5 m out, then into a neighbouring
+        # Lv68. The recheck below needs the cage within 12 m: go back before reading it.
+        logger.info(f'T28 pl={spec.id}: back to the cage after the drift')
+        if hasattr(ui, 'control_release'):
+            ui.control_release()
+        ui._mg_move_to(spec.plane, cage, threshold=4., allow_fly=False, timeout=12.)
+        if time.monotonic() >= deadline:
             return FAILED
+        if not _guard_check(ui, spec, cage, interrupted_frame=interrupted_frame):
+            # The guards did not follow. The cage approach rechecks any guard still there.
+            return None
     return FAILED
 
 
@@ -909,6 +918,13 @@ def _delivery_progress(ui):
     return 1, 0
 
 
+def _engaged(ui):
+    """The rescue objectives are up and its guards are already fighting."""
+    return (ui.device.image is not None and ui.is_in_main() and not ui.is_flying()
+            and not ui.is_mounted() and ui.appear(MG_RESCUE_GOAL) and ui.appear(MG_RESCUE_ESCORT)
+            and _guard_signal(ui))
+
+
 def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
     """T28. Defeat the guards, return to release the chick, then escort it to the adult."""
     points = {o.tag: spec.object_world_pos(o) for o in spec.objects if o.tag}
@@ -921,16 +937,17 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
     # PL20402: a walk from the cage under combat lock crossed the
     # trigger, then kept drifting until timeout. A live rescue with
     # visible guards can be verified at the cage before the first move.
-    engaged = (ui.device.image is not None and ui.is_in_main() and not ui.is_flying()
-               and not ui.is_mounted() and ui.appear(MG_RESCUE_GOAL) and ui.appear(MG_RESCUE_ESCORT)
-               and _guard_signal(ui))
+    engaged = _engaged(ui)
     north = None
     if spec.id == 20398 and game_lang() == 'cn' and ui._has_nav_context():
         from tasks.explore.minigames.cage_north import approach_north
 
         north = approach_north(ui, spec)
-    if north is False:
-        return FAILED
+        if north is False:
+            # 06:19: the measured northern steps stop on any contact, while the
+            # guards are already at the rescue. Continue with the ordinary arrival.
+            logger.info(f'T28 pl=20398: northern approach stopped at {ui.minimap.position}, continuing')
+            engaged = _engaged(ui)
     if north:
         # Always repeat the original HUD and contact checks from the measured stance.
         engaged = False
@@ -938,24 +955,13 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
         if progress != (0, 0):
             return FAILED
     elif engaged:
-        # PL11004: at (-462.82, -190.59) the first guards were already
-        # engaged, 2.76m from their spawn but 9.48m from the cage.
-        here = ui.minimap.position
-        # PL20399's trigger is also 5.45m from its cage. Keep the 5m
-        # check on every return and only verify the first group here.
-        if ((spec.plane, spec.id) in ((100000, 11004), (101000, 20399)) and spec.type == 28 and game_lang() == 'cn'
-                and here is not None and math.dist(here, points['cage'][:2]) > 5.):
-            marker, group = (spec.pos, 1768) if spec.id == 11004 else (points['trigger02'], 9510)
-            guards = spec.objects_by_tag('group01')
-            if (len(guards) != 1 or guards[0].spawner != 99010 or guards[0].expand_id != group
-                    or not _guard_check(ui, spec, points['cage'], arrival=(marker, spec.object_world_pos(guards[0])))):
-                return FAILED
-            logger.info(f'T28 pl={spec.id}: verified active guards near the first spawn at {ui.minimap.position}')
-        elif not _guards_returned(ui, points['cage']) or _escort_progress(ui) != (0, 0):
+        # PL11004 met the guards 9.48 m from the cage, PL20399 (06:22:21) in a fight
+        # with several guards and wild kibo around the trigger. Any engaged guard at an
+        # active rescue is fought here, the encounter keeps its own boundary.
+        progress = _escort_progress(ui)
+        if progress != (0, 0):
             return FAILED
-        else:
-            logger.info(f'T28 pl={spec.id}: verified guards at the cage on arrival')
-        progress = (0, 0)
+        logger.info(f'T28 pl={spec.id}: guards engaged on arrival at {ui.minimap.position}')
     else:
         if not ui._mg_move_to(spec.plane, points['trigger02'], threshold=3.6, allow_fly=False, timeout=15.0):
             return FAILED

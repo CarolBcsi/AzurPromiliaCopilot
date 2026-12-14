@@ -173,11 +173,48 @@ def walk_waterfall_entry(ui, via, stop, route_walk):
         return outcome
     ui._mg_dismount()
     here = walk_bank_steps(ui, target, walk)
+    if here == 'combat':
+        # 06:23:32 and 21:50:23: the cage guards come out to the bank and attack, before the
+        # rescue objectives show. Fight them here, then take the checked bank steps again.
+        if _fight_at_bank(ui, spec) not in ('win', 'none'):
+            return 'stuck'
+        if _approach_bank(ui, route_walk, [], bank_y) != 'arrive':
+            return 'stuck'
+        ui._mg_dismount()
+        here = walk_bank_steps(ui, target, walk)
     if isinstance(here, str):
         return here
     if math.dist(here, stop.position) <= ui.route_threshold(stop) and math.dist(here, trigger) <= 3.6:
         return 'arrive'
     return 'stuck'
+
+
+def _fight_at_bank(ui, spec):
+    """Fight what attacks on the PL20401 bank without following a guard towards the waterfall."""
+    from tasks.explore.minigames.escort import _CageBoundary
+
+    guard = spec.object_world_pos(spec.objects_by_tag('group01')[0])
+    cage = spec.pos
+    previous = getattr(ui.minimap, 'observer', None)
+
+    def observe(image, fix):
+        if previous is not None:
+            previous(image, fix)
+        # The same envelope as the rescue encounter: 14 m from the guards, short of the gorge.
+        if (fix.local and fix.position is not None
+                and (math.dist(fix.position, guard[:2]) > 14. or fix.position[1] > cage[1] + 7.5)):
+            raise _CageBoundary
+
+    logger.info(f'T28 pl={spec.id}: guards on the bank, fighting before the bank steps')
+    ui.minimap.observer = observe
+    try:
+        return ui.field_fight(provoke=False, timeout=90, shiny_action='abort')
+    except _CageBoundary:
+        ui.device.screenshot_interval_set()
+        logger.info(f'T28 pl={spec.id}: the bank fight left the guard area, stopping')
+        return 'boundary'
+    finally:
+        ui.minimap.observer = previous
 
 
 def _clear_pad(walk, point, height):

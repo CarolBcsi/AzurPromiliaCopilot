@@ -95,7 +95,7 @@ def test_20401_brakes_before_the_last_ground_run(waterfall, monkeypatch, bad, ex
 
     def route(self, points, dest, threshold, height):
         assert not self.NAV_FLY and dest.is_via and dest.position == cage_route.WATERFALL_BANK
-        assert points[-1] == (-122.77, 126.99) and threshold == 1.5
+        assert (not points or points[-1] == (-122.77, 126.99)) and threshold == 1.5
         assert height == pytest.approx(242.4, abs=.05)
         ui.minimap.position = (-122.5, 143.7)
         ui.nav_height_set(231.6 if bad == 'stale' else 242.2, ui.minimap.position)
@@ -120,8 +120,11 @@ def test_20401_brakes_before_the_last_ground_run(waterfall, monkeypatch, bad, ex
     ui._goto = Mock(side_effect=AssertionError('No continuous steering at the waterfall'))
     monkeypatch.setattr(cage_waterfall, 'walk_pulse', pulse)
     monkeypatch.setattr(WorldCollectibles, 'route_walk', route)
+    # 06:23:32: guards at the bank are fought there, then the checked bank steps start over.
+    ui.field_fight = Mock(return_value='win')
     assert ui.route_walk(via, stop) == expected
     assert ui.NAV_FLY and ui.handle_world_dead.call_count == int(bad == 'dead')
+    assert ui.field_fight.call_count == int(bad == 'combat')
     if not bad:
         assert list(dict.fromkeys(steps)) == list(cage_route.WATERFALL_STEPS)
         assert len(steps) > 2

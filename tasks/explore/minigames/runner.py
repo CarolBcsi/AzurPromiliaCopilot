@@ -411,7 +411,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
                 result = approach_fris(self, stop, super().route_walk)
                 if result is not None:
-                    return result
+                    return self._cage_arrival(stop, result)
             pad = None if any(hasattr(p, 'kind') for p in via) else cage_landing(self, stop)
             if pad:
                 position, y = pad
@@ -477,6 +477,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return 'arrive' if retry_camp_approach(self, stop) else result
         if result not in ('timeout', 'stuck', 'unreachable'):
             return result
+        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 28
+                and threshold is None and height is None):
+            return self._cage_arrival(stop, result)
         if (getattr(target, 'kind', '') != 'minigame' or target.spawner != 18
                 or threshold is not None or height is not None):
             return result
@@ -502,6 +505,20 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if _mg_arrived(last):
             return 'arrive'
         return last[-1] if isinstance(last, list) and last else 'stuck'
+
+    def _cage_arrival(self, stop, result):
+        """
+        PL20398 06:19:06: the guards met the walk 3.39 m from its pad, the run timed out while
+        fighting. The rescue solver reads the objectives and fights there, it does not need the pad.
+        """
+        if result not in ('timeout', 'stuck'):
+            return result
+        here = self.minimap.position
+        if here is None or self.minimap.plane != stop.target.plane or math.dist(here, stop.position) > 6.:
+            return result
+        logger.info(f'T28 pl={stop.target.ref}: {result} {math.dist(here, stop.position):.1f}m from the stop, '
+                    f'handing over to the rescue at {here}')
+        return 'arrive'
 
     def route_threshold(self, stop):
         target = getattr(stop, 'target', None)
