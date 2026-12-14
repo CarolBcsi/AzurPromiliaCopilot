@@ -2,6 +2,7 @@
 import math
 import re
 
+from alasio.base.exception import GameStuckError, GameTooManyClickError
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -29,8 +30,18 @@ OCR_SEED_GOAL = Ocr((838, 91, 868, 117), name='OCR_T05_GOAL')
 OCR_CHICK_TIME = Ocr((559, 35, 656, 73), name='OCR_T05_TIME')
 
 
+def _seed_label(ui):
+    if ui.appear(CHICK_SEED_LABEL):
+        return True
+    # PL11027: the title was over a tree, at .75 for the entire
+    # opening. This alternate read is scoped to the current transformation.
+    return (getattr(ui, '_mg_chick_course', None) == 11027 and game_lang() == 'cn'
+            and ui.appear(CHICK_FLIGHT) and ui.appear(MG_SUBMAP_CHALLENGE_CHECK)
+            and ui.match_white(CHICK_SEED_LABEL, threshold=190, similarity=.85))
+
+
 def _active(ui):
-    return (ui.appear(CHICK_SEED_LABEL) and ui.appear(CHICK_FLIGHT)
+    return (_seed_label(ui) and ui.appear(CHICK_FLIGHT)
             and (ui.appear(MG_SUBMAP_RESTART) or ui.appear(MG_SUBMAP_CHALLENGE_CHECK)))
 
 
@@ -300,19 +311,30 @@ def chick_seeds(ui, spec: MinigameSpec):
         return SKIP
     if not _engage(ui, spec, spec.object_world_pos(npc[0])):
         return FAILED
-    if not _start(ui, len(seeds)):
-        logger.warning(f'T05 pl={spec.id}: missing transformation or confirmed seed counter 0/{len(seeds)}')
-        if ui.appear(CHICK_SEED_LABEL):
-            _wait_for_end(ui)
-        return FAILED
-    ui.device.screenshot_interval_set(0.1)
+    ui._mg_chick_course = spec.id
     try:
-        result = _collect(ui, spec, seeds)
+        if not _start(ui, len(seeds)):
+            logger.warning(f'T05 pl={spec.id}: missing transformation or confirmed seed counter 0/{len(seeds)}')
+            result = FAILED
+        else:
+            ui.device.screenshot_interval_set(0.1)
+            try:
+                result = _collect(ui, spec, seeds)
+            except (GameTooManyClickError, GameStuckError):
+                # The click guard stopped the action. Never tap flight
+                # again or hand a transformed HUD to generic BACK.
+                logger.warning(f'T05 pl={spec.id}: controls interrupted, waiting for the end of the transformation')
+                result = FAILED
+            finally:
+                ui.device.screenshot_interval_set()
+        if result == FAILED and (_seed_label(ui) or (spec.id in (10106, 11027) and game_lang() == 'cn'
+                                                     and ui.appear(CHICK_FLIGHT))):
+            ui._mg_exit_unresolved = True
+            if _wait_for_end(ui):
+                ui._mg_exit_unresolved = False
+        return result
     finally:
-        ui.device.screenshot_interval_set()
-    if result == FAILED and ui.appear(CHICK_SEED_LABEL):
-        _wait_for_end(ui)
-    return result
+        ui._mg_chick_course = None
 
 
 def _wait_for_end(ui):
@@ -320,9 +342,19 @@ def _wait_for_end(ui):
     # Let the game clock expire. Reset the no-progress timer only on a real decrement.
     previous = None
     sample = Timer(3.)
+    clear = 0
     for _ in ui.loop(skip_first=False, timeout=165.):
-        if ui.appear(POPUP_CONFIRM) or not ui.appear(CHICK_SEED_LABEL):
-            return
+        if ui.appear(POPUP_CONFIRM):
+            return False
+        if not _seed_label(ui):
+            if not ui.appear(CHICK_FLIGHT) and ui.is_in_main() and not ui._mg_is_challenge_hud():
+                clear += 1
+                if clear >= 2:
+                    return True
+            else:
+                clear = 0
+            continue
+        clear = 0
         if not sample.reached():
             continue
         sample.reset()
@@ -333,6 +365,7 @@ def _wait_for_end(ui):
             if previous is not None and seconds < previous:
                 ui.device.stuck_record_clear()
             previous = seconds
+    return False
 
 
 def _bypass_pair(spec, origin, destination):
@@ -650,6 +683,12 @@ def _collect(ui, spec, seeds):
         stack = sorted((p for p in seeds if p[:2] == dest[:2]), key=lambda p: abs(p[2] - height))
         if (count is None and collected and len(seeds) > len(stack)
                 and _can_change_target(ui, spec, total, collected, budget)):
+            if spec.id == 10106 and game_lang() == 'cn':
+                from tasks.explore.minigames.chick_ascent import would_repeat_unverified_lift
+
+                if would_repeat_unverified_lift(spec, seeds, dest, height, total):
+                    logger.info('T05 pl=10106: no verified lift to the high columns, ending this attempt')
+                    return FAILED
             # PL10101 06:29: one collision on the way back to the low stack
             # left 133 seconds on the clock. Try a different column instead.
             deferred.add(dest[:2])
