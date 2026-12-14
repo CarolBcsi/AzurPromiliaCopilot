@@ -758,6 +758,21 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             logger.info(f'T02: flight HUD {index}/{len(seeds)} at {here}, estimated height={height:.1f}m')
             if index == len(seeds):
                 return True
+            if launch_cone is not None and index == 1 and not took_off and not retried and predicted is None:
+                from tasks.explore.minigames.race_fris_second import fris_second
+
+                passed = fris_second(ui, course, timer, stick, fix, height, rate, now)
+                if passed is False:
+                    return False
+                if passed:
+                    index = last_score = 2
+                    height = seeds[1][2]
+                    rate = vertical_return = retry_lift = 0.
+                    predicted = pending = backtrack = approach = previous = revisit = None
+                    retried = False
+                    last_time = timer.current_time()
+                    deadline = last_time + 16.
+                    continue
             if index == 6 and course.kind == 2 and getattr(fix, 'plane', None) == 100000:
                 from tasks.explore.minigames.race_river import river_pass
 

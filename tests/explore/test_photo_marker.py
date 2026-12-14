@@ -90,7 +90,7 @@ def test_invalid_observation_leaves_the_original_target(monkeypatch, bad):
 def _session(pl, states, bad=None):
     ui = Mock()
     spec = minigame_spec(pl)
-    point = photo.PHOTO_LOOKOUTS[pl]
+    point = (photo.FIRE_LOOKOUTS if spec.type == 9 else photo.PHOTO_LOOKOUTS)[pl]
     ui._has_nav_context.return_value = ui.is_in_main.return_value = True
     ui.nav_walk.side_effect = load_walk
     ui.nav_height_here.return_value = spec.pos[2] if bad == 'level' else _floor(load_walk(spec.plane).mesh, point)

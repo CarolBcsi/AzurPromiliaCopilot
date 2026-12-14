@@ -2381,7 +2381,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         res = FAILED
         try:
             from tasks.explore.minigames.rewards import collect_result, has_pending_gold
-            from tasks.explore.minigames.photo_marker import PHOTO_LOOKOUTS, observe_photo_marker
+            from tasks.explore.minigames.photo_marker import FIRE_LOOKOUTS, PHOTO_LOOKOUTS, observe_photo_marker
+
+            fire_review = False
 
             if spec.id == 10113 and wind_review is not None and wind_review[0] is stop:
                 from tasks.explore.minigames.wind_contact import checked_by_node
@@ -2397,6 +2399,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 res = inspect_purification(self, spec, stop)
                 if res is None:
                     res = solver(spec)
+            elif (spec.type == 9 and spec.id in FIRE_LOOKOUTS and game_lang() == 'cn'
+                  and getattr(tgt, 'position', None) == FIRE_LOOKOUTS[spec.id]):
+                res = SKIP
+                if (stop.position == tgt.position and self.is_in_main() and not self.appear(POPUP_CONFIRM)
+                        and not self.is_flying()):
+                    self._mg_dismount()
+                    res = observe_photo_marker(self, spec)
+                    fire_review = res == DONE
             elif (spec.type == 21 and spec.id in PHOTO_LOOKOUTS and game_lang() == 'cn'
                   and getattr(tgt, 'position', None) in PHOTO_LOOKOUTS.values()):
                 res = SKIP
@@ -2421,7 +2431,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             # T04 checks transfer to the opposite gate. T21 checks the found banner twice,
             # then a shutter press and automatic return to the world. T29 verifies both
             # objectives and the 0/1 -> 1/1 change at the treasure itself (PL11018).
-            checked = spec.type in (7, 16) and self._mg_checked_totem == spec.id
+            checked = fire_review or (spec.type in (7, 16) and self._mg_checked_totem == spec.id)
             checked = checked or (spec.type == 11 and spec.id == 20261 and game_lang() == 'cn'
                                   and self._mg_checked_grass == spec.id)
             checked = checked or (spec.type in (3, 12) and not spec.is_three_star and self._mg_checked_camp == spec.id)
@@ -2578,8 +2588,21 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     adjusted[3] = lambda target: purification_target(self, target)
                 if 9 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
                     from tasks.explore.minigames.fire_facing import fire_route_target
+                    from tasks.explore.minigames.photo_marker import FIRE_LOOKOUTS, fire_marker_target
 
-                    adjusted[9] = lambda target: fire_route_target(self, target)
+                    def fire_stop(target):
+                        if target.ref not in FIRE_LOOKOUTS:
+                            return fire_route_target(self, target)
+                        entry = rec.entries.get(target.key, {})
+                        # A pending tent is a reason to return to the bowls.
+                        # A failed observation must not replace the ordinary route forever.
+                        if (entry.get('status') in ('failed', 'unreachable')
+                                and (entry.get('fails') == 2 or entry.get('days'))
+                                and not self.nav_gate_at(pid, target.position)):
+                            return fire_marker_target(target)
+                        return fire_route_target(self, target)
+
+                    adjusted[9] = fire_stop
                 if 12 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn':
                     from tasks.explore.minigames.camp_bank import bank_route_target
                     from tasks.explore.minigames.camp_marker import camp_marker_target

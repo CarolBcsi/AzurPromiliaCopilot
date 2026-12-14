@@ -289,6 +289,9 @@ def _roll_hold(spec, lanes, size):
 
 def aim_roll(ui, total, remaining, floor, *, board=None):
     """Two consistent, current views of a launchable lane are required after every pan."""
+    from tasks.explore.minigames.bowling_opening import take_opening
+
+    opening = take_opening(ui, board, total, remaining, floor)
     previous = None
     turns = 0
     sweeps = 0
@@ -303,10 +306,12 @@ def aim_roll(ui, total, remaining, floor, *, board=None):
             return None
         if not ui.appear(MG_BOWLING_ROLL) or not ui._mg_is_challenge_hud():
             previous = None
+            opening = None
             continue
         image = ui.device.image
         if not _rear_view(image):
             previous = None
+            opening = None
             continue
         state = read_rolls(image, total)
         if (state is None and board == 20009 and (total, remaining, floor) == (6, 3, 0)
@@ -316,6 +321,7 @@ def aim_roll(ui, total, remaining, floor, *, board=None):
             state = checked_opening(ui)
         if state is None or state[1] != remaining or state[0] < floor:
             previous = None
+            opening = None
             continue
         if previous and state == previous[0] and state[0] == total:
             return total, None, None
@@ -335,18 +341,21 @@ def aim_roll(ui, total, remaining, floor, *, board=None):
         if lane is None:
             # PL12036: the camera can reset to a cliff or a tree after
             # transforming. A sweep can only request another view, never a roll.
+            turn = opening.observe(image) if opening and state == (0, 3) else None
             stable = previous and state == previous[0] and previous[1] is None
             previous = state, None
-            if not stable:
+            if not stable or (opening and opening.first is not None and turn is None and state == (0, 3)):
                 continue
             if sweeps >= 6:
                 return None
-            logger.info(f'T19: no barrels in rear view, scanning right (pass {sweeps + 1})')
-            ui.joystick.camera_turn(35.)
+            opening = None
+            logger.info(f'T19: no barrels in rear view, scanning right {turn or 35.:.1f}° (pass {sweeps + 1})')
+            ui.joystick.camera_turn(turn or 35.)
             ui._mg_settle(.65)
             sweeps += 1
             previous = correction = None
             continue
+        opening = None
         x, y, size = lane
         stable = (previous and state == previous[0] and previous[1] is not None
                   and math.dist(previous[1][:2], (x, y)) <= 12 and abs(previous[1][2] - size) <= .12)
@@ -584,6 +593,9 @@ def _pasture_entry(ui, spec, entrance):
         row = rows[0]
         if (previous and math.dist(previous[0], fix.position) <= .25 and previous[1] == row.ocr_text
                 and math.dist(previous[2], row.center) <= 6.):
+            from tasks.explore.minigames.bowling_opening import remember_opening
+
+            remember_opening(ui, spec, fix)
             logger.info(f'T19 pl={spec.id}: verified transform on the west side at {fix.position}')
             ui.device.click(row.button)
             return True
@@ -623,6 +635,10 @@ def _transform_before_turn(ui, spec, entrance):
         second = prompt()
         if second is None or first.ocr_text != second.ocr_text or math.dist(first.center, second.center) > 8:
             return False
+        if spec.id == 20009:
+            from tasks.explore.minigames.bowling_opening import remember_opening
+
+            remember_opening(ui, spec, fix)
         logger.info(f'T19 pl={spec.id}: confirmed transformation before turning the camera')
         ui.device.click(second.button)
         return True
@@ -674,6 +690,7 @@ def _enter(ui, spec, entrance, heading):
 
 
 def play_bowling(ui, spec):
+    vars(ui).pop('_bowling_opening', None)
     lanes = bowling_lanes(spec)
     entrances = spec.objects_by_tag('npc')
     if not lanes or len(entrances) != 1 or not spec.target_3star_score:
@@ -695,6 +712,7 @@ def play_bowling(ui, spec):
             _leave_bowling(ui, spec)
         return result
     finally:
+        vars(ui).pop('_bowling_opening', None)
         if guarded:
             clear_20009_round(ui)
             if not ui.is_in_main():

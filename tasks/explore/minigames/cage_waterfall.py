@@ -6,6 +6,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
+from module.base.lang import game_lang
 from tasks.explore.minigames.cage_pursuit import engaged_after_walk
 from tasks.explore.minigames.cage_route import WATERFALL_BANK, WATERFALL_STEPS, _bank_leg, _floor
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -64,6 +65,7 @@ class _BankWalk:
         """Check every frame, including delayed frames from before the step."""
         deadline = min(self.deadline, deadline, time.monotonic() + 4.)
         previous = None
+        coast = None
         for _ in self.ui.loop(skip_first=False, timeout=Timer(4., count=3)):
             if time.monotonic() >= deadline:
                 return 'timeout'
@@ -72,6 +74,20 @@ class _BankWalk:
                 return fix
             here = fix.position
             if math.dist(start, here) > radius:
+                # 16:14:22 the controller stopped at (-124.92,145.4), then
+                # coasted to (-125,147.9) on the same dry strip. Recheck
+                # before the very first pulse only. Never chase a drift.
+                if (end is not None or self.last_view is not None or start != WATERFALL_BANK
+                        or self.target.ref != 20401 or self.target.plane != 101000 or game_lang() != 'cn'
+                        or math.dist(here, (-125., 147.9)) > .6 or not .86 <= fix.similarity <= 1.
+                        or fix.inlier < .55 or _bank_leg(self.ui, self.target, self.walk, start, here) is None
+                        or _bank_leg(self.ui, self.target, self.walk, here, WATERFALL_STEPS[0]) is None):
+                    return 'stuck'
+                if coast is None:
+                    coast, previous = here, None
+                elif math.dist(coast, here) > .25:
+                    return 'stuck'
+            elif coast is not None:
                 return 'stuck'
             view = self.ui.device.image[120:540:8, 240:1060:8].tobytes()
             if view == self.last_view:

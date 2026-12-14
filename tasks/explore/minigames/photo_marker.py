@@ -1,4 +1,4 @@
-"""Recheck the original scenic challenge tent without following a distant blue light."""
+"""Recheck the original tent from a clear vantage point at scenic and fire challenges."""
 import math
 from dataclasses import replace
 
@@ -24,6 +24,9 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 # Two metres east keeps the tent in view and allows the normal aerial route.
 PHOTO_LOOKOUTS = {10148: (-394., 187.), 10149: (635., -269.)}
 _BEAMS = {10148: (-399.53, 172.76, 171.892), 10149: (614.737, -248.638, 219.1)}
+# The nearest bowl puts both tents within 16.5 px of the player arrow.
+# From the PL10149 lookout PL10162's tick appeared at (117, 156).
+FIRE_LOOKOUTS = {10162: PHOTO_LOOKOUTS[10149], 10164: (384., -323.)}
 _RADIUS = 3.
 
 
@@ -39,6 +42,26 @@ def photo_marker_target(target):
     beams = spec.objects_by_spawner(30127)
     if len(beams) != 1 or spec.object_world_pos(beams[0]) != _BEAMS[spec.id]:
         return target
+    return _lookout(target, point, spec)
+
+
+def fire_marker_target(target):
+    point = FIRE_LOOKOUTS.get(target.ref)
+    if not point or target.spawner != 9 or target.plane != 100000 or game_lang() != 'cn':
+        return target
+    spec = minigame_spec(target.ref)
+    if (not spec or spec.is_three_star or spec.forbid_fly or spec.forbid_mount
+            or target != spec.to_route_target()):
+        return target
+    count, spawner = (5, 6021521) if target.ref == 10162 else (6, 6021522)
+    bowls = spec.objects_by_tag('sz')
+    if (len(bowls) != count or any(o.spawner != spawner for o in bowls)
+            or len(spec.objects_by_spawner(50030)) != 1):
+        return target
+    return _lookout(target, point, spec)
+
+
+def _lookout(target, point, spec):
     scale = load_map(spec.plane).px_per_m
     distance = math.dist(point, target.position)
     if (not MIN_RADAR_RADIUS_PX < (distance - _RADIUS) * scale
@@ -60,10 +83,11 @@ def photo_marker_target(target):
 
 def observe_photo_marker(ui, spec):
     """Read only. DONE = two ticks, FAILED = two pending tents, SKIP = no safe verdict."""
-    point = PHOTO_LOOKOUTS.get(spec.id)
+    fire = spec.type == 9
+    point = (FIRE_LOOKOUTS if fire else PHOTO_LOOKOUTS).get(spec.id)
     if not point or spec != minigame_spec(spec.id) or not ui._has_nav_context():
         return SKIP
-    target = photo_marker_target(spec.to_route_target())
+    target = (fire_marker_target if fire else photo_marker_target)(spec.to_route_target())
     if target.position != point or ui.nav_gate_at(spec.plane, point) or ui.nav_gate_at(spec.plane, spec.pos[:2]):
         return SKIP
     mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
@@ -98,9 +122,9 @@ def observe_photo_marker(ui, spec):
         previous = scene
         confirmed = marker.observe(image, fix)
         if confirmed is True:
-            logger.info(f'T21 pl={spec.id}: verified a prior completion tick from {here}')
+            logger.info(f'T{spec.type:02d} pl={spec.id}: verified a prior completion tick from {here}')
             return DONE
         if confirmed is False:
-            logger.info(f'T21 pl={spec.id}: confirmed a pending tent, revisit the original challenge')
+            logger.info(f'T{spec.type:02d} pl={spec.id}: confirmed a pending tent, revisit the original challenge')
             return FAILED
     return SKIP

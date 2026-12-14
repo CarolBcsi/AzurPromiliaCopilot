@@ -123,6 +123,61 @@ def test_slowest_measured_frames_from_the_far_edge_of_the_bank(shore):
     assert len(scene.pulses) == 13
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'wrong_site', 'jp', 'freeze', 'drift', 'lost', 'low', 'gate', 'wall', 'wild', 'battle', 'edge',
+    'before', 'after', 'other_bank',
+])
+def test_20401_verify_the_late_stop_before_the_first_bank_step(shore, monkeypatch, bad):
+    from dataclasses import replace
+
+    ui, scene, target, walk = shore
+    scene.pos = (-125., 147.9)
+    if bad == 'wrong_site':
+        target = replace(target, ref=20399)
+    if bad == 'jp':
+        monkeypatch.setattr(bank, 'game_lang', lambda: 'jp')
+    if bad == 'edge':
+        scene.pos = (-125., 149.3)
+    if bad == 'other_bank':
+        scene.pos = (-121.5, 147.9)
+    if bad == 'low':
+        ui.nav_height_here = lambda p: 231.
+    if bad == 'gate':
+        ui.nav_gate_at = lambda *a: True
+    if bad == 'wall':
+        ui.nav_flight_clear_of_gates = lambda *a: False
+    if bad == 'lost':
+        scene.camera = None
+
+    def update(i):
+        if scene.pulses:
+            return
+        if bad == 'freeze':
+            ui.device.image[168:392, 260:600] = 1
+        if i > 0:
+            if bad == 'drift':
+                scene.pos = (-125., 148.25)
+            if bad == 'before':
+                scene.pos = START
+            if bad == 'wild':
+                ui.field_kibo_plates = lambda: [1]
+            if bad == 'battle':
+                ui.is_field_combat = lambda: True
+
+    scene.change = update
+    if bad == 'after':
+        approach = bank._BankWalk(ui, target, walk)
+        approach.last_view = b'first'
+        assert approach.pair(bank.WATERFALL_BANK, 2.25, 4.) == 'stuck'
+    else:
+        result = bank.walk_bank_steps(ui, target, walk)
+        if not bad:
+            assert math.dist(result, LAST) <= .8 and scene.pulses[0][0] == (-125., 147.9)
+            return
+        assert result == ('combat' if bad == 'battle' else 'stuck')
+    assert not scene.pulses
+
+
 @pytest.mark.parametrize('point,start,limit', [
     (FIRST, START, 10), (LAST, FIRST, 5),
 ])
