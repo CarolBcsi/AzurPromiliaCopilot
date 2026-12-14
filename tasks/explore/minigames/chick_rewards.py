@@ -25,6 +25,12 @@ from tasks.map.route.target import select_targets
 
 OCR_CAVE_DROPS = Ocr((163, 521, 412, 663), name='OCR_CAVE_DROPS')
 _STAND = (187.59, -473.92)
+_CLOSE = (186.95, -474.68)
+
+
+def _close_view(fix):
+    return (math.dist(fix.position, _CLOSE) <= .22 and 216. <= fix.camera <= 226.
+            and fix.similarity >= .91 and fix.inlier >= .68)
 
 
 def _layout(spec):
@@ -50,10 +56,11 @@ def _view(ui, image, *, turned=False):
         return None
     fix = ui.minimap.update(image, rotation=False)
     here = fix.position
-    if (not fix.local or fix.plane != 100000 or here is None or not math.dist(here, _STAND) <= .34
+    if (not fix.local or fix.plane != 100000 or here is None
             or fix.camera is None or not (199. if turned else 213.) <= fix.camera <= 232.
             or not (fix.similarity >= .89 and fix.inlier >= .6)
-            or math.dist(here, _LIDS[2]) < 4. or ui.nav_gate_at(100000, here)):
+            or not (math.dist(here, _STAND) <= .34 or _close_view(fix))
+            or math.dist(here, _LIDS[2]) < 3.85 or ui.nav_gate_at(100000, here)):
         return None
     # Both the cave and the surface above it occur in this mesh column.
     # Never substitute the upper surface for the tracked player height.
@@ -72,13 +79,25 @@ def _view(ui, image, *, turned=False):
 def _markers(ui, fix):
     """Project both lids from the trailing camera. At 219° the discs fell at x=620 and 848."""
     visible = {}
+    close = _close_view(fix)
     for icon in chest_indicators(ui):
         if icon.distance is None:
             return None
         if icon.distance > 6:
             continue
         x, y = icon.point
-        if (icon.side or icon.distance != 2 or not 327 <= y <= 377 or linked_lid(ui.device.image, icon)):
+        if (icon.side or not 327 <= y <= 377 or linked_lid(ui.device.image, icon)):
+            return None
+        # 05:02:15: the final approach coasted 1m towards the first
+        # chest. Each disc has a distinct range at this stand.
+        if close:
+            i = icon.distance - 1
+            if (i not in (0, 1) or i in visible or math.dist(icon.point, ((634, 376), (912, 373))[i]) > 18.
+                    or abs(math.dist(fix.position, _LIDS[i])-icon.distance) > .55):
+                return None
+            visible[i] = icon.point
+            continue
+        if icon.distance != 2:
             return None
         matches = []
         for i, pos in enumerate(_LIDS[:2]):
@@ -98,6 +117,12 @@ def _rows(ui, markers):
 
     labels = [r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image) if 292 <= r.center[1] <= 435]
     rows = ui.interact_rows(CHEST_INTERACTIONS)
+    if markers and 1 in markers and math.dist(markers[1], (912, 373)) <= 18.:
+        # The 2m label on the right can be in the same OCR strip
+        # as the second action. Require the exact disc directly over it.
+        x, y = markers[1]
+        labels = [r for r in labels if not (r.ocr_text.strip() == '2m' and r.score >= .96
+                                             and math.dist(r.center, (x, y+23)) <= 4.)]
     if (markers and set(markers) == {0, 1} and math.dist(markers[1], (810, 340)) <= 27.
             and len(labels) in (1, 2) and len(rows) == 1 and rows[0].matched_keyword == WorldInteraction_23
             and labels[-1].ocr_text.strip() == '宝箱' and min(labels[-1].score, rows[0].score) >= .94
@@ -138,10 +163,10 @@ def clear_lower_lids(ui, spec):
                              or progress['opened'] != 1)):
         return True
     initial = ui.minimap.position
-    if initial is None or math.dist(initial, _STAND) > .45:
+    if initial is None or (math.dist(initial, _STAND) > .45 and math.dist(initial, _CLOSE) > .3):
         return True
     objects = select_targets(spec.plane, categories=['chest', 'enemy_fixed', 'enemy_random', 'boss', 'kibo'])
-    if not objects or any(math.dist(o.position, _STAND) <= 10. for o in objects):
+    if not objects or any(math.dist(o.position, initial) <= 10. for o in objects):
         return False
     previous = tapped = covered = None
     turned = False

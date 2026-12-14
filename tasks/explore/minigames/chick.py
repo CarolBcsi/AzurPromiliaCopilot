@@ -869,6 +869,13 @@ def _collect(ui, spec, seeds):
         previous_frame = None
         if first_flight is not None and first_flight.blocked:
             return FAILED
+        if count is None and spec.id == 10105 and collected == 1 and not retrying and len(deferred) == 2:
+            from tasks.explore.minigames.chick_course import LOW, late_low_seed
+
+            if late_low_seed(ui, spec, seeds, deferred, dest, height, budget):
+                dest = LOW
+                count = collected + 1
+                deferred.remove(dest[:2])
         stack = sorted((p for p in seeds if p[:2] == dest[:2]), key=lambda p: abs(p[2] - height))
         if (count is None and collected and len(seeds) > len(stack)
                 and _can_change_target(ui, spec, total, collected, budget)):

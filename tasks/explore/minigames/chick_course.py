@@ -15,6 +15,43 @@ BASE = (161.336, -475.379, 135.364)
 STACK = (BASE, (*BASE[:2], 138.116), (*BASE[:2], 140.286))
 FAR = ((179.716, -459.839, 133.101), (171.506, -458.119, 134.431),
        (171.506, -458.119, 132.5), (171.506, -458.119, 130.862))
+LOW = (172.136, -478.159, 127.899)
+
+
+def late_low_seed(ui, spec, seeds, deferred, target, height, budget):
+    """Reconcile a delayed landing on the isolated low seed. This never sends an input."""
+    from tasks.explore.minigames.chick import _score
+    from tasks.explore.minigames.chick_first_flight import FIRST, _clear, _fresh
+
+    if (game_lang() != 'cn' or spec != minigame_spec(10105) or height != FIRST[2] or len(seeds) != 18
+            or target != (168.556, -474.499, 134.274) or deferred != {(181.478, -483.498), LOW[:2]}
+            or getattr(ui, '_mg_chick_course', None) != spec.id or not ui._has_nav_context()):
+        return False
+    layout = [spec.object_world_pos(o) for o in spec.objects_by_tag('zz') if o.spawner == 6021410]
+    if (sorted(layout) != sorted([FIRST, *seeds]) or LOW not in seeds
+            or any(math.dist(LOW[:2], p[:2]) < 4.8 for p in seeds if p != LOW)):
+        return False
+    # 05:03:36: after a step toward the high western seed, the
+    # counter advanced to 2/19 only 0.22m from the previous point.
+    # The next target was still 5.29m away. The intervening airtime
+    # cannot identify the height, but the only seed here is at 127.899m.
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=3.5):
+        image = ui.device.image
+        if budget.reached() or ui.joystick.is_down or not _clear(ui, image):
+            return False
+        fix = ui.minimap.update(image, rotation=False)
+        p = fix.position
+        if (not fix.local or fix.plane != spec.plane or p is None or not math.dist(p, LOW[:2]) <= .55
+                or not (fix.similarity >= .89 and fix.inlier >= .56)
+                or fix.camera is None or not 210. <= fix.camera <= 235. or ui.nav_gate_at(spec.plane, p)
+                or _score(ui, 19) != 2 or ui.device.image is not image or budget.reached()):
+            return False
+        if previous is not None and math.dist(previous[0], p) <= .2 and _fresh(previous[1], image):
+            logger.info(f'T05 pl=10105: 2/19 on the low landing at {p}, west seed still pending')
+            return True
+        previous = p, image
+    return False
 
 
 def _passage(ui, spec, a, b):

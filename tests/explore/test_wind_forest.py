@@ -145,3 +145,89 @@ def test_after_camera_turn_reread_the_prompt_or_leave_the_sprite_alone(field, mo
     assert prep.call_count == int(bad is None)
     ui.joystick.camera_turn.assert_called_once_with(-82.)
     ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'arrival_first', 'frozen', 'one', 'late', 'drift', 'away', 'side', 'weak', 'floor', 'gate', 'wall',
+    'no_badge', 'column', 'wild', 'special', 'locked', 'hp', 'combat', 'held', 'popup', 'lost', 'no_cone',
+    'different_cone', 'wrong_row', 'double', 'weak_row', 'stale', 'no_row', 'after', 'one_new', 'changed',
+])
+def test_050752_already_in_range_after_release_needs_fresh_prompts_before_and_after_handoff(field, monkeypatch, bad):
+    ui, spec = field
+    ui.minimap.position = (10.72, 713.57)
+    ui.fix.camera, ui.fix.rotation = 109.1, None
+    ui.fix.similarity, ui.fix.inlier = .933, .857
+    ui.nav_height_here.return_value = 105.732
+    ui.turn_frames = 1 if bad == 'one' else 3 if bad == 'arrival_first' else 2
+    ui.prompt_frames = 1 if bad == 'one_new' else 2
+    prompt = SimpleNamespace(ocr_text='调查', score=.9999, center=(808, 364), button='old')
+    prepare = Mock(return_value=object())
+    monkeypatch.setattr(melody, 'prepare', prepare)
+    monkeypatch.setattr(forest, '_cones', lambda *args: (None if bad == 'no_cone' else
+                                                        94. if bad == 'different_cone' else 104.4, None))
+
+    def rows(image):
+        if bad == 'stale':
+            ui.device.image = image.copy()
+        if bad == 'late':
+            ui.time += 1.2
+        if bad == 'no_row':
+            return []
+        if bad == 'weak_row':
+            prompt.score = .8
+        if bad == 'wrong_row':
+            prompt.ocr_text = '调查记录'
+        return [prompt] * (2 if bad == 'double' else 1)
+
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
+    monkeypatch.setattr(runner, 'find_safe_interact_row',
+                        lambda *a, **k: ('风铃草' if bad == 'changed' else '调查', 'new'))
+
+    def change(i):
+        if not ui.turn:
+            if bad == 'after':
+                ui.field_kibo_plates.return_value = [1]
+            return
+        if bad == 'arrival_first' and not i:
+            ui.fix.position = (10.71, 713.57)
+            ui.device.image = _image(i, badge=False)
+            return
+        ui.fix.position = (10.07, 713.60) if i else (10.06, 713.61)
+        if not i:
+            return
+        if bad == 'drift':
+            ui.fix.position = (9.89, 713.61)
+        if bad == 'away':
+            ui.fix.position = (11.4, 713.6)
+        if bad == 'side':
+            ui.fix.position = (10.04, 713.29)
+        if bad == 'frozen':
+            ui.device.image = _image(0, badge=True)
+        if bad == 'no_badge':
+            ui.device.image = _image(i, badge=False)
+        if bad == 'column':
+            ui.device.image = _image(i, x=750, badge=True)
+        if bad == 'weak':
+            ui.fix.inlier = .59
+        if bad == 'floor':
+            ui.nav_height_here.return_value = 110.
+        if bad == 'lost':
+            ui.fix.local = False
+        ui.nav_gate_at.return_value = bad == 'gate'
+        ui.nav_flight_clear_of_gates.return_value = bad != 'wall'
+        ui.field_kibo_plates.return_value = [1] if bad == 'wild' else []
+        ui.field_special_kibo.return_value = 'rare' if bad == 'special' else None
+        ui.is_field_locked_on.return_value = bad == 'locked'
+        ui.hp_ratio.return_value = .7 if bad == 'hp' else 1.
+        ui.is_field_combat.return_value = bad == 'combat'
+        ui.joystick.is_down = bad == 'held'
+        ui.appear.return_value = bad == 'popup'
+
+    ui.change = change
+    starter, = spec.objects_by_spawner(6021220)
+    result = wind.start_trail(ui, spec, starter)
+    ok = bad in (None, 'arrival_first')
+    assert (result is True) == ok
+    assert prepare.call_count == int(ok)
+    ui.joystick.camera_turn.assert_not_called()
+    ui.device.click.assert_not_called()

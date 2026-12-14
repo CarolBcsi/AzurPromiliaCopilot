@@ -182,6 +182,35 @@ def test_218_degree_arrival_clears_the_occlusion_but_cannot_click_either_old_row
     assert ui.chest_count == 0
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'gold', 'wrong_meter', 'low_confidence', 'other_action', 'shift', 'wrong_lid', 'zero', 'single',
+])
+def test_050215_one_and_two_metre_discs_must_match_their_own_lids(scene, monkeypatch, bad):
+    ui, spec, state, fix = scene
+    fix.position = ui.minimap.position = cave._CLOSE
+    if bad == 'gold':
+        fix.position = (186.34, -474.42)
+    fix.camera, fix.inlier = 221.3, .79
+    state.frames = [('01', None)] * (1 if bad == 'single' else 2)
+    icons = [ChestIndicator((634, 376), 1), ChestIndicator((912, 373), 2)]
+    if bad == 'wrong_lid':
+        icons[0].distance = 2
+    if bad == 'zero':
+        icons[0].distance = 0
+    monkeypatch.setattr(cave, 'chest_indicators', lambda _: icons)
+    read = OCR_MG_INTERACT.detect_and_ocr
+    meter = SimpleNamespace(ocr_text={'wrong_meter': '1m', 'other_action': '交谈'}.get(bad, '2m'),
+                            score=.85 if bad == 'low_confidence' else 1.,
+                            center=(901, 395) if bad == 'shift' else (911, 395))
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda image: read(image)+[meter])
+    assert not cave.clear_lower_lids(ui, spec)
+    if bad is None:
+        ui.device.click.assert_called_once_with(390)
+    else:
+        ui.device.click.assert_not_called()
+    assert not ui.chest_count
+
+
 def test_inapplicable_layout_and_prior_gold_are_left_alone(scene):
     ui, spec, _, _ = scene
     assert cave.clear_lower_lids(ui, replace(spec, objects=spec.objects[:-1]))

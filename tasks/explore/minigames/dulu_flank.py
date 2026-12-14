@@ -12,7 +12,7 @@ from module.base.lang import game_lang
 from module.device.control import TouchBuilder
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames import dulu
-from tasks.explore.minigames.cage_route import _floor
+from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.camp_chest import _saddle_colour
 from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.data import minigame_spec
@@ -29,6 +29,8 @@ FLANK = (-12.7, -509.4)
 START = (-1.42, -495.14)
 FENCE_START = (-1.74, -494.71)
 FENCE = (-1.233, -493.215)
+FENCE_STOP = (-1.78, -494.71)
+NPC_PAD = (-2.316, -495.186)
 REAR = (-5.85, -519.57)
 ANIMALS = (FIRST[:2], SECOND[:2], THIRD[:2])
 POST = (-1.672, -496.043)
@@ -177,6 +179,127 @@ def _blocked_view(view, fix, props):
             and math.dist(markers[1], (1039, 423)) <= 8.)
 
 
+def _outward_lane(view, start, end, props):
+    """Only the starting fence is already inside the normal prop margin."""
+    dx, dz = end[0] - start[0], end[1] - start[1]
+    span = dx*dx + dz*dz
+    if not .20**2 <= span <= .91**2:
+        return False
+    # A positive derivative here stays positive along the entire chord.
+    # The radial line from the fence itself would walk into Guagua.
+    if any((start[0]-x)*dx + (start[1]-z)*dz <= 0. for x, z in (FENCE, GUAGUA, NPC_PAD)):
+        return False
+    # _lane_clearance ignores chords shorter than 1m. Include every
+    # perpendicular foot on this short step, including its walking coast.
+    obstacles = [(p, 1.65) for p in props if p != FENCE]
+    obstacles.extend((p, 6.75) for p in ANIMALS)
+    obstacles.append((POST, .90))
+    for (x, z), margin in obstacles:
+        t = min(1., max(0., ((x-start[0])*dx + (z-start[1])*dz) / span))
+        if math.hypot(start[0]+t*dx-x, start[1]+t*dz-z) < margin:
+            return False
+    ui, walk = view.ui, view.walk
+    if not _dry_lane(ui, walk, start, end):
+        return False
+    for p in (start, *_samples(start, end, .10)):
+        height = _floor(walk.mesh, p)
+        if height is None or not abs(height - 122.60) <= .20 or ui.nav_gate_at(100000, p):
+            return False
+    plan = walk.plan(start, end, radius=.10, heights=(_floor(walk.mesh, start), height))
+    return plan.status == 'straight' and plan.points == [end]
+
+
+def _fence_exit(view, p, props):
+    """The normal lane still needs 1.65 m, plus room between Guagua and the entrance post."""
+    return (math.dist(p, START) <= .85 and min(math.dist(p, q) for q in props) >= 1.65
+            and dulu._flank_clearance(p, FLANK, [POST, GUAGUA, NPC_PAD]) >= .40
+            and _path(view, p, FLANK, props))
+
+
+def _leave_fence(view, first, props):
+    """05:14:22: two further stationary readings before a single outward walking pulse."""
+    from tasks.explore.minigames.escort import OCR_HERD, OCR_HERD_SCORE, _herd_count
+
+    ui = view.ui
+    origin = first.position
+    spec = minigame_spec(12054)
+    if (math.dist(origin, FENCE_STOP) > .055 or not 1.56 <= math.dist(origin, FENCE) < 1.65
+            or [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040808)] != [POST]
+            or [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('npc')] != [GUAGUA]
+            or [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(171058)] != [NPC_PAD]
+            or abs(angle_diff(first.camera, 24.7)) > 2. or not view.fresh()):
+        return None
+    for moved in (False, True):
+        prior = None
+        for _ in ui.loop(skip_first=False, timeout=Timer(3.5, count=2)):
+            now, image = time.monotonic(), ui.device.image
+            fix = view.frame(rotation=not moved)
+            if (not fix or view.hp < .98 or ui.appear(GET_REWARD) or _start_banner(image)
+                    or not (fix.similarity >= .93 and fix.inlier >= .75)
+                    or abs(angle_diff(fix.camera, first.camera)) > 3.
+                    or OCR_HERD.ocr_single_line(image) != (0, 3, 3)
+                    or OCR_HERD_SCORE.ocr_single_line(image) != (0, 3, 3)):
+                return None
+            here = fix.position
+            tracked = ui.nav_height_here(here)
+            if tracked is not None and not abs(tracked - 122.60) <= 1.25:
+                return None
+            if not moved:
+                markers = sorted(dulu.marker_centres(image))
+                if (math.dist(here, origin) > .10 or math.dist(here, FENCE_STOP) > .12
+                        or getattr(fix, 'rotation', None) is None or not abs(angle_diff(fix.rotation, 173.)) <= 6.
+                        or len(markers) != 2 or math.dist(markers[0], (243, 287)) > 7.
+                        or math.dist(markers[1], (1037, 427)) > 7.):
+                    return None
+            else:
+                if math.dist(here, FENCE) < math.dist(prior.position if prior else origin, FENCE):
+                    return None
+                if math.dist(here, origin) <= .05 and prior is None:
+                    continue
+                if (not _outward_lane(view, origin, here, props)
+                        or abs(angle_diff(bearing(origin, here), bearing(origin, EAST))) > 6.
+                        or not _fence_exit(view, here, props)):
+                    return None
+            if image is not ui.device.image or view.expired() or time.monotonic() - now > 1.2:
+                return None
+            if not view.fresh():
+                continue
+            if (not prior or math.dist(here, prior.position) > .06
+                    or abs(angle_diff(fix.camera, prior.camera)) > 2.
+                    or (math.dist(here, FENCE) < 1.65) != (math.dist(prior.position, FENCE) < 1.65)):
+                prior = fix
+                continue
+            if (_herd_count(ui, 3) != 0 or ui.is_field_locked_on() or ui.joystick.is_down
+                    or image is not ui.device.image or view.expired() or time.monotonic() - now > 1.2):
+                return None
+            if moved:
+                logger.info(f'T26 pl=12054: clear of fence at {here}, gap={math.dist(here, FENCE):.2f}m')
+                return fix
+            if math.dist(here, FENCE) >= 1.65:
+                return fix if _path(view, here, FLANK, props) else None
+            origin = here
+            if math.dist(origin, FENCE_STOP) > .055 or math.dist(origin, FENCE) < 1.56:
+                return None
+            heading = bearing(origin, EAST)
+            for offset in (-6., 0., 6.):
+                angle = math.radians(heading + offset)
+                for distance in (.38, .90):
+                    end = origin[0]+distance*math.sin(angle), origin[1]+distance*math.cos(angle)
+                    if (not _outward_lane(view, origin, end, props)
+                            or (distance == .38 and not _fence_exit(view, end, props))):
+                        return None
+            if (image is not ui.device.image or view.expired() or time.monotonic() - now > 1.2
+                    or ui.is_field_locked_on() or ui.joystick.is_down):
+                return None
+            logger.info(f'T26 pl=12054: short step away from the fence at {origin}, bearing {heading:.1f}°')
+            walk_pulse(ui.device, heading - fix.camera - GotoController.CONE_OFFSET,
+                       round((.38-.22)*1000/MotionModel.WALK_SPEED))
+            break
+        else:
+            return None
+    return None
+
+
 def _pair(view, props, start=None, end=None, limit=None, *, first_run=False):
     from tasks.explore.minigames.escort import _herd_count
 
@@ -201,6 +324,8 @@ def _pair(view, props, start=None, end=None, limit=None, *, first_run=False):
                 view.fresh()
             continue
         here = fix.position
+        if countdown and math.dist(here, FENCE) < 1.65:
+            return _leave_fence(view, fix, props)
         if (min(math.dist(here, p) for p in ANIMALS) < 6.75 or min(math.dist(here, p) for p in props) < 1.65):
             logger.info(f'T26 pl=12054: stopped at {here}, insufficient space beside a Dulu or prop')
             return None

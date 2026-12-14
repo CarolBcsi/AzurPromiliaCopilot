@@ -1,12 +1,14 @@
 """Leave the side of a moved tablet without jumping across its centre."""
 import math
+import time
+from copy import copy
 
 import cv2
 import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -14,6 +16,7 @@ from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.monument import OCR_MONUMENT_PROGRESS, PUSH, _switch_leg, _WEST_CORNERS
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
+from tasks.map.minimap.minimap import MinimapTracker
 from tasks.map.resource.resource import angle_diff, bearing
 
 SOUTH_STANCE = (118.72, 1221.62)
@@ -114,6 +117,99 @@ def _past_bend(board, corners, here, gap):
     return abs(difference) <= 6. and gap * abs(math.sin(math.radians(difference))) <= .1
 
 
+def _west_yaw(board, here, heading):
+    """Recheck the player arrow and two inner bands without changing the navigation tracker."""
+    ui = board.ui
+    tracker, image = ui.minimap, ui.device.image
+    if (board.spec.id != 20388 or board.solved or board.raised != {(905.338, -17.86, 245.22)}
+            or set(board.tablets) != {(892.802, -9.623, 245.22), (907.93, -7.359, 245.78)}
+            or not isinstance(tracker, MinimapTracker) or tracker.plane != 101000 or tracker.map is None
+            or ui.joystick.is_down or ui.appear(GET_REWARD) or ui.is_world_dead() or ui.is_field_locked_on()
+            or ui.is_fly_up_visible() or not ui.is_hp_bar() or not .98 <= ui.hp_ratio() <= 1.):
+        return None
+    fix = tracker.result
+    if (not fix.local or fix.position != here or not (fix.similarity >= .92 and fix.inlier >= .58)):
+        return None
+    arrow = tracker.update_rotation(image)
+    if arrow is None or not abs(angle_diff(tracker.map.screen_to_bearing(arrow), heading)) <= 35.:
+        return None
+    crop = np.ascontiguousarray(tracker.get_minimap(image))
+    match = tracker._locate(crop, tracker.get_mask(crop), here, 0.)
+    if (not match or match.border or not (match.similarity >= .92 and match.inlier >= .58)
+            or not math.dist(here, match.position) <= .15):
+        return None
+    # 05:12:26–29. Below the tablet the full cone jumped from 350° to
+    # 13–19°. The two inner bands stayed at 352–357° throughout the turn.
+    reader = copy(tracker)
+    reader.CONE_CONTRAST = 10.
+    angles = []
+    for band in ((14, 21), (22, 28)):
+        reader.CONE_RADIUS = band
+        screen = reader.update_camera(match)
+        if screen is None:
+            return None
+        angles.append(reader.map.screen_to_bearing(screen))
+    delta = angle_diff(*angles)
+    if not abs(delta) <= 4. or ui.device.image is not image or tracker.result is not fix:
+        return None
+    return (angles[1] + .5 * delta) % 360.
+
+
+def _side_step(board, box, corners, last, here):
+    """Only recover a lateral slide with a positive component towards the original bend."""
+    if (board.spec.id != 20388 or corners[:2] != ((893.6, -12.9), (895., -15.7))
+            or not .8 <= math.dist(last, here) <= 1.55 or math.dist(here, box[:2]) < 1.6):
+        return False
+    end = corners[0]
+    gap = math.dist(last, end)
+    if not 1. <= gap <= 2.4 or not 1.3 <= math.dist(here, end) <= min(2.2, gap + .32):
+        return False
+    dx, dz = here[0] - last[0], here[1] - last[1]
+    ux, uz = (end[0] - last[0]) / gap, (end[1] - last[1]) / gap
+    if (not .15 <= dx*ux + dz*uz <= .75 or not .65 <= abs(dx*uz - dz*ux) <= 1.35
+            or not _clear(board, last, here, box) or not _clear(board, here, end, box)):
+        return False
+    # The next heading must lead away from the tablet even with steering
+    # error and coast. Never cut the corner or change the push plan.
+    for angle in (-15., 0., 15.):
+        yaw = math.radians(bearing(here, end) + angle)
+        x, z = math.sin(yaw), math.cos(yaw)
+        coast = here[0] + 1.55*x, here[1] + 1.55*z
+        if ((here[0] - box[0])*x + (here[1] - box[1])*z <= 0.
+                or not _clear(board, here, coast, box) or not _clear(board, coast, corners[1], box)):
+            return False
+    return True
+
+
+def _review_slide(board, box, corners, last, anchor):
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT, parse_progress_pair
+
+    ui = board.ui
+    previous = None
+    for _ in ui.loop(skip_first=True, timeout=Timer(5., count=2)):
+        stamp = time.monotonic()
+        image = ui.device.image
+        observed = _observation(board, box)
+        if not observed or math.dist(anchor, observed[0]) > .16:
+            return None
+        here, camera, sample = observed
+        yaw = _west_yaw(board, here, bearing(last, corners[0]))
+        if (yaw is None or abs(angle_diff(yaw, camera)) > 5. or not _side_step(board, box, corners, last, here)
+                or parse_progress_pair(OCR_MONUMENT_PROGRESS.ocr_single_line(image)) != (0, 2)
+                or OCR_MG_INTERACT.detect_and_ocr(image) or ui.device.image is not image
+                or time.monotonic() - stamp > 1.5):
+            return None
+        # A re-encoded stop can change isolated pixels. Verify scene motion
+        # on averaged blocks as well, without accepting a camera sweep.
+        view = cv2.resize(image[120:540, 240:1060], (103, 53), interpolation=cv2.INTER_AREA)
+        if (previous and .1 <= stamp - previous[3] <= 2.5 and _steady(previous, observed)
+                and abs(angle_diff(previous[4], yaw)) <= 3.
+                and 10 <= np.count_nonzero(cv2.absdiff(view, previous[5]).max(axis=2) > 10) <= 460):
+            return here, yaw
+        previous = here, camera, sample, stamp, yaw, view
+    return None
+
+
 def approach_corner(board, target):
     """Return True only for a new stationary reading beside the requested object. No interactions."""
     plan = _route(board, target)
@@ -125,19 +221,41 @@ def approach_corner(board, target):
         return False
     last = ui.minimap.position
     pending = previous = None
+    last_camera = None
+    corrected = checking = False
     steps = 0
     for _ in ui.loop(skip_first=False, timeout=Timer(54., count=3)):
         observed = _observation(board, box)
         if observed is None or math.dist(last, observed[0]) > (.4 if not steps else 2.):
             return False
+        if (board.spec.id == 20388 and last_camera is not None and len(corners) >= 3
+                and abs(angle_diff(observed[1], last_camera)) > 12.):
+            yaw = _west_yaw(board, observed[0], bearing(last, corners[0]))
+            if (yaw is None or abs(angle_diff(yaw, last_camera)) > 8.
+                    or not 12. <= abs(angle_diff(observed[1], yaw)) <= 40.):
+                return False
+            observed = observed[0], yaw, observed[2]
         if not _steady(previous, observed):
             previous = observed
             continue
         here, camera, _ = observed
         end = corners[0]
         gap = math.dist(here, end)
+        if checking:
+            if (not .8 <= math.dist(last, here) <= 1.55 or gap > pending - .45
+                    or abs(angle_diff(bearing(last, here), bearing(last, end))) > 15.
+                    or not _clear(board, last, here, box)):
+                return False
+            checking = False
         if pending is not None and gap > pending - .12:
-            return False
+            if corrected or not _side_step(board, box, corners, last, here):
+                return False
+            reviewed = _review_slide(board, box, corners, last, here)
+            if not reviewed:
+                return False
+            here, camera = reviewed
+            gap = math.dist(here, end)
+            corrected = checking = True
         ui.nav_height_track(here)
         # 02:54:44: the step carried past the last bend and already
         # reached the switch stance. Walking back displaced the view.
@@ -159,8 +277,11 @@ def approach_corner(board, target):
         if steps >= 14 or not _clear(board, here, end, box):
             return False
         steps += 1
+        last_camera = camera
         last, pending, previous = here, gap, None
         duration = min(900, max(180, round(1000 * (gap - .28) / MotionModel.WALK_SPEED)))
+        if checking:
+            duration = min(duration, 750)
         logger.info(f'T13 pl={board.spec.id}: walk from {here} towards {end} around the tablet')
         walk_pulse(ui.device, bearing(here, end) - camera - GotoController.CONE_OFFSET, duration)
         ui._mg_settle(.45)

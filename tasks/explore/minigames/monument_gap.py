@@ -7,6 +7,7 @@ from dataclasses import replace
 
 import cv2
 import numpy as np
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
@@ -38,6 +39,7 @@ _PAD_ROUTE = ((986.6, 1374.6), (988., 1373.), (990.95, 1373.45), _NORTHEAST[-1])
 _WEST_ROW = (988.58, 1372.53)
 _NORTH_ROW = (989.33, 1373.31)
 _PAD_BEND = (987.76, 1373.38)
+_WEST_TURN = (986.13, 1374.72)
 _WEST_STEP = (989.48, 1372.14)
 _SOUTH = (988.9, 1364.)
 _ALTAR = (676.564, 1096.729)
@@ -375,6 +377,7 @@ def start_from_east(board, step):
             return False
     moved = False
     last = pending = None
+    settling = None
     west = seen = approach = None
     steps = 0
     quiet_deadline = time.monotonic() + 4.
@@ -413,6 +416,12 @@ def start_from_east(board, step):
                 logger.info(f'T13 pl=20389: enemy bar on approach at {here}, steps={steps}')
                 return False
             previous = None
+            continue
+        if settling is not None:
+            # Keep all field checks active during the coast. None of
+            # these frames can confirm the next step or a start prompt.
+            if settling.reached():
+                settling = None
             continue
         # 00:38:51–54: the row was visible on the near side of the
         # pavement. A 900 ms east step lost the prompt before the next
@@ -516,7 +525,12 @@ def start_from_east(board, step):
             duration = min(900, max(180, round(1000 * (gap - .28) / MotionModel.WALK_SPEED)))
             logger.info(f'T13 pl=20389: approach from the north via {route[0]} at {here}')
             walk_pulse(ui.device, bearing(here, route[0]) - camera - GotoController.CONE_OFFSET, duration)
-            ui._mg_settle(.45)
+            if pad and route[0] == _PAD_ROUTE[1] and math.dist(here, _WEST_TURN) <= .3:
+                # 05:10:56.162: the first bar appeared during the wait
+                # after turning southeast and was gone on the next frame.
+                settling = Timer(.45, count=3).start()
+            else:
+                ui._mg_settle(.45)
             continue
         if north and (math.dist(here, east) > .8 or math.dist(here, _SOUTH) < 7.):
             return False

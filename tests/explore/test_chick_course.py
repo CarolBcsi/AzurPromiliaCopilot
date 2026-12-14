@@ -162,6 +162,85 @@ def test_west_and_return_use_the_ordinary_airborne_control_and_need_two_counter_
     assert ui.collected == (13 if case == 'real_pair' else 11)
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'wrong_target', 'height', 'layout', 'first_present', 'different_defer', 'other_place', 'global',
+    'weak', 'yaw', 'unknown', 'one', 'drift', 'frozen', 'lost', 'moving', 'expired', 'gate', 'regress', 'unread',
+])
+def test_050336_late_isolated_seed_requires_fresh_score_at_the_low_landing(field, monkeypatch, bad):
+    from tasks.explore.minigames import chick_first_flight as first
+
+    ui, spec = field
+    ui._mg_chick_course = spec.id
+    ui.joystick.is_down = bad == 'moving'
+    ui.nav_gate_at.return_value = bad == 'gate'
+    seeds = [spec.object_world_pos(o) for o in spec.objects_by_tag('zz')]
+    seeds.remove(first.FIRST)
+    if bad == 'layout':
+        seeds[0] = (172.7, -478.45, 130.6)
+    if bad == 'first_present':
+        seeds[0] = first.FIRST
+    deferred = {(181.478, -483.498), course.LOW[:2]}
+    if bad == 'different_defer':
+        deferred.remove(course.LOW[:2])
+    target = (168.556, -474.499, 134.274) if bad != 'wrong_target' else course.WEST
+    budget = Mock()
+    budget.reached.return_value = bad == 'expired'
+    ui.fix = replace(ui.fix, position=(172.36, -478.18) if bad != 'other_place' else target[:2],
+                     local=bad != 'global', inlier=.5 if bad == 'weak' else .74,
+                     camera=None if bad == 'unknown' else 162. if bad == 'yaw' else 221.)
+
+    def frames(**kw):
+        for i in range(1 if bad == 'one' else 2):
+            ui.index = i
+            ui.device.image = np.full((720, 1280, 3), 15 if bad == 'frozen' else i*55, np.uint8)
+            if i and bad == 'drift':
+                ui.fix = replace(ui.fix, position=(172.02, -478.17))
+            yield
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(first, '_clear', lambda *args: not (ui.index and bad == 'lost'))
+    monkeypatch.setattr(chick, '_score', lambda *args: {'unread': None, 'regress': 1}.get(bad, 2) if ui.index else 2)
+    height = first.FIRST[2] if bad != 'height' else 131.
+    before = seeds.copy()
+    assert course.late_low_seed(ui, spec, seeds, deferred, target, height, budget) is (bad is None)
+    assert seeds == before
+
+
+def test_late_seed_leaves_the_western_target_and_both_column_ends_pending(field, monkeypatch):
+    from tasks.explore.minigames.chick_first_flight import FIRST
+
+    ui, spec = field
+    seeds = [spec.object_world_pos(o) for o in spec.objects_by_tag('zz')]
+    ui.fix = replace(ui.fix, position=spec.pos[:2])
+    ui._mg_chick_course = spec.id
+    missed = []
+
+    def pickup(ui, spec, target, total, collected, height, budget, **kw):
+        if collected == 0:
+            assert target == FIRST
+            ui.fix = replace(ui.fix, position=FIRST[:2])
+            return 1
+        missed.append((target, height))
+        if collected == 2:
+            assert height == course.LOW[2]
+            assert course.LOW not in seeds and FIRST not in seeds and len(seeds) == 17
+            assert (168.556, -474.499, 134.274) in seeds
+            assert sum(p[:2] == (181.478, -483.498) for p in seeds) == 3
+        else:
+            ui.fix = replace(ui.fix, position=target[:2] if len(missed) < 3 else course.LOW[:2])
+        return None
+
+    monkeypatch.setattr(chick, '_pick_up', pickup)
+    monkeypatch.setattr(chick, '_can_change_target', lambda *args: len(missed) < 3)
+    check = Mock(return_value=True)
+    monkeypatch.setattr(course, 'late_low_seed', check)
+    assert chick._collect(ui, spec, seeds) == chick.FAILED
+    assert len(missed) == 4
+    assert [point for point, _ in missed[:3]] == [
+        (181.478, -483.498, 133.911), course.LOW, (168.556, -474.499, 134.274)]
+    check.assert_called_once()
+
+
 def test_collector_preserves_the_east_bottom_for_a_distinct_thirteenth_check(field, monkeypatch, clock):
     ui, spec = field
     seeds = [spec.object_world_pos(o) for o in spec.objects_by_tag('zz')]
