@@ -18,6 +18,8 @@ from tasks.combat.enemy import enemy_bars
 from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
+# Seconds for camp_catch at a camp of wild kibo, before the ordinary 180 s
+CATCH_SECONDS = 330
 # 清除凶兽波次 2/3. The narrow slash frequently reads as a 1 on the grey screen (PL10096, PL20122).
 OCR_WAVE_CURRENT = Ocr((128, 247, 146, 276), name='OCR_WAVE_CURRENT')
 OCR_WAVE_TOTAL = Ocr((154, 247, 173, 276), name='OCR_WAVE_TOTAL')
@@ -1202,9 +1204,11 @@ def clear_camp(ui, spec):
         # bat goes on to the bounded fight below if it starts one.
         from tasks.explore.minigames.camp_catch import catch_camp_guards
 
-        outcome = catch_camp_guards(ui, spec, roster, reward, guards[0], deadline)
+        # Up to three star-link visits, each with two tag readings and a big-map view, then the ordinary approach.
+        outcome = catch_camp_guards(ui, spec, roster, reward, guards[0], time.monotonic() + CATCH_SECONDS)
         if outcome is not None:
             return outcome
+        deadline = time.monotonic() + 180
     checked = set()
     fights = 0
     last_win = False
