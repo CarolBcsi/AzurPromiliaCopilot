@@ -946,7 +946,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             elif cat == 'minigame':
                 if pid in (100000, 101000):
                     from tasks.explore.minigames.data import minigame_specs
-                    selected.extend(s.to_route_target() for s in minigame_specs(pid) if not s.is_story)
+
+                    panel_only = self._challenges_only()
+                    selected.extend(s.to_route_target() for s in minigame_specs(pid)
+                                    if not s.is_story and (not panel_only or s.counts_for_exploration))
             else:
                 obj_cats.append(cat)
         if obj_cats:
@@ -5746,6 +5749,10 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         minutes = getattr(explore_cfg, 'TimeLimit', 30)
         return planes, DEFAULT_CATEGORIES, minutes
 
+    def _challenges_only(self) -> bool:
+        group = getattr(getattr(self, 'config', None), 'WorldExplore', None)
+        return getattr(group, 'ChallengeOnly', False) is True
+
     def _minigame_mode(self) -> str:
         cfg = getattr(getattr(self, 'config', None), 'WorldExplore', None)
         mode = getattr(cfg, 'MinigameMode', 'after_pure') if cfg is not None else 'off'
@@ -5753,22 +5760,36 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
 
     def has_remaining_targets(self, record, planes, categories, region_mode='auto', regions=None) -> bool:
         """Whether any active plane still has available (non-cooldown) targets in the configured region scope."""
+        import time
+
         check_cats = list(categories)
         if self._minigame_mode() in ('after_pure', 'always') and 'minigame' not in check_cats:
             check_cats.append('minigame')
+        stats = None
+        if 'minigame' in check_cats and self._challenges_only():
+            from tasks.explore.minigames.stats import MinigameStats
+
+            name = getattr(self.config, 'config_name', None)
+            if name:
+                stats = MinigameStats.for_config(name)
         for plane in planes:
             pid = MapPlane.find(plane).id
             if pid not in COLLECTIBLE_PLANES:
                 continue
             allow_fly = self.collectible_flight_enabled(pid)
-            if self.collectible_targets(
+            targets = self.collectible_targets(
                 pid,
                 record,
                 categories=check_cats,
                 allow_flight=allow_fly,
                 region_mode=region_mode,
                 regions=regions,
-            ):
+            )
+            # A type resting until reset is not a reason to restart this
+            # task every minute once the bonus activities are filtered out.
+            now = time.time()
+            if targets and (stats is None or any(
+                    t.kind != 'minigame' or not stats.resting(t.spawner, now) for t in targets)):
                 return True
         return False
 

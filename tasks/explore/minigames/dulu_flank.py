@@ -29,6 +29,11 @@ FLANK = (-12.7, -509.4)
 START = (-1.42, -495.14)
 REAR = (-5.85, -519.57)
 ANIMALS = (FIRST[:2], SECOND[:2], THIRD[:2])
+POST = (-1.672, -496.043)
+GUAGUA = (-2.343, -495.162)
+BLOCKED = (-1.29, -495.49)
+EAST = (1.05, -496.55)
+TURN = (-3.8, -499.95)
 
 
 def layout(spec, spawn, pen):
@@ -50,11 +55,12 @@ class HerdView:
         self.deadline = time.monotonic() + seconds
         self.previous = None
         self.hp = 0.
+        self.blocked = None
 
     def expired(self):
         return self.budget.reached() or time.monotonic() >= self.deadline
 
-    def frame(self, *, relock=False):
+    def frame(self, *, relock=False, rotation=False):
         ui = self.ui
         image = ui.device.image
         if (self.expired() or getattr(image, 'shape', None) != (720, 1280, 3)
@@ -67,7 +73,7 @@ class HerdView:
         if not .45 < hp <= 1. or hp < self.hp:
             return None
         self.hp = hp
-        fix = ui.minimap.update(image, rotation=False)
+        fix = ui.minimap.update(image, rotation=rotation)
         p = fix.position
         if fix.plane != 100000 or _protected(ui) or _close_plate(image):
             return None
@@ -109,19 +115,37 @@ def _path(view, a, b, props):
     return dulu._rear_lane(view.ui, view.walk, a, b, props, ANIMALS, 1.5)
 
 
-def _pair(view, props, start=None, end=None, limit=None):
+def _blocked_view(view, fix, props):
+    """23:03:02–06: facing changed from 188 to 223 degrees but the player moved under 5cm."""
+    p = fix.position
+    if (math.dist(p, BLOCKED) > .12 or not 21. <= fix.camera <= 30. or getattr(fix, 'rotation', None) is None
+            or not abs(angle_diff(fix.rotation, bearing(p, FLANK))) <= 9.
+            or not (fix.similarity >= .9 and fix.inlier >= .65)
+            or not .5 <= math.dist(p, POST) <= .85 or dulu._flank_clearance(p, FLANK, [POST]) > .2
+            or not _path(view, p, FLANK, props)):
+        return False
+    markers = sorted(dulu.marker_centres(view.ui.device.image))
+    return (len(markers) == 2 and math.dist(markers[0], (239, 294)) <= 8.
+            and math.dist(markers[1], (1039, 423)) <= 8.)
+
+
+def _pair(view, props, start=None, end=None, limit=None, *, first_run=False):
     from tasks.explore.minigames.escort import _herd_count
 
-    prior = None
+    prior = still = None
+    view.blocked = None
+    count = 0
     for _ in view.ui.loop(skip_first=False, timeout=Timer(4., count=3)):
-        fix = view.frame(relock=start is None)
+        fix = view.frame(relock=start is None, rotation=first_run)
         if fix is None:
+            logger.info('T26 pl=12054: stopped on an unverified HUD, health, safety or local floor check')
             return None
         if fix is False:
             prior = None
             continue
         here = fix.position
         if (min(math.dist(here, p) for p in ANIMALS) < 6.75 or min(math.dist(here, p) for p in props) < 1.65):
+            logger.info(f'T26 pl=12054: stopped at {here}, insufficient space beside a Dulu or prop')
             return None
         if start is None:
             if math.dist(here, START) > .85:
@@ -130,21 +154,40 @@ def _pair(view, props, start=None, end=None, limit=None):
             delta = math.dist(here, start)
             gap = math.dist(start, end)
             if delta > limit or math.dist(here, end) > gap + .25:
+                logger.info(f'T26 pl=12054: displaced {delta:.2f}m from {start} towards {end}, limit={limit:.2f}m')
                 return None
             if (not _dry_lane(view.ui, view.walk, start, here)
                     or dulu._flank_clearance(start, here, ANIMALS) < 6.75
                     or dulu._flank_clearance(start, here, props) < 1.65):
+                logger.info(f'T26 pl=12054: first approach left the checked lane {start} -> {here}')
                 return None
             if math.dist(here, end) > gap - .35:
                 prior = None
+                if first_run and delta <= .14 and _blocked_view(view, fix, props) and view.fresh():
+                    now = time.monotonic()
+                    image = view.ui.device.image
+                    if not still:
+                        still = now, here, fix.camera
+                    if (math.dist(still[1], here) > .12 or abs(angle_diff(still[2], fix.camera)) > 4.
+                            or _herd_count(view.ui, 3) != 0 or image is not view.ui.device.image or view.expired()):
+                        return None
+                    count += 1
+                    if count >= 3 and .75 <= now-still[0] <= 3.5:
+                        logger.info(f'T26 pl=12054: first run stopped at the entrance post at {here}')
+                        view.blocked = fix
+                        return None
+                else:
+                    still, count = None, 0
                 continue
         if not view.fresh():
             continue
         if (prior and math.dist(prior.position, here) <= .3 and abs(angle_diff(prior.camera, fix.camera)) < 6.):
             if _herd_count(view.ui, 3) != 0 or view.expired():
+                logger.info(f'T26 pl=12054: no fresh 0/3 or time remaining at {here}')
                 return None
             return fix
         prior = fix
+    logger.info(f'T26 pl=12054: no fresh settled pair on {start} -> {end}')
     return None
 
 
@@ -163,9 +206,35 @@ def _run(ui, heading, gap):
     ui.device.stuck_record_clear()
 
 
-def _leg(view, fix, end, props):
+def _leave_post(view, fix, props):
+    """Leave the post radially, then approach the original western flank from the south."""
+    ui, p = view.ui, fix.position
+    distance = math.dist(p, EAST)
+    if not 2.3 <= distance <= 2.7:
+        return None
+    limit = 3.
+    beyond = tuple(a + (b-a)*limit/distance for a, b in zip(p, EAST))
+    for q in (POST, GUAGUA):
+        if sum((a-c)*(b-a) for a, b, c in zip(p, EAST, q)) <= 0.:
+            return None
+    protected = [*props, POST, GUAGUA]
+    if (not _path(view, p, EAST, props) or not _path(view, p, beyond, props)
+            or not _path(view, EAST, TURN, protected) or not _path(view, TURN, FLANK, protected)
+            or view.expired()):
+        return None
+    yaw = bearing(p, EAST) - fix.camera - GotoController.CONE_OFFSET
+    logger.info(f'T26 pl=12054: leave the post from {p} via {EAST} before turning towards {FLANK}')
+    walk_pulse(ui.device, yaw, round((distance-.22)*1000/MotionModel.WALK_SPEED))
+    side = _pair(view, props, p, EAST, limit)
+    if (not side or math.dist(side.position, EAST) > .4
+            or not _path(view, side.position, TURN, protected)):
+        return None
+    return _leg(view, side, TURN, protected)
+
+
+def _leg(view, fix, end, props, *, check_post=False):
     ui, walk = view.ui, view.walk
-    for _ in range(7):
+    for index in range(7):
         here = fix.position
         gap = math.dist(here, end)
         if gap <= 1.5:
@@ -175,10 +244,15 @@ def _leg(view, fix, end, props):
         if (not _path(view, here, end, props) or not _dry_lane(ui, walk, here, extended)
                 or dulu._flank_clearance(here, extended, ANIMALS) < 6.75
                 or dulu._flank_clearance(here, extended, props) < 1.65 or view.expired()):
+            logger.info(f'T26 pl=12054: no verified lane or coast from {here} towards {end}')
             return None
         logger.info(f'T26 pl=12054: measured run from {here} towards {end}')
         _run(ui, bearing(here, end) - fix.camera - GotoController.CONE_OFFSET, gap)
-        fix = _pair(view, props, here, end, limit)
+        check = check_post and not index and math.dist(here, BLOCKED) <= .12 and end == FLANK
+        fix = _pair(view, props, here, end, limit, first_run=check)
+        if check and view.blocked is not None:
+            fix = _leave_post(view, view.blocked, props)
+            props = [*props, POST, GUAGUA]
         if fix is None:
             return None
     return fix if math.dist(fix.position, end) <= 1.5 else None
@@ -204,7 +278,9 @@ def approach_first(ui, spec, animal, pen, props, side, behind, budget):
         first = _pair(view, props)
         if not first:
             return False
-        stopped = _leg(view, first, FLANK, props)
+        check = ([spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040808)] == [POST]
+                 and [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('npc')] == [GUAGUA])
+        stopped = _leg(view, first, FLANK, props, check_post=check)
         if not stopped or not _path(view, stopped.position, end, props):
             return False
         arrived = _leg(view, stopped, end, props)

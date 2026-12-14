@@ -134,6 +134,16 @@
         }
       }
     },
+    "ChallengeOnly": {
+      "zh-CN": {
+        "name": "小游戏仅跑探索挑战",
+        "help": "只在小游戏阶段筛选计入分区「探索挑战」的点位，跳过额外奖励。仍会复核未确认的三星奖励。其他探索类别和区域选择保持不变。"
+      },
+      "en-US": {
+        "name": "Limit Minigames to Regional Challenges",
+        "help": "During the minigame phase, skip bonus activities outside the regional challenge count. Unverified three-star rewards remain eligible. Other exploration categories and region selections stay unchanged."
+      }
+    },
     "RegionMode": {
       "zh-CN": {
         "name": "区域调度模式",

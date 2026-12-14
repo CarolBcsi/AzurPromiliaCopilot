@@ -58,6 +58,13 @@
         "value": "after_pure",
         "option": ["after_pure", "always", "off"]
       },
+      "ChallengeOnly": {
+        "task": "WorldExplore",
+        "group": "WorldExplore",
+        "arg": "ChallengeOnly",
+        "dt": "checkbox",
+        "value": false
+      },
       "RegionMode": {
         "task": "WorldExplore",
         "group": "WorldExplore",

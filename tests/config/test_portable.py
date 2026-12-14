@@ -55,11 +55,14 @@ def test_sparse_import_preserves_absent_fields_and_order():
         ('Dungeon', 'Scheduler'): {'Enable': True},
         ('Dungeon', 'Dungeon'): {'ChestMultiplier': 2, 'MaxRuns': 99},
         ('Crisis', 'Crisis'): {'Stage': 'CrisisStage_10102'},
-        ('WorldExplore', 'WorldExplore'): {'Categories': ('minigame', 'puzzle'), 'TimeLimit': 5},
+        ('WorldExplore', 'WorldExplore'): {
+            'Categories': ('minigame', 'puzzle'), 'TimeLimit': 5, 'ChallengeOnly': True,
+        },
         ('HomeProduce', 'HomeProduce'): {'Orders': ()},
     }
     doc = export_document(source)
     assert doc['settings']['WorldExplore']['WorldExplore']['Categories'] == ['minigame', 'puzzle']
+    assert import_document(doc)[0]['WorldExplore', 'WorldExplore']['ChallengeOnly'] is True
     assert doc['settings']['HomeProduce']['HomeProduce']['Orders'] == []
     incoming = _document({'Dungeon': {'Scheduler': {'Enable': True}, 'Dungeon': {'MaxRuns': 99}}})
     rows, skipped = import_document(incoming)

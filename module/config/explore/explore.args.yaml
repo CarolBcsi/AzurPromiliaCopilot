@@ -20,6 +20,7 @@ WorldExplore:
     MinigameMode:
       value: after_pure
       option: [ after_pure, always, 'off' ]
+    ChallengeOnly: false
     RegionMode:
       value: auto
       option: [ auto, custom ]

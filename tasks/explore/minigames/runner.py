@@ -2589,7 +2589,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if (limit is not None and limit.reached()) or all_resting():
                 break
             raw = minigame_targets(pid, types=t_list, scored_only=scored_only)
-            raw = [t for t in raw if not minigame_spec(t.ref).is_story]
+            panel_only = self._challenges_only()
+            raw = [t for t in raw if not minigame_spec(t.ref).is_story
+                   and (not panel_only or minigame_spec(t.ref).counts_for_exploration)]
             if eff_regions is not None or eff_mode is not None:
                 raw = filter_targets_by_regions(pid, raw, region_mode=eff_mode, configured_regions=eff_regions)
             targets = rec.filter(raw)
@@ -2803,7 +2805,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         # Sort stably inside the two groups. Optional field rewards have no bearing on the
         # regional challenge counter, even when e.g. a gate has the highest historical rate.
         candidates = {s.type for s in minigame_specs() if s.counts_for_exploration}
-        order.sort(key=lambda ptype: ptype not in candidates)
+        if self._challenges_only():
+            order = [ptype for ptype in order if ptype in candidates]
+        else:
+            order.sort(key=lambda ptype: ptype not in candidates)
         logger.info(f'Explore Challenges order: {order}')
         for ptype in order:
             if limit is not None and limit.reached():

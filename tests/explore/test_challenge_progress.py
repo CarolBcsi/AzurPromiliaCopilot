@@ -61,6 +61,71 @@ def test_optional_activities_stay_available_after_panel_types(tmp_path):
     assert 4 in calls[len(candidates):]
 
 
+def _regional_runner(enabled=True):
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui.config = SimpleNamespace(config_name='test', WorldExplore=SimpleNamespace(
+        ChallengeOnly=enabled, MinigameMode='always',
+    ))
+    ui._mg_stats = MinigameStats()
+    ui.nav_gates_closed = lambda _: []
+    ui.nav_condition = lambda _: True
+    ui.collectible_flight_enabled = lambda _: True
+    return ui
+
+
+@pytest.mark.parametrize('enabled', [True, False, None])
+def test_minigame_scope_filters_targets_and_type_order_together(tmp_path, enabled):
+    ui = _regional_runner(enabled)
+    rec = record(tmp_path)
+    if enabled is None:
+        del ui.config.WorldExplore.ChallengeOnly
+    expected = [s for s in minigame_specs() if (s.counts_for_exploration if enabled else not s.is_story)]
+    calls = []
+    ui.sweep_minigame_types = lambda types, **kw: calls.extend(types)
+    ui.sweep_easy_to_hard(record=rec)
+    ids = {s.id for s in expected}
+    if enabled:
+        assert len(ids) == 292
+        assert len([s for s in expected if s.is_three_star]) == 83
+        assert 4 not in calls
+    else:
+        assert 4 in calls
+    actual = [t for pid in (100000, 101000) for t in ui.collectible_targets(
+        pid, rec, categories=['minigame'], allow_flight=True)]
+    assert {t.ref for t in actual} == ids
+    assert {t.spawner for t in actual}.issubset(calls)
+
+
+def test_regional_scope_filters_a_mixed_request_before_planning(tmp_path):
+    ui = _regional_runner()
+    ui.nav_fly_has_stamina = True
+    rec = record(tmp_path)
+    captured = []
+    rec.filter = lambda targets: captured.extend(targets) or []
+    ui.sweep_minigame_types([4, 17, 41], planes=[101000], record=rec, region_mode='auto')
+    assert {t.ref for t in captured} == {20403, 20404, 20405, 20406}
+    assert not rec.entries
+
+
+def test_bonus_and_resting_types_cannot_keep_a_regional_run_alive(tmp_path, monkeypatch):
+    ui = _regional_runner()
+    rec = record(tmp_path)
+    for spec in minigame_specs(101000):
+        if spec.counts_for_exploration and spec.id != 20403:
+            rec.done(spec.to_route_target())
+    stats = MinigameStats()
+    monkeypatch.setattr(MinigameStats, 'for_config', lambda _: stats)
+    assert ui.has_remaining_targets(rec, [101000], ())
+    for _ in range(6):
+        stats.record(41, False, time.time())
+    assert not ui.has_remaining_targets(rec, [101000], ())
+    assert ui.has_remaining_targets(rec, [101000], ('astraxiom',))
+    rec.done(minigame_spec(20403).to_route_target())
+    assert not ui.has_remaining_targets(rec, [101000], ())
+    ui.config.WorldExplore.ChallengeOnly = False
+    assert ui.has_remaining_targets(rec, [101000], ())
+
+
 def scored_board(spec):
     ui = WorldMinigames.__new__(WorldMinigames)
     ui.minimap = SimpleNamespace(position=spec.pos[:2])
