@@ -280,11 +280,14 @@ def _finish_stack(ui, spec, total):
 
 def play_totem(ui, spec):
     """Place a block only after the previous drop has advanced the visible counter."""
+    from tasks.explore.minigames.totem_top import TowerTop
+
     total = int(spec.parsed_params().get('TargetMaxCount', 0))
     if not 1 <= total <= 20:
         return FAILED
     verify_resume = spec.type == 16 and game_lang() == 'cn'
     prefer_right = verify_resume and spec.id in (10219, 10221)
+    tower = TowerTop.for_board(spec) if verify_resume else None
     ready_at = None
     count = 0
     ready = False
@@ -344,6 +347,11 @@ def play_totem(ui, spec):
                     delay = _right_approach_delay(before, sample, interval)
                 elif not _right_arc(before, sample, interval, delay, now - ready_at):
                     continue
+            if tower is not None:
+                revised = tower.observe(ui.device.image, count, before, sample, interval, delay)
+                if revised != delay:
+                    logger.info(f'T16 pl={spec.id}: tower left of centre, release {delay:.3f}s -> {revised:.3f}s')
+                delay = revised
             if delay is None:
                 continue
             logger.info(f'T16 pl={spec.id}: carrier {point}, interval={interval:.3f}s delay={delay:.3f}s')

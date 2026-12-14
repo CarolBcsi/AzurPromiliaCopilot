@@ -459,11 +459,14 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
     pulses = 0
     blocked = 0
     waypoints = list(via)
+    courtyard = spec.id == 20010 and not collected and bool(via)
+    if courtyard:
+        from tasks.explore.minigames.chick_courtyard import courtyard_step
     # PL10101: from the log to the second group is 24m, more than six
     # ordinary strides at the observed airborne speed with a slow HUD.
     transfer = bool(collected and previous_fix is not None
                     and math.dist(previous_fix.position, target[:2]) > 18.)
-    for _ in ui.loop(skip_first=False, timeout=24. if via or transfer else 16.):
+    for _ in ui.loop(skip_first=False, timeout=32. if courtyard else 24. if via or transfer else 16.):
         if budget.reached() or ui.appear(POPUP_CONFIRM):
             return None
         if settling is not None and not settling.reached():
@@ -561,12 +564,17 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             gap = math.dist(waypoints[0], fix.position)
             # A 1.62 m overshoot of the final detour point cost three extra
             # reversals even though the entire path to the seed was clear.
-            if gap <= 1.0 or (pulses and gap <= 2.5 and _can_cut_corner(spec, fix.position, following)):
+            turn = gap <= 1.0 or (pulses and gap <= 2.5 and _can_cut_corner(spec, fix.position, following))
+            if turn and courtyard:
+                turn = courtyard_step(ui, spec, fix.position, following)
+            if turn:
                 waypoints.pop(0)
                 origin = None
                 blocked = 0
         aim = waypoints[0] if waypoints else target[:2]
         gap = math.dist(fix.position, aim)
+        if courtyard and (gap < .2 or not courtyard_step(ui, spec, fix.position, aim)):
+            return None
         if origin is not None:
             moved = math.dist(origin, fix.position)
             gain = math.dist(origin, aim) - gap
@@ -698,6 +706,12 @@ def _collect(ui, spec, seeds):
                 logger.info(f'T05 pl={spec.id}: approach the stack outside the tent at {lift[:2]}')
                 dest = lift
         via = _bypass_pair(spec, fix.position, dest) if collected else []
+        if not collected and spec.id == 20010 and game_lang() == 'cn' and hasattr(ui, '_has_nav_context'):
+            from tasks.explore.minigames.chick_courtyard import opening
+
+            south = opening(ui, spec, fix.position, seeds)
+            if south:
+                dest, via = south
         if via:
             logger.info(f'T05 pl={spec.id}: bypassing transformation pair via {via}')
         count = _pick_up(ui, spec, dest, total, collected, height, budget, via=via, remaining=seeds,
