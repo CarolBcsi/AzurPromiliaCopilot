@@ -613,6 +613,10 @@ class MonumentSquare:
                     break
                 previous = here
             else:
+                if end == _PRESS_STANCE:
+                    from tasks.explore.minigames.monument_realign import finish_west_turn
+
+                    return finish_west_turn(self, point)
                 return False
             if not _switch_leg(ui, self.spec, here, end, point[2], blockers):
                 return False
@@ -643,7 +647,13 @@ class MonumentSquare:
         if west or not self._walk(point, threshold=1.5) or self._check_ring(point):
             if not self._inspect_object(point, PRESS, before=before):
                 return False
-        elif not self._row(PRESS) or pillar_up(self.ui.device.image) is not before:
+        elif not self._row(PRESS):
+            return False
+        elif pillar_up(self.ui.device.image) is not before:
+            if self.spec.id == 20388 and before and game_lang() == 'cn':
+                from tasks.explore.minigames.monument_rim import press_first
+
+                return press_first(self, point)
             return False
         # If only the ring distinguished a raised switch, losing the ring alone
         # is ambiguous. Require a blue light at the same spot after the press.
@@ -742,7 +752,14 @@ class MonumentSquare:
                     logger.warning('T13: pillar did not switch state')
                     return FAILED
                 continue
-            if not self._pose(step, PUSH) or not self._check_slide(step):
+            pushed = None
+            if i == 1 and self.spec.id == 20386 and game_lang() == 'cn':
+                from tasks.explore.minigames.monument_east import push_second
+
+                pushed = push_second(self, plan[0], step)
+            if pushed is None:
+                pushed = self._pose(step, PUSH)
+            if not pushed or not self._check_slide(step):
                 logger.warning('T13: unconfirmed push, abandoning plan')
                 return FAILED
             moved = min(range(len(self.tablets)), key=lambda j: math.dist(self.tablets[j][:2], step['box_pos'][:2]))
