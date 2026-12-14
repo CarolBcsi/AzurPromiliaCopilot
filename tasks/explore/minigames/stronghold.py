@@ -745,6 +745,7 @@ def clear_stronghold(ui, spec):
     from tasks.combat.field import FIELD_ENGAGE
     from tasks.explore.minigames.camps import _close_plate
     from tasks.explore.minigames.stronghold_edge import guard_bout, guard_destination, upper_approach, upper_arrival
+    from tasks.explore.minigames.stronghold_facing import FirstView
     from tasks.explore.minigames.stronghold_glow import GlowWait
     from tasks.map.resource.resource import angle_diff, bearing
 
@@ -791,6 +792,7 @@ def clear_stronghold(ui, spec):
     reviewed = False
     local_review = False
     glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
+    first_view = FirstView.for_site(spec) if game_lang() == 'cn' else None
     for _ in ui.loop(skip_first=False, timeout=220.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
@@ -809,6 +811,13 @@ def clear_stronghold(ui, spec):
                 continue
             if decision in (FAILED, SKIP):
                 return decision
+        if first_view and not approached and not bouts and not watching:
+            decision = first_view.observe(ui, state, deadline)
+            if decision in (FAILED, SKIP):
+                return decision
+            if decision == 'wait':
+                previous = None
+                continue
         if (rechecked or lookout) and (state is None or state[0] < len(guards) - 1 or time.monotonic() >= deadline
                                       or ui.is_mounted() or ui.is_flying()):
             return FAILED

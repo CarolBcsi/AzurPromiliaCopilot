@@ -107,6 +107,14 @@ class Melody:
         self.origin = None
         self.clicked = None
 
+    def _has_badge(self, image):
+        from tasks.explore.minigames.wind_chime import _sprite_badge
+
+        return _sprite_badge(image)
+
+    def _camera(self, image, fix):
+        return fix
+
     def _frame(self):
         ui = self.ui
         if (time.monotonic() >= self.deadline or not _quiet(ui) or ui.joystick.is_down
@@ -127,7 +135,8 @@ class Melody:
         tracked = ui.nav_height_here(p)
         if floor is None or (tracked is not None and not abs(floor - tracked) <= 1.5):
             return None
-        if fix.camera is None or not math.isfinite(fix.camera):
+        fix = self._camera(image, fix)
+        if fix is None or fix.camera is None or not math.isfinite(fix.camera):
             return False
         view = _fresh(image, self.last)
         if view is None:
@@ -167,8 +176,6 @@ class Melody:
 
     def investigate(self, origin):
         """Re-read the exact row after the pan. Never click the stale pre-turn rectangle."""
-        from tasks.explore.minigames.wind_chime import _sprite_badge
-
         first = self.path[0]
         if not self._settled(origin, .45, face=first):
             return False
@@ -184,7 +191,7 @@ class Melody:
                     or _screen_x(fix, first) is None or _columns(image)):
                 return False
             rows = _rows(image)
-            if not rows or not _sprite_badge(image):
+            if not rows or not self._has_badge(image):
                 previous = None
                 continue
             if (len(rows) != 1 or rows[0].ocr_text != '调查' or not rows[0].score >= .9
@@ -202,14 +209,16 @@ class Melody:
         return False
 
     def _lit(self, anchor, index):
-        from tasks.explore.minigames.wind_chime import _sprite_badge
+        from tasks.explore.minigames.wind_dusk import dusk_flower, follows
         from tasks.explore.minigames.wind_notes import between_leaves, hidden_bloom, played_and_next
 
         flower = self.path[index]
         previous = sounded = None
         began = time.monotonic()
         late = None
+        shadow = None
         for _ in self.ui.loop(skip_first=False, timeout=Timer(10., count=3)):
+            shade, shadow = shadow, None
             observed = time.monotonic()
             fix = self._frame()
             if fix is None:
@@ -221,7 +230,7 @@ class Melody:
                 return None
             image = self.ui.device.image
             x = _screen_x(fix, flower)
-            if x is None or _sprite_badge(image):
+            if x is None or self._has_badge(image):
                 previous = sounded = None
                 continue
             columns = _columns(image)
@@ -240,6 +249,15 @@ class Melody:
                     result = between_leaves(image, x)
                 if not result:
                     sounded = None
+                    if index == 2:
+                        dim = dusk_flower(self.spec, fix, image, x)
+                        if dim:
+                            if _rows(image) or time.monotonic() >= self.deadline:
+                                return None
+                            if follows(shade, observed, fix, dim):
+                                logger.info(f'T06 pl=10114: confirmed dim third beam at {dim[:2]}')
+                                return fix
+                            shadow = observed, fix, dim
                     continue
                 if _rows(image):
                     return None
@@ -278,8 +296,6 @@ class Melody:
 
     def _confirm_late_beam(self, anchor, index, observed, previous, beam, patch):
         """Stay at the last flower. Re-encoding a frozen beam or changing only the background is insufficient."""
-        from tasks.explore.minigames.wind_chime import _sprite_badge
-
         until = min(self.deadline, observed + 2.)
         left = until - time.monotonic()
         if left <= 0.:
@@ -293,7 +309,7 @@ class Melody:
             image = self.ui.device.image
             flower = self.path[index]
             x = _screen_x(fix, flower)
-            if (x is None or _sprite_badge(image) or math.dist(fix.position, anchor) > .45
+            if (x is None or self._has_badge(image) or math.dist(fix.position, anchor) > .45
                     or math.dist(fix.position, previous.position) > .2
                     or abs(angle_diff(previous.camera, fix.camera)) > 6.
                     or math.dist(fix.position, self.path[index - 1][:2]) > .95
@@ -331,6 +347,14 @@ class Melody:
             if not _lane(ui, spec, walk, p, point[:2]) or time.monotonic() >= self.deadline:
                 return None
             travel = min(1.6, gap - .45)
+            if (spec.id == 10114 and game_lang() == 'cn' and point in self.path[1:7] and 5. <= gap <= 10.5
+                    and spec == minigame_spec(10114) and fix.similarity >= .9 and fix.inlier >= .6):
+                from tasks.explore.minigames.wind_dusk import long_step
+
+                if long_step(ui, spec, walk, p, point[:2]):
+                    travel = 2.8
+                if time.monotonic() >= self.deadline:
+                    return None
             heading = angle_diff(bearing(p, point), fix.camera + GotoController.CONE_OFFSET)
             walk_pulse(ui.device, heading, round(1000 * travel / MotionModel.WALK_SPEED))
             fresh = self._settled(p, travel * 1.45 + .3)
@@ -400,6 +424,10 @@ class Melody:
 
 def prepare(ui, spec, start, origin, path):
     """The sprite, flowers, melody and chest must all belong to this board."""
+    if spec.id == 20219 and game_lang() == 'cn':
+        from tasks.explore.minigames.wind_shore import prepare_shore
+
+        return prepare_shore(ui, spec, start, origin, path)
     if spec.id == 10191 and game_lang() == 'cn':
         from tasks.explore.minigames.wind_ledge import prepare_ledge
 

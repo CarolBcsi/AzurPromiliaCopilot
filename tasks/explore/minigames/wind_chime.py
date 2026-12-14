@@ -81,6 +81,7 @@ def _read_entry(ui, spec, start, timeout, *, turned=False):
     """Wait for two consecutive exact readings at the sprite before tapping."""
     from tasks.explore.minigames.runner import find_safe_interact_row
     from tasks.explore.minigames.wind_contact import entry_risk
+    from tasks.explore.minigames.wind_shore import shore_badge
 
     previous = None
     glimpsed = False
@@ -115,7 +116,7 @@ def _read_entry(ui, spec, start, timeout, *, turned=False):
                     and (hit[0] != '调查' or not _sprite_badge(ui.device.image))):
                 return SKIP
             if (hit[0] == '调查' and spec.id in (10114, 10191, 20215, 20219) and game_lang() == 'cn'
-                    and _sprite_badge(ui.device.image)):
+                    and (_sprite_badge(ui.device.image) or (spec.id == 20219 and shore_badge(ui.device.image)))):
                 if (fix.plane != spec.plane or ui.field_special_kibo() is not None or ui.field_kibo_plates()
                         or _close_plate(ui.device.image) or enemy_bars(ui.device.image)):
                     return SKIP

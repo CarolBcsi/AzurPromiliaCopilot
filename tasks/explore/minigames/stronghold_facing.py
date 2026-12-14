@@ -1,0 +1,165 @@
+"""Recheck the first upper guard from a stationary landing before walking into a blind turn."""
+import math
+import time
+
+import cv2
+import numpy as np
+
+from alasio.logger import logger
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
+from module.base.lang import game_lang
+from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
+from tasks.combat.enemy import enemy_bars
+from tasks.explore.minigames.cage_route import _floor, _samples
+from tasks.explore.minigames.camp_chest import _saddle_colour
+from tasks.explore.minigames.camps import _close_plate, _protected
+from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.stronghold_edge import _clear, _upper
+from tasks.map.control.waypoint import GotoController
+from tasks.map.resource.resource import angle_diff, bearing
+from tasks.map.route.target import select_targets
+from tasks.map.world.world import FAILED, SKIP
+
+# These are observed standing positions and the floor height, not
+# the elevated object coordinates of the flying group.
+_STATIONS = {
+    20093: (214.70, ((885.78, 1117.26),)),
+    20094: (268.35, ((678.49, 1317.11), (676.80, 1319.60))),
+    20320: (263.56, ((329.35, -108.27),)),
+}
+
+
+def _ground(ui, spec, position, guard):
+    """Check both directions on the same dry shelf. This never approves a walk."""
+    expected, stations = _STATIONS[spec.id]
+    if (min(math.dist(position, p) for p in stations) > .65
+            or not 1.8 <= math.dist(position, guard[:2]) <= 7.):
+        return False
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return False
+    start, end = position, guard[:2]
+    y = _floor(mesh, start)
+    tracked = ui.nav_height_here(start)
+    if (y is None or tracked is None or not abs(y-tracked) <= 1.25 or not abs(y-expected) <= .3
+            or (spec.id != 20320 and not _upper(mesh, start, spec.id))):
+        return False
+    last = y
+    for point in (start, *_samples(start, end, .3)):
+        floor = _floor(mesh, point)
+        if (floor is None or not abs(floor-last) <= .3 or not abs(floor-expected) <= .35
+                or ui.nav_gate_at(spec.plane, point)):
+            return False
+        last = floor
+    for a, b, levels in ((start, end, (y, last)), (end, start, (last, y))):
+        if spec.id != 20320 and not _clear(ui, walk, a, b, spec.id):
+            return False
+        line = walk.line(a, b)
+        if line.water or line.steep or line.is_blocked or not ui.nav_flight_clear_of_gates(spec.plane, a, b):
+            return False
+        route = mesh.route(a, b, heights=levels, radius=.1)
+        if route.status != 'mesh' or route.points != [b] or hasattr(route.points[0], 'kind'):
+            return False
+    return True
+
+
+class FirstView:
+    """A single camera pan with two quiet observations and two new readings after the pan."""
+
+    @classmethod
+    def for_site(cls, spec):
+        if (game_lang() != 'cn' or spec.id not in _STATIONS or spec != minigame_spec(spec.id)
+                or spec.type != 29 or spec.plane != 101000):
+            return None
+        guards = spec.objects_by_tag('monster')
+        if [o.expand_id for o in guards] != [5362, 5364] or any(o.spawner != 99010 for o in guards):
+            return None
+        lower, upper = [spec.object_world_pos(o) for o in guards]
+        if upper[2]-lower[2] < 9.:
+            return None
+        return cls(spec, upper)
+
+    def __init__(self, spec, guard):
+        self.spec = spec
+        self.guard = guard
+        self.previous = None
+        self.sent = None
+        self.finished = False
+
+    def observe(self, ui, state, deadline):
+        """Only consume the opening 0/2, 0/1 pair. Any uncertain post-turn view suppresses input."""
+        if self.finished:
+            return None
+        now = time.monotonic()
+        if state is None and self.sent is None:
+            self.previous = None
+            return None
+        self.finished = True
+        before = self.sent is None
+        stop = None if before and self.previous is None else FAILED
+        image = ui.device.image
+        if (state != (0, 0) or not ui._has_nav_context() or now >= deadline
+                or getattr(image, 'shape', None) != (720, 1280, 3) or _saddle_colour(image) != 'white'
+                or not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD)
+                or ui.is_mounted() or ui.is_flying() or ui.is_fly_up_visible() or ui.joystick.is_down
+                or ui.nav_interrupted() or ui.is_field_locked_on() or ui.is_auto_fighting()
+                or ui.is_world_dead() or not ui.is_hp_bar() or boss_hp_ratio(image) is not None
+                or boss_active_layer_ratio(image) is not None):
+            return stop
+        if before and (ui.is_combo() or ui.is_field_combat() or enemy_bars(image)
+                       or enemy_bars(cv2.addWeighted(image, 1.5, image, 0., -85.))):
+            return None
+        fix = ui.minimap.update(image, rotation=False)
+        if _protected(ui) or _close_plate(image):
+            return SKIP
+        p = fix.position
+        hp = ui.hp_ratio()
+        if (not fix.local or fix.plane != self.spec.plane or p is None or fix.camera is None
+                or not all(map(math.isfinite, (*p, fix.camera))) or not (fix.similarity >= .90 and fix.inlier >= .55)
+                or not .80 <= hp <= 1. or not _ground(ui, self.spec, p, self.guard)
+                or ui.device.image is not image or time.monotonic() >= deadline):
+            return stop
+        yaw = fix.camera
+        error = angle_diff(bearing(p, self.guard), yaw + GotoController.CONE_OFFSET)
+        sample = cv2.resize(image[120:540, 240:1060], (103, 53), interpolation=cv2.INTER_AREA)
+        if before:
+            if not 75. <= abs(error) <= 165. or deadline-now < 5.:
+                return None
+        else:
+            stamp, origin, initial, health, old = self.sent
+            if time.monotonic() - stamp >= 4. or math.dist(p, origin) > .45 or hp < health:
+                return FAILED
+            if (abs(error) > 40. or abs(angle_diff(yaw, initial)) < 45.
+                    or np.count_nonzero(cv2.absdiff(sample, old).max(axis=2) > 10) < 100):
+                self.previous = None
+                self.finished = False
+                return 'wait'
+        if self.previous is not None:
+            stamp, origin, camera, health, old = self.previous
+            if (not .1 <= now-stamp <= 2. or math.dist(p, origin) > .25
+                    or abs(angle_diff(yaw, camera)) > (10. if before else 6.) or hp < health):
+                return stop
+            if np.count_nonzero(cv2.absdiff(sample, old).max(axis=2) > 10) < 12:
+                self.finished = False
+                return 'wait'
+            if not before:
+                # Discard both post-turn frames. Only the original solver
+                # can reacquire combat or approve walking on later frames.
+                return 'wait'
+            nearby = select_targets(self.spec.plane, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
+            if not nearby or any(math.dist(p, o.position) < 14. for o in nearby):
+                return FAILED
+            checked = time.monotonic()
+            if checked-now > .6 or checked >= deadline or image is not ui.device.image:
+                return FAILED
+            turn = max(-110., min(110., error*.68))
+            logger.info(f'T29 pl={self.spec.id}: face the upper guard from {p}, turn {turn:.1f}°')
+            ui.joystick.camera_turn(turn)
+            self.sent = time.monotonic(), p, yaw, hp, sample
+            self.previous = None
+            self.finished = False
+            return 'wait'
+        self.previous = now, p, yaw, hp, sample
+        self.finished = False
+        return None if before else 'wait'

@@ -474,7 +474,10 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
 
         roof = roof_stack(spec, target, remaining, height, total)
     last_view = takeoff = None
-    if ledge or west:
+    descending = (spec.id == 10105 and game_lang() == 'cn' and total == 19 and collected == 15
+                  and not (same_column or via or rising) and height == 140.286
+                  and target == (171.506, -458.119, 134.431))
+    if ledge or west or descending:
         history = deque(maxlen=3)
     pulses = 0
     blocked = 0
@@ -491,10 +494,10 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             return None
         if settling is not None and not settling.reached():
             continue
-        if ledge or west or roof:
+        if ledge or west or roof or descending:
             prior_image, last_view = last_view, ui.device.image
         if not _active(ui):
-            if west:
+            if west or descending:
                 history.clear()
                 takeoff = None
             last = None
@@ -502,7 +505,7 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or fix.plane != spec.plane or not fix.local
                 or fix.similarity < .68 or fix.inlier < .42):
-            if west:
+            if west or descending:
                 history.clear()
                 takeoff = None
             last = None
@@ -513,14 +516,14 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             # higher value retires the evidence for an extra launch.
             takeoff = None
         if count is None or count < collected:
-            if west:
+            if west or descending:
                 history.clear()
                 takeoff = None
             last = None
             continue
         prior, last = last, (fix, count)
         prior_view, view = view, camera_check.observe(ui, fix) if camera_check else None
-        if (ledge or west) and vertical is None:
+        if (ledge or west or descending) and vertical is None:
             if (prior is None or prior[1] != collected or count != collected
                     or math.dist(prior[0].position, fix.position) > .5):
                 history.clear()
@@ -588,6 +591,19 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 # readings. Do not toggle flight off between them.
                 continue
             if target[2] <= height + 1.3 and not same_column:
+                if descending and pulses and not waypoints:
+                    from tasks.explore.minigames.chick_descent import over_stack
+
+                    if over_stack(ui, spec, target, remaining, height, history):
+                        if budget.reached() or not _active(ui) or ui.appear(POPUP_CONFIRM):
+                            return None
+                        logger.info(f'T05 pl=10105: fold above the last stack at {fix.position}')
+                        ui.device.click(CHICK_FLIGHT)
+                        vertical = Timer(7.).start()
+                        settling = Timer(.65).start()
+                        last = None
+                        history.clear()
+                        continue
                 # Close on the right layer: let a delayed pickup settle without moving.
                 continue
             # A partial stack identifies the horizontal column, not which

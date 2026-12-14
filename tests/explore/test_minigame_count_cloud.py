@@ -398,6 +398,45 @@ def test_pl20403_interrupted_observation_must_not_fall_back_to_geometry():
     assert tracker.pick([hit], 1.8, 32, image=frame) is None
 
 
+@pytest.mark.parametrize('case', ['gap', 'busy', 'slow', 'pause', 'other_wave', 'unread', 'jp', 'other_board'])
+def test_third_wave_search_respects_earlier_taps_and_confirmation(monkeypatch, case):
+    from tasks.explore.minigames import cloud_third
+
+    frames = ['running', 'running', 'pause' if case == 'pause' else 'end']
+    wave = '第2/4波' if case == 'other_wave' else '第3/4波'
+    ui = _rail(monkeypatch, frames, score='' if case == 'unread' else '05', wave=wave)
+    if case == 'jp':
+        monkeypatch.setattr(count_cloud, 'game_lang', lambda: 'jp')
+    early = (611, 310)
+    late = (941, 463)
+    third = Mock()
+
+    def extra(image, hits, now, tap, observe_only, strikes):
+        assert tap is None
+        if case == 'slow':
+            ui.now += .35
+        return None if observe_only else late
+
+    third.observe.side_effect = extra
+    monkeypatch.setattr(cloud_third, 'ThirdWave', lambda: third)
+    monkeypatch.setattr(count_cloud.CloudTracker, 'pick',
+                        lambda *a, **k: early if case == 'busy' and not k['observe_only'] else None)
+    spec = minigame_spec(20404 if case == 'other_board' else 20403)
+    count_cloud._count(ui, spec, 4, 11, 32)
+    if case == 'busy':
+        third.note.assert_called_once_with(early)
+    else:
+        third.note.assert_not_called()
+    if case == 'pause':
+        third.reset.assert_called()
+    if case in ('gap', 'busy', 'pause'):
+        ui.device.click.assert_called_once()
+        x, y = early if case == 'busy' else late
+        assert ui.device.click.call_args.args[0].area == (x-3, y-3, x+3, y+3)
+    else:
+        ui.device.click.assert_not_called()
+
+
 @pytest.mark.parametrize('bad', [
     'none', 'near', 'stale', 'marked', 'lamb', 'weak', 'vertical', 'unconfirmed', 'non_dense',
 ])

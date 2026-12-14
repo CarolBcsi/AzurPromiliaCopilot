@@ -1049,7 +1049,7 @@ def _count(ui, spec, total, gold, tolerance):
     score = 0
     taps = paused = 0
     falling = sunny = False
-    trailing = between = None
+    trailing = between = third = None
     opening = afterglow = None
     if tracker.dense and spec.id == 20403 and total == 4 and tolerance == 32:
         from tasks.explore.minigames.cloud_afterglow import Afterglow
@@ -1080,6 +1080,7 @@ def _count(ui, spec, total, gold, tolerance):
                 afterglow = Afterglow()
             if between:
                 between.reset()
+                third.reset()
             previous = None
             confirmed = False
             continue
@@ -1094,6 +1095,7 @@ def _count(ui, spec, total, gold, tolerance):
                 afterglow = Afterglow()
             if between:
                 between.reset()
+                third.reset()
             previous = None
             confirmed = False
             if last_seen is None:
@@ -1132,6 +1134,7 @@ def _count(ui, spec, total, gold, tolerance):
                     opening.reset()
                 if between:
                     between.reset()
+                    third.reset()
                 score_digits.clear()
                 wave_digits.clear()
                 confirmed = False
@@ -1165,6 +1168,7 @@ def _count(ui, spec, total, gold, tolerance):
         fading = bool(afterglow and wave in (1, 2) and afterglow.light(image, sunny))
         if between and (sunny or wave != 3):
             between.reset()
+            third.reset()
         # 11:28 PL20406: 18 of 27 at dusk. The older search made one tap in wave 3
         # and four in the last, so the horn search adds its own beside it there.
         dusk = bool(flock) and not sunny and spec.id == 20406 and dusk_field(image)
@@ -1233,12 +1237,24 @@ def _count(ui, spec, total, gold, tolerance):
         if tracker.dense and spec.id == 20403 and total == 4 and wave == 3 and tolerance == 32:
             from tasks.explore.minigames.cloud_pair import LastRam
             from tasks.explore.minigames.cloud_storm import BetweenStars
+            from tasks.explore.minigames.cloud_third import ThirdWave
 
             if trailing is None:
                 trailing = LastRam()
                 between = BetweenStars()
+                third = ThirdWave()
             point = trailing.observe(image, hits, now, point, observe_only or time.monotonic() - now >= .3)
             point = between.observe(image, hits, now, point, observe_only or time.monotonic() - now >= .3)
+            # The olive pasture can hide a horn among dark grass. Use a
+            # second view only for a gap left by the existing searches.
+            if not point:
+                point = third.observe(image, hits, now, None, observe_only or time.monotonic() - now >= .3
+                                      or flock[0].strikes >= GIVE_UP - 1, strikes=flock[0].strikes)
+                if point and time.monotonic() - now < .3:
+                    logger.info(f'T41 pl=20403: third wave horn at {point}')
+            else:
+                # Never delay a ready tap for a second pass over the pasture.
+                third.note(point)
             if time.monotonic() - now >= .3:
                 point = None
         if curls is not None:
