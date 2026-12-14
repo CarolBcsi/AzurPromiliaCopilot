@@ -385,13 +385,14 @@ def test_yellow_ground_behind_the_saddle_is_no_ride(riding):
     assert mole._riding(ui) == riding
 
 
-def test_white_reticle_on_yellow_grass_is_idle():
-    """PL12056 19:14: the field gold share passed on grass behind the idle button for the whole round."""
+@pytest.mark.parametrize('ground, rim', [((140, 130, 77), 14), ((205, 175, 100), 7)])
+def test_white_reticle_on_yellow_grass_is_idle(ground, rim):
+    """PL12056 19:14 grass and PL20505 07:25 wheat behind the idle button: the field gold share passed."""
     ui = WorldMinigames.__new__(WorldMinigames)
-    image = np.full((720, 1280, 3), (140, 130, 77), np.uint8)
+    image = np.full((720, 1280, 3), ground, np.uint8)
     template = get_button(mole.MG_MOLE_UNLOCKED).templates[0].image
     patch = image[501:561, 801:861]
-    patch[mole._RIM] = np.clip(patch[mole._RIM].astype(int) + 14, 0, 255)
+    patch[mole._RIM] = np.clip(patch[mole._RIM].astype(int) + rim, 0, 255)
     patch[mole._arrow_mask()] = template[mole._arrow_mask()]
     ui.device = SimpleNamespace(image=image)
     assert ui.is_field_locked_on()

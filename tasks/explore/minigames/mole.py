@@ -109,7 +109,8 @@ def _reticle_idle(image):
 
     PL12056 19:14 and PL20015 19:11 stopped two seconds into the round on yellow grass and sand behind the
     disc. The luma template of the button scored below .91 on every recorded frame, the arrow heads kept
-    81-100% of their pixels white and the rim stayed 12-25 levels brighter than the fill.
+    81-100% of their pixels white and the rim stayed 7-25 levels brighter than the fill (7-10 over the pale
+    wheat of PL20505 07:25). A selected target darkens the rim against a golden fill.
     """
     mask = _arrow_mask()
     x1, y1, x2, y2 = get_button(MG_MOLE_UNLOCKED).templates[0].area
@@ -123,7 +124,7 @@ def _reticle_idle(image):
     if white < .6:
         return False
     patch = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY).astype(np.float32)
-    return patch[_RIM].mean() - patch[_FILL].mean() >= 10.
+    return patch[_RIM].mean() - patch[_FILL].mean() >= 0.
 
 
 def _locked(ui):
