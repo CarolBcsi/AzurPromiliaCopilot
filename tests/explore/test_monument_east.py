@@ -153,6 +153,96 @@ def test_20386_short_steps_on_measured_mesh_and_single_new_push(monkeypatch, sta
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'no_row', 'single_before', 'single', 'mixed', 'gap', 'late', 'frozen', 'special', 'locked', 'changed',
+    'closed', 'terrain', 'gate', 'height', 'other_floor', 'stale', 'drift', 'jam', 'too_close',
+])
+def test_234305_two_push_rows_at_outer_stance_stop_before_the_extra_pulse(monkeypatch, bad):
+    board, first, second = _session(monkeypatch, (755.74, -149.77), bad=bad)
+    ui = board.ui
+    ui.camera = 345.5
+    positions = [(757.2, -149.53), (757.23, -148.13), (756.53, -147.25),
+                 (756.54, -145.69), (756.35, -144.84)]
+    if bad == 'too_close':
+        positions[-1] = (754.97, -144.79)
+    edge_reads = []
+
+    def pulse(device, direction, ms):
+        assert not ui.device.click.called and not ui.joystick.camera_turn.called
+        assert 180 <= ms <= 900
+        # A sixth step reached (754.97,-144.79), just 1.01 m from the stone.
+        ui.minimap.position = positions[len(ui.history)-1]
+        ui.history.append(ui.minimap.position)
+        if ui.minimap.position == positions[-1]:
+            ui.camera = 347.5
+            if bad == 'locked':
+                ui.is_field_locked_on.return_value = True
+            if bad == 'terrain':
+                ui.nav_flight_clear_of_gates.return_value = False
+            if bad == 'gate':
+                ui.nav_gate_at.side_effect = lambda plane, p: p == east.CORNERS[-1]
+            if bad == 'late':
+                tick = east.time.monotonic
+
+                def slow_check(*args):
+                    if ui.aim_reads:
+                        monkeypatch.setattr(east.time, 'monotonic', lambda: tick() + 1.4)
+                    return True
+
+                ui.nav_flight_clear_of_gates.side_effect = slow_check
+            if bad == 'other_floor':
+                monkeypatch.setattr(east, '_floor', lambda mesh, p: 229.)
+
+    def rows(image):
+        action = SimpleNamespace(ocr_text='推动', center=(808, 364), score=.999, button=f'row{ui.index}')
+        if len(ui.history) < 5:
+            return [SimpleNamespace(ocr_text='1207m', center=(856, 265))]
+        if len(ui.history) == 5:
+            return [SimpleNamespace(ocr_text='1203m', center=(841, 265)), action]
+        if ui.aim_reads:
+            if bad == 'mixed' and ui.aim_reads == 2:
+                action.ocr_text = '按压'
+            if bad == 'stale':
+                ui.device.image = image.copy()
+            return [action]
+        edge_reads.append(ui.index)
+        if bad == 'no_row' or (bad == 'single_before' and len(edge_reads) > 1):
+            return []
+        return [SimpleNamespace(ocr_text='1202m', center=(841, 265)), action]
+
+    def progress(_):
+        return '1/2' if bad == 'changed' and ui.aim_reads else '完成遗碑方阵修复石柱0/2'
+
+    if bad == 'jam':
+        ui.joystick.camera_turn.side_effect = None
+    monkeypatch.setattr(east, 'walk_pulse', Mock(side_effect=pulse))
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
+    monkeypatch.setattr(east.OCR_MONUMENT_PROGRESS, 'ocr_single_line', progress)
+    assert east.push_second(board, first, second) is (bad is None)
+    if bad:
+        ui.device.click.assert_not_called()
+        if bad in ('no_row', 'single_before', 'terrain', 'gate', 'locked', 'other_floor', 'too_close'):
+            ui.joystick.camera_turn.assert_not_called()
+    else:
+        assert len(edge_reads) == 2 and ui.aim_reads == 2
+        assert east.walk_pulse.call_count == len(positions) and ui.history[1:] == positions
+        ui.joystick.camera_turn.assert_called_once()
+        ui.device.click.assert_called_once_with(f'row{ui.index}')
+    assert not board.solved and second['box_pos'] in board.tablets
+    ui._mg_move_to.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.joystick.jump.assert_not_called()
+
+
+@pytest.mark.parametrize('point, expected', [
+    ((756.35, -144.84), True), ((756.43, -144.86), True),
+    ((756.35, -145.), False), ((756.46, -144.84), False), ((754.97, -144.79), False),
+])
+def test_234305_outer_stance_requires_both_reach_and_axis(monkeypatch, point, expected):
+    board, first, second = _session(monkeypatch)
+    assert east._at_stance(board, second, first['box_pos'], point) is expected
+
+
+@pytest.mark.parametrize('bad', [
     'single', 'gap', 'drift', 'popup', 'combat', 'wild', 'special', 'lost', 'closed', 'frozen', 'global',
     'stuck', 'unturned', 'origin_prompt', 'unknown', 'off_pin', 'late', 'extra', 'other', 'weak', 'shift',
     'wrong_count', 'gate', 'height',

@@ -63,6 +63,7 @@ def _fork(image):
 def verify_west_lift(board, point, pressed_image=None):
     """Observe only after the existing blue check, verified first push and one press."""
     from tasks.explore.minigames.monument import OCR_MONUMENT_PROGRESS
+    from tasks.explore.minigames.monument_centre import blue_centre, centre_stop, lifted_centre
     from tasks.explore.minigames.monument_lift import lifted_tile, lowered_tile, same_lift
     from tasks.explore.minigames.runner import OCR_MG_INTERACT, parse_progress_pair
 
@@ -76,6 +77,7 @@ def verify_west_lift(board, point, pressed_image=None):
     if mesh is None or mesh.tags is None or mesh.vertex_y is None:
         return False
     tile = lowered_tile(pressed_image)
+    centre = blue_centre(pressed_image)
     previous = None
     for _ in ui.loop(skip_first=False, timeout=Timer(5., count=3)):
         image = ui.device.image
@@ -90,9 +92,14 @@ def verify_west_lift(board, point, pressed_image=None):
         if p is None:
             return False
         north = tile is not None and math.dist(p, _NORTH_STAND) <= .28
-        if not north and not math.dist(p, _STAND) <= .43:
+        close = centre is not None and math.dist(p, (895.62, -17.93)) <= .15
+        if not north and not close and not math.dist(p, _STAND) <= .43:
             return False
         near, far, heading = (1.45, 1.94, 321.5) if north else (.8, 1.65, 330.)
+        if close:
+            if not centre_stop(ui, fix, mesh):
+                return False
+            near, far, heading = .17, .42, 351.
         if (not fix.local or fix.plane != spec.plane or fix.camera is None
                 or not (fix.similarity >= .88 and fix.inlier >= .60 and abs(angle_diff(fix.camera, heading)) <= 6.)
                 or not near <= math.dist(p, point[:2]) <= far
@@ -105,7 +112,9 @@ def verify_west_lift(board, point, pressed_image=None):
                 or not any(mesh.contains(t, p) and mesh.tags[t] != WATER_TAG
                            and abs(mesh.height(t, p) - point[2]) <= .5 for t in mesh.candidates(p))):
             return False
-        if north:
+        if close:
+            shape, mask = lifted_centre(image, centre) or (None, None)
+        elif north:
             shape, mask = lifted_tile(image, tile) or (None, None)
         else:
             shape, mask = _fork(image), None
@@ -125,7 +134,7 @@ def verify_west_lift(board, point, pressed_image=None):
                 and abs(angle_diff(previous[1], fix.camera)) <= (6. if north else 3.)
                 and math.dist(previous[2], shape) <= 7. and math.dist(previous[3], rows[0].center) <= 5.):
             changes = np.count_nonzero(cv2.absdiff(sample, previous[4]).max(axis=2) > 10)
-            if changes >= 10 and (not north or same_lift(previous[5], mask, changes)):
+            if changes >= 10 and (not (north or close) or same_lift(previous[5], mask, changes)):
                 logger.info(f'T13 pl=20388: confirmed the raised west switch at {p} from the lower orange rim')
                 return True
         previous = p, fix.camera, shape, rows[0].center, sample, mask

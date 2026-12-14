@@ -3,9 +3,13 @@ import math
 import time
 from dataclasses import replace
 
+import cv2
+import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
+from assets.kibo.plate.asset import KIBO_PLATE_ICON
+from module.base.button import get_button
 from module.base.lang import game_lang
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _clear_pad, _floor, _level_passage_pad, _samples
@@ -25,7 +29,9 @@ _NORTHEAST = ((999.7, 1374.8), _NORTH[0], (993.7, 1373.), (991.56, 1371.1))
 _RIM_STOP = (1001.01, 1375.16)
 _RIM_ROUTE = ((1000.76, 1373.91), *_NORTHEAST[1:])
 NORTH_PAD = (987.5, 1378.)
-_PAD_ROUTE = ((989.5, 1376.), (990.95, 1373.45), _NORTHEAST[-1])
+# 23:47:45–50: a Lv.62 alert appeared over the broken wall when we
+# reached (988.70,1376.60). Stay west until past that stretch.
+_PAD_ROUTE = ((986.6, 1374.6), (988., 1373.), (990.95, 1373.45), _NORTHEAST[-1])
 _SOUTH = (988.9, 1364.)
 _ALTAR = (676.564, 1096.729)
 
@@ -163,6 +169,36 @@ def _northern_leg(board, here, end, height):
     return True
 
 
+def _alert_plate(image):
+    """The enlarged card under the moving gold question precedes the elite bar."""
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return False
+    r, g, b = cv2.split(image[80:300, 315:1156])
+    gold = ((r > 170) & (g > 120) & (cv2.subtract(r, g) > 15)
+            & (cv2.subtract(g, b) > 32) & (cv2.subtract(r, b) > 63)).astype(np.uint8)
+    closed = cv2.morphologyEx(gold, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    for x, y, w, h, area in cv2.connectedComponentsWithStats(closed)[2][1:].tolist():
+        if not (8 <= w <= 19 and 17 <= h <= 34 and 80 <= area <= 310 and .35 <= w/h <= .8):
+            continue
+        x, y = 315+x+w//2, 80+y+h//2
+        # A question alone may be scenery. Look for an enlarged cyan card
+        # to its lower right and separate bright level and name lines.
+        patch = cv2.cvtColor(image[y+8:y+56, x-3:x+40], cv2.COLOR_RGB2GRAY)
+        for template in get_button(KIBO_PLATE_ICON).templates:
+            for scale in (1.1, 1.2, 1.3):
+                icon = cv2.resize(template.image_luma, None, fx=scale, fy=scale)
+                _, score, _, (u, v) = cv2.minMaxLoc(cv2.matchTemplate(patch, icon, cv2.TM_CCOEFF_NORMED))
+                dx, dy = u + icon.shape[1]//2 - 3, v + icon.shape[0]//2 + 8
+                if score < .55 or not (11 <= dx <= 24 and 22 <= dy <= 34):
+                    continue
+                cx, cy = x+dx, y+dy
+                tag = image[cy-6:cy+19, cx-40:cx-7].min(axis=2)
+                if (16 <= (tag[:12] > 175).sum() <= 84 and (tag[:12] < 135).mean() > .65
+                        and 22 <= (tag[12:] > 175).sum() <= 105):
+                    return True
+    return False
+
+
 def start_from_east(board, step):
     """PL20389: approach the exposed first tablet before entering the gap between three stones."""
     from tasks.explore.minigames.monument import _switch_leg
@@ -197,7 +233,10 @@ def start_from_east(board, step):
         return None
     route = _RIM_ROUTE if rim else _NORTHEAST if northeast else _NORTH if north else ()
     if pad:
-        route = _PAD_ROUTE if math.dist(origin, NORTH_PAD) <= .8 else (NORTH_PAD, *_PAD_ROUTE)
+        # The western landing already lies on the new approach. Do not
+        # walk back towards the wall before checking the first segment.
+        direct = math.dist(origin, NORTH_PAD) <= .8 or math.dist(origin, (986.87, 1376.79)) <= .45
+        route = _PAD_ROUTE if direct else (NORTH_PAD, *_PAD_ROUTE)
     # 03:09:20: at (991.04,1368.50) two tablets were within
     # 2.3 m. The character took damage beside the southern encounter.
     # Move north of that stance. Never use a start prompt to push.
@@ -252,10 +291,14 @@ def start_from_east(board, step):
                           or not steps and time.monotonic() >= quiet_deadline
                           or any(math.dist(here, p[:2]) < 1.4 for p in board.tablets)):
             return False
+        if pad and _alert_plate(image):
+            logger.info(f'T13 pl=20389: alert kibo plate on northern approach at {here}')
+            return False
         if enemy_bars(image):
             # Only wait stationary at the new landing. A bar on the
             # walk, or any of the other safety signals, always aborts.
             if not northeast or steps or math.dist(here, anchor) > .85:
+                logger.info(f'T13 pl=20389: enemy bar on approach at {here}, steps={steps}')
                 return False
             previous = None
             continue

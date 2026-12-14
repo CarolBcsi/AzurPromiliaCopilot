@@ -63,9 +63,18 @@ def _read(board, step, origin):
 
 
 def _at_stance(board, step, origin, here):
-    return (math.dist(here, STANCE) <= .55 and push_aligned(here, step)
-            and math.dist(here, origin[:2]) > 2.8
-            and all(math.dist(here, p[:2]) > 2.8 for p in board.tablets if p != step['box_pos']))
+    box = step['box_pos']
+    if (not push_aligned(here, step) or math.dist(here, origin[:2]) <= 2.8
+            or any(math.dist(here, p[:2]) <= 2.8 for p in board.tablets if p != box)):
+        return False
+    offset = math.dist(here, STANCE)
+    if offset <= .55:
+        return True
+    # 23:43:04: the unique push row was already visible at (756.35, -144.84).
+    # The next pulse took us from 2.33 to 1.01 m, inside the collision margin.
+    # Only stop short on the outer approach and close to the intended push axis.
+    return (offset <= .8 and 2.2 <= math.dist(here, box[:2]) <= 2.42
+            and abs(angle_diff(bearing(here, box), bearing(box, step['to_pos']))) <= 14.)
 
 
 def push_second(board, first, step):
@@ -112,6 +121,18 @@ def push_second(board, first, step):
         ui.nav_height_track(here)
         if len(remaining) == 1 and _at_stance(board, step, origin, here):
             error = angle_diff(aim, camera)
+            paired = (prior_row is not None and action is not None and math.dist(prior_row.center, action.center) <= 6.
+                      and _at_stance(board, step, origin, prior[0]))
+            if math.dist(here, STANCE) > .55:
+                # The wider stance needs two prompts before turning as well as
+                # after it. Retain the original terrain check without walking.
+                if not paired:
+                    continue
+                image = ui.device.image
+                if (ui.nav_gate_at(spec.plane, remaining[0])
+                        or not _switch_leg(ui, spec, here, remaining[0], box[2], [*board.tablets, origin])
+                        or image is not ui.device.image or time.monotonic() - stamp > 1.25):
+                    return False
             if abs(error) > 22.:
                 if turns >= 3:
                     return False
@@ -121,9 +142,7 @@ def push_second(board, first, step):
                 previous = row = None
                 last = here
                 continue
-            if (prior_row is None or action is None or math.dist(prior_row.center, action.center) > 6.
-                    or not _at_stance(board, step, origin, prior[0])
-                    or abs(angle_diff(aim, prior[1])) > 22.):
+            if not paired or abs(angle_diff(aim, prior[1])) > 22.:
                 continue
             logger.info(f'T13 pl=20386: confirmed second push at {here}, camera={camera:.1f}')
             ui.device.click(action.button)

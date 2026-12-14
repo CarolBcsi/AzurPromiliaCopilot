@@ -1383,7 +1383,9 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     ui._mg_active_race = course
     timer = Timer(course.limit).start()
     try:
-        if (game_lang() == 'cn' and ((spec.id in (10077, 10117, 12061, 20116) and course.kind == 1)
+        # 10107 also supplies a flying mount during the countdown. Holding
+        # the stick across 3-2-1 left it at the start for the full 16s.
+        if (game_lang() == 'cn' and ((spec.id in (10077, 10107, 10117, 12061, 20116) and course.kind == 1)
                                      or (spec.id == 12081 and course.kind == 0
                                          and ui.is_fly_up_visible() and not ui.is_fly_up_locked()))
                 and ui.is_mounted() and ui.is_flying() and not _wait_flight_clock(ui, spec, course)):

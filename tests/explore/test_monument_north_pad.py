@@ -4,8 +4,12 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import cv2
+import numpy as np
 import pytest
 
+from assets.kibo.plate.asset import KIBO_PLATE_ICON
+from module.base.button import get_button
 from tasks.explore.minigames import monument, monument_gap as gap, purification_entry
 from tasks.explore.minigames.dulu import _flank_clearance
 from tests.explore.test_monument_northeast import entry as entry
@@ -14,6 +18,7 @@ from tests.explore.test_monument_northeast import entry as entry
 ORIGIN = (676.564, 1096.729)
 FLYING = (671., 1103.)
 WALL = (1001.92, 1375.19)
+WEST = (986.87, 1376.79)
 
 
 @pytest.fixture
@@ -210,3 +215,57 @@ def test_verified_northern_lane_ends_at_the_single_start_row(entry, offset, yaw,
     assert all(math.dist(p, t[:2]) >= 1.4 for p in ui.steps for t in board.tablets)
     assert 1. <= math.dist(ui.steps[-1], step['box_pos'][:2]) <= 2.35
     ui.device.click.assert_called_once_with('start')
+
+
+@pytest.mark.parametrize('bad', [None, 'question', 'colour', 'card', 'off_axis', 'level', 'name', 'shape'])
+def test_234745_gold_warning_over_a_large_card_and_two_text_lines(bad):
+    a = np.zeros((720, 1280, 3), np.uint8)
+    if bad != 'question':
+        gold = (252, 206, 93) if bad != 'colour' else (252, 54, 35)
+        cv2.ellipse(a, (744, 187), (6, 6), 0, 185, 445, gold, 3)
+        cv2.line(a, (744, 193), (744, 199), gold, 3)
+        cv2.circle(a, (744, 203), 2, gold, -1)
+    if bad != 'card':
+        icon = cv2.resize(get_button(KIBO_PLATE_ICON).templates[0].image, (19, 19))
+        x = 814 if bad == 'off_axis' else 758
+        a[212:231, x-9:x+10] = icon
+    if bad != 'level':
+        a[218:224, 720:744:4] = 220
+    if bad != 'name':
+        a[229:236, 724:748:4] = 230
+    assert gap._alert_plate(a[:540] if bad == 'shape' else a) is (bad is None)
+
+
+@pytest.mark.parametrize('yaw,coast', [(0., 0.), (5., .15), (-5., .24)])
+def test_234734_west_landing_avoids_the_alert_and_preserves_the_east_stance(entry, yaw, coast):
+    ui, board, step = entry
+    ui.minimap.position = WEST
+    ui.error, ui.coast = yaw, coast
+    assert board._pose(step, monument.START)
+    assert ui.steps[0][1] < WEST[1] and len(ui.steps) <= 14
+    for start, end in zip([WEST, *ui.steps], ui.steps):
+        for p in (start, *gap._samples(start, end, .1)):
+            assert math.dist(p, (988.7, 1376.6)) > 1.7
+            assert math.dist(p, (989.43, 1375.86)) > 2.
+            assert math.dist(p, gap._SOUTH) >= 7.
+            assert all(math.dist(p, t[:2]) >= 1.4 for t in board.tablets)
+    assert math.dist(ui.steps[-1], gap._NORTHEAST[-1]) <= .8
+    ui.device.click.assert_called_once_with('start')
+
+
+@pytest.mark.parametrize('bad', ['alert', 'bar', 'wild', 'special', 'locked', 'hp', 'gate', 'height'])
+def test_234749_hazard_during_northern_approach_never_allows_another_pulse(entry, monkeypatch, bad):
+    ui, board, step = entry
+    ui.minimap.position = WEST
+    monkeypatch.setattr(gap, '_alert_plate', lambda _: bad == 'alert' and len(ui.steps) == 2)
+    monkeypatch.setattr(gap, 'enemy_bars', lambda _: [1] if ui.tick < 1 or bad == 'bar' and len(ui.steps) == 2 else [])
+    ui.is_field_locked_on.side_effect = lambda: bad == 'locked' and len(ui.steps) == 2
+    ui.field_special_kibo.side_effect = lambda: 'rare' if bad == 'special' and len(ui.steps) == 2 else None
+    ui.field_kibo_plates.side_effect = lambda: [object()] if bad == 'wild' and len(ui.steps) == 2 else []
+    ui.hp_ratio.side_effect = lambda: .82 if bad == 'hp' and len(ui.steps) == 2 else .831
+    ui.nav_gate_at.side_effect = lambda *a: bad == 'gate' and len(ui.steps) == 2
+    ui.nav_height_here.side_effect = lambda p: 166. if bad == 'height' and len(ui.steps) == 2 else 171.915
+    assert board._pose(step, monument.START) is False
+    assert len(ui.steps) == 2
+    ui.device.click.assert_not_called()
+    ui.joystick.jump.assert_not_called()

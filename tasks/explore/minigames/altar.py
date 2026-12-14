@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 from collections import Counter
 from copy import copy
 from dataclasses import replace
@@ -328,6 +329,7 @@ def _press(ui, pos, labels, *, layer=None, entrance=None):
     previous = None
     actions = {word: label for label in labels for word in variants(label)}
     for _ in ui.loop(skip_first=False, timeout=Timer(3.5, count=2 if entrance == 12062 else 0)):
+        stamp = time.monotonic() if entrance == 12062 else None
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
             return False
         if _active(ui) != (layer is not None or labels == REPAIR):
@@ -339,7 +341,16 @@ def _press(ui, pos, labels, *, layer=None, entrance=None):
                 or math.dist(fix.position, pos[:2]) > 2.8):
             previous = None
             continue
-        detected = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+        image = ui.device.image
+        detected = OCR_MG_INTERACT.detect_and_ocr(image)
+        marker = None
+        if labels == START_ALTAR and entrance == 12062 and len(detected) == 2:
+            from tasks.explore.minigames.altar_marker import lower_view, same_lower_view
+
+            measured = lower_view(ui, fix, pos, image, detected, stamp)
+            if measured is not None:
+                action, marker = measured
+                detected = [action]
         if labels == START_ALTAR and entrance in (10199, 12062) and len(detected) != 1:
             from tasks.explore.minigames.cage_route import _floor
 
@@ -373,14 +384,16 @@ def _press(ui, pos, labels, *, layer=None, entrance=None):
                 previous = None
                 continue
         if previous is not None:
-            last_pos, last_text, last_centre = previous
+            last_pos, last_text, last_centre, last_marker = previous
             if (math.dist(fix.position, last_pos) <= .45 and row.ocr_text == last_text
-                    and math.dist(row.center, last_centre) <= 8):
+                    and math.dist(row.center, last_centre) <= 8
+                    and ((marker is None and last_marker is None)
+                         or (marker is not None and last_marker is not None and same_lower_view(last_marker, marker)))):
                 ui.device.click(row.button)
                 if layer is None:
                     ui._mg_settle(.85)
                 return True
-        previous = fix.position, row.ocr_text, row.center
+        previous = fix.position, row.ocr_text, row.center, marker
     return False
 
 

@@ -445,7 +445,8 @@ def _can_cut_corner(spec, here, following):
 
 
 def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), remaining=(),
-             airborne=False, same_column=False, previous_fix=None, rising=False, camera_check=None):
+             airborne=False, same_column=False, previous_fix=None, rising=False, camera_check=None,
+             first_flight=None):
     """Use only the transformed HUD. A pulse has its own release, even if a frame stalls."""
     # A previous pickup ended on a verified frame. Reuse its position
     # only to line up the next move. A higher score always needs two new
@@ -474,6 +475,11 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
 
         roof = roof_stack(spec, target, remaining, height, total)
     last_view = takeoff = None
+    first_seed = False
+    if first_flight is not None and not collected and not (airborne or same_column or rising):
+        from tasks.explore.minigames.chick_first_flight import FIRST
+
+        first_seed = target == FIRST and height == spec.pos[2] and len(remaining) == total == 19
     descending = (spec.id == 10105 and game_lang() == 'cn' and total == 19 and collected == 15
                   and not (same_column or via or rising) and height == 140.286
                   and target == (171.506, -458.119, 134.431))
@@ -494,7 +500,7 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             return None
         if settling is not None and not settling.reached():
             continue
-        if ledge or west or roof or descending:
+        if ledge or west or roof or descending or first_seed:
             prior_image, last_view = last_view, ui.device.image
         if not _active(ui):
             if west or descending:
@@ -533,6 +539,8 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             continue
         distance = math.dist(fix.position, target[:2])
         if count > collected:
+            if first_seed and count == 1 and vertical is not None and distance <= .7:
+                first_flight.pickup(prior[0], fix, prior_image, last_view)
             # PL10101 08:37: the counter became 1/18 at 1.36m. By the time
             # the two stable samples agreed the chick was 2.67m beyond the seed.
             # PL10101: both the 6 -> 8 landing beside the log at 10:03:29 and
@@ -608,6 +616,9 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 continue
             # A partial stack identifies the horizontal column, not which
             # layers were collected. Try the flight button once at that column.
+            if first_seed and first_flight.detour and not first_flight.step(
+                    ui, spec, prior[0], fix, prior_image, last_view, target[:2]):
+                return None
             if ledge:
                 from tasks.explore.minigames.chick_ascent import ledge_view, spread_above_ledge
 
@@ -624,6 +635,8 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 return None
             logger.info(f'T05 pl={spec.id}: flight at {fix.position}, target={target}')
             ui.device.click(CHICK_FLIGHT)
+            if first_seed:
+                first_flight.launch(fix, last_view)
             # PL10105 on the ledge: the second independent folded view
             # was almost six seconds after the last spread view.
             vertical = Timer(7. if takeoff is not None else 4.5).start()
@@ -657,6 +670,9 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 blocked = 0
         aim = waypoints[0] if waypoints else target[:2]
         gap = math.dist(fix.position, aim)
+        if first_seed and first_flight.detour and not first_flight.step(
+                ui, spec, prior[0], fix, prior_image, last_view, aim):
+            return None
         if courtyard and (gap < .2 or not courtyard_step(ui, spec, fix.position, aim)):
             return None
         if spec.id == 10101 and collected == 9 and len(via) == 3:
@@ -680,6 +696,15 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
         # The next group on PL10101 begins 24 m away. Even at walking speed
         # a full 1.8 s pulse fits inside the remaining leg beyond 13.5 m.
         cap = 2.2 if airborne else 1.8 if collected and not waypoints and gap > 13.5 else 1.15
+        if (first_flight is not None and collected == 1 and total == 19 and previous_fix is not None
+                and not (pulses or via or same_column or airborne or rising)):
+            early = first_flight.transfer(ui, spec, prior[0], fix, target, remaining, height)
+            if early is None or budget.reached():
+                return None
+            if early:
+                # Only this first long stride uses the aerial cap. Keep
+                # the ordinary 1.15s cap on every subsequent correction.
+                speed, cap = 2.7, 2.2
         duration = min(.45 if not pulses and not collected else cap, max(.10, (gap - .25) / speed))
         # A low board and an overhead seed can share the same horizontal
         # route. PL10104 also has three same-height seeds just 1.1m apart.
@@ -746,6 +771,11 @@ def _collect(ui, spec, seeds):
     last_column = None
     flight_window = None
     previous_frame = None
+    first_flight = None
+    if spec.id == 10105 and total == 19 and game_lang() == 'cn':
+        from tasks.explore.minigames.chick_first_flight import FirstFlight
+
+        first_flight = FirstFlight()
     while seeds:
         if budget.reached() or ui.appear(POPUP_CONFIRM) or not _active(ui):
             return FAILED
@@ -799,6 +829,12 @@ def _collect(ui, spec, seeds):
                 logger.info(f'T05 pl={spec.id}: approach the stack outside the tent at {lift[:2]}')
                 dest = lift
         via = _bypass_pair(spec, fix.position, dest) if collected else []
+        if not collected and first_flight is not None:
+            opening = first_flight.opening(ui, spec, fix, seeds, dest)
+            if opening is False:
+                return FAILED
+            if opening:
+                dest, via = opening
         if spec.id == 10101 and collected == 9 and not via and not flying and not column:
             from tasks.explore.minigames.chick_market import market_transfer
 
@@ -814,8 +850,11 @@ def _collect(ui, spec, seeds):
         count = _pick_up(ui, spec, dest, total, collected, height, budget, via=via, remaining=seeds,
                          airborne=bool(flying and level and not column and not via), same_column=bool(column),
                          rising=bool(flying and column and dest[2] > height + 1.3),
-                         previous_fix=fix if same_frame else None, camera_check=camera_check)
+                         previous_fix=fix if same_frame else None, camera_check=camera_check,
+                         first_flight=first_flight if collected <= 1 and not (retrying or deferred) else None)
         previous_frame = None
+        if first_flight is not None and first_flight.blocked:
+            return FAILED
         stack = sorted((p for p in seeds if p[:2] == dest[:2]), key=lambda p: abs(p[2] - height))
         if (count is None and collected and len(seeds) > len(stack)
                 and _can_change_target(ui, spec, total, collected, budget)):

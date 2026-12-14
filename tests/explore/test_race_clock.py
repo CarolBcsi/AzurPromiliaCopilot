@@ -12,6 +12,7 @@ from tasks.map.world.world import FAILED
 @pytest.mark.parametrize('pl,here,score,readings', [
     (10077, (195.27, -248.99), 1, ['', '', '01:59', '01:59', '01:58']),
     (12061, (-404.24, 352.22), 0, ['', '01:20', '01:19']),
+    (10107, (-134.06, 660.07), 0, ['A6', '03:00', '02:59']),
     (10117, None, 0, ['', '03:00', '02:59']),
     (20116, None, 0, ['', '02:59', '02:58']),
 ])
@@ -68,7 +69,9 @@ def test_flight_launch_waits_for_a_running_timer_and_stable_start(monkeypatch, p
     ui._mg_dismount.assert_called_once()
 
 
-@pytest.mark.parametrize('pl,lang', [(10077, 'jp'), (12061, 'jp'), (10041, 'jp'), (10041, 'cn'), (10039, 'cn')])
+@pytest.mark.parametrize('pl,lang', [
+    (10077, 'jp'), (10107, 'jp'), (12061, 'jp'), (10041, 'jp'), (10041, 'cn'), (10039, 'cn'),
+])
 def test_race_clock_only_applies_to_confirmed_automatic_launches(monkeypatch, pl, lang):
     ui = Mock()
     ui.is_fly_up_visible.return_value = lang == 'jp'

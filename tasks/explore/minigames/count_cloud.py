@@ -1050,13 +1050,15 @@ def _count(ui, spec, total, gold, tolerance):
     taps = paused = 0
     falling = sunny = False
     trailing = between = third = None
-    opening = afterglow = None
+    opening = afterglow = sun_third = None
     if tracker.dense and spec.id == 20403 and total == 4 and tolerance == 32:
         from tasks.explore.minigames.cloud_afterglow import Afterglow
         from tasks.explore.minigames.cloud_open_pair import OpeningPair
+        from tasks.explore.minigames.cloud_sun_third import SunThird
 
         opening = OpeningPair()
         afterglow = Afterglow()
+        sun_third = SunThird()
     lit = None
     start = time.monotonic()
     for _ in ui.loop(skip_first=False, timeout=24 + 16 * total):
@@ -1078,6 +1080,7 @@ def _count(ui, spec, total, gold, tolerance):
             if opening:
                 opening.reset()
                 afterglow = Afterglow()
+                sun_third.reset()
             if between:
                 between.reset()
                 third.reset()
@@ -1093,6 +1096,7 @@ def _count(ui, spec, total, gold, tolerance):
             if opening:
                 opening.reset()
                 afterglow = Afterglow()
+                sun_third.reset()
             if between:
                 between.reset()
                 third.reset()
@@ -1132,6 +1136,7 @@ def _count(ui, spec, total, gold, tolerance):
                 tracker.last = None
                 if opening:
                     opening.reset()
+                    sun_third.reset()
                 if between:
                     between.reset()
                     third.reset()
@@ -1165,6 +1170,8 @@ def _count(ui, spec, total, gold, tolerance):
             continue
         previous = sample.copy()
         sunny = bool(flock) and sunlit_field(image)
+        if sun_third and (not sunny or wave not in (2, 3)):
+            sun_third.reset()
         fading = bool(afterglow and wave in (1, 2) and afterglow.light(image, sunny))
         if between and (sunny or wave != 3):
             between.reset()
@@ -1178,8 +1185,22 @@ def _count(ui, spec, total, gold, tolerance):
         if sunny:
             tracker.last = None
             curls = None
-            search = afterglow.find if afterglow and wave in (1, 2) else sunlit_flock
-            sent = _sunlit_taps(ui, flock, image, now, confirmed and not falling, search)
+            if sun_third and wave in (2, 3):
+                # The narrow rail has groups walking beneath one another's stars.
+                # Give it one search and one tap budget, also across the wave cut.
+                points = sun_third.observe(image, now, not confirmed or falling, strikes=flock[0].strikes)
+                sent = 0
+                for x, y in points:
+                    if time.monotonic() - now >= .3 or ui.device.image is not image:
+                        break
+                    ui.device.click(ClickButton((x - 3, y - 3, x + 3, y + 3), name=f'T41_{x // 32}_{y // 32}'))
+                    flock[0].note(time.monotonic(), (x, y))
+                    sent += 1
+                if sent:
+                    logger.info(f'T41 pl=20403: sunlit wave {wave}, {sent} guided taps')
+            else:
+                search = afterglow.find if afterglow and wave == 1 else sunlit_flock
+                sent = _sunlit_taps(ui, flock, image, now, confirmed and not falling, search)
             taps += sent
             if opening and wave in (1, 2):
                 if sent:
@@ -1194,6 +1215,7 @@ def _count(ui, spec, total, gold, tolerance):
                         logger.info(f'T41 pl=20403: opening at {point}')
                         ui.device.click(ClickButton((x - 3, y - 3, x + 3, y + 3), name=f'T41_{x // 32}_{y // 32}'))
                         flock[0].note(time.monotonic(), point)
+                        sun_third.note(time.monotonic(), point)
                         taps += 1
             continue
         if not dusk and not fading:
