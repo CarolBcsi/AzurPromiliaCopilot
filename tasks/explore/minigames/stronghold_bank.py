@@ -9,12 +9,14 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
+from assets.explore.asset import MG_STRONGHOLD_TREASURE
 from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import EnemyBar
-from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT
+from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT, FIELD_ENGAGE
 from tasks.explore.minigames import stronghold
 from tasks.explore.minigames.cage_route import _clear_pad, _samples
+from tasks.explore.minigames.camp_boundary import PursuitStopped
 from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.control.joystick import walk_pulse
@@ -90,6 +92,83 @@ def island_target(target):
         if stronghold._other_interactions(spec, (*point, _surface(walk.mesh, spec.id, point))):
             return target
     return replace(target, position=ISLAND, height=y)
+
+
+class _IslandGuard:
+    """Keep PL11024 on the checked upper bank. Only veto existing field actions."""
+
+    def __init__(self, walk):
+        self.walk = walk
+        self.previous = None
+
+    def observe(self, ui):
+        image = ui.device.image
+        if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main()
+                or ui.appear(POPUP_CONFIRM) or ui.is_mounted() or ui.is_flying()
+                or boss_hp_ratio(image) is not None or boss_active_layer_ratio(image) is not None):
+            raise PursuitStopped('unverified island HUD')
+        if _protected(ui) or _close_plate(image):
+            raise PursuitStopped('protected kibo or plate', 'avoid')
+        fix = ui.minimap.update(image, rotation=False)
+        p = fix.position
+        if (not fix.local or fix.plane != 100000 or p is None or not all(map(math.isfinite, p))
+                or not (fix.similarity >= .68 and fix.inlier >= .42)
+                or min(math.dist(p, ISLAND), math.dist(p, LOOKOUT[11024])) > 2.6
+                or ui.nav_gate_at(100000, p) or not ui.nav_flight_clear_of_gates(100000, p, LOOKOUT[11024])
+                or not _bank_path(self.walk, 11024, p)):
+            raise PursuitStopped('outside the island or near the western group')
+        y = _surface(self.walk.mesh, 11024, p)
+        tracked = ui.nav_height_here(p)
+        if y is None or tracked is None or not abs(y-tracked) <= 1.25:
+            raise PursuitStopped('unverified island height')
+        if not ui.appear(MG_STRONGHOLD_TREASURE) or image is not ui.device.image:
+            return None
+        return p, image[60:600:8, 150:1100:8].copy(), time.monotonic()
+
+    def hold(self, ui, bars):
+        # 19:54:45/49: two .6s far walks left only 3.26m to group
+        # 5140. A lingering combo without bars then carried the player
+        # another 20m past the bank. Never take a search step here.
+        if not bars or not ui.is_in_main():
+            ui.control_release()
+            self.previous = None
+            return True
+        stamp = time.monotonic()
+        previous, self.previous = self.previous, self.observe(ui)
+        if (not previous or not self.previous or not .08 <= self.previous[2] - previous[2] <= 2.5
+                or math.dist(previous[0], self.previous[0]) > .45
+                or np.count_nonzero(cv2.absdiff(previous[1], self.previous[1]).max(axis=2) > 20) < 8
+                or not all(isinstance(b, EnemyBar) for b in bars)
+                or not any(180 <= b.center[0] <= 1100 and (b.h > FAR_BAR_HEIGHT or b.y >= 300
+                           or (len(bars) > 1 and b.y <= ENEMY_TOP_BAR_Y)) for b in bars)
+                or time.monotonic() - stamp >= .5):
+            ui.control_release()
+            return True
+        return False
+
+
+def island_bout(ui, spec, timeout):
+    """Return control to the objective loop before the field controller's idle search."""
+    if (spec.id != 11024 or not _layout(spec) or not ui._has_nav_context() or not timeout > 0.
+            or getattr(ui, '_mg_camp_pursuit', None) is not None):
+        return FAILED
+    walk = ui.nav_walk(spec.plane)
+    if walk is None or getattr(walk, 'mesh', None) is None:
+        return FAILED
+    guard = _IslandGuard(walk)
+    ui._mg_camp_pursuit = guard
+    try:
+        guard.previous = guard.observe(ui)
+        if not guard.previous:
+            return FAILED
+        return ui.field_fight(provoke=False, timeout=min(timeout, FIELD_ENGAGE - 1.), shiny_action='abort')
+    except PursuitStopped as exc:
+        ui.control_release()
+        ui.device.screenshot_interval_set()
+        logger.info(f'T29 pl=11024: stopped on the island, {exc}')
+        return exc.result
+    finally:
+        ui._mg_camp_pursuit = None
 
 
 def _view(ui, spec, walk, expected, *, contact=None, stationary=None, deadline=math.inf):

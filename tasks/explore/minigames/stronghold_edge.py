@@ -274,7 +274,13 @@ class _Edge:
         """Consume a fading combo. Never let a missing enemy bar authorise a skill or a search walk."""
         now = time.monotonic()
         fix = _check(ui, self.walk, self.pid)
-        if not bars or not ui.appear(MG_STRONGHOLD_TREASURE):
+        # 20:21:18: two thin bars, one clipping the top of the
+        # screen, made the ordinary far-walk check fall through to
+        # a skill. The second displacement crossed the 20 m drop.
+        # Wait for the flier to descend or for an actual close bar.
+        high_fliers = (self.pid == 11021 and any(b.y <= ENEMY_TOP_BAR_Y for b in bars)
+                       and all(b.h <= FAR_BAR_HEIGHT and b.y < 300 for b in bars))
+        if not bars or high_fliers or not ui.appear(MG_STRONGHOLD_TREASURE):
             ui.control_release()
             self.plateau_guard = None
             if self.missing is None:
@@ -365,6 +371,10 @@ class _NestGuard:
 
 def guard_bout(ui, spec, timeout):
     """Leave other sites unchanged. The normal field controller retains all of its own protections."""
+    if spec.id == 11024 and game_lang() == 'cn':
+        from tasks.explore.minigames.stronghold_bank import island_bout
+
+        return island_bout(ui, spec, timeout)
     if spec.id == 11015 and game_lang() == 'cn':
         if spec != minigame_spec(11015) or getattr(ui, '_mg_camp_pursuit', None) is not None:
             return FAILED

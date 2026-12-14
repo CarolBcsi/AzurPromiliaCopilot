@@ -102,3 +102,41 @@ def hidden_bloom(image, expected_x):
             or abs(notes[0][1]-notes[1][1]) > 33 or far[0][0]-notes[1][0] < 30):
         return None
     return Chime(close[0], far[0], tuple(notes), occluded=True)
+
+
+def between_leaves(image, expected_x):
+    """Look for two rising notes beside the player when the near flower straddles the avatar."""
+    if (getattr(image, 'shape', None) != (720, 1280, 3) or image.dtype != np.uint8
+            or not 360 <= expected_x <= 920):
+        return None
+    r, g, b = cv2.split(image[142:470, 240:1020].astype(np.int16))
+    leaf = (g-r >= 46) & (b-r >= 11) & (g-b >= 23) & (g >= 92) & (b < 149)
+    bud = (b-g >= 8) & (b-r >= 5) & (abs(r-g) < 26) & (r > 135) & (b > 152)
+    foliage = cv2.morphologyEx(leaf.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((4, 4), np.uint8))
+    blades, far = [], []
+    for x, y, w, h, area in _components(foliage):
+        u, v = x + 240, y + 142
+        if (553 <= u <= 731 and 406 <= v <= 452 and 15 <= w <= 36 and 36 <= h <= 65
+                and 285 <= area <= 770 and .24 <= area/(w*h) <= .74):
+            blades.append((u, v))
+        elif (abs(u - expected_x) <= 38 and 210 <= v <= 347 and 14 <= w <= 44 and 19 <= h <= 47
+              and 182 <= area <= 625 and 18 <= bud[y-h//2-20:y, x-w//2-24:x+w//2+24].sum() <= 124):
+            far.append((u, v))
+    if len(blades) != 2 or len(far) != 1:
+        return None
+    (left, top), (right, bottom) = sorted(blades)
+    if not (left < 623 and right > 657 and 67 <= right-left <= 107 and abs(top-bottom) <= 21):
+        return None
+    # 20:24:04–05: the two notes moved up by 24 and 38 pixels.
+    # Require both to be distinct from the buds, on the same side of the avatar.
+    blue = (b-r >= 45) & (b-g >= 24) & (b >= 178) & (r >= 80) & (g >= 110)
+    notes = sorted(((x+240, y+142) for x, y, w, h, area in _components(blue)
+                    if 5 <= w <= 33 and 6 <= h <= 40 and 34 <= area <= 430
+                    and left-26 <= x+240 <= right+26 and 250 <= y+142 <= 398), key=lambda q: q[1])
+    if len(notes) != 2:
+        return None
+    (a, v), (b, z) = notes
+    if (not 24 <= z-v <= 103 or abs(a-b) > 24 or (a-640)*(b-640) <= 0
+            or min(math.dist(n, far[0]) for n in notes) < 19):
+        return None
+    return Chime(((left+right)//2, (top+bottom)//2), far[0], tuple(notes), occluded=True)

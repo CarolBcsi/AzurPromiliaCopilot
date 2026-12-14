@@ -13,6 +13,67 @@ from tests.explore.test_wind_melody import _session
 FIRST_STOP = (5.16, 716.99)
 
 
+def _straddled(tick, bad):
+    a = np.full((720, 1280, 3), (145, 165, 72), np.uint8)
+    a[160:190, 282:310] = 155 if tick else 24
+    if bad != 'left':
+        a[410:457, 587:596] = (43, 154, 90)
+        a[413:420, 596:612] = (43, 154, 90)
+    if bad != 'right':
+        a[421:469, 679:689] = (43, 154, 90)
+        a[432:444, 689:700] = (43, 154, 90)
+    for x in ([587, 621] if bad == 'extra' else [587]):
+        a[285:311, x-12:x] = (43, 154, 90)
+        a[302:307, x:x+12] = (43, 154, 90)
+        if bad != 'buds':
+            a[270:274, x-17:x-3] = (194, 194, 219)
+    for i, (x, y) in enumerate(((609, 298), (617, 386))):
+        if bad == 'one' and i:
+            continue
+        if bad == 'opposite' and i:
+            x = 672
+        if bad == 'near_bud' and not i:
+            x = 593
+        if bad != 'frozen' and not (i and bad == 'one_static'):
+            y -= tick * (38 if i else 24) * (-1 if bad == 'fall' else 1)
+        a[y-5:y+5, x-4:x+4] = (125, 168, 231)
+    return a
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'left', 'right', 'buds', 'one', 'frozen', 'one_static', 'fall', 'extra', 'opposite', 'near_bud',
+    'plate', 'other_row', 'camera', 'beam', 'large_gap',
+])
+def test_10114_notes_between_two_blades_need_a_real_rise_and_one_plant(monkeypatch, bad):
+    ui, spec = _session(monkeypatch)
+    ui.minimap.position = (4.55, 717.25)
+    ui.camera = 3.65
+    ui.following = True
+    obs = melody.Melody(ui, spec, ui.walk, ui.path)
+    stamp = [obs.deadline - 20.]
+    monkeypatch.setattr(melody, 'time', SimpleNamespace(monotonic=lambda: stamp[0]))
+
+    def frames(**kw):
+        for i in range(2):
+            stamp[0] += 2. if bad == 'large_gap' else .62
+            ui.device.image = _straddled(i, bad)
+            if i and bad == 'camera':
+                ui.camera = 20.
+            if i and bad == 'plate':
+                ui.field_kibo_plates.return_value = ['wild']
+            yield
+
+    ui.loop.side_effect = frames
+    if bad == 'other_row':
+        monkeypatch.setattr(melody, '_rows', lambda _: [SimpleNamespace(ocr_text='调查')])
+    if bad == 'beam':
+        monkeypatch.setattr(melody, '_columns', lambda _: [(686, 438, False), (510, 362, False)])
+    result = obs._lit(ui.minimap.position, 1)
+    assert bool(result) == (bad is None)
+    melody.walk_pulse.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
 def _behind_player(i, bad=None):
     a = np.full((720, 1280, 3), (145, 165, 72), np.uint8)
     if bad != 'no_leaf':

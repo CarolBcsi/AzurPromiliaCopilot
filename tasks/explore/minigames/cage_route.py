@@ -122,11 +122,32 @@ def _bank_leg(ui, target, walk, start, end):
     return y
 
 
+def _approach_bank(ui, route_walk, via, height):
+    """Keep the original navigation and interrupt handlers. Brake before the final bend."""
+    from tasks.map.route.planner import RouteStop
+
+    # 19:56:18. A dash 9.9m out reached (-125.03,145.51) and
+    # coasted another 4m before the first stationary observation.
+    # World.route_walk uses STOP_THRESHOLD + 1 for the run-to-walk
+    # handoff. Keep the exact 1.5m arrival check on the walking leg.
+    settings = {'NAV_DASH': False, 'map_mount': False, 'STOP_THRESHOLD': max(7., ui.STOP_THRESHOLD)}
+    original = {key: vars(ui)[key] for key in settings if key in vars(ui)}
+    try:
+        for key, value in settings.items():
+            setattr(ui, key, value)
+        return route_walk(via, RouteStop(WATERFALL_BANK, 'via'), threshold=1.5, height=height)
+    finally:
+        for key in settings:
+            if key in original:
+                setattr(ui, key, original[key])
+            else:
+                vars(ui).pop(key, None)
+
+
 def walk_waterfall_entry(ui, via, stop, route_walk):
     """Finish the verified southern ground approach at walking speed, short of the cliff."""
     from module.base.lang import game_lang
     from tasks.explore.minigames.cage_waterfall import walk_bank_steps
-    from tasks.map.route.planner import RouteStop
 
     target = stop.target
     if (target.ref != 20401 or game_lang() != 'cn' or len(via) < 2 or any(hasattr(p, 'kind') for p in via)
@@ -147,7 +168,7 @@ def walk_waterfall_entry(ui, via, stop, route_walk):
     if bank_y is None or not _clear_pad(walk, WATERFALL_BANK, bank_y):
         return 'stuck'
     logger.info('T28 pl=20401: brake on the inland bank before the waterfall')
-    outcome = route_walk(via[:-1], RouteStop(WATERFALL_BANK, 'via'), threshold=1.5, height=bank_y)
+    outcome = _approach_bank(ui, route_walk, via[:-1], bank_y)
     if outcome != 'arrive':
         return outcome
     ui._mg_dismount()
@@ -340,11 +361,22 @@ def walk_to_covered_cage(ui, stop):
                 if (not fix.local or fix.plane != target.plane or fix.position is None or fix.similarity < .68
                         or fix.inlier < .42 or math.dist(fix.position, end) > wp.threshold):
                     return 'stuck'
-            height = _segment_height(ui, walk, here, fix.position, height, target)
-            here = fix.position
-            tracked = ui.nav_height_here(here)
-            if height is None or tracked is None or abs(height - tracked) > 1.25:
+            next_height = _segment_height(ui, walk, here, fix.position, height, target)
+            tracked = ui.nav_height_here(fix.position)
+            if next_height is None or tracked is None or not all(map(math.isfinite, (next_height, tracked))):
                 return 'stuck'
+            if abs(next_height - tracked) > 1.25:
+                if (game_lang() != 'cn' or index != 1 or len(path) <= 2 or tuple(path[:2]) != PASSAGE_BENDS
+                        or end != PASSAGE_BENDS[1]):
+                    return 'stuck'
+                from tasks.explore.minigames.cage_doorway import recheck_doorway
+
+                checked = recheck_doorway(ui, target, walk, here, height, fix, path[2])
+                if not checked:
+                    return 'stuck'
+                here, height = checked
+            else:
+                here, height = fix.position, next_height
             if math.dist(here, target.position) <= ui.route_threshold(stop) and abs(height - target.height) <= 2.:
                 return 'arrive'
     return 'stuck'

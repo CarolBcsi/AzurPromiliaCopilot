@@ -18,6 +18,33 @@ LOST = (-479.71, 124.44)
 WALL = (-482.41, 126.52)
 
 
+@pytest.mark.parametrize('bad', [None, 'stayed', 'one', 'lost', 'plate', 'layer'])
+def test_11021_thin_high_flier_never_enables_a_skill_at_the_north_edge(monkeypatch, bad):
+    ui, spec = _ridge(monkeypatch, (-486.64, 132.65))
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(edge, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    guard = edge._Edge(ui.nav_walk(100000), spec.id)
+    bars = [EnemyBar(417, 249, 96, 2), EnemyBar(1109, 70, 31, 3)]
+    assert guard.hold(ui, bars)
+    ui.control_release.assert_called_once()
+    clock.now = 2.6 if bad == 'stayed' else .818
+    ui.current.position = LOST if bad == 'lost' else (-487.16, 132.68)
+    if bad == 'plate':
+        ui.field_kibo_plates.return_value = [1]
+    if bad == 'layer':
+        ui.nav_height_here.return_value = 139.42
+    if bad in ('stayed', 'lost', 'layer', 'plate'):
+        with pytest.raises(edge.PursuitStopped):
+            guard.hold(ui, bars)
+    else:
+        assert guard.hold(ui, [EnemyBar(1094, 29, 46, 3)] if bad == 'one'
+                          else [EnemyBar(443, 261, 100, 3), EnemyBar(1094, 29, 46, 3)])
+        assert not guard.hold(ui, [EnemyBar(443, 323, 100, 4)])
+    ui.joystick_hold.assert_not_called()
+    ui.control_step.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
 def _ridge(monkeypatch, point=START):
     ui, spec = _session(monkeypatch, point, pid=11021)
     ui.nav_height_here.return_value = 159.19

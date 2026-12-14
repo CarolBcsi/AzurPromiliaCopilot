@@ -82,6 +82,8 @@ class _BankWalk:
                         or math.dist(here, (-125., 147.9)) > .6 or not .86 <= fix.similarity <= 1.
                         or fix.inlier < .55 or _bank_leg(self.ui, self.target, self.walk, start, here) is None
                         or _bank_leg(self.ui, self.target, self.walk, here, WATERFALL_STEPS[0]) is None):
+                    logger.info(f'T28 pl={self.target.ref}: left the checked bank at {here}, '
+                                f'{math.dist(here, start):.2f}m from {start} (limit {radius:.2f}m)')
                     return 'stuck'
                 if coast is None:
                     coast, previous = here, None
@@ -163,8 +165,11 @@ def walk_bank_steps(ui, target, walk):
     bank = _BankWalk(ui, target, walk)
     with ui.joystick:
         fix = bank.pair(WATERFALL_BANK, 2.25, time.monotonic() + 4.)
+        if isinstance(fix, str):
+            logger.info(f'T28 pl={target.ref}: bank not verified after dismount ({fix})')
+            return fix
         for end in WATERFALL_STEPS:
+            fix = bank.leg(fix, end)
             if isinstance(fix, str):
                 return fix
-            fix = bank.leg(fix, end)
-        return fix if isinstance(fix, str) else fix.position
+        return fix.position

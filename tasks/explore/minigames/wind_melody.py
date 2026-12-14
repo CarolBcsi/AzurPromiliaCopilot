@@ -203,7 +203,7 @@ class Melody:
 
     def _lit(self, anchor, index):
         from tasks.explore.minigames.wind_chime import _sprite_badge
-        from tasks.explore.minigames.wind_notes import hidden_bloom, played_and_next
+        from tasks.explore.minigames.wind_notes import between_leaves, hidden_bloom, played_and_next
 
         flower = self.path[index]
         previous = sounded = None
@@ -236,6 +236,8 @@ class Melody:
                 if (not result and index == 1 and 335. <= fix.camera <= 342.
                         and math.dist(fix.position, (5.08, 717.26)) <= .28):
                     result = hidden_bloom(image, x)
+                if not result:
+                    result = between_leaves(image, x)
                 if not result:
                     sounded = None
                     continue
