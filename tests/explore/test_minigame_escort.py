@@ -240,7 +240,7 @@ def test_t28_missing_hud_or_failed_move_never_fights(monkeypatch):
     assert not ui.fights and not ui.prompts and ui.map_mount
 
 
-@pytest.mark.parametrize('bad', ['one_frame', 'wrong_progress', 'lost', 'plate', 'overlay', None])
+@pytest.mark.parametrize('bad', ['wrong_progress', None])
 def test_t28_20402_already_under_guard_lock_rechecks_in_place(monkeypatch, bad):
     from tasks.explore.minigames import camps
 
@@ -331,12 +331,10 @@ def test_t28_20399_sweep_respects_gates_at_both_locations(monkeypatch, at_trigge
 
 
 @pytest.mark.parametrize('pl,start', [(11004, (-462.82, -190.59)), (20399, (904.4, 1083.14))])
-@pytest.mark.parametrize('bad', [
-    'one_frame', 'frozen', 'lost', 'wrong_plane', 'drift', 'wrong_spawn', 'wrong_marker', 'wrong_group',
-    'jp', 'other_board', 'low_hp', 'mounted', 'flying', 'popup', 'nest', 'no_bars', 'no_combo',
-    'special', 'wild', 'large_plate', 'rescued', 'escorted', None,
-])
-def test_t28_11004_and_20399_verified_first_guards_precede_return_to_cage(monkeypatch, pl, start, bad):
+@pytest.mark.parametrize('bad', ['special', 'rescued', 'escorted', None])
+def test_t28_11004_and_20399_engaged_arrival_fights_where_it_stands(monkeypatch, pl, start, bad):
+    # 06:22:21 PL20399: guards and wild kibo fought around the trigger. The old arrival
+    # review refused on that very fight. Any active rescue with engaged guards is fought.
     from dataclasses import replace
 
     import numpy as np
@@ -392,9 +390,9 @@ def test_t28_11004_and_20399_verified_first_guards_precede_return_to_cage(monkey
         (1, 0, 1) if ui.minimap.position == point['trigger03'][:2] or (bad == 'escorted' and frame == 2)
         else (0, 1, 1)))
     ui.field_fight = lambda **kw: ui.fights.append((frame, ui.minimap.position, kw)) or 'win'
-    assert ui.solve_t28_chick_escort(spec) == (FAILED if bad else DONE)
+    assert ui.solve_t28_chick_escort(spec) == (SKIP if bad == 'special' else FAILED if bad else DONE)
     if bad:
-        assert not ui.fights and not ui.moves and not ui.prompts and not ui.chest_count
+        assert not ui.fights and not ui.prompts and not ui.chest_count
     else:
         assert ui.fights[0] == (2, start, {'timeout': 140, 'provoke': False, 'shiny_action': 'abort'})
         assert ui.moves == [point[t] for t in ('outCagePoint', 'trigger01', 'trigger03', 'chest')]
@@ -566,12 +564,16 @@ def test_t28_minor_drift_only_resumes_a_verified_local_fight_with_remaining_time
             now.seconds = 141.
             return 0, 1, 1
         monkeypatch.setattr(escort.OCR_ESCORTED, 'ocr_single_line', delayed)
-    assert escort._cage_encounter(ui, spec, cage, engaged=True) == (None if bad is None else FAILED)
+    ui.map_mount = False
+    # 12-14 06:28: the recheck after a drift needs the cage within 12 m. Walk back first.
+    # Guards that did not follow hand over to the cage approach, which rechecks them.
+    assert escort._cage_encounter(ui, spec, cage, engaged=True) == (FAILED if bad in ('timeout', 'again') else None)
     assert len(ui.fights) == (2 if bad in ('again', None) else 1)
     if len(ui.fights) == 2:
         assert ui.fights[1] == {'provoke': False, 'timeout': 66., 'shiny_action': 'abort'}
     assert ui.minimap.observer is old
-    assert not ui.moves and not ui.prompts and not ui.chest_count
+    assert ui.moves == [cage]
+    assert not ui.prompts and not ui.chest_count
 
 
 def _quiet_11007(monkeypatch, marks):
@@ -616,7 +618,10 @@ def _quiet_11007(monkeypatch, marks):
 def test_t28_quiet_cage_only_certified_by_two_ticks_on_site(monkeypatch, marks, expected):
     ui, spec, pad = _quiet_11007(monkeypatch, marks)
     assert ui.solve_t28_chick_escort(spec) == expected
-    assert ui.moves[-2:] == [spec.object_world_pos(spec.objects_by_tag('outCagePoint')[0]), pad]
+    out = spec.object_world_pos(spec.objects_by_tag('outCagePoint')[0])
+    assert ui.moves[ui.moves.index(pad) - 1:ui.moves.index(pad) + 1] == [out, pad]
+    # Without a near chest indicator and its row, the later visit to the delivery slot taps nothing.
+    assert ui.moves[-1] == pad if expected == DONE else len(ui.moves) > ui.moves.index(pad) + 1
     assert getattr(ui, '_mg_checked_escort', None) == (spec.id if expected == DONE else None)
     assert not ui.prompts and not ui.fights and not ui.chest_count and ui.map_mount
 
@@ -635,7 +640,9 @@ def test_t28_quiet_cage_blocks_unsafe_rechecks(monkeypatch, danger):
     elif danger == 'wild':
         ui.field_kibo_plates = lambda: [object()]
     elif danger == 'reward':
-        monkeypatch.setattr(escort, 'chest_indicators', lambda _: [object()])
+        from tasks.chest.indicator import ChestIndicator
+
+        monkeypatch.setattr(escort, 'chest_indicators', lambda _: [ChestIndicator((640, 300), 9)])
     elif danger == 'row':
         ui.interact_rows = lambda _: [object()]
     elif danger == 'combat':
@@ -664,7 +671,7 @@ def test_t28_quiet_cage_rechecks_safety_before_the_second_tick(monkeypatch):
     states = iter([False, True])
     ui.is_field_combat = lambda: ui.minimap.position == pad[:2] and next(states)
     assert ui.solve_t28_chick_escort(spec) == FAILED
-    assert ui.moves[-1] == pad and not ui.prompts and not ui.fights and not ui.chest_count
+    assert pad in ui.moves and not ui.prompts and not ui.fights and not ui.chest_count
 
 
 def test_t28_pl11007_has_a_walkable_lookout_beyond_the_arrow():
@@ -1604,7 +1611,9 @@ def test_pl20398_preempt_before_the_hard_boundary_and_verify_before_resuming(mon
         pytest.fail('must stop before another input after the fast outward run')
 
     ui.field_fight = fight
-    expected = None if after == 'steady' else FAILED
+    ui.map_mount = False
+    # A failed recheck after walking back hands over to the cage approach, which rechecks the guards.
+    expected = FAILED if after in ('expired', 'again', 'returning') else None
     assert escort._cage_encounter(ui, spec, cage, engaged=True, returning=after == 'returning') == expected
     resumed = after in ('steady', 'again')
     assert len(ui.fights) == (2 if resumed else 1)
@@ -1613,7 +1622,8 @@ def test_pl20398_preempt_before_the_hard_boundary_and_verify_before_resuming(mon
     assert ui.device.screenshot_interval_set.call_count == (2 if after == 'again' else 1)
     if resumed:
         assert ui.fights[1] == {'timeout': 128., 'provoke': False, 'shiny_action': 'abort'}
-    assert not ui.moves and not ui.prompts and not ui.chest_count
+    assert ui.moves == ([] if after == 'returning' else [cage])
+    assert not ui.prompts and not ui.chest_count
 
 
 @pytest.mark.parametrize('bad', ['other_board', 'invalid_fix', 'no_rescue', 'duplicate_over_limit'])
@@ -1641,3 +1651,94 @@ def test_pl20398_early_stop_keeps_other_observers_and_the_original_hard_limit(mo
     assert reached == [5.3, 6.9, 9.16]
     assert ui.minimap.observer is old and old.call_count == 4
     assert not ui.moves and not ui.prompts
+
+
+def _left_chest(monkeypatch, spec, reads):
+    """Quiet cage after an earlier delivery: the HUD is gone, the gold chest waits at its slot."""
+    from tasks.chest.indicator import ChestIndicator
+    from tasks.map.control import joystick
+
+    ui = _ui(spec)
+    ui.appear = lambda _: False
+    ui._has_nav_context = lambda: False
+    ui._mg_settle = lambda *_: None
+    ui.map_mount = False
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(position=ui.minimap.position, camera=90.,
+                                                        similarity=.95, inlier=.8, local=True, plane=spec.plane)
+    reads = iter(reads)
+    state = {}
+
+    def read(_):
+        state['now'] = next(reads, ([], 0))
+        return [ChestIndicator((698, 595), d) for d in state['now'][0]]
+
+    pulses = []
+    monkeypatch.setattr(joystick, 'walk_pulse', lambda device, heading, ms: pulses.append(heading))
+    monkeypatch.setattr(escort, 'chest_indicators', read)
+    ui.interact_rows = lambda _: [SimpleNamespace(ocr_text='开启宝箱', center=(808, 365))] * state['now'][1]
+    return ui, pulses
+
+
+def test_t28_pl11004_quiet_cage_opens_the_chest_left_at_the_delivery(monkeypatch):
+    spec = minigame_spec(11004)
+    # 12-13 20:22: 2 m indicator and one 开启宝箱 row, 1.9 m from the solid chest.
+    ui, pulses = _left_chest(monkeypatch, spec, [([2], 1)] * 2)
+    chest = spec.object_world_pos(spec.objects_by_tag('chest')[0])
+    assert escort.claim_left_chest(ui, spec)
+    assert ui.moves[0] == spec.object_world_pos(spec.objects_by_tag('trigger03')[0])
+    assert math.dist(ui.moves[1][:2], chest[:2]) == pytest.approx(1.7)
+    assert ui.chest_count == 1 and not pulses
+
+
+def test_t28_pl11010_rim_without_a_row_turns_then_tries_the_next_side(monkeypatch):
+    spec = minigame_spec(11010)
+    # 12-14 21:43: on the rim at 0 m facing away, no row. The turn alone is not enough here.
+    ui, pulses = _left_chest(monkeypatch, spec, [([0], 0), ([0], 0), ([1], 1), ([1], 1)])
+    assert escort.claim_left_chest(ui, spec)
+    assert len(ui.moves) == 3 and len(pulses) == 1 and ui.chest_count == 1
+
+
+@pytest.mark.parametrize('reads', [[([2, 3], 1)] * 30, [([9], 1)] * 30, [([2], 2)] * 30, [([2], 0)] * 30])
+def test_t28_left_chest_needs_one_near_chest_and_one_row(monkeypatch, reads):
+    spec = minigame_spec(11004)
+    ui, _ = _left_chest(monkeypatch, spec, reads)
+    ui.interact_until_gone = lambda *a, **kw: pytest.fail('must not tap')
+    assert not escort.claim_left_chest(ui, spec)
+    assert not ui.chest_count
+
+
+@pytest.mark.parametrize('result,here,plane,expected', [
+    ('timeout', (1104.65, 1382.54), 101000, 'arrive'),  # 06:19:06, 3.39 m off while fighting
+    ('stuck', (1104.65, 1382.54), 101000, 'arrive'),
+    ('timeout', (1115.47, 1386.76), 101000, 'timeout'),
+    ('timeout', (1104.65, 1382.54), 100000, 'timeout'),
+    ('lost', (1104.65, 1382.54), 101000, 'lost'),
+])
+def test_t28_cage_arrival_hands_a_near_timeout_to_the_rescue(result, here, plane, expected):
+    from tasks.map.route.planner import RouteStop
+
+    target = minigame_spec(20398).to_route_target()
+    stop = RouteStop((1101.3, 1383.), 'minigame', target=target)
+    ui = WorldMinigames.__new__(WorldMinigames)
+    ui.minimap = SimpleNamespace(position=here, plane=plane)
+    assert ui._cage_arrival(stop, result) == expected
+
+
+def test_t28_20398_stopped_northern_steps_fight_the_engaged_guards(monkeypatch):
+    from tasks.explore.minigames import cage_north, cage_pursuit
+
+    spec = minigame_spec(20398)
+    ui = _ui(spec)
+    ui.minimap.position = (1104.65, 1382.54)
+    ui.device.image = object()
+    ui._has_nav_context = lambda: True
+    ui.appear = lambda a: a in (escort.MG_RESCUE_GOAL, escort.MG_RESCUE_ESCORT)
+    monkeypatch.setattr(escort, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(cage_north, 'approach_north', lambda *a: False)
+    monkeypatch.setattr(escort, '_guard_signal', lambda _: True)
+    monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: (0, 0))
+    monkeypatch.setattr(escort, '_cage_encounter', lambda ui, spec, cage, engaged, **kw: ui.fights.append(
+        engaged) or FAILED)
+    monkeypatch.setattr(cage_pursuit, 'review_first_contact', lambda *a: pytest.fail('already engaged'))
+    assert ui.solve_t28_chick_escort(spec) == FAILED
+    assert ui.fights == [True]

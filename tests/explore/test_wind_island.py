@@ -63,6 +63,9 @@ def test_north_stop_rechecks_position_before_changing_landing_speed(monkeypatch,
     monkeypatch.setattr(totem_flight, '_stationary', lambda _: None if bad == 'unsteady' else north.landing)
     checked = Mock(return_value=bad != 'unsafe')
     monkeypatch.setattr(wind_ledge, 'upper_flight', checked)
+    # The level read after an arrival has its own tests in test_wind_ledge.
+    levels = []
+    monkeypatch.setattr(wind_ledge, 'land_on_island', lambda ui, dest, walk: levels.append(dest) or 'arrive')
     settings = ui.FLY_DASH_REMAIN, ui.DASH_REMAIN
     calls = []
 
@@ -87,4 +90,5 @@ def test_north_stop_rechecks_position_before_changing_landing_speed(monkeypatch,
         actual = ui.route_walk([(0., 0.)] if bad == 'via' else [], stop)
         assert actual == ('stuck' if bad else 'arrive')
     assert calls == ([stop] if bad in (None, 'exception', 'failed') else [])
+    assert levels == ([stop] if bad is None else [])
     assert (ui.FLY_DASH_REMAIN, ui.DASH_REMAIN) == settings

@@ -91,7 +91,7 @@ class Board:
         return True
 
     def row(self, image, keywords):
-        if self.active and self.minimap.position == self.pillar[:2]:
+        if self.active and math.dist(self.minimap.position, self.pillar[:2]) <= 1.8:
             return '按压', '按压'
         if math.dist(self.minimap.position, self.tablet[:2]) > 2.2:
             return None

@@ -150,10 +150,21 @@ def approach_flank(here, step):
     x, z, y = step['box_pos']
     sx, sz, _ = step['stand_pos']
     dx, dz = x - sx, z - sz
-    if (here[0] - x) * dx + (here[1] - z) * dz <= 0.8 * math.hypot(dx, dz):
-        return None
     side = 1 if (here[0] - x) * dz - (here[1] - z) * dx >= 0 else -1
-    return (x + side * dz * 1.45, z - side * dx * 1.45, y)
+    if (here[0] - x) * dx + (here[1] - z) * dz > 0.8 * math.hypot(dx, dz):
+        return (x + side * dz * 1.45, z - side * dx * 1.45, y)
+    # PL20388 02:30:03: beside the tablet at 1.08 m, the straight walk to the stance cut its
+    # corner, hopped onto the stone and landed against the raised pillar behind it.
+    # Go round the corner on the same side, 1.75 m out from the stance.
+    ex, ez = sx - here[0], sz - here[1]
+    length = math.hypot(ex, ez)
+    if length <= .3:
+        return None
+    t = max(0., min(1., ((x - here[0]) * ex + (z - here[1]) * ez) / length ** 2))
+    if math.dist((x, z), (here[0] + t * ex, here[1] + t * ez)) >= 1.3:
+        return None
+    scale = 1.75 / math.hypot(dx, dz)
+    return (sx + side * dz * scale, sz - side * dx * scale, y)
 
 
 def gap_stance(here, step, tablets):
@@ -639,6 +650,20 @@ class MonumentSquare:
         # must independently verify two local fixes, the row and colour.
         return True
 
+    def _side_stance(self, point):
+        """Stand on the free tile next to a lowered pillar, 1.7 m from its centre, closest to the player."""
+        here = self.ui.minimap.position
+        if here is None:
+            return None
+        blockers = [p for p in [*self.tablets, *self.raised] if p[:2] != point[:2]]
+        options = []
+        for tile in self.floor:
+            d = math.dist(tile[:2], point[:2])
+            if not 2.5 <= d <= 3.5 or any(math.dist(tile[:2], b[:2]) < 1.5 for b in blockers):
+                continue
+            options.append(tuple(c + (t - c) * 1.7 / d for c, t in zip(point[:2], tile[:2])) + (point[2],))
+        return min(options, key=lambda p: math.dist(here, p[:2]), default=None)
+
     def _toggle(self, point):
         # PL10173 opens the board while standing directly behind the tablet. Going
         # straight to the first pillar stalls against it, even with an automatic jump.
@@ -656,7 +681,11 @@ class MonumentSquare:
         before = point in self.raised
         # PL20385 at (122.12,1224.23): the walk stopped 1.82 m short.
         # The orange top and the exact 按压 row remained visible.
-        if west or not self._walk(point, threshold=1.5) or self._check_ring(point):
+        # PL20388 06:00:36: a walk onto the lowered pillar stopped on top of it, 0.94 m from
+        # its centre, and no 按压 was offered. Raise it from the adjacent tile instead.
+        stance = None if before or west else self._side_stance(point)
+        arrived = west or (self._walk(stance, threshold=.5) if stance else self._walk(point, threshold=1.5))
+        if not arrived or west or self._check_ring(point):
             if not self._inspect_object(point, PRESS, before=before):
                 if self.spec.id == 20388 and before and game_lang() == 'cn':
                     from tasks.explore.minigames.monument_rim import press_first
@@ -741,6 +770,34 @@ class MonumentSquare:
                 return True
         return False
 
+    def guard_groups(self):
+        """Fixed enemy groups standing on or next to the board (within 6 m of a tile, same level)."""
+        from tasks.map.route.target import select_targets
+
+        tiles = [*self.floor, *self.tablets]
+        return [t for t in select_targets(self.spec.plane, categories=['enemy_fixed'])
+                if any(math.dist(t.position[:2], p[:2]) <= 6. and abs(t.height - p[2]) <= 3. for p in tiles)]
+
+    def _clear_guards(self):
+        """
+        PL20389: the Lv.62 elite of group 6202, 3 m south of the board, walked onto it and hit the character on
+        every approach to the first tablet (05:10, 05:58). It respawns after 600 s, longer than the board takes:
+        beat it at its spot first, the way WorldFight does (provoke, with the plate and special kibo guards).
+        """
+        ui = self.ui
+        for group in self.guard_groups():
+            if ui.field_special_kibo() is not None:
+                return False
+            logger.info(f'T13 pl={self.spec.id}: enemy group {group.ref} at {group.position} guards the board, '
+                        f'fighting it first')
+            # Stay on the north of the board, clear of the tablets: the elite came to (986.96, 1374.09), 10 m from
+            # its spawn, on its own. WorldFight fights blocked elites from 12 m.
+            ui._mg_move_to(self.spec.plane, (*group.position, group.height), threshold=10., allow_fly=False,
+                           timeout=15.)
+            if ui.field_fight(provoke=True, timeout=120, shiny_action='abort') not in ('win', 'none'):
+                return False
+        return True
+
     def _reward(self):
         for chest in self.spec.objects_by_spawner(50030):
             pos = self.spec.object_world_pos(chest)
@@ -757,6 +814,12 @@ class MonumentSquare:
         # The 'root' marker is often just a floor tile. The game offers 开启玩法 at the
         # tablets themselves. Activate before approaching any of the pillar controls.
         first = next(step for step in plan if step['action'] == 'push')
+        if self.guard_groups():
+            # Come back to the same landing: the approach of PL20389 starts from its northern pad.
+            arrival = self.ui.minimap.position
+            if not self._clear_guards() or arrival is None or not self._walk(arrival, threshold=.8):
+                logger.warning(f'T13 pl={self.spec.id}: the enemies by the board are still there')
+                return FAILED
         if not self._pose(first, START):
             logger.warning(f'T13 pl={self.spec.id}: no start prompt on the initial tablet')
             return FAILED

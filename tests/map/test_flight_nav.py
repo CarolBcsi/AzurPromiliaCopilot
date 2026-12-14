@@ -1384,3 +1384,67 @@ def test_nav_flight_profile_wall_erosion_start_and_overhang_drop_floor_anchor(mo
     assert nav.nav_height is not None and 108.0 < nav.nav_height < 115.0
     assert nav.nav_flight_climb_need(100000, nav.minimap.position, (49.85, 417.821), target_y=147.5) >= 40.0
 
+
+
+def test_goto_fly_breaks_a_wide_orbit_around_a_flat_target(monkeypatch):
+    """T06 PL10114 06:02:59-06:03:20: 1.0-1.5 s frames, a 9.5-13.5 m circle until timeout."""
+    import tasks.map.control.control as ctrl_mod
+
+    clock = [800.0]
+    monkeypatch.setattr(ctrl_mod.time, 'time', lambda: clock[0])
+    nav = _DummyNav()
+    nav.minimap.plane = 100000
+    nav.map_camera = 120.0
+    nav.nav_fly_has_stamina = False
+    nav.is_in_main = lambda: True
+    nav.nav_interrupted = lambda: None
+    nav._walk_combat = lambda *_a: False
+    nav.is_flying = lambda: True
+    nav.mount_dash_ready = lambda: False
+    nav.fly_takeoff = lambda climb_s=1.0, heading=None: True
+    landings = []
+
+    class Landed(Exception):
+        pass
+
+    def land(**kw):
+        landings.append(nav.minimap.position)
+        raise Landed
+
+    nav.fly_land = land
+    nav.nav_flight_profile = lambda plane, s, e, h: (105.8, 105.8, 105.8)
+    nav._fly_climb_pulse = lambda s: clock.__setitem__(0, clock[0] + s)
+    nav.nav_height_set = lambda h, pos=None: None
+    nav.joystick = type('J', (), {
+        'camera': 120.0,
+        'steer': lambda self, *_a, **_kw: None,
+        'dash': lambda self: None,
+        'hold': lambda self, *_a, **_kw: None,
+        'release': lambda self: None,
+        'fly_vertical_release': lambda self: None,
+        'fly_up_hold': lambda self, *_a: None,
+        'fly_down_hold': lambda self, *_a: None,
+    })()
+    # The logged positions from 17.7 m out, then the loop around the target.
+    fixes = [(-17.3, 717.1), (-7.5, 719.9), (5.8, 724.2), (15.7, 724.3), (21.8, 718.3), (21.7, 710.7),
+             (16.3, 705.3), (6.6, 704.6), (-2.4, 710.1), (-3.3, 720.7), (9.5, 730.6), (22.7, 727.7),
+             (26.6, 720.5), (23.4, 713.0), (12.8, 718.6), (16.9, 725.5), (17.7, 734.4), (14.9, 742.3)]
+    idx = [0]
+
+    def _shot():
+        clock[0] += 1.2
+        return clock[0]
+
+    def _upd(img, now=None, rotation=False):
+        p = fixes[min(idx[0], len(fixes) - 1)]
+        idx[0] += 1
+        nav.minimap.position = p
+        return type('R', (), {'position': p, 'local': True, 'camera': 120.0})()
+
+    nav.map_screenshot = _shot
+    nav.minimap.update = _upd
+    with pytest.raises(Landed):
+        nav._goto_fly(Waypoint((9.109, 713.78), threshold=1.5, height=105.73), end=True, climb_s=0.0)
+    # One loop is enough: land on the far side at ~12 m instead of circling until the timeout.
+    assert landings and landings[0] in fixes[6:10]
+    assert idx[0] <= 11
