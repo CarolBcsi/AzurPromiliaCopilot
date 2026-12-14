@@ -204,6 +204,10 @@ def _visible_hole(image, fix, holes, spec=None):
         meadow = _meadow_target(image)
         if meadow:
             targets = [meadow]
+    if not targets and getattr(spec, 'id', None) in (20015, 20016) and game_lang() == 'cn':
+        from tasks.explore.minigames.mole_garden import garden_target
+
+        return garden_target(image, fix, holes, spec)
     for x, y, scale in targets:
         in_range = []
         distant = False
@@ -707,10 +711,16 @@ def _play(ui, spec, holes):
         # A visible pair always has priority over an empty ring, even if
         # the walk to that ring was blocked on the previous frame.
         visible = _visible_hole(ui.device.image, fix, holes, spec)
-        ring = None
+        ring = pair = None
         if not visible and not moves and not score and steps < 3:
             if staged is None:
                 ring = _front_ring(ui.device.image, fix, holes, spec)
+                if not ring and not steps and spec.id == 12055 and game_lang() == 'cn':
+                    from tasks.explore.minigames.mole_rings import paired_rings
+
+                    pair = paired_rings(ui, spec, fix, holes)
+                    if pair is not None:
+                        ring = pair.point
             else:
                 start, origin, point = staged
                 gain = math.dist(origin, point[:2]) - math.dist(fix.position, point[:2])
@@ -719,6 +729,7 @@ def _play(ui, spec, holes):
                     ring = point
         if ring is not None:
             if (previous and previous[:2] == ('ring', ring)
+                    and (pair.follows(previous[5]) if pair is not None else previous[5] is None)
                     and abs(angle_diff(previous[2], fix.camera)) < 6
                     and math.dist(previous[3], fix.position) < .35 and now - previous[4] <= 2.):
                 mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
@@ -733,7 +744,7 @@ def _play(ui, spec, holes):
                     turns = 0
                     previous = last_pan = None
                     continue
-            previous = ('ring', ring, fix.camera, fix.position, now)
+            previous = ('ring', ring, fix.camera, fix.position, now, pair)
             continue
         if not visible:
             # PL12055 arrived facing the stalls at 289 degrees. The nearest three
@@ -765,11 +776,17 @@ def _play(ui, spec, holes):
             previous = None
             continue
         dist, point = visible
+        view = None
+        if spec.id in (20015, 20016) and game_lang() == 'cn':
+            from tasks.explore.minigames.mole_garden import garden_changed, garden_view
+
+            view = garden_view(ui.device.image)
         if (not previous or previous[:2] != ('hole', point)
                 or math.dist(previous[2], fix.position) > .35
                 or abs(angle_diff(previous[3], fix.camera)) > 6.
-                or now - previous[4] > 2.):
-            previous = ('hole', point, fix.position, fix.camera, now)
+                or now - previous[4] > 2.
+                or (view is not None and not garden_changed(ui.device.image, previous[5]))):
+            previous = ('hole', point, fix.position, fix.camera, now, view)
             continue
         previous = None
         if time.monotonic() - now > .55:
