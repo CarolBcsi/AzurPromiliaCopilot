@@ -187,6 +187,17 @@ def catch_camp_guards(ui, spec, roster, reward, guard, deadline):
     if stop:
         logger.info(f'T12 pl={spec.id}: catch path stopped for this run, {stop}')
         return FAILED
+    # The follower kibo is put away before the first throw (PL11020, PL20288: a big follower beside the character
+    # hides the guards, as in the kibo hunt) and brought back when the camp is left
+    ui._mg_camp_follower = None
+    try:
+        return _catch_guards(ui, spec, roster, reward, guard, deadline)
+    finally:
+        if ui._mg_camp_follower == 'out' and ui.is_in_main():
+            ui.follower_set(True)
+
+
+def _catch_guards(ui, spec, roster, reward, guard, deadline):
     from tasks.explore.minigames.camps import _position
     from tasks.kibo.catch import wild_fly_sweep
 
@@ -246,6 +257,10 @@ def catch_camp_guards(ui, spec, roster, reward, guard, deadline):
         visits += 1
         logger.info(f'T12 pl={spec.id}: guards {[tag[:2] for tag in reading.guards]}, '
                     f'catch {visits}/{VISITS}; chest before: {chest_state(ui)}')
+        if ui._mg_camp_follower is None:
+            ui._mg_camp_follower = ui.follower_state()
+            if ui._mg_camp_follower == 'out':
+                ui.follower_set(False)
         result = ui.catch(card='cheapest', reserve=reserve, throws=THROWS, step_up=False, **extra)
         ui._mg_settle(1.)
         logger.info(f'T12 pl={spec.id}: catch {visits} {result}; chest after: {chest_state(ui)}')

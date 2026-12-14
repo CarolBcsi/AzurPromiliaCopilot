@@ -48,6 +48,8 @@ def _camp(monkeypatch, pl=10311, readings=(), results=(), special=None, chest=No
     ui.camera_set = Mock()
     ui._mg_settle = Mock()
     ui._mg_move_to = Mock()
+    ui.follower_state = Mock(return_value='out')
+    ui.follower_set = Mock(return_value=True)
     queue = list(results)
 
     def catch(**kwargs):
@@ -85,6 +87,8 @@ def test_three_catches_then_an_open_chest_is_done_with_the_cheapest_card_above_t
     # The census and the big map before every approach, never a fight.
     assert camp_catch.special_near.call_count == 3
     ui.field_fight.assert_not_called()
+    # The follower walked off before the first throw and came back after.
+    assert [call.args for call in ui.follower_set.call_args_list] == [(False,), (True,)]
 
 
 def test_sealed_chest_after_the_whole_group_is_caught_stops_the_catch_path(monkeypatch):
@@ -149,6 +153,7 @@ def test_no_guard_in_view_leaves_the_ordinary_approach_to_go_on(monkeypatch):
     camp = _camp(monkeypatch)
     assert _run(*camp) is None
     camp[0].catch.assert_not_called()
+    camp[0].follower_set.assert_not_called()
     camp_catch.special_near.assert_not_called()
 
 
