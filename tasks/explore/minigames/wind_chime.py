@@ -197,6 +197,11 @@ def start_trail(ui, spec, starter):
         if getattr(ui, '_has_nav_context', lambda: False)() is True:
             # The road and the floating island share the same horizontal
             # coordinates. Missing the upper prompt cannot authorise a cast.
+            from tasks.explore.minigames.wind_ledge import under_island
+
+            if fix and under_island(ui.device.image, fix.position):
+                logger.warning(f'T06 pl=10191: under the island at {fix.position}, the sign is 142 m above')
+                return FAILED
             return SKIP
     ui._mg_move_to(spec.plane, start, threshold=1.05, allow_fly=False, speed='walk', timeout=10.)
     if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):

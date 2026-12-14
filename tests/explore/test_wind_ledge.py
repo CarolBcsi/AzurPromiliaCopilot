@@ -282,3 +282,53 @@ def test_direct_teleport_can_use_only_the_unique_northern_floor_when_height_is_m
     assert ui.minimap.update.call_count == 2
     ui.device.click.assert_not_called()
     assert not ui.moves
+
+
+# 06:05:17 arrival, RGB rows 136-145 x 158-171: the cream caret over the minimap star.
+CARET = np.array([
+    [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0],
+    [0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 0],
+    [0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0],
+], bool)
+
+
+def _minimap(caret, position=(-91.66, 587.61)):
+    image = np.full((720, 1280, 3), (34, 78, 72), np.uint8)
+    image[145:167, 154:175] = (150, 205, 240)
+    if caret:
+        image[138:143, 158:172][CARET] = (213, 236, 210)
+    return image, position
+
+
+def test_the_star_caret_tells_the_grass_below_from_the_island():
+    assert ledge.under_island(*_minimap(True)) is True
+    assert ledge.under_island(*_minimap(False)) is False
+    # The same star, a metre off on the tracker, is still found.
+    assert ledge.under_island(_minimap(True)[0], (-92.4, 588.8)) is True
+    assert ledge.under_island(_minimap(True)[0], (-60., 640.)) is None
+    assert ledge.under_island(np.zeros((360, 640, 3), np.uint8), (-91.66, 587.61)) is None
+
+
+def test_a_landing_under_the_island_flies_once_more_from_the_open_grass(monkeypatch):
+    from contextlib import nullcontext
+
+    ui = Mock()
+    ui.loop = lambda **kw: range(6)
+    ui._brake_before_landing = lambda *a: nullcontext()
+    monkeypatch.setattr('tasks.explore.minigames.stronghold_arrival.brake_touchup', lambda ui: nullcontext())
+    ui.is_in_main.return_value, ui.is_flying.return_value, ui.is_mounted.return_value = True, False, False
+    images = iter([_minimap(True), _minimap(True), _minimap(False), _minimap(False)])
+
+    def update(image, rotation=False):
+        ui.device.image, position = next(images)
+        return SimpleNamespace(position=position, local=True, similarity=.95, inlier=.8)
+
+    ui.minimap.update = update
+    ui._mg_move_to.return_value = True
+    stop = SimpleNamespace(target=SimpleNamespace(height=245.989))
+    walks = []
+    assert ledge.land_on_island(ui, stop, lambda *a, **k: walks.append((a, k)) or 'arrive') == 'arrive'
+    assert ui._mg_move_to.call_args[0][1] == ledge.TAKEOFF
+    assert walks == [(([], stop), {'threshold': 1.5, 'height': 245.989})]

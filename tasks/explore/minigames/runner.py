@@ -280,7 +280,12 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     return 'stuck'
                 logger.info(f'T06 pl=10191: approach the upper island from the northern node at {here}')
                 with self._brake_before_landing(80.), brake_touchup(self):
-                    return super().route_walk([], stop, threshold=1.5, height=target.height)
+                    result = super().route_walk([], stop, threshold=1.5, height=target.height)
+                if result != 'arrive':
+                    return result
+                from tasks.explore.minigames.wind_ledge import land_on_island
+
+                return land_on_island(self, stop, super().route_walk)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 16 and target.ref == 10222
                 and not via and threshold is None and height is None and game_lang() == 'cn'):
             from tasks.explore.minigames.totem_flight import staged_totem_flight

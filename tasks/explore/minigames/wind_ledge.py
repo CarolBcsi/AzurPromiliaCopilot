@@ -30,6 +30,85 @@ GUARD = (-94.08, 576.18)
 # corners near (-97.9,595.67) and (-88.8,596) require extra room
 # for the stick release before turning toward flowers 10 and 12.
 BENDS = {5: (-92.8, 581.5), 9: (-96.6, 596.), 11: (-88., 597.)}
+# The blue star drawn 37 m south-east of the sign. Seen from the grass 142 m below
+# it carries a cream up-caret; seen from the island it has none.
+STAR = (-69.8, 558.2)
+# Open grass 32 m north of the sign, outside the island overhang, no hazard within 20 m.
+TAKEOFF = (-91.8, 620., 104.9)
+
+
+def under_island(image, position):
+    """
+    Returns:
+        bool | None: True if the minimap star has the caret of a marker above the player,
+            False if the star is drawn without it, None if the star is not found.
+    """
+    if getattr(image, 'shape', None) != (720, 1280, 3) or position is None:
+        return None
+    # North-up minimap, 1.4357 px per metre around the player at (132.65, 113.21).
+    sx = round(132.65 + (STAR[0] - position[0]) * 1.4357)
+    sy = round(113.21 - (STAR[1] - position[1]) * 1.4357)
+    if not 50 <= sx <= 215 or not 45 <= sy <= 185:
+        return None
+    crop = image[sy-24:sy+16, sx-16:sx+16].astype(np.int16)
+    r, b = crop[..., 0], crop[..., 2]
+    blue = ((b >= 170) & (b - r >= 40)).astype(np.uint8)
+    stars = [s for s in cv2.connectedComponentsWithStats(blue)[2][1:].tolist()
+             if 12 <= s[2] <= 26 and 12 <= s[3] <= 26 and s[4] >= 40]
+    if len(stars) != 1:
+        return None
+    x, y, w, _, _ = stars[0]
+    cap = crop[max(0, y-9):max(0, y-1), max(0, x+w//2-7):x+w//2+8]
+    white = (cap.min(axis=2) >= 160) & (cap[..., 1] >= 185)
+    columns = np.flatnonzero(white.any(axis=0))
+    # 06:05 and 23:45: 19-20 caret pixels over 9 columns. 11:41 on the island: 1.
+    return bool(np.count_nonzero(white) >= 10 and columns.size and np.ptp(columns) >= 6)
+
+
+def _under(ui):
+    """Two fresh local fixes with the caret over the star."""
+    seen = 0
+    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=3)):
+        if not ui.is_in_main() or ui.is_flying() or ui.is_mounted():
+            seen = 0
+            continue
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42:
+            seen = 0
+            continue
+        under = under_island(ui.device.image, fix.position)
+        if under is None:
+            seen = 0
+            continue
+        if not under:
+            return False
+        seen += 1
+        if seen >= 2:
+            return True
+    return False
+
+
+def land_on_island(ui, stop, route_walk):
+    """
+    PL10191 06:05 and 23:45: the flight dropped at the sign onto the grass 142 m below
+    (the caret over the star, a boulder in view, no sprite). Fly once more from open
+    ground north of the overhang, then read the level again.
+    """
+    from tasks.explore.minigames.stronghold_arrival import brake_touchup
+
+    here = ui.minimap.position
+    if not _under(ui):
+        return 'arrive'
+    logger.info(f'T06 pl=10191: landed under the island at {here}, flying again from {TAKEOFF[:2]}')
+    if not ui._mg_move_to(100000, TAKEOFF, threshold=2.5, allow_fly=False, speed='run', timeout=25.):
+        return 'stuck'
+    target = stop.target
+    with ui._brake_before_landing(80.), brake_touchup(ui):
+        result = route_walk([], stop, threshold=1.5, height=target.height)
+    if result == 'arrive' and _under(ui):
+        logger.warning(f'T06 pl=10191: second landing also under the island at {ui.minimap.position}')
+        return 'stuck'
+    return result
 
 
 def _layout(spec, start, route):
