@@ -13,7 +13,7 @@ from module.ocr.ocr import Ocr
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.race_river import _flying, _valid
-from tasks.map.control.joystick import CONTACT_ACTION, FLY_DOWN_BUTTON, FLY_UP_BUTTON
+from tasks.map.control.joystick import CONTACT_ACTION, FLY_DOWN_BUTTON, FLY_UP_BUTTON, walk_pulse
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
 
@@ -70,6 +70,30 @@ def _corridor(ui, mesh, point, seed):
     return True
 
 
+def _braking_step(previous, here, seed, dt, earlier, marker):
+    """Return a short duration, zero for unsafe fast motion, or None for ordinary steering."""
+    if not previous or not .30 <= dt <= 1.:
+        return None
+    before = math.dist(previous, seed[:2])
+    gap = math.dist(here, seed[:2])
+    if not (8. <= before <= 14. and 4.5 <= gap <= 8. and 5.5 <= (before - gap) / dt <= 11.):
+        return None
+    # 02:41:47–48: 10.43 -> 6.45 m in .51 s. The next two fixes
+    # straddled the orb, while the gauge was still 0/8. A single blue
+    # marker or a distant quest distance cannot select this manoeuvre.
+    # At 01:11:33 the previous fix was at 13.03 m. The two labels
+    # were 14 and 8 m, with a 6.95 m final horizontal separation.
+    if (not earlier or not marker or abs(angle_diff(bearing(previous, here), bearing(previous, seed))) > 12.
+            or abs(angle_diff(bearing(here, seed), bearing(previous, seed))) > 12.
+            or not all(abs(m[0] - 640) <= 25 and abs(m[2] - d) <= 1.1 for m, d in ((earlier, before), (marker, gap)))
+            or not 1 <= earlier[2] - marker[2] <= 6):
+        return 0
+    speed = math.dist(previous, here) / dt
+    # Reserve .25 s of coast and end outside the orb's centre. Only the
+    # next minimap fixes can establish where the player actually stopped.
+    return max(90, min(420, round(1000 * ((gap - 1.6) / speed - .25))))
+
+
 def first_ascent(ui, course, timer, stick):
     """None preserves the normal controller. True requires a new 1/8 score at the first seed."""
     from tasks.explore.minigames.race import Course, _score, crossed
@@ -87,8 +111,10 @@ def first_ascent(ui, course, timer, stick):
     mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
     stick.release()
     stick.fly_vertical_release()
-    last = view = hint = None
+    last = view = hint = distance_hint = None
     started = corrected = contact = False
+    brake_gap = None
+    adjusted = False
     first_read = None
     begin = stamp = timer.current_time()
     try:
@@ -97,11 +123,13 @@ def first_ascent(ui, course, timer, stick):
             if timer.reached() or now - begin > 16. or now - stamp > 2.5 or not _flying(ui):
                 return False
             image = ui.device.image
-            fresh = image[120:540:8, 240:1060:8].tobytes()
-            if view == fresh:
+            fresh = image[120:540:8, 240:1060:8]
+            if view is not None and np.count_nonzero(cv2.absdiff(view, fresh).max(axis=2) > 15) < 8:
                 stick.release()
+                stick.fly_vertical_release()
+                distance_hint = hint = None
                 continue
-            view = fresh
+            view = fresh.copy()
             fix = ui.minimap.update(image, rotation=False)
             if not _valid(fix) or not _corridor(ui, mesh, fix.position, seed):
                 return False
@@ -111,6 +139,10 @@ def first_ascent(ui, course, timer, stick):
                     or (last and math.dist(last, here) > max(2.4, min(14., 12. * (now - stamp))))):
                 return False
             stick.camera = (fix.camera + GotoController.CONE_OFFSET) % 360.
+            if started and gap <= 14.:
+                # Reading the counter and range can take another .3 s.
+                # Stop the previous horizontal input before either OCR.
+                stick.release()
             score = _score(ui, 8)
             if score not in (0, 1):
                 return False
@@ -123,10 +155,11 @@ def first_ascent(ui, course, timer, stick):
                 if last is None or math.dist(here, last) > .35:
                     last, stamp = here, now
                     continue
-                # The old long hold alternated up and down across slow
-                # frames. Queue release before waiting for another frame.
+                # The tap queues its own release. Wait for the next safe
+                # view before putting the horizontal contact down.
+                if timer.reached() or timer.current_time() - now > .8 or not _flying(ui):
+                    return False
                 logger.info(f'T02 pl=12061: short first climb from {here}, marker {marker[2]}m')
-                stick.steer(bearing(here, seed), run=False)
                 stick.tap(FLY_UP_BUTTON, contact=CONTACT_ACTION, wait_ms=1100)
                 started = True
                 last, stamp = here, now
@@ -142,23 +175,52 @@ def first_ascent(ui, course, timer, stick):
             elif first_read is not None:
                 return False
             else:
-                if gap <= 11.:
-                    stick.release()
-                marker = _range_marker(image) if gap <= 11. else None
+                marker = _range_marker(image) if gap <= 14. else None
                 correction = _correction(marker, gap)
                 if correction and not corrected and hint == correction[0]:
-                    if timer.reached() or timer.current_time() - now > .8:
+                    if timer.reached() or timer.current_time() - now > .8 or not _flying(ui):
                         return False
                     logger.info(f'T02 pl=12061: first seed at {gap:.2f}m horizontally, marker {marker[2]}m')
                     stick.tap(correction[0], contact=CONTACT_ACTION, wait_ms=correction[1])
                     corrected = True
+                    last, stamp, hint, distance_hint = here, now, None, None
+                    continue
                 hint = correction[0] if correction else None
                 if gap > 1.5 and not contact:
                     if last and gap > math.dist(last, seed[:2]) + .8:
                         return False
-                    stick.steer(bearing(here, seed), run=False)
+                    step = _braking_step(last, here, seed, now - stamp, distance_hint, marker)
+                    if step is not None and brake_gap is None:
+                        if not step:
+                            return False
+                        if timer.reached() or timer.current_time() - now > .65 or not _flying(ui):
+                            return False
+                        angle = angle_diff(bearing(here, seed), stick.camera)
+                        logger.info(f'T02 pl=12061: short approach from {gap:.2f}m, {step}ms')
+                        walk_pulse(ui.device, angle, step)
+                        brake_gap = gap
+                    elif brake_gap is not None:
+                        # Do not keep nudging a frozen or masked view. Only
+                        # resume the measured approach after settling short.
+                        if (adjusted or brake_gap - gap < .35 or not marker or abs(marker[0] - 640) > 25
+                                or abs(marker[2] - gap) > 1. or not distance_hint or abs(distance_hint[0] - 640) > 25
+                                or abs(distance_hint[2] - marker[2]) > 1 or math.dist(last, here) > .3
+                                or abs(angle_diff(bearing(here, seed), bearing(course.start, seed))) > 15.):
+                            last, stamp, distance_hint = here, now, marker
+                            continue
+                        if timer.reached() or timer.current_time() - now > .65 or not _flying(ui):
+                            return False
+                        angle = angle_diff(bearing(here, seed), stick.camera)
+                        walk_pulse(ui.device, angle, min(360, round((gap - 1.4) * 1000 / 8.)))
+                        adjusted = True
+                        distance_hint = None
+                        last, stamp = here, now
+                        continue
+                    else:
+                        stick.steer(bearing(here, seed), run=False)
                 elif gap > 5.:
                     return False
+                distance_hint = marker
             last, stamp = here, now
     finally:
         stick.release()
