@@ -25,7 +25,7 @@ ARCS = (
 
 @pytest.mark.parametrize('arc,first,last', ARCS)
 def test_held_out_centre_is_close_to_the_prediction(arc, first, last):
-    track = phase.CarrierTrack()
+    track = phase.CarrierTrack('left')
     for t, x, y, interval in arc:
         delay = track.observe((x, y), t, interval)
     a = first[0] - first[2]*.25
@@ -35,7 +35,25 @@ def test_held_out_centre_is_close_to_the_prediction(arc, first, last):
     assert delay + .78 == pytest.approx(crossing, abs=.03)
 
 
-@pytest.mark.parametrize('other', [10219, 10220, 10221, 10223, 10224, 20100, 20403, 'jp', 'layout'])
+@pytest.mark.parametrize('arc,first,last', ARCS)
+def test_mirrored_right_turn_is_pressed_the_measured_lead_before_the_crossing(arc, first, last):
+    """The same approaches mirrored about x=649 reach the right turn. Times are receipt times there."""
+    track = phase.CarrierTrack('right')
+    for t, x, y, interval in arc:
+        delay = track.observe((1298 - x, y), t, interval)
+    crossing = first[0] + (649-first[1])/(last[1]-first[1])*(last[0]-first[0])
+    assert .055 <= delay <= .50 and track.pending[0] == 'right'
+    assert delay + phase.RIGHT_LEAD == pytest.approx(crossing, abs=.03)
+
+
+@pytest.mark.parametrize('board', [10219, 10221, 10222, 10223, 10224])
+def test_each_tower_board_waits_for_the_right_turn(monkeypatch, board):
+    monkeypatch.setattr(phase, 'game_lang', lambda: 'cn')
+    track = phase.CarrierTrack.for_board(minigame_spec(board))
+    assert track is not None and track.side == 'right'
+
+
+@pytest.mark.parametrize('other', [10220, 20100, 20403, 'jp', 'layout'])
 def test_does_not_change_other_boards_or_the_pillow_motion(monkeypatch, other):
     monkeypatch.setattr(phase, 'game_lang', lambda: 'jp' if other == 'jp' else 'cn')
     spec = minigame_spec(other if isinstance(other, int) else 10222)
@@ -62,7 +80,7 @@ def test_direction_comes_from_both_axes(angle, side, seconds):
     'late', 'outlier', 'right', 'noise',
 ])
 def test_no_release_across_bad_observations(bad):
-    track = phase.CarrierTrack()
+    track = phase.CarrierTrack('left')
     arc = list(ARCS[0][0])
     arc[-1] = {
         'backwards': (-.36, 464, 94, .334), 'old': (.68, 464, 94, .334),
@@ -110,7 +128,9 @@ def test_one_confirmed_throw_never_means_one_point(monkeypatch, bad):
             clock.now += .4
         if bad == 'missing' and ui.index == 4:
             return None
-        return arc[0 if bad == 'repeated' else (ui.index-2)%4][1:3]
+        x, y = arc[0 if bad == 'repeated' else (ui.index-2)%4][1:3]
+        # Mirrored about x=649: the same approach to the right turn.
+        return 1298 - x, y
 
     def count(*args):
         return None if bad == 'counter' or (ui.index > 5 and bad != 'no_ack') else 0

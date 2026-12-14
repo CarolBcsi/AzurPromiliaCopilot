@@ -188,7 +188,9 @@ def test_totem_discard_confirmed_count_and_arc_across_an_interruption(monkeypatc
     ui = MagicMock()
     ui.is_in_main.return_value = ui.appear.return_value = False
     ui.handle_guide_card.return_value = False
-    spec = minigame_spec(10219)
+    # PL10219 now needs a fitted right turn (test_totem_phase). The single-pair release of PL10220
+    # keeps the same count and interruption gates.
+    spec = minigame_spec(10220)
     now = [0.]
 
     def frames(**kw):

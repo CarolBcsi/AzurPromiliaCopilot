@@ -137,12 +137,9 @@ def test_10221_early_approach_still_requires_two_active_frames_and_a_confirmed_c
     monkeypatch.setattr(totem, 'stack_count', count)
     monkeypatch.setattr(totem, 'carrier', head)
     assert totem.play_totem(ui, minigame_spec(board)) == FAILED
-    if lang == 'cn' and board in (10219, 10221) and issue is None:
-        ui.device.touch_send.assert_called_once()
-        builder = ui.device.touch_send.call_args.kwargs['builder']
-        assert 495 <= builder.delay - 45 <= 505
-    else:
-        ui.device.touch_send.assert_not_called()
+    # A single pair of heads no longer releases on the CN tower boards: the fitted right turn
+    # needs three samples of one flight (totem_phase.CarrierTrack).
+    ui.device.touch_send.assert_not_called()
     ui.device.click.assert_not_called()
     ui.device.key_back.assert_not_called()
     ui.device.screenshot_interval_set.assert_called_with()
