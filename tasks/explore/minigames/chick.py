@@ -404,12 +404,13 @@ def _can_cut_corner(spec, here, following):
 
 
 def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), remaining=(),
-             airborne=False, same_column=False, previous_fix=None, rising=False):
+             airborne=False, same_column=False, previous_fix=None, rising=False, camera_check=None):
     """Use only the transformed HUD. A pulse has its own release, even if a frame stalls."""
     # A previous pickup ended on a verified frame. Reuse its position
     # only to line up the next move. A higher score always needs two new
     # reads, even when the next seed is directly above the previous one.
     last = (previous_fix, collected) if previous_fix is not None else None
+    view = camera_check.observe(ui, previous_fix) if camera_check and previous_fix is not None else None
     origin = None
     duration = 0.
     # 10101: a clean 1.15 s pulse travelled 4.8 m. Start slightly conservatively.
@@ -443,6 +444,7 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             last = None
             continue
         prior, last = last, (fix, count)
+        prior_view, view = view, camera_check.observe(ui, fix) if camera_check else None
         if prior is None or prior[1] != count or math.dist(prior[0].position, fix.position) > .5:
             continue
         distance = math.dist(fix.position, target[:2])
@@ -493,6 +495,9 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             continue
         if fix.camera is None or prior[0].camera is None or abs(angle_diff(fix.camera, prior[0].camera)) > 15.:
             continue
+        camera = camera_check.resolve(prior_view, view, fix.camera) if camera_check else fix.camera
+        if camera is None:
+            continue
         if waypoints:
             following = waypoints[1] if len(waypoints) > 1 else target[:2]
             gap = math.dist(waypoints[0], fix.position)
@@ -514,7 +519,7 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             if blocked >= 2:
                 logger.info(f'T05 pl={spec.id}: stalled at {fix.position}, next waypoint {aim}')
                 return None
-        heading = bearing(fix.position, aim) - fix.camera - GotoController.CONE_OFFSET
+        heading = bearing(fix.position, aim) - camera - GotoController.CONE_OFFSET
         if budget.reached():
             return None
         # The next group on PL10101 begins 24 m away. Even at walking speed
@@ -529,7 +534,9 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
         if (not collected and pulses and gap < 5.) or (crowded and not airborne):
             duration = min(duration, max(.10, (gap - .25) / 5.3))
         logger.info(f'T05 pl={spec.id}: {fix.position} -> {aim}, {gap:.2f}m, '
-                    f'camera={fix.camera:.0f}, stick={heading:.0f}, duration={duration:.2f}s')
+                    f'camera={camera:.0f}, stick={heading:.0f}, duration={duration:.2f}s')
+        if camera_check:
+            camera_check.sent(fix.position, aim, heading, duration)
         walk_pulse(ui.device, heading, round(duration * 1000))
         pulses += 1
         origin, last = fix.position, None
@@ -573,8 +580,11 @@ def _tent_lift(spec, here, available):
 
 
 def _collect(ui, spec, seeds):
+    from tasks.explore.minigames.chick_camera import market_camera
+
     budget = Timer(150).start()
     total = len(seeds)
+    camera_check = market_camera(ui, spec, total)
     height = spec.pos[2]
     deferred = set()
     retrying = False
@@ -635,7 +645,7 @@ def _collect(ui, spec, seeds):
         count = _pick_up(ui, spec, dest, total, collected, height, budget, via=via, remaining=seeds,
                          airborne=bool(flying and level and not column and not via), same_column=bool(column),
                          rising=bool(flying and column and dest[2] > height + 1.3),
-                         previous_fix=fix if same_frame else None)
+                         previous_fix=fix if same_frame else None, camera_check=camera_check)
         previous_frame = None
         stack = sorted((p for p in seeds if p[:2] == dest[:2]), key=lambda p: abs(p[2] - height))
         if (count is None and collected and len(seeds) > len(stack)
