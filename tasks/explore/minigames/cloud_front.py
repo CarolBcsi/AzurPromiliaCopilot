@@ -15,6 +15,7 @@ class Profile(NamedTuple):
     score: float
     mark_x: int
     mark_y: int
+    paired: bool = False
 
     @property
     def left(self):
@@ -51,6 +52,7 @@ def _horn(image, x, y, w, h):
 
 
 def _profile(image, trail=None):
+    from tasks.explore.minigames.cloud_crossing import paired_curls
     from tasks.explore.minigames.cloud_pair import _available
 
     if getattr(image, 'shape', None) != (720, 1280, 3):
@@ -108,11 +110,16 @@ def _profile(image, trail=None):
         if score is None:
             score = _horn(image, x, y, w, h)
         if score:
-            found.append(Profile(x, y, w, h, n, score, *marks[0]))
+            paired = False
+            if (score >= .80 and 449 <= x <= 522 and 402 <= y <= 436
+                    and 578 <= marks[0][0] <= 642 and 42 <= w <= 72 and 40 <= h <= 59):
+                paired = paired_curls(image, x, y, w, h)
+            found.append(Profile(x, y, w, h, n, score, *marks[0], paired))
     return found[0] if len(found) == 1 else None
 
 
 def _lead(image, old, current, dt):
+    from tasks.explore.minigames.cloud_crossing import broadside
     from tasks.explore.minigames.cloud_pair import _available
     from tasks.explore.minigames.count_cloud import Cloud, _crowded
 
@@ -122,7 +129,8 @@ def _lead(image, old, current, dt):
             or min(old.score, current.score) < .745 or max(old.score, current.score) < .80
             or not -65. <= (current.mark_x - old.mark_x) / dt <= -15.
             or abs(current.mark_y - old.mark_y) > 12 or abs(current.y - old.y) > 14
-            or abs(current.width - old.width) > 16 or abs(current.height - old.height) > 11
+            or (abs(current.width - old.width) > 16 and not broadside(old, current, dt))
+            or abs(current.height - old.height) > 11
             or not .60 <= current.area / old.area <= 1.55):
         return None
     vx = (current.x - old.x) / dt
@@ -151,17 +159,25 @@ def _lead(image, old, current, dt):
 
 
 class FrontRow:
-    """Keep the original tap and allow at most one extra attempt on each measured pass."""
+    """Check proposed taps and allow at most one extra attempt on each measured pass."""
 
     def __init__(self):
+        from tasks.explore.minigames.cloud_crossing import CrossingGuard
         from tasks.explore.minigames.cloud_turn import TurnHistory
 
         self.previous = None
         self.used = set()
         self.last_tap = None
         self.turn = TurnHistory()
+        self.crossing = CrossingGuard()
 
     def observe(self, image, now, tap, observe_only):
+        point = self._candidate(image, now, tap, observe_only)
+        if self.crossing.blocks(image, now, point):
+            return None
+        return point
+
+    def _candidate(self, image, now, tap, observe_only):
         old, self.previous = self.previous, None
         if len(self.used) == 3 and not self.turn.tracking(now):
             return tap

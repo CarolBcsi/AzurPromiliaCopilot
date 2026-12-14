@@ -4,7 +4,8 @@ import math
 from alasio.logger import logger
 
 from module.base.lang import game_lang
-from tasks.combat.field import FIELD_SWITCH_HP
+from tasks.combat.enemy import EnemyBar
+from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT, FIELD_SWITCH_HP
 from tasks.explore.minigames.data import minigame_spec
 
 
@@ -41,6 +42,25 @@ class GuardPace:
         self.radius = radius
         self.recent = []
         self.limited = None
+        self.started = None
+
+    def distant_opening(self, ui, previous, now, fix, bars):
+        """Stay at the post while the first distant flier is still moving in."""
+        if self.started is None:
+            self.started = now
+        # 19:57:34: the single bar was only three pixels high at
+        # y=248. A skill from 1.14 m carried us out to 5.05 and
+        # 6.74 m in the next two observations, leaving the post exposed.
+        if (not self.layout or not self.enabled or not 0. <= now - self.started <= 2.
+                or not previous or not .1 <= now - previous[0] <= 1.5
+                or len(bars) != 1 or not isinstance(bars[0], EnemyBar)
+                or not ENEMY_TOP_BAR_Y < bars[0].y < 300 or not 1 <= bars[0].h <= FAR_BAR_HEIGHT
+                or not (fix.similarity >= .9 and fix.inlier >= .55)
+                or math.dist(fix.position, self.anchor) > 1.6 or math.dist(previous[1], fix.position) > .3):
+            return False
+        return (getattr(ui, '_control_rotation_runner', None) is None and not ui.is_combo()
+                and ui.is_hp_bar() and FIELD_SWITCH_HP < ui.hp_ratio() <= 1.
+                and ui.control_detect_telegraph() == 'none')
 
     def record(self, now, action):
         if self.enabled:

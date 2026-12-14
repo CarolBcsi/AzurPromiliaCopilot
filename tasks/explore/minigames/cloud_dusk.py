@@ -2,7 +2,7 @@
 import cv2
 import numpy as np
 
-from tasks.explore.minigames.cloud_sunlit import _BOTTOM, _TOP, flock
+from tasks.explore.minigames.cloud_sunlit import _BOTTOM, _SQUARE, _TOP, flock
 
 # Mean grey of the horn pixels inside an outline once the fleece is scaled to 200.
 # 11:28 and 22:28, 809 horned outlines: 125–156, median 138. Daylight lambs sat a tenth above the grown horn.
@@ -86,7 +86,11 @@ def dusk_flock(image):
     # and a pale blue one has more red than the river.
     ground = (cv2.subtract(g, r) >= 3) & (cv2.subtract(g, b) >= 8)
     ground |= (cv2.subtract(b, r) >= 40) & (cv2.subtract(g, r) >= 40)
-    coat = None
+    # 12:15 and 19:37, last wave: a speckled pale kibo lying in tall grass passed
+    # for a coil on five to seven screenshots, with up to 54px of free ground.
+    # Once scaled its coat is 4–11 bluer than red; a starred cloud's is +5 to
+    # +13 on those evenings, and under -4 for one in twenty on the bluest.
+    coat = np.clip(nr.astype(np.int16) - nb + 100, 0, 255).astype(np.uint8), 96
     night = _night(image)
     if night:
         red, green, blue = night
@@ -114,10 +118,40 @@ def dusk_flock(image):
         # that dark nor that blue: 0–2% of each.
         ground |= dark & (cv2.subtract(g, r) >= 12) & (b >= g)
         ground |= (cv2.subtract(b, r) >= 50) & (cv2.subtract(g, r) >= 30)
-        # 12:15 last wave: a speckled pale kibo lying in tall grass passed for
-        # a coil on seven screenshots and only the grass, an object then, kept
-        # it from being tapped. Once scaled its coat is 7–11 bluer than red;
-        # starred clouds: 5% under +1 that evening and at 16:47, median +8 to +10.
-        coat = np.clip(nr.astype(np.int16) - nb + 100, 0, 255).astype(np.uint8), 96
     scaled = cv2.merge((nr, ng, nb))
-    return flock(scaled, fleece, horn, (~ground).astype(np.uint8), _stars(r, g, b), _DARKEST, coat)
+    clouds, bodies = flock(scaled, fleece, horn, (~ground).astype(np.uint8), _stars(r, g, b), _DARKEST, coat)
+    pale = cv2.morphologyEx(fleece, cv2.MORPH_CLOSE, _SQUARE)
+    white = cv2.subtract(ng, nr)
+    return [cloud._replace(coiled=False, room=0) if cloud.coiled and _mixed(pale, white, cloud.box) else cloud
+            for cloud in clouds], bodies
+
+
+def _mixed(pale, white, box):
+    """A white kibo in the outline, beside the cloud or instead of it: one white patch is a fifth of the fleece."""
+    # 19:36, 19 of 27 with 21 needed: two taps of the horn search in the first
+    # wave cost a point each. A white lamb stood against the cloud, the outline
+    # held both and the one coil, and the tap landed on the lamb. 11:28, 12:15
+    # and 22:28 sent the same taps at the same two pairs. Scaled to the
+    # evening's fleece the lamb is 6–7 greener than red and the cloud level.
+    # Its coat is one patch, 22–47% of the outline at those pairs on four
+    # evenings; a cloud's own highlights are scattered, the largest 1–3% of a
+    # starred outline and over 16–21% for one in a hundred. Daylight has the
+    # same rule in its own colours.
+    x, y, w, h = box
+    y -= _TOP
+    x, y = max(0, x), max(0, y)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(pale[y:y+h, x:x+w])
+    if count < 2:
+        return False
+    largest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    outline = (labels == largest).astype(np.uint8)
+    fleece = cv2.countNonZero(outline)
+    # A lamb lying alone in the last wave, cream horn closed like a coil on two
+    # screenshots: 3 greener than red over 43–57% of it in one patch, where a
+    # starred cloud reaches 20–30% once in a hundred.
+    for greener, share in ((4, .2), (3, .3)):
+        patches = cv2.morphologyEx((white[y:y+h, x:x+w] >= greener).astype(np.uint8) & outline, cv2.MORPH_OPEN, _SQUARE)
+        count, _, stats, _ = cv2.connectedComponentsWithStats(patches)
+        if count > 1 and stats[1:, cv2.CC_STAT_AREA].max() >= share * fleece:
+            return True
+    return False

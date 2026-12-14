@@ -559,6 +559,10 @@ def defend_scarecrow(ui, spec):
                 # Keep the controller's low-HP behaviour and only limit this frame.
                 action = ui.control_step(bars, throttle=True)
                 logger.info(f'T23 pl={spec.id}: crossed guard at {distance:.1f}m, limited input to {action}')
+            elif (game_lang() == 'cn' and guard - (deadline - now) < interval
+                  and pace.distant_opening(ui, prior_fix, now, fix, bars)):
+                action = ui.control_step(bars, throttle=True)
+                logger.info(f'T23 pl={spec.id}: distant first wave, hold position with {action}')
             elif game_lang() == 'cn' and pace.limit(ui, prior_fix, now, fix, bars):
                 action = ui.control_step(bars, throttle=True)
                 logger.info(f'T23 pl={spec.id}: spacing input at {distance:.1f}m, limited input to {action}')

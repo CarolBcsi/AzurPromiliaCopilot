@@ -281,13 +281,52 @@ def test_room_at_night_still_ends_at_a_kibo_or_a_barrel(neighbour):
     assert cloud.coiled and cloud.room < 50
 
 
-def test_bluish_speckled_coat_is_no_cloud_at_night_and_dusk_is_as_it_was():
-    # 12:15 last wave: marks on a pale kibo closed like a coil on seven screenshots.
-    # Scaled to this evening's fleece its coat read 7–11 bluer than red.
-    for grass, found in ((NIGHT, [400]), (GRASS, [400, 800])):
+def test_bluish_speckled_coat_is_no_cloud_at_dusk_or_at_night():
+    # 12:15 and 19:37, last wave: marks on a pale kibo closed like a coil on five to seven
+    # screenshots. Scaled to the evening's fleece its coat read 4–11 bluer than red.
+    for grass in (NIGHT, GRASS, (52, 63, 53)):
         frame = np.full((720, 1280, 3), grass, np.uint8)
         _body(frame, 400, 360, 30)
         _body(frame, 800, 360, 20, colour=(180, 190, 208))
         clouds, bodies = dusk_flock(frame)
-        assert sorted(round(cloud.x, -2) for cloud in clouds) == found
+        assert [round(cloud.x, -2) for cloud in clouds] == [400] and clouds[0].coiled
         assert all(abs(body.x - 800) > 60 for body in bodies)
+
+
+WHITE = (203, 196, 195)
+
+
+@pytest.mark.parametrize('companion,tappable', [
+    # 19:36: a white lamb against the cloud cost a point twice in the first wave, as at 11:28, 12:15 and 22:28.
+    ('lamb_below', False), ('lamb_behind', False),
+    # 19:37: a lamb alone, its cream horn closed like a coil.
+    ('lamb_alone', False),
+    # Scattered highlights, a white tail ball and a second cream body leave the cloud what it was.
+    ('highlights', True), ('tail', True), ('cream', True), (None, True),
+])
+def test_white_patch_in_the_outline_withholds_the_tap_at_dusk(companion, tappable):
+    warm = (193, 183, 177)
+    horn = tuple(round(v * k) for v, k in zip(warm, (.73, .66, .62)))
+    frame = np.full((720, 1280, 3), (52, 63, 53), np.uint8)
+    # The evening's tint is read from the brightest pale bodies: two clouds stand elsewhere.
+    for x in (200, 1000):
+        cv2.ellipse(frame, (x, 250), (40, 30), 0, 0, 360, warm, -1)
+    if companion == 'lamb_below':
+        cv2.ellipse(frame, (636, 390), (24, 17), 0, 0, 360, WHITE, -1)
+    elif companion == 'lamb_behind':
+        cv2.ellipse(frame, (610, 364), (19, 14), 0, 0, 360, WHITE, -1)
+    elif companion == 'cream':
+        cv2.ellipse(frame, (636, 390), (24, 17), 0, 0, 360, warm, -1)
+    fleece = WHITE if companion == 'lamb_alone' else warm
+    cv2.ellipse(frame, (640, 360), (26, 20), 0, 0, 360, fleece, -1)
+    cv2.circle(frame, (653, 358), 8, horn, -1)
+    cv2.circle(frame, (653, 358), 4, fleece, -1)
+    if companion == 'highlights':
+        for x, y in ((624, 352), (636, 346), (630, 368), (644, 372), (622, 362)):
+            cv2.circle(frame, (x, y), 3, WHITE, -1)
+    elif companion == 'tail':
+        cv2.circle(frame, (612, 352), 5, WHITE, -1)
+    here = [cloud for cloud in dusk_flock(frame)[0] if abs(cloud.x - 650) <= 14 and abs(cloud.y - 362) <= 14]
+    # Whiter still, the whole outline is dropped for its coat. Either way nothing there may be tapped.
+    assert [cloud.coiled for cloud in here] == [True] if tappable else not any(cloud.coiled for cloud in here)
+    assert all(cloud.room == (ROOM if tappable else 0) for cloud in here)

@@ -107,9 +107,11 @@ def _ledge_pair(first, second, before, after, state, *, takeoff_camera=None):
 
 
 def ledge_view(first, second, before, after):
+    from tasks.explore.minigames.chick_bright import bright_view
+
     if _ledge_pair(first, second, before, after, 'airborne'):
         return second.position, second.camera, after.copy()
-    return None
+    return bright_view(first, second, before, after)
 
 
 def spread_above_ledge(history):
@@ -136,6 +138,10 @@ def spread_above_ledge(history):
 
 def landed_on_ledge(takeoff, first, second, before, after):
     from tasks.explore.minigames.chick_airborne import same_height
+    from tasks.explore.minigames.chick_bright import BrightSpread, bright_landing
+
+    if isinstance(takeoff, BrightSpread):
+        return bright_landing(takeoff, first, second, before, after)
 
     pos, camera, air = takeoff
     return (all(math.dist(fix.position, pos) <= .35 for fix in (first, second))

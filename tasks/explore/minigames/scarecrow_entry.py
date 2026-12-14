@@ -21,6 +21,7 @@ from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
 
 NORTHWEST = (592.21, 727.44)
+WEST = (591.44, 726.75)
 
 
 def _ground(ui, spec, dummy, here):
@@ -32,7 +33,7 @@ def _ground(ui, spec, dummy, here):
             or not abs(height - dummy[2]) <= 1. or ui.nav_gate_at(spec.plane, here)):
         return False
     gap = math.dist(here, dummy[:2])
-    if not 1.05 <= gap <= 1.6:
+    if not 1.05 <= gap <= (1.75 if math.dist(here, WEST) <= .15 else 1.6):
         return False
     end = tuple(x + .66 * (y - x) / gap for x, y in zip(here, dummy))
     line = walk.line(here, end)
@@ -48,7 +49,7 @@ def _ground(ui, spec, dummy, here):
     return path.status == 'mesh' and path.points == [end] and not hasattr(path.points[0], 'kind')
 
 
-def _observe(ui, spec, dummy, image):
+def _observe(ui, spec, dummy, image, *, west=False, turned=False):
     from tasks.explore.minigames.scarecrow import _active, _wave_bars, _wheat_pair
 
     if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
@@ -62,7 +63,18 @@ def _observe(ui, spec, dummy, image):
     if (not fix.local or fix.plane != spec.plane or here is None or fix.camera is None or fix.rotation is None
             or not all(map(math.isfinite, (*here, fix.rotation, fix.camera)))
             or not fix.similarity >= .68 or not fix.inlier >= .42
-            or math.dist(here, NORTHWEST) > .36 or abs(angle_diff(fix.camera, 353.)) > 12.):
+            or abs(angle_diff(fix.camera, 353.)) > 12.):
+        return FAILED
+    if west:
+        # 19:58:21: the player coasted west to 1.63 m, facing north.
+        # Only accept a short eastward turn on the same dry strip.
+        if (math.dist(here, WEST) > (.60 if turned else .15) or not 1.05 <= math.dist(here, dummy[:2]) <= 1.75
+                or not (fix.similarity >= .92 and fix.inlier >= .54)
+                or abs(angle_diff(bearing(here, dummy), 104.)) > 10.
+                or (not turned and abs(angle_diff(fix.rotation, 1.)) > 8.)
+                or not .97 <= ui.hp_ratio() <= 1.):
+            return FAILED
+    elif math.dist(here, NORTHWEST) > .36:
         return FAILED
     return fix if _ground(ui, spec, dummy, here) else FAILED
 
@@ -72,15 +84,18 @@ def face_and_verify(ui, spec, dummy, here):
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
     if (game_lang() != 'cn' or spec.id != 20396 or spec != minigame_spec(20396)
-            or dummy != (593.01, 726.35, 221.057) or here is None or math.dist(here, NORTHWEST) > .36
+            or dummy != (593.01, 726.35, 221.057) or here is None
             or not isinstance(ui.device.image, np.ndarray)):
+        return None
+    west = math.dist(here, WEST) <= .15
+    if not west and math.dist(here, NORTHWEST) > .36:
         return None
     if not ui._has_nav_context():
         return FAILED
     # The caller just checked two empty frames. Use the second only
     # as a reference for a fresh empty view, never as a prompt.
     initial = ui.device.image
-    anchor = _observe(ui, spec, dummy, initial)
+    anchor = _observe(ui, spec, dummy, initial, west=west)
     if isinstance(anchor, str):
         return anchor
     if _protected(ui) or _close_plate(initial):
@@ -91,7 +106,7 @@ def face_and_verify(ui, spec, dummy, here):
     for _ in ui.loop(skip_first=False, timeout=Timer(5., count=4)):
         started = time.monotonic()
         image = ui.device.image
-        fix = _observe(ui, spec, dummy, image)
+        fix = _observe(ui, spec, dummy, image, west=west, turned=turned)
         if isinstance(fix, str):
             return fix
         rows = OCR_MG_INTERACT.detect_and_ocr(image)
@@ -124,7 +139,7 @@ def face_and_verify(ui, spec, dummy, here):
             ui.device.click(row.button)
             logger.info(f'T23 pl=20396: 调查 at {fix.position} after facing the post')
             return 'triggered'
-        if ready and not row and not turned and 12. < error <= 35.:
+        if ready and not row and not turned and (90. <= error <= 119. if west else 12. < error <= 35.):
             if image is not ui.device.image or time.monotonic() - started > .5:
                 return FAILED
             walk_pulse(ui.device, direction - fix.camera - GotoController.CONE_OFFSET, 95)

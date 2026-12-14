@@ -747,6 +747,10 @@ def _collect(ui, spec, seeds):
                  and math.dist(fix.position, p[:2]) <= radius]
         column = [p for p in available if p[:2] == last_column]
         dest = min(column or level or available, key=lambda p: math.dist(here, p))
+        if spec.id == 10105 and total == 19 and collected in (11, 12) and not retrying and not deferred:
+            from tasks.explore.minigames.chick_course import ledge_target
+
+            dest = ledge_target(ui, spec, fix, seeds, height, last_column, flying, dest)
         lift = None
         if total == 18 and len(available) == 6 and not column and not flying:
             lift = _tent_lift(spec, here, available)

@@ -44,21 +44,63 @@ def _middle(image, hits):
     return found[0] if len(found) == 1 else None
 
 
+def _foreground(image, hits):
+    """Track a large foreground ram whose star lies beyond the generic horn crop."""
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return None
+    front = [p for p in hits if 28 <= p.size <= 33 and p.confidence >= .77
+             and 280 <= p.x <= 510 and 343 <= p.y <= 385]
+    if not front:
+        return None
+    pair = sorted(_stars(image))
+    if len(pair) != 2:
+        return None
+    (x, y, large), (u, v, small) = pair
+    if (not 20 <= large <= 26 or not 11 <= small <= 16
+            or not 95 <= u-x <= 166 or not 16 <= y-v <= 43):
+        return None
+    near = [p for p in front if 44 <= x-p.x <= 77 and 60 <= p.y-y <= 85]
+    return (near[0], (x, y), (u, v)) if len(near) == 1 else None
+
+
+def _marked_again(old, current, now, tap):
+    # 19:34:50. As the animal turns, the orange star moves 70 px
+    # right and 77 px above its horn. Require two independently
+    # visible stars moving with the ram before vetoing the tap.
+    if not old or not current or math.dist(current[0][:2], tap) > 40.:
+        return False
+    dt = now - old[0]
+    dx = [p[0] - q[0] for p, q in zip(current, old[1])]
+    dy = [p[1] - q[1] for p, q in zip(current, old[1])]
+    return (.25 <= dt <= .85 and all(-207. <= d / dt <= -45. for d in dx)
+            and abs(dx[0] - dx[1]) <= 18 and abs(dx[1] - dx[2]) <= 30
+            and max(map(abs, dy)) <= 16 and abs(dy[0] - dy[1]) <= 12)
+
+
 class BetweenStars:
-    """One supplementary opportunity on two adjacent frames. Never replace an ordinary tap."""
+    """One supplementary opportunity and a check for a repeated tap on a marked ram."""
 
     def __init__(self):
         self.previous = None
+        self.foreground = None
         self.used = False
 
     def reset(self):
-        self.previous = None
+        self.previous = self.foreground = None
 
     def observe(self, image, hits, now, tap, observe_only):
         from tasks.explore.minigames.count_cloud import _crowded
 
         old, self.previous = self.previous, None
-        if self.used or game_lang() != 'cn':
+        last, self.foreground = self.foreground, None
+        if game_lang() != 'cn':
+            return tap
+        front = _foreground(image, hits)
+        if front:
+            self.foreground = now, front
+            if tap and _marked_again(last, front, now, tap):
+                return None
+        if self.used:
             return tap
         if tap:
             if any(21 <= hit.size <= 26 and 380 <= hit.x <= 660 and 289 <= hit.y <= 345

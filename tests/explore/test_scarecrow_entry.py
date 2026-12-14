@@ -208,3 +208,45 @@ def test_20396_already_visible_pair_skips_the_turn(arrival, monkeypatch):
     ui.device.click.assert_called_once_with('original')
     ui._mg_face_nearby.assert_not_called()
     entry.walk_pulse.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'empty', 'one', 'moved', 'yaw', 'approach', 'frozen', 'enemy', 'behind', 'wild', 'health', 'post_gate',
+])
+def test_20396_western_overshoot_only_turns_once_and_needs_fresh_rows(arrival, monkeypatch, bad):
+    ui, spec, dummy, fix = arrival
+    ui.minimap.position = fix.position = entry.WEST
+    fix.rotation, fix.camera = (56. if bad == 'yaw' else 1.), 354.
+    if bad == 'approach':
+        ui.nav_flight_clear_of_gates.return_value = False
+
+    def frames(**kw):
+        for i in range(1, 6):
+            ui.tick = i
+            ui.now += .55
+            ui.device.image = ui.device.image.copy()
+            ui.device.image[120:180, 400:490] = 0 if bad == 'frozen' else i*35
+            if entry.walk_pulse.called:
+                fix.position = (592.55, 726.91) if bad == 'moved' else (591.76, 726.67)
+                fix.rotation = 2. if bad == 'behind' else 104.
+                if bad == 'wild':
+                    ui.field_kibo_plates.return_value = ['wild']
+                if bad == 'enemy':
+                    monkeypatch.setattr(entry, 'enemy_bars', lambda _: [1])
+                if bad == 'health':
+                    ui.hp_ratio.return_value = .82
+                if bad == 'post_gate':
+                    ui.nav_gate_at.return_value = True
+            yield
+
+    def rows(_):
+        if not entry.walk_pulse.called or bad == 'empty' or bad == 'one' and ui.tick != 3:
+            return []
+        return [SimpleNamespace(ocr_text='调查', score=.99, center=(809,364), button='investigate')]
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
+    result = entry.face_and_verify(ui, spec, dummy, fix.position)
+    assert result == ('triggered' if bad is None else SKIP if bad == 'wild' else FAILED)
+    assert entry.walk_pulse.call_count == int(bad not in ('yaw', 'approach', 'frozen'))
+    assert ui.device.click.call_count == int(bad is None)

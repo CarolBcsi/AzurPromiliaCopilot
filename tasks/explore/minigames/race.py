@@ -541,12 +541,75 @@ def _opening_double(course, previous, here, dt, fix):
             and crossed(previous, here, second, radius=1.6, max_span=min(12., dt * 15.)))
 
 
+def _downhill_brake(distance, speed, dt, drop, down):
+    """Reserve time for the remaining descent and one delayed steering frame."""
+    descent = max(0., drop - .8) / down
+    # 19:44:52: a .52 s interval was followed by a 1.04 s gap at the
+    # marker. A fast screenshot just before OCR is a poor lag estimate.
+    reaction = min(.8, max(.6, dt)) + FlyMotion.INPUT_LAG
+    return distance <= 2.4 + speed * (descent + reaction)
+
+
+def _third_descent(ui, previous, fix, dt, height, seed, down):
+    """PL12081, after the second pickup. Adjust steering only on the inbound slope."""
+    from tasks.explore.minigames.cage_route import _floor, _samples
+    from tasks.explore.minigames.race_river import _flying, _valid
+
+    if (not _valid(fix) or not _flying(ui) or not ui._has_nav_context()
+            or not math.isfinite(height) or not ui.nav_flight_clear_of_gates(fix.plane, fix.position, seed[:2])
+            or ui.nav_gate_at(fix.plane, fix.position)):
+        return None
+    here = fix.position
+    unchanged = height, False, None
+    if (previous is None or not .2 <= dt <= 1.4 or not all(map(math.isfinite, previous))
+            or not (fix.similarity >= .85 and fix.inlier >= .5)
+            or not 288. <= here[0] <= 295. or not -597. <= here[1] <= seed[1] + 2.4):
+        return unchanged
+    speed = math.dist(previous, here) / dt
+    gap = math.dist(here, seed[:2])
+    if (not 2.5 <= speed <= 16. or math.dist(previous, seed[:2]) <= gap + .6
+            or abs(angle_diff(bearing(previous, here), 350.)) > 35.):
+        return unchanged
+    mesh = getattr(ui.nav_walk(fix.plane), 'mesh', None)
+    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return None
+    # 19:44:51: dead reckoning reached 192.7 m while the only dry
+    # floor was still at 198.1 m. Do not count descent through rock.
+    floor = _floor(mesh, here)
+    if floor is None or not seed[2] <= floor <= seed[2] + 7.:
+        return unchanged
+    height = max(height, floor)
+    brake = _downhill_brake(gap, speed, dt, height - seed[2], down)
+    # A direct line from the second seed crosses the tree cutout at
+    # (289.8,-581). Only turn toward the east side while it is ahead.
+    east = (291.6, -582.4)
+    if east[1] - here[1] < 2.5:
+        return height, brake, None
+    if (ui.nav_gate_at(fix.plane, east)
+            or not ui.nav_flight_clear_of_gates(fix.plane, here, east)
+            or not ui.nav_flight_clear_of_gates(fix.plane, east, seed[:2])):
+        return None
+    for a, b in ((here, east), (east, seed[:2])):
+        for offset in (-.4, 0., .4):
+            last = None
+            for x, z in _samples(a, b, .25):
+                y = _floor(mesh, (x + offset, z))
+                if y is None or not seed[2] <= y <= seed[2] + 7. or (last is not None and abs(y - last) > .4):
+                    return height, brake, None
+                last = y
+    aim = _intercept(previous, here, east, dt)
+    if abs(angle_diff(aim, bearing(here, seed))) > 25.:
+        return height, brake, None
+    return height, brake, aim
+
+
 def _fly_race(ui, course, timer, stick, *, took_off):
     """Keep vertical control independent of the minimap's planar steering."""
     from tasks.explore.minigames.race_descent import SecondDescent
     from tasks.explore.minigames.race_fris_cone import FrisLaunch
 
     descent = SecondDescent.for_course(course, took_off=took_off)
+    slowing = False
     launch_cone = FrisLaunch.for_course(course, took_off=took_off)
     if not took_off and course.kind == 1 and len(course.seeds) == 23:
         from tasks.explore.minigames.race_ridge_cone import RidgeLaunch
@@ -749,7 +812,26 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             pair = True
             height = seeds[2][2]
             logger.info('T02 pl=10077: confirmed 1/13 to 3/13 across the opening pair')
-        if pair or (score == index + 1 and (crossing or stable or predicted is not None)):
+        pickup = pair or (score == index + 1 and (crossing or stable or predicted is not None))
+        # SecondDescent is restricted to the verified CN 12081 layout.
+        # Check the ground only after making the normal pickup decision.
+        slope_aim = None
+        downhill = (descent is not None and (index == 2 or (index == 1 and pickup and score == 2))
+                    and predicted is None and not retried and pending is None
+                    and previous is not None and math.dist(previous, here) > .6
+                    and getattr(fix, 'plane', None) == 100000 and callable(getattr(ui, '_has_nav_context', None)))
+        if downhill:
+            frame = ui.device.image
+            leg = _third_descent(ui, previous, fix, dt, height, seeds[2], down)
+            checked = timer.current_time()
+            if (leg is None or frame is not ui.device.image or timer.reached()
+                    or checked > deadline or checked - now > 2.5):
+                return False
+            height, brake, slope_aim = leg
+            if brake and not slowing:
+                logger.info(f'T02 pl=12081: slow on descent at {here}, height={height:.1f}m')
+                slowing = True
+        if pickup:
             # PL10077: after a provisional crossing at #4 the HUD stayed
             # at 3/13 for two frames. The fourth pickup only registered
             # within .56m of #5. Keep the lower orb as a retry candidate.
@@ -898,6 +980,10 @@ def _fly_race(ui, course, timer, stick, *, took_off):
         # Release at the nearer frame boundary and pace approach to the
         # vertical travel still required, especially on the steep PL12061.
         desired = up if delta > .7 else -down if delta < -.8 else 0.
+        if downhill and index == 2 and slowing and distance <= 1.4 and abs(delta) < 1.5:
+            # Do not keep descending through another one-second frame.
+            # This releases both contacts without inferring a pickup.
+            desired = 0.
         if vertical_return:
             if abs(seed[2] - height) < 3.5:
                 desired = vertical_return
@@ -918,6 +1004,10 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             climb_time = max(0., abs(delta) - .8) / (up if delta > 0 else down)
             run = distance >= 5. and distance >= 10. * climb_time
             aim = _intercept(previous, here, seed, dt)
+            if downhill and index == 2 and predicted is None:
+                run = run and not slowing
+                if slope_aim is not None:
+                    aim = slope_aim
             if (index == 2 and course.kind == 0 and not took_off and not retried
                     and predicted is None and seed == seeds[2]):
                 from tasks.explore.minigames.race_third import third_aim

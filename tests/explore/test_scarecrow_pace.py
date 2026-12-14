@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from tasks.combat.controller import detect_attack_telegraph
+from tasks.combat.enemy import EnemyBar
 from tasks.explore.minigames import scarecrow, scarecrow_pace
 from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.map.world.world import FAILED, SKIP
@@ -18,6 +19,38 @@ _MEASURED = {
     20395: ((417.26, 598.), (417.29, 597.99), .615),
     20351: ((696.79, 600.59), (696.79, 600.59), .487),
 }
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'later', 'no_frame', 'late', 'moved', 'far', 'many', 'near', 'thick', 'boss', 'combo', 'low',
+    'weak', 'telegraph', 'rotation', 'jp', 'different',
+])
+def test_20395_distant_opening_limits_only_an_existing_decision(monkeypatch, bad):
+    spec = minigame_spec(20395)
+    if bad == 'different':
+        spec = replace(spec, int_param='')
+    monkeypatch.setattr(scarecrow_pace, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    anchor = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
+    pace = scarecrow_pace.GuardPace(spec, anchor, 4.196)
+    ui = Mock()
+    ui._control_rotation_runner = object() if bad == 'rotation' else None
+    ui.is_combo.return_value = bad == 'combo'
+    ui.is_hp_bar.return_value = True
+    ui.hp_ratio.return_value = .18 if bad == 'low' else 1.
+    ui.control_detect_telegraph.return_value = 'gold' if bad == 'telegraph' else 'none'
+    p = (412., 599.06) if bad == 'far' else (413.03, 599.06)
+    fix = SimpleNamespace(position=p, similarity=.97, inlier=.49 if bad == 'weak' else .68)
+    prev = (9.5, (413.61, 599.06) if bad == 'moved' else p)
+    if bad == 'late':
+        prev = (7., p)
+    if bad == 'no_frame':
+        prev = None
+    bar = EnemyBar(891, {'boss': 54, 'near': 322}.get(bad, 248), 53, 5 if bad == 'thick' else 3)
+    if bad == 'later':
+        assert pace.distant_opening(ui, (6.6, p), 7., fix, [bar])
+    assert pace.distant_opening(ui, prev, 10., fix, [bar] * (2 if bad == 'many' else 1)) is (bad is None)
+    ui.control_step.assert_not_called()
+    ui.device.click.assert_not_called()
 
 
 @pytest.mark.parametrize('bad', [

@@ -149,7 +149,17 @@ def _forked_shadow(image, centre):
             and right[0] >= 110 and right[1] <= 26 and right[2] >= 24 and right[3] >= 16 and right[4] >= 260)
 
 
-def _bodies(image, *, storm=None):
+def _companion_star(image, centre):
+    """The already scored front ram carries a large star just left of its head."""
+    from tasks.explore.minigames.cloud_storm import _stars
+
+    x, y = centre
+    stars = [(u, v) for u, v, w in _stars(image)
+             if 19 <= w <= 26 and 52 <= x - u <= 76 and 35 <= y - v <= 58]
+    return stars[0] if len(stars) == 1 else None
+
+
+def _bodies(image, *, storm=None, lightning=None):
     """The small cloud floats above a violet shadow. The nearer one wears a blue ribbon."""
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return None
@@ -161,6 +171,7 @@ def _bodies(image, *, storm=None):
     _, _, stats, centres = cv2.connectedComponentsWithStats(wool)
     near, far = [], []
     ribbon, detached = [], []
+    split_ends, low_cloud = [], []
     for (x, y, w, h, area), (cx, cy) in zip(stats[1:].tolist(), centres[1:]):
         if not (60 <= w <= 200 and 50 <= h <= 125 and .37 <= area/(w*h) <= .84):
             continue
@@ -182,10 +193,24 @@ def _bodies(image, *, storm=None):
                         and 6 <= wd <= 16 and 6 <= ht <= 14 and 35 <= n <= 115]
                 if len(whole) == 1 or (not whole and len(ends) == 2 and sum(ends) >= 80):
                     ribbon.append((centre, bool(whole)))
+                if lightning is not None and not whole and w <= 122 and 94 <= h <= 104:
+                    # 19:34:43. The ribbon breaks into two separated
+                    # ends while the cloud under the far ram brightens.
+                    parts = sorted((u, v) for u, v, wd, ht, n in shapes
+                                   if .45*w <= u <= .80*w and .84*h <= v <= h
+                                   and 6 <= wd <= 17 and 9 <= ht <= 14 and 48 <= n <= 115)
+                    if (len(parts) == 2 and 17 <= parts[1][0] - parts[0][0] <= 30
+                            and abs(parts[0][1] - parts[1][1]) <= 10):
+                        split_ends.append(centre)
             if (610 <= centre[0] <= 710 and 301 <= centre[1] <= 321
                     and 72 <= w <= 115 and 57 <= h <= 75 and 3000 <= area <= 5200
                     and _forked_shadow(image, centre)):
                 detached.append(centre)
+            elif (lightning is not None and 610 <= centre[0] <= 680 and 303 <= centre[1] <= 321
+                  and 78 <= w <= 109 and 55 <= h <= 71 and 3100 <= area <= 4500
+                  and any(.61*w <= wd <= w and 15 <= ht <= 32 and 380 <= n <= 580 and v >= .7*h
+                          for u, v, wd, ht, n in shapes) and _low_shadow(image, centre)):
+                low_cloud.append(centre)
         if 125 <= w <= 192 and 94 <= h <= 124 and 7300 <= area <= 16000:
             if any(5 <= wd <= 22 and 14 <= ht <= 40 and 45 <= n <= 240
                    and .32*w < u < .79*w and .55*h < v <= h
@@ -208,6 +233,11 @@ def _bodies(image, *, storm=None):
         b = detached[0]
         if 245 <= b[0] - a[0] <= 320 and 12 <= a[1] - b[1] <= 35:
             storm.append(((a, b), whole))
+    if (lightning is not None and len(split_ends) == len(low_cloud) == 1
+            and not near and not far and not detached and not ribbon):
+        a, b = split_ends[0], low_cloud[0]
+        if 248 <= b[0] - a[0] <= 287 and 8 <= a[1] - b[1] <= 22:
+            lightning.append((a, b))
     if len(near) != 1 or len(far) != 1:
         return None
     first, second = near[0], far[0]
@@ -244,11 +274,14 @@ class OpeningPair:
                     point = _lead(image, landing[1], view, now - landing[0])
                     if point:
                         return point
-        storm = []
-        pair = _bodies(image, storm=storm)
+        storm, lightning = [], []
+        pair = _bodies(image, storm=storm, lightning=lightning if old and old[4] else None)
         shadow_only = not pair and bool(storm)
         if shadow_only:
             pair = storm[0][0]
+        if lightning:
+            pair = lightning[0]
+            shadow_only = True
         if not pair:
             return tap
         clouds = [Cloud(*point, size, .9) for point, size in zip(pair, (39, 24))]
@@ -256,7 +289,10 @@ class OpeningPair:
         if shadow_only:
             safe[0] = False
             safe[1] = safe[1] and not _bank_star(image, clouds[1])
-        self.previous = now, pair, safe, not shadow_only or storm[0][1]
+        intact = bool(storm and storm[0][1] and storm[0][0] == pair)
+        anchor = (_companion_star(image, pair[0]) if intact and safe[1]
+                  and not _bank_star(image, clouds[1]) else None)
+        self.previous = now, pair, safe, not shadow_only or intact, anchor
         if tap:
             for i, p in enumerate(pair):
                 if math.dist(p, tap) < 98.:
@@ -272,6 +308,11 @@ class OpeningPair:
         if (not .19 <= dt <= 1.05 or not -185. <= dx[0] / dt <= -47. or not -135. <= dx[1] / dt <= -31.
                 or not -70 <= dx[0] - dx[1] <= 12 or max(map(abs, dy)) > 19):
             return None
+        if lightning:
+            star = _companion_star(image, pair[0])
+            if (not star or abs(star[1] - old[4][1]) > 9 or not -160. <= (star[0] - old[4][0])/dt <= -42.
+                    or any(abs(shift - (star[0] - old[4][0])) > 12 for shift in dx)):
+                return None
         for i, cloud in enumerate(clouds):
             if i in self.used or not old[2][i] or not safe[i]:
                 continue
