@@ -121,6 +121,34 @@ def _corridor(ui, mesh, point, seed):
     return True
 
 
+def _coast_read(ui, mesh, course, last, fix, dt):
+    """Check only the second 1/8 frame after release on the far side of the first orb."""
+    # 17:50:28.743: the first 1/8 was 1.14 m from the orb. The
+    # next frame was still 1/8 at 5.15 m, over the 107.02 m slope.
+    # The 106.5 m approach ceiling still applies to every input.
+    seed, following = course.seeds[:2]
+    here = fix.position
+    if (mesh is None or mesh.tags is None or mesh.vertex_y is None or not last or not _valid(fix)
+            or not .25 <= dt <= .95 or not (fix.similarity >= .88 and fix.inlier >= .6)
+            or not math.dist(last, seed[:2]) <= 1.5 or not 3.5 <= math.dist(here, seed[:2]) <= 6.
+            or not 4.5 <= math.dist(here, last) / dt <= 11.
+            or not abs(angle_diff(bearing(last, here), bearing(course.start, seed))) <= 18.
+            or not abs(angle_diff(fix.camera, bearing(seed, following))) <= 12.
+            or not 3. <= math.dist(last, following[:2]) - math.dist(here, following[:2]) <= 5.5):
+        return False
+    for start in (last, seed[:2]):
+        if not ui.nav_flight_clear_of_gates(100000, start, here):
+            return False
+        previous = None
+        for p in (start, *_samples(start, here, .30)):
+            height = _floor(mesh, p)
+            if (height is None or not 105.2 <= height <= 107.35 or ui.nav_gate_at(100000, p)
+                    or (previous is not None and not -.05 <= height - previous <= .28)):
+                return False
+            previous = height
+    return 106.5 < previous <= 107.35
+
+
 def _braking_step(previous, here, seed, dt, earlier, marker):
     """Return a short duration, zero for unsafe fast motion, or None for ordinary steering."""
     if not previous or not .30 <= dt <= 1.:
@@ -192,13 +220,24 @@ def first_ascent(ui, course, timer, stick):
             view = fresh.copy()
             if started:
                 fix = ui.minimap.update(image, rotation=False)
-            if not _valid(fix) or not _corridor(ui, mesh, fix.position, seed):
+            if not _valid(fix):
                 return False
             here = fix.position
             gap = math.dist(here, seed[:2])
             if (gap > 27. or abs(angle_diff(fix.camera, bearing(course.start, seed))) > 15.
                     or (last and math.dist(last, here) > max(2.4, min(14., 12. * (now - stamp))))):
                 return False
+            if not _corridor(ui, mesh, here, seed):
+                if (not started or first_read is None or not contact or first_read != stamp
+                        or not _coast_read(ui, mesh, course, last, fix, now - stamp)):
+                    return False
+                # Read only. No steering, ascent, correction or second
+                # attempt is allowed outside the approach corridor.
+                confirmed = (_score(ui, 8) == 1 and image is ui.device.image and _flying(ui)
+                             and not timer.reached() and timer.current_time() - begin <= 16.)
+                if confirmed:
+                    logger.info(f'T02 pl=12061: repeated 1/8 after release, first seed {gap:.2f}m behind')
+                return confirmed
             stick.camera = (fix.camera + GotoController.CONE_OFFSET) % 360.
             if started and gap <= 14.:
                 # Reading the counter and range can take another .3 s.

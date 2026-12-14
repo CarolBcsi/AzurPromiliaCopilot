@@ -7,6 +7,8 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD
+from assets.explore.monument.asset import MG_TABLET_FRONT
+from module.base.button import get_button
 from module.base.lang import game_lang
 from module.device.control import TouchBuilder
 from tasks.explore.minigames import monument, monument_corner
@@ -52,6 +54,23 @@ def _zero(image):
     from tasks.explore.minigames.runner import parse_progress_pair
 
     return parse_progress_pair(monument.OCR_MONUMENT_PROGRESS.ocr_single_line(image)) == (0, 2)
+
+
+def tablet_face(board, target, observed, rows):
+    """17:47:36. Resolve a view of the actual stone, never a choice between two rows."""
+    if (target != MOVED or not _safe(board, observed) or not 11. <= observed[1] <= 20.
+            or math.dist(observed[0], (118.72, 1221.52)) > .2 or len(rows) != 2):
+        return None
+    push, press = sorted(rows, key=lambda row: row.center[1])
+    if (push.ocr_text.strip() not in monument.PUSH or press.ocr_text.strip() not in monument.PRESS
+            or min(push.score, press.score) < .96 or math.dist(push.center, (808, 340)) > 5.
+            or math.dist(press.center, (808, 389)) > 5.):
+        return None
+    image = board.ui.device.image
+    face = get_button(MG_TABLET_FRONT).match(image)
+    if not face or math.dist(face.area.center(), (633, 244)) > 15. or not _zero(image):
+        return None
+    return face.area.center()
 
 
 def _pan(ui):

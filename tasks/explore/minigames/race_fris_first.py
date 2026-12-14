@@ -30,6 +30,48 @@ def _marker(image):
     return (x1+x2)//2, (y1+y2)//2
 
 
+def _fris_start_marker(image, pid):
+    """Recheck only the stationary opening icon against its own measured blue disc."""
+    # 17:57:24–40: the background pulsed behind the translucent disc.
+    # A weaker luma peak can locate the patch but cannot verify it.
+    button = get_button(MG_RACE_SEED)
+    hits = button.match_multi(image, search=None, similarity=.69)
+    if len(hits) != 1:
+        return None
+    x1, y1, x2, y2 = hits[0].area
+    centre = (x1+x2)//2, (y1+y2)//2
+    if pid not in _STARTS or math.dist(centre, _STARTS[pid][1]) > 3.:
+        return None
+    patch = image[y1:y2, x1:x2]
+    template = button.templates[0].image
+    if patch.shape != (20, 24, 3) or template.shape != patch.shape:
+        return None
+
+    def colours(im):
+        red, green, blue = cv2.split(im.astype(np.int16))
+        white = (blue >= 215) & (green >= 171) & (red > 145) & (blue-red < 80)
+        cyan = (blue-red >= 38) & (green-red > 19) & (blue > 152) & (blue-green > 8)
+        return white, cyan
+
+    white, cyan = colours(patch)
+    glyph, ring = colours(template)
+    if (not 104 <= white.sum() <= 135 or not 348 <= cyan.sum() <= 406
+            or np.count_nonzero(cyan & ring) < .87 * ring.sum()
+            or np.count_nonzero(white & glyph) < .69 * np.count_nonzero(white | glyph)):
+        return None
+    # Both sides of the 22x15 arch and the short central stroke are
+    # distinct. An unrelated blue HUD button or a flash lacks this gap.
+    _, _, stats, _ = cv2.connectedComponentsWithStats(white.astype(np.uint8))
+    parts = sorted((n, x, y, w, h) for x, y, w, h, n in stats[1:].tolist() if n > 8)
+    if len(parts) != 2:
+        return None
+    (n, x, y, w, h), (area, u, v, width, height) = parts
+    if (17 <= n <= 27 and 8 <= x <= 10 and y == 0 and 4 <= w <= 6 and 6 <= h <= 8
+            and 85 <= area <= 110 and u == 1 and v == 0 and 21 <= width <= 22 and 14 <= height <= 16):
+        return centre
+    return None
+
+
 def _course(course):
     from tasks.explore.minigames.race import Course
 
@@ -132,6 +174,8 @@ def fris_first(ui, course, timer, stick):
             return False
         marker = _marker(frame)
         if camera is None:
+            if marker is None and math.dist(here, origin) <= .55:
+                marker = _fris_start_marker(frame, pid)
             camera = _launch_camera(pid, previous, fix, marker)
             previous = fix, marker
             if camera is None:
@@ -157,9 +201,15 @@ def fris_first(ui, course, timer, stick):
         if (not marker or not centre[1] + 30 <= marker[1] <= 480 or abs(marker[0] - 640) > 110
                 or (last_step and gap > last_step - .5)):
             continue
-        if (not _flying(ui) or timer.reached() or timer.current_time() - now > .65
-                or timer.current_time() - begin > 16.):
+        if not _flying(ui) or timer.reached() or timer.current_time() - begin > 16.:
             return False
+        # 18:01:41: the first 680 ms step on 20118 ended 10.81 m
+        # short. A delayed OCR must not send this input, but the
+        # previous pulse is already up. Recheck a fresh frame instead.
+        if timer.current_time() - now > .65:
+            if pid != 20118 or not steps:
+                return False
+            continue
         # The mount covered 13.96 m between two frames with the stick
         # held. Use only a bounded walk pulse, remeasuring on each step.
         heading = angle_diff(bearing(here, seed), camera + GotoController.CONE_OFFSET)

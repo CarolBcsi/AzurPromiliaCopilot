@@ -3,6 +3,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 
 from tasks.explore import region_plan
@@ -12,6 +13,53 @@ from tasks.map.route.planner import RouteStop
 from tasks.map.route.record import RouteRecord
 from tasks.map.world.world import DONE, FAILED, SKIP
 from tests.explore.test_photo_marker import _session
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'hidden', 'pending', 'off', 'early', 'wrong', 'one', 'drift', 'global', 'known_hud', 'neutral', 'jp',
+])
+def test_white_down_arrow_is_not_a_completion_tick(monkeypatch, bad):
+    from assets.explore.marker.asset import MG_MARKER_PENDING
+    from assets.explore.marker_lower.asset import MG_MARKER_LOWER_TICK
+    from module.base.button import get_button
+    from tasks.explore.minigames import marker as tents
+    from tasks.map.minimap.minimap import MinimapResult
+    from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
+    from tasks.map.resource.resource import load_map
+
+    spec = minigame_spec(10164 if bad != 'wrong' else 10162)
+    loc = (382.67, -322.2) if bad != 'wrong' else (635., -269.)
+    if bad == 'early':
+        loc = (377., -322.)
+    if bad == 'jp':
+        monkeypatch.setattr(tents, 'game_lang', lambda: 'jp')
+    stamp = get_button(MG_MARKER_LOWER_TICK).templates[0].image.copy()
+    if bad == 'pending':
+        stamp[12:21, 9:] = get_button(MG_MARKER_PENDING).templates[0].image[12:21, 9:]
+    if bad == 'hidden':
+        stamp[12:21, 9:] = (51, 82, 43)
+    if bad == 'neutral':
+        stamp[:, :, 1] = stamp[:, :, 0]
+    panel = tents.MarkerConfirmation(spec)
+    mp = load_map(spec.plane)
+    for i in range(2):
+        if bad == 'drift' and i:
+            loc = (383.44, -322.42)
+        p, q = mp.world_to_image(*loc), mp.world_to_image(*spec.pos[:2])
+        x, y = [round(a + b + c - d) for a, b, c, d in zip(MINIMAP_CENTER, MINIMAP_CENTER_OFFSET, q, p)]
+        if bad == 'off':
+            x += 5
+        image = np.full((720, 1280, 3), (82, 124, 98), np.uint8)
+        image[y-10:y+11, x-8:x+9] = stamp
+        fix = MinimapResult(position=loc, plane=spec.plane, local=bad != 'global',
+                            similarity=.97, inlier=.3 if bad == 'known_hud' else .74)
+        result = panel.observe(image, fix)
+        if not i or bad:
+            assert result is not True
+        else:
+            assert result is True
+        if bad == 'one':
+            break
 
 
 @pytest.mark.parametrize('pl', [10162, 10164])

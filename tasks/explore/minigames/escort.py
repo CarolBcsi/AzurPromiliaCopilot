@@ -856,7 +856,20 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
     engaged = (ui.device.image is not None and ui.is_in_main() and not ui.is_flying()
                and not ui.is_mounted() and ui.appear(MG_RESCUE_GOAL) and ui.appear(MG_RESCUE_ESCORT)
                and _guard_signal(ui))
-    if engaged:
+    north = None
+    if spec.id == 20398 and game_lang() == 'cn' and ui._has_nav_context():
+        from tasks.explore.minigames.cage_north import approach_north
+
+        north = approach_north(ui, spec)
+    if north is False:
+        return FAILED
+    if north:
+        # Always repeat the original HUD and contact checks from the measured stance.
+        engaged = False
+        progress = _escort_progress(ui, wait_s=6.0)
+        if progress != (0, 0):
+            return FAILED
+    elif engaged:
         # PL11004: at (-462.82, -190.59) the first guards were already
         # engaged, 2.76m from their spawn but 9.48m from the cage.
         here = ui.minimap.position

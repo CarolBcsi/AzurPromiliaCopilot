@@ -150,6 +150,7 @@ def verify_south(board, target):
     direction = bearing(target, (119.548, 1226.024))
     turns = 0
     before_turn = None
+    tablet = None
     previous = row = None
     for _ in ui.loop(skip_first=False, timeout=Timer(24., count=3)):
         observed = _observation(board, target)
@@ -159,12 +160,13 @@ def verify_south(board, target):
         if (math.dist(here, SOUTH_STANCE) > .65 or not 1.4 <= math.dist(here, target[:2]) <= 2.35
                 or any(math.dist(here, p[:2]) <= 2.8 for p in (*board.tablets, *board.raised) if p != target)
                 or not _clear(board, here, _WEST_CORNERS[0], target)):
-            previous = row = None
+            previous = row = tablet = None
             continue
         steady = _steady(previous, observed)
         previous = observed
         error = angle_diff(direction, camera)
         if abs(error) > 22. and abs(angle_diff(camera, 310.)) > 6.:
+            tablet = None
             row = None
             if not steady:
                 continue
@@ -185,6 +187,19 @@ def verify_south(board, target):
         image = ui.device.image
         # A tracked distance (637m, y=523) is well below the action rows.
         rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image) if 300 <= r.center[1] <= 427]
+        if len(rows) == 2 and turns and game_lang() == 'cn':
+            from tasks.explore.minigames.monument_south import tablet_face
+
+            # At 15 degrees both the pressure switch and push prompt
+            # remain visible. Inspect the stone itself from this stance.
+            face = tablet_face(board, target, observed, rows)
+            if (face and steady and tablet and math.dist(face, tablet) <= 4.
+                    and image is ui.device.image):
+                logger.info(f'T13 pl=20385: verified tablet face at {face} from {here}')
+                return True
+            tablet, row = (face if image is ui.device.image else None), None
+            continue
+        tablet = None
         if (len(rows) != 1 or rows[0].ocr_text.strip() not in PUSH
                 or math.dist(rows[0].center, (808, 364)) > 8.
                 or parse_progress_pair(OCR_MONUMENT_PROGRESS.ocr_single_line(image)) != (0, 2)):

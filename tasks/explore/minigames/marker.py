@@ -29,7 +29,7 @@ def _tick(face):
     return None
 
 
-def _classify(crop):
+def _classify(crop, *, below=False):
     """Allow two pixels of minimap rounding, never search the rest of the map."""
     if (crop.shape != (25, 21, 3) or (crop.max(axis=2) < 45).mean() > .20):
         return None
@@ -41,6 +41,16 @@ def _classify(crop):
         _, score, _, (x, y) = cv2.minMaxLoc(np.maximum.reduce(scores))
         best.append((score, x, y))
     checked, pending = best
+    if below and checked[0] < .79:
+        # PL10164: from the eastern cliff, a white downward arrow
+        # replaces the tent's lower edge. Keep the two-pixel search
+        # and verify the tick separately from the changed silhouette.
+        from assets.explore.marker_lower.asset import MG_MARKER_LOWER_TICK
+
+        stamp = get_button(MG_MARKER_LOWER_TICK).templates[0].image_luma
+        _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(gray, stamp, cv2.TM_CCOEFF_NORMED))
+        if score >= .91 and score - pending[0] >= .12:
+            checked = score, x, y
     if max(checked[0], pending[0]) < .79 or abs(checked[0] - pending[0]) < .06:
         return None
     expected = checked[0] > pending[0]
@@ -72,7 +82,9 @@ def completed_marker(image, fix, spec):
         return None
     x = round(MINIMAP_CENTER[0] + MINIMAP_CENTER_OFFSET[0] + dx)
     y = round(MINIMAP_CENTER[1] + MINIMAP_CENTER_OFFSET[1] + dy)
-    return _classify(image[y - 12:y + 13, x - 10:x + 11])
+    below = (spec.id == 10164 and spec.type == 9 and spec.plane == 100000
+             and math.dist(fix.position, (384., -323.)) <= 3.)
+    return _classify(image[y - 12:y + 13, x - 10:x + 11], below=below)
 
 
 class MarkerConfirmation:

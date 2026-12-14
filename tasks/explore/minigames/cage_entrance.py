@@ -31,6 +31,10 @@ def _lane(ui, walk, start, end, hazards):
 
 def entrance_target(ui, target):
     """Keep the original trigger as the fallback, including all its obstacle and gate checks."""
+    if target.ref == 20398 and target.plane == 101000 and game_lang() == 'cn':
+        from tasks.explore.minigames.cage_north import north_target
+
+        return north_target(ui, target)
     original = escort_route_target(target)
     if (target.ref != 20399 or target.plane != 101000 or original == target or game_lang() != 'cn'
             or ui.nav_fly_has_stamina is not False or not ui._has_nav_context()

@@ -22,6 +22,44 @@ def test_blue_indicator_must_be_unique(point):
     assert first._marker(frame) == (None if point == 'duplicate' else point)
 
 
+def _bright_disc(pid):
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    x, y = (565, 158) if pid == 20116 else (626, 185)
+    patch = frame[y-10:y+10, x-12:x+12]
+    patch[:] = get_button(MG_RACE_SEED).templates[0].image
+    r, g, b = np.moveaxis(patch.astype(np.int16), 2, 0)
+    white = (b >= 215) & (g >= 171) & (r > 145) & (b-r < 80)
+    blue = (b-r >= 38) & (g-r > 19) & (b > 152) & (b-g > 8)
+    patch[~white & ~blue] = (130, 200, 248)
+    return frame, patch, (x, y)
+
+
+@pytest.mark.parametrize('pid', [20116, 20118])
+@pytest.mark.parametrize('bad', [
+    None, 'duplicate', 'shift', 'solid', 'centre', 'arch', 'first', 'wrong_course', 'grey',
+])
+def test_fris_bright_background_requires_a_distinct_arch_stroke_and_disc(pid, bad):
+    frame, patch, centre = _bright_disc(pid)
+    assert first._marker(frame) is None
+    if bad == 'duplicate':
+        frame[421:441, 661:685] = patch
+    if bad == 'shift':
+        frame = np.roll(frame, 7, axis=1)
+    if bad == 'solid':
+        patch[:] = (75, 135, 205)
+    if bad == 'centre':
+        patch[:8, 9:14] = (75, 135, 205)
+    if bad == 'arch':
+        patch[:, :6] = (75, 135, 205)
+    if bad == 'first':
+        pid = 10077
+    if bad == 'wrong_course':
+        pid = 20118 if pid == 20116 else 20116
+    if bad == 'grey':
+        patch[:] = patch.mean(axis=2, keepdims=True)
+    assert first._fris_start_marker(frame, pid) == (None if bad else centre)
+
+
 def _session(monkeypatch, pid, bad=None):
     course = race.Course.from_spec(minigame_spec(pid))
     ui, stick = Mock(), Mock()
@@ -175,4 +213,41 @@ def test_handoff_never_skips_the_second_orb(monkeypatch, pid, bad):
     ui.loop.side_effect = frames
     assert race._fly_race(ui, course, clock, stick, took_off=False) is (bad is None)
     assert later == ([] if bad in ('one', 'no_score') else list(range(2, 14)))
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [None, 'frozen', 'late_again', 'wild', 'control', 'late_score', 'no_progress'])
+def test_20118_slow_second_step_waits_for_a_fresh_fix_and_never_uses_the_old_frame(monkeypatch, bad):
+    ui, course, clock, stick = _session(monkeypatch, 20118)
+    fixes = [
+        (-310.82, 107.22), (-310.82, 107.21), (-310.83, 107.22), (-305.01, 107.23), (-305., 107.23),
+    ]
+    pulses = []
+
+    def frames(**kw):
+        for i, pos in enumerate(fixes):
+            ui.index = i
+            ui.elapsed += .7
+            if i == 4 and bad == 'no_progress':
+                pos = fixes[2]
+            ui.minimap.update.return_value = SimpleNamespace(
+                position=pos, local=True, plane=101000, camera=88., rotation=89., similarity=.98, inlier=.61)
+            ui.device.image[120:340, 280:460] = 45 * (3 if i == 4 and bad == 'frozen' else i)
+            if i == 4:
+                ui.field_kibo_plates.return_value = [1] if bad == 'wild' else []
+                ui.is_fly_up_locked.return_value = bad == 'control'
+            yield
+
+    def score(_, total):
+        if ui.index == 3 or (ui.index == 4 and bad == 'late_again'):
+            ui.elapsed += .72
+        return int(ui.index == 4 and bad == 'late_score')
+
+    ui.loop.side_effect = frames
+    ui.minimap.update.side_effect = None
+    monkeypatch.setattr(first, 'walk_pulse', lambda *args: pulses.append(ui.index))
+    monkeypatch.setattr(race, '_score', score)
+    assert first.fris_first(ui, course, clock, stick) is False
+    assert pulses == ([2, 4] if bad is None else [2])
+    stick.tap.assert_called_once_with(FLY_UP_BUTTON, contact=CONTACT_ACTION, wait_ms=380)
     ui._mg_claim_all_rewards.assert_not_called()

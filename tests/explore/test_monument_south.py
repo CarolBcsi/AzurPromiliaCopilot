@@ -61,6 +61,62 @@ def field(monkeypatch):
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'angle', 'hidden', 'drift', 'wrong_row', 'swapped', 'another', 'weak', 'late', 'single',
+    'frozen', 'gate', 'lost_health', 'wrong_floor', 'progress', 'locked', 'wild', 'wrong_tablet', 'no_turn',
+])
+def test_stone_is_independent_of_two_available_actions_and_cannot_trigger_a_click(field, monkeypatch, bad):
+    board, box, _ = field
+    ui = board.ui
+    ui.minimap.position = (118.72, 1221.52)
+    ui.frames = [60, 130, 195] if bad == 'single' else [60, 130, 195, 220 if bad != 'frozen' else 195]
+    stamp = south.get_button(south.MG_TABLET_FRONT).templates[0].image
+    ui.rows = [BoxedResult(PRESS.box, '推动', .999), BoxedResult(PUSH.box, '按压', .999)]
+    if bad == 'no_turn':
+        ui.yaw = 15.
+
+    def change(i):
+        if i < 2:
+            return
+        ui.yaw = 24. if bad == 'angle' else 15.
+        image = ui.device.image.copy()
+        dx = 10 if bad == 'drift' and i == 3 else 0
+        if bad != 'hidden':
+            image[195:294, 590+dx:676+dx] = stamp
+        ui.device.image = image
+        if bad == 'swapped':
+            ui.rows = [PUSH, PRESS]
+        if bad == 'another':
+            ui.rows = [*ui.rows, ALONE]
+        if bad == 'wrong_row':
+            ui.rows[1] = BoxedResult(PUSH.box, '退出', .999)
+        if bad == 'weak':
+            ui.rows[0] = BoxedResult(PRESS.box, '推动', .78)
+        if bad == 'late':
+            def refresh(_):
+                ui.device.image = ui.device.image.copy()
+                return '0/2'
+            monkeypatch.setattr(monument.OCR_MONUMENT_PROGRESS, 'ocr_single_line', refresh)
+        if bad == 'progress':
+            ui.count = '1/2'
+        if bad == 'gate':
+            ui.nav_gate_at.return_value = True
+        if bad == 'lost_health':
+            ui.hp_ratio.return_value = .7
+        if bad == 'wrong_floor':
+            ui.nav_height_here.return_value = 240.
+        if bad == 'locked':
+            ui.is_field_locked_on.return_value = True
+        if bad == 'wild':
+            monkeypatch.setattr(corner, '_protected', lambda _: True)
+        if bad == 'wrong_tablet':
+            board.solved = 1
+
+    ui.change = change
+    assert corner.verify_south(board, box) is (bad is None)
+    ui.device.touch_send.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
     'no_pin', 'no_unit', 'off_pin', 'outside', 'extra', 'wrong_action', 'second_push', 'misplaced', 'weak', None,
 ])
 def test_distance_must_cover_the_original_drag_origin(bad):
