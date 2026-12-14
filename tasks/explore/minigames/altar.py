@@ -529,6 +529,28 @@ def _interact_at_pillar(ui, spec, position, labels):
     return _press(ui, position, labels, entrance=entrance)
 
 
+def _entrance_fight(ui, spec, origin):
+    """PL10145: the Lv.9 伶牙狼 pack at the pillar attacks on arrival (12-13 22:07, 12-14 10:33).
+    Answer only enemies that already fight, as the guard objective does, then walk back."""
+    from tasks.combat.enemy import enemy_bars
+
+    if spec.type != 14 or spec.plane != 100000 or game_lang() != 'cn':
+        return False
+    # The bars come and go as the wolves circle: 10:33 showed none on arrival, one bar 2 s later.
+    for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=4)):
+        if (not ui.is_in_main() or _active(ui) or ui.field_special_kibo() is not None
+                or ui.appear(POPUP_CONFIRM)):
+            return False
+        if enemy_bars(ui.device.image) or ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo():
+            break
+    else:
+        return False
+    logger.info(f'T14 pl={spec.id}: enemies fight at the entrance, answering them first')
+    if ui.field_fight(timeout=90, provoke=False, shiny_action='abort') != 'win':
+        return False
+    return _walk(ui, spec, origin, 2.2)
+
+
 def _rotary(ui, spec, pos, before, goals=()):
     """Without a live response to a turn, never continue through the remaining combinations."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
@@ -639,7 +661,8 @@ def altar(ui, spec: MinigameSpec):
         return FAILED
     entered = not _active(ui)
     if entered:
-        if not _interact_at_pillar(ui, spec, origin, START_ALTAR):
+        if (not _interact_at_pillar(ui, spec, origin, START_ALTAR)
+                and not (_entrance_fight(ui, spec, origin) and _interact_at_pillar(ui, spec, origin, START_ALTAR))):
             return FAILED
         if not ui.is_in_main():
             ui._mg_dismiss_intro(start_drawer=True)

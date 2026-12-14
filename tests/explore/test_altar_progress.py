@@ -515,3 +515,32 @@ def test_10194_reads_the_prompt_from_the_ground_west_of_the_plinth(monkeypatch, 
     assert ui.clicks == (['开启'] if case in ('plinth', 'stand') else [])
     assert len(ui.moves) == (1 if case in ('plinth', 'stays') else 0)
     ui._mg_face_nearby.assert_not_called()
+
+
+@pytest.mark.parametrize('case', ['wolves', 'quiet', 'special', 'lost', 'jp'])
+def test_10145_answers_the_pack_that_attacks_at_the_entrance(monkeypatch, case):
+    """12-13 22:07 and 12-14 10:33: Lv.9 伶牙狼 with HP bars bit the hero at the pillar."""
+    import numpy as np
+
+    spec = minigame_spec(10145)
+    origin = spec.object_world_pos(spec.objects_by_tag('main')[0])
+    ui = _ui(spec)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.appear = lambda *a, **k: False
+    ui.is_combo = ui.is_auto_fighting = lambda: False
+    ui.is_field_combat = lambda: case != 'quiet' and not ui.field_fight.called
+    ui.field_special_kibo = lambda: 'rare' if case == 'special' else None
+    ui.field_fight = MagicMock(return_value='avoid' if case == 'lost' else 'win')
+    monkeypatch.setattr(altar, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
+    tries = []
+    monkeypatch.setattr(altar, '_interact_at_pillar', lambda *a: tries.append(a) or len(tries) > 1)
+    monkeypatch.setattr(altar, '_walk', lambda *a: True)
+    monkeypatch.setattr(altar, '_count', lambda *a, **k: None)
+    assert altar.altar(ui, spec) == FAILED
+    fought = case in ('wolves', 'lost')
+    assert ui.field_fight.call_count == fought
+    if fought:
+        assert ui.field_fight.call_args.kwargs == {'timeout': 90, 'provoke': False, 'shiny_action': 'abort'}
+    assert len(tries) == (2 if case == 'wolves' else 1)
+    assert all(t[2] == origin for t in tries)
