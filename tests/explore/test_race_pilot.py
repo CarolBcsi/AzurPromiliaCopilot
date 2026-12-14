@@ -46,7 +46,7 @@ class Rider:
         self.command = None
         self.lift = 0
         self.applied = (None, 0)
-        self.point = None
+        self.point = 0. if held else None
         self.pulses = []
         self.turns = 0
         self.closed = False
@@ -230,8 +230,7 @@ def test_pilot_tolerates_a_different_camera_and_misreads(fly, pl, variant):
 @pytest.mark.parametrize('pl', [20134, 10107, 12081])
 def test_pilot_presses_a_stick_held_from_the_countdown_again(fly, pl):
     rider, result, _ = fly(pl, held=True)
-    rider.point = 1.
-    assert result
+    assert result and not rider.held
 
 
 @pytest.mark.parametrize('pl', [10077, 10107, 20041, 12081])
