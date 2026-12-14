@@ -178,3 +178,82 @@ def ridge_nest_landing(ui, stop, landing, walker):
             return 'arrive'
         previous = stamp, here, sample.copy()
     return 'stuck'
+
+
+def rock_timeout_approach(ui, stop, walker):
+    """PL20320 only. Recheck a late touchdown on the dry shelf without issuing another move."""
+    from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
+    from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.cage_route import _level_passage_pad
+    from tasks.explore.minigames.camp_chest import _saddle_colour
+    from tasks.explore.minigames.camps import _close_plate, _protected
+    from tasks.explore.minigames.stronghold import progress
+    from tasks.explore.minigames.stronghold_facing import FirstView, _ground
+    from tasks.map.route.target import select_targets
+
+    spec = minigame_spec(20320)
+    if (game_lang() != 'cn' or not spec or stop.target != spec.to_route_target()
+            or stop.position != spec.pos[:2] or ui.minimap.plane != spec.plane
+            or not ui._has_nav_context() or ui.nav_fly_has_stamina is not False
+            or not ui.collectible_flight_enabled(spec.plane) or not ui.nav_fly_allowed(spec.plane)
+            or spec.plane not in ui._fly_plane_confirmed_set() or ui.minimap.position is None
+            or getattr(ui, '_last_fly_lip_target', None)):
+        return None
+    node = Teleport.instances.get(1010012)
+    if not node or not node.landing or not math.dist(ui.minimap.position, node.landing) <= 2.5:
+        return None
+    result = walker([], stop)
+    if result != 'timeout':
+        return result
+    # 00:44:38: the flight timed out at the last frame before
+    # dismount. A 1.47m distance alone cannot establish arrival.
+    observed = ui.minimap.position
+    late = (328.60, -106.90)
+    if observed is None or not math.dist(observed, late) <= .5:
+        return result
+    view = FirstView.for_site(spec)
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if not view or mesh is None or mesh.tags is None or mesh.vertex_y is None:
+        return result
+    nearby = select_targets(spec.plane, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
+    if not nearby or any(math.dist(observed, o.position) < 30. for o in nearby):
+        return result
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(5., count=3)):
+        image = ui.device.image
+        if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                or ui.appear(GET_REWARD) or ui.is_world_dead() or ui.nav_interrupted()
+                or ui.is_flying() or ui.is_mounted() or ui.is_fly_up_visible() or ui.nav_riding or ui.nav_flying
+                or ui.is_field_combat() or ui.is_combo() or ui.is_auto_fighting() or ui.is_field_locked_on()
+                or ui.joystick.is_down or _saddle_colour(image) != 'white' or not ui.is_hp_bar()
+                or boss_hp_ratio(image) is not None or boss_active_layer_ratio(image) is not None
+                or enemy_bars(image) or enemy_bars(cv2.addWeighted(image, 1.5, image, 0., -85.))):
+            return result
+        fix = ui.minimap.update(image, rotation=False)
+        p = fix.position
+        hp = ui.hp_ratio()
+        if (not fix.local or fix.plane != spec.plane or p is None or not all(map(math.isfinite, p))
+                or not (fix.similarity >= .9 and fix.inlier >= .58 and .8 <= hp <= 1.)
+                or math.dist(observed, p) > .35 or math.dist(p, late) > .5 or math.dist(p, stop.position) > 2.
+                or _protected(ui) or _close_plate(image)
+                or not _ground(ui, spec, p, view.guard, untracked=True)):
+            return result
+        y = _floor(mesh, p)
+        if (y is None or not _level_passage_pad(mesh, p, y)
+                or not _ground(ui, spec, p, spec.pos, untracked=True)):
+            return result
+        if progress(ui, 2) != (0, 0) or ui.device.image is not image:
+            return result
+        sample = cv2.resize(image[120:540, 240:1060], (103, 53), interpolation=cv2.INTER_AREA)
+        if previous:
+            old, health, scene = previous
+            if math.dist(p, old) > .2 or hp < health:
+                return result
+            if np.count_nonzero(cv2.absdiff(sample, scene).max(axis=2) > 10) >= 12:
+                ui.nav_height_set(y, p)
+                logger.info(f'T29 pl=20320: verified late landing at {p}, floor={y:.2f}m')
+                return 'arrive'
+        previous = p, hp, sample
+    return result

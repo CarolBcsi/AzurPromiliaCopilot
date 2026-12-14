@@ -458,6 +458,12 @@ class MonumentSquare:
             here = ui.minimap.result.position
             if push_aligned(here, step) and self._row(actions, click=click, push=step if actions == PUSH else None):
                 return True
+            if scale == 1. and click and actions == PUSH and self.spec.id == 20386 and game_lang() == 'cn':
+                from tasks.explore.minigames.monument_third import recover_third
+
+                recovered = recover_third(self, step)
+                if recovered is not None:
+                    return recovered
             logger.info(f'T13 pl={self.spec.id}: no aligned {actions} at {here}, expected {point[:2]}')
         return False
 

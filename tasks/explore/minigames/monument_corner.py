@@ -100,6 +100,20 @@ def _steady(previous, current):
             and np.count_nonzero(cv2.absdiff(current[2], previous[2]).max(axis=2) > 20) >= 8)
 
 
+def _past_bend(board, corners, here, gap):
+    """Use the next straight segment only if it passes through the current waypoint."""
+    # 00:34:10: a .90 m gap prompted a short pulse that only moved
+    # .08 m. The 4.03 m straight to the next bend passes within .04 m
+    # of this waypoint. The full new leg still needs _clear below.
+    if (board.spec.id != 20388 or corners[:2] != ((893.6, -12.9), (895., -15.7))
+            or not .8 < gap <= 1. or math.dist(here, (893.24, -12.07)) > .18
+            or board.raised != {(905.338, -17.86, 245.22)}
+            or (907.93, -7.359, 245.78) not in board.tablets):
+        return False
+    difference = angle_diff(bearing(here, corners[0]), bearing(here, corners[1]))
+    return abs(difference) <= 6. and gap * abs(math.sin(math.radians(difference))) <= .1
+
+
 def approach_corner(board, target):
     """Return True only for a new stationary reading beside the requested object. No interactions."""
     plan = _route(board, target)
@@ -125,7 +139,7 @@ def approach_corner(board, target):
         if pending is not None and gap > pending - .12:
             return False
         ui.nav_height_track(here)
-        if gap <= .8:
+        if gap <= .8 or _past_bend(board, corners, here, gap):
             corners = corners[1:]
             if not corners:
                 return 1. <= math.dist(here, target[:2]) <= 2.35

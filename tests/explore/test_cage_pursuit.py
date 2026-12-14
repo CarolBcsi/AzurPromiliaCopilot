@@ -230,6 +230,66 @@ def test_20399_review_cannot_turn_on_stale_arrival_or_unknown_objectives(monkeyp
     ui.field_fight.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'single', 'previous', 'twice', 'nonzero', 'wrong_goal', 'rescued', 'quiet', 'drift', 'other',
+    'frozen', 'lost', 'special', 'wild', 'locked', 'no_contact', 'late', 'different_view', 'replay',
+])
+def test_004740_ambiguous_second_counter_discards_both_reads_before_rechecking(monkeypatch, bad):
+    states = ['active', 'active', 'active']
+    if bad in ('special', 'wild', 'late', 'frozen'):
+        states[2] = bad
+    if bad == 'single':
+        states.pop()
+    if bad == 'no_contact':
+        states[2] = 'combo'
+    if bad == 'locked':
+        states[1] = 'lock'
+    if bad == 'quiet':
+        states[0] = 'quiet'
+    ui, spec, cage = _review(monkeypatch, 20399, states)
+    ui.camera = 90. if bad == 'different_view' else 60.8
+    if bad != 'other':
+        ui.pos = (904.01, 1081.67)
+    frames = ui.loop
+
+    def views(**kw):
+        for ui.index, frame in enumerate(frames(**kw)):
+            if ui.index == 2:
+                if bad == 'replay':
+                    ui.device.image[120:280, 240:420] = 40
+                if bad == 'drift':
+                    ui.pos = (904.30, 1081.67)
+                if bad == 'lost':
+                    ui.rescue = False
+            yield frame
+
+    ui.loop = views
+
+    def read(_):
+        if bad == 'previous':
+            return (0, 0, 0) if ui.index == 1 else (0, 1, 1)
+        if bad == 'twice' or ui.index == 0:
+            if bad == 'nonzero':
+                return 1, 0, 1
+            if bad == 'wrong_goal':
+                return 0, 2, 2
+            return 0, 0, 0
+        return 0, 1, 1
+
+    if bad == 'rescued':
+        monkeypatch.setattr(escort.OCR_RESCUED, 'ocr_single_line', lambda _: (1, 0, 1))
+    monkeypatch.setattr(escort.OCR_ESCORTED, 'ocr_single_line', read)
+    result = cage_pursuit.review_first_contact(ui, spec, cage, 140.)
+    if bad is None:
+        assert result == 'active' and ui.index == 2
+    else:
+        assert result == (SKIP if bad in ('wild', 'special') else FAILED)
+    ui.joystick.camera_turn.assert_not_called()
+    ui.joystick_hold.assert_not_called()
+    ui.device.click.assert_not_called()
+    ui.field_fight.assert_not_called()
+
+
 @pytest.mark.parametrize('pl,point,yaw,bars', [
     (20399, (898.04, 1079.84), 270., []),
     (20399, (900.5, 1081.5), 270., FAR),

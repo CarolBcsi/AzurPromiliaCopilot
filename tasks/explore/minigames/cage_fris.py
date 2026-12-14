@@ -83,6 +83,21 @@ def _west_stop(ui, spec, stop, walk, start, hazards):
     return replace(stop, position=WEST, target=replace(stop.target, position=WEST, height=y))
 
 
+def _precision_leg(ui, route_walk, start, stop, **kwargs):
+    """Keep the checked takeoff and landing in the same whole-route flight decision."""
+    # 00:48:08: a 1.5 m arrival becomes a run and a walk at the same
+    # destination. With only those two waypoints there is no route tail
+    # and the first, non-terminal run followed 105 ground via points.
+    # Preserve the measured departure as the first point on that line.
+    # goto() rechecks flight eligibility, gates, roof and travel time.
+    here = ui.minimap.position
+    if (here is None or not math.dist(here, start) <= .02 or not _permitted(ui)
+            or ui.is_mounted() or ui.is_field_locked_on() or ui.nav_gate_at(PLANE, here)
+            or not ui.nav_flight_clear_of_gates(PLANE, here, stop.position)):
+        return 'stuck'
+    return route_walk([start], stop, threshold=1.5, **kwargs)
+
+
 def approach_fris(ui, stop, route_walk):
     """Return None outside these two measured approaches. Never start, fight or award a rescue here."""
     target = getattr(stop, 'target', None)
@@ -124,7 +139,7 @@ def approach_fris(ui, stop, route_walk):
                 # flight lacks clearance, still braking before the bend.
                 return route_walk([], stop)
             logger.info(f'T28 pl=20399: brake before the western entrance at {WEST}')
-            result = route_walk([], final, threshold=1.5)
+            result = _precision_leg(ui, route_walk, start, final)
             if result == 'arrive' and (ui.minimap.position is None or not math.dist(ui.minimap.position, WEST) <= 1.65):
                 return 'stuck'
             return result
@@ -143,7 +158,7 @@ def approach_fris(ui, stop, route_walk):
                 or not _clear_flight(ui, PLANE, walk.mesh, BANK, pad, target.height)):
             return 'stuck'
         logger.info(f'T28 pl=20398: recheck the western bank at {BANK} before the northern approach')
-        result = route_walk([], RouteStop(BANK, 'via'), threshold=1.5, height=y)
+        result = _precision_leg(ui, route_walk, start, RouteStop(BANK, 'via'), height=y)
         if result != 'arrive':
             return result
         ui._mg_dismount()

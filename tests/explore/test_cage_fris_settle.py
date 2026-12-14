@@ -44,7 +44,8 @@ def test_20398_after_teleport_checks_the_western_bank_again(monkeypatch, bad):
     visited = []
 
     def follow(via, current, threshold, height=None):
-        assert not via and ui.FLY_DASH_REMAIN >= 80.
+        assert via == ([ALTAR_FIX] if current.is_via else [])
+        assert ui.FLY_DASH_REMAIN >= 80.
         visited.append(current.position)
         if current.is_via:
             assert current.position == fris.BANK and height == pytest.approx(177.27, abs=.05)

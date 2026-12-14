@@ -10,6 +10,7 @@ from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import enemy_bars
+from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.camp_chest import _saddle_colour
 from tasks.explore.minigames.camps import _close_plate, _protected
@@ -23,17 +24,18 @@ from tasks.map.world.world import FAILED, SKIP
 # These are observed standing positions and the floor height, not
 # the elevated object coordinates of the flying group.
 _STATIONS = {
-    20093: (214.70, ((885.78, 1117.26),)),
+    20093: (214.70, ((885.78, 1117.26), (883.10, 1117.25))),
     20094: (268.35, ((678.49, 1317.11), (676.80, 1319.60))),
-    20320: (263.56, ((329.35, -108.27),)),
+    20320: (263.56, ((329.35, -108.27), (328.60, -106.90))),
 }
 
 
-def _ground(ui, spec, position, guard):
+def _ground(ui, spec, position, guard, *, untracked=False):
     """Check both directions on the same dry shelf. This never approves a walk."""
     expected, stations = _STATIONS[spec.id]
+    minimum = 0. if untracked and spec.id == 20320 and guard == spec.pos else 1.8
     if (min(math.dist(position, p) for p in stations) > .65
-            or not 1.8 <= math.dist(position, guard[:2]) <= 7.):
+            or not minimum <= math.dist(position, guard[:2]) <= 7.):
         return False
     walk = ui.nav_walk(spec.plane)
     mesh = getattr(walk, 'mesh', None)
@@ -42,7 +44,14 @@ def _ground(ui, spec, position, guard):
     start, end = position, guard[:2]
     y = _floor(mesh, start)
     tracked = ui.nav_height_here(start)
-    if (y is None or tracked is None or not abs(y-tracked) <= 1.25 or not abs(y-expected) <= .3
+    # World.goto sets the declared elevation of a reached pin. These
+    # three pins float 4.3–6.1m above a unique dry surface. An arbitrary
+    # stale estimate cannot substitute for either the pin or the floor.
+    pin = (tracked == spec.pos[2] and ui.nav_height == tracked and ui.nav_height_at is not None
+           and math.dist(ui.nav_height_at, position) <= 2.25)
+    if (y is None or (tracked is None and not untracked)
+            or (tracked is not None and not pin and not abs(y-tracked) <= 1.25)
+            or not abs(y-expected) <= .3
             or (spec.id != 20320 and not _upper(mesh, start, spec.id))):
         return False
     last = y
@@ -85,6 +94,7 @@ class FirstView:
         self.guard = guard
         self.previous = None
         self.sent = None
+        self.flyby = None
         self.finished = False
 
     def observe(self, ui, state, deadline):
@@ -92,12 +102,12 @@ class FirstView:
         if self.finished:
             return None
         now = time.monotonic()
-        if state is None and self.sent is None:
+        if state is None and self.sent is None and self.flyby is None:
             self.previous = None
             return None
         self.finished = True
         before = self.sent is None
-        stop = None if before and self.previous is None else FAILED
+        stop = None if before and self.previous is None and self.flyby is None else FAILED
         image = ui.device.image
         if (state != (0, 0) or not ui._has_nav_context() or now >= deadline
                 or getattr(image, 'shape', None) != (720, 1280, 3) or _saddle_colour(image) != 'white'
@@ -107,8 +117,12 @@ class FirstView:
                 or ui.is_world_dead() or not ui.is_hp_bar() or boss_hp_ratio(image) is not None
                 or boss_active_layer_ratio(image) is not None):
             return stop
-        if before and (ui.is_combo() or ui.is_field_combat() or enemy_bars(image)
-                       or enemy_bars(cv2.addWeighted(image, 1.5, image, 0., -85.))):
+        bars = enemy_bars(image)
+        high = (self.spec.id == 20094 and before and len(bars) == 1
+                and bars[0].y <= ENEMY_TOP_BAR_Y and bars[0].h <= FAR_BAR_HEIGHT)
+        if (before and self.flyby is None and not high
+                and (ui.is_combo() or ui.is_field_combat() or bars
+                     or enemy_bars(cv2.addWeighted(image, 1.5, image, 0., -85.)))):
             return None
         fix = ui.minimap.update(image, rotation=False)
         if _protected(ui) or _close_plate(image):
@@ -123,8 +137,42 @@ class FirstView:
         yaw = fix.camera
         error = angle_diff(bearing(p, self.guard), yaw + GotoController.CONE_OFFSET)
         sample = cv2.resize(image[120:540, 240:1060], (103, 53), interpolation=cv2.INTER_AREA)
+        if high or self.flyby is not None:
+            # 00:41:51. A single high bar vanished on the second HUD
+            # read. Do not convert that first quiet frame into a walk.
+            if self.flyby is None:
+                self.flyby = now, p, hp
+                self.previous = None
+                logger.info('T29 pl=20094: holding position after a high flyby')
+            started, origin, health = self.flyby
+            if now-started >= 4. or math.dist(p, origin) > .35 or hp < health:
+                return FAILED
+            if (bars or ui.is_combo() or ui.is_field_combat()
+                    or enemy_bars(cv2.addWeighted(image, 1.5, image, 0., -85.))):
+                self.previous = None
+            elif self.previous is None:
+                self.previous = p, yaw, sample
+            else:
+                position, angle, old = self.previous
+                if math.dist(p, position) > .2 or abs(angle_diff(yaw, angle)) > 6.:
+                    return FAILED
+                if np.count_nonzero(cv2.absdiff(sample, old).max(axis=2) > 10) >= 12:
+                    # Hand a fresh pair back to the unmodified solver.
+                    return 'wait'
+            self.finished = False
+            return 'wait'
         if before:
-            if not 75. <= abs(error) <= 165. or deadline-now < 5.:
+            west = self.spec.id == 20093 and math.dist(p, (883.10, 1117.25)) <= .28
+            if west:
+                # 00:40:55: the western landing sees the same shelf
+                # from 69–71° off axis. Verify a separate inner ring.
+                from tasks.explore.minigames.race_fris_cone import _inner_cone
+
+                inner = _inner_cone(ui.minimap, image, fix)
+                if (inner is None or not abs(angle_diff(yaw, inner)) <= 3.
+                        or not -75. <= error <= -65. or not 78. <= yaw <= 86.):
+                    return stop
+            if (not west and not 75. <= abs(error) <= 165.) or deadline-now < 5.:
                 return None
         else:
             stamp, origin, initial, health, old = self.sent
@@ -153,6 +201,8 @@ class FirstView:
             checked = time.monotonic()
             if checked-now > .6 or checked >= deadline or image is not ui.device.image:
                 return FAILED
+            if ui.nav_height_here(p) == self.spec.pos[2]:
+                ui.nav_height_set(_floor(ui.nav_walk(self.spec.plane).mesh, p), p)
             turn = max(-110., min(110., error*.68))
             logger.info(f'T29 pl={self.spec.id}: face the upper guard from {p}, turn {turn:.1f}°')
             ui.joystick.camera_turn(turn)

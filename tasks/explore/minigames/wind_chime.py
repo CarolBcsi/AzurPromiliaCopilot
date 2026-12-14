@@ -1,5 +1,6 @@
 """Wind chimes. Follow the short segments between the actual flowers, on foot."""
 import math
+import time
 from types import SimpleNamespace
 
 import cv2
@@ -84,8 +85,10 @@ def _read_entry(ui, spec, start, timeout, *, turned=False):
     from tasks.explore.minigames.wind_shore import shore_badge
 
     previous = None
+    high = None
     glimpsed = False
     for _ in ui.loop(skip_first=False, timeout=timeout):
+        prior_high, high = high, None
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
         if ui.appear(MG_STRONGHOLD_TREASURE) or ui.is_field_combat() or ui.is_combo():
@@ -101,7 +104,9 @@ def _read_entry(ui, spec, start, timeout, *, turned=False):
         height = ui.nav_height_here(fix.position)
         if height is not None and abs(height - start[2]) > 3.:
             return FAILED
-        hit = find_safe_interact_row(ui.device.image, keywords=ENTRY_ROWS)
+        image = ui.device.image
+        stamp = time.monotonic()
+        hit = find_safe_interact_row(image, keywords=ENTRY_ROWS)
         if not hit:
             previous = None
             continue
@@ -110,13 +115,34 @@ def _read_entry(ui, spec, start, timeout, *, turned=False):
         if hit[0] not in ENTRY_ROWS:
             return SKIP
         glimpsed = True
+        elevated = False
+        if (not turned and hit[0] == '调查' and spec.id in (10114, 20215, 20219) and game_lang() == 'cn'
+                and getattr(ui, '_has_nav_context', lambda: False)() is True):
+            from tasks.explore.minigames.wind_contact import _fresh
+            from tasks.explore.minigames.wind_high_badge import high_badge, high_pair
+
+            badge = high_badge(image)
+            if badge is not None:
+                if image is not ui.device.image or time.monotonic() - stamp > 1.25:
+                    return SKIP
+                high = stamp, fix, badge, _fresh(image, None)
+                if prior_high is None:
+                    previous = hit[0]
+                    continue
+                if not high_pair(ui, spec, start, prior_high, fix, image, badge, stamp):
+                    return SKIP
+                elevated = True
+            elif prior_high is not None:
+                # Do not let a disappearing tent fall through to a direct click.
+                return SKIP
         if previous == hit[0]:
             if (spec.id == 10191 and game_lang() == 'cn'
                     and getattr(ui, '_has_nav_context', lambda: False)() is True
                     and (hit[0] != '调查' or not _sprite_badge(ui.device.image))):
                 return SKIP
             if (hit[0] == '调查' and spec.id in (10114, 10191, 20215, 20219) and game_lang() == 'cn'
-                    and (_sprite_badge(ui.device.image) or (spec.id == 20219 and shore_badge(ui.device.image)))):
+                    and (elevated or _sprite_badge(ui.device.image)
+                         or (spec.id == 20219 and shore_badge(ui.device.image)))):
                 if (fix.plane != spec.plane or ui.field_special_kibo() is not None or ui.field_kibo_plates()
                         or _close_plate(ui.device.image) or enemy_bars(ui.device.image)):
                     return SKIP

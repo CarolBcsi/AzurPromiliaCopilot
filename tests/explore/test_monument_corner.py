@@ -112,6 +112,61 @@ def test_short_steps_reach_an_isolated_inspection_without_jumping(monkeypatch, p
     board.ui.device.click.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', [None, 'gate', 'layer', 'protected', 'stalled'])
+def test_003410_western_straight_replaces_a_redundant_pulse_only_on_a_clear_leg(monkeypatch, bad):
+    board, target, _ = _session(monkeypatch, 20388)
+    ui = board.ui
+    ui.minimap.position = (891.46, -10.52)
+    ui.yaw = 349.
+    path = [(890.86, -11.24), (892.31, -12.15), (893.24, -12.07)]
+    advance = corner.walk_pulse.side_effect
+    sent = []
+
+    def pulse(device, direction, ms):
+        sent.append((direction, ms))
+        if len(sent) <= len(path):
+            ui.minimap.position = path[len(sent)-1]
+            if len(sent) == 3:
+                ui.yaw = 352.
+                if bad == 'gate':
+                    ui.nav_gate_at.side_effect = lambda plane, p: p == (895., -15.7)
+                if bad == 'layer':
+                    ui.nav_height_here.return_value = 233.98
+                if bad == 'protected':
+                    monkeypatch.setattr(corner, '_protected', lambda _: True)
+            return
+        if bad != 'stalled':
+            advance(device, direction, ms)
+
+    corner.walk_pulse.side_effect = pulse
+    assert corner.approach_corner(board, target) is (bad is None)
+    if bad not in (None, 'stalled'):
+        assert len(sent) == 3
+    else:
+        heading = corner.bearing(path[-1], (895., -15.7)) - 352. - GotoController.CONE_OFFSET
+        assert sent[3] == (pytest.approx(heading), 900)
+        if bad == 'stalled':
+            assert len(sent) == 4
+        else:
+            assert math.dist(ui.minimap.position, target[:2]) <= 2.35
+    ui.device.click.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+
+
+@pytest.mark.parametrize('point,expected', [
+    ((893.24, -12.07), True), ((893.30, -12.12), True), ((893.40, -12.07), False),
+    ((893.24, -11.91), False), ((893.42, -12.12), False),
+])
+def test_003410_only_the_middle_bend_on_the_measured_line(monkeypatch, point, expected):
+    board, target, _ = _session(monkeypatch, 20388)
+    _, route = corner._route(board, target)
+    gap = math.dist(point, route[1])
+    assert corner._past_bend(board, route[1:], point, gap) is expected
+    assert not corner._past_bend(board, route, point, gap)
+    board.raised.add(target)
+    assert not corner._past_bend(board, route[1:], point, gap)
+
+
 @pytest.mark.parametrize('pl', [20385, 20386, 20388])
 @pytest.mark.parametrize('bad', ['layer', 'plate', 'popup', 'gate', 'inactive', 'combat', 'jump', 'blocked', 'frozen'])
 def test_stop_after_a_single_interrupted_step(monkeypatch, pl, bad):

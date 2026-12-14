@@ -344,6 +344,7 @@ def _start(ui, spec, dummy):
 
 def defend_scarecrow(ui, spec):
     from tasks.explore.minigames.scarecrow_pace import GuardPace
+    from tasks.explore.minigames.scarecrow_wheat import same_bar, wheat_bar
 
     dummy = spec.objects_by_tag('dummy')
     chest = spec.objects_by_tag('chest')
@@ -387,11 +388,14 @@ def defend_scarecrow(ui, spec):
     last_fix = None
     check_drift = spec.id == 20396 and game_lang() == 'cn'
     pace = GuardPace(spec, anchor, radius)
+    check_wheat = spec.id == 20356 and pace.layout and game_lang() == 'cn'
+    wheat = None
     returned_at = None
     waited = False
     try:
         for _ in ui.loop(skip_first=False, timeout=guard + interval + 24):
             now = time.monotonic()
+            prior_wheat, wheat = wheat, None
             prior_fix, last_fix = last_fix, None
             if ui.appear(POPUP_CONFIRM) or (deadline is None and now - start > 20):
                 return FAILED
@@ -522,6 +526,23 @@ def defend_scarecrow(ui, spec):
             if (not auto and not bars and check_drift and manual
                     and last_bar is not None and now - last_bar <= 2.):
                 bars = _wheat_pair(frame)
+            # 00:57:08: a flier crossed behind the party column and
+            # subsequent bars vanished against the wheat. Only resume a
+            # live combo after two independent sightings under the lock.
+            if (check_wheat and manual and not auto and not bars
+                    and getattr(frame, 'shape', None) == (720, 1280, 3)
+                    and fix.similarity >= .85 and fix.inlier >= .5 and ui.is_combo() and ui.is_field_locked_on()):
+                bar = wheat_bar(frame)
+                if bar is not None and frame is ui.device.image and time.monotonic() - now <= .7:
+                    wheat = now, bar, frame[120:540:8, 240:1060:8].copy()
+                    if not same_bar(prior_wheat, wheat):
+                        ui.control_release()
+                        seen = quiet = 0
+                        last_bar = last_camera = None
+                        continue
+                    if not seen:
+                        logger.info(f'T23 pl=20356: confirmed fire bar over the wheat at {bar.center}')
+                    bars = [bar]
             prior_camera, last_camera = last_camera, fix.camera
             if not bars:
                 seen = 0
@@ -555,7 +576,7 @@ def defend_scarecrow(ui, spec):
             # recent bar sightings, and can never authorise input without a bar.
             linked = seen == 1 and manual and last_bar is not None and now - last_bar <= 2. and ui.is_combo()
             last_bar = now
-            if seen < 2 and not linked:
+            if seen < 2 and not linked and wheat is None:
                 continue
             if not manual:
                 manual = True

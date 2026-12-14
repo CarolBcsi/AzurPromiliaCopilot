@@ -14,6 +14,50 @@ from tests.explore.test_wind_melody import _session
 SOUTH = (-471.61, -257.52)
 
 
+def _after_light():
+    a = np.full((720, 1280, 3), (40, 62, 55), np.uint8)
+    a[154:266, 596:601] = (51, 75, 88)
+    a[174:258, 596:601] = (51, 75, 100)
+    a[235:258, 596:601] = (56, 88, 132)
+    a[154:266, 598, 2] += 6
+    a[283:328, 584:599] = (57, 145, 82)
+    a[280:288, 570:576] = (238, 241, 134)
+    a[281:287, 582:588] = (238, 241, 134)
+    return a
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'angle', 'place', 'one', 'missing', 'extra', 'weak', 'plant', 'marker', 'other_column',
+    'global', 'moved', 'short', 'frozen_peak', 'wrong_light',
+])
+def test_fading_shoreline_column_needs_prior_full_light_and_two_yellow_sparks(bad):
+    a = _after_light()
+    fix = SimpleNamespace(plane=101000, local=True, camera=115., position=(-473.26, -255.90))
+    old = SimpleNamespace(plane=101000, local=bad != 'global', camera=115.,
+                          position=(-473.26, -255.90) if bad != 'moved' else (-473.01, -255.90))
+    if bad == 'angle':
+        fix.camera = 120.
+    if bad == 'place':
+        fix.position = old.position = (-472.6, -256.)
+    if bad == 'one':
+        a[280:289, 566:577] = 90
+    if bad == 'extra':
+        a[283:290, 554:564] = (245, 237, 130)
+    if bad == 'weak':
+        a[154:266, 596:601, 2] = 86
+    if bad == 'plant':
+        a[283:332, 561:609] = 42
+    if bad == 'short':
+        a[154:218, 590:606] = 100
+    if bad == 'frozen_peak':
+        a[154:266, 596:601] = (130, 162, 241)
+    if bad == 'wrong_light':
+        a[281:287, 582:588] = (238, 241, 238)
+    last = (old, (618 if bad == 'other_column' else 600, 324, False), 1.)
+    result = shore.fading_first(a, fix, 617 if bad == 'marker' else 586, None if bad == 'missing' else last)
+    assert result == ((598, 324, True) if bad is None else None)
+
+
 def _tent():
     a = np.full((720, 1280, 3), (30, 65, 72), np.uint8)
     a[348:408, 868:934] = 224

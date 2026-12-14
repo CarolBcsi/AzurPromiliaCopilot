@@ -62,6 +62,45 @@ def shore_badge(image):
     return bool(610 <= red[region].sum() <= 1380 and 1120 <= white[region].sum() <= 3420)
 
 
+def fading_first(image, fix, expected, last):
+    """Confirm a single full column with its fading light beside the first shoreline plant."""
+    if (last is None or not last[0].local or not fix.local or last[0].plane != 101000 or fix.plane != 101000
+            or not 583 <= expected <= 594 or not 593 <= last[1][0] <= 606 or not 312 <= last[1][1] <= 333
+            or math.dist(fix.position, (-473.26, -255.89)) > .24
+            or math.dist(last[0].position, fix.position) > .16 or abs(angle_diff(fix.camera, 115.)) > 3.
+            or abs(angle_diff(last[0].camera, fix.camera)) > 3.
+            or getattr(image, 'shape', None) != (720, 1280, 3)):
+        return None
+    # 00:53:30. The beam at x=598 dimmed on the second view.
+    # Its base was still lit and the two yellow points moved down together.
+    blue = image[154:266, 584:610].astype(np.int16)
+    excess = blue[:, :, 2] - blue[:, :, 1]
+    means = excess.mean(axis=0)
+    column = int(np.argmax(means))
+    if (not 10 <= column <= 18 or not 23 <= means[column] <= 36
+            or abs(584+column-last[1][0]) > 5):
+        return None
+    profile = excess[:, column-2:column+3].mean(axis=1)
+    if (not 72 <= np.count_nonzero(profile > 18) <= 100
+            or not 13 <= np.count_nonzero(profile > 33) <= 35):
+        return None
+    r, g, b = cv2.split(image[252:307, 552:604].astype(np.int16))
+    lights = (r > 174) & (g > 203) & (b < 170) & (g-b > 56) & (r-b > 36)
+    blobs = [(x, y, w, h, area) for x, y, w, h, area in
+             cv2.connectedComponentsWithStats(lights.astype(np.uint8))[2][1:].tolist() if area >= 8]
+    if len(blobs) != 2:
+        return None
+    left, right = sorted(blobs)
+    if (not 15 <= left[0] <= 22 or not 8 <= right[0]-left[0] <= 15 or abs(left[1]-right[1]) > 3
+            or not all(23 <= y <= 43 and 4 <= w <= 11 and 5 <= h <= 12 and 18 <= n <= 63
+                       for _, y, w, h, n in blobs)):
+        return None
+    r, g, b = cv2.split(image[283:332, 561:609].astype(np.int16))
+    if not 490 <= np.count_nonzero((g-r > 30) & (g-b > 10) & (g > 80)) <= 900:
+        return None
+    return 584 + column, 324, True
+
+
 def _shore_camera(tracker, image, fix):
     """A bright stream flipped the outer cone by 155 degrees. Refit two inner bands in place."""
     if not isinstance(tracker, MinimapTracker):

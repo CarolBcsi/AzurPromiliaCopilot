@@ -99,6 +99,7 @@ def review_first_contact(ui, spec, cage, deadline):
         return FAILED
     until = min(deadline, escort.time.monotonic() + 8.)
     previous = turned = anchor = None
+    unreadable = None
     resampled = False
     arrival_hp = None
     for _ in ui.loop(skip_first=False, timeout=(8., 2)):
@@ -137,6 +138,10 @@ def review_first_contact(ui, spec, cage, deadline):
             return FAILED
         close = any(b.h > FAR_BAR_HEIGHT or b.y >= 300 for b in bars)
         active = fighting and close
+        if unreadable is not None and (not active or ui.is_field_locked_on()
+                                       or math.dist(anchor, fix.position) > .2
+                                       or abs(angle_diff(fix.camera, unreadable[1])) > 6.):
+            return FAILED
         if (not active and (fighting or bars or ui.is_auto_fighting() or ui.is_field_locked_on())
                 or turned is not None and (abs(angle_diff(fix.camera, turned)) < 15. or abs(error) > 30.)):
             previous = None
@@ -144,9 +149,25 @@ def review_first_contact(ui, spec, cage, deadline):
         sample = image[120:540:8, 240:1060:8]
         if previous and np.count_nonzero(cv2.absdiff(sample, previous[0]).max(axis=2) > 20) < 8:
             continue
-        if (escort.OCR_RESCUED.ocr_single_line(image) != (0, 1, 1)
-                or escort.OCR_ESCORTED.ocr_single_line(image) != (0, 1, 1)
-                or escort.time.monotonic() >= until):
+        if unreadable is not None and np.count_nonzero(cv2.absdiff(sample, unreadable[0]).max(axis=2) > 20) < 8:
+            continue
+        if escort.OCR_RESCUED.ocr_single_line(image) != (0, 1, 1):
+            return FAILED
+        escorted = escort.OCR_ESCORTED.ocr_single_line(image)
+        if escort.time.monotonic() >= until or image is not ui.device.image:
+            return FAILED
+        if escorted != (0, 1, 1):
+            # 00:47:40: foliage under the second slash read "071" after
+            # two clean 0/1 pairs at this stop. Never interpret the text
+            # as a count. Only wait once for two new, independent pairs.
+            if (escorted == (0, 0, 0) and unreadable is None and spec.id == 20399
+                    and active and not resampled and turned is None and not ui.is_field_locked_on()
+                    and math.dist(fix.position, (904.01, 1081.67)) <= .25
+                    and abs(angle_diff(fix.camera, 61.)) <= 6.
+                    and fix.similarity >= .92 and fix.inlier >= .55):
+                unreadable = sample.copy(), fix.camera
+                previous = None
+                continue
             return FAILED
         if previous and previous[1] == active and abs(angle_diff(previous[2], fix.camera)) <= 7.:
             if active:

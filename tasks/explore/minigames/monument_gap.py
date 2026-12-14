@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 from alasio.logger import logger
 
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.kibo.plate.asset import KIBO_PLATE_ICON
 from module.base.button import get_button
 from module.base.lang import game_lang
@@ -32,6 +32,8 @@ NORTH_PAD = (987.5, 1378.)
 # 23:47:45–50: a Lv.62 alert appeared over the broken wall when we
 # reached (988.70,1376.60). Stay west until past that stretch.
 _PAD_ROUTE = ((986.6, 1374.6), (988., 1373.), (990.95, 1373.45), _NORTHEAST[-1])
+_WEST_ROW = (988.58, 1372.53)
+_WEST_STEP = (989.48, 1372.14)
 _SOUTH = (988.9, 1364.)
 _ALTAR = (676.564, 1096.729)
 
@@ -199,6 +201,50 @@ def _alert_plate(image):
     return False
 
 
+def _west_row(board, fix, image, stamp):
+    """Observe the sole prompt on the northwest side. This never authorizes a push."""
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    ui = board.ui
+    if (ui.appear(GET_REWARD) or ui.is_world_dead() or ui.is_fly_up_visible() or ui.joystick.is_down
+            or not (fix.similarity >= .85 and fix.inlier >= .75)
+            or not .98 <= ui.hp_ratio() <= 1. or not abs(angle_diff(fix.camera, 54.)) <= 6.):
+        return None
+    tracked = ui.nav_height_here(fix.position)
+    if tracked is None or not abs(tracked - 171.88) <= .45:
+        return None
+    rows = OCR_MG_INTERACT.detect_and_ocr(image)
+    if (len(rows) != 1 or rows[0].ocr_text.strip() != '开启玩法'
+            or not getattr(rows[0], 'score', 0.) >= .96
+            or not math.dist(rows[0].center, (824, 364)) <= 7.
+            or image is not ui.device.image or time.monotonic() - stamp > 1.25):
+        return None
+    return rows[0]
+
+
+def _west_arrived(board, origin, here, box):
+    """The short step must close the original gap on dry ground, clear of the other tablets."""
+    distance = math.dist(origin, here)
+    if (not .3 <= distance <= 1.2 or math.dist(here, _WEST_STEP) > .62
+            or not 1.4 <= math.dist(here, box[:2]) <= 2.35
+            or math.dist(origin, box[:2]) - math.dist(here, box[:2]) < .16
+            or abs(angle_diff(bearing(origin, here), bearing(origin, _WEST_STEP))) > 13.):
+        return False
+    ui, spec = board.ui, board.spec
+    walk = ui.nav_walk(spec.plane)
+    line = walk.line(origin, here)
+    if line.water or line.steep or line.is_blocked or not ui.nav_flight_clear_of_gates(spec.plane, origin, here):
+        return False
+    for p in (origin, *_samples(origin, here, .12)):
+        y = _floor(walk.mesh, p)
+        if (y is None or abs(y - box[2]) > .45 or math.dist(p, _SOUTH) < 7.
+                or ui.nav_gate_at(spec.plane, p)
+                or any(math.dist(p, t[:2]) < (1.4 if t[:2] == box[:2] else 3.) for t in board.tablets)):
+            return False
+    route = walk.mesh.route(origin, here, heights=(_floor(walk.mesh, origin), y), radius=.15)
+    return route.status == 'mesh' and route.points == [here] and not hasattr(route.points[0], 'kind')
+
+
 def start_from_east(board, step):
     """PL20389: approach the exposed first tablet before entering the gap between three stones."""
     from tasks.explore.minigames.monument import _switch_leg
@@ -265,9 +311,11 @@ def start_from_east(board, step):
             return False
     moved = False
     last = pending = None
+    west = seen = None
     steps = 0
     quiet_deadline = time.monotonic() + 4.
     for _ in ui.loop(skip_first=False, timeout=54. if north else 12.):
+        stamp = time.monotonic() if pad and steps else None
         image = ui.device.image
         if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or board._active()
                 or ui.appear(POPUP_CONFIRM) or ui.is_flying() or ui.is_mounted() or ui.is_field_combat()
@@ -302,6 +350,52 @@ def start_from_east(board, step):
                 return False
             previous = None
             continue
+        # 00:38:51–54: the row was visible on the near side of the
+        # pavement. A 900 ms east step lost the prompt before the next
+        # turn, then stalled. The starting gap of 2.6 m is too far to
+        # click. Use the row only to choose a shorter approach.
+        close = (pad and route == _PAD_ROUTE[-2:] and steps and math.dist(here, _WEST_ROW) <= .15
+                 and 2.4 < math.dist(here, box[:2]) <= 2.8 and fix.camera is not None
+                 and fix.similarity >= .85 and fix.inlier >= .75 and hp >= .98)
+        if west is not None or close:
+            from tasks.explore.minigames.monument_corner import _steady
+            from tasks.map.control.waypoint import MotionModel
+
+            if (fix.camera is None or not math.isfinite(fix.camera) or math.dist(here, _SOUTH) < 7.
+                    or math.dist(here, last) > 2. or not _northern_leg(board, _WEST_ROW, _WEST_STEP, box[2])):
+                return False
+            if west is not None and not _west_arrived(board, west, here, box):
+                return False
+            row = _west_row(board, fix, image, stamp)
+            if row is None:
+                return False
+            current = here, fix.camera, image[120:540:8, 240:1060:8].copy()
+            if (seen is None or not 0. < stamp - seen[0] <= 2. or not _steady(seen[1], current)
+                    or math.dist(row.center, seen[2]) > 5.):
+                seen = stamp, current, row.center
+                previous = None
+                continue
+            if west is not None:
+                if image is not ui.device.image or time.monotonic() - stamp > 1.25:
+                    return False
+                logger.info(f'T13 pl=20389: verified isolated northwest start at {here}')
+                ui.device.click(row.button)
+                return True
+            if (steps >= 14 or pending is None or math.dist(here, route[0]) > pending - .12
+                    or not _northern_leg(board, here, _WEST_STEP, box[2])):
+                return False
+            distance = math.dist(here, _WEST_STEP)
+            ms = min(520, round((distance - .36) * 1000 / MotionModel.WALK_SPEED))
+            if not 300 <= ms <= 520 or image is not ui.device.image or time.monotonic() - stamp > 1.25:
+                return False
+            logger.info(f'T13 pl=20389: short approach from the northwest at {here}, {ms}ms')
+            walk_pulse(ui.device, bearing(here, _WEST_STEP) - fix.camera - GotoController.CONE_OFFSET, ms)
+            ui._mg_settle(.45)
+            west = last = here
+            steps += 1
+            seen = previous = None
+            continue
+        seen = None
         if route:
             from tasks.explore.minigames.monument_corner import _steady
             from tasks.map.control.waypoint import MotionModel

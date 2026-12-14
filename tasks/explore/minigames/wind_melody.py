@@ -234,6 +234,13 @@ class Melody:
                 previous = sounded = None
                 continue
             columns = _columns(image)
+            if not columns and not index and self.spec.id == 20219 and previous and game_lang() == 'cn':
+                from tasks.explore.minigames.wind_shore import fading_first
+
+                if 0. < observed - previous[2] <= 1.6:
+                    fading = fading_first(image, fix, x, previous)
+                    if fading:
+                        columns = [fading]
             # At 12:25:42 the sprite was already showing flower 2. At 12:25:48
             # the player touched flower 1 and purple notes rose over it. The
             # demonstration was long gone by the time the camera faced flower 2.
@@ -289,7 +296,7 @@ class Melody:
                     and 4.5 <= math.dist(fix.position, flower[:2]) <= 10.5):
                 u, v = beam[:2]
                 late = observed, fix, beam, image[v-67:v+70, u-62:u+62].copy()
-            previous = fix, beam
+            previous = fix, beam, observed
         if late is not None:
             return self._confirm_late_beam(anchor, index, *late)
         return None

@@ -298,6 +298,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 self._wind_node_review = stop, time.monotonic()
                 logger.info('T06 pl=10113: recheck the lower tent from the current node')
                 return 'arrive'
+        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 29 and target.ref == 20320
+                and not via and threshold is None and height is None and game_lang() == 'cn'):
+            from tasks.explore.minigames.stronghold_arrival import rock_timeout_approach
+
+            result = rock_timeout_approach(self, stop, super().route_walk)
+            if result is not None:
+                return result
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 29 and target.ref in (11017, 11021)
                 and not via and threshold is None and height is None and game_lang() == 'cn'):
             from tasks.explore.minigames.stronghold_arrival import arrival_height, brake_touchup

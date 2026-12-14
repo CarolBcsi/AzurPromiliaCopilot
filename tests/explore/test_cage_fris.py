@@ -2,7 +2,7 @@
 import math
 from dataclasses import replace
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -12,6 +12,7 @@ from tasks.explore.minigames.dulu import _flank_clearance
 from tasks.explore.minigames.runner import WorldMinigames
 from tasks.map.route.planner import RouteStop
 from tasks.map.route.walk import load_walk
+from tasks.map.world.world import World
 
 RETURN = (908.2, 1083.34)
 
@@ -47,6 +48,74 @@ def _checked(ui, spec, point):
     return cage_pursuit._guard_view(ui, spec, ui.nav_walk(101000), fix, trigger, guard, spec.pos)
 
 
+@pytest.mark.parametrize('pid', [20398, 20399])
+def test_004808_precision_target_is_rechecked_for_flight_before_ground_mount(monkeypatch, pid):
+    """Run the actual World.route_walk and MapControl.goto up to the device boundary."""
+    ui, _, stop = _session(monkeypatch, pid)
+    start = (676.77, 1096.59)
+    ui.minimap.position = start
+    walk = ui.nav_walk(101000)
+    ui.nav_walk = lambda plane=101000: walk
+    ui.nav_fly_allowed = lambda *a: True
+    ui._nav_effective_fly_speed = lambda: 10.5
+    ui._nav_effective_ground_speed = lambda: 5.
+    ui._should_fly_shortcut = Mock(wraps=World._should_fly_shortcut.__get__(ui))
+    ui.world_interrupts = ui.world_hud_interrupts = lambda: []
+    ui.world_pocket_corridor = lambda *a: None
+    ui.nav_learn = ui._nav_count = ui.nav_height_set = Mock()
+    ui.nav_follower_away = ui.nav_riding = False
+    ui._goto_around = ui.mount_set = Mock(side_effect=AssertionError('unexpected ground route'))
+    ui.joystick = MagicMock()
+    ui.device = Mock()
+    point = fris.WEST if pid == 20399 else fris.BANK
+    visits = []
+
+    def fly(wp, end):
+        assert end and wp.position == point and wp.threshold == 1.5
+        assert wp.height == pytest.approx(225.807 if pid == 20399 else 177.27, abs=.15)
+        assert ui.minimap.position == start
+        assert ui._should_fly_shortcut.call_args.args == (start, point, [start, point, point])
+        assert ui.FLY_DASH_REMAIN >= 80. and ui.DASH_REMAIN >= 15.
+        visits.append(wp.position)
+        ui.minimap.position = point
+        return ['arrive']
+
+    def follow(via, current, **kw):
+        if pid == 20398 and current is stop:
+            assert visits == [fris.BANK] and not via and kw == {'threshold': 2.}
+            visits.append(current.position)
+            return 'arrive'
+        return World.route_walk(ui, via, current, **kw)
+
+    ui._goto_fly = fly
+    assert fris.approach_fris(ui, stop, follow) == 'arrive'
+    assert visits == ([fris.WEST] if pid == 20399 else [fris.BANK, cage_north.PAD])
+    ui.mount_set.assert_not_called()
+    ui.field_fight.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['drift', 'lost', 'locked', 'gate', 'stamina', 'wall', 'mounted'])
+def test_004808_reject_a_changed_departure_before_route_walk(monkeypatch, bad):
+    ui, _, _ = _session(monkeypatch, 20399)
+    if bad == 'drift':
+        ui.minimap.position = (676.1, 1096.59)
+    if bad == 'lost':
+        ui.minimap.position = None
+    if bad == 'locked':
+        ui.is_field_locked_on = lambda: True
+    if bad == 'gate':
+        ui.nav_gate_at = lambda *a: True
+    if bad == 'stamina':
+        ui.nav_fly_has_stamina = True
+    if bad == 'wall':
+        ui.nav_flight_clear_of_gates = lambda *a: False
+    if bad == 'mounted':
+        ui.is_mounted = lambda: True
+    follow = Mock()
+    assert fris._precision_leg(ui, follow, fris.ALTAR, RouteStop(fris.BANK, 'via')) == 'stuck'
+    follow.assert_not_called()
+
+
 def test_20399_terminal_approach_keeps_the_trigger_and_group_inside_the_existing_radii(monkeypatch):
     ui, spec, stop = _session(monkeypatch, 20399)
     assert not _checked(ui, spec, (907.35, 1084.2))
@@ -59,7 +128,7 @@ def test_20399_terminal_approach_keeps_the_trigger_and_group_inside_the_existing
         assert _checked(ui, spec, edge)
 
     def follow(via, arrival, threshold):
-        assert not via and arrival.position == arrival.target.position == fris.WEST
+        assert via == [fris.ALTAR] and arrival.position == arrival.target.position == fris.WEST
         assert threshold == 1.5 and arrival.target.key == stop.target.key
         assert ui.DASH_REMAIN >= 15. and ui.FLY_DASH_REMAIN >= 80.
         ui.minimap.position = fris.WEST
@@ -106,9 +175,10 @@ def test_20398_flight_checks_both_departures_without_moving_the_north_contact(mo
     visited = []
 
     def follow(via, current, threshold, height=None):
-        assert not via and ui.DASH_REMAIN >= 15. and ui.FLY_DASH_REMAIN >= 80.
+        assert ui.DASH_REMAIN >= 15. and ui.FLY_DASH_REMAIN >= 80.
         visited.append(current.position)
         if current.kind == 'via':
+            assert via == [RETURN]
             assert current.position == fris.BANK and height == pytest.approx(177.27, abs=.05)
             assert threshold == 1.5
             ui.minimap.position = fris.BANK
@@ -123,7 +193,7 @@ def test_20398_flight_checks_both_departures_without_moving_the_north_contact(mo
             if bad == 'exception':
                 raise ValueError('interrupted')
         else:
-            assert current is stop and threshold == 2. and current.position == cage_north.PAD
+            assert not via and current is stop and threshold == 2. and current.position == cage_north.PAD
             ui.minimap.position = current.position
         return 'arrive'
 
