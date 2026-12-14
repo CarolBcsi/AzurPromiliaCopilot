@@ -388,6 +388,119 @@ def test_122255_distant_exposure_requires_two_moving_parts_and_other_rim(plaza, 
     ui._mg_claim_all_rewards.assert_not_called()
 
 
+def _east_exposure(i, bad=None):
+    """Rebuild the 03:14 sighting at the scale of the 46 px sunlit stamp."""
+    image = np.full((720, 1280, 3), (207, 165, 102), np.uint8)
+    if bad != 'no_rim':
+        image[346:388, 472:561] = _noon(0)[357:399, 388:477]
+    if bad == 'blocked':
+        image[346:365, 500:530] = (84, 55, 39)
+    if bad == 'no_bead':
+        image[374:385, 525:546] = (105, 92, 63)
+    if bad == 'duplicate':
+        image[346:388, 590:679] = image[346:388, 472:561]
+    for asset, x, y, scale in (
+        (MG_MOLE_QUESTION, 827, 305, 1.55),
+        (MG_MOLE_MOUND, 795, 356, 1.45),
+    ):
+        question = asset == MG_MOLE_QUESTION
+        if bad == ('no_question' if question else 'no_body'):
+            continue
+        if bad != ('still_question' if question else 'still_body'):
+            x += i * 2
+        if question and bad == 'offset':
+            x -= 12
+        if not question and bad == 'scale':
+            scale = 1.
+        tile = cv2.resize(get_button(asset).templates[-1].image, None, fx=scale, fy=scale)
+        if question and bad == 'gray':
+            tile = cv2.cvtColor(cv2.cvtColor(tile, cv2.COLOR_RGB2GRAY), cv2.COLOR_GRAY2RGB)
+        if not question and bad == 'decoy':
+            tile = tile[:, :, ::-1]
+        h, w = tile.shape[:2]
+        image[y-h//2:y-h//2+h, x-w//2:x-w//2+w] = tile
+    return image
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'no_rim', 'no_bead', 'blocked', 'duplicate', 'no_question', 'no_body', 'gray', 'offset', 'decoy', 'scale',
+])
+def test_0314_east_mound_needs_its_own_gold_glyph_and_a_separate_empty_hole(plaza, bad):
+    ui, spec, fix, holes = plaza
+    fix.position, fix.camera = (-214.91, -575.72), 351.5
+    ui.device.image = _east_exposure(0, bad)
+    pair = mole_rings.paired_rings(ui, spec, fix, holes)
+    if bad:
+        assert pair is None
+    else:
+        assert pair.point == holes[3] and pair.other == holes[4]
+        assert pair.source == 'east_exposed'
+        assert mole._visible_hole(ui.device.image, fix, holes, spec) is None
+        assert not pair.follows(pair)
+        assert mole_rings._east_exposure(ui.device.image, 2.1) is None
+        assert mole_rings._east_exposure(ui.device.image, 9.5) is None
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'single', 'still_question', 'still_body', 'frozen', 'stale', 'other_view', 'yaw', 'position', 'weak',
+    'sign', 'locked', 'wet', 'special', 'wild', 'dialog', 'score',
+])
+def test_0314_east_mound_can_only_stage_one_short_step(plaza, monkeypatch, clock, bad):
+    ui, spec, fix, holes = plaza
+    fix.position, fix.camera = (-214.91, -575.72), 351.5
+    monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=clock.perf_counter))
+    if bad == 'yaw':
+        fix.camera = 359.
+    if bad == 'position':
+        fix.position = (-214.51, -571.35)
+    if bad == 'weak':
+        fix.inlier = .52
+    if bad == 'sign':
+        ui._mole_sign_read = None
+    if bad == 'locked':
+        ui.is_field_locked_on = lambda: True
+        monkeypatch.setattr(mole, '_wait_plaza_clear', lambda *args: False)
+    if bad == 'wet':
+        monkeypatch.setattr(mole, '_level_walk', lambda *args: False)
+    if bad == 'special':
+        ui.field_special_kibo = lambda: 'rare' if ui.index else None
+    if bad == 'wild':
+        ui.field_kibo_plates = lambda: [object()] if ui.index else []
+    if bad == 'dialog':
+        appear = ui.appear
+        ui.appear = lambda a: (ui.index and a == mole.POPUP_CONFIRM) or appear(a)
+
+    def frames(**kw):
+        if not bad:
+            # At 351.5° the ordinary 14° correction would turn away
+            # between the first glimpse of the body and its gold glyph.
+            for ui.index in range(2):
+                clock.tick(.65)
+                ui.score = 0
+                ui.device.image = _east_exposure(ui.index, 'no_question')
+                yield
+                mole.walk_pulse.assert_not_called()
+                ui.joystick.camera_turn.assert_not_called()
+        for ui.index in range(1 if bad == 'single' else 2 if bad else 4):
+            clock.tick(2.2 if bad == 'stale' else .65)
+            ui.score = int(bad == 'score' and ui.index == 1)
+            ui.device.image = _east_exposure(0 if bad == 'frozen' else ui.index % 2, bad)
+            if bad == 'other_view' and not ui.index:
+                ui.device.image = _exposure(0, None)
+            yield
+
+    ui.loop = frames
+    assert mole._play(ui, spec, holes) in (FAILED, SKIP)
+    if bad:
+        mole.walk_pulse.assert_not_called()
+    else:
+        mole.walk_pulse.assert_called_once()
+        assert mole.walk_pulse.call_args.args[2] == 1450
+    ui.field_attack.assert_not_called()
+    ui.device.click.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
 def _half_rings(tick, centres=((681, 403), (462, 390)), distances=(4.65, 5.81)):
     image = np.full((720, 1280, 3), (75, 64, 56), np.uint8)
     template = get_button(MG_MOLE_RING).templates[0].image

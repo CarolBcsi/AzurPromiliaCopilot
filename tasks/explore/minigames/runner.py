@@ -305,6 +305,17 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             result = rock_timeout_approach(self, stop, super().route_walk)
             if result is not None:
                 return result
+        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 29 and target.ref == 11020
+                and not via and height is None and threshold is None and game_lang() == 'cn'):
+            from tasks.explore.minigames.stronghold_arrival import brake_touchup
+            from tasks.explore.minigames.stronghold_ledge import LEDGE, nest_bank_target
+
+            # Two boosts about 40m from the shelf ended 7.1m and 6m
+            # beyond it. The first landing had no route back up.
+            if (target.position == stop.position == LEDGE and target.plane == 100000
+                    and target == nest_bank_target(self, minigame_spec(11020).to_route_target())):
+                with self._brake_before_landing(64.), brake_touchup(self):
+                    return super().route_walk(via, stop)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 29 and target.ref in (11017, 11021)
                 and not via and threshold is None and height is None and game_lang() == 'cn'):
             from tasks.explore.minigames.stronghold_arrival import arrival_height, brake_touchup

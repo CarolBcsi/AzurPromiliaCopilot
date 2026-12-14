@@ -48,7 +48,7 @@ def progress(ui, groups, spec=None, raw=None):
     image = ui.device.image
     cleared = _counter(OCR_STRONGHOLD_GROUPS.ocr_single_line(image), groups)
     found = _counter(OCR_STRONGHOLD_TREASURE.ocr_single_line(image), 1)
-    if (cleared is None and found is not None and groups == 1 and spec is not None and spec.id == 11021
+    if (cleared is None and found is not None and groups == 1 and spec is not None and spec.id in (11020, 11021)
             and _checked(image, 263)):
         from tasks.explore.minigames.stronghold_count import read_green_count
 
@@ -63,7 +63,7 @@ def progress(ui, groups, spec=None, raw=None):
 
 
 def _objectives(ui, spec, groups):
-    if spec.id == 11021:
+    if spec.id in (11020, 11021):
         return progress(ui, groups, spec)
     return progress(ui, groups)
 
@@ -352,6 +352,7 @@ def _nest_path(ui, spec, here, point):
 def _upper_bank(ui, spec, here):
     """PL11025 has a lower cave and a separate nest on a small rock. Stop on the approach bank."""
     from tasks.explore.minigames.cage_route import _samples, _stable_position
+    from tasks.explore.minigames.stronghold_bank import TRUNK, clear_trunk
     from tasks.map.control.waypoint import Waypoint
     from tasks.map.route.navmesh import WATER_TAG
 
@@ -368,6 +369,10 @@ def _upper_bank(ui, spec, here):
     tracked = ui.nav_height_here(fresh)
     if tracked is None or min(abs(tracked - spec.pos[2]), abs(tracked - 267.)) > 1.5:
         return False
+    if math.dist(fresh, TRUNK) <= .25:
+        fresh = clear_trunk(ui, spec, ui.nav_walk(spec.plane), fresh)
+        if fresh is None or not ui.nav_flight_clear_of_gates(spec.plane, fresh, dest):
+            return False
     bank_height = None
     for point in (fresh, *_samples(fresh, dest, .5)):
         # Water at 101.24 m is underneath this path. Reject water or a
@@ -759,7 +764,7 @@ def clear_stronghold(ui, spec):
     from tasks.combat.field import FIELD_ENGAGE
     from tasks.explore.minigames.camps import _close_plate
     from tasks.explore.minigames.stronghold_edge import guard_bout, guard_destination, upper_approach, upper_arrival
-    from tasks.explore.minigames.stronghold_facing import CENTRE, FirstView
+    from tasks.explore.minigames.stronghold_facing import FirstView, on_plateau
     from tasks.explore.minigames.stronghold_glow import GlowWait
     from tasks.map.resource.resource import angle_diff, bearing
 
@@ -1036,11 +1041,11 @@ def clear_stronghold(ui, spec):
             return FAILED
         remaining.remove(guard)
         if (spec.id == 20093 and first_view and guard == first_view.guard
-                and (first_view.stationary or math.dist(fix.position, CENTRE) <= .25)):
+                and (first_view.stationary or on_plateau(fix.position))):
             # Running to a blocked spawn here could replan off the
             # plateau before the field guard can intervene. Only the
             # ordinary objective loop can reacquire a live encounter.
-            if first_view.sent is None or math.dist(fix.position, CENTRE) > .45:
+            if first_view.sent is None or math.dist(fix.position, first_view.sent[1]) > .45:
                 return FAILED
             watching, turned, previous = (guard, time.monotonic()), True, None
             continue

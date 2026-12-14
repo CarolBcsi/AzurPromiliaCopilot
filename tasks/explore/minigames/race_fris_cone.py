@@ -12,7 +12,7 @@ from tasks.map.resource.const import MINIMAP_CENTER_OFFSET
 from tasks.map.resource.resource import angle_diff, bearing
 
 
-def _inner_cone(tracker, image, fix):
+def _inner_cone(tracker, image, fix, *, narrow=False):
     """Measure two disjoint rings on one local map alignment. Leave the live tracker untouched."""
     if (not isinstance(tracker, MinimapTracker) or tracker.plane != 101000 or tracker.map is None
             or tracker.result is not fix):
@@ -30,14 +30,15 @@ def _inner_cone(tracker, image, fix):
     patch = chart[y-radius:y+radius+1, x-radius:x+radius+1]
     match = SimpleNamespace(crop=reader.get_minimap(image), patch=patch)
     readings = []
-    for band in ((14, 30), (31, 45)):
+    bands = ((14, 24), (25, 33)) if narrow else ((14, 30), (31, 45))
+    for band in bands:
         reader.CONE_RADIUS = band
         angle = reader.update_camera(match)
         if angle is None or not math.isfinite(angle):
             return None
         readings.append(reader.map.screen_to_bearing(angle))
     diff = angle_diff(readings[1], readings[0])
-    return (readings[0] + diff / 2.) % 360. if abs(diff) <= 3. else None
+    return (readings[0] + diff / 2.) % 360. if abs(diff) <= (1.5 if narrow else 3.) else None
 
 
 class FrisLaunch:

@@ -5,10 +5,12 @@ import cv2
 import numpy as np
 from alasio.logger import logger
 
+from assets.base.popup.asset import GET_REWARD
 from assets.explore.race.asset import MG_RACE_SEED
 from module.base.button import get_button
 from module.base.lang import game_lang
 from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.race_fris_cone import _inner_cone
 from tasks.explore.minigames.race_river import _flying
 from tasks.map.control.joystick import CONTACT_ACTION, FLY_UP_BUTTON, walk_pulse
 from tasks.map.control.waypoint import GotoController
@@ -121,6 +123,27 @@ def _corridor(ui, fix, origin, seed):
             and abs(x*dz - z*dx) / distance <= 2.4)
 
 
+def _lift_heading(ui, frame, previous, fix, camera, marker):
+    """Recheck only the first horizontal input after the measured PL20118 lift."""
+    origin, _, _ = _STARTS[20118]
+    if (previous is None or marker is None or not 71. <= fix.camera <= 81.
+            or not 86. <= camera <= 91. or abs(marker[0] - 627) > 5 or not 240 <= marker[1] <= 276
+            or math.dist(previous.position, fix.position) > .15
+            or abs(angle_diff(previous.camera, camera)) > 3.):
+        return False
+    for sample in (previous, fix):
+        if (not (sample.similarity >= .96 and sample.inlier >= .54) or math.dist(sample.position, origin) > .18
+                or sample.rotation is None or not abs(angle_diff(sample.rotation, 89.)) <= 2.):
+            return False
+    # 02:02:28: x=626 -> 627 as the marker dropped 67px. The
+    # outer ring shifted west while both inner bands stayed at 89°.
+    inner = _inner_cone(ui.minimap, frame, fix, narrow=True)
+    return (inner is not None and abs(angle_diff(inner, camera)) <= 2.
+            and abs(angle_diff(inner, fix.rotation)) <= 2. and not ui.appear(GET_REWARD)
+            and not ui.is_field_locked_on() and ui.is_hp_bar() and ui.hp_ratio() == 1.
+            and frame is ui.device.image)
+
+
 def fris_first(ui, course, timer, stick):
     """Run after the verified clock. Only two new 1/13 readings near the first orb can return True."""
     from tasks.explore.minigames.race import _score, crossed
@@ -144,7 +167,7 @@ def fris_first(ui, course, timer, stick):
         if (timer.reached() or now - begin > 16. or now - stamp > 2.5
                 or getattr(frame, 'shape', None) != (720, 1280, 3)):
             return False
-        fix = ui.minimap.update(frame, rotation=camera is None)
+        fix = ui.minimap.update(frame, rotation=camera is None or (pid == 20118 and not steps))
         if not _corridor(ui, fix, origin, seed) or not _flying(ui):
             return False
         fresh = frame[120:540:8, 240:1060:8]
@@ -189,13 +212,20 @@ def fris_first(ui, course, timer, stick):
             logger.info(f'T02 pl={pid}: short lift below first orb from {here}, camera={camera:.1f}°')
             stick.tap(FLY_UP_BUTTON, contact=CONTACT_ACTION, wait_ms=380)
             continue
+        last_fix = previous[0]
         previous = fix, marker
         if contact or gap <= 1.4:
             continue
-        if (steps >= 5 or (last_step and gap > last_step + .8)
-                or (abs(angle_diff(fix.camera, camera)) > 8.
-                    and not (pid == 20118 and 71. <= fix.camera <= 78.))):
+        if steps >= 5 or (last_step and gap > last_step + .8):
             return False
+        if abs(angle_diff(fix.camera, camera)) > 8.:
+            if pid == 20118 and not steps:
+                if not _lift_heading(ui, frame, last_fix, fix, camera, marker):
+                    logger.info(f'T02 pl=20118: unverified lift heading {fix.camera:.1f}° at {here}, marker={marker}')
+                    return False
+                logger.info(f'T02 pl=20118: verified lift heading {camera:.1f}° despite outer cone {fix.camera:.1f}°')
+            elif pid != 20118 or not 71. <= fix.camera <= 78.:
+                return False
         # Do not keep nudging on a frozen position, a hidden marker or
         # a light pinned to the bottom after overshooting vertically.
         if (not marker or not centre[1] + 30 <= marker[1] <= 480 or abs(marker[0] - 640) > 110

@@ -91,6 +91,19 @@ def _pillow_view(ui, spec, image, *, turned=False):
         return None
     gap = math.dist(p, _BASE[:2])
     error = abs(angle_diff(bearing(p, _BASE), fix.rotation))
+    # North edge of the platform. At 02:57:59 the player had stopped
+    # facing east. Both inner rings gave 344° and the base lay to the
+    # south. A short change of facing is enough to recheck the prompt.
+    if (fix.camera is not None and abs(angle_diff(fix.camera, 344.)) <= 4.
+            and -.56 <= p[0]-_BASE[0] <= -.08 and 1.08 <= p[1]-_BASE[1] <= 1.45
+            and 1.12 <= gap <= 1.55 and 55. <= error <= 85. and not turned
+            and abs(angle_diff(fix.rotation, 96.)) <= 6. and fix.similarity >= .95 and fix.inlier >= .5):
+        heading = _east_cone(ui.minimap, fix, image, expected=344.)
+        if heading is None or abs(angle_diff(heading, fix.camera)) > 3.:
+            return None
+        result = copy(fix)
+        result.camera = heading
+        return result
     # 23:45:48. The minimap tent obscured the outer cone while the
     # player faced away on the north-east edge of the platform.
     if (p[0] > _BASE[0]+.48 and p[1] > _BASE[1]+.5 and fix.camera is not None
@@ -109,6 +122,10 @@ def _pillow_view(ui, spec, image, *, turned=False):
         return result
     # 21:31:56. A gap in the outer ring hid the camera on two
     # views. Both inner rings still measured 335–337 degrees.
+    if (turned and -.55 <= p[0]-_BASE[0] <= 0. and .6 <= p[1]-_BASE[1] <= 1.29
+            and .7 <= gap <= 1.3 and error <= 22. and fix.camera is not None
+            and abs(angle_diff(fix.camera, 344.)) <= 4. and fix.similarity >= .95 and fix.inlier >= .5):
+        return fix if _east_cone(ui.minimap, fix, image, expected=344.) is not None else None
     near = math.dist(p, _NORTHEAST)
     if near <= (.74 if turned else .2) and (not turned or p[1] > _BASE[1] + .55):
         if (fix.camera is not None and not abs(angle_diff(fix.camera, 336.)) <= 5.
@@ -252,9 +269,13 @@ def open_pillow(ui, spec, base):
         rows = OCR_MG_INTERACT.detect_and_ocr(image)
         if image is not ui.device.image:
             return False
-        if time.monotonic() - stamp > .65:
-            # Cold OCR or the initial mesh load can outlast the first
-            # view. Keep the original deadline and require a new pair.
+        elapsed = time.monotonic() - stamp
+        # 03:42:21–29: the west approach kept one exact build row
+        # for eight frames. A slower observation may establish the
+        # first reading only. Never turn or tap from a slow view.
+        observe_only = elapsed > .65
+        if observe_only and (elapsed > 1.2 or turn is not None or not rows
+                             or math.dist(fix.position, _WEST) > .3 or fix.similarity < .95 or fix.inlier < .54):
             previous = None
             continue
         view = image[120:540:8, 240:1060:8]
@@ -290,7 +311,8 @@ def open_pillow(ui, spec, base):
                 or not 65 <= x2 - x1 <= 82 or not 20 <= y2 - y1 <= 31
                 or math.dist(row.center, (825, 364)) > 8.):
             return False
-        if stable and previous[4] is not None and math.dist(previous[4], row.center) <= 5.:
+        if (stable and previous[4] is not None and math.dist(previous[4], row.center) <= 5.
+                and not observe_only and time.monotonic()-stamp <= .65 and image is ui.device.image):
             logger.info('T16 pl=20100: confirmed the pillow build row twice, inspecting the preview')
             ui.device.click(row.button)
             return True

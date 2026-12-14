@@ -172,11 +172,15 @@ def test_20283_on_the_first_quiet_read_never_leaves_the_ledge(monkeypatch, bad):
     assert not ui.chest_count
 
 
-def test_turned_camera_with_bars_returns_to_guarded_observation(monkeypatch):
+def test_turned_camera_with_bars_rechecks_then_stops_at_non_chasing_kibo(monkeypatch):
     ui, spec, _ = _session(monkeypatch, 20283, 'bars')
     assert camps.clear_camp(ui, spec) == SKIP
     assert ui.step == 4
-    ui.field_fight.assert_called_once()
+    # Group 6317 has no pursuing member. A bar exposed while facing
+    # the chest is not sufficient evidence to engage on this ledge.
+    ui.field_fight.assert_not_called()
+    ui.joystick.camera_turn.assert_called_once()
+    ui.interact_until_gone.assert_called_once_with(camps.CHEST_INTERACTIONS, wait=3., settle=.6)
     ui._mg_move_to.assert_not_called()
     assert not ui.chest_count
 

@@ -274,6 +274,14 @@ class _Edge:
         """Consume a fading combo. Never let a missing enemy bar authorise a skill or a search walk."""
         now = time.monotonic()
         fix = _check(ui, self.walk, self.pid)
+        if self.pid == 20093 and fix.position[1] >= 1123.8:
+            # At (884.78,1124.71) the next displacement carried the
+            # player 1.6m north onto the 186.95m floor. Stop before a
+            # lock-on or a follow-up when there is no such reserve.
+            north = fix.position[0], fix.position[1] + 1.8
+            if not _clear(ui, self.walk, fix.position, north, self.pid):
+                ui.control_release()
+                raise PursuitStopped('no room below the north rim')
         # 20:21:18: two thin bars, one clipping the top of the
         # screen, made the ordinary far-walk check fall through to
         # a skill. The second displacement crossed the 20 m drop.

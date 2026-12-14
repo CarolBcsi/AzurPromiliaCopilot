@@ -1,6 +1,7 @@
 """Cross the mapped PL11020 gap from the post-fight ledge. Never interact here."""
 import math
 import time
+from copy import copy
 
 import cv2
 import numpy as np
@@ -13,6 +14,7 @@ from tasks.explore.minigames import stronghold
 from tasks.explore.minigames.cage_route import _samples
 from tasks.explore.minigames.camp_boundary import PursuitStopped
 from tasks.explore.minigames.camps import _close_plate, _protected
+from tasks.explore.minigames.chick_camera import _cones
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.stronghold_ledge import _linked_walk
 from tasks.map.control.joystick import walk_pulse
@@ -22,6 +24,8 @@ from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.world.world import FAILED, SKIP
 
 START = (122.85, -363.66)
+SHOULDER = (120.95, -365.98)
+REJOIN = (122.25, -364.94)
 _NEST = (119.863, -358.194, 173.832)
 _EGG = (118.8, -357.6)
 
@@ -76,22 +80,91 @@ def _local(ui, fix):
             and math.isfinite(fix.camera) and fix.similarity >= .68 and fix.inlier >= .42 and _clear(ui, fix.position))
 
 
-def _pair(ui, spec, mesh, anchor, radius, bank, deadline):
+def _height_source(ui, mesh, p, y):
+    """Only accept the known upper walk, or its just-reached airborne guard pin."""
+    tracked = ui.nav_height_here(p)
+    if tracked is None:
+        return False
+    if abs(y - tracked) <= .6:
+        return True
+    # MapControl records the object's height on arrival at a flying guard.
+    # Check its actual dry landing, not an arbitrary point with that height.
+    if tracked != 175.83 or ui.nav_height != tracked or ui.nav_height_at is None:
+        return False
+    at = ui.nav_height_at
+    actual = stronghold._dry_height(mesh, at)
+    return (math.dist(at, (126.29, -361.64)) <= 3. and actual is not None
+            and abs(actual - y) <= .6 and not ui.nav_gate_at(100000, at))
+
+
+def _shoulder_path(ui, walk, start, end):
+    """No step along the north edge. Bound the exit from the short mesh cutout to the east."""
+    if (math.dist(start, SHOULDER) > .12 or math.dist(end, REJOIN) > .55
+            or not ui.nav_flight_clear_of_gates(100000, start, end)):
+        return False
+    mesh = walk.mesh
+    h = stronghold._dry_height(mesh, end)
+    line = walk.line(start, end)
+    if h is None or not 173. <= h <= 173.6 or line.water or line.steep or line.is_blocked:
+        return False
+    path = mesh.route(start, end, heights=(h, h), radius=.96)
+    if path.status != 'mesh' or path.points != [end] or hasattr(path.points[0], 'kind'):
+        return False
+    # The observed stance is .81m outside the upper mesh. Only approach a
+    # single dry edge monotonically. Direct north intersects 153m ground.
+    distance = .96
+    for p in (start, *_samples(start, end, .08)):
+        if not _clear(ui, p):
+            return False
+        layers = [t for t in mesh.candidates(p) if mesh.contains(t, p)]
+        if any(mesh.tags[t] == WATER_TAG or not abs(mesh.height(t, p) - h) <= .35 for t in layers):
+            return False
+        if layers:
+            distance = 0.
+            continue
+        if distance == 0.:
+            return False
+        nearby = [d for d, t in mesh._bucket_candidates(p, distance) if mesh.tags[t] != WATER_TAG
+                  and abs(mesh.height(t, p) - h) <= .35]
+        if not nearby:
+            return False
+        distance = min(nearby)
+    return distance == 0.
+
+
+def _pair(ui, spec, mesh, anchor, radius, bank, deadline, *, rejoining=False):
     previous = None
     for _ in ui.loop(skip_first=False, timeout=5.):
         image = ui.device.image
         if getattr(image, 'shape', None) != (720, 1280, 3):
             return FAILED
-        fix = ui.minimap.update(image, rotation=False)
+        fix = ui.minimap.update(image, rotation=anchor == SHOULDER)
         stop = _stop(ui, deadline)
         if stop:
             return stop
         p = fix.position
         if not _local(ui, fix) or math.dist(anchor, p) > radius:
             return FAILED
-        y = _surface(mesh, p, bank)
-        tracked = ui.nav_height_here(p)
-        if (y is None or tracked is None or not abs(y - tracked) <= .6
+        if anchor == SHOULDER:
+            if (not (fix.similarity >= .90 and fix.inlier >= .6 and 225. <= fix.camera <= 250.)
+                    or fix.rotation is None or not 195. <= fix.rotation <= 225.):
+                return FAILED
+            inner, _ = _cones(ui.minimap, image, fix)
+            if inner is None or not abs(angle_diff(inner, fix.camera)) <= 6.:
+                return FAILED
+            fix = copy(fix)
+            fix.camera = inner
+            y = stronghold._dry_height(mesh, REJOIN)
+        else:
+            y = _surface(mesh, p, bank)
+        if y is None:
+            return FAILED
+        if rejoining or anchor == START:
+            if not _height_source(ui, mesh, p, y):
+                return FAILED
+        elif (tracked := ui.nav_height_here(p)) is None or not abs(y - tracked) <= .6:
+            return FAILED
+        if (not math.isfinite(y)
                 or stronghold._objectives(ui, spec, 1) != (1, 0) or ui.device.image is not image):
             return FAILED
         view = image[120:540:8, 240:1060:8]
@@ -102,17 +175,52 @@ def _pair(ui, spec, mesh, anchor, radius, bank, deadline):
     return FAILED
 
 
+def _rejoin(ui, spec, walk, point, obstacles, deadline):
+    # 03:01:04: the cleared group left the player at the tree on
+    # the west edge. A northward nudge arrived against the rock at
+    # (120.82,-358.28), with no action row on sixteen fresh screens.
+    origin = _pair(ui, spec, walk.mesh, SHOULDER, .12, False, deadline, rejoining=True)
+    if isinstance(origin, str):
+        return origin
+    p = origin.position
+    yaw = bearing(p, REJOIN)
+    duration = 1320
+    distance = duration * MotionModel.WALK_SPEED / 1000.
+    for delta in (-10., 0., 10.):
+        angle = math.radians(yaw + delta)
+        end = p[0] + distance * math.sin(angle), p[1] + distance * math.cos(angle)
+        if not _shoulder_path(ui, walk, p, end):
+            return FAILED
+    y = stronghold._dry_height(walk.mesh, REJOIN)
+    if y is None or not _linked_walk(ui, spec, walk, y, point, obstacles, start=REJOIN):
+        return FAILED
+    stopped = _stop(ui, deadline)
+    if stopped:
+        return stopped
+    logger.info(f'T29 pl=11020: rejoin the eastern ledge from {p} before the jump')
+    walk_pulse(ui.device, yaw - origin.camera - GotoController.CONE_OFFSET, duration)
+    ui._mg_settle(.5)
+    fix = _pair(ui, spec, walk.mesh, REJOIN, .55, False, deadline, rejoining=True)
+    if isinstance(fix, str):
+        return fix
+    if not _shoulder_path(ui, walk, p, fix.position):
+        return FAILED
+    return fix
+
+
 def _steps(ui, spec, walk, fix, dest, bank, deadline):
     # Queue each release before the next screenshot. An ordinary nudge
     # across this short gap stalled at (121.56, -360.50), over no floor.
-    for step in range(5):
+    long_leg = not bank and math.dist(fix.position, REJOIN) <= .55
+    limit = 6 if long_leg else 4
+    for step in range(limit + 1):
         p = fix.position
         gap = math.dist(p, dest)
         if not _leg(ui, walk, p, dest, bank) or time.monotonic() >= deadline:
             return FAILED
         if gap <= (.48 if bank else .8):
             return fix
-        if step >= 4 or gap > (2.1 if bank else 3.):
+        if step >= limit or gap > (2.1 if bank else 4.5 if long_leg else 3.):
             return FAILED
         duration = min(680, round((gap - (.22 if bank else .5)) * 1000 / MotionModel.WALK_SPEED))
         walk_pulse(ui.device, bearing(p, dest) - fix.camera - GotoController.CONE_OFFSET, duration)
@@ -162,7 +270,8 @@ def check_landing(ui):
 
 def nest_jump_return(ui, spec, fix, target, point, obstacles, groups):
     """Use one verified link, then hand the original nest back to the normal two-read claim."""
-    if spec.id != 11020 or game_lang() != 'cn' or math.dist(fix.position, START) > .45:
+    shoulder = math.dist(fix.position, SHOULDER) <= .25
+    if spec.id != 11020 or game_lang() != 'cn' or (not shoulder and math.dist(fix.position, START) > .45):
         return None
     if (spec.plane != 100000 or spec != minigame_spec(11020) or groups != 1 or target != _NEST
             or obstacles != [(_EGG, 1.3)] or point != stronghold.approach_point(target, obstacles)
@@ -173,11 +282,14 @@ def nest_jump_return(ui, spec, fix, target, point, obstacles, groups):
     if mesh is None or mesh.tags is None or mesh.vertex_y is None:
         return FAILED
     deadline = time.monotonic() + 38.
-    start = _pair(ui, spec, mesh, START, .45, False, deadline)
+    if shoulder:
+        start = _rejoin(ui, spec, walk, point, obstacles, deadline)
+    else:
+        start = _pair(ui, spec, mesh, START, .45, False, deadline)
     if isinstance(start, str):
         return start
     y = stronghold._dry_height(mesh, start.position)
-    if y is None or math.dist(start.position, fix.position) > .3:
+    if y is None or (not shoulder and math.dist(start.position, fix.position) > .3):
         return FAILED
     link = _linked_walk(ui, spec, walk, y, point, obstacles, start=start.position)
     if not link:
@@ -186,6 +298,7 @@ def nest_jump_return(ui, spec, fix, target, point, obstacles, groups):
     if (not _leg(ui, walk, bank, point[:2], True)
             or not all(_clear(ui, p) for p in _samples(lip, bank, .15))):
         return FAILED
+    ui.nav_height_set(y, start.position)
     logger.info(f'T29 pl=11020: approach nest via the jump from {lip} to {bank}')
     takeoff = _steps(ui, spec, walk, start, lip, False, deadline)
     if isinstance(takeoff, str):

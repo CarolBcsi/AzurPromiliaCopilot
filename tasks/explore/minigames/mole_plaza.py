@@ -12,6 +12,13 @@ from tasks.explore.minigames.data import minigame_spec
 from tasks.map.resource.resource import angle_diff, bearing
 
 
+def east_sign_view(fix, camera, tolerance):
+    """Two recorded headings at the east edge of the sign, outside the original stance."""
+    return (fix.similarity >= .93 and fix.inlier >= .60 and abs(angle_diff(fix.camera, camera)) <= tolerance
+            and math.dist(fix.position, (-214.96, -575.66)) <= .10
+            and math.dist(fix.position, (-215.57, -575.68)) > .55)
+
+
 def keep_sign_view(spec, fix, holes, error):
     """Keep PL12055's two front rings in view. This can only veto a camera correction."""
     from tasks.explore.minigames.mole import _project_x
@@ -21,10 +28,14 @@ def keep_sign_view(spec, fix, holes, error):
     # The same correction must stay suppressed after the countdown.
     if (game_lang() != 'cn' or spec != minigame_spec(12055) or not getattr(fix, 'local', False)
             or getattr(fix, 'plane', None) != spec.plane or fix.position is None or fix.camera is None
-            or not (fix.similarity >= .90 and fix.inlier >= .5 and 16. <= error <= 23.)
+            or not (fix.similarity >= .90 and fix.inlier >= .5)
             or not math.dist(fix.position, (-214.98, -575.63)) <= .25
-            or not abs(angle_diff(fix.camera, 347.)) <= 2.
             or list(holes) != [spec.object_world_pos(o) for o in spec.objects_by_spawner(6040770)]):
+        return False
+    # 03:14: a 14.3° residual triggered a turn just before the question
+    # appeared. Keep both front holes in view through the empty frames.
+    angled = east_sign_view(fix, 351.5, 1.5)
+    if not angled and not (16. <= error <= 23. and abs(angle_diff(fix.camera, 347.)) <= 2.):
         return False
     projected = []
     for point in holes:
@@ -35,9 +46,11 @@ def keep_sign_view(spec, fix, holes, error):
     if len(projected) != 2:
         return False
     left, right = sorted(projected)
-    return (510. <= left[0] <= 575. and 805. <= right[0] <= 880.
-            and 265. <= right[0]-left[0] <= 310. and right[1] + .3 <= left[1]
-            and abs(right[2] - error) < .1)
+    if not (265. <= right[0]-left[0] <= 310. and right[1] + .3 <= left[1] and abs(right[2] - error) < .1):
+        return False
+    if angled:
+        return 480. <= left[0] <= 525. and 765. <= right[0] <= 810.
+    return 510. <= left[0] <= 575. and 805. <= right[0] <= 880.
 
 
 def _side_angle(here, point, holes):

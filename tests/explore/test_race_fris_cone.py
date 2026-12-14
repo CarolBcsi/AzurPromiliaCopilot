@@ -61,6 +61,26 @@ def test_20041_rechecks_two_rings_even_when_the_arrow_has_turned(
     ui.joystick.steer.assert_not_called()
 
 
+@pytest.mark.parametrize('outer,expected', [(88.6, 88.95), (87.7, None), (None, None), (float('nan'), None)])
+def test_20118_post_lift_uses_disjoint_inner_rings_on_the_original_local_fix(start, monkeypatch, outer, expected):
+    ui, _ = start
+    fix = MinimapResult(position=(-310.84, 107.26), camera=77.2, plane=101000, local=True, rotation=89.,
+                        similarity=.98, inlier=.552)
+    ui.minimap.result = fix
+    rings = []
+
+    def direction(self, aligned):
+        assert aligned.crop.shape == aligned.patch.shape
+        rings.append(self.CONE_RADIUS)
+        return {(14, 24): 89.3, (25, 33): outer}[self.CONE_RADIUS]
+
+    monkeypatch.setattr(MinimapTracker, 'update_camera', direction)
+    heading = race_fris_cone._inner_cone(ui.minimap, ui.device.image, fix, narrow=True)
+    assert heading == (None if expected is None else pytest.approx(expected))
+    assert rings == [(14, 24), (25, 33)]
+    assert fix.camera == 77.2 and ui.minimap.CONE_RADIUS == (14, 56)
+
+
 @pytest.mark.parametrize('bad', [
     'jp', 'other', 'changed', 'manual', 'plane', 'global', 'weak', 'before', 'after', 'side', 'normal',
     'turn', 'popup', 'combat', 'mount', 'down', 'up', 'locked', 'no_hud', 'lost', 'missing', 'disagree',

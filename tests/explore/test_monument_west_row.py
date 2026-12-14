@@ -11,6 +11,32 @@ from tasks.map.control.waypoint import GotoController
 from tests.explore.test_monument_northeast import entry as entry
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'wrong_text', 'no_icon', 'second_action', 'displaced', 'low_confidence', 'near', 'other_offer', 'shift',
+])
+def test_034443_distant_star_needs_the_icon_and_an_exact_lone_start(entry, monkeypatch, bad):
+    from assets.explore.nest_pin.asset import MG_NEST_DISTANCE_STAR
+    from module.base.button import get_button
+
+    ui, board, _ = entry
+    ui.is_world_dead.return_value = ui.is_fly_up_visible.return_value = ui.joystick.is_down = False
+    ui.hp_ratio.return_value = 1.
+    ui.nav_height_here.return_value = 171.915
+    fix = SimpleNamespace(similarity=.89, inlier=.8, camera=54., position=(988.56, 1372.58))
+    image = ui.device.image = np.zeros((720, 1280, 3), dtype=np.uint8)
+    if bad != 'no_icon':
+        tile = get_button(MG_NEST_DISTANCE_STAR).templates[0].image
+        x = 935 if bad == 'displaced' else 941
+        image[461:493, x:x+32] = tile
+    row = SimpleNamespace(ocr_text='推动' if bad == 'other_offer' else '开启玩法', center=(824, 364), score=.999)
+    text = {'wrong_text': '未知', 'near': '4m', 'second_action': '开启玩法'}.get(bad, '407m')
+    label = SimpleNamespace(ocr_text=text, center=(958, 512) if bad != 'shift' else (824, 408),
+                            score=.9 if bad == 'low_confidence' else .999)
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [row, label])
+    assert gap._west_row(board, fix, image, gap.time.monotonic()) is (row if bad is None else None)
+    ui.device.click.assert_not_called()
+
+
 def _play(entry, monkeypatch, bad=None, speed=1.3, coast=0., bias=0.):
     ui, board, step = entry
     ui.minimap.position = (986.102, 1376.605)

@@ -10,6 +10,7 @@ from module.base.button import get_button
 from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.mole_plaza import east_sign_view
 from tasks.map.resource.resource import angle_diff, bearing
 
 
@@ -27,6 +28,11 @@ class _Pair:
                 or any(math.dist(a, b) > 5. for a, b in zip(self.centres, earlier.centres))):
             return False
         diff = cv2.absdiff(earlier.sample, self.sample).max(axis=2)
+        if self.source == 'east_exposed':
+            # At the angled view the question moves by as little as a pixel.
+            # Compare the glyph and body at full resolution, excluding the gap.
+            return (np.count_nonzero(diff[:33, 45:] > 28) >= 48
+                    and np.count_nonzero(diff[40:, :65] > 28) >= 80)
         if self.source == 'exposed':
             # Both the question mark and the body must move in their own
             # crops. A moving sleeve elsewhere does not confirm a sighting.
@@ -68,19 +74,16 @@ def _empty_pair(image):
     return left, right
 
 
-def _sunlit_exposure(image, left):
-    """12:23: the nearest mound hides its own rim. Use the other rim and the moving gold glyph."""
-    from tasks.explore.minigames.mole_garden import _ink, _match
+def _gold_question(image, x0, y0, scale, minimum):
+    from tasks.explore.minigames.mole_garden import _ink
 
-    if math.dist(left, (432, 378)) > 4.:
-        return None
     glyph = get_button(MG_MOLE_QUESTION).templates[-1].image
     if glyph.shape != (22, 20, 3) or get_button(MG_MOLE_MOUND).templates[-1].image.shape != (41, 46, 3):
         return None
-    patch = image[285:332, 716:765]
-    symbol = cv2.resize(_ink(glyph), None, fx=1.5, fy=1.5)
+    patch = image[y0:y0+47, x0:x0+49]
+    symbol = cv2.resize(_ink(glyph), None, fx=scale, fy=scale)
     _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(_ink(patch), symbol, cv2.TM_CCOEFF_NORMED))
-    if score < .85:
+    if score < minimum:
         return None
     h, w = symbol.shape
     red, green, blue = cv2.split(patch[y:y+h, x:x+w].astype(np.int16))
@@ -88,7 +91,19 @@ def _sunlit_exposure(image, left):
     ink = symbol > 65
     if not (ink.any() and not ink.all() and gold[ink].mean() >= .92 and gold[~ink].mean() <= .75):
         return None
-    qx, qy = 716 + x + w // 2, 285 + y + h // 2
+    return x0 + x + w // 2, y0 + y + h // 2
+
+
+def _sunlit_exposure(image, left):
+    """12:23: the nearest mound hides its own rim. Use the other rim and the moving gold glyph."""
+    from tasks.explore.minigames.mole_garden import _match
+
+    if math.dist(left, (432, 378)) > 4.:
+        return None
+    question = _gold_question(image, 716, 285, 1.5, .85)
+    if not question:
+        return None
+    qx, qy = question
     centre = qx - 28, qy + 52
     # At 1.45–1.55x the 46 px sunlit stamp matches the ordinary 71 px stamp.
     a = _match(image, centre, -1, 1.45, (0., 0., 1., 1.), None, .76)
@@ -98,6 +113,38 @@ def _sunlit_exposure(image, left):
     # The exposed body bobs 22 px above the rim. Use both horizontal
     # measurements to locate its base for the independent projection.
     return round((a[0] + qx - 26) / 2), a[1] + 22
+
+
+def _east_exposure(image, distance):
+    """03:14: face the two front holes at 351.5 degrees from the east side of the sign."""
+    from tasks.explore.minigames.mole_garden import _match
+
+    # The depth model predicts a multiple of the 71 px front view.
+    # A 1.45x match of the 46 px sunlit crop is only 0.94x in those units.
+    # Fit the sunlit template at the projected width of the nearest hole.
+    templates = get_button(MG_MOLE_MOUND).templates
+    width = templates[0].image.shape[1] * 10.4 / (distance + 4.)
+    scale = round(width / templates[-1].image.shape[1] * 20.) / 20.
+    if not 1.45 <= scale <= 1.55:
+        return None
+    question = _gold_question(image, 802, 281, scale, .80)
+    if not question:
+        return None
+    qx, qy = question
+    centre = qx - 30, qy + 52
+    # As the body turns, the right outline shifts left while the two
+    # coloured shoulders stay together. The sand itself matches the luma
+    # of the mark for a frame before any gold strokes appear.
+    edge = _match(image, centre, -1, scale, (.45, 0., 1., 1.), None, .76)
+    right = _match(image, centre, -1, scale, (.35, .35, 1., 1.), (0, 1), .84)
+    left = _match(image, centre, -1, scale, (.15, .25, .7, 1.), (1, 2), .80)
+    if (not edge or not right or not left or math.dist(left, right) > 4.
+            or not -2 <= right[0] - edge[0] <= 11 or abs(right[1] - edge[1]) > 3):
+        return None
+    x, y = round((edge[0] + right[0]) / 2), edge[1]
+    if not (26 <= qx - x <= 35 and 47 <= y - qy <= 56):
+        return None
+    return x, y + 22
 
 
 def _pale(rgb):
@@ -111,7 +158,7 @@ def _smooth(mask):
     return cv2.convertScaleAbs(cv2.GaussianBlur(mask, (7, 7), 1.2), alpha=255.)
 
 
-def _sunlit_pair(image):
+def _sunlit_pair(image, east_distance=None):
     template = get_button(MG_MOLE_SHADED_RING).templates[0].image
     if template.shape != (42, 89, 3):
         return None
@@ -124,21 +171,35 @@ def _sunlit_pair(image):
     def centre_of(x, y):
         return int(x) + 283 - 56 + 44, int(y) + 327 + 21
 
+    def empty(tile):
+        # A mound can leave all the beads visible. Check the back lip,
+        # inner shadow and front edge of the neighbouring hole as well.
+        centre = cv2.cvtColor(tile[:40, 28:58], cv2.COLOR_RGB2GRAY)
+        back, mid, front = (centre[i:j].mean() for i, j in ((0, 10), (24, 30), (35, 40)))
+        return (150 <= back <= 190 and 74 <= mid <= 110 and back - mid >= 55 and front - mid >= 24
+                and 118 <= centre[15:20].mean() <= 155 and centre.std() >= 26)
+
     # In full sun the upper two beads remain fixed but the lower one
     # falls 16 px right of the left rim's centre, 32 px on the right.
     symbol = _smooth(_pale(template))[:26, 56:]
     scores = cv2.matchTemplate(_smooth(_pale(image[327:424, 283:980])), symbol, cv2.TM_CCOEFF_NORMED)
     maxima = scores == cv2.dilate(scores, np.ones((9, 13), np.uint8))
     peaks = (scores >= .89) & maxima
-    if peaks.sum() != 2 or scores.max() < .93:
+    if east_distance is not None or peaks.sum() != 2 or scores.max() < .93:
         # A visible mound needs a separate pair of fresh observations.
         # Do not mix this branch with an empty ring seen one frame ago.
         if np.count_nonzero((scores >= .85) & maxima) != 1:
             return None
         left = centre_of(*cv2.minMaxLoc(scores)[3])
         x, y = left
-        if not third(image[y-21:y+21, x-44:x+45], 16):
+        tile = image[y-21:y+21, x-44:x+45]
+        if not third(tile, 16):
             return None
+        if east_distance is not None:
+            if math.dist(left, (516, 367)) > 4. or scores.max() < .89 or not empty(tile):
+                return None
+            right = _east_exposure(image, east_distance)
+            return ((left, right), 'east_exposed') if right and math.dist(right, (797, 379)) <= 5. else None
         right = _sunlit_exposure(image, left)
         return ((left, right), 'exposed') if right else None
     left, right = sorted(centre_of(x, y) for y, x in zip(*np.where(peaks)))
@@ -146,14 +207,7 @@ def _sunlit_pair(image):
         return None
     for (x, y), offset in ((left, 16), (right, 32)):
         tile = image[y-21:y+21, x-44:x+45]
-        if not third(tile, offset):
-            return None
-        # The top lip, shadow and front edge must all be visible. The
-        # mound darkens the lip even if it leaves the beads untouched.
-        centre = cv2.cvtColor(tile[:40, 28:58], cv2.COLOR_RGB2GRAY)
-        back, mid, front = (centre[i:j].mean() for i, j in ((0, 10), (24, 30), (35, 40)))
-        if not (150 <= back <= 190 and 74 <= mid <= 110 and back - mid >= 55 and front - mid >= 24
-                and 118 <= centre[15:20].mean() <= 155 and centre.std() >= 26):
+        if not third(tile, offset) or not empty(tile):
             return None
     return (left, right), 'sunlit'
 
@@ -184,19 +238,24 @@ def paired_rings(ui, spec, fix, holes):
             or not (fix.similarity >= .68 and fix.inlier >= .42 and math.isfinite(fix.camera))
             or list(holes) != [spec.object_world_pos(o) for o in spec.objects_by_spawner(6040770)]):
         return None
-    # 01:52:22–25: five clear views from the east side of the sign,
-    # .61 m from the previous stance. Keep the original radius for the
-    # other views. This stance needs both empty rims in their new places.
+    # 01:52 and 03:14: two views from the east side of the sign, over
+    # .6 m from the original stance. At 359° both rims must be empty.
+    # At 351.5° require one empty rim and a moving mound at the other.
     east = math.dist(fix.position, (-215.57, -575.68)) > .55
-    if east and (not math.dist(fix.position, (-214.96, -575.66)) <= .10
-                 or not (fix.similarity >= .93 and fix.inlier >= .60)
-                 or abs(angle_diff(fix.camera, 359.)) > 2.):
-        return None
-    pair = _empty_pair(image)
-    source = 'east' if east else 'shade'
-    if east and (not pair or math.dist(pair[0], (390, 375)) > 4.
-                 or math.dist(pair[1], (676, 375)) > 4. or abs(pair[0][1] - pair[1][1]) > 2):
-        return None
+    if east_sign_view(fix, 351.5, 1.5):
+        nearest = min(math.dist(fix.position, p[:2]) for p in holes)
+        found = _sunlit_pair(image, east_distance=nearest)
+        if not found:
+            return None
+        pair, source = found
+    else:
+        if east and not east_sign_view(fix, 359., 2.):
+            return None
+        pair = _empty_pair(image)
+        source = 'east' if east else 'shade'
+        if east and (not pair or math.dist(pair[0], (390, 375)) > 4.
+                     or math.dist(pair[1], (676, 375)) > 4. or abs(pair[0][1] - pair[1][1]) > 2):
+            return None
     if not pair:
         found = _sunlit_pair(image)
         if not found:
@@ -238,7 +297,12 @@ def _safe_pair(ui, spec, fix, point, other, pair, source):
     # The caller also checks the entire walking strip with _level_walk,
     # including both sides and an extra half metre of coast.
     image = ui.device.image
-    sample = image[281:391:2, 658:778:2] if source == 'exposed' else image[120:540:8, 240:1060:8]
+    if source == 'east_exposed':
+        sample = image[289:389, 764:844]
+    elif source == 'exposed':
+        sample = image[281:391:2, 658:778:2]
+    else:
+        sample = image[120:540:8, 240:1060:8]
     return _Pair(point, other, pair, sample.copy(), source)
 
 

@@ -2,6 +2,7 @@
 import math
 import re
 import time
+from copy import copy
 from dataclasses import replace
 
 import cv2
@@ -20,6 +21,7 @@ from tasks.explore.minigames.monument import OCR_MONUMENT_PROGRESS, push_aligned
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import Teleport
+from tasks.map.minimap.minimap import MinimapTracker
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.target import select_targets
@@ -35,6 +37,7 @@ NORTH_PAD = (987.5, 1378.)
 _PAD_ROUTE = ((986.6, 1374.6), (988., 1373.), (990.95, 1373.45), _NORTHEAST[-1])
 _WEST_ROW = (988.58, 1372.53)
 _NORTH_ROW = (989.33, 1373.31)
+_PAD_BEND = (987.76, 1373.38)
 _WEST_STEP = (989.48, 1372.14)
 _SOUTH = (988.9, 1364.)
 _ALTAR = (676.564, 1096.729)
@@ -173,6 +176,40 @@ def _northern_leg(board, here, end, height):
     return True
 
 
+def _bend_yaw(tracker, image, fix):
+    """Recheck the eastbound turn without updating the position or the shared camera."""
+    if (not isinstance(tracker, MinimapTracker) or tracker.result is not fix
+            or tracker.map is None or tracker.plane != 101000 or not fix.local
+            or not (fix.similarity >= .87 and fix.inlier >= .8)):
+        return None
+    screen = tracker.update_rotation(image)
+    if screen is None or not 137. <= tracker.map.screen_to_bearing(screen) <= 146.:
+        return None
+    crop = np.ascontiguousarray(tracker.get_minimap(image))
+    match = tracker._locate(crop, tracker.get_mask(crop), fix.position, 0.)
+    if (not match or match.border or not (match.similarity >= .87 and match.inlier >= .8)
+            or not math.dist(fix.position, match.position) <= .12):
+        return None
+    # 02:57:00: the full cone fell from 55° to 20° at the bend.
+    # Disjoint rings still gave 53° and 56°. The resulting southward
+    # deviation ended in a battle before the start row could be used.
+    local = copy(tracker)
+    local.CONE_CONTRAST = 10.
+    readings = []
+    for band in ((14, 24), (25, 33)):
+        local.CONE_RADIUS = band
+        screen = local.update_camera(match)
+        if screen is None:
+            return None
+        yaw = local.map.screen_to_bearing(screen)
+        if not 51. <= yaw <= 58.:
+            return None
+        readings.append(yaw)
+    if abs(angle_diff(*readings)) <= 3.5:
+        return sum(readings)/2.
+    return None
+
+
 def _alert_plate(image):
     """The enlarged card under the moving gold question precedes the elite bar."""
     if getattr(image, 'shape', None) != (720, 1280, 3):
@@ -203,6 +240,23 @@ def _alert_plate(image):
     return False
 
 
+def _distant_pin(row, image):
+    """Distinguish the floating objective over the skill bar from a second interaction."""
+    from assets.explore.nest_pin.asset import MG_NEST_DISTANCE_STAR
+
+    # 03:44:43: the 407m label was 148 px below the start
+    # action. Its star stays centred 34–35 px above the digits.
+    if (row.ocr_text.strip() not in ('406m', '407m', '408m') or not getattr(row, 'score', 0.) >= .97
+            or math.dist(row.center, (958, 511)) > 13.):
+        return False
+    x, y = row.center
+    icon = get_button(MG_NEST_DISTANCE_STAR).templates[0]
+    pin = icon.match_template(image, search=(x-23, y-56, x+23, y-12), similarity=.91)
+    if not pin or math.dist(pin.area.center(), (x, y-34)) > 3.:
+        return False
+    return bool(icon.match_template_white(image, search=pin.area, threshold=195, similarity=.72))
+
+
 def _west_row(board, fix, image, stamp, *, north=False):
     """Observe the sole prompt on the northwest side. This never authorizes a push."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
@@ -222,6 +276,8 @@ def _west_row(board, fix, image, stamp, *, north=False):
         rows = [r for r in rows if not (math.dist(r.center, (974, 496)) <= 10.
                                         and getattr(r, 'score', 0.) >= .96
                                         and re.fullmatch(r'4[0-9]{2}m', r.ocr_text.strip()))]
+    if len(rows) == 2 and rows[0].ocr_text.strip() == '开启玩法' and _distant_pin(rows[1], image):
+        rows = rows[:1]
     if (len(rows) != 1 or rows[0].ocr_text.strip() != '开启玩法'
             or not getattr(rows[0], 'score', 0.) >= .96
             or not math.dist(rows[0].center, (824, 364)) <= 7.
@@ -420,8 +476,19 @@ def start_from_east(board, step):
             if (fix.camera is None or not math.isfinite(fix.camera) or math.dist(here, _SOUTH) < 7.
                     or math.dist(here, last or origin) > drift):
                 return False
-            current = here, fix.camera, image[120:540:8, 240:1060:8].copy()
+            corrected = None
+            if (pad and steps and route == _PAD_ROUTE[-3:] and math.dist(here, _PAD_BEND) <= .18
+                    and 16. <= fix.camera <= 29.):
+                corrected = _bend_yaw(ui.minimap, image, fix)
+                if (corrected is None or hp < .98 or ui.joystick.is_down or ui.appear(GET_REWARD)
+                        or ui.is_world_dead() or ui.is_fly_up_visible() or image is not ui.device.image):
+                    return False
+            current = here, fix.camera, image[120:540:8, 240:1060:8].copy(), corrected, stamp
             if not _steady(previous, current):
+                previous = current
+                continue
+            if corrected is not None and (previous[3] is None or not 0. < stamp-previous[4] <= 2.
+                                          or abs(angle_diff(corrected, previous[3])) > 2.):
                 previous = current
                 continue
             previous = None
@@ -437,11 +504,18 @@ def start_from_east(board, step):
                 gap = math.dist(here, route[0])
             if steps >= 14 or not _northern_leg(board, here, route[0], box[2]):
                 return False
+            camera = fix.camera
+            if corrected is not None:
+                if (route[0] != _PAD_ROUTE[-2] or image is not ui.device.image
+                        or time.monotonic() - stamp > 1.25):
+                    return False
+                camera = corrected
+                logger.info(f'T13 pl=20389: verified turn at {here}, cone={camera:.1f}° instead of {fix.camera:.1f}°')
             steps += 1
             last, pending = here, gap
             duration = min(900, max(180, round(1000 * (gap - .28) / MotionModel.WALK_SPEED)))
             logger.info(f'T13 pl=20389: approach from the north via {route[0]} at {here}')
-            walk_pulse(ui.device, bearing(here, route[0]) - fix.camera - GotoController.CONE_OFFSET, duration)
+            walk_pulse(ui.device, bearing(here, route[0]) - camera - GotoController.CONE_OFFSET, duration)
             ui._mg_settle(.45)
             continue
         if north and (math.dist(here, east) > .8 or math.dist(here, _SOUTH) < 7.):

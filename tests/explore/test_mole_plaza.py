@@ -28,8 +28,11 @@ def _view(monkeypatch, n=3):
 @pytest.mark.parametrize('bad', [
     None, 'jp', 'other', 'missing', 'plane', 'global', 'weak', 'angle', 'away', 'wrong_hole', 'occluded',
 ])
-def test_000820_skip_only_the_correction_from_the_two_ring_view(monkeypatch, bad):
+@pytest.mark.parametrize('camera', [347., 351.5])
+def test_000820_skip_only_the_correction_from_the_two_ring_view(monkeypatch, bad, camera):
     ui, spec, fix, holes = _view(monkeypatch)
+    if camera == 351.5:
+        fix.position, fix.camera = (-214.91, -575.72), camera
     if bad == 'jp':
         monkeypatch.setattr(mole, 'game_lang', lambda: 'jp')
     if bad == 'other':
@@ -41,7 +44,7 @@ def test_000820_skip_only_the_correction_from_the_two_ring_view(monkeypatch, bad
     if bad == 'global':
         fix.local = False
     if bad == 'weak':
-        fix.inlier = .45
+        fix.inlier = .55 if camera == 351.5 else .45
     if bad == 'angle':
         fix.camera = 359.
     if bad == 'away':

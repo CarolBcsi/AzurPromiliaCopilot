@@ -367,7 +367,7 @@ def test_special_or_wild_kibo_aborts_before_any_attack(monkeypatch, pl, hazard):
     ('retreat', FAILED), ('shiny', SKIP), ('avoid', SKIP), ('shiny_starlink', SKIP), ('timeout', FAILED),
 ])
 def test_t12_never_loots_or_attacks_again_on_retreat_or_protection(monkeypatch, result, expected):
-    ui, spec = _camp(20323, monkeypatch)
+    ui, spec = _camp(20287, monkeypatch)
     ui.is_combo = lambda: True
     ui.field_fight.return_value = result
     assert ui.solve_t12_guarded_chest(spec) == expected
@@ -376,7 +376,7 @@ def test_t12_never_loots_or_attacks_again_on_retreat_or_protection(monkeypatch, 
 
 
 def test_t12_rechecks_kibo_between_fights(monkeypatch):
-    ui, spec = _camp(20323, monkeypatch)
+    ui, spec = _camp(20287, monkeypatch)
     ui.is_combo = lambda: True
     ui.field_special_kibo = lambda: ('special',) if ui.field_fight.called else None
     assert ui.solve_t12_guarded_chest(spec) == SKIP
@@ -395,8 +395,18 @@ def test_t12_empty_camp_or_unavailable_position_cannot_claim_field_chests(monkey
     ui.interact_until_gone.assert_not_called()
 
 
-def test_t12_20323_new_hostile_evidence_required_to_extend_fight(monkeypatch):
-    ui, spec = _camp(20323, monkeypatch)
+@pytest.mark.parametrize('pl', [20323, 10168, 10311, 20290, 20291])
+def test_t12_nearby_combo_cannot_authorise_combat_at_a_non_chasing_kibo_group(monkeypatch, pl):
+    ui, spec = _camp(pl, monkeypatch)
+    ui.is_combo = lambda: True
+    assert ui.solve_t12_guarded_chest(spec) == SKIP
+    ui.field_fight.assert_not_called()
+    ui.interact_until_gone.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+
+
+def test_t12_new_hostile_evidence_required_to_extend_a_monster_fight(monkeypatch):
+    ui, spec = _camp(20287, monkeypatch)
     ui.is_combo = lambda: ui.field_fight.call_count < 2
     ui.field_fight.side_effect = ('timeout', 'win')
     assert ui.solve_t12_guarded_chest(spec) == DONE

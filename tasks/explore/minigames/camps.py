@@ -1112,6 +1112,15 @@ def _camp_fight(ui, spec, guard, timeout):
     """Keep PL20286's encounter at group 6418, away from the adjacent level 70 boss."""
     from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 
+    if spec.type == 12 and game_lang() == 'cn':
+        from tasks.explore.minigames.camp_roster import camp_roster
+
+        roster = camp_roster(spec)
+        if roster is None or not roster.fights:
+            # Several species have no card icon on their nameplates.
+            # A nearby battle alone cannot identify one of them as a guard.
+            logger.info(f'T12 pl={spec.id}: cannot attribute combat to this group, leaving')
+            return 'avoid'
     if spec.id != 20286 or spec.type != 12 or game_lang() != 'cn':
         return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
     group = spec.objects_by_spawner(99010, 99016)
@@ -1180,7 +1189,8 @@ def clear_camp(ui, spec):
             return outcome
     else:
         ui._mg_dismount()
-    # PL10096 and PL20122 were still at 2/3 after 100 s. PL20323 was fighting an elite at 90 s.
+    # PL10096 and PL20122 were still at 2/3 after 100 s. A nearby
+    # elite at PL20323 cannot be attributed to the group by elapsed time.
     deadline = time.monotonic() + (300 if waves else 180)
     checked = set()
     fights = 0

@@ -169,7 +169,14 @@ class Melody:
                 return fix
             if turns >= 4 or (last_error is not None and abs(error) >= last_error - 5.):
                 return None
-            self.ui.joystick.camera_turn(max(-82., min(82., .78 * error)))
+            aim = error
+            if (self.spec.id == 10114 and self.origin is None and face == self.path[0] and turns == 1
+                    and math.dist(fix.position, self.spec.pos[:2]) <= .55 and -46. <= error <= -38.):
+                # At 03:34:48 centring the plant at 312° put the yellow road under
+                # the lock icon. Keep the plant to the left, then require the same
+                # quiet HUD and measured 27° field of view on two new frames.
+                aim += 18.
+            self.ui.joystick.camera_turn(max(-82., min(82., .78 * aim)))
             turns += 1
             last_error, prior = abs(error), None
         return None
@@ -191,6 +198,8 @@ class Melody:
                     or _screen_x(fix, first) is None or _columns(image)):
                 return False
             rows = _rows(image)
+            if image is not self.ui.device.image or time.monotonic() >= self.deadline:
+                return False
             if not rows or not self._has_badge(image):
                 previous = None
                 continue
@@ -210,14 +219,18 @@ class Melody:
 
     def _lit(self, anchor, index):
         from tasks.explore.minigames.wind_dusk import dusk_flower, follows
-        from tasks.explore.minigames.wind_notes import between_leaves, hidden_bloom, played_and_next
+        from tasks.explore.minigames.wind_notes import (
+            between_leaves, hidden_bloom, paired_notes, played_and_next, rose_together,
+        )
 
         flower = self.path[index]
         previous = sounded = None
         began = time.monotonic()
         late = None
         shadow = None
+        rising = None
         for _ in self.ui.loop(skip_first=False, timeout=Timer(10., count=3)):
+            earlier, rising = rising, None
             shade, shadow = shadow, None
             observed = time.monotonic()
             fix = self._frame()
@@ -248,6 +261,19 @@ class Melody:
                     and math.dist(fix.position, self.path[index - 1][:2]) <= .95
                     and 4.5 <= math.dist(fix.position, flower[:2]) <= 10.5):
                 previous = None
+                if (game_lang() == 'cn' and index in (1, 2) and self.spec == minigame_spec(10114)
+                        and fix.similarity >= .9 and fix.inlier >= .55):
+                    pair = paired_notes(image, x, index)
+                    if pair:
+                        if _rows(image) or time.monotonic() >= self.deadline or image is not self.ui.device.image:
+                            return None
+                        if (earlier and .16 <= observed-earlier[0] <= 1.35
+                                and math.dist(earlier[1].position, fix.position) <= .2
+                                and abs(angle_diff(earlier[1].camera, fix.camera)) <= 4.
+                                and rose_together(earlier[2], pair)):
+                            logger.info(f'T06 pl=10114: rising pair at flower {index}, next plant at {pair.next_plant}')
+                            return fix
+                        rising = observed, fix, pair
                 result = played_and_next(image, x)
                 if (not result and index == 1 and 335. <= fix.camera <= 342.
                         and math.dist(fix.position, (5.08, 717.26)) <= .28):

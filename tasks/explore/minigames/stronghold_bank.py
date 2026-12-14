@@ -31,6 +31,8 @@ from tasks.map.world.world import FAILED, SKIP
 ISLAND = (391., -131.)
 LOOKOUT = {11024: (390.5, -128.25), 11025: (-72.5, 557.5)}
 EAST_BANK = (-71.40, 557.63)
+TRUNK = (-89.44, 558.38)
+SOUTH = (-89., 557.1)
 
 
 def _layout(spec):
@@ -74,6 +76,76 @@ def _bank_path(walk, pid, start):
         heights.append(y)
     path = walk.mesh.route(start, end, heights=(heights[0], heights[-1]), radius=.55)
     return path.status == 'mesh' and path.points == [end]
+
+
+def _south_path(ui, spec, walk, start, end):
+    line = walk.line(start, end)
+    if (line.water or line.steep or line.is_blocked or not ui.nav_flight_clear_of_gates(spec.plane, start, end)
+            or math.dist(start, TRUNK) > .25 or math.dist(end, SOUTH) > .55):
+        return False
+    for pos in (start, *_samples(start, end, .15)):
+        y = _surface(walk.mesh, spec.id, pos)
+        if y is None or not 266.8 <= y <= 267.4 or ui.nav_gate_at(spec.plane, pos):
+            return False
+    route = walk.mesh.route(start, end, heights=(267., 267.), radius=.1)
+    return route.status == 'mesh' and route.points == [end] and not hasattr(route.points[0], 'kind')
+
+
+def _trunk_fix(ui, spec, walk, centre, radius, deadline):
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=5.):
+        image = ui.device.image
+        if (time.monotonic() >= deadline or getattr(image, 'shape', None) != (720, 1280, 3)
+                or not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD)
+                or ui.is_mounted() or ui.is_flying() or ui.is_auto_fighting() or ui.joystick.is_down
+                or stronghold._combat(ui) or ui.is_field_locked_on() or not ui.is_hp_bar() or ui.hp_ratio() != 1.
+                or boss_hp_ratio(image) is not None or boss_active_layer_ratio(image) is not None
+                or ui._mg_is_challenge_hud() or ui.appear(MG_STRONGHOLD_TREASURE)):
+            return None
+        fix = ui.minimap.update(image, rotation=False)
+        p = fix.position
+        if (not fix.local or fix.plane != spec.plane or p is None or not all(map(math.isfinite, p))
+                or fix.camera is None or not 241. <= fix.camera <= 262. or math.dist(p, centre) > radius
+                or not (fix.similarity >= .9 and fix.inlier >= .6) or ui.nav_gate_at(spec.plane, p)
+                or _protected(ui) or _close_plate(image)
+                or ui.interact_rows([WorldInteraction_30, WorldInteraction_120, WorldInteraction_124])):
+            return None
+        y, tracked = _surface(walk.mesh, spec.id, p), ui.nav_height_here(p)
+        if (y is None or tracked is None or not min(abs(tracked-spec.pos[2]), abs(tracked-y)) <= 1.25
+                or image is not ui.device.image):
+            return None
+        view = image[60:600:8, 150:1100:8]
+        if (previous and math.dist(previous[0], p) <= .2 and abs(angle_diff(previous[1], fix.camera)) < 5.
+                and np.count_nonzero(cv2.absdiff(view, previous[2]).max(axis=2) > 20) >= 8):
+            return fix
+        previous = p, fix.camera, view.copy()
+    return None
+
+
+def clear_trunk(ui, spec, walk, here):
+    """03:04:07–13. An eastward walk, retouch and jump never cleared the fallen trunk."""
+    if not _layout(spec) or spec.id != 11025 or math.dist(here, TRUNK) > .25:
+        return None
+    deadline = time.monotonic() + 12.
+    start = _trunk_fix(ui, spec, walk, TRUNK, .25, deadline)
+    if (not start or math.dist(start.position, here) > .2
+            or not _south_path(ui, spec, walk, start.position, SOUTH)):
+        return None
+    # Keep both ends of this single sidestep on the original 267m bank,
+    # before re-running the entire walk validation to the east.
+    hazards = select_targets(spec.plane, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
+    if (not hazards or any(math.dist(o.position, SOUTH) < 20. for o in hazards)
+            or stronghold._other_interactions(spec, (*SOUTH, 267.)) or time.monotonic() >= deadline):
+        return None
+    origin = start.position
+    logger.info(f'T29 pl=11025: check south of the trunk from {origin}')
+    walk_pulse(ui.device, bearing(origin, SOUTH) - start.camera - GotoController.CONE_OFFSET, 880)
+    ui._mg_settle(.5)
+    end = _trunk_fix(ui, spec, walk, SOUTH, .55, deadline)
+    if (not end or time.monotonic() >= deadline or not _south_path(ui, spec, walk, origin, end.position)
+            or math.dist(end.position, spec.pos[:2]) > 2.5):
+        return None
+    return end.position
 
 
 def island_target(target):
@@ -207,12 +279,44 @@ def _descending(before, after):
             and np.count_nonzero(cv2.absdiff(view, sample).max(axis=2) > 20) >= 8)
 
 
+def _thin_bar(ui, fix, bars):
+    """Track only a stationary three-frame descent. An enhanced frame alone grants no action."""
+    if (math.dist(fix.position, (390.89, -131.10)) > .3 or not 34. <= fix.camera <= 48.
+            or ui.is_field_locked_on() or not ui.is_hp_bar() or ui.hp_ratio() != 1. or ui.appear(GET_REWARD)):
+        return None
+    image = ui.device.image
+    enhanced = stronghold.enemy_bars(cv2.addWeighted(image, 1.5, image, 0., -85.))
+    if len(enhanced) != 1 or not isinstance(enhanced[0], EnemyBar):
+        return None
+    bar = enhanced[0]
+    if not (735 <= bar.x <= 920 and 35 <= bar.y <= 115 and 18 <= bar.w <= 65 and 2 <= bar.h <= 4):
+        return None
+    if bars and (len(bars) != 1 or not isinstance(bars[0], EnemyBar) or bars[0].h > FAR_BAR_HEIGHT
+                 or math.dist(bars[0].center, bar.center) > 6.):
+        return None
+    return bar.y, bool(bars), fix.position, time.monotonic(), image[60:600:8, 150:1100:8].copy()
+
+
+def _downward(track, sample):
+    if not sample:
+        track.clear()
+        return False
+    if track:
+        y, _, p, t, view = track[-1]
+        if (not .1 <= sample[3] - t <= 1.5 or math.dist(sample[2], p) > .2
+                or not 8 <= sample[0] - y <= 40 or np.count_nonzero(cv2.absdiff(view, sample[4]).max(axis=2) > 20) < 8):
+            track.clear()
+    track.append(sample)
+    return (len(track) == 3 and track[0][1] and track[2][1] and track[1][0] <= ENEMY_TOP_BAR_Y < track[2][0])
+
+
 def _view(ui, spec, walk, expected, *, contact=None, stationary=None, deadline=math.inf):
     """No movement unless two fresh fixes agree on the bank, protection and objective."""
     previous = None
     guarded = spec.id == 11025 and expected == (0, 0)
     hold = None
     flyby = None
+    descending = []
     for _ in ui.loop(skip_first=False, timeout=Timer(6., count=3)):
         image = ui.device.image
         if (time.monotonic() >= deadline or getattr(image, 'shape', None) != (720, 1280, 3)
@@ -259,7 +363,9 @@ def _view(ui, spec, walk, expected, *, contact=None, stationary=None, deadline=m
         if (spec.id == 11024 and expected == (0, 0) and contact is None and not engaged
                 and stationary is None and hold is None):
             last, flyby = flyby, _flyby(ui, spec, fix, bars)
-            if _descending(last, flyby):
+            # 03:02:14–16: y=46, 75, 90. The normal detector lost
+            # only the middle bar against the translucent menu icons.
+            if _descending(last, flyby) or _downward(descending, _thin_bar(ui, fix, bars)):
                 if time.monotonic() >= deadline or image is not ui.device.image:
                     return FAILED
                 logger.info('T29 pl=11024: descending bar, stay on the island and recheck')

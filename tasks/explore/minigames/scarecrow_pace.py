@@ -35,6 +35,7 @@ class GuardPace:
     """Keep the original controller in charge of all decisions, including defensive swaps."""
 
     def __init__(self, spec, anchor, radius):
+        self.spec_id = spec.id
         self.layout = (spec == minigame_spec(spec.id) and 4.19 <= radius <= 4.20
                        and [spec.object_world_pos(o) for o in spec.objects_by_tag('dummy')] == [anchor])
         self.after_skill = _AFTER_SKILL.get(spec.id) if self.layout else None
@@ -44,6 +45,7 @@ class GuardPace:
         self.anchor = anchor[:2]
         self.radius = radius
         self.recent = []
+        self.last_motion = None
         self.limited = None
         self.started = None
         self.settling = None
@@ -53,16 +55,26 @@ class GuardPace:
         self.settling = None
         self.departure = self.stopped = None
 
+    def interrupt_return(self):
+        """Break a pair across a lost HUD or cone without extending the settling deadline."""
+        self.stopped = None
+        if self.settling is not None:
+            self.settling = self.settling[0], None
+
     def _after_dash(self, fix, image, now):
-        """Before the first return, let a dash finish moving both the camera and the player."""
+        """Let the camera and player settle after a skill or a character's entry."""
         # 20396 21:38:10: a return issued at 4.45 m arrived while
         # the skill was still moving to 8.69 m and turning 36 degrees.
         # 20393 22:02:26: 7.11 -> 7.23 -> 8.22 -> 8.83 m.
+        # After switching, 20394 went from 4.55 to 8.18 m and 20395's
+        # view changed 22 degrees after the first apparent return fix.
         if self.settling is None:
-            if not any(action == 'skill' and 0. <= now - t <= 2.8 for t, action in self.recent):
+            if self.last_motion is None or not 0. <= now - self.last_motion[0] <= 2.8:
                 return True
             start = now
             last = None
+            logger.info(f'T23 pl={self.spec_id}: wait after {self.last_motion[1]} at {fix.position}, '
+                        f'view {fix.camera:.0f}°')
         else:
             start, last = self.settling
         if (now - start > 3.5 or math.dist(fix.position, self.anchor) > 14.
@@ -75,7 +87,8 @@ class GuardPace:
         if last and .22 <= now - last[0] <= 1.5 and math.dist(fix.position, last[1]) <= .22:
             if (abs(angle_diff(fix.camera, last[2])) <= 6.
                     and np.count_nonzero(cv2.absdiff(sample, last[3]).max(axis=2) > 20) >= 8):
-                logger.info(f'T23: settled after skill at {fix.position}, view {fix.camera:.0f}°')
+                logger.info(f'T23 pl={self.spec_id}: settled after {self.last_motion[1]} at {fix.position}, '
+                            f'view {fix.camera:.0f}° after {now-start:.2f}s')
                 self.settling = None
                 return True
         if (not last or now - last[0] >= .22 or math.dist(fix.position, last[1]) > .22
@@ -88,7 +101,7 @@ class GuardPace:
         if not self.layout or not self.enabled:
             return True
         if not math.isfinite(fix.camera) or not all(map(math.isfinite, fix.position)):
-            self.stopped = self.settling = None
+            self.interrupt_return()
             return False
         if self.departure is None:
             settled = self._after_dash(fix, image, now)
@@ -151,6 +164,10 @@ class GuardPace:
 
     def record(self, now, action):
         if self.enabled:
+            # A follow-up and a light tap can both arrive during one
+            # displacement. They should not erase it from the return check.
+            if action in ('switch', 'skill'):
+                self.last_motion = now, action
             self.recent.append((now, action))
             self.recent = self.recent[-2:]
 

@@ -139,6 +139,17 @@ def approach_corner(board, target):
         if pending is not None and gap > pending - .12:
             return False
         ui.nav_height_track(here)
+        # 02:54:44: the step carried past the last bend and already
+        # reached the switch stance. Walking back displaced the view.
+        if (board.spec.id == 20388 and corners == ((895., -15.7), (895.6, -16.76))
+                and math.dist(here, (895.63, -16.36)) <= .20 and math.dist(here, corners[-1]) <= .55
+                and 1.55 <= math.dist(here, target[:2]) <= 1.90 and abs(angle_diff(camera, 349.)) <= 5.
+                and math.dist(last, (895.76, -14.68)) <= .30
+                and board.raised == {(905.338, -17.86, 245.22)} and (907.93, -7.359, 245.78) in board.tablets):
+            return (not ui.is_field_locked_on() and not ui.joystick.is_down
+                    and ui.is_hp_bar() and .98 <= ui.hp_ratio() <= 1.
+                    and _clear(board, last, here, box) and _clear(board, last, corners[-1], box)
+                    and _clear(board, here, target[:2], box))
         if gap <= .8 or _past_bend(board, corners, here, gap):
             corners = corners[1:]
             if not corners:

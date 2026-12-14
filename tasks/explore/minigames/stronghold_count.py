@@ -1,4 +1,4 @@
-"""Re-read the completed PL11021 group counter over the bright leaves at the cliff."""
+"""Re-read a checked group counter over leaves and bright cliff edges."""
 import cv2
 import numpy as np
 
@@ -32,18 +32,28 @@ def read_green_count(image, spec):
     """Supply raw text only. The caller still checks both counters, ticks and challenge labels."""
     from tasks.explore.minigames.stronghold import OCR_STRONGHOLD_GROUPS, _checked
 
-    if (game_lang() != 'cn' or not spec or spec.id != 11021 or spec.plane != 100000 or spec.type != 29
-            or spec != minigame_spec(11021) or len(spec.objects_by_spawner(6040909)) != 1
+    if (game_lang() != 'cn' or not spec or spec.id not in (11020, 11021) or spec.plane != 100000 or spec.type != 29
+            or spec != minigame_spec(spec.id) or len(spec.objects_by_spawner(6040909)) != 1
             or [o.expand_id for o in spec.objects_by_tag('monster')] != [5359]
             or getattr(image, 'shape', None) != (720, 1280, 3) or not _checked(image, 263)):
         return ''
     x1, y1, x2, y2 = OCR_STRONGHOLD_GROUPS.area
     r, g, b = np.moveaxis(image[y1:y2, x1:x2].astype(np.int16), 2, 0)
-    # 05:05:02–07: the pale leaf overlaps the slash. Keep the two
-    # independent green contrasts and the antialiasing of the thin strokes.
-    ink = np.clip(np.minimum(g - r - 32, 3 * (g - b) - 14) * 4, 0, 255).astype(np.uint8)
+    if spec.id == 11020:
+        # 03:37:34–40: red grass behind the denominator. Preserve
+        # green highlights and recover one pixel of stroke width lost
+        # to compression. Require an actual diagonal before OCR.
+        mask = (g >= 96) & (g-r >= 18) & (g-b >= 7)
+        ink = np.where(mask, np.clip((g-68)*2.5, 0, 255), 0).astype(np.uint8)
+        ink = cv2.dilate(ink, np.ones((1, 2), np.uint8))
+    else:
+        # 05:05:02–07: the pale leaf overlaps the slash. Keep the two
+        # independent green contrasts and the antialiasing of the thin strokes.
+        ink = np.clip(np.minimum(g - r - 32, 3 * (g - b) - 14) * 4, 0, 255).astype(np.uint8)
     if np.count_nonzero((g > 120) & (ink > 60)) < 60 or not _single_pair(ink):
         return ''
     enlarged = cv2.resize(255 - ink, None, fx=1.5, fy=1.5, interpolation=cv2.INTER_CUBIC)
     raw = OCR_STRONGHOLD_GROUPS.ocr_single_line(cv2.cvtColor(enlarged, cv2.COLOR_GRAY2RGB), direct_ocr=True)
+    if spec.id == 11020:
+        return raw if raw.replace(' ', '') in ('1/1', '1／1') else ''
     return raw if raw.replace(' ', '') in ('1/1', '1／1', '111') else ''

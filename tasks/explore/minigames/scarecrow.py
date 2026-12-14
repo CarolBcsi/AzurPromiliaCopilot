@@ -397,6 +397,8 @@ def defend_scarecrow(ui, spec):
             now = time.monotonic()
             prior_wheat, wheat = wheat, None
             prior_fix, last_fix = last_fix, None
+            if prior_fix is None:
+                pace.interrupt_return()
             if ui.appear(POPUP_CONFIRM) or (deadline is None and now - start > 20):
                 return FAILED
             if not ui.is_in_main():
@@ -519,6 +521,8 @@ def defend_scarecrow(ui, spec):
                     # The next frame may have been captured during the return.
                     returned_at = time.monotonic()
                     next_step = returned_at + .55
+                else:
+                    pace.interrupt_return()
                 continue
             pace.reset_return()
             auto = ui.is_auto_fighting()

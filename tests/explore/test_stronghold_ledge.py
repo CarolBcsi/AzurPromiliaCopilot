@@ -31,6 +31,43 @@ def ledge_setup(monkeypatch):
     return ui, spec
 
 
+@pytest.mark.parametrize('case', ['approach', 'stricter', 'wrong_height', 'via', 'pin', 'no_flight', 'interrupted'])
+def test_11020_stop_boosting_before_the_eastern_landing_only(ledge_setup, monkeypatch, case):
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.map.route.planner import RouteStop
+
+    ui, spec = ledge_setup
+    target = ledge.nest_bank_target(ui, spec.to_route_target())
+    if case == 'stricter':
+        ui.DASH_REMAIN, ui.FLY_DASH_REMAIN = 18., 85.
+    if case == 'no_flight':
+        ui.nav_fly_has_stamina = True
+    if case == 'wrong_height':
+        target = replace(target, height=162.11)
+    if case == 'pin':
+        target = spec.to_route_target()
+    before = ui.DASH_REMAIN, ui.FLY_DASH_REMAIN
+    stop = RouteStop(target.position, 'target', target=target)
+    via = [object()] if case == 'via' else []
+
+    def walk(self, path, goal, threshold=None, height=None):
+        assert path is via and goal is stop and threshold is height is None
+        expected = (15., 64.) if case in ('approach', 'interrupted') else before
+        assert (self.DASH_REMAIN, self.FLY_DASH_REMAIN) == expected
+        if case == 'interrupted':
+            raise RuntimeError('interrupted')
+        return 'stuck'
+
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', walk)
+    if case == 'interrupted':
+        with pytest.raises(RuntimeError):
+            ui.route_walk(via, stop)
+    else:
+        assert ui.route_walk(via, stop) == 'stuck'
+    assert (ui.DASH_REMAIN, ui.FLY_DASH_REMAIN) == before
+    ui.device.click.assert_not_called()
+
+
 @pytest.mark.parametrize('stored,live,ledge_used', [
     (False, None, True), (True, None, False), (None, None, False), ('false', None, False),
     (0, None, False), (False, True, False), (True, False, True),

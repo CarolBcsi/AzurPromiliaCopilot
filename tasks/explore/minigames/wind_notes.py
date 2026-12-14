@@ -33,6 +33,64 @@ def _components(mask):
         yield x + w // 2, y + h // 2, w, h, area
 
 
+def paired_notes(image, expected_x, index):
+    """Track a rising pair when one more note is still above the previous flower."""
+    if (getattr(image, 'shape', None) != (720, 1280, 3) or image.dtype != np.uint8
+            or index not in (1, 2) or not (575 <= expected_x <= 625 if index == 1 else 716 <= expected_x <= 756)):
+        return None
+    r, g, b = cv2.split(image[142:500, 240:1020].astype(np.int16))
+    leaf = (g-r >= 46) & (b-r >= 11) & (g-b >= 23) & (g >= 92) & (b < 149)
+    bud = (b-g >= 8) & (b-r >= 5) & (abs(r-g) < 26) & (r > 135) & (b > 152)
+    blue = (b-r >= 45) & (b-g >= 24) & (b >= 178) & (r >= 80) & (g >= 110)
+    foliage = cv2.morphologyEx(leaf.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((4, 4), np.uint8))
+    blades, far = [], []
+    for x, y, w, h, area in _components(foliage):
+        u, v = x + 240, y + 142
+        if (abs(u - expected_x) <= 23 and 265 <= v <= 308 and 18 <= w <= 36 and 20 <= h <= 46
+                and 210 <= area <= 700 and .31 <= area/(w*h) <= .74
+                and 24 <= bud[y-h//2-20:y, x-w//2-24:x+w//2+24].sum() <= 150):
+            far.append((u, v))
+        if not (15 <= w <= 50 and 38 <= h <= 76 and 310 <= area <= 1090 and .24 <= area/(w*h) <= .74):
+            continue
+        if index == 1 and 580 <= u <= 710 and 410 <= v <= 460:
+            blades.append((u, v))
+        if index == 2 and 660 <= u <= 720 and 450 <= v <= 487:
+            blades.append((u, v))
+    if len(blades) != 2 or len(far) != 1:
+        return None
+    (left, top), (right, bottom) = sorted(blades)
+    if not (abs(top-bottom) <= 25 and (70 <= right-left <= 99 if index == 1 else 26 <= right-left <= 43)):
+        return None
+    mid = left if index == 1 else (left+right)//2
+    notes = sorted(((u+240, v+142) for u, v, w, h, area in _components(blue)
+                    if 5 <= w <= 33 and 6 <= h <= 40 and 34 <= area <= 430
+                    and abs(u+240-mid) <= 29 and 264 <= v+142 <= 395), key=lambda q: q[1])
+    if len(notes) not in (2, 3) or any(math.dist(n, far[0]) < 22 for n in notes):
+        return None
+    return Chime(((left+right)//2, (top+bottom)//2), far[0], tuple(notes), occluded=True)
+
+
+def rose_together(last, current):
+    """Require two distinct notes moving upwards at comparable speed on consecutive views."""
+    if (not last or not current or math.dist(last.bloom, current.bloom) > 4.
+            or math.dist(last.next_plant, current.next_plant) > 6.):
+        return False
+    # Three fixed notes at regular heights can otherwise mimic two
+    # rising ones. A small change in JPEG edges is not movement.
+    if any(math.dist(a, b) <= 6. for a in last.notes for b in current.notes):
+        return False
+    for i, (x, y) in enumerate(last.notes):
+        for j, (u, v) in enumerate(current.notes):
+            if not (abs(x-u) <= 11 and 14 <= y-v <= 55):
+                continue
+            for a, b in last.notes[i+1:]:
+                for c, d in current.notes[j+1:]:
+                    if (abs(a-c) <= 11 and 14 <= b-d <= 55 and 14 <= b-y <= 100 and 14 <= d-v <= 100
+                            and abs((y-v)-(b-d)) <= 11 and abs((x-u)-(a-c)) <= 9):
+                        return True
+    return False
+
+
 def played_and_next(image, expected_x):
     """Return one nearby glowing bloom with notes and a separate flower at the projected bearing."""
     if getattr(image, 'shape', None) != (720, 1280, 3) or not 360 <= expected_x <= 920:

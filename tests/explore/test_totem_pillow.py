@@ -69,6 +69,50 @@ def entry(pillow_ui):
     ui._mg_claim_all_rewards.assert_not_called()
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'angle', 'no_cone', 'one', 'gate', 'stale', 'plate', 'unknown', 'old', 'drift', 'no_turn', 'one_row',
+])
+def test_025759_north_edge_needs_two_independent_views_before_and_after_turn(entry, monkeypatch, bad):
+    ui, spec = entry
+    ui.frames = {'one': 1, 'stale': 2, 'one_row': 4}.get(bad, 5)
+    ui.fix.position, ui.fix.rotation, ui.fix.camera = (-97.53, 622.94), 96., 344.
+    ui.delta = 44
+
+    def cone(tracker, fix, image, expected):
+        assert expected == 344.
+        return None if bad == 'no_cone' else 343.8
+
+    def pulse(device, direction, ms):
+        assert ui.index == 1 and ms == 110 and -183. < direction < -166.
+        ui.fix.position = (-97.48, 622.6) if bad != 'drift' else (-97.21, 621.66)
+        if bad != 'no_turn':
+            ui.fix.rotation = 166.
+        if bad == 'plate':
+            ui.field_kibo_plates.return_value = [1]
+
+    def changed():
+        if bad == 'angle':
+            ui.fix.camera = 44.
+        if bad == 'gate':
+            ui.nav_gate_at.return_value = True
+        if bad == 'stale':
+            ui.now += 2.
+
+    def rows(_):
+        if bad == 'old' or bad == 'unknown' and ui.index >= 3:
+            return [BoxedResult(ui.row.box, '推倒抱枕', .999)]
+        return [] if ui.index < 3 else [ui.row]
+
+    ui.second = changed
+    monkeypatch.setattr(pillow, '_east_cone', cone)
+    test_pulse = Mock(side_effect=pulse)
+    monkeypatch.setattr(pillow, 'walk_pulse', test_pulse)
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
+    assert pillow.open_pillow(ui, spec, pillow._BASE) is (bad is None)
+    assert test_pulse.call_count == int(bad in (None, 'plate', 'drift', 'unknown', 'no_turn', 'one_row'))
+    assert ui.device.click.call_count == int(bad is None)
+
+
 def test_140831_western_stand_only_opens_the_preview(entry):
     ui, spec = entry
     base = spec.object_world_pos(spec.objects_by_tag('base')[0])
@@ -336,6 +380,20 @@ def test_no_turn_or_tap_from_an_empty_or_unconfirmed_view(entry, monkeypatch, ba
     ui.second = changed
     assert not pillow.open_pillow(ui, spec, base)
     ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('first,second,expected', [(.9, .42, True), (.9, .9, False), (.35, .9, False),
+                                                  (1.3, .32, False), (1.11, .38, False)])
+def test_slow_west_observation_never_authorises_input_on_its_own(entry, monkeypatch, first, second, expected):
+    ui, spec = entry
+
+    def rows(_):
+        ui.now += second if ui.index else first
+        return [ui.row]
+
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
+    assert pillow.open_pillow(ui, spec, pillow._BASE) is expected
+    assert ui.device.click.call_count == int(expected)
 
 
 @pytest.mark.parametrize('bad', [

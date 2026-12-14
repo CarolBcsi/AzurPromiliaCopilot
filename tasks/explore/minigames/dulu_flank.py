@@ -7,7 +7,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from module.base.lang import game_lang
 from module.device.control import TouchBuilder
 from tasks.combat.enemy import enemy_bars
@@ -27,6 +27,8 @@ THIRD = (8.448, -509.83, 122.394)
 PEN = (2.153, -492.812, 123.141)
 FLANK = (-12.7, -509.4)
 START = (-1.42, -495.14)
+FENCE_START = (-1.74, -494.71)
+FENCE = (-1.233, -493.215)
 REAR = (-5.85, -519.57)
 ANIMALS = (FIRST[:2], SECOND[:2], THIRD[:2])
 POST = (-1.672, -496.043)
@@ -45,6 +47,28 @@ def layout(spec, spawn, pen):
             and [spec.object_world_pos(o) for o in spec.objects_by_tag('trigger')] == [PEN])
 
 
+def _start_banner(image):
+    """The bouncing 3, 2, 1 and START share a blue gradient inside a thick white outline."""
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return False
+    panel = image[210:460, 535:745]
+    blue = cv2.inRange(cv2.cvtColor(panel, cv2.COLOR_RGB2HSV), (95, 95, 170), (120, 220, 255))
+    _, labels, boxes, _ = cv2.connectedComponentsWithStats(blue)
+    for i, (x, y, w, h, area) in enumerate(boxes[1:].tolist(), 1):
+        if not (32 <= w <= 100 and 48 <= h <= 115 and 1200 <= area <= 5200
+                and 82 <= x + w/2 <= 115 and 102 <= y + h/2 <= 158 and .32 <= area/(w*h) <= .70):
+            continue
+        glyph = (labels == i).astype(np.uint8)
+        edge = cv2.dilate(glyph, np.ones((9, 9), np.uint8)) - cv2.dilate(glyph, np.ones((3, 3), np.uint8))
+        if (panel[edge != 0].min(axis=1) > 210).mean() < .90:
+            continue
+        rows, cols = np.nonzero(glyph)
+        green = panel[rows, cols, 1]
+        if green[rows >= y + .7*h].mean() - green[rows < y + .3*h].mean() > 22:
+            return True
+    return False
+
+
 class HerdView:
     """A cancelled observation ends the local manoeuvre without combat or an automatic replan."""
 
@@ -60,17 +84,20 @@ class HerdView:
     def expired(self):
         return self.budget.reached() or time.monotonic() >= self.deadline
 
-    def frame(self, *, relock=False, rotation=False):
+    def frame(self, *, relock=False, rotation=False, countdown=False):
         ui = self.ui
         image = ui.device.image
         if (self.expired() or getattr(image, 'shape', None) != (720, 1280, 3)
                 or not ui.is_in_main() or not dulu.escort_hud(ui) or ui.appear(POPUP_CONFIRM)
                 or ui.is_mounted() or ui.is_flying() or ui.is_field_combat() or ui.is_auto_fighting()
-                or ui.is_field_locked_on() or ui.is_combo() or enemy_bars(image)
+                or ui.is_combo() or enemy_bars(image)
                 or _saddle_colour(image) != 'white' or ui.joystick.is_down or not ui.is_hp_bar()):
             return None
+        locked = ui.is_field_locked_on()
+        if locked and not (relock and countdown):
+            return None
         hp = ui.hp_ratio()
-        if not .45 < hp <= 1. or hp < self.hp:
+        if not .45 < hp <= 1. or hp < self.hp or (countdown and (hp < .98 or ui.appear(GET_REWARD))):
             return None
         self.hp = hp
         fix = ui.minimap.update(image, rotation=rotation)
@@ -80,12 +107,33 @@ class HerdView:
         # The dialogue outlasts the local minimap prediction. Wait in
         # place for two new local fixes after the initial global search.
         if relock and (not fix.local or p is None or fix.camera is None):
+            if countdown:
+                logger.info(f'T26 pl=12054: countdown, waiting for local position at {p}, lock={locked}')
             return False
         if (not fix.local or p is None or fix.camera is None
                 or not all(map(math.isfinite, (*p, fix.camera))) or not (fix.similarity >= .68 and fix.inlier >= .42)
                 or ui.nav_gate_at(100000, p)
                 or _floor(self.walk.mesh, p) is None):
             return None
+        if countdown:
+            from tasks.explore.minigames.escort import OCR_HERD, OCR_HERD_SCORE
+
+            if (not relock or math.dist(p, FENCE_START) > .20 or abs(angle_diff(fix.camera, 27.3)) > 4.
+                    or not (fix.similarity >= .90 and fix.inlier >= .70)):
+                logger.info(f'T26 pl=12054: unexpected countdown fix at {p}, camera={fix.camera:.1f}, '
+                            f'sim={fix.similarity:.3f}, inlier={fix.inlier:.3f}, lock={locked}')
+                return None
+            left = OCR_HERD.ocr_single_line(image)
+            score = OCR_HERD_SCORE.ocr_single_line(image)
+            logger.info(f'T26 pl=12054: opening at {p}, lock={locked}, left={left}, score={score}, '
+                        f'fence={math.dist(p, FENCE):.2f}m')
+            if (left != (0, 3, 3) or score not in ((0, 0, 0), (0, 3, 3))
+                    or image is not ui.device.image or self.expired()):
+                return None
+            # The counter on the left leads the central score. A positive
+            # lock can only discard a frame, never authorise movement.
+            if locked or score != (0, 3, 3):
+                return False
         return fix
 
     def fresh(self):
@@ -135,13 +183,22 @@ def _pair(view, props, start=None, end=None, limit=None, *, first_run=False):
     prior = still = None
     view.blocked = None
     count = 0
-    for _ in view.ui.loop(skip_first=False, timeout=Timer(4., count=3)):
-        fix = view.frame(relock=start is None, rotation=first_run)
+    near_fence = start is None and FENCE in props and math.dist(view.ui.minimap.position, FENCE_START) <= .15
+    countdown = False
+    for _ in view.ui.loop(skip_first=False, timeout=Timer(6. if near_fence else 4., count=3)):
+        image = view.ui.device.image
+        banner = near_fence and _start_banner(image)
+        if banner and not countdown:
+            logger.info('T26 pl=12054: wait at the fence for the countdown, lock and both counters')
+        countdown = countdown or banner
+        fix = view.frame(relock=start is None, rotation=first_run, countdown=countdown)
         if fix is None:
             logger.info('T26 pl=12054: stopped on an unverified HUD, health, safety or local floor check')
             return None
-        if fix is False:
+        if fix is False or banner:
             prior = None
+            if countdown:
+                view.fresh()
             continue
         here = fix.position
         if (min(math.dist(here, p) for p in ANIMALS) < 6.75 or min(math.dist(here, p) for p in props) < 1.65):
@@ -182,12 +239,16 @@ def _pair(view, props, start=None, end=None, limit=None, *, first_run=False):
         if not view.fresh():
             continue
         if (prior and math.dist(prior.position, here) <= .3 and abs(angle_diff(prior.camera, fix.camera)) < 6.):
-            if _herd_count(view.ui, 3) != 0 or view.expired():
+            if (_herd_count(view.ui, 3) != 0 or view.expired()
+                    or (countdown and (view.ui.is_field_locked_on() or image is not view.ui.device.image))):
                 logger.info(f'T26 pl=12054: no fresh 0/3 or time remaining at {here}')
                 return None
             return fix
         prior = fix
-    logger.info(f'T26 pl=12054: no fresh settled pair on {start} -> {end}')
+    if countdown:
+        logger.info('T26 pl=12054: no two fresh unlocked 0/3 views after the countdown')
+    else:
+        logger.info(f'T26 pl=12054: no fresh settled pair on {start} -> {end}')
     return None
 
 

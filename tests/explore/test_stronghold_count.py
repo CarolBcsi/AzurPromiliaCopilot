@@ -14,6 +14,42 @@ from tests.explore.test_stronghold import _scene
 GREEN = (40, 194, 138)
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'no_tick', 'unread', 'vertical', 'no_digit', 'red', 'shift', 'extra', 'no_treasure', 'wrong_layout',
+])
+def test_11020_mixed_green_counter_requires_the_whole_fraction_and_both_labels(monkeypatch, bad):
+    ui, spec, *_ = _scene(monkeypatch, 11020)
+    image = ui.device.image
+    patch = image[249:277, 164:207]
+    patch[:] = (91, 83, 53)
+    patch[10:20, 8:10] = GREEN
+    patch[10:12, 6:10] = GREEN
+    patch[10:20, 27:29] = (146, 191, 131)
+    patch[10:12, 25:29] = (146, 191, 131)
+    for y in range(10):
+        x = 18 if bad == 'vertical' else 18 - y // 3
+        patch[10+y, x:x+2] = GREEN
+    if bad == 'no_tick':
+        image[254:273, 35:53] = 0
+    if bad == 'no_digit':
+        patch[:, 24:] = 0
+    if bad == 'red':
+        patch[..., 0] = 225
+    if bad == 'shift':
+        patch[:] = np.roll(patch, 4, axis=1)
+    if bad == 'extra':
+        patch[10:20, 35:38] = GREEN
+    if bad == 'no_treasure':
+        ui.appear.side_effect = lambda button, **kw: button != stronghold.MG_STRONGHOLD_TREASURE
+    if bad == 'wrong_layout':
+        spec = replace(spec, objects=spec.objects[:-1])
+    direct = '111' if bad == 'unread' else '1/1'
+    read = Mock(side_effect=lambda _, direct_ocr=False: direct if direct_ocr else 'i')
+    monkeypatch.setattr(stronghold.OCR_STRONGHOLD_GROUPS, 'ocr_single_line', read)
+    assert stronghold._objectives(ui, spec, 1) == ((1, 0) if bad is None else None)
+    assert sum(bool(c.kwargs) for c in read.call_args_list) == int(bad in (None, 'unread'))
+
+
 @pytest.fixture
 def cliff(monkeypatch):
     ui, spec, fix, row = _scene(monkeypatch, 11021)

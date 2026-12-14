@@ -251,3 +251,70 @@ def test_20118_slow_second_step_waits_for_a_fresh_fix_and_never_uses_the_old_fra
     assert pulses == ([2, 4] if bad is None else [2])
     stick.tap.assert_called_once_with(FLY_UP_BUTTON, contact=CONTACT_ACTION, wait_ms=380)
     ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'edge', 'wrong_arrow', 'prior_arrow', 'prior_yaw', 'wrong_yaw', 'weak', 'moved', 'frozen', 'lost',
+    'edge_marker', 'height', 'no_lift', 'missing', 'cone', 'late', 'changed', 'health', 'locked', 'wild',
+    'special', 'stamina', 'ground', 'early', 'reward', 'combat', 'gate', 'stale',
+])
+def test_020228_stationary_lift_needs_two_arrows_and_a_verified_shift_before_walking(monkeypatch, bad):
+    ui, course, clock, stick = _session(monkeypatch, 20118)
+    ui.is_hp_bar.return_value = True
+    ui.is_field_locked_on.return_value = False
+    ui.hp_ratio.return_value = 1.
+    ui.minimap.update.side_effect = None
+    fixes = [
+        ((-310.84, 107.18), 88.2), ((-310.86, 107.18), 88.2),
+        ((-310.84, 107.20), 84. if bad == 'prior_yaw' else 88.3),
+        ((-310.84, 107.26), {'wrong_yaw': 54., 'edge': 79.4}.get(bad, 77.2)),
+    ]
+
+    def frames(**kw):
+        assert kw['skip_first'] and kw['timeout'] == 16.
+        for i, (p, yaw) in enumerate(fixes):
+            ui.index = i
+            ui.elapsed += 2.6 if i == 3 and bad == 'stale' else (.3, .81, 1.17, .49)[i]
+            ui.device.image = np.full((720, 1280, 3), (2 if bad == 'frozen' and i == 3 else i)*38, np.uint8)
+            if i == 3:
+                ui.is_field_locked_on.return_value = bad == 'locked'
+                ui.is_field_combat.return_value = bad == 'combat'
+                ui.is_flying.return_value = bad != 'ground'
+                ui.hp_ratio.return_value = .97 if bad == 'health' else 1.
+                ui.field_kibo_plates.return_value = [1] if bad == 'wild' else []
+                ui.field_special_kibo.return_value = 'rare' if bad == 'special' else None
+                ui.flight_stamina.return_value = .1 if bad == 'stamina' else None
+                ui.nav_gate_at.return_value = bad == 'gate'
+                ui.appear.side_effect = lambda button: bad == 'reward' and button == first.GET_REWARD
+                if bad == 'moved':
+                    p = (-310.63, 107.20)
+            wrong = i == 2 and bad == 'prior_arrow' or i == 3 and bad == 'wrong_arrow'
+            ui.minimap.update.return_value = SimpleNamespace(
+                position=p, local=True, plane=101000, camera=yaw, rotation=81. if wrong else 89.,
+                similarity=.98, inlier=.515 if i == 3 and bad == 'weak' else .552)
+            yield
+
+    def cones(tracker, image, fix, *, narrow):
+        assert narrow and ui.index == 3
+        if bad == 'changed':
+            ui.device.image = image.copy()
+        if bad == 'late':
+            ui.elapsed += .66
+        return {'lost': None, 'cone': 78.}.get(bad, 88.95)
+
+    ui.loop.side_effect = frames
+    shifted = {'missing': None, 'edge_marker': (654, 252), 'height': (627, 302),
+               'no_lift': (627, 185)}.get(bad, (627, 252))
+    monkeypatch.setattr(first, '_marker', lambda _: [(626, 185), (626, 185), None, shifted][ui.index])
+    monkeypatch.setattr(first, '_inner_cone', cones)
+    monkeypatch.setattr(race, '_score', lambda *args: int(bad == 'early' and ui.index == 3))
+    # The recording ends at a stationary 0/13. Neither a direction
+    # correction nor a blue icon proves a pickup.
+    assert first.fris_first(ui, course, clock, stick) is False
+    stick.tap.assert_called_once_with(FLY_UP_BUTTON, contact=CONTACT_ACTION, wait_ms=380)
+    if bad in (None, 'edge'):
+        first.walk_pulse.assert_called_once_with(ui.device, pytest.approx(2.9, abs=.05), 680)
+        assert all(call.kwargs['rotation'] for call in ui.minimap.update.call_args_list)
+    else:
+        first.walk_pulse.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
