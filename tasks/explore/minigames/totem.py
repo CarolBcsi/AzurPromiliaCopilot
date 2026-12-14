@@ -280,6 +280,7 @@ def _finish_stack(ui, spec, total):
 
 def play_totem(ui, spec):
     """Place a block only after the previous drop has advanced the visible counter."""
+    from tasks.explore.minigames.totem_phase import CarrierTrack
     from tasks.explore.minigames.totem_top import TowerTop
 
     total = int(spec.parsed_params().get('TargetMaxCount', 0))
@@ -288,6 +289,7 @@ def play_totem(ui, spec):
     verify_resume = spec.type == 16 and game_lang() == 'cn'
     prefer_right = verify_resume and spec.id in (10219, 10221)
     tower = TowerTop.for_board(spec) if verify_resume else None
+    track = CarrierTrack.for_board(spec) if verify_resume else None
     ready_at = None
     count = 0
     ready = False
@@ -308,6 +310,8 @@ def play_totem(ui, spec):
                 return FAILED
             if not running(ui):
                 previous = last_count = None
+                if track is not None:
+                    track.reset()
                 if verify_resume:
                     # The pause panel can disappear and return after just
                     # two HUD frames. Never carry the old count across it.
@@ -320,6 +324,8 @@ def play_totem(ui, spec):
                 # Reconfirm the current attempt before tracking another arc.
                 ready = False
                 previous = last_count = None
+                if track is not None:
+                    track.reset()
             if not ready:
                 seen = stack_count(ui, total)
                 if seen == last_count == count:
@@ -331,16 +337,26 @@ def play_totem(ui, spec):
                 last_count = seen
                 frame_start = time.monotonic()
                 continue
-            point = carrier(ui.device.image)
+            image = ui.device.image
+            point = carrier(image)
             if point is None or interval > .95:
                 previous = None
+                if track is not None:
+                    track.reset()
                 continue
             sample = (now - interval / 2, *point)
             # PL10220: daytime samples put the acquisition delay near .75 of
             # an interval. Both left-to-right throws landed right of the base,
             # so allow an extra .13s of carry from that side.
             before = previous
-            delay = crossing_delay(before, sample, min(.40, .75 * interval) + (.63 if point[0] < 645 else .50))
+            if track is not None:
+                delay = track.observe(point, now, interval)
+                if delay is None:
+                    continue
+                logger.info(f'T16 pl={spec.id}: approach from {track.pending[0]}, '
+                            f'fit error {track.pending[1]:.1f}px over {len(track.samples)} samples')
+            else:
+                delay = crossing_delay(before, sample, min(.40, .75 * interval) + (.63 if point[0] < 645 else .50))
             previous = sample
             if prefer_right:
                 if delay is None:
@@ -354,12 +370,21 @@ def play_totem(ui, spec):
                 delay = revised
             if delay is None:
                 continue
+            if track is not None:
+                if not running(ui) or image is not ui.device.image:
+                    return FAILED
+                delay -= time.monotonic() - now
+                if delay < .04:
+                    track.reset()
+                    continue
             logger.info(f'T16 pl={spec.id}: carrier {point}, interval={interval:.3f}s delay={delay:.3f}s')
             press = TouchBuilder(ui.device)
             if delay:
                 press.wait(round(1000 * delay))
             press.down(1039, 531).commit().wait(45).up().commit().send()
             count += 1
+            if track is not None:
+                track.reset()
             if count == total:
                 # The last in-game counter stayed at 09/10 until the score animation.
                 # Give that animation its own timeout even after a slow final release.
