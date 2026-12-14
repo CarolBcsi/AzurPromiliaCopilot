@@ -818,6 +818,22 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             stick.fly_vertical_release()
             rate = 0.
             previous = None
+            if (now == pending and index == 4 and score == 4 and course.kind == 2
+                    and not took_off and not retried and revisit is None and predicted is None):
+                from tasks.explore.minigames.race_river_fifth import retry_fifth
+
+                passed = retry_fifth(ui, course, timer, stick, fix, height, now, deadline)
+                if passed is False:
+                    return False
+                if passed:
+                    index = last_score = 5
+                    height = seeds[4][2]
+                    rate = vertical_return = retry_lift = 0.
+                    predicted = pending = backtrack = approach = previous = revisit = None
+                    retried = False
+                    last_time = timer.current_time()
+                    deadline = last_time + 16.
+                    continue
             if now - pending > 3.5:
                 return False
             if now - pending < 1.3 or not stable:
@@ -896,6 +912,11 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             climb_time = max(0., abs(delta) - .8) / (up if delta > 0 else down)
             run = distance >= 5. and distance >= 10. * climb_time
             aim = _intercept(previous, here, seed, dt)
+            if (index == 2 and course.kind == 0 and not took_off and not retried
+                    and predicted is None and seed == seeds[2]):
+                from tasks.explore.minigames.race_third import third_aim
+
+                aim, run = third_aim(ui, course, previous, fix, dt, height, aim, run)
             if (index == 3 and course.kind == 0 and not took_off and not retried
                     and predicted is None and seed == seeds[3]):
                 from tasks.explore.minigames.race_fourth import fourth_aim
