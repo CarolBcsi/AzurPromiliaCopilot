@@ -149,7 +149,44 @@ def _side_detail(image, x, y, glyph, level):
                                       mask=visible.astype(np.uint8))[0, 0] >= .95)
 
 
-def _meadow_plate(image):
+def _meadow_build_seam(image, x, y):
+    """Verify the small tent behind an independently read build row on PL10219."""
+    if not (716 <= x <= 760 and 308 <= y <= 340):
+        return False
+    template = get_button(MG_MEADOW_TENT).templates[0].image
+    glyph = image[y-9:y+10, x-9:x+10]
+    r, _, b = cv2.split(glyph.astype(np.int16))
+    if r.min() < 110 or (r-b).min() < 4 or np.mean(r-b > 55) < .54:
+        return False
+    bright = image[y-6:y+7, x-40:x-9].min(axis=2) > 175
+    # 15:23:42–44: the 57 px tent interior appeared 47–49 px wide.
+    # Only the fabric above the white row is visible. Verify the whole
+    # candidate window as well as both sides of that visible canopy.
+    for w, dx, dy in ((49, 16, 9), (49, 16, 10), (49, 15, 11), (47, 14, 12), (49, 23, 30)):
+        u, v = x-dx, y-dy
+        if not (713 <= u <= 727 and 303 <= v <= 318):
+            continue
+        sample = cv2.resize(template, (w, round(w * template.shape[0] / template.shape[1])),
+                            interpolation=cv2.INTER_AREA)
+        patch = image[v:344, u:u+w]
+        if (np.any(patch[:, :, 0] <= patch[:, :, 2])
+                or cv2.matchTemplate(patch, sample[:len(patch)], cv2.TM_CCOEFF_NORMED)[0, 0] < .935):
+            continue
+        detail = sample[dy-9:dy+10, dx-9:dx+10]
+        if dy == 30:
+            # The orange lower seam at (746,337) is almost solid.
+            if (v > 308 or np.mean(r-b > 55) < .84 or not 178 <= bright.sum() <= 214
+                    or bright[:, 15:20].any() or min(bright[:, :10].sum(), bright[:, -10:].sum()) < 72):
+                continue
+        elif (not 119 <= bright.sum() <= 157 or bright[:, :9].any()
+              or np.count_nonzero(bright[:, 14:22].sum(axis=0) >= 12) < 3):
+            continue
+        if cv2.matchTemplate(glyph, detail, cv2.TM_CCOEFF_NORMED)[0, 0] >= (.81 if dy == 30 else .95):
+            return True
+    return False
+
+
+def _meadow_plate(image, *, build=False):
     # 09:07:04: the distant Lv.8 plate at (988,244) scored .636.
     # At dusk the same species crossed the pedestal at (695,259).
     # This additional check can only stop a visit.
@@ -162,6 +199,8 @@ def _meadow_plate(image):
             # 14:02:54: .565 and .522 on the tent, .496 on the portrait.
             # Exclude only the verified pixels of this individual hit.
             if plate.similarity < .60 and (_tent_detail(image, x, y) or _side_detail(image, x, y, glyph, level)):
+                continue
+            if build and plate.similarity < .54 and _meadow_build_seam(image, x, y):
                 continue
             return True
     return False
@@ -192,7 +231,7 @@ def _meadow_entry(ui, spec, base):
                 or not fix.similarity >= .68 or not fix.inlier >= .42 or abs(angle_diff(fix.camera, 335.)) > 12.
                 or ui.nav_gate_at(spec.plane, here) or ui.nav_gate_at(spec.plane, base[:2])
                 or not _pedestal_floor(ui, spec, here, base)
-                or _protected(ui) or _close_plate(image) or _meadow_plate(image)):
+                or _protected(ui) or _close_plate(image)):
             return False
         gap = math.dist(here, base[:2])
         direction = bearing(here, base)
@@ -200,13 +239,22 @@ def _meadow_entry(ui, spec, base):
         if not .65 <= gap <= 1.78 or abs(angle_diff(direction, 148.)) > 17.:
             return False
         rows = OCR_MG_INTERACT.detect_and_ocr(image)
-        if image is not ui.device.image or time.monotonic() - stamp > .65:
+        if image is not ui.device.image:
             return False
         # Refuse the entire visit if demolition, reset or an unrelated
         # action is present, even outside the central interaction strip.
         if rows and (len(rows) != 1 or rows[0].ocr_text.strip() != '搭建祖赞卡之梯'
                      or not rows[0].score >= .9 or math.dist(rows[0].center, (849, 364)) > 10.):
             return False
+        if _meadow_plate(image, build=bool(rows)) or image is not ui.device.image:
+            return False
+        if time.monotonic() - stamp > .65:
+            # A slow reading cannot authorise movement or a click. Only
+            # wait for another fresh pair on a positively identified row.
+            if not rows:
+                return False
+            previous = None
+            continue
         sample = image[120:540:8, 240:1060:8]
         stable = (previous and 0. < stamp - previous[0] <= 1.6 and math.dist(previous[1], here) <= .25
                   and abs(angle_diff(previous[2], fix.camera)) < 8. and abs(angle_diff(previous[3], fix.rotation)) < 12.
@@ -280,10 +328,22 @@ def face_pedestal(ui, spec, base):
             continue
         direction = bearing(here, base[:2])
         gap = math.dist(here, base[:2])
-        if not (.45 <= gap <= 1.55 and abs(angle_diff(direction, fix.rotation)) >= 110.):
+        # 15:22:55 PL10222: after walking back from the eastern edge
+        # the last step left a 1.99 m gap, still facing away from the base.
+        eastern = (spec.id == 10222 and math.dist(here, (648.62, -257.35)) <= .28
+                   and 1.75 <= gap <= 2.15 and abs(angle_diff(fix.camera, 124.)) <= 8.
+                   and abs(angle_diff(fix.rotation, 311.)) <= 8.
+                   and _upper_floor(ui.nav_walk(spec.plane).mesh, here, base[2]) is not None)
+        if not ((.45 <= gap <= 1.55 or eastern) and abs(angle_diff(direction, fix.rotation)) >= 110.):
             previous = None
             continue
+        if eastern and (ui.nav_gate_at(spec.plane, here) or ui.nav_gate_at(spec.plane, base[:2])
+                        or ui.is_field_locked_on() or not ui.is_hp_bar() or not ui.hp_ratio() > FIELD_RETREAT_HP):
+            return False
         if stable and previous[3] is not None and abs(angle_diff(previous[3], fix.rotation)) < 12.:
+            if eastern and math.dist(previous[0], here) > .12:
+                previous = None
+                continue
             duration = 110 if gap < .8 else 160
             # PL10223 00:12:30: a 160ms reversal moved .95m from a
             # 1.01m gap. Facing error went from 4° mid-turn to 66° at rest.

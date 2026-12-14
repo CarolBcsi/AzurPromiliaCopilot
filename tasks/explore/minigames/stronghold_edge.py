@@ -7,7 +7,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.popup.asset import POPUP_CONFIRM
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from assets.explore.asset import MG_STRONGHOLD_TREASURE
 from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
@@ -17,6 +17,7 @@ from tasks.explore.minigames.camp_boundary import PursuitStopped
 from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.control.waypoint import GotoController
+from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED
 
 UPPER = (675.79, 1321.56)
@@ -24,13 +25,23 @@ RIVER = (655.1, 1321.7)  # unrelated fixed group 6034
 PLATEAU = (884., 1123.23)
 WOLVES = ((657.686, 1080.645), (669.57, 1095.55), (635.69, 1067.11))
 WEST_STAND = (637.56, 1068.75, 273.24)
-SITES = {20094: (UPPER,), 20093: (PLATEAU,), 20091: WOLVES}
+RIDGE = (-487.69, 130.3)
+SITES = {20094: (UPPER,), 20093: (PLATEAU,), 20091: WOLVES, 11021: (RIDGE,)}
+
+
+def _plane(pid):
+    return 100000 if pid == 11021 else 101000
 
 
 def _walk(ui, spec):
-    if (spec.id not in SITES or spec != minigame_spec(spec.id) or spec.plane != 101000 or spec.type != 29
+    if (spec.id not in SITES or spec != minigame_spec(spec.id) or spec.plane != _plane(spec.id) or spec.type != 29
             or not ui._has_nav_context()):
         return None
+    if spec.id == 11021:
+        guards = spec.objects_by_tag('monster')
+        if (len(guards) != 1 or guards[0].spawner != 99010 or guards[0].expand_id != 5359
+                or spec.object_world_pos(guards[0]) != (*RIDGE, 159.454)):
+            return None
     walk = ui.nav_walk(spec.plane)
     mesh = getattr(walk, 'mesh', None)
     if mesh is None or mesh.vertex_y is None or mesh.tags is None:
@@ -44,6 +55,11 @@ def _upper(mesh, point, pid):
     y = _floor(mesh, point)
     if y is None:
         return False
+    if pid == 11021:
+        # 15:25:38: the southeast step left the 159.2 m shelf. At
+        # (-480.23,124.92) the only floor is 156.67 m. The intervening
+        # wall has no mesh, even at the final fix (-482.41,126.52).
+        return math.dist(point, RIDGE) <= 5.5 and abs(y - 159.2) <= .65
     if pid == 20091:
         # 05:16:49: the HUD still showed the nest at 31m from the
         # closest guard but only 3m from group 6030. Its patrol and
@@ -63,8 +79,14 @@ def _upper(mesh, point, pid):
 
 
 def _local(ui, walk, fix, pid):
-    return (fix.local and fix.plane == 101000 and fix.similarity >= .68 and fix.inlier >= .42
-            and _upper(walk.mesh, fix.position, pid) and not ui.nav_gate_at(101000, fix.position))
+    if (not fix.local or fix.plane != _plane(pid) or not (fix.similarity >= .68 and fix.inlier >= .42)
+            or not _upper(walk.mesh, fix.position, pid) or ui.nav_gate_at(fix.plane, fix.position)):
+        return False
+    if pid == 11021:
+        tracked = ui.nav_height_here(fix.position)
+        if tracked is None or not abs(tracked - _floor(walk.mesh, fix.position)) <= 1.25:
+            return False
+    return True
 
 
 def _check(ui, walk, pid):
@@ -102,14 +124,14 @@ def upper_arrival(ui, spec):
 
 
 def _clear(ui, walk, start, end, pid):
-    if not ui.nav_flight_clear_of_gates(101000, start, end):
+    if not ui.nav_flight_clear_of_gates(_plane(pid), start, end):
         return False
     line = walk.line(start, end)
     if line.water or line.steep or line.is_blocked:
         return False
     last = _floor(walk.mesh, start)
     for point in _samples(start, end, .35):
-        if not _upper(walk.mesh, point, pid):
+        if not _upper(walk.mesh, point, pid) or (pid == 11021 and ui.nav_gate_at(100000, point)):
             return False
         y = _floor(walk.mesh, point)
         if last is None or abs(y - last) > .5:
@@ -177,6 +199,76 @@ class _Edge:
         self.walk = walk
         self.pid = pid
         self.missing = None
+        self.held = None
+        self.plateau_view = None
+        self.plateau_guard = None
+        self.turned = False
+
+    def _look_at_plateau(self, ui, fix, now):
+        """Only change the camera during the existing barless hold. Never restart its clock."""
+        from tasks.combat.enemy import enemy_bars
+        from tasks.explore.minigames.camp_chest import _saddle_colour
+        from tasks.explore.minigames.stronghold import progress
+
+        image = ui.device.image
+        previous, self.plateau_view = self.plateau_view, None
+        here = fix.position
+        # 15:34:23–24. The 0/2 and 0/1 objectives remained visible,
+        # but the only upper spawn was 94 degrees to the left.
+        if (game_lang() != 'cn' or self.turned or not ui.is_combo() or ui.is_auto_fighting()
+                or ui.is_field_locked_on() or ui.joystick.is_down or ui.appear(GET_REWARD)
+                or not ui.is_hp_bar() or _saddle_colour(image) != 'white' or fix.camera is None
+                or not abs(angle_diff(fix.camera, 84.)) <= 6. or math.dist(here, (884.89, 1118.2)) > .35
+                or not (fix.similarity >= .9 and fix.inlier >= .5) or enemy_bars(image)
+                or enemy_bars(cv2.addWeighted(image, 1.5, image, 0., -85.))):
+            return
+        error = angle_diff(bearing(here, PLATEAU), fix.camera + GotoController.CONE_OFFSET)
+        hp = ui.hp_ratio()
+        if not (-103. <= error <= -80. and .8 <= hp <= 1.) or not _clear(ui, self.walk, here, PLATEAU, 20093):
+            return
+        if progress(ui, 2) != (0, 0) or image is not ui.device.image:
+            return
+        view = image[120:540:8, 240:1060:8]
+        if (previous and .1 <= now - previous[0] <= 1.4 and math.dist(here, previous[1]) <= .2
+                and abs(angle_diff(fix.camera, previous[2])) <= 5. and hp >= previous[3]
+                and np.count_nonzero(cv2.absdiff(view, previous[4]).max(axis=2) > 20) >= 8):
+            stamp = time.monotonic()
+            if stamp - now >= .5 or stamp - self.missing >= 2.:
+                return
+            logger.info('T29 pl=20093: check the upper guard from the same spot')
+            self.turned = True
+            ui.joystick.camera_turn(.65 * error)
+            self.plateau_view = stamp, here, fix.camera, hp, view.copy()
+            return
+        self.plateau_view = now, here, fix.camera, hp, view.copy()
+
+    def _turned_view(self, ui, fix, now):
+        """A pre-turn frame or a missing heading cannot authorise the next controller step."""
+        from tasks.explore.minigames.stronghold import progress
+
+        stamp, here, camera, _, before = self.plateau_view
+        image = ui.device.image
+        if (now - self.missing >= 2.5 or math.dist(fix.position, here) > .45 or ui.appear(GET_REWARD)
+                or ui.is_auto_fighting() or ui.is_field_locked_on() or ui.joystick.is_down):
+            raise PursuitStopped('no verified view of the upper guard after turning')
+        view = image[120:540:8, 240:1060:8]
+        previous, self.plateau_guard = self.plateau_guard, None
+        if (now <= stamp or fix.camera is None or not -145. <= angle_diff(fix.camera, camera) <= -40.
+                or not abs(angle_diff(bearing(fix.position, PLATEAU), fix.camera)) <= 40.
+                or np.count_nonzero(cv2.absdiff(view, before).max(axis=2) > 20) < 80
+                or progress(ui, 2) != (0, 0) or image is not ui.device.image):
+            return False
+        checked = time.monotonic()
+        if checked - self.missing >= 2.5:
+            raise PursuitStopped('upper guard review expired')
+        if (not previous or not .1 <= now - previous[0] <= 1. or math.dist(fix.position, previous[1]) > .2
+                or abs(angle_diff(previous[2], fix.camera)) > 6.
+                or np.count_nonzero(cv2.absdiff(view, previous[3]).max(axis=2) > 20) < 8):
+            self.plateau_guard = now, fix.position, fix.camera, view.copy()
+            return False
+        if checked - now >= .5:
+            return False
+        return True
 
     def hold(self, ui, bars):
         """Consume a fading combo. Never let a missing enemy bar authorise a skill or a search walk."""
@@ -184,12 +276,25 @@ class _Edge:
         fix = _check(ui, self.walk, self.pid)
         if not bars or not ui.appear(MG_STRONGHOLD_TREASURE):
             ui.control_release()
+            self.plateau_guard = None
             if self.missing is None:
                 self.missing = now
             elif now - self.missing >= 2.5:
                 raise PursuitStopped('no fresh upper guard or objective')
+            if self.pid == 20093 and not self.turned:
+                if not bars and ui.appear(MG_STRONGHOLD_TREASURE):
+                    self._look_at_plateau(ui, fix, now)
+                else:
+                    self.plateau_view = None
             return True
-        self.missing = None
+        if self.pid == 20093 and self.turned and self.plateau_view is not None:
+            ui.control_release()
+            if not self._turned_view(ui, fix, now):
+                return True
+        reviewing = self.pid == 20093 and self.turned and self.plateau_view is not None
+        if not reviewing:
+            self.plateau_view = None
+            self.missing = None
         if min(math.dist(fix.position, p) for p in SITES[self.pid]) > (10. if self.pid == 20091 else 6.):
             raise PursuitStopped('insufficient room for the next displacement')
         # Match the existing 0.6s field_far_walk heading. Authorise no
@@ -199,12 +304,34 @@ class _Edge:
                 raise PursuitStopped('unknown pursuit heading')
             dx = max(-1., min(1., (bars[0].center[0] - 640) / 320.))
             yaw = math.radians(fix.camera + GotoController.CONE_OFFSET) + math.atan(dx)
+            if self.pid == 11021:
+                # The first move from (-491.4,129.37) towards the centre
+                # was clear. The next 0.6s move, from (-486.62,130.09),
+                # went past the lip before the minimap could observe it.
+                # Stay still, and let the existing encounter re-read the
+                # moving guard. Never turn a blocked step into another input.
+                for offset in (0., -.12, .12):
+                    end = (fix.position[0] + 6. * math.sin(yaw + offset),
+                           fix.position[1] + 6. * math.cos(yaw + offset))
+                    if not _clear(ui, self.walk, fix.position, end, self.pid):
+                        ui.control_release()
+                        if self.held is None:
+                            logger.info('T29 pl=11021: hold on the upper ledge, no clear pursuit lane')
+                            self.held = now
+                        elif now - self.held >= 2.5:
+                            raise PursuitStopped('no safe approach on the upper ledge')
+                        return True
+                self.held = None
             end = fix.position[0] + 5. * math.sin(yaw), fix.position[1] + 5. * math.cos(yaw)
             if not _clear(ui, self.walk, fix.position, end, self.pid):
                 raise PursuitStopped('pursuit would leave the upper road')
         if time.monotonic() - now >= .5:
             ui.control_release()
             return True
+        if reviewing:
+            if time.monotonic() - self.missing >= 2.5:
+                raise PursuitStopped('upper guard review expired')
+            self.plateau_view = self.missing = None
         return False
 
 

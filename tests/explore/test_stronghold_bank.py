@@ -341,6 +341,33 @@ def _upper_frames(ui, fix, monkeypatch, states, bad=None):
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'short', 'frozen', 'drift', 'plate', 'special', 'close_plate', 'lost', 'lost_timer', 'egg', 'after',
+    'cave', 'gate', 'boss', 'combat', 'two', 'thick', 'lower', 'auto', 'persists',
+])
+def test_11024_overhead_bar_interrupts_the_quiet_pair_and_never_grants_a_step(monkeypatch, bad):
+    ui, spec, fix = _session(monkeypatch, 11024)
+    fix.position = (390.19, -131.14)
+    fix.camera = 247.4
+    states = ['quiet', 'bird', 'quiet', 'bird' if bad == 'persists' else 'quiet']
+    if bad == 'short':
+        states.pop()
+    _upper_frames(ui, fix, monkeypatch, states, bad)
+    bar = EnemyBar(785, 146 if bad == 'lower' else 26, 137, 5 if bad == 'thick' else 3)
+    monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: [bar] * (2 if bad == 'two' else 1)
+                        if ui.seen == 'bird' else [])
+    ui.is_field_combat.side_effect = lambda: bad == 'combat' and ui.seen == 'bird'
+    ui.is_auto_fighting.side_effect = lambda: bad == 'auto' and ui.seen == 'bird'
+    result = bank._view(ui, spec, load_walk(spec.plane), (0, 0))
+    if bad:
+        assert result in (FAILED, SKIP)
+    else:
+        assert result == (fix, (0, 0))
+    bank.walk_pulse.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
     'frozen', 'drift', 'plate', 'special', 'close_plate', 'lost', 'lost_timer', 'egg', 'after', 'cave', 'gate',
     'boss', 'timeout', 'wrong_bank', None,
 ])

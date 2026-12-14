@@ -284,3 +284,132 @@ def test_10219_excludes_only_complete_aligned_icon_details(monkeypatch, bad):
     monkeypatch.setattr(totem_entry, 'kibo_plates', detector)
     assert totem_entry._meadow_plate(image) is (bad is not None)
     detector.assert_called_once_with(image, area=(475, 157, 1178, 360), similarity=.47)
+
+
+def _small_tent(x, y, w, dx, dy):
+    import cv2
+
+    image = np.full((720, 1280, 3), 38, np.uint8)
+    template = _meadow_icons()[186:244, 787:844]
+    tent = cv2.resize(template, (w, round(w * 58 / 57)), interpolation=cv2.INTER_AREA)
+    u, v = x-dx, y-dy
+    image[v:v+len(tent), u:u+w] = tent
+    image[347:380, 740:930] = 230
+    # Bright pixels on the white tent rim inside the putative level row.
+    level = image[y-6:y+7, x-40:x-9]
+    level[:] = 194, 109, 82
+    if dy == 30:
+        level[:10, :10] = level[:10, -10:] = 230, 219, 204
+    else:
+        level[:, 11:21] = 230, 219, 204
+    return image
+
+
+@pytest.mark.parametrize('point,scale,offset', [
+    ((739, 316), 49, (16, 9)), ((731, 329), 47, (14, 12)), ((737, 321), 49, (16, 10)),
+    ((736, 322), 49, (15, 11)), ((737, 320), 49, (16, 9)), ((746, 337), 49, (23, 30)),
+])
+def test_10219_build_seam_is_not_a_blanket_exclusion(monkeypatch, point, scale, offset):
+    image = _small_tent(*point, scale, *offset)
+    hit = SimpleNamespace(icon=point, similarity=.51)
+    monkeypatch.setattr(totem_entry, 'kibo_plates', lambda *a, **k: [hit])
+    assert totem_entry._meadow_plate(image)
+    assert not totem_entry._meadow_plate(image, build=True)
+
+
+@pytest.mark.parametrize('bad', [
+    'shift', 'cyan', 'weak', 'lv8', 'other', 'obscured', 'no_rim', 'rim_text', 'incomplete', 'off_site',
+])
+def test_10219_uncertain_tent_or_any_other_plate_still_vetoes(monkeypatch, bad):
+    x, y = 737, 320
+    image = _small_tent(x, y, 49, 16, 9)
+    hit = SimpleNamespace(icon=(x, y), similarity=.507)
+    hits = [hit]
+    if bad == 'shift':
+        hit.icon = x+2, y
+    if bad == 'cyan':
+        image[y:y+2, x+2:x+4] = (51, 135, 174)
+    if bad in ('weak', 'lv8'):
+        hit.similarity = .54 if bad == 'weak' else .636
+    if bad == 'other':
+        hits.append(SimpleNamespace(icon=(988, 244), similarity=.47))
+        image[244:246, 988:992] = 230
+        image[244:246, 958:960] = 219
+    if bad == 'obscured':
+        image[311:329, 748:772] = 175
+    if bad == 'no_rim':
+        image[y-4:y+7, x-40:x-9] = 60
+    if bad == 'rim_text':
+        image[y:y+3, x-39:x-32] = 232
+    if bad == 'incomplete':
+        image[311:320, 721:770] = 70
+    if bad == 'off_site':
+        image = np.roll(image, 120, axis=1)
+        hit.icon = x+120, y
+    monkeypatch.setattr(totem_entry, 'kibo_plates', lambda *a, **k: hits)
+    assert totem_entry._meadow_plate(image)
+    assert totem_entry._meadow_plate(image, build=True)
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'cold', 'one_after', 'all_slow', 'hidden', 'plate', 'other', 'missing', 'ordinary', 'stale',
+])
+def test_10219_northern_build_tent_needs_new_reads_after_a_slow_ocr(monkeypatch, bad):
+    spec = minigame_spec(10219)
+    base = spec.object_world_pos(spec.objects_by_tag('base')[0])
+    ui = Mock()
+    ui.is_in_main.return_value = ui.is_hp_bar.return_value = True
+    ui.is_flying.return_value = ui.is_mounted.return_value = ui.is_combo.return_value = False
+    ui.is_auto_fighting.return_value = ui.is_field_combat.return_value = ui._mg_is_challenge_hud.return_value = False
+    ui.is_field_locked_on.return_value = ui.appear.return_value = False
+    ui.hp_ratio.return_value = 1.
+    ui.nav_walk.side_effect = load_walk
+    ui.nav_height_here.return_value = 127.785
+    ui.nav_gate_at.return_value = False
+    ui.nav_flight_clear_of_gates.return_value = True
+    ui.field_special_kibo.return_value = None
+    ui.field_kibo_plates.side_effect = lambda: [1] if bad == 'ordinary' and ui.index == 1 else []
+    ui.minimap.update.return_value = SimpleNamespace(plane=100000, local=True, position=(-277.59, -506.04),
+                                                     camera=343., rotation=153., similarity=.98, inlier=.73)
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(totem_entry, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(totem_entry, 'walk_pulse', Mock())
+
+    def frames(**kw):
+        for i in range(3):
+            clock.now = float(i)
+            ui.index = i
+            image = _small_tent(737, 320, 49, 16, 9)
+            image[150:200, 300:370] = 60*i
+            if i == 1 and bad == 'hidden':
+                image[311:328, 750:760] = 46
+            ui.device.image = image
+            yield
+
+    def rows(image):
+        if bad == 'all_slow' or (ui.index == 0 and bad == 'cold') or (ui.index == 1 and bad == 'one_after'):
+            clock.now += .7
+        if bad == 'missing':
+            return []
+        if bad == 'stale':
+            ui.device.image = image.copy()
+        text = '拆除祖赞卡之梯' if ui.index == 1 and bad == 'other' else '搭建祖赞卡之梯'
+        return [SimpleNamespace(ocr_text=text, center=(848, 365), score=1., button=ui.index)]
+
+    def plates(image, **kw):
+        hits = [SimpleNamespace(icon=(737, 320), similarity=.507)]
+        if bad == 'plate' and ui.index == 1:
+            hits.append(SimpleNamespace(icon=(988, 244), similarity=.47))
+            image[244:247, 988:992] = 230
+            image[244:247, 958:960] = 219
+        return hits
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
+    monkeypatch.setattr(totem_entry, 'kibo_plates', plates)
+    assert totem_entry._meadow_entry(ui, spec, base) is (bad in (None, 'cold'))
+    if bad in (None, 'cold'):
+        ui.device.click.assert_called_once_with(2 if bad == 'cold' else 1)
+    else:
+        ui.device.click.assert_not_called()
+    totem_entry.walk_pulse.assert_not_called()

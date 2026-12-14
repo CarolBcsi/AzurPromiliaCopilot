@@ -68,6 +68,38 @@ def _objectives(ui, spec, groups):
     return progress(ui, groups)
 
 
+def _after_animation(ui, spec, deadline):
+    """Wait for the two objective rows after a bout times out with the world hidden."""
+    from assets.base.popup.asset import GET_REWARD
+    from tasks.explore.minigames.camps import _close_plate, _protected
+
+    left = min(7., deadline - time.monotonic())
+    if left <= 0. or ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_world_dead():
+        return FAILED
+    # 15:41:25. The first world frame after the close-up still lacked
+    # a readable tracker; the next displayed 1/1 and 0/1 over the nest.
+    for _ in ui.loop(skip_first=False, timeout=left):
+        if (time.monotonic() >= deadline or ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD)
+                or ui.is_world_dead()):
+            return FAILED
+        if not ui.is_in_main():
+            continue
+        if _protected(ui) or _close_plate(ui.device.image):
+            return SKIP
+        if ui.is_mounted() or ui.is_flying():
+            return FAILED
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (not fix.local or fix.plane != spec.plane or fix.position is None
+                or not (fix.similarity >= .68 and fix.inlier >= .42)):
+            continue
+        if not math.dist(fix.position, spec.pos[:2]) <= spec.range or ui.nav_gate_at(spec.plane, fix.position):
+            return FAILED
+        if _objectives(ui, spec, 1) == (1, 0) and time.monotonic() < deadline:
+            # Start the ordinary pair from scratch. No reward or movement here.
+            return 'observe'
+    return FAILED
+
+
 def leave_unfinished(ui, spec):
     """A live stronghold can block Home even after a restart. Leave it at the end of the sweep."""
     from tasks.map.bigmap.bigmap import BigmapUnavailable
@@ -400,6 +432,14 @@ def _claim(ui, spec, target, groups):
     if (fix.position is None or fix.plane != spec.plane or not fix.local
             or fix.similarity < .68 or fix.inlier < .42):
         return FAILED
+    if spec.id == 11015 and game_lang() == 'cn':
+        from tasks.explore.minigames.stronghold_west import west_nest_return
+
+        returned = west_nest_return(ui, spec, fix, target, point, obstacles, groups)
+        if isinstance(returned, str):
+            return returned
+        if returned is not None:
+            fix = returned
     # PL11021: the detour around a tree ended 6m from the treasure, after spending
     # the whole timeout walking to the first bend. Approach the nest in two stages.
     if math.dist(fix.position, point[:2]) > 8.:
@@ -717,6 +757,9 @@ def clear_stronghold(ui, spec):
         return SKIP
     target = spec.object_world_pos(treasure[0])
     check_edge = spec.id in (20091, 20093, 20094) and game_lang() == 'cn'
+    # PL11021's nest is on a different ledge. Restrict only the guard
+    # stage, never a verified 1/1 return to the original treasure.
+    ridge = spec.id == 11021 and game_lang() == 'cn'
     if check_edge and not upper_arrival(ui, spec):
         return SKIP
     ui._mg_dismount()
@@ -742,7 +785,7 @@ def clear_stronghold(ui, spec):
     # PL20090 progressed after the third short encounter at both 0/3
     # and 1/3. PL20322 spent six encounters at 0/3. PL20320 has its
     # own two-level lookout and a longer first fight.
-    bounded = check_edge or (game_lang() == 'cn' and spec.id in (11017, 20090, 20092, 20322))
+    bounded = check_edge or ridge or (game_lang() == 'cn' and spec.id in (11017, 20090, 20092, 20322))
     high = -1
     bouts = 0
     reviewed = False
@@ -751,8 +794,9 @@ def clear_stronghold(ui, spec):
     for _ in ui.loop(skip_first=False, timeout=220.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
+        guard_close = ridge or rechecked or lookout or road or reviewed or local_review
         if (ui.field_special_kibo() is not None or ui.field_kibo_plates()
-                or ((rechecked or lookout or road or reviewed or local_review) and _close_plate(ui.device.image))):
+                or (guard_close and _close_plate(ui.device.image))):
             return SKIP
         if glow is None:
             state = _objectives(ui, spec, len(guards))
@@ -887,6 +931,13 @@ def clear_stronghold(ui, spec):
                     return limit
             result = guard_bout(ui, spec, timeout=min(budget, limit))
             bouts += 1
+            if (result == 'timeout' and spec.id == 11015 and len(guards) == 1 and game_lang() == 'cn'
+                    and not ui.is_in_main()):
+                restored = _after_animation(ui, spec, deadline)
+                if restored != 'observe':
+                    return restored
+                previous = None
+                continue
             if result in ('shiny', 'shiny_starlink', 'avoid'):
                 return SKIP
             if result not in ('win', 'none', 'timeout'):
@@ -958,7 +1009,7 @@ def clear_stronghold(ui, spec):
                 previous = None
                 continue
             return FAILED
-        if check_edge and not upper_approach(ui, spec, fix, guard):
+        if (check_edge or ridge) and not upper_approach(ui, spec, fix, guard):
             return FAILED
         remaining.remove(guard)
         if spec.id in (11024, 11025) and game_lang() == 'cn':

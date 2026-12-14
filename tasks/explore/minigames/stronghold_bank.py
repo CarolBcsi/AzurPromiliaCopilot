@@ -11,6 +11,7 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
+from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT
 from tasks.explore.minigames import stronghold
 from tasks.explore.minigames.cage_route import _clear_pad, _samples
@@ -123,6 +124,15 @@ def _view(ui, spec, walk, expected, *, contact=None, stationary=None, deadline=m
         bars = stronghold.enemy_bars(image)
         if contact is not None and math.dist(here, contact) > .6:
             return FAILED
+        # 15:30:50 PL11024: the bird passed across the top of the
+        # camera at y=26 during the second read. Stay on the island
+        # until both the bar and any displacement have been rechecked.
+        if (spec.id == 11024 and expected == (0, 0) and contact is None and not engaged
+                and not ui.is_auto_fighting() and len(bars) == 1 and isinstance(bars[0], EnemyBar)
+                and bars[0].y <= ENEMY_TOP_BAR_Y
+                and bars[0].h <= FAR_BAR_HEIGHT and math.dist(here, ISLAND) <= 1.5):
+            previous = None
+            continue
         if ui.is_auto_fighting() or (not guarded and (engaged or bars)):
             return FAILED
         # 05:02:12: one 83x2 bar at (423,146) appeared during the

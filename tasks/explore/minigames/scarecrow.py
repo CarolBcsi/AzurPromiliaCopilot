@@ -304,10 +304,10 @@ def _start(ui, spec, dummy):
             return 'active'
         if ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo() or enemy_bars(ui.device.image):
             return FAILED
-        if spec.id == 20354 and game_lang() == 'cn' and isinstance(ui.device.image, np.ndarray):
-            from tasks.explore.minigames.scarecrow_plate import wheat_plate
+        if spec.id in (20354, 20393) and game_lang() == 'cn' and isinstance(ui.device.image, np.ndarray):
+            from tasks.explore.minigames.scarecrow_plate import meadow_plate, wheat_plate
 
-            if wheat_plate(ui.device.image):
+            if (meadow_plate if spec.id == 20393 else wheat_plate)(ui.device.image):
                 return SKIP
         row = find_safe_interact_row(ui.device.image, keywords=actions)
         name = row[0] if row and row[0] in actions else None
@@ -373,6 +373,8 @@ def defend_scarecrow(ui, spec):
     last_fix = None
     check_drift = spec.id == 20396 and game_lang() == 'cn'
     pace = GuardPace(spec, anchor, radius)
+    returned_at = None
+    waited = False
     try:
         for _ in ui.loop(skip_first=False, timeout=guard + interval + 24):
             now = time.monotonic()
@@ -397,8 +399,26 @@ def defend_scarecrow(ui, spec):
             # same screenshot that will be inspected for a possible controller step.
             frame = ui.device.image
             fix = ui.minimap.update(frame, rotation=False)
-            if _protected(ui) or _close_plate(frame):
+            if (manual and returned_at is not None and spec.id in (20395, 20396)
+                    and (ui.field_special_kibo() is not None or _close_plate(frame))):
                 return SKIP
+            if _protected(ui) or _close_plate(frame):
+                if not manual or waited or returned_at is None or spec.id not in (20395, 20396):
+                    return SKIP
+                from tasks.explore.minigames.scarecrow_plate import wait_after_return
+
+                ui.control_release()
+                verified = wait_after_return(ui, spec, fix, anchor, deadline, returned_at, previous)
+                if not verified:
+                    return SKIP
+                previous = verified
+                waited = True
+                returned_at = last_fix = last_camera = last_bar = None
+                seen = quiet = missing = 0
+                next_turn = time.monotonic() + 2.
+                pace = GuardPace(spec, anchor, radius)
+                continue
+            returned_at = None
             if not _active(ui):
                 if manual:
                     ui.control_release()
@@ -473,7 +493,8 @@ def defend_scarecrow(ui, spec):
                 if fix.camera is not None and now >= next_step and time.monotonic() - now < .7:
                     _return_step(ui, fix, anchor, distance)
                     # The next frame may have been captured during the return.
-                    next_step = time.monotonic() + .55
+                    returned_at = time.monotonic()
+                    next_step = returned_at + .55
                 continue
             auto = ui.is_auto_fighting()
             bars = [] if auto else _wave_bars(frame)
