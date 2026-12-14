@@ -7,7 +7,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
+from assets.explore.asset import MG_HERD_SCORE_PANEL, MG_SUBMAP_CHALLENGE_CHECK
 from module.base.lang import game_lang
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit
@@ -133,9 +133,12 @@ def locate_dulu(image, position, camera, expected):
 
 def escort_hud(ui) -> bool:
     """Bright sky and grass behind the heading lower its luma score on 20002, 12039 and 20084."""
+    # PL12054 01:35:54-58: white reeds behind 挑战目标 hid the heading on
+    # every frame after the first drive, so the Dulu at 9 m was never read.
+    # The count panel at the top keeps its brown frame over any scene.
     return ui.appear(MG_SUBMAP_CHALLENGE_CHECK) or ui.match_white(
         MG_SUBMAP_CHALLENGE_CHECK, similarity=.83, threshold=215,
-    )
+    ) or ui.appear(MG_HERD_SCORE_PANEL)
 
 
 def retry_herd_dialogue(ui, spec):

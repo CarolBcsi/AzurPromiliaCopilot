@@ -480,6 +480,18 @@ MG_EXIT = Asset(
         ),
     )
 )
+# 嘟噜回巢 score panel between the two count boxes, unaffected by the grass behind the left HUD
+MG_HERD_SCORE_PANEL = Asset(
+    path=_path_, name='MG_HERD_SCORE_PANEL',
+    search=(600, 80, 680, 180),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(620, 95, 660, 165), color=(204, 189, 174)
+            # source='~watch_5816005064.webp'
+        ),
+    )
+)
 MG_LINK_RESULT_EXIT = Asset(
     path=_path_, name='MG_LINK_RESULT_EXIT',
     search=(347, 546, 433, 625),
