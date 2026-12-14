@@ -203,12 +203,16 @@ class Melody:
 
         flower = self.path[index]
         previous = sounded = None
+        began = time.monotonic()
+        late = None
         for _ in self.ui.loop(skip_first=False, timeout=Timer(10., count=3)):
+            observed = time.monotonic()
             fix = self._frame()
             if fix is None:
                 return None
             if fix is False:
                 continue
+            late = None
             if math.dist(fix.position, anchor) > .45:
                 return None
             image = self.ui.device.image
@@ -249,7 +253,54 @@ class Melody:
                     and math.dist(previous[1][:2], beam[:2]) <= 20.
                     and (index or previous[1][2] or beam[2])):
                 return fix
+            # PL10114 13:35:26. The first lit frame arrived just as the
+            # observation ended. Only this beam can get one more check.
+            if (not previous and index and self.spec.id == 10114 and game_lang() == 'cn'
+                    and observed - began >= 8. and beam[2] and abs(beam[0] - x) <= 48.
+                    and math.dist(fix.position, self.path[index - 1][:2]) <= .95
+                    and 4.5 <= math.dist(fix.position, flower[:2]) <= 10.5):
+                u, v = beam[:2]
+                late = observed, fix, beam, image[v-67:v+70, u-62:u+62].copy()
             previous = fix, beam
+        if late is not None:
+            return self._confirm_late_beam(anchor, index, *late)
+        return None
+
+    def _confirm_late_beam(self, anchor, index, observed, previous, beam, patch):
+        """Stay at the last flower. Re-encoding a frozen beam or changing only the background is insufficient."""
+        from tasks.explore.minigames.wind_chime import _sprite_badge
+
+        until = min(self.deadline, observed + 2.)
+        left = until - time.monotonic()
+        if left <= 0.:
+            return None
+        for _ in self.ui.loop(skip_first=False, timeout=Timer(left)):
+            fix = self._frame()
+            if fix is None or time.monotonic() >= until:
+                return None
+            if fix is False:
+                continue
+            image = self.ui.device.image
+            flower = self.path[index]
+            x = _screen_x(fix, flower)
+            if (x is None or _sprite_badge(image) or math.dist(fix.position, anchor) > .45
+                    or math.dist(fix.position, previous.position) > .2
+                    or abs(angle_diff(previous.camera, fix.camera)) > 6.
+                    or math.dist(fix.position, self.path[index - 1][:2]) > .95
+                    or not 4.5 <= math.dist(fix.position, flower[:2]) <= 10.5):
+                return None
+            columns = _columns(image)
+            if (len(columns) != 1 or abs(columns[0][0] - x) > 48.
+                    or math.dist(beam[:2], columns[0][:2]) > 20.):
+                return None
+            u, v = beam[:2]
+            changed = cv2.absdiff(image[v-67:v+70, u-62:u+62], patch).max(axis=2)
+            if np.count_nonzero(changed > 24) < 32:
+                continue
+            if _rows(image) or time.monotonic() >= until:
+                return None
+            logger.info(f'T06 pl=10114: confirmed late light at flower {index + 1}')
+            return fix
         return None
 
     def _approach(self, fix, point):

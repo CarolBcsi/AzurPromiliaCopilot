@@ -1,6 +1,7 @@
 """Verify the original scenic tent without touching the unrelated light or nearby creatures."""
 import math
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import numpy as np
@@ -21,7 +22,7 @@ from tasks.map.world.world import DONE, FAILED, SKIP, World
 
 
 @pytest.mark.parametrize('pl,centre,height,node', [
-    (10148, (-394., 187.), 139.407, 1000016), (10149, (633., -269.), 213.325, 1000004),
+    (10148, (-394., 187.), 139.407, 1000016), (10149, (635., -269.), 213.38, 1000004),
 ])
 def test_scenic_observation_preserves_identity_and_has_a_dry_pad(pl, centre, height, node):
     spec = minigame_spec(pl)
@@ -36,7 +37,15 @@ def test_scenic_observation_preserves_identity_and_has_a_dry_pad(pl, centre, hei
     ui.nav_gate_at = lambda *a: None
     ui.nav_gates_closed = lambda *a: []
     ui.nav_height_here = lambda p: _floor(walk.mesh, p)
-    assert _clear_flight(ui, spec.plane, walk.mesh, Teleport.instances[node].landing, centre, height)
+    landing = Teleport.instances[node].landing
+    assert _clear_flight(ui, spec.plane, walk.mesh, landing, centre, height)
+    ui.minimap = SimpleNamespace(plane=spec.plane, position=landing)
+    ui.nav_fly_has_stamina = False
+    ui._fly_plane_confirmed_set().add(spec.plane)
+    assert ui._should_fly_shortcut(landing, centre, [centre], walk=walk, height=stage.height)
+    if pl == 10149:
+        # A clear chord alone did not prevent the 59-waypoint walking detour.
+        assert ui._nav_target_has_roof(spec.plane, (633., -269.), height=213.325, start=landing)
     for angle in range(0, 360, 15):
         x, z = centre
         edge = x + 3. * math.cos(math.radians(angle)), z + 3. * math.sin(math.radians(angle))

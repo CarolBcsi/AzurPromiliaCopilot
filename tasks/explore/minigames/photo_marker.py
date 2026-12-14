@@ -20,8 +20,9 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 # 10148: panning 182° -> 138° in place moved the blue light from x604 to
 # x980. The nearby tent was behind the player. Mechanism 2610106 and
 # the wild pair are 13 m south of it. Observe from the north valley.
-# 10149: checked tent seen from 25 m southeast, outside the terrace.
-PHOTO_LOOKOUTS = {10148: (-394., 187.), 10149: (633., -269.)}
+# 10149: the 2.2 m roof scan catches the terrace at (633, -269).
+# Two metres east keeps the tent in view and allows the normal aerial route.
+PHOTO_LOOKOUTS = {10148: (-394., 187.), 10149: (635., -269.)}
 _BEAMS = {10148: (-399.53, 172.76, 171.892), 10149: (614.737, -248.638, 219.1)}
 _RADIUS = 3.
 

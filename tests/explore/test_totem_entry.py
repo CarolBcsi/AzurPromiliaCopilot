@@ -222,3 +222,65 @@ def test_10220_checked_board_retains_its_existing_route(monkeypatch):
     assert runner.WorldMinigames._t16_start(ui, spec, spec.object_world_pos(spec.objects_by_tag('base')[0]))
     ui.device.click.assert_called_once_with('original')
     totem_entry.face_pedestal.assert_not_called()
+
+
+def _meadow_icons():
+    from assets.combat.team.asset import SLOT_2
+    from assets.explore.totem_entry.asset import MG_MEADOW_ORNAMENT, MG_MEADOW_TENT
+    from module.base.button import get_button
+
+    image = np.full((720, 1280, 3), 38, np.uint8)
+    for asset in (SLOT_2, MG_MEADOW_TENT, MG_MEADOW_ORNAMENT):
+        template = get_button(asset).templates[0]
+        x1, y1, x2, y2 = template.area
+        image[y1:y2, x1:x2] = template.image
+    image[190:192, 1151:1154] = 220
+    image[190, 1153] = 20
+    return image
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'tent_shift', 'tent_half', 'tent_colour', 'tent_trim', 'ornament_shift', 'ornament_half',
+    'ornament_colour', 'slot', 'level', 'glyph', 'strong', 'lv8', 'other_weak',
+])
+def test_10219_excludes_only_complete_aligned_icon_details(monkeypatch, bad):
+    image = _meadow_icons()
+    # 14:02:54: two false candidates inside the same tent and a third
+    # at slot 2. Keep the original number of white glyph and level pixels.
+    hits = [SimpleNamespace(icon=point, similarity=sim) for point, sim in (
+        ((806, 195), .565), ((814, 220), .522), ((1163, 195), .496))]
+    if bad == 'tent_shift':
+        hits[0].icon = (807, 195)
+    if bad == 'tent_half':
+        image[186:244, 817:844] = 215
+    if bad == 'tent_colour':
+        image[193:198, 802:807] = (28, 178, 240)
+    if bad == 'tent_trim':
+        image[240:244, 800:825] = 38
+    if bad == 'ornament_shift':
+        hits[2].icon = (1164, 195)
+    if bad == 'ornament_half':
+        image[186:205, 1154:1163] = 38
+    if bad == 'ornament_colour':
+        image[194:199, 1160:1166] = 240
+    if bad == 'slot':
+        image[190:201, 1223:1232] = 80
+    if bad == 'level':
+        image[191:198, 1126:1131] = 208
+    if bad == 'glyph':
+        image[193:196, 1154:1157] = 246
+    if bad == 'strong':
+        hits[0].similarity = .636
+    if bad in ('lv8', 'other_weak'):
+        x, y = (988, 244) if bad == 'lv8' else (695, 259)
+        hits.append(SimpleNamespace(icon=(x, y), similarity=.636 if bad == 'lv8' else .47))
+        image[y:y+2, x:x+4] = 230
+        image[y:y+2, x-30:x-28] = 219
+    for hit in hits:
+        x, y = hit.icon
+        assert np.count_nonzero(image[y-9:y+10, x-9:x+10].min(axis=2) > 175) >= 8
+        assert np.count_nonzero(image[y-6:y+7, x-40:x-9].min(axis=2) > 175) >= 4
+    detector = Mock(return_value=hits)
+    monkeypatch.setattr(totem_entry, 'kibo_plates', detector)
+    assert totem_entry._meadow_plate(image) is (bad is not None)
+    detector.assert_called_once_with(image, area=(475, 157, 1178, 360), similarity=.47)

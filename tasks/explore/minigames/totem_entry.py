@@ -9,7 +9,10 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
+from assets.combat.team.asset import SLOT_2
 from assets.explore.asset import MG_TOTEM_TITLE
+from assets.explore.totem_entry.asset import MG_MEADOW_ORNAMENT, MG_MEADOW_TENT
+from module.base.button import get_button
 from module.base.lang import game_lang
 from tasks.combat.boss_catch import boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import enemy_bars
@@ -101,6 +104,51 @@ def _pedestal_floor(ui, spec, here, base):
     return route.status == 'mesh' and route.points == [base[:2]]
 
 
+def _tent_detail(image, x, y):
+    """Two weak card matches at the seams of the large orange challenge tent."""
+    template = get_button(MG_MEADOW_TENT).templates[0].image
+    h, w = template.shape[:2]
+    # Check only the measured relative positions. The complete card
+    # window must be inside the icon, including the outermost pixels.
+    for dx, dy in ((19, 9), (27, 34)):
+        patch = image[y-dy:y-dy+h, x-dx:x-dx+w]
+        if patch.shape != template.shape:
+            continue
+        delta = cv2.absdiff(patch, template)
+        if delta.mean() > 8. or delta.max() > 52:
+            continue
+        detail = patch[dy-9:dy+10, dx-9:dx+10]
+        if (delta[dy-9:dy+10, dx-9:dx+10].mean() <= 6.
+                and not np.any(cv2.subtract(detail[:, :, 2], detail[:, :, 0]) > 25)
+                and cv2.matchTemplate(patch, template, cv2.TM_CCOEFF_NORMED)[0, 0] >= .97):
+            return True
+    return False
+
+
+def _side_detail(image, x, y, glyph, level):
+    """The small blue ornament beside slot 2. Never ignore the rest of the portrait."""
+    if (x, y) != (1163, 195):
+        return False
+    slot = get_button(SLOT_2).templates[0]
+    x1, y1, x2, y2 = slot.area
+    badge = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY)
+    if not cv2.matchTemplate(badge, slot.image_luma, cv2.TM_CCOEFF_NORMED)[0, 0] >= .95:
+        return False
+    # Only the tip at the very right of the apparent level row
+    # belongs to the portrait. Any additional level text is a veto.
+    bright = level.min(axis=2) > 175
+    if not 4 <= bright.sum() <= 6 or bright[1:4, -3:].sum() != bright.sum():
+        return False
+    template = get_button(MG_MEADOW_ORNAMENT).templates[0].image
+    visible = template.max(axis=2) > 0
+    if np.count_nonzero(glyph[~visible].min(axis=1) > 175) > 2:
+        return False
+    delta = cv2.absdiff(glyph, template)[visible]
+    return bool(delta.mean() <= 8. and delta.max() <= 38
+                and cv2.matchTemplate(glyph, template, cv2.TM_CCOEFF_NORMED,
+                                      mask=visible.astype(np.uint8))[0, 0] >= .95)
+
+
 def _meadow_plate(image):
     # 09:07:04: the distant Lv.8 plate at (988,244) scored .636.
     # At dusk the same species crossed the pedestal at (695,259).
@@ -111,6 +159,10 @@ def _meadow_plate(image):
         level = image[y-6:y+7, x-40:x-9]
         if (np.count_nonzero(glyph.min(axis=2) > 175) >= 8
                 and np.count_nonzero(level.min(axis=2) > 175) >= 4):
+            # 14:02:54: .565 and .522 on the tent, .496 on the portrait.
+            # Exclude only the verified pixels of this individual hit.
+            if plate.similarity < .60 and (_tent_detail(image, x, y) or _side_detail(image, x, y, glyph, level)):
+                continue
             return True
     return False
 
