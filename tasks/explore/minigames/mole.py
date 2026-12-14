@@ -438,6 +438,10 @@ def _at_sign(ui, spec, pos):
 
 
 def _plaza_framed(spec, fix, holes, error):
+    if getattr(spec, 'id', None) == 12055 and game_lang() == 'cn':
+        from tasks.explore.minigames.mole_plaza import keep_sign_view
+
+        return keep_sign_view(spec, fix, holes, error)
     # PL20267: at 114° two nearby rings were on screen. A
     # small drag to aim at one overshot to 175° and hid all five.
     if getattr(spec, 'id', None) != 20267 or game_lang() != 'cn' or abs(error) > 22.:

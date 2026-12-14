@@ -54,6 +54,151 @@ def test_10041_westward_boost_exits_the_river_before_the_fourth_seed(leg):
     assert math.dist(STALLED, (x, z)) > 18.
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'angle', 'cam_missing', 'lost_arrow', 'weak', 'old_fix', 'late', 'far', 'odd_motion', 'fast',
+    'no_marker', 'duplicate', 'shift', 'off_channel', 'unknown', 'gate', 'stale', 'plate', 'expired',
+])
+def test_000045_compensate_only_a_verified_cone_jump_over_water(leg, monkeypatch, bad):
+    ui, course, fix = leg
+    p = (-53.38, -405.)
+    prior = (-52.05, -408.93)
+    target = course.seeds[3]
+    dt = .473
+    fix = replace(fix, position=p, camera=43.9, similarity=.966, inlier=.813)
+    ui.minimap = SimpleNamespace(result=fix)
+    ui.nav_walk = lambda plane: None if bad == 'unknown' else load_walk(plane)
+    if bad == 'angle':
+        fix = replace(fix, camera=7.4)
+    elif bad == 'cam_missing':
+        fix = replace(fix, camera=None)
+    elif bad == 'weak':
+        fix = replace(fix, inlier=.64)
+    elif bad == 'late':
+        dt = .94
+    elif bad == 'far':
+        fix = replace(fix, position=(-53.38, -403.75))
+    elif bad == 'odd_motion':
+        prior = (-52.05, -412.)
+    elif bad == 'fast':
+        dt = .26
+    elif bad == 'off_channel':
+        fix = replace(fix, position=(-54.22, -405.))
+    elif bad == 'gate':
+        ui.nav_gate_at = lambda _, pos: pos == (target[0]+1.1, target[1])
+    elif bad == 'plate':
+        ui.field_kibo_plates = lambda: [1]
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(drop, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    reading = None if bad == 'old_fix' else (7.86, 307. if bad == 'lost_arrow' else 349.)
+    cone = Mock(return_value=reading)
+    monkeypatch.setattr(drop, '_river_cone', cone)
+
+    def markers(*args, **kw):
+        if bad == 'stale':
+            ui.device.image = ui.device.image.copy()
+        if bad == 'expired':
+            clock.now += .7
+        marker = SimpleNamespace(area=SimpleNamespace(center=lambda: (490 if bad == 'shift' else 558, 519)))
+        return [] if bad == 'no_marker' else [marker] * (2 if bad == 'duplicate' else 1)
+
+    monkeypatch.setattr(drop, 'get_button', lambda _: SimpleNamespace(match_multi=markers))
+    aim = race._intercept(prior, fix.position, target, dt)
+    result = drop.river_drop_aim(ui, course, prior, fix, dt, 105.075, aim, False)
+    if bad in ('cam_missing', 'plate', 'expired'):
+        assert result is None
+    elif bad:
+        assert result == (aim, False)
+    else:
+        actual, run = result
+        assert not run and actual == pytest.approx(32.76, abs=.05)
+        assert fix.camera == 43.9
+        def intercept(yaw):
+            return p[0] + (target[1]-p[1]) * math.tan(math.radians(yaw - fix.camera + reading[0]))
+
+        assert abs(intercept(aim) - target[0]) > 6.
+        assert intercept(actual) == pytest.approx(target[0]+1.1)
+        assert river._clear(ui, load_walk(100000).mesh, p, (intercept(actual), target[1]))
+    if bad == 'plate':
+        cone.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [None, 'other_plane', 'no_map', 'stale', 'different_rings', 'missing', 'wrong',
+                                 'no_arrow'])
+def test_10041_cone_does_not_change_the_live_tracker(leg, monkeypatch, bad):
+    _, _, fix = leg
+    reader = drop.MinimapTracker()
+    reader.plane = 101000 if bad == 'other_plane' else 100000
+    reader.result = replace(fix) if bad == 'stale' else fix
+    reader.map = None if bad == 'no_map' else SimpleNamespace(
+        image=np.zeros((600, 600, 3), np.uint8), world_to_image=lambda *a: (300., 300.), screen_to_bearing=lambda v: v)
+    radii = []
+    def heading(self, frame):
+        radii.append(self.CONE_RADIUS)
+        if bad == 'missing':
+            return None
+        if bad == 'wrong':
+            return 31.
+        return 8.76 if len(radii) == 1 else 4.3 if bad == 'different_rings' else 6.96
+    monkeypatch.setattr(drop.MinimapTracker, 'update_camera', heading)
+    monkeypatch.setattr(drop.MinimapTracker, 'update_rotation', lambda *args: None if bad == 'no_arrow' else 349.)
+    old = reader.CONE_RADIUS
+    result = drop._river_cone(reader, np.zeros((720, 1280, 3), np.uint8), fix)
+    assert reader.CONE_RADIUS == old
+    if bad:
+        assert result is None
+    else:
+        assert radii == [(14, 30), (31, 45)]
+        assert result == pytest.approx((7.86, 349.))
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'frame', 'not_main', 'popup', 'challenge', 'combat', 'combo', 'auto', 'mount_type', 'not_mounted',
+    'not_flying', 'missing_control', 'locked', 'special', 'close_plate', 'enemy', 'plate', 'stamina',
+])
+def test_flight_diagnostics_report_the_first_veto_without_extra_reads(leg, monkeypatch, bad):
+    ui, _, _ = leg
+    calls = []
+
+    def check(name, passed, rejected):
+        def test(*args):
+            calls.append(name)
+            return rejected if name == bad else passed
+        return test
+
+    if bad == 'frame':
+        ui.device.image = None
+    ui.is_in_main = check('not_main', True, False)
+    ui.appear = check('popup', False, True)
+    monkeypatch.setattr(race, '_active', check('challenge', True, False))
+    ui.is_field_combat = check('combat', False, True)
+    ui.is_combo = check('combo', False, True)
+    ui.is_auto_fighting = check('auto', False, True)
+    ui.nav_fly_has_stamina = bad == 'mount_type'
+    ui.is_mounted = check('not_mounted', True, False)
+    ui.is_flying = check('not_flying', True, False)
+    ui.is_fly_up_visible = check('missing_control', True, False)
+    ui.is_fly_up_locked = check('locked', False, True)
+    ui.field_special_kibo = check('special', None, ('rare',))
+    monkeypatch.setattr(river, '_close_plate', check('close_plate', False, True))
+    monkeypatch.setattr(river, 'enemy_bars', check('enemy', [], [1]))
+    ui.field_kibo_plates = check('plate', [], [1])
+    ui.flight_stamina = check('stamina', None, .12)
+    reasons = []
+    assert river._flying(ui, reason=reasons.append) is (bad is None)
+    assert reasons == ([bad] if bad else [])
+    assert len(calls) == len(set(calls))
+    if bad == 'frame':
+        assert not calls
+    elif bad == 'mount_type':
+        assert calls[-1] == 'auto'
+    else:
+        assert calls[-1] == (bad or 'stamina')
+    expected = calls.copy()
+    calls.clear()
+    assert river._flying(ui) is (bad is None)
+    assert calls == expected
+
+
 @pytest.mark.parametrize('previous,here,dt,height,correct,slow', [
     ((-44.93, -434.99), THIRD, .76, 119.124, True, False),
     (THIRD, WATERFALL, 1.36, 110.28, True, False),

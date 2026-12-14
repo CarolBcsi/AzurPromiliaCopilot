@@ -12,6 +12,34 @@ from tasks.explore.minigames.data import minigame_spec
 from tasks.map.resource.resource import angle_diff, bearing
 
 
+def keep_sign_view(spec, fix, holes, error):
+    """Keep PL12055's two front rings in view. This can only veto a camera correction."""
+    from tasks.explore.minigames.mole import _project_x
+
+    # 00:08:19–21: three clear readings of 阅读 at 347°. A turn to
+    # 359° put sand behind the lock reticle for the next 20 seconds.
+    # The same correction must stay suppressed after the countdown.
+    if (game_lang() != 'cn' or spec != minigame_spec(12055) or not getattr(fix, 'local', False)
+            or getattr(fix, 'plane', None) != spec.plane or fix.position is None or fix.camera is None
+            or not (fix.similarity >= .90 and fix.inlier >= .5 and 16. <= error <= 23.)
+            or not math.dist(fix.position, (-214.98, -575.63)) <= .25
+            or not abs(angle_diff(fix.camera, 347.)) <= 2.
+            or list(holes) != [spec.object_world_pos(o) for o in spec.objects_by_spawner(6040770)]):
+        return False
+    projected = []
+    for point in holes:
+        distance = math.dist(fix.position, point[:2])
+        angle = angle_diff(bearing(fix.position, point), fix.camera)
+        if 5.5 <= distance <= 8. and abs(angle) < 30.:
+            projected.append((_project_x(distance, angle), distance, angle))
+    if len(projected) != 2:
+        return False
+    left, right = sorted(projected)
+    return (510. <= left[0] <= 575. and 805. <= right[0] <= 880.
+            and 265. <= right[0]-left[0] <= 310. and right[1] + .3 <= left[1]
+            and abs(right[2] - error) < .1)
+
+
 def _side_angle(here, point, holes):
     """Prefer a view that separates the nearest rim from other possible holes and the player."""
     from tasks.explore.minigames.mole import _project_x

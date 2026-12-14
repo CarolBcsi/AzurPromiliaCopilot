@@ -45,6 +45,30 @@ def _image(n, x=653):
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'arrow', 'north', 'border', 'low', 'normal', 'moved', 'weak', 'missing', 'disagree', 'off_course',
+    'old', 'elsewhere', 'unknown', 'no_marker', 'other_marker', 'map',
+])
+def test_10117_outer_north_requires_a_close_arrow_and_two_inner_rings(monkeypatch, bad):
+    ui, course, fix = _session(monkeypatch)
+    fix = replace(fix, similarity=.909, inlier={'low': .548, 'normal': .59}.get(bad, .573),
+                  position=(177.87, 286.62) if bad == 'elsewhere' else (177.87, 286.13),
+                  camera=10. if bad == 'north' else 359.6)
+    tracker = ui.minimap
+    tracker.result = replace(fix) if bad == 'old' else fix
+    tracker.map = None if bad == 'map' else SimpleNamespace(screen_to_bearing=lambda v: v)
+    tracker.get_minimap.return_value = np.zeros((128, 128, 3), np.uint8)
+    tracker._locate.return_value = None if bad == 'missing' else SimpleNamespace(
+        similarity=.909, inlier=.56 if bad == 'weak' else .573, border=bad == 'border',
+        position=(177.87, 286.02) if bad == 'moved' else fix.position)
+    tracker.update_camera.side_effect = [314.27, {'unknown': None, 'disagree': 312., 'off_course': 297.}.get(bad, 315.)]
+    monkeypatch.setattr(ridge, '_arrow', lambda *args: 340. if bad == 'arrow' else 314.)
+    marker = {'no_marker': None, 'other_marker': (660, 416)}.get(bad, (654, 416))
+    assert ridge._northern_start(tracker, _image(1), fix, marker) == (None if bad else 314.27)
+    assert tracker.result.camera == fix.camera
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
     None, 'border', 'moved', 'weak', 'missing', 'disagree', 'off_course', 'old', 'elsewhere', 'unknown',
 ])
 def test_10117_launch_annuli_must_agree_at_the_actual_start(monkeypatch, bad):

@@ -51,19 +51,53 @@ def _valid(fix):
             and fix.similarity >= .68 and fix.inlier >= .42)
 
 
-def _flying(ui, *, observe_plates=False):
+def _flying(ui, *, observe_plates=False, reason=None):
     from tasks.explore.minigames.race import _active
 
-    image = ui.device.image
-    if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main()
-            or ui.appear(POPUP_CONFIRM) or not _active(ui) or ui.is_field_combat() or ui.is_combo()
-            or ui.is_auto_fighting() or ui.nav_fly_has_stamina is not False or not ui.is_mounted()
-            or not ui.is_flying() or not ui.is_fly_up_visible() or ui.is_fly_up_locked()
-            or ui.field_special_kibo() is not None or _close_plate(image) or enemy_bars(image)
-            or (not observe_plates and ui.field_kibo_plates())):
+    def reject(name):
+        if reason is not None:
+            reason(name)
         return False
+
+    image = ui.device.image
+    # Keep the original short-circuit order. Re-reading a detector for a
+    # diagnosis could observe a different frame or advance its state.
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return reject('frame')
+    if not ui.is_in_main():
+        return reject('not_main')
+    if ui.appear(POPUP_CONFIRM):
+        return reject('popup')
+    if not _active(ui):
+        return reject('challenge')
+    if ui.is_field_combat():
+        return reject('combat')
+    if ui.is_combo():
+        return reject('combo')
+    if ui.is_auto_fighting():
+        return reject('auto')
+    if ui.nav_fly_has_stamina is not False:
+        return reject('mount_type')
+    if not ui.is_mounted():
+        return reject('not_mounted')
+    if not ui.is_flying():
+        return reject('not_flying')
+    if not ui.is_fly_up_visible():
+        return reject('missing_control')
+    if ui.is_fly_up_locked():
+        return reject('locked')
+    if ui.field_special_kibo() is not None:
+        return reject('special')
+    if _close_plate(image):
+        return reject('close_plate')
+    if enemy_bars(image):
+        return reject('enemy')
+    if not observe_plates and ui.field_kibo_plates():
+        return reject('plate')
     stamina = ui.flight_stamina()
-    return stamina is None or stamina >= ui.FLY_STAMINA_LAND_MIN
+    if stamina is None or stamina >= ui.FLY_STAMINA_LAND_MIN:
+        return True
+    return reject('stamina')
 
 
 def river_pass(ui, course, timer, stick, fix, height, rate):

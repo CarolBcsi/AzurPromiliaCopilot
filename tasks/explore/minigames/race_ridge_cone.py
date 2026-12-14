@@ -82,6 +82,38 @@ def _launch_bands(tracker, image, fix):
     return angles[0]
 
 
+def _northern_start(tracker, image, fix, marker):
+    """Reacquire the cone beside the first orb when the outer band is hidden by the map marker."""
+    # 00:04:43: 0.57 inliers, bearing 359.6° on the large ring.
+    # The arrow and the orb agree with the two inner fits at 313–315°.
+    if (marker is None or math.dist(marker, (654, 416)) > 3. or getattr(tracker, 'result', None) is not fix
+            or tracker.map is None or math.dist(fix.position, (177.87, 286.13)) > .18
+            or not .565 <= fix.inlier < .58 or not fix.similarity >= .905
+            or abs(angle_diff(fix.camera, 0.)) > 2.):
+        return None
+    arrow = _arrow(tracker, image, fix)
+    if arrow is None or not abs(angle_diff(arrow, 314.)) <= 2.:
+        return None
+    crop = np.ascontiguousarray(tracker.get_minimap(image))
+    match = tracker._locate(crop, tracker.get_mask(crop), fix.position, 0.)
+    if (not match or match.border or not .565 <= match.inlier < .58 or not match.similarity >= .905
+            or not math.dist(match.position, fix.position) <= .045 or abs(match.inlier-fix.inlier) > .005):
+        return None
+    reader = copy(tracker)
+    reader.CONE_CONTRAST = 10.
+    angles = []
+    for band in ((14, 30), (17, 41)):
+        reader.CONE_RADIUS = band
+        screen = reader.update_camera(match)
+        if screen is None:
+            return None
+        yaw = reader.map.screen_to_bearing(screen)
+        if not abs(angle_diff(yaw, arrow)) <= 2.5:
+            return None
+        angles.append(yaw)
+    return angles[0] if abs(angle_diff(*angles)) <= 1.8 else None
+
+
 class RidgeLaunch:
     """Correct steering only. Neither a sighting nor a crossing increments the race score."""
 
@@ -123,6 +155,8 @@ class RidgeLaunch:
         if math.dist(here, _START) <= .6 and (inner is None or marker is None):
             if inner is None:
                 inner = _launch_bands(ui.minimap, frame, fix)
+            if inner is None and marker is not None:
+                inner = _northern_start(ui.minimap, frame, fix, marker)
             if inner is not None and marker is None:
                 marker = _rim(frame)
         if inner is None or not abs(angle_diff(inner, 314.)) <= 6. or marker is None:

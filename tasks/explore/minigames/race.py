@@ -606,6 +606,7 @@ def _third_descent(ui, previous, fix, dt, height, seed, down):
 def _fly_race(ui, course, timer, stick, *, took_off):
     """Keep vertical control independent of the minimap's planar steering."""
     from tasks.explore.minigames.race_descent import SecondDescent
+    from tasks.explore.minigames.race_fourth_bend import fourth_bend
     from tasks.explore.minigames.race_fris_cone import FrisLaunch
 
     descent = SecondDescent.for_course(course, took_off=took_off)
@@ -980,6 +981,13 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             backtrack = None
         if predicted is None and 3.5 <= distance <= 12.:
             approach = here
+        if (index == 2 and course.kind == 1 and not took_off and not retried and predicted is None
+                and seed == seeds[2] and fourth_bend(ui, course, previous, fix, dt, height, score)):
+            stick.release()
+            stick.fly_vertical_release()
+            rate = 0.
+            previous = here
+            continue
         delta = seed[2] - height + retry_lift
         # A single slow frame of diving can exceed the pickup's diameter.
         # Release at the nearer frame boundary and pace approach to the
@@ -1033,6 +1041,18 @@ def _fly_race(ui, course, timer, stick, *, took_off):
                 aim, run = inbound
             if descent is not None and index <= 1 and predicted is None:
                 aim, run = descent.steer(ui, fix, previous, dt, index, score, retried, aim, run)
+            if (descent is not None and index == 4 and predicted is None
+                    and revisit is None and seed == seeds[4]):
+                from tasks.explore.minigames.race_descent_turn import brake_fifth
+
+                frame = ui.device.image
+                started = timer.current_time()
+                run = brake_fifth(ui, course, previous, fix, dt, height, score, run,
+                                  retried=retried, vertical=bool(rate or vertical_return))
+                checked = timer.current_time()
+                if (run is None or frame is not ui.device.image or timer.reached() or checked > deadline
+                        or checked - started > .5 or checked - now > .8):
+                    return False
             if (retry_turn is not None and index == retry_turn.index and retried and not rate and not vertical_return
                     and predicted is None and revisit is None and seed == retry_turn.seed):
                 frame = ui.device.image
