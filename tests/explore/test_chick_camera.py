@@ -194,3 +194,65 @@ def test_first_return_command_uses_the_inner_angle_without_awarding_a_seed(monke
     else:
         chick.walk_pulse.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'inconsistent', 'angle', 'age', 'turn', 'marker', 'weak', 'hop', 'short',
+    'movement', 'distance', 'score', 'inactive', 'other', 'waypoint', 'one', 'ordinary',
+])
+def test_sixth_seed_preserves_only_a_recent_measured_flight_to_the_corner(monkeypatch, clock, bad):
+    ui = _transformed()
+    spec = minigame_spec(10101)
+    plan = camera.MarketCamera()
+    # 10:03:08.913, immediately after verifying the inner cone at 214.3 degrees.
+    plan.reference = (8.90, 214.3)
+    plan.pulse = (8.913, (-372.38, -347.76), (-373.798, -342.842), 133., 1.93)
+    if bad == 'inconsistent':
+        # A shorter valid approach amplifies a .24 m disagreement into
+        # two different headings, even with both fixes in the pickup area.
+        plan.pulse = (8.913, (-373.58, -345.50), plan.pulse[2], 133., 1.05)
+    if bad == 'turn':
+        plan.pulse = (*plan.pulse[:3], 90., 1.93)
+    if bad == 'short':
+        plan.pulse = (*plan.pulse[:4], .3)
+    now = SimpleNamespace(t=16.2 if bad == 'age' else 14.041)
+    monkeypatch.setattr(camera, 'time', SimpleNamespace(monotonic=lambda: now.t))
+    monkeypatch.setattr(plan, 'observe', lambda *args: None)
+    monkeypatch.setattr(chick, 'walk_pulse', Mock())
+    monkeypatch.setattr(chick, '_score', lambda *_: 5 if bad == 'score' else 6)
+    if bad == 'inactive':
+        ui.appear.side_effect = lambda button: False
+
+    def frames(**kw):
+        for i in range(1 if bad == 'one' else 2):
+            position = (-374.43, -342.88)
+            if i and bad == 'movement':
+                position = (-374.07, -342.88)
+            if bad == 'distance':
+                position = (-375.1, -342.8)
+            if bad == 'hop':
+                position = (-373.4, -344.02)
+            if bad == 'inconsistent':
+                position = (-374.43 + .24 * i, -342.88)
+            angle = 214. if bad == 'ordinary' else 8. if i and bad == 'angle' else 0.
+            ui.minimap.update.return_value = SimpleNamespace(
+                plane=100000, position=position, local=True, camera=angle,
+                inlier=.5 if bad == 'marker' else .74, similarity=.8 if bad == 'weak' else .95)
+            yield
+
+    ui.loop.side_effect = frames
+    log = (-368.512, -337.316, 112.35)
+    target = (-355.364, -357.99, 107.245) if bad == 'other' else log
+    via = [(-366.17, -355.84)] if bad == 'waypoint' else []
+    assert chick._pick_up(ui, spec, target, 18, 6, 112.35, chick.Timer(150).start(),
+                          via=via, airborne=True, camera_check=plan) is None
+    if bad in ('other', 'waypoint'):
+        assert chick.walk_pulse.call_args.args[1] == pytest.approx(
+            bearing((-374.43, -342.88), via[0] if via else target) - GotoController.CONE_OFFSET)
+    elif bad in (None, 'ordinary'):
+        camera_used = 214.3 if bad is None else 214.
+        chick.walk_pulse.assert_called_once_with(
+            ui.device, pytest.approx(bearing((-374.43, -342.88), log) - camera_used - GotoController.CONE_OFFSET), 2200)
+    else:
+        chick.walk_pulse.assert_not_called()
+    ui.device.click.assert_not_called()

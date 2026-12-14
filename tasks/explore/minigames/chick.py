@@ -549,7 +549,11 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             continue
         if fix.camera is None or prior[0].camera is None or abs(angle_diff(fix.camera, prior[0].camera)) > 15.:
             continue
-        camera = camera_check.resolve(prior_view, view, fix.camera) if camera_check else fix.camera
+        if (camera_check and collected == 6 and airborne and not pulses and not waypoints
+                and height == 112.35 and target == (-368.512, -337.316, 112.35)):
+            camera = camera_check.toward_log(prior_view, view, prior[0], fix)
+        else:
+            camera = camera_check.resolve(prior_view, view, fix.camera) if camera_check else fix.camera
         if camera is None:
             continue
         if waypoints:

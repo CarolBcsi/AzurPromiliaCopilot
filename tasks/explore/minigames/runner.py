@@ -250,6 +250,17 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def route_walk(self, via, stop, threshold=None, height=None):
         target = getattr(stop, 'target', None)
+        vars(self).pop('_wind_node_review', None)
+        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 6 and target.ref == 10113
+                and game_lang() == 'cn' and threshold is None and height is None):
+            from tasks.explore.minigames.wind_contact import checked_by_node
+
+            if checked_by_node(self, stop):
+                # The check is visible at this leg's own teleport. The handler
+                # will need another pair here before recording a prior clear.
+                self._wind_node_review = stop, time.monotonic()
+                logger.info('T06 pl=10113: recheck the lower tent from the current node')
+                return 'arrive'
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 29 and target.ref in (11017, 11021)
                 and not via and threshold is None and height is None and game_lang() == 'cn'):
             from tasks.explore.minigames.stronghold_arrival import arrival_height, brake_touchup
@@ -2278,6 +2289,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def collect_minigame(self, stop) -> str:
         """Dispatch a `RouteStop(kind='minigame')` to its type-specific solver."""
+        wind_review = vars(self).pop('_wind_node_review', None)
         self._mg_unfinished_stronghold = None
         if hasattr(self, 'is_stop_blocked_by_energy_door') and self.is_stop_blocked_by_energy_door(stop):
             logger.warning(f'WorldMinigames: {stop} is inside a still-locked energy door, returning FAILED')
@@ -2318,12 +2330,20 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         self._mg_checked_grass = None
         self._mg_checked_camp = None
         self._mg_checked_escort = None
+        self._mg_checked_wind = None
         self._mg_wumi_found = False
         res = FAILED
         try:
             from tasks.explore.minigames.rewards import collect_result, has_pending_gold
 
-            if (spec.type == 3 and game_lang() == 'cn'
+            if spec.id == 10113 and wind_review is not None and wind_review[0] is stop:
+                from tasks.explore.minigames.wind_contact import checked_by_node
+
+                if 0. <= time.monotonic() - wind_review[1] <= 6. and checked_by_node(self, stop):
+                    self._mg_checked_wind = spec.id
+                    logger.info('T06 pl=10113: verified the prior completion tick from the lower bank')
+                    res = DONE
+            elif (spec.type == 3 and game_lang() == 'cn'
                     and getattr(tgt, 'position', spec.pos[:2]) != spec.pos[:2]):
                 from tasks.explore.minigames.purification_entry import inspect_purification
 
@@ -2352,6 +2372,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                                   and self._mg_checked_grass == spec.id)
             checked = checked or (spec.type in (3, 12) and not spec.is_three_star and self._mg_checked_camp == spec.id)
             checked = checked or (spec.type == 28 and not spec.is_three_star and self._mg_checked_escort == spec.id)
+            checked = checked or (spec.id == 10113 and self._mg_checked_wind == spec.id)
             # PL20243: the directly rewarded Wumi stayed at 1/1 across three frames.
             # Walking away for a radar check lost the evidence behind the player icon.
             checked = checked or (spec.type == 31 and self._mg_wumi_found)

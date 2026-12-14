@@ -80,6 +80,7 @@ def safe_sprite_action(ui, start):
 def _read_entry(ui, spec, start, timeout):
     """Wait for two consecutive exact readings at the sprite before tapping."""
     from tasks.explore.minigames.runner import find_safe_interact_row
+    from tasks.explore.minigames.wind_contact import entry_risk
 
     previous = None
     glimpsed = False
@@ -91,6 +92,8 @@ def _read_entry(ui, spec, start, timeout):
         if _active(ui):
             return SKIP
         fix = _position(ui)
+        if spec.id in (10113, 10191, 10114, 20215, 20219) and game_lang() == 'cn' and entry_risk(ui):
+            return SKIP
         if not fix or math.dist(fix.position, start[:2]) > 2.5:
             previous = None
             continue
@@ -122,6 +125,8 @@ def _read_entry(ui, spec, start, timeout):
 
 def start_trail(ui, spec, starter):
     """Several signs offer 调查 on arrival. Try that row before repositioning or using a follower."""
+    from tasks.explore.minigames.wind_contact import entry_risk, face_ledge_sprite
+
     start = spec.object_world_pos(starter)
     ui._wind_investigation = None
     if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
@@ -134,6 +139,12 @@ def start_trail(ui, spec, starter):
     row = _read_entry(ui, spec, start, 2.5)
     if row is not None:
         return row
+    if spec.id == 10191 and game_lang() == 'cn':
+        fix = _position(ui)
+        if fix and .85 <= math.dist(fix.position, start[:2]) <= 2.45:
+            row = face_ledge_sprite(ui, spec, start)
+            if row is not None:
+                return row
     ui._mg_move_to(spec.plane, start, threshold=1.05, allow_fly=False, speed='walk', timeout=10.)
     if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
         return FAILED
@@ -144,6 +155,8 @@ def start_trail(ui, spec, starter):
     fix = _position(ui)
     if not fix or math.dist(fix.position, start[:2]) > 2.5:
         return FAILED
+    if spec.id in (10113, 10191, 10114, 20215, 20219) and game_lang() == 'cn' and entry_risk(ui):
+        return SKIP
     ui._mg_face_nearby(start)
     row = _read_entry(ui, spec, start, 2.5)
     if row is not None:

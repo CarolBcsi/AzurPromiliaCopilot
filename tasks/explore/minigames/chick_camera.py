@@ -127,3 +127,43 @@ class MarketCamera:
 
     def sent(self, position, aim, stick, duration):
         self.pulse = time.monotonic(), position, aim, stick, duration
+
+    def toward_log(self, previous, current, fix_a, fix_b):
+        """Check the turn at seed six against the completed flight to the market corner."""
+        # 10:03:08 -> :14: full cone went from 4 to 0 while the inner
+        # cone gave 214.3 and the 5.29 m displacement gave 207.2. The
+        # next pulse at 0 went away from the log. Do not retain a turn
+        # estimate after leaving this corner or past the very next pulse.
+        corner = (-373.798, -342.842)
+        if not self.pulse or not self.reference or self.pulse[2] != corner:
+            return self.resolve(previous, current, fix_b.camera)
+        sent, origin, _, stick, duration = self.pulse
+        observed_at, heading = self.reference
+        if not (math.isfinite(heading) and 0 <= sent - observed_at <= 1.5
+                and abs(angle_diff(heading, fix_b.camera)) > 100.):
+            return self.resolve(previous, current, fix_b.camera)
+        if not (1. <= duration <= 2.2 and duration <= time.monotonic() - sent <= 6.
+                and math.dist(fix_a.position, fix_b.position) <= .25
+                and abs(angle_diff(fix_a.camera, fix_b.camera)) <= 6.):
+            return None
+        estimates = []
+        for fix in (fix_a, fix_b):
+            moved = math.dist(origin, fix.position)
+            inferred = (bearing(origin, fix.position) - stick - GotoController.CONE_OFFSET) % 360.
+            if not (fix.similarity >= .86 and fix.inlier >= .6 and math.dist(fix.position, corner) <= 1.25
+                    and 2.1 <= moved / duration <= 3.5
+                    and math.dist(origin, corner) - math.dist(fix.position, corner) >= 2.
+                    and abs(angle_diff(inferred, heading)) <= 10.):
+                return None
+            estimates.append(inferred)
+        if abs(angle_diff(*estimates)) > 4.:
+            return None
+        if previous and current and all(abs(angle_diff(v.inner, heading)) <= 12. for v in (previous, current)):
+            resolved = self.resolve(previous, current, fix_b.camera)
+            if resolved is not None:
+                return resolved
+        # A low-contrast or obscured inner band cannot support a new heading.
+        # Retain only the prior verified bearing for this one transfer.
+        logger.info(f'T05 pl=10101: corner cone {fix_b.camera:.1f}°, measured {estimates[-1]:.1f}°, '
+                    f'keeping {heading:.1f}° towards the log')
+        return heading
