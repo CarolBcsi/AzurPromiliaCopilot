@@ -1,11 +1,11 @@
-"""PL12055: two independently located holes can guide the first step from the sign, never a strike."""
+"""Two independently located holes can guide a short walk, never a strike."""
 import math
 from dataclasses import dataclass
 
 import cv2
 import numpy as np
 
-from assets.explore.mole.asset import MG_MOLE_MOUND, MG_MOLE_QUESTION, MG_MOLE_SHADED_RING
+from assets.explore.mole.asset import MG_MOLE_MOUND, MG_MOLE_QUESTION, MG_MOLE_RING, MG_MOLE_SHADED_RING
 from module.base.button import get_button
 from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _floor
@@ -100,22 +100,24 @@ def _sunlit_exposure(image, left):
     return round((a[0] + qx - 26) / 2), a[1] + 22
 
 
+def _pale(rgb):
+    _, s, v = cv2.split(cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV))
+    return ((s < 55) & (v > 170)).astype(np.float32)
+
+
+def _smooth(mask):
+    # Match both crops on the same integral intensity scale. The
+    # Gaussian tails are tiny on the otherwise flat, empty grass.
+    return cv2.convertScaleAbs(cv2.GaussianBlur(mask, (7, 7), 1.2), alpha=255.)
+
+
 def _sunlit_pair(image):
     template = get_button(MG_MOLE_SHADED_RING).templates[0].image
     if template.shape != (42, 89, 3):
         return None
 
-    def pale(rgb):
-        _, s, v = cv2.split(cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV))
-        return ((s < 55) & (v > 170)).astype(np.float32)
-
-    def smooth(mask):
-        # Match both crops on the same integral intensity scale. The
-        # Gaussian tails are tiny on the otherwise flat, empty grass.
-        return cv2.convertScaleAbs(cv2.GaussianBlur(mask, (7, 7), 1.2), alpha=255.)
-
     def third(tile, offset):
-        mask = pale(tile)
+        mask = _pale(tile)
         _, u = np.where(mask[28:38, 55:84])
         return 75 <= mask.sum() <= 180 and 8 <= len(u) <= 52 and abs(u.mean() + 11 - offset) <= 3.
 
@@ -124,8 +126,8 @@ def _sunlit_pair(image):
 
     # In full sun the upper two beads remain fixed but the lower one
     # falls 16 px right of the left rim's centre, 32 px on the right.
-    symbol = smooth(pale(template))[:26, 56:]
-    scores = cv2.matchTemplate(smooth(pale(image[327:424, 283:980])), symbol, cv2.TM_CCOEFF_NORMED)
+    symbol = _smooth(_pale(template))[:26, 56:]
+    scores = cv2.matchTemplate(_smooth(_pale(image[327:424, 283:980])), symbol, cv2.TM_CCOEFF_NORMED)
     maxima = scores == cv2.dilate(scores, np.ones((9, 13), np.uint8))
     peaks = (scores >= .89) & maxima
     if peaks.sum() != 2 or scores.max() < .93:
@@ -195,8 +197,13 @@ def paired_rings(ui, spec, fix, holes):
         return None
     point = right[0]
     distance = math.dist(fix.position, point[:2])
-    if (any(math.dist(fix.position, h[:2]) <= distance + .15 for h in holes if h != point)
-            or not ui._has_nav_context() or ui.is_field_locked_on() or ui.is_auto_fighting() or ui.is_combo()
+    if any(math.dist(fix.position, h[:2]) <= distance + .15 for h in holes if h != point):
+        return None
+    return _safe_pair(ui, spec, fix, point, left[0], pair, source)
+
+
+def _safe_pair(ui, spec, fix, point, other, pair, source):
+    if (not ui._has_nav_context() or ui.is_field_locked_on() or ui.is_auto_fighting() or ui.is_combo()
             or not ui.is_hp_bar() or not .98 <= ui.hp_ratio() <= 1.):
         return None
     walk = ui.nav_walk(spec.plane)
@@ -204,7 +211,9 @@ def paired_rings(ui, spec, fix, holes):
     if mesh is None or mesh.vertex_y is None or mesh.tags is None:
         return None
     start = fix.position
-    end = tuple(a + (b - a) * 1.9 / distance for a, b in zip(start, point[:2]))
+    distance = math.dist(start, point[:2])
+    metres = min(1.9, distance - 2.1)
+    end = tuple(a + (b - a) * metres / distance for a, b in zip(start, point[:2]))
     line = walk.line(start, end)
     if (line.water or line.steep or line.is_blocked or ui.nav_gate_at(spec.plane, start)
             or ui.nav_gate_at(spec.plane, end) or not ui.nav_flight_clear_of_gates(spec.plane, start, end)):
@@ -215,5 +224,100 @@ def paired_rings(ui, spec, fix, holes):
         return None
     # The caller also checks the entire walking strip with _level_walk,
     # including both sides and an extra half metre of coast.
+    image = ui.device.image
     sample = image[281:391:2, 658:778:2] if source == 'exposed' else image[120:540:8, 240:1060:8]
-    return _Pair(point, left[0], pair, sample.copy(), source)
+    return _Pair(point, other, pair, sample.copy(), source)
+
+
+def _rim_centre(image, template, projection, nearest):
+    """Locate two pale beads at the scale of a particular hole, independently of the ground colour."""
+    x, y, distance = projection
+    scale = (7.66 + 4.) / (distance + 4.)
+    symbol = cv2.resize(_smooth(_pale(template.image))[:18, 48:], None, fx=scale, fy=scale)
+    region = _smooth(_pale(image[y-48:y+48, x-40:x+100]))
+    scores = cv2.matchTemplate(region, symbol, cv2.TM_CCOEFF_NORMED)
+    peaks = (scores >= .86) & (scores == cv2.dilate(scores, np.ones((9, 13), np.uint8)))
+    if peaks.sum() != 1 or scores.max() < .90:
+        return None
+    u, v = cv2.minMaxLoc(scores)[3]
+    dx, dy = round(u - 40 - 8 * scale), round(v - 48 + 13 * scale)
+    if abs(dx) > 24 or abs(dy) > 13:
+        return None
+    cx, cy = x + dx, y + dy
+    if nearest:
+        # At 4.66 m on PL12055 the avatar hid the left half, while
+        # the right lip, shadow and front edge remained visible.
+        tile = cv2.resize(template.image_luma, None, fx=scale, fy=scale)
+        h, w = tile.shape
+        cut = round(.46 * w)
+        x0, y0 = cx - w // 2, cy - h // 2
+        gray = cv2.cvtColor(image[y0-3:y0+h+3, x0+cut-3:x0+w+3], cv2.COLOR_RGB2GRAY)
+        if cv2.matchTemplate(gray, tile[:, cut:], cv2.TM_CCOEFF_NORMED).max() < .86:
+            return None
+    return cx, cy
+
+
+def following_rings(ui, spec, fix, holes, start, point):
+    """After a measured step, verify the obscured front lip against a separate, farther ring."""
+    from tasks.explore.minigames.mole import _project_x
+
+    image = ui.device.image
+    if (game_lang() != 'cn' or getattr(ui, '_mole_sign_read', None) != spec.id
+            or spec != minigame_spec(spec.id) or spec.type != 24
+            or getattr(image, 'shape', None) != (720, 1280, 3) or not getattr(fix, 'local', False)
+            or getattr(fix, 'plane', None) != spec.plane or fix.position is None or fix.camera is None
+            or not (fix.similarity >= .68 and fix.inlier >= .42 and math.isfinite(fix.camera))
+            or point not in holes
+            or list(holes) != [spec.object_world_pos(o) for o in spec.objects_by_spawner(6040770)]):
+        return None
+    signs = spec.objects_by_spawner(6040761)
+    gap = math.dist(fix.position, point[:2])
+    advance = math.dist(start, point[:2]) - gap
+    if (len(signs) != 1 or not math.dist(start, spec.object_world_pos(signs[0])[:2]) <= 2.
+            or not 2.65 <= gap <= 6.7 or not 1.1 <= advance <= 4.5 or math.dist(start, fix.position) > advance + .3
+            or any(math.dist(fix.position, h[:2]) < gap + .45 for h in holes if h != point)):
+        return None
+    template = get_button(MG_MOLE_RING).templates[0]
+    if template.image_luma.shape != (26, 80):
+        return None
+    # The separation of the two rims after stepping corresponds to a
+    # 640 px focal length. Both must fit the same camera and ground layer.
+    projections = {}
+    for hole in holes:
+        distance = math.dist(fix.position, hole[:2])
+        angle = angle_diff(bearing(fix.position, hole), fix.camera)
+        if abs(angle) < 38.:
+            x = round(_project_x(distance, angle, 640.))
+            y = round(263. + 1160. / (distance + 4.))
+            projections[hole] = (x, y, distance)
+
+    def locate(hole):
+        if hole not in projections or abs(hole[2] - point[2]) > .3:
+            return None
+        x, y, distance = projections[hole]
+        if not (280 <= x <= 925 and distance <= 8. and abs(angle_diff(bearing(fix.position, hole), fix.camera)) < 30.):
+            return None
+        centre = _rim_centre(image, template, projections[hole], hole == point)
+        if centre is None:
+            return None
+        for candidate, (u, v, _) in projections.items():
+            if candidate != hole and abs(u - centre[0]) < 65 and abs(v - centre[1]) < 32:
+                return None
+        return centre
+
+    front = locate(point)
+    if not front:
+        return None
+    x, y, _ = projections[point]
+    matches = []
+    for other, (u, v, _) in projections.items():
+        if abs(u - x) < 150:
+            continue
+        centre = locate(other)
+        if (centre and abs(front[0] - centre[0] - (x - u)) <= 12
+                and abs(front[1] - centre[1] - (y - v)) <= 6):
+            matches.append((other, centre))
+    if len(matches) != 1:
+        return None
+    other, centre = matches[0]
+    return _safe_pair(ui, spec, fix, point, other, (front, centre), 'follow')

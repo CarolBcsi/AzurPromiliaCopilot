@@ -692,7 +692,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
     reviewed = False
     north = None
     if spawn[:2] == (-8.39, -481.398) and pen[:2] == (2.153, -492.812) and reference is not None:
-        from tasks.explore.minigames.dulu_gate import north_aim, north_pen, safe_step
+        from tasks.explore.minigames.dulu_gate import north_aim, north_opening, north_pen, safe_step
 
         north = north_pen(ui, spawn, pen, reference, props)
     if meadow:
@@ -759,6 +759,13 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                     return False
                 rear = None
         bend = north_aim(here, animal, props, aim) if north and not opening else None
+        if north and opening:
+            aligned = north_opening(ui, north, here, animal, props, aim, opening)
+            if aligned is False:
+                return False
+            if aligned:
+                bend, opening = aligned
+                logger.info(f'T26 pl=12054: align the first push with the northern gap, stop at {opening}')
         if bend:
             aim = bend
             rear = _lineup(here, animal, aim)

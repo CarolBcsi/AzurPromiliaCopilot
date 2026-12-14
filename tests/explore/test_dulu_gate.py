@@ -8,12 +8,17 @@ import pytest
 
 from tasks.explore.minigames import camps, dulu, dulu_gate as gate, escort
 from tasks.explore.minigames.dulu_flank import FIRST, PEN, SECOND, THIRD
+from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.route.walk import load_walk
 
 STOP = (-11.18, -478.93)
 SHEEP = (-4.66, -485.13)
 LATER = (-9.59, -477.44)
 AGAIN = (-4.58, -484.91)
+SHORT = (-16.594, -474.684)
+FIRST_STOP = (-11.72, -477.54)
+FIRST_SIGHT = (-8.908, -481.082)
+NEXT_SIGHT = (-6.566, -484.918)
 
 
 @pytest.fixture
@@ -156,3 +161,96 @@ def test_a_reversal_never_turns_into_a_blind_midpoint_push(field, monkeypatch):
                                props=ui.props, reference=THIRD)
     assert dulu._step.call_count == 1
     ui.camera_set.assert_not_called()
+
+
+def test_12054_old_short_drive_ended_before_the_gap_and_could_not_circle_back(field):
+    ui, spec = field
+    walk = load_walk(spec.plane)
+    aim = dulu._entry_aim(FIRST_SIGHT, PEN, ui.props)
+    old = dulu._early_target(SHORT, FIRST_SIGHT, aim)
+    assert math.dist(FIRST_STOP, old) < .24
+    assert dulu._flank_clearance(FIRST_SIGHT, aim, ui.props) == pytest.approx(1.38, abs=.01)
+    bend = gate.north_aim(FIRST_STOP, NEXT_SIGHT, ui.props, dulu._entry_aim(NEXT_SIGHT, PEN, ui.props))
+    side = dulu._lineup(FIRST_STOP, NEXT_SIGHT, bend)
+    assert side == pytest.approx((-14.63, -480.93), abs=.02)
+    assert not gate._dry_lane(ui, walk, FIRST_STOP, side)
+    assert not gate.safe_step(ui, spec, FIRST_STOP, NEXT_SIGHT, bend, side, ui.props, circle=True)
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'one', 'missing', 'wrong_ref', 'popup', 'locked', 'wild', 'health', 'held',
+    'count', 'overrun', 'lane', 'destination', 'deadline',
+])
+def test_12054_north_gate_shortening_keeps_the_two_full_views_and_rechecks_after_release(field, bad):
+    ui, spec = field
+    ui.minimap.position = SHORT
+    ui.markers = [dulu.ChestIndicator((845, 274), 43), dulu.ChestIndicator((684, 305), 10)]
+    walk = load_walk(spec.plane)
+    rear = (-15.17523, -474.05221)
+    ui.nav_height_here.return_value = gate._floor(walk.mesh, SHORT)
+    if bad == 'one':
+        ui.frames = [40]
+    if bad == 'missing':
+        ui.markers.pop(0)
+    if bad == 'wrong_ref':
+        ui.markers[0] = dulu.ChestIndicator((845, 274), 49)
+    if bad == 'popup':
+        ui.appear.return_value = True
+    if bad == 'locked':
+        ui.is_field_locked_on.return_value = True
+    if bad == 'wild':
+        ui.field_kibo_plates.side_effect = [[], [object()]]
+    if bad == 'health':
+        ui.hp_ratio.return_value = .7
+    if bad == 'held':
+        ui.joystick.is_down = True
+    if bad == 'count':
+        escort._herd_count.return_value = 0
+    if bad in ('overrun', 'lane'):
+        blocked = (-12.58, -478.24) if bad == 'overrun' else (-12.81, -478.04)
+        ui.nav_flight_clear_of_gates.side_effect = lambda plane, a, b: math.dist(b, blocked) > .05
+    if bad == 'destination':
+        ui.nav_gate_at.side_effect = lambda plane, p: math.dist(p, (-12.81, -478.04)) < .07
+    if bad == 'deadline':
+        ui.budget.reached.return_value = True
+
+    def release(*args):
+        ui.minimap.position = args[2]
+        ui.frames = []  # No next sighting. The simulated move alone cannot advance the objective.
+
+    dulu._step.side_effect = release
+    delivered = Mock(return_value=False)
+    assert not dulu.drive_dulu(ui, SECOND, PEN, budget=ui.budget, delivered=delivered, props=ui.props,
+                               reference=THIRD, rear_plan=(spec, (*rear, gate._floor(walk.mesh, rear))))
+    if bad:
+        dulu._step.assert_not_called()
+        delivered.assert_not_called()
+    else:
+        dulu._step.assert_called_once()
+        delivered.assert_called_once()
+        assert dulu._step.call_args.args[2] == pytest.approx((-12.81, -478.04), abs=.02)
+        assert ui.loop.call_count == 2
+        ui.camera_set.assert_not_called()
+
+
+@pytest.mark.parametrize('drift', [-.3, 0., .3])
+@pytest.mark.parametrize('yaw', [-5., 0., 5.])
+def test_shortened_push_and_next_checked_lane_on_the_actual_northern_mesh(field, drift, yaw):
+    ui, spec = field
+    aim = dulu._entry_aim(FIRST_SIGHT, PEN, ui.props)
+    old = dulu._early_target(SHORT, FIRST_SIGHT, aim)
+    bend, stop = gate.north_opening(ui, spec, SHORT, FIRST_SIGHT, ui.props, aim, old)
+    assert 0. < angle_diff(bearing(SHORT, stop), bearing(SHORT, old)) < 15.
+    assert not dulu._lineup(SHORT, FIRST_SIGHT, bend)
+    assert math.dist(FIRST_SIGHT, stop) == pytest.approx(4.95, abs=.03)
+    assert dulu._flank_clearance(FIRST_SIGHT, bend, ui.props) > 1.8
+    assert gate.safe_step(ui, spec, SHORT, FIRST_SIGHT, bend, stop, ui.props, circle=False)
+    # Vary coast and the animal's heading independently. The following
+    # points are geometry probes, never passed to the live tracker.
+    here = tuple(x + (x-y)*drift/math.dist(stop, SHORT) for x, y in zip(stop, SHORT))
+    angle = math.radians(bearing(here, FIRST_SIGHT) + yaw)
+    moved = FIRST_SIGHT[0] + 4.7*math.sin(angle), FIRST_SIGHT[1] + 4.7*math.cos(angle)
+    bend = gate.north_aim(here, moved, ui.props, dulu._entry_aim(moved, PEN, ui.props))
+    assert bend and not dulu._lineup(here, moved, bend)
+    target = dulu._drive_target(here, moved, bend)
+    assert gate.safe_step(ui, spec, here, moved, bend, target, ui.props, circle=False)

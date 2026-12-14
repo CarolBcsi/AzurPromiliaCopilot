@@ -1,4 +1,4 @@
-"""Choose the first search pan for two rear-facing Fris spawns. Never infer a launch angle."""
+"""Choose the first search pan for known Fris views. Never infer a launch angle."""
 import math
 import time
 from dataclasses import dataclass
@@ -83,6 +83,15 @@ def remember_opening(ui, spec, fix):
         origin, expected = (393.2, 289.82), 52.
         # Two groups, offset from the middle by 8° on either side.
         request = (angle_diff(direction, angle) + 8.) / 1.42 - 70.
+    elif math.dist(fix.position, (99.67, 812.23)) <= .35:
+        # 19:02: the approach from the south faces 27°. A 35° right
+        # sweep would turn away from the barrels at 5.6° into the trees.
+        request = angle_diff(direction, angle) / 1.42
+        if (abs(angle_diff(angle, 27.)) > 4. or abs(angle_diff(fix.camera, 27.)) > 4.
+                or not -18. <= request <= -12.):
+            return
+        ui._bowling_opening = _Opening(spec.id, request, time.monotonic(), _scene(image))
+        return
     else:
         origin, expected = (98.24, 813.79), 281.
         request = angle_diff(direction, angle) / 1.42

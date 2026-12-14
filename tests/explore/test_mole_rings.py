@@ -1,4 +1,4 @@
-"""Two independently measured empty rings may authorize only the first PL12055 approach."""
+"""Two independently measured empty rings may authorize a short walk, never a strike."""
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -7,12 +7,12 @@ import cv2
 import numpy as np
 import pytest
 
-from assets.explore.mole.asset import MG_MOLE_MOUND, MG_MOLE_QUESTION, MG_MOLE_SHADED_RING
+from assets.explore.mole.asset import MG_MOLE_MOUND, MG_MOLE_QUESTION, MG_MOLE_RING, MG_MOLE_SHADED_RING
 from module.base.button import get_button
 from tasks.explore.minigames import mole, mole_rings
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.route.walk import load_walk
-from tasks.map.world.world import FAILED
+from tasks.map.world.world import FAILED, SKIP
 from tests.explore.test_minigame_mole import _playback
 
 
@@ -308,6 +308,121 @@ def test_122255_distant_exposure_requires_two_moving_parts_and_other_rim(plaza, 
         mole.walk_pulse.assert_called_once()
     else:
         mole.walk_pulse.assert_not_called()
+    ui.field_attack.assert_not_called()
+    ui.device.click.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+def _half_rings(tick, centres=((681, 403), (462, 390)), distances=(4.65, 5.81)):
+    image = np.full((720, 1280, 3), (75, 64, 56), np.uint8)
+    template = get_button(MG_MOLE_RING).templates[0].image
+    for (x, y), distance in zip(centres, distances):
+        scale = 11.66 / (distance + 4.)
+        tile = cv2.resize(template, None, fx=scale, fy=scale)
+        h, w = tile.shape[:2]
+        u, v, cut = x - w // 2, y - h // 2, round(w * .46)
+        image[v:v+h, u+cut:u+w] = tile[:, cut:]
+    image[250:290, 510:560] = tick
+    return image
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'no_progress', 'lateral', 'offsign', 'wrong_hole', 'one', 'double', 'different_depth', 'different_spacing',
+    'no_lip', 'wrong_heading', 'wrong_plane', 'wrong_sign', 'jp', 'holes', 'weak', 'wall', 'low_hp', 'lock',
+])
+def test_obscured_ring_requires_lip_and_separate_ground_reference(plaza, monkeypatch, bad):
+    ui, spec, fix, holes = plaza
+    start = (-214.20, -575.66)
+    fix.position, fix.camera = (-214.22, -574.03), 350.4
+    point = holes[3]
+    image = ui.device.image = _half_rings(0)
+    if bad == 'no_progress':
+        start = (-214.20, -574.96)
+    elif bad == 'lateral':
+        start = (-216.1, -575.66)
+    elif bad == 'offsign':
+        start = (-214.20, -578.31)
+    elif bad == 'wrong_hole':
+        point = holes[4]
+    elif bad == 'one':
+        image[:, :550] = 60
+    elif bad == 'double':
+        image[354:386, 500:552] = image[375:407, 457:509]
+    elif bad == 'different_depth':
+        ui.device.image = _half_rings(0, ((681, 403), (462, 375)))
+    elif bad == 'different_spacing':
+        ui.device.image = _half_rings(0, ((681, 403), (484, 390)))
+    elif bad == 'no_lip':
+        image[385:424, 677:696] = 225
+    elif bad == 'wrong_heading':
+        fix.camera = 9.
+    elif bad == 'wrong_plane':
+        fix.plane = 101000
+    elif bad == 'wrong_sign':
+        ui._mole_sign_read = 12056
+    elif bad == 'jp':
+        monkeypatch.setattr(mole_rings, 'game_lang', lambda: 'jp')
+    elif bad == 'holes':
+        holes.pop()
+    elif bad == 'weak':
+        fix.similarity = .67
+    elif bad == 'wall':
+        ui.nav_flight_clear_of_gates = lambda *a: False
+    elif bad == 'low_hp':
+        ui.hp_ratio = lambda: .97
+    elif bad == 'lock':
+        ui.is_field_locked_on = lambda: True
+    pair = mole_rings.following_rings(ui, spec, fix, holes, start, point)
+    if bad:
+        assert pair is None
+    else:
+        assert pair.point == point and pair.other == holes[4]
+        assert not pair.follows(pair)
+        assert not mole._follow_ring(image, fix, holes, start, point, spec)
+        assert mole._visible_hole(image, fix, holes, spec) is None
+    ui.field_attack.assert_not_called()
+    mole.walk_pulse.assert_not_called()
+
+
+@pytest.mark.parametrize('case', ['12055', '20268', 'single', 'frozen', 'stale', 'plate', 'wet', 'wrong_score'])
+def test_obscured_ring_only_advances_a_second_short_step(plaza, monkeypatch, case):
+    ui, spec, fix, holes = plaza
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    start, after, camera = (-214.20, -575.66), (-214.22, -574.03), (352.9, 350.4)
+    if case == '20268':
+        # A synthetic second scene using a different plane, sign, bearings and target index.
+        spec = minigame_spec(20268)
+        ui._mole_sign_read, fix.plane = spec.id, spec.plane
+        ui.nav_walk = lambda _: load_walk(spec.plane)
+        holes = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6040770)]
+        start, after, camera = (329.165, 311.225), (330.778, 311.576), (70.724, 70.724)
+    if case == 'plate':
+        ui.field_kibo_plates = lambda: [object()] if ui.index == 3 else []
+    if case == 'wet':
+        monkeypatch.setattr(mole, '_level_walk', lambda *a: ui.index < 2)
+
+    def frames(**kw):
+        for i in range(3 if case == 'single' else 4):
+            ui.index = i
+            ui.score = 1 if case == 'wrong_score' and i == 3 else 0
+            clock.now += 2.5 if case == 'stale' and i == 3 else .65
+            fix.position, fix.camera = (start, camera[0]) if i < 2 else (after, camera[1])
+            if case == '20268':
+                if i < 2:
+                    image = _scene(60 * i, ())
+                    image[365:391, 656:736] = get_button(MG_MOLE_RING).templates[0].image
+                else:
+                    image = _half_rings(60 * i, ((679, 409), (487, 360)), (3.922, 7.982))
+            else:
+                image = _scene(60 * i, ((707, 374),)) if i < 2 else _half_rings(0 if case == 'frozen' else 60 * i)
+            ui.device.image = image
+            yield None
+
+    ui.loop = frames
+    assert mole._play(ui, spec, holes) == (SKIP if case == 'plate' else FAILED)
+    assert mole.walk_pulse.call_count == (2 if case in ('12055', '20268') else 1)
+    assert all(0 < call.args[2] <= 1450 for call in mole.walk_pulse.call_args_list)
     ui.field_attack.assert_not_called()
     ui.device.click.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()

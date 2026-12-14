@@ -9,7 +9,7 @@ import pytest
 
 from tasks.combat.controller import detect_attack_telegraph
 from tasks.explore.minigames import scarecrow, scarecrow_pace
-from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.map.world.world import FAILED, SKIP
 from tests.explore.test_minigame_scarecrow import _scene
 
@@ -18,6 +18,94 @@ _MEASURED = {
     20395: ((417.26, 598.), (417.29, 597.99), .615),
     20351: ((696.79, 600.59), (696.79, 600.59), .487),
 }
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'small', 'off_axis', 'same_side', 'rotation', 'telegraph', 'non_combo', 'stale',
+    'weak', 'wrong_action', 'plate', 'rare', 'boss', 'low', 'jp', 'interrupted',
+])
+def test_20395_crossing_the_post_limits_one_followup_without_replacing_defence(monkeypatch, bad):
+    spec = minigame_spec(20395)
+    ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['wave'] * 6)
+    start, end = (410.72, 597.36), (414.80, 601.64)
+    if bad == 'small':
+        start = (413.70, 598.6)
+    if bad == 'off_axis':
+        start, end = (411.13, 601.37), (417.13, 601.37)
+    if bad == 'same_side':
+        start = (415.13, 602.37)
+    monkeypatch.setattr(scarecrow_pace, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    ui.is_combo = lambda: ui.device.image == 'wave' and bad != 'non_combo'
+    ui._control_rotation_runner = object() if bad == 'rotation' else None
+    ui.control_detect_telegraph = lambda: 'gold' if bad == 'telegraph' else 'none'
+    ui.field_kibo_plates = lambda: [1] if bad == 'plate' and ui.now == 6 else []
+    ui.field_special_kibo = lambda: 'special' if bad == 'rare' and ui.now == 6 else None
+    ui.hp_ratio = lambda: .16 if bad == 'low' and ui.now == 6 else 1.
+    monkeypatch.setattr(scarecrow, 'boss_hp_ratio', lambda _: .8 if bad == 'boss' and ui.now == 6 else None)
+    ui.control_step = Mock(side_effect=['evade' if bad == 'wrong_action' else 'followup', 'attack', 'attack', 'attack'])
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=spec.pos[:2] if ui.now < 5 else start if ui.now == 5 else end,
+        plane=spec.plane, local=bad != 'interrupted' or ui.now != 5, camera=28., similarity=.975,
+        inlier=.49 if bad == 'weak' else .78)
+    if bad == 'stale':
+        monkeypatch.setattr(scarecrow, 'time', SimpleNamespace(monotonic=lambda: 2.*ui.now))
+        monkeypatch.setattr(scarecrow.OCR_GUARD_TIMER, 'ocr_single_line', lambda _: f'01:{30 - 2*int(ui.now):02}:00')
+    assert ui.solve_t23_defense_wave(spec) == (SKIP if bad in ('plate', 'rare', 'boss') else FAILED)
+    if not bad:
+        assert ui.control_step.call_args_list == [call(['enemy']), call(['enemy'], throttle=True),
+                                                  call(['enemy']), call(['enemy'])]
+    else:
+        assert all(not c.kwargs for c in ui.control_step.call_args_list)
+    if bad in ('plate', 'rare', 'boss', 'low'):
+        ui.control_step.assert_called_once()
+    ui.field_fight.assert_not_called()
+    assert ui.actions == ['repair'] and not ui.chest_count
+
+
+@pytest.mark.parametrize('spec', minigame_specs(types=[23]), ids=lambda spec: str(spec.id))
+def test_first_lane_bias_tracks_real_board_geometry_without_triggering_combat(monkeypatch, spec):
+    ui = _scene(monkeypatch, spec, ['prompt'] * 2 + ['quiet'] * 3)
+    monkeypatch.setattr(scarecrow, 'game_lang', lambda: 'cn')
+    anchor = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(anchor[0], anchor[1] + 1.25), camera=340., similarity=.97, inlier=.68, local=True, plane=spec.plane)
+    assert ui.solve_t23_defense_wave(spec) == FAILED
+    ui.joystick.camera_turn.assert_called_once_with(pytest.approx(27.8, abs=.2))
+    ui.control_reset.assert_not_called()
+    assert ui.actions == ['repair'] and not ui.chest_count
+
+
+@pytest.mark.parametrize('bad', [
+    'west', 'east', 'jp', 'low', 'weak', 'unstable', 'combo', 'plate', 'rare', 'single', 'after_bar', 'boss',
+])
+def test_20396_initial_camera_bias_requires_two_safe_quiet_looks(monkeypatch, bad):
+    spec = minigame_spec(20396)
+    frames = ['quiet'] * (2 if bad == 'single' else 3)
+    if bad == 'after_bar':
+        frames = ['quiet', 'wave', 'quiet', 'quiet']
+    ui = _scene(monkeypatch, spec, ['prompt'] * 2 + frames)
+    monkeypatch.setattr(scarecrow, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    ui.hp_ratio = lambda: .12 if bad == 'low' else 1.
+    ui.is_combo = lambda: bad == 'combo' and ui.now > 2
+    ui.field_kibo_plates = lambda: [1] if bad == 'plate' and ui.now == 5 else []
+    ui.field_special_kibo = lambda: 'rare' if bad == 'rare' and ui.now == 5 else None
+    monkeypatch.setattr(scarecrow, 'boss_hp_ratio', lambda _: .8 if bad == 'boss' and ui.now == 5 else None)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(592.97, 727.60), camera=354. if bad == 'unstable' and ui.now < 5 else 340.,
+        similarity=.86 if bad == 'weak' else .97, inlier=.68, local=True, plane=spec.plane)
+    if bad in ('west', 'east'):
+        yaw = 296. if bad == 'west' else 128.
+        ui.minimap.update = lambda *a, **k: SimpleNamespace(
+            position=(592.97, 727.60), camera=yaw, similarity=.97, inlier=.68, local=True, plane=spec.plane)
+    assert ui.solve_t23_defense_wave(spec) == (SKIP if bad in ('plate', 'rare', 'boss') else FAILED)
+    if bad == 'west':
+        ui.joystick.camera_turn.assert_called_once_with(pytest.approx(55., abs=.3))
+    elif bad == 'east':
+        ui.joystick.camera_turn.assert_called_once_with(-72.)
+    else:
+        ui.joystick.camera_turn.assert_not_called()
+    ui.control_reset.assert_not_called()
+    assert ui.actions == ['repair'] and not ui.chest_count
 
 
 def _session(monkeypatch, pid):

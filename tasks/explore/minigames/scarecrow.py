@@ -199,6 +199,19 @@ def _opening_view(anchor, spawns):
     return (a + angle_diff(b, a) / 2) % 360.
 
 
+def _first_lane_view(fix, opening, first_lane):
+    """Keep the incoming side of the first lane clear of the right-hand portrait column."""
+    # All ten fields have the same four lanes. Starting at 296–340°, the
+    # first bars on 20394–6 appeared at x=949–1191. Aiming halfway from
+    # the opening toward the first lane puts the 20–35° group in view.
+    # Keep a settled northerly view and the original long turn from the east.
+    if (fix.camera is not None and 15. < angle_diff(opening, fix.camera) <= 80.
+            and 40. <= angle_diff(first_lane, opening) <= 46.
+            and fix.similarity >= .9 and fix.inlier >= .5):
+        return (opening + angle_diff(first_lane, opening) / 2.) % 360.
+    return opening
+
+
 def _view_turn(fix, anchor, distance, opening, quiet, previous):
     """Do not chase a changing camera reading or reverse a pan on the next frame."""
     if fix.camera is None or previous is None or abs(angle_diff(fix.camera, previous)) > 12.:
@@ -370,6 +383,7 @@ def defend_scarecrow(ui, spec):
     next_turn = start
     last_camera = None
     opening = _opening_view(anchor, spawns)
+    first_lane = bearing(anchor, spawns[0])
     last_fix = None
     check_drift = spec.id == 20396 and game_lang() == 'cn'
     pace = GuardPace(spec, anchor, radius)
@@ -516,7 +530,11 @@ def defend_scarecrow(ui, spec):
                 if manual and last_bar is not None and now - last_bar < 2. and ui.is_combo():
                     continue
                 first_wave = not manual and guard - (deadline - now) < interval
-                turn = _view_turn(fix, anchor, distance, opening if first_wave else None, quiet, prior_camera)
+                aim = opening if first_wave else None
+                if (first_wave and distance <= 2. and last_bar is None and game_lang() == 'cn'
+                        and not ui.is_combo() and time.monotonic() - now < .7):
+                    aim = _first_lane_view(fix, opening, first_lane)
+                turn = _view_turn(fix, anchor, distance, aim, quiet, prior_camera)
                 if turn is not None and now >= next_turn and quiet >= 2:
                     logger.info(f'T23 pl={spec.id}: view {fix.camera:.0f}°, turn {turn:+.0f}° at {distance:.1f}m')
                     ui.joystick.camera_turn(turn)
@@ -541,7 +559,7 @@ def defend_scarecrow(ui, spec):
                 # Keep the controller's low-HP behaviour and only limit this frame.
                 action = ui.control_step(bars, throttle=True)
                 logger.info(f'T23 pl={spec.id}: crossed guard at {distance:.1f}m, limited input to {action}')
-            elif pace.limit(ui, prior_fix, now, fix, bars):
+            elif game_lang() == 'cn' and pace.limit(ui, prior_fix, now, fix, bars):
                 action = ui.control_step(bars, throttle=True)
                 logger.info(f'T23 pl={spec.id}: spacing input at {distance:.1f}m, limited input to {action}')
             else:

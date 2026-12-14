@@ -349,7 +349,7 @@ def aim_roll(ui, total, remaining, floor, *, board=None):
             if sweeps >= 6:
                 return None
             opening = None
-            logger.info(f'T19: no barrels in rear view, scanning right {turn or 35.:.1f}° (pass {sweeps + 1})')
+            logger.info(f'T19: no barrels in rear view, scanning {turn or 35.:+.1f}° (pass {sweeps + 1})')
             ui.joystick.camera_turn(turn or 35.)
             ui._mg_settle(.65)
             sweeps += 1

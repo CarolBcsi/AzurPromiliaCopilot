@@ -13,16 +13,30 @@ from tasks.explore.minigames.data import minigame_spec
 _AFTER_SKILL = {20395: (417.27, 598.01), 20351: (696.79, 600.59)}
 
 
+def _passed_centre(start, end, anchor, radius):
+    """A dash may have passed the post even when the new distance is smaller."""
+    # PL20395 15:07:25–26: 3.96 -> 2.37 m looked like an approach.
+    # The 5.91 m movement passed within 1.08 m of the post, and the
+    # switch that followed left the player at 4.83, then 6.11 m.
+    length = math.dist(start, end)
+    if not radius <= length <= 2. * radius:
+        return False
+    dx, dz = (end[0] - start[0]) / length, (end[1] - start[1]) / length
+    x, z = end[0] - anchor[0], end[1] - anchor[1]
+    past = dx * x + dz * z
+    return (.45 * radius <= past <= length - .25 * radius and abs(dx * z - dz * x) <= .3 * radius)
+
+
 class GuardPace:
     """Keep the original controller in charge of all decisions, including defensive swaps."""
 
     def __init__(self, spec, anchor, radius):
-        self.after_skill = _AFTER_SKILL.get(spec.id)
-        if self.after_skill and (spec != minigame_spec(spec.id) or not 4.19 <= radius <= 4.20
-                                 or [spec.object_world_pos(o) for o in spec.objects_by_tag('dummy')] != [anchor]):
-            self.after_skill = None
-        self.enabled = ((spec.id in (20396, 20355) or self.after_skill is not None)
-                        and spec.plane == 101000 and spec.type == 23 and game_lang() == 'cn' and 4.1 <= radius <= 4.3)
+        self.layout = (spec == minigame_spec(spec.id) and 4.19 <= radius <= 4.20
+                       and [spec.object_world_pos(o) for o in spec.objects_by_tag('dummy')] == [anchor])
+        self.after_skill = _AFTER_SKILL.get(spec.id) if self.layout else None
+        self.sequence = spec.id in (20396, 20355)
+        self.enabled = ((self.sequence or self.layout) and spec.plane == 101000 and spec.type == 23
+                        and game_lang() == 'cn' and 4.1 <= radius <= 4.3)
         self.anchor = anchor[:2]
         self.radius = radius
         self.recent = []
@@ -63,7 +77,10 @@ class GuardPace:
         # repeating this on every attack when standing near the edge.
         edge = (action == 'attack' and gap >= .89 * self.radius and gap >= before - .2
                 and now - stamp >= .8)
-        if self.after_skill:
+        crossing = (self.layout and action in ('skill', 'followup', 'attack', 'hold')
+                    and fix.similarity >= .90 and fix.inlier >= .55
+                    and _passed_centre(previous[1], fix.position, self.anchor, self.radius))
+        if self.after_skill and not crossing:
             # 20395 08:14:26: skill then switch at 3.4 m, followed by
             # three returns. 20351 08:17:45: two skills at 3.0 m.
             # Limit only the next decision at the same measured stance.
@@ -74,7 +91,7 @@ class GuardPace:
                     and math.dist(previous[1], self.after_skill) <= .35
                     and math.dist(fix.position, self.after_skill) <= .35):
                 return False
-        elif not (outward or chain or edge):
+        elif not crossing and not (self.sequence and (outward or chain or edge)):
             return False
         # Never replace the player's rotation, a telegraphed counter,
         # a dodge, or a low-health response with the light-input branch.

@@ -8,6 +8,7 @@ from tasks.explore.minigames.camp_chest import _saddle_colour
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.dulu_flank import FIRST, PEN, SECOND, THIRD, layout
 from tasks.explore.minigames.herd_route import _dry_lane
+from tasks.map.resource.resource import angle_diff, bearing
 
 POSTS = ((-.016, -490.219), (1.939, -487.062))
 
@@ -55,6 +56,37 @@ def north_aim(here, animal, props, ordinary):
         if first is None:
             first = bend
     return first
+
+
+def north_opening(ui, spec, here, animal, props, ordinary, opening):
+    """Keep the first short drive on the same side of the northern posts as the next push."""
+    # 18:56:59: the old aim missed the western post by only 1.38m.
+    # Changing sides after the push required a sidestep through a hole
+    # at (-13.42,-479.52). Use the established gate before entering.
+    if (math.dist(here, (-16.59, -474.68)) > 1. or math.dist(animal, SECOND[:2]) > 1.6
+            or not dulu._lineup(here, animal, ordinary)
+            or dulu._flank_clearance(animal, ordinary[:2], props) >= 1.65):
+        return None
+    bend = north_aim(here, animal, props, ordinary)
+    if bend is None or dulu._lineup(here, animal, bend):
+        return False
+    point = dulu._early_target(here, animal, bend, paired=True)
+    if not point or abs(angle_diff(bearing(here, opening), bearing(here, point))) > 15.:
+        return False
+    # Leave .65m of the original chord unused. Even with .3m of
+    # extra movement, the entire run must remain on a direct dry path.
+    span = math.dist(here, point)
+    if not 5. <= span <= 6.5:
+        return False
+    walk = ui.nav_walk(spec.plane)
+    others = [FIRST[:2], THIRD[:2]]
+    stop = tuple(b + (a-b)*.65/span for a, b in zip(here, point))
+    coast = tuple(b + (a-b)*.35/span for a, b in zip(here, point))
+    for dest in (coast, stop):
+        if (not dulu._rear_lane(ui, walk, here, dest, props, others, .6)
+                or any(ui.nav_gate_at(spec.plane, p) for p in (here, *_samples(here, dest, .5)))):
+            return False
+    return bend, stop
 
 
 def safe_step(ui, spec, here, animal, aim, destination, props, *, circle):

@@ -734,9 +734,15 @@ def _play(ui, spec, holes):
             else:
                 start, origin, point = staged
                 gain = math.dist(origin, point[:2]) - math.dist(fix.position, point[:2])
-                if (1.1 <= gain <= 2.6 and math.dist(origin, fix.position) <= gain + .2
-                        and _follow_ring(ui.device.image, fix, holes, start, point, spec)):
-                    ring = point
+                if 1.1 <= gain <= 2.6 and math.dist(origin, fix.position) <= gain + .2:
+                    if _follow_ring(ui.device.image, fix, holes, start, point, spec):
+                        ring = point
+                    elif game_lang() == 'cn':
+                        from tasks.explore.minigames.mole_rings import following_rings
+
+                        pair = following_rings(ui, spec, fix, holes, start, point)
+                        if pair is not None:
+                            ring = pair.point
         if ring is not None:
             if plaza is not None:
                 plaza.reset_pair()
