@@ -178,7 +178,10 @@ def test_20093_no_more_lock_on_at_the_north_drop(plateau_fixture):
     ui, guard, frame = plateau_fixture
     ui.current.position = (884.78, 1124.71)
     assert edge._upper(guard.walk.mesh, ui.current.position, 20093)
-    assert not edge._upper(guard.walk.mesh, (884.96, 1126.32), 20093)
+    # 02:59 she stood and fought at (884.96, 1126.32) on the plateau grass over a hole of the mesh: on the shelf,
+    # but no lane crosses the hole, so the lock-on towards it still stops at the rim.
+    assert edge._upper(guard.walk.mesh, (884.96, 1126.32), 20093)
+    assert not edge._clear(ui, guard.walk, ui.current.position, (884.78, 1126.51), 20093)
     with pytest.raises(edge.PursuitStopped, match='north rim'):
         frame(.1, 80, [EnemyBar(330, 178, 106, 4)])
     ui.control_release.assert_called_once()
