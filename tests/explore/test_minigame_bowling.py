@@ -613,13 +613,17 @@ def test_t19_20202_three_declared_waves_cannot_create_extra_rolls_or_gold(monkey
                         lambda _: (ui.state[0], ui.state[2] - ui.state[0], ui.state[2]))
     monkeypatch.setattr(bowling.OCR_ROLLS, 'ocr_single_line', lambda _: f'{ui.state[1]}/3')
     monkeypatch.setattr(bowling, '_gold_marker', lambda *args: False)
-    collect = Mock(return_value='done')
+    # A lower tier opens its own chests but can never report gold
+    collect = Mock(side_effect=lambda ui, spec, gold: 'done' if gold else FAILED)
     monkeypatch.setattr(rewards, 'collect_result', collect)
     assert bowling._play_turns(ui, spec, bowling.bowling_lanes(spec)) == ('done' if bad == 'late_gold' else FAILED)
     assert len(attempts) == {'same_roll': 1, 'score_regressed': 2, 'wrong_total': 0}.get(bad, 3)
     assert [remaining for _, remaining, _ in attempts] == [3, 2, 1][:len(attempts)]
     if bad == 'late_gold':
         collect.assert_called_once_with(ui, spec, gold=True)
+    elif bad in ('none', 'one_gold', 'score_regressed'):
+        # 5 of 10 knocked: the first two chests
+        collect.assert_called_once_with(ui, spec, gold=False)
     else:
         collect.assert_not_called()
 

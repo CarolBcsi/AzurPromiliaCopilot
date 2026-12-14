@@ -17,6 +17,7 @@ from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.explore.minigames.data import best_bowling_angles
+from tasks.map.resource.resource import angle_diff
 from tasks.map.world.world import FAILED, SKIP
 
 
@@ -474,10 +475,11 @@ def finish_bowling(ui, spec, total, knocked):
         if not ui.is_in_main():
             markers = 0
             continue
-        if knocked >= spec.target_3star_score:
+        if knocked >= spec.scores[0]:
             from tasks.explore.minigames.rewards import collect_result
 
-            return collect_result(ui, spec, gold=True)
+            # A lower tier opens its own chests and counts them across visits, never gold
+            return collect_result(ui, spec, gold=knocked >= spec.target_3star_score)
         markers = markers + 1 if _gold_marker(ui, spec) else 0
         if markers >= 2:
             return ui._mg_claim_all_rewards(spec, require_chest=True)
@@ -521,8 +523,9 @@ def _around_sign(spec, entrance, fix):
     return ()
 
 
-def _pasture_entry(ui, spec, entrance):
+def _pasture_entry(ui, spec, entrance, target=None):
     """Approach PL20203 from the open west side and read the row before touching the camera."""
+    from tasks.explore.minigames.bowling_plan import remember_yaw
     from tasks.combat.enemy import enemy_bars
     from tasks.explore.minigames.bowling_brake import brake_point
     from tasks.explore.minigames.cage_route import _floor, _samples, _stable_position
@@ -574,6 +577,13 @@ def _pasture_entry(ui, spec, entrance):
                     or math.dist(here, goal) > radius + .45):
                 return False
 
+    def rows_here():
+        return [r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+                if 775 <= r.center[0] <= 915 and 300 <= r.center[1] <= 428] or None
+
+    rows = rows_here() if target is not None else None
+    if rows and _turn_keeping_prompt(ui, target, rows_here, rows) is None:
+        return False
     previous = None
     for _ in ui.loop(skip_first=False, timeout=(5., 3)):
         if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui._mg_is_challenge_hud()
@@ -602,6 +612,7 @@ def _pasture_entry(ui, spec, entrance):
             from tasks.explore.minigames.bowling_opening import remember_opening
 
             remember_opening(ui, spec, fix)
+            remember_yaw(ui, fix)
             logger.info(f'T19 pl={spec.id}: verified transform on the west side at {fix.position}')
             ui.device.click(row.button)
             return True
@@ -609,8 +620,32 @@ def _pasture_entry(ui, spec, entrance):
     return False
 
 
-def _transform_before_turn(ui, spec, entrance):
+def _turn_keeping_prompt(ui, target, prompt, row):
+    """
+    Turn the view onto the first lane before the tap, the rear view keeps it. PL12036: rotating the camera
+    concealed an already active transformation row, so turn back when the row is gone.
+
+    Returns:
+        The prompt row after the turn, None if it is gone even after turning back
+    """
+    if target is None:
+        return row
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if not isinstance(fix.camera, (int, float)) or abs(angle_diff(target, fix.camera)) <= 2.5:
+        return row
+    before = fix.camera
+    ui.camera_set(target, threshold=2.5, trials=6)
+    row = prompt()
+    if row is None:
+        logger.info(f'T19: the transformation row is gone at the lane view, turning back to {before:.0f}°')
+        ui.camera_set(before, threshold=5)
+        row = prompt()
+    return row
+
+
+def _transform_before_turn(ui, spec, entrance, target=None):
     """PL12036: rotating the camera concealed an already active transformation row."""
+    from tasks.explore.minigames.bowling_plan import remember_yaw
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
     if game_lang() != 'cn' or getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
@@ -631,6 +666,9 @@ def _transform_before_turn(ui, spec, entrance):
     first = prompt()
     if first is None:
         return None
+    first = _turn_keeping_prompt(ui, target, prompt, first)
+    if first is None:
+        return None
     for _ in ui.loop(skip_first=False, timeout=(2.5, 2)):
         if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
@@ -646,20 +684,28 @@ def _transform_before_turn(ui, spec, entrance):
 
             remember_opening(ui, spec, fix)
         logger.info(f'T19 pl={spec.id}: confirmed transformation before turning the camera')
+        remember_yaw(ui, fix)
         ui.device.click(second.button)
         return True
     return False
 
 
-def _enter(ui, spec, entrance, heading):
+def _enter(ui, spec, entrance, heading, target=None):
+    """
+    Args:
+        heading (float): World bearing of the first lane
+        target (float): Minimap cone reading for the first planned roll, None without a plan
+    """
+    from tasks.explore.minigames.bowling_plan import remember_yaw
+
     if spec.id == 20203 and game_lang() == 'cn':
-        return _pasture_entry(ui, spec, entrance)
+        return _pasture_entry(ui, spec, entrance, target)
     # PL20009: 1.0 m behind the sign gave no prompt. PL12036 showed the
     # transformation on the launch side at 0.43 and 0.71 m, not behind it at 0.84 m.
     for goal, radius in ((entrance, .62), (_launch_side(spec, entrance), .40)):
         if goal is None or not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
-        ready = _transform_before_turn(ui, spec, entrance)
+        ready = _transform_before_turn(ui, spec, entrance, target)
         if ready is not None:
             return ready
         arrived = ui._mg_move_to(spec.plane, goal, threshold=radius, speed='walk', allow_fly=False, timeout=12.)
@@ -673,16 +719,19 @@ def _enter(ui, spec, entrance, heading):
                 continue
             if goal == entrance:
                 detour = _around_sign(spec, entrance, fix)
-        ready = _transform_before_turn(ui, spec, entrance)
+        ready = _transform_before_turn(ui, spec, entrance, target)
         if ready is not None:
             return ready
         if goal != entrance:
             ui._mg_face_nearby(entrance)
-        # A camera turn is only an initial guess. The game selects another
-        # heading during transformation, so the roll needs its own visual check.
-        ui.camera_set(heading, threshold=8)
+        # The rear view keeps this yaw. Without a plan the roll still needs its own visual check.
+        if target is not None:
+            ui.camera_set(target, threshold=2.5, trials=6)
+        else:
+            ui.camera_set(heading, threshold=8)
         if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
+        remember_yaw(ui, ui.minimap.update(ui.device.image, rotation=False))
         triggers = ('奇波变身', '滚地飞犰')
         trigger = ui._mg_trigger_prompt(spec, keywords=triggers, wait_s=3.)
         if trigger is not None:
@@ -696,8 +745,12 @@ def _enter(ui, spec, entrance, heading):
 
 
 def play_bowling(ui, spec):
+    from tasks.explore.minigames.bowling_plan import cone_target, spec_plan
+
     vars(ui).pop('_bowling_opening', None)
+    ui._bowling_yaw = None
     lanes = bowling_lanes(spec)
+    plan = spec_plan(spec)
     entrances = spec.objects_by_tag('npc')
     if not lanes or len(entrances) != 1 or not spec.target_3star_score:
         return SKIP
@@ -709,11 +762,12 @@ def play_bowling(ui, spec):
 
         clear_20009_round(ui)
     try:
-        if not _enter(ui, spec, entrance, lanes[0][0]):
+        target = cone_target(plan[0][0]) if plan else None
+        if not _enter(ui, spec, entrance, lanes[0][0], target):
             return FAILED
         ui._mg_settle(1.5)
         ui._mg_dismiss_intro()
-        result = _play_turns(ui, spec, lanes)
+        result = _play_turns(ui, spec, lanes, plan)
         if result == FAILED and not ui.is_in_main():
             _leave_bowling(ui, spec)
         return result
@@ -728,7 +782,36 @@ def play_bowling(ui, spec):
                 logger.warning('T19 pl=20009: bowling exit unconfirmed, stopping this sweep')
 
 
-def _play_turns(ui, spec, lanes):
+def _planned_turns(ui, spec, total, plan):
+    """Roll along the planned lanes from the yaw kept since the transformation, no barrel needs to be seen."""
+    from tasks.explore.minigames.bowling_plan import aim_planned, hold_ms
+
+    yaw = ui._bowling_yaw
+    reference = None
+    knocked = 0
+    # Three rolls are always taken: the challenge only ends after the last one
+    rolls = (plan * 3)[:3]
+    for turn, (lane, hits, _, far) in enumerate(rolls):
+        aim = aim_planned(ui, yaw, lane, total, 3 - turn, knocked, reference)
+        if aim is None:
+            logger.warning(f'T19 pl={spec.id}: no settled rear view for roll {turn + 1}')
+            if ui.is_in_main():
+                return finish_bowling(ui, spec, total, knocked)
+            return FAILED
+        knocked, yaw, reference = aim
+        if knocked == total:
+            break
+        hold = hold_ms(far)
+        logger.info(f'T19 pl={spec.id}: {knocked}/{total}, roll {turn + 1} along {lane:.1f}° '
+                    f'for {hits} barrels, {hold}ms')
+        ui.device.touch.down(1156, 610).commit().wait(hold).up().commit().send()
+        ui.device.stuck_record_clear()
+        if turn < 2:
+            ui._mg_settle(3.0)
+    return finish_bowling(ui, spec, total, knocked)
+
+
+def _play_turns(ui, spec, lanes, plan=()):
     total = len(_barrels(spec))
     if not total or not lanes:
         return FAILED
@@ -741,6 +824,8 @@ def _play_turns(ui, spec, lanes):
     ui.device.stuck_record_clear()
     # Both counters and the launch control are visible during the opening countdown.
     ui._mg_settle(3.2)
+    if plan and getattr(ui, '_bowling_yaw', None) is not None:
+        return _planned_turns(ui, spec, total, plan)
     knocked = 0
     bank = None
     if spec.id == 20095 and game_lang() == 'cn':
