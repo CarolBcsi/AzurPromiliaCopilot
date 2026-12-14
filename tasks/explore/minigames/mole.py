@@ -627,10 +627,13 @@ def _play(ui, spec, holes):
     clock = None
     end_frames = 0
     sand_reviewed = False
+    plaza = None
     for _ in ui.loop(skip_first=False, timeout=limit + 12):
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_field_combat():
             return FAILED
         if not _round_hud(ui, spec):
+            if plaza is not None:
+                plaza.reset_pair()
             if _clock_only(ui):
                 previous = None
                 end_frames = 0
@@ -665,6 +668,8 @@ def _play(ui, spec, holes):
         fix = ui.minimap.update(ui.device.image)
         if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or fix.camera is None
                 or not getattr(fix, 'local', True) or getattr(fix, 'plane', spec.plane) != spec.plane):
+            if plaza is not None:
+                plaza.reset_pair()
             previous = None
             continue
         if _protected(ui):
@@ -688,6 +693,8 @@ def _play(ui, spec, holes):
             return SKIP
         current, _, total = OCR_MOLE_GOAL.ocr_single_line(ui.device.image)
         if total != goal or current < score or current > goal:
+            if plaza is not None:
+                plaza.reset_pair()
             previous = None
             continue
         if current > score:
@@ -704,6 +711,9 @@ def _play(ui, spec, holes):
         # Never repeat a strike without an observed score advance. An effect, MISS or
         # disappearing target does not show that the action worked.
         if attempted or score == goal:
+            previous = None
+            continue
+        if plaza is not None and not plaza.refreshed(fix, ui.device.image):
             previous = None
             continue
         # PL12055: the sign is 5.6–7.7m from the nearest ring, but the
@@ -728,6 +738,8 @@ def _play(ui, spec, holes):
                         and _follow_ring(ui.device.image, fix, holes, start, point, spec)):
                     ring = point
         if ring is not None:
+            if plaza is not None:
+                plaza.reset_pair()
             if (previous and previous[:2] == ('ring', ring)
                     and (pair.follows(previous[5]) if pair is not None else previous[5] is None)
                     and abs(angle_diff(previous[2], fix.camera)) < 6
@@ -747,6 +759,16 @@ def _play(ui, spec, holes):
             previous = ('ring', ring, fix.camera, fix.position, now, pair)
             continue
         if not visible:
+            if (spec.id == 12055 and game_lang() == 'cn' and steps >= 2 and staged and not (score or moves)):
+                from tasks.explore.minigames.mole_plaza import PlazaView
+
+                if plaza is None:
+                    plaza = PlazaView()
+                before = plaza.turns
+                if plaza.observe(ui, spec, fix, holes, staged, steps, now, turns):
+                    turns += plaza.turns - before
+                    previous = last_pan = None
+                    continue
             # PL12055 arrived facing the stalls at 289 degrees. The nearest three
             # holes were at 344, 13 and 42 degrees, all outside the visible cone.
             point = _view_hole(fix, holes)
@@ -775,6 +797,8 @@ def _play(ui, spec, holes):
             last_pan = fix.camera, drag
             previous = None
             continue
+        if plaza is not None:
+            plaza.reset_pair()
         dist, point = visible
         view = None
         if spec.id in (20015, 20016) and game_lang() == 'cn':

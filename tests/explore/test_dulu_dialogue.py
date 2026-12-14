@@ -14,6 +14,7 @@ from tasks.map.world.world import FAILED
 
 @pytest.mark.parametrize('pl, landing, stand, heading, duration', [
     (12039, (423.07, 212.09), (423.14, 211.58), 158., 319),
+    (12054, (-2.63, -492.88), (-2.51, -494.15), 160.1, 900),
     (20003, (64.88, 580.65), (64.32, 580.23), 218.6, 420),
 ])
 @pytest.mark.parametrize('bad', [
@@ -58,7 +59,7 @@ def test_herd_dialogue_corrects_one_verified_landing_before_rereading(monkeypatc
         elif bad == 'far':
             pos = (landing[0] + 1.4, landing[1])
         return SimpleNamespace(position=pos, local=bad != 'global', similarity=.95, inlier=.8,
-                               plane=0 if bad == 'wrong_plane' else spec.plane, rotation=85.,
+                               plane=0 if bad == 'wrong_plane' else spec.plane, rotation=29. if pl == 12054 else 85.,
                                camera=44 if bad == 'turning' and frame == 2 else 17.5)
 
     def rows(_):

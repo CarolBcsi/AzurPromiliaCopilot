@@ -143,7 +143,8 @@ def retry_herd_dialogue(ui, spec):
     from tasks.explore.minigames.camps import _close_plate, _protected
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
-    if (spec.id, spec.plane) not in ((12039, 100000), (20003, 101000)) or spec.type != 26 or game_lang() != 'cn':
+    if ((spec.id, spec.plane) not in ((12039, 100000), (12054, 100000), (20003, 101000))
+            or spec.type != 26 or game_lang() != 'cn'):
         return False
     npc = spec.objects_by_tag('npc')
     if len(npc) != 1 or npc[0].spawner != 6041161 or not ui._has_nav_context():
@@ -158,6 +159,13 @@ def retry_herd_dialogue(ui, spec):
             return False
         stand = tuple(a + .7 * (b - a) / distance for a, b in zip(landing, target[:2]))
         reach = 1.9
+    elif spec.id == 12054:
+        # 11:09:53: the flyer stopped by the fence facing 29°, away
+        # from Guagua at 173°. The clear approach at 20:30:24 had
+        # the same dry ground and a single talk row 1.03 m away.
+        if target != (-2.343, -495.162, 123.094):
+            return False
+        landing, stand, reach = (-2.63, -492.88), (-2.51, -494.15), 1.5
     else:
         if target != spec.pos:
             return False
@@ -175,7 +183,7 @@ def retry_herd_dialogue(ui, spec):
                     or ui.is_flying() or ui.is_mounted() or ui.is_field_combat() or ui.is_auto_fighting()
                     or ui.is_combo() or enemy_bars(ui.device.image) or _protected(ui) or _close_plate(ui.device.image)):
                 return False
-            fix = ui.minimap.update(ui.device.image, rotation=spec.id == 20003 and not stepped)
+            fix = ui.minimap.update(ui.device.image, rotation=spec.id in (12054, 20003) and not stepped)
             here = fix.position
             if (fix.plane != spec.plane or not fix.local or here is None or fix.camera is None
                     or fix.similarity < .68 or fix.inlier < .42):
@@ -199,10 +207,14 @@ def retry_herd_dialogue(ui, spec):
                 last = here, fix.camera, rows[0].center
                 continue
             gap = math.dist(here, stand)
-            if rows or math.dist(here, landing) > .3 or not .35 <= gap <= .75:
+            low, high = (1.05, 1.45) if spec.id == 12054 else (.35, .75)
+            if rows or math.dist(here, landing) > .3 or not low <= gap <= high:
                 return False
-            if spec.id == 20003 and (fix.rotation is None
-                                    or abs(angle_diff(fix.rotation, bearing(here, target))) < 120.):
+            if spec.id in (12054, 20003) and (fix.rotation is None
+                                              or not abs(angle_diff(fix.rotation, bearing(here, target))) >= 120.):
+                return False
+            if spec.id == 12054 and (abs(angle_diff(fix.camera, 25.8)) > 12.
+                                     or abs(angle_diff(fix.rotation, 29.)) > 12.):
                 return False
             if stable:
                 line = walk.line(here, stand)
@@ -211,11 +223,12 @@ def retry_herd_dialogue(ui, spec):
                     return False
                 for point in _samples(here, stand, .1):
                     y = _floor(mesh, point)
-                    if y is None or abs(y - floor) > .2:
+                    if y is None or abs(y - floor) > .2 or (spec.id == 12054 and ui.nav_gate_at(spec.plane, point)):
                         return False
                 logger.info(f'T26 pl={spec.id}: approach the dialogue from {here} towards {stand}')
                 heading = bearing(here, stand) - (fix.camera + GotoController.CONE_OFFSET)
-                walk_pulse(ui.device, heading, min(420, round(1000 * (gap - .1) / MotionModel.WALK_SPEED)))
+                cap = 900 if spec.id == 12054 else 420
+                walk_pulse(ui.device, heading, min(cap, round(1000 * (gap - .1) / MotionModel.WALK_SPEED)))
                 break
             last = here, fix.camera, None
         else:
