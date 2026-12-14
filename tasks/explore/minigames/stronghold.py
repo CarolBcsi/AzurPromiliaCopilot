@@ -452,7 +452,17 @@ def _claim(ui, spec, target, groups):
         if (fix.position is None or not fix.local or fix.similarity < .68 or fix.inlier < .42
                 or math.dist(fix.position, point[:2]) > 8.):
             return FAILED
-    if not ui._mg_move_to(spec.plane, point, threshold=0.65, speed='walk', allow_fly=False, timeout=12.):
+    landing_check = None
+    if spec.id == 11020 and game_lang() == 'cn':
+        from tasks.explore.minigames.stronghold_return import check_landing, nest_jump_return
+
+        crossed = nest_jump_return(ui, spec, fix, target, point, obstacles, groups)
+        if crossed in (FAILED, SKIP):
+            return crossed
+        if crossed == 'arrive':
+            landing_check = check_landing
+    if landing_check is None and not ui._mg_move_to(
+            spec.plane, point, threshold=.65, speed='walk', allow_fly=False, timeout=12.):
         if not ui.is_in_main() or _position(ui, spec, target, obstacles) is None:
             return FAILED
     pin = None
@@ -462,9 +472,13 @@ def _claim(ui, spec, target, groups):
         pin = NestPin()
     previous = None
     for _ in ui.loop(skip_first=False, timeout=8.):
-        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or _combat(ui):
+        if landing_check:
+            stop = landing_check(ui)
+            if stop:
+                return stop
+        elif not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or _combat(ui):
             return FAILED
-        if ui.field_special_kibo() is not None or ui.field_kibo_plates():
+        elif ui.field_special_kibo() is not None or ui.field_kibo_plates():
             return SKIP
         here = _position(ui, spec, target, obstacles)
         if here is None or _objectives(ui, spec, groups) != (groups, 0):

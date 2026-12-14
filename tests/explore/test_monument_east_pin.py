@@ -23,6 +23,83 @@ def _row():
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'duplicate', 'marker', 'star', 'other', 'shape', 'strong', 'camera', 'shift', 'stale',
+    'single', 'early_push', 'late_plate', 'late_lock', 'changed_score', 'new_prompt', 'unexpected',
+])
+def test_011830_discard_the_foliage_frame_then_require_two_clear_views(monkeypatch, bad):
+    board, first, second = _session(monkeypatch, (755.7, -149.78))
+    ui = board.ui
+    ui.camera = 355.
+    if bad != 'star':
+        _stamp(ui.device.image, 721, 232)
+    original = east.walk_pulse.side_effect
+    after = []
+
+    def pulse(device, direction, ms):
+        if len(ui.history) == 1:
+            ui.minimap.position = (756.54, -149.74) if bad != 'shift' else (756.90, -149.74)
+            ui.history.append(ui.minimap.position)
+            return
+        if len(ui.history) == 2:
+            assert len(after) >= 3
+        original(device, direction, ms)
+
+    def rows(image):
+        action = SimpleNamespace(ocr_text='推动', center=(808, 364), score=.99, button=f'row{ui.index}')
+        if ui.aim_reads:
+            return [] if bad == 'new_prompt' else [action]
+        if len(ui.history) != 2:
+            return []
+        after.append(ui.index)
+        if len(after) == 1 or bad == 'duplicate':
+            return [SimpleNamespace(ocr_text='调查' if bad == 'other' else '柔',
+                                    center=(946, 241), score=.92 if bad == 'strong' else .64,
+                                    box=(930, 208, 978, 270) if bad == 'shape' else (898, 190, 994, 293))]
+        if bad == 'early_push':
+            return [action]
+        if bad == 'unexpected':
+            return [SimpleNamespace(ocr_text='按压', center=(808, 364), score=.99)]
+        if bad == 'marker':
+            return [SimpleNamespace(ocr_text='1207m', center=(854, 265)), action]
+        return []
+
+    frames = ui.loop.side_effect
+
+    def views(**kw):
+        for value in frames(**kw):
+            if len(ui.history) == 2:
+                if bad == 'camera':
+                    ui.camera = 340.
+                if bad == 'stale':
+                    ui.device.image[120:180, 400:480] = 90
+                if len(after) == 2:
+                    if bad == 'single':
+                        return
+                    if bad == 'late_plate':
+                        ui.field_kibo_plates.return_value = [object()]
+                    if bad == 'late_lock':
+                        ui.is_field_locked_on.return_value = True
+                    if bad == 'changed_score':
+                        monkeypatch.setattr(east.OCR_MONUMENT_PROGRESS, 'ocr_single_line', lambda _: '1/2')
+            yield value
+
+    ui.loop.side_effect = views
+    east.walk_pulse.side_effect = pulse
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
+    assert east.push_second(board, first, second) is (bad is None)
+    if bad:
+        ui.device.click.assert_not_called()
+        if bad != 'new_prompt':
+            east.walk_pulse.assert_called_once()
+    else:
+        assert len(after) == 3 and ui.aim_reads == 2
+        ui.device.click.assert_called_once_with(f'row{ui.index}')
+    assert not board.solved
+    ui.field_fight.assert_not_called()
+    ui.joystick.jump.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
     'other', 'jp', 'layout', 'away', 'stance', 'angle', 'no_camera', 'other_distance', 'unit', 'score',
     'small', 'tall', 'action', 'misaligned', 'right', 'star_high', 'star_left', 'missing', 'dim', 'shape', None,
 ])

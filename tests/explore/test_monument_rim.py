@@ -8,6 +8,108 @@ import pytest
 from tasks.explore.minigames import monument, monument_rim as rim
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.runner import OCR_MG_INTERACT
+from tasks.map.route.walk import load_walk
+
+
+def _left(state):
+    a = np.zeros((720, 1280, 3), np.uint8)
+    if state in ('up', 'flash'):
+        a[402:405, 523:601] = 241
+        a[446:448, 451:508] = 240
+        a[545:605, 402:405] = 243
+        for i in range(110):
+            x = 482 - round(i * 29/109)
+            a[467+i, x:x+27] = (254, 214, 152)
+        for i in range(128):
+            y = 580 - round(i * 7/127)
+            a[y:y+15, 484+i] = (253, 213, 152)
+        a[401:560, 613:820] = (104, 127, 182)
+    if state in ('down', 'flash'):
+        a[470:570, 463:509] = (76, 166, 253)
+        a[572:593, 485:610] = (75, 166, 252)
+    return a
+
+
+@pytest.mark.parametrize('bad', [None, 'flat', 'missing', 'lower', 'flash', 'blank', 'white', 'up', 'shift'])
+def test_011717_both_visible_rails_must_have_the_measured_slopes_and_outline(bad):
+    a = _left('up')
+    b = _left('down')
+    if bad == 'flat':
+        a[572:600, 484:612] = 0
+        a[574:589, 484:612] = (253, 213, 152)
+    if bad == 'missing':
+        a[466:571, 450:525] = 0
+    if bad == 'lower':
+        b[572:595] = 0
+    if bad == 'flash':
+        b = _left('flash')
+    if bad == 'blank':
+        b[:] = 0
+    if bad == 'white':
+        a[396:414, 520:606] = 0
+    if bad == 'up':
+        b = a
+    if bad == 'shift':
+        a = np.roll(a, 22, axis=1)
+    assert rim._left_rim(a, False) is (bad not in ('flat', 'missing', 'white', 'shift'))
+    assert rim._left_rim(b, True) is (bad not in ('lower', 'flash', 'blank', 'up'))
+    assert not rim._left_rim(a, True)
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'wrong', 'one', 'frozen', 'after', 'inactive', 'layer', 'moved', 'gate', 'lost', 'special',
+    'plate', 'held', 'locked', 'hp', 'wrong_progress', 'single_blue', 'frozen_blue', 'repeated_orange',
+])
+def test_011724_first_switch_after_a_stalled_walk_requires_two_new_views_in_each_state(monkeypatch, bad):
+    ui = Mock()
+    board = monument.MonumentSquare(ui, minigame_spec(20388))
+    board._walk = Mock(return_value=False)
+    board._inspect_object = Mock(return_value=False)
+    board._active = Mock(return_value=bad != 'inactive')
+    ui.device.image = _left('up')
+    ui.minimap.position = (896.32, -19.66)
+    ui.is_in_main.return_value = ui._has_nav_context.return_value = ui.is_hp_bar.return_value = True
+    ui.is_auto_fighting.return_value = ui.is_combo.return_value = ui.is_field_combat.return_value = False
+    ui.is_flying.return_value = ui.is_mounted.return_value = ui.appear.return_value = False
+    ui.is_world_dead.return_value = False
+    ui.joystick.is_down = bad == 'held'
+    ui.is_field_locked_on.return_value = bad == 'locked'
+    ui.hp_ratio.return_value = .7 if bad == 'hp' else 1.
+    ui.field_special_kibo.return_value = 'rare' if bad == 'special' else None
+    ui.field_kibo_plates.return_value = [object()] if bad == 'plate' else []
+    ui.nav_height_here.return_value = 233.98 if bad == 'layer' else 245.31
+    ui.nav_gate_at.return_value = False
+    ui.nav_flight_clear_of_gates.return_value = bad != 'gate'
+    ui.nav_walk.side_effect = load_walk
+    monkeypatch.setattr(monument, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(rim, 'game_lang', lambda: 'cn')
+    row = SimpleNamespace(ocr_text='按压', score=.99, center=(808, 364), button='press')
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [row, row] if bad == 'wrong' else [row])
+    monkeypatch.setattr(monument.OCR_MONUMENT_PROGRESS, 'ocr_single_line',
+                        lambda _: '1/2' if bad == 'wrong_progress' else '0/2')
+
+    def frames(**kw):
+        for i, state in enumerate(['up', 'up', 'flash', 'down', 'down']):
+            if (i == 1 and bad == 'one') or (i == 4 and bad == 'single_blue'):
+                break
+            ui.device.image = _left('up' if bad == 'repeated_orange' else state)
+            if bad != 'frozen' and not (bad == 'frozen_blue' and i >= 3):
+                ui.device.image[156:260, 341:404] = i * 44
+            ui.minimap.update.return_value = SimpleNamespace(
+                position=(896.7, -19.67) if bad == 'moved' else ui.minimap.position,
+                local=bad != 'lost', plane=101000, camera=350.4, similarity=.97, inlier=.65)
+            if i == 3 and bad == 'after':
+                ui.field_special_kibo.return_value = 'rare'
+            yield
+
+    ui.loop.side_effect = frames
+    assert board._toggle(rim.SWITCH) is (bad is None)
+    assert (rim.SWITCH in board.raised) is (bad is not None)
+    if bad in (None, 'after', 'single_blue', 'frozen_blue', 'repeated_orange'):
+        ui.device.click.assert_called_once_with('press')
+    else:
+        ui.device.click.assert_not_called()
+    ui.field_fight.assert_not_called()
 
 
 def _image(state):

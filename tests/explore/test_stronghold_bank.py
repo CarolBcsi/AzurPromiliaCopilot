@@ -438,3 +438,139 @@ def test_11025_check_initial_and_returning_contacts_in_the_normal_loop(monkeypat
         ui.field_fight.assert_not_called()
     ui.device.click.assert_not_called()
     ui._mg_move_to.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'cleared', 'brief', 'alone', 'frozen', 'lost_lock', 'smaller', 'thicker', 'lower', 'offscreen',
+    'combo', 'auto', 'other_bar', 'shift', 'camera', 'stale', 'hurt', 'plate', 'wild', 'special', 'gate', 'progress',
+])
+def test_11024_locked_overhead_bar_returns_to_observation_only(monkeypatch, bad):
+    ui, spec, fix = _session(monkeypatch, 11024)
+    fix.position, fix.camera = (390.99, -130.50), 326.9
+    guard = spec.object_world_pos(spec.objects_by_tag('monster')[1])
+    ui.is_hp_bar.return_value = True
+    ui.hp_ratio.return_value = 1.
+    ui.is_field_locked_on.return_value = True
+    bar = EnemyBar(1140 if bad == 'offscreen' else 809, 115 if bad == 'lower' else 70, 91,
+                   {'smaller': 3, 'thicker': 5}.get(bad, 4))
+    ui.bars = []
+    monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: ui.bars)
+
+    def frames(**kw):
+        for i in range(4 if bad == 'cleared' else 3):
+            if i == 2 and bad == 'alone':
+                return
+            ui.device.image[120:240, 240:420] = 50 if bad == 'frozen' else 140 * (i % 2)
+            if i == 1:
+                ui.bars = [bar]
+            if i == 2:
+                if bad in ('cleared', 'brief'):
+                    ui.bars = []
+                if bad == 'lost_lock':
+                    ui.is_field_locked_on.return_value = False
+                if bad == 'combo':
+                    ui.is_combo.return_value = True
+                if bad == 'auto':
+                    ui.is_auto_fighting.return_value = True
+                if bad == 'other_bar':
+                    ui.bars.append(FAR)
+                if bad == 'shift':
+                    fix.position = (390.99, -129.8)
+                if bad == 'camera':
+                    fix.camera = 347.
+                if bad == 'stale':
+                    fix.local = False
+                if bad == 'hurt':
+                    ui.hp_ratio.return_value = .95
+                if bad == 'plate':
+                    monkeypatch.setattr(bank, '_close_plate', lambda _: True)
+                if bad == 'wild':
+                    ui.field_kibo_plates.return_value = [1]
+                if bad == 'special':
+                    ui.field_special_kibo.return_value = 'special'
+                if bad == 'gate':
+                    ui.nav_gate_at.return_value = True
+                if bad == 'progress':
+                    monkeypatch.setattr(stronghold, 'progress', lambda *a: (1, 0))
+            yield
+
+    ui.loop.side_effect = frames
+    result = bank.observe_upper_guard(ui, spec, fix.position, guard, (0, 0), time.monotonic() + 30.)
+    if bad in (None, 'cleared'):
+        assert result == 'watch'
+    else:
+        assert result == (SKIP if bad in ('plate', 'wild', 'special') else FAILED)
+    ui.camera_set.assert_not_called()
+    bank.walk_pulse.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'locked', 'first', 'short', 'frozen', 'twice', 'other', 'counter', 'tick', 'groups', 'title', 'treasure',
+    'egg', 'drift', 'camera', 'weak', 'hp', 'gate', 'wild', 'special', 'near', 'new_bar', 'combo', 'after', 'contact',
+])
+def test_11025_discard_one_damaged_slash_only_before_a_new_complete_pair(monkeypatch, bad):
+    progress = stronghold.progress
+    ui, spec, fix = _session(monkeypatch, 11025)
+    fix.position, fix.camera = (-73.52, 558.23), 358.7
+    ui.device.image[254:273, 35:53] = 0
+    ui.is_field_locked_on.return_value = bad == 'locked'
+    ui.is_hp_bar.return_value = True
+    ui.hp_ratio.return_value = 1.
+    ui.labels = [stronghold.MG_SUBMAP_CHALLENGE_CHECK, stronghold.MG_STRONGHOLD_TREASURE]
+    ui.appear.side_effect = lambda button, **kw: button in ui.labels
+    monkeypatch.setattr(stronghold, 'progress', progress)
+    monkeypatch.setattr(stronghold.OCR_STRONGHOLD_GROUPS, 'ocr_single_line', lambda _: ui.groups)
+    monkeypatch.setattr(stronghold.OCR_STRONGHOLD_TREASURE, 'ocr_single_line', lambda _: ui.chest)
+    monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: [FAR] if bad == 'new_bar' and ui.tick == 3 else [])
+
+    def frames(**kw):
+        for i in range(3 if bad == 'short' else 4):
+            ui.tick = i
+            ui.groups, ui.chest = '012', '0/1'
+            ui.device.image[120:240, 240:420] = 50 if bad == 'frozen' else 140 * (i % 2)
+            if i == 1 or (not i and bad == 'first') or (i == 3 and bad == 'twice'):
+                ui.chest = {'other': '161', 'counter': '1/1'}.get(bad, '061')
+                if bad == 'tick':
+                    ui.device.image[282:301, 35:53] = (12, 168, 96)
+                if bad == 'groups':
+                    ui.groups = '112'
+                if bad == 'title':
+                    ui.labels = ui.labels[1:]
+                if bad == 'treasure':
+                    ui.labels = ui.labels[:1]
+            if i == 3:
+                if bad == 'egg':
+                    ui.interact_rows.return_value = [1]
+                if bad == 'drift':
+                    fix.position = (-72.78, 558.2)
+                if bad == 'camera':
+                    fix.camera = 12.
+                if bad == 'weak':
+                    fix.inlier = .3
+                if bad == 'hp':
+                    ui.hp_ratio.return_value = .8
+                if bad == 'gate':
+                    ui.nav_gate_at.return_value = True
+                if bad == 'wild':
+                    ui.field_kibo_plates.return_value = [1]
+                if bad == 'special':
+                    ui.field_special_kibo.return_value = 'special'
+                if bad == 'near':
+                    monkeypatch.setattr(bank, '_close_plate', lambda _: True)
+                if bad == 'combo':
+                    ui.is_combo.return_value = True
+                if bad == 'after':
+                    ui.groups = '112'
+            yield
+
+    ui.loop.side_effect = frames
+    result = bank._view(ui, spec, load_walk(spec.plane), (0, 0), contact=fix.position if bad == 'contact' else None)
+    if bad in (None, 'locked'):
+        assert ui.tick == 3 and result == ('watch' if bad else (fix, (0, 0)))
+    else:
+        assert result == (SKIP if bad in ('near', 'wild', 'special') else FAILED)
+    bank.walk_pulse.assert_not_called()
+    ui.field_fight.assert_not_called()
+    ui.device.click.assert_not_called()

@@ -9,6 +9,21 @@ from tasks.explore.minigames.data import minigame_spec
 from tasks.map.resource.resource import angle_diff
 
 
+def tree_read(image, here, camera, row):
+    """Only request a stationary reread at the first corner. Never accept this row."""
+    # 01:18:30: a 96x103 patch of foliage at the right boundary of
+    # OCR_MG_INTERACT produced a single low-confidence character.
+    if (getattr(image, 'shape', None) != (720, 1280, 3) or camera is None
+            or not math.dist(here, (756.54, -149.74)) <= .2 or not abs(angle_diff(camera, 355.)) <= 4.
+            or row.ocr_text != '柔' or not .4 <= getattr(row, 'score', 0.) < .7
+            or not hasattr(row, 'box') or math.dist(row.box, (898, 190, 994, 293)) > 8.):
+        return False
+    template = get_button(MG_NEST_DISTANCE_STAR).templates[0]
+    star = template.match_template(image, search=(695, 210, 748, 252), similarity=.91)
+    return bool(star and math.dist(star.area.center(), (721, 232)) <= 5.
+                and template.match_template_white(image, search=star.area, threshold=195, similarity=.72))
+
+
 def east_pin(image, spec, here, camera, row):
     """16:30:04: the same 1207m moved from x856 to x912 as the first turn ended at 335.7°."""
     if (game_lang() != 'cn' or spec.id != 20386 or spec.plane != 101000 or spec.type != 13

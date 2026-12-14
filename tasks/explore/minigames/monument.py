@@ -652,6 +652,10 @@ class MonumentSquare:
         # The orange top and the exact 按压 row remained visible.
         if west or not self._walk(point, threshold=1.5) or self._check_ring(point):
             if not self._inspect_object(point, PRESS, before=before):
+                if self.spec.id == 20388 and before and game_lang() == 'cn':
+                    from tasks.explore.minigames.monument_rim import press_first
+
+                    return press_first(self, point, left_only=True)
                 return False
         elif not self._row(PRESS):
             return False

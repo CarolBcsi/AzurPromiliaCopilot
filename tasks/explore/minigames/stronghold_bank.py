@@ -171,10 +171,21 @@ def island_bout(ui, spec, timeout):
         ui._mg_camp_pursuit = None
 
 
+def _blurred_treasure(ui, image):
+    """PL11025 at 01:02:11. The slash in 0/1 read as 6. This is only a reason to discard the pair."""
+    return (ui.appear(stronghold.MG_SUBMAP_CHALLENGE_CHECK, similarity=.75)
+            and ui.appear(MG_STRONGHOLD_TREASURE) and not stronghold._checked(image, 263)
+            and not stronghold._checked(image, 291)
+            and stronghold._counter(stronghold.OCR_STRONGHOLD_GROUPS.ocr_single_line(image), 2) == 0
+            and stronghold.OCR_STRONGHOLD_TREASURE.ocr_single_line(image).replace(' ', '') == '061'
+            and image is ui.device.image)
+
+
 def _view(ui, spec, walk, expected, *, contact=None, stationary=None, deadline=math.inf):
     """No movement unless two fresh fixes agree on the bank, protection and objective."""
     previous = None
     guarded = spec.id == 11025 and expected == (0, 0)
+    hold = None
     for _ in ui.loop(skip_first=False, timeout=Timer(6., count=3)):
         image = ui.device.image
         if (time.monotonic() >= deadline or getattr(image, 'shape', None) != (720, 1280, 3)
@@ -194,32 +205,52 @@ def _view(ui, spec, walk, expected, *, contact=None, stationary=None, deadline=m
         if (y is None or tracked is None or abs(tracked - y) > 1.25 or not _bank_path(walk, spec.id, here)
                 or ui.interact_rows([WorldInteraction_30, WorldInteraction_120, WorldInteraction_124])):
             return FAILED
-        state = stronghold.progress(ui, 2)
-        if expected is not None and state != expected:
-            return FAILED
-        if expected is None and (state not in (None, (0, 0)) or (state is None and ui._mg_is_challenge_hud())):
-            return FAILED
         engaged = ui.is_field_combat() or ui.is_combo()
         bars = stronghold.enemy_bars(image)
-        if contact is not None and math.dist(here, contact) > .6:
+        if ui.is_auto_fighting() or (contact is not None and math.dist(here, contact) > .6):
+            return FAILED
+        if hold and (math.dist(here, hold[0]) > .6 or abs(angle_diff(fix.camera, hold[1])) >= 8.
+                     or engaged or (guarded and bars) or not ui.is_hp_bar() or ui.hp_ratio() != 1.):
+            return FAILED
+        state = stronghold.progress(ui, 2)
+        if expected is not None and state != expected:
+            if (guarded and state is None and hold is None and contact is None and previous
+                    and previous[0] == (expected, False, False) and not engaged and not bars
+                    and ui.is_hp_bar() and ui.hp_ratio() == 1.
+                    and math.dist(here, (-73.52, 558.23)) <= .6 and math.dist(here, previous[1]) <= .6
+                    and abs(angle_diff(fix.camera, previous[2])) < 8. and _blurred_treasure(ui, image)):
+                hold = here, fix.camera
+                previous = None
+                continue
+            return FAILED
+        if expected is None and (state not in (None, (0, 0)) or (state is None and ui._mg_is_challenge_hud())):
             return FAILED
         # 15:30:50 PL11024: the bird passed across the top of the
         # camera at y=26 during the second read. Stay on the island
         # until both the bar and any displacement have been rechecked.
+        overhead = False
         if (spec.id == 11024 and expected == (0, 0) and contact is None and not engaged
-                and not ui.is_auto_fighting() and len(bars) == 1 and isinstance(bars[0], EnemyBar)
-                and bars[0].y <= ENEMY_TOP_BAR_Y
-                and bars[0].h <= FAR_BAR_HEIGHT and math.dist(here, ISLAND) <= 1.5):
-            previous = None
-            continue
-        if ui.is_auto_fighting() or (not guarded and (engaged or bars)):
+                and len(bars) == 1 and isinstance(bars[0], EnemyBar)
+                and bars[0].y <= ENEMY_TOP_BAR_Y and math.dist(here, ISLAND) <= 1.5):
+            if bars[0].h <= FAR_BAR_HEIGHT:
+                previous = None
+                continue
+            # 01:00:17: a locked 91x4 bar at y=70 persisted above the
+            # island. Return to the ordinary objective loop without taking
+            # a step or starting an encounter, even if it then disappears.
+            if (stationary is None and bars[0].h == FAR_BAR_HEIGHT + 1 and 180 <= bars[0].center[0] <= 1100
+                    and ui.is_field_locked_on() and ui.is_hp_bar() and ui.hp_ratio() == 1.):
+                overhead = True
+                if hold is None:
+                    hold = here, fix.camera
+        if not guarded and not overhead and (engaged or bars):
             return FAILED
         # 05:02:12: one 83x2 bar at (423,146) appeared during the
         # second stationary read. Do not follow it or count it as combat.
         # Once the threat passes we still need two new quiet observations.
         close = bool(engaged and bars and all(
             b.y > ENEMY_TOP_BAR_Y and (b.h > FAR_BAR_HEIGHT or b.y >= 300) for b in bars))
-        if not close and (contact is not None or engaged or bars):
+        if not close and not overhead and (contact is not None or engaged or bars):
             previous = None
             continue
         sample = image[60:600:8, 150:1100:8]
@@ -231,15 +262,17 @@ def _view(ui, spec, walk, expected, *, contact=None, stationary=None, deadline=m
             if np.count_nonzero(cv2.absdiff(sample, prior).max(axis=2) > 20) < 8:
                 previous = None
                 continue
-        if (previous and previous[0] == (state, close) and math.dist(previous[1], here) <= .35
+        if (previous and previous[0] == (state, close, overhead) and math.dist(previous[1], here) <= .35
                 and abs(angle_diff(previous[2], fix.camera)) < 8.
                 and np.count_nonzero(cv2.absdiff(sample, previous[3]).max(axis=2) > 20) >= 8):
             if time.monotonic() >= deadline:
                 return FAILED
+            if hold and (not guarded or ui.is_field_locked_on()):
+                return 'watch'
             if close:
                 return 'engaged' if contact is not None else 'watch'
             return fix, state
-        previous = (state, close), here, fix.camera, sample.copy()
+        previous = (state, close, overhead), here, fix.camera, sample.copy()
     return FAILED
 
 

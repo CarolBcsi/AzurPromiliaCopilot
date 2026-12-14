@@ -11,7 +11,7 @@ from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.data import minigame_spec, solve_t13_monument_square
 from tasks.explore.minigames.monument import OCR_MONUMENT_PROGRESS, PUSH, _switch_leg, push_aligned
 from tasks.explore.minigames.monument_corner import _observation, _steady
-from tasks.explore.minigames.monument_east_pin import east_pin
+from tasks.explore.minigames.monument_east_pin import east_pin, tree_read
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
@@ -19,6 +19,7 @@ from tasks.map.resource.resource import angle_diff, bearing
 STARTS = ((755.68, -149.71), (756.27, -149.74))
 CORNERS = ((757.1, -149.45), (757., -146.9), (755.6, -144.32))
 STANCE = (755.66, -144.82)
+_REREAD = object()
 
 
 def _read(board, step, origin):
@@ -53,6 +54,8 @@ def _read(board, step, origin):
                 and 824 <= row.center[0] <= 905 and 253 <= row.center[1] <= 278):
             continue
         if not east_pin(image, board.spec, here, observed[1], row):
+            if len(rows) == 1 and image is ui.device.image and tree_read(image, here, observed[1], row):
+                return observed, _REREAD
             return None
     if (len(actions) > 1 or (actions and (actions[0].ocr_text.strip() not in PUSH
             or not actions[0].score >= .9 or math.dist(actions[0].center, (808, 364)) > 8.))):
@@ -94,6 +97,7 @@ def push_second(board, first, step):
         return None
     remaining = CORNERS
     previous = row = pending = None
+    discarded = None
     last_view = 0.
     steps = turns = 0
     aim = bearing(box, step['to_pos'])
@@ -112,6 +116,22 @@ def push_second(board, first, step):
         if time.monotonic() - stamp > 1.25:
             previous = row = None
             continue
+        if action is _REREAD:
+            if steps != 1 or turns or discarded is not None:
+                return False
+            discarded = stamp, current
+            previous = row = None
+            continue
+        if discarded is not None and steps == 1:
+            # Reacquire two empty views after the bad reading. Each must
+            # also be fresh relative to the discarded scene.
+            when, rejected = discarded
+            if (action is not None or stamp - when > 4. or math.dist(rejected[0], here) > .25
+                    or abs(angle_diff(rejected[1], camera)) > 6.):
+                return False
+            if not _steady(rejected, current):
+                previous = row = None
+                continue
         prior = previous
         stable = _steady(prior, current) and 0. < stamp - last_view <= 2.5
         last_view = stamp

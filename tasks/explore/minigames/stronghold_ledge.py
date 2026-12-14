@@ -27,24 +27,24 @@ def _landing_clear(ui, spec, walk, height):
     return True
 
 
-def _linked_walk(ui, spec, walk, height, point, obstacles):
-    """Verify the directed 1.35m jump already supported by the ordinary nest walk."""
+def _linked_walk(ui, spec, walk, height, point, obstacles, *, start=LEDGE):
+    """Return the verified directed jump on the way to the nest, including after a fight."""
     mesh = walk.mesh
     floor = _dry_height(mesh, point[:2])
     if (floor is None or abs(floor - point[2]) > 1.6
             or any(math.dist(point[:2], other) <= radius for other, radius in obstacles)
-            or not _nest_path(ui, spec, LEDGE, point)):
+            or not _nest_path(ui, spec, start, point)):
         return False
-    path = mesh.route(LEDGE, point[:2], heights=(height, floor), radius=.6)
+    path = mesh.route(start, point[:2], heights=(height, floor), radius=.6)
     if path.status != 'mesh' or len(path.points) != 3:
         return False
     lip, bank, end = path.points
     if (getattr(lip, 'kind', None) != 'jump' or not 1.3 <= lip.height <= 1.4
             or math.dist(lip, (121.56, -361.55)) > .1 or math.dist(bank, (120.35, -359.75)) > .1
             or hasattr(bank, 'kind') or hasattr(end, 'kind') or math.dist(end, point[:2]) > .1
-            or walk.length(LEDGE, path.points) > math.dist(LEDGE, point[:2]) + 1.):
+            or walk.length(start, path.points) > math.dist(start, point[:2]) + 1.):
         return False
-    for a, b in zip((LEDGE, lip, bank), path.points):
+    for a, b in zip((start, lip, bank), path.points):
         line = walk.line(a, b)
         if line.water or line.steep or line.is_blocked or not ui.nav_flight_clear_of_gates(spec.plane, a, b):
             return False
@@ -60,7 +60,7 @@ def _linked_walk(ui, spec, walk, height, point, obstacles):
             top = max(layers, key=lambda t: mesh.height(t, sample))
             if mesh.tags[top] == WATER_TAG or abs(mesh.height(top, sample) - point[2]) > 1.:
                 return False
-    return True
+    return lip, bank
 
 
 def nest_bank_target(ui, target):
