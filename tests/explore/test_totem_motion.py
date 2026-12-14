@@ -176,7 +176,7 @@ def test_071702_current_score_must_agree_with_the_stack_counter(monkeypatch, sco
 
 
 @pytest.mark.parametrize('readings, clicks, collect, outcome', [
-    ([6, 6, 'main'], 1, False, FAILED),
+    ([6, 6, 'main'], 1, 'low', FAILED),
     ([6, 7, 7, 'main'], 1, True, DONE),
     ([7, 7, 7, 'main'], 1, True, DONE),
     ([7, 7, 'popup'], 1, False, FAILED),
@@ -201,14 +201,15 @@ def test_stack_result_requires_two_matching_reads_and_exit_to_world(
 
     ui.loop.side_effect = frames
     monkeypatch.setattr(totem, '_stack_score', lambda *args: ui.state)
-    claim = Mock(return_value=DONE)
+    claim = Mock(side_effect=lambda ui, spec, gold: DONE if gold else FAILED)
     monkeypatch.setattr(rewards, 'collect_result', claim)
     assert totem._finish_stack(ui, spec, 10) == outcome
     assert ui.device.click.call_count == clicks
     if clicks:
         assert tuple(ui.device.click.call_args.args[0].button) == (425, 605, 540, 631)
     if collect:
-        claim.assert_called_once_with(ui, spec, gold=True)
+        # A lower result still opens its own chests.
+        claim.assert_called_once_with(ui, spec, gold=collect is True)
     else:
         claim.assert_not_called()
     ui.device.key_back.assert_not_called()

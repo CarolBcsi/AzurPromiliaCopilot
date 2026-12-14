@@ -171,10 +171,11 @@ def test_totem_uses_each_boards_count_and_gold_threshold(monkeypatch, pl, total,
         monkeypatch.setattr(totem, '_result_exit', lambda _: object())
         monkeypatch.setattr(totem.OCR_STACK_SCORE, 'ocr_single_line', lambda _: str(score))
         monkeypatch.setattr(totem.OCR_STACK_RESULT, 'ocr_single_line', lambda _: f'{score}/{total}')
-        collect = MagicMock(return_value=DONE)
+        collect = MagicMock(side_effect=lambda ui, spec, gold: DONE if gold else FAILED)
         monkeypatch.setattr(rewards, 'collect_result', collect)
         assert totem._finish_stack(ui, spec, total) == (DONE if score == goal else FAILED)
-        assert collect.call_count == int(score == goal)
+        # A lower result still opens its chests, without claiming gold.
+        collect.assert_called_once_with(ui, spec, gold=score == goal)
         ui.device.click.assert_called_once()
 
 
@@ -298,3 +299,29 @@ def test_pl10219_night_arc_after_attempt_seven_is_visible_before_the_downstroke(
     turn = totem.carrier(_night_carving(840, 130)[0])
     assert before and turn
     assert totem.crossing_delay((0., *before), (.4, *turn), .80) == pytest.approx(.10, abs=.015)
+
+
+@pytest.mark.parametrize('rows', [['拆除祖赞卡之梯', '宝箱'], ['拆除祖赞卡之梯'], []])
+def test_standing_tower_opens_its_chest_and_never_demolishes(monkeypatch, rows):
+    """10224 12:32 (d14): the 09:36 tower (6/14) still stood with 拆除 and 宝箱 beside it."""
+    import numpy as np
+
+    from tasks.explore.minigames import rewards
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT, WorldMinigames
+
+    spec = minigame_spec(10224)
+    ui = MagicMock()
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.is_in_main.return_value = True
+    ui.appear.return_value = False
+    ui._t16_start.return_value = False
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [
+        SimpleNamespace(ocr_text=text, center=(808, 340 + 48 * i)) for i, text in enumerate(rows)])
+    collect = MagicMock(return_value=FAILED)
+    monkeypatch.setattr(rewards, 'collect_result', collect)
+    assert WorldMinigames.solve_t16_zuzanka_stack(ui, spec) == FAILED
+    if '宝箱' in rows:
+        collect.assert_called_once_with(ui, spec, gold=False)
+    else:
+        collect.assert_not_called()
+    ui.device.click.assert_not_called()

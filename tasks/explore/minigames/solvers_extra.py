@@ -376,6 +376,15 @@ class ExtraMinigameSolversMixin:
             return SKIP
         self._mg_dismount()
         if not self._t16_start(spec, spec.object_world_pos(bases[0])):
+            from tasks.explore.minigames.totem import leftover_chest
+
+            # 10221 09:09, 10223 12:31, 10224 12:32 (d14): the earlier round's tower still stood with only
+            # 拆除 and 宝箱 offered. Never demolish here, but open the lower chests it left.
+            if leftover_chest(self):
+                from tasks.explore.minigames.rewards import collect_result
+
+                logger.info(f'T16 pl={spec.id}: a standing tower left its chest, opening it')
+                collect_result(self, spec, gold=False)
             return FAILED
         pillow = spec.id == 20100 and game_lang() == 'cn'
         if pillow:

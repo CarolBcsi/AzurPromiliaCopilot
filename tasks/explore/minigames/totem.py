@@ -263,7 +263,9 @@ def _finish_stack(ui, spec, total):
         if ui.appear(POPUP_CONFIRM):
             return FAILED
         if ui.is_in_main():
-            return collect_result(ui, spec, gold=True) if exited and gold else FAILED
+            # A lower result still leaves its chests by the tower (10224 12:32: 宝箱 beside 拆除 after 6/14).
+            # Open them: they mark the challenge done even when gold must wait for another round.
+            return collect_result(ui, spec, gold=gold) if exited else FAILED
         if exited:
             continue
         door = _result_exit(ui.device.image)
@@ -279,6 +281,15 @@ def _finish_stack(ui, spec, total):
             exited = True
         previous = score
     return FAILED
+
+
+def leftover_chest(ui):
+    """A standing tower from an earlier round with its lower-tier chest still unopened beside it."""
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
+        return False
+    return any((row.ocr_text or '').strip() == '宝箱' for row in OCR_MG_INTERACT.detect_and_ocr(ui.device.image))
 
 
 def play_totem(ui, spec):
