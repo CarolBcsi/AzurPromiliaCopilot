@@ -226,6 +226,15 @@ def _engage(ui, spec, npc):
     chicks = spec.objects_by_tag('qb')
     if len(chicks) != 1 or not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
         return False
+    if hasattr(ui.device, 'stuck_record_add'):
+        from tasks.explore.minigames.chick_entry import face_chick
+
+        # The arrival usually leaves the chick in reach but behind the player.
+        # Turn to it in place before the longer walk around Guagua.
+        if face_chick(ui, spec, chicks[0]):
+            return True
+        if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+            return False
     pose = _entry_pose(npc, spec.object_world_pos(chicks[0]))
     fix = ui.minimap.update(ui.device.image, rotation=False)
     if (pose is None or fix.position is None or fix.similarity < .68 or fix.inlier < .42
@@ -324,6 +333,9 @@ def chick_seeds(ui, spec: MinigameSpec):
             logger.warning(f'T05 pl={spec.id}: missing transformation or confirmed seed counter 0/{len(seeds)}')
             result = FAILED
         else:
+            # PL10106 09:24 and PL11027 10:07: six dialogue taps were still in the
+            # click record, so the sixth flight raised GameTooManyClickError mid-course.
+            _forget_clicks(ui, 'STORY_SCENE_LINE')
             ui.device.screenshot_interval_set(0.1)
             try:
                 result = _collect(ui, spec, seeds)
@@ -334,14 +346,28 @@ def chick_seeds(ui, spec: MinigameSpec):
                 result = FAILED
             finally:
                 ui.device.screenshot_interval_set()
-        if result == FAILED and (_seed_label(ui) or (spec.id in (10106, 11027, 20010) and game_lang() == 'cn'
-                                                     and ui.appear(CHICK_FLIGHT))):
+        if result == FAILED and _course_running(ui):
             ui._mg_exit_unresolved = True
             if _wait_for_end(ui):
                 ui._mg_exit_unresolved = False
         return result
     finally:
         ui._mg_chick_course = None
+
+
+def _course_running(ui):
+    """A seed sprite can cover the label for seconds (PL20010 12:47). Any transformed control keeps us waiting."""
+    for _ in ui.loop(skip_first=True, timeout=Timer(2.5, count=4)):
+        if ui.appear(POPUP_CONFIRM):
+            return False
+        if _seed_label(ui) or ui.appear(CHICK_FLIGHT):
+            return True
+    return False
+
+
+def _forget_clicks(ui, name):
+    if hasattr(ui.device, 'click_record_remove'):
+        ui.device.click_record_remove(name)
 
 
 def _wait_for_end(ui):
@@ -435,6 +461,17 @@ def _column_pickup(here, target, remaining, gained):
     return available >= gained
 
 
+def _passed_seed(here, target, remaining, gained, height):
+    """PL10105 05:03: stepping off the ledge 0.24 m beside a deferred low seed scored it on the way down."""
+    if gained != 1:
+        return None
+    columns = {p[:2] for p in remaining if p[:2] != target[:2] and math.dist(here, p[:2]) <= .9}
+    if len(columns) != 1 or any(.9 < math.dist(here, p[:2]) <= 3.2 and p[:2] != target[:2] for p in remaining):
+        return None
+    column = columns.pop()
+    return min((p for p in remaining if p[:2] == column), key=lambda p: abs(p[2] - height))
+
+
 def _can_cut_corner(spec, here, following):
     """Both characters must stay clear of the entire segment, including its endpoints."""
     dx, dz = following[0] - here[0], following[1] - here[1]
@@ -449,9 +486,14 @@ def _can_cut_corner(spec, here, following):
     return True
 
 
+def _flight(ui):
+    ui.device.click(CHICK_FLIGHT)
+    ui._mg_chick_flew = True
+
+
 def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), remaining=(),
              airborne=False, same_column=False, previous_fix=None, rising=False, camera_check=None,
-             first_flight=None):
+             first_flight=None, hovering=False):
     """Use only the transformed HUD. A pulse has its own release, even if a frame stalls."""
     # A previous pickup ended on a verified frame. Reuse its position
     # only to line up the next move. A higher score always needs two new
@@ -491,6 +533,8 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
     if ledge or west or descending:
         history = deque(maxlen=3)
     pulses = 0
+    hover = None
+    toggled = False
     blocked = 0
     waypoints = list(via)
     courtyard = spec.id == 20010 and not collected and bool(via)
@@ -562,6 +606,12 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
 
                 if second_seed(spec, target, remaining, origin, duration, prior[0], fix):
                     return count
+            passed = _passed_seed(fix.position, target, remaining, count - collected, height)
+            if passed is not None:
+                logger.info(f'T05 pl={spec.id}: {count}/{total} came from {passed} under {fix.position}, '
+                            f'not {target}')
+                ui._mg_chick_passed = passed
+                return count
             return None
         if vertical is not None:
             # 10:02:52: 2/18 was still visible 2.1 s after takeoff, then 4/18.
@@ -583,7 +633,7 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                     if budget.reached() or not ui.appear(CHICK_FLIGHT):
                         return None
                     logger.info(f'T05 pl={spec.id}: lifting from the verified landing at {fix.position}')
-                    ui.device.click(CHICK_FLIGHT)
+                    _flight(ui)
                     takeoff = last = None
                     vertical.reset()
                     settling = Timer(.65).start()
@@ -612,13 +662,29 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                         if budget.reached() or not _active(ui) or ui.appear(POPUP_CONFIRM):
                             return None
                         logger.info(f'T05 pl=10105: fold above the last stack at {fix.position}')
-                        ui.device.click(CHICK_FLIGHT)
+                        _flight(ui)
                         vertical = Timer(7.).start()
                         settling = Timer(.65).start()
                         last = None
                         history.clear()
                         continue
                 # Close on the right layer: let a delayed pickup settle without moving.
+                # PL10105 05:03: after the opening lift the chick kept hovering over
+                # the low stack and the bottom seed for 10 s each, scoring nothing.
+                # A fold drops it through every layer of the column below it.
+                # Only a column that reaches below the current level is worth one fold.
+                below = any(p[:2] == target[:2] and p[2] < height - 1.3 for p in remaining)
+                if hover is None:
+                    hover = Timer(3.).start()
+                elif hovering and below and hover.reached() and not toggled and not descending and not waypoints:
+                    if budget.reached() or not ui.appear(CHICK_FLIGHT):
+                        return None
+                    logger.info(f'T05 pl={spec.id}: no pickup over {target} at {fix.position}, fold through the column')
+                    _flight(ui)
+                    toggled = True
+                    vertical = Timer(4.5).start()
+                    settling = Timer(.65).start()
+                    last = None
                 continue
             # A partial stack identifies the horizontal column, not which
             # layers were collected. Try the flight button once at that column.
@@ -640,7 +706,7 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             if budget.reached() or not ui.appear(CHICK_FLIGHT):
                 return None
             logger.info(f'T05 pl={spec.id}: flight at {fix.position}, target={target}')
-            ui.device.click(CHICK_FLIGHT)
+            _flight(ui)
             if first_seed:
                 first_flight.launch(fix, last_view)
             # PL10105 on the ledge: the second independent folded view
@@ -733,6 +799,7 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             camera_check.sent(fix.position, aim, heading, duration)
         walk_pulse(ui.device, heading, round(duration * 1000))
         pulses += 1
+        hover = None
         origin, last = fix.position, None
         settling = Timer(.4).start()
     return None
@@ -786,6 +853,7 @@ def _collect(ui, spec, seeds):
     flight_window = None
     previous_frame = None
     first_flight = None
+    lifted = False
     if spec.id == 10105 and total == 19 and game_lang() == 'cn':
         from tasks.explore.minigames.chick_first_flight import FirstFlight
 
@@ -861,12 +929,19 @@ def _collect(ui, spec, seeds):
                 dest, via = south
         if via:
             logger.info(f'T05 pl={spec.id}: bypassing transformation pair via {via}')
+        ui._mg_chick_passed = ui._mg_chick_flew = None
         count = _pick_up(ui, spec, dest, total, collected, height, budget, via=via, remaining=seeds,
                          airborne=bool(flying and level and not column and not via), same_column=bool(column),
                          rising=bool(flying and column and dest[2] > height + 1.3),
                          previous_fix=fix if same_frame else None, camera_check=camera_check,
-                         first_flight=first_flight if collected <= 1 and not (retrying or deferred) else None)
+                         first_flight=first_flight if collected <= 1 and not (retrying or deferred) else None,
+                         hovering=lifted)
+        # A seed scored right after a flight tap leaves the chick in the air until it lands or folds.
+        lifted = count is not None and ui._mg_chick_flew is True
         previous_frame = None
+        passed, ui._mg_chick_passed = ui._mg_chick_passed, None
+        if count is not None and passed is not None:
+            dest = passed
         if first_flight is not None and first_flight.blocked:
             return FAILED
         if count is None and spec.id == 10105 and collected == 1 and not retrying and len(deferred) == 2:
@@ -904,6 +979,8 @@ def _collect(ui, spec, seeds):
         elif height < previous_height - 1.3:
             flight_window = None
         last_column = dest[:2]
+        # A verified pickup is progress. Only flights without a new seed may add up to the guard.
+        _forget_clicks(ui, 'CHICK_FLIGHT')
         logger.info(f'T05 pl={spec.id}: seeds {count}/{total}')
         if spec.id == 10105 and count == 16 and total == 19 and deferred and len(seeds) == 3:
             from tasks.explore.minigames.chick_course import return_to_last_stack
