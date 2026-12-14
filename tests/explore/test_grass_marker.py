@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from assets.explore.marker.asset import MG_MARKER_COMPLETE, MG_MARKER_PENDING
+from assets.explore.nest_pin.asset import MG_NEST_DISTANCE_STAR
 from module.base.button import get_button
 from tasks.explore.minigames import grass_marker as grass
 from tasks.explore.minigames import runner
@@ -154,3 +155,69 @@ def test_20261_never_override_other_or_scored_or_jp_routes(monkeypatch):
     assert grass.investigate_or_verify(ui, spec) == SKIP
     ui.loop.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    'nearby_action', 'missing_star', 'misaligned', 'distance_only', 'stray_letter', 'weak', 'wrong_size',
+    'normal_row', 'changed_distance', 'missing_second_pin', 'no_tick', 'one_tick', 'pending', 'neighbour',
+    'frozen', 'reencoded', 'special', 'enemy', 'other_chest', None,
+])
+def test_lookout_distance_needs_an_aligned_star_and_both_completion_ticks(monkeypatch, bad):
+    states = {'no_tick': (None, None), 'one_tick': (True,), 'pending': (False, False)}.get(bad, (True, True))
+    ui, spec = _session(monkeypatch, states, bad='chest' if bad == 'other_chest' else bad)
+    template = get_button(MG_NEST_DISTANCE_STAR).templates[0].image
+    reads = 0
+
+    def detect(image):
+        nonlocal reads
+        if not ui.away:
+            return []
+        reads += 1
+        if bad not in ('frozen', 'reencoded'):
+            image[164:240, 278:347] = reads * 50
+        if bad == 'missing_second_pin' and reads == 2:
+            return []
+        if bad != 'missing_star':
+            left = 943 if bad == 'misaligned' else 938
+            image[219:251, left:left+32] = template
+        label = '927m'
+        if bad == 'distance_only':
+            label = '927'
+        if bad == 'stray_letter':
+            label = '927m调查'
+        if bad == 'changed_distance' and reads == 2:
+            label = '928m'
+        pin = SimpleNamespace(ocr_text=label, center=(955, 269), score=.998, box=(933, 258, 977, 280))
+        if bad == 'weak':
+            pin.score = .8
+        if bad == 'normal_row':
+            pin.center = (805, 364)
+        if bad == 'wrong_size':
+            pin.box = (909, 258, 990, 280)
+        if bad == 'nearby_action':
+            return [pin, SimpleNamespace(center=(805, 364), ocr_text='调查')]
+        return [pin]
+
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', detect)
+    result = _collect(ui, spec)
+    assert (result == DONE) == (bad is None)
+    assert ui._mg_checked_grass == (spec.id if bad is None else None)
+    if bad is None:
+        assert reads == 2
+    assert not ui.chest_count and not ui.device.click.called
+    ui._mg_claim_all_rewards.assert_not_called()
+    ui._mg_sprint_batch.assert_not_called()
+
+
+def test_tracking_pin_cannot_be_ignored_at_the_starting_grass(monkeypatch):
+    ui, spec = _session(monkeypatch)
+    template = get_button(MG_NEST_DISTANCE_STAR).templates[0].image
+
+    def detect(image):
+        image[219:251, 938:970] = template
+        return [SimpleNamespace(ocr_text='927m', center=(955, 269), score=.998, box=(933, 258, 977, 280))]
+
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', detect)
+    assert _collect(ui, spec) != DONE
+    assert not ui.away and not ui.device.click.called
+    assert ui._mg_checked_grass is None

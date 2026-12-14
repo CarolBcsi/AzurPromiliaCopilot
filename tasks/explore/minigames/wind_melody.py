@@ -199,9 +199,10 @@ class Melody:
 
     def _lit(self, anchor, index):
         from tasks.explore.minigames.wind_chime import _sprite_badge
+        from tasks.explore.minigames.wind_notes import played_and_next
 
         flower = self.path[index]
-        previous = None
+        previous = sounded = None
         for _ in self.ui.loop(skip_first=False, timeout=Timer(10., count=3)):
             fix = self._frame()
             if fix is None:
@@ -213,9 +214,30 @@ class Melody:
             image = self.ui.device.image
             x = _screen_x(fix, flower)
             if x is None or _sprite_badge(image):
-                previous = None
+                previous = sounded = None
                 continue
             columns = _columns(image)
+            # At 12:25:42 the sprite was already showing flower 2. At 12:25:48
+            # the player touched flower 1 and purple notes rose over it. The
+            # demonstration was long gone by the time the camera faced flower 2.
+            if (not columns and self.spec.id == 10114 and index > 0
+                    and math.dist(fix.position, self.path[index - 1][:2]) <= .95
+                    and 4.5 <= math.dist(fix.position, flower[:2]) <= 10.5):
+                previous = None
+                result = played_and_next(image, x)
+                if not result:
+                    sounded = None
+                    continue
+                if _rows(image):
+                    return None
+                if (sounded and math.dist(fix.position, sounded[0].position) <= .2
+                        and abs(angle_diff(fix.camera, sounded[0].camera)) <= 6.
+                        and result.follows(sounded[1])):
+                    logger.info(f'T06 pl=10114: notes at flower {index}, next plant at {result.next_plant}')
+                    return fix
+                sounded = fix, result
+                continue
+            sounded = None
             if len(columns) != 1 or abs(columns[0][0] - x) > 92.:
                 previous = None
                 continue

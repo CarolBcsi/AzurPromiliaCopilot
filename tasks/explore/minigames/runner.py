@@ -1576,7 +1576,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         )
         trig = self._t21_wait_and_trigger(spec, keywords=t21_kws, wait_s=5.2)
         corrected = False
-        for _ in range(7):
+        # PL10148: the apparent beam moved 376px across a 44° turn,
+        # matching the chain mechanism 13m south, beside two wild Kibo.
+        for _ in range(0 if spec.id == 10148 and game_lang() == 'cn' else 7):
             if trig is not None or not step_to_platform_beam(self, spec, pos, continuing=corrected):
                 break
             corrected = True
@@ -1899,6 +1901,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         from tasks.explore.minigames.altar import fire_child_plan
         from tasks.explore.minigames.altar_fire import approach_altar_fire
         from tasks.explore.minigames.fire_approach import approach_first_fire
+        from tasks.explore.minigames.fire_opening import fire_hud
         from tasks.map.route.navmesh import WATER_TAG
 
         child = spec.type == 39
@@ -1911,7 +1914,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
         def active():
             return (self.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.78)
-                    or self.appear(MG_SUBMAP_RESTART, similarity=0.78))
+                    or self.appear(MG_SUBMAP_RESTART, similarity=0.78)
+                    or (spec.id == 10270 and fire_hud(self, spec)))
 
         def location():
             fix = self.minimap.update(self.device.image, rotation=False)
@@ -1975,7 +1979,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         return flank
             return None
 
-        def investigate(pos, started):
+        def investigate(pos, started, *, verify_third=False):
             # PL20236 and PL20379 opened at 2.1 / 1.6 m despite a timeout at the solid centre.
             # PL20237 stopped at an intervening fire: the same 调查 row would toggle the wrong one.
             previous = previous_centre = None
@@ -1987,6 +1991,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 if started and not active():
                     previous = None
                     continue
+                if spec.id == 10270 and walk is not None and not started and game_lang() == 'cn' and active():
+                    return False
+                if verify_third:
+                    from tasks.explore.minigames.fire_third import safe_third_read
+
+                    if not safe_third_read(self):
+                        return False
                 here = location()
                 dist = math.dist(here, pos[:2]) if here is not None else math.inf
                 if dist > 2.2 or any(math.dist(here, p[:2]) < dist + 0.25 for p in fires if p != pos):
@@ -2006,9 +2017,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return False
 
         self._mg_dismount()
+        fresh_20237 = False
         for i, node in enumerate(toggles):
             pos = spec.object_world_pos(node)
             here = location() if self.is_in_main() else None
+            short = None
             if here is None or (child and not active()):
                 return FAILED
             if walk is not None and i and 2.2 < math.dist(here, pos[:2]) <= 7.5 and passes_fire(here, pos, pos):
@@ -2019,16 +2032,22 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                     return FAILED
                 logger.info(f'T09 pl={spec.id}: avoid intervening fire via {flank[:2]} before fire {node.idx}')
                 if not self._mg_move_to(spec.plane, flank, threshold=.65, allow_fly=False, speed='walk', timeout=8.):
-                    return FAILED
+                    if not fresh_20237 or i != 2:
+                        return FAILED
+                    from tasks.explore.minigames.fire_third import reach_third
+
+                    if not reach_third(self, spec, walk, here, flank, node):
+                        return FAILED
+                    short = True
                 if not self.is_in_main() or self.appear(POPUP_CONFIRM) or self.is_field_combat() or not active():
                     return FAILED
                 here = location()
-                if (here is None or math.dist(here, flank[:2]) > 1. or not clear_leg(here, pos, pos, False)):
+                if here is None or (not short and (math.dist(here, flank[:2]) > 1.
+                                                   or not clear_leg(here, pos, pos, False))):
                     return FAILED
             # PL20239 spans 32 m; walking the full leg at 1.3 m/s can expire before
             # the last fire. Slow down for the close approach.
             speed = 'run' if math.dist(here, pos[:2]) > 9 else 'walk'
-            short = None
             if child:
                 short = approach_altar_fire(self, spec, node, here)
             elif not i:
@@ -2037,7 +2056,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 return FAILED
             if short is None:
                 self._mg_move_to(spec.plane, pos, threshold=1.3, allow_fly=False, speed=speed, timeout=18.)
-            investigated = investigate(pos, child or i > 0)
+            if not i and spec.id == 20237 and walk is not None and game_lang() == 'cn':
+                fresh_20237 = not active()
+            investigated = investigate(pos, child or i > 0,
+                                       verify_third=bool(fresh_20237 and i == 2 and short is True))
             if not investigated and spec.id == 20239 and node.idx == 1 and not child and i > 0:
                 from tasks.explore.minigames.fire_facing import face_second_fire
 
@@ -2335,6 +2357,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         res = FAILED
         try:
             from tasks.explore.minigames.rewards import collect_result, has_pending_gold
+            from tasks.explore.minigames.photo_marker import PHOTO_LOOKOUTS, observe_photo_marker
 
             if spec.id == 10113 and wind_review is not None and wind_review[0] is stop:
                 from tasks.explore.minigames.wind_contact import checked_by_node
@@ -2350,6 +2373,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 res = inspect_purification(self, spec, stop)
                 if res is None:
                     res = solver(spec)
+            elif (spec.type == 21 and spec.id in PHOTO_LOOKOUTS and game_lang() == 'cn'
+                  and getattr(tgt, 'position', None) in PHOTO_LOOKOUTS.values()):
+                res = SKIP
+                if (stop.position == tgt.position == PHOTO_LOOKOUTS[spec.id] and self.is_in_main()
+                        and not self.appear(POPUP_CONFIRM) and not self.is_flying()):
+                    self._mg_dismount()
+                    res = observe_photo_marker(self, spec)
             elif spec.id == 10195 and getattr(tgt, 'position', spec.pos[:2]) != spec.pos[:2]:
                 from tasks.explore.minigames.camp_marker import CAMP_LOOKOUT, observe_camp_marker
 
@@ -2486,8 +2516,22 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 targets = [tile_route_target(t) if t.spawner == 8 else t for t in targets]
             if 21 in t_list and self.nav_fly_has_stamina is not True and self.nav_fly_plane_allowed(plane=pid):
                 from tasks.explore.minigames.photo import photo_route_target
+                from tasks.explore.minigames.photo_marker import PHOTO_LOOKOUTS, photo_marker_target
 
-                targets = [photo_route_target(t) if t.spawner == 21 else t for t in targets]
+                def photo_stop(t):
+                    if t.spawner != 21:
+                        return t
+                    if t.ref in PHOTO_LOOKOUTS and game_lang() == 'cn' and self.nav_fly_has_stamina is False:
+                        if self.nav_gate_at(pid, t.position):
+                            return t
+                        # A reached failure without blocked days is a prior
+                        # pending marker or a normal visit. Retry at the site.
+                        entry = rec.entries.get(t.key, {})
+                        if entry.get('status') != 'failed' or entry.get('days'):
+                            return photo_marker_target(t)
+                    return photo_route_target(t)
+
+                targets = [photo_stop(t) for t in targets]
             gates = self.nav_gates_closed(pid)
             targets = [t for t in targets if not any(g.covers(*t.position) for g in gates)]
             if (any(t in t_list for t in (2, 3, 9, 12, 14, 16, 26, 28, 29, 31)) and self.nav_fly_has_stamina is not True

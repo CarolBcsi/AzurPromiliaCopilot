@@ -1,11 +1,16 @@
 """Recheck the single unscored pointing-grass tent in the PL20261 clearing."""
 import math
+import re
 
+import cv2
+import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_RESTART
+from assets.explore.nest_pin.asset import MG_NEST_DISTANCE_STAR
+from module.base.button import get_button
 from module.base.lang import game_lang
 from tasks.chest.indicator import chest_indicators
 from tasks.combat.enemy import enemy_bars
@@ -73,6 +78,31 @@ def _rows(image):
             if 740 <= row.center[0] <= 980 and 260 <= row.center[1] <= 465]
 
 
+def _lookout_pin(image, rows):
+    """Only at the lookout: a tracked destination high above the interaction strip."""
+    if len(rows) != 1:
+        return None
+    row = rows[0]
+    if (not re.fullmatch(r'[1-9][0-9]{2}m', row.ocr_text or '')
+            or not math.dist(row.center, (955, 269)) <= 6.
+            or not getattr(row, 'score', 0.) >= .95 or not hasattr(row, 'box')):
+        return None
+    a, b, c, d = row.box
+    if not (39 <= c - a <= 51 and 18 <= d - b <= 27 and d < 288):
+        return None
+    # 12:17:57: 927m at (955,269), gold star at (954,235). The wheat
+    # behind it shifted the mean colour. Require both the shape and the white core.
+    x, y = row.center
+    search = (x - 20, y - 54, x + 20, y - 14)
+    template = get_button(MG_NEST_DISTANCE_STAR).templates[0]
+    star = template.match_template(image, search=search, similarity=.85)
+    if not star or math.dist(star.area.center(), (x, y - 34)) > 2.5:
+        return None
+    if not template.match_template_white(image, search=star.area, threshold=195, similarity=.72):
+        return None
+    return row.ocr_text
+
+
 def _check_tent(ui, spec, walk, here):
     floor = _floor(walk.mesh, here)
     height = _floor(walk.mesh, LOOKOUT)
@@ -89,17 +119,28 @@ def _check_tent(ui, spec, walk, here):
         return FAILED
     marker = MarkerConfirmation(spec)
     last_view = None
+    last_pin = None
     for _ in ui.loop(skip_first=False, timeout=Timer(7., count=3)):
         if not _safe(ui):
             return SKIP
         image = ui.device.image
         fix = _fix(ui, spec, walk.mesh, pad, 2.)
-        if fix is None or _rows(image):
+        if fix is None:
             return FAILED
-        view = image[120:540:8, 240:1060:8].tobytes()
-        if view == last_view:
-            continue
-        last_view = view
+        rows = _rows(image)
+        pin = _lookout_pin(image, rows)
+        if rows and pin is None:
+            return FAILED
+        if last_view is not None and last_pin != pin:
+            return FAILED
+        view = image[120:540:8, 240:1060:8]
+        if last_view is not None:
+            # The last 12:17:57 JPEG and WebP were the same frame.
+            if pin and np.count_nonzero(cv2.absdiff(view, last_view).max(axis=2) > 20) < 8:
+                continue
+            if np.array_equal(view, last_view):
+                continue
+        last_view, last_pin = view.copy(), pin
         checked = marker.observe(image, fix)
         if checked is True:
             logger.info(f'T11 pl={spec.id}: verified prior completion tick from {fix.position}')
