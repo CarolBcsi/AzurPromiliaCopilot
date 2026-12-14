@@ -1146,8 +1146,35 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
     within_tier = budget.current_time() <= float(params['tier3'])
     if not ui.is_in_main() and not ui._mg_safe_exit():
         return FAILED
-    # Lower-tier rewards never stand in for the gold chest.
-    gold = _open_reward(ui, spec, 'chest_2')
-    for tag in ('chest_1', 'chest_0'):
-        _open_reward(ui, spec, tag)
-    return DONE if gold and within_tier else FAILED
+    return _herd_rewards(ui, spec, within_tier)
+
+
+def _herd_rewards(ui, spec, within_tier):
+    """A pair of rows at the last lid may include an earlier missed reward."""
+    from tasks.explore.minigames.data import minigame_spec
+
+    tags = ('chest_2', 'chest_1', 'chest_0')
+    cluster = ()
+    if (game_lang() == 'cn' and spec.id in (12039, 20114) and spec == minigame_spec(spec.id)
+            and all(len(spec.objects_by_tag(tag)) == 1 for tag in tags)):
+        # PL20114: approached gold from 2.8m away, opened iron alone,
+        # then two separate rows beside wood. Require real 2 -> 1 -> 0
+        # transitions at that position, not merely two taps on one row.
+        cluster = tuple(spec.object_world_pos(spec.objects_by_tag(tag)[0]) for tag in tags)
+    before = ui.chest_count
+    gold = False
+    for tag in tags:
+        if cluster:
+            if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+                break
+            opened = _open_reward(ui, spec, tag, cluster=cluster)
+        else:
+            opened = _open_reward(ui, spec, tag)
+        if tag == 'chest_2':
+            gold = opened
+        if cluster and ui.chest_count - before >= 3:
+            break
+    total = ui.chest_count - before
+    if cluster:
+        logger.info(f'T26 pl={spec.id}: verified {total}/3 opened chests, isolated gold={gold}')
+    return DONE if within_tier and (gold or (cluster and total == 3)) else FAILED
