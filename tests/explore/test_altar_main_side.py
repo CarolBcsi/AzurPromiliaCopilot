@@ -156,6 +156,81 @@ def test_square_hud_interruption_discards_the_prior_empty_read(field, bad):
     assert not ui.offsets
 
 
+def _stamp_skill(image, hero, dx=0):
+    template = side.skill_icons().templates[hero][-1]
+    h, w = template.shape
+    x, y = 895 - w//2 + dx, 474 - h//2
+    image[y:y+h, x:x+w] = ((template > 130).astype(np.uint8)*255)[:, :, None]
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'another_skill', 'missing', 'single', 'mixed', 'changed', 'ambiguous', 'shift', 'extra_action',
+    'upper_row', 'late', 'stale', 'plate', 'rare', 'unknown', 'high_score', 'frozen', 'lost', 'low_hp',
+])
+def test_152059_same_verified_skill_permits_only_a_lateral_step(field, monkeypatch, bad):
+    ui, spec = field
+    icon = BoxedResult((867, 441, 927, 502), '?' if bad == 'unknown' else 'X', .8 if bad == 'high_score' else .61)
+    ui.frames = 1 if bad == 'single' else 2
+    if bad == 'frozen':
+        ui.delta = 0
+    if bad == 'ambiguous':
+        icons = side.skill_icons()
+        monkeypatch.setattr(icons, 'match', lambda *args: {102001: (.89, .78), 101010: (.83, .78)})
+
+    def changes(i):
+        ui.i = i
+        if bad != 'missing':
+            hero = 101010 if bad == 'another_skill' or (bad == 'changed' and i) else 102001
+            _stamp_skill(ui.device.image, hero, dx=6 if bad == 'shift' else 0)
+        if i and bad == 'plate':
+            ui.field_kibo_plates.return_value = [object()]
+        if i and bad == 'rare':
+            ui.field_special_kibo.return_value = 'rare'
+        if i and bad == 'lost':
+            ui.ok = False
+        if i and bad == 'low_hp':
+            ui.hp_ratio.return_value = .97
+
+    def actions():
+        if ui.offsets:
+            return [icon]
+        if bad == 'extra_action':
+            return [icon, ui.row]
+        if bad == 'mixed' and ui.i:
+            return []
+        return [icon]
+
+    def strip(image):
+        if bad == 'late':
+            ui.clock += 1.1
+        if bad == 'stale':
+            ui.device.image = image.copy()
+        return [ui.row] if bad == 'upper_row' else []
+
+    ui.change, ui.interaction = changes, actions
+    monkeypatch.setattr(side.OCR_ALTAR_MAIN_ACTION, 'detect_and_ocr', strip)
+    assert side.open_from_south(ui, spec, side.MAIN) is False
+    if bad is None or bad == 'another_skill':
+        assert len(ui.offsets) == 1
+        assert ui.offsets[0][1] == pytest.approx(1.75, abs=.002)
+        assert abs(angle_diff(ui.offsets[0][0], bearing(side.SOUTH, side.EAST))) < .2
+    else:
+        assert not ui.offsets
+    ui.device.click.assert_not_called()
+
+
+def test_152059_new_east_side_must_still_confirm_the_actual_activation_twice(field, monkeypatch):
+    ui, spec = field
+    icon = BoxedResult((867, 441, 927, 502), 'X', .61)
+    ui.change = lambda i: _stamp_skill(ui.device.image, 102001)
+    ui.interaction = Mock(side_effect=[[icon], [icon], [], [], [ui.row], [ui.row]])
+    monkeypatch.setattr(side.OCR_ALTAR_MAIN_ACTION, 'detect_and_ocr', lambda image: [])
+    assert altar._interact_at_pillar(ui, spec, side.MAIN, altar.START_ALTAR)
+    assert len(ui.offsets) == 2 and ui.interaction.call_count == 6
+    ui.device.click.assert_called_once()
+    assert ui.device.click.call_args.args[0].area == ui.row.box
+
+
 @pytest.mark.parametrize('bad', [
     'one', 'frozen', 'falling', 'late', 'plate', 'rare', 'close', 'after', 'combat', 'auto', 'low_hp',
     'world', 'mounted', 'flying', 'died', 'lock', 'held', 'gate', 'wall', 'height', 'no_mesh', 'off_stand',

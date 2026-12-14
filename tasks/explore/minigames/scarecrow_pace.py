@@ -1,12 +1,15 @@
 """Limit a single follow-up during a measured displacement on the T23 defence."""
 import math
 
+import cv2
+import numpy as np
 from alasio.logger import logger
 
 from module.base.lang import game_lang
 from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import ENEMY_TOP_BAR_Y, FAR_BAR_HEIGHT, FIELD_SWITCH_HP
 from tasks.explore.minigames.data import minigame_spec
+from tasks.map.resource.resource import angle_diff, bearing
 
 
 # The two single-bar positions where a second input closely followed
@@ -43,6 +46,54 @@ class GuardPace:
         self.recent = []
         self.limited = None
         self.started = None
+        self.departure = self.stopped = None
+
+    def reset_return(self):
+        self.departure = self.stopped = None
+
+    def returning(self, fix, image, now):
+        """A wrong-way pulse must not turn into a series of longer runs away from the post."""
+        if not self.layout or not self.enabled:
+            return True
+        if not math.isfinite(fix.camera) or not all(map(math.isfinite, fix.position)):
+            self.stopped = None
+            return False
+        p = fix.position
+        distance = math.dist(p, self.anchor)
+        if self.departure and distance > self.departure[0] + .6:
+            # 20:35:08: four identical headings took the player from
+            # 7.4 to 21.9m. On the other hand, at 08:16:06 the cone
+            # turned 168° and two new east-facing readings brought the
+            # player back. Reacquire the view after a moving skill.
+            if (getattr(image, 'shape', None) != (720, 1280, 3) or fix.similarity < .88 or fix.inlier < .55
+                    or distance > 14. or now - self.departure[2] > 4.5):
+                return None
+            heading = angle_diff(bearing(p, self.anchor), fix.camera)
+            sample = image[120:540:8, 240:1060:8]
+            last, self.stopped = self.stopped, (now, p, fix.camera, sample.copy())
+            if (not last or not .1 <= now - last[0] <= 1.5 or math.dist(p, last[1]) > .35
+                    or abs(angle_diff(fix.camera, last[2])) > 8.
+                    or np.count_nonzero(cv2.absdiff(sample, last[3]).max(axis=2) > 20) < 8
+                    or abs(angle_diff(heading, self.departure[1])) < 24.):
+                return False
+        self.departure = distance, angle_diff(bearing(p, self.anchor), fix.camera), now
+        self.stopped = None
+        return True
+
+    def incoming_flier(self, ui, fix, bars):
+        """Keep a charged pursuit skill in reserve until the first flier is close to the post."""
+        if (not self.layout or not self.enabled or len(bars) != 1 or not isinstance(bars[0], EnemyBar)
+                or bars[0].y >= 300 or not 1 <= bars[0].h <= 5 or math.dist(fix.position, self.anchor) > 2.2
+                or getattr(ui, '_control_rotation_runner', None) is not None or ui.is_combo()):
+            return False
+        roster = getattr(ui, '_control_members', None)
+        slot = getattr(ui, '_control_slot', None)
+        if not isinstance(roster, dict) or slot not in roster or getattr(ui, '_control_slot_read', None) != slot:
+            return False
+        profile = roster[slot].profile
+        return (profile.skill_followup and profile.skill_charges >= 2 and not profile.is_support
+                and ui.is_hp_bar() and FIELD_SWITCH_HP < ui.hp_ratio() <= 1.
+                and ui.control_detect_telegraph() == 'none')
 
     def distant_opening(self, ui, previous, now, fix, bars):
         """Stay at the post while the first distant flier is still moving in."""

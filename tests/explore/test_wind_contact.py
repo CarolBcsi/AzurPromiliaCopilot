@@ -185,8 +185,11 @@ def test_investigation_never_taps_or_approaches_through_a_plate(monkeypatch, pl,
     if risk == 'enemy':
         monkeypatch.setattr(contact, 'enemy_bars', lambda _: [object()])
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: ('调查', 'investigate'))
-    assert wind.start_trail(ui, spec, starter) == (True if risk == 'none' else SKIP)
-    assert ui.device.click.call_count == int(risk == 'none')
+    # A blank view on the two-layer island must not turn a generic
+    # investigation prompt into a confirmed wind-chime interaction.
+    accepted = risk == 'none' and pl != 10191
+    assert wind.start_trail(ui, spec, starter) == (True if accepted else SKIP)
+    assert ui.device.click.call_count == int(accepted)
     ui._mg_move_to.assert_not_called()
     ui._mg_face_nearby.assert_not_called()
     ui.follower_set.assert_not_called()
@@ -194,11 +197,24 @@ def test_investigation_never_taps_or_approaches_through_a_plate(monkeypatch, pl,
 
 @pytest.mark.parametrize('bad', [
     None, 'other_height', 'unknown_floor', 'water', 'gate', 'special', 'late_plate', 'frozen',
-    'other_row', 'camera_stuck', 'drift', 'wrong_plane', 'no_hud', 'one_row',
+    'other_row', 'camera_stuck', 'drift', 'wrong_plane', 'no_hud', 'one_row', 'no_tent', 'no_confirmation',
 ])
 def test_10191_only_turn_in_place_before_rereading_the_upper_sign(monkeypatch, bad):
+    from tasks.explore.minigames import wind_melody
+
     ui, spec = _session(monkeypatch, 10191)
     start = spec.object_world_pos(spec.objects_by_spawner(6021220)[0])
+    melody = SimpleNamespace(spec=spec, path=wind.flowers(spec), follow=Mock(return_value=DONE))
+
+    def prepare(current, board, sprite, position, path):
+        assert current is ui and board == spec and sprite == start and path == melody.path
+        if bad == 'no_confirmation':
+            return None
+        ui.device.click('investigate')
+        return melody
+
+    monkeypatch.setattr(wind_melody, 'prepare', prepare)
+    monkeypatch.setattr(wind, '_sprite_badge', lambda _: bad != 'no_tent')
     if bad == 'other_height':
         ui.nav_height_here.return_value = 103.58
     if bad == 'unknown_floor':
@@ -238,8 +254,12 @@ def test_10191_only_turn_in_place_before_rereading_the_upper_sign(monkeypatch, b
     monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
     result = contact.face_ledge_sprite(ui, spec, start)
     assert (result is True) == (bad is None)
-    assert ui.joystick.camera_turn.call_count == int(bad in (None, 'camera_stuck', 'one_row'))
+    assert ui.joystick.camera_turn.call_count == int(bad in (None, 'camera_stuck', 'one_row', 'no_tent',
+                                                           'no_confirmation'))
     assert ui.device.click.call_count == int(bad is None)
     ui._mg_move_to.assert_not_called()
     ui._mg_face_nearby.assert_not_called()
     ui.follower_set.assert_not_called()
+    if not bad:
+        assert wind.run_trail(ui, spec, start, melody.path) == DONE
+        melody.follow.assert_called_once_with()

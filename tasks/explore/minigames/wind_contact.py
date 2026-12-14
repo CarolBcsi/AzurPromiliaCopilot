@@ -159,6 +159,7 @@ def _upper_site(ui, spec, walk, start, p):
 def face_ledge_sprite(ui, spec, start):
     """PL10191: turn in place on the upper shelf and reread the existing investigation row."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
+    from tasks.explore.minigames.wind_chime import _sprite_badge, flowers
 
     if (game_lang() != 'cn' or spec != minigame_spec(10191) or not ui._has_nav_context()
             or start != spec.object_world_pos(spec.objects_by_spawner(6021220)[0])):
@@ -191,7 +192,7 @@ def face_ledge_sprite(ui, spec, start):
                 if 750 <= r.center[0] <= 940 and 295 <= r.center[1] <= 432]
         if rows:
             if (len(rows) != 1 or (rows[0].ocr_text or '').strip() != '调查' or rows[0].score < .90
-                    or math.dist(rows[0].center, (809, 364)) > 12.):
+                    or math.dist(rows[0].center, (809, 364)) > 12. or not _sprite_badge(image)):
                 return SKIP
             view = _fresh(image, prompt[1] if prompt else None)
             if view is None:
@@ -199,7 +200,12 @@ def face_ledge_sprite(ui, spec, start):
             if prompt and math.dist(rows[0].center, prompt[0]) <= 6.:
                 if not _quiet(ui) or entry_risk(ui) or time.monotonic() > deadline:
                     return SKIP
-                ui.device.click(rows[0].button)
+                from tasks.explore.minigames.wind_melody import prepare
+
+                melody = prepare(ui, spec, start, p, flowers(spec))
+                if melody is None:
+                    return FAILED
+                ui._wind_melody = melody
                 return True
             prompt = rows[0].center, view
             previous = None

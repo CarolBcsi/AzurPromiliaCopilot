@@ -248,9 +248,39 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         logger.info(f'T28 pl={target.ref}: approach cage from {via[first]}, skipping {len(via)-first-1} inner points')
         return via[:first + 1]
 
+    def route_start(self, teleport, stop, trapped=False):
+        target = getattr(stop, 'target', None)
+        if (getattr(target, 'kind', '') == 'minigame' and target.ref == 10191 and target.spawner == 6
+                and game_lang() == 'cn' and getattr(teleport, 'id', None) == 1000017
+                and self._collect_aerial_pass and self.nav_fly_has_stamina is False
+                and target == minigame_spec(10191).to_route_target() and stop.position == target.position):
+            # The northern leg already teleported to the verified node.
+            # A second nearest-node search would choose the valley below.
+            return None if trapped else (teleport, [])
+        return super().route_start(teleport, stop, trapped=trapped)
+
     def route_walk(self, via, stop, threshold=None, height=None):
         target = getattr(stop, 'target', None)
         vars(self).pop('_wind_node_review', None)
+        if (getattr(target, 'kind', '') == 'minigame' and target.ref == 10191 and target.spawner == 6
+                and game_lang() == 'cn' and self._collect_aerial_pass and self.nav_fly_has_stamina is False
+                and threshold is None and height is None and target == minigame_spec(10191).to_route_target()
+                and stop.position == target.position):
+            from tasks.explore.minigames.stronghold_arrival import brake_touchup
+            from tasks.explore.minigames.totem_flight import _stationary
+            from tasks.explore.minigames.wind_ledge import upper_flight
+            from tasks.map.keywords import Teleport
+
+            node = Teleport.instances.get(1000017)
+            if node and node in self.teleports_activated and node in self.world_teleports(100000):
+                if via or self.minimap.plane != 100000:
+                    return 'stuck'
+                here = _stationary(self)
+                if here is None or not upper_flight(self, stop, here):
+                    return 'stuck'
+                logger.info(f'T06 pl=10191: approach the upper island from the northern node at {here}')
+                with self._brake_before_landing(80.), brake_touchup(self):
+                    return super().route_walk([], stop, threshold=1.5, height=target.height)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 16 and target.ref == 10222
                 and not via and threshold is None and height is None and game_lang() == 'cn'):
             from tasks.explore.minigames.totem_flight import staged_totem_flight
@@ -358,6 +388,12 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             from tasks.explore.minigames.cage_route import cage_landing, landed_near_cage, prefer_cage_walk
             from tasks.map.route.planner import RouteStop
 
+            if target.ref in (20398, 20399) and not via and game_lang() == 'cn':
+                from tasks.explore.minigames.cage_fris import approach_fris
+
+                result = approach_fris(self, stop, super().route_walk)
+                if result is not None:
+                    return result
             pad = None if any(hasattr(p, 'kind') for p in via) else cage_landing(self, stop)
             if pad:
                 position, y = pad
@@ -2679,6 +2715,19 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if use_fly:
                 aerial_tps = self.world_open_sky_teleports(pid, tps)
                 for _dec, reg_targets in buckets:
+                    if (pid == 100000 and 6 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn'):
+                        from tasks.map.keywords import Teleport
+
+                        north = Teleport.instances.get(1000017)
+                        island = [t for t in reg_targets if t.ref == 10191 and t.spawner == 6]
+                        if (island and north and north in aerial_tps and north in self.teleports_activated
+                                and island == [minigame_spec(10191).to_route_target()]):
+                            p_high = plan_route(island, [north], plane=pid, walk=False, roads=False)
+                            ordered_legs.extend(p_high.legs)
+                            unreachable.extend(p_high.unreachable)
+                            reg_targets = [t for t in reg_targets if t not in island]
+                            if not reg_targets:
+                                continue
                     p_reg = plan_route(reg_targets, aerial_tps, plane=pid, walk=False, roads=False)
                     ordered_legs.extend(p_reg.legs)
                     unreachable.extend(p_reg.unreachable)

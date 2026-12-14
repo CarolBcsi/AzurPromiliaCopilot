@@ -22,6 +22,74 @@ _MEASURED = {
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'duplicate', 'moving', 'camera', 'still_wrong', 'late', 'early', 'beyond', 'weak', 'missing', 'closer',
+    'normal', 'reset',
+])
+def test_wrong_way_guard_return_needs_a_settled_different_heading(monkeypatch, bad):
+    spec = minigame_spec(20396)
+    anchor = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
+    pace = scarecrow_pace.GuardPace(spec, anchor, 4.196)
+    image = np.zeros((720, 1280, 3), np.uint8)
+    fix = SimpleNamespace(position=(anchor[0], anchor[1] + 7.4), camera=324., similarity=.961, inlier=.73)
+    assert pace.returning(fix, image, 1.)
+    fix.position = (anchor[0], anchor[1]+(14.1 if bad == 'beyond' else 6. if bad == 'normal' else 9.8))
+    if bad == 'normal':
+        assert pace.returning(fix, image, 2.5)
+        return
+    fix.camera = 321. if bad == 'still_wrong' else 155.
+    if bad == 'weak':
+        fix.inlier = .52
+    first = pace.returning(fix, None if bad == 'missing' else image, 2.5)
+    if bad in ('beyond', 'weak', 'missing'):
+        assert first is None
+        return
+    assert first is False
+    if bad == 'reset':
+        pace.reset_return()
+    if bad == 'moving':
+        fix.position = (anchor[0]+.5, anchor[1]+9.8)
+    if bad == 'closer':
+        fix.position = (anchor[0], anchor[1]+6.8)
+    if bad == 'camera':
+        fix.camera = 173.
+    if bad != 'duplicate':
+        image[120:227, 290:366] = 128
+    stamp = {'early': 2.521, 'late': 5.61}.get(bad, 3.2)
+    result = pace.returning(fix, image, stamp)
+    if bad == 'late':
+        assert result is None
+    else:
+        assert result is (bad in (None, 'reset', 'closer'))
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'rotation', 'combo', 'slot', 'unread', 'low', 'dodge', 'close', 'two', 'thick', 'far', 'other_profile',
+])
+def test_only_the_recognised_pursuit_kit_holds_a_single_distant_opening(monkeypatch, bad):
+    from tasks.combat.profile import character_profile
+
+    spec = minigame_spec(20396)
+    anchor = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
+    pace = scarecrow_pace.GuardPace(spec, anchor, 4.196)
+    ui = Mock()
+    ui._control_slot = 2
+    ui._control_slot_read = 1 if bad == 'slot' else 2
+    ui._control_rotation_runner = object() if bad == 'rotation' else None
+    profile = character_profile(109001)
+    if bad == 'other_profile':
+        profile = replace(profile, skill_followup=False)
+    ui._control_members = {} if bad == 'unread' else {2: SimpleNamespace(profile=profile)}
+    ui.is_combo.return_value = bad == 'combo'
+    ui.is_hp_bar.return_value = True
+    ui.hp_ratio.return_value = .18 if bad == 'low' else 1.
+    ui.control_detect_telegraph.return_value = 'red' if bad == 'dodge' else 'none'
+    fix = SimpleNamespace(position=(anchor[0], anchor[1] + (3.4 if bad == 'far' else 1.3)))
+    bar = EnemyBar(824, 330 if bad == 'close' else 67, 72, 7 if bad == 'thick' else 4)
+    assert pace.incoming_flier(ui, fix, [bar] * (2 if bad == 'two' else 1)) is (bad is None)
+    ui.control_step.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
     None, 'later', 'no_frame', 'late', 'moved', 'far', 'many', 'near', 'thick', 'boss', 'combo', 'low',
     'weak', 'telegraph', 'rotation', 'jp', 'different',
 ])

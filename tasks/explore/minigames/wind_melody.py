@@ -400,6 +400,10 @@ class Melody:
 
 def prepare(ui, spec, start, origin, path):
     """The sprite, flowers, melody and chest must all belong to this board."""
+    if spec.id == 10191 and game_lang() == 'cn':
+        from tasks.explore.minigames.wind_ledge import prepare_ledge
+
+        return prepare_ledge(ui, spec, start, origin, path)
     if (game_lang() != 'cn' or spec.id not in SITES or spec != minigame_spec(spec.id)
             or spec.pos != start or not path or len(spec.objects_by_spawner(50030)) != 1
             or [spec.object_world_pos(o) for o in spec.objects_by_tag('flc')] != path

@@ -3,8 +3,10 @@ import math
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 
+from assets.base.popup.asset import GET_REWARD
 from tasks.explore.minigames import monument, monument_west
 from tasks.explore.minigames.data import minigame_spec, solve_t13_monument_square
 from tasks.map.route.walk import load_walk
@@ -183,3 +185,82 @@ def test_20386_corner_tolerance_keeps_both_west_legs_direct(monkeypatch, angle):
         for error in (.65, .9):
             here = corner[0] + error * math.cos(radians), corner[1] + error * math.sin(radians)
             assert monument._switch_leg(board.ui, board.spec, here, end, target[2], board.tablets)
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'release', 'timeout', 'unsolved', 'far', 'frozen', 'single', 'late', 'lag', 'score', 'wild', 'rare',
+    'wall', 'gate', 'wet', 'combo', 'enemy', 'lock', 'hp', 'reward', 'camera', 'shift', 'wrong_layer', 'weak',
+    'inactive', 'second_leg', 'outside',
+])
+def test_210734_recheck_only_the_measured_coast_before_the_second_leg(monkeypatch, bad):
+    board, plan = _board(monkeypatch, (753.12, -157.31))
+    board.solved = 0 if bad == 'unsolved' else 1
+    ui = board.ui
+    release = (749.64, -154.74) if bad != 'release' else (749.97, -154.78)
+    fixes = [(749.76, -153.97), (749.11, -153.98), (749.04, -153.92)]
+    if bad == 'single':
+        fixes.pop()
+    if bad == 'outside':
+        fixes[1:] = [(749.35, -153.93)] * 2
+    if bad == 'far':
+        release = (749.66, -154.97)
+        fixes[1:] = [(748.87, -153.83)] * 2
+    ui.now = 0.
+    ui.i = -1
+    ui.joystick.is_down = False
+    ui.is_world_dead.return_value = ui.is_auto_fighting.return_value = ui.is_fly_up_visible.return_value = False
+    ui.is_field_locked_on.side_effect = lambda: bad == 'lock' and ui.i == 2
+    ui.is_combo.side_effect = lambda: bad == 'combo' and ui.i == 2
+    ui.is_hp_bar.return_value = True
+    ui.hp_ratio.side_effect = lambda: .92 if bad == 'hp' and ui.i == 2 else 1.
+    ui.nav_gate_at.side_effect = lambda *a: bad == 'gate' and ui.i == 2
+    ui.nav_flight_clear_of_gates.side_effect = lambda pl, a, b: not (
+        (bad == 'wall' and a == release) or (bad == 'second_leg' and b == monument_west.WEST_PATH[1]))
+    ui.appear.side_effect = lambda button, **kw: (
+        bad == 'reward' and ui.i == 2 if button == GET_REWARD
+        else button != monument.POPUP_CONFIRM and not (bad == 'inactive' and ui.i == 2))
+    ui.field_kibo_plates.side_effect = lambda: [1] if bad == 'wild' and ui.i == 2 else []
+    ui.field_special_kibo.side_effect = lambda: 'rare' if bad == 'rare' and ui.i == 2 else None
+    ui.minimap.update.side_effect = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, local=True, plane=101000,
+        camera=319. if bad == 'camera' and ui.i == 2 else 342.6,
+        similarity=.86 if bad == 'weak' and ui.i == 2 else .924, inlier=.61)
+    monkeypatch.setattr(monument_west, 'time', SimpleNamespace(monotonic=lambda: ui.now))
+    monkeypatch.setattr(monument_west, 'enemy_bars', lambda img: [1] if bad == 'enemy' and ui.i == 2 else [])
+    if bad in ('wet', 'wrong_layer'):
+        monkeypatch.setattr(monument_west, '_floor', lambda *a: 224. if bad == 'wrong_layer' else None)
+
+    def frames(**kw):
+        if board._walk.call_count != 1:
+            yield
+            yield
+            return
+        for ui.i, p in enumerate(fixes):
+            ui.now += 2.2 if bad == 'late' else .7
+            ui.minimap.position = p
+            ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+            if bad != 'frozen':
+                ui.device.image[200:318, 470:620] = ui.i * 80
+            yield
+
+    def progress(image):
+        if bad == 'lag':
+            ui.now += 1.1
+        if bad == 'shift':
+            ui.device.image = image.copy()
+        return '0/2' if bad == 'score' and ui.i == 2 else '1/2'
+
+    def land(point, threshold):
+        ui.minimap.position = release if board._walk.call_count == 1 else point[:2]
+        return bad != 'timeout'
+
+    ui.loop.side_effect = frames
+    board._walk.side_effect = land
+    monkeypatch.setattr(monument_west.OCR_MONUMENT_PROGRESS, 'ocr_single_line', progress)
+    assert monument_west.approach_fourth(board, plan[3]) is (bad is None)
+    assert board._walk.call_count == (1 if bad else 2)
+    if not bad:
+        assert [c.args[0][:2] for c in board._walk.call_args_list] == list(monument_west.WEST_PATH)
+    ui.device.click.assert_not_called()
+    ui.joystick.camera_turn.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()

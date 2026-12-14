@@ -2,11 +2,14 @@
 import math
 import time
 
+import cv2
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD
 from module.base.lang import game_lang
+from module.ocr.ocr import Ocr
+from tasks.combat.identity import SKILL_BUTTON, button_glyph, skill_icons
 from tasks.explore.minigames.altar_entry import _settled, _stair_view
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.camp_chest import _saddle_colour
@@ -19,6 +22,33 @@ MAIN = (207.872, 278.272, 189.87)
 SOUTH = (207.76, 277.68)
 EAST = (209.54, 277.43)
 ACTIVATE = (209.20, 277.63)
+OCR_ALTAR_MAIN_ACTION = Ocr((730, 302, 995, 428), name='OCR_ALTAR_MAIN_ACTION')
+
+
+def _south_skill(image, row):
+    """Verify the entire skill glyph independently of the interaction strip above it."""
+    if row.ocr_text.strip() != 'X' or not 0. <= row.score < .7:
+        return None
+    left, top, right, bottom = SKILL_BUTTON
+    x1, y1, x2, y2 = row.box
+    if not (left <= x1 < x2 <= right and top <= y1 < y2 <= bottom):
+        return None
+    icons = skill_icons()
+    matches = sorted(icons.match(image, icons.templates).items(), key=lambda item: -item[1][0])
+    if len(matches) < 2:
+        return None
+    hero, (score, lit) = matches[0]
+    if not (score >= .80 and lit >= .65 and score - matches[1][1][0] >= .12):
+        return None
+    glyph = button_glyph(image)
+    for template in icons.templates[hero]:
+        h, w = template.shape
+        _, confidence, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(glyph, template, cv2.TM_CCOEFF_NORMED))
+        centre = left+x+w//2, top+y+h//2
+        if (confidence >= max(.80, score-.01) and math.dist(centre, (895, 474)) <= 2.5
+                and math.dist(centre, row.center) <= 5.):
+            return None if OCR_ALTAR_MAIN_ACTION.detect_and_ocr(image) else hero
+    return None
 
 
 def _south_facing(fix, error):
@@ -92,15 +122,21 @@ def _pair(ui, walk, phase):
         if image is not ui.device.image or time.monotonic() - stamp > 1.:
             return None
         error = abs(angle_diff(bearing(p, MAIN), fix.rotation))
-        if rows:
-            # At 15:21:00 OCR occasionally boxed the square lower HUD
-            # icon. Discard that entire frame and require two empty ones.
-            if (phase == 'south' and len(rows) == 1 and len(rows[0].ocr_text.strip()) == 1
-                    and rows[0].score < .7 and math.dist(rows[0].center, (896, 472)) <= 5.
-                    and 55 <= rows[0].box[2] - rows[0].box[0] <= 68
-                    and 55 <= rows[0].box[3] - rows[0].box[1] <= 70):
+        skill = None
+        if (phase == 'south' and len(rows) == 1 and len(rows[0].ocr_text.strip()) == 1
+                and rows[0].score < .7 and math.dist(rows[0].center, (896, 472)) <= 5.
+                and 55 <= rows[0].box[2] - rows[0].box[0] <= 68
+                and 55 <= rows[0].box[3] - rows[0].box[1] <= 70):
+            # At 15:20:59–15:21:02 the same lit button read as X on
+            # successive views. Only a pair matching the same skill and
+            # an empty action strip can permit the original lateral step.
+            skill = _south_skill(image, rows[0])
+            if image is not ui.device.image or time.monotonic() - stamp > 1.:
+                return None
+            if skill is None:
                 previous = None
                 continue
+        if rows and skill is None:
             if (len(rows) != 1 or rows[0].ocr_text.strip() != '开启' or not rows[0].score >= .94
                     or math.dist(rows[0].center, (808, 364)) > 9.):
                 return None
@@ -114,13 +150,13 @@ def _pair(ui, walk, phase):
                 continue
             row = None
         view = _stair_view(image)
-        if (previous and 0. < stamp - previous[0] <= 1.8 and math.dist(p, previous[1]) <= .18
+        if (previous and previous[6] == skill and 0. < stamp - previous[0] <= 1.8 and math.dist(p, previous[1]) <= .18
                 and abs(angle_diff(fix.camera, previous[2])) <= 6.
                 and abs(angle_diff(fix.rotation, previous[3])) <= 8. and _settled(previous[4], view)
                 and ((row is None and previous[5] is None)
                      or (row and previous[5] and math.dist(row.center, previous[5]) <= 5.))):
             return fix, row
-        previous = stamp, p, fix.camera, fix.rotation, view, row.center if row else None
+        previous = stamp, p, fix.camera, fix.rotation, view, row.center if row else None, skill
     return None
 
 

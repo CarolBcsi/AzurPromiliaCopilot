@@ -505,11 +505,18 @@ def defend_scarecrow(ui, spec):
                 if manual:
                     ui.control_release()
                 if fix.camera is not None and now >= next_step and time.monotonic() - now < .7:
+                    returning = pace.returning(fix, frame, now)
+                    if returning is None:
+                        logger.info(f'T23 pl={spec.id}: no verified return direction at {distance:.1f}m')
+                        return FAILED
+                    if not returning:
+                        continue
                     _return_step(ui, fix, anchor, distance)
                     # The next frame may have been captured during the return.
                     returned_at = time.monotonic()
                     next_step = returned_at + .55
                 continue
+            pace.reset_return()
             auto = ui.is_auto_fighting()
             bars = [] if auto else _wave_bars(frame)
             if (not auto and not bars and check_drift and manual
@@ -560,7 +567,7 @@ def defend_scarecrow(ui, spec):
                 action = ui.control_step(bars, throttle=True)
                 logger.info(f'T23 pl={spec.id}: crossed guard at {distance:.1f}m, limited input to {action}')
             elif (game_lang() == 'cn' and guard - (deadline - now) < interval
-                  and pace.distant_opening(ui, prior_fix, now, fix, bars)):
+                  and (pace.distant_opening(ui, prior_fix, now, fix, bars) or pace.incoming_flier(ui, fix, bars))):
                 action = ui.control_step(bars, throttle=True)
                 logger.info(f'T23 pl={spec.id}: distant first wave, hold position with {action}')
             elif game_lang() == 'cn' and pace.limit(ui, prior_fix, now, fix, bars):

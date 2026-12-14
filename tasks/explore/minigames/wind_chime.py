@@ -110,7 +110,11 @@ def _read_entry(ui, spec, start, timeout, *, turned=False):
             return SKIP
         glimpsed = True
         if previous == hit[0]:
-            if (hit[0] == '调查' and spec.id in (10114, 20215, 20219) and game_lang() == 'cn'
+            if (spec.id == 10191 and game_lang() == 'cn'
+                    and getattr(ui, '_has_nav_context', lambda: False)() is True
+                    and (hit[0] != '调查' or not _sprite_badge(ui.device.image))):
+                return SKIP
+            if (hit[0] == '调查' and spec.id in (10114, 10191, 20215, 20219) and game_lang() == 'cn'
                     and _sprite_badge(ui.device.image)):
                 if (fix.plane != spec.plane or ui.field_special_kibo() is not None or ui.field_kibo_plates()
                         or _close_plate(ui.device.image) or enemy_bars(ui.device.image)):
@@ -164,6 +168,10 @@ def start_trail(ui, spec, starter):
             row = face_ledge_sprite(ui, spec, start)
             if row is not None:
                 return row
+        if getattr(ui, '_has_nav_context', lambda: False)() is True:
+            # The road and the floating island share the same horizontal
+            # coordinates. Missing the upper prompt cannot authorise a cast.
+            return SKIP
     ui._mg_move_to(spec.plane, start, threshold=1.05, allow_fly=False, speed='walk', timeout=10.)
     if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
         return FAILED
@@ -423,7 +431,13 @@ def _reward(ui, spec):
 def run_trail(ui, spec, start, path):
     melody = vars(ui).pop('_wind_melody', None)
     if melody is not None:
-        if melody.spec != spec or start != spec.pos or path != melody.path or game_lang() != 'cn':
+        if melody.spec != spec or path != melody.path or game_lang() != 'cn':
+            return FAILED
+        if spec.id == 10191:
+            sprites = spec.objects_by_tag('qikbo')
+            if len(sprites) != 1 or sprites[0].spawner != 6021220 or start != spec.object_world_pos(sprites[0]):
+                return FAILED
+        elif start != spec.pos:
             return FAILED
         return DONE if melody.follow() == DONE else FAILED
     if not wait_started(ui, spec, start):
