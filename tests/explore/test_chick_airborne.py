@@ -37,6 +37,73 @@ def _scene(state, dx=0, dy=0, rx=0, ry=0):
     return image
 
 
+def _shade(state):
+    """Synthetic 219° view with a short turn and a diagonally folded leaf."""
+    image = _leaves('airborne')
+    if state == 'turn':
+        shape = ((25, 59, 50), (60, 67, 87), (65, 75, 21), (72, 90, 24))
+        y, x, height = 404, 589, 65
+    elif state == 'fold':
+        shape = ((14, 38, 28), (32, 63, 50), (59, 79, 26), (69, 83, 19))
+        y, x, height = 397, 599, 54
+    if state in ('turn', 'fold'):
+        image[373:493, 548:732] = 12
+        for rows, (left, right, width) in zip(np.array_split(np.arange(height), 4), shape):
+            for row, mid in zip(rows, np.linspace(left, right, len(rows))):
+                start = x + round(mid) - width // 2
+                colour = (129, 188, 64) if row < (26 if state == 'turn' else 4) else (112, 154, 63)
+                image[y + row, start:start + width] = colour
+    for (cx, cy), upper in [((638, 159), True), ((834, 389), False)]:
+        cv2.ellipse(image, (cx, cy + 4), (4, 20) if upper else (2, 14), 0, 0, 360, (83, 217, 104), -1)
+        cv2.ellipse(image, (cx, cy - (18 if upper else 12)), (11, 5) if upper else (8, 3),
+                    0, 0, 360, (245, 255, 242), -1)
+    return image
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'angle', 'no_angle', 'position', 'late', 'early', 'stamp', 'missing', 'blank', 'no_light',
+    'duplicate', 'extra_light', 'first_fold', 'last_fold', 'wrong_size', 'different_light',
+])
+def test_spread_over_a_single_turn_requires_two_independent_spreads_and_two_lights(bad):
+    from types import SimpleNamespace
+
+    from tasks.explore.minigames.chick_ascent import landed_on_ledge, spread_above_ledge
+
+    fix = SimpleNamespace(position=(161.2, -475.31), camera=219.6)
+    middle = SimpleNamespace(position=fix.position, camera={'angle': 211., 'no_angle': None}.get(bad, 219.))
+    if bad == 'position':
+        middle.position = (161., -475.31)
+    before = _shade('fold' if bad == 'first_fold' else 'spread')
+    before[416:421, 565:583] = 50
+    turn = _shade('turn')
+    after = _shade('fold' if bad == 'last_fold' else 'spread')
+    assert air_state(turn) is None
+    assert air_state(turn, include_turn=True) == 'turning'
+    if bad == 'blank':
+        turn[373:493, 548:732] = 12
+    if bad == 'no_light':
+        turn[347:417, 790:891] = 12
+    if bad == 'extra_light':
+        _seed(turn, 858, 387, False)
+    if bad == 'different_light':
+        turn[97:220, 580:702] = np.roll(turn[97:220, 580:702], 8, axis=1)
+    if bad == 'duplicate':
+        after = before.copy()
+    if bad == 'wrong_size':
+        turn = turn[:-1]
+    history = [(fix, before, 0.), (middle, turn, -.1 if bad == 'stamp' else .2),
+               (fix, after, {'late': 1.8, 'early': .3}.get(bad, 1.04))]
+    result = spread_above_ledge(history[1:] if bad == 'missing' else history)
+    assert (result is not None) == (bad is None)
+    if result:
+        folded = _shade('fold')
+        landed = folded.copy()
+        landed[416:422, 565:583] = 50
+        assert landed_on_ledge(result, fix, fix, folded, landed)
+        landed[347:417, 790:891] = 12
+        assert not landed_on_ledge(result, fix, fix, folded, landed)
+
+
 @pytest.mark.parametrize('state', ['airborne', 'grounded'])
 @pytest.mark.parametrize('bad', [
     None, 'grass', 'edge', 'partial', 'folding', 'flat', 'brown', 'no_leaves', 'duplicate',

@@ -335,8 +335,51 @@ class _Edge:
         return False
 
 
+class _NestGuard:
+    """Keep PL11015's fading combo from sending another skill toward the north wall."""
+
+    def hold(self, ui, bars):
+        # 18:52:01: after the bird left the picture, COMBO remained
+        # visible through a 29 m displacement and the entire cut-in.
+        # Only the existing field controller can act on a visible guard.
+        if not bars or not ui.is_in_main() or not ui.appear(MG_STRONGHOLD_TREASURE):
+            ui.control_release()
+            return True
+        now = time.monotonic()
+        if ui.appear(POPUP_CONFIRM) or ui.is_mounted() or ui.is_flying():
+            raise PursuitStopped('unexpected nest HUD')
+        image = ui.device.image
+        if _protected(ui) or _close_plate(image):
+            raise PursuitStopped('protected kibo or plate', 'avoid')
+        fix = ui.minimap.update(image, rotation=False)
+        if (not fix.local or fix.plane != 100000 or fix.position is None
+                or not (fix.similarity >= .68 and fix.inlier >= .42)
+                or not math.dist(fix.position, (-274.274, -117.709)) <= 12.
+                or ui.nav_gate_at(fix.plane, fix.position)):
+            raise PursuitStopped('outside the nest')
+        if ui.device.image is not image or time.monotonic() - now >= .5:
+            ui.control_release()
+            return True
+        return False
+
+
 def guard_bout(ui, spec, timeout):
     """Leave other sites unchanged. The normal field controller retains all of its own protections."""
+    if spec.id == 11015 and game_lang() == 'cn':
+        if spec != minigame_spec(11015) or getattr(ui, '_mg_camp_pursuit', None) is not None:
+            return FAILED
+        ui._mg_camp_pursuit = _NestGuard()
+        try:
+            if not ui.device.has_cached_screenshot() or not (ui.is_field_combat() or ui.is_combo()):
+                timeout = min(timeout, FIELD_ENGAGE - 1.)
+            return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
+        except PursuitStopped as exc:
+            ui.control_release()
+            ui.device.screenshot_interval_set()
+            logger.info(f'T29 pl=11015: stopping the encounter, {exc}')
+            return exc.result
+        finally:
+            ui._mg_camp_pursuit = None
     if spec.id not in SITES or game_lang() != 'cn':
         return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
     walk = _walk(ui, spec)

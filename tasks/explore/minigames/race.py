@@ -548,6 +548,10 @@ def _fly_race(ui, course, timer, stick, *, took_off):
 
     descent = SecondDescent.for_course(course, took_off=took_off)
     launch_cone = FrisLaunch.for_course(course, took_off=took_off)
+    if not took_off and course.kind == 1 and len(course.seeds) == 23:
+        from tasks.explore.minigames.race_ridge_cone import RidgeLaunch
+
+        launch_cone = RidgeLaunch.for_course(course)
     seeds = course.seeds
     up = 3. if ui.nav_fly_has_stamina is True else 4.
     down = 6.5
@@ -644,7 +648,8 @@ def _fly_race(ui, course, timer, stick, *, took_off):
         camera = fix.camera if fix.position is not None else None
         valid = fix.position is not None and fix.local and fix.similarity >= .68 and fix.inlier >= .42
         if (launch_cone is not None and active and index == 0 and not retried
-                and now <= 7. and valid and camera is not None):
+                and (now <= 7. or (course.kind == 1 and len(seeds) == 23 and now <= deadline - 9.))
+                and valid and camera is not None):
             camera = launch_cone.camera(ui, fix)
         launch_score = None
         if valid and opening and camera is None and getattr(fix, 'rotation', None) is not None:
@@ -758,7 +763,8 @@ def _fly_race(ui, course, timer, stick, *, took_off):
             logger.info(f'T02: flight HUD {index}/{len(seeds)} at {here}, estimated height={height:.1f}m')
             if index == len(seeds):
                 return True
-            if launch_cone is not None and index == 1 and not took_off and not retried and predicted is None:
+            if (launch_cone is not None and course.kind == 2 and index == 1 and not took_off
+                    and not retried and predicted is None):
                 from tasks.explore.minigames.race_fris_second import fris_second
 
                 passed = fris_second(ui, course, timer, stick, fix, height, rate, now)
@@ -1274,7 +1280,9 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     ui._mg_active_race = course
     timer = Timer(course.limit).start()
     try:
-        if (spec.id in (10077, 10117, 12061, 20116) and course.kind == 1 and game_lang() == 'cn'
+        if (game_lang() == 'cn' and ((spec.id in (10077, 10117, 12061, 20116) and course.kind == 1)
+                                     or (spec.id == 12081 and course.kind == 0
+                                         and ui.is_fly_up_visible() and not ui.is_fly_up_locked()))
                 and ui.is_mounted() and ui.is_flying() and not _wait_flight_clock(ui, spec, course)):
             logger.warning(f'T02 pl={spec.id}: could not confirm the starting clock')
             return FAILED

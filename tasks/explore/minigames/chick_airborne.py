@@ -6,8 +6,8 @@ import cv2
 import numpy as np
 
 
-def air_state(image):
-    """Distinguish spread and folded leaves in the measured view. Abstain during a transition."""
+def air_state(image, *, include_turn=False):
+    """Distinguish spread and folded leaves. Report a brief turn only when explicitly requested."""
     if getattr(image, 'shape', None) != (720, 1280, 3) or image.dtype != np.uint8:
         return None
     # The dark ledge rules out similarly coloured turf under the chick.
@@ -31,6 +31,26 @@ def air_state(image):
     if not 8. <= light.std() <= 25.:
         return None
     bright = np.mean(light > 170)
+    if (include_turn and 105 <= w <= 116 and 60 <= h <= 70 and 2780 <= area <= 3100
+            and .37 <= fill <= .46 and .48 <= bright <= .67 and leaf.sum() <= area + 75
+            and 100 <= cx <= 109 and 53 <= cy <= 61 and 36 <= x <= 47 and 27 <= y <= 35):
+        top, shoulder, stem, base = np.array_split(labels[y:y+h, x:x+w] == idx, 4)
+        if (785 <= top.sum() <= 935 and 1250 <= shoulder.sum() <= 1500
+                and 270 <= stem.sum() <= 395 and 310 <= base.sum() <= 445
+                and 31 <= np.nonzero(base)[1].mean() - np.nonzero(top)[1].mean() <= 45):
+            return 'turning'
+    # 18:45:22, the leaf leans across the ledge. Its tip and stem
+    # remain separately visible in the shade below the two seed lights.
+    if (87 <= w <= 97 and 51 <= h <= 55 and 1620 <= area <= 1760 and leaf.sum() <= area + 26
+            and .31 <= fill <= .38 and .025 <= bright <= .12 and 99 <= cx <= 106 and 45 <= cy <= 51
+            and 46 <= x <= 56 and 21 <= y <= 29):
+        body = labels[y:y+h, x:x+w] == idx
+        top, shoulder, stem, base = np.array_split(body, 4)
+        if (365 <= top.sum() <= 470 and 605 <= shoulder.sum() <= 735 and 293 <= stem.sum() <= 397
+                and 198 <= base.sum() <= 289
+                and 42 <= np.nonzero(base)[1].mean() - np.nonzero(top)[1].mean() <= 54
+                and shade_lights(image) is not None):
+            return 'grounded'
     # 12:35:15–22: in the oblique view the folded leaves reach 66–68
     # rows and lean to the right. Reject a broad flap or a partial fold.
     if (64 <= h <= 70 and 66 <= w <= 96 and 1700 <= area <= 2100 and leaf.sum() <= area + 55
@@ -67,9 +87,11 @@ def air_state(image):
     return None
 
 
-def _seed_light(image, upper, *, oblique=False, left=False):
+def _seed_light(image, upper, *, oblique=False, left=False, shade=False):
     """Verify separate white glow and green seed pixels, including their bright vertical extent."""
-    if left:
+    if shade:
+        x0, y0, x1, y1 = (580, 97, 702, 220) if upper else (790, 347, 891, 417)
+    elif left:
         x0, y0, x1, y1 = (566, 108, 666, 215) if upper else (772, 352, 855, 430)
     elif oblique:
         x0, y0, x1, y1 = (612, 118, 720, 224) if upper else (830, 356, 935, 451)
@@ -79,7 +101,12 @@ def _seed_light(image, upper, *, oblique=False, left=False):
     light = value > 134
     white = (value > 204) & (sat < 88)
     green = (hue >= 37) & (hue < 92) & (sat > 75) & (value > 146)
-    if upper:
+    if shade:
+        if upper and not (360 <= light.sum() <= 625 and 120 <= white.sum() <= 295 and 115 <= green.sum() <= 359):
+            return None
+        if not upper and not (180 <= light.sum() <= 295 and 51 <= white.sum() <= 124 and 48 <= green.sum() <= 154):
+            return None
+    elif upper:
         if not (360 <= light.sum() <= 660 and 125 <= white.sum() <= 310 and 115 <= green.sum() <= 380):
             return None
     elif not (165 <= light.sum() <= 315 and 35 <= white.sum() <= 150 and 48 <= green.sum() <= 160):
@@ -89,7 +116,12 @@ def _seed_light(image, upper, *, oblique=False, left=False):
     width = np.ptp(xs)
     x = x0 + float(np.median(xs))
     y = y0 + float(top + bottom) / 2
-    if upper:
+    if shade:
+        if upper and not (17 <= width <= 56 and 38 <= bottom - top <= 50 and 632 <= x <= 646 and 147 <= y <= 175):
+            return None
+        if not upper and not (14 <= width <= 45 and 26 <= bottom - top <= 37 and 828 <= x <= 840 and 380 <= y <= 399):
+            return None
+    elif upper:
         inside = (654 <= x <= 673 and 161 <= y <= 185) if oblique else (622 <= x <= 648 and 139 <= y <= 166)
         if left:
             inside = 611 <= x <= 627 and 155 <= y <= 171
@@ -105,10 +137,28 @@ def _seed_light(image, upper, *, oblique=False, left=False):
     # Each light has its own dark surroundings. A single horizontal
     # streak, a scattered effect or two independent lights cannot stand in.
     joined = cv2.morphologyEx(light.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
-    areas = cv2.connectedComponentsWithStats(joined)[2][1:, cv2.CC_STAT_AREA]
+    stats = cv2.connectedComponentsWithStats(joined)[2][1:]
+    areas = stats[:, cv2.CC_STAT_AREA]
+    # A glint on the lower lamp can split off as a thin horizontal
+    # reflection. It must not be a second upright seed.
+    if shade and not upper:
+        areas = areas[(stats[:, cv2.CC_STAT_HEIGHT] > 4) | (areas > .14 * len(xs))]
+        if not len(areas):
+            return None
     if np.count_nonzero(areas >= .12 * len(xs)) != 1 or areas.max() < .80 * len(xs):
         return None
     return x, y
+
+
+def shade_lights(image):
+    """Two distinct lamp profiles in the shaded, nearly head-on view."""
+    if getattr(image, 'shape', None) != (720, 1280, 3) or image.dtype != np.uint8:
+        return None
+    high = _seed_light(image, True, shade=True)
+    side = _seed_light(image, False, shade=True)
+    if high and side and 190 <= side[0] - high[0] <= 203 and 216 <= side[1] - high[1] <= 240:
+        return high, side
+    return None
 
 
 def _oblique_pair(image):
@@ -165,6 +215,10 @@ def same_height(before, after):
     if first is None and second is None:
         first = [_seed_light(before, upper) for upper in (True, False)]
         second = [_seed_light(after, upper) for upper in (True, False)]
+        if not all(first) or not all(second):
+            first, second = shade_lights(before), shade_lights(after)
+            if first and second:
+                return all(abs(a[0] - b[0]) <= 8. and abs(a[1] - b[1]) <= 12. for a, b in zip(first, second))
     if not first or not second or not all(first) or not all(second):
         return False
     shifts = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(first, second)]

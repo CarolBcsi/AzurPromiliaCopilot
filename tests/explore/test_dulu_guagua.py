@@ -93,6 +93,76 @@ def test_walk_all_three_legs_before_rereading_the_only_talk_row(field, start, ca
     ui._mg_move_to.assert_not_called()
 
 
+NORTH_STEPS = (
+    (-4.64, 485.20), (-4.65, 487.24), (-4.55, 488.81), (-4.56, 490.87), (-4.59, 492.86),
+    (-4.62, 494.81), (-4.52, 495.70), (-4.57, 497.73), (-4.49, 499.31),
+)
+
+
+@pytest.mark.parametrize('coast', [0., .26, .45, .57])
+def test_12040_brake_after_observed_northbound_overruns_before_turning_towards_guagua(field, coast):
+    ui, spec = field
+    ui.minimap.position = (-4.63, 483.81)
+    ui.camera = 72.
+    view = guagua._Approach(ui, spec, ui.nav_walk(spec.plane))
+    move = guagua.walk_pulse.side_effect
+    stops = iter(NORTH_STEPS)
+
+    def replay(device, direction, duration):
+        sample = next(stops, None)
+        if sample:
+            assert duration == round(1450 / MotionModel.WALK_SPEED)
+            ui.minimap.position = sample
+            return
+        ui.scale = 1. + coast / (duration * MotionModel.WALK_SPEED / 1000)
+        move(device, direction, duration)
+
+    guagua.walk_pulse.side_effect = replay
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    fix = view.leg(fix, guagua.TURNS[1])
+    assert fix and math.dist(fix.position, guagua.TURNS[1]) <= .3
+    # 18:54:54: the uncorrected 532ms step reached (-4.59,500.45).
+    assert guagua.walk_pulse.call_args_list[9].args[2] == 263
+    assert math.dist(NORTH_STEPS[-1], ui.positions[0]) <= 1.14
+    fix = view.leg(fix, guagua.TURNS[2])
+    assert fix and math.dist(fix.position, guagua.TURNS[2]) <= .3
+    assert math.dist(fix.position, guagua.FIRST[:2]) >= 6.75
+    ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', ['overrun', 'unsettled', 'wild', 'gate', 'hp_drop', 'stalled'])
+def test_12040_measured_coast_never_extends_a_checked_step_or_approves_a_single_stop(field, bad):
+    ui, spec = field
+    ui.minimap.position = NORTH_STEPS[-1]
+    ui.camera = 72.
+    view = guagua._Approach(ui, spec, ui.nav_walk(spec.plane))
+    view.overrun.extend([.54, .50, -.56, .58, .13])
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    guagua.walk_pulse.side_effect = None
+
+    def frames(**kw):
+        for i, point in enumerate(((-4.54, 499.85), (-4.59, 500.45))):
+            if i and bad == 'unsettled':
+                break
+            if i and bad == 'wild':
+                ui.field_kibo_plates.return_value = [object()]
+            if i and bad == 'gate':
+                ui.nav_gate_at.return_value = True
+            if i and bad == 'hp_drop':
+                ui.hp_ratio.return_value = .97
+            if bad != 'stalled':
+                ui.minimap.position = point if bad == 'overrun' else (-4.54, 499.85)
+            ui.device.image[160:260, 440:520] = 45 if i else 215
+            yield
+
+    ui.loop.side_effect = frames
+    assert not view.leg(fix, guagua.TURNS[1])
+    assert guagua.walk_pulse.call_count == 1
+    assert guagua.walk_pulse.call_args.args[2] == 263
+    ui.device.click.assert_not_called()
+    ui.read.assert_not_called()
+
+
 @pytest.mark.parametrize('p,rotation', [
     ((-5.96, 502.47), 160.), ((-5.89, 501.27), 139.), ((-10.13, 502.56), 42.),
     ((-4.7, 501.2), 145.), (guagua.TURNS[-1], None), (guagua.TURNS[-1], float('nan')),

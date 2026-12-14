@@ -1,5 +1,7 @@
 """Approach Guagua on the outside of the PL12040 fence before starting the timer."""
 import math
+from collections import deque
+from statistics import median
 
 import cv2
 import numpy as np
@@ -73,6 +75,7 @@ class _Approach:
         self.deadline = Timer(105.).start()
         self.hp = 0.
         self.previous = None
+        self.overrun = deque(maxlen=5)
 
     def _frame(self, talk):
         ui = self.ui
@@ -121,6 +124,7 @@ class _Approach:
                 gap = math.dist(start, end)
                 side = abs((end[0] - start[0]) * (p[1] - start[1]) - (end[1] - start[1]) * (p[0] - start[0]))
                 if math.dist(p, start) > limit or side > .6 * gap or math.dist(p, end) > gap + .15:
+                    logger.info(f'T26 pl=12040: step outside checked lane {start} -> {p}, limit={limit:.3f}m')
                     return None
                 if math.dist(p, end) > gap - .08:
                     last = None
@@ -150,10 +154,23 @@ class _Approach:
                     or self.deadline.reached()):
                 return None
             heading = angle_diff(bearing(p, end), fix.camera + GotoController.CONE_OFFSET)
-            walk_pulse(self.ui.device, heading, round(1000 * travel / MotionModel.WALK_SPEED))
+            # 18:54:37–50: three nominal 1.45m steps advanced 1.95–2.06m.
+            # From (-4.49,499.31) the final .69m input carried 1.14m.
+            # Shorten the hold only after repeated measured overruns.
+            # Preserve the original preflight and displacement ceiling.
+            hold = travel
+            if gap <= 2. and len(self.overrun) >= 3:
+                extra = median(self.overrun)
+                if extra >= .25:
+                    hold = min(travel, max(.18, gap - min(MotionModel.COAST_WALK, extra)))
+            duration = round(1000 * hold / MotionModel.WALK_SPEED)
+            walk_pulse(self.ui.device, heading, duration)
             fix = self.pair(p, end, limit)
             if not fix:
                 return None
+            if end == TURNS[1] and travel == 1.45 and hold == travel:
+                gain = gap - math.dist(fix.position, end)
+                self.overrun.append(gain - duration * MotionModel.WALK_SPEED / 1000)
         return None
 
     def talk(self, arrived):

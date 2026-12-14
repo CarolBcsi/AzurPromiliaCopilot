@@ -506,6 +506,7 @@ def test_pl20320_off_camera_win_requires_another_look_and_fresh_reads(monkeypatc
 @pytest.mark.parametrize('returns', [True, False])
 def test_pl11015_arrival_bars_delay_walking_but_cannot_authorize_fighting(monkeypatch, returns):
     ui, spec, fix, _ = _scene(monkeypatch, 11015)
+    ui._mg_camp_pursuit = None
     fix.position = (-274.7, -117.3)
     fix.camera = 120.
     clock = SimpleNamespace(now=0.)

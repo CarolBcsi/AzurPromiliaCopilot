@@ -23,7 +23,8 @@ def test_10105_single_lift_only_after_confirmed_landing(monkeypatch, clock, bad)
     monkeypatch.setattr(chick, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(chick, '_score', lambda *_: ui.score)
     monkeypatch.setattr(chick, 'walk_pulse', Mock())
-    monkeypatch.setattr(chick_airborne, 'air_state', lambda image: {1: 'airborne', 2: 'grounded'}.get(image[0, 0, 0]))
+    monkeypatch.setattr(chick_airborne, 'air_state',
+                        lambda image, **kw: {1: 'airborne', 2: 'grounded'}.get(image[0, 0, 0]))
     monkeypatch.setattr(chick_airborne, 'same_height', lambda *_: bad != 'dropped')
     original = ui.appear.side_effect
 
@@ -74,5 +75,47 @@ def test_10105_single_lift_only_after_confirmed_landing(monkeypatch, clock, bad)
     expected = 2 if bad in (None, 'no_progress', 'one_score', 'slower') else 1
     assert ui.device.click.call_args_list == [call(chick.CHICK_FLIGHT)] * expected
     assert result == (14 if bad in (None, 'first_score') else None)
+    chick.walk_pulse.assert_not_called()
+    ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'unchanged', 'late_score', 'one_score', 'lost', 'unknown', 'popup', 'moved', 'no_turn', 'one_fold',
+])
+def test_10105_turn_with_two_shaded_fold_views_does_not_award_a_seed(monkeypatch, clock, bad):
+    from tests.explore.test_chick_airborne import _shade
+
+    ui = _transformed()
+    spec = minigame_spec(10105)
+    monkeypatch.setattr(chick, '_score', lambda *_: ui.score)
+    monkeypatch.setattr(chick, 'walk_pulse', Mock())
+    original = ui.appear.side_effect
+
+    def frames(**kwargs):
+        for i, leaf in enumerate(('spread', 'spread', 'turn', 'spread', 'turn', 'fold', 'fold', 'spread', 'spread')):
+            clock.tick((.6, 1.1, .4, .65, .9, 2.4, .56, .8, .4)[i])
+            ui.index = i
+            ui.score = 12
+            if (i >= 7 and bad is None) or (i == 7 and bad == 'one_score') or (i == 4 and bad == 'late_score'):
+                ui.score = 13
+            if bad == 'unknown' and i == 2:
+                ui.score = None
+            ui.minimap.update.return_value = SimpleNamespace(
+                plane=spec.plane, position=(161.6 if i == 2 and bad == 'moved' else 161.2, -475.31),
+                camera=219., similarity=.97, inlier=.73, local=not (bad == 'lost' and i == 2))
+            image = _shade('turn' if bad == 'one_fold' and i == 6 else leaf)
+            image[407:417, 563:584] = i * 19
+            if bad == 'no_turn' and i == 2:
+                image[373:493, 548:732] = 12
+            ui.device.image = image
+            yield
+
+    ui.loop.side_effect = frames
+    ui.appear.side_effect = lambda b: (b == chick.POPUP_CONFIRM and bad == 'popup' and ui.index == 2) or original(b)
+    result = chick._pick_up(ui, spec, (161.336, -475.379, 138.116), 19, 12, 135.364, chick.Timer(150).start(),
+                            same_column=True, rising=True)
+    assert result == (13 if bad is None else None)
+    clicks = 0 if bad == 'popup' else 2 if bad in (None, 'unchanged', 'one_score') else 1
+    assert ui.device.click.call_args_list == [call(chick.CHICK_FLIGHT)] * clicks
     chick.walk_pulse.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()

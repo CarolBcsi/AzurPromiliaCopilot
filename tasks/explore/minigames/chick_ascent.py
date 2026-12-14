@@ -112,6 +112,28 @@ def ledge_view(first, second, before, after):
     return None
 
 
+def spread_above_ledge(history):
+    """Bridge exactly one spin frame between two verified spread views. No contact while sampling."""
+    from tasks.explore.minigames.chick_airborne import air_state, shade_lights
+
+    if len(history) != 3:
+        return None
+    (first, before, start), (_, turn, middle), (last, after, end) = history
+    if (not start < middle < end or not .4 <= end - start <= 1.65
+            or not all(f.camera is not None and 218. <= f.camera <= 222.
+                       and math.dist(f.position, (161.336, -475.379)) <= .28
+                       and math.dist(f.position, last.position) <= .15 for f, _, _ in history)
+            or air_state(turn, include_turn=True) != 'turning'):
+        return None
+    views = [shade_lights(image) for image in (before, turn, after)]
+    if not all(views):
+        return None
+    for light in zip(*views):
+        if np.ptp([p[0] for p in light]) > 6. or np.ptp([p[1] for p in light]) > 16.:
+            return None
+    return ledge_view(first, last, before, after)
+
+
 def landed_on_ledge(takeoff, first, second, before, after):
     from tasks.explore.minigames.chick_airborne import same_height
 

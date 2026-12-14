@@ -1,6 +1,8 @@
 """T05 变身菜鸡. Only advance through the seed course on observed collection progress."""
 import math
 import re
+import time
+from collections import deque
 
 from alasio.base.exception import GameStuckError, GameTooManyClickError
 from alasio.base.timer import Timer
@@ -467,6 +469,8 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
 
         roof = roof_stack(spec, target, remaining, height, total)
     last_view = takeoff = None
+    if ledge:
+        history = deque(maxlen=3)
     pulses = 0
     blocked = 0
     waypoints = list(via)
@@ -502,6 +506,12 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             continue
         prior, last = last, (fix, count)
         prior_view, view = view, camera_check.observe(ui, fix) if camera_check else None
+        if ledge and vertical is None:
+            if (prior is None or prior[1] != collected or count != collected
+                    or math.dist(prior[0].position, fix.position) > .5):
+                history.clear()
+            if count == collected:
+                history.append((fix, last_view, time.perf_counter()))
         if prior is None or prior[1] != count or math.dist(prior[0].position, fix.position) > .5:
             continue
         distance = math.dist(fix.position, target[:2])
@@ -561,9 +571,12 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             # A partial stack identifies the horizontal column, not which
             # layers were collected. Try the flight button once at that column.
             if ledge:
-                from tasks.explore.minigames.chick_ascent import ledge_view
+                from tasks.explore.minigames.chick_ascent import ledge_view, spread_above_ledge
 
                 takeoff = ledge_view(prior[0], fix, prior_image, last_view)
+                if takeoff is None:
+                    takeoff = spread_above_ledge(history)
+                history.clear()
             elif roof:
                 takeoff = roof_view(prior[0], fix, prior_image, last_view)
             if budget.reached() or not ui.appear(CHICK_FLIGHT):

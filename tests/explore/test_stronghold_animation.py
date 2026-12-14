@@ -11,6 +11,58 @@ from tests.explore.test_stronghold import _scene
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'combo', 'animation', 'no_objective', 'lost', 'north_wall', 'plate', 'special', 'gate',
+    'flying', 'popup', 'old', 'replaced', 'other_plane', 'another_watcher', 'raised', 'no_combo',
+])
+def test_11015_fading_combo_cannot_continue_the_pursuit(monkeypatch, bad):
+    from tasks.combat.field import FIELD_ENGAGE
+    from tasks.explore.minigames import stronghold_edge as edge
+
+    ui, spec, fix, _ = _scene(monkeypatch, 11015)
+    fix.position = (-277.7, -87.4) if bad == 'north_wall' else (-269.9, -117.3)
+    if bad == 'lost':
+        fix.local = False
+    if bad == 'other_plane':
+        fix.plane = 101000
+    other = object() if bad == 'another_watcher' else None
+    ui._mg_camp_pursuit = other
+    ui.is_in_main.return_value = bad != 'animation'
+    ui.is_combo.return_value = bad != 'no_combo'
+    ui.is_flying.return_value = bad == 'flying'
+    ui.is_mounted.return_value = False
+    ui.nav_gate_at.return_value = bad == 'gate'
+    ui.appear.side_effect = lambda button: bad == 'popup' if button == POPUP_CONFIRM else bad != 'no_objective'
+    ui.field_special_kibo.return_value = 'rare' if bad == 'special' else None
+    monkeypatch.setattr(edge, '_close_plate', lambda _: bad == 'plate')
+    times = iter((1., 1.65 if bad == 'old' else 1.1))
+    monkeypatch.setattr(edge, 'time', SimpleNamespace(monotonic=lambda: next(times)))
+
+    def fight(*, provoke, timeout, shiny_action):
+        assert not provoke and shiny_action == 'abort'
+        assert timeout == (FIELD_ENGAGE - 1. if bad == 'no_combo' else 24.)
+        if bad == 'raised':
+            raise RuntimeError
+        if bad == 'replaced':
+            ui.minimap.update.side_effect = lambda *a, **k: setattr(ui.device, 'image', ui.device.image.copy()) or fix
+        held = ui._mg_camp_pursuit.hold(ui, [] if bad == 'combo' else [object()])
+        assert held is (bad not in (None, 'no_combo'))
+        return 'timeout'
+
+    ui.field_fight.side_effect = fight
+    if bad == 'raised':
+        with pytest.raises(RuntimeError):
+            edge.guard_bout(ui, spec, 24.)
+    else:
+        expected = 'avoid' if bad in ('special', 'plate') else (
+            'timeout' if bad in (None, 'combo', 'animation', 'no_objective', 'old', 'replaced', 'no_combo') else FAILED)
+        assert edge.guard_bout(ui, spec, 24.) == expected
+    assert ui._mg_camp_pursuit is other
+    assert ui.control_release.called == (bad not in (None, 'no_combo', 'another_watcher', 'raised'))
+    ui.device.click.assert_not_called()
+    ui._mg_move_to.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
     None, 'not_clear', 'never_seen', 'missing', 'popup', 'late_popup', 'reward', 'dead', 'plate', 'special',
     'near', 'expired', 'late', 'gate', 'lost', 'global', 'weak', 'far', 'other', 'flying', 'mounted', 'already',
 ])
