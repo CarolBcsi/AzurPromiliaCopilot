@@ -312,6 +312,12 @@ def _start(ui, spec, dummy):
             return 'triggered'
         empty = empty + 1 if not row else 0
         if empty == 2 and not faced:
+            if spec.id == 20396 and game_lang() == 'cn':
+                from tasks.explore.minigames.scarecrow_entry import face_and_verify
+
+                result = face_and_verify(ui, spec, dummy, here)
+                if result is not None:
+                    return result
             ui._mg_face_nearby(dummy)
             faced = True
         previous = name
