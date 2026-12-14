@@ -65,7 +65,7 @@ def _close_plate(frame):
     return False
 
 
-def _purification_guard(ui, pair_spec=None):
+def _purification_guard(ui, pair_spec=None, landing=None):
     """Keep inputs off during even weak plate hits in the grey purification effect."""
     if ui.field_special_kibo() is not None:
         logger.warning('T03: special kibo in the protection radius, leaving')
@@ -74,9 +74,14 @@ def _purification_guard(ui, pair_spec=None):
     if not plates:
         return None
     frame = ui.device.image
-    if (getattr(frame, 'shape', None) != (720, 1280, 3)
-            or not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75)
-            or _close_plate(frame) or ui.appear(POPUP_CONFIRM)):
+    if (getattr(frame, 'shape', None) != (720, 1280, 3) or _close_plate(frame) or ui.appear(POPUP_CONFIRM)):
+        return SKIP
+    if landing is not None:
+        from tasks.explore.minigames.purification_mist import landing_flash
+
+        if landing_flash(ui, landing, plates):
+            return 'wait_landing'
+    if not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75):
         return SKIP
     if len(plates) != 1:
         if pair_spec is not None and len(plates) == 2:
@@ -127,6 +132,7 @@ def _observe(ui, waves, opening=False, arrival=False, spec=None):
     turns = 0
     blocked = False
     pair_seen = False
+    landing_pause = None
     clear_frames = 0
     last_sample = None
     timeout = 18. if opening else (12. if waves else 5.)
@@ -134,14 +140,29 @@ def _observe(ui, waves, opening=False, arrival=False, spec=None):
     # Discarding the first meant only the following empty frames agreed.
     for _ in ui.loop(skip_first=arrival, timeout=timeout):
         if not ui.is_in_main():
-            if pair_seen:
+            if pair_seen or landing_pause is not None:
                 return SKIP, None
             previous = None
             clear_frames = 0
             continue
         if waves:
             pair_spec = spec if opening and waves == 3 and (pair_seen or previous == ('quiet', 0)) else None
-            guard = _purification_guard(ui, pair_spec)
+            landing = None
+            if (opening and waves == 3 and not turns and not pair_seen and landing_pause is None
+                    and spec is not None and spec.id in (20126, 20128) and time.monotonic() - started <= 6.
+                    and previous == ('quiet', 0 if spec.id == 20126 else None)):
+                landing = spec
+            guard = _purification_guard(ui, pair_spec, landing)
+            if landing_pause is not None and guard is not None:
+                return SKIP, None
+            if guard == 'wait_landing':
+                from tasks.explore.minigames.purification_mist import LandingPause
+
+                landing_pause = LandingPause(ui.device.image)
+                logger.info(f'T03 pl={spec.id}: waiting for the landing effect to clear')
+                previous = None
+                blocked = True
+                continue
             if guard == SKIP:
                 logger.warning('T03: protected kibo or plate detected, leaving')
                 return SKIP, None
@@ -170,7 +191,13 @@ def _observe(ui, waves, opening=False, arrival=False, spec=None):
             blocked = True
             clear_frames = 0
             continue
-        if waves and blocked:
+        if landing_pause is not None:
+            check = landing_pause.check(ui, spec)
+            if check == SKIP:
+                return SKIP, None
+            if check == 'wait':
+                continue
+        elif waves and blocked:
             if ui.appear(POPUP_CONFIRM):
                 return SKIP, None
             sample = ui.device.image[60:600:8, 150:1100:8]
@@ -189,6 +216,8 @@ def _observe(ui, waves, opening=False, arrival=False, spec=None):
             total = OCR_WAVE_TOTAL.ocr_single_line(ui.device.image).strip()
             if total != str(waves) or not current.isdecimal() or int(current) > waves:
                 # Never interpret a lost digit as the end of the challenge.
+                if landing_pause is not None:
+                    return SKIP, None
                 previous = None
                 continue
             cleared = int(current)
@@ -203,11 +232,14 @@ def _observe(ui, waves, opening=False, arrival=False, spec=None):
             # (PL10044, revisited after opening its chest). Wait for the wave objective.
             previous = None
             continue
-        if pair_seen and cleared != 0:
+        if (pair_seen or landing_pause is not None) and cleared != 0:
             return SKIP, None
         state = ('combat' if combat else 'quiet', cleared)
         if previous == state:
             pair_seen = False
+            if landing_pause is not None:
+                landing_pause = None
+                blocked = False
             elapsed = time.monotonic() - started
             if opening and cleared is None and elapsed < 4.5:
                 # The landing and 3D field transition precede the wave objective.
@@ -1159,7 +1191,7 @@ def clear_camp(ui, spec):
     # starting another fight, camera search or approach beyond the deadline.
     while returned or time.monotonic() < deadline:
         opening = bool(waves and not fights and not checked)
-        if opening and spec.id == 20126 and game_lang() == 'cn':
+        if opening and spec.id in (20126, 20128) and game_lang() == 'cn':
             state, cleared = _observe(ui, waves, opening, arrival, spec)
         else:
             state, cleared = _observe(ui, waves, opening, arrival)

@@ -251,6 +251,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
     def route_walk(self, via, stop, threshold=None, height=None):
         target = getattr(stop, 'target', None)
         vars(self).pop('_wind_node_review', None)
+        if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 16 and target.ref == 10222
+                and not via and threshold is None and height is None and game_lang() == 'cn'):
+            from tasks.explore.minigames.totem_flight import staged_totem_flight
+
+            arrival = staged_totem_flight(self, stop, super().route_walk)
+            if arrival is not None:
+                return arrival
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 6 and target.ref == 10113
                 and game_lang() == 'cn' and threshold is None and height is None):
             from tasks.explore.minigames.wind_contact import checked_by_node

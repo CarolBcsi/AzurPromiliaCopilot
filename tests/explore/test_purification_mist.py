@@ -1,0 +1,227 @@
+"""Reproduce the two landing flashes from geometry and colour, with no private images."""
+from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import numpy as np
+import pytest
+
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
+from tasks.explore.minigames import camps
+from tasks.explore.minigames import purification_mist as mist
+from tasks.explore.minigames.data import minigame_spec
+from tasks.map.world.world import SKIP
+
+
+def _flash(pl):
+    a = np.zeros((720, 1280, 3), np.uint8)
+    if pl == 20126:
+        a[182:211, 699:789] = (76, 91, 128)
+        a[196:200, 772:776] = (120, 135, 174)
+        a[205:208, 784:787] = (133, 149, 189)
+        a[206, 785:787] = (184, 209, 250)
+    else:
+        a[106:135, 267:357] = (74, 90, 130)
+        a[120:126, 339:342] = (145, 161, 202)
+        a[108:137, 435:525] = (91, 105, 145)
+        a[121:129, 508:513] = (144, 156, 196)
+        a[122:124, 508:513] = (207, 220, 247)
+        a[205:234, 692:782] = (76, 91, 127)
+        a[216:220, 756:758] = (110, 125, 163)
+    return a
+
+
+@pytest.fixture(params=[20126, 20128])
+def arrival(request, monkeypatch):
+    pl = request.param
+    ui = Mock()
+    spec = minigame_spec(pl)
+    ui.device.image = _flash(pl)
+    position, angle, centres = mist._LANDINGS[pl]
+    fix = SimpleNamespace(plane=101000, position=position, camera=angle, local=True, similarity=.978, inlier=.68)
+    ui.minimap.update.return_value = fix
+    ui.field_special_kibo.return_value = None
+    ui.plates = [SimpleNamespace(icon=p, similarity=.707) for p in centres]
+    ui.field_kibo_plates.return_value = ui.plates
+    ui.is_in_main.return_value = True
+    for fn in (ui.is_field_combat, ui.is_combo, ui.is_auto_fighting, ui.is_mounted, ui.is_flying,
+               ui.is_field_locked_on, ui.nav_gate_at):
+        fn.return_value = False
+    ui.hud = pl == 20126
+    ui.popup = None
+    ui.appear.side_effect = lambda button, **kw: button == ui.popup or (button == mist.MG_SUBMAP_CHALLENGE_CHECK
+                                                                        and ui.hud)
+    ui.now = 0.
+    clock = SimpleNamespace(monotonic=lambda: ui.now)
+    monkeypatch.setattr(camps, 'time', clock)
+    monkeypatch.setattr(mist, 'time', clock)
+    monkeypatch.setattr(mist, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(camps.OCR_WAVE_CURRENT, 'ocr_single_line', Mock(return_value='0'))
+    monkeypatch.setattr(camps.OCR_WAVE_TOTAL, 'ocr_single_line', Mock(return_value='3'))
+    yield ui, spec, fix
+    for fn in (ui.device.click, ui.camera_set, ui._mg_move_to, ui.field_attack, ui.interact_until_gone,
+               ui._mg_claim_all_rewards):
+        fn.assert_not_called()
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'other', 'stale', 'jp', 'position', 'angle', 'weak', 'plane', 'global', 'gate', 'popup', 'reward',
+    'bar', 'boss', 'combo', 'auto', 'battle', 'mounted', 'flying', 'lock', 'special', 'close', 'hud', 'strong',
+    'missing_icon', 'other_hit', 'shift', 'duplicate', 'cyan', 'level', 'glyph', 'flat',
+])
+def test_suspect_plates_can_only_start_a_pause_in_the_measured_view(arrival, monkeypatch, bad):
+    ui, spec, fix = arrival
+    p = ui.plates[0]
+    x, y = p.icon
+    if bad == 'other':
+        spec = minigame_spec(20127)
+    if bad == 'stale':
+        spec = replace(spec, objects=spec.objects[:-1])
+    if bad == 'jp':
+        monkeypatch.setattr(mist, 'game_lang', lambda: 'jp')
+    if bad == 'position':
+        fix.position = fix.position[0] + .5, fix.position[1]
+    if bad == 'angle':
+        fix.camera += 20
+    if bad == 'weak':
+        fix.inlier = .55
+    if bad == 'plane':
+        fix.plane = 100000
+    if bad == 'global':
+        fix.local = False
+    if bad == 'gate':
+        ui.nav_gate_at.return_value = True
+    if bad == 'popup':
+        ui.popup = POPUP_CONFIRM
+    if bad == 'reward':
+        ui.popup = GET_REWARD
+    if bad == 'bar':
+        monkeypatch.setattr(mist, 'enemy_bars', lambda _: [1])
+    if bad == 'boss':
+        monkeypatch.setattr(mist, 'boss_hp_ratio', lambda _: .9)
+    if bad == 'combo':
+        ui.is_combo.return_value = True
+    if bad == 'auto':
+        ui.is_auto_fighting.return_value = True
+    if bad == 'battle':
+        ui.is_field_combat.return_value = True
+    if bad == 'mounted':
+        ui.is_mounted.return_value = True
+    if bad == 'flying':
+        ui.is_flying.return_value = True
+    if bad == 'lock':
+        ui.is_field_locked_on.return_value = True
+    if bad == 'special':
+        ui.field_special_kibo.return_value = 'rare'
+    if bad == 'close':
+        monkeypatch.setattr(camps, '_close_plate', lambda _: True)
+    if bad == 'hud':
+        ui.hud = not ui.hud
+    if bad == 'strong':
+        p.similarity = .8
+    if bad == 'missing_icon':
+        del p.icon
+    if bad == 'other_hit':
+        ui.plates.append(SimpleNamespace(icon=(560, 182), similarity=.712))
+    if bad == 'shift':
+        p.icon = x + 7, y
+    if bad == 'duplicate':
+        ui.plates.append(p)
+    if bad == 'cyan':
+        ui.device.image[y-2:y+4, x+5] = (37, 171, 235)
+    if bad == 'level':
+        ui.device.image[y-5:y+5, x-45:x-29] = (235, 243, 250)
+    if bad == 'glyph':
+        ui.device.image[y:y+2, x:x+2] = 241
+    if bad == 'flat':
+        ui.device.image[y-14:y+15, x-75:x+15] = (74, 91, 126)
+    result = camps._purification_guard(ui, landing=spec)
+    if bad == 'flat' and spec.id == 20126:
+        # A featureless patch without cyan or highlights follows the existing weak-hit path.
+        assert result == camps._purification_guard(ui) == 'wait'
+    else:
+        assert result == (SKIP if bad else 'wait_landing')
+    ui.field_fight.assert_not_called()
+
+
+@pytest.mark.parametrize('event', [
+    'clean', 'one_hit', 'no_prior', 'not_opening', 'late', 'persistent', 'missing', 'changed', 'frozen', 'repeat',
+    'stale', 'masked', 'combat_before', 'lock', 'special', 'wild', 'close', 'dialog', 'off_world', 'missing_total',
+    'off_site', 'short',
+])
+def test_three_clean_frames_then_two_new_zero_wave_reads(arrival, monkeypatch, event):
+    ui, spec, fix = arrival
+    ui.field_fight.return_value = 'avoid'
+    was_hud = ui.hud
+    reads = []
+    flash = ui.device.image.copy()
+
+    def frames(**kw):
+        assert kw['timeout'] == (12. if event == 'not_opening' else 18.)
+        for i in range(1 if event == 'no_prior' else 0, 6 if event == 'short' else 7):
+            ui.i = i
+            ui.now = i * .45 if event != 'late' or i == 0 else i + 6.
+            ui.device.image = flash.copy() if i == 1 else np.zeros_like(flash)
+            shade = 0 if event == 'frozen' else 60 if event == 'repeat' and i == 6 else i * 30
+            ui.device.image[120:180, 640:690] = shade
+            ui.hud = was_hud if i <= 1 else event != 'missing'
+            ui.is_combo.return_value = (event == 'combat_before' and i == 0) or (i >= 5 and event != 'missing')
+            ui.field_kibo_plates.return_value = ui.plates[:1] if i == 1 and event == 'one_hit' else (
+                ui.plates if i == 1 or i == 2 and event == 'persistent' else [])
+            if event == 'masked' and i == 1:
+                ui.device.image[120:124, 340:345] = 255
+                ui.device.image[196:200, 772:776] = 255
+            if i == 4:
+                if event == 'special':
+                    ui.field_special_kibo.return_value = 'special'
+                if event == 'lock':
+                    ui.is_field_locked_on.return_value = True
+                if event == 'wild':
+                    ui.field_kibo_plates.return_value = [SimpleNamespace(icon=(510, 122), similarity=.91)]
+                if event == 'close':
+                    monkeypatch.setattr(camps, '_close_plate', lambda _: True)
+                if event == 'dialog':
+                    ui.popup = POPUP_CONFIRM
+                if event == 'off_world':
+                    ui.is_in_main.return_value = False
+                if event == 'stale':
+                    fix.local = False
+                if event == 'off_site':
+                    fix.position = spec.pos[:2]
+            ui.field_fight.assert_not_called()
+            yield None
+
+    def current(_):
+        reads.append(ui.i)
+        return '1' if event == 'changed' and ui.i >= 5 else '0'
+
+    ui.loop.side_effect = frames
+    camps.OCR_WAVE_CURRENT.ocr_single_line.side_effect = current
+    camps.OCR_WAVE_TOTAL.ocr_single_line.side_effect = lambda _: '' if event == 'missing_total' and ui.i >= 5 else '3'
+    if event == 'not_opening':
+        assert camps._observe(ui, 3, False, False, spec) == (SKIP, None)
+    else:
+        assert camps.clear_camp(ui, spec) == SKIP
+    if event in ('clean', 'one_hit'):
+        assert reads[-3:] == [2, 5, 6]
+        ui.field_fight.assert_called_once_with(provoke=False, timeout=100, shiny_action='abort')
+    else:
+        ui.field_fight.assert_not_called()
+
+
+def test_header_after_three_seconds_cannot_clear_a_pre_wave_flash(monkeypatch):
+    ui = Mock()
+    spec = minigame_spec(20128)
+    ui.device.image = _flash(spec.id)
+    ui.is_field_combat.return_value = ui.is_combo.return_value = ui.is_auto_fighting.return_value = False
+    ui.appear.return_value = False
+    monkeypatch.setattr(mist, '_at_landing', lambda *a: True)
+    monkeypatch.setattr(mist, 'time', SimpleNamespace(monotonic=lambda: 0.))
+    pause = mist.LandingPause(ui.device.image)
+    assert pause.check(ui, spec) == 'wait'
+    monkeypatch.setattr(mist, 'time', SimpleNamespace(monotonic=lambda: 3.1))
+    ui.appear.return_value = True
+    assert pause.check(ui, spec) == SKIP
+    ui.device.click.assert_not_called()
+    ui.field_fight.assert_not_called()
