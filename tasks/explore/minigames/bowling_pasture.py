@@ -100,15 +100,16 @@ class PastureAim:
         self.tracking = False
         self.edge = False
         self.twilight = False
+        self.daylight = False
 
     def observe(self, image, correction=None):
         from tasks.explore.minigames.bowling import _night_hits
 
-        hits = [] if self.twilight else _night_hits(image, 20203)
+        hits = [] if self.twilight or self.daylight else _night_hits(image, 20203)
         if self.layout and len(hits) >= 3:
             self.tracking = True
         pose = _pose(self.layout, hits)
-        if correction is None and (self.edge or (self.target is None and pose is None)):
+        if correction is None and not self.daylight and (self.edge or (self.target is None and pose is None)):
             pose = _edge_pose(self.layout, image, hits)
             if pose is not None:
                 self.edge = self.tracking = True
@@ -118,12 +119,18 @@ class PastureAim:
             pose = twilight_pose(self.layout, image)
             if pose is not None:
                 self.twilight = self.tracking = True
+        if self.layout and (self.daylight or (not hits and not self.tracking and pose is None)):
+            from tasks.explore.minigames.bowling_daylight import daylight_pose
+
+            pose = daylight_pose(self.layout, image, after_turn=correction is not None)
+            if pose is not None:
+                self.daylight = self.tracking = True
         if pose is None:
             return None
         yaw, bearings = pose
         sample = image[230:560:5, 40:1160:5]
         if self.sample is not None and (np.array_equal(sample, self.sample) or (
-                (self.edge or self.twilight)
+                (self.edge or self.twilight or self.daylight)
                 and np.count_nonzero(cv2.absdiff(sample, self.sample).max(axis=2) > 20) < 8)):
             return None
         self.sample = sample.copy()
@@ -154,7 +161,7 @@ class PastureAim:
                     return None
             elif correction[3] >= 0. or abs(x - 640) > 14:
                 return None
-        if self.twilight:
+        if self.twilight or self.daylight:
             # Only a small pan followed by a fresh fit of all six warm
             # rims on the same axis can reach the two-frame launch check.
             if correction is None:

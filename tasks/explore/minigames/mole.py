@@ -32,6 +32,7 @@ from module.base.lang import game_lang
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.camps import _close_plate
+from tasks.explore.minigames.cloud_readings import StableDigits
 from tasks.map.control.joystick import walk_pulse
 from tasks.map.control.waypoint import GotoController, MotionModel
 from tasks.map.resource.resource import angle_diff, bearing
@@ -61,6 +62,31 @@ _Y, _X = np.ogrid[-30:30, -30:30]
 _R2 = _X * _X + _Y * _Y
 _RIM = (26**2 <= _R2) & (_R2 <= 28**2)
 _FILL = (20**2 <= _R2) & (_R2 <= 23**2)
+
+
+class _MoleScore(StableDigits):
+    """Compare both opaque panels. Only reuse a twice-read, unchanged score between strikes."""
+
+    def _marks(self, image):
+        if getattr(image, 'shape', None) != (720, 1280, 3) or image.dtype != np.uint8:
+            return None
+        # Ignore the separator, which shows the moving world through its background.
+        digits = np.hstack((image[111:152, 566:625], image[111:152, 652:711])).min(axis=2)
+        strokes = cv2.inRange(digits, 0, 150)
+        for side in (slice(None, 59), slice(59, None)):
+            if digits[:, side].std() < 45. or not 320 <= cv2.countNonZero(strokes[:, side]) <= 1000:
+                return None
+        return digits, strokes
+
+    def current(self, image, now, score, goal, attempted):
+        if attempted or game_lang() != 'cn':
+            self.clear()
+            return OCR_MOLE_GOAL.ocr_single_line(image)
+        result = self.read(image, now, lambda: OCR_MOLE_GOAL.ocr_single_line(image))
+        if result != (score, goal - score, goal):
+            # Invalid reads and a potential point always need a fresh confirmation.
+            self.clear()
+        return result
 
 
 def _sunlit_targets(gray):
@@ -615,6 +641,7 @@ def _play(ui, spec, holes):
     goal = int(params['tier3'])
     limit = int(params['challengeTime'])
     score = 0
+    digits = _MoleScore()
     previous = None
     attempted = False
     confirmed = False
@@ -632,6 +659,7 @@ def _play(ui, spec, holes):
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_field_combat():
             return FAILED
         if not _round_hud(ui, spec):
+            digits.clear()
             if plaza is not None:
                 plaza.reset_pair()
             if _clock_only(ui):
@@ -691,7 +719,7 @@ def _play(ui, spec, holes):
                     continue
             logger.info(f'T24 pl={spec.id}: lock, enemy or mount visible, stopping without a strike')
             return SKIP
-        current, _, total = OCR_MOLE_GOAL.ocr_single_line(ui.device.image)
+        current, _, total = digits.current(ui.device.image, now, score, goal, attempted)
         if total != goal or current < score or current > goal:
             if plaza is not None:
                 plaza.reset_pair()

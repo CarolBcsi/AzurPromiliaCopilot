@@ -83,6 +83,14 @@ def remember_opening(ui, spec, fix):
         origin, expected = (393.2, 289.82), 52.
         # Two groups, offset from the middle by 8° on either side.
         request = (angle_diff(direction, angle) + 8.) / 1.42 - 70.
+    elif (math.dist(fix.position, (98.22, 813.69)) <= .30
+          and abs(angle_diff(angle, 81.)) <= 3. and abs(angle_diff(fix.camera, 81.)) <= 3.):
+        # 21:55:23: the initial view faced the hay bale and city at
+        # 81°. A positive sweep took the field behind the large tree.
+        request = angle_diff(direction, angle) / 1.42
+        if -56. <= request <= -50.:
+            ui._bowling_opening = _Opening(spec.id, request, time.monotonic(), _scene(image))
+        return
     elif math.dist(fix.position, (99.67, 812.23)) <= .35:
         # 19:02: the approach from the south faces 27°. A 35° right
         # sweep would turn away from the barrels at 5.6° into the trees.

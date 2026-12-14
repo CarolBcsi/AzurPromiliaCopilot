@@ -52,6 +52,35 @@ def _guard_view(ui, spec, walk, fix, trigger, guard, cage):
     return True
 
 
+def _settled_west(ui, walk, anchor, fix):
+    """The PL20399 west approach can finish coasting before the first camera movement."""
+    from tasks.explore.minigames.cage_fris import WEST
+    from tasks.explore.minigames.cage_route import _floor
+
+    p = fix.position
+    # 21:47:23: after reading both 0/1 labels, the player stopped at
+    # (904.74,1082.48). Both fixes stayed on the checked 1.65m pad.
+    tracked = ui.nav_height_here(p)
+    if (math.dist(anchor, (903.30, 1081.61)) > .32 or math.dist(p, (904.74, 1082.48)) > .32
+            or max(math.dist(q, WEST) for q in (anchor, p)) > 1.65
+            or not 1.2 <= math.dist(anchor, p) <= 1.95
+            or not (fix.similarity >= .92 and fix.inlier >= .58 and abs(angle_diff(fix.camera, 52.)) <= 6.)
+            or tracked is None or ui.joystick.is_down or ui.nav_interrupted()):
+        return False
+    levels = _floor(walk.mesh, anchor), _floor(walk.mesh, p)
+    if None in levels or not abs(levels[0]-levels[1]) <= .55 or not abs(levels[1]-tracked) <= 1.25:
+        return False
+    for a, b, heights in ((anchor, p, levels), (p, anchor, levels[::-1])):
+        line = walk.line(a, b)
+        if (line.water or line.steep or line.is_blocked or ui.nav_gate_at(101000, a)
+                or not ui.nav_flight_clear_of_gates(101000, a, b)):
+            return False
+        path = walk.mesh.route(a, b, heights=heights, radius=.1)
+        if path.status != 'mesh' or path.points != [b] or hasattr(path.points[0], 'kind'):
+            return False
+    return True
+
+
 def review_first_contact(ui, spec, cage, deadline):
     """Only turn toward the first group from two quiet views. Never provoke, walk or claim here."""
     from tasks.explore.minigames import escort
@@ -70,6 +99,8 @@ def review_first_contact(ui, spec, cage, deadline):
         return FAILED
     until = min(deadline, escort.time.monotonic() + 8.)
     previous = turned = anchor = None
+    resampled = False
+    arrival_hp = None
     for _ in ui.loop(skip_first=False, timeout=(8., 2)):
         image = ui.device.image
         if (escort.time.monotonic() >= until or getattr(image, 'shape', None) != (720, 1280, 3)
@@ -84,13 +115,26 @@ def review_first_contact(ui, spec, cage, deadline):
             return FAILED
         if anchor is None:
             anchor = fix.position
-        if math.dist(anchor, fix.position) > .35:
-            return FAILED
+            arrival_hp = ui.hp_ratio()
         error = angle_diff(bearing(fix.position, guard), fix.camera)
         bars = enemy_bars(image)
         if any(b.y <= ENEMY_TOP_BAR_Y for b in bars):
             return FAILED
         fighting = ui.is_field_combat() or ui.is_combo()
+        if math.dist(anchor, fix.position) > .35:
+            if (spec.id != 20399 or turned is not None or resampled or not previous or previous[1]
+                    or fighting or bars or ui.is_auto_fighting() or ui.is_field_locked_on()
+                    or not arrival_hp <= ui.hp_ratio() <= 1.
+                    or abs(angle_diff(previous[2], fix.camera)) > 6.
+                    or not _settled_west(ui, walk, anchor, fix)):
+                return FAILED
+            # Discard both the pre-coast fix and its counter evidence.
+            # Require two new quiet observations before looking at the guards.
+            resampled, anchor, previous = True, fix.position, None
+        if (resampled and turned is None
+                and (fighting or bars or ui.is_auto_fighting() or ui.is_field_locked_on()
+                     or ui.joystick.is_down or ui.nav_interrupted() or not arrival_hp <= ui.hp_ratio() <= 1.)):
+            return FAILED
         close = any(b.h > FAR_BAR_HEIGHT or b.y >= 300 for b in bars)
         active = fighting and close
         if (not active and (fighting or bars or ui.is_auto_fighting() or ui.is_field_locked_on())

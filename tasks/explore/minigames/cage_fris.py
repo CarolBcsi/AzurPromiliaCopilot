@@ -93,10 +93,21 @@ def approach_fris(ui, stop, route_walk):
     eastbound = target.ref == 20399
     origin, radius, pad = ((ALTAR, 10., cage_entrance.PAD) if eastbound
                            else (cage_entrance.PAD, 8., cage_north.PAD))
+    # 21:47:39: the planner teleported back to the altar instead of
+    # starting this leg at the previous cage. Its direct line passes
+    # 7.23m from group 6245, inside the existing patrol clearance.
+    from_altar = (not eastbound and ui.minimap.position is not None
+                  and math.dist(ui.minimap.position, ALTAR) <= 2.25)
+    if from_altar:
+        origin, radius = ALTAR, 2.25
     spec = minigame_spec(target.ref)
     if (target.position != pad or ui.minimap.position is None or not math.dist(ui.minimap.position, origin) <= radius
-            or not spec or target != cage_entrance.entrance_target(ui, spec.to_route_target())):
+            or not spec):
         return None
+    if target != cage_entrance.entrance_target(ui, spec.to_route_target()):
+        # A newly closed route to the northern pad must not silently
+        # hand the known hazardous altar diagonal to the default flyer.
+        return 'stuck' if from_altar else None
     walk = ui.nav_walk(PLANE)
     if getattr(walk, 'mesh', None) is None or walk.mesh.tags is None or walk.mesh.vertex_y is None:
         return 'stuck'
@@ -122,6 +133,9 @@ def approach_fris(ui, stop, route_walk):
         # the bank, then make an independent eastbound approach.
         around = [o.position for o in objects if math.dist(BANK, o.position) <= 40.]
         y = _flight(ui, walk, start, BANK, around)
+        if from_altar and (not 51. <= bearing(start, BANK) <= 57.
+                           or _flank_clearance(start, BANK, near + around) < 14.):
+            return 'stuck'
         if (y is None or not abs(y-177.27) <= .2 or not _clear_pad(walk, BANK, y)
                 or not _level_passage_pad(walk.mesh, BANK, y)
                 or any(math.dist(BANK, p) < 14. for p in around)
