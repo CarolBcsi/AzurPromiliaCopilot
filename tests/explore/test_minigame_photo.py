@@ -545,7 +545,7 @@ def test_pl10149_align_before_auto_glide_and_check_near_landing(monkeypatch, ali
     pulse.assert_not_called()
 
 
-@pytest.mark.parametrize('bad', ['none', 'missing', 'single', 'drift', 'stale', 'combat', 'initial'])
+@pytest.mark.parametrize('bad', ['none', 'missing', 'single', 'drift', 'stale', 'combat', 'initial', 'overshoot'])
 def test_pl10148_turn_once_after_two_occluded_frames_and_reacquire(monkeypatch, bad):
     from unittest.mock import MagicMock
 
@@ -568,11 +568,13 @@ def test_pl10148_turn_once_after_two_occluded_frames_and_reacquire(monkeypatch, 
     visible[360:380, 724:764] = (101, 173, 247)
 
     def frames(**kw):
-        turned = ui.camera_set.called
+        turned = ui.joystick.camera_turn.called
         position = (-399.61, 172.35) if turned else ui.minimap.position
         if turned and bad == 'drift':
             position = (-400.11, 170.97)
         camera = 160.8 if turned and bad != 'stale' else 181.6
+        if turned and bad == 'overshoot':
+            camera = 138.9
         ui.minimap.update.return_value = SimpleNamespace(position=position, camera=camera,
                                                          similarity=.94, inlier=.8, local=True)
         for i in range(2):
@@ -585,10 +587,11 @@ def test_pl10148_turn_once_after_two_occluded_frames_and_reacquire(monkeypatch, 
     pulse = MagicMock()
     monkeypatch.setattr(joystick, 'walk_pulse', pulse)
     assert photo.step_to_platform_beam(ui, spec, spec.pos, continuing=bad != 'initial') is (bad == 'none')
+    ui.camera_set.assert_not_called()
     if bad == 'initial':
-        ui.camera_set.assert_not_called()
+        ui.joystick.camera_turn.assert_not_called()
     else:
-        ui.camera_set.assert_called_once_with(pytest.approx(160.6), threshold=4, trials=3)
+        ui.joystick.camera_turn.assert_called_once_with(pytest.approx(-14.7))
     if bad == 'none':
         pulse.assert_called_once_with(ui.device, pytest.approx(24.7, abs=.5), 325)
     else:

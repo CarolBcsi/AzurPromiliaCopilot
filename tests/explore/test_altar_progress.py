@@ -32,6 +32,53 @@ def test_altar_goal_labels_agree_with_the_child_spawners_on_every_board():
                 assert goal == '修复石柱'
 
 
+@pytest.mark.parametrize('bad', [
+    None, 'short', 'other', 'title', 'next_row', 'side', 'unrelated', 'missing', 'one', 'height', 'jp', 'combat',
+])
+def test_10199_remote_distance_above_the_activation_row(monkeypatch, bad):
+    import numpy as np
+
+    from tasks.explore.minigames import cage_route
+    from tasks.map.route.walk import load_walk
+
+    spec = minigame_spec(10199)
+    ui = _ui(spec)
+    origin = spec.object_world_pos(spec.objects_by_tag('main')[0])
+    ui.loop = lambda **kw: range(1 if bad == 'one' else 2)
+    ui.nav_walk = load_walk
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.appear = lambda *a, **k: False
+    ui.camera_set = ui._mg_face_nearby = MagicMock()
+    ui.is_auto_fighting = ui.is_combo = ui.is_mounted = ui.is_flying = lambda: False
+    ui.field_kibo_plates = lambda: []
+    ui.is_field_combat = lambda: bad == 'combat'
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=(214.24, -322.72), plane=spec.plane, local=True, similarity=.98, inlier=.65)
+    monkeypatch.setattr(altar, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    if bad == 'height':
+        monkeypatch.setattr(cage_route, '_floor', lambda *args: 134.)
+    rows = [_row('开启', (808, 364)), _row('363m', (963, 213))]
+    if bad == 'short':
+        rows[1].ocr_text = '2m'
+    if bad == 'other':
+        rows.append(_row('调查', (803, 420)))
+    if bad == 'title':
+        rows[1].ocr_text = '任务'
+    if bad == 'next_row':
+        rows[1].center = (963, 321)
+    if bad == 'side':
+        rows[0].center = (846, 361)
+    if bad == 'unrelated':
+        rows[0].ocr_text = '开启宝箱'
+    if bad == 'missing':
+        rows.pop(0)
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows[::-1])
+    assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is (bad is None)
+    assert ui.clicks == (['开启'] if bad is None else [])
+    if bad is None:
+        ui.camera_set.assert_not_called()
+
+
 def test_three_independent_counters_are_order_insensitive_and_can_split():
     goals = altar.repair_goals(minigame_spec(10200))
     rows = [_row('修复石柱 0/1'), _row('击败守卫怪物修复石柱（1／1）'),
@@ -50,6 +97,36 @@ def test_jp_aggregate_and_individual_labels_survive_the_region_upgrade():
     assert altar.repair_progress(rows, goals) == (2, {0, 1})
     assert altar.repair_progress([_row('石柱を修復する 2/3')], goals) == (2, set())
     assert altar.repaired([_row('石柱を修復する 13/3')]) is None
+
+
+@pytest.mark.parametrize('bad', [
+    None, 'normal', 'other', 'missing', 'wrong_row', 'aggregate', 'one', 'popup', 'jp', 'weak', 'conflicting',
+])
+def test_10194_white_header_still_needs_two_complete_split_objective_reads(monkeypatch, bad):
+    spec = minigame_spec(10194)
+    ui = _ui(spec)
+    ui.loop = lambda **kwargs: range(1 if bad == 'one' else 2)
+    ui.appear = lambda a, **kw: (a == altar.MG_SUBMAP_CHALLENGE_CHECK and bad == 'normal'
+                                 or a == altar.POPUP_CONFIRM and bad == 'popup')
+    ui.match_white = MagicMock(return_value=bad != 'weak')
+    monkeypatch.setattr(altar, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
+    goals = altar.repair_goals(spec)
+    data = [_row(title + '0/1', (128, y)) for title, y in zip(goals, (259, 285, 312))]
+    if bad == 'missing':
+        data.pop()
+    if bad == 'aggregate':
+        data = [_row('修复石柱0/3')]
+    if bad == 'wrong_row':
+        data[1].center = (128, 311)
+    if bad == 'conflicting':
+        data.append(_row('修复石柱1/3'))
+    if bad == 'other':
+        goals = altar.repair_goals(minigame_spec(10200))
+    monkeypatch.setattr(altar.OCR_ALTAR_GOALS, 'detect_and_ocr', lambda _: data)
+    assert altar._count(ui, goals=goals) == (0 if bad in (None, 'normal') else None)
+    if bad is None:
+        ui.match_white.assert_called_with(altar.MG_SUBMAP_CHALLENGE_CHECK, threshold=215, similarity=.89)
+    assert not ui.clicks
 
 
 @pytest.mark.parametrize('pl,here', [(10200, (-531.03, -26.72)), (10199, (214.2, -322.7))])

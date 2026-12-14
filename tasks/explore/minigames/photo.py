@@ -395,7 +395,12 @@ def step_to_platform_beam(ui, spec, target, *, continuing=False):
             return False
         view = (fix.camera - 21.) % 360.
         logger.info(f'T21 pl={spec.id}: look around the character, camera={view:.0f}')
-        if not ui.camera_set(view, threshold=4, trials=3):
+        if recovery_plane is not None:
+            # At 10:27 the same stale cone caused two -15° drags
+            # before the first turn was visible. The view then went
+            # to 139° and the beam was behind the skill buttons.
+            ui.joystick.camera_turn(-14.7)
+        elif not ui.camera_set(view, threshold=4, trials=3):
             return False
         before = fix.position
         fix, beam = _observe_platform_beam(ui, target, radius, recovery_plane=recovery_plane)
@@ -677,7 +682,15 @@ def approach_terrace(ui, spec, target, *, from_stage=False):
         walk_pulse(ui.device, correction - GotoController.CONE_OFFSET, 80)
         ui._mg_settle(.4)
         turned = fix(rotation=True)
-        if (turned is None or math.dist(here.position, turned.position) > .5
+        drift = .5
+        if align and turned is not None and turned.rotation is None:
+            from tasks.explore.minigames.photo_arrow import confirm_facing
+
+            turned = confirm_facing(ui, spec, mesh, launch[2], here, turned, heading)
+            # Only the second stationary frame on the verified dry slab
+            # can use the additional 5 cm of minimap tolerance.
+            drift = .55
+        if (turned is None or math.dist(here.position, turned.position) > drift
                 or not _only_layer(mesh, turned.position, launch[2])
                 or (align and (turned.rotation is None or turned.plane != spec.plane))
                 or (turned.rotation is not None and abs(angle_diff(heading, turned.rotation)) > 12.)

@@ -245,15 +245,27 @@ def _covered_guard_progress(image, rows, goals):
 def _count(ui, wait=3.0, *, goals=(), completed=None):
     cn_goals = game_lang() == 'cn' and len(goals) == 3 and all(goals)
     individual = cn_goals and len(set(goals)) == 3
+    split = cn_goals and goals == (
+        OBJECTIVES['altar_organ_01'], OBJECTIVES['altar_organ_03'], OBJECTIVES['altar_organ_06'])
     reader = OCR_ALTAR_ROWS_CN if individual else OCR_ALTAR_GOALS
     previous = None
     # On a slow stream the entrance animation and one truncated 0/ left
     # just one clean read in three seconds. Still require two matching reads.
     for _ in ui.loop(skip_first=False, timeout=Timer(wait, count=4 if cn_goals else 0)):
-        if not ui.is_in_main() or not _active(ui) or ui.appear(POPUP_CONFIRM):
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
+            previous = None
+            continue
+        # PL10194: a bright wall behind the title gave .67 throughout
+        # the round. The white lettering still scored .91 on four frames.
+        bright = not _active(ui)
+        if bright and not (split and ui.match_white(MG_SUBMAP_CHALLENGE_CHECK, threshold=215, similarity=.89)):
             previous = None
             continue
         rows = reader.detect_and_ocr(ui.device.image)
+        if bright and Counter(title for title, _, limit, _ in _goal_rows(rows, goals_known=True)
+                              if limit == 1) != Counter(goals):
+            previous = None
+            continue
         now = repair_progress(rows, goals)
         if individual and now is None:
             now = _covered_guard_progress(ui.device.image, rows, goals)
@@ -276,8 +288,18 @@ def _quiet_entrance(ui):
             and not _protected(ui) and not _close_plate(ui.device.image))
 
 
-def _without_tracked_marker(rows):
+def _without_tracked_marker(rows, entrance=12062):
     """PL12062: the map pin and its distance are below the right end of the interaction strip."""
+    if entrance == 10199 and len(rows) == 2:
+        # A tracked destination was far above the single activation
+        # row on the lower side of the main pillar. Keep every other row.
+        distance, action = sorted(rows, key=lambda row: row.center[1])
+        if (action.ocr_text.strip() == '开启' and math.dist(action.center, (808, 364)) <= 6.
+                and re.fullmatch(r'[1-9]\d{2,3}m', distance.ocr_text.strip())
+                and math.dist(distance.center, (963, 213)) <= 6.):
+            return [action]
+    if entrance != 12062:
+        return rows
     if len(rows) != 3:
         return rows
     action, pin, distance = sorted(rows, key=lambda row: row.center[1])
@@ -308,10 +330,10 @@ def _press(ui, pos, labels, *, layer=None, entrance=None):
             previous = None
             continue
         detected = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
-        if labels == START_ALTAR and entrance == 12062 and len(detected) != 1:
+        if labels == START_ALTAR and entrance in (10199, 12062) and len(detected) != 1:
             from tasks.explore.minigames.cage_route import _floor
 
-            filtered = _without_tracked_marker(detected)
+            filtered = _without_tracked_marker(detected, entrance)
             if len(filtered) == 1:
                 mesh = getattr(ui.nav_walk(fix.plane), 'mesh', None)
                 if mesh is None or mesh.vertex_y is None or mesh.tags is None:
@@ -370,7 +392,7 @@ def _interact_at_pillar(ui, spec, position, labels):
     """Try the existing row first. Turning away from an altar hides its interaction."""
     from tasks.map.resource.resource import angle_diff, bearing
 
-    entrance = (spec.id if spec.id in (10145, 12062) and spec.plane == 100000
+    entrance = (spec.id if spec.id in (10145, 10199, 12062) and spec.plane == 100000
                 and labels == START_ALTAR and game_lang() == 'cn' else None)
     guarded = entrance is not None
     if _press(ui, position, labels, entrance=entrance):
@@ -489,6 +511,10 @@ def _child(ui, child, before, goals=()):
             from tasks.explore.minigames.altar_guard import guard_child
 
             return guard_child(ui, child, before, goals)
+        if child.id == 10216 and game_lang() == 'cn':
+            from tasks.explore.minigames.altar_shelf import shelf_guard
+
+            return shelf_guard(ui, child, before, goals)
         result = ui.field_fight(timeout=90, provoke=False, shiny_action='abort')
         if result in ('shiny', 'shiny_starlink', 'avoid'):
             return SKIP
@@ -518,7 +544,12 @@ def altar(ui, spec: MinigameSpec):
                 or child.parsed_params().get('parentPlayableId', str(spec.id)) != str(spec.id)):
             return SKIP
     origin = spec.object_world_pos(main[0])
-    if not _walk(ui, spec, origin, 2.2):
+    approach = None
+    if spec.id in (12062, 10200) and game_lang() == 'cn':
+        from tasks.explore.minigames.altar_entry import approach_main
+
+        approach = approach_main(ui, spec, origin)
+    if approach is False or (approach is None and not _walk(ui, spec, origin, 2.2)):
         return FAILED
     entered = not _active(ui)
     if entered:
@@ -542,7 +573,12 @@ def altar(ui, spec: MinigameSpec):
         for before, child in enumerate(pending, start=count):
             pillar = child.object_world_pos(child.objects_by_spawner(30100)[0])
             logger.info(f'T14 pl={spec.id}: child {child.id} at {pillar}, {before}/3')
-            if not _walk(ui, child, pillar, 2.5):
+            arrival = None
+            if spec.id == 10202 and child.id == 10213 and before == 0 and game_lang() == 'cn':
+                from tasks.explore.minigames.altar_guard import approach_guard
+
+                arrival = approach_guard(ui, child, pillar)
+            if arrival is False or (arrival is None and not _walk(ui, child, pillar, 2.5)):
                 return FAILED
             if _count(ui, goals=goals) != before:
                 return FAILED
