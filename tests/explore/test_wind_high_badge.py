@@ -76,8 +76,7 @@ def test_10114_reaim_then_read_the_regular_investigation_pair(monkeypatch, bad):
     ui.hp_ratio.return_value = .82 if bad == 'low' else 1.
     ui.joystick.is_down = bad == 'stick'
     ui.is_field_combat.return_value = bad == 'combat'
-    ui.field_special_kibo.side_effect = lambda: 'rare' if bad == 'rare' and ui.number > 1 else None
-    ui.field_kibo_plates.side_effect = lambda: [1] if bad == 'plate' and ui.number > 1 else []
+    ui.field_special_kibo.side_effect = lambda: 'rare' if bad in ('rare', 'plate') and ui.number > 1 else None
     ui.appear.side_effect = lambda button, **kw: button == high.GET_REWARD and bad == 'reward'
     ui._mg_is_challenge_hud.return_value = bad == 'active'
     if bad == 'layout':
@@ -87,8 +86,8 @@ def test_10114_reaim_then_read_the_regular_investigation_pair(monkeypatch, bad):
     clock = SimpleNamespace(now=0.)
     for obj in (high, chime):
         monkeypatch.setattr(obj, 'time', SimpleNamespace(monotonic=lambda: clock.now))
-    monkeypatch.setattr('tasks.explore.minigames.wind_contact._close_plate', lambda _: bad == 'close')
-    monkeypatch.setattr('tasks.explore.minigames.wind_contact.enemy_bars', lambda _: [1] if bad == 'enemy' else [])
+    monkeypatch.setattr('tasks.explore.minigames.wind_contact.enemy_bars',
+                        lambda _: [1] if bad in ('close', 'enemy') else [])
     original = ui.loop.side_effect
     locate = ui.minimap.update.side_effect
     ui.runs = 0

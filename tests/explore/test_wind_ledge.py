@@ -104,7 +104,7 @@ def test_10191_needs_the_actual_sprite_a_fresh_investigation_pair_and_independen
     if bad == 'hostile':
         ui.is_combo.return_value = True
     if bad == 'plate':
-        ui.field_kibo_plates.return_value = [object()]
+        ui.field_special_kibo.return_value = ('special',)
     if bad == 'lock':
         ui.is_field_locked_on.return_value = True
     if bad == 'late_plate':
@@ -211,7 +211,7 @@ def test_northern_departure_only_checks_the_already_activated_node_without_opera
                       position=(-92.8, 582.6) if bad == 'cave_changed' else (-64., 689.))
         monkeypatch.setattr(ledge, 'select_targets', lambda *a, **k: [hazard])
     if bad == 'unsafe':
-        ui.field_kibo_plates.return_value = [object()]
+        ui.field_special_kibo.return_value = ('special',)
     if bad == 'lock':
         ui.is_field_locked_on.return_value = True
     assert ledge.upper_flight(ui, stop, start) == (bad is None)

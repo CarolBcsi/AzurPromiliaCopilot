@@ -5,6 +5,7 @@ import time
 import cv2
 import numpy as np
 from alasio.base.timer import Timer
+from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_STRONGHOLD_TREASURE
@@ -14,7 +15,7 @@ from module.base.lang import game_lang
 from tasks.chest.indicator import chest_indicators
 from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _floor, _samples
-from tasks.explore.minigames.camps import _close_plate, _protected
+from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.marker import completed_marker
 from tasks.map.keywords import Teleport
@@ -26,9 +27,23 @@ from tasks.map.world.world import FAILED, SKIP
 
 
 def entry_risk(ui):
-    # PL10113: a wild plate at (615,325) appeared during the first row
-    # search and stayed in view while the character was being turned.
-    return bool(_protected(ui) or _close_plate(ui.device.image) or enemy_bars(ui.device.image))
+    """Whether tapping the 调查 row of a wind sign is unsafe now.
+
+    The tap only interacts with the sign. A passive wild kibo near the sign
+    (PL10113 Lv.12 加多利, PL20215 Lv.66 雷咚咚 on 12-15 06:02/06:07) is not
+    touched by it, so its plate is logged and the entry goes on. A special
+    kibo or an aggroed enemy still stops the entry. The follower throw in
+    wind_chime.safe_sprite_action keeps the full plate guard.
+    """
+    if ui.field_special_kibo() is not None:
+        logger.warning('T06: special kibo in the protection radius, leaving')
+        return True
+    if enemy_bars(ui.device.image):
+        logger.warning('T06: enemy bar at the sign, leaving')
+        return True
+    if ui.field_kibo_plates() or _close_plate(ui.device.image):
+        logger.info('T06: passive wild kibo plate near the sign, interaction only')
+    return False
 
 
 def _quiet(ui):

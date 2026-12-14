@@ -134,7 +134,7 @@ def test_after_camera_turn_reread_the_prompt_or_leave_the_sprite_alone(field, mo
         if bad == 'badge_lost':
             ui.device.image = np.zeros_like(ui.device.image)
         if bad == 'danger':
-            ui.field_kibo_plates.return_value = ['wild']
+            ui.field_special_kibo.return_value = ('special',)
         if bad == 'no_nav':
             ui._has_nav_context.return_value = False
 
@@ -186,7 +186,7 @@ def test_050752_already_in_range_after_release_needs_fresh_prompts_before_and_af
     def change(i):
         if not ui.turn:
             if bad == 'after':
-                ui.field_kibo_plates.return_value = [1]
+                ui.field_special_kibo.return_value = ('special',)
             return
         if bad == 'arrival_first' and not i:
             ui.fix.position = (10.71, 713.57)

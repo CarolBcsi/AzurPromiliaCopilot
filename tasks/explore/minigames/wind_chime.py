@@ -143,8 +143,7 @@ def _read_entry(ui, spec, start, timeout, *, turned=False):
             if (hit[0] == '调查' and spec.id in (10114, 10191, 20215, 20219) and game_lang() == 'cn'
                     and (elevated or _sprite_badge(ui.device.image)
                          or (spec.id == 20219 and shore_badge(ui.device.image)))):
-                if (fix.plane != spec.plane or ui.field_special_kibo() is not None or ui.field_kibo_plates()
-                        or _close_plate(ui.device.image) or enemy_bars(ui.device.image)):
+                if fix.plane != spec.plane or entry_risk(ui):
                     return SKIP
                 if getattr(ui, '_has_nav_context', lambda: False)() is True:
                     from tasks.explore.minigames.wind_melody import prepare

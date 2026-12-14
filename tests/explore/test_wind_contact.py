@@ -110,7 +110,7 @@ def test_10113_only_the_verified_lower_marker_is_evidence(monkeypatch, bad):
     if bad == 'special':
         ui.field_special_kibo.return_value = ('shiny',)
     if bad == 'wild':
-        ui.field_kibo_plates.return_value = [object()]
+        ui.field_special_kibo.return_value = ('special',)
     if bad == 'chest':
         monkeypatch.setattr(contact, 'chest_indicators', lambda _: [object()])
     if bad == 'combat':
@@ -187,7 +187,8 @@ def test_investigation_never_taps_or_approaches_through_a_plate(monkeypatch, pl,
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: ('调查', 'investigate'))
     # A blank view on the two-layer island must not turn a generic
     # investigation prompt into a confirmed wind-chime interaction.
-    accepted = risk == 'none' and pl != 10191
+    # A passive wild kibo plate does not block the interaction (12-15 06:02 PL10113, 06:07 PL20215).
+    accepted = risk in ('none', 'plate', 'late_plate') and pl != 10191
     assert wind.start_trail(ui, spec, starter) == (True if accepted else SKIP)
     assert ui.device.click.call_count == int(accepted)
     ui._mg_move_to.assert_not_called()
@@ -237,7 +238,7 @@ def test_10191_only_turn_in_place_before_rereading_the_upper_sign(monkeypatch, b
             if ui.joystick.camera_turn.called and bad != 'camera_stuck':
                 ui.fix.camera = 136.
             if bad == 'late_plate' and i:
-                ui.field_kibo_plates.return_value = [object()]
+                ui.field_special_kibo.return_value = ('special',)
             if bad == 'drift' and i:
                 ui.fix.position = (-92.05, 588.72)
             yield None
