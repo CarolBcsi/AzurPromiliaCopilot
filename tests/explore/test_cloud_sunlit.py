@@ -262,3 +262,50 @@ def test_speck_beside_a_cloud_is_ignored_and_a_small_grey_kibo_is_not():
     assert sunlit_clouds(frame)[0].room == ROOM
     cv2.circle(frame, (690, 340), 4, (118, 118, 124), -1)
     assert sunlit_clouds(frame)[0].room < 50
+
+
+WHITE = (248, 239, 226)
+
+
+@pytest.mark.parametrize('companion,tappable', [
+    # 18:36: a white kibo against the cloud, below it or half behind it, cost a point four times in thirty taps.
+    ('white_below', False), ('white_behind', False),
+    # A cloud's own highlights, its white tail ball, and another cream body in the outline do not.
+    ('highlight', True), ('tail', True), ('cream', True), (None, True),
+])
+def test_white_kibo_in_the_outline_of_a_cloud_withholds_the_tap(companion, tappable):
+    frame = _straw()
+    if companion == 'white_below':
+        cv2.ellipse(frame, (636, 388), (24, 16), 0, 0, 360, WHITE, -1)
+    elif companion == 'white_behind':
+        cv2.ellipse(frame, (612, 364), (18, 13), 0, 0, 360, WHITE, -1)
+    elif companion == 'cream':
+        cv2.ellipse(frame, (636, 388), (24, 16), 0, 0, 360, FLEECE, -1)
+    _body(frame, 640, 360, 20)
+    if companion == 'highlight':
+        cv2.ellipse(frame, (632, 350), (10, 4), 0, 0, 360, WHITE, -1)
+    elif companion == 'tail':
+        cv2.circle(frame, (612, 352), 5, WHITE, -1)
+    cloud, = sunlit_clouds(frame)
+    assert cloud.coiled == tappable and abs(cloud.x - 650) <= 12
+    assert not tappable or cloud.room == ROOM
+
+
+def _evening_star(frame, x, y, *, outer=8, inner=5):
+    """18:36: the rim is as orange as the core and only a shade paler."""
+    cv2.circle(frame, (x, y), outer, (236, 190, 122), -1)
+    cv2.circle(frame, (x, y), inner, (246, 186, 104), -1)
+
+
+def test_evening_star_whose_rim_is_orange_marks_its_cloud():
+    frame = _straw()
+    _body(frame, 400, 360, 20)
+    _body(frame, 640, 360, 20)
+    _body(frame, 880, 360, 20)
+    _evening_star(frame, 413, 328)
+    # A patch of lit straw that size is no star, with or without a brighter middle.
+    _evening_star(frame, 653, 326, outer=16, inner=5)
+    cv2.circle(frame, (893, 328), 8, (236, 190, 122), -1)
+    found = sorted(sunlit_clouds(frame))
+    assert [cloud.counted for cloud in found] == [True, False, False]
+    assert all(cloud.coiled for cloud in found)

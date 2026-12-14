@@ -50,7 +50,7 @@ def _horn(image, x, y, w, h):
     return best
 
 
-def _profile(image):
+def _profile(image, trail=None):
     from tasks.explore.minigames.cloud_pair import _available
 
     if getattr(image, 'shape', None) != (720, 1280, 3):
@@ -78,17 +78,35 @@ def _profile(image):
     for x, y, w, h, n in bodies:
         crossing = 210 <= x <= 410 and 401 <= y <= 449 and 46 <= w <= 78 and 40 <= h <= 62 and 990 <= n <= 1950
         middle = 428 <= x <= 694 and 404 <= y <= 450 and 40 <= w <= 78 and 38 <= h <= 60 and 940 <= n <= 1900
-        if not ((crossing or middle) and .3 <= n / (w*h) <= .7):
+        bend = (trail is not None and (150 <= x <= 397 or 445 <= x <= 620)
+                and 401 <= y <= 449 and 43 <= w <= 78 and 38 <= h <= 60 and 825 <= n <= 1850)
+        if not ((crossing or middle or bend) and .3 <= n / (w*h) <= .7):
             continue
-        if any((u, v) != (x, y) and math.hypot(u-x, v-y) < 75. for u, v, *_ in bodies):
+        gap = min((math.hypot(u-x, v-y) for u, v, *_ in bodies if (u, v) != (x, y)), default=math.inf)
+        if gap < 65.:
+            continue
+        score = None
+        clear = None
+        if bend:
+            relative = [(u, v) for u, v, mh in markers if 15 <= mh <= 39 and 80 <= y-v <= 130 and (
+                (x > 410 and 610 <= u <= 730 and 100 <= u-x <= 178)
+                or (x < 400 and 356 <= u <= 557 and 110 <= u-x <= 281))]
+            if len(relative) == 1:
+                clear = _available(image, (x, y))
+                if clear:
+                    score = _horn(image, x, y, w, h)
+                    if score >= .75:
+                        trail.append((Profile(x, y, w, h, n, score, *relative[0]), gap))
+        if gap < 75. or not (crossing or middle):
             continue
         marks = [(u, v) for u, v, mh in markers if 82 <= y-v <= 134
                  and (mh <= 34 or (510 <= x <= 610 and 640 <= u <= 730 and 105 <= u-x <= 156)) and (
             (crossing and 490 <= u <= 632 and 193 <= u-x <= 272)
             or (middle and (92 <= u-x <= 193 or 228 <= x-u <= 333)))]
-        if len(marks) != 1 or not _available(image, (x, y)):
+        if len(marks) != 1 or not (clear if clear is not None else _available(image, (x, y))):
             continue
-        score = _horn(image, x, y, w, h)
+        if score is None:
+            score = _horn(image, x, y, w, h)
         if score:
             found.append(Profile(x, y, w, h, n, score, *marks[0]))
     return found[0] if len(found) == 1 else None
@@ -136,18 +154,32 @@ class FrontRow:
     """Keep the original tap and allow at most one extra attempt on each measured pass."""
 
     def __init__(self):
+        from tasks.explore.minigames.cloud_turn import TurnHistory
+
         self.previous = None
         self.used = set()
         self.last_tap = None
+        self.turn = TurnHistory()
 
     def observe(self, image, now, tap, observe_only):
         old, self.previous = self.previous, None
-        if len(self.used) == 3:
+        if len(self.used) == 3 and not self.turn.tracking(now):
             return tap
-        current = _profile(image)
+        trail = []
+        current = _profile(image, trail)
+        turn = self.turn.follow(image, now, trail)
+        if self.turn.returning(now, tap):
+            return None
         prior = self.last_tap
         if tap:
             self.last_tap = now, tap
+        if turn and not tap and not observe_only and turn[0] not in self.used:
+            lane, point = turn
+            if not prior or now - prior[0] > 1.5 or math.dist(prior[1], point) > 125.:
+                self.used.add(lane)
+                self.last_tap = now, point
+                self.turn.sent(now, lane)
+                return point
         if not current or current.lane in self.used:
             return tap
         if ((tap and math.dist(tap, current[:2]) <= 92.)

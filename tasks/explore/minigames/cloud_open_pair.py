@@ -7,9 +7,44 @@ import numpy as np
 from module.base.lang import game_lang
 
 
+def _jumping(image, point):
+    """Veto an early lead on the high first silhouette. The ram reverses just before dropping."""
+    if (getattr(image, 'shape', None) != (720, 1280, 3) or not point
+            or not 680 <= point[0] <= 1055 or not 330 <= point[1] <= 431):
+        return False
+    r, g, b = cv2.split(image[281:484, 640:1240])
+    low, high = cv2.min(r, cv2.min(g, b)), cv2.max(r, cv2.max(g, b))
+    wool = ((low > 134) & (high - low < 53)).astype(np.uint8)
+    wool = cv2.morphologyEx(wool, cv2.MORPH_CLOSE, np.ones((4, 4), np.uint8))
+    _, _, stats, centres = cv2.connectedComponentsWithStats(wool)
+    for (_, _, w, h, area), (cx, cy) in zip(stats[1:].tolist(), centres[1:]):
+        x, y = round(cx) + 640, round(cy) + 281
+        if (104 <= w <= 150 and 91 <= h <= 118 and 7600 <= area <= 10800
+                and 742 <= x <= 1020 and 360 <= y <= 411 and math.dist(point, (x, y)) <= 65.):
+            return True
+    return False
+
+
+def _broken_arc(image):
+    """18:39. The blue strip splits into fragments over the green arch as the ram descends."""
+    r, g, b = cv2.split(image[166:373, 270:1010].astype(np.int16))
+    blue = ((b > 118) & (b - r > 44) & (g - r > 16) & (b - g > 8)).astype(np.uint8)
+    joined = cv2.morphologyEx(blue, cv2.MORPH_CLOSE, np.ones((7, 13), np.uint8))
+    _, _, stats, centres = cv2.connectedComponentsWithStats(joined)
+    arcs = []
+    for (_, _, w, h, n), (cx, cy) in zip(stats[1:].tolist(), centres[1:]):
+        x, y = round(cx) + 270, round(cy) + 166
+        if not (54 <= w <= 98 and 26 <= h <= 80 and 780 <= n <= 1650 and 460 <= x <= 890 and 241 <= y <= 293):
+            continue
+        red, green, blue = cv2.split(image[y-12:y+50, x-39:x+40].astype(np.int16))
+        if np.count_nonzero((green - red > 18) & (green - blue > 8) & (green > 115)) >= 450:
+            arcs.append((x, y))
+    return arcs
+
+
 def _landing(image):
     """The lone first ram lands in the grass below a fading blue and green arc."""
-    from tasks.explore.minigames.count_cloud import Cloud, _already_counted, _crowded
+    from tasks.explore.minigames.count_cloud import Cloud, _already_counted, _bank_star, _crowded
 
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return None
@@ -26,6 +61,9 @@ def _landing(image):
         r, g, b = cv2.split(image[y-12:y+50, x-39:x+40].astype(np.int16))
         if np.count_nonzero((g - r > 18) & (g - b > 8)) >= 260:
             arcs.append((x, y))
+    broken = not arcs
+    if broken:
+        arcs = _broken_arc(image)
     if len(arcs) != 1:
         return None
     x, y = arcs[0]
@@ -43,7 +81,9 @@ def _landing(image):
             near.append(Cloud(u, v, 26, .9))
     if len(near) != 1 or _already_counted(image, near[0], sunlit=True) or _crowded(image, near[0], near[0][:2]):
         return None
-    return x, y, near[0]
+    if broken and (_bank_star(image, near[0]) or _already_counted(image, near[0])):
+        return None
+    return x, y, near[0], broken
 
 
 def _lead(image, previous, current, dt):
@@ -52,8 +92,15 @@ def _lead(image, previous, current, dt):
 
     if not previous or not current or not .19 <= dt <= 1.05:
         return None
-    x, y, body = current
-    u, v, old = previous
+    x, y, body, broken = current
+    u, v, old, was_broken = previous
+    if broken != was_broken:
+        return None
+    # On a fading arc, wait until the ram has actually passed
+    # underneath it. Its initial rightward bounce would miss the lead.
+    if broken and not (10 <= old.x - u <= 52 and -42 <= body.x - x <= 0
+                       and 540 <= body.y <= 565 and 540 <= old.y <= 569):
+        return None
     rail = (x - u) / dt
     speed = (body.x - old.x) / dt
     if (abs(body.x - x) > 61 or abs(body.y - old.y) > 19 or abs(y - v) > 16
@@ -76,7 +123,33 @@ def _low_shadow(image, centre):
                for u, v, w, h, area in cv2.connectedComponentsWithStats(closed)[2][1:].tolist())
 
 
-def _bodies(image):
+def _forked_shadow(image, centre):
+    """The lightning splits the violet cloud below the distant animal, away from the fleece."""
+    x, y = centre
+    r, g, b = cv2.split(image[y+20:y+108, x-86:x+87].astype(np.int16))
+    shadow = ((b - r >= 18) & (b - g >= 16) & (g < 158) & (g > 40) & (r > 46)).astype(np.uint8)
+    if not 2800 <= cv2.countNonZero(shadow) <= 7400:
+        return False
+    closed = cv2.morphologyEx(shadow, cv2.MORPH_CLOSE, np.ones((4, 4), np.uint8))
+    parts = [row for row in cv2.connectedComponentsWithStats(closed)[2][1:].tolist() if row[-1] >= 260]
+    if len(parts) == 1:
+        x, y, w, h, n = parts[0]
+        return x <= 15 and y <= 18 and w >= 120 and h >= 50 and n >= 3600
+    if len(parts) == 3:
+        # A detached lower fragment remains between the two tall sides.
+        left, middle, right = sorted(parts)
+        u, v, w, h, n = middle
+        if not (68 <= u <= 90 and v >= 50 and 23 <= w <= 40 and 15 <= h <= 26 and n <= 520):
+            return False
+    elif len(parts) == 2:
+        left, right = sorted(parts)
+    else:
+        return False
+    return (left[0] <= 12 and left[1] <= 20 and left[2] >= 56 and left[3] >= 48 and left[4] >= 1700
+            and right[0] >= 110 and right[1] <= 26 and right[2] >= 24 and right[3] >= 16 and right[4] >= 260)
+
+
+def _bodies(image, *, storm=None):
     """The small cloud floats above a violet shadow. The nearer one wears a blue ribbon."""
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return None
@@ -87,6 +160,7 @@ def _bodies(image):
     wool = cv2.morphologyEx(wool, cv2.MORPH_CLOSE, np.ones((4, 4), np.uint8))
     _, _, stats, centres = cv2.connectedComponentsWithStats(wool)
     near, far = [], []
+    ribbon, detached = [], []
     for (x, y, w, h, area), (cx, cy) in zip(stats[1:].tolist(), centres[1:]):
         if not (60 <= w <= 200 and 50 <= h <= 125 and .37 <= area/(w*h) <= .84):
             continue
@@ -97,6 +171,21 @@ def _bodies(image):
         r, g, b = cv2.split(image[y:y+h+14, x:x+w].astype(np.int16))
         violet = ((b - r >= 18) & (b - g >= 16) & (g < 158) & (g > 40) & (r > 46)).astype(np.uint8)
         shapes = cv2.connectedComponentsWithStats(violet)[2][1:].tolist()
+        if storm is not None:
+            # 18:39:54. The far sheep was clear of the lightning,
+            # while the nearer ribbon split into two separate ends.
+            if (290 <= centre[0] <= 455 and 320 <= centre[1] <= 349
+                    and 96 <= w <= 182 and 94 <= h <= 118 and 6900 <= area <= 11000):
+                whole = [n for u, v, wd, ht, n in shapes if .31*w <= u <= .75*w and .60*h <= v <= .98*h
+                         and 5 <= wd <= 22 and 14 <= ht <= 40 and 45 <= n <= 240]
+                ends = [n for u, v, wd, ht, n in shapes if .38*w <= u <= .73*w and .75*h <= v <= .99*h
+                        and 6 <= wd <= 16 and 6 <= ht <= 14 and 35 <= n <= 115]
+                if len(whole) == 1 or (not whole and len(ends) == 2 and sum(ends) >= 80):
+                    ribbon.append((centre, bool(whole)))
+            if (610 <= centre[0] <= 710 and 301 <= centre[1] <= 321
+                    and 72 <= w <= 115 and 57 <= h <= 75 and 3000 <= area <= 5200
+                    and _forked_shadow(image, centre)):
+                detached.append(centre)
         if 125 <= w <= 192 and 94 <= h <= 124 and 7300 <= area <= 16000:
             if any(5 <= wd <= 22 and 14 <= ht <= 40 and 45 <= n <= 240
                    and .32*w < u < .79*w and .55*h < v <= h
@@ -113,6 +202,12 @@ def _bodies(image):
                      and sum(wd for _, wd in pieces) >= .53*w and _low_shadow(image, centre))
             if solid or split:
                 far.append(centre)
+    if (storm is not None and len(ribbon) == len(detached) == 1
+            and all(a == ribbon[0][0] for a in near) and all(b == detached[0] for b in far)):
+        a, whole = ribbon[0]
+        b = detached[0]
+        if 245 <= b[0] - a[0] <= 320 and 12 <= a[1] - b[1] <= 35:
+            storm.append(((a, b), whole))
     if len(near) != 1 or len(far) != 1:
         return None
     first, second = near[0], far[0]
@@ -133,12 +228,14 @@ class OpeningPair:
         self.previous = self.landing = None
 
     def observe(self, image, now, tap, observe_only, *, first=False):
-        from tasks.explore.minigames.count_cloud import Cloud, _already_counted, _crowded
+        from tasks.explore.minigames.count_cloud import Cloud, _already_counted, _bank_star, _crowded
 
         old, self.previous = self.previous, None
         landing, self.landing = self.landing, None
         if game_lang() != 'cn' or len(self.used) == 2:
             return tap
+        if first and _jumping(image, tap):
+            return None
         if first and not tap:
             view = _landing(image)
             if view:
@@ -147,18 +244,27 @@ class OpeningPair:
                     point = _lead(image, landing[1], view, now - landing[0])
                     if point:
                         return point
-        pair = _bodies(image)
+        storm = []
+        pair = _bodies(image, storm=storm)
+        shadow_only = not pair and bool(storm)
+        if shadow_only:
+            pair = storm[0][0]
         if not pair:
             return tap
         clouds = [Cloud(*point, size, .9) for point, size in zip(pair, (39, 24))]
         safe = [not _already_counted(image, cloud) and not _crowded(image, cloud, cloud[:2]) for cloud in clouds]
-        self.previous = now, pair, safe
+        if shadow_only:
+            safe[0] = False
+            safe[1] = safe[1] and not _bank_star(image, clouds[1])
+        self.previous = now, pair, safe, not shadow_only or storm[0][1]
         if tap:
             for i, p in enumerate(pair):
                 if math.dist(p, tap) < 98.:
                     self.used.add(i)
             return tap
         if not old or observe_only:
+            return None
+        if shadow_only and not old[3]:
             return None
         dt = now - old[0]
         dx = [p[0] - q[0] for p, q in zip(pair, old[1])]

@@ -115,6 +115,37 @@ def test_a_single_or_discontinuous_star_never_confirms_a_hit(bad):
 
 
 @pytest.mark.parametrize('bad', [
+    None, 'gap', 'ambiguous', 'other_star', 'reverse', 'stale', 'occupied', 'paused', 'blocked',
+])
+def test_three_views_keep_the_marked_companion_across_a_question_mark_flash(monkeypatch, bad):
+    pair = cloud_pair.FencePair()
+    before, mid, end = _ticked(704, 1), _ticked(691, 1), _ticked(663, 1)
+    if bad == 'gap':
+        mid = _scene(691, question=False)
+    if bad == 'ambiguous':
+        mid = _scene(691)
+    if bad == 'other_star':
+        mid = _ticked(691)
+        mid[:, 750:] = _ticked(691, 1)[:, 750:]
+    if bad == 'reverse':
+        mid = _ticked(716, 1)
+    clear = cloud_pair._available
+    monkeypatch.setattr(cloud_pair, '_available', lambda a, p: (
+        a is not mid and not (bad == 'blocked' and a is end) and clear(a, p)))
+    assert pair.observe(_ticked(729, 1), .35, 32, None, True) is None
+    assert pair.observe(before, 1., 32, None, True) is None
+    assert pair.marked == {1}
+    assert pair.observe(mid, 1.77, 32, None, False) is None
+    occupied = (455, 407) if bad == 'occupied' else None
+    point = pair.observe(end, 2.4 if bad == 'stale' else 2.134, 32, occupied, bad == 'paused')
+    if bad:
+        assert point == occupied
+    else:
+        assert point == pytest.approx((646, 343), abs=3.)
+        assert pair.observe(_ticked(641, 1), 2.61, 32, None, False) is None
+
+
+@pytest.mark.parametrize('bad', [
     None, 'recent', 'expired', 'gap', 'reverse', 'jump', 'previous_star', 'current_star', 'paused',
 ])
 def test_an_attempt_may_be_rechecked_once_after_two_fresh_clear_views(bad):

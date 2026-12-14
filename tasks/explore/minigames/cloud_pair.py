@@ -90,6 +90,7 @@ class FencePair:
         from tasks.explore.minigames.cloud_front import FrontRow
 
         self.previous = None
+        self.earlier = None
         self.marked = set()
         self.attempted = {}
         self.retried = set()
@@ -97,16 +98,17 @@ class FencePair:
 
     def observe(self, image, now, tolerance, tap, observe_only):
         old, self.previous = self.previous, None
+        earlier, self.earlier = self.earlier, old
         if game_lang() != 'cn' or tolerance != 32:
             return tap
         spec = minigame_spec(20403)
         if (not spec or spec.parsed_params().get('cameraId') != '152'
                 or len([o for o in spec.objects_by_tag('qibo4') if o.spawner == 7000]) != 7):
             return tap
-        point = self._fence(image, now, tolerance, tap, observe_only, old)
+        point = self._fence(image, now, tolerance, tap, observe_only, old, earlier)
         return self.front.observe(image, now, point, observe_only or tap is not None)
 
-    def _fence(self, image, now, tolerance, tap, observe_only, old):
+    def _fence(self, image, now, tolerance, tap, observe_only, old, earlier):
         pair = _find_pair(image)
         if not pair:
             return tap
@@ -136,15 +138,30 @@ class FencePair:
                 self.retried.add(i)
             self.attempted[i] = now, pair[i]
             return tap
-        if speed is None or observe_only:
+        if observe_only or not old:
             return None
         # The nearest other moving animal can cross the same row. The
         # second sheep is clear of the question mark on the first one.
-        offset = round(max(-tolerance, .48 * speed))
         for i in (1, 0):
-            if i not in self.attempted and i not in self.marked and clear[i] and old[2][i]:
+            if i in self.attempted or i in self.marked or not clear[i]:
+                continue
+            pace = speed if old[2][i] else None
+            extended = pace is None
+            # 18:40:08–10: the question mark covered the star window
+            # on one frame. Require two clean views, with the marked
+            # companion continuously visible on the same side in all three.
+            if (extended and earlier and 1-i in self.marked and earlier[2][i] and not old[3][i]
+                    and earlier[0] + .12 < old[0] < now - .12
+                    and ticks[1-i] and old[3][1-i] and earlier[3][1-i]
+                    and all(c[0] < b[0] < a[0] and abs(b[1] - c[1]) <= 5
+                            for a, b, c in zip(earlier[1], old[1], pair))):
+                pace = _parallel(earlier, pair, now)
+            if pace is not None:
+                point = pair[i][0] + round(max(-tolerance, .48 * pace)), pair[i][1]
+                if extended and not _available(image, point):
+                    continue
                 self.attempted[i] = now, pair[i]
-                return pair[i][0] + offset, pair[i][1]
+                return point
         return None
 
 

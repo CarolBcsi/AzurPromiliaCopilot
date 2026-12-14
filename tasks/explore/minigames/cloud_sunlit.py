@@ -37,8 +37,8 @@ def sunlit_field(image):
 
 def _stars(view, r, g, b):
     """Orange cores enclosed by a pale rim. Sunlit straw reaches the same orange without the rim."""
-    core = ((r >= 240) & (g >= 160) & (g <= 206) & (b >= 55) & (b <= 138)
-            & (cv2.subtract(r, g) >= 46) & (cv2.subtract(g, b) >= 52)).astype(np.uint8)
+    rg, gb = cv2.subtract(r, g), cv2.subtract(g, b)
+    core = ((r >= 240) & (g >= 160) & (g <= 206) & (b >= 55) & (b <= 138) & (rg >= 46) & (gb >= 52)).astype(np.uint8)
     _, _, stats, _ = cv2.connectedComponentsWithStats(core)
     found = []
     for x, y, w, h, area in stats[1:].tolist():
@@ -49,6 +49,21 @@ def _stars(view, r, g, b):
         rim[3:-3, 3:-3] = 0
         # 06:57, 106 star views: .15–.96 of the border. Straw highlights: at most .02.
         if cv2.countNonZero(rim) >= .15 * (6 * (w + h) + 36):
+            found.append((x + w / 2, y + h / 2, w, h))
+    # 18:36: five taps of thirty went to clouds that carried a star. In that
+    # light the rim is as orange as the core, (235,182,104) fading to
+    # (246,203,158), and reached 5–11% of the border. Such a star is a compact
+    # pale orange blob with the saturated core as 41–52% of it. Straw gives one
+    # such blob a screenshot somewhere on the pasture; over a head it only
+    # withholds a tap.
+    pale = ((r >= 226) & (g >= 160) & (g <= 214) & (b >= 55) & (b <= 160) & (rg >= 34) & (gb >= 44)).astype(np.uint8)
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(pale)
+    for label, (x, y, w, h, area) in enumerate(stats[1:].tolist(), 1):
+        if not (8 <= w <= 24 and 8 <= h <= 24 and area >= max(40, .42 * w * h) and .6 <= w / h <= 1.6):
+            continue
+        inside = core[y:y+h, x:x+w] & (labels[y:y+h, x:x+w] == label).astype(np.uint8)
+        if (max(20, .25 * area) <= cv2.countNonZero(inside) <= .7 * area
+                and all(abs(x + w / 2 - sx) > 8 or abs(y + h / 2 - sy) > 8 for sx, sy, _, _ in found)):
             found.append((x + w / 2, y + h / 2, w, h))
     return found
 
@@ -113,6 +128,19 @@ def _rings(taupe, tone, fill, hull_area, darkest):
         if hole >= need and cv2.mean(tone[v:v+h, u:u+w], mask=piece)[0] <= darkest:
             rings.append((float(centre[0]), float(centre[1]), max(w, h)))
     return rings
+
+
+def _mixed(patch, blob):
+    """A white kibo in the same outline as the cloud: more than a sixth of the fleece is white, not cream."""
+    # 18:36: four taps of thirty cost a point each, three of the first nine. Each
+    # time a white kibo touched the cloud, the outline held both and the one
+    # coil, and the tap, drawn towards the middle of the outline or led by its
+    # pace, landed on the kibo. Cream (241,222,204) is 17–22 redder than green,
+    # the white coat (248,239,226) 9–10. White share of the four outlines:
+    # 19–44%. Of the 16 outlines whose tap scored: 0–12%, twice 19% and 32%,
+    # both with a pale kibo against the cloud.
+    white = (cv2.subtract(patch[..., 0], patch[..., 1]) < 12).astype(np.uint8)
+    return cv2.countNonZero(white & blob) > .16 * cv2.countNonZero(blob)
 
 
 def _own(shape, fill, origin, corner):
@@ -286,7 +314,7 @@ def flock(view, fleece, taupe, foreign, stars, darkest, coat=None, *,
                 coiled = len(heads) == 1 and _coiled(taupe[y1:y2, x1:x2], tone[y1:y2, x1:x2], fill, hull_area,
                                                      darkest)
             else:
-                coiled = len(heads) == 1 and bool(rings)
+                coiled = len(heads) == 1 and bool(rings) and not _mixed(view[y1:y2, x1:x2], blob)
             if coiled:
                 _clear(foreign, fill, (x1, y1), size)
                 body = (centre[0], centre[1]) if daylight else None

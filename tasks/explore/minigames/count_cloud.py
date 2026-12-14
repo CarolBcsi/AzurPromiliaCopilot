@@ -1049,7 +1049,7 @@ def _count(ui, spec, total, gold, tolerance):
     score = 0
     taps = paused = 0
     falling = sunny = False
-    trailing = None
+    trailing = between = None
     opening = None
     if tracker.dense and spec.id == 20403 and total == 4 and tolerance == 32:
         from tasks.explore.minigames.cloud_open_pair import OpeningPair
@@ -1075,6 +1075,8 @@ def _count(ui, spec, total, gold, tolerance):
             score_digits.clear()
             if opening:
                 opening.reset()
+            if between:
+                between.reset()
             previous = None
             confirmed = False
             continue
@@ -1086,6 +1088,8 @@ def _count(ui, spec, total, gold, tolerance):
             score_digits.clear()
             if opening:
                 opening.reset()
+            if between:
+                between.reset()
             previous = None
             confirmed = False
             if last_seen is None:
@@ -1122,6 +1126,8 @@ def _count(ui, spec, total, gold, tolerance):
                 tracker.last = None
                 if opening:
                     opening.reset()
+                if between:
+                    between.reset()
                 score_digits.clear()
                 wave_digits.clear()
                 confirmed = False
@@ -1152,6 +1158,8 @@ def _count(ui, spec, total, gold, tolerance):
             continue
         previous = sample.copy()
         sunny = bool(flock) and sunlit_field(image)
+        if between and (sunny or wave != 3):
+            between.reset()
         # 11:28 PL20406: 18 of 27 at dusk. The older search made one tap in wave 3
         # and four in the last, so the horn search adds its own beside it there.
         dusk = bool(flock) and not sunny and spec.id == 20406 and dusk_field(image)
@@ -1216,10 +1224,13 @@ def _count(ui, spec, total, gold, tolerance):
                 point = None
         if tracker.dense and spec.id == 20403 and total == 4 and wave == 3 and tolerance == 32:
             from tasks.explore.minigames.cloud_pair import LastRam
+            from tasks.explore.minigames.cloud_storm import BetweenStars
 
             if trailing is None:
                 trailing = LastRam()
+                between = BetweenStars()
             point = trailing.observe(image, hits, now, point, observe_only or time.monotonic() - now >= .3)
+            point = between.observe(image, hits, now, point, observe_only or time.monotonic() - now >= .3)
             if time.monotonic() - now >= .3:
                 point = None
         if curls is not None:
