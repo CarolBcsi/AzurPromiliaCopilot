@@ -112,6 +112,7 @@ def _session(monkeypatch, pl=10114):
 @pytest.mark.parametrize('pl', [10114, 20215, 20219])
 def test_investigation_reorients_before_click_and_walks_only_to_a_verified_stop(monkeypatch, pl):
     ui, spec = _session(monkeypatch, pl)
+    monkeypatch.setattr(melody, 'chest_indicators', lambda _: [])
     starter, = spec.objects_by_spawner(6021220)
     assert wind.start_trail(ui, spec, starter) is True
     ui.device.click.assert_called_once_with('reread')
@@ -123,8 +124,11 @@ def test_investigation_reorients_before_click_and_walks_only_to_a_verified_stop(
         # A registered wild group at the flower must stop the approach.
         assert not ui.steps
     else:
-        assert ui.steps and math.dist(ui.steps[-1], ui.path[0][:2]) <= .95
-        assert min(math.dist(p, ui.path[1][:2]) for p in ui.steps) > 4.
+        # The first stop needs its own beam. After touching it, a later beam missed
+        # from a quiet stop is followed in the board order, and only the chest counts.
+        first = next(i for i, p in enumerate(ui.steps) if math.dist(p, ui.path[0][:2]) <= .95)
+        assert min(math.dist(p, ui.path[1][:2]) for p in ui.steps[:first + 1]) > 4.
+        assert min(math.dist(p, ui.path[1][:2]) for p in ui.steps[first:]) <= .95
     ui._mg_move_to.assert_not_called()
     ui.follower_set.assert_not_called()
     ui.interact_until_gone.assert_not_called()
@@ -249,3 +253,31 @@ def test_verified_first_stop_cannot_be_reused_for_another_turn(monkeypatch):
     first.clicked -= 8.
     assert first.follow() is False
     melody.walk_pulse.assert_not_called()
+
+
+@pytest.mark.parametrize('rows, steady, reached', [([], True, 3), (['row'], True, 1), ([], False, 1)])
+def test_a_missed_later_beam_follows_the_board_order_from_a_quiet_stop(monkeypatch, rows, steady, reached):
+    """10114 03:05:23: flower 1 was touched, the camera met flower 2 after its beam had gone."""
+    spec = minigame_spec(10114)
+    path = wind.flowers(spec)[:3]
+    ui = Mock()
+    ui.device.image = _image(0)
+    run = melody.Melody(ui, spec, None, path)
+    run.clicked, run.origin = __import__('time').monotonic(), ORIGINS[10114]
+    fix = lambda p: SimpleNamespace(position=p[:2], camera=0.)  # noqa: E731
+    settles = []
+
+    def settled(anchor, radius, *, face=None):
+        settles.append(face)
+        # The check before observing, then the recheck after the missed beam.
+        return fix(anchor) if steady or len(settles) % 2 else None
+
+    run._settled = settled
+    run._lit = lambda anchor, index: fix(anchor) if index == 0 else None
+    reached_at = []
+    run._approach = lambda f, point: reached_at.append(point) or fix(point)
+    run._chest = lambda anchor: True
+    monkeypatch.setattr(melody, '_rows', lambda image: rows)
+    monkeypatch.setattr(melody, 'select_targets', lambda *a, **k: [])
+    assert run.follow() is (reached == 3)
+    assert reached_at == path[:reached]

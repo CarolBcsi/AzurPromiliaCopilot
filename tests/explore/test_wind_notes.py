@@ -219,7 +219,7 @@ def test_two_fresh_views_authorise_only_the_second_flower(monkeypatch, bad):
     ui.device.click.assert_not_called()
 
 
-def test_no_third_leg_when_the_second_flower_never_plays(monkeypatch):
+def test_a_third_beam_missed_at_the_second_flower_continues_in_board_order(monkeypatch):
     ui, spec = _session(monkeypatch)
     obs = melody.Melody(ui, spec, ui.walk, ui.path)
     ui.minimap.position = obs.origin = FIRST_STOP
@@ -248,11 +248,13 @@ def test_no_third_leg_when_the_second_flower_never_plays(monkeypatch):
         return None
 
     monkeypatch.setattr(obs, '_lit', lit)
-    monkeypatch.setattr(obs, '_chest', Mock())
+    monkeypatch.setattr(obs, '_chest', Mock(return_value=False))
     ui.steps.append(FIRST_STOP)
     assert obs.follow() is False
-    assert attempts == [0, 1, 2]
-    assert math.dist(ui.minimap.position, ui.path[1][:2]) <= .95
-    assert math.dist(ui.minimap.position, ui.path[2][:2]) > 6.
-    obs._chest.assert_not_called()
+    assert attempts[:3] == [0, 1, 2]
+    # Flower 2 played. The missed third beam does not end the trail at a touched stop:
+    # the walk goes on to flower 3 in the board order, and only the chest decides.
+    second = next(i for i, p in enumerate(ui.steps) if math.dist(p, ui.path[1][:2]) <= .95)
+    assert min(math.dist(p, ui.path[2][:2]) for p in ui.steps[:second + 1]) > 6.
+    assert min(math.dist(p, ui.path[2][:2]) for p in ui.steps[second:]) <= .95
     ui.device.click.assert_not_called()

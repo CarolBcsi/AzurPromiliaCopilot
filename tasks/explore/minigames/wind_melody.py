@@ -439,6 +439,17 @@ class Melody:
             if index and not self._settled(anchor, .45, face=flower):
                 return False
             fix = self._lit(anchor, index)
+            if not fix and index:
+                # The stops are the flc objects in idx order (lit stops 1-2 at 02:24-02:25 matched it).
+                # At 03:05:23 the camera reached flower 2 after its short beam had already gone,
+                # leaving a small blue glint on the plant. Once a stop was touched, the order
+                # itself is the answer. Only a quiet, steady view at the last stop may continue.
+                fix = self._settled(anchor, .45, face=flower)
+                if fix and _rows(self.ui.device.image):
+                    fix = None
+                if fix:
+                    logger.info(f'T06 pl={self.spec.id}: no beam seen at flower {index + 1}, '
+                                f'following the board order from {anchor}')
             if not fix:
                 logger.info(f'T06 pl={self.spec.id}: no verified light at flower {index + 1}')
                 return False
