@@ -140,7 +140,7 @@ def _playback(monkeypatch, scores, sights=None):
         for i, score in enumerate(scores):
             ui.score = score
             ui.sight = sights[i]
-            clock.now = 1. + i * .4
+            clock.now = 1. + i * .45
             yield None
 
     ui.loop = frames
@@ -152,14 +152,25 @@ def _playback(monkeypatch, scores, sights=None):
 
 
 def test_strike_on_the_second_sighting_and_again_after_a_miss(monkeypatch):
-    ui, spec, holes, fix = _playback(monkeypatch, [0] * 9)
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 14)
     assert mole._play(ui, spec, holes) == FAILED
-    # Frames 0-1 confirm, each strike waits 0.8 s (one frame), frames 3-4 and 6-7 confirm the next ones
+    # Frames 0-2 steady the cone, 2-3 confirm and strike. The strike waits 0.8 s (frame 4), then the cone
+    # starts over: strikes on frames 3, 8 and 13.
     assert mole.run_and_strike.call_count == 3
     _, heading, dist = mole.run_and_strike.call_args.args
     assert dist == pytest.approx(4.) and heading == pytest.approx(3.)
     ui.field_attack.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_cone_median_steadies_a_flipping_reading():
+    cone = mole._Cone()
+    # PL20505: 44 deg, with a third of the readings at 29-30 deg
+    assert [cone.update(c) for c in (44., 30.)] == [None, None]
+    assert cone.update(44.) == 44.
+    assert cone.update(29.) == 44. and cone.update(43.) == 43.
+    cone.reset()
+    assert cone.update(359.) is None and cone.update(1.) is None and cone.update(0.) == 0.
 
 
 @pytest.mark.parametrize('sights', ['single', 'alternating', 'moved', 'none'])
@@ -177,12 +188,12 @@ def test_no_strike_without_two_sightings_at_the_same_place(monkeypatch, sights):
     mole.run_and_strike.assert_not_called()
 
 
-@pytest.mark.parametrize('last, result, strikes', [(4, FAILED, 2), (8, SKIP, 1)])
+@pytest.mark.parametrize('last, result, strikes', [(6, FAILED, 2), (11, SKIP, 1)])
 def test_a_lock_right_after_our_strike_is_waited_out(monkeypatch, last, result, strikes):
-    ui, spec, holes, fix = _playback(monkeypatch, [0] * 9)
-    # A lock from frame 2, after the strike on frame 1: gone at 1.2 s, or still there 2.8 s later
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 12)
+    # A lock from frame 4, after the strike on frame 3: gone 1.35 s later, or still there after 2.7 s
     frame = iter(range(100))
-    ui.is_field_locked_on = lambda: 2 <= ui.i <= last
+    ui.is_field_locked_on = lambda: 4 <= ui.i <= last
 
     original = ui.loop
 
@@ -249,18 +260,18 @@ def test_midgame_guards_prevent_a_strike(monkeypatch, bad):
 
 
 def test_hold_walks_to_the_stance_then_turns_the_camera(monkeypatch):
-    ui, spec, holes, fix = _playback(monkeypatch, [0] * 4, [None] * 4)
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 7, [None] * 7)
     stance = mole_stance.Stance(point=(fix.position[0] + 3., fix.position[1]), camera=40., floor=0., watched=())
     assert mole._play(ui, spec, holes, stance) == FAILED
-    # Never at the stance: one run per frame, never a camera drag
-    assert mole.run_pulse.call_count == 4
+    # Never at the stance: a run once the cone is steady (frames 2 and 5), never a camera drag
+    assert mole.run_pulse.call_count == 2
     _, heading, gap = mole.run_pulse.call_args.args
     assert gap == pytest.approx(3.) and heading == pytest.approx(93.)
     ui.joystick.camera_turn.assert_not_called()
     mole.run_pulse.reset_mock()
     stance = mole_stance.Stance(point=fix.position, camera=40., floor=0., watched=())
-    ui, spec, holes, fix = _playback(monkeypatch, [0] * 3, [None] * 3)
-    turned = iter([0., 28., 39.])
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 9, [None] * 9)
+    turned = iter([0., 0., 0., 28., 28., 28., 39., 39., 39.])
     ui.minimap.update = lambda *a, **k: SimpleNamespace(**{**vars(fix), 'camera': next(turned)})
     assert mole._play(ui, spec, holes, stance) == FAILED
     mole.run_pulse.assert_not_called()

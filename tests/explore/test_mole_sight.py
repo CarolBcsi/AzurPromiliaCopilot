@@ -25,10 +25,13 @@ def _holes(polar, here=(0., 0.), camera=0., height=0.):
     return out
 
 
-def _night(*questions):
+def _night(*questions, leaves=False):
     """Dark ground with the recorded night question glyph centred at each (x, y)."""
     image = np.full((720, 1280, 3), (40, 48, 52), np.uint8)
     glyph = get_button(MG_MOLE_QUESTION).templates[0].image
+    if leaves:
+        # The same shape in the dark green of PL12056's leaves
+        glyph = (glyph.astype(np.float32) * (.33, .55, .45)).astype(np.uint8)
     h, w = glyph.shape[:2]
     for x, y in questions:
         image[y - h // 2:y - h // 2 + h, x - w // 2:x - w // 2 + w] = glyph
@@ -86,6 +89,12 @@ def test_question_behind_the_character_or_off_its_hole_is_nobodys():
 
 def test_two_holes_explaining_one_question_equally_give_none():
     assert _read(_night((494, 332)), [('A', 4.8, -24.), ('B', 5.0, -22.)]) == []
+
+
+def test_a_green_shape_is_no_question():
+    """PL12056 19:15: dark leaves matched the shape of the glyph at .8 on one spot for 30 s."""
+    assert sight.visible_moles(_night((504, 332), leaves=True), (0., 0.), 0., list(_holes(AFTER))) == []
+    assert _read(_night((504, 332)), AFTER) == [('H', (504, 332))]
 
 
 def test_no_question_no_mole():

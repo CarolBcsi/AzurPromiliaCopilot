@@ -25,6 +25,9 @@ from tasks.map.resource.resource import angle_diff, bearing
 
 # Question glyph on the yellow ink channel: .88-.95 over a mole at night, .82-.89 in daylight
 QUESTION_MIN = .8
+# Its strokes are golden: (164-219, 141-169, 69-100) at night, at dusk and in daylight. Dark leaves at PL12056
+# 19:15 matched the shape at .8 for 30 s in a row, their strokes were (54, 75, 41).
+GOLDEN = dict(red=120, red_blue=50)
 # Mound centre from the middle of the question mark at the size of the recorded glyph: (-21..-29, +45..+51)
 # from 4.5 to 7 m. The glyph matched best at .9-1.0 of its size from 4.5 to 7 m and at .7 from 9 m.
 MOUND_FROM_QUESTION = (-24, 48)
@@ -70,7 +73,8 @@ def _glyphs():
         size = 31. / template.image.shape[0]
         for scale in GLYPH_SCALES:
             size_ = scale * size
-            out.append((scale, cv2.resize(ink(template.image), None, fx=size_, fy=size_, interpolation=cv2.INTER_AREA)))
+            glyph = cv2.resize(ink(template.image), None, fx=size_, fy=size_, interpolation=cv2.INTER_AREA)
+            out.append((scale, glyph, glyph > 60))
     return tuple(out)
 
 
@@ -84,7 +88,7 @@ def _question_near(image, x0, y0, limit):
     The question mark that would float over a mound at (x0, y0).
 
     Returns:
-        tuple: (score, x, y, scale) of its centre, or None outside the screen
+        tuple: (score, x, y, scale, golden) of its centre, or None outside the screen
     """
     dx, dy = MOUND_FROM_QUESTION
     # Wide enough for the glyph at any of its sizes
@@ -97,7 +101,7 @@ def _question_near(image, x0, y0, limit):
         return None
     channel = ink(image[y1:y2, x1:x2])
     best = None
-    for scale, glyph in _glyphs():
+    for scale, glyph, strokes in _glyphs():
         h, w = glyph.shape
         if channel.shape[0] < h or channel.shape[1] < w:
             continue
@@ -109,7 +113,10 @@ def _question_near(image, x0, y0, limit):
             continue
         _, score, _, (u, v) = cv2.minMaxLoc(scores)
         if best is None or score > best[0]:
-            best = (float(score), x1 + u1 + u + w / 2., y1 + v1 + v + h / 2., scale)
+            left_, top_ = x1 + u1 + u, y1 + v1 + v
+            r, g, b = image[top_:top_ + h, left_:left_ + w][strokes].mean(axis=0)
+            golden = r >= GOLDEN['red'] and r - b >= GOLDEN['red_blue'] and r >= g
+            best = (float(score), left_ + w / 2., top_ + h / 2., scale, golden)
     return best
 
 
@@ -138,9 +145,9 @@ def visible_moles(image, here, camera, holes, floor=None):
         y0 = mound_y(dist, 0. if floor is None else hole[2] - floor)
         limit = X_NEAR if dist <= NEAR_METRES else X_FAR
         question = _question_near(image, x0, y0, limit)
-        if question is None or question[0] < QUESTION_MIN:
+        if question is None or question[0] < QUESTION_MIN or not question[4]:
             continue
-        _, qx, qy, scale = question
+        _, qx, qy, scale, _ = question
         mx, my = qx + MOUND_FROM_QUESTION[0] * scale, qy + MOUND_FROM_QUESTION[1] * scale
         residual = ((mx - x0) / limit) ** 2 + ((my - y0) / Y_BAND) ** 2
         if residual > 1. or behind_player(qx, qy):

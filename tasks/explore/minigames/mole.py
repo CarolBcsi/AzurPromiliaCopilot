@@ -283,6 +283,35 @@ def _wait_result(ui, spec):
     return False
 
 
+class _Cone:
+    """The camera bearing from the minimap cone, steadied over the readings since the last input.
+
+    PL20505 07:25 and PL20267 19:08 read the cone of a still camera as 44° or 29°, 131° or 113°, a third of the
+    frames on the wrong side. 15° moves a hole 5.6 m away by 150 px on the screen. 12055, 12056 and 20016 kept
+    within 1°.
+    """
+
+    KEEP = 5
+    LEAST = 3
+
+    def __init__(self):
+        self.readings = []
+
+    def reset(self):
+        self.readings = []
+
+    def update(self, camera):
+        """
+        Returns:
+            float: Median of the last readings, None until there are three since the last input
+        """
+        self.readings = (self.readings + [camera])[-self.KEEP:]
+        if len(self.readings) < self.LEAST:
+            return None
+        offsets = sorted(angle_diff(c, camera) for c in self.readings)
+        return (camera + offsets[len(offsets) // 2]) % 360.
+
+
 class _Hold:
     """Walk to the stance and keep its camera. Every input here is a step or a camera drag, never an attack."""
 
@@ -305,8 +334,12 @@ class _Hold:
         self.turned = None
         self.coast = 0.
 
-    def step(self, ui, spec, fix):
+    def step(self, ui, spec, here, camera):
         """
+        Args:
+            here: (x, z) of the character
+            camera: Steadied camera bearing
+
         Returns:
             bool: If an input was sent and the next frame is needed
         """
@@ -315,11 +348,11 @@ class _Hold:
             return False
         if time.monotonic() < self.coast:
             return True
-        gap = math.dist(fix.position, stance.point)
+        gap = math.dist(here, stance.point)
         if gap > self.PLACE:
             if self.steps >= self.STEPS:
                 return False
-            heading = bearing(fix.position, stance.point) - fix.camera - GotoController.CONE_OFFSET
+            heading = bearing(here, stance.point) - camera - GotoController.CONE_OFFSET
             if self.steps == 0:
                 logger.info(f'T24 pl={spec.id}: to the stance {stance.point}, {gap:.1f}m, '
                             f'watching {len(stance.watched)} holes from {stance.camera:.0f}°')
@@ -330,10 +363,10 @@ class _Hold:
             self.coast = time.monotonic() + self.COAST
             return True
         self.steps = 0
-        error = angle_diff(stance.camera, fix.camera)
+        error = angle_diff(stance.camera, camera)
         if self.turned is not None:
             before, drag = self.turned
-            gain = angle_diff(fix.camera, before) / drag if abs(drag) >= 3. else 0.
+            gain = angle_diff(camera, before) / drag if abs(drag) >= 3. else 0.
             if .5 <= gain <= 3.:
                 self.gain = gain
             self.turned = None
@@ -342,7 +375,7 @@ class _Hold:
         drag = max(-45., min(45., error / self.gain))
         ui.joystick.camera_turn(drag)
         self.turns += 1
-        self.turned = fix.camera, drag
+        self.turned = camera, drag
         return True
 
     def away(self):
@@ -360,6 +393,7 @@ def _play(ui, spec, holes, stance=None):
     score = 0
     digits = _MoleScore()
     sightings = Sightings()
+    cone = _Cone()
     hold = _Hold(stance)
     walk = ui.nav_walk(spec.plane)
     mesh = getattr(walk, 'mesh', None)
@@ -449,26 +483,31 @@ def _play(ui, spec, holes, stance=None):
                 continue
             logger.info(f'T24 pl={spec.id}: no point for the strike at {struck[1][:2]}')
             struck = None
+        camera = cone.update(fix.camera)
+        if camera is None:
+            continue
         floor = _floor(mesh, fix.position) if mesh is not None else None
-        sight = visible_mole(image, fix.position, fix.camera, holes, floor)
+        sight = visible_mole(image, fix.position, camera, holes, floor)
         hole = sightings.observe(sight)
         if hole is not None:
             if time.monotonic() - now > .55 or _protected(ui) or ui.is_field_combat():
                 continue
             dist = math.dist(fix.position, hole[:2])
-            heading = bearing(fix.position, hole) - fix.camera - GotoController.CONE_OFFSET
+            heading = bearing(fix.position, hole) - camera - GotoController.CONE_OFFSET
             logger.info(f'T24 pl={spec.id}: strike the mole at {hole[:2]}, {dist:.1f}m')
             run_and_strike(ui.device, heading, dist)
             struck = time.monotonic(), hole
             strikes += 1
             sightings.clear()
+            cone.reset()
             hold.away()
             continue
         if sight is not None:
             # Hold still for the second sighting
             continue
-        if time.monotonic() - now <= .55 and hold.step(ui, spec, fix):
+        if time.monotonic() - now <= .55 and hold.step(ui, spec, fix.position, camera):
             sightings.clear()
+            cone.reset()
     return FAILED
 
 
