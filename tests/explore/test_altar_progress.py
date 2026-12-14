@@ -478,3 +478,40 @@ def test_12062_only_excludes_the_remote_tracked_marker_from_the_start_row(monkey
     assert ui.clicks == (['开启'] if bad is None else [])
     if bad is None:
         ui.camera_set.assert_not_called()
+
+
+@pytest.mark.parametrize('case', ['plinth', 'stand', 'far', 'stays'])
+def test_10194_reads_the_prompt_from_the_ground_west_of_the_plinth(monkeypatch, case):
+    """12-15 05:21: dropped on the plinth 1.06 m from the anchor, no 开启 before or after facing it."""
+    import numpy as np
+
+    spec = minigame_spec(10194)
+    origin = spec.object_world_pos(spec.objects_by_tag('main')[0])
+    ui = _ui(spec)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.is_combo = ui.is_auto_fighting = ui.is_flying = ui.is_mounted = lambda: False
+    ui.appear = lambda *a, **k: False
+    ui.field_kibo_plates = lambda: []
+    ui.camera_set = MagicMock()
+    ui._mg_face_nearby = MagicMock()
+    ui.minimap.position = {'plinth': (274.89, -317.91), 'stand': (274.1, -317.84),
+                           'far': (279.6, -318.6), 'stays': (274.89, -317.91)}[case]
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, local=True, plane=spec.plane, similarity=.95, inlier=.7)
+    monkeypatch.setattr(altar, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
+
+    def move(plane, pos, **kw):
+        assert not kw['allow_fly'] and kw['speed'] == 'walk'
+        ui.moves.append(pos)
+        if case != 'stays':
+            ui.minimap.position = pos[:2]
+        return True
+
+    ui._mg_move_to = move
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: (
+        [_row('开启')] if abs(ui.minimap.position[0] - 274.05) <= .1 else []))
+    assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is (case in ('plinth', 'stand'))
+    assert ui.clicks == (['开启'] if case in ('plinth', 'stand') else [])
+    assert len(ui.moves) == (1 if case in ('plinth', 'stays') else 0)
+    ui._mg_face_nearby.assert_not_called()

@@ -421,6 +421,38 @@ def _walk(ui, spec, position, radius=2.1):
             and (height is None or abs(height - position[2]) <= 3.))
 
 
+# Ground spots where the main pillar offered 开启 live. PL10194: 12-13 22:04 (274.01, -318.5),
+# 12-14 10:32 (274.01, -318.42), 11:25 (274.1, -317.84), 17:39 (274.08, -318.06), all west of the
+# plinth. On 12-15 05:21 a flight dropped the hero onto the plinth at (274.89, -317.91), 1.06 m
+# from the anchor, and no prompt came in 13 s, before or after facing it.
+_MAIN_STANDS = {10194: (274.05, -318.2)}
+
+
+def _from_stand(ui, spec, position, labels, entrance):
+    """Step to the verified spot, then read the prompt there before any facing pulse."""
+    from tasks.map.resource.resource import bearing
+
+    stand = _MAIN_STANDS[spec.id]
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.plane != spec.plane or fix.position is None or not getattr(fix, 'local', False)
+            or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, stand) > 4.):
+        return False
+    if math.dist(fix.position, stand) > .4:
+        ui._mg_move_to(spec.plane, (*stand, position[2]), threshold=.35, speed='walk', allow_fly=False, timeout=6.)
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _quiet_entrance(ui):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.plane != spec.plane or fix.position is None or not getattr(fix, 'local', False)
+                or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, stand) > .6):
+            return False
+    if _press(ui, position, labels, entrance=entrance):
+        return True
+    ui.camera_set(bearing(fix.position, position), threshold=15, trials=2)
+    if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _quiet_entrance(ui):
+        return False
+    return _press(ui, position, labels, entrance=entrance)
+
+
 def _interact_at_pillar(ui, spec, position, labels):
     """Try the existing row first. Turning away from an altar hides its interaction."""
     from tasks.map.resource.resource import angle_diff, bearing
@@ -440,6 +472,8 @@ def _interact_at_pillar(ui, spec, position, labels):
     # with its plates on screen, but turn towards the pillar first: on 12-14 that view held none.
     if guarded and not _quiet_entrance(ui, plates=False):
         return False
+    if entrance in _MAIN_STANDS:
+        return _from_stand(ui, spec, position, labels, entrance)
     if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM) or _active(ui) != (labels == REPAIR):
         return False
     fix = ui.minimap.update(ui.device.image, rotation=False)
