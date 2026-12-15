@@ -44,6 +44,20 @@ FAR_RETURN = 14.
 CLOCK_INTERVAL = 2.
 # Seconds without a bar or a combo before the view turns to the lane of the current wave
 QUIET_TURN = 2.5
+
+# How each field is defended, flipped per challenge by the coordinator for live comparison:
+# - 'hold': stay within HOLD_RADIUS of the post, never tap lock-on (the game's own targeting takes the nearest
+#   bird, the one at the post), and walk back without waiting when pulled past HOLD_LIMIT.
+# - 'intercept': run to the spawn of each wave INTERCEPT_LEAD s before it appears and fight there, back to 'hold'
+#   after the last wave or as soon as the post loses more than FALLBACK_RATE %/s.
+# Wave 5 (12-15 09:02, Lv.70 team) lost 20396 at 3.6 %/s after the elite pulled the character 9-13.5 m away.
+GUARD_MODE = {20351: 'hold', 20396: 'intercept'}
+HOLD_RADIUS = 2.
+HOLD_LIMIT = 4.
+INTERCEPT_RADIUS = 6.
+INTERCEPT_LEAD = 1.5
+FALLBACK_RATE = 2.
+FALLBACK_WINDOW = 3.
 OCR_GUARD_TIMER = Ocr((548, 12, 716, 50), name='OCR_T23_TIMER')
 OCR_GUARD_HP = Ocr((59, 270, 111, 292), name='OCR_T23_HP')
 
@@ -370,6 +384,65 @@ def _steady(previous, now, fix):
             and abs(angle_diff(fix.camera, previous[2])) <= 10.)
 
 
+class GuardPlan:
+    """Where to fight at each moment of the defence, and the scarecrow's HP per wave for the comparison."""
+
+    def __init__(self, spec_id, mode, anchor, spawns, interval):
+        self.spec_id = spec_id
+        self.mode = mode if mode in ('hold', 'intercept') else 'hold'
+        self.anchor = anchor
+        self.spawns = spawns
+        self.interval = interval
+        self.samples = []
+        self.waves = []
+
+    def lane(self, elapsed):
+        """Index of the spawn to intercept, None to hold the post."""
+        if self.mode != 'intercept':
+            return None
+        index = int((elapsed + INTERCEPT_LEAD) // self.interval)
+        return index if 0 <= index < len(self.spawns) else None
+
+    def target(self, elapsed):
+        """(point, leash radius) to fight around now."""
+        index = self.lane(elapsed)
+        if index is None:
+            return self.anchor, HOLD_RADIUS
+        return self.spawns[index], INTERCEPT_RADIUS
+
+    def record(self, elapsed, hp):
+        """Keep the HP reading, log a finished wave and fall back to holding on a fast loss."""
+        if self.samples and elapsed <= self.samples[-1][0]:
+            return
+        wave = int(elapsed // self.interval)
+        if self.samples and wave > int(self.samples[-1][0] // self.interval):
+            self._close_wave(wave)
+        self.samples.append((elapsed, hp))
+        if self.mode == 'intercept':
+            past = [(t, h) for t, h in self.samples if elapsed - t >= FALLBACK_WINDOW]
+            if past:
+                t, h = past[-1]
+                rate = (h - hp) / (elapsed - t)
+                if rate > FALLBACK_RATE:
+                    logger.warning(f'T23 pl={self.spec_id}: post losing {rate:.1f}%/s while intercepting, holding')
+                    self.mode = 'hold'
+
+    def _close_wave(self, wave):
+        start = (wave - 1) * self.interval
+        inside = [h for t, h in self.samples if t >= start]
+        before = [h for t, h in self.samples if t < start]
+        first = before[-1] if before else (inside[0] if inside else None)
+        last = self.samples[-1][1]
+        if first is None:
+            return
+        self.waves.append(first - last)
+        logger.info(f'T23 pl={self.spec_id}: wave {wave} ({self.mode}) scarecrow {first}% -> {last}%, '
+                    f'-{first - last}% in {self.interval}s')
+
+    def summary(self):
+        return f'{self.mode}, HP lost per wave {self.waves}'
+
+
 def defend_scarecrow(ui, spec):
     dummy = spec.objects_by_tag('dummy')
     chest = spec.objects_by_tag('chest')
@@ -389,17 +462,17 @@ def defend_scarecrow(ui, spec):
         return SKIP
     guard, interval = int(params['GuardTime']), int(params['SpawnIntervals'])
     anchor = spec.object_world_pos(dummy[0])
-    # Fight within half the distance to the nearest spawn (~8.4 m): the fliers come to the post.
-    # Live 20351/20396 07:13-07:16: a quarter (4.2 m) sent the character back 9 and 10 times at 4.3-7.4 m,
-    # each return a second without input while the post was under attack.
     spawns = [spec.object_world_pos(o) for o in attackers]
-    radius = min(math.dist(p[:2], anchor[:2]) for p in spawns) / 2
-    if radius <= 4 or math.dist(spec.object_world_pos(friendly[0])[:2], anchor[:2]) > 1:
+    if (min(math.dist(p[:2], anchor[:2]) for p in spawns) <= 2 * INTERCEPT_RADIUS
+            or math.dist(spec.object_world_pos(friendly[0])[:2], anchor[:2]) > 1):
         return SKIP
     state = _start(ui, spec, anchor)
     if state in (FAILED, SKIP):
         return state
     names = attacker_names()
+    plan = GuardPlan(spec.id, GUARD_MODE.get(spec.id, 'hold'), anchor, spawns, interval)
+    logger.info(f'T23 pl={spec.id}: defence mode {plan.mode}')
+    target = anchor
 
     start = time.monotonic()
     deadline = clock = lost_at = previous = None
@@ -436,7 +509,7 @@ def defend_scarecrow(ui, spec):
                     if missing >= 3:
                         if lost_at < deadline - 2.:
                             logger.warning(f'T23 pl={spec.id}: guard lost with {deadline - lost_at:.1f}s left, '
-                                           f'scarecrow last at {hp}%')
+                                           f'scarecrow last at {hp}%, {plan.summary()}')
                             return FAILED
                         break
                 continue
@@ -456,6 +529,7 @@ def defend_scarecrow(ui, spec):
                             logger.info(f'T23 pl={spec.id}: clock moved {now + left - deadline:+.1f}s')
                         deadline = now + left
                         logger.info(f'T23 pl={spec.id}: {left:.0f}s left, scarecrow {hp}%')
+                        plan.record(guard - left, hp)
                         next_clock = now + CLOCK_INTERVAL
                     ui.device.stuck_record_clear()
                 elif deadline is not None:
@@ -471,27 +545,41 @@ def defend_scarecrow(ui, spec):
                 if manual:
                     ui.control_release()
                 continue
+            elapsed = guard - (deadline - now)
+            point, leash = plan.target(elapsed)
+            if point is not target:
+                where = 'the post' if point is anchor else f'lane {plan.lane(elapsed) + 1}'
+                logger.info(f'T23 pl={spec.id}: {plan.mode}, moving to {where} at {elapsed:.1f}s')
+                target = point
+                if point is not anchor:
+                    if manual:
+                        ui.control_release()
+                    ui._mg_move_to(spec.plane, point, threshold=3., allow_fly=False, speed='run', timeout=6.)
+                    previous = None
+                    continue
             fix = ui.minimap.update(frame, rotation=False)
             located = (fix.position is not None and fix.local and fix.plane == spec.plane
                        and fix.similarity >= .68 and fix.inlier >= .42 and fix.camera is not None)
             if located:
-                distance = math.dist(fix.position, anchor[:2])
-                if distance > spec.range:
+                if math.dist(fix.position, anchor[:2]) > spec.range:
                     return FAILED
-                if distance > radius:
+                distance = math.dist(fix.position, target[:2])
+                if distance > leash:
                     if manual:
                         ui.control_release()
-                    if not _steady(previous, now, fix):
+                    # Holding: pulled past HOLD_LIMIT by a chase, go back on this reading
+                    urgent = target is anchor and distance > HOLD_LIMIT
+                    if not urgent and not _steady(previous, now, fix):
                         previous = now, fix.position, fix.camera
                         continue
                     previous = None
                     if distance > FAR_RETURN:
-                        logger.info(f'T23 pl={spec.id}: {distance:.1f}m from the post, walking back')
-                        if not ui._mg_move_to(spec.plane, anchor, threshold=2., allow_fly=False, speed='run',
+                        logger.info(f'T23 pl={spec.id}: {distance:.1f}m from the fight point, walking back')
+                        if not ui._mg_move_to(spec.plane, target, threshold=2., allow_fly=False, speed='run',
                                               timeout=8.):
                             return FAILED
                     else:
-                        _return_step(ui, fix, anchor, distance)
+                        _return_step(ui, fix, target, distance)
                     continue
                 previous = now, fix.position, fix.camera
             name = _stranger(ui, names)
@@ -509,10 +597,13 @@ def defend_scarecrow(ui, spec):
             if not manual:
                 manual = True
                 ui.control_reset(keep_team=True, record_ocr=False)
+            if target is anchor:
+                # Holding: no lock-on, the game's targeting takes the nearest bird, the one at the post
+                ui._manual_locked = True
             action = ui.control_step(bars)
             if action in ('switch', 'ultimate', 'skill', 'kibo'):
                 logger.info(f'T23 pl={spec.id}: {action}, {len(bars)} visible bars')
-            if located and now - last_hit >= QUIET_TURN and now >= next_turn:
+            if located and target is anchor and now - last_hit >= QUIET_TURN and now >= next_turn:
                 view = _lane_view(anchor, spawns, guard - (deadline - now), interval)
                 turn = _view_turn(fix.camera, view)
                 if turn is not None:
@@ -528,6 +619,7 @@ def defend_scarecrow(ui, spec):
             ui.control_end()
             ui.device.screenshot_interval_set()
 
+    logger.info(f'T23 pl={spec.id}: defence over, {plan.summary()}')
     here = _position(ui)
     if here is None or math.dist(here, anchor[:2]) > spec.range:
         return FAILED
