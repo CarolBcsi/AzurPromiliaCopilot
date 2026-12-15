@@ -20,7 +20,7 @@ def _dialog_and_counter(monkeypatch):
     monkeypatch.setattr(race.OCR_MINIGAME_REWARD, 'ocr_single_line', lambda _: '奖励条件')
     monkeypatch.setattr(race.OCR_MINIGAME_START, 'ocr_single_line', lambda _: '开始')
     monkeypatch.setattr(race.OCR_SEEDS, 'ocr_single_line', lambda _: (0, 13, 13))
-    monkeypatch.setattr(race, '_wait_clock', lambda *_: True)
+    monkeypatch.setattr(race, '_wait_clock', lambda ui, spec, course: float(course.limit))
 
 
 def test_t02_all_courses_keep_asset_order_and_independent_time_limits():

@@ -235,7 +235,12 @@ class Altitude:
             return 0.
         target = seed[2]
         before = self.height
-        rise = marker_rise(marker, forward)
+        # PL20118 18:36:10-13: past the seed, behind the camera, its marker sat on the bottom edge,
+        # then on the top edge 2 s later, with ranges of 23 and 29 m. Only a seed in front of the
+        # camera gives its side by the row or the edge. Behind it, the range alone bounds the gap.
+        ahead = forward + CAMERA_BACK >= 4.
+        forward = max(0., forward)
+        rise = marker_rise(marker, forward) if ahead else None
         side = None
         if rise is not None:
             rise -= self.offset + self.slope * (forward + CAMERA_BACK)
@@ -244,14 +249,14 @@ class Altitude:
             self.height += .66 * (target - rise - self.height)
             if abs(rise) > max(1., 1.5 * sigma):
                 side = 1 if rise > 0 else -1
-        elif marker.bottom:
+        elif ahead and marker.bottom:
             side = -1
-        elif marker.top:
+        elif ahead and marker.top:
             side = 1
         bounds = vertical_gap(marker.metres, planar) if marker.metres is not None else None
         if bounds is not None:
             low, high = bounds
-            if marker.top or marker.bottom:
+            if ahead and (marker.top or marker.bottom):
                 # Out of the view above or below: not level with the rider
                 low = min(high, max(low, 1.))
             under = (target - high, target - low)
@@ -685,11 +690,17 @@ class Pilot:
                     return self.index >= total - 1 and self._near_last()
                 continue
             inactive = 0
-            # A flight course cannot be finished on the ground: the mount landed or ran out of stamina
+            # A flight course cannot be finished on the ground: the mount landed or ran out of stamina.
+            # Take off again rather than leave the round, it counts once the clock ends.
             grounded = 0 if self.course.kind != 1 or ui.is_flying() else grounded + 1
             if grounded >= 3:
-                logger.warning(f'T02: landed on a flight course at {self.index}/{total}')
-                return False
+                logger.warning(f'T02: landed on a flight course at {self.index}/{total}, taking off')
+                self._release()
+                grounded = 0
+                if not ui.fly_takeoff(climb_s=0, heading=bearing(self.previous[1], self.seeds[self.index])
+                                      if self.previous else None):
+                    logger.warning('T02: no take-off, staying in the round')
+                continue
             fix = ui.minimap.update(ui.device.image, rotation=False)
             valid = (fix.position is not None and fix.local and fix.similarity >= .68 and fix.inlier >= .42)
             planar = math.dist(fix.position, self.seeds[self.index][:2]) if valid else None
@@ -703,8 +714,9 @@ class Pilot:
                 self._release()
                 self.previous = None
                 if lost.start().reached():
+                    # Hold still until the minimap reads again, the round runs on regardless
                     logger.warning(f'T02: lost the position at {self.index}/{total}')
-                    return False
+                    lost.clear()
                 continue
             lost.clear()
             ui.device.stuck_record_clear()
@@ -723,10 +735,11 @@ class Pilot:
                 # Far off the range adds little to the row, read it on every other frame only
                 ranged = planar <= self.RANGE_NEAR or self.unread % 2 == 0
                 marker = self._pick(read_markers(ui.device.image, ranged=ranged), here, seed, camera)
-                forward = max(0., planar * math.cos(math.radians(angle_diff(bearing(here, seed), camera))))
+                # Along the camera's view, negative behind the rider
+                forward = planar * math.cos(math.radians(angle_diff(bearing(here, seed), camera)))
                 if (marker is not None and self.picked is not None and now - self.picked <= .8
-                        and abs(self.altitude.height - self.altitude.anchored) < 1.):
-                    self.altitude.calibrate(marker, forward, seed)
+                        and forward + CAMERA_BACK >= 4. and abs(self.altitude.height - self.altitude.anchored) < 1.):
+                    self.altitude.calibrate(marker, max(0., forward), seed)
                 self.altitude.measure(seed, planar, marker, forward)
             self._missed(seed, planar, marker, now)
             rise = seed[2] - self.altitude.height

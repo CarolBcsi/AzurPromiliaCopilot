@@ -164,13 +164,15 @@ class Rider:
         dx, dz, dy = (s - e for s, e in zip(seed, eye))
         forward = dx * math.sin(yaw) + dz * math.cos(yaw)
         side = dx * math.cos(yaw) - dz * math.sin(yaw)
-        if forward > .5:
-            x = 640 + 623.5 * side / forward
-            below = math.atan2(-dy, forward) - math.radians(self.pitch)
-            y = 360 + 623.5 * math.tan(max(-1.4, min(1.4, below))) + self.random.uniform(-15, 15)
-        else:
-            # Behind the camera: on the side of the view
-            x, y = 640 + (1e4 if side > 0 else -1e4), 366 - dy * 10
+        # Pinhole through the pitched camera. Behind it the projection is mirrored, as the game's
+        # marker is: PL20118 put a seed behind the camera on the bottom edge, then on the top edge.
+        pitch = math.radians(self.pitch)
+        depth = forward * math.cos(pitch) - dy * math.sin(pitch)
+        if abs(depth) < .3:
+            depth = .3 if depth >= 0 else -.3
+        up = forward * math.sin(pitch) + dy * math.cos(pitch)
+        x = 640 + 623.5 * side / depth
+        y = 360 - 623.5 * up / depth + self.random.uniform(-15, 15)
         # Out of the view: on the edge ellipse towards the seed
         cx, cy, a, b = race_pilot.MARKER_EDGE
         radius = math.hypot((x - cx) / a, (y - cy) / b)
@@ -291,7 +293,7 @@ def test_pickups_fit_the_climb_and_dive_rates():
     assert abs(altitude.climb - 8.5) < 1. and abs(altitude.dive - 4.5) < 1.2
 
 
-@pytest.mark.parametrize('failure', ['combat', 'popup', 'lost', 'global', 'landed', 'no_hud'])
+@pytest.mark.parametrize('failure', ['combat', 'popup', 'no_hud'])
 def test_pilot_interrupt_releases_every_input_and_claims_nothing(fly, monkeypatch, failure):
     original = Rider.fix
 
@@ -301,13 +303,6 @@ def test_pilot_interrupt_releases_every_input_and_claims_nothing(fly, monkeypatc
             ui.is_field_combat = lambda: rider.frame > 3
         if failure == 'popup':
             ui.appear = lambda button, **kw: button is race.POPUP_CONFIRM and rider.frame > 3
-        if failure == 'lost':
-            ui.minimap.update = lambda *a, **k: SimpleNamespace(position=None, camera=None, local=False)
-        if failure == 'global':
-            ui.minimap.update = lambda *a, **k: SimpleNamespace(position=(1, 2), camera=3, local=False,
-                                                                similarity=.9, inlier=.8)
-        if failure == 'landed':
-            ui.is_flying = lambda: rider.frame < 3
         if failure == 'no_hud':
             ui._mg_is_challenge_hud = lambda: rider.frame < 3
 
@@ -317,6 +312,33 @@ def test_pilot_interrupt_releases_every_input_and_claims_nothing(fly, monkeypatc
     assert rider.count == 0
     assert rider.command is None and rider.lift == 0
     assert elapsed < 10.
+
+
+@pytest.mark.parametrize('failure', ['lost', 'global', 'landed'])
+def test_pilot_stays_in_the_round_until_the_clock_ends(fly, monkeypatch, failure):
+    # A round that runs its clock out can count on the exploration panel: never leave it early
+    from unittest.mock import MagicMock
+
+    original = Rider.fix
+    takeoff = MagicMock(return_value=False)
+
+    def patch(rider):
+        ui = rider.ui
+        ui.fly_takeoff = takeoff
+        if failure == 'lost':
+            ui.minimap.update = lambda *a, **k: SimpleNamespace(position=None, camera=None, local=False)
+        if failure == 'global':
+            ui.minimap.update = lambda *a, **k: SimpleNamespace(position=(1, 2), camera=3, local=False,
+                                                                similarity=.9, inlier=.8)
+        if failure == 'landed':
+            ui.is_flying = lambda: rider.frame < 3
+
+    monkeypatch.setattr(Rider, 'fix', lambda self, *a, **k: (patch(self), original(self, *a, **k))[1])
+    rider, result, elapsed = fly(20118)
+    assert not result
+    assert elapsed >= rider.course.limit
+    assert rider.command is None and rider.lift == 0
+    assert takeoff.called == (failure == 'landed')
 
 
 @pytest.mark.parametrize('pl,seed,above', [(10041, 4, 3.), (20039, 2, 4.), (12081, 3, 3.)])
