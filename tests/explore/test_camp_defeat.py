@@ -161,7 +161,11 @@ def test_no_guard_in_view_leaves_the_ordinary_approach(monkeypatch):
     camp = _camp(monkeypatch)
     assert _run(*camp) is None
     camp[0].field_fight.assert_not_called()
-    assert camp[0].joystick.camera_turn.call_count == camp_defeat.LOOK_STEPS
+    # A full turn at the chest and at each of the four patrol points around the spawn
+    assert camp[0].joystick.camera_turn.call_count == camp_defeat.LOOK_STEPS * (1 + len(camp_defeat.SEARCH))
+    guard = camp[4]
+    walks = [c.args[1][:2] for c in camp[0]._mg_move_to.call_args_list]
+    assert walks == [(guard[0] + dx, guard[1] + dz) for dx, dz in camp_defeat.SEARCH]
 
 
 def test_plates_without_a_tag_count_only_in_the_spawn_corridor(monkeypatch):
@@ -257,3 +261,11 @@ def test_the_special_kibo_scan_comes_before_the_first_look(monkeypatch):
     monkeypatch.setattr(camp_defeat, 'read_guards', read)
     assert _run(*camp) == DONE
     assert order[:2] == ['scan', 'read'] and order.count('scan') == 1
+
+
+def test_guards_found_on_the_patrol_search_are_fought(monkeypatch):
+    # 16:34: no deer in six looks from the chest; the first patrol point shows them.
+    looks = [Reading(EMPTY)] * (camp_defeat.LOOK_STEPS + 1) + [GUARDS]
+    camp = _camp(monkeypatch, readings=looks, chest=lambda bouts: OPEN if bouts else SEALED)
+    assert _run(*camp) == DONE
+    assert camp[0]._mg_move_to.call_count == 1

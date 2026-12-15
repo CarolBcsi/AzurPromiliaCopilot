@@ -227,3 +227,16 @@ def test_t29_confirmed_objective_judges_plates_even_on_a_frame_without_a_bar(mon
     except StopIteration:
         outcome = 'fight'
     assert outcome == ('fight' if confirmed else SKIP)
+
+
+def test_a_group_name_cut_short_is_still_the_group(monkeypatch):
+    # PL11020 16:37:22: 火花雀 under a 17 px Lv.12 read as 火花, three pauses and the visit was left.
+    cut = Label(12, '火花', 513, 67, 17), KiboPlate((550, 68), .74)
+    ui = _ui(monkeypatch, [cut[0]], [cut[1]])
+    with challenge_gate(ui, minigame_spec(11020)) as gate:
+        gate.hud(True)
+        gate.hud(True)
+        assert gate.verdict(ui) == CLEAR
+        assert gate.resolves('火花') and gate.resolves('火花雀') and not gate.resolves('小夜蝠')
+        # A part of another species' name is no part of the group's
+        assert not gate.resolves('夜蝠')
