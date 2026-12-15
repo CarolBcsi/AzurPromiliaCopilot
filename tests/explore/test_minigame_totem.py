@@ -301,12 +301,17 @@ def test_pl10219_night_arc_after_attempt_seven_is_visible_before_the_downstroke(
     assert totem.crossing_delay((0., *before), (.4, *turn), .80) == pytest.approx(.10, abs=.015)
 
 
-@pytest.mark.parametrize('rows', [['拆除祖赞卡之梯', '宝箱'], ['拆除祖赞卡之梯'], []])
-def test_standing_tower_opens_its_chest_and_never_demolishes(monkeypatch, rows):
-    """10224 12:32 (d14): the 09:36 tower (6/14) still stood with 拆除 and 宝箱 beside it."""
+@pytest.mark.parametrize('rows, checked, opened', [
+    (['拆除祖赞卡之梯', '宝箱'], False, True),   # 10224 d14 12:32
+    (['2宝箱', '拆除祖赞卡之梯'], True, True),   # 10224 wave cl 08:26: the chest icon read as '2'
+    (['拆除祖赞卡之梯', '金', '1m'], False, True),  # 10223 wave cl 08:24: the chest 4 m off, no row
+    (['拆除祖赞卡之梯'], True, False),          # chests already claimed beside this tower: phase 2's gates
+    ([], False, False),
+])
+def test_standing_tower_opens_its_chest_and_never_demolishes(monkeypatch, rows, checked, opened):
     import numpy as np
 
-    from tasks.explore.minigames import rewards
+    from tasks.explore.minigames import rewards, totem_demolish
     from tasks.explore.minigames.runner import OCR_MG_INTERACT, WorldMinigames
 
     spec = minigame_spec(10224)
@@ -317,11 +322,16 @@ def test_standing_tower_opens_its_chest_and_never_demolishes(monkeypatch, rows):
     ui._t16_start.return_value = False
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [
         SimpleNamespace(ocr_text=text, center=(808, 340 + 48 * i)) for i, text in enumerate(rows)])
+    monkeypatch.setattr(totem_demolish, 'chests_checked', lambda *a: checked)
+    marked = MagicMock()
+    monkeypatch.setattr(totem_demolish, 'mark_chests_checked', marked)
+    monkeypatch.setattr(totem_demolish, 'may_demolish', lambda *a: False)
     collect = MagicMock(return_value=FAILED)
     monkeypatch.setattr(rewards, 'collect_result', collect)
     assert WorldMinigames.solve_t16_zuzanka_stack(ui, spec) == FAILED
-    if '宝箱' in rows:
+    if opened:
         collect.assert_called_once_with(ui, spec, gold=False)
+        marked.assert_called_once_with(ui, spec)
     else:
         collect.assert_not_called()
     ui.device.click.assert_not_called()
