@@ -520,7 +520,8 @@ def test_t28_returning_guards_have_the_same_cage_boundary(monkeypatch, pl, posit
     ui.field_fight = fight
     assert ui.solve_t28_chick_escort(spec) == FAILED
     assert len(ui.fights) == 2
-    assert ui.fights[1] == {'provoke': False, 'timeout': 80, 'shiny_action': 'abort'}
+    # 10:14:29: a guard too hurt for its bar to read; the returning fight locks on.
+    assert ui.fights[1] == {'provoke': True, 'timeout': 80, 'shiny_action': 'abort'}
     assert ui.minimap.observer is old
     old.assert_called_once()
     ui.device.screenshot_interval_set.assert_called_once_with()
@@ -1515,9 +1516,11 @@ def test_t28_pl20402_manual_fight_interrupts_the_return_before_another_walk(monk
     ui.field_fight = fight
     assert ui.solve_t28_chick_escort(spec) == FAILED
     assert ui.moves == [points['trigger02']]
-    assert len(ui.fights) == (1 if bad else 2)
-    if not bad:
-        assert ui.fights[1] == {'provoke': False, 'timeout': 80, 'shiny_action': 'abort'}
+    # With the rescue still 0/1 the cage is shut: the guards are up, whatever their bars read. The field
+    # fight keeps its own plate guard. A flight or a changed objective still ends here.
+    assert len(ui.fights) == (1 if bad in ('fly', 'changed') else 2)
+    if bad not in ('fly', 'changed'):
+        assert ui.fights[1] == {'provoke': True, 'timeout': 80, 'shiny_action': 'abort'}
     assert not ui.prompts and not ui.chest_count
 
 

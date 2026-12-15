@@ -321,8 +321,17 @@ def test_guard_holds_no_more_than_the_existing_encounter_budget(monkeypatch, pl,
         pytest.fail('must not release the pause after the wait limit')
 
     ui.field_fight.side_effect = fight
-    assert escort._cage_encounter(ui, spec, cage, True) == FAILED
-    assert ui.control_release.call_count == 4 and ui._mg_camp_pursuit is None
+    if pl == 20401:
+        assert escort._cage_encounter(ui, spec, cage, True) == FAILED
+        assert ui.control_release.call_count == 4 and ui._mg_camp_pursuit is None
+        parent.assert_not_called()
+        ui.joystick_hold.assert_not_called()
+        return
+    # 10:16:20 (20399): a held veto goes back to the cage instead of leaving the rescue.
+    monkeypatch.setattr(escort, '_guard_check', lambda *a, **kw: False)
+    assert escort._cage_encounter(ui, spec, cage, True) is None
+    assert ui._mg_move_to.call_args.args[1] == cage
+    assert ui.field_fight.call_count == 1 and ui._mg_camp_pursuit is None
     parent.assert_not_called()
     ui.joystick_hold.assert_not_called()
 

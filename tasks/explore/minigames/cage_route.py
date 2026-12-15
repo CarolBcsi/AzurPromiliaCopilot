@@ -206,7 +206,8 @@ def _fight_at_bank(ui, spec, walk, bank_y):
         # same bank (243.0 m) the approach had just walked. Stop on a drop off the bank, on water,
         # past the gorge side of the cage, or beyond the approach.
         floor = _floor(walk.mesh, fix.position)
-        if (floor is None or abs(floor - bank_y) > 3. or math.dist(fix.position, guard[:2]) > 30.
+        # 10:17:33: the bank rises to 246.2 m south-west of the steps; only a drop below it counts.
+        if (floor is None or floor < bank_y - 3. or math.dist(fix.position, guard[:2]) > 30.
                 or fix.position[1] > cage[1] + 7.5):
             raise _CageBoundary
 
