@@ -141,10 +141,14 @@ def staged_totem_flight(ui, stop, route_walk):
     here = _stationary(ui)
     if here is None or not _allowed(ui):
         return 'stuck'
-    if (math.dist(start, here) > 2. or _ground(ui, mesh, here, origin=True) is None
-            or not _clear_flight(ui, 100000, mesh, here, WEST, field)
-            or not ui._should_fly_shortcut(here, WEST, [WEST], walk=walk, height=field)):
-        return _skip(7)
+    if math.dist(start, here) > 2.:
+        return _skip('7 moved')
+    if _ground(ui, mesh, here, origin=True) is None:
+        return _skip('7 ground')
+    if not _clear_flight(ui, 100000, mesh, here, WEST, field):
+        return _skip('7 flight path')
+    # 14:44 (wave 11): declined here from the node landing, after which the ordinary route flew anyway and
+    # landed off the deck. The route's own choice to fly stands in for the shortcut estimate.
     logger.info(f'T16 pl=10222: approach the upper deck from the western field at {WEST}')
     with ui._brake_before_landing(64.), brake_touchup(ui):
         result = route_walk([], RouteStop(WEST, 'via'), threshold=2., height=field)
