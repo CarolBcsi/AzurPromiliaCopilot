@@ -486,8 +486,10 @@ def _play(ui, spec, holes, stance=None):
     # (time, hole) of the last strike, until the score moves or the mole has dug back in
     struck = None
     strikes = 0
-    # Since when a kibo plate shows
-    plates = None
+    # Since when a kibo plate, an enemy bar, a mount or a flight shows
+    blocked = None
+    plate = False
+    plates_due = 0.
     next_sample = time.monotonic() + 4.
     clock = None
     end_frames = 0
@@ -541,24 +543,30 @@ def _play(ui, spec, holes, stance=None):
             next_sample = now + 4.
             clock = _check_countdown(ui, limit, now, clock)
         image = ui.device.image
-        fix = ui.minimap.update(image)
+        # The arrow is not needed here: 59 ms instead of 316 ms on the 12055 16:11 frames
+        fix = ui.minimap.update(image, rotation=False)
         if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or fix.camera is None
                 or not getattr(fix, 'local', True) or getattr(fix, 'plane', spec.plane) != spec.plane):
             continue
         if ui.field_special_kibo() is not None or _close_plate(image):
             return SKIP
-        if ui.field_kibo_plates():
-            # PL12055 01:53: a firefly in the night forest matched the plate icon at .70-.72 for about a second and
-            # ended the round. Hold every input while a plate shows, a wild kibo that stays 2 s ends it.
-            plates = plates or now
-            if now - plates > 2.:
-                logger.info(f'T24 pl={spec.id}: kibo plate for 2 s, stopping without a strike')
+        # The plate search took 262 ms a frame (12055 16:11, a frame every 0.5-0.8 s): look every 0.6 s
+        if now >= plates_due:
+            plate = bool(ui.field_kibo_plates())
+            plates_due = now + .6
+        # PL12055 01:53: a firefly in the night forest matched the plate icon at .70-.72 for about a second and
+        # ended the round. 16:11: two seconds after a strike, among slash effects and a red -2, an enemy, mount
+        # or flight check fired once and ended a running round. Hold every input while one shows, end the round
+        # on one that stays 2 s.
+        alarm = ('kibo plate' if plate else 'enemy bar' if enemy_bars(image) else 'mount' if _riding(ui)
+                 else 'flight' if ui.is_flying() else None)
+        if alarm:
+            blocked = blocked or now
+            if now - blocked > 2.:
+                logger.info(f'T24 pl={spec.id}: {alarm} for 2 s, stopping without a strike')
                 return SKIP
             continue
-        plates = None
-        if enemy_bars(image) or _riding(ui) or ui.is_flying():
-            logger.info(f'T24 pl={spec.id}: enemy or mount visible, stopping without a strike')
-            return SKIP
+        blocked = None
         if _locked(ui):
             # Our own strike may lock on to the mole it hit: wait that out, a lock at any other time is a stranger
             if struck is not None and now - struck[0] < 2.5:
@@ -596,9 +604,11 @@ def _play(ui, spec, holes, stance=None):
         # 12055 10:05: a mole at 2.6 m showed its question from 10:05:03.6 to 10:05:05.7, the strike after a
         # second reading left at 10:05:05.2 and met MISS. Strike on the first reading of the nearest one in reach:
         # every reading over 13 recordings was a live mole, a decoy has no question mark.
-        moles = [m for m in visible_moles(image, fix.position, camera, holes, floor) if m[0] <= REACH]
+        near = [h for h in holes if math.dist(fix.position, h[:2]) <= REACH + .5]
+        moles = [m for m in visible_moles(image, fix.position, camera, near, floor) if m[0] <= REACH]
         if moles:
-            if time.monotonic() - now > .55 or _protected(ui) or ui.is_field_combat():
+            # The reading of this frame took up to 0.5 s with the plate search on the host under load
+            if time.monotonic() - now > 1. or ui.field_special_kibo() is not None or ui.is_field_combat():
                 continue
             dist, hole, _, column = moles[0]
             # Aim by where the mole stands on the screen: the minimap cone was 0-12 deg off from view to view

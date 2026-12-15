@@ -282,6 +282,25 @@ def test_a_passing_plate_holds_inputs_a_staying_one_ends_the_round(monkeypatch, 
     mole.run_pulse.assert_not_called()
 
 
+@pytest.mark.parametrize('last, result, strikes', [(3, FAILED, 3), (8, SKIP, 0)])
+def test_a_passing_enemy_bar_holds_inputs_a_staying_one_ends_the_round(monkeypatch, last, result, strikes):
+    """12055 16:11: one enemy, mount or flight reading two seconds after a strike ended a running round."""
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 10)
+    frame = iter(range(100))
+    monkeypatch.setattr(mole, 'enemy_bars', lambda _: [object()] if ui.i <= last else [])
+
+    original = ui.loop
+
+    def loop(**kw):
+        for _ in original(**kw):
+            ui.i = next(frame)
+            yield None
+
+    ui.loop = loop
+    assert mole._play(ui, spec, holes) == result
+    assert mole.run_and_strike.call_count == strikes
+
+
 def test_hold_walks_to_the_stance_then_turns_the_camera(monkeypatch):
     ui, spec, holes, fix = _playback(monkeypatch, [0] * 7, [None] * 7)
     stance = mole_stance.Stance(point=(fix.position[0] + 3., fix.position[1]), camera=40., floor=0., watched=())

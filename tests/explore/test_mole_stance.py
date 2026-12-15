@@ -57,7 +57,8 @@ def test_a_far_mole_is_one_run_then_the_attack(monkeypatch):
     assert moves[-1][2:] == (200 + 85, 533)
     assert ('wait', 555) in device.commands
     attack = [c for c in device.commands if c[0] == 'down' and c[1] == 0]
-    assert [c[2:] for c in attack] == [(1023, 530)] * 2
+    # One tap: a second one landed on the decoy beside the stance (12055 16:11, -2)
+    assert [c[2:] for c in attack] == [(1023, 530)]
     assert device.commands.index(attack[0]) > device.commands.index(('up', 1))
     assert device.commands[-1] == ('send',)
 
@@ -69,7 +70,7 @@ def test_a_close_mole_is_a_short_walking_turn_then_the_attack(monkeypatch):
     # Below the run radius: the character turns and steps, it does not run past
     assert moves == [('move', 1, 200, 490)]
     assert ('wait', 385) in device.commands
-    assert sum(c[0] == 'down' and c[1] == 0 for c in device.commands) == 2
+    assert sum(c[0] == 'down' and c[1] == 0 for c in device.commands) == 1
 
 
 def test_run_pulse_walks_the_last_metres(monkeypatch):

@@ -147,9 +147,12 @@ def run_press(dist):
     return max(0., (dist - STOP_SHORT - MotionModel.COAST_RUN) / MotionModel.RUN_SPEED)
 
 
-def run_and_strike(device, heading, dist, taps=2):
+def run_and_strike(device, heading, dist, taps=1):
     """
     One touch sequence: run (or turn with a short step) towards the mole, then the normal attack.
+
+    One tap: 12055 16:11 swung at a mole that had just dug in (MISS) and the second tap landed on the decoy
+    sapling beside the stance (-2).
 
     Args:
         device:
