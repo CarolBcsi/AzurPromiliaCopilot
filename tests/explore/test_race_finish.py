@@ -245,3 +245,19 @@ def test_race_chest_retry_stops_on_a_popup():
     pos = spec.object_world_pos(spec.objects_by_tag('chest_1')[0])
     assert not rewards._face_race_chest(ui, spec, 'chest_1', pos)
     ui._mg_move_to.assert_not_called()
+
+
+@pytest.mark.parametrize('indicators,expected', [([], DONE), ([SimpleNamespace(distance=6)], FAILED),
+                                                 ([SimpleNamespace(distance=0)], FAILED)])
+def test_empty_sign_and_empty_finish_is_a_race_done_before(monkeypatch, indicators, expected):
+    # PL10048 13:46-13:48: no race at the sign, no chest left at the finish
+    from tasks.chest import indicator
+
+    spec = minigame_spec(10048)
+    ui = _claiming_ui(0)
+    _at_sign(ui, spec, monkeypatch)
+    ui.loop.side_effect = lambda **kw: iter(range(5))
+    monkeypatch.setattr(indicator, 'chest_indicators', lambda _: indicators)
+    assert race.mount_race(ui, spec) == expected
+    entry = ui._active_route_record.entries[spec.to_route_target().key]
+    assert entry['rewards']['race'] == 'checked'

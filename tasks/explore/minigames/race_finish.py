@@ -132,12 +132,33 @@ def resume_finish(ui, spec, pending):
     result = claim_finish(ui, spec, gold=pending != 'cleared')
     if ui.chest_count == before:
         logger.info(f'T02 pl={spec.id}: no finish chest left to open')
-        if pending == 'sign':
-            # Do not fly to this finish again for an empty sign, race when the sign offers it
-            mark_finish(ui, spec, 'checked')
-        else:
+        if pending != 'sign':
             forget_finish(ui, spec)
+            return result
+        # Do not fly to this finish again for an empty sign, race when the sign offers it
+        mark_finish(ui, spec, 'checked')
+        if _no_chest_in_view(ui):
+            # PL10048 13:47-13:48: no race at the sign and an empty finish, its three chests opened
+            # on earlier visits (12-14 01:18, wave 8). Nothing is left to play or claim here.
+            logger.info(f'T02 pl={spec.id}: race completed and claimed earlier')
+            return DONE
     return result
+
+
+def _no_chest_in_view(ui):
+    """No chest indicator within 15 m, on two frames of the world HUD."""
+    from tasks.chest.indicator import chest_indicators
+
+    clear = 0
+    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=3)):
+        if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
+            return False
+        if any(not indicator.distance or indicator.distance <= 15 for indicator in chest_indicators(ui)):
+            return False
+        clear += 1
+        if clear >= 2:
+            return True
+    return False
 
 
 def inert_sign(ui, spec, course):
