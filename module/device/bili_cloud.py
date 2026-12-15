@@ -122,6 +122,13 @@ HAIMA_KEY_BACK = 158  # Android KEYCODE_BACK (4) -> 0x9e
 MIN_CLOUD_VIDEO_SIZE = (320, 180)
 QUEUE_WAIT_TIMEOUT = 900.0
 STREAM_WARMUP_TIMEOUT = 25.0
+CLOUD_SSO_MAX_ATTEMPTS = 25
+CLOUD_SSO_INIT_TIMEOUT = 2.0
+CLOUD_SSO_SINGLE_BIND_TIMEOUT = 3.0
+CLOUD_SSO_NO_BIND_TIMEOUT = 35.0
+CLOUD_SSO_TOTAL_TIMEOUT = 45.0
+HAIMA_ARCHIVE_RETRY_INTERVAL = 3.0
+HAIMA_ARCHIVE_MAX_RETRIES = 10
 
 
 # ---------------------------------------------------------------------------
@@ -1614,8 +1621,8 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         self._bili_mid = ''
         self._bili_access_key = ''
         self._bili_buvid = ''
-        self._cloud_aes_key = ''
-        self._cloud_login_sent = False
+        self._last_app_mid = 0
+        self._reset_cloud_sso_state()
         self._video_url = ''
         self._input_url = ''
         self._access_ws: _HaimaWS | None = None
@@ -1712,12 +1719,96 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             'terminatedReason': self._terminated_reason,
         }
 
-    def app_start(self) -> None:
+    def _reset_cloud_sso_state(self) -> None:
+        self._cloud_aes_key = ''
+        self._cloud_login_sent = False
+        self._rsa_key_mid = ''
+        self._rsa_key_acked = False
+        self._rsa_key_sent_ts = 0.0
+        self._pending_cloud_login = False
+        self._cloud_sdk_bind_count = 0
+        self._cloud_sdk_first_bind_ts = 0.0
+        self._cloud_sdk_first_init_ts = 0.0
+        self._stream_live_ts = 0.0
+        self._cloud_sso_confirmed = False
+
+    def _sleep_interruptible(self, seconds: float) -> None:
+        deadline = time.monotonic() + max(0.0, seconds)
+        while True:
+            if self._is_task_switched():
+                raise GameNotRunningError('Bilibili Cloud start cancelled by task switch')
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                return
+            time.sleep(min(0.25, rem))
+
+    def _wait_for_cloud_sso(self) -> tuple[bool, str]:
+        """Wait for Bilibili Cloud SDK SSO confirmation, failing fast on unhealthy Haima sessions."""
+        start_ts = self._stream_live_ts or time.monotonic()
+        while True:
+            if self._cloud_sso_confirmed:
+                return True, 'confirmed'
+            if self._terminated_reason:
+                return False, f'terminated: {self._terminated_reason}'
+            if self._is_task_switched():
+                raise GameNotRunningError('Bilibili Cloud start cancelled by task switch')
+            now = time.monotonic()
+            if self._cloud_sdk_first_init_ts and (now - self._cloud_sdk_first_init_ts >= CLOUD_SSO_INIT_TIMEOUT):
+                return False, f'init_unanswered_{now - self._cloud_sdk_first_init_ts:.1f}s'
+            if (
+                self._cloud_sdk_first_bind_ts
+                and self._cloud_sdk_bind_count == 1
+                and not self._cloud_sdk_first_init_ts
+                and (now - self._cloud_sdk_first_bind_ts >= CLOUD_SSO_SINGLE_BIND_TIMEOUT)
+            ):
+                return False, f'single_bind_no_init_{now - self._cloud_sdk_first_bind_ts:.1f}s'
+            if not self._cloud_sdk_first_bind_ts and (now - start_ts >= CLOUD_SSO_NO_BIND_TIMEOUT):
+                return False, f'no_sdk_bind_{now - start_ts:.1f}s'
+            if now - start_ts >= CLOUD_SSO_TOTAL_TIMEOUT:
+                return False, f'sso_timeout_{now - start_ts:.1f}s'
+            time.sleep(0.25)
+
+    def app_start(self, verify_sso: bool = True) -> None:
         logger.hr('Bilibili Cloud start', level=2)
         if self.app_is_running():
             logger.info('Bilibili Cloud session already active')
             return
 
+        tok = load_bili_token(self.config.config_name)
+        if tok is None:
+            raise RequestHumanTakeover('未找到 B 站云游戏登录凭证，请先在「云游戏」页面使用哔哩哔哩 App 扫码登录')
+
+        api = BiliCloudApiClient(tok['mid'], tok['access_token'])
+        # Check balance & VIP status to pick the right channel priority (1 for 畅玩卡, 0 for normal)
+        bal = api.get_balance()
+        meta = sync_bili_session_meta(self.config.config_name, tok['mid'], bal)
+        priority = 1 if meta.get('unlimited_card') else 0
+
+        max_attempts = CLOUD_SSO_MAX_ATTEMPTS if verify_sso else 1
+        last_reason = ''
+        for attempt in range(1, max_attempts + 1):
+            self._app_start_once(api, tok, bal, priority)
+            if not verify_sso:
+                return
+            ok, reason = self._wait_for_cloud_sso()
+            if ok:
+                self.stuck_record_clear()
+                self.click_record_clear()
+                logger.info(f'Bilibili Cloud SSO verified on cid={self._cid} (attempt {attempt}/{max_attempts})')
+                return
+            last_reason = reason
+            logger.warning(
+                f'Bilibili Cloud SDK SSO channel unhealthy on cid={self._cid} '
+                f'(bind_count={self._cloud_sdk_bind_count}, init_seen={bool(self._cloud_sdk_first_init_ts)}, '
+                f'reason={reason}); cycling to a fresh cloud instance ({attempt}/{max_attempts})'
+            )
+            self._close_session(reason='SSO_CHANNEL_UNHEALTHY')
+            if attempt < max_attempts:
+                self._sleep_interruptible(2.0)
+
+        raise GameNotRunningError(f'Bilibili Cloud SDK SSO failed after {max_attempts} attempts ({last_reason})')
+
+    def _app_start_once(self, api: BiliCloudApiClient, tok: dict, bal: dict, priority: int) -> None:
         self._close_session(reason='RESTART')
         self._stop_event.clear()
         self._stream_ready_event.clear()
@@ -1727,22 +1818,11 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         self._screen_size_checked = False
         self._screen_black_checked = False
 
-        tok = load_bili_token(self.config.config_name)
-        if tok is None:
-            raise RequestHumanTakeover('未找到 B 站云游戏登录凭证，请先在「云游戏」页面使用哔哩哔哩 App 扫码登录')
-
-        api = BiliCloudApiClient(tok['mid'], tok['access_token'])
         self._bili_api = api
         self._bili_mid = str(tok['mid'])
         self._bili_access_key = str(tok['access_token'])
         self._bili_buvid = api.buvid
-        self._cloud_aes_key = ''
-        self._cloud_login_sent = False
-
-        # Check balance & VIP status to pick the right channel priority (1 for 畅玩卡, 0 for normal)
-        bal = api.get_balance()
-        meta = sync_bili_session_meta(self.config.config_name, tok['mid'], bal)
-        priority = 1 if meta.get('unlimited_card') else 0
+        self._reset_cloud_sso_state()
 
         try:
             acq = api.acquire(priority=priority, kick_enabled=True)
@@ -1790,18 +1870,32 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             fps = int(getattr(self.config, 'CloudGame_Fps', '30') or 30)
             res_id, bit_rate, target_fps = _select_haima_resolution(cfg, quality=quality, fps=fps)
 
-            svc = haima.get_cloud_service_v2(
-                pkg_name=pkg_name,
-                user_id=tok['mid'],
-                user_token=user_token,
-                c_token=c_token,
-                playing_time_ms=max(free_sec, 600) * 1000,
-                priority=100 if priority == 0 else 200,
-                resolution_id=res_id,
-                bit_rate=bit_rate,
-                frame_rate=target_fps,
-                stream_type='RTMP',
-            )
+            svc = None
+            for archive_try in range(HAIMA_ARCHIVE_MAX_RETRIES + 1):
+                try:
+                    svc = haima.get_cloud_service_v2(
+                        pkg_name=pkg_name,
+                        user_id=tok['mid'],
+                        user_token=user_token,
+                        c_token=c_token,
+                        playing_time_ms=max(free_sec, 600) * 1000,
+                        priority=100 if priority == 0 else 200,
+                        resolution_id=res_id,
+                        bit_rate=bit_rate,
+                        frame_rate=target_fps,
+                        stream_type='RTMP',
+                    )
+                    break
+                except RuntimeError as e:
+                    if 'code=2007' in str(e) and archive_try < HAIMA_ARCHIVE_MAX_RETRIES:
+                        logger.info(
+                            f'Haima previous cloud session archive still finalizing (code=2007), '
+                            f'retrying in {HAIMA_ARCHIVE_RETRY_INTERVAL:.0f}s '
+                            f'({archive_try + 1}/{HAIMA_ARCHIVE_MAX_RETRIES})...'
+                        )
+                        self._sleep_interruptible(HAIMA_ARCHIVE_RETRY_INTERVAL)
+                        continue
+                    raise
             self._cid = haima.cid
             hm_sign = str(svc.get('sign') or '')
             msg_info = svc.get('msgServInfo') or {}
@@ -1865,6 +1959,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                     f'(err={self._rtmp.last_error})'
                 )
 
+            self._stream_live_ts = time.monotonic()
             logger.info(
                 f'Bilibili Cloud stream live: cid={self._cid}, '
                 f'raw={self._rtmp.raw_size[0]}x{self._rtmp.raw_size[1]} -> {SCREEN_SIZE[0]}x{SCREEN_SIZE[1]}'
@@ -1923,8 +2018,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                     logger.warning(f'Bilibili v2/game/exit failed: {e}')
 
             self._video_url = ''
-            self._cloud_aes_key = ''
-            self._cloud_login_sent = False
+            self._reset_cloud_sso_state()
             self._input_url = ''
             self._ime_open = False
             with self._touch_lock:
@@ -1952,30 +2046,56 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
     # Background loops (Access WS, Input WS, Bilibili Heartbeat)
     # ------------------------------------------------------------------
 
+    def _flush_cloud_sdk_timers(self) -> None:
+        now = time.monotonic()
+        if (
+            self._pending_cloud_login
+            and self._rsa_key_sent_ts
+            and (now - self._rsa_key_sent_ts >= 0.5)
+        ):
+            self._pending_cloud_login = False
+            self._rsa_key_acked = True
+            self._send_cloud_login_token()
+
     def _access_ws_loop(self) -> None:
         ws = self._access_ws
         if ws is None:
             return
         last_ping = time.monotonic()
         last_log_q = -1
+        seen_app_mids: set[tuple[str, str]] = set()
         while not self._stop_event.is_set() and ws.is_open:
             now = time.monotonic()
             if now - last_ping >= 10.0:
                 try:
                     ws.send_ping()
-                except Exception:
+                except Exception as e:
+                    logger.warning(f'Haima Access WS ping failed: {e}')
+                    if not self._stop_event.is_set():
+                        self._terminated_reason = self._terminated_reason or f'Access WebSocket ping failed: {e}'
+                        self._stream_ready_event.set()
                     break
                 last_ping = now
-            msg = ws.recv_text(timeout=2.0)
+            self._flush_cloud_sdk_timers()
+            msg = ws.recv_text(timeout=0.5 if self._pending_cloud_login else 2.0)
             if msg is None:
                 if not self._stop_event.is_set():
                     self._terminated_reason = self._terminated_reason or 'Access WebSocket closed by server'
                     self._stream_ready_event.set()
                 break
             if not msg:
+                self._flush_cloud_sdk_timers()
                 continue
             try:
                 env = json.loads(msg)
+                if not isinstance(env, dict):
+                    continue
+                if env.get('status') == 'MSG_SDK_WS_CONNECTED_BIND':
+                    self._cloud_sdk_bind_count += 1
+                    if not self._cloud_sdk_first_bind_ts:
+                        self._cloud_sdk_first_bind_ts = time.monotonic()
+                    logger.info(f'Bilibili Cloud SDK channel bound (#{self._cloud_sdk_bind_count})')
+                    continue
                 payload_raw = env.get('payload')
                 if not payload_raw:
                     continue
@@ -1984,8 +2104,23 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                     continue
                 msg_type = int(env.get('type') or 0)
                 if msg_type == HAIMA_MSG_TYPE_PAY:
-                    if int(env.get('ack') or 0) == 0:
-                        self._handle_cloud_app_message(payload)
+                    ack_val = int(env.get('ack') or 0)
+                    if ack_val == 0:
+                        self._send_access_app_ack(env)
+                        mid_in = str(env.get('mid') or '')
+                        mtype = str(payload.get('type') or '')
+                        dedup_key = (mid_in, mtype)
+                        if mid_in and dedup_key in seen_app_mids:
+                            continue
+                        if mid_in:
+                            seen_app_mids.add(dedup_key)
+                        self._handle_cloud_app_message(payload, wait_rsa_ack=True)
+                    elif ack_val == 1:
+                        if self._rsa_key_mid and env.get('mid') == self._rsa_key_mid:
+                            self._rsa_key_acked = True
+                            if self._pending_cloud_login:
+                                self._pending_cloud_login = False
+                                self._send_cloud_login_token()
                     continue
                 op = int(payload.get('operation') or 0)
                 data = payload.get('data') or {}
@@ -2019,25 +2154,63 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             except Exception as e:
                 logger.warning(f'Haima Access WS parse error: {e}')
 
-    def _send_access_app_message(self, payload_obj: dict) -> None:
+    def _send_access_app_message(self, payload_obj: dict) -> str:
         ws = self._access_ws
         if ws is None or not ws.is_open or not self._cid:
-            return
+            return ''
+        now_ms = int(time.time() * 1000)
+        self._last_app_mid = max(now_ms, self._last_app_mid + 1)
+        mid = f'A{self._last_app_mid}'
         envelope = {
             'from': self._cid,
             'to': f'm_{self._cid}',
             'payload': json.dumps(payload_obj, separators=(',', ':'), ensure_ascii=False),
-            'mid': f'A{int(time.time() * 1000)}',
+            'mid': mid,
             'uid': self._bili_mid,
             'ack': 0,
             'type': HAIMA_MSG_TYPE_PAY,
         }
         try:
             ws.send_text(json.dumps(envelope, separators=(',', ':'), ensure_ascii=False))
+            return mid
         except Exception as e:
             logger.warning(f'Haima Access WS send app message failed: {e}')
+            return ''
 
-    def _handle_cloud_app_message(self, payload: dict) -> None:
+    def _send_access_app_ack(self, env: dict) -> None:
+        ws = self._access_ws
+        if ws is None or not ws.is_open or not self._cid:
+            return
+        ack_env = {
+            'from': self._cid,
+            'to': str(env.get('from') or f'm_{self._cid}'),
+            'payload': env.get('payload', ''),
+            'mid': str(env.get('mid') or ''),
+            'uid': self._bili_mid,
+            'ack': 1,
+            'type': int(env.get('type') or HAIMA_MSG_TYPE_PAY),
+        }
+        try:
+            ws.send_text(json.dumps(ack_env, separators=(',', ':'), ensure_ascii=False))
+        except Exception as e:
+            logger.warning(f'Haima Access WS send ack failed: {e}')
+
+    def _send_cloud_login_token(self) -> None:
+        if not self._bili_access_key:
+            return
+        self._send_access_app_message(
+            {
+                'type': 'login',
+                'bilibili_gamecenter_yyx_access_key': self._bili_access_key,
+                'buvid': self._bili_buvid,
+                'bilibili_gamecenter_yyx_enable_pay': '0',
+            }
+        )
+        if not self._cloud_login_sent:
+            self._cloud_login_sent = True
+            logger.info('Bilibili Cloud SDK initLogin -> SSO login token sent')
+
+    def _handle_cloud_app_message(self, payload: dict, wait_rsa_ack: bool = False) -> None:
         """
         Handle Bilibili Cloud Game SDK (`HmyLandActivity`) channel messages from the cloud Android instance:
         - `init`: reply with RSA-encrypted 16-char AES session key (`rsa_key`).
@@ -2046,28 +2219,30 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         """
         mtype = str(payload.get('type') or '')
         if mtype == 'init':
+            if not self._cloud_sdk_first_init_ts:
+                self._cloud_sdk_first_init_ts = time.monotonic()
             if not self._cloud_aes_key:
                 alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
                 self._cloud_aes_key = ''.join(random.choices(alphabet, k=16))
             enc_key = rsa_pkcs1_v15_encrypt_b64(self._cloud_aes_key)
-            self._send_access_app_message({'type': 'rsa_key', 'data': enc_key})
+            mid = self._send_access_app_message({'type': 'rsa_key', 'data': enc_key})
+            self._rsa_key_mid = mid
+            self._rsa_key_acked = False
+            self._rsa_key_sent_ts = time.monotonic()
             logger.info('Bilibili Cloud SDK init -> rsa_key handshake sent')
         elif mtype == 'initLogin':
             if not self._bili_access_key:
                 return
-            self._send_access_app_message(
-                {
-                    'type': 'login',
-                    'bilibili_gamecenter_yyx_access_key': self._bili_access_key,
-                    'buvid': self._bili_buvid,
-                    'bilibili_gamecenter_yyx_enable_pay': '0',
-                }
-            )
-            if not self._cloud_login_sent:
-                self._cloud_login_sent = True
-                logger.info('Bilibili Cloud SDK initLogin -> SSO login token sent')
+            if wait_rsa_ack and self._rsa_key_mid and not self._rsa_key_acked:
+                self._pending_cloud_login = True
+            else:
+                self._send_cloud_login_token()
         elif mtype == 'login':
+            self._cloud_sso_confirmed = True
+            self._pending_cloud_login = False
             logger.info('Bilibili Cloud SDK confirmed SSO login')
+        elif mtype not in ('pay', ''):
+            logger.info(f'Bilibili Cloud SDK unhandled message type={mtype!r}')
 
     def _connect_input_ws(self) -> None:
         if not self._input_url:
