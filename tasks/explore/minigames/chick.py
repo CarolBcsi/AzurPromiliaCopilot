@@ -696,7 +696,11 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 below = any(p[:2] == target[:2] and p[2] < height - 1.3 for p in remaining)
                 if hover is None:
                     hover = Timer(3.).start()
-                elif hovering and below and hover.reached() and not toggled and not descending and not waypoints:
+                # Wave 11 20011 15:00:57-15:01:10: after the stall hop the chick glided 0.08 m
+                # from the first seed, wings spread above it, and waited 14 s for a pickup that
+                # never came. A hop leaves it in flight: fold once to drop onto the seed.
+                elif ((hovering and below) or wall_lift) and hover.reached() and not toggled and not descending \
+                        and not waypoints:
                     if budget.reached() or not ui.appear(CHICK_FLIGHT):
                         return None
                     logger.info(f'T05 pl={spec.id}: no pickup over {target} at {fix.position}, fold through the column')
