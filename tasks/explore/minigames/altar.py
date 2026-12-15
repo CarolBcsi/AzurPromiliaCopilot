@@ -710,6 +710,19 @@ def _investigate(ui, spec, pos):
     return False
 
 
+def _guard_in_view(ui):
+    """Turn the camera a quarter at a time; True as soon as an enemy bar shows."""
+    from tasks.combat.enemy import enemy_bars
+
+    for _ in range(4):
+        if enemy_bars(ui.device.image) or ui.is_field_combat():
+            return True
+        ui.joystick.camera_turn(90.)
+        ui._mg_settle(.5)
+        ui.device.screenshot()
+    return bool(enemy_bars(ui.device.image))
+
+
 def _guard_child(ui, child, before, goals):
     """
     击败守卫怪物 (PL10216 of 10194, PL10213 of 10202): the child is a sign pillar (spawner 30100) and two guard
@@ -739,21 +752,34 @@ def _guard_child(ui, child, before, goals):
         if not _investigate(ui, child, sign):
             # The guards may already be out (a retry after a lost fight): the fights below still apply.
             logger.info(f'T14 pl={child.id}: no 调查 at the guard pillar, looking for the guards')
-    for spot in sorted(groups, key=lambda g: math.dist(g[:2], sign[:2])):
+    # 05:55 (mg-altar7) PL10216: the 调查 woke two Lv.13 厄卒 by the sign and a wolf; the fight at the first spot
+    # ended 'win' on "nothing left on screen" while a guard stood behind the camera, the counter stayed 0/1, and
+    # the walk to the second spot (a ledge 3 m up) fell off the shelf. Fight where the guards come; when the
+    # screen is empty, look round in four quarter turns before walking to a spot.
+    spots = sorted(groups, key=lambda g: math.dist(g[:2], sign[:2]))
+    walks = 0
+    deadline = time.monotonic() + 180.
+    while time.monotonic() < deadline:
         if _count(ui, wait=1.5, goals=goals) == before + 1:
             return DONE
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
-        if not ui.is_field_combat():
-            ui._mg_move_to(child.plane, spot, threshold=3., allow_fly=False, timeout=12.)
         if ui.field_special_kibo() is not None:
             return SKIP
         result = ui.field_fight(timeout=90, provoke=True, shiny_action='abort')
-        logger.info(f'T14 pl={child.id}: guard spot {spot[:2]} fight {result}')
+        logger.info(f'T14 pl={child.id}: guard fight {result}')
         if result in ('shiny', 'shiny_starlink', 'avoid'):
             return SKIP
         if result not in ('win', 'none'):
             return FAILED
+        if _guard_in_view(ui):
+            continue
+        if walks >= len(spots):
+            break
+        spot = spots[walks]
+        walks += 1
+        logger.info(f'T14 pl={child.id}: no guard in view, walking to the guard spot {spot[:2]}')
+        ui._mg_move_to(child.plane, spot, threshold=3., allow_fly=False, timeout=12.)
     # As on the pad board (修复图腾 after the ninth pad), the pillar's own repair row follows; the caller
     # reads the counter and presses it.
     return DONE
@@ -933,6 +959,11 @@ def altar(ui, spec: MinigameSpec):
     goals = repair_goals(spec)
     completed = set()
     count = _count(ui, goals=goals, completed=completed)
+    if count is None and entered:
+        # 05:53 / 05:59 (mg-altar7): 12062 and 10200 both opened, then the goal rows read once or with the
+        # tracked quest's distance on them ('…修复石柱07136'). A challenge this visit opened starts at 0/3.
+        logger.info(f'T14 pl={spec.id}: count unreadable right after opening, a fresh challenge is 0/3')
+        count = 0
     if count is None:
         logger.info(f'T14 pl={spec.id}: parent repair count unavailable')
         return FAILED
@@ -948,7 +979,8 @@ def altar(ui, spec: MinigameSpec):
             logger.info(f'T14 pl={spec.id}: child {child.id} at {pillar}, {before}/3')
             if not _walk(ui, child, pillar, 2.5):
                 return FAILED
-            if _count(ui, goals=goals) != before:
+            # An unreadable counter (quest marker over it) is no evidence of a different count.
+            if _count(ui, goals=goals) not in (before, None):
                 return FAILED
             # A bare pillar has no puzzle in the data. Use its own verified repair prompt.
             # A 0/1 fire objective says nothing about the six individual
@@ -968,12 +1000,14 @@ def altar(ui, spec: MinigameSpec):
                 current = _count(ui, goals=goals)
                 if current == before + 1:
                     continue
-                if current != before:
+                if current not in (before, None):
                     return FAILED
                 if not _walk(ui, child, pillar, 2.5):
                     return FAILED
+            # The repair tap is the action; an unreadable counter after it is not a refusal (a wrong
+            # count still stops the visit).
             if (not _interact_at_pillar(ui, child, pillar, REPAIR)
-                    or _count(ui, wait=5., goals=goals) != before + 1):
+                    or _count(ui, wait=5., goals=goals) not in (before + 1, None)):
                 return FAILED
         # All three repairs are verified even if the return leg from the last
         # pillar fails. The reward chests are all within 11m of the parent.
