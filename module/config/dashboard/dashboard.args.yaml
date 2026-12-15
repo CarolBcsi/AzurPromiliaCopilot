@@ -323,3 +323,15 @@ KiboPlanAction:
     Total:
       value: 0
       range: x>=0
+
+# 元素微粒: the share of the targets of the chosen particles filled, the lowest one, all particles held / their targets
+ParticleOverall:
+  parent: DashboardPlanner
+  dashboard_color: "#7bc96f"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0

@@ -31,6 +31,10 @@
     "zh-CN": "野外头目",
     "en-US": "Field Elites"
   },
+  "ParticleFarm": {
+    "zh-CN": "锄大地刷元素微粒",
+    "en-US": "Element Particle Sweep"
+  },
   "WorldExplore": {
     "zh-CN": "大世界探索收集",
     "en-US": "Open-World Exploration"

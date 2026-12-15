@@ -231,3 +231,33 @@ WorldFightToday:
     ServerUpdate:
       dt: static-hide
       value: "04:00"
+
+# 全图锄大地刷元素微粒 (tasks/particle/farm.py)
+ParticleFarm:
+  args:
+    # auto: all nine, the lowest against its target first; custom: only those of Elements
+    ElementMode:
+      value: auto
+      option: [ auto, custom ]
+    Elements:
+      dt: filter-order
+      value: [ fire, water, wind ]
+      option: [ earth, water, fire, wind, ice, thunder, wood, light, dark ]
+    # Amount each particle is farmed up to, 0 for its cap (6000, +1000 per 元素星楔)
+    Target:
+      value: 0
+      range: 0~20000
+    # Minutes a run may take
+    TimeLimit:
+      value: 30
+      range: 5~240
+    CombatSquad: true
+
+# Particles gained today by ParticleFarm (read before and after each run)
+ParticleFarmToday:
+  parent: DashboardAmount
+  dashboard_color: "#7bc96f"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"

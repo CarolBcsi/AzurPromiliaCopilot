@@ -1,0 +1,199 @@
+import numpy as np
+import pytest
+from alasio.base.timer import Timer
+from alasio.testing.screenshot_device import ScreenshotDevice
+
+from module.config.config import Config
+from module.config.config_file import ConfigFile
+from tasks.combat.field import FieldCombat
+from tasks.map.keywords import MapPlane
+from tasks.map.route.record import RouteRecord
+from tasks.map.world.world import DONE, FAILED, SKIP, RouteRun
+from tasks.particle.farm import ParticleFarm, ParticleFarmOver
+from tasks.particle.plan import ParticleGain, target_camp
+
+
+class StubParticleFarm(ParticleFarm):
+    """ParticleFarm without the device: `reads` are the amounts the game shows, each fight gives `results`"""
+
+    def __init__(self, reads=(), results=()):
+        super().__init__(config=Config('template', task='ParticleFarm'),
+                         device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+        self.reads = list(reads)
+        self.results = list(results)
+        self.fights = []
+        self.teleport_locked = set()
+        self.scans = []
+        self.delays = []
+        self.squads = []
+
+    def particle_read(self):
+        return self.reads.pop(0) if self.reads else ({}, {})
+
+    def particle_kibo_scan(self, plane):
+        self.scans.append(plane.id)
+        self.particle_kibo_timer = Timer(1800).start()
+
+    def particle_protected(self, plane):
+        return []
+
+    def particle_team_ok(self):
+        return True
+
+    def particle_squad(self, enable):
+        self.squads.append(enable)
+
+    def particle_dashboard(self, gain=0):
+        self.dashboard_gain = gain
+
+    def field_fight(self, timeout=240, skip_first_screenshot=True, provoke=False):
+        result = self.results.pop(0) if self.results else 'none'
+        self.fights.append((result, provoke, self.combat_enemies))
+        return result
+
+    def ui_goto_main(self):
+        pass
+
+
+def full(value, **changes):
+    amounts = {c: value for c in range(700, 709)}
+    amounts.update({int(k): v for k, v in changes.items()})
+    return amounts
+
+
+@pytest.fixture
+def stub(monkeypatch, tmp_path):
+    main = StubParticleFarm()
+    delays = main.delays
+    monkeypatch.setattr(type(main.config), 'task_delay', lambda self, **kw: delays.append(kw), raising=False)
+    monkeypatch.setattr(type(main.config), 'task_call', lambda self, *a, **kw: None, raising=False)
+    monkeypatch.setattr(RouteRecord, 'for_config',
+                        classmethod(lambda cls, name: cls(ConfigFile('apc', 'route', folder=str(tmp_path)))))
+    return main
+
+
+_STOPS = {}
+
+
+def stops_of(stub, tmp_path):
+    """Stops of the 雷 camps of 新芽山谷, planned once"""
+    stub.particle_record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+    stub.particle_weights = {705: 1.}
+    if not _STOPS:
+        plan = stub.particle_plan(MapPlane.find(100000))
+        _STOPS['stops'] = [s for leg in plan.legs for s in leg.stops if s.target is not None]
+    return _STOPS['stops']
+
+
+class TestHooks:
+    def test_hooks(self):
+        assert ParticleFarm.is_world_combat is FieldCombat.is_world_combat
+        assert ParticleFarm.handle_walk_combat is not FieldCombat.handle_walk_combat
+
+
+class TestStop:
+    def test_stop_results(self, stub, tmp_path):
+        stops = stops_of(stub, tmp_path)
+        stub.particle_gain = ParticleGain()
+        stub.results = ['win', 'none', 'avoid']
+        assert stub.particle_stop(stops[0]) == DONE
+        # Nobody there: respawning, no failure day
+        assert stub.particle_stop(stops[1]) == SKIP
+        # A kibo stayed next to it
+        assert stub.particle_stop(stops[2]) == FAILED
+        assert stub.particle_gain.cleared == 1
+        # Camps are provoked, with their kibo's elements for the controller, cleared afterwards
+        assert all(provoke for _, provoke, _ in stub.fights)
+        assert stub.fights[0][2] and stub.combat_enemies == ()
+
+    def test_stop_retreat(self, stub, tmp_path):
+        stops = stops_of(stub, tmp_path)
+        stub.particle_gain = ParticleGain()
+        stub.results = ['retreat']
+        with pytest.raises(ParticleFarmOver):
+            stub.particle_stop(stops[0])
+
+    def test_beaten_on_way(self, stub, tmp_path):
+        stops = stops_of(stub, tmp_path)
+        stub.particle_gain = ParticleGain()
+        stub.results = ['win', 'none']
+        stub.particle_walking = stops[0]
+        x, z = stops[0].target.position
+        stub.minimap.position = (x + 8., z)
+        assert stub.handle_walk_combat()
+        assert stub.particle_stop(stops[0]) == DONE
+        # Far from the next camp, a fight on the way is not that camp
+        stub.results = ['win', 'none']
+        stub.particle_walking = stops[1]
+        x, z = stops[1].target.position
+        stub.minimap.position = (x + 60., z)
+        assert stub.handle_walk_combat()
+        assert stub.particle_stop(stops[1]) == SKIP
+
+
+class TestRun:
+    def test_reached_at_start(self, stub):
+        stub.reads = [(full(6000), {})]
+        stub.particle_sweep = lambda deadline: pytest.fail('no sweep when every particle is full')
+        stub.run()
+        assert stub.delays == [{'server_update': True}]
+        assert stub.squads == []
+
+    def test_custom_elements(self, stub):
+        stub.config.ParticleFarm.ElementMode = 'custom'
+        stub.config.ParticleFarm.Elements = ('fire',)
+        # Only fire is wanted: water low does not matter once fire is full
+        stub.reads = [(full(6000, **{'701': 10}), {})]
+        stub.particle_sweep = lambda deadline: pytest.fail('fire is full')
+        stub.run()
+        assert stub.delays == [{'server_update': True}]
+
+    def test_run_sweeps_and_measures(self, stub, tmp_path):
+        stub.reads = [(full(3000), {}), (full(3000, **{'702': 3040, '703': 3010}), {})]
+        swept = []
+
+        def sweep(deadline):
+            swept.append(deadline.limit)
+            stub.particle_gain.add(target_camp(stops_of(stub, tmp_path)[0].target))
+            return 'time'
+
+        stub.particle_sweep = sweep
+        stub.run()
+        assert swept == [stub.config.ParticleFarm.TimeLimit * 60]
+        assert stub.squads == [True, False]
+        assert stub.dashboard_gain == 50
+        # Not full yet: again after the camps are back
+        assert stub.delays == [{'minute': 60, 'server_update': True}]
+
+    def test_enough(self, stub):
+        stub.particle_amounts = full(5990)
+        stub.particle_caps = {}
+        stub.particle_gain = ParticleGain()
+        assert not stub.particle_enough()
+        stub.particle_gain.particles = {c: 10. for c in range(700, 709)}
+        assert stub.particle_enough()
+        # Unknown amounts: never enough by estimate, the time budget ends the run
+        stub.particle_amounts = {}
+        assert not stub.particle_enough()
+
+    def test_sweep_legs(self, stub, monkeypatch, tmp_path):
+        stub.particle_amounts, stub.particle_caps = full(0), {}
+        stub.config.ParticleFarm.ElementMode = 'custom'
+        stub.config.ParticleFarm.Elements = ('thunder',)
+        stub.particle_weights = {705: 1.}
+        stub.particle_record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        stub.particle_gain = ParticleGain()
+        legs = []
+
+        def route_run(plan, handler, record=None, deadline=None, enough=None):
+            legs.append(plan.plane)
+            run = RouteRun()
+            run.done = 1
+            if len(legs) >= 3:
+                run.aborted = 'time'
+            return run
+
+        monkeypatch.setattr(stub, 'route_run', route_run)
+        assert stub.particle_sweep(Timer(600).start()) == 'time'
+        assert legs == [100000, 100000, 100000]
+        assert stub.scans == [100000]

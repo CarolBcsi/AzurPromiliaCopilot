@@ -170,3 +170,19 @@ class WorldFight(a.GroupBase):
 
 class WorldFightToday(a.DashboardAmount):
     ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
+
+
+LITERAL_ParticleFarm_ElementMode = t.Literal['auto', 'custom']
+LITERAL_ParticleFarm_Elements = t.Literal['earth', 'water', 'fire', 'wind', 'ice', 'thunder', 'wood', 'light', 'dark']
+
+
+class ParticleFarm(a.GroupBase):
+    ElementMode: LITERAL_ParticleFarm_ElementMode = 'auto'
+    Elements: t.Tuple[LITERAL_ParticleFarm_Elements, ...] = ('fire', 'water', 'wind')
+    Target: e.Annotated[int, m.Meta(ge=0, le=20000)] = 0
+    TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
+    CombatSquad: bool = True
+
+
+class ParticleFarmToday(a.DashboardAmount):
+    ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
