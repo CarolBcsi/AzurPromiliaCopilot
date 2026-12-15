@@ -495,6 +495,14 @@ def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=Non
             delta = angle_diff(target, ui.map_camera)
             if 65 <= abs(delta) < 150 and delta * angle_diff(aim, ui.map_camera) > 0:
                 aim = target
+        if hint is not None and ui.map_camera is not None:
+            # Live 17:01:32-38 20004: the edge arrow said left, the expected spot said right;
+            # the camera swung 350 -> 26 -> 351 and never saw the Dulu. Keep sweeping the
+            # way the previous turn went instead of undoing it.
+            before = angle_diff(hint, ui.map_camera)
+            now = angle_diff(aim, ui.map_camera)
+            if before * now < 0 and abs(now) > 15.:
+                aim = (hint + (36. if before > 0 else -36.)) % 360.
         logger.info(f'T26: looking for the moving Dulu at {aim:.0f}°')
         # camera_set runs trials+1 iterations. Two consecutive 25° commands on delayed
         # video moved the camera from 22° through the target to 313°. Allow one per reading.
