@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 import pytest
 
-from tasks.explore.minigames import monument, monument_corner, monument_fork as fork
+from tasks.explore.minigames import monument, monument_fork as fork
 from tasks.explore.minigames.monument_lift import lifted_tile, lowered_tile
 from tests.explore.test_monument_fork import _board
 
@@ -121,7 +121,7 @@ def test_third_switch_keeps_the_blue_frame_before_exactly_one_press(monkeypatch)
     ui = board.ui
     ui.device.image = _surface()
     board._inspect_object = Mock(return_value=True)
-    monkeypatch.setattr(monument_corner, 'approach_corner', lambda *args: True)
+    board._walk = Mock(return_value=False)  # stopped short of the side stance: inspected read
 
     def press(*args, **kwargs):
         ui.device.image[:] = 0

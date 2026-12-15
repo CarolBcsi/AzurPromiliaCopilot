@@ -200,11 +200,13 @@ def test_integration_uses_original_prompt_checks_and_no_fallback(monkeypatch, pl
     if pl == 20386:
         assert not board._verify_landing(target, steps[2:])
         board._walk.assert_called_once_with(target, threshold=1.8)
+        corner.approach_corner.assert_called_once_with(board, target)
+        assert board._inspect_object.called == reached
     else:
+        # 10:11: the pulsed corner walk stalled. Switches are walked to with the navigator now.
         assert not board._toggle(target)
-        board._walk.assert_not_called()
-    corner.approach_corner.assert_called_once_with(board, target)
-    assert board._inspect_object.called == reached
+        corner.approach_corner.assert_not_called()
+        assert board._walk.called
     board.ui.device.click.assert_not_called()
 
 

@@ -192,6 +192,35 @@ def gap_stance(here, step, tablets):
     return min(options, key=lambda p: math.dist(here, p[:2]) if here else 0., default=None)
 
 
+def around(here, end, blockers, clearance=1.5):
+    """
+    One corner to walk round the first blocker the straight line passes within `clearance` of: 2.2 m to the side
+    of it, on the side where the next leg is clear too. () if the line is clear or no side works.
+    """
+    def gap(a, b, p):
+        ex, ez = b[0] - a[0], b[1] - a[1]
+        t = max(0., min(1., ((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / max(ex * ex + ez * ez, 1e-9)))
+        return math.dist(p[:2], (a[0] + t * ex, a[1] + t * ez))
+
+    if here is None:
+        return ()
+    hit = [b for b in blockers if gap(here, end, b) < clearance]
+    if not hit:
+        return ()
+    block = min(hit, key=lambda b: math.dist(here, b[:2]))
+    length = math.dist(here, end[:2])
+    nx, nz = (end[1] - here[1]) / length, -(end[0] - here[0]) / length
+    options = []
+    for side in (-1, 1):
+        corner = (block[0] + side * 2.2 * nx, block[1] + side * 2.2 * nz, end[2])
+        # The first leg starts wherever the character stands, maybe right beside the stone.
+        start = min(clearance, math.dist(here, block[:2]) - .05)
+        if (gap(here, corner, block) >= start and all(gap(corner, end, b) >= clearance for b in blockers)
+                and all(gap(here, corner, b) >= clearance for b in blockers if b is not block)):
+            options.append((math.dist(here, corner[:2]) + math.dist(corner[:2], end[:2]), corner))
+    return (min(options)[1],) if options else ()
+
+
 def pillar_bypass(here, point, tablets, floor):
     """Walk around a tablet blocking the line to a switch, favouring the side with more floor."""
     if here is None:
@@ -670,22 +699,24 @@ class MonumentSquare:
         # PL10173 opens the board while standing directly behind the tablet. Going
         # straight to the first pillar stalls against it, even with an automatic jump.
         west = self._west_switch(point)
-        if self.spec.id == 20388 and game_lang() == 'cn':
-            from tasks.explore.minigames.monument_corner import approach_corner
-
-            west = approach_corner(self, point)
         if west is False:
             return False
-        if west is None:
-            for via in pillar_bypass(self.ui.minimap.position, point, self.tablets, self.floor):
-                if not self._walk(via, threshold=0.8):
-                    return False
         before = point in self.raised
-        # PL20385 at (122.12,1224.23): the walk stopped 1.82 m short.
-        # The orange top and the exact 按压 row remained visible.
         # PL20388 06:00:36: a walk onto the lowered pillar stopped on top of it, 0.94 m from
         # its centre, and no 按压 was offered. Raise it from the adjacent tile instead.
         stance = None if before or west else self._side_stance(point)
+        if west is None:
+            if stance:
+                # PL20388 10:11: the hand-pulsed walk round the moved tablet stalled 1.2 m from its
+                # first bend. Walk with the navigator, round the corner of whatever tablet is in the way.
+                vias = around(self.ui.minimap.position, stance, [*self.tablets, *self.raised])
+            else:
+                vias = pillar_bypass(self.ui.minimap.position, point, self.tablets, self.floor)
+            for via in vias:
+                if not self._walk(via, threshold=0.8):
+                    return False
+        # PL20385 at (122.12,1224.23): the walk stopped 1.82 m short.
+        # The orange top and the exact 按压 row remained visible.
         arrived = west or (self._walk(stance, threshold=.5) if stance else self._walk(point, threshold=1.5))
         if not arrived or west or self._check_ring(point):
             if not self._inspect_object(point, PRESS, before=before):
