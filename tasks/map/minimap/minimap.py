@@ -528,12 +528,21 @@ class MinimapTracker:
             channels.append(crop[..., i] - (g * patch[..., i] + o))
         channels = np.stack(channels, axis=-1)
         outlier = (sel & (channels.max(axis=-1) - channels.min(axis=-1) > self.CONE_OUTLIER)).astype(np.uint8)
+        whole = sel
         if outlier.any():
             grow = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (self.CONE_OUTLIER_GROW, self.CONE_OUTLIER_GROW))
             kept = sel & ~cv2.dilate(outlier, grow).astype(bool)
             # Keep the old read when icons would cover most of the ring
             if kept.sum() * 2 >= sel.sum():
                 sel = kept
+        camera = self._fitted_peak(c, p, theta, sel)
+        if camera is None and sel is not whole:
+            # 10104 15:04:52-57: with the 「?」 and lantern icons left out by the arrow the
+            # rest of the cone fell under the contrast floor; the whole ring read 143-144
+            camera = self._fitted_peak(c, p, theta, whole)
+        return camera
+
+    def _fitted_peak(self, c, p, theta, sel):
         gain, offset = _fit_line(p[sel], c[sel])
         x, y = p[sel], c[sel]
         residual = y - (gain * x + offset)

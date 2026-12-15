@@ -30,3 +30,13 @@ def test_cone_beside_a_glowing_icon(main: UI):
     # PL20111 at rest: the old read gave 241-248, the 56 m marker 282.7
     result = track(main.device.image, (880.8, 1295.))
     assert result.camera is not None and abs(angle_diff(result.camera, 282.7)) <= 8
+
+
+@image('map/minimap/cone_icons_by_arrow.webp')
+def test_cone_with_icons_by_the_arrow_still_reads(main: UI):
+    # PL10104 15:04:55 (新芽山谷): with the 「?」 and lantern icons left out, the rest of the cone fell
+    # under the contrast floor and the reader gave nothing; the whole ring reads 144
+    tracker = MinimapTracker(100000)
+    tracker.set_plane(100000, position=(551.24, -274.13), radius=20.)
+    result = tracker.update(main.device.image, now=10.)
+    assert result.camera is not None and abs(angle_diff(result.camera, 144.2)) <= 8
