@@ -805,7 +805,9 @@ def _planned_turns(ui, spec, total, plan):
 
     # Three rolls are always taken: the challenge only ends after the last one
     rolls = (plan * 3)[:3]
-    from tasks.explore.minigames.bowling_plan import FIRST_LANE
+    from tasks.explore.minigames.bowling_plan import CHARGE_BY_BOARD, FIRST_LANE
+
+    charge = CHARGE_BY_BOARD.get(spec.id)
 
     if spec.id in FIRST_LANE:
         logger.info(f'T19 pl={spec.id}: roll 1 along {FIRST_LANE[spec.id]:.1f}°, a lane that stayed in the area')
@@ -825,7 +827,7 @@ def _planned_turns(ui, spec, total, plan):
             if not (ui.appear(MG_BOWLING_ROLL) and ui._mg_is_challenge_hud()):
                 return FAILED
             logger.info(f'T19 pl={spec.id}: roll {turn + 1} from the current view to finish the round')
-            charged_roll(ui)
+            charged_roll(ui, charge=charge)
             ui.device.stuck_record_clear()
             yaw, reference = lane, None
             if turn < 2:
@@ -836,7 +838,7 @@ def _planned_turns(ui, spec, total, plan):
             break
         logger.info(f'T19 pl={spec.id}: {knocked}/{total}, roll {turn + 1} along {lane:.1f}° for {hits} barrels')
         # The release power follows the charge: fixed 1.1-1.6 s holds left 12036 short of its uphill pen
-        charged_roll(ui)
+        charged_roll(ui, charge=charge)
         ui.device.stuck_record_clear()
         if turn < 2:
             ui._mg_settle(3.0)

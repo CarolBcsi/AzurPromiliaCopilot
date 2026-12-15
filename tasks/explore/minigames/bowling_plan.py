@@ -51,6 +51,10 @@ PROBE_ARROWS = {12035: False, 12036: False, 20009: False, 20095: False, 20202: F
 # leaves after roll 1 never counts; 20203's three-roll round at 21:09 moved 丰饶谷地 50 -> 51/84 at 0/6.
 #   12036 71.4°: 10:28, all three rolls played.  20095 225.5°: 07:18 (wave cl), all three rolls played.
 FIRST_LANE = {12036: 71.4, 20095: 225.5}
+# 20095 23:43: roll 1 aimed at the central column (barrel seen at x=665 before the press) met fence 21 and its
+# rebound at a 0.51 release crossed the launch area onto the plaza, out of the challenge. The wave cl rolls on the
+# same lanes at 0.37-0.44 stopped on the plaza inside the challenge and all three rolls were played.
+CHARGE_BY_BOARD = {20095: .32}
 # The charge gauge: an arc right of the roll button, filled from the bottom (blue under 115) over a pale track
 # (blue about 150). Rows of the arc and its left edge on 720p.
 GAUGE_TOP, GAUGE_BOTTOM = 405, 690
@@ -293,7 +297,7 @@ def gauge_fill(image):
     return (GAUGE_BOTTOM - top) / (GAUGE_BOTTOM - GAUGE_TOP)
 
 
-def charged_roll(ui, timeout=6.):
+def charged_roll(ui, timeout=6., charge=None):
     """Hold the roll button until the gauge is nearly full, or turns back down, then release."""
     builder = TouchBuilder(ui.device, contact=CONTACT_ACTION)
     builder.down(*ROLL_BUTTON).commit()
@@ -305,7 +309,8 @@ def charged_roll(ui, timeout=6.):
             fill = gauge_fill(ui.device.image)
             if fill is None:
                 continue
-            if fill >= CHARGE or (peak >= CHARGE - .1 and fill < peak - .1):
+            target = CHARGE if charge is None else charge
+            if fill >= target or (peak >= target - .1 and fill < peak - .1):
                 break
             peak = max(peak, fill)
     finally:
