@@ -176,7 +176,7 @@ def walk_waterfall_entry(ui, via, stop, route_walk):
     if here == 'combat':
         # 06:23:32 and 21:50:23: the cage guards come out to the bank and attack, before the
         # rescue objectives show. Fight them here, then take the checked bank steps again.
-        if _fight_at_bank(ui, spec) not in ('win', 'none'):
+        if _fight_at_bank(ui, spec, walk, bank_y) not in ('win', 'none'):
             return 'stuck'
         if _approach_bank(ui, route_walk, [], bank_y) != 'arrive':
             return 'stuck'
@@ -189,8 +189,8 @@ def walk_waterfall_entry(ui, via, stop, route_walk):
     return 'stuck'
 
 
-def _fight_at_bank(ui, spec):
-    """Fight what attacks on the PL20401 bank without following a guard towards the waterfall."""
+def _fight_at_bank(ui, spec, walk, bank_y):
+    """Fight what attacks on the PL20401 bank, stopping only if it leaves the bank level or passes the cage."""
     from tasks.explore.minigames.escort import _CageBoundary
 
     guard = spec.object_world_pos(spec.objects_by_tag('group01')[0])
@@ -200,9 +200,14 @@ def _fight_at_bank(ui, spec):
     def observe(image, fix):
         if previous is not None:
             previous(image, fix)
-        # The same envelope as the rescue encounter: 14 m from the guards, short of the gorge.
-        if (fix.local and fix.position is not None
-                and (math.dist(fix.position, guard[:2]) > 14. or fix.position[1] > cage[1] + 7.5)):
+        if not fix.local or fix.position is None:
+            return
+        # 08:10:05: after 46 s the fight was at (-125.1, 130.6), 18.7 m from the guards but on the
+        # same bank (243.0 m) the approach had just walked. Stop on a drop off the bank, on water,
+        # past the gorge side of the cage, or beyond the approach.
+        floor = _floor(walk.mesh, fix.position)
+        if (floor is None or abs(floor - bank_y) > 3. or math.dist(fix.position, guard[:2]) > 30.
+                or fix.position[1] > cage[1] + 7.5):
             raise _CageBoundary
 
     logger.info(f'T28 pl={spec.id}: guards on the bank, fighting before the bank steps')
@@ -313,9 +318,13 @@ def _passage_neighbour(ui, walk, target, origin, height, fix):
             return False
         # 16:57:19: the fix at (-85.3,354.9) was on the bridge.
         # A nearby 140.6 m floor, a link or a detour cannot replace it.
+        # 07:50:48: the brake left the player .55 m past the bend at (-85.4, 354.3). Both routes then
+        # turn at the bend corner itself; that corner is the passage, not a detour.
         for src, dst, levels in ((a, b, (low, high)), (b, a, (high, low))):
             route = walk.mesh.route(src, dst, heights=levels, radius=.1)
-            if route.status != 'mesh' or route.points != [dst] or hasattr(route.points[0], 'kind'):
+            if (route.status != 'mesh' or not route.points or route.points[-1] != dst
+                    or any(hasattr(q, 'kind') for q in route.points)
+                    or any(math.dist(q, first) > 1. for q in route.points[:-1])):
                 return False
     return True
 

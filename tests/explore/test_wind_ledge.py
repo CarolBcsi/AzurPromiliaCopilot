@@ -8,6 +8,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
+from tasks.map.route.walk import load_walk
 from tasks.explore.minigames import wind_chime, wind_ledge as ledge, wind_melody
 from tasks.map.control.control import MapControl
 from tasks.map.control.waypoint import GotoController, MotionModel
@@ -327,8 +328,26 @@ def test_a_landing_under_the_island_flies_once_more_from_the_open_grass(monkeypa
 
     ui.minimap.update = update
     ui._mg_move_to.return_value = True
+    ui.nav_walk.return_value = load_walk(100000)
+    ui.minimap.position = (-91.69, 587.66)
     stop = SimpleNamespace(target=SimpleNamespace(height=245.989))
     walks = []
     assert ledge.land_on_island(ui, stop, lambda *a, **k: walks.append((a, k)) or 'arrive') == 'arrive'
+    # 08:12:52: the walk still held 246.2 from the flight, "no way to its layer at y 104.9".
+    height, at = ui.nav_height_set.call_args[0]
+    assert 103. <= height <= 105. and at == (-91.69, 587.66)
     assert ui._mg_move_to.call_args[0][1] == ledge.TAKEOFF
     assert walks == [(([], stop), {'threshold': 1.5, 'height': 245.989})]
+
+
+def test_the_grass_under_the_boulder_is_the_takeoff_layer():
+    walk = load_walk(100000)
+    ui = SimpleNamespace(nav_walk=lambda plane: walk)
+    # Only the island layer has a polygon right at the logged stop.
+    here = (-91.69, 587.66)
+    assert [round(float(walk.mesh.height(t, here)), 1) for t in walk.mesh.candidates(here)
+            if walk.mesh.contains(t, here)] == [246.2]
+    lower = ledge._lower_floor(ui, here)
+    assert 103. <= lower <= 105.
+    assert walk.mesh.reaches(here, ledge.TAKEOFF[:2], radius=2.5, heights=(lower, ledge.TAKEOFF[2]))
+    assert not walk.mesh.reaches(here, ledge.TAKEOFF[:2], radius=2.5, heights=(246.2, ledge.TAKEOFF[2]))

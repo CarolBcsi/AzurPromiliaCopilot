@@ -48,7 +48,9 @@ def _observe(ui, p):
 
 @pytest.mark.parametrize('point,ok', [
     (OLD, False), ((-86.2, 353.6), False), ((-86., 353.6), False),
-    ((-85.4, 354.2), False), ((-85.3, 354.3), False),
+    # 07:50:48: the brake stopped .55 m past the bend at (-85.4, 354.3), on the bridge, with a straight
+    # walk to the doorway. Its routes only turn at the bend corner itself.
+    ((-85.4, 354.2), True), ((-85.3, 354.3), True),
     (EAST, True), (NORTH, True), ((-85.4, 355.1), True),
     ((-86.7, 355.1), True), ((-86.8, 354.9), True),
     ((-86.8, 354.3), False), ((-85.4, 355.5), False), ((-86.15, 353.6), False),
@@ -91,7 +93,7 @@ def test_even_one_interrupted_segment_vetoes_the_neighbour(monkeypatch, bad):
         def altered(a, b, **kw):
             route = real(a, b, **kw)
             if a == DOOR and b == EAST:
-                route.points.insert(0, SimpleNamespace(kind='drop') if bad == 'link' else FIRST)
+                route.points.insert(0, SimpleNamespace(kind='drop') if bad == 'link' else (-83.5, 356.))
             return route
 
         monkeypatch.setattr(walk.mesh, 'route', altered)
@@ -114,7 +116,7 @@ def test_brake_is_not_arrival_and_only_two_fresh_stops_can_continue(monkeypatch,
             assert wp.threshold == .4 and len(brakes) == 1
             brake, = brakes
             assert not brake()
-            for p in (OLD, (-86.2, 353.6), (-86., 353.6), (-85.4, 354.2), (-85.3, 354.3)):
+            for p in (OLD, (-86.2, 353.6), (-86., 353.6), (-86.8, 354.3)):
                 _observe(ui, p)
                 assert not brake()
             _observe(ui, EAST)

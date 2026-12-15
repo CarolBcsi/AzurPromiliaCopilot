@@ -323,7 +323,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             from tasks.map.keywords import Teleport
 
             node = Teleport.instances.get(1000017)
-            if node and node in self.teleports_activated and node in self.world_teleports(100000):
+            here = self.minimap.position
+            if (node and node in self.teleports_activated and node in self.world_teleports(100000)
+                    and here is not None and math.dist(here, node.landing) <= 2.):
                 if via or self.minimap.plane != 100000:
                     return 'stuck'
                 here = _stationary(self)
@@ -2885,19 +2887,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if use_fly:
                 aerial_tps = self.world_open_sky_teleports(pid, tps)
                 for _dec, reg_targets in buckets:
-                    if (pid == 100000 and 6 in t_list and self.nav_fly_has_stamina is False and game_lang() == 'cn'):
-                        from tasks.map.keywords import Teleport
-
-                        north = Teleport.instances.get(1000017)
-                        island = [t for t in reg_targets if t.ref == 10191 and t.spawner == 6]
-                        if (island and north and north in aerial_tps and north in self.teleports_activated
-                                and island == [minigame_spec(10191).to_route_target()]):
-                            p_high = plan_route(island, [north], plane=pid, walk=False, roads=False)
-                            ordered_legs.extend(p_high.legs)
-                            unreachable.extend(p_high.unreachable)
-                            reg_targets = [t for t in reg_targets if t not in island]
-                            if not reg_targets:
-                                continue
+                    # PL10191 is planned like any other stop. The forced northern leg (幽湾白陵) landed
+                    # on the valley grass 142 m under the island on all three live flights (12-15 06:04,
+                    # 08:12), the nearest southern node (迹影崖谷·星脉节点) reached the island twice.
                     p_reg = plan_route(reg_targets, aerial_tps, plane=pid, walk=False, roads=False)
                     ordered_legs.extend(p_reg.legs)
                     unreachable.extend(p_reg.unreachable)

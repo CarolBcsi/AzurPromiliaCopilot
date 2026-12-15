@@ -29,7 +29,9 @@ def pillar_up(image):
     """The same 按压 row is present in both states. Check the lit surface by the player's feet."""
     hsv = cv2.cvtColor(image[385:650, 280:1000], cv2.COLOR_RGB2HSV)
     orange = cv2.inRange(hsv, (3, 86, 150), (32, 255, 255))
-    blue = cv2.inRange(hsv, (94, 68, 170), (132, 255, 255))
+    # The lowered pillar glows at V 250+. Dusk and night floors are blue too, at V 180-240: PL20388 08:04
+    # read the raised pillar under the character as lowered (blue 17k vs orange 9k px) and never pressed it.
+    blue = cv2.inRange(hsv, (94, 68, 235), (132, 255, 255))
     # Approaching from the side can put the pillar to either side of the character.
     # Do not let a blue skill effect on the opposite side cancel an orange pillar.
     for mask, other, state in ((orange, blue, True), (blue, orange, False)):
@@ -794,7 +796,8 @@ class MonumentSquare:
             # its spawn, on its own. WorldFight fights blocked elites from 12 m.
             ui._mg_move_to(self.spec.plane, (*group.position, group.height), threshold=10., allow_fly=False,
                            timeout=15.)
-            if ui.field_fight(provoke=True, timeout=120, shiny_action='abort') not in ('win', 'none'):
+            # 08:00:53: two Lv.62 elites (shielded) were still at 25-40% HP after 117 s, the team at full HP.
+            if ui.field_fight(provoke=True, timeout=360, shiny_action='abort') not in ('win', 'none'):
                 return False
         return True
 

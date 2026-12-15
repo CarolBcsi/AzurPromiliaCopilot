@@ -496,7 +496,7 @@ def _night_switch(colour=(255, 156, 80)):
     import numpy as np
 
     image = np.zeros((720, 1280, 3), dtype=np.uint8)
-    image[405:490, 355:967] = (42, 100, 203)  # Nearby blue tiles.
+    image[405:490, 355:967] = (42, 100, 240)  # Nearby glowing tiles (a V 203 dusk floor is not lowered).
     cv2.ellipse(image, (817, 586), (93, 65), 0, 89, 271, colour, 14)
     return image
 
@@ -506,7 +506,7 @@ def _side_switch(colour=(252, 181, 160), fragment=True):
     import numpy as np
 
     image = np.full((720, 1280, 3), 45, np.uint8)
-    image[421:465, 676:814] = (130, 171, 234)
+    image[421:465, 676:814] = (130, 171, 240)  # Glowing blue tile, V >= 235.
     arc = np.array([(784, 482), (818, 491), (846, 489), (852, 503),
                     (862, 519), (874, 528), (901, 535)], np.int32)
     cv2.polylines(image, [arc], False, colour, 7)

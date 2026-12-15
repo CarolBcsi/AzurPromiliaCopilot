@@ -44,7 +44,9 @@ def field(monkeypatch):
                         lambda obj: bool(obj.field_special_kibo() or obj.field_kibo_plates()))
     yield ui, spec
     ui.follower_set.assert_not_called()
-    ui._mg_move_to.assert_not_called()
+    # Without a readable sign the ordinary arrival may step onto the sign itself, on foot.
+    for call in ui._mg_move_to.call_args_list:
+        assert call.args[1] == spec.pos and call.kwargs['allow_fly'] is False and call.kwargs['speed'] == 'walk'
     ui._aim_at_puzzle_target.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
     melody.walk_pulse.assert_not_called()
@@ -227,7 +229,11 @@ def test_050752_already_in_range_after_release_needs_fresh_prompts_before_and_af
     starter, = spec.objects_by_spawner(6021220)
     result = wind.start_trail(ui, spec, starter)
     ok = bad in (None, 'arrival_first')
-    assert (result is True) == ok
-    assert prepare.call_count == int(ok)
+    if ok:
+        assert result is True and prepare.call_count == 1
+    else:
+        # 08:11:26: a refused coast check no longer leaves a readable sign. The ordinary
+        # arrival read takes over with its own two exact rows; it never turns or taps here.
+        assert prepare.call_count == int(result is True)
     ui.joystick.camera_turn.assert_not_called()
     ui.device.click.assert_not_called()

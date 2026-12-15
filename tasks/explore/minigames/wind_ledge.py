@@ -88,6 +88,23 @@ def _under(ui):
     return False
 
 
+def _lower_floor(ui, here):
+    """The valley grass under the island, 101.5–112 m: the layer of TAKEOFF."""
+    mesh = getattr(ui.nav_walk(100000), 'mesh', None) if here is not None else None
+    if mesh is None or mesh.vertex_y is None:
+        return None
+    # The boulder under the sign has no lower polygon (only 246.2 at (-91.69, 587.66)):
+    # take the grass around it, within 4 m.
+    levels = []
+    for r in (0., 1., 2., 3., 4.):
+        for i in range(8 if r else 1):
+            a = i * math.pi / 4
+            p = here[0] + r * math.cos(a), here[1] + r * math.sin(a)
+            levels += [float(mesh.height(t, p)) for t in mesh.candidates(p) if mesh.contains(t, p)]
+    levels = [y for y in levels if 95. <= y <= 115.]
+    return min(levels, key=lambda y: abs(y - TAKEOFF[2]), default=None)
+
+
 def land_on_island(ui, stop, route_walk):
     """
     PL10191 06:05 and 23:45: the flight dropped at the sign onto the grass 142 m below
@@ -100,6 +117,11 @@ def land_on_island(ui, stop, route_walk):
     if not _under(ui):
         return 'arrive'
     logger.info(f'T06 pl=10191: landed under the island at {here}, flying again from {TAKEOFF[:2]}')
+    # 08:12:52: the walk still held the island's height from the flight and found
+    # "no way to its layer at y 104.9". She stands on the grass below: say so first.
+    lower = _lower_floor(ui, here)
+    if lower is not None:
+        ui.nav_height_set(lower, here)
     if not ui._mg_move_to(100000, TAKEOFF, threshold=2.5, allow_fly=False, speed='run', timeout=25.):
         return 'stuck'
     target = stop.target

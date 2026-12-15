@@ -319,3 +319,40 @@ def test_11010_walk_requires_a_verified_free_landing_and_clear_path(passage, bad
         ui.nav_flight_clear_of_gates = lambda *a: False
     ui._goto = lambda *a, **k: pytest.fail('walk started without a verified route')
     assert cage_route.walk_to_covered_cage(ui, stop) == 'stuck'
+
+
+@pytest.mark.parametrize('position,inside', [
+    ((-125.1, 130.6), True),    # 08:10:05, 18.7 m from the guards on the approach bank
+    ((-124.95, 144.61), True),
+    ((-120.0, 163.0), False),   # past the gorge side of the cage
+    ((-118.33, 157.91), False),  # the floor below the cage at 231.6 m
+    ((-133.3, 95.6), False),    # beyond the approach
+])
+def test_20401_bank_fight_stops_only_off_the_bank(position, inside):
+    spec = minigame_spec(20401)
+    walk = load_walk(spec.plane)
+
+    def fight(**kw):
+        ui.minimap.observer(None, SimpleNamespace(local=True, position=position))
+        return 'win'
+
+    ui = SimpleNamespace(minimap=SimpleNamespace(observer=None), field_fight=fight,
+                         device=SimpleNamespace(screenshot_interval_set=lambda: None))
+    result = cage_route._fight_at_bank(ui, spec, walk, 242.7)
+    assert result == ('win' if inside else 'boundary')
+    assert ui.minimap.observer is None
+
+
+@pytest.mark.parametrize('position,expected', [
+    ((-86.01, 354.87), True),   # 06:14 brake, before the bend
+    ((-85.4, 354.3), True),     # 07:50:48 brake, .55 m past the bend
+    ((-85.0, 354.0), False),    # more than 1 m from the bend
+])
+def test_11010_brake_just_past_the_first_bend_is_the_passage(position, expected):
+    target = minigame_spec(11010).to_route_target()
+    walk = load_walk(target.plane)
+    ui = SimpleNamespace(nav_flight_clear_of_gates=lambda *a: True, nav_gate_at=lambda *a: False,
+                         nav_height_here=lambda _: 161.95)
+    fix = SimpleNamespace(local=True, plane=target.plane, position=position, similarity=.95, inlier=.7)
+    origin = (-90.8586, 355.7034)  # 07:50:42 start of the lower passage walk, y=163.1
+    assert cage_route._passage_neighbour(ui, walk, target, origin, 163.1, fix) is expected

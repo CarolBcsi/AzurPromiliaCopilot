@@ -181,10 +181,12 @@ def start_trail(ui, spec, starter):
         from tasks.explore.minigames.wind_forest import face_first
 
         turned = face_first(ui, spec, start)
-        if turned is not None:
-            if turned is not True:
-                return SKIP
+        if turned is True:
             return _read_entry(ui, spec, start, 4., turned=True) or SKIP
+        # 08:11:26: the one-turn check at the eastern landing refused on its first frame,
+        # with the single 调查 row and the sprite on screen. Read the sign as on any arrival.
+        if turned is not None:
+            logger.info('T06 pl=10114: no turn from the eastern landing, reading the sign here')
     row = _read_entry(ui, spec, start, 2.5)
     if row is not None:
         return row

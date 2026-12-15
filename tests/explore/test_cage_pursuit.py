@@ -69,10 +69,19 @@ def test_guard_contact_after_the_trigger_can_only_suppress_provocation(monkeypat
     old = ui.minimap.observer
     review = Mock(return_value=FAILED)
     monkeypatch.setattr(cage_pursuit, 'review_first_contact', review)
-    if pl in (20398, 20399) and seen != 'old':
+    ui.loop = lambda **kw: range(3)
+    ui.minimap.position = cage[:2]
+    if pl in (20398, 20399) and seen == 'quiet':
         assert escort._cage_encounter(ui, spec, cage, engaged=False) == FAILED
         review.assert_called_once()
         ui.field_fight.assert_not_called()
+        assert ui.minimap.observer is old and ui._mg_camp_pursuit is None
+        return
+    if pl in (20398, 20399) and seen != 'old':
+        # 08:06:59 / 08:08:33: the review refused while the guards were already attacking. Fight them.
+        assert escort._cage_encounter(ui, spec, cage, engaged=False) is None
+        review.assert_called_once()
+        ui.field_fight.assert_called_once_with(provoke=False, timeout=140, shiny_action='abort')
         assert ui.minimap.observer is old and ui._mg_camp_pursuit is None
         return
     assert escort._cage_encounter(ui, spec, cage, engaged=seen == 'old') is None
@@ -190,6 +199,8 @@ def test_review_only_returns_verified_contact_to_the_passive_encounter(monkeypat
 ])
 def test_failed_contact_can_never_lock_on_or_chase(monkeypatch, states):
     ui, spec, cage = _review(monkeypatch, 20398, states)
+    # Without a fight already under way after the review (see the guard contact test above).
+    monkeypatch.setattr(escort, '_fight_started', lambda _: False)
     result = escort._cage_encounter(ui, spec, cage, engaged=False)
     assert result == (SKIP if states[-1] in ('wild', 'special') else FAILED)
     assert ui.joystick.camera_turn.call_count == int(states[:2] == ['quiet', 'quiet'])
