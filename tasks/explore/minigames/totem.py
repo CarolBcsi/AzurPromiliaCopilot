@@ -110,7 +110,8 @@ def _stone_on_sky(below):
     dark = below.max(axis=2) < 110
     light = below[~dark].astype('int16')
     return bool(.28 <= dark.mean() <= .40 and len(light)
-                and 40 <= light[:, 2].mean() - light[:, 0].mean() <= 120 and light[:, 1].mean() - light[:, 0].mean() >= 20)
+                and 40 <= light[:, 2].mean() - light[:, 0].mean() <= 120
+                and light[:, 1].mean() - light[:, 0].mean() >= 20)
 
 
 def carrier(image):
