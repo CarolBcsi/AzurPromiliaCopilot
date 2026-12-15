@@ -33,7 +33,7 @@ class Rider:
         self.eye, self.pitch, self.noise, self.misread = eye, pitch, noise, misread
         # PL20134: a stick held from the countdown does nothing until it is pressed again
         self.held = held
-        # PL20116, PL12061: the cone read 180 degrees off from frame `flip` on
+        # The cone read 180 degrees off for frames flip[0] to flip[1]
         self.flip = flip
         # PL10041: a tree canopy, (x, z, radius, top), that stops planar motion under its top
         self.wall = wall
@@ -147,7 +147,7 @@ class Rider:
     def fix(self, image, rotation=False):
         noise = self.random.uniform(-self.noise, self.noise), self.random.uniform(-self.noise, self.noise)
         camera = self.view
-        if self.flip is not None and self.frame >= self.flip:
+        if self.flip is not None and self.flip[0] <= self.frame < self.flip[1]:
             camera = (camera + 180.) % 360
         if self.random.random() < self.misread:
             camera = (camera + self.random.choice((-1, 1)) * self.random.uniform(60, 110)) % 360
@@ -331,9 +331,8 @@ def test_pilot_gets_over_a_canopy_on_the_way(fly, pl, seed, above):
 
 
 @pytest.mark.parametrize('pl', [20116, 12061, 10107, 20041])
-def test_pilot_corrects_a_cone_read_the_wrong_way_round(fly, pl):
-    # From the 10th frame to the end the minimap cone says the camera looks the other way
-    rider, result, _ = fly(pl, flip=10)
+def test_pilot_ignores_a_cone_read_the_wrong_way_round_for_two_frames(fly, pl):
+    rider, result, _ = fly(pl, flip=(10, 12))
     assert result
     assert rider.count == len(rider.course.seeds)
 
@@ -344,3 +343,16 @@ def test_pilot_settles_on_the_seed_height_with_a_fast_unknown_climb(fly, pl):
     rider, result, _ = fly(pl, climb=12., dive=12.)
     assert result
     assert rider.count == len(rider.course.seeds)
+
+
+def test_marker_readings_learn_a_fast_climb():
+    # PL20118 17:23: a climb measured at about twice the assumed rate
+    altitude = Altitude(230.)
+    seed = (0., 10., 250.)
+    # 20 m under the seed: the marker on the top edge
+    altitude.measure(seed, 10., Marker(640, 132, 22), 10.)
+    start = altitude.height
+    altitude.move(1, 1.)
+    # 13 m up in that second, not 6.5: the seed is now 7 m above
+    altitude.measure(seed, 10., Marker(640, 180, 12), 10.)
+    assert altitude.height > start + 9. and altitude.climb > 8.

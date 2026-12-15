@@ -158,14 +158,19 @@ class Altitude:
         # Error of the row reading: offset plus slope with the depth, fitted after pickups
         self.samples = []
         self.offset = self.slope = 0.
+        # Dead-reckoned climb and dive since the last confident reading, and that reading
+        self.moved_up = self.moved_down = 0.
+        self.measured = None
 
     def move(self, direction, seconds):
         if direction > 0:
             self.height += self.climb * seconds
             self.up += seconds
+            self.moved_up += self.climb * seconds
         elif direction < 0:
             self.height -= self.dive * seconds
             self.down += seconds
+            self.moved_down += self.dive * seconds
 
     def anchor(self, height):
         """A pickup puts the rider at the seed's height. The climb since the last one fits the rates."""
@@ -173,8 +178,9 @@ class Altitude:
         if self.anchored is not None and self.up + self.down >= .5:
             self.rows.append((self.up, self.down, height - self.anchored))
             self._fit()
-        self.height = self.anchored = height
+        self.height = self.anchored = self.measured = height
         self.up = self.down = 0.
+        self.moved_up = self.moved_down = 0.
 
     def _fit(self):
         """Least squares on climb * up - dive * down = rise, pulled towards the default rates."""
@@ -182,8 +188,9 @@ class Altitude:
         a11 = weight + sum(u * u for u, _, _ in self.rows)
         a22 = weight + sum(d * d for _, d, _ in self.rows)
         a12 = -sum(u * d for u, d, _ in self.rows)
-        b1 = weight * CLIMB + sum(u * r for u, _, r in self.rows)
-        b2 = weight * DIVE - sum(d * r for _, d, r in self.rows)
+        # Pulled towards the rates the marker readings have measured so far
+        b1 = weight * self.climb + sum(u * r for u, _, r in self.rows)
+        b2 = weight * self.dive - sum(d * r for _, d, r in self.rows)
         det = a11 * a22 - a12 * a12
         if det <= 0:
             return
@@ -257,7 +264,24 @@ class Altitude:
         elif side is not None and (target - self.height) * side < 0:
             # The seed is on the other side of the estimate: at least level with it
             self.height = target
+        if side is not None and bounds is not None:
+            self._learn_rate()
         return self.height - before
+
+    def _learn_rate(self):
+        """
+        PL20118 17:23:18-24:00: by orb 2 every held climb or dive overshot 20 m at the default
+        6.5 m/s, and no pickup came to fit the rates. Two confident readings around a move in one
+        direction compare the measured change with the dead-reckoned one.
+        """
+        if self.measured is not None:
+            change = self.height - self.measured
+            if self.moved_up >= 4. and not self.moved_down and change > 0:
+                self.climb = min(20., max(3., self.climb * math.sqrt(min(4., max(.25, change / self.moved_up)))))
+            elif self.moved_down >= 4. and not self.moved_up and change < 0:
+                self.dive = min(20., max(3., self.dive * math.sqrt(min(4., max(.25, -change / self.moved_down)))))
+        self.measured = self.height
+        self.moved_up = self.moved_down = 0.
 
 
 def _outside(value, bounds):
@@ -269,7 +293,6 @@ class CameraFilter:
     """
     The minimap cone can misread by 60-110 degrees for a frame, and flip by about 180 degrees for
     many frames while the mount hovers. Follow agreeing readings only, a jump after AGREE of them.
-    `offset` corrects a cone that the travel direction shows to be wrong.
     """
 
     JUMP = 25.
@@ -278,12 +301,10 @@ class CameraFilter:
     def __init__(self):
         self.camera = None
         self.pending = []
-        self.offset = 0.
 
     def update(self, reading):
         if reading is None:
             return self.camera
-        reading = (reading + self.offset) % 360
         if self.camera is None or abs(angle_diff(reading, self.camera)) <= self.JUMP:
             self.camera = reading if self.camera is None else (self.camera + angle_diff(reading, self.camera) / 2) % 360
             self.pending = []
@@ -294,13 +315,6 @@ class CameraFilter:
         if len(self.pending) >= self.AGREE:
             self.camera, self.pending = reading, []
         return self.camera
-
-    def correct(self, error):
-        """The rider travels `error` degrees off the steered bearing: the cone is off by as much."""
-        self.offset = (self.offset + error) % 360
-        if self.camera is not None:
-            self.camera = (self.camera + error) % 360
-        self.pending = []
 
 
 def _clock_running(ui):
@@ -368,9 +382,8 @@ class Pilot:
         self.misses = 0
         self.stall = None
         self.stalls = 0
-        # Last steered bearing and frames travelling against it
-        self.steered = None
-        self.against = 0
+        # Planned way round an obstacle to the seed: planar waypoints
+        self.detour = []
         # (until, vertical input, steering offset, where it stalled) while getting free of an obstacle
         self.escape = None
         self.towards = 1
@@ -399,6 +412,7 @@ class Pilot:
         self.misses = 0
         self.stalls = 0
         self.escape = None
+        self.detour = []
         return True
 
     def _counter_due(self, planar):
@@ -501,34 +515,10 @@ class Pilot:
             return
         self._set_vertical(want)
 
-    def _check_cone(self, aim, speed):
-        """
-        PL20116 12:21:28 and PL12061 12:09:40: steering at the seed, the rider flew away from it at
-        5-12 m/s for 6-70 s, the marker behind it: the cone was read about 180 degrees off. Travel
-        against the steered bearing on two frames in a row corrects the camera.
-        """
-        steered, self.steered = self.steered, None
-        if steered is None or speed < 4. or abs(angle_diff(aim, steered)) > 20.:
-            self.against = 0
-            return
-        error = angle_diff(math.degrees(math.atan2(*self.velocity)) % 360, steered)
-        self.against = self.against + 1 if abs(error) > 120. else 0
-        if self.against >= 2:
-            self.against = 0
-            self.camera.correct(error)
-            logger.info(f'T02: travel {error:+.0f} deg off the steered bearing, camera corrected')
-        elif abs(error) < 40. and speed > 6. and abs(angle_diff(aim, steered)) < 8.:
-            # A straight run at speed: trim what is left of the cone error
-            self.camera.correct(.25 * error)
-        else:
-            return
-        self.stick.camera = (self.camera.camera + GotoController.CONE_OFFSET) % 360.
-
     def _steer_planar(self, here, seed, rise, now):
         planar = math.dist(here, seed[:2])
         speed = math.hypot(*self.velocity)
-        aim = bearing(here, seed)
-        self._check_cone(aim, speed)
+        aim = bearing(here, self._waypoint(here, seed))
         error = angle_diff(aim, math.degrees(math.atan2(*self.velocity)) % 360) if speed > 1.5 else 0.
         if planar <= self.LEVEL + .4:
             # Over or under the seed: hold the position and fix the height
@@ -567,17 +557,52 @@ class Pilot:
         elif self.stall is None or math.dist(self.stall[1], here) > 1.:
             self.stall = now, here
         elif now - self.stall[0] > self.STALL:
-            self._escape(here, rise, now)
+            self._escape(here, seed, rise, now)
             return 'stall'
         if self.escape is not None and now < self.escape[0]:
             aim = (aim + self.escape[2]) % 360
             run = False
+        if speed < 3. and planar < 15. and not run:
+            # PL10077 17:17:51-18:19: from a stop the mount turns along a wide arc while it speeds up,
+            # and passed orb 7 at 4-7 m for 100 s. Creep until the travel lines up with the seed.
+            self.stick.steer(aim, run=False, radius=CREEP_RADIUS)
+            return 'creep'
         self.stick.steer(aim, run=run)
-        if self.escape is None:
-            self.steered = aim
         return 'run' if run else 'walk'
 
-    def _escape(self, here, rise, now):
+    def _waypoint(self, here, seed):
+        """The next point of a planned way round an obstacle, else the seed."""
+        while self.detour and math.dist(here, self.detour[0]) < 1.5:
+            self.detour.pop(0)
+        return self.detour[0] if self.detour else seed[:2]
+
+    def _plan_detour(self, here, seed):
+        """
+        PL10041 17:31:48-32:41: stuck 50 s at the fallen trunk 12 m before orb 7. The walk grid has the
+        way: along the water channel under the trunk, (-56.0,-361.2) and (-55.8,-359.7). Low seeds by
+        an obstacle follow the planned ground or water way at the seed's height.
+        """
+        nav_walk = getattr(self.ui, 'nav_walk', None)
+        if not callable(nav_walk):
+            return False
+        try:
+            walk = nav_walk(getattr(self.ui.minimap, 'plane', None))
+        except Exception as e:
+            logger.warning(f'T02: no walk grid for a detour: {e}')
+            return False
+        if walk is None or not walk.line(here, seed[:2]).is_blocked:
+            return False
+        path = walk.plan(here, seed[:2])
+        points = [tuple(p) for p in path.points[:-1] if math.dist(p, here) > 1.5]
+        straight = math.dist(here, seed[:2])
+        length = sum(math.dist(a, b) for a, b in zip((here, *path.points), path.points))
+        if path.status not in ('mesh', 'grid') or not points or length > 3. * straight + 10.:
+            return False
+        self.detour = points
+        logger.info(f'T02: way round to seed {self.index + 1} via {points}')
+        return True
+
+    def _escape(self, here, seed, rise, now):
         """
         PL20134: the stick held from the countdown did not move the rider, press it again.
         PL10041: the rider stuck in the canopy of the tree over the river, and PL20039 between
@@ -588,6 +613,9 @@ class Pilot:
         self.stick.release()
         step = (self.stalls - 1) % 5
         if step == 1:
+            if self._plan_detour(here, seed):
+                self.escape = None
+                return
             # The seed's side first, decided before the first move changes the estimate
             self.towards = 1 if rise >= 0 else -1
         towards = self.towards
