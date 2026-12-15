@@ -2274,7 +2274,8 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                 continue
             if msg.startswith(('IME:StartIM', 'IME:StartLocalIM', 'startIM', 'startLocalIM')):
                 self._ime_open = True
-            elif msg.startswith(('IME:StopIM', 'IME:StopLocalIM', 'IME:HideIM', 'IME:CloseIM', 'stopIM', 'stopLocalIM')):
+            elif msg.startswith(
+                    ('IME:StopIM', 'IME:StopLocalIM', 'IME:HideIM', 'IME:CloseIM', 'stopIM', 'stopLocalIM')):
                 self._ime_open = False
 
     def _bili_heartbeat_loop(self) -> None:
