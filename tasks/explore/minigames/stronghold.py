@@ -899,15 +899,19 @@ def _clear_stronghold(ui, spec):
             gate = getattr(ui, '_mg_plate_gate', None)
             # Before the objective is confirmed only a fight lets the gate judge a plate. Once confirmed it judges
             # every one: PL11020 14:01:04, mid-fight with the bird's bar unread for a frame, the visit was left
-            if (gate is None or ui.appear(POPUP_CONFIRM)
-                    or not (gate.confirmed or ui.is_combo() or ui.is_auto_fighting()
-                            or enemy_bars(ui.device.image))):
+            fighting = ui.is_combo() or ui.is_auto_fighting() or enemy_bars(ui.device.image)
+            if gate is None or ui.appear(POPUP_CONFIRM):
                 return SKIP
-            if not gate.confirmed:
+            if not gate.confirmed and not fighting:
+                # Only the group's own plates in view, before the objective shows: go on without input to them
+                if not gate.only_group(ui):
+                    return SKIP
+                logger.info(f'T29 pl={spec.id}: only the group\'s own plates in view, objective not shown yet')
+            elif not gate.confirmed:
                 # The heading and the treasure row are templates: a wing over the counter (PL11020 05:06, 0/1 read
                 # as 01/1) does not hide that the objective runs
                 gate.hud(ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75) and ui.appear(MG_STRONGHOLD_TREASURE))
-            verdict = gate.verdict(ui)
+            verdict = gate.verdict(ui) if gate.confirmed or fighting else 'clear'
             paused = paused + 1 if verdict == 'pause' else 0
             if verdict == 'stop' or paused >= PAUSE_FRAMES:
                 return SKIP

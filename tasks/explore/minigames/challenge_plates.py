@@ -116,6 +116,29 @@ class PlateGate:
                 label.h >= NEAR_TAG or self.resolves(label.name))])
         return self._last[1]
 
+    def only_group(self, ui):
+        """
+        Before the objective shows: if every plate in view carries a tag naming the challenge's own species.
+
+        PL11020 12-15 23:51:07: on arrival, 14.9 m from the nest and before its objective appeared, a 焰火雀 and two
+        火花雀 hovered in view with their plates and the visit was left at once. The group's own members do not keep
+        the guard from approaching; nothing is attacked before the objective is confirmed.
+        """
+        from tasks.explore.minigames.camps import _close_ring
+
+        image = ui.device.image
+        plates = ui.field_kibo_plates()
+        if ui.field_special_kibo() is not None or not plates or _close_ring(image):
+            return False
+        named = self._labels(image)
+        for plate in plates:
+            tags = [label for label in named
+                    if TAG_DX[0] * label.h <= plate.icon[0] - label.x <= TAG_DX[1] * label.h
+                    and TAG_DY[0] * label.h <= plate.icon[1] - label.y <= TAG_DY[1] * label.h]
+            if not tags or not all(self.resolves(label.name) for label in tags):
+                return False
+        return True
+
     def _read(self, image, plates, close):
         named = self._labels(image)
         others = []
