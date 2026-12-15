@@ -1338,6 +1338,14 @@ def _herd_round(ui, spec, points, animals, params, total):
             from tasks.explore.minigames.dulu_flank import approach_first
 
             segmented = approach_first(ui, spec, animal, pen, props, side, behind, budget)
+            here = ui.minimap.position
+            if (segmented is False and here is not None and math.dist(here, points['npc'][:2]) <= 1.5
+                    and ui.is_in_main() and escort_hud(ui) and not budget.reached()):
+                # Waves 11 / 13b: the measured fence exit refused at Guagua's fence (camera
+                # tolerance, then a 0.9 m lane check) and the round was given up standing
+                # still. Wave 9 reached 1/3 in 23 s. Take the ordinary flank batch instead.
+                logger.info(f'T26 pl={spec.id}: fence exit refused at {here}, ordinary approach')
+                segmented = None
         if segmented is False:
             return FAILED
         if segmented is None and not ui._mg_sprint_batch(spec.plane, batch, timeout=14.0):

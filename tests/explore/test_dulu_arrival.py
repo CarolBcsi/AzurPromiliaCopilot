@@ -202,8 +202,12 @@ def test_segment_result_controls_the_original_first_sprint_without_fallback(herd
     assert escort.dulu_herding(ui, spec) == escort.FAILED
     args = flank.approach_first.call_args.args
     assert args[:7] == (ui, spec, flank.FIRST, flank.PEN, props, side, rear)
-    assert escort.drive_dulu.call_count == int(planned)
-    ui._mg_sprint_batch.assert_not_called()
+    assert escort.drive_dulu.call_count == 1
+    if planned:
+        ui._mg_sprint_batch.assert_not_called()
+    else:
+        # A refused fence exit beside Guagua falls back to the ordinary flank batch once
+        ui._mg_sprint_batch.assert_called_once()
 
 
 def _disc(image, p, *, partial=False):
