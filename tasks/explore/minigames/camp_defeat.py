@@ -25,14 +25,19 @@ from alasio.logger import logger
 from assets.base.popup.asset import POPUP_CONFIRM
 from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.explore.minigames.camp_catch import (
-    CATCH_FROM, CLOSE_ENOUGH, CLOSER, LOOK_TURN, LOOK_TURNS, chest_state, read_guards, special_near)
+    CATCH_FROM, CLOSE_ENOUGH, CLOSER, COMBAT, chest_state, read_guards, special_near)
 from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, CampLabels
 from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
-# Provoked bouts per visit, and seconds of one
-BOUTS = 3
+# Bouts per visit, provoked or answering the guards, and seconds of one
+BOUTS = 4
 BOUT_SECONDS = 90.
+# Camera steps of the look for guards out of view, degrees, and how many (one full turn)
+LOOK_STEP = 60.
+LOOK_STEPS = 6
+# Seconds a clear special-kibo scan (census and big map) covers the following bouts
+SCAN_FRESH = 60.
 # Screen px per radian of the camera (tasks/kibo/kibo.py FOCAL_PX)
 FOCAL_PX = 623.5
 
@@ -81,7 +86,6 @@ def defeat_camp_guards(ui, spec, roster, reward, guard, deadline):
 
 
 def _defeat(ui, spec, roster, reward, guard, deadline, gate):
-    from tasks.explore.minigames.camp_boundary import PursuitStopped
     from tasks.explore.minigames.camps import _position
 
     reader = CampLabels(roster)
@@ -90,6 +94,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate):
     logger.info(f'T12 pl={spec.id}: {roster.members} passive wild kibo guard the chest, defeating them; '
                 f'chest {chest_state(ui)}')
     bouts = turns = closer = 0
+    scanned = None
     while bouts < BOUTS and time.monotonic() < deadline - 20.:
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
@@ -105,15 +110,27 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate):
             logger.info(f'T12 pl={spec.id}: no position within {CATCH_FROM:.0f} m of the guards ({here})')
             return FAILED
         if turns:
-            ui.joystick.camera_turn(LOOK_TURN)
+            ui.joystick.camera_turn(LOOK_STEP)
         elif math.dist(here, guard[:2]) > 1.:
             ui.camera_set(bearing(here, guard), threshold=20, trials=2)
         reading = read_guards(ui, reader, corridor=gate.corridor)
+        if reading.status == COMBAT:
+            # PL20288 10:20:31 / 10:20:57: after bout 1 the Lv.68 蓝羽西格尼 ELITE kept attacking (HP 4887 -> 3736),
+            # the reading came back unknown, a walk to the spawn ran through the fight and the visit was left.
+            # Once a bout started, an attack at the camp is the remaining guards': answer it.
+            if not gate.confirmed:
+                logger.warning(f'T12 pl={spec.id}: a fight before any bout, not the guards\' doing, leaving')
+                return SKIP
+            bouts += 1
+            outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline)
+            if outcome is not None:
+                return outcome
+            continue
         if reading.status == EMPTY:
-            if turns >= LOOK_TURNS:
+            if turns >= LOOK_STEPS:
                 break
             turns += 1
-            logger.info(f'T12 pl={spec.id}: no guard tag in view, looking around ({turns}/{LOOK_TURNS})')
+            logger.info(f'T12 pl={spec.id}: no guard tag in view, looking around ({turns}/{LOOK_STEPS})')
             continue
         if reading.status != CONFIRMED:
             if closer < CLOSER and math.dist(here, guard[:2]) > CLOSE_ENOUGH and time.monotonic() < deadline - 60.:
@@ -124,14 +141,16 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate):
                 continue
             logger.warning(f'T12 pl={spec.id}: a tag in view is not a known guard ({reading.status}), no bout')
             return SKIP
-        reason = special_near(ui, spec, guard)
-        if reason:
-            logger.warning(f'T12 pl={spec.id}: leaving the camp, {reason}')
-            return SKIP
-        reading = read_guards(ui, reader, corridor=gate.corridor)
-        if reading.status != CONFIRMED:
-            logger.warning(f'T12 pl={spec.id}: guards not confirmed again after the big map ({reading.status})')
-            return SKIP if reading.status != EMPTY else FAILED
+        if scanned is None or time.monotonic() - scanned > SCAN_FRESH:
+            reason = special_near(ui, spec, guard)
+            if reason:
+                logger.warning(f'T12 pl={spec.id}: leaving the camp, {reason}')
+                return SKIP
+            scanned = time.monotonic()
+            # PL20307 10:22:52: the deer stood beside the character after the big map, its tag outside the
+            # view. Read again, looking around as needed, while the scan stays fresh
+            turns = 0
+            continue
         turns = 0
         bouts += 1
         # The guards' plates are attackers from now on, any other kibo's keeps every check (challenge_plates.py)
@@ -140,31 +159,47 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate):
         target = max(reading.guards, key=lambda tag: tag[4])
         if fix.camera is not None:
             ui.camera_set(tag_bearing(fix.camera, target[2:]), threshold=10, trials=2)
-        logger.info(f'T12 pl={spec.id}: guards {[tag[:2] for tag in reading.guards]}, bout {bouts}/{BOUTS}; '
-                    f'chest before: {chest_state(ui)}')
-        ui._mg_provoked = True
-        try:
-            result = ui.field_fight(provoke=True, timeout=min(BOUT_SECONDS, deadline - time.monotonic()),
-                                    shiny_action='abort')
-        except PursuitStopped as exc:
-            ui.device.screenshot_interval_set()
-            logger.warning(f'T12 pl={spec.id}: bout stopped, {exc}')
-            return SKIP
-        finally:
-            ui._mg_provoked = False
-        ui._mg_settle(1.)
-        logger.info(f'T12 pl={spec.id}: bout {bouts} {result}; chest after: {chest_state(ui)}')
-        if result in ('shiny', 'shiny_starlink', 'avoid'):
-            return SKIP
-        if result == 'retreat':
-            return FAILED
-        if ui.interact_rows(CHEST_INTERACTIONS) and ui.interact_until_gone(CHEST_INTERACTIONS, wait=2., settle=.6):
-            logger.info(f'T12 pl={spec.id}: chest opened after {bouts} bouts')
-            ui.chest_count += 1
-            return DONE
+        logger.info(f'T12 pl={spec.id}: guards {[tag[:2] for tag in reading.guards]}, bout {bouts}/{BOUTS}')
+        outcome = _bout(ui, spec, bouts, provoke=True, deadline=deadline)
+        if outcome is not None:
+            return outcome
     if not bouts:
         return None
     return _open_after(ui, spec, reward, bouts, deadline)
+
+
+def _bout(ui, spec, bouts, provoke, deadline):
+    """
+    One FieldCombat bout, provoked at a verified guard or answering the guards' attack.
+
+    Returns:
+        str | None: DONE, SKIP or FAILED to end the visit, None to look again
+    """
+    from tasks.explore.minigames.camp_boundary import PursuitStopped
+
+    logger.info(f'T12 pl={spec.id}: bout {bouts} ({"provoked" if provoke else "answering"}); '
+                f'chest before: {chest_state(ui)}')
+    ui._mg_provoked = True
+    try:
+        result = ui.field_fight(provoke=provoke, timeout=min(BOUT_SECONDS, deadline - time.monotonic()),
+                                shiny_action='abort')
+    except PursuitStopped as exc:
+        ui.device.screenshot_interval_set()
+        logger.warning(f'T12 pl={spec.id}: bout stopped, {exc}')
+        return SKIP
+    finally:
+        ui._mg_provoked = False
+    ui._mg_settle(1.)
+    logger.info(f'T12 pl={spec.id}: bout {bouts} {result}; chest after: {chest_state(ui)}')
+    if result in ('shiny', 'shiny_starlink', 'avoid'):
+        return SKIP
+    if result == 'retreat':
+        return FAILED
+    if ui.interact_rows(CHEST_INTERACTIONS) and ui.interact_until_gone(CHEST_INTERACTIONS, wait=2., settle=.6):
+        logger.info(f'T12 pl={spec.id}: chest opened after {bouts} bouts')
+        ui.chest_count += 1
+        return DONE
+    return None
 
 
 def _open_after(ui, spec, reward, bouts, deadline):

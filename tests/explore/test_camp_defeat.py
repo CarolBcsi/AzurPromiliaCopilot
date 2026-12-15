@@ -86,8 +86,8 @@ def test_confirmed_guards_and_a_clear_big_map_provoke_one_bout_then_the_open_che
     assert challenge_plates.active_gate() is None and not ui._mg_provoked
 
 
-def test_three_bouts_at_most_and_a_chest_still_sealed_fails(monkeypatch):
-    camp = _camp(monkeypatch, readings=[GUARDS] * 8, results=['win'] * 3)
+def test_four_bouts_at_most_and_a_chest_still_sealed_fails(monkeypatch):
+    camp = _camp(monkeypatch, readings=[GUARDS] * 8, results=['win'] * camp_defeat.BOUTS)
     assert _run(*camp) == FAILED
     assert camp[0].field_fight.call_count == camp_defeat.BOUTS
 
@@ -109,7 +109,36 @@ def test_a_special_kibo_marker_ends_the_visit_before_any_input(monkeypatch):
 @pytest.mark.parametrize('second', [Reading(UNKNOWN), Reading(EMPTY)])
 def test_guards_are_read_again_after_the_big_map(monkeypatch, second):
     camp = _camp(monkeypatch, readings=[GUARDS, second])
-    assert _run(*camp) == (SKIP if second.status == UNKNOWN else FAILED)
+    # An unknown tag ends the visit; guards out of view are looked for in 60° steps, then the ordinary approach.
+    assert _run(*camp) == (SKIP if second.status == UNKNOWN else None)
+    camp[0].field_fight.assert_not_called()
+
+
+def test_pl20307_deer_out_of_view_after_the_big_map_are_found_by_looking_around(monkeypatch):
+    # 10:22:52: the deer stood beside the character, their tag outside the view, after the big map.
+    camp = _camp(monkeypatch, readings=[GUARDS, Reading(EMPTY), Reading(EMPTY), GUARDS],
+                 chest=lambda bouts: OPEN if bouts else SEALED)
+    ui = camp[0]
+    assert _run(*camp) == DONE
+    assert ui.joystick.camera_turn.call_count == 2
+    assert ui.joystick.camera_turn.call_args.args[0] == camp_defeat.LOOK_STEP
+    camp_defeat.special_near.assert_called_once()
+
+
+def test_pl20288_the_remaining_guard_attacking_after_a_bout_is_answered(monkeypatch):
+    # 10:20:31: bout 1 won, then the Lv.68 ELITE kept attacking; the reading is a fight, not an unknown tag.
+    combat = Reading(camp_catch.COMBAT)
+    camp = _camp(monkeypatch, readings=[GUARDS, GUARDS, combat], results=['win', 'win'],
+                 chest=lambda bouts: OPEN if bouts >= 2 else SEALED)
+    ui = camp[0]
+    assert _run(*camp) == DONE
+    assert [c.kwargs['provoke'] for c in ui.field_fight.call_args_list] == [True, False]
+    ui._mg_move_to.assert_not_called()
+
+
+def test_a_fight_before_any_bout_is_not_taken_for_the_guards(monkeypatch):
+    camp = _camp(monkeypatch, readings=[Reading(camp_catch.COMBAT)])
+    assert _run(*camp) == SKIP
     camp[0].field_fight.assert_not_called()
 
 
@@ -125,7 +154,7 @@ def test_no_guard_in_view_leaves_the_ordinary_approach(monkeypatch):
     camp = _camp(monkeypatch)
     assert _run(*camp) is None
     camp[0].field_fight.assert_not_called()
-    assert camp[0].joystick.camera_turn.call_count == camp_catch.LOOK_TURNS
+    assert camp[0].joystick.camera_turn.call_count == camp_defeat.LOOK_STEPS
 
 
 def test_plates_without_a_tag_count_only_in_the_spawn_corridor(monkeypatch):

@@ -18,6 +18,9 @@ from tasks.kibo.keywords.classes import KiboSource
 MAX_OCR_PIXELS = 420000
 FIELD_UPPER = (245, 40, 1100, 290)
 FIELD_LOWER = (150, 250, 800, 600)
+# Left of the lower block, under the quest tracker and above the mount and walk buttons. PL20307 12-15 10:22:51: a
+# 棕木鹿 beside the character had its 30 px Lv.57 tag at (62, 375)-(160, 430), outside both blocks
+FIELD_LEFT = (0, 355, 250, 520)
 
 # A species name starts this far from the left edge of its level and from the level's lower edge.
 # 20 pairs on the 13 screenshots: -1..+7 and -5..-1.
@@ -51,6 +54,7 @@ class FieldOcr(Ocr):
 
 OCR_CAMP_LABELS_UPPER = FieldOcr(FIELD_UPPER, name='OCR_CAMP_LABELS_UPPER')
 OCR_CAMP_LABELS_LOWER = FieldOcr(FIELD_LOWER, name='OCR_CAMP_LABELS_LOWER')
+OCR_CAMP_LABELS_LEFT = FieldOcr(FIELD_LEFT, name='OCR_CAMP_LABELS_LEFT')
 
 
 @dataclass(frozen=True)
@@ -81,7 +85,7 @@ class Reading:
 def _boxes(image):
     """[(text, x1, y1, x2, y2), ...] of both blocks, a tag in the overlap once."""
     found = []
-    for ocr in (OCR_CAMP_LABELS_UPPER, OCR_CAMP_LABELS_LOWER):
+    for ocr in (OCR_CAMP_LABELS_UPPER, OCR_CAMP_LABELS_LOWER, OCR_CAMP_LABELS_LEFT):
         for result in ocr.detect_and_ocr(image):
             text = (result.ocr_text or '').strip()
             box = tuple(int(v) for v in result.box)
