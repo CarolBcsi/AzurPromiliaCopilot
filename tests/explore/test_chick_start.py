@@ -61,3 +61,19 @@ def test_course_camera_needs_steady_reads_before_it_overrides():
         course.observe(camera)
         assert course.resolve(camera) == camera
     assert course.locked is None
+
+
+def test_course_camera_follows_a_gradual_turn_but_not_a_jump():
+    from tasks.explore.minigames.chick_start import CourseCamera
+
+    # 20011 06:53:30-35: the camera swung 56 -> 46 -> 32 -> 22 as the chick turned
+    camera = CourseCamera(20011)
+    for read in (56., 56.5, 55.5, 56.):
+        camera.observe(read)
+    assert [round(camera.resolve(c)) for c in (46., 32., 22.)] == [46, 32, 22]
+    # 10104 11:21: a jump away from the last accepted read stays on the lock
+    camera = CourseCamera(10104)
+    for read in (219., 220., 219.5, 220.):
+        camera.observe(read)
+    assert round(camera.resolve(218.)) == 218
+    assert [round(camera.resolve(c)) for c in (74., 80., 101.)] == [round(camera.locked)] * 3
