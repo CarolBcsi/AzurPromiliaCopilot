@@ -94,7 +94,7 @@ def safe_step(ui, spec, here, animal, aim, destination, props, *, circle):
     from tasks.explore.minigames.escort import _herd_count
 
     image = ui.device.image
-    if (not ui.is_hp_bar() or not .98 <= ui.hp_ratio() <= 1. or ui.is_field_locked_on()
+    if (not ui.is_hp_bar() or not .98 <= ui.hp_ratio() <= 1. or dulu.herd_locked(ui)
             or ui.joystick.is_down or _saddle_colour(image) != 'white' or _herd_count(ui, 3) != 1
             or (circle and dulu._flank_clearance(here, destination, [animal]) < 6.75)
             or dulu._flank_clearance(here, destination, props) < 1.65

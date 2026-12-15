@@ -63,3 +63,14 @@ def test_ambiguous_pair_takes_the_dulu_nearest_the_pen():
     point, _ = dulu._track(markers, here, 61.4, last, seen=True, pen=pen)
     assert math.dist(point, (409.0, 1121.4)) < 1.
     assert dulu._track(markers, here, 61.4, last) == (None, None)
+
+
+def test_gold_ring_under_the_lock_button_is_no_lock(monkeypatch):
+    # 20002 14:48:00-04 (wave 11): the start ring lit the lock button with no enemy in view
+    from types import SimpleNamespace
+
+    ui = SimpleNamespace(device=SimpleNamespace(image=None), is_field_locked_on=lambda: True)
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
+    assert not dulu.herd_locked(ui)
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [(1, 2)])
+    assert dulu.herd_locked(ui)

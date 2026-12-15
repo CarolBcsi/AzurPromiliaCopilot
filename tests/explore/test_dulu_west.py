@@ -182,3 +182,12 @@ def test_only_the_first_20002_leg_uses_the_detour_and_keeps_delivery_checks(fiel
         assert [p[:2] for p, _ in ui._mg_sprint_batch.call_args.args[1]] == [west.TURN, west.REAR]
         escort.drive_dulu.assert_called_once()
         assert escort.drive_dulu.call_args.args[1:] == (west.HERD[0], west.PEN)
+
+
+@pytest.fixture(autouse=True)
+def _lock_is_a_lock(monkeypatch):
+    """These cases model a real lock. herd_locked's enemy check is covered in test_dulu_markers."""
+    from tasks.explore.minigames import dulu as herd, dulu_west
+
+    monkeypatch.setattr(herd, 'herd_locked', lambda ui: ui.is_field_locked_on())
+    monkeypatch.setattr(dulu_west, 'herd_locked', lambda ui: ui.is_field_locked_on())

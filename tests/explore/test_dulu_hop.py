@@ -46,7 +46,16 @@ def test_blocked_rear_jumps_once_then_stops(ui):
 
 
 def test_progressing_circle_never_jumps(monkeypatch, ui):
-    track = iter([(385.75, 435.66), (390.5, 439.3), (391.8, 440.2)])
+    track = iter([(385.75, 435.66), (390.5, 439.3), (391.6, 435.5)])
     monkeypatch.setattr(dulu, '_reacquire', lambda *a, **kw: setattr(ui.minimap, 'position', next(track)) or ANIMAL)
     dulu.drive_dulu(ui, SPAWN, PEN, budget=Budget(), delivered=lambda: len(ui.steps) >= 3, props=[])
     assert not any(hop for *_, hop in ui.steps)
+
+
+def test_blocked_drive_jumps_once(monkeypatch, ui):
+    # 20112 14:49:53-14:50:04 (wave 11): the drive slid sideways along a ledge, gaining under 1 m
+    track = iter([(390.5, 439.3), (390.5, 439.3), (390.6, 439.2), (390.6, 439.25)])
+    monkeypatch.setattr(dulu, '_reacquire',
+                        lambda *a, **kw: setattr(ui.minimap, 'position', next(track)) or (391.8, 434.))
+    dulu.drive_dulu(ui, SPAWN, PEN, budget=Budget(), delivered=lambda: False, props=[])
+    assert [hop for *_, hop in ui.steps][:2] == [False, True]

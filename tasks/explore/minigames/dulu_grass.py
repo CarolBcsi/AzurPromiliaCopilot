@@ -82,7 +82,7 @@ def _read(ui, walk, expected, turned):
         animal = _before(image, fix, expected)
     else:
         # Do not keep the grass-specific readings for the new scene.
-        if (ui.is_field_locked_on() or not dulu.escort_hud(ui) or not 5. <= angle_diff(fix.camera, turned) <= 17.
+        if (dulu.herd_locked(ui) or not dulu.escort_hud(ui) or not 5. <= angle_diff(fix.camera, turned) <= 17.
                 or escort._herd_count(ui, 3) != 0):
             return None
         marks = list(dulu._markers(image))
@@ -142,7 +142,7 @@ def recover_first(ui, spawn, pen, props, expected, last, budget):
         # Only return a line outside the flight zones of all three.
         if (not rear or not 1.5 <= math.dist(here, rear) <= 4.5
                 or not dulu._rear_lane(ui, walk, here, rear, props, [animal, SECOND[:2], THIRD[:2]], .6)
-                or ui.is_field_locked_on() or budget.reached() or time.monotonic() - now > 1.):
+                or dulu.herd_locked(ui) or budget.reached() or time.monotonic() - now > 1.):
             return None
         ui.map_camera = (camera + GotoController.CONE_OFFSET) % 360.
         return animal

@@ -96,7 +96,7 @@ class _Approach:
         if (self.deadline.reached() or getattr(image, 'shape', None) != (720, 1280, 3)
                 or not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui._mg_is_challenge_hud()
                 or ui.is_mounted() or ui.is_flying() or ui.is_field_combat() or ui.is_auto_fighting()
-                or ui.is_field_locked_on() or ui.is_combo() or ui.joystick.is_down or enemy_bars(image)
+                or dulu.herd_locked(ui) or ui.is_combo() or ui.joystick.is_down or enemy_bars(image)
                 or _saddle_colour(image) != 'white' or not ui.is_hp_bar()):
             return None
         hp = ui.hp_ratio()

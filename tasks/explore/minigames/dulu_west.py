@@ -13,7 +13,7 @@ from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camp_chest import _saddle_colour
 from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.data import minigame_spec
-from tasks.explore.minigames.dulu import _flank_clearance, _lineup, escort_hud
+from tasks.explore.minigames.dulu import _flank_clearance, _lineup, escort_hud, herd_locked
 from tasks.explore.minigames.herd_route import _dry_lane
 from tasks.map.route.target import select_targets
 
@@ -84,7 +84,7 @@ def west_approach(ui, spec, ordered, pen, budget):
         if (budget.reached() or getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main()
                 or not escort_hud(ui) or ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_mounted()
                 or ui.is_flying() or ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo()
-                or ui.is_field_locked_on() or _saddle_colour(image) != 'white' or enemy_bars(image)
+                or herd_locked(ui) or _saddle_colour(image) != 'white' or enemy_bars(image)
                 or not ui.is_hp_bar() or not .98 <= ui.hp_ratio() <= 1.):
             return None
         fix = ui.minimap.update(image, rotation=False)

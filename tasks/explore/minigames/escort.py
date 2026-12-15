@@ -1217,8 +1217,9 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         if trigger is None:
             from tasks.explore.minigames.dulu import retry_herd_dialogue
 
-            if not retry_herd_dialogue(ui, spec) and (spec.id in (12039, 12054, 20003)
-                                                      or not _face_guagua(ui, spec, points['npc'])):
+            # Wave 11 20003 14:55:20-26: landed 1 m from Guagua but 1.8 m off the measured
+            # landing, so the dedicated retry refused. Facing Guagua covers that too.
+            if not retry_herd_dialogue(ui, spec) and not _face_guagua(ui, spec, points['npc']):
                 return FAILED
         elif not trigger or trigger == 'overlay':
             return FAILED
