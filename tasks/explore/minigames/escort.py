@@ -1239,6 +1239,32 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
             image = getattr(getattr(ui, 'device', None), 'image', None)
             if ui.appear(MG_HERD_SCORE_PANEL) and not _start_banner(image):
                 break
+    result = _herd_round(ui, spec, points, animals, params, total)
+    if result == FAILED and ui.is_in_main() and escort_hud(ui):
+        # Live 18:30 (10104, T05): a round left to run out its clock counted on the
+        # 探索度 panel (201 -> 202) even below 1★. Never abandon a running round.
+        return _herd_wait_out(ui, spec, float(params['gameDuration']))
+    return result
+
+
+def _herd_wait_out(ui, spec, duration):
+    """Stand still until the clock ends the round, then open whatever chests it gave."""
+    logger.info(f'T26 pl={spec.id}: plan broke, idle until the round ends')
+    over = 0
+    for _ in ui.loop(skip_first=False, timeout=Timer(duration + 15.)):
+        if ui.is_in_main() and not escort_hud(ui):
+            over += 1
+            if over >= 3:
+                logger.info(f'T26 pl={spec.id}: round over, claiming its rewards')
+                _herd_rewards(ui, spec, False)
+                return FAILED
+        else:
+            over = 0
+    logger.warning(f'T26 pl={spec.id}: round still running after {duration + 15.:.0f}s')
+    return FAILED
+
+
+def _herd_round(ui, spec, points, animals, params, total):
     here = ui.minimap.position
     if (here is not None and getattr(ui.minimap, 'plane', None) == spec.plane
             and math.dist(here, points['npc'][:2]) <= 6.):

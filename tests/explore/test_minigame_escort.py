@@ -1667,3 +1667,16 @@ def test_t26_steps_towards_guagua_when_no_talk_row_came_up(monkeypatch):
     monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: next(rows))
     assert escort._face_guagua(ui, spec, npc)
     assert pulses == [160] and ui.prompts == ['talk']
+
+
+def test_t26_broken_plan_waits_for_the_clock_then_claims(monkeypatch):
+    # Live 18:30: a round left to run out counted on the panel even below 1★
+    spec = minigame_spec(20113)
+    ui = _ui(spec)
+    hud = iter([True] * 5 + [False] * 5)
+    claimed = []
+    monkeypatch.setattr(escort, 'escort_hud', lambda _: next(hud))
+    monkeypatch.setattr(escort, '_herd_rewards', lambda ui, spec, tier: claimed.append(tier) or FAILED)
+    ui.loop = lambda **kw: range(10)
+    assert escort._herd_wait_out(ui, spec, 180.) == FAILED
+    assert claimed == [False]
