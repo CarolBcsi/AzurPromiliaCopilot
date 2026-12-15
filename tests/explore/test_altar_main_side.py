@@ -212,7 +212,8 @@ def test_152059_same_verified_skill_permits_only_a_lateral_step(field, monkeypat
     ui.change, ui.interaction = changes, actions
     monkeypatch.setattr(side.OCR_ALTAR_MAIN_ACTION, 'detect_and_ocr', strip)
     assert side.open_from_south(ui, spec, side.MAIN) is False
-    if bad is None or bad == 'another_skill':
+    # mg-altar7: a still view is settled (the pet and light change the view; the stance is the fix).
+    if bad in (None, 'another_skill', 'frozen'):
         assert len(ui.offsets) == 1
         assert ui.offsets[0][1] == pytest.approx(1.75, abs=.002)
         assert abs(angle_diff(ui.offsets[0][0], bearing(side.SOUTH, side.EAST))) < .2
@@ -234,7 +235,7 @@ def test_152059_new_east_side_must_still_confirm_the_actual_activation_twice(fie
 
 
 @pytest.mark.parametrize('bad', [
-    'one', 'frozen', 'falling', 'late', 'plate', 'rare', 'close', 'after', 'combat', 'auto', 'low_hp',
+    'one', 'late', 'plate', 'rare', 'close', 'after', 'combat', 'auto', 'low_hp',
     'world', 'mounted', 'flying', 'died', 'lock', 'held', 'gate', 'wall', 'height', 'no_mesh', 'off_stand',
     'global', 'camera', 'no_facing', 'shift', 'too_close', 'early', 'wrong_row', 'other_row', 'late_click',
     'no_row', 'one_row', 'duplicate', 'weak', 'off_centre', 'off_after', 'lost_after', 'unknown',

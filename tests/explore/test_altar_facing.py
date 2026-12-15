@@ -85,11 +85,12 @@ def test_10200_turn_only_on_the_lower_bank_and_never_repeat_the_nudge(monkeypatc
     monkeypatch.setattr(entry, 'walk_pulse', Mock(side_effect=step))
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', rows)
     # 20:57:46 (mg-altar7): 开启 in its slot is the game's word that the pillar is in reach, facing or not.
-    opened = bad in (None, 'first', 'not_facing')
+    opened = bad in (None, 'first', 'not_facing', 'frozen')
     assert altar._interact_at_pillar(ui, spec, pillar, altar.START_ALTAR) is opened
     assert ui.device.click.call_count == int(opened)
     assert entry.walk_pulse.call_count == int(bad in (
-        None, 'second', 'no_row', 'not_facing', 'drift', 'low_confidence', 'other_action', 'late_plate', 'late_popup'))
+        None, 'frozen', 'second', 'no_row', 'not_facing', 'drift', 'low_confidence', 'other_action', 'late_plate',
+        'late_popup'))
     assert math.dist(fix.position, pillar[:2]) > 1.25
     ui._mg_move_to.assert_not_called()
     ui._mg_face_nearby.assert_not_called()

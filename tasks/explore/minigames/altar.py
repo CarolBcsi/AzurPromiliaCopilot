@@ -726,7 +726,10 @@ def _guard_child(ui, child, before, goals):
     if len(signs) != 1:
         return SKIP
     sign = child.object_world_pos(signs[0])
-    if not _walk(ui, child, sign, radius=1.4):
+    # 23:32:34 (mg-altar7): the walk to 1.4 m stuck at 1.6 m against the pillar; reading from there is fine.
+    _walk(ui, child, sign, radius=1.4)
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if fix.position is None or math.dist(fix.position, sign[:2]) > 2.8:
         return FAILED
     ui._mg_face_nearby(sign)
     if not _investigate(ui, child, sign):
@@ -910,7 +913,9 @@ def altar(ui, spec: MinigameSpec):
         from tasks.explore.minigames.altar_entry import approach_main
 
         approach = approach_main(ui, spec, origin)
-    if approach is False or (approach is None and not _walk(ui, spec, origin, 2.2)):
+    # 23:33:43 (mg-altar7) PL10200: the measured approach stopped .82 m from its spot, 1.53 m from the pillar,
+    # and the visit ended there. A refused approach falls back to the ordinary walk and the prompt read.
+    if not approach and not _walk(ui, spec, origin, 2.2):
         return FAILED
     entered = not _active(ui)
     if entered:

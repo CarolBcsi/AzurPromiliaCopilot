@@ -159,8 +159,10 @@ def demolish(ui, spec):
         previous = row.center
     else:
         return False
+    # 23:34:37 (mg-altar7): the tower came down, but with wild plates in view each read took 1.0-1.3 s and the
+    # build row was read once (45.85) before the 8 s ran out. Give it 15 s; a plates-only read keeps the count.
     seen = 0
-    for _ in ui.loop(skip_first=False, timeout=Timer(8., count=6)):
+    for _ in ui.loop(skip_first=False, timeout=Timer(15., count=8)):
         if ui.appear(POPUP_CONFIRM):
             from tasks.explore.minigames.runner import OCR_MG_DIALOG
 
@@ -178,7 +180,10 @@ def demolish(ui, spec):
             seen = 0
             continue
         texts = _texts(_rows(ui))
-        seen = seen + 1 if BUILD in texts and DEMOLISH not in texts else 0
+        if DEMOLISH in texts:
+            seen = 0
+        elif BUILD in texts:
+            seen += 1
         if seen >= 2:
             logger.info(f'T16 pl={spec.id}: tower down, stacked {best} -> 0, the build row is back')
             return True
