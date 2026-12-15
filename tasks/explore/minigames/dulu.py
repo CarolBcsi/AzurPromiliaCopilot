@@ -511,7 +511,7 @@ def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=Non
     return None
 
 
-def _lineup(here, animal, pen):
+def _lineup(here, animal, pen, *, tight=False):
     """Return a point behind the animal, following an arc when a direct move crosses its flight zone."""
     dx, dz = animal[0] - pen[0], animal[1] - pen[1]
     length = max(math.hypot(dx, dz), .01)
@@ -520,14 +520,20 @@ def _lineup(here, animal, pen):
     behind = rx * ux + rz * uz
     # A 1.7 m miss at 4 m sends the animal 23 degrees off course. In
     # PL12039 it veered left across the entrance on the third push.
-    if behind > 1 and abs(rx * uz - rz * ux) <= min(1.7, max(.8, .20 * behind)):
+    # Live 06:35-06:36 20002: within 8-14 m of the pen the 9 m circles alternated with short
+    # drives for 40 s, the Dulu slid round the pen and was lost at 7.9 m. Near the pen, accept
+    # a looser line and circle tighter so the push gets made.
+    close = tight and length <= 12.
+    if behind > 1 and abs(rx * uz - rz * ux) <= (min(2.5, max(1., .30 * behind)) if close
+                                                   else min(1.7, max(.8, .20 * behind))):
         return None
     # The 5.5 m rear approach made 12039's first animal flee before the player lined up.
     # Stay about 9 m away and advance in at most 45 degree arcs until directly behind it.
     current = bearing(animal, here)
     delta = angle_diff(bearing(pen, animal), current)
     angle = math.radians(current + max(-45., min(delta, 45.)))
-    return animal[0] + math.sin(angle) * 9, animal[1] + math.cos(angle) * 9
+    radius = 6.5 if close else 9.
+    return animal[0] + math.sin(angle) * radius, animal[1] + math.cos(angle) * radius
 
 
 def _rear_variants(animal, rear):
@@ -827,6 +833,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
     north = None
     circled = None
     hop = hopped = False
+    plain = not (reference or rear_plan or meadow or north or compass)
     if spawn[:2] == (-8.39, -481.398) and pen[:2] == (2.153, -492.812) and reference is not None:
         from tasks.explore.minigames.dulu_gate import north_aim, north_opening, north_pen, safe_step
 
@@ -889,7 +896,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                     return False
                 hop = True
         aim = _entry_aim(animal, pen, props)
-        rear = _lineup(here, animal, aim)
+        rear = _lineup(here, animal, aim, tight=plain)
         if (rear and last is not None and not last_circle and reference is None and game_lang() == 'cn'
                 and spawn[:2] == (728.884, -78.418) and pen[:2] == (720.446, -110.24)):
             from tasks.explore.minigames.dulu_ridge import east_review, recover_first
@@ -922,7 +929,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                 logger.info(f'T26 pl=12054: align the first push with the northern gap, stop at {opening}')
         if bend:
             aim = bend
-            rear = _lineup(here, animal, aim)
+            rear = _lineup(here, animal, aim, tight=plain)
         reversing = rear is not None and last_circle and math.dist(rear, last) < 2.0
         if (north or compass) and reversing:
             # The old midpoint pushed inside the flight zone from the side.
@@ -946,7 +953,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                 return False if meadow else delivered()
             here, animal = ui.minimap.position, centred
             aim = _entry_aim(animal, pen, props)
-            rear = _lineup(here, animal, aim)
+            rear = _lineup(here, animal, aim, tight=plain)
             if meadow:
                 # 11:17:04: the fallback arc would have ended only 2.82 m
                 # from the animal. Never drive it sideways on an uncertain line.
