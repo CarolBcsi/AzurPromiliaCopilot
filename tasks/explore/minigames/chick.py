@@ -498,7 +498,7 @@ def _flight(ui):
 
 def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), remaining=(),
              airborne=False, same_column=False, previous_fix=None, rising=False, camera_check=None,
-             first_flight=None, hovering=False):
+             first_flight=None, hovering=False, course=None):
     """Use only the transformed HUD. A pulse has its own release, even if a frame stalls."""
     # A previous pickup ended on a verified frame. Reuse its position
     # only to line up the next move. A higher score always needs two new
@@ -571,6 +571,8 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 takeoff = None
             last = None
             continue
+        if course is not None:
+            course.observe(fix.camera)
         count = _score(ui, total)
         if (roof or ledge or west) and takeoff is not None and count is not None and count > collected:
             # A late pickup still needs a second reading, but even one
@@ -730,6 +732,8 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             camera = camera_check.resolve(prior_view, view, fix.camera) if camera_check else fix.camera
         if camera is None:
             continue
+        if course is not None:
+            camera = course.resolve(camera)
         if waypoints:
             following = waypoints[1] if len(waypoints) > 1 else target[:2]
             gap = math.dist(waypoints[0], fix.position)
@@ -875,6 +879,10 @@ def _collect(ui, spec, seeds):
     previous_frame = None
     first_flight = None
     lifted = False
+    from tasks.explore.minigames.chick_start import CourseCamera
+
+    # 10101's market camera measures its own corrections, keep its reads
+    course = CourseCamera(spec.id) if camera_check is None else None
     if spec.id == 10105 and total == 19 and game_lang() == 'cn':
         from tasks.explore.minigames.chick_first_flight import FirstFlight
 
@@ -898,6 +906,8 @@ def _collect(ui, spec, seeds):
                     break
             else:
                 return FAILED
+        if course is not None:
+            course.observe(fix.camera)
         here = (*fix.position, height)
         available = [p for p in seeds if p[:2] not in deferred]
         if not available:
@@ -948,6 +958,10 @@ def _collect(ui, spec, seeds):
             south = opening(ui, spec, fix.position, seeds)
             if south:
                 dest, via = south
+        if not collected and not via and not flying and first_flight is None:
+            from tasks.explore.minigames.chick_start import around_pair
+
+            via = around_pair(ui, spec, fix.position, dest, height) or []
         if via:
             logger.info(f'T05 pl={spec.id}: bypassing transformation pair via {via}')
         ui._mg_chick_passed = ui._mg_chick_flew = None
@@ -956,7 +970,7 @@ def _collect(ui, spec, seeds):
                          rising=bool(flying and column and dest[2] > height + 1.3),
                          previous_fix=fix if same_frame else None, camera_check=camera_check,
                          first_flight=first_flight if collected <= 1 and not (retrying or deferred) else None,
-                         hovering=lifted)
+                         hovering=lifted, course=course)
         # A seed scored right after a flight tap leaves the chick in the air until it lands or folds.
         lifted = count is not None and ui._mg_chick_flew is True
         previous_frame = None

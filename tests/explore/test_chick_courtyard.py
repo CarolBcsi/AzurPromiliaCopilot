@@ -26,7 +26,7 @@ def _session():
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'jp', 'other', 'stalled', 'south', 'channel', 'gate', 'lost', 'no_mesh', 'changed', 'column',
+    None, 'west', 'jp', 'other', 'south', 'channel', 'gate', 'lost', 'no_mesh', 'changed', 'column',
 ])
 def test_south_lane_only_on_the_original_courtyard_floor(monkeypatch, bad):
     ui, spec, seeds = _session()
@@ -35,8 +35,10 @@ def test_south_lane_only_on_the_original_courtyard_floor(monkeypatch, bad):
         monkeypatch.setattr(chick_courtyard, 'game_lang', lambda: 'jp')
     if bad == 'other':
         spec = minigame_spec(20011)
-    if bad == 'stalled':
-        start = (672.65, 517.61)
+    if bad == 'west':
+        # 12-15 11:25: the chick began at (672.73, 517.69), 0.4 m off the mesh
+        # beside the garden post. Go round the north side of Guagua first.
+        start = (672.73, 517.69)
     if bad == 'south':
         start = (673.4, 516.1)
     if bad == 'channel':
@@ -52,10 +54,11 @@ def test_south_lane_only_on_the_original_courtyard_floor(monkeypatch, bad):
     if bad == 'column':
         seeds[7] = (*seeds[7][:2], 209.)
     plan = chick_courtyard.opening(ui, spec, start, seeds)
-    if bad:
+    if bad and bad != 'west':
         assert plan is None
         return
     target, via = plan
+    assert (via[0] == (673.85, 518.6)) == (bad == 'west')
     assert target == seeds[6]
     assert not chick_courtyard.courtyard_step(ui, spec, start, seeds[0][:2])
     assert not chick_courtyard.courtyard_step(ui, spec, start, seeds[6][:2])
