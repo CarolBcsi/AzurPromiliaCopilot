@@ -718,6 +718,10 @@ class MonumentSquare:
         # PL20385 at (122.12,1224.23): the walk stopped 1.82 m short.
         # The orange top and the exact 按压 row remained visible.
         arrived = west or (self._walk(stance, threshold=.5) if stance else self._walk(point, threshold=1.5))
+        if stance and self.ui.minimap.position is not None:
+            # PL20388 11:59:34: pressed from the side stance with the camera still looking north, away from
+            # the pillar. The raised orange top came up below the view and no change was read. Face it first.
+            self.ui.camera_set(bearing(self.ui.minimap.position, point), threshold=20)
         if not arrived or west or self._check_ring(point):
             if not self._inspect_object(point, PRESS, before=before):
                 if self.spec.id == 20388 and before and game_lang() == 'cn':
@@ -849,15 +853,18 @@ class MonumentSquare:
         # tablets themselves. Activate before approaching any of the pillar controls.
         first = next(step for step in plan if step['action'] == 'push')
         if self.guard_groups():
-            # Come back to the same landing: the approach of PL20389 starts from its northern pad.
-            arrival = self.ui.minimap.position
-            if arrival is not None:
-                # _mg_move_to takes a 3-D point: the landing pad's floor, else the board's own height.
-                floor = self.ui.nav_height_here(arrival)
-                arrival = (*arrival[:2], self.spec.pos[2] if floor is None else floor)
-            if not self._clear_guards() or arrival is None or not self._walk(arrival, threshold=.8):
+            if not self._clear_guards():
                 logger.warning(f'T13 pl={self.spec.id}: the enemies by the board are still there')
                 return FAILED
+            # PL20389 11:57:34: back on the landing pad after the fight, the first hand-pulsed step of the
+            # northern approach went 1.2 m the wrong way and the approach gave up. With the guards beaten the
+            # board is quiet: walk with the navigator to the free tile beside the first tablet and start there.
+            stance = self._side_stance(first['box_pos'])
+            if stance is not None:
+                logger.info(f'T13 pl={self.spec.id}: guards beaten, walking to the start stance {stance[:2]}')
+                for via in (*around(self.ui.minimap.position, stance, self.tablets), stance):
+                    if not self._walk(via, threshold=.5) and via is not stance:
+                        return FAILED
         if not self._pose(first, START):
             logger.warning(f'T13 pl={self.spec.id}: no start prompt on the initial tablet')
             return FAILED

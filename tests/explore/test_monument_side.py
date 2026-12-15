@@ -21,6 +21,7 @@ class Ui:
         self.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), click=self.clicks_append)
         self.clicks = []
         self.walks = []
+        self.cameras = []
         self.up = False
         monkeypatch.setattr(monument, 'pillar_up', lambda _: self.up)
         monkeypatch.setattr(runner, 'find_safe_interact_row', self.row)
@@ -40,6 +41,10 @@ class Ui:
 
     def _mg_settle(self, seconds):
         pass
+
+    def camera_set(self, angle, threshold):
+        self.cameras.append(round(angle))
+        return True
 
     def loop(self, *, skip_first=False, timeout=None):
         return range(4)
@@ -74,6 +79,8 @@ def test_pl20388_lowered_pillar_is_raised_from_the_adjacent_tile(monkeypatch):
     assert all(math.dist(stance[:2], p[:2]) > 2. for p in [*board.tablets, *board.raised])
     assert board._toggle(PILLAR)
     assert ui.walks and all(math.dist(w[:2], PILLAR[:2]) > 1.5 for w in ui.walks)
+    # Looking at the pillar from the north tile: south-south-east (11:59:34 looked north, away from it).
+    assert ui.cameras == [160]
     assert ui.clicks == ['按压'] and PILLAR in board.raised
 
 
@@ -137,7 +144,11 @@ def test_pl20389_beats_the_elite_by_the_board_before_the_start(monkeypatch):
     board._pose = lambda step, actions, **kw: events.append(('start', ui.minimap.position)) and False
     assert board.run(solve_t13_monument_square(spec)) == FAILED
     assert events[:2] == [('move', (988.9, 1364.0), False), ('fight', True)]
-    assert events[-1] == ('start', pad)
+    # 11:57:34: no more hand pulses from the pad. The navigator walks to the free tile beside the first tablet.
+    stance = events[-1][1]
+    assert events[-1][0] == 'start' and stance != pad
+    assert abs(math.dist(stance, (990.123, 1370.417)) - 1.7) < 1e-6
+    assert all(math.dist(stance, t[:2]) > 4. for t in board.tablets[1:])
 
 
 def test_pl20389_never_starts_when_the_guard_fight_is_left(monkeypatch):
