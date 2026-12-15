@@ -213,6 +213,19 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             plates = gate.filter(self, plates)
         return plates
 
+    def field_special_kibo(self):
+        """
+        A special kibo known near. During a provoked T29 bout (stronghold_provoke.py) it ends the bout at once,
+        instead of FieldCombat's steps away and second look.
+        """
+        special = super().field_special_kibo()
+        if special is not None and getattr(self, '_mg_provoked', False):
+            from tasks.explore.minigames.camp_boundary import PursuitStopped
+
+            self.control_release()
+            raise PursuitStopped(f'special kibo {special} near the provoked bout', 'avoid')
+        return special
+
     @contextmanager
     def _brake_before_landing(self, metres):
         """Stop boosting early for just this approach, preserving stricter flight settings."""

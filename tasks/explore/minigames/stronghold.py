@@ -18,6 +18,12 @@ from tasks.map.keywords import WorldInteraction_30, WorldInteraction_120, WorldI
 from tasks.map.route.objects import load_objects
 from tasks.map.world.world import DONE, FAILED, SKIP
 
+# Strongholds whose guards the team cannot beat yet: PL20091 12-15 01:03, three Lv.60 迅狼 at full HP while the
+# team fell to 2651/3973; PL20092 12-14 15:46, Lv.68 迅狼 nearly full after two bouts, team at 2149/3904
+TEAM_LIMIT = {20091: 'Lv.60', 20092: 'Lv.68'}
+# Strongholds whose guards hover in view without ever attacking: the bout is provoked (stronghold_provoke.py)
+PROVOKE = (11024, 20093)
+PROVOKE_BOUTS = 3
 # Screenshots in a row with another kibo's plate beside a running challenge before it is left alone
 PAUSE_FRAMES = 3
 OCR_STRONGHOLD_GROUPS = Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS')
@@ -762,6 +768,15 @@ def _watch_local_guard(ui, spec, spawns, fix, cleared, deadline):
     return FAILED
 
 
+def _provoke(ui, spec, guards, deadline):
+    """Hovering guards of PL11024 / PL20093: one provoked bout at most per call, under stronghold_provoke's checks."""
+    if spec.id not in PROVOKE or game_lang() != 'cn' or time.monotonic() >= deadline - 10.:
+        return FAILED
+    from tasks.explore.minigames.stronghold_provoke import provoke_hovering
+
+    return provoke_hovering(ui, spec, lambda: _objectives(ui, spec, len(guards)), deadline)
+
+
 def clear_stronghold(ui, spec):
     if spec.type == 29 and game_lang() == 'cn':
         from tasks.explore.minigames.challenge_plates import challenge_gate
@@ -787,6 +802,10 @@ def _clear_stronghold(ui, spec):
             or params.get('challengetag02') != 'puzzle_stronghold_chest'):
         return SKIP
     target = spec.object_world_pos(treasure[0])
+    if spec.id in TEAM_LIMIT and game_lang() == 'cn':
+        logger.warning(f'T29 pl={spec.id}: its 迅狼 are {TEAM_LIMIT[spec.id]}, beyond the team (their bars stayed '
+                       f'nearly full while the team lost HP); skipped until the team is stronger')
+        return SKIP
     check_edge = spec.id in (20091, 20093, 20094) and game_lang() == 'cn'
     # PL11021's nest is on a different ledge. Restrict only the guard
     # stage, never a verified 1/1 return to the original treasure.
@@ -824,6 +843,7 @@ def _clear_stronghold(ui, spec):
     glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
     first_view = FirstView.for_site(spec) if game_lang() == 'cn' else None
     paused = 0
+    provoked = 0
     for _ in ui.loop(skip_first=False, timeout=220.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
@@ -1076,13 +1096,28 @@ def _clear_stronghold(ui, spec):
             # plateau before the field guard can intervene. Only the
             # ordinary objective loop can reacquire a live encounter.
             if first_view.sent is None or math.dist(fix.position, first_view.sent[1]) > .45:
-                return FAILED
+                # PL20093 03:45: the guard birds hovered with full HP and never attacked
+                outcome = _provoke(ui, spec, guards, deadline) if provoked < PROVOKE_BOUTS else FAILED
+                if outcome != 'fought':
+                    return outcome
+                provoked += 1
+                remaining.append(guard)
+                previous = None
+                continue
             watching, turned, previous = (guard, time.monotonic()), True, None
             continue
         if spec.id in (11024, 11025) and game_lang() == 'cn':
             from tasks.explore.minigames.stronghold_bank import observe_upper_guard
 
             outcome = observe_upper_guard(ui, spec, fix.position, guard, state, deadline)
+            if outcome == FAILED and spec.id == 11024 and provoked < PROVOKE_BOUTS:
+                # 12-15 01:00 / 02:22 / 03:02: the island birds hovered with full HP and never attacked
+                outcome = _provoke(ui, spec, guards, deadline)
+                if outcome == 'fought':
+                    provoked += 1
+                    remaining.append(guard)
+                    previous = None
+                    continue
             if outcome != 'watch':
                 return outcome
             watching, turned, previous = (guard, time.monotonic()), True, None

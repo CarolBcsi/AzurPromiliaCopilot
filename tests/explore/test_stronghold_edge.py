@@ -270,6 +270,8 @@ def test_20091_no_shortcut_across_an_unverified_west_leg(monkeypatch, bad):
 
 def test_20091_uses_the_west_stand_only_for_the_original_west_guard(monkeypatch):
     ui, spec = _session(monkeypatch, (639., 1069.2), pid=20091)
+    # The site's checks for when the team can beat its Lv.60 迅狼 (TEAM_LIMIT skips it until then)
+    monkeypatch.setattr(stronghold, 'TEAM_LIMIT', {})
     monkeypatch.setattr(stronghold, 'progress', lambda *args: (1, 0))
     monkeypatch.setattr(stronghold, 'enemy_bars', lambda _: [])
     ui._mg_move_to.return_value = False

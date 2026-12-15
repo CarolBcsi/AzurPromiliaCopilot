@@ -440,6 +440,8 @@ def test_pl20091_stop_chasing_before_and_after_leaving_the_objective(monkeypatch
     from tasks.map.route.walk import load_walk
 
     ui, spec, fix, _ = _scene(monkeypatch, 20091)
+    # The site's checks for when the team can beat its Lv.60 迅狼 (TEAM_LIMIT skips it until then)
+    monkeypatch.setattr(stronghold, 'TEAM_LIMIT', {})
     fix.position = (656.74, 1080.79)
     ui.is_combo.return_value = True
     ui.is_mounted.return_value = ui.is_flying.return_value = ui.nav_gate_at.return_value = False
@@ -1052,3 +1054,11 @@ def test_pl20320_clear_needs_verified_upper_ground_before_walking_to_the_egg_fre
     assert ui._goto_fly.call_count == int(bad not in grounded)
     assert ui._mg_move_to.call_count == ui.device.click.call_count == int(success or bad == 'still_active')
     ui.field_fight.assert_not_called()
+
+
+@pytest.mark.parametrize('pid', [20091, 20092])
+def test_wolf_strongholds_beyond_the_team_are_skipped_with_a_reason(monkeypatch, pid):
+    ui, spec, *_ = _scene(monkeypatch, pid)
+    assert stronghold.clear_stronghold(ui, spec) == SKIP
+    ui.field_fight.assert_not_called()
+    ui._mg_move_to.assert_not_called()

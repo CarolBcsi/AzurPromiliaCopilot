@@ -428,12 +428,20 @@ class _NestGuard:
         return False
 
 
-def guard_bout(ui, spec, timeout):
-    """Leave other sites unchanged. The normal field controller retains all of its own protections."""
+def guard_bout(ui, spec, timeout, provoke=False):
+    """
+    Leave other sites unchanged. The normal field controller retains all of its own protections.
+
+    Args:
+        provoke (bool): Start the fight with the challenge's own hovering guards (stronghold_provoke.py), PL11024
+            and the fenced sites only
+    """
     if spec.id == 11024 and game_lang() == 'cn':
         from tasks.explore.minigames.stronghold_bank import island_bout
 
-        return island_bout(ui, spec, timeout)
+        return island_bout(ui, spec, timeout, provoke=provoke)
+    if provoke and (spec.id not in SITES or game_lang() != 'cn'):
+        return FAILED
     if spec.id == 11015 and game_lang() == 'cn':
         if spec != minigame_spec(11015) or getattr(ui, '_mg_camp_pursuit', None) is not None:
             return FAILED
@@ -470,9 +478,9 @@ def guard_bout(ui, spec, timeout):
         # On PL20091 and PL20093 a live encounter on the current cached
         # screenshot can keep its existing time allowance under the guard.
         if (spec.id == 20094 or not ui.device.has_cached_screenshot()
-                or not (ui.is_field_combat() or ui.is_combo())):
+                or not (ui.is_field_combat() or ui.is_combo())) and not provoke:
             timeout = min(timeout, FIELD_ENGAGE - 1.)
-        return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
+        return ui.field_fight(provoke=provoke, timeout=timeout, shiny_action='abort')
     except PursuitStopped as exc:
         ui.control_release()
         ui.device.screenshot_interval_set()
