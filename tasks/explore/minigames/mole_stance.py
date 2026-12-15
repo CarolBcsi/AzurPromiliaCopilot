@@ -21,7 +21,10 @@ from tasks.map.control.waypoint import MotionModel
 
 # A hole to watch from the stance: close enough to reach within the time left after the second sighting,
 # inside the view and with its question mark clear of the character
-NEAR, FAR = 1.8, 9.
+NEAR, FAR = 1.8, 7.
+# A strike leaves after the first reading (a frame every ~0.5 s) and runs 4.25 m/s; the taps of a run to a mole
+# 6.5 m away land about 1.5 s after it shows, a 2 s mole farther off is gone (12055 10:05:40, 7.2 m: MISS)
+REACH = 6.5
 # 12055 09:14 stood 0.6 m from the stance: the 2 m hole it watched moved from 31 to 43 deg off the camera, out of
 # view. Watch holes from 2.5 m on, where 0.45 m moves a hole by 10 deg at most.
 WATCH = 2.5
@@ -105,8 +108,10 @@ def plan_stance(walk, start, holes, step=.5, reach=10.):
             if min(math.dist(here, h[:2]) for h in holes) < NEAR:
                 continue
             # The ground under a stance is checked below, rank on the mean level of the holes first
+            # 12055 10:04 walked 12.6 m to its stance and arrived 15 s into an 80 s round
+            approach = math.dist(start[:2], here)
             for worth, camera, seen in _views(here, level, holes):
-                options.append((worth, -math.dist(start[:2], here), here, camera))
+                options.append((worth - .05 * approach, -approach, here, camera))
     options.sort(reverse=True)
     rejected = set()
     for _, _, here, camera in options:
@@ -181,6 +186,6 @@ def run_pulse(device, heading, dist):
     else:
         press = max(.12, (dist - MotionModel.COAST_WALK) / MotionModel.WALK_SPEED)
         touch.move(*angle_to_point(heading, .45 * RADIUS_RUN)).commit().wait(15)
-    touch.wait(round(min(press, 1.5) * 1000)).up().commit()
+    touch.wait(round(min(press, 3.) * 1000)).up().commit()
     touch.send()
     device.stuck_record_clear()

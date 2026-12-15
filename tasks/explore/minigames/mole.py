@@ -34,8 +34,8 @@ from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.cloud_readings import StableDigits
-from tasks.explore.minigames.mole_sight import Sightings, screen_angle, visible_mole
-from tasks.explore.minigames.mole_stance import run_and_strike, run_pulse, stance_for
+from tasks.explore.minigames.mole_sight import screen_angle, visible_moles
+from tasks.explore.minigames.mole_stance import REACH, run_and_strike, run_pulse, stance_for
 from tasks.map.control.state import MOUNT_AREA
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
@@ -364,11 +364,12 @@ class _Cone:
 
     PL20505 07:25 and PL20267 19:08 read the cone of a still camera as 44° or 29°, 131° or 113°, a third of the
     frames on the wrong side. 15° moves a hole 5.6 m away by 150 px on the screen. 12055, 12056 and 20016 kept
-    within 1°.
+    within 1°. 12055 10:05 read a frame every 0.5 s: waiting for three readings after each input cost 1-1.5 s of a
+    2 s mole, use what there is.
     """
 
     KEEP = 5
-    LEAST = 3
+    LEAST = 1
 
     def __init__(self):
         self.readings = []
@@ -379,7 +380,7 @@ class _Cone:
     def update(self, camera):
         """
         Returns:
-            float: Median of the last readings, None until there are three since the last input
+            float: Median of the readings since the last input
         """
         self.readings = (self.readings + [camera])[-self.KEEP:]
         if len(self.readings) < self.LEAST:
@@ -468,7 +469,6 @@ def _play(ui, spec, holes, stance=None):
     limit = int(params['challengeTime'])
     score = 0
     digits = _MoleScore()
-    sightings = Sightings()
     cone = _Cone()
     hold = _Hold(stance)
     walk = ui.nav_walk(spec.plane)
@@ -488,7 +488,6 @@ def _play(ui, spec, holes, stance=None):
             return FAILED
         if not _round_hud(ui, spec):
             digits.clear()
-            sightings.clear()
             if _clock_only(ui):
                 previous = None
                 end_frames = 0
@@ -536,7 +535,6 @@ def _play(ui, spec, holes, stance=None):
         fix = ui.minimap.update(image)
         if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or fix.camera is None
                 or not getattr(fix, 'local', True) or getattr(fix, 'plane', spec.plane) != spec.plane):
-            sightings.clear()
             continue
         if ui.field_special_kibo() is not None or _close_plate(image):
             return SKIP
@@ -547,7 +545,6 @@ def _play(ui, spec, holes, stance=None):
             if now - plates > 2.:
                 logger.info(f'T24 pl={spec.id}: kibo plate for 2 s, stopping without a strike')
                 return SKIP
-            sightings.clear()
             continue
         plates = None
         if enemy_bars(image) or _riding(ui) or ui.is_flying():
@@ -587,28 +584,25 @@ def _play(ui, spec, holes, stance=None):
         if camera is None:
             continue
         floor = _floor(mesh, fix.position) if mesh is not None else None
-        sight = visible_mole(image, fix.position, camera, holes, floor)
-        hole = sightings.observe(sight)
-        if hole is not None:
+        # 12055 10:05: a mole at 2.6 m showed its question from 10:05:03.6 to 10:05:05.7, the strike after a
+        # second reading left at 10:05:05.2 and met MISS. Strike on the first reading of the nearest one in reach:
+        # every reading over 13 recordings was a live mole, a decoy has no question mark.
+        moles = [m for m in visible_moles(image, fix.position, camera, holes, floor) if m[0] <= REACH]
+        if moles:
             if time.monotonic() - now > .55 or _protected(ui) or ui.is_field_combat():
                 continue
-            dist = math.dist(fix.position, hole[:2])
+            dist, hole, _, column = moles[0]
             # Aim by where the mole stands on the screen: the minimap cone was 0-12 deg off from view to view
-            heading = screen_angle(sight[2], dist)
+            heading = screen_angle(column, dist)
             logger.info(f'T24 pl={spec.id}: strike the mole at {hole[:2]}, {dist:.1f}m, {heading:+.0f}° '
                         f'(cone {angle_diff(bearing(fix.position, hole), camera):+.0f}°)')
             run_and_strike(ui.device, heading, dist)
             struck = time.monotonic(), hole
             strikes += 1
-            sightings.clear()
             cone.reset()
             hold.away()
             continue
-        if sight is not None:
-            # Hold still for the second sighting
-            continue
         if time.monotonic() - now <= .55 and hold.step(ui, spec, fix.position, camera):
-            sightings.clear()
             cone.reset()
     return FAILED
 
