@@ -14,9 +14,9 @@ from tasks.kibo.plate import KiboPlate
 from tasks.map.world.world import SKIP
 
 # A 火花雀 plate of PL11020's group 5359: Lv.12 at (700, 180), 16 px high, its card icon at (746, 188).
-SPARROW = Label(12, '火花雀', 700, 180, 16), KiboPlate((746, 188), .8)
+SPARROW = Label(12, '火花雀', 700, 180, 18), KiboPlate((746, 188), .8)
 # Another kibo, 小夜蝠 of PL11017 15:36, standing next to the fight.
-BAT = Label(31, '小夜蝠', 700, 180, 16), KiboPlate((746, 188), .8)
+BAT = Label(31, '小夜蝠', 700, 180, 18), KiboPlate((746, 188), .8)
 # PL20128 06:24:57: the icon left of a 凶兽's bare `Lv.61`.
 BEAST = Label(61, '', 640, 250, 14), KiboPlate((626, 257), .70)
 
@@ -168,3 +168,62 @@ def test_t29_group_member_plate_during_its_attack_is_no_reason_to_leave(monkeypa
     if result == 'fight':
         # The objective is read with the member's plate out of every check.
         assert seen == [[]]
+
+
+def test_a_garbled_name_under_a_small_tag_does_not_pause(monkeypatch):
+    # PL11020 14:01:04: the group's own 火花雀 under a 10 px Lv.12 read as another name and the visit was left.
+    small = Label(12, '火花省', 540, 210, 10), KiboPlate((567, 213), .70)
+    ui = _ui(monkeypatch, [small[0]], [small[1]])
+    with challenge_gate(ui, minigame_spec(11020)) as gate:
+        gate.hud(True)
+        gate.hud(True)
+        assert gate.verdict(ui) == CLEAR
+
+
+@pytest.mark.parametrize('confirmed', [True, False])
+def test_t29_confirmed_objective_judges_plates_even_on_a_frame_without_a_bar(monkeypatch, confirmed):
+    # PL11020 14:01:04: mid-fight, the bird's bar unread on that frame, the plate guard left at once.
+    from tasks.explore.minigames import stronghold
+
+    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
+    spec = minigame_spec(11020)
+    ui = _ui(monkeypatch, [SPARROW[0]], [SPARROW[1]])
+    ui.is_in_main = lambda: True
+    ui.appear = lambda button, **kw: button is not stronghold.POPUP_CONFIRM
+    ui.is_combo = ui.is_auto_fighting = lambda: False
+    monkeypatch.setattr(stronghold, 'enemy_bars', lambda image: [])
+    monkeypatch.setattr(camps, '_close_plate', lambda image: False)
+
+    def objectives(*args):
+        raise StopIteration('fight')
+
+    def frames(**kw):
+        for i in range(4):
+            ui.device.image = np.full((720, 1280, 3), i * 20, np.uint8)
+            yield i
+
+    ui.loop = frames
+    ui._mg_dismount = Mock()
+    monkeypatch.setattr(stronghold, '_objectives', objectives)
+    real_gate = challenge_plates.challenge_gate
+
+    def gate(ui_, spec_):
+        cm = real_gate(ui_, spec_)
+
+        class Wrapped:
+            def __enter__(self):
+                g = cm.__enter__()
+                g.confirmed = confirmed
+                return g
+
+            def __exit__(self, *exc):
+                return cm.__exit__(*exc)
+
+        return Wrapped()
+
+    monkeypatch.setattr(challenge_plates, 'challenge_gate', gate)
+    try:
+        outcome = stronghold.clear_stronghold(ui, spec)
+    except StopIteration:
+        outcome = 'fight'
+    assert outcome == ('fight' if confirmed else SKIP)

@@ -20,7 +20,7 @@ from contextlib import contextmanager
 
 from alasio.logger import logger
 
-from tasks.explore.minigames.camp_labels import name_of, read_labels, species_names
+from tasks.explore.minigames.camp_labels import NEAR_TAG, name_of, read_labels, species_names
 
 CLEAR, PAUSE, STOP = 'clear', 'pause', 'stop'
 # Consecutive screenshots of the objective HUD that start the challenge
@@ -89,7 +89,11 @@ class PlateGate:
     def _labels(self, image):
         # OCR runs once per screenshot, field_kibo_plates() is asked several times on one
         if self._last[0] is not image:
-            self._last = (image, [label for label in read_labels(image) if label.name])
+            # A name under a small tag is no reading of it: PL11020 12-15 14:01:04, the group's own 火花雀 under a
+            # 10 px Lv.12 read as another name and paused the challenge. As in camp_labels, only a name under a tag of
+            # NEAR_TAG px or more, or one that resolves to the group, counts as a name
+            self._last = (image, [label for label in read_labels(image) if label.name and (
+                label.h >= NEAR_TAG or name_of(label.name, self.names, self.every) is not None)])
         return self._last[1]
 
     def _read(self, image, plates, close):

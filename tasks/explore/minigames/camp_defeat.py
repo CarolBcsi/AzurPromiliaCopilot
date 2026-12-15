@@ -36,6 +36,12 @@ BOUT_SECONDS = 90.
 # Camera steps of the look for guards out of view, degrees, and how many (one full turn)
 LOOK_STEP = 60.
 LOOK_STEPS = 6
+# Before a provoke the nearest guard's tag must be this tall, px, reached by up to CLOSE_STEPS runs of CLOSE_PULSE s,
+# each followed by a reading of up to CLOSE_READ s. PL20288: 14-20 px out of reach, 30-35 px beside the character
+PROVOKE_TAG = 24
+CLOSE_STEPS = 4
+CLOSE_PULSE = .8
+CLOSE_READ = 5.
 # Walks back to the camp after a bout that carried the character farther than CATCH_FROM, up to this far
 RETURNS = 3
 RETURN_FROM = 45.
@@ -108,7 +114,13 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
     logger.info(f'T12 pl={spec.id}: {roster.members} passive wild kibo guard the chest, defeating them; '
                 f'chest {chest_state(ui)}')
     bouts = provoked = turns = closer = returns = 0
-    scanned = None
+    # PL20307 12-15 13:57: the deer were seen, then lost during the 35 s big-map look that followed. The scan comes
+    # first now and covers SCAN_FRESH seconds of bouts; a stale one is renewed before the next provoke
+    reason = special_near(ui, spec, guard)
+    if reason:
+        logger.warning(f'T12 pl={spec.id}: leaving the camp, {reason}')
+        return SKIP
+    scanned = time.monotonic()
     while time.monotonic() < deadline - 20.:
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
@@ -183,6 +195,15 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         provoked += 1
         # The guards' plates are attackers from now on, any other kibo's keeps every check (challenge_plates.py)
         gate.confirmed = True
+        reading = _close_in(ui, spec, reader, corridor, reading)
+        if reading.status == COMBAT:
+            # The approach woke the guards: answer them
+            outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline)
+            if outcome is not None:
+                return outcome
+            continue
+        if reading.status != CONFIRMED:
+            continue
         fix = ui.minimap.update(ui.device.image, rotation=False)
         target = max(reading.guards, key=lambda tag: tag[4])
         if fix.camera is not None:
@@ -194,6 +215,35 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
     if not bouts:
         return None
     return _open_after(ui, spec, reward, bouts, deadline)
+
+
+def _close_in(ui, spec, reader, corridor, reading):
+    """
+    PL20288 12-15 13:54-13:55: two provoked bouts at a 布鲁达 and the 蓝羽西格尼 under 14-20 px tags, out of reach:
+    the lock-on and attacks hit nothing, FieldCombat's two search walks found nothing ('none') and carried the
+    character 15 m off. Run at the nearest guard in short pulses until its tag is PROVOKE_TAG px or more (a tag grows
+    only close by: 30-35 px within a few metres), reading the tags again after each pulse.
+
+    Returns:
+        Reading: The last reading, CONFIRMED to provoke, COMBAT if the guards fight
+    """
+    for step in range(CLOSE_STEPS):
+        target = max(reading.guards, key=lambda tag: tag[4])
+        if target[4] >= PROVOKE_TAG:
+            break
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if fix.camera is None:
+            break
+        heading = tag_bearing(fix.camera, target[2:])
+        logger.info(f'T12 pl={spec.id}: closing in on {target[:2]} at {heading:.0f}°, tag {target[4]} px '
+                    f'({step + 1}/{CLOSE_STEPS})')
+        ui.joystick.camera = fix.camera
+        with ui.joystick:
+            ui.joystick.hold(heading, CLOSE_PULSE, run=True)
+        reading = read_guards(ui, reader, timeout=CLOSE_READ, corridor=corridor)
+        if reading.status != CONFIRMED:
+            break
+    return reading
 
 
 def _bout(ui, spec, bouts, provoke, deadline):

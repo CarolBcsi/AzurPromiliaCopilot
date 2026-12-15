@@ -25,6 +25,19 @@ def cn(monkeypatch):
     monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
 
 
+class _Joystick:
+    def __init__(self):
+        self.camera = None
+        self.camera_turn = Mock()
+        self.hold = Mock()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
 def _camp(monkeypatch, pl=20288, readings=(), results=('win',), special=None, chest=None):
     spec = minigame_spec(pl)
     roster = camp_roster.camp_roster(spec)
@@ -37,7 +50,7 @@ def _camp(monkeypatch, pl=20288, readings=(), results=('win',), special=None, ch
     ui.appear = lambda *a, **k: False
     ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
         position=reward[:2], camera=90., similarity=.95, inlier=.7, local=True, plane=spec.plane))
-    ui.joystick = SimpleNamespace(camera_turn=Mock())
+    ui.joystick = _Joystick()
     ui.camera_set = Mock()
     ui._mg_settle = Mock()
     ui._mg_move_to = Mock()
@@ -59,7 +72,7 @@ def _camp(monkeypatch, pl=20288, readings=(), results=('win',), special=None, ch
     ui.interact_rows = lambda keyword: [object()] * state(ui.bouts).rows
     ui.interact_until_gone = Mock(return_value=True)
     seen = list(readings)
-    monkeypatch.setattr(camp_defeat, 'read_guards', lambda ui, reader, corridor=None: seen.pop(0) if seen
+    monkeypatch.setattr(camp_defeat, 'read_guards', lambda ui, reader, corridor=None, timeout=None: seen.pop(0) if seen
                         else Reading(EMPTY))
     specials = list(special) if special else []
     monkeypatch.setattr(camp_defeat, 'special_near', Mock(side_effect=lambda *a: specials.pop(0) if specials
@@ -108,17 +121,9 @@ def test_a_special_kibo_marker_ends_the_visit_before_any_input(monkeypatch):
     camp[0].field_fight.assert_not_called()
 
 
-@pytest.mark.parametrize('second', [Reading(UNKNOWN), Reading(EMPTY)])
-def test_guards_are_read_again_after_the_big_map(monkeypatch, second):
-    camp = _camp(monkeypatch, readings=[GUARDS, second])
-    # An unknown tag ends the visit; guards out of view are looked for in 60° steps, then the ordinary approach.
-    assert _run(*camp) == (SKIP if second.status == UNKNOWN else None)
-    camp[0].field_fight.assert_not_called()
-
-
-def test_pl20307_deer_out_of_view_after_the_big_map_are_found_by_looking_around(monkeypatch):
-    # 10:22:52: the deer stood beside the character, their tag outside the view, after the big map.
-    camp = _camp(monkeypatch, readings=[GUARDS, Reading(EMPTY), Reading(EMPTY), GUARDS],
+def test_pl20307_deer_out_of_view_are_found_by_looking_around(monkeypatch):
+    # 10:22:52: the deer stood beside the character, their tag outside the view.
+    camp = _camp(monkeypatch, readings=[Reading(EMPTY), Reading(EMPTY), GUARDS],
                  chest=lambda bouts: OPEN if bouts else SEALED)
     ui = camp[0]
     assert _run(*camp) == DONE
@@ -130,7 +135,7 @@ def test_pl20307_deer_out_of_view_after_the_big_map_are_found_by_looking_around(
 def test_pl20288_the_remaining_guard_attacking_after_a_bout_is_answered(monkeypatch):
     # 10:20:31: bout 1 won, then the Lv.68 ELITE kept attacking; the reading is a fight, not an unknown tag.
     combat = Reading(camp_catch.COMBAT)
-    camp = _camp(monkeypatch, readings=[GUARDS, GUARDS, combat], results=['win', 'win'],
+    camp = _camp(monkeypatch, readings=[GUARDS, combat], results=['win', 'win'],
                  chest=lambda bouts: OPEN if bouts >= 2 else SEALED)
     ui = camp[0]
     assert _run(*camp) == DONE
@@ -184,7 +189,7 @@ def test_plates_without_a_tag_count_only_in_the_spawn_corridor(monkeypatch):
 def test_pl20288_answering_bouts_last_while_the_elite_keeps_attacking(monkeypatch):
     # 11:46-11:47: three answering bouts said 'win' with the Lv.68 ELITE still at 75 %; four bouts ended the visit.
     combat = Reading(camp_catch.COMBAT)
-    camp = _camp(monkeypatch, readings=[GUARDS, GUARDS] + [combat] * 6, results=['timeout'] + ['win'] * 6,
+    camp = _camp(monkeypatch, readings=[GUARDS] + [combat] * 6, results=['timeout'] + ['win'] * 6,
                  chest=lambda bouts: OPEN if bouts >= 7 else SEALED)
     ui = camp[0]
     assert _run(*camp) == DONE
@@ -212,3 +217,43 @@ def test_pl20307_a_bout_that_carried_the_character_off_walks_back_to_the_camp(mo
     assert _run(*camp) == DONE
     ui._mg_move_to.assert_called_once()
     assert ui._mg_move_to.call_args.args == (spec.plane, reward)
+
+
+def test_pl20288_far_guards_are_closed_in_on_before_the_provoke(monkeypatch):
+    # 13:54-13:55: two provokes at 14-20 px tags hit nothing ('none') and the search walks carried her 15 m off.
+    far = Reading(CONFIRMED, ((500186, 66, 640, 300, 14),))
+    nearer = Reading(CONFIRMED, ((500186, 66, 640, 300, 19),))
+    close = Reading(CONFIRMED, ((500186, 66, 600, 300, 30),))
+    camp = _camp(monkeypatch, readings=[far, nearer, close], chest=lambda bouts: OPEN if bouts else SEALED)
+    ui = camp[0]
+    assert _run(*camp) == DONE
+    assert ui.joystick.hold.call_count == 2
+    heading, seconds = ui.joystick.hold.call_args.args
+    assert seconds == camp_defeat.CLOSE_PULSE and ui.joystick.hold.call_args.kwargs == {'run': True}
+    ui.field_fight.assert_called_once()
+    assert ui.field_fight.call_args.kwargs['provoke'] is True
+
+
+def test_guards_waking_during_the_approach_are_answered(monkeypatch):
+    far = Reading(CONFIRMED, ((500186, 66, 640, 300, 14),))
+    camp = _camp(monkeypatch, readings=[far, Reading(camp_catch.COMBAT)],
+                 chest=lambda bouts: OPEN if bouts else SEALED)
+    ui = camp[0]
+    assert _run(*camp) == DONE
+    assert ui.field_fight.call_args.kwargs['provoke'] is False
+
+
+def test_the_special_kibo_scan_comes_before_the_first_look(monkeypatch):
+    # 13:57: the deer were seen, then lost during the big-map look that followed.
+    order = []
+    camp = _camp(monkeypatch, readings=[GUARDS], chest=lambda bouts: OPEN if bouts else SEALED)
+    camp_defeat.special_near.side_effect = lambda *a: order.append('scan')
+    reads = camp_defeat.read_guards
+
+    def read(*a, **k):
+        order.append('read')
+        return reads(*a, **k)
+
+    monkeypatch.setattr(camp_defeat, 'read_guards', read)
+    assert _run(*camp) == DONE
+    assert order[:2] == ['scan', 'read'] and order.count('scan') == 1
