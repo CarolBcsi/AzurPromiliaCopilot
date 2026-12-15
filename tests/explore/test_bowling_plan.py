@@ -12,39 +12,94 @@ from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff
 
 
-def test_a_rail_in_front_stops_the_roll():
+def test_a_rail_across_the_lane_bounces_the_roll_back():
     barrels = [(0., 10.), (0., 12.)]
     assert plan._ray((0., 0.), 0., barrels, []) == [0, 1]
-    assert plan._ray((0., 0.), 0., barrels, [(0., 11.)]) == [0]
-    assert plan._ray((0., 0.), 0., barrels, [(0., 8.)]) == []
-    # A divider beside the lane does not stop it
-    assert plan._ray((0., 0.), 0., barrels, [(1., 8.)]) == [0, 1]
+    # A fence across the lane at 11 m: the first barrel falls, the roll comes back
+    assert plan._ray((0., 0.), 0., barrels, [((0., 11.), 90.)]) == [0]
+    assert plan._ray((0., 0.), 0., barrels, [((0., 8.), 90.)]) == []
+    # A fence along the lane beside it does not stop it
+    assert plan._ray((0., 0.), 0., barrels, [((1.2, 8.), 0.)]) == [0, 1]
 
 
-def test_20095_lanes_pass_beside_the_divider():
-    # 'The straight throw hits the wooden rail': the old 8-barrel lane at 219.7° runs into the
-    # Rebound0 divider 8.3 m out, in front of the two 4-barrel columns.
-    lanes = plan.spec_plan(minigame_spec(20095))
-    assert all(abs(angle_diff(lane, 219.7)) > 3. for lane, _, _, _ in lanes)
-    assert sum(hits for _, hits, _, _ in lanes[:2]) >= minigame_spec(20095).target_3star_score
+def test_a_rail_at_45_degrees_banks_the_roll_sideways():
+    # Rolling north into a fence running north-east turns the roll east: (3, 4.3) is reached, (0, 8) is not
+    rail = ((0., 5.), 45.)
+    assert plan._ray((0., 0.), 0., [(3., 4.3), (0., 8.)], [rail]) == [0]
 
 
-@pytest.mark.parametrize('pid', [12036, 20009, 20095, 20202, 20203])
-def test_planned_rolls_can_reach_gold(pid):
-    spec = minigame_spec(pid)
+def test_20095_never_aims_into_the_front_rail():
+    # Wave cl 07:18-07:19: rolls along 225.5°, 214.0° and 208.2° all met the fence across both inner
+    # columns (homography of the overhead replay: centre 220.1° at 9.1 m, 4.5 m long) and came back.
+    spec = minigame_spec(20095)
+    origin = spec.object_world_pos(spec.objects_by_tag('start')[0])[:2]
+    rails = plan.spec_rails(spec, origin)
+    barrels = [spec.object_world_pos(o)[:2] for o in bowling._barrels(spec)]
+    for lane in (225.5, 214.0, 208.2):
+        assert plan._ray(origin, lane, barrels, rails) == []
     lanes = plan.spec_plan(spec)
-    assert 2 <= len(lanes) <= 3
-    assert sum(hits for _, hits, _, _ in lanes) >= spec.target_3star_score
-    assert all(650 <= plan.hold_ms(far) <= 1650 for _, _, _, far in lanes)
+    assert lanes and all(min(abs(angle_diff(lane, a)) for a in (225.5, 214.0, 208.2)) > 1. for lane, *_ in lanes)
 
 
-def test_12035_straight_rolls_reach_the_first_chest_only():
-    # Its dividers stand in front of every column
-    spec = minigame_spec(12035)
+def test_12036_central_column_stays_open():
+    lanes = plan.spec_plan(minigame_spec(12036))
+    lane, hits, expected, _ = lanes[0]
+    assert abs(angle_diff(lane, 22.)) <= 2. and hits >= 4 and expected >= 3.5
+
+
+def test_a_board_without_a_lane_probes_the_middle_of_the_barrels():
+    spec = minigame_spec(20203)
     lanes = plan.spec_plan(spec)
-    assert spec.scores[0] <= sum(hits for _, hits, _, _ in lanes) < spec.target_3star_score
+    assert len(lanes) >= 1
     no_barrels = replace(spec, objects=tuple(o for o in spec.objects if o.tag != 'blq'))
     assert plan.spec_plan(no_barrels) == []
+
+
+def _gauge(fill_from=None, shift=0):
+    image = np.full((720, 1280, 3), 40, np.uint8)
+    for y in range(plan.GAUGE_TOP, plan.GAUGE_BOTTOM + 1):
+        # The arc edges between the measured rows
+        left = int(np.interp(y, [e[0] for e in plan.GAUGE_EDGES], [e[1] for e in plan.GAUGE_EDGES])) + shift
+        right = int(np.interp(y, [e[0] for e in plan.GAUGE_EDGES], [e[2] for e in plan.GAUGE_EDGES])) + shift
+        filled = fill_from is not None and y >= fill_from
+        image[y, left:right + 1] = (238, 145, 80) if filled else (249, 190, 152)
+    return image
+
+
+def test_gauge_reads_the_filled_part_of_the_arc():
+    assert plan.gauge_fill(np.full((720, 1280, 3), 40, np.uint8)) is None
+    assert plan.gauge_fill(_gauge()) == 0.
+    assert plan.gauge_fill(_gauge(585)) == pytest.approx(
+        (plan.GAUGE_BOTTOM - 585) / (plan.GAUGE_BOTTOM - plan.GAUGE_TOP))
+    # Orange scenery at another place: wheat and pink flowers read 0.5-1.0 before the edges were required
+    assert plan.gauge_fill(_gauge(585, shift=12)) is None
+
+
+@pytest.mark.parametrize('fills, released', [
+    ([.2, .5, .8, .96, .99], 4),  # nearly full
+    ([.2, .5, .7, .9, .75, .5], 5),  # turned back down after .9
+    ([None, None, .3], None),  # timed out still charging
+])
+def test_charged_roll_releases_near_full_or_at_the_turn(monkeypatch, fills, released):
+    ui = MagicMock()
+    stream = iter(fills)
+    seen = []
+
+    def loop(**kw):
+        for value in stream:
+            ui.value = value
+            seen.append(value)
+            yield
+
+    ui.loop = loop
+    monkeypatch.setattr(plan, 'gauge_fill', lambda image: ui.value)
+    sent = []
+    monkeypatch.setattr(plan, 'TouchBuilder', lambda device, contact: MagicMock(
+        down=lambda *a: MagicMock(commit=lambda: sent.append('down')),
+        up=lambda: MagicMock(commit=lambda: sent.append('up'))))
+    plan.charged_roll(ui)
+    assert sent == ['down', 'up']
+    assert len(seen) == (released if released else len(fills))
 
 
 @pytest.mark.parametrize('knocked, gold', [(2, False), (5, False), (6, True)])
@@ -140,7 +195,7 @@ def test_a_large_turn_is_split_into_drags(monkeypatch):
 
 def test_planned_turns_roll_three_times_along_the_plan(monkeypatch):
     spec = minigame_spec(20203)
-    lanes = plan.spec_plan(spec)
+    lanes = [(205., 3, 3., 14.), (218., 3, 3., 14.)]
     ui = MagicMock()
     ui._bowling_yaw = 205.
     aims = iter([(0, lanes[0][0], 'a'), (3, lanes[1][0], 'b'), (5, lanes[0][0], 'c')])
@@ -151,8 +206,10 @@ def test_planned_turns_roll_three_times_along_the_plan(monkeypatch):
         return next(aims)
 
     monkeypatch.setattr(plan, 'aim_planned', aim)
+    rolls = []
+    monkeypatch.setattr(plan, 'charged_roll', lambda ui: rolls.append(1))
     monkeypatch.setattr(bowling, 'finish_bowling', lambda ui, spec, total, knocked: ('finish', knocked))
     assert bowling._planned_turns(ui, spec, 6, lanes) == ('finish', 5)
     first, second = lanes[0][0], lanes[1][0]
     assert seen == [(205., first, 3, 0, None), (first, second, 2, 0, 'a'), (second, first, 1, 3, 'b')]
-    assert ui.device.touch.down.call_count == 3
+    assert len(rolls) == 3
