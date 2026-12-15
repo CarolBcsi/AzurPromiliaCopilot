@@ -609,18 +609,25 @@ def _play(ui, spec, holes, stance=None):
 
 def _step_off_sign(ui, spec, sign, holes):
     """
-    12055 12:04 drop-landed from a flight 0.3 m from the board: for 6 s no interaction row showed, the camera sat
-    in the grass with the character out of sight and the board's marker 1 m below the view. On foot from the node
-    the 阅读 row came at once. Take one step of about 1.2 m towards the field and look again.
+    Walk to the place in front of the board where 阅读 showed before, 1.2 m from it towards the field.
+
+    Every 12055 arrival was a flight with a drop landing. 阅读 showed at 1.1 m west (09:13) and 1.5 m north of the
+    board (10:04); not at 0.3 m (12:04) nor at 1.5 m east (14:14), where the first version of this step then
+    walked 1.2 m on towards the field, 2.3 m from the board and out of the 2 m the reading allows.
     """
     fix = ui.minimap.update(ui.device.image, rotation=False)
     if (fix.position is None or fix.camera is None or fix.similarity < .68 or fix.inlier < .42
             or math.dist(fix.position, sign[:2]) > 2.):
         return False
     centre = (sum(h[0] for h in holes) / len(holes), sum(h[1] for h in holes) / len(holes))
-    heading = bearing(fix.position, centre) - fix.camera - GotoController.CONE_OFFSET
-    logger.info(f'T24 pl={spec.id}: no 阅读 at the board from {fix.position}, one step towards the field')
-    run_pulse(ui.device, heading, 1.2)
+    away = math.dist(sign[:2], centre)
+    front = (sign[0] + 1.2 * (centre[0] - sign[0]) / away, sign[1] + 1.2 * (centre[1] - sign[1]) / away)
+    gap = math.dist(fix.position, front)
+    if gap < .3:
+        return False
+    heading = bearing(fix.position, front) - fix.camera - GotoController.CONE_OFFSET
+    logger.info(f'T24 pl={spec.id}: no 阅读 at the board from {fix.position}, to its front {front}, {gap:.1f}m')
+    run_pulse(ui.device, heading, gap)
     return True
 
 
@@ -669,6 +676,9 @@ def observe_mole(ui, spec):
             previous = False
             quiet = time.monotonic()
     else:
+        # 12:04 and 14:14: next to the board, no interaction row at all. Keep the frame for a look.
+        logger.warning(f'T24 pl={spec.id}: the board offers no 阅读')
+        ui._mg_diag(spec, 'no_read')
         return FAILED
 
     # PL12055: the normal menu and quest list are still visible during the 3-2-1 banner.

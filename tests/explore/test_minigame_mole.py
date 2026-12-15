@@ -509,11 +509,11 @@ def test_t24_plate_at_countdown_blocks_inputs_then_requires_two_fresh_hud_frames
 
 @pytest.mark.parametrize('rows_after_step', [True, False])
 def test_no_reading_row_at_the_board_takes_one_step_towards_the_field(monkeypatch, rows_after_step):
-    """12055 12:04: drop-landed 0.3 m from the board, no interaction row for 6 s."""
+    """12055 14:14: drop-landed 1.5 m east of the board, no interaction row."""
     ui, spec = _session(monkeypatch)
     sign = spec.object_world_pos(spec.objects_by_spawner(6040761)[0])
     ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
-        position=sign[:2], camera=0., similarity=.96, inlier=.67))
+        position=(sign[0] + 1.2, sign[1] + 1.), camera=0., similarity=.96, inlier=.67))
     clock = SimpleNamespace(now=0.)
     monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=lambda: clock.now))
     pulse = Mock()
@@ -530,8 +530,11 @@ def test_no_reading_row_at_the_board_takes_one_step_towards_the_field(monkeypatc
     assert mole.observe_mole(ui, spec) == FAILED
     pulse.assert_called_once()
     _, heading, metres = pulse.call_args.args
-    assert metres == 1.2 and 0. < heading < 30.
+    # To 1.2 m in front of the board towards the field: about 1.1 m west of where it landed
+    assert metres == pytest.approx(1.06, abs=.05) and -85. < (heading + 180.) % 360. - 180. < -70.
     if rows_after_step:
         ui.device.click.assert_called_once_with('sign')
+        ui._mg_diag.assert_not_called()
     else:
         ui.device.click.assert_not_called()
+        ui._mg_diag.assert_called_once_with(spec, 'no_read')
