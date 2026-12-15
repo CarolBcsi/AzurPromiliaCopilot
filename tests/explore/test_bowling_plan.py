@@ -16,15 +16,15 @@ def test_a_rail_across_the_lane_bounces_the_roll_back():
     barrels = [(0., 10.), (0., 12.)]
     assert plan._ray((0., 0.), 0., barrels, []) == [0, 1]
     # A fence across the lane at 11 m: the first barrel falls, the roll comes back
-    assert plan._ray((0., 0.), 0., barrels, [((0., 11.), 90.)]) == [0]
-    assert plan._ray((0., 0.), 0., barrels, [((0., 8.), 90.)]) == []
+    assert plan._ray((0., 0.), 0., barrels, [((0., 11.), 90., 2., .15)]) == [0]
+    assert plan._ray((0., 0.), 0., barrels, [((0., 8.), 90., 2., .15)]) == []
     # A fence along the lane beside it does not stop it
-    assert plan._ray((0., 0.), 0., barrels, [((1.2, 8.), 0.)]) == [0, 1]
+    assert plan._ray((0., 0.), 0., barrels, [((1.3, 8.), 0., 2., .15)]) == [0, 1]
 
 
 def test_a_rail_at_45_degrees_banks_the_roll_sideways():
     # Rolling north into a fence running north-east turns the roll east: (3, 4.3) is reached, (0, 8) is not
-    rail = ((0., 5.), 45.)
+    rail = ((0., 5.), 45., 2., .15)
     assert plan._ray((0., 0.), 0., [(3., 4.3), (0., 8.)], [rail]) == [0]
 
 
@@ -41,10 +41,32 @@ def test_20095_never_aims_into_the_front_rail():
     assert lanes and all(min(abs(angle_diff(lane, a)) for a in (225.5, 214.0, 208.2)) > 1. for lane, *_ in lanes)
 
 
-def test_12036_central_column_stays_open():
-    lanes = plan.spec_plan(minigame_spec(12036))
-    lane, hits, expected, _ = lanes[0]
-    assert abs(angle_diff(lane, 22.)) <= 2. and hits >= 4 and expected >= 3.5
+def test_rails_come_from_the_playable_asset():
+    # Fence 21 of 20095 at yaw 38.68 runs at 128.68°, 8.3 m out across the axis: the front rail the wave cl
+    # rolls ran into (measured on the replay as 126.5° at 9.1 m before the asset was decoded)
+    spec = minigame_spec(20095)
+    rails = plan.spec_rails(spec)
+    assert len(rails) == len(spec.objects_by_tag('Rebound0')) == 11
+    front = [r for r in rails if abs(r[0][0] - (spec.pos[0] - 3.915)) < .01][0]
+    assert front[1] == pytest.approx(128.68) and front[2] == 2. and front[3] == .15
+    assert plan.spec_rails(replace(spec, id=1)) == []
+
+
+@pytest.mark.parametrize('pid', [12035, 12036, 20009, 20095, 20202, 20203])
+def test_every_board_has_a_robust_plan_to_gold(pid):
+    spec = minigame_spec(pid)
+    lanes = plan.spec_plan(spec)
+    assert sum(hits for _, hits, _, _ in lanes) >= spec.target_3star_score
+    # The first lane keeps most of its barrels within the aiming error
+    assert lanes[0][2] >= .7 * lanes[0][1]
+
+
+def test_roll_1_probes_the_arrow_nearest_the_first_lane():
+    spec = minigame_spec(12036)
+    lane = plan.spec_plan(spec)[0][0]
+    probe = plan.arrow_lane(spec, lane)
+    assert probe == pytest.approx(71.4, abs=.1)
+    assert plan.arrow_lane(replace(spec, objects=tuple(o for o in spec.objects if o.tag != 'arrow')), lane) is None
 
 
 def test_a_board_without_a_lane_probes_the_middle_of_the_barrels():
@@ -76,8 +98,8 @@ def test_gauge_reads_the_filled_part_of_the_arc():
 
 
 @pytest.mark.parametrize('fills, released', [
-    ([.2, .5, .8, .96, .99], 4),  # nearly full
-    ([.2, .5, .7, .9, .75, .5], 5),  # turned back down after .9
+    ([.2, .5, .6, .7, .99], 4),  # reached the release charge
+    ([.2, .4, .58, .45, .3], 4),  # turned back down just short of it
     ([None, None, .3], None),  # timed out still charging
 ])
 def test_charged_roll_releases_near_full_or_at_the_turn(monkeypatch, fills, released):
@@ -206,6 +228,7 @@ def test_planned_turns_roll_three_times_along_the_plan(monkeypatch):
         return next(aims)
 
     monkeypatch.setattr(plan, 'aim_planned', aim)
+    monkeypatch.setitem(plan.PROBE_ARROWS, 20203, False)
     rolls = []
     monkeypatch.setattr(plan, 'charged_roll', lambda ui: rolls.append(1))
     monkeypatch.setattr(bowling, 'finish_bowling', lambda ui, spec, total, knocked: ('finish', knocked))
