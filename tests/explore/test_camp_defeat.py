@@ -269,3 +269,13 @@ def test_guards_found_on_the_patrol_search_are_fought(monkeypatch):
     camp = _camp(monkeypatch, readings=looks, chest=lambda bouts: OPEN if bouts else SEALED)
     assert _run(*camp) == DONE
     assert camp[0]._mg_move_to.call_count == 1
+
+
+def test_a_chest_row_at_hand_on_arrival_is_taken_first(monkeypatch):
+    # PL20307 19:13:25: rows=1 and no ring on arrival, the visit went looking for guards instead.
+    camp = _camp(monkeypatch, readings=[GUARDS], chest=lambda bouts: OPEN)
+    ui = camp[0]
+    assert _run(*camp) == DONE
+    ui.field_fight.assert_not_called()
+    camp_defeat.special_near.assert_called_once()
+    assert ui.chest_count == 1

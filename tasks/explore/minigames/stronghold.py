@@ -481,9 +481,19 @@ def _claim(ui, spec, target, groups):
             return FAILED
     landing_check = None
     if spec.id == 11020 and game_lang() == 'cn':
-        from tasks.explore.minigames.stronghold_return import check_landing, nest_jump_return
+        from tasks.explore.minigames.stronghold_return import NO_JUMP, check_landing, nest_jump_return
 
         crossed = nest_jump_return(ui, spec, fix, target, point, obstacles, groups)
+        if crossed == NO_JUMP:
+            crossed = FAILED
+            if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not _combat(ui):
+                # 12-15 19:04: the verified jump's steps ended 1.6 m short of its lip ('gap 1.623'), group cleared.
+                # The route's own link jump reached the nest at 03:37 and at 11:53 (that run then carried on off the
+                # branch): walk the route to the standing point at walking pace and let the claim check it
+                logger.info('T29 pl=11020: verified jump not taken, walking the route link to the nest')
+                ui._mg_move_to(spec.plane, point, threshold=.65, speed='walk', allow_fly=False, timeout=15.)
+                if _position(ui, spec, target, obstacles) is not None:
+                    crossed = 'arrive'
         if crossed in (FAILED, SKIP):
             return crossed
         if crossed == 'arrive':

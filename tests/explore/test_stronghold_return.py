@@ -220,6 +220,12 @@ def test_11020_short_bounded_steps_once_over_the_gap_then_the_real_claim(monkeyp
     if bad in ('lower', 'gate', 'wall', 'drop', 'weak', 'stale', 'one', 'hurt', 'bar', 'active'):
         ret.walk_pulse.assert_not_called()
         ui.nav_link.assert_not_called()
-    ui._mg_move_to.assert_not_called()
+    if bad == 'bad_step':
+        # 12-15 19:04: steps that never reach the lip leave the route's own link walk at walking pace, nothing else
+        ui._mg_move_to.assert_called_once()
+        assert ui._mg_move_to.call_args.kwargs == {'threshold': .65, 'speed': 'walk', 'allow_fly': False,
+                                                   'timeout': 15.}
+    else:
+        ui._mg_move_to.assert_not_called()
     ui._goto_fly.assert_not_called()
     ui.field_fight.assert_not_called()

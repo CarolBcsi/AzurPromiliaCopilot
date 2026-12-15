@@ -126,6 +126,14 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
     while time.monotonic() < deadline - 20.:
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
+        # PL20307 12-15 19:13:25: the chest offered its row on arrival (rows=1, no ring) and the visit went looking
+        # for guards instead. A row at hand is taken first
+        if ui.interact_rows(CHEST_INTERACTIONS):
+            if ui.interact_until_gone(CHEST_INTERACTIONS, wait=2., settle=.6):
+                logger.info(f'T12 pl={spec.id}: chest opened after {bouts} bouts')
+                ui.chest_count += 1
+                return DONE
+            return FAILED
         # Live 08:51:39: the first fix after the star-link HUD closed was unreadable. Give it three frames
         here = None
         for _ in range(3):

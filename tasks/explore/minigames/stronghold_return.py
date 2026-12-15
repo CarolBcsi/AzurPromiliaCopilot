@@ -268,6 +268,8 @@ def check_landing(ui):
     return None
 
 
+# nest_jump_return(): the steps to the lip failed before the jump, nothing else was refused
+NO_JUMP = 'no_jump'
 # A fight can end anywhere on the lower shelf: from this far the jump's start is walked to first
 START_FROM = 12.
 
@@ -338,7 +340,9 @@ def nest_jump_return(ui, spec, fix, target, point, obstacles, groups):
     logger.info(f'T29 pl=11020: approach nest via the jump from {lip} to {bank}')
     takeoff = _steps(ui, spec, walk, start, lip, False, deadline)
     if isinstance(takeoff, str):
-        return takeoff
+        # 12-15 19:04: the steps to the lip ended 1.6 m short ('gap'), before any jump: the claim may take the
+        # route's own link instead (stronghold._claim). Every other refusal stays a failure
+        return NO_JUMP if takeoff == FAILED else takeoff
     if not ui.nav_flight_clear_of_gates(spec.plane, takeoff.position, bank):
         return FAILED
     crossing = _cross(ui, lip, bank, deadline)
