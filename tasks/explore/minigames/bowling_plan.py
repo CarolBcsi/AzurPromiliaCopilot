@@ -53,8 +53,10 @@ GAUGE_EDGES = (
     (505, 1028, 1066), (525, 1028, 1064), (545, 1027, 1061), (565, 1025, 1056), (585, 1021, 1050),
     (605, 1016, 1042), (625, 1008, 1032), (645, 999, 1020), (665, 989, 1006), (685, 976, 989),
 )
-# Release the charge at this part of the gauge
-CHARGE = .95
+# Release the charge at this part of the gauge. 0.37-0.44 (fixed holds, wave cl) reached the 9 m front fence of
+# 20095 and stayed in the challenge. 1.0 (wave 5, 09:04 and 09:05) carried 12036 into the trees and 20095 across
+# the plaza, out of the challenge after the first roll. Bracket between the two.
+CHARGE = .65
 ROLL_BUTTON = (1156, 610)
 # Rebounds followed and distance rolled at a full charge, metres (12036: the 16.4 m barrel is the farthest target)
 BOUNCES = 3
@@ -280,7 +282,7 @@ def charged_roll(ui, timeout=6.):
             fill = gauge_fill(ui.device.image)
             if fill is None:
                 continue
-            if fill >= CHARGE or (peak >= .6 and fill < peak - .1):
+            if fill >= CHARGE or (peak >= CHARGE - .1 and fill < peak - .1):
                 break
             peak = max(peak, fill)
     finally:
