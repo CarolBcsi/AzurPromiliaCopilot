@@ -60,11 +60,19 @@ def group_species(spec):
 
 
 class PlateGate:
-    def __init__(self, spec):
+    def __init__(self, spec, species=None, label=None):
+        """
+        Args:
+            spec (MinigameSpec | None): The challenge, its enemy groups give the species
+            species (iterable[int]): The species instead, for a fight outside a challenge (a ParticleFarm camp)
+            label (str): Name of the fight in the log, the challenge's by default
+        """
         every = species_names()
         self.spec = spec
         self.every = every
-        self.names = {name: kibo for name, kibo in every.items() if kibo in group_species(spec)}
+        wanted = set(group_species(spec) if species is None else species)
+        self.names = {name: kibo for name, kibo in every.items() if kibo in wanted}
+        self.label = label or f'T{spec.type:02d} pl={spec.id}'
         self.frames = 0
         self.confirmed = False
         # callable(plate) -> bool, where a plate without a readable tag may stand (camp_defeat.in_corridor); None
@@ -83,8 +91,7 @@ class PlateGate:
         self.frames = self.frames + 1 if seen else 0
         if self.frames >= CONFIRM_FRAMES:
             self.confirmed = True
-            logger.info(f'T{self.spec.type:02d} pl={self.spec.id}: objective confirmed, plates of its own '
-                        f'enemies are attackers')
+            logger.info(f'{self.label}: objective confirmed, plates of its own enemies are attackers')
 
     def _labels(self, image):
         # OCR runs once per screenshot, field_kibo_plates() is asked several times on one
@@ -112,8 +119,7 @@ class PlateGate:
         mismatch = bool(others) or (close and any(name_of(label.name, self.names, self.every) is None
                                                   for label in named))
         verdict = PAUSE if mismatch else CLEAR
-        logger.info(f'T{self.spec.type:02d} pl={self.spec.id}: plates {plates} close={close}, '
-                    f'{len(named)} named tags, {verdict}')
+        logger.info(f'{self.label}: plates {plates} close={close}, {len(named)} named tags, {verdict}')
         return verdict, others
 
     def verdict(self, ui, plates=None, close=None):
