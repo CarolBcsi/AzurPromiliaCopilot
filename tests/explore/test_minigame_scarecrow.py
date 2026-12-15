@@ -486,10 +486,27 @@ def test_scarecrow_steps_in_when_no_row_appears_after_facing(monkeypatch):
     ui = _scene(monkeypatch, spec, ['empty'] * 8 + ['prompt'] * 2)
     ui._mg_face_nearby = Mock()
     ui._mg_move_to = Mock(return_value=True)
+    faces = []
+    monkeypatch.setattr(scarecrow, '_face_post', lambda ui, dummy, duration: faces.append(duration))
     dummy = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
     assert scarecrow._start(ui, spec, dummy) == 'triggered'
     ui._mg_move_to.assert_called_with(spec.plane, dummy, threshold=1., allow_fly=False, speed='walk', timeout=4.)
-    assert ui._mg_face_nearby.call_count == 2
+    ui._mg_face_nearby.assert_called_once_with(dummy)
+    assert faces == [90]
+
+
+def test_scarecrow_pushes_toward_the_post_twice_when_the_back_stays_turned(monkeypatch):
+    # 20396 14:15: 0.87 m from the post, the character's back to it on 14 empty reads after the step-in
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['empty'] * 13 + ['prompt'] * 2)
+    ui._mg_face_nearby = Mock()
+    ui._mg_move_to = Mock(return_value=True)
+    faces = []
+    monkeypatch.setattr(scarecrow, '_face_post', lambda ui, dummy, duration: faces.append(duration))
+    dummy = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
+    assert scarecrow._start(ui, spec, dummy) == 'triggered'
+    assert faces == [90, 160]
+    assert ui._mg_move_to.call_count == 2  # the approach and one step-in
 
 
 def test_scarecrow_claims_the_chest_when_the_defence_is_already_over(monkeypatch):
