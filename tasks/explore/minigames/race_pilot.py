@@ -161,6 +161,8 @@ class Altitude:
         # Dead-reckoned climb and dive since the last confident reading, and that reading
         self.moved_up = self.moved_down = 0.
         self.measured = None
+        # Seed, unsigned gap and height at the last range reading
+        self.ranged = None
 
     def move(self, direction, seconds):
         if direction > 0:
@@ -262,16 +264,41 @@ class Altitude:
             under = (target - high, target - low)
             over = (target + low, target + high)
             if side is None:
+                side = self._trend(seed, (low + high) / 2)
+            if side is None:
                 interval = min((under, over), key=lambda b: _outside(self.height, b))
             else:
                 interval = under if side > 0 else over
             self.height = min(max(self.height, interval[0]), interval[1])
+            self.ranged = seed, (low + high) / 2, self.height
         elif side is not None and (target - self.height) * side < 0:
             # The seed is on the other side of the estimate: at least level with it
             self.height = target
         if side is not None and bounds is not None:
             self._learn_rate()
         return self.height - before
+
+    def _trend(self, seed, gap):
+        """
+        PL20118 20:13:22-27: behind the camera, a dive took the range from 23 to 47 m: the seed was above.
+        The side whose gap, moved by the dead-reckoned height change since the last range, matches the
+        new range best, when that move is clear.
+
+        Returns:
+            int | None: 1 if the seed is above the rider, -1 below
+        """
+        if self.ranged is None or self.ranged[0] != seed:
+            return None
+        _, last, height = self.ranged
+        moved = self.height - height
+        if abs(moved) < 2.:
+            return None
+        # Signed gap, seed minus rider, under each hypothesis for the last reading
+        above = abs(abs(last - moved) - gap)
+        below = abs(abs(-last - moved) - gap)
+        if abs(above - below) < 1.5:
+            return None
+        return 1 if above < below else -1
 
     def _learn_rate(self):
         """
@@ -287,6 +314,14 @@ class Altitude:
                 self.dive = min(20., max(3., self.dive * math.sqrt(min(4., max(.25, -change / self.moved_down)))))
         self.measured = self.height
         self.moved_up = self.moved_down = 0.
+
+
+def _line_distance(point, a, b):
+    """Distance of a point from the segment a-b, planar metres."""
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    length = dx * dx + dz * dz
+    t = 0. if not length else max(0., min(1., ((point[0] - a[0]) * dx + (point[1] - a[1]) * dz) / length))
+    return math.dist(point, (a[0] + t * dx, a[1] + t * dz))
 
 
 def _outside(value, bounds):
@@ -595,13 +630,16 @@ class Pilot:
         except Exception as e:
             logger.warning(f'T02: no walk grid for a detour: {e}')
             return False
-        if walk is None or not walk.line(here, seed[:2]).is_blocked:
+        if walk is None:
             return False
         path = walk.plan(here, seed[:2])
         points = [tuple(p) for p in path.points[:-1] if math.dist(p, here) > 1.5]
         straight = math.dist(here, seed[:2])
         length = sum(math.dist(a, b) for a, b in zip((here, *path.points), path.points))
-        if path.status not in ('mesh', 'grid') or not points or length > 3. * straight + 10.:
+        # 20:16:57-18:31: from (-56.8,-367.3) the grid line is open water, yet the bank stops the rider
+        # at z=-361; the planned way keeps to x=-55.8. Take it when it leaves the straight line.
+        off = max((_line_distance(p, here, seed[:2]) for p in points), default=0.)
+        if path.status not in ('mesh', 'grid') or off < .8 or length > 3. * straight + 10.:
             return False
         self.detour = points
         logger.info(f'T02: way round to seed {self.index + 1} via {points}')
