@@ -334,7 +334,8 @@ def test_20398_20399_far_walk_is_never_held(monkeypatch, pl, point, bars):
 
 
 @pytest.mark.parametrize('bad', [
-    'near', 'inward', 'stale', 'hud', 'boss', 'layered', 'plate', 'special', 'close', 'popup', 'flight', 'time',
+    'near', 'inward', 'stale', 'hud', 'boss', 'layered', 'cutin', 'plate', 'special', 'close', 'popup', 'flight',
+    'time',
 ])
 def test_20399_only_fresh_safe_actions_continue_and_restore_the_old_guard(monkeypatch, bad):
     ui, spec, cage, parent = _session(monkeypatch, 20399)
@@ -362,12 +363,14 @@ def test_20399_only_fresh_safe_actions_continue_and_restore_the_old_guard(monkey
             ui.appear = lambda a: True
         if bad == 'flight':
             ui.is_flying = lambda: True
+        if bad == 'cutin':
+            ui.is_in_main = lambda: False  # 14:12:20: an ultimate's full-screen cut-in
         ui.field_far_walk(FAR if bad == 'inward' else NEAR)
         return 'win'
 
     ui.field_fight.side_effect = fight
     # A lost header (cut-in), a missing fix or an elite bar no longer end a winning fight.
-    ok = bad in ('near', 'inward', 'stale', 'hud', 'boss', 'layered')
+    ok = bad in ('near', 'inward', 'stale', 'hud', 'boss', 'layered', 'cutin')
     assert escort._cage_encounter(ui, spec, cage, True) == (None if ok else FAILED)
     assert parent.call_count == 1 + int(ok)
     assert ui._mg_camp_pursuit is old

@@ -124,7 +124,8 @@ def test_20401_brakes_before_the_last_ground_run(waterfall, monkeypatch, bad, ex
     ui.field_fight = Mock(return_value='win')
     assert ui.route_walk(via, stop) == expected
     assert ui.NAV_FLY and ui.handle_world_dead.call_count == int(bad == 'dead')
-    assert ui.field_fight.call_count == int(bad == 'combat')
+    # 14:13:22: contact after a won bout is fought again, up to three bouts in all.
+    assert ui.field_fight.call_count == (3 if bad == 'combat' else 0)
     if not bad:
         assert list(dict.fromkeys(steps)) == list(cage_route.WATERFALL_STEPS)
         assert len(steps) > 2
@@ -358,3 +359,30 @@ def test_11010_brake_just_past_the_first_bend_is_the_passage(position, expected)
     fix = SimpleNamespace(local=True, plane=target.plane, position=position, similarity=.95, inlier=.7)
     origin = (-90.8586, 355.7034)  # 07:50:42 start of the lower passage walk, y=163.1
     assert cage_route._passage_neighbour(ui, walk, target, origin, 163.1, fix) is expected
+
+
+@pytest.mark.parametrize('contacts,expected', [(1, 'arrive'), (2, 'arrive'), (3, 'arrive'), (4, 'combat')])
+def test_20401_bank_contact_after_a_won_bout_fights_again(monkeypatch, contacts, expected):
+    """14:13:22: after the won bank fight, a second guard bar by the cage ended the leg."""
+    from tasks.explore.minigames import cage_waterfall
+    from tasks.map.route.planner import RouteStop
+
+    spec = minigame_spec(20401)
+    target = spec.to_route_target()
+    trigger = spec.object_world_pos(spec.objects_by_tag('trigger02')[0])[:2]
+    steps = ['combat'] * contacts + [trigger]
+    fights = []
+    monkeypatch.setattr(cage_route, '_bank_leg', lambda *a: 242.7)
+    monkeypatch.setattr(cage_route, '_clear_pad', lambda *a: True)
+    monkeypatch.setattr(cage_route, '_approach_bank', lambda *a: 'arrive')
+    monkeypatch.setattr(cage_waterfall, 'walk_bank_steps', lambda *a: steps.pop(0))
+    monkeypatch.setattr(cage_route, '_fight_at_bank',
+                        lambda ui, spec, walk, y, provoke=False: fights.append(provoke) or 'win')
+    monkeypatch.setattr('module.base.lang.game_lang', lambda: 'cn')
+    walk = SimpleNamespace(mesh=SimpleNamespace(tags=[], vertex_y=[]))
+    ui = SimpleNamespace(minimap=SimpleNamespace(plane=target.plane), NAV_FLY=False, nav_flying=False,
+                         nav_walk=lambda plane: walk, _mg_dismount=lambda: None, route_threshold=lambda stop: 5.)
+    stop = RouteStop(target.position, 'minigame', target=target)
+    via = [(-122.77, 126.99), (-119.16, 151.2)]
+    assert cage_route.walk_waterfall_entry(ui, via, stop, None) == expected
+    assert fights == [False, True, True][:min(contacts, 3)]
