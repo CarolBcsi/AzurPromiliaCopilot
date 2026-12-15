@@ -362,7 +362,7 @@ def _marker_tick(ui, spec, when):
     if _real_minimap(ui):
         from tasks.explore.minigames.marker import log_marker_tick
 
-        log_marker_tick(ui, spec, when)
+        log_marker_tick(ui, spec, when, back=when == 'before')
 
 
 def _real_minimap(ui):

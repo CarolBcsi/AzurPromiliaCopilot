@@ -103,22 +103,39 @@ class MarkerConfirmation:
         return None
 
 
-def log_marker_tick(ui, spec, when):
+def log_marker_tick(ui, spec, when, *, back=False):
     """Log the challenge tent's tick: whether the game already counts this challenge as done.
 
-    The 探索度 panel only has region totals; the tick tells a single challenge apart. Reads a few
-    fresh frames and logs True / False / None (unknown: too close to the tent or no clear view).
+    The 探索度 panel only has region totals; the tick tells a single challenge apart. The radar
+    only shows the tent 16.5-50 px from the arrow (11.5-35 m on 新芽山谷, 13.7-41 m on 弗利斯城邦),
+    so from the stop beside it the tick is unreadable: step out to 18 m first, and with
+    `back` return to where we stood. Logs True / False / None (no clear view).
     """
     from alasio.base.timer import Timer
     from alasio.logger import logger
 
-    confirm = MarkerConfirmation(spec)
+    def read():
+        confirm = MarkerConfirmation(spec)
+        for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=5)):
+            image = ui.device.image
+            value = confirm.observe(image, ui.minimap.update(image, rotation=False))
+            if value is not None:
+                return value
+        return None
+
+    here = ui.minimap.position
     value = None
-    for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=5)):
-        image = ui.device.image
-        fix = ui.minimap.update(image, rotation=False)
-        value = confirm.observe(image, fix)
-        if value is not None:
-            break
+    if here is not None:
+        gap = math.dist(here, spec.pos[:2])
+        if 18. <= gap <= 30.:
+            value = read()
+        else:
+            dx, dz = (here[0] - spec.pos[0], here[1] - spec.pos[1]) if gap > .5 else (0., 1.)
+            scale = 18. / max(math.hypot(dx, dz), .01)
+            out = (spec.pos[0] + dx * scale, spec.pos[1] + dz * scale, None)
+            if ui._mg_move_to(spec.plane, out, threshold=2.5, allow_fly=False, timeout=12.):
+                value = read()
+            if back:
+                ui._mg_move_to(spec.plane, (*here, None), threshold=1.5, allow_fly=False, timeout=12.)
     logger.info(f'T{spec.type:02d} pl={spec.id}: marker done {when}: {value}')
     return value
