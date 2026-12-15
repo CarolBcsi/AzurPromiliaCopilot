@@ -1133,6 +1133,7 @@ class KiboCatchUI(UI):
         sweep=None,
         use_plates=None,
         card_min_index=0,
+        step_up=True,
     ):
         """
         Catch the kibo in front of the player.
@@ -1142,6 +1143,8 @@ class KiboCatchUI(UI):
             reserve (int): Cards of a kind to keep
             throws (int): Throws at a kibo before giving up
             boss (bool): True for plate-less open-world boss/elite catching (`boss_aim_sweep`, `use_plates=False`)
+            step_up (bool): False to keep the card that `card` selects even when its rate is low. With
+                'cheapest' a rate under WILD_MIN_RATE otherwise moves up to a stronger white / green / blue card
             stop_on_escape (bool): True to exit star-link back to `page_main` with `'escaped'` immediately when a
                 card hits and breaks free (`hit_failed`), so the caller can re-check boss HP and shiny guard
 
@@ -1170,7 +1173,7 @@ class KiboCatchUI(UI):
         thrown_card = None
         card_min_index = max(0, int(card_min_index or 0))
         card_slot_index = card_min_index
-        card_can_upgrade = (not boss and card == 'cheapest')
+        card_can_upgrade = (not boss and card == 'cheapest' and step_up)
         card_upgrades = 0
         high_pitch = False
         pitch_leveled = False

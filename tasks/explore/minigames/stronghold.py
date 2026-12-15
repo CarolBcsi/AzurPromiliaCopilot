@@ -18,6 +18,18 @@ from tasks.map.keywords import WorldInteraction_30, WorldInteraction_120, WorldI
 from tasks.map.route.objects import load_objects
 from tasks.map.world.world import DONE, FAILED, SKIP
 
+# Levels of the guards as their bars showed them live. They are no constant of the tables: world_difficulty_obj_level
+# gives monster levels by the map's chosen difficulty and a strategy group no spawner of these camps names.
+# PL20091 12-15 01:03: three Lv.60 迅狼 at full HP while the squad fell to 2651/3973; PL20092 12-14 15:46: Lv.68 迅狼
+# nearly full after two bouts, squad at 2149/3904
+GUARD_LEVELS = {20091: 60, 20092: 68}
+# The squad's mean level may be this far under the guards' and still take the fight
+SQUAD_MARGIN = 5
+# Strongholds whose guards hover in view without ever attacking: the bout is provoked (stronghold_provoke.py)
+PROVOKE = (11024, 20093)
+PROVOKE_BOUTS = 3
+# Screenshots in a row with another kibo's plate beside a running challenge before it is left alone
+PAUSE_FRAMES = 3
 OCR_STRONGHOLD_GROUPS = Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS')
 OCR_STRONGHOLD_TREASURE = Ocr((138, 279, 180, 305), name='OCR_STRONGHOLD_TREASURE')
 
@@ -760,7 +772,43 @@ def _watch_local_guard(ui, spec, spawns, fix, cleared, deadline):
     return FAILED
 
 
+def _team_short(ui, spec):
+    """
+    Returns:
+        str: Why the active squad cannot take the stronghold's guards, '' if it can. Lifts by itself once the squad
+            read on 角色 (tasks/combat/squad_record.py) is within SQUAD_MARGIN of their level
+    """
+    from tasks.combat.squad_record import squad_levels
+
+    guard = GUARD_LEVELS[spec.id]
+    levels = squad_levels(ui.config)
+    if not levels:
+        return f'guards Lv.{guard}, the squad levels were not read on 角色 this week'
+    mean = sum(levels) / len(levels)
+    if mean + SQUAD_MARGIN < guard:
+        return f'guards Lv.{guard}, squad {levels} (mean {mean:.0f})'
+    return ''
+
+
+def _provoke(ui, spec, guards, deadline):
+    """Hovering guards of PL11024 / PL20093: one provoked bout at most per call, under stronghold_provoke's checks."""
+    if spec.id not in PROVOKE or game_lang() != 'cn' or time.monotonic() >= deadline - 10.:
+        return FAILED
+    from tasks.explore.minigames.stronghold_provoke import provoke_hovering
+
+    return provoke_hovering(ui, spec, lambda: _objectives(ui, spec, len(guards)), deadline)
+
+
 def clear_stronghold(ui, spec):
+    if spec.type == 29 and game_lang() == 'cn':
+        from tasks.explore.minigames.challenge_plates import challenge_gate
+
+        with challenge_gate(ui, spec):
+            return _clear_stronghold(ui, spec)
+    return _clear_stronghold(ui, spec)
+
+
+def _clear_stronghold(ui, spec):
     from tasks.combat.field import FIELD_ENGAGE
     from tasks.explore.minigames.camps import _close_plate
     from tasks.explore.minigames.stronghold_edge import guard_bout, guard_destination, upper_approach, upper_arrival
@@ -776,6 +824,11 @@ def clear_stronghold(ui, spec):
             or params.get('challengetag02') != 'puzzle_stronghold_chest'):
         return SKIP
     target = spec.object_world_pos(treasure[0])
+    if spec.id in GUARD_LEVELS and game_lang() == 'cn':
+        short = _team_short(ui, spec)
+        if short:
+            logger.warning(f'T29 pl={spec.id}: {short}; skipped until the squad is stronger')
+            return SKIP
     check_edge = spec.id in (20091, 20093, 20094) and game_lang() == 'cn'
     # PL11021's nest is on a different ledge. Restrict only the guard
     # stage, never a verified 1/1 return to the original treasure.
@@ -812,13 +865,33 @@ def clear_stronghold(ui, spec):
     local_review = False
     glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
     first_view = FirstView.for_site(spec) if game_lang() == 'cn' else None
+    paused = 0
+    provoked = 0
     for _ in ui.loop(skip_first=False, timeout=220.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
         guard_close = ridge or rechecked or lookout or road or reviewed or local_review
         if (ui.field_special_kibo() is not None or ui.field_kibo_plates()
                 or (guard_close and _close_plate(ui.device.image))):
-            return SKIP
+            # PL11020 05:06: two 焰火雀 attacking while the group's own 火花雀 stood by with its plate. Once the
+            # objective is confirmed, plates of the group's species are its members (challenge_plates.py).
+            gate = getattr(ui, '_mg_plate_gate', None)
+            if (gate is None or ui.appear(POPUP_CONFIRM)
+                    or not (ui.is_combo() or ui.is_auto_fighting() or enemy_bars(ui.device.image))):
+                return SKIP
+            if not gate.confirmed:
+                # The heading and the treasure row are templates: a wing over the counter (PL11020 05:06, 0/1 read
+                # as 01/1) does not hide that the objective runs
+                gate.hud(ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75) and ui.appear(MG_STRONGHOLD_TREASURE))
+            verdict = gate.verdict(ui)
+            paused = paused + 1 if verdict == 'pause' else 0
+            if verdict == 'stop' or paused >= PAUSE_FRAMES:
+                return SKIP
+            if verdict == 'pause':
+                previous = None
+                continue
+        else:
+            paused = 0
         if glow is None:
             state = _objectives(ui, spec, len(guards))
         else:
@@ -1046,13 +1119,28 @@ def clear_stronghold(ui, spec):
             # plateau before the field guard can intervene. Only the
             # ordinary objective loop can reacquire a live encounter.
             if first_view.sent is None or math.dist(fix.position, first_view.sent[1]) > .45:
-                return FAILED
+                # PL20093 03:45: the guard birds hovered with full HP and never attacked
+                outcome = _provoke(ui, spec, guards, deadline) if provoked < PROVOKE_BOUTS else FAILED
+                if outcome != 'fought':
+                    return outcome
+                provoked += 1
+                remaining.append(guard)
+                previous = None
+                continue
             watching, turned, previous = (guard, time.monotonic()), True, None
             continue
         if spec.id in (11024, 11025) and game_lang() == 'cn':
             from tasks.explore.minigames.stronghold_bank import observe_upper_guard
 
             outcome = observe_upper_guard(ui, spec, fix.position, guard, state, deadline)
+            if outcome == FAILED and spec.id == 11024 and provoked < PROVOKE_BOUTS:
+                # 12-15 01:00 / 02:22 / 03:02: the island birds hovered with full HP and never attacked
+                outcome = _provoke(ui, spec, guards, deadline)
+                if outcome == 'fought':
+                    provoked += 1
+                    remaining.append(guard)
+                    previous = None
+                    continue
             if outcome != 'watch':
                 return outcome
             watching, turned, previous = (guard, time.monotonic()), True, None
@@ -1073,4 +1161,5 @@ def clear_stronghold(ui, spec):
             turned = outcome == 'turned'
         watching = guard, time.monotonic()
         previous = None
-    return FAILED
+    # Time up while another kibo stood beside the challenge: it is left alone
+    return SKIP if paused else FAILED

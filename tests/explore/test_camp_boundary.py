@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from alasio.base.image.imfile import image_load
+from tasks.explore.minigames import camp_catch
 from tasks.combat.boss_catch import BOSS_HP_BAR, boss_active_layer_ratio, boss_hp_ratio
 from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import FieldCombat
@@ -13,6 +14,13 @@ from tasks.explore.minigames import camp_boundary, camps
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.runner import WorldMinigames
 from tasks.map.world.world import FAILED, SKIP
+
+
+@pytest.fixture(autouse=True)
+def guards_out_of_view(monkeypatch):
+    """PL20286's bats are catchable (camp_roster.KIBO_CHASER). The catch path found no guard tag in view or left the
+    chaser's fight to the bounded fight, so the ordinary approach goes on (catch_camp_guards returns None)."""
+    monkeypatch.setattr(camp_catch, 'catch_camp_guards', lambda *args: None)
 
 
 def _fix(position):

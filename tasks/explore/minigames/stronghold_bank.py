@@ -220,8 +220,13 @@ class _IslandGuard:
         return False
 
 
-def island_bout(ui, spec, timeout):
-    """Return control to the objective loop before the field controller's idle search."""
+def island_bout(ui, spec, timeout, provoke=False):
+    """
+    Return control to the objective loop before the field controller's idle search.
+
+    Args:
+        provoke (bool): Lock on to and attack the hovering guards to start the bout (stronghold_provoke.py)
+    """
     if (spec.id != 11024 or not _layout(spec) or not ui._has_nav_context() or not timeout > 0.
             or getattr(ui, '_mg_camp_pursuit', None) is not None):
         return FAILED
@@ -234,6 +239,8 @@ def island_bout(ui, spec, timeout):
         guard.previous = guard.observe(ui)
         if not guard.previous:
             return FAILED
+        if provoke:
+            return ui.field_fight(provoke=True, timeout=timeout, shiny_action='abort')
         return ui.field_fight(provoke=False, timeout=min(timeout, FIELD_ENGAGE - 1.), shiny_action='abort')
     except PursuitStopped as exc:
         ui.control_release()

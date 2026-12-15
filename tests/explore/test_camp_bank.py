@@ -8,6 +8,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
+from tasks.explore.minigames import camp_catch
 from tasks.chest.indicator import ChestIndicator
 from tasks.explore.minigames import camp_bank as bank
 from tasks.explore.minigames import camps
@@ -16,6 +17,13 @@ from tasks.explore.minigames.runner import WorldMinigames
 from tasks.map.keywords import WorldInteraction_23
 from tasks.map.route.walk import load_walk
 from tasks.map.world.world import DONE, FAILED, SKIP
+
+
+@pytest.fixture(autouse=True)
+def guards_out_of_view(monkeypatch):
+    """PL20286's bats are catchable (camp_roster.KIBO_CHASER). The catch path found no guard tag in view or left the
+    chaser's fight to the bounded fight, so the ordinary approach goes on (catch_camp_guards returns None)."""
+    monkeypatch.setattr(camp_catch, 'catch_camp_guards', lambda *args: None)
 
 
 @pytest.fixture

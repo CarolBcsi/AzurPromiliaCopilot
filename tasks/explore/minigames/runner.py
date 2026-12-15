@@ -202,6 +202,30 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     chest_count = 0
 
+    def field_kibo_plates(self):
+        """
+        Plates of kibo around the character. Inside a running T03 / T29 challenge whose objective is confirmed, the
+        plates of its own enemies, and plates without a readable tag, are left out (challenge_plates.py).
+        """
+        plates = super().field_kibo_plates()
+        gate = getattr(self, '_mg_plate_gate', None)
+        if plates and gate is not None:
+            plates = gate.filter(self, plates)
+        return plates
+
+    def field_special_kibo(self):
+        """
+        A special kibo known near. During a provoked T29 bout (stronghold_provoke.py) it ends the bout at once,
+        instead of FieldCombat's steps away and second look.
+        """
+        special = super().field_special_kibo()
+        if special is not None and getattr(self, '_mg_provoked', False):
+            from tasks.explore.minigames.camp_boundary import PursuitStopped
+
+            self.control_release()
+            raise PursuitStopped(f'special kibo {special} near the provoked bout', 'avoid')
+        return special
+
     @contextmanager
     def _brake_before_landing(self, metres):
         """Stop boosting early for just this approach, preserving stricter flight settings."""

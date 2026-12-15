@@ -96,6 +96,10 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
             if level:
                 cap = line.level_limit(player_level) if player_level else line.max_level
                 members.append(Member(line=line, level=level, exp=exp, cap=cap, index=row, team=True))
+        if members:
+            from tasks.combat.squad_record import squad_save
+
+            squad_save(self.config, [m.level for m in members])
         return members
 
     """

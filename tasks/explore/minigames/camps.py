@@ -18,6 +18,8 @@ from tasks.combat.enemy import enemy_bars
 from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
+# Seconds for camp_catch at a camp of wild kibo, before the ordinary 180 s
+CATCH_SECONDS = 330
 # 清除凶兽波次 2/3. The narrow slash frequently reads as a 1 on the grey screen (PL10096, PL20122).
 OCR_WAVE_CURRENT = Ocr((128, 247, 146, 276), name='OCR_WAVE_CURRENT')
 OCR_WAVE_TOTAL = Ocr((154, 247, 173, 276), name='OCR_WAVE_TOTAL')
@@ -39,7 +41,21 @@ def _protected(ui, labelled=False):
 
 
 def _close_plate(frame):
-    """PL10168: a nearby 柔风鹰 had a 34 px cyan ring, twice the usual plate size."""
+    """
+    PL10168: a nearby 柔风鹰 had a 34 px cyan ring, twice the usual plate size.
+
+    Inside a running T03 / T29 challenge whose objective is confirmed, a close plate whose tags all name its own
+    enemies, or none, does not count (challenge_plates.py).
+    """
+    if not _close_ring(frame):
+        return False
+    from tasks.explore.minigames.challenge_plates import active_gate
+
+    gate = active_gate()
+    return gate is None or gate.close(frame)
+
+
+def _close_ring(frame):
     if getattr(frame, 'shape', None) != (720, 1280, 3):
         return False
     r, g, b = cv2.split(frame[48:600, 148:1110])
@@ -164,6 +180,7 @@ def _observe(ui, waves, opening=False, arrival=False, spec=None):
             previous = None
             clear_frames = 0
             continue
+        gate = getattr(ui, '_mg_plate_gate', None) if waves else None
         if waves:
             pair_spec = spec if opening and waves == 3 and (pair_seen or previous == ('quiet', 0)) else None
             landing = None
@@ -182,6 +199,20 @@ def _observe(ui, waves, opening=False, arrival=False, spec=None):
                 previous = None
                 blocked = True
                 continue
+            if (guard == SKIP and gate is not None and not ui.appear(POPUP_CONFIRM)
+                    and (ui.is_combo() or ui.is_auto_fighting() or enemy_bars(ui.device.image))):
+                # PL20128 06:24:57: 0/3 with Lv.61 凶兽 fighting around, a 0.70 icon match left mid-wave. Once the
+                # objective is confirmed, plates of the wave's own enemies are no wild kibo (challenge_plates.py).
+                # Quiet glints of the landing (PL20126, PL20128 openings) keep their own checks above.
+                if not gate.confirmed:
+                    gate.hud(wave_hud(ui, waves) is not None)
+                verdict = gate.verdict(ui)
+                if verdict == 'clear':
+                    guard = None
+                elif verdict == 'pause':
+                    previous = None
+                    blocked = True
+                    continue
             if guard == SKIP:
                 logger.warning('T03: protected kibo or plate detected, leaving')
                 return SKIP, None
@@ -279,6 +310,20 @@ def _observe(ui, waves, opening=False, arrival=False, spec=None):
             return state
         previous = state
     return (SKIP if blocked else FAILED), None
+
+
+def wave_hud(ui, waves):
+    """
+    Returns:
+        int | None: Waves cleared on the 清除凶兽波次 objective, None without a whole reading of it
+    """
+    if not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.75):
+        return None
+    current = OCR_WAVE_CURRENT.ocr_single_line(ui.device.image).strip()
+    total = OCR_WAVE_TOTAL.ocr_single_line(ui.device.image).strip()
+    if total != str(waves) or not current.isdecimal() or int(current) > waves:
+        return None
+    return int(current)
 
 
 def _position(ui):
@@ -1175,6 +1220,15 @@ def _camp_fight(ui, spec, guard, timeout):
 
 
 def clear_camp(ui, spec):
+    if spec.type == 3 and game_lang() == 'cn':
+        from tasks.explore.minigames.challenge_plates import challenge_gate
+
+        with challenge_gate(ui, spec):
+            return _clear_camp(ui, spec)
+    return _clear_camp(ui, spec)
+
+
+def _clear_camp(ui, spec):
     guards = _guards(spec)
     chests = spec.objects_by_spawner(50030)
     if not guards or len(chests) != 1:
@@ -1183,11 +1237,16 @@ def clear_camp(ui, spec):
     waves = len(guards) if spec.type == 3 else 0
     interval = float(spec.parsed_params().get('waveIntervals', 0))
     checking_lid = False
+    roster = None
+    if spec.type == 12 and game_lang() == 'cn':
+        from tasks.explore.minigames.camp_roster import camp_roster
+
+        roster = camp_roster(spec)
     if (spec.id == 20307 and spec.type == 12 and spec.plane == 101000 and game_lang() == 'cn'
             and len(guards) == 1 and not spec.is_three_star):
         from tasks.explore.minigames.camp_chest import prepare_camp_arrival
 
-        outcome = prepare_camp_arrival(ui, spec, reward)
+        outcome = prepare_camp_arrival(ui, spec, reward, catchable=roster is not None and roster.catchable)
         if outcome == 'combat':
             checking_lid = True
         elif outcome is not None:
@@ -1197,6 +1256,16 @@ def clear_camp(ui, spec):
     # PL10096 and PL20122 were still at 2/3 after 100 s. A nearby
     # elite at PL20323 cannot be attributed to the group by elapsed time.
     deadline = time.monotonic() + (300 if waves else 180)
+    if roster is not None and roster.catchable and not checking_lid:
+        # Wild kibo guard the chest: 星结 them, never an attack (camp_catch.py). PL20286's one chasing
+        # bat goes on to the bounded fight below if it starts one.
+        from tasks.explore.minigames.camp_catch import catch_camp_guards
+
+        # Up to three star-link visits, each with two tag readings and a big-map view, then the ordinary approach.
+        outcome = catch_camp_guards(ui, spec, roster, reward, guards[0], time.monotonic() + CATCH_SECONDS)
+        if outcome is not None:
+            return outcome
+        deadline = time.monotonic() + 180
     checked = set()
     fights = 0
     last_win = False

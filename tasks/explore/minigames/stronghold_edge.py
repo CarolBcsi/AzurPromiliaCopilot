@@ -17,6 +17,7 @@ from tasks.explore.minigames.camp_boundary import PursuitStopped
 from tasks.explore.minigames.camps import _close_plate, _protected
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.control.waypoint import GotoController
+from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED
 
@@ -26,6 +27,7 @@ PLATEAU = (884., 1123.23)
 WOLVES = ((657.686, 1080.645), (669.57, 1095.55), (635.69, 1067.11))
 WEST_STAND = (637.56, 1068.75, 273.24)
 RIDGE = (-487.69, 130.3)
+NEST_11021 = (-489.2, 139.3)
 SITES = {20094: (UPPER,), 20093: (PLATEAU,), 20091: WOLVES, 11021: (RIDGE,)}
 
 
@@ -49,17 +51,62 @@ def _walk(ui, spec):
     return walk
 
 
+# Floor of each fenced shelf, metres, and how far a layer may be from it
+SHELF = {11021: (159.2, .65), 20093: (214.66, 1.25), 20094: (268.47, 1.25)}
+# Samples around a fix, metres apart, how many must show the shelf where the mesh has a hole, and how far their
+# layers may be from the shelf floor: the 11021 nest ledge slopes from 158.4 to 160.7 m, its floor below is 139 m
+RING = 1.5
+RING_SHELF = 4
+RING_TOLERANCE = 1.6
+
+
+def _layers(mesh, point):
+    layers = [t for t in mesh.candidates(point) if mesh.contains(t, point)]
+    if any(mesh.tags[t] == WATER_TAG for t in layers):
+        return None
+    return [float(mesh.height(t, point)) for t in layers]
+
+
+def _shelf(mesh, point, pid):
+    """
+    The shelf floor under a fix, None if the fix is not on the shelf.
+
+    PL11021 00:59: at (-490.83, 133.47) the 159.36 m shelf overhangs a 139.33 m floor, and a single floor of the
+    point was required. 20:21, beside the nest at (-485.82, 137.16), the mesh has only the 139.42 m floor; five of
+    the nine samples 1.5 m around it are on the shelf. PL20093 02:59: (884.96, 1126.32) on visible grass has only
+    186.95 m, six of nine samples around it are on the 214.66 m plateau. A real step off a shelf (PL11021 15:25:38,
+    (-480.23, 124.92), only 156.67 m) has no shelf layer at the point nor around it.
+    """
+    expected, tolerance = SHELF[pid]
+    heights = _layers(mesh, point)
+    if heights is None:
+        return None
+    near = [y for y in heights if abs(y - expected) <= tolerance]
+    if near:
+        return min(near, key=lambda y: abs(y - expected))
+    ring = 0
+    for dx in (-RING, 0., RING):
+        for dz in (-RING, 0., RING):
+            around = _layers(mesh, (point[0] + dx, point[1] + dz)) or []
+            ring += any(abs(y - expected) <= max(tolerance, RING_TOLERANCE) for y in around)
+    return expected if ring >= RING_SHELF else None
+
+
 def _upper(mesh, point, pid):
     if point is None or not all(map(math.isfinite, point)):
         return False
-    y = _floor(mesh, point)
+    if pid in SHELF:
+        y = _shelf(mesh, point, pid)
+    else:
+        y = _floor(mesh, point)
     if y is None:
         return False
     if pid == 11021:
         # 15:25:38: the southeast step left the 159.2 m shelf. At
         # (-480.23,124.92) the only floor is 156.67 m. The intervening
         # wall has no mesh, even at the final fix (-482.41,126.52).
-        return math.dist(point, RIDGE) <= 5.5 and abs(y - 159.2) <= .65
+        # 20:21 the guards fought at the nest, 7.1 m from the ridge spawn and 3.9 m from the nest.
+        return math.dist(point, RIDGE) <= 5.5 or math.dist(point, NEST_11021) <= 4.5
     if pid == 20091:
         # 05:16:49: the HUD still showed the nest at 31m from the
         # closest guard but only 3m from group 6030. Its patrol and
@@ -83,8 +130,9 @@ def _local(ui, walk, fix, pid):
             or not _upper(walk.mesh, fix.position, pid) or ui.nav_gate_at(fix.plane, fix.position)):
         return False
     if pid == 11021:
+        # The minimap cannot tell the shelf from the floor 20 m under it: the tracked height must be the shelf's
         tracked = ui.nav_height_here(fix.position)
-        if tracked is None or not abs(tracked - _floor(walk.mesh, fix.position)) <= 1.25:
+        if tracked is None or not abs(tracked - SHELF[pid][0]) <= 1.25:
             return False
     return True
 
@@ -133,8 +181,10 @@ def _clear(ui, walk, start, end, pid):
     for point in _samples(start, end, .35):
         if not _upper(walk.mesh, point, pid) or (pid == 11021 and ui.nav_gate_at(100000, point)):
             return False
+        # A lane needs one floor at every step: _upper() lets a fight stand over an overhang or a hole of the mesh,
+        # never walk across one
         y = _floor(walk.mesh, point)
-        if last is None or abs(y - last) > .5:
+        if y is None or last is None or abs(y - last) > .5:
             return False
         last = y
     return True
@@ -309,11 +359,12 @@ class _Edge:
         if not reviewing:
             self.plateau_view = None
             self.missing = None
-        if min(math.dist(fix.position, p) for p in SITES[self.pid]) > (10. if self.pid == 20091 else 6.):
-            raise PursuitStopped('insufficient room for the next displacement')
+        room = min(math.dist(fix.position, p) for p in SITES[self.pid]) <= (10. if self.pid == 20091 else 6.)
         # Match the existing 0.6s field_far_walk heading. Authorise no
         # extra movement and reserve room for the release and coast.
         if all(ENEMY_TOP_BAR_Y < b.y < 300 and b.h <= FAR_BAR_HEIGHT for b in bars):
+            if not room:
+                raise PursuitStopped('insufficient room for the next displacement')
             if fix.camera is None or not math.isfinite(fix.camera):
                 raise PursuitStopped('unknown pursuit heading')
             dx = max(-1., min(1., (bars[0].center[0] - 640) / 320.))
@@ -377,12 +428,20 @@ class _NestGuard:
         return False
 
 
-def guard_bout(ui, spec, timeout):
-    """Leave other sites unchanged. The normal field controller retains all of its own protections."""
+def guard_bout(ui, spec, timeout, provoke=False):
+    """
+    Leave other sites unchanged. The normal field controller retains all of its own protections.
+
+    Args:
+        provoke (bool): Start the fight with the challenge's own hovering guards (stronghold_provoke.py), PL11024
+            and the fenced sites only
+    """
     if spec.id == 11024 and game_lang() == 'cn':
         from tasks.explore.minigames.stronghold_bank import island_bout
 
-        return island_bout(ui, spec, timeout)
+        return island_bout(ui, spec, timeout, provoke=provoke)
+    if provoke and (spec.id not in SITES or game_lang() != 'cn'):
+        return FAILED
     if spec.id == 11015 and game_lang() == 'cn':
         if spec != minigame_spec(11015) or getattr(ui, '_mg_camp_pursuit', None) is not None:
             return FAILED
@@ -419,9 +478,9 @@ def guard_bout(ui, spec, timeout):
         # On PL20091 and PL20093 a live encounter on the current cached
         # screenshot can keep its existing time allowance under the guard.
         if (spec.id == 20094 or not ui.device.has_cached_screenshot()
-                or not (ui.is_field_combat() or ui.is_combo())):
+                or not (ui.is_field_combat() or ui.is_combo())) and not provoke:
             timeout = min(timeout, FIELD_ENGAGE - 1.)
-        return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
+        return ui.field_fight(provoke=provoke, timeout=timeout, shiny_action='abort')
     except PursuitStopped as exc:
         ui.control_release()
         ui.device.screenshot_interval_set()
