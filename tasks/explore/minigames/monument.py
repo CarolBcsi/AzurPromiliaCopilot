@@ -820,6 +820,10 @@ class MonumentSquare:
         if self.guard_groups():
             # Come back to the same landing: the approach of PL20389 starts from its northern pad.
             arrival = self.ui.minimap.position
+            if arrival is not None:
+                # _mg_move_to takes a 3-D point: the landing pad's floor, else the board's own height.
+                floor = self.ui.nav_height_here(arrival)
+                arrival = (*arrival[:2], self.spec.pos[2] if floor is None else floor)
             if not self._clear_guards() or arrival is None or not self._walk(arrival, threshold=.8):
                 logger.warning(f'T13 pl={self.spec.id}: the enemies by the board are still there')
                 return FAILED

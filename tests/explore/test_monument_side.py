@@ -117,9 +117,11 @@ def test_pl20389_beats_the_elite_by_the_board_before_the_start(monkeypatch):
     events = []
     pad = (987.0, 1378.12)
     ui = SimpleNamespace(minimap=SimpleNamespace(position=pad), _mg_dismount=lambda: None,
-                         field_special_kibo=lambda: None)
+                         field_special_kibo=lambda: None, nav_height_here=lambda _: None)
 
     def move(plane, point, **kw):
+        # _mg_move_to unpacks (x, z, y): the walk back to the pad crashed live with a 2-D point (12-15 wave 6).
+        assert len(point) == 3
         events.append(('move', tuple(round(c, 1) for c in point[:2]), kw['allow_fly']))
         ui.minimap.position = point[:2]
         return True
@@ -143,7 +145,7 @@ def test_pl20389_never_starts_when_the_guard_fight_is_left(monkeypatch):
     starts = []
     ui = SimpleNamespace(minimap=SimpleNamespace(position=(987.0, 1378.12)), _mg_dismount=lambda: None,
                          field_special_kibo=lambda: None, _mg_move_to=lambda *a, **k: True,
-                         field_fight=lambda **kw: 'retreat')
+                         field_fight=lambda **kw: 'retreat', nav_height_here=lambda _: 171.)
     board = monument.MonumentSquare(ui, spec)
     board._pose = lambda *a, **k: starts.append(a) or True
     assert board.run(solve_t13_monument_square(spec)) == FAILED
