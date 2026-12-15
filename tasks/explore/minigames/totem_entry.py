@@ -316,14 +316,17 @@ def _east_distance(row):
 def _build_row_in_reach(ui, spec, base):
     """
     16:10 (wave 13a): at (-277.5,-506.6), 1.1 m from the base, the hero faced away and no row came at all.
-    When nothing is offered, face the base once with a short step and read again.
+    When nothing is offered, walk in, face the base once with a short step and read again.
     """
     seen = []
     if _read_build(ui, spec, base, seen):
         return True
     if seen or not ui.is_in_main():
         return False
-    logger.info(f'T16 pl={spec.id}: no row by the base, facing it')
+    # 20:56 (mg-altar7): a drop landing 1.76 m off showed no row at all with the earlier round's tower
+    # standing, and the facing step is a no-op beyond 1.6 m. Walk in to ~1 m first, then face the base.
+    logger.info(f'T16 pl={spec.id}: no row by the base, walking in and facing it')
+    ui._mg_move_to(spec.plane, base, threshold=1.0, allow_fly=False, timeout=8.)
     ui._mg_face_nearby(base)
     return _read_build(ui, spec, base, seen)
 

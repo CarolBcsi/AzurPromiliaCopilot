@@ -47,7 +47,9 @@ OCR_ALTAR_GOALS = Ocr((22, 246, 403, 376), name='OCR_ALTAR_GOALS')
 OCR_ALTAR_ROWS_CN = Ocr((15, 244, 258, 330), name='OCR_ALTAR_ROWS_CN')
 OCR_ALTAR_DISTANCE = Ocr((919, 194, 1058, 262), name='OCR_ALTAR_DISTANCE')
 OCR_ALTAR_GUARD_CN = GuardFraction((195, 280, 229, 294), name='OCR_ALTAR_GUARD_CN')
-REPAIR = ('修复', '修复石柱')
+# 21:02:22 (mg-altar7) PL12063: after all nine pads the child pillar offered 修复图腾 and the counter stayed
+# 0/1 until it is pressed; the exact list missed it and the visit gave the challenge up.
+REPAIR = ('修复', '修复石柱', '修复图腾')
 START_ALTAR = ('调查', '开启玩法', '开启挑战', '开启')
 RINGS = ('上层', '中层', '下层')
 # CN words. A plain repair is also an individual goal (e.g. PL10209).
@@ -683,6 +685,77 @@ def _open_rings(ui, spec, pos):
     return False
 
 
+def _investigate(ui, spec, pos):
+    """Tap the sole 调查 row read twice at the same place beside `pos`. Other rows are never touched."""
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(4., count=4)):
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _active(ui):
+            return False
+        rows = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+        looks = [r for r in rows if (r.ocr_text or '').strip() == '调查']
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (len(looks) != 1 or fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(fix.position, pos[:2]) > 2.8):
+            previous = None
+            continue
+        row = looks[0]
+        if previous is not None and math.dist(previous, row.center) <= 6.:
+            logger.info(f'T14 pl={spec.id}: investigating the guard pillar at {fix.position}')
+            ui.device.click(row.button)
+            ui._mg_settle(.85)
+            return True
+        previous = row.center
+    return False
+
+
+def _guard_child(ui, child, before, goals):
+    """
+    击败守卫怪物 (PL10216 of 10194, PL10213 of 10202): the child is a sign pillar (spawner 30100) and two guard
+    groups (99010) a few metres off. 20:59-21:00 (mg-altar7): a flight landed 2.1 m from the 10216 sign and the
+    bespoke stance check (camera 263±10, 0.4 m of one measured spot) waited out its 9 s and gave the challenge
+    up. Walk to the sign, face it, 调查 it once, then go to each guard spot and fight what is there; the
+    caller then reads the parent counter and presses the pillar's repair row. Special kibo abort the fight
+    (field_fight); plain plates are not attacked.
+    """
+    from tasks.map.resource.resource import bearing
+
+    signs = child.objects_by_spawner(30100)
+    groups = [child.object_world_pos(o) for o in child.objects_by_spawner(99010)]
+    if len(signs) != 1:
+        return SKIP
+    sign = child.object_world_pos(signs[0])
+    if not _walk(ui, child, sign, radius=1.4):
+        return FAILED
+    ui._mg_face_nearby(sign)
+    if not _investigate(ui, child, sign):
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if fix.position is not None:
+            ui.camera_set(bearing(fix.position, sign), threshold=15, trials=2)
+        if not _investigate(ui, child, sign):
+            # The guards may already be out (a retry after a lost fight): the fights below still apply.
+            logger.info(f'T14 pl={child.id}: no 调查 at the guard pillar, looking for the guards')
+    for spot in sorted(groups, key=lambda g: math.dist(g[:2], sign[:2])):
+        if _count(ui, wait=1.5, goals=goals) == before + 1:
+            return DONE
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
+            return FAILED
+        if not ui.is_field_combat():
+            ui._mg_move_to(child.plane, spot, threshold=3., allow_fly=False, timeout=12.)
+        if ui.field_special_kibo() is not None:
+            return SKIP
+        result = ui.field_fight(timeout=90, provoke=True, shiny_action='abort')
+        logger.info(f'T14 pl={child.id}: guard spot {spot[:2]} fight {result}')
+        if result in ('shiny', 'shiny_starlink', 'avoid'):
+            return SKIP
+        if result not in ('win', 'none'):
+            return FAILED
+    # As on the pad board (修复图腾 after the ninth pad), the pillar's own repair row follows; the caller
+    # reads the counter and presses it.
+    return DONE
+
+
 def _rotary(ui, spec, pos, before, goals=()):
     """Without a live response to a turn, never continue through the remaining combinations."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
@@ -800,18 +873,7 @@ def _child(ui, child, before, goals=()):
     if child.objects_by_spawner(99010):
         if ui.field_special_kibo() is not None:
             return SKIP
-        if child.id == 10213 and game_lang() == 'cn':
-            from tasks.explore.minigames.altar_guard import guard_child
-
-            return guard_child(ui, child, before, goals)
-        if child.id == 10216 and game_lang() == 'cn':
-            from tasks.explore.minigames.altar_shelf import shelf_guard
-
-            return shelf_guard(ui, child, before, goals)
-        result = ui.field_fight(timeout=90, provoke=False, shiny_action='abort')
-        if result in ('shiny', 'shiny_starlink', 'avoid'):
-            return SKIP
-        return DONE if result == 'win' else FAILED
+        return _guard_child(ui, child, before, goals)
     # Both spawners use blueprint 300088 and altar_organ_03/06 (列序石柱).
     # Never attack them or cast an unrelated Kibo puzzle ability.
     pillars = child.objects_by_spawner(6021530, 6040900)
@@ -879,12 +941,7 @@ def altar(ui, spec: MinigameSpec):
         for before, child in enumerate(pending, start=count):
             pillar = child.object_world_pos(child.objects_by_spawner(30100)[0])
             logger.info(f'T14 pl={spec.id}: child {child.id} at {pillar}, {before}/3')
-            arrival = None
-            if spec.id == 10202 and child.id == 10213 and before == 0 and game_lang() == 'cn':
-                from tasks.explore.minigames.altar_guard import approach_guard
-
-                arrival = approach_guard(ui, child, pillar)
-            if arrival is False or (arrival is None and not _walk(ui, child, pillar, 2.5)):
+            if not _walk(ui, child, pillar, 2.5):
                 return FAILED
             if _count(ui, goals=goals) != before:
                 return FAILED

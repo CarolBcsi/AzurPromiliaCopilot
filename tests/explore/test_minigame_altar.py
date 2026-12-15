@@ -36,6 +36,8 @@ def _ui(spec):
     ui._mg_settle = lambda *a: None
     ui._mg_dismount = lambda: None
     ui._mg_claim_all_rewards = MagicMock(return_value=DONE)
+    ui._mg_face_nearby = MagicMock()
+    ui.camera_set = MagicMock()
 
     def move(plane, pos, **kw):
         ui.moves.append(pos)
@@ -202,10 +204,60 @@ def test_t14_no_blind_attacks_or_puzzle_casts_at_rotary_pillars(owner, child_id,
     assert not ui.clicks
 
 
-@pytest.mark.parametrize('result, expected', [('none', FAILED), ('timeout', FAILED), ('avoid', SKIP), ('shiny', SKIP)])
-def test_t14_guard_result_is_checked(result, expected):
-    spec = minigame_spec(10200)
+def _guard_ui(monkeypatch, spec, rows, counts):
     ui = _ui(spec)
+    counts = iter(counts)
+    monkeypatch.setattr(altar, '_count', lambda *a, **k: next(counts, 0))
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows)
+    return ui
+
+
+def test_t14_guard_child_investigates_once_then_fights_at_each_spot(monkeypatch):
+    """20:59-21:00 (mg-altar7): PL10216 landed 2.1 m off; walk in, 调查 once, fight at the guard spots."""
+    spec = minigame_spec(10194)
+    child = child_playable_spec(spec, 10216)
+    ui = _guard_ui(monkeypatch, spec, [_row('调查')], [0, 0])
+    assert altar._child(ui, child, 0) == DONE
+    assert ui.clicks == ['调查']
+    sign = child.object_world_pos(child.objects_by_spawner(30100)[0])
+    spots = sorted((child.object_world_pos(o) for o in child.objects_by_spawner(99010)),
+                   key=lambda g: math.dist(g[:2], sign[:2]))
+    assert ui.moves == [sign, *spots]
+    assert ui.field_fight.call_count == 2
+    ui.field_fight.assert_called_with(timeout=90, provoke=True, shiny_action='abort')
+
+
+def test_t14_guard_child_stops_once_the_counter_moves(monkeypatch):
+    spec = minigame_spec(10200)
+    ui = _guard_ui(monkeypatch, spec, [_row('调查')], [0, 2])
+    assert altar._child(ui, child_playable_spec(spec, 10208), 1) == DONE
+    assert ui.field_fight.call_count == 1
+
+
+@pytest.mark.parametrize('rows', [[], [_row('调查'), _row('调查', (805, 420))], [_row('采集')]])
+def test_t14_guard_child_taps_only_a_sole_investigation(monkeypatch, rows):
+    spec = minigame_spec(10202)
+    ui = _guard_ui(monkeypatch, spec, rows, [0, 0, 0])
+    assert altar._child(ui, child_playable_spec(spec, 10213), 0) == DONE
+    assert not ui.clicks
+    assert ui.field_fight.call_count == 2
+
+
+@pytest.mark.parametrize('result, expected', [('avoid', SKIP), ('shiny', SKIP), ('retreat', FAILED),
+                                              ('timeout', FAILED)])
+def test_t14_guard_result_is_checked(monkeypatch, result, expected):
+    spec = minigame_spec(10200)
+    ui = _guard_ui(monkeypatch, spec, [_row('调查')], [0, 0, 0])
     ui.field_fight.return_value = result
     assert altar._child(ui, child_playable_spec(spec, 10208), 1) == expected
-    ui.field_fight.assert_called_once_with(timeout=90, provoke=False, shiny_action='abort')
+    ui.field_fight.assert_called_once_with(timeout=90, provoke=True, shiny_action='abort')
+
+
+def test_t14_guard_child_leaves_for_a_special_kibo(monkeypatch):
+    spec = minigame_spec(10200)
+    ui = _guard_ui(monkeypatch, spec, [_row('调查')], [0, 0, 0])
+    ui.field_special_kibo = lambda: 'special'
+    assert altar._child(ui, child_playable_spec(spec, 10208), 1) == SKIP
+    ui.field_fight.assert_not_called()
+
+

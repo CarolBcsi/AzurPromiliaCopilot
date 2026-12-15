@@ -134,23 +134,25 @@ def face_east_side(ui, spec, pillar, here):
         if rows and (len(rows) != 1 or rows[0].ocr_text.strip() != '开启' or not rows[0].score >= .94
                      or math.dist(rows[0].center, (808, 364)) > 8.):
             return False
+        if rows:
+            # 20:57:46-47 (mg-altar7): 开启 stood in its slot on two reads, but the stance checks below
+            # (a static view is not "settled") refused it. The prompt is the game's word that the pillar is in
+            # reach: hand it to the activation routine, which reads it twice before the tap.
+            return True
         aim = bearing(p, pillar)
         error = abs(angle_diff(aim, rotation))
         if origin is not None:
             if math.dist(origin, p) > .32 or not _east_floor(ui, walk, origin, p, pillar):
                 return False
-            if not rows or not error <= 25.:
-                previous = None
-                continue
-        elif not rows and not error >= 45.:
+            # After the turn only the prompt (returned above) ends the wait.
+            previous = None
+            continue
+        if not error >= 45.:
             return False
         view = _stair_view(image)
         if (previous and .1 <= stamp-previous[0] <= 2.5 and math.dist(previous[1], p) <= .16
                 and abs(angle_diff(previous[2], inner)) <= 5. and abs(angle_diff(previous[3], rotation)) <= 6.
-                and bool(rows) == previous[4] and _settled(previous[5], view)):
-            if rows:
-                # The ordinary activation routine must still read the row twice.
-                return image is ui.device.image and time.monotonic() - stamp <= 1.5
+                and _settled(previous[4], view)):
             for delta in (-10., 0., 10.):
                 yaw = math.radians(aim + delta)
                 end = p[0] + .36 * math.sin(yaw), p[1] + .36 * math.cos(yaw)
@@ -163,7 +165,7 @@ def face_east_side(ui, spec, pillar, here):
             continue
         if image is not ui.device.image or time.monotonic() - stamp > 1.5:
             return False
-        previous = stamp, p, inner, rotation, bool(rows), view
+        previous = stamp, p, inner, rotation, view
     return False
 
 
