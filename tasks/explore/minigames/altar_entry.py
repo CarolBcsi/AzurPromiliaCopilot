@@ -198,7 +198,11 @@ def _walk_stairs(ui, spec, walk, initial):
                 if seen is not None and math.dist(seen, row.center) <= 8.:
                     logger.info('T14 pl=12062: 开启 in reach on the stairs, opening there')
                     ui.device.click(row.button)
-                    ui._mg_settle(.85)
+                    # 10:50 (wave 7b): the challenge header came ~2 s after the tap; read at .85 s the altar
+                    # still looked unopened and pressed again into an active challenge. Wait for it.
+                    for _ in ui.loop(skip_first=True, timeout=Timer(5., count=3)):
+                        if _active(ui):
+                            break
                     return True
                 seen = row.center
                 continue

@@ -282,17 +282,21 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
 def _quiet_entrance(ui, plates=True):
     """PL10145: nearby wolves hit the player without triggering the auto-combat banner."""
     from tasks.combat.enemy import enemy_bars
-    from tasks.explore.minigames.camps import _close_plate, _protected
+    from tasks.explore.minigames.camps import _close_plate
 
     if not (ui.device.image is not None and ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
             and not ui.is_field_combat() and not ui.is_auto_fighting() and not ui.is_combo()
             and not ui.is_flying() and not ui.is_mounted() and not enemy_bars(ui.device.image)
             and not _close_plate(ui.device.image)):
         return False
-    if plates:
-        return not _protected(ui, labelled=True)
-    # Only the far plates may still be in view. A special kibo still stops everything.
-    return ui.field_special_kibo() is None
+    # 10:41 (wave 7b) PL10199: after the turn the 加杜 herd plate (Lv.14) was still in view and the press
+    # refused. Opening a pillar attacks nothing (coordinator, as the stacking entries and d50de867): a plain
+    # wild plate is logged, a special kibo, an enemy bar or a close plate still stops it.
+    if ui.field_special_kibo() is not None:
+        return False
+    if plates and ui.field_kibo_plates():
+        logger.info('T14: passive wild kibo plate in view, interaction only')
+    return True
 
 
 def _without_tracked_marker(rows, entrance=12062, image=None):
@@ -327,6 +331,17 @@ def _without_tracked_marker(rows, entrance=12062, image=None):
     return [action]
 
 
+def _without_plates(rows):
+    """
+    PL10200 10:45 (wave 7b): a wandering Lv.23 雾球蛙 put its plate ('Lv.23' over its name, 10-12 px apart)
+    into the interaction column on 7 of 8 frames beside a steady 开启 at (808,364). A plate is not an action.
+    """
+    levels = [r for r in rows if re.match(r'Lv\.?\d', (r.ocr_text or '').strip())]
+    names = [r for r in rows if r not in levels and any(
+        0 < r.center[1] - lv.center[1] <= 20 and abs(r.center[0] - lv.center[0]) <= 15 for lv in levels)]
+    return [r for r in rows if r not in levels and r not in names]
+
+
 def _press(ui, pos, labels, *, layer=None, entrance=None):
     """Require one exact stable action at a stationary position. Never substitute a different layer."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
@@ -358,6 +373,8 @@ def _press(ui, pos, labels, *, layer=None, entrance=None):
             if measured is not None:
                 action, marker = measured
                 detected = [action]
+        if labels == START_ALTAR and len(detected) > 1:
+            detected = _without_plates(detected)
         if labels == START_ALTAR and entrance in (10199, 12062) and len(detected) != 1:
             from tasks.explore.minigames.cage_route import _floor
 
@@ -439,14 +456,20 @@ def _from_stand(ui, spec, position, labels, entrance):
     if (fix.plane != spec.plane or fix.position is None or not getattr(fix, 'local', False)
             or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, stand) > 4.):
         return False
-    if math.dist(fix.position, stand) > .4:
+    # 10:43 (wave 7b): from (276.9,-319.4) east of the plinth the walk stalled, jumped and slid to
+    # (273.34,-318.52), .78 m past the stand when the six seconds ran out. Walk once more if needed.
+    for _ in range(2):
+        if math.dist(fix.position, stand) <= .4:
+            break
         ui._mg_move_to(spec.plane, (*stand, position[2]), threshold=.35, speed='walk', allow_fly=False, timeout=6.)
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _quiet_entrance(ui):
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.plane != spec.plane or fix.position is None or not getattr(fix, 'local', False)
-                or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, stand) > .6):
+                or fix.similarity < .68 or fix.inlier < .42):
             return False
+    if math.dist(fix.position, stand) > .6:
+        return False
     if _press(ui, position, labels, entrance=entrance):
         return True
     ui.camera_set(bearing(fix.position, position), threshold=15, trials=2)
@@ -475,9 +498,10 @@ def _interact_at_pillar(ui, spec, position, labels):
     if spec.id == 10202 and labels == START_ALTAR and game_lang() == 'cn':
         from tasks.explore.minigames.altar_main_side import open_from_south
 
-        handled = open_from_south(ui, spec, position)
-        if handled is not None:
-            return handled
+        # 10:49 (wave 7b): the south routine refused at (207.9,277.7) and the visit ended there. Only its
+        # tap ends the visit; otherwise go on to the verified east stand below.
+        if open_from_south(ui, spec, position):
+            return True
     entrance = (spec.id if spec.type == 14 and spec.plane == 100000
                 and labels == START_ALTAR and game_lang() == 'cn' else None)
     guarded = entrance is not None
@@ -614,10 +638,12 @@ def _rotary(ui, spec, pos, before, goals=()):
     for layer in T14_PILLAR_HAMILTONIAN:
         if not _press(ui, pos, RINGS, layer=layer):
             return FAILED
-        # Require a full disappearance/reappearance cycle before another turn. A lone
-        # missed OCR read must not advance the sequence.
+        # Either the controls leave and come back, or (PL10210 10:47 wave 7b) they stay while the layer
+        # turns: its glyph changed between frames 5849097238 and 5849098167 with the rows in place. Give the
+        # turn 1.2 s, then read the parent's counter before the next layer.
         absent = 0
-        for _ in ui.loop(skip_first=False, timeout=Timer(3.5)):
+        turned = Timer(1.2).start()
+        for _ in ui.loop(skip_first=False, timeout=Timer(4.5)):
             if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or not _active(ui):
                 return FAILED
             labels = {r.ocr_text.strip() for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image)}
@@ -625,7 +651,9 @@ def _rotary(ui, spec, pos, before, goals=()):
                 absent += 1
                 if absent >= 2 and _count(ui, wait=1.5, goals=goals) == before + 1:
                     return DONE
-            elif absent >= 2 and labels.issuperset(RINGS):
+            elif labels.issuperset(RINGS) and (absent >= 2 or turned.reached()):
+                if absent < 2 and _count(ui, wait=1.5, goals=goals) == before + 1:
+                    return DONE
                 break
             else:
                 absent = 0
@@ -730,8 +758,14 @@ def altar(ui, spec: MinigameSpec):
         return FAILED
     entered = not _active(ui)
     if entered:
-        if (not _interact_at_pillar(ui, spec, origin, START_ALTAR)
-                and not (_entrance_fight(ui, spec, origin) and _interact_at_pillar(ui, spec, origin, START_ALTAR))):
+        opened = _interact_at_pillar(ui, spec, origin, START_ALTAR)
+        # 10:42 (wave 7b): the pack circled behind the pillar, the fight saw nothing for 5 s and ended 'win',
+        # and the wolves bit again before the second press. Answer up to three waves.
+        for _ in range(3):
+            if opened or not _entrance_fight(ui, spec, origin):
+                break
+            opened = _interact_at_pillar(ui, spec, origin, START_ALTAR)
+        if not opened:
             return FAILED
         if not ui.is_in_main():
             ui._mg_dismiss_intro(start_drawer=True)

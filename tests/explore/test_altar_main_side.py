@@ -123,7 +123,7 @@ def test_165853_too_close_with_the_arrow_already_pointing_north(field, bad):
 
     def changes(i):
         if bad == 'plate' and i:
-            ui.field_kibo_plates.return_value = ['wild']
+            ui.field_special_kibo.return_value = 'special'
         if bad == 'wild' and i:
             ui.field_special_kibo.return_value = 'rare'
         if bad == 'turn_stalled' and ui.offsets:
@@ -132,7 +132,9 @@ def test_165853_too_close_with_the_arrow_already_pointing_north(field, bad):
             ui.minimap.position = (207.74, 277.71)
 
     ui.change = changes
-    assert altar._interact_at_pillar(ui, spec, side.MAIN, altar.START_ALTAR) is (not bad)
+    # 10:49 wave 7b: a refusal here no longer ends the visit (the east stand follows in altar.py),
+    # so the south routine's own answer is checked.
+    assert bool(side.open_from_south(ui, spec, side.MAIN)) is (not bad)
     if bad:
         ui.device.click.assert_not_called()
         assert len(ui.offsets) == int(bad == 'turn_stalled')
@@ -183,7 +185,7 @@ def test_152059_same_verified_skill_permits_only_a_lateral_step(field, monkeypat
             hero = 101010 if bad == 'another_skill' or (bad == 'changed' and i) else 102001
             _stamp_skill(ui.device.image, hero, dx=6 if bad == 'shift' else 0)
         if i and bad == 'plate':
-            ui.field_kibo_plates.return_value = [object()]
+            ui.field_special_kibo.return_value = 'special'
         if i and bad == 'rare':
             ui.field_special_kibo.return_value = 'rare'
         if i and bad == 'lost':
@@ -264,7 +266,7 @@ def test_ambiguous_stances_or_rows_never_reach_the_old_centre_walk(field, monkey
         if not i or ui.offsets:
             return
         if bad == 'plate':
-            ui.field_kibo_plates.return_value = ['wild']
+            ui.field_special_kibo.return_value = 'special'
         if bad == 'rare':
             ui.field_special_kibo.return_value = 'rare'
         if bad == 'combat':
@@ -323,7 +325,7 @@ def test_ambiguous_stances_or_rows_never_reach_the_old_centre_walk(field, monkey
         ui.row = BoxedResult((826, 350, 864, 375), '开启', .99)
     if bad == 'unknown':
         ui.interaction = lambda: [BoxedResult((867, 441, 927, 502), '?', .61)]
-    assert not altar._interact_at_pillar(ui, spec, side.MAIN, altar.START_ALTAR)
+    assert not side.open_from_south(ui, spec, side.MAIN)
     ui.device.click.assert_not_called()
     assert len(ui.offsets) <= 2
 

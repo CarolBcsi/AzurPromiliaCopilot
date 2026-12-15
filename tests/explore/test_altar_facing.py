@@ -115,9 +115,10 @@ def test_10200_turn_only_on_the_lower_bank_and_never_repeat_the_nudge(monkeypatc
     ui.minimap.update.return_value = fix
     ui.appear.side_effect = lambda a, **k: a == shelf.POPUP_CONFIRM and (
         bad == 'popup' or (bad == 'late_popup' and ui.loop.call_count == 3))
-    ui.field_special_kibo.return_value = 'special' if bad == 'rare' else None
-    ui.field_kibo_plates.side_effect = lambda: [1] if (
-        bad == 'wild' or (bad == 'late_plate' and ui.loop.call_count == 3)) else []
+    # A plain plate no longer stops a pillar press; the plate cases are now a special kibo.
+    ui.field_special_kibo.side_effect = lambda: 'special' if bad in ('rare', 'wild') or (
+        bad == 'late_plate' and ui.loop.call_count == 3) else None
+    ui.field_kibo_plates.return_value = []
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [1] if bad == 'enemy' else [])
     monkeypatch.setattr('tasks.explore.minigames.camps._close_plate', lambda _: False)
     monkeypatch.setattr(entry, 'time', SimpleNamespace(monotonic=lambda: ui.clock))

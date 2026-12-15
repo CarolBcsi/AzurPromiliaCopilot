@@ -434,8 +434,8 @@ def test_10145_rechecks_displacement_and_the_camera_before_trying_again(monkeypa
     if case in ('wolves', 'special', 'ready', 'wrong_plane'):
         assert not ui.moves and not ui.camera_set.called
     elif case == 'wild':
-        # The plates stayed after the turn: nothing walked, nothing pressed.
-        assert not ui.moves and ui.camera_set.call_count == 1
+        # 10:41 wave 7b: a plain wild plate is logged; the turn and the second read still happen.
+        assert ui.camera_set.call_count == 2
     elif case == 'displaced':
         assert not ui.moves and not ui._mg_face_nearby.called
     elif case == 'late_combat':
@@ -463,8 +463,9 @@ def test_12062_only_excludes_the_remote_tracked_marker_from_the_start_row(monkey
     ui.device.image = np.zeros((720, 1280, 3), np.uint8)
     ui.nav_walk = load_walk
     ui.is_auto_fighting = ui.is_combo = ui.is_mounted = ui.is_flying = lambda: False
-    ui.field_kibo_plates = lambda: [object()] if bad == 'wild' else []
-    ui.field_special_kibo = lambda: 'special' if bad == 'special' else None
+    # A plain plate no longer stops a pillar press; 'wild' is now a special kibo arriving.
+    ui.field_kibo_plates = lambda: []
+    ui.field_special_kibo = lambda: 'special' if bad in ('special', 'wild') else None
     ui.appear = lambda a, **k: bad == 'popup' and a == altar.POPUP_CONFIRM
     ui.camera_set = ui._mg_face_nearby = MagicMock()
     ui.loop = lambda **kw: range(1 if bad == 'one' else 2)
@@ -543,11 +544,11 @@ def test_10194_reads_the_prompt_from_the_ground_west_of_the_plinth(monkeypatch, 
     opened = case in ('plinth', 'stand', 'facing')
     assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is opened
     assert ui.clicks == (['开启'] if opened else [])
-    assert len(ui.moves) == {'plinth': 1, 'stays': 1, 'facing': 2}.get(case, 0)
+    assert len(ui.moves) == {'plinth': 1, 'stays': 2, 'facing': 2}.get(case, 0)
     ui._mg_face_nearby.assert_not_called()
 
 
-@pytest.mark.parametrize('case', ['wolves', 'quiet', 'special', 'lost', 'jp'])
+@pytest.mark.parametrize('case', ['wolves', 'quiet', 'special', 'lost', 'jp', 'second_wave'])
 def test_10145_answers_the_pack_that_attacks_at_the_entrance(monkeypatch, case):
     """12-13 22:07 and 12-14 10:33: Lv.9 伶牙狼 with HP bars bit the hero at the pillar."""
     import numpy as np
@@ -558,21 +559,24 @@ def test_10145_answers_the_pack_that_attacks_at_the_entrance(monkeypatch, case):
     ui.device.image = np.zeros((720, 1280, 3), np.uint8)
     ui.appear = lambda *a, **k: False
     ui.is_combo = ui.is_auto_fighting = lambda: False
-    ui.is_field_combat = lambda: case != 'quiet' and not ui.field_fight.called
+    ui.is_field_combat = lambda: case != 'quiet' and (not ui.field_fight.called or (
+        case == 'second_wave' and ui.field_fight.call_count == 1))
     ui.field_special_kibo = lambda: 'rare' if case == 'special' else None
     ui.field_fight = MagicMock(return_value='avoid' if case == 'lost' else 'win')
     monkeypatch.setattr(altar, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
     tries = []
-    monkeypatch.setattr(altar, '_interact_at_pillar', lambda *a: tries.append(a) or len(tries) > 1)
+    # 10:42 wave 7b: the pack came back after a 'win'; the third press opened.
+    need = 3 if case == 'second_wave' else 2
+    monkeypatch.setattr(altar, '_interact_at_pillar', lambda *a: tries.append(a) or len(tries) >= need)
     monkeypatch.setattr(altar, '_walk', lambda *a: True)
     monkeypatch.setattr(altar, '_count', lambda *a, **k: None)
     assert altar.altar(ui, spec) == FAILED
-    fought = case in ('wolves', 'lost')
+    fought = {'wolves': 1, 'lost': 1, 'second_wave': 2}.get(case, 0)
     assert ui.field_fight.call_count == fought
     if fought:
         assert ui.field_fight.call_args.kwargs == {'timeout': 90, 'provoke': False, 'shiny_action': 'abort'}
-    assert len(tries) == (2 if case == 'wolves' else 1)
+    assert len(tries) == {'wolves': 2, 'second_wave': 3}.get(case, 1)
     assert all(t[2] == origin for t in tries)
 
 
@@ -599,3 +603,17 @@ def test_10202_steps_off_the_pedestal_to_the_east_stand(monkeypatch):
         [_row('开启')] if math.dist(ui.minimap.position, (209.2, 277.63)) <= .1 else []))
     assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR)
     assert ui.clicks == ['开启'] and ui.moves[0][:2] == (209.2, 277.63)
+
+
+def test_10210_layer_turns_while_the_ring_controls_stay(monkeypatch):
+    """10:47 wave 7b: after 下层 the rows stayed in place while the layer turned (its glyph changed)."""
+    spec = minigame_spec(10194)
+    child = child_playable_spec(spec, 10217)
+    ui = _ui(spec)
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row(label) for label in altar.RINGS])
+    monkeypatch.setattr(altar, 'Timer', lambda *a, **k: SimpleNamespace(start=lambda: SimpleNamespace(
+        reached=lambda: True)))
+    # The parent counts the repair after the second turn.
+    monkeypatch.setattr(altar.OCR_ALTAR_GOALS, 'detect_and_ocr', lambda _: _rotary_rows(1, int(len(ui.clicks) >= 2), 0))
+    assert altar._child(ui, child, 1, altar.repair_goals(spec)) == DONE
+    assert len(ui.clicks) == 2

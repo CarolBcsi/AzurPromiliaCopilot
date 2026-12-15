@@ -117,8 +117,9 @@ def test_12062_marker_cannot_replace_the_actual_verified_nearby_row(monkeypatch,
     ui.is_field_locked_on.return_value = bad == 'lock'
     ui.is_fly_up_visible.return_value = bad == 'fly_control'
     ui.appear.side_effect = lambda button, **kw: button == marker.GET_REWARD and bad == 'reward'
-    ui.field_special_kibo.side_effect = lambda: 'rare' if bad == 'rare' and ui.i else None
-    ui.field_kibo_plates.side_effect = lambda: [1] if bad == 'wild' and ui.i else []
+    # A plain plate no longer stops a pillar press; 'wild' is now a special kibo arriving.
+    ui.field_special_kibo.side_effect = lambda: 'rare' if bad in ('rare', 'wild') and ui.i else None
+    ui.field_kibo_plates.return_value = []
     ui.joystick.is_down = bad == 'stick'
     ui.nav_gate_at.return_value = bad == 'gate'
     ui.nav_flight_clear_of_gates.return_value = bad != 'wall'
