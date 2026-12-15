@@ -75,7 +75,7 @@ class FakeTeam:
         self.active = active
         ui = self.ui
         ui.team_land = lambda: self.steps.append('land') or True
-        ui.ui_goto = lambda page: self.steps.append('team')
+        ui.team_goto = lambda: self.steps.append('team') or True
         ui.ui_goto_main = lambda: self.steps.append('main')
         ui.team_keep_frame = lambda tag: None
         ui.team_squad_active = lambda: self.active
@@ -164,3 +164,50 @@ def test_still_flying_leaves_the_squads_alone(tmp_path, monkeypatch):
     team.ui.team_land = lambda: False
     assert not team.ui.team_combat(True)
     assert team.steps == []
+
+
+class MenuScreen:
+    """TeamSet.team_goto over the menu: 编队 opens on tap `opens` (0 for never)."""
+
+    def __init__(self, opens=0):
+        from tasks.base.page import page_menu, page_team
+
+        self.ui = TeamSet.__new__(TeamSet)
+        self.taps = 0
+        self.steps = []
+        ui = self.ui
+        ui.ui_goto = lambda page: self.steps.append('menu')
+        ui.ui_goto_main = lambda: self.steps.append('main')
+        ui.ui_additional = lambda: False
+        ui.team_keep_frame = lambda tag: self.steps.append(tag)
+        ui.device = SimpleNamespace(click_record_clear=lambda: self.steps.append('clear'))
+        ui.loop = lambda skip_first=False, timeout=None: iter(range(50))
+        ui.ui_page_appear = lambda page: (page is page_team) == bool(opens and self.taps >= opens)
+
+        def tap(button, interval=0):
+            self.taps += 1
+            return True
+
+        ui.appear_then_click = tap
+        self.page_menu = page_menu
+
+
+def test_team_page_opens_on_a_tap_that_works():
+    screen = MenuScreen(opens=2)
+    assert screen.ui.team_goto()
+    assert screen.taps == 2 and 'clear' not in screen.steps
+
+
+def test_a_refused_team_page_gives_up_after_a_few_taps_without_an_error():
+    # Live 12-16 02:03: 11 taps on MENU_GOTO_TEAM inside a running T28 rescue, then GameTooManyClickError
+    screen = MenuScreen(opens=0)
+    assert not screen.ui.team_goto()
+    assert screen.taps == TeamSet.TEAM_OPEN_TRIES
+    assert screen.steps[-3:] == ['combat_refused', 'clear', 'main']
+
+
+def test_team_combat_stops_when_the_team_page_is_refused(tmp_path, monkeypatch):
+    team = FakeTeam(tmp_path, monkeypatch, active=2)
+    team.ui.team_goto = lambda: False
+    assert not team.ui.team_combat(True)
+    assert team.steps == ['land'] and not (team.state.get('combat') or {}).get('restore')

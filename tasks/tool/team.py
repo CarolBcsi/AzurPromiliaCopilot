@@ -18,6 +18,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.battle_pass.asset import MENU_GOTO_TEAM
 from assets.team.asset import (
     BADGE_1,
     BADGE_2,
@@ -39,7 +40,7 @@ from module.base.button import ClickButton, get_button
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Ocr
 from tasks.combat import squad_record
-from tasks.base.page import page_main, page_team
+from tasks.base.page import page_main, page_menu, page_team
 from tasks.map.world.world import World
 from tasks.combat.keywords import CharacterKit
 from tasks.planner.model import AVATAR
@@ -214,6 +215,9 @@ class TeamSet(World):
 
     # The game refuses 编队 in the air ("飞行中无法改变编队") and a task can end mid-flight
     LAND_TIMEOUT = 45.
+    # Taps on 编队 of the menu that may go unanswered before giving up: the game refuses it in a fight and inside a
+    # running challenge
+    TEAM_OPEN_TRIES = 3
 
     def team_land(self) -> bool:
         """
@@ -260,6 +264,38 @@ class TeamSet(World):
             logger.warning('Still on the mount')
             return False
         return True
+
+    def team_goto(self) -> bool:
+        """
+        page_team, giving up after TEAM_OPEN_TRIES taps on 编队 that do not open it. Live 12-16 02:03 and 02:05:
+        after a game restart inside the T28 rescue PL20398 (挑战目标 and its fight still on), MENU_GOTO_TEAM was
+        tapped 11 times until GameTooManyClickError and two challenges failed before they were reached.
+
+        Returns:
+            bool: If on page_team, False with the world HUD back on when 编队 is refused
+
+        Pages:
+            in: any
+            out: page_team, or page_main if refused
+        """
+        self.ui_goto(page_menu)
+        tries = 0
+        for _ in self.loop(skip_first=False, timeout=30):
+            if self.ui_page_appear(page_team):
+                return True
+            if self.ui_page_appear(page_menu):
+                if tries >= self.TEAM_OPEN_TRIES:
+                    break
+                if self.appear_then_click(MENU_GOTO_TEAM, interval=3):
+                    tries += 1
+                continue
+            if self.ui_additional():
+                continue
+        logger.warning(f'编队 did not open after {tries} taps (a fight or a running challenge)')
+        self.team_keep_frame('combat_refused')
+        self.device.click_record_clear()
+        self.ui_goto_main()
+        return False
 
     def team_settle(self, seconds: float = 1.0):
         """Wait on fresh screenshots, a tap needs a moment to show."""
@@ -772,7 +808,8 @@ class TeamSet(World):
         if not self.team_land():
             logger.warning('Still on the flying mount, the squad stays as it is')
             return False
-        self.ui_goto(page_team)
+        if not self.team_goto():
+            return False
         ok = False
         if enable:
             slot = combat_slot(self.config.cross_get('TeamSet', 'TeamSet', 'Squads', 2))

@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 
 import pytest
+from alasio.base.exception import GameStuckError, GameTooManyClickError
 
 from module.config.config_file import ConfigFile
 from tasks.explore import region_plan
@@ -27,9 +28,12 @@ def test_fights_are_the_camps_chests_scarecrows_rescues_strongholds_and_guarded_
 class FakeTeam:
     def __init__(self):
         self.calls = []
+        self.error = {}
 
     def team_combat(self, enable):
         self.calls.append(enable)
+        if enable in self.error:
+            raise self.error[enable]
         return True
 
 
@@ -49,9 +53,12 @@ def runner(tmp_path, monkeypatch):
     mg.nav_walk = lambda _: None
     mg._collect_aerial_pass = False
     mg.chest_detour = False
-    mg.device = SimpleNamespace(screenshot=lambda: None)
     mg._mg_is_challenge_hud = lambda: False
     mg.appear = lambda *_a, **_kw: False
+    mg._mg_team_ready = lambda: True
+    mg.recovered = []
+    mg.device = SimpleNamespace(screenshot=lambda: None, click_record_clear=lambda: mg.recovered.append('clear'))
+    mg.ui_goto_main = lambda: mg.recovered.append('main')
     team = FakeTeam()
     mg._mg_team_set = lambda: team
     mg.team = team
@@ -123,3 +130,68 @@ def test_an_error_leaves_the_switch_back_to_the_next_sweep(runner):
         runner.sweep_minigame_types([23], record=runner.rec)
     assert runner.team.calls == [True]
     assert runner._mg_team_depth == 0
+
+
+@pytest.mark.parametrize('error', [GameTooManyClickError, GameStuckError])
+def test_a_refused_switch_in_is_logged_and_the_sweep_goes_on(runner, error):
+    # Live 12-16 02:03: 编队 refused inside the T28 rescue left on by a restart, GameTooManyClickError ended 20399
+    runner.team.error[True] = error('MENU_GOTO_TEAM')
+    runner.sweep_minigame_types([23], record=runner.rec)
+    assert runner.legs, 'the route runs with the active squad'
+    assert runner.recovered[:2] == ['clear', 'main']
+    # Tried once in the sweep, the way back is called and has nothing to do
+    assert runner.team.calls == [True, False]
+
+
+def test_no_switch_while_a_challenge_runs_or_a_fight_goes_on(runner):
+    runner._mg_team_ready = lambda: False
+    runner.sweep_minigame_types([23, 29], record=runner.rec)
+    assert runner.legs and runner.team.calls == [False]
+
+
+def test_a_refused_switch_back_is_left_to_the_next_sweep(runner):
+    runner.team.error[False] = GameTooManyClickError('MENU_GOTO_TEAM')
+    runner.sweep_minigame_types([23], record=runner.rec)
+    assert runner.team.calls == [True, False]
+    assert runner.recovered == ['clear', 'main']
+
+
+class ReadyScreen:
+    """WorldMinigames._mg_team_ready over a scripted list of screens: 'hud', 'fight', 'clear', 'challenge'."""
+
+    def __init__(self, screens):
+        self.mg = WorldMinigames.__new__(WorldMinigames)
+        self.screens = list(screens)
+        self.now = None
+        self.retreats = 0
+        mg = self.mg
+        mg.ui_ensure = lambda page: None
+        mg.ui_additional = lambda: False
+        mg.device = SimpleNamespace(image=None)
+        mg.loop = self.loop
+        mg._mg_is_challenge_hud = lambda: self.now == 'challenge'
+        mg.is_in_main = lambda: self.now != 'menu'
+        mg.is_auto_fighting = lambda: self.now == 'fight'
+        mg.is_combo = lambda: False
+        mg.field_retreat = self.retreat
+
+    def loop(self, skip_first=False, timeout=None):
+        for screen in self.screens:
+            self.now = screen
+            yield
+
+    def retreat(self):
+        self.retreats += 1
+
+
+def test_ready_runs_out_of_the_fight_first(monkeypatch):
+    import tasks.combat.enemy as enemy
+
+    monkeypatch.setattr(enemy, 'enemy_bars', lambda image: [])
+    screen = ReadyScreen(['fight', 'fight', 'clear', 'clear'])
+    assert screen.mg._mg_team_ready()
+    assert screen.retreats == 2
+    # Still fighting when the time is up, or a challenge running: no switch
+    assert not ReadyScreen(['fight'] * 5).mg._mg_team_ready()
+    challenge = ReadyScreen(['clear', 'challenge', 'clear', 'clear'])
+    assert not challenge.mg._mg_team_ready() and challenge.retreats == 0

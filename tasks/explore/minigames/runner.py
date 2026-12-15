@@ -2724,6 +2724,9 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         return res
 
     # Combat squad
+    # Seconds to run out of a fight before the squad is switched
+    MG_TEAM_LEAVE_SECONDS = 20.
+
     def _mg_combat_squad_enabled(self) -> bool:
         cfg = getattr(getattr(self, 'config', None), 'WorldExplore', None)
         return getattr(cfg, 'CombatSquad', False) is True
@@ -2764,7 +2767,52 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         self._mg_team_combat = True
         logger.info(f'WorldMinigames: {len(fights)} challenges with a fight ahead (pl={fights[:6]}), '
                     f'switching to the combat squad')
-        self._mg_team_set().team_combat(True)
+        ok = False
+        try:
+            ok = self._mg_team_ready() and self._mg_team_set().team_combat(True)
+        except (GameTooManyClickError, GameStuckError) as e:
+            logger.warning(f'WorldMinigames: {type(e).__name__} while switching the squad')
+            self.device.click_record_clear()
+            self.ui_goto_main()
+        if not ok:
+            logger.warning('combat squad unavailable, fighting with the active squad')
+
+    def _mg_team_ready(self) -> bool:
+        """
+        编队 opens neither in a fight nor inside a running challenge. Live 12-16 02:03 / 02:05: a game restart inside
+        the T28 rescue PL20398 left its HUD (挑战目标, 重新挑战) and its fight on, the menu refused 编队 until
+        GameTooManyClickError and 20399 / 20401 failed before they were reached. Run out of a fight for a while;
+        a running challenge is no place to change squads, it is left to the solvers.
+
+        Returns:
+            bool: If on the world HUD, out of a fight, no challenge running
+
+        Pages:
+            in: any
+            out: page_main
+        """
+        from tasks.base.page import page_main
+        from tasks.combat.enemy import enemy_bars
+
+        self.ui_ensure(page_main)
+        clear = 0
+        for _ in self.loop(skip_first=False, timeout=self.MG_TEAM_LEAVE_SECONDS):
+            if self._mg_is_challenge_hud():
+                logger.info('WorldMinigames: a challenge is running, the squad stays')
+                return False
+            if not self.is_in_main():
+                clear = 0
+                self.ui_additional()
+                continue
+            if enemy_bars(self.device.image) or self.is_auto_fighting() or self.is_combo():
+                clear = 0
+                self.field_retreat()
+                continue
+            clear += 1
+            if clear >= 2:
+                return True
+        logger.info('WorldMinigames: still in a fight, the squad stays')
+        return False
 
     def mg_team_restore(self) -> None:
         """At the end of a sweep: the squad that was active before the combat squad, also one left from a cut run."""
@@ -2785,7 +2833,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if self._mg_is_challenge_hud() or self.appear(MG_STRONGHOLD_TREASURE):
             logger.info('WorldMinigames: a challenge is still on, the combat squad stays until the next sweep')
             return
-        self._mg_team_set().team_combat(False)
+        try:
+            ok = self._mg_team_set().team_combat(False)
+        except (GameTooManyClickError, GameStuckError) as e:
+            logger.warning(f'WorldMinigames: {type(e).__name__} while switching the squad back')
+            self.device.click_record_clear()
+            self.ui_goto_main()
+            ok = False
+        if not ok:
+            logger.warning('WorldMinigames: the squad was not switched back, the next sweep does it')
 
     @team_sweep
     def sweep_minigame_types(
