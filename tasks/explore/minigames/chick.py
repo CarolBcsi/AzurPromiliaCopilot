@@ -329,8 +329,15 @@ def chick_seeds(ui, spec: MinigameSpec):
     if not _engage(ui, spec, spec.object_world_pos(npc[0])):
         return FAILED
     ui._mg_chick_course = spec.id
+    talked = getattr(ui.minimap, 'position', None)
     try:
-        if not _start(ui, len(seeds)):
+        started = _start(ui, len(seeds))
+        if started and talked is not None and getattr(ui.minimap, 'plane', None) == spec.plane:
+            # Live 00:31:39 20011: the ~30 s transformation dialogue outlasted the minimap's
+            # local search, the whole-plane search found nothing and the course ran out
+            # with no position. The chick appears where the player talked.
+            ui.minimap.reckon(talked, 6.)
+        if not started:
             logger.warning(f'T05 pl={spec.id}: missing transformation or confirmed seed counter 0/{len(seeds)}')
             result = FAILED
         else:
