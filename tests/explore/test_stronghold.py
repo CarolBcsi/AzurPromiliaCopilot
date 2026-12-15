@@ -440,8 +440,8 @@ def test_pl20091_stop_chasing_before_and_after_leaving_the_objective(monkeypatch
     from tasks.map.route.walk import load_walk
 
     ui, spec, fix, _ = _scene(monkeypatch, 20091)
-    # The site's checks for when the team can beat its Lv.60 迅狼 (TEAM_LIMIT skips it until then)
-    monkeypatch.setattr(stronghold, 'TEAM_LIMIT', {})
+    # The site's checks for when the squad can take its Lv.60 迅狼 (_team_short skips it until then)
+    monkeypatch.setattr(stronghold, '_team_short', lambda *a: '')
     fix.position = (656.74, 1080.79)
     ui.is_combo.return_value = True
     ui.is_mounted.return_value = ui.is_flying.return_value = ui.nav_gate_at.return_value = False
@@ -1056,9 +1056,43 @@ def test_pl20320_clear_needs_verified_upper_ground_before_walking_to_the_egg_fre
     ui.field_fight.assert_not_called()
 
 
-@pytest.mark.parametrize('pid', [20091, 20092])
-def test_wolf_strongholds_beyond_the_team_are_skipped_with_a_reason(monkeypatch, pid):
+@pytest.mark.parametrize('pid,levels,skip', [
+    (20091, None, True), (20091, [50, 52, 48], True), (20091, [56, 55, 57], False),
+    (20092, [56, 55, 57], True), (20092, [65, 64, 63], False),
+])
+def test_wolf_strongholds_wait_for_a_squad_near_their_level(monkeypatch, pid, levels, skip):
+    from tasks.combat import squad_record
+
     ui, spec, *_ = _scene(monkeypatch, pid)
-    assert stronghold.clear_stronghold(ui, spec) == SKIP
-    ui.field_fight.assert_not_called()
-    ui._mg_move_to.assert_not_called()
+    monkeypatch.setattr(squad_record, 'squad_levels', lambda config: levels)
+    assert bool(stronghold._team_short(ui, spec)) is skip
+    if skip:
+        assert stronghold.clear_stronghold(ui, spec) == SKIP
+        ui.field_fight.assert_not_called()
+        ui._mg_move_to.assert_not_called()
+
+
+def test_squad_record_round_trip_and_age(tmp_path, monkeypatch):
+    from tasks.combat import squad_record
+
+    store = {}
+
+    class File:
+        def __init__(self, config, name):
+            assert name == 'squad'
+
+        def exists(self):
+            return bool(store)
+
+        def load(self):
+            return dict(store)
+
+        def save(self, data):
+            store.clear()
+            store.update(data)
+
+    monkeypatch.setattr(squad_record, 'ConfigFile', File)
+    assert squad_record.squad_levels('apc') is None
+    squad_record.squad_save('apc', [60, 0, 58], now=1000)
+    assert squad_record.squad_levels('apc', now=1000 + 3600) == [60, 58]
+    assert squad_record.squad_levels('apc', now=1000 + squad_record.SQUAD_FRESH + 1) is None

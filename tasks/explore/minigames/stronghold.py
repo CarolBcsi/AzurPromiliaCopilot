@@ -18,9 +18,13 @@ from tasks.map.keywords import WorldInteraction_30, WorldInteraction_120, WorldI
 from tasks.map.route.objects import load_objects
 from tasks.map.world.world import DONE, FAILED, SKIP
 
-# Strongholds whose guards the team cannot beat yet: PL20091 12-15 01:03, three Lv.60 迅狼 at full HP while the
-# team fell to 2651/3973; PL20092 12-14 15:46, Lv.68 迅狼 nearly full after two bouts, team at 2149/3904
-TEAM_LIMIT = {20091: 'Lv.60', 20092: 'Lv.68'}
+# Levels of the guards as their bars showed them live. They are no constant of the tables: world_difficulty_obj_level
+# gives monster levels by the map's chosen difficulty and a strategy group no spawner of these camps names.
+# PL20091 12-15 01:03: three Lv.60 迅狼 at full HP while the squad fell to 2651/3973; PL20092 12-14 15:46: Lv.68 迅狼
+# nearly full after two bouts, squad at 2149/3904
+GUARD_LEVELS = {20091: 60, 20092: 68}
+# The squad's mean level may be this far under the guards' and still take the fight
+SQUAD_MARGIN = 5
 # Strongholds whose guards hover in view without ever attacking: the bout is provoked (stronghold_provoke.py)
 PROVOKE = (11024, 20093)
 PROVOKE_BOUTS = 3
@@ -768,6 +772,24 @@ def _watch_local_guard(ui, spec, spawns, fix, cleared, deadline):
     return FAILED
 
 
+def _team_short(ui, spec):
+    """
+    Returns:
+        str: Why the active squad cannot take the stronghold's guards, '' if it can. Lifts by itself once the squad
+            read on 角色 (tasks/combat/squad_record.py) is within SQUAD_MARGIN of their level
+    """
+    from tasks.combat.squad_record import squad_levels
+
+    guard = GUARD_LEVELS[spec.id]
+    levels = squad_levels(ui.config)
+    if not levels:
+        return f'guards Lv.{guard}, the squad levels were not read on 角色 this week'
+    mean = sum(levels) / len(levels)
+    if mean + SQUAD_MARGIN < guard:
+        return f'guards Lv.{guard}, squad {levels} (mean {mean:.0f})'
+    return ''
+
+
 def _provoke(ui, spec, guards, deadline):
     """Hovering guards of PL11024 / PL20093: one provoked bout at most per call, under stronghold_provoke's checks."""
     if spec.id not in PROVOKE or game_lang() != 'cn' or time.monotonic() >= deadline - 10.:
@@ -802,10 +824,11 @@ def _clear_stronghold(ui, spec):
             or params.get('challengetag02') != 'puzzle_stronghold_chest'):
         return SKIP
     target = spec.object_world_pos(treasure[0])
-    if spec.id in TEAM_LIMIT and game_lang() == 'cn':
-        logger.warning(f'T29 pl={spec.id}: its 迅狼 are {TEAM_LIMIT[spec.id]}, beyond the team (their bars stayed '
-                       f'nearly full while the team lost HP); skipped until the team is stronger')
-        return SKIP
+    if spec.id in GUARD_LEVELS and game_lang() == 'cn':
+        short = _team_short(ui, spec)
+        if short:
+            logger.warning(f'T29 pl={spec.id}: {short}; skipped until the squad is stronger')
+            return SKIP
     check_edge = spec.id in (20091, 20093, 20094) and game_lang() == 'cn'
     # PL11021's nest is on a different ledge. Restrict only the guard
     # stage, never a verified 1/1 return to the original treasure.
