@@ -51,6 +51,8 @@ LOOK_TURN = 120.
 # Where the big map is not covered by its own buttons and panels. It opens at 50 %, centred on the character, where
 # PROTECTED_M is 84 px on 新芽山谷 and on 弗利斯城邦
 MAP_CLEAR = (200, 120, 1080, 600)
+# Reading status of a screenshot with a fight on it
+COMBAT = 'combat'
 # Results of KiboCatchUI.catch() that end the catch path for the run
 STOPS = {'no_card': 'no 星结卡 above KiboCatch.CardReserve', 'card_unreadable': 'star-link card not confirmed',
          'box_full': '奇波小屋已满'}
@@ -152,7 +154,9 @@ def read_guards(ui, reader, timeout=READ_SECONDS, corridor=None):
     last = Reading(UNKNOWN)
     for _ in ui.loop(skip_first=False, timeout=timeout):
         if _busy(ui):
-            return Reading(UNKNOWN)
+            # A fight on screen is no tag reading (PL20288 10:20:31: the remaining ELITE attacking)
+            fighting = ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
+            return Reading(COMBAT if fighting else UNKNOWN)
         reading = reader.observe(ui.device.image)
         if reading.status == DUPLICATE:
             continue
