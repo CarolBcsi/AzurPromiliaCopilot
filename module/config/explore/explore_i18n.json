@@ -144,6 +144,16 @@
         "help": "During the minigame phase, skip bonus activities outside the regional challenge count. Unverified three-star rewards remain eligible. Other exploration categories and region selections stay unchanged."
       }
     },
+    "CombatSquad": {
+      "zh-CN": {
+        "name": "战斗类挑战使用最强编队",
+        "help": "据点、守卫宝箱、净化、稻草人防守、救援守卫，以及有敌人看守的遗碑方阵，开打前把等级最高的三名角色（每次按当前角色等级重新挑选，奇波按印记需求搭配）放进养成编队之后的预设小队（默认第三小队）并启用；本轮挑战结束后切回原来启用的小队。每轮最多切换一次、切回一次，不改动养成编队。"
+      },
+      "en-US": {
+        "name": "Strongest Squad for Combat Challenges",
+        "help": "Before strongholds, guarded chests, purification camps, scarecrow defence, rescue guards and guarded monument boards, put the three highest-level characters (re-chosen from the current levels every time, kibo matched to their mark needs) in the preset after the TeamSet growth squads (squad 3 by default) and make it active; the previously active squad comes back when the challenge pass ends. At most one switch in and one back per pass, the growth squads are left as they are."
+      }
+    },
     "RegionMode": {
       "zh-CN": {
         "name": "区域调度模式",

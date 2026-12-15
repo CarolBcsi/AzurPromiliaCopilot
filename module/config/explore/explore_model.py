@@ -33,6 +33,7 @@ class WorldExplore(a.GroupBase):
     IncludeChests: bool = True
     MinigameMode: LITERAL_WorldExplore_MinigameMode = 'after_pure'
     ChallengeOnly: bool = False
+    CombatSquad: bool = True
     RegionMode: LITERAL_WorldExplore_RegionMode = 'auto'
     Regions: t.Tuple[LITERAL_WorldExplore_Regions, ...] = (
         'MapRegion_100001', 'MapRegion_100002', 'MapRegion_100003', 'MapRegion_100004', 'MapRegion_100005',

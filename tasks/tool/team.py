@@ -33,17 +33,19 @@ from assets.team.asset import (
     SQUAD_LIST_BUTTON,
     SQUAD_ACTIVATE,
     SQUAD_LIST_CHECK,
+    SQUAD_SHOWN_MARK,
 )
 from module.base.button import ClickButton, get_button
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Ocr
+from tasks.combat import squad_record
 from tasks.base.page import page_main, page_team
 from tasks.map.world.world import World
 from tasks.combat.keywords import CharacterKit
 from tasks.planner.model import AVATAR
 from tasks.planner.scan import match_non_avatar_kit
 from tasks.tool.team_kibo import kibo_assign, species_table
-from tasks.tool.team_plan import SQUAD_SIZE, average_level, plan_squads, strongest_squad
+from tasks.tool.team_plan import SQUAD_SIZE, average_level, combat_squad, plan_squads, strongest_squad
 
 # The cards of 快捷编队: 10 columns, 2 rows (more rows below when the roster grows)
 CARD_COLS = 10
@@ -60,6 +62,8 @@ PRESET_Y = (190, 342, 494, 646)
 PRESET_X = 280
 # The scene on the right of the list, a tap there closes it
 LIST_BLANK = ClickButton((880, 340, 920, 380), name='TEAM_LIST_BLANK')
+# The yellow tick of the squad on show sits this far above the middle of its row
+SHOWN_MARK_DY = 49
 
 # One OCR box per card, a tight single line: names and "Lv.67" read well that way, the strip of a whole row
 # drops the two-character names
@@ -121,6 +125,32 @@ class Card:
 
 def team_file(config_name: str) -> ConfigFile:
     return ConfigFile(config_name, 'team')
+
+
+def combat_slot(squads: int) -> int:
+    """The combat preset takes the first squad of the list after the growth squads TeamSet fills."""
+    return min(max(int(squads), 1) + 1, len(PRESET_Y))
+
+
+def combat_pending(config_name: str) -> int:
+    """The squad to make active again when the combat preset was switched in and not back yet, 0 for none."""
+    combat = team_file(config_name).load().get('combat') or {}
+    return int(combat.get('restore') or 0)
+
+
+def planned_levels(state: dict, index: int) -> List[int]:
+    """Levels of growth squad `index` as TeamSet planned it, from the roster last read, [] for another squad."""
+    planned = state.get('planned') or []
+    roster = state.get('roster') or {}
+    if 1 <= index <= len(planned):
+        return [int(roster.get(n, 0)) for n in planned[index - 1] if roster.get(n)]
+    return []
+
+
+def kibo_taken(state: dict, slot: int) -> List[str]:
+    """Kibo the other squads hold (one entry per kibo), kept away from the combat preset so it takes none of theirs."""
+    return [k for index, squad in (state.get('kibo') or {}).items() if str(index) != str(slot)
+            for k in (squad or {}).values() if k]
 
 
 def resolve_kibo_name(text: str) -> str:
@@ -377,6 +407,73 @@ class TeamSet(World):
         logger.warning('确认编队 did not close the editor')
         return False
 
+    def team_squad_list_open(self) -> bool:
+        """
+        Pages:
+            in: page_team
+            out: 预设编队 (the squad list) open
+        """
+        for _ in self.loop(timeout=15):
+            if self.appear(SQUAD_LIST_CHECK):
+                return True
+            if self.appear_then_click(SQUAD_LIST_BUTTON, interval=3):
+                continue
+        return False
+
+    def team_squad_shown(self) -> int:
+        """
+        Returns:
+            int: The squad on show (1..4): its row of the list has the yellow tick, 0 if none is seen
+
+        Pages:
+            in: 预设编队 open
+        """
+        if not self.appear(SQUAD_SHOWN_MARK):
+            return 0
+        area = get_button(SQUAD_SHOWN_MARK).area
+        y = (area[1] + area[3]) / 2 + SHOWN_MARK_DY
+        return min(range(len(PRESET_Y)), key=lambda i: abs(PRESET_Y[i] - y)) + 1
+
+    def team_squad_is_active(self) -> bool:
+        """
+        The squad on show is the active one: 快速编队 alone at the right, another squad has 启用编队 there.
+
+        Pages:
+            in: page_team
+        """
+        for _ in self.loop(skip_first=False, timeout=5):
+            if self.appear(QUICK_TEAM_BUTTON):
+                return True
+            if self.appear(SQUAD_ACTIVATE):
+                return False
+        return False
+
+    def team_squad_active(self) -> int:
+        """
+        Which squad is the active one. The tick of the list marks the squad on show, which page_team opens on the
+        active one: that squad is checked first, then the others one by one.
+
+        Returns:
+            int: 1..4, 0 if none reads as active
+
+        Pages:
+            in: page_team
+            out: page_team, the active squad on show
+        """
+        if not self.team_squad_list_open():
+            return 0
+        shown = self.team_squad_shown()
+        self.team_keep_frame('combat_list')
+        logger.attr('SquadShown', shown)
+        order = [shown] if shown else []
+        order += [i for i in range(1, len(PRESET_Y) + 1) if i != shown]
+        for index in order:
+            if self.team_squad_select(index) and self.team_squad_is_active():
+                logger.attr('SquadActive', index)
+                return index
+        logger.warning('No squad reads as the active one')
+        return 0
+
     def team_squad_select(self, index: int) -> bool:
         """
         Show squad `index` (1..4) of the preset list: the list closes by itself after a squad is tapped.
@@ -385,12 +482,7 @@ class TeamSet(World):
             in: page_team
             out: page_team
         """
-        for _ in self.loop(timeout=15):
-            if self.appear(SQUAD_LIST_CHECK):
-                break
-            if self.appear_then_click(SQUAD_LIST_BUTTON, interval=3):
-                continue
-        else:
+        if not self.team_squad_list_open():
             return False
         y = PRESET_Y[min(max(index, 1), len(PRESET_Y)) - 1]
         preset = ClickButton((PRESET_X - 200, y - 20, PRESET_X + 200, y + 20), name=f'PRESET_{index}')
@@ -524,9 +616,13 @@ class TeamSet(World):
         logger.info(f'[Kibo] {len(found)} at hand in {last} houses')
         return found
 
-    def team_kibo_assign(self, names: Sequence[str]) -> Dict[str, str]:
+    def team_kibo_assign(self, names: Sequence[str], taken: Sequence[str] = ()) -> Dict[str, str]:
         """
         Pick a kibo for each member by what the squad needs of the marks (tasks/tool/team_kibo.py).
+
+        Args:
+            names: members, slot 1 first
+            taken: kibo species the other squads hold, one entry per kibo, left out of the choice
 
         Returns:
             dict[str, str]: member -> kibo species set
@@ -538,6 +634,10 @@ class TeamSet(World):
             logger.warning('The kibo list did not open')
             return {}
         found = self.team_kibo_scan()
+        for name in taken:
+            spot = next((f for f in found if f[3] == name), None)
+            if spot is not None:
+                found.remove(spot)
         wanted = kibo_assign(names, [f[3] for f in found])
         logger.attr('Kibo', wanted)
         used, done = set(), {}
@@ -586,8 +686,123 @@ class TeamSet(World):
             index = levels.index(min(levels)) + 1
         logger.info(f'Active squad: {index}')
         self.ui_goto(page_team)
-        if self.team_squad_select(index):
-            self.team_squad_activate()
+        if self.team_squad_select(index) and self.team_squad_activate():
+            squad_record.squad_save(self.config.config_name, [roster.get(n, 0) for n in planned[index - 1]])
+            # The choice made here is the one to keep, a combat preset switched in earlier has nothing to go back to
+            combat = team_file(self.config.config_name).load().get('combat') or {}
+            if combat.get('restore'):
+                self.team_state_save({'combat': {**combat, 'restore': 0}})
+
+    # Combat preset
+    def team_combat_fill(self, slot: int, state: dict) -> bool:
+        """
+        Put the strongest trio of the roster in squad `slot`, planned again on every call from the levels on the
+        cards, with kibo by the same mark scoring as the growth squads. A squad that already holds the trio is
+        left as it is (and its kibo too, once set).
+
+        Returns:
+            bool: If the squad holds the trio
+
+        Pages:
+            in: page_team
+            out: page_team, squad `slot` on show
+        """
+        combat = state.setdefault('combat', {})
+        if not self.team_squad_select(slot) or not self.team_quick_open():
+            logger.warning(f'Squad {slot} could not be opened')
+            return False
+        cards = self.team_read_all()
+        roster = {('星临者' if c.name == AVATAR else c.name): c.level for c in cards if c.name}
+        current = {c.slot: ('星临者' if c.name == AVATAR else c.name) for c in cards if c.slot}
+        current = tuple(current[i] for i in sorted(current))
+        exclude = parse_names(self.config.cross_get('TeamSet', 'TeamSet', 'Exclude', ''))
+        names = combat_squad(roster, exclude=exclude)
+        logger.info(f'[Roster] {roster}')
+        logger.attr('CombatSquad', f'{" · ".join(names)} (squad {slot} holds {" · ".join(current) or "nobody"})')
+        if len(names) < SQUAD_SIZE:
+            self.team_quick_close()
+            return False
+        same = set(current) == set(names)
+        if same:
+            names = current
+        elif not self.team_fill(names):
+            logger.warning(f'Squad {slot}: {names} not completed, left unsaved')
+            self.team_quick_close()
+            return False
+        kibo = combat.get('kibo') if same and sorted(combat.get('names') or []) == sorted(names) else None
+        changed = not same
+        if not kibo and self.config.cross_get('TeamSet', 'TeamSet', 'Kibo', True):
+            kibo = self.team_kibo_assign(names, taken=kibo_taken(state, slot))
+            changed = True
+        if changed:
+            if not self.team_confirm():
+                self.team_quick_close()
+                return False
+            logger.info(f'Squad {slot}: {" · ".join(names)} saved')
+        else:
+            self.team_quick_close()
+        combat.update(names=list(names), kibo=kibo or {})
+        state['roster'] = roster
+        return True
+
+    def team_combat(self, enable: bool) -> bool:
+        """
+        Fight the open-world challenges with the strongest characters: switch to the combat preset, the first
+        squad after the growth squads, and later back to the squad that was active before. The squad to go back
+        to is kept in the team file, a run cut short goes back on the next call.
+
+        Args:
+            enable: True to switch to the combat preset, False to go back
+
+        Returns:
+            bool: If the wanted squad is the active one
+
+        Pages:
+            in: any
+            out: page_main
+        """
+        file = team_file(self.config.config_name)
+        state = file.load()
+        combat = state.setdefault('combat', {})
+        restore = int(combat.get('restore') or 0)
+        if not enable and not restore:
+            return True
+        logger.hr('Combat squad' if enable else 'Combat squad, back', level=2)
+        # 编队 does not open in the air
+        if not self.team_land():
+            logger.warning('Still on the flying mount, the squad stays as it is')
+            return False
+        self.ui_goto(page_team)
+        ok = False
+        if enable:
+            slot = combat_slot(self.config.cross_get('TeamSet', 'TeamSet', 'Squads', 2))
+            active = self.team_squad_active()
+            if active and self.team_combat_fill(slot, state):
+                # Already on the combat preset: keep the squad remembered from before, if any
+                if active != slot:
+                    # What the fights were weighed against until now (tasks/combat/squad_record.py), to put back
+                    combat['restore_levels'] = (planned_levels(state, active)
+                                                or squad_record.squad_levels(self.config.config_name) or [])
+                restore = restore if active == slot else active
+                ok = active == slot or self.team_squad_activate()
+                if ok:
+                    combat.update(slot=slot, restore=restore)
+                    roster = state.get('roster') or {}
+                    squad_record.squad_save(self.config.config_name, [roster.get(n, 0) for n in combat['names']])
+                    logger.info(f'Combat squad {slot} active, squad {restore or "-"} to go back to')
+            self.team_keep_frame('combat_on')
+        else:
+            ok = self.team_squad_select(restore) and self.team_squad_activate()
+            if ok:
+                combat['restore'] = 0
+                squad_record.squad_save(self.config.config_name,
+                                        planned_levels(state, restore) or combat.get('restore_levels') or [])
+                logger.info(f'Squad {restore} active again')
+            self.team_keep_frame('combat_off')
+        state['time'] = int(time.time())
+        file.save(state)
+        self.ui_goto_main()
+        return ok
 
     @alasio_task('TeamSet')
     def run(self):

@@ -1,0 +1,36 @@
+"""
+Levels of the active combat squad, as last read on 角色 (tasks/grow/grow.py team_members), for tasks that weigh a fight
+against them without opening the page. config/<config>.squad.json: {"levels": [..], "time": unix}.
+"""
+import time
+
+from module.config.config_file import ConfigFile
+
+# A reading older than this is not trusted: the squad may have changed (another preset, level-ups)
+SQUAD_FRESH = 7 * 86400
+
+
+def squad_save(config, levels, now=None):
+    """
+    Args:
+        config (Config | str):
+        levels (list[int]): Character levels of the active squad
+    """
+    levels = [int(level) for level in levels if level]
+    if levels:
+        ConfigFile(config, 'squad').save({'levels': levels, 'time': int(time.time() if now is None else now)})
+
+
+def squad_levels(config, now=None):
+    """
+    Returns:
+        list[int] | None: Levels of the active squad, None if never read or older than SQUAD_FRESH
+    """
+    file = ConfigFile(config, 'squad')
+    if not file.exists():
+        return None
+    data = file.load() or {}
+    levels = data.get('levels') or []
+    if not levels or (time.time() if now is None else now) - int(data.get('time', 0)) > SQUAD_FRESH:
+        return None
+    return [int(level) for level in levels]

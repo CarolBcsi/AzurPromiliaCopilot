@@ -4,6 +4,7 @@ Modular open-world Exploration Challenge (`探索挑战`) & 3-star Minigame solv
 Built cleanly on top of `WorldCollectibles` (3D aerial routing, `FieldCombat` with 40 m shiny
 zero-attack guard, `ChestOpen`, and screenshot-driven state machines with zero `time.sleep`).
 """
+import functools
 import math
 import re
 import time
@@ -190,6 +191,32 @@ MINIGAME_EASY_TO_HARD_TIERS: tuple[tuple[int, ...], ...] = (
     # Tier 4: Multi-organ altars & dedicated UI 3-star minigames
     (7, 14, 16, 18, 35, 41),
 )
+
+
+# Challenge kinds that are won by a fight: the purification camps (3), the guarded chests (12), the scarecrow
+# defence (23), the guards of the rescue (28) and the strongholds (29). A board (13) only where an enemy group stands
+# by it (MonumentSquare.guard_groups)
+MINIGAME_FIGHT_TYPES = (3, 12, 13, 23, 28, 29)
+
+
+def minigame_has_fight(spec: Optional[MinigameSpec]) -> bool:
+    if spec is None or spec.type not in MINIGAME_FIGHT_TYPES:
+        return False
+    if spec.type == 13:
+        from tasks.explore.minigames.monument import MonumentSquare
+
+        return bool(MonumentSquare(None, spec).guard_groups())
+    return True
+
+
+def team_sweep(func):
+    """A sweep switches to the combat squad at most once and back once, at the end of the outermost sweep."""
+    @functools.wraps(func)
+    def wrapper(self, *args, **kwargs):
+        with WorldMinigames.mg_team_scope(self):
+            return func(self, *args, **kwargs)
+
+    return wrapper
 
 
 class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
@@ -2592,6 +2619,71 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         self._mg_stats_record(spec, res)
         return res
 
+    # Combat squad
+    def _mg_combat_squad_enabled(self) -> bool:
+        cfg = getattr(getattr(self, 'config', None), 'WorldExplore', None)
+        return getattr(cfg, 'CombatSquad', False) is True
+
+    def _mg_team_set(self):
+        from tasks.tool.team import TeamSet
+
+        return TeamSet(config=self.config, device=self.device)
+
+    @contextmanager
+    def mg_team_scope(self):
+        """
+        One sweep for the combat squad: mg_team_combat() switches it in once, the end of the outermost scope
+        switches back. A wave script running sweep after sweep can hold the scope around all of them.
+        """
+        depth = vars(self).get('_mg_team_depth', 0)
+        if depth == 0:
+            self._mg_team_combat = False
+        self._mg_team_depth = depth + 1
+        try:
+            yield
+        finally:
+            self._mg_team_depth = depth
+        # Not after an error: the scheduler restarts the game, the squad to go back to stays in the team file
+        if depth == 0:
+            self.mg_team_restore()
+
+    def mg_team_combat(self, targets) -> None:
+        """
+        Before the first challenge with a fight of a sweep: the strongest trio of the roster becomes the active
+        squad (TeamSet.team_combat). Once per sweep, a failed switch is not tried again.
+        """
+        if getattr(self, '_mg_team_combat', False) or not self._mg_combat_squad_enabled():
+            return
+        fights = [t.ref for t in targets if minigame_has_fight(minigame_spec(t.ref))]
+        if not fights:
+            return
+        self._mg_team_combat = True
+        logger.info(f'WorldMinigames: {len(fights)} challenges with a fight ahead (pl={fights[:6]}), '
+                    f'switching to the combat squad')
+        self._mg_team_set().team_combat(True)
+
+    def mg_team_restore(self) -> None:
+        """At the end of a sweep: the squad that was active before the combat squad, also one left from a cut run."""
+        switched, self._mg_team_combat = getattr(self, '_mg_team_combat', False), False
+        if not switched:
+            if not self._mg_combat_squad_enabled():
+                return
+            from tasks.tool.team import combat_pending
+
+            if not combat_pending(self.config.config_name):
+                return
+        if getattr(self, '_mg_exit_unresolved', False) is True:
+            logger.info('WorldMinigames: a challenge is still on, the combat squad stays until the next sweep')
+            return
+        from assets.explore.asset import MG_STRONGHOLD_TREASURE
+
+        self.device.screenshot()
+        if self._mg_is_challenge_hud() or self.appear(MG_STRONGHOLD_TREASURE):
+            logger.info('WorldMinigames: a challenge is still on, the combat squad stays until the next sweep')
+            return
+        self._mg_team_set().team_combat(False)
+
+    @team_sweep
     def sweep_minigame_types(
         self,
         types: Iterable[int],
@@ -2743,6 +2835,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if not targets:
                 logger.info(f'WorldMinigames: 0 remaining targets on {MapPlane.find(pid).cn} for types={t_list}')
                 continue
+            self.mg_team_combat(targets)
             if not self.bigmap_plane_set(pid):
                 continue
             decisions = build_region_plan(
@@ -2835,6 +2928,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                                        reopen_done_min_age=4 * 3600., reopen_failed_min_age=900.)
                 record.save()
 
+    @team_sweep
     def sweep_easy_to_hard(
         self,
         planes: Iterable[int] = (100000, 101000),

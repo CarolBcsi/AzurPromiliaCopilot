@@ -21,6 +21,9 @@ WorldExplore:
       value: after_pure
       option: [ after_pure, always, 'off' ]
     ChallengeOnly: false
+    # challenges with a fight (camps, guarded chests, scarecrow defence, rescue guards, strongholds, guarded boards)
+    # are fought with the strongest trio in the squad after the TeamSet growth squads, the active squad comes back after
+    CombatSquad: true
     RegionMode:
       value: auto
       option: [ auto, custom ]

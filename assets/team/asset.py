@@ -164,3 +164,15 @@ SQUAD_LIST_CHECK = Asset(
         ),
     )
 )
+# yellow tick on the row of 预设编队 of the squad on show (only that row has it, the others are grey)
+SQUAD_SHOWN_MARK = Asset(
+    path=_path_, name='SQUAD_SHOWN_MARK',
+    search=(485, 115, 530, 625),
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(498, 132, 516, 150), color=(228, 199, 121)
+            # source='~r1_list.webp'
+        ),
+    )
+)

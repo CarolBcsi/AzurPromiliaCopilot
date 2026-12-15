@@ -147,5 +147,37 @@ def strongest_squad(roster: Dict[str, int]) -> Tuple[str, ...]:
     return tuple(name for name, _ in ranked[:SQUAD_SIZE])
 
 
+def combat_squad(roster: Dict[str, int], exclude: Iterable[str] = ()) -> Tuple[str, ...]:
+    """
+    The squad that fights the open-world challenges now: the three highest levels the roster has, the game's
+    own reading of who is strong. Equal levels are settled by what the trio makes together (squad_score), a
+    character the kit table does not know (the avatar) counts by its level alone.
+
+    Returns:
+        Names, damage dealers first, then by level
+    """
+    excluded = set(exclude)
+    pool = [(name, level) for name, level in roster.items() if name not in excluded and level > 0]
+    profiles = {}
+    for name, level in pool:
+        kit = CharacterKit.find_or_none(name)
+        profiles[name] = profile_of(kit, level) if kit is not None else None
+
+    def key(combo):
+        known = [profiles[n] for n, _ in combo if profiles[n] is not None]
+        return sum(level for _, level in combo), squad_score(known) if known else -100.0
+
+    if len(pool) <= SQUAD_SIZE:
+        best = tuple(pool)
+    else:
+        best = max(itertools.combinations(pool, SQUAD_SIZE), key=key)
+
+    def order(item):
+        p = profiles[item[0]]
+        return p is None or not p.is_damage, -item[1], -(p.rarity if p is not None else 0), item[0]
+
+    return tuple(name for name, _ in sorted(best, key=order))
+
+
 def average_level(squad: Sequence[str], roster: Dict[str, int]) -> float:
     return sum(roster.get(n, 0) for n in squad) / max(len(squad), 1)
