@@ -799,8 +799,14 @@ def _planned_turns(ui, spec, total, plan):
     yaw = ui._bowling_yaw
     reference = None
     knocked = 0
+    from tasks.explore.minigames.bowling_plan import PROBE_ARROWS, arrow_lane
+
     # Three rolls are always taken: the challenge only ends after the last one
     rolls = (plan * 3)[:3]
+    probe = arrow_lane(spec, rolls[0][0]) if PROBE_ARROWS.get(spec.id) else None
+    if probe is not None:
+        logger.info(f'T19 pl={spec.id}: roll 1 probes the arrow at {probe:.1f}° (planned {rolls[0][0]:.1f}°)')
+        rolls[0] = (probe, 0, 0., rolls[0][3])
     for turn, (lane, hits, _, far) in enumerate(rolls):
         aim = aim_planned(ui, yaw, lane, total, 3 - turn, knocked, reference)
         if aim is None:
