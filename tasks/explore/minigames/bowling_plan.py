@@ -10,23 +10,55 @@ Seen on the recorded rolls (12-13..12-15):
 - A drag in the rear view turns more than asked: 35° sweeps measured 43-50° (20009, 20203), 2.5° gave 3.4°.
 - Barrel faces are mostly hidden by fences and wheat: barrel_centres found nothing on 20009/20203 recordings, and
   the 35° sweeps that searched for them ended in 'no stable aligned lane' on almost every attempt.
-- The Rebound0 rails are dividers in front of barrel columns. The old lanes took any barrel within ±5° of a bearing:
-  the 8-barrel lane of 20095 (219.7°) runs into the divider 8.3 m out ('the straight throw hits the wooden rail').
+
+Seen on the first planned rolls (wave cl, 12-15 07:18-07:22):
+- Rebound0 rails are fence segments of about 4.6-5.1 m, not posts. A ground homography fitted to the ten barrels of
+  the overhead replay (residuals under 0.75 m) placed them: on 20095 a front rail across both inner columns and two
+  side rails parallel to the pen; on 12036 two dividers parallel to the central column. All three 20095 rolls hit
+  that front rail and bounced back to the plaza.
+- The tutorial says the release power follows the charge (长按进行蓄力，松开蓄力，就可以对应的力度开始翻滚). Fixed
+  1.2-1.6 s holds released at about a third to half of the gauge: every 12036 roll lost speed on the slope up to the
+  pen and rolled off to the left.
 """
 import math
 
+import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_BOWLING_ROLL
-from tasks.map.control.joystick import CAMERA_PX_PER_DEG
+from module.device.control import TouchBuilder
+from tasks.map.control.joystick import CAMERA_PX_PER_DEG, CONTACT_ACTION
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff
 
 # A barrel falls when the armadillo passes within this distance of its centre (body + barrel radius), metres
 HIT_RADIUS = .9
-# A rail stops the armadillo when the line passes within this distance of the rail centre
-RAIL_RADIUS = .6
+# A rail stops the armadillo when the line passes within this distance of the rail segment (half the body)
+RAIL_RADIUS = .5
+# Length of a Rebound0 fence segment, metres: 4.5-5.1 measured on the 20095 and 12036 replays
+RAIL_LENGTH = 4.6
+# Rail directions measured on the overhead replays (bearing of the fence line, degrees). The others are taken
+# across the line from the start, like the front rail of 20095 and the outer ring.
+RAIL_DIRECTIONS = {
+    12036: {24: 24.6, 25: 20.1, 26: 113.6},
+    20095: {21: 126.5, 22: 39.3, 23: 35.8},
+}
+# The charge gauge: an arc right of the roll button, filled from the bottom (blue under 115) over a pale track
+# (blue about 150). Rows of the arc and its left edge on 720p.
+GAUGE_TOP, GAUGE_BOTTOM = 405, 690
+# (row, left edge, right edge) of the arc, measured on the 20095 and 12036 holds (the same on both)
+GAUGE_EDGES = (
+    (405, 1002, 1054), (425, 1010, 1059), (445, 1017, 1063), (465, 1022, 1066), (485, 1026, 1067),
+    (505, 1028, 1066), (525, 1028, 1064), (545, 1027, 1061), (565, 1025, 1056), (585, 1021, 1050),
+    (605, 1016, 1042), (625, 1008, 1032), (645, 999, 1020), (665, 989, 1006), (685, 976, 989),
+)
+# Release the charge at this part of the gauge
+CHARGE = .95
+ROLL_BUTTON = (1156, 610)
+# Rebounds followed and distance rolled at a full charge, metres (12036: the 16.4 m barrel is the farthest target)
+BOUNCES = 3
+TRAVEL = 30.
 # Degrees of rear-view rotation per degree requested from joystick.camera_turn
 REAR_GAIN = 1.38
 # Lanes are searched at this step, degrees
@@ -42,16 +74,85 @@ def _along(origin, theta, point):
     return dx * s + dz * c, abs(dx * c - dz * s)
 
 
-def _ray(origin, theta, barrels, rails):
-    """Barrels hit by a straight roll before it meets a rail."""
-    stop = min((f for f, side in (_along(origin, theta, r) for r in rails) if f > 0 and side < RAIL_RADIUS),
-               default=math.inf)
+def _capsule(p, u, a, b):
+    """
+    First contact of a circle of RAIL_RADIUS moving from p along unit u with segment ab.
+
+    Returns:
+        tuple[float, tuple] | None: (distance travelled, unit normal to reflect about)
+    """
+    r = RAIL_RADIUS
+    ex, ez = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(ex, ez)
+    ex, ez = ex / length, ez / length
+    nx, nz = -ez, ex
+    best = None
+    dn = u[0] * nx + u[1] * nz
+    if abs(dn) > 1e-9:
+        for side in (r, -r):
+            t = ((a[0] + nx * side - p[0]) * nx + (a[1] + nz * side - p[1]) * nz) / dn
+            if t > 1e-6:
+                hx, hz = p[0] + u[0] * t, p[1] + u[1] * t
+                along = (hx - a[0]) * ex + (hz - a[1]) * ez
+                if 0 <= along <= length and (best is None or t < best[0]):
+                    best = t, (nx, nz)
+    for c in (a, b):
+        fx, fz = p[0] - c[0], p[1] - c[1]
+        k = fx * u[0] + fz * u[1]
+        disc = k * k - (fx * fx + fz * fz - r * r)
+        if disc >= 0:
+            t = -k - math.sqrt(disc)
+            if t > 1e-6 and (best is None or t < best[0]):
+                hx, hz = p[0] + u[0] * t - c[0], p[1] + u[1] * t - c[1]
+                best = t, (hx / r, hz / r)
+    return best
+
+
+def _rail_ends(rail):
+    (cx, cz), direction = rail
+    ux, uz = math.sin(math.radians(direction)), math.cos(math.radians(direction))
+    half = RAIL_LENGTH / 2
+    return (cx - ux * half, cz - uz * half), (cx + ux * half, cz + uz * half)
+
+
+def _ray(origin, theta, barrels, rails, bounces=BOUNCES, travel=TRAVEL):
+    """Barrels the roll passes, rebounding off the rails like a ball."""
+    ends = [_rail_ends(rail) for rail in rails]
+    p = origin
+    u = math.sin(math.radians(theta)), math.cos(math.radians(theta))
     hits = []
-    for i, barrel in enumerate(barrels):
-        forward, side = _along(origin, theta, barrel)
-        if 0 < forward < stop and side < HIT_RADIUS:
-            hits.append(i)
+    left = travel
+    for _ in range(bounces + 1):
+        contact = None
+        for a, b in ends:
+            found = _capsule(p, u, a, b)
+            if found is not None and (contact is None or found[0] < contact[0]):
+                contact = found
+        leg = min(left, contact[0]) if contact else left
+        for i, (x, z) in enumerate(barrels):
+            forward = (x - p[0]) * u[0] + (z - p[1]) * u[1]
+            side = abs((x - p[0]) * u[1] - (z - p[1]) * u[0])
+            if 0 < forward < leg and side < HIT_RADIUS and i not in hits:
+                hits.append(i)
+        left -= leg
+        if contact is None or left <= 0:
+            break
+        p = p[0] + u[0] * leg, p[1] + u[1] * leg
+        nx, nz = contact[1]
+        dot = u[0] * nx + u[1] * nz
+        u = u[0] - 2 * dot * nx, u[1] - 2 * dot * nz
     return hits
+
+
+def spec_rails(spec, origin):
+    """Rebound0 rails as ((x, z), fence bearing)."""
+    measured = RAIL_DIRECTIONS.get(spec.id, {})
+    rails = []
+    for o in spec.objects_by_tag('Rebound0'):
+        x, z = spec.object_world_pos(o)[:2]
+        across = (math.degrees(math.atan2(x - origin[0], z - origin[1])) + 90.) % 180.
+        rails.append(((x, z), measured.get(o.idx, across)))
+    return rails
 
 
 def plan_lanes(origin, barrels, rails, shots=3):
@@ -86,8 +187,8 @@ def plan_lanes(origin, barrels, rails, shots=3):
 
 def spec_plan(spec):
     """
-    Planned straight rolls of a T19 board, [] when they cannot even reach the first reward.
-    12035's dividers stand in front of every column: about 3 straight barrels, still the first chest.
+    Planned rolls of a T19 board, rebounds included. A board whose rails leave no lane to a barrel gets one roll
+    at the middle of the barrels: its overhead replay shows the rails for the next plan.
     """
     from tasks.explore.minigames.bowling import _barrels
 
@@ -96,11 +197,14 @@ def spec_plan(spec):
     if len(starts) != 1 or not barrels or not spec.target_3star_score:
         return []
     origin = spec.object_world_pos(starts[0])[:2]
-    rails = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('Rebound0')]
-    lanes = plan_lanes(origin, [spec.object_world_pos(o)[:2] for o in barrels], rails)
-    if sum(hits for _, hits, _, _ in lanes) < spec.scores[0]:
-        return []
-    return lanes
+    points = [spec.object_world_pos(o)[:2] for o in barrels]
+    lanes = plan_lanes(origin, points, spec_rails(spec, origin))
+    if lanes:
+        return lanes
+    x = sum(p[0] for p in points) / len(points)
+    z = sum(p[1] for p in points) / len(points)
+    centre = (math.degrees(math.atan2(x - origin[0], z - origin[1])) + 360.) % 360.
+    return [(centre, 0, 0., math.dist((x, z), origin))]
 
 
 def view_yaw(fix):
@@ -128,6 +232,64 @@ def cone_target(lane):
 
 def hold_ms(far):
     return min(1650, max(650, round(far * 95)))
+
+
+def gauge_fill(image):
+    """
+    Part of the charge gauge filled, None when the gauge is not shown.
+    The 20095 and 12036 holds (1.1-1.6 s) were caught at 0.26-0.48. The arc is fixed UI: every sampled row must
+    match its edges, wheat and pink flowers at the same place gave 0.5-1.0 without them.
+    """
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return None
+    top = None
+    for y, left, right in GAUGE_EDGES:
+        row = image[y, left - 6:right + 7].astype(int)
+        r, b = row[:, 0], row[:, 2]
+        orange = (r > 200) & (r - b > 60)
+        xs = np.flatnonzero(orange)
+        if not len(xs) or abs(xs[0] - 6 - 0) > 3:
+            return None
+        gaps = np.flatnonzero(np.diff(xs) > 2)
+        end = xs[gaps[0]] if len(gaps) else xs[-1]
+        if abs(end - 6 - (right - left)) > 3:
+            return None
+        inner = row[8:right - left + 5]
+        blue = inner[:, 2].mean()
+        if 135 <= blue <= 170 and 175 <= inner[:, 1].mean() <= 205:
+            continue
+        if blue < 115 and inner[:, 0].mean() > 220:
+            if top is None:
+                top = y
+            continue
+        return None
+    if top is None:
+        return 0.
+    return (GAUGE_BOTTOM - top) / (GAUGE_BOTTOM - GAUGE_TOP)
+
+
+def charged_roll(ui, timeout=6.):
+    """Hold the roll button until the gauge is nearly full, or turns back down, then release."""
+    builder = TouchBuilder(ui.device, contact=CONTACT_ACTION)
+    builder.down(*ROLL_BUTTON).commit()
+    builder.send()
+    peak = 0.
+    fill = None
+    try:
+        for _ in ui.loop(skip_first=False, timeout=timeout):
+            fill = gauge_fill(ui.device.image)
+            if fill is None:
+                continue
+            if fill >= CHARGE or (peak >= .6 and fill < peak - .1):
+                break
+            peak = max(peak, fill)
+    finally:
+        builder = TouchBuilder(ui.device, contact=CONTACT_ACTION)
+        builder.up().commit()
+        builder.send()
+        ui.device.stuck_record_clear()
+    logger.info(f'T19: released the roll at gauge {fill if fill is None else round(fill, 2)}, peak {peak:.2f}')
+    return fill
 
 
 def _scene(image):

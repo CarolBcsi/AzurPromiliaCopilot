@@ -17,7 +17,7 @@ from module.base.lang import game_lang
 from module.base.words import variants
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.explore.minigames.data import best_bowling_angles
-from tasks.map.resource.resource import angle_diff
+from tasks.map.resource.resource import angle_diff, bearing
 from tasks.map.world.world import FAILED, SKIP
 
 
@@ -731,16 +731,26 @@ def _enter(ui, spec, entrance, heading, target=None):
             ui.camera_set(heading, threshold=8)
         if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
-        remember_yaw(ui, ui.minimap.update(ui.device.image, rotation=False))
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        remember_yaw(ui, fix)
         triggers = ('奇波变身', '滚地飞犰')
         trigger = ui._mg_trigger_prompt(spec, keywords=triggers, wait_s=3.)
+        if trigger is None and target is not None and fix.position is not None:
+            # PL12036: a view away from the sign can hide the row. Face the sign, the rear view turns later.
+            from tasks.explore.minigames.bowling_plan import cone_target
+
+            logger.info(f'T19 pl={spec.id}: no transformation row at the lane view, facing the sign')
+            ui.camera_set(cone_target(bearing(fix.position, entrance)), threshold=8)
+            remember_yaw(ui, ui.minimap.update(ui.device.image, rotation=False))
+            trigger = ui._mg_trigger_prompt(spec, keywords=triggers, wait_s=3.)
         if trigger is not None:
             return any(trigger in variants(word) for word in triggers)
         for pos in detour:
             if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
                 return False
+            # 20009 07:23: the detour stopped 0.85 m short and ended the challenge. Try the launch side next.
             if not ui._mg_move_to(spec.plane, pos, threshold=.45, speed='walk', allow_fly=False, timeout=6.):
-                return False
+                break
     return False
 
 
@@ -784,7 +794,7 @@ def play_bowling(ui, spec):
 
 def _planned_turns(ui, spec, total, plan):
     """Roll along the planned lanes from the yaw kept since the transformation, no barrel needs to be seen."""
-    from tasks.explore.minigames.bowling_plan import aim_planned, hold_ms
+    from tasks.explore.minigames.bowling_plan import aim_planned, charged_roll
 
     yaw = ui._bowling_yaw
     reference = None
@@ -801,10 +811,9 @@ def _planned_turns(ui, spec, total, plan):
         knocked, yaw, reference = aim
         if knocked == total:
             break
-        hold = hold_ms(far)
-        logger.info(f'T19 pl={spec.id}: {knocked}/{total}, roll {turn + 1} along {lane:.1f}° '
-                    f'for {hits} barrels, {hold}ms')
-        ui.device.touch.down(1156, 610).commit().wait(hold).up().commit().send()
+        logger.info(f'T19 pl={spec.id}: {knocked}/{total}, roll {turn + 1} along {lane:.1f}° for {hits} barrels')
+        # The release power follows the charge: fixed 1.1-1.6 s holds left 12036 short of its uphill pen
+        charged_roll(ui)
         ui.device.stuck_record_clear()
         if turn < 2:
             ui._mg_settle(3.0)
