@@ -1,4 +1,4 @@
-"""Keep a verified northern departure separate from ordinary wind chimes on the same map."""
+"""PL10191 is planned like any wind chime. The northern departure hook only acts at the northern node."""
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -13,7 +13,7 @@ from tasks.map.route.planner import RouteStop
 
 
 @pytest.mark.parametrize('bad', [None, 'inactive', 'closed', 'jp', 'glider', 'unknown', 'other'])
-def test_island_separate_leg_preserves_both_stops_and_region(monkeypatch, bad):
+def test_island_is_planned_with_the_other_stops(monkeypatch, bad):
     ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
     north = Teleport.find(1000017)
     south = Teleport.find(1000005)
@@ -40,12 +40,9 @@ def test_island_separate_leg_preserves_both_stops_and_region(monkeypatch, bad):
     planning = Mock(return_value=SimpleNamespace(legs=[], unreachable=[]))
     monkeypatch.setattr(runner, 'plan_route', planning)
     ui.sweep_minigame_types([6], planes=[100000], record=SimpleNamespace(filter=list, save=Mock()))
-    assert planning.call_count == (1 if bad else 2)
-    if not bad:
-        assert planning.call_args_list[0].args == ([island], [north])
-        assert planning.call_args_list[1].args == ([ordinary], [north, south])
-    else:
-        assert planning.call_args.args[0] == targets
+    # 12-15 06:04 and 08:12: the forced northern leg landed under the island both times.
+    assert planning.call_count == 1
+    assert planning.call_args.args[0] == targets
 
 
 @pytest.mark.parametrize('bad', [None, 'trapped', 'unsteady', 'failed', 'unsafe', 'via', 'exception'])
@@ -56,7 +53,7 @@ def test_north_stop_rechecks_position_before_changing_landing_speed(monkeypatch,
     ui.world_teleports = lambda _: [north]
     ui._collect_aerial_pass = True
     ui.nav_fly_has_stamina = False
-    ui.minimap = SimpleNamespace(plane=100000)
+    ui.minimap = SimpleNamespace(plane=100000, position=north.landing)
     target = minigame_spec(10191).to_route_target()
     stop = RouteStop(target.position, 'minigame', target=target)
     monkeypatch.setattr(runner, 'game_lang', lambda: 'cn')
@@ -92,3 +89,26 @@ def test_north_stop_rechecks_position_before_changing_landing_speed(monkeypatch,
     assert calls == ([stop] if bad in (None, 'exception', 'failed') else [])
     assert levels == ([stop] if bad is None else [])
     assert (ui.FLY_DASH_REMAIN, ui.DASH_REMAIN) == settings
+
+
+def test_island_from_another_node_takes_the_ordinary_flight(monkeypatch):
+    ui = runner.WorldMinigames.__new__(runner.WorldMinigames)
+    north, south = Teleport.find(1000017), Teleport.find(1000005)
+    ui.teleports_activated = {north, south}
+    ui.world_teleports = lambda _: [north, south]
+    ui._collect_aerial_pass = True
+    ui.nav_fly_has_stamina = False
+    ui.minimap = SimpleNamespace(plane=100000, position=south.landing)
+    target = minigame_spec(10191).to_route_target()
+    stop = RouteStop(target.position, 'minigame', target=target)
+    monkeypatch.setattr(runner, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(wind_ledge, 'upper_flight', Mock(side_effect=AssertionError))
+    calls = []
+
+    def walk(self, via, dest, threshold=None, height=None):
+        calls.append((threshold, height))
+        return 'arrive'
+
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', walk)
+    assert ui.route_walk([], stop) == 'arrive'
+    assert calls == [(None, None)]
