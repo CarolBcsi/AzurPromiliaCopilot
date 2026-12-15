@@ -26,11 +26,15 @@ WorldFight (tasks/combat/world_fight.py) is the model: route_run over a RoutePla
 the field fight, a fight on the way near the stop counting for it.
 """
 import math
+import os
 import time
 from contextlib import contextmanager
 
+from alasio.base.exception import GameTooManyClickError
+from alasio.base.image.imfile import image_save
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
+from alasio.ext import env
 from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
@@ -58,6 +62,11 @@ KIBO_FRESH = 86400
 # Minutes to the next run when the targets are not reached (the camps are back 10 min after their fight)
 NEXT_RUN_MINUTES = 60
 KIBO_NAMES = {'special_kibo': '异色奇波', 'rare_kibo': '珍迹奇波'}
+# Out of a fight before the menus: screenshots in a row without enemy bar, auto battle or combo, and seconds at most
+CLEAR_FRAMES = 3
+LEAVE_SECONDS = 40
+# "UID:xxxxxxxxxxx" at the bottom left, blacked out in the captures (as tasks/stroll/stroll.py)
+UID_AREA = (100, 694, 240, 720)
 
 
 class ParticleFarmOver(Exception):
@@ -343,6 +352,9 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             result = 'win'
         self.particle_beaten_on_way = None
         logger.attr('ParticleCamp', result)
+        if result != 'win':
+            # Evidence of camps found empty, left or fled from (live 12-15: 4 of 13 stops 'none')
+            self.particle_capture(f'{target.plane}_{target.position[0]:.0f}_{target.position[1]:.0f}_{result}')
         if result == 'win':
             if camp is not None:
                 self.particle_gain.add(camp)
@@ -442,14 +454,79 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             return 'team'
         return 'camps'
 
+    def particle_leave_combat(self):
+        """
+        Out of the fight before any menu: a retreat at low HP leaves the camp's kibo on the character, and 编队
+        does not open in combat (live 12-15 21:46: MENU_GOTO_TEAM tapped until GameTooManyClickError). Run back
+        until no enemy bar, no auto battle and no combo counter for CLEAR_FRAMES screenshots.
+
+        Returns:
+            bool: If out of the fight
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        from assets.combat.finish.asset import DEFEAT_CHECK, DEFEAT_REVIVE
+        from tasks.combat.enemy import enemy_bars
+        clear = 0
+        timeout = Timer(LEAVE_SECONDS).start()
+        for _ in self.loop(skip_first=False):
+            if timeout.reached():
+                logger.warning(f'Still in a fight after {LEAVE_SECONDS} s')
+                return False
+            if self.appear(DEFEAT_CHECK) and self.appear(DEFEAT_REVIVE):
+                self.handle_world_revive()
+                self.ui_goto_main()
+                clear = 0
+                continue
+            if not self.is_in_main():
+                if self.ui_additional():
+                    continue
+                clear = 0
+                continue
+            if enemy_bars(self.device.image) or self.is_auto_fighting() or self.is_combo():
+                clear = 0
+                self.control_release()
+                self.field_retreat()
+                continue
+            clear += 1
+            if clear >= CLEAR_FRAMES:
+                return True
+        return False
+
     def particle_squad(self, enable):
-        """The strongest trio for the camps, and back afterwards (TeamSet.team_combat)"""
+        """
+        The strongest trio for the camps, and back afterwards (TeamSet.team_combat). Going back is never fatal:
+        the squad to go back to stays in the team file, the next run (or any task's combat scope) restores it.
+        """
         if not self.config.ParticleFarm.CombatSquad:
             return
         from tasks.tool.team import TeamSet, combat_pending
         if not enable and not combat_pending(self.config.config_name):
             return
-        TeamSet(config=self.config, device=self.device).team_combat(enable)
+        try:
+            TeamSet(config=self.config, device=self.device).team_combat(enable)
+        except GameTooManyClickError as e:
+            if enable:
+                raise
+            logger.warning(f'The squad could not be switched back ({e}), the next run does it')
+            self.device.click_record_clear()
+            self.ui_goto_main()
+
+    def particle_capture(self, name):
+        """A screenshot for the owner and the next fix, log/particle/<time>_<name>.png, the UID masked"""
+        image = self.device.image
+        if image is None:
+            return ''
+        image = image.copy()
+        x1, y1, x2, y2 = UID_AREA
+        image[y1:y2, x1:x2] = 0
+        file = os.path.join(str(env.PROJECT_ROOT), 'log', 'particle', f'{time.strftime("%Y%m%d_%H%M%S")}_{name}.png')
+        os.makedirs(os.path.dirname(file), exist_ok=True)
+        image_save(file, image)
+        logger.info(f'Saved {file}')
+        return file
 
     @alasio_task('ParticleFarm')
     def run(self):
@@ -471,15 +548,18 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         ended = self.particle_sweep(deadline)
         self.particle_record.save()
         self.world_teleports_save(teleports)
-        self.particle_squad(False)
         logger.attr('ParticleFarmEnd', f'{ended}, {self.particle_gain.cleared} camps')
-
-        self.particle_update()
         gain = 0
-        if before and self.particle_amounts:
-            gain = sum(max(self.particle_amounts.get(c, 0) - before.get(c, 0), 0) for c in CURRENCY_PARTICLE)
-            logger.attr('ParticleGain', {CURRENCY_PARTICLE[c]: self.particle_amounts.get(c, 0) - before.get(c, 0)
-                                         for c in CURRENCY_PARTICLE})
+        if self.particle_leave_combat():
+            self.particle_squad(False)
+            self.particle_update()
+            if before and self.particle_amounts:
+                gain = sum(max(self.particle_amounts.get(c, 0) - before.get(c, 0), 0) for c in CURRENCY_PARTICLE)
+                logger.attr('ParticleGain', {CURRENCY_PARTICLE[c]: self.particle_amounts.get(c, 0) - before.get(c, 0)
+                                             for c in CURRENCY_PARTICLE})
+        else:
+            # No menu opens in a fight: the squad goes back and the gain is read on the next run
+            logger.warning('Still in a fight: the squad and the particles wait for the next run')
         self.particle_dashboard(gain=gain)
         if self.particle_gain.cleared:
             self.config.task_call('DailyQuest', force_call=False)

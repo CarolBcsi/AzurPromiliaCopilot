@@ -43,6 +43,9 @@ class StubParticleFarm(ParticleFarm):
     def particle_team_ok(self):
         return True
 
+    def particle_leave_combat(self):
+        return getattr(self, 'out_of_fight', True)
+
     def particle_squad(self, enable):
         self.squads.append(enable)
 
@@ -221,3 +224,55 @@ class TestRun:
         assert stub.particle_scan_fresh(plane, now=10000 + 1800)
         assert stub.particle_scan_fresh(MapPlane.find(100000), now=10000 + 1800)
         assert stub.scans == [101000, 101000, 100000]
+
+
+class TestAfterTheFight:
+    def test_still_fighting_skips_menus(self, stub):
+        stub.reads = [(full(3000), {}), pytest.fail]
+        stub.out_of_fight = False
+        stub.particle_sweep = lambda deadline: 'team'
+        stub.run()
+        # The combat squad went in; going back and the second read wait for the next run
+        assert stub.squads == [True]
+        assert len(stub.reads) == 1
+        assert stub.delays == [{'minute': 60, 'server_update': True}]
+
+    def test_leave_combat(self, monkeypatch):
+        from tasks.combat import enemy
+        main = ParticleFarm(config=Config('template', task='ParticleFarm'),
+                            device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+        bars = iter([['bar'], ['bar'], [], [], [], [], []])
+        monkeypatch.setattr(enemy, 'enemy_bars', lambda image: next(bars))
+        monkeypatch.setattr(ParticleFarm, 'is_in_main', lambda self: True)
+        monkeypatch.setattr(ParticleFarm, 'is_auto_fighting', lambda self: False)
+        monkeypatch.setattr(ParticleFarm, 'is_combo', lambda self: False)
+        monkeypatch.setattr(ParticleFarm, 'appear', lambda self, *a, **kw: False)
+        monkeypatch.setattr(ParticleFarm, 'control_release', lambda self: None)
+        runs = []
+        monkeypatch.setattr(ParticleFarm, 'field_retreat', lambda self: runs.append(1))
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image, raising=False)
+        assert main.particle_leave_combat()
+        # Ran back while the bars showed, then three clear screenshots
+        assert len(runs) == 2
+
+    def test_restore_is_not_fatal(self, monkeypatch):
+        from alasio.base.exception import GameTooManyClickError
+
+        from tasks.tool import team
+        main = ParticleFarm(config=Config('template', task='ParticleFarm'),
+                            device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+        main.config.ParticleFarm.CombatSquad = True
+        monkeypatch.setattr(team, 'combat_pending', lambda name: 2)
+
+        def refuse(self, enable):
+            raise GameTooManyClickError('Too many click for a button: MENU_GOTO_TEAM')
+
+        monkeypatch.setattr(team.TeamSet, 'team_combat', refuse)
+        monkeypatch.setattr(ParticleFarm, 'ui_goto_main', lambda self: None)
+        cleared = []
+        monkeypatch.setattr(main.device, 'click_record_clear', lambda: cleared.append(1), raising=False)
+        main.particle_squad(False)
+        assert cleared == [1]
+        # Switching in is no less fatal than before
+        with pytest.raises(GameTooManyClickError):
+            main.particle_squad(True)
