@@ -40,6 +40,9 @@ MOUND_Y = (248., 1160.)
 # out (12055 09:14, the left hole) and one at 47 deg 129 px (20505). The height term fits best at 700-940.
 FOCAL = 730.
 Y_BAND = 25.
+# Within NEAR_METRES the question floats higher than its scaled offset says: 12055 10:05:28 at 3.6 m read 28 rows
+# below, 20016 07:13 at 1.3 m more
+Y_NEAR = 40.
 # Sideways error of the projection. Fitting a camera offset per view, the minimap cone was 0-12 deg off (mostly
 # within 4) and the columns then fit within 19 px rms. Allow about 8 deg of cone error.
 X_FAR, X_NEAR, NEAR_METRES = 90., 120., 5.5
@@ -49,7 +52,7 @@ VIEW_ANGLE = 34.
 # The character stands here on the screen: a question mark behind it cannot be seen, golden ink on it is hers.
 # 05:16 frames 119-128: a mole half hidden by her hair still showed its whole question mark above it.
 PLAYER_BOX = (585, 290, 700, 570)
-# The same question on two screenshots this close
+# Two holes read the same question mark when their matches are this close
 STILL = 15.
 
 
@@ -97,7 +100,7 @@ def _question_near(image, x0, y0, limit):
     dx, dy = MOUND_FROM_QUESTION
     # Wide enough for the glyph at any of its sizes
     left, right = x0 - 1.7 * dx - limit, x0 - .65 * dx + limit
-    top, bottom = y0 - 1.7 * dy - Y_BAND, y0 - .65 * dy + Y_BAND
+    top, bottom = y0 - 1.7 * dy - Y_NEAR, y0 - .65 * dy + Y_NEAR
     pad = 30
     x1, y1 = max(0, int(left) - pad), max(0, int(top) - pad)
     x2, y2 = min(1280, int(right) + pad), min(720, int(bottom) + pad)
@@ -153,7 +156,8 @@ def visible_moles(image, here, camera, holes, floor=None):
             continue
         _, qx, qy, scale, _ = question
         mx, my = qx + MOUND_FROM_QUESTION[0] * scale, qy + MOUND_FROM_QUESTION[1] * scale
-        residual = ((mx - x0) / limit) ** 2 + ((my - y0) / Y_BAND) ** 2
+        band = Y_NEAR if dist <= NEAR_METRES else Y_BAND
+        residual = ((mx - x0) / limit) ** 2 + ((my - y0) / band) ** 2
         if residual > 1. or behind_player(qx, qy):
             continue
         found.append((residual, dist, hole, (qx, qy), mx))
@@ -164,12 +168,6 @@ def visible_moles(image, here, camera, holes, floor=None):
         if all(residual * 2. <= r for r in rivals):
             out.append((dist, hole, question, mx))
     return sorted(out)
-
-
-def visible_mole(image, here, camera, holes, floor=None):
-    """The nearest hole with a question mark over it as (hole, question, mole column), None without one."""
-    moles = visible_moles(image, here, camera, holes, floor)
-    return moles[0][1:] if moles else None
 
 
 def screen_angle(x, dist):
@@ -183,26 +181,3 @@ def screen_angle(x, dist):
     r = dist * math.hypot(1., k)
     ratio = max(-1., min(1., 4. * k / r))
     return math.degrees(math.asin(ratio) + math.atan(k))
-
-
-class Sightings:
-    """A passer-by crosses a place once. A mole counts on its second sighting in a row at the same hole."""
-
-    def __init__(self):
-        self.previous = None
-
-    def clear(self):
-        self.previous = None
-
-    def observe(self, sight):
-        """
-        Args:
-            sight: (hole, (x, y)) from `visible_mole`, or None
-
-        Returns:
-            The hole once the same hole was read within STILL pixels on the previous call, else None
-        """
-        last, self.previous = self.previous, sight
-        if sight is None or last is None or last[0] != sight[0] or math.dist(last[1], sight[1]) > STILL:
-            return None
-        return sight[0]

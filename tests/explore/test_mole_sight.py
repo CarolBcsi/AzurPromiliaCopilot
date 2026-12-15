@@ -117,21 +117,4 @@ def test_no_question_no_mole():
     image[319:382, 450:521] = get_button(MG_MOLE_MOUND).templates[0].image
     image[280:300, 790:806] = (245, 196, 74)
     assert _read(image, AFTER) == []
-    assert sight.visible_mole(image, (0., 0.), 0., list(_holes(AFTER))) is None
     assert sight.visible_moles(None, (0., 0.), 0., list(_holes(AFTER))) == []
-
-
-def test_target_counts_on_its_second_sighting_at_the_same_hole():
-    seen = sight.Sightings()
-    assert seen.observe(('H', (504, 332))) is None
-    assert seen.observe(('H', (506, 336))) == 'H'
-    # Nothing in between, another hole, or a jump starts over
-    assert seen.observe(None) is None
-    assert seen.observe(('H', (504, 332))) is None
-    assert seen.observe(('G', (796, 338))) is None
-    assert seen.observe(('G', (796 + 20, 338))) is None
-    assert seen.observe(('G', (796 + 22, 339))) == 'G'
-    seen.clear()
-    assert seen.observe(('G', (796 + 22, 339))) is None
-
-

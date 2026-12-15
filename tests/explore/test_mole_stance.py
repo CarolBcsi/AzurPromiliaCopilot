@@ -117,8 +117,8 @@ def test_no_stance_without_ground(monkeypatch):
     assert stance.plan_stance(SimpleNamespace(mesh=None), (0., 0.), [(-2., 6., 0.), (2., 6., 0.)]) is None
 
 
-# 20016's six holes spread 13 m around the sign: two of them from 2.5 m on fit one view
-@pytest.mark.parametrize('pl, least', [(12055, 4), (12056, 4), (20015, 3), (20016, 2), (20267, 3), (20268, 3),
+# Within reach (2.5-7 m) one view holds two of the holes spread around the signs of 20015, 20016 and 20268
+@pytest.mark.parametrize('pl, least', [(12055, 4), (12056, 4), (20015, 2), (20016, 2), (20267, 3), (20268, 2),
                                        (20505, 3)])
 def test_every_mole_field_has_a_stance_on_its_navmesh(pl, least):
     spec = minigame_spec(pl)

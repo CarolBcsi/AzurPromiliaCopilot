@@ -1,4 +1,5 @@
 """Verify that T24 only opens at the actual sign and never attacks unidentified targets."""
+import math
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -145,18 +146,19 @@ def _playback(monkeypatch, scores, sights=None):
 
     ui.loop = frames
     monkeypatch.setattr(mole.OCR_MOLE_GOAL, 'ocr_single_line', lambda _: (ui.score, 10 - ui.score, 10))
-    monkeypatch.setattr(mole, 'visible_mole', lambda *a: ui.sight)
+    monkeypatch.setattr(mole, 'visible_moles', lambda *a: [] if ui.sight is None else [
+        (math.dist(fix.position, ui.sight[0][:2]), *ui.sight)])
     monkeypatch.setattr(mole, 'run_and_strike', Mock())
     monkeypatch.setattr(mole, 'run_pulse', Mock())
     return ui, spec, [hole], fix
 
 
-def test_strike_on_the_second_sighting_and_again_after_a_miss(monkeypatch):
+def test_strike_on_the_first_reading_and_again_after_a_miss(monkeypatch):
+    """12055 10:05: a 2.6 m mole showed for 2.1 s, a strike after a second reading left 1.5 s in and met MISS."""
     ui, spec, holes, fix = _playback(monkeypatch, [0] * 14)
     assert mole._play(ui, spec, holes) == FAILED
-    # Frames 0-2 steady the cone, 2-3 confirm and strike. The strike waits 0.8 s (frame 4), then the cone
-    # starts over: strikes on frames 3, 8 and 13.
-    assert mole.run_and_strike.call_count == 3
+    # A strike on frame 0, 0.8 s for its point (frame 1), the next one on frame 2 and so on
+    assert mole.run_and_strike.call_count == 7
     _, heading, dist = mole.run_and_strike.call_args.args
     # Aimed by the mole's column on the screen (576), not by the cone and the catalogue (3 deg)
     assert dist == pytest.approx(4.) and heading == pytest.approx(mole.screen_angle(576, 4.)) and heading < -3.
@@ -167,34 +169,34 @@ def test_strike_on_the_second_sighting_and_again_after_a_miss(monkeypatch):
 def test_cone_median_steadies_a_flipping_reading():
     cone = mole._Cone()
     # PL20505: 44 deg, with a third of the readings at 29-30 deg
-    assert [cone.update(c) for c in (44., 30.)] == [None, None]
+    assert cone.update(44.) == 44.
+    assert cone.update(30.) in (30., 44.)
     assert cone.update(44.) == 44.
     assert cone.update(29.) == 44. and cone.update(43.) == 43.
     cone.reset()
-    assert cone.update(359.) is None and cone.update(1.) is None and cone.update(0.) == 0.
+    assert cone.update(359.) == 359. and cone.update(1.) == 1. and cone.update(0.) == 0.
 
 
-@pytest.mark.parametrize('sights', ['single', 'alternating', 'moved', 'none'])
-def test_no_strike_without_two_sightings_at_the_same_place(monkeypatch, sights):
-    hole_a = minigame_spec(12055).object_world_pos(minigame_spec(12055).objects_by_tag('hole')[0])
-    hole_b = minigame_spec(12055).object_world_pos(minigame_spec(12055).objects_by_tag('hole')[1])
-    frames = {
-        'single': [(hole_a, (600, 380), 576), None] * 3,
-        'alternating': [(hole_a, (600, 380), 576), (hole_b, (800, 380), 776)] * 3,
-        'moved': [(hole_a, (600, 380), 576), (hole_a, (640, 380), 616)] * 3,
-        'none': [None] * 6,
-    }[sights]
-    ui, spec, holes, _ = _playback(monkeypatch, [0] * 6, frames)
-    assert mole._play(ui, spec, holes) == FAILED
-    mole.run_and_strike.assert_not_called()
+def test_strike_the_nearest_mole_in_reach(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 2, [None] * 2)
+    catalogue = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    far = [(mole_stance.REACH + .5, catalogue[1], (700, 300), 680)]
+    near = [(3., catalogue[2], (800, 390), 776), (5., catalogue[3], (500, 360), 476)]
+    readings = iter([far, far + near])
+    monkeypatch.setattr(mole, 'visible_moles', lambda *a: next(readings))
+    assert mole._play(ui, spec, catalogue) == FAILED
+    # The one beyond reach is never run at, the nearer of the other two is
+    mole.run_and_strike.assert_called_once()
+    _, heading, dist = mole.run_and_strike.call_args.args
+    assert dist == 3. and heading == pytest.approx(mole.screen_angle(776, 3.))
 
 
-@pytest.mark.parametrize('last, result, strikes', [(6, FAILED, 2), (11, SKIP, 1)])
+@pytest.mark.parametrize('last, result, strikes', [(3, FAILED, 5), (11, SKIP, 1)])
 def test_a_lock_right_after_our_strike_is_waited_out(monkeypatch, last, result, strikes):
     ui, spec, holes, fix = _playback(monkeypatch, [0] * 12)
-    # A lock from frame 4, after the strike on frame 3: gone 1.35 s later, or still there after 2.7 s
+    # A lock from frame 1, after the strike on frame 0: gone 1.35 s later, or still there after 2.7 s
     frame = iter(range(100))
-    ui.is_field_locked_on = lambda: 4 <= ui.i <= last
+    ui.is_field_locked_on = lambda: 1 <= ui.i <= last
 
     original = ui.loop
 
@@ -260,7 +262,7 @@ def test_midgame_guards_prevent_a_strike(monkeypatch, bad):
     ui._mg_claim_all_rewards.assert_not_called()
 
 
-@pytest.mark.parametrize('last, result, strikes', [(3, FAILED, 1), (8, SKIP, 0)])
+@pytest.mark.parametrize('last, result, strikes', [(3, FAILED, 3), (8, SKIP, 0)])
 def test_a_passing_plate_holds_inputs_a_staying_one_ends_the_round(monkeypatch, last, result, strikes):
     """PL12055 01:53: a firefly read as a kibo plate for about a second."""
     ui, spec, holes, fix = _playback(monkeypatch, [0] * 10)
@@ -284,15 +286,16 @@ def test_hold_walks_to_the_stance_then_turns_the_camera(monkeypatch):
     ui, spec, holes, fix = _playback(monkeypatch, [0] * 7, [None] * 7)
     stance = mole_stance.Stance(point=(fix.position[0] + 3., fix.position[1]), camera=40., floor=0., watched=())
     assert mole._play(ui, spec, holes, stance) == FAILED
-    # Never at the stance: a run once the cone is steady (frames 2 and 5), never a camera drag
-    assert mole.run_pulse.call_count == 2
+    # Never at the stance: a run on every frame (the 0.35 s coast is over by the next) up to the six of one
+    # approach, never a camera drag
+    assert mole.run_pulse.call_count == mole._Hold.STEPS == 6
     _, heading, gap = mole.run_pulse.call_args.args
     assert gap == pytest.approx(3.) and heading == pytest.approx(93.)
     ui.joystick.camera_turn.assert_not_called()
     mole.run_pulse.reset_mock()
     stance = mole_stance.Stance(point=fix.position, camera=40., floor=0., watched=())
-    ui, spec, holes, fix = _playback(monkeypatch, [0] * 9, [None] * 9)
-    turned = iter([0., 0., 0., 28., 28., 28., 39., 39., 39.])
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 3, [None] * 3)
+    turned = iter([0., 28., 39.])
     ui.minimap.update = lambda *a, **k: SimpleNamespace(**{**vars(fix), 'camera': next(turned)})
     assert mole._play(ui, spec, holes, stance) == FAILED
     mole.run_pulse.assert_not_called()
@@ -301,11 +304,11 @@ def test_hold_walks_to_the_stance_then_turns_the_camera(monkeypatch):
     assert first == pytest.approx(40. / 1.4) and second == pytest.approx(12. / (28. / first), abs=.01)
 
 
-def test_a_mole_in_view_holds_the_stance_walk(monkeypatch):
-    ui, spec, holes, fix = _playback(monkeypatch, [0], [(None, (0, 0))])
-    monkeypatch.setattr(mole, 'visible_mole', lambda *a: (holes[0], (600, 380), 576))
+def test_a_mole_in_reach_comes_before_the_stance_walk(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0])
     stance = mole_stance.Stance(point=(fix.position[0] + 3., fix.position[1]), camera=0., floor=0., watched=())
     assert mole._play(ui, spec, holes, stance) == FAILED
+    mole.run_and_strike.assert_called_once()
     mole.run_pulse.assert_not_called()
 
 
@@ -317,7 +320,7 @@ def test_12055_only_real_clock_progress_extends_wait(monkeypatch, second, clears
     ui, spec, holes, _ = _playback(monkeypatch, [])
     fake_clock = SimpleNamespace(now=0.)
     monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=lambda: fake_clock.now))
-    monkeypatch.setattr(mole, 'visible_mole', lambda *a: None)
+    monkeypatch.setattr(mole, 'visible_moles', lambda *a: [])
     monkeypatch.setattr(mole.OCR_MOLE_CLOCK, 'ocr_single_line', Mock(side_effect=['01:03:10', second]))
 
     def frames(**kw):
