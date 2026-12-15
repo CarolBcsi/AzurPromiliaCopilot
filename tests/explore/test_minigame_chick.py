@@ -152,6 +152,8 @@ def test_10101_one_short_return_after_coasting_past_the_pair(monkeypatch, bad):
     ui._mg_is_challenge_hud.return_value = bad == 'active'
     ui.field_kibo_plates.return_value = [object()] if bad == 'wild' else []
     pulse = MagicMock()
+    # This is the fallback after turning to the chick in place (tests/explore/test_chick_entry.py).
+    monkeypatch.setattr('tasks.explore.minigames.chick_entry.face_chick', lambda *a: False)
     monkeypatch.setattr(chick, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
     monkeypatch.setattr(chick, 'walk_pulse', pulse)
     if bad == 'missing':

@@ -16,7 +16,7 @@ from tasks.map.world.world import DONE, FAILED
 def _session(here):
     spec = minigame_spec(12040)
     ui = SimpleNamespace(
-        minimap=SimpleNamespace(plane=spec.plane, position=here),
+        minimap=SimpleNamespace(plane=spec.plane, position=here, reckon=lambda *a: None),
         nav_walk=load_walk,
         nav_flight_clear_of_gates=lambda *a: True,
         _has_nav_context=lambda: True,

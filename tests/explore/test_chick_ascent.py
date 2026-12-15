@@ -85,6 +85,7 @@ def test_actual_first_stack_and_sixth_seed_never_stop_the_first_high_attempt(mon
     else:
         stages[-1] += [(high, 6)] * 5
     stages.append([(high, 7 if advanced else 6)])  # _can_change_target
+    stages.append([(high, 7 if advanced else 6)])  # _course_running before the wait
     frame_sets = iter(stages)
     attempts, taps = [], []
     original = chick._pick_up
@@ -130,6 +131,9 @@ def test_actual_first_stack_and_sixth_seed_never_stop_the_first_high_attempt(mon
     chick._wait_for_end.assert_called_once_with(ui)
     assert ui.device.screenshot_interval_set.call_args_list == [call(.1), call()]
     ui.device.click_record_clear.assert_not_called()
-    ui.device.click_record_remove.assert_not_called()
+    # Only the dialogue taps and the flights before a verified seed leave the click guard.
+    removed = ui.device.click_record_remove.call_args_list
+    assert removed[0] == call('STORY_SCENE_LINE')
+    assert removed[1:] == [call('CHICK_FLIGHT')] * (len(removed) - 1) and len(removed) > 1
     ui.device.key_back.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()

@@ -1742,3 +1742,25 @@ def test_t28_20398_stopped_northern_steps_fight_the_engaged_guards(monkeypatch):
     monkeypatch.setattr(cage_pursuit, 'review_first_contact', lambda *a: pytest.fail('already engaged'))
     assert ui.solve_t28_chick_escort(spec) == FAILED
     assert ui.fights == [True]
+
+def test_t26_reprimes_the_minimap_beside_guagua_after_the_dialogue(monkeypatch):
+    # PL20003 14:56: the 25 s dialogue outlasted the local search and the
+    # whole-plane search failed on the night minimap. The player stood still.
+    spec = minigame_spec(20003)
+    ui = _ui(spec)
+    npc = spec.object_world_pos(spec.objects_by_tag('npc')[0])
+    calls = []
+    ui.minimap.plane = spec.plane
+    ui.minimap.reckon = lambda position, radius: calls.append((position, radius))
+
+    class Planned(Exception):
+        pass
+
+    def order(*a):
+        raise Planned
+
+    monkeypatch.setattr(escort, '_start_herd', lambda *a: True)
+    monkeypatch.setattr(escort, '_herd_order', order)
+    with pytest.raises(Planned):
+        ui.solve_t26_dulu_herding(spec)
+    assert calls == [(npc[:2], 6.)]
