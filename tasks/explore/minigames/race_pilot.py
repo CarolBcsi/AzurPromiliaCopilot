@@ -399,6 +399,9 @@ class Pilot:
     # Read the counter, and the marker's range, on every frame this close to the seed, planar metres
     COUNT_NEAR = 10.
     RANGE_NEAR = 25.
+    # Turn the camera to a seed this far behind the view, at most once per VIEW_INTERVAL seconds
+    VIEW_ANGLE = 110.
+    VIEW_INTERVAL = 1.2
     # Longest flight-button pulse, seconds. A pulse blocks the loop, a longer gap is held across frames.
     PULSE_MAX = .35
     # Within this planar distance of the seed every vertical move is a pulse of at most NEAR_PULSE s
@@ -430,6 +433,7 @@ class Pilot:
         self.frame = .4
         self.last = None
         self.picked = None
+        self.view = None
         # Frames since the counter was read
         self.unread = 0
 
@@ -554,6 +558,26 @@ class Pilot:
             self.altitude.move(want, seconds)
             return
         self._set_vertical(want)
+
+    def _turn_view(self, here, seed, camera, now):
+        """
+        PL20116 22:55:12-56:52 (and 17:26, 12:21): with orb 8 behind the camera the stick pushed back
+        towards it, yet the mount flew on with the view, 18 m to 400 m away, its marker on the bottom
+        edge. A flying mount does not turn back against the camera. Turn the view to the seed instead,
+        stick released, and read the cone again.
+        """
+        target = self._waypoint(here, seed)
+        error = angle_diff(bearing(here, target), camera)
+        if (abs(error) <= self.VIEW_ANGLE or math.dist(here, target) < .5
+                or (self.view is not None and now - self.view < self.VIEW_INTERVAL)):
+            return None
+        self.stick.release()
+        self.stick.camera_turn(max(-90., min(90., error)))
+        self.view = now
+        # The turn's size is only rough: take the next cone reading as it comes
+        self.camera.camera, self.camera.pending = None, []
+        self.stall = None
+        return 'view'
 
     def _steer_planar(self, here, seed, rise, now):
         planar = math.dist(here, seed[:2])
@@ -783,7 +807,7 @@ class Pilot:
             rise = seed[2] - self.altitude.height
             steer = self._escape_rise(here, seed, rise, now)
             escaping = self.escape is not None and now < self.escape[0] and bool(self.escape[1])
-            mode = self._steer_planar(here, seed, rise, now)
+            mode = self._turn_view(here, seed, camera, now) or self._steer_planar(here, seed, rise, now)
             self._steer_vertical(steer, hold=escaping, near=planar < self.NEAR)
             logger.info(f'T02 pilot {self.index}/{total} dt={dt:.2f} P={here} h={planar:.1f}m '
                         f'y={self.altitude.height:.1f} rise={rise:+.1f} '

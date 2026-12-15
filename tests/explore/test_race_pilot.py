@@ -70,7 +70,11 @@ class Rider:
         speed = self.run_speed if run else self.walk_speed
         if radius is not None:
             speed = self.walk_speed * radius / 40.
-        # The stick is pushed at a screen angle from the joystick's camera; the game turns it with its own
+        # The stick is pushed at a screen angle from the joystick's camera; the game turns it with its own.
+        # PL20116: a flying mount does not turn back against the view, it flies on.
+        screen = (angle - self.camera + 180.) % 360 - 180.
+        if abs(screen) > 120.:
+            return
         self.command = ((angle - self.camera + self.view - 3.) % 360, speed)
         self.point = angle
 
@@ -91,6 +95,11 @@ class Rider:
 
     def action_keepalive(self):
         pass
+
+    def camera_turn(self, degree):
+        self.view = (self.view + degree * self.random.uniform(.8, 1.2)) % 360
+        self.camera = (self.camera + degree) % 360
+        self.clock.tick(.3)
 
 
     def pulse(self, device, direction, seconds):
