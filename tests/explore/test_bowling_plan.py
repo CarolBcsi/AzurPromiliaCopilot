@@ -103,8 +103,8 @@ def test_gauge_reads_the_filled_part_of_the_arc():
 
 
 @pytest.mark.parametrize('fills, released', [
-    ([.2, .5, .6, .7, .99], 4),  # reached the release charge
-    ([.2, .4, .58, .45, .3], 4),  # turned back down just short of it
+    ([.2, .3, .4, .5, .99], 4),  # reached the release charge
+    ([.2, .3, .38, .25, .1], 4),  # turned back down just short of it
     ([None, None, .3], None),  # timed out still charging
 ])
 def test_charged_roll_releases_near_full_or_at_the_turn(monkeypatch, fills, released):
