@@ -129,6 +129,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.kibo_planner.kibo_planner import KiboPlanner
         KiboPlanner(config=self.config, device=self.device).run()
 
+    def ParticleFarm(self):
+        from tasks.particle.farm import ParticleFarm
+        ParticleFarm(config=self.config, device=self.device).run()
+
     def Planner(self):
         from tasks.planner.planner import Planner
         Planner(config=self.config, device=self.device).run()

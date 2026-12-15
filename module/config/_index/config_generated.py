@@ -91,6 +91,11 @@ class ConfigGenerated(AlasioConfigBase):
     WorldFight: "combat.WorldFight"
     WorldFightToday: "combat.WorldFightToday"
 
+    # ----- ParticleFarm -----
+    # Scheduler: "alasio.SchedulerU04"
+    ParticleFarm: "combat.ParticleFarm"
+    ParticleFarmToday: "combat.ParticleFarmToday"
+
     """
     ========== nav: home ==========
     """
@@ -297,3 +302,4 @@ class ConfigGenerated(AlasioConfigBase):
     KiboPlanGoal3: "dashboard.KiboPlanGoal3"
     KiboPlanCards: "dashboard.KiboPlanCards"
     KiboPlanAction: "dashboard.KiboPlanAction"
+    ParticleOverall: "dashboard.ParticleOverall"

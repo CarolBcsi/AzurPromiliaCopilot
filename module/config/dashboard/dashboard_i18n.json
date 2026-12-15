@@ -544,5 +544,25 @@
       "zh-CN": {"name": "总目标数", "help": ""},
       "en-US": {"name": "Total goals", "help": ""}
     }
+  },
+  "ParticleOverall": {
+    "_info": {
+      "zh-CN": {
+        "name": "元素微粒",
+        "help": "选中元素达到目标的进度、最缺的元素和全部九种的持有总数"
+      },
+      "en-US": {
+        "name": "Element particles",
+        "help": "Progress of the chosen particles to their targets, the scarcest one, and all nine held against their targets"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "持有", "help": ""},
+      "en-US": {"name": "Held", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "目标", "help": ""},
+      "en-US": {"name": "Target", "help": ""}
+    }
   }
 }

@@ -140,6 +140,25 @@
         "zh-CN": "坐骑自动补粮（零食袋）",
         "en-US": "Mount Auto-Feed (Snack Bag)"
       }
+    },
+    "card-ParticleFarm-ParticleFarm": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "锄大地刷元素微粒",
+        "en-US": "Element Particle Sweep"
+      }
+    },
+    "card-ParticleFarm-ParticleOverall": {
+      "i18n": {
+        "zh-CN": "元素微粒",
+        "en-US": "Element particles"
+      }
+    },
+    "card-ParticleFarm-MountFeed": {
+      "i18n": {
+        "zh-CN": "坐骑自动补粮（零食袋）",
+        "en-US": "Mount Auto-Feed (Snack Bag)"
+      }
     }
   },
   "home": {

@@ -587,5 +587,167 @@
         "value": true
       }
     }
+  },
+  "card-ParticleFarm-ParticleFarm": {
+    "_info": {"group": "ParticleFarm", "arg": "_info", "card": "card-ParticleFarm-ParticleFarm"},
+    "ParticleFarm": {
+      "ElementMode": {
+        "task": "ParticleFarm",
+        "group": "ParticleFarm",
+        "arg": "ElementMode",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "custom"]
+      },
+      "Elements": {
+        "task": "ParticleFarm",
+        "group": "ParticleFarm",
+        "arg": "Elements",
+        "dt": "filter-order",
+        "value": ["fire", "water", "wind"],
+        "option": ["earth", "water", "fire", "wind", "ice", "thunder", "wood", "light", "dark"],
+        "layout": "vert"
+      },
+      "Target": {
+        "task": "ParticleFarm",
+        "group": "ParticleFarm",
+        "arg": "Target",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 20000
+      },
+      "TimeLimit": {
+        "task": "ParticleFarm",
+        "group": "ParticleFarm",
+        "arg": "TimeLimit",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 5,
+        "le": 240
+      },
+      "CombatSquad": {
+        "task": "ParticleFarm",
+        "group": "ParticleFarm",
+        "arg": "CombatSquad",
+        "dt": "checkbox",
+        "value": true
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "ParticleFarm",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ParticleFarm",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "ParticleFarmToday": {
+      "_info": {"group": "ParticleFarmToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#7bc96f"},
+      "Time": {
+        "task": "ParticleFarm",
+        "group": "ParticleFarmToday",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "ParticleFarm",
+        "group": "ParticleFarmToday",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  },
+  "card-ParticleFarm-ParticleOverall": {
+    "_info": {"group": "ParticleOverall", "arg": "_info", "card": "card-ParticleFarm-ParticleOverall"},
+    "ParticleOverall": {
+      "_info": {"group": "ParticleOverall", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#7bc96f"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "ParticleOverall",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Dashboard",
+        "group": "ParticleOverall",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Dashboard",
+        "group": "ParticleOverall",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "ParticleOverall",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "ParticleOverall",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  },
+  "card-ParticleFarm-MountFeed": {
+    "_info": {"group": "MountFeed", "arg": "_info", "card": "card-ParticleFarm-MountFeed"},
+    "MountFeed": {
+      "Enable": {
+        "task": "WorldExplore",
+        "group": "MountFeed",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "SatietyThreshold": {
+        "task": "WorldExplore",
+        "group": "MountFeed",
+        "arg": "SatietyThreshold",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 10,
+        "le": 80
+      },
+      "SkipIfOnlyRaw": {
+        "task": "WorldExplore",
+        "group": "MountFeed",
+        "arg": "SkipIfOnlyRaw",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
   }
 }

@@ -964,5 +964,109 @@
         "help": "Elites beaten in the open world today, resets at 04:00"
       }
     }
+  },
+  "ParticleFarm": {
+    "_info": {
+      "zh-CN": {
+        "name": "锄大地刷元素微粒",
+        "help": "在新芽山谷和弗利斯城邦按路线击败普通野生奇波营地，收集它们掉落的元素微粒：先看每种微粒有多少、上限多少，最缺的元素的营地先打，打完的营地 10 分钟后再来。异色、星彩、珍迹奇波附近的营地不打，不扔星结卡，不花任何货币"
+      },
+      "en-US": {
+        "name": "Element Particle Sweep",
+        "help": "Defeat ordinary wild kibo camps on 新芽山谷 and 弗利斯城邦 along a route for the element particles they drop: the particles you hold and their caps are read first, camps of the scarcest elements go first, a cleared camp is visited again after 10 minutes. Camps near 异色 / 星彩 / 珍迹 kibo are left alone, no star-link cards are thrown, nothing is spent"
+      }
+    },
+    "ElementMode": {
+      "zh-CN": {
+        "name": "刷哪些元素",
+        "help": "自动：九种都刷，离目标最远的优先；自选：只刷下面选中的元素",
+        "option_i18n": {
+          "auto": "自动（最缺的优先）",
+          "custom": "自选"
+        }
+      },
+      "en-US": {
+        "name": "Elements to farm",
+        "help": "Auto: all nine, the one furthest from its target first; Custom: only the elements chosen below",
+        "option_i18n": {
+          "auto": "Auto (scarcest first)",
+          "custom": "Custom"
+        }
+      }
+    },
+    "Elements": {
+      "zh-CN": {
+        "name": "自选元素",
+        "help": "「刷哪些元素」选自选时生效；光、暗微粒掉得少",
+        "option_i18n": {
+          "earth": "地元素微粒",
+          "water": "水元素微粒",
+          "fire": "火元素微粒",
+          "wind": "风元素微粒",
+          "ice": "冰元素微粒",
+          "thunder": "雷元素微粒",
+          "wood": "木元素微粒",
+          "light": "光元素微粒",
+          "dark": "暗元素微粒"
+        }
+      },
+      "en-US": {
+        "name": "Chosen elements",
+        "help": "Used when \"Elements to farm\" is Custom; light and dark particles drop half as often",
+        "option_i18n": {
+          "earth": "Earth particles",
+          "water": "Water particles",
+          "fire": "Fire particles",
+          "wind": "Wind particles",
+          "ice": "Ice particles",
+          "thunder": "Thunder particles",
+          "wood": "Wood particles",
+          "light": "Light particles",
+          "dark": "Dark particles"
+        }
+      }
+    },
+    "Target": {
+      "zh-CN": {
+        "name": "目标数量",
+        "help": "每种微粒刷到这个数就不再刷，0 为刷到持有上限（6000，每座元素星楔 +1000）"
+      },
+      "en-US": {
+        "name": "Target amount",
+        "help": "Each particle is farmed up to this amount, 0 for its hold limit (6000, +1000 per 元素星楔)"
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "单次时长（分钟）",
+        "help": "一次最多刷这么久，没刷够的话一小时后再来"
+      },
+      "en-US": {
+        "name": "Time per run (minutes)",
+        "help": "A run stops after this long; if the targets are not reached it runs again an hour later"
+      }
+    },
+    "CombatSquad": {
+      "zh-CN": {
+        "name": "换上战斗编队",
+        "help": "开始时换成最强的三人编队（编队工具的战斗编队），结束后换回原来的编队"
+      },
+      "en-US": {
+        "name": "Use the combat squad",
+        "help": "Switch to the strongest trio (the combat squad of the team tool) at the start and back to your squad at the end"
+      }
+    }
+  },
+  "ParticleFarmToday": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日刷得微粒",
+        "help": "今天锄大地前后读数之差的总和"
+      },
+      "en-US": {
+        "name": "Particles today",
+        "help": "Particles gained today by the sweep, read before and after each run"
+      }
+    }
   }
 }

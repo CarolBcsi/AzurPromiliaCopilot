@@ -17,11 +17,12 @@
       "alasio/alasio_i18n.json",
       "alasio/store_i18n.json",
       "combat/combat_i18n.json",
+      "dashboard/dashboard_i18n.json",
       "explore/explore_i18n.json"
     ],
     "config": {
-      "task": ["Weekly", "Crisis", "WorldFight"],
-      "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "MainQuestWeek"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"], ["Abyss", "Abyss"], ["Abyss", "AbyssStars"], ["Abyss", "Scheduler"], ["WorldExplore", "MountFeed"]]
+      "task": ["Weekly", "Crisis", "WorldFight", "ParticleFarm"],
+      "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "MainQuestWeek"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"], ["Abyss", "Abyss"], ["Abyss", "AbyssStars"], ["Abyss", "Scheduler"], ["WorldExplore", "MountFeed"], ["Dashboard", "ParticleOverall"]]
     }
   },
   "dashboard": {

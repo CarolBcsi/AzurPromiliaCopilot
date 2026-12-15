@@ -1267,6 +1267,51 @@
         "value": 0,
         "ge": 0
       }
+    },
+    "ParticleOverall": {
+      "_info": {"group": "ParticleOverall", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#7bc96f"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "ParticleOverall",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Dashboard",
+        "group": "ParticleOverall",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Dashboard",
+        "group": "ParticleOverall",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "ParticleOverall",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "ParticleOverall",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
     }
   }
 }

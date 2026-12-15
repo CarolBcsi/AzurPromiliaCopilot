@@ -81,6 +81,14 @@
     },
     "config": {"task": ["WorldFight"], "group": []}
   },
+  "ParticleFarm": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "ParticleFarm"},
+      "ParticleFarm": {"file": "combat/combat_model.py", "cls": "ParticleFarm", "task": "ParticleFarm"},
+      "ParticleFarmToday": {"file": "combat/combat_model.py", "cls": "ParticleFarmToday", "task": "ParticleFarm"}
+    },
+    "config": {"task": ["ParticleFarm"], "group": []}
+  },
   "Dashboard": {
     "group": {
       "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
@@ -131,7 +139,8 @@
       "KiboPlanGoal2": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanGoal2", "task": "Dashboard"},
       "KiboPlanGoal3": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanGoal3", "task": "Dashboard"},
       "KiboPlanCards": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanCards", "task": "Dashboard"},
-      "KiboPlanAction": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanAction", "task": "Dashboard"}
+      "KiboPlanAction": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanAction", "task": "Dashboard"},
+      "ParticleOverall": {"file": "dashboard/dashboard_model.py", "cls": "ParticleOverall", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
@@ -436,7 +445,8 @@
       "KiboPlanGoal2": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanGoal2", "task": "Dashboard"},
       "KiboPlanGoal3": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanGoal3", "task": "Dashboard"},
       "KiboPlanCards": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanCards", "task": "Dashboard"},
-      "KiboPlanAction": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanAction", "task": "Dashboard"}
+      "KiboPlanAction": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanAction", "task": "Dashboard"},
+      "ParticleOverall": {"file": "dashboard/dashboard_model.py", "cls": "ParticleOverall", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }

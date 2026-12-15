@@ -48,3 +48,13 @@ WorldFight:
   displays:
     - [ WorldFight, Scheduler, WorldFightToday ]
     - [{ task: WorldExplore, group: MountFeed }]
+
+ParticleFarm:
+  groups:
+    Scheduler: SchedulerU04
+    ParticleFarm:
+    ParticleFarmToday:
+  displays:
+    - [ ParticleFarm, Scheduler, ParticleFarmToday ]
+    - [{ task: Dashboard, group: ParticleOverall }]
+    - [{ task: WorldExplore, group: MountFeed }]
