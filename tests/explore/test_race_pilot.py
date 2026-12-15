@@ -24,7 +24,7 @@ class Rider:
 
     def __init__(self, clock, pl, *, climb=6.5, dive=6.5, run=11., walk=4., turn=110., lag=.15,
                  frames=(.4,), pickup=1.6, seed=0, miss_first=False, eye=0., pitch=7.5, noise=.3,
-                 misread=0., held=False, wall=None, flip=None):
+                 misread=0., held=False, wall=None, flip=None, glide=0.):
         self.clock = clock
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.climb, self.dive, self.run_speed, self.walk_speed = climb, dive, run, walk
@@ -33,6 +33,8 @@ class Rider:
         self.eye, self.pitch, self.noise, self.misread = eye, pitch, noise, misread
         # PL20134: a stick held from the countdown does nothing until it is pressed again
         self.held = held
+        # PL12061 06:05:36-06:06:05: a released flying mount glides on at this speed, m/s
+        self.glide = glide
         # The cone read 180 degrees off for frames flip[0] to flip[1]
         self.flip = flip
         # PL10041: a tree canopy, (x, z, radius, top), that stops planar motion under its top
@@ -116,7 +118,7 @@ class Rider:
             vx, vz = self.velocity
             speed = math.hypot(vx, vz)
             if command is None:
-                speed = max(0., speed - 9. * dt)
+                speed = max(min(speed, self.glide), speed - 9. * dt)
                 heading = math.atan2(vx, vz)
             else:
                 angle, target = command
@@ -369,6 +371,14 @@ def test_pilot_climbs_over_a_log_a_planned_way_round_does_not_pass(fly, monkeypa
     wall = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 5., max(a[2], b[2]) + 3.)
     monkeypatch.setattr(Pilot, '_plan_detour', lambda self, here, seed: True)
     rider, result, _ = fly(10041, wall=wall)
+    assert result
+    assert rider.count == len(rider.course.seeds)
+
+
+@pytest.mark.parametrize('pl', ALL_COURSES)
+def test_pilot_collects_every_seed_on_a_mount_that_glides_when_released(fly, pl):
+    # PL12061 06:05:36-06:06:05: released by orb 1, the mount went on at 9 m/s for 30 s
+    rider, result, _ = fly(pl, glide=9., seed=pl)
     assert result
     assert rider.count == len(rider.course.seeds)
 

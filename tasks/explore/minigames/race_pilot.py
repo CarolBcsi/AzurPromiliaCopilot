@@ -405,6 +405,10 @@ class Pilot:
     # Near a seed, line the view up with it from a stop before pushing
     VIEW_NEAR = 25.
     VIEW_NEAR_ANGLE = 90.
+    # Largest push off the view the mount follows
+    BANK = 110.
+    # Longest release to slow down inside the turning circle, seconds
+    BRAKE = 2.
     # Longest flight-button pulse, seconds. A pulse blocks the loop, a longer gap is held across frames.
     PULSE_MAX = .35
     # Within this planar distance of the seed every vertical move is a pulse of at most NEAR_PULSE s
@@ -428,6 +432,8 @@ class Pilot:
         self.misses = 0
         self.stall = None
         self.stalls = 0
+        # When the current release to slow down began
+        self.braking = None
         # Planned way round an obstacle to the seed: planar waypoints
         self.detour = []
         # (until, vertical input, steering offset, where it stalled) while getting free of an obstacle
@@ -564,6 +570,21 @@ class Pilot:
             return
         self._set_vertical(want)
 
+    def _steer(self, aim, run=False, radius=None):
+        """
+        Push the stick, at most BANK degrees off the view: a flying mount ignores a pull back against
+        the view and flies on (PL20116 22:55, 900 m), a push at 110 degrees banks it round tightly.
+        """
+        camera = getattr(self.stick, 'camera', None)
+        if camera is not None:
+            off = angle_diff(aim, camera)
+            if abs(off) > self.BANK:
+                aim = (camera + math.copysign(self.BANK, off)) % 360
+        if radius is None:
+            self.stick.steer(aim, run=run)
+        else:
+            self.stick.steer(aim, run=run, radius=radius)
+
     def _turn_view(self, here, seed, camera, now):
         """
         PL20116 22:55:12-56:52 (and 17:26, 12:21): with orb 8 behind the camera the stick pushed back
@@ -580,10 +601,15 @@ class Pilot:
             return None
         self.stick.release()
         self.stall = None
+        # Turned at speed the mount flies on during the turn (PL12061 01:29), so slow down first, but
+        # for BRAKE seconds at most: PL12061 06:05:36-06:06:05 waited, and the released mount went on
+        # at 9 m/s, 150 m past orb 1
         if math.hypot(*self.velocity) > 3.:
-            # PL12061 01:29-01:30: turned at speed, the mount flew on 12-15 m during the turn and the
-            # orb was behind again, round it for a minute. Stop first.
-            return 'brake'
+            if self.braking is None:
+                self.braking = now
+            if now - self.braking <= self.BRAKE:
+                return 'brake'
+        self.braking = None
         self.stick.camera_turn(max(-90., min(90., error)))
         self.view = now
         # The turn's size is only rough: take the next cone reading as it comes
@@ -603,9 +629,16 @@ class Pilot:
             return 'hold'
         if speed > 3. and abs(error) > self.TURN_ANGLE and planar < self.TURN_DISTANCE:
             # Inside the turning circle at speed. Chasing it orbits the seed, stop first.
-            self.stick.release()
-            self.stall = None
-            return 'brake'
+            if self.braking is None:
+                self.braking = now
+            # PL12061 06:05:36-06:06:05: released, the mount went on at 9 m/s for 30 s. Not slowing
+            # within BRAKE seconds, bank round instead.
+            if now - self.braking <= self.BRAKE or speed < 5.:
+                self.stick.release()
+                self.stall = None
+                return 'brake'
+        else:
+            self.braking = None
         rate = self.altitude.climb if rise > 0 else self.altitude.dive
         if abs(rise) / rate < self.frame:
             # Short gaps go in one pulse per frame
@@ -625,7 +658,7 @@ class Pilot:
             if planar <= 1.6:
                 self.stick.release()
             else:
-                self.stick.steer(aim, run=False, radius=CREEP_RADIUS)
+                self._steer(aim, run=False, radius=CREEP_RADIUS)
             return 'lift'
         # Fixes jitter by a few decimetres: stalled is less than a metre from where it was STALL ago
         if self.stick.point is None:
@@ -642,14 +675,14 @@ class Pilot:
             # PL12061 and PL20116 01:29-01:37: on 1.0-1.6 s frames a full push passed the orb 3-6 m
             # aside and carried on 15-20 m before the next frame, round and round it for a minute.
             # Slow down where the seed would be reached within a frame.
-            self.stick.steer(aim, run=False, radius=CREEP_RADIUS)
+            self._steer(aim, run=False, radius=CREEP_RADIUS)
             return 'slow'
         if speed < 3. and planar < 15. and not run:
             # PL10077 17:17:51-18:19: from a stop the mount turns along a wide arc while it speeds up,
             # and passed orb 7 at 4-7 m for 100 s. Creep until the travel lines up with the seed.
-            self.stick.steer(aim, run=False, radius=CREEP_RADIUS)
+            self._steer(aim, run=False, radius=CREEP_RADIUS)
             return 'creep'
-        self.stick.steer(aim, run=run)
+        self._steer(aim, run=run)
         return 'run' if run else 'walk'
 
     def _waypoint(self, here, seed):
