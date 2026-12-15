@@ -67,9 +67,13 @@ def _classify(crop, *, below=False):
     return expected if score >= .62 else None
 
 
-def completed_marker(image, fix, spec):
-    """True for a checked tent, False for a clear unmarked tent, None without positive evidence."""
-    if (game_lang() != 'cn' or spec.is_three_star or spec.plane not in (100000, 101000)
+def completed_marker(image, fix, spec, *, scored=False):
+    """True for a checked tent, False for a clear unmarked tent, None without positive evidence.
+
+    Scored (starred) challenges are left out unless `scored`: what their tick means for the
+    stars is not established; log_marker_tick reads it for diagnosis only.
+    """
+    if (game_lang() != 'cn' or (spec.is_three_star and not scored) or spec.plane not in (100000, 101000)
             or getattr(image, 'shape', ()) != (720, 1280, 3)
             or fix is None or fix.plane != spec.plane or not fix.local or fix.position is None
             or not (fix.similarity >= .68 and fix.inlier >= .42)):
@@ -94,8 +98,8 @@ class MarkerConfirmation:
         self.spec = spec
         self.previous = None
 
-    def observe(self, image, fix):
-        value = completed_marker(image, fix, self.spec)
+    def observe(self, image, fix, *, scored=False):
+        value = completed_marker(image, fix, self.spec, scored=scored)
         previous = self.previous
         self.previous = (value, tuple(fix.position)) if value is not None else None
         if previous and value is previous[0] and math.dist(previous[1], fix.position) <= .45:
@@ -118,7 +122,7 @@ def log_marker_tick(ui, spec, when, *, back=False):
         confirm = MarkerConfirmation(spec)
         for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=5)):
             image = ui.device.image
-            value = confirm.observe(image, ui.minimap.update(image, rotation=False))
+            value = confirm.observe(image, ui.minimap.update(image, rotation=False), scored=True)
             if value is not None:
                 return value
         return None
