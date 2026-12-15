@@ -887,8 +887,11 @@ def _clear_stronghold(ui, spec):
             # PL11020 05:06: two 焰火雀 attacking while the group's own 火花雀 stood by with its plate. Once the
             # objective is confirmed, plates of the group's species are its members (challenge_plates.py).
             gate = getattr(ui, '_mg_plate_gate', None)
+            # Before the objective is confirmed only a fight lets the gate judge a plate. Once confirmed it judges
+            # every one: PL11020 14:01:04, mid-fight with the bird's bar unread for a frame, the visit was left
             if (gate is None or ui.appear(POPUP_CONFIRM)
-                    or not (ui.is_combo() or ui.is_auto_fighting() or enemy_bars(ui.device.image))):
+                    or not (gate.confirmed or ui.is_combo() or ui.is_auto_fighting()
+                            or enemy_bars(ui.device.image))):
                 return SKIP
             if not gate.confirmed:
                 # The heading and the treasure row are templates: a wing over the counter (PL11020 05:06, 0/1 read
