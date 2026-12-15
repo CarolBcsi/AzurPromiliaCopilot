@@ -2,11 +2,12 @@
 The amounts of the nine 元素微粒 as the game shows them: the 元素石炉 of the homestead (家园中枢 > 建筑管理).
 
 No page lists all nine with their counts (bag, 星赐 and the item tips show one at a time; live 12-15). The panel of
-the 元素石炉 has a recipe for each of 火 风 冰 雷 木 光 暗: selecting one shows its 拥有数量 on the card. 地 and 水 have
-no recipe there, they are the materials: the material icon of a card opens 选择使用的原料, a strip of the
-particles other than the recipe's own, in the game's order 地 水 火 风 冰 雷 木 光 (暗's recipe), each with
-owned/needed. So: the 暗 card, its picker for 地 水 (火 风 冰 with them, checked against their cards), then the
-cards of the other six.
+the 元素石炉 has a recipe for each of them, 地 and 水 at the top of the list (the probe's view was scrolled past them;
+live 12-15 19:50 OCR of the list): selecting one shows its 拥有数量 on the card.
+The material icon of a card opens 选择使用的原料, a strip of the particles other than the recipe's own, in the
+game's order 地 水 火 风 冰 雷 木 光 (暗's recipe), each with owned/needed in small digits. So: every card, the
+picker of the 暗 card as a second reading of 地 水 火 风 冰 (logged when it disagrees, used where a card is
+missing).
 
 Nothing is made: the picker is closed with its X (never 使用), the panel with its own X.
 
@@ -59,6 +60,11 @@ def particle_cap(amounts, known=0):
 
 
 class ParticleUI(ProductionPanel, HomeBuildingList):
+    @property
+    def particle_file(self):
+        """config/<name>.particle.json: the hold limit seen, and when each map's big map was scanned (farm.py)"""
+        return ConfigFile(self.config, 'particle')
+
     @staticmethod
     def particle_name(currency):
         """'火元素微粒' -> '火'"""
@@ -172,6 +178,7 @@ class ParticleUI(ProductionPanel, HomeBuildingList):
         if not self.particle_open_stove():
             logger.warning('No 元素石炉 in the homestead, the particles cannot be read: farming the chosen ones evenly')
             return {}, {}
+        # The 暗 card, then its picker: 地 水 火 风 冰 from a second place, to check the cards against
         amounts = {}
         dark = self.particle_card(PICKER_RECIPE)
         if dark is None:
@@ -182,23 +189,25 @@ class ParticleUI(ProductionPanel, HomeBuildingList):
         for currency in CURRENCY_PARTICLE:
             if currency in amounts:
                 continue
-            if currency in (700, 701):
-                value = picker.get(currency)
-            else:
-                value = self.particle_card(currency)
-                if currency in picker and value is not None and picker[currency] != value:
-                    logger.warning(f'{self.particle_name(currency)}: card {value} != picker {picker[currency]}, '
-                                   f'reading the card again')
-                    value = self.particle_card(currency)
+            # The card's 拥有数量 is the count, in its large digits; the small owned/needed of the picker lost a digit
+            # live (12-15 19:50, 水 443 read as 45/10 on four reads)
+            value = self.particle_card(currency)
+            other = picker.get(currency)
+            if value is None and other is not None:
+                logger.info(f'{self.particle_name(currency)}: no card, the picker reads {other}')
+                value = other
+            elif value is not None and other is not None and value != other:
+                logger.warning(f'{self.particle_name(currency)}: card {value} != picker {other}, the card counts')
             if value is None:
                 logger.warning(f'{self.particle_name(currency)} unreadable')
                 return {}, {}
             amounts[currency] = value
-        file = ConfigFile(self.config, 'particle')
+        file = self.particle_file
         data = file.load() if file.exists() else {}
         cap = particle_cap(amounts, int(data.get('cap') or 0))
         if cap != data.get('cap'):
-            file.save({'cap': cap})
+            data['cap'] = cap
+            file.save(data)
         logger.attr('Particles', {self.particle_name(c): amounts[c] for c in CURRENCY_PARTICLE})
         logger.attr('ParticleCap', cap)
         return amounts, {c: cap for c in CURRENCY_PARTICLE}

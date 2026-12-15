@@ -32,7 +32,10 @@ class StubParticleFarm(ParticleFarm):
 
     def particle_kibo_scan(self, plane):
         self.scans.append(plane.id)
-        self.particle_kibo_timer = Timer(1800).start()
+
+    @property
+    def particle_file(self):
+        return self.file
 
     def particle_protected(self, plane):
         return []
@@ -70,6 +73,7 @@ def full(value, **changes):
 @pytest.fixture
 def stub(monkeypatch, tmp_path):
     main = StubParticleFarm()
+    main.file = ConfigFile('apc', 'particle', folder=str(tmp_path))
     delays = main.delays
     monkeypatch.setattr(type(main.config), 'task_delay', lambda self, **kw: delays.append(kw), raising=False)
     monkeypatch.setattr(type(main.config), 'task_call', lambda self, *a, **kw: None, raising=False)
@@ -192,6 +196,8 @@ class TestRun:
         legs = []
 
         def route_run(plan, handler, record=None, deadline=None, enough=None):
+            # The budget runs from the first leg on, not from the setup before it
+            assert deadline.started()
             legs.append(plan.plane)
             run = RouteRun()
             run.done = 1
@@ -200,7 +206,18 @@ class TestRun:
             return run
 
         monkeypatch.setattr(stub, 'route_run', route_run)
-        assert stub.particle_sweep(Timer(600).start()) == 'time'
-        assert len(legs) == 3
-        # Both maps were looked at for special kibo before the legs
-        assert stub.scans == [100000, 101000]
+        deadline = Timer(600)
+        assert stub.particle_sweep(deadline) == 'time'
+        assert len(legs) == 3 and deadline.started()
+        # Only the maps of the legs run were looked at, once each while fresh
+        assert stub.scans == list(dict.fromkeys(legs))
+
+    def test_scan_fresh(self, stub):
+        from tasks.map.keywords import MapPlane
+        plane = MapPlane.find(101000)
+        assert stub.particle_scan_fresh(plane, now=10000)
+        assert not stub.particle_scan_fresh(plane, now=10000 + 1799)
+        assert not stub.particle_scan_fresh(MapPlane.find(101000), now=10000 + 600)
+        assert stub.particle_scan_fresh(plane, now=10000 + 1800)
+        assert stub.particle_scan_fresh(MapPlane.find(100000), now=10000 + 1800)
+        assert stub.scans == [101000, 101000, 100000]
