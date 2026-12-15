@@ -67,9 +67,13 @@ def _classify(crop, *, below=False):
     return expected if score >= .62 else None
 
 
-def completed_marker(image, fix, spec):
-    """True for a checked tent, False for a clear unmarked tent, None without positive evidence."""
-    if (game_lang() != 'cn' or spec.is_three_star or spec.plane not in (100000, 101000)
+def completed_marker(image, fix, spec, *, scored=False):
+    """True for a checked tent, False for a clear unmarked tent, None without positive evidence.
+
+    Scored (starred) challenges are left out unless `scored`: what their tick means for the
+    stars is not established; log_marker_tick reads it for diagnosis only.
+    """
+    if (game_lang() != 'cn' or (spec.is_three_star and not scored) or spec.plane not in (100000, 101000)
             or getattr(image, 'shape', ()) != (720, 1280, 3)
             or fix is None or fix.plane != spec.plane or not fix.local or fix.position is None
             or not (fix.similarity >= .68 and fix.inlier >= .42)):
@@ -94,8 +98,8 @@ class MarkerConfirmation:
         self.spec = spec
         self.previous = None
 
-    def observe(self, image, fix):
-        value = completed_marker(image, fix, self.spec)
+    def observe(self, image, fix, *, scored=False):
+        value = completed_marker(image, fix, self.spec, scored=scored)
         previous = self.previous
         self.previous = (value, tuple(fix.position)) if value is not None else None
         if previous and value is previous[0] and math.dist(previous[1], fix.position) <= .45:
@@ -103,22 +107,39 @@ class MarkerConfirmation:
         return None
 
 
-def log_marker_tick(ui, spec, when):
+def log_marker_tick(ui, spec, when, *, back=False):
     """Log the challenge tent's tick: whether the game already counts this challenge as done.
 
-    The 探索度 panel only has region totals; the tick tells a single challenge apart. Reads a few
-    fresh frames and logs True / False / None (unknown: too close to the tent or no clear view).
+    The 探索度 panel only has region totals; the tick tells a single challenge apart. The radar
+    only shows the tent 16.5-50 px from the arrow (11.5-35 m on 新芽山谷, 13.7-41 m on 弗利斯城邦),
+    so from the stop beside it the tick is unreadable: step out to 18 m first, and with
+    `back` return to where we stood. Logs True / False / None (no clear view).
     """
     from alasio.base.timer import Timer
     from alasio.logger import logger
 
-    confirm = MarkerConfirmation(spec)
+    def read():
+        confirm = MarkerConfirmation(spec)
+        for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=5)):
+            image = ui.device.image
+            value = confirm.observe(image, ui.minimap.update(image, rotation=False), scored=True)
+            if value is not None:
+                return value
+        return None
+
+    here = ui.minimap.position
     value = None
-    for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=5)):
-        image = ui.device.image
-        fix = ui.minimap.update(image, rotation=False)
-        value = confirm.observe(image, fix)
-        if value is not None:
-            break
+    if here is not None:
+        gap = math.dist(here, spec.pos[:2])
+        if 18. <= gap <= 30.:
+            value = read()
+        else:
+            dx, dz = (here[0] - spec.pos[0], here[1] - spec.pos[1]) if gap > .5 else (0., 1.)
+            scale = 18. / max(math.hypot(dx, dz), .01)
+            out = (spec.pos[0] + dx * scale, spec.pos[1] + dz * scale, None)
+            if ui._mg_move_to(spec.plane, out, threshold=2.5, allow_fly=False, timeout=12.):
+                value = read()
+            if back:
+                ui._mg_move_to(spec.plane, (*here, None), threshold=1.5, allow_fly=False, timeout=12.)
     logger.info(f'T{spec.type:02d} pl={spec.id}: marker done {when}: {value}')
     return value

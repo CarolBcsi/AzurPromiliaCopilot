@@ -1195,7 +1195,7 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
     if _real_minimap(ui):
         from tasks.explore.minigames.marker import log_marker_tick
 
-        log_marker_tick(ui, spec, 'before')
+        log_marker_tick(ui, spec, 'before', back=True)
     approach = pen_flank(ui, spec)
     entered = None
     if spec.id == 12040 and game_lang() == 'cn' and ui._has_nav_context():
@@ -1357,6 +1357,11 @@ def _herd_round(ui, spec, points, animals, params, total):
             logger.warning(f'T26 pl={spec.id}: missing progress after animal {i + 1}/{total}')
             return FAILED
         logger.info(f'T26 pl={spec.id}: checking delivery {i + 1}/{total} after {budget.current_time():.1f}s')
+        if i + 1 == total and budget.current_time() > float(params['gameDuration']) + 1.:
+            # Live 22:38:13-17 20003: the HUD read 2/3, then left at the time limit and
+            # the tent showed again. A vanished HUD after the clock is a timeout.
+            logger.warning(f'T26 pl={spec.id}: the round timed out at {i}/{total}')
+            return FAILED
     within_tier = budget.current_time() <= float(params['tier3'])
     if not ui.is_in_main() and not ui._mg_safe_exit():
         return FAILED
