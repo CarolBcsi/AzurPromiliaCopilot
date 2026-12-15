@@ -1647,3 +1647,23 @@ def test_t26_taps_the_talk_row_again_when_no_dialogue_opened(monkeypatch):
     monkeypatch.setattr(escort.OCR_HERD_SCORE, 'ocr_single_line', lambda _: (0, 0, 0))
     assert not escort._start_herd(ui, spec, 3)
     assert ui.prompts == ['talk'] * 3
+
+
+def test_t26_steps_towards_guagua_when_no_talk_row_came_up(monkeypatch):
+    # PL20112 12:59-13:00 (wave 9): 1 m from Guagua facing away, no 对话 row for 4 s
+    from tasks.explore.minigames import runner
+    from tasks.map.control import joystick
+
+    spec = minigame_spec(20112)
+    npc = spec.object_world_pos(spec.objects_by_tag('npc')[0])
+    ui = _ui(spec)
+    ui.minimap.update = lambda *a, **kw: SimpleNamespace(position=(7.73, 1231.68), camera=140., local=True,
+                                                         plane=spec.plane)
+    ui.appear = lambda button: False
+    ui.loop = lambda **kwargs: range(2)
+    pulses = []
+    monkeypatch.setattr(joystick, 'walk_pulse', lambda device, heading, ms: pulses.append(ms))
+    rows = iter([[], [SimpleNamespace(ocr_text='对话', button='talk')]])
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: next(rows))
+    assert escort._face_guagua(ui, spec, npc)
+    assert pulses == [160] and ui.prompts == ['talk']
