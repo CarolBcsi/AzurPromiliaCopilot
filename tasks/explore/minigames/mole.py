@@ -416,6 +416,8 @@ class _Hold:
     TURNS = 4
     # A released run coasts on for about this long (MotionModel.COAST_RUN 1.5 m at 4.25 m/s)
     COAST = .35
+    # A camera drag takes this long to come to rest
+    SETTLE = .6
 
     def __init__(self, stance):
         self.stance = stance
@@ -467,6 +469,9 @@ class _Hold:
         ui.joystick.camera_turn(drag)
         self.turns += 1
         self.turned = camera, drag
+        # 20505 07:11: the frame right after a drag still showed the camera turning (88 -> 61 -> 33 -> 60 -> 88
+        # over four drags), and the stance kept a camera 28 deg off for the whole round. Let it settle.
+        self.coast = time.monotonic() + self.SETTLE
         return True
 
     def away(self):
@@ -493,6 +498,7 @@ def _play(ui, spec, holes, stance=None):
     strikes = 0
     # Since when a kibo plate, an enemy bar, a mount or a flight shows
     blocked = None
+    locked = None
     landing = None
     plate = False
     plates_due = 0.
@@ -579,11 +585,16 @@ def _play(ui, spec, holes, stance=None):
             continue
         blocked = None
         if _locked(ui):
-            # Our own strike may lock on to the mole it hit: wait that out, a lock at any other time is a stranger
+            # Our own strike may lock on to the mole it hit: wait that out. 20016 07:07: the golden quest marker
+            # (778m) drifted over the lock button for one frame and ended the round; hold, end on a lock that stays.
             if struck is not None and now - struck[0] < 2.5:
                 continue
-            logger.info(f'T24 pl={spec.id}: target lock without a strike, stopping')
-            return SKIP
+            locked = locked or now
+            if now - locked > 2.:
+                logger.info(f'T24 pl={spec.id}: target lock for 2 s without a strike, stopping')
+                return SKIP
+            continue
+        locked = None
         current, _, total = digits.current(image, now, score, goal, struck is not None)
         if total != goal or current > goal:
             # An unread counter says nothing about the moles: 12056 22:13 read it wrong for 35 s and never
