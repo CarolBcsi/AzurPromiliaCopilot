@@ -93,6 +93,19 @@ class PlateGate:
             self.confirmed = True
             logger.info(f'{self.label}: objective confirmed, plates of its own enemies are attackers')
 
+    def resolves(self, name):
+        """
+        If a name read under a tag is one of the group's species: whole, with one character misread (name_of), or cut
+        short. PL11020 12-15 16:37:22: the group's own 火花雀 under a 17 px Lv.12 read as 火花, three pauses and the
+        visit was left. A part of at least two characters counts only when it is part of no other species' name.
+        """
+        if name_of(name, self.names, self.every) is not None:
+            return True
+        if len(name) < 2:
+            return False
+        return (any(name in group for group in self.names)
+                and not any(name in other for other in self.every if other not in self.names))
+
     def _labels(self, image):
         # OCR runs once per screenshot, field_kibo_plates() is asked several times on one
         if self._last[0] is not image:
@@ -100,8 +113,31 @@ class PlateGate:
             # 10 px Lv.12 read as another name and paused the challenge. As in camp_labels, only a name under a tag of
             # NEAR_TAG px or more, or one that resolves to the group, counts as a name
             self._last = (image, [label for label in read_labels(image) if label.name and (
-                label.h >= NEAR_TAG or name_of(label.name, self.names, self.every) is not None)])
+                label.h >= NEAR_TAG or self.resolves(label.name))])
         return self._last[1]
+
+    def only_group(self, ui):
+        """
+        Before the objective shows: if every plate in view carries a tag naming the challenge's own species.
+
+        PL11020 12-15 23:51:07: on arrival, 14.9 m from the nest and before its objective appeared, a 焰火雀 and two
+        火花雀 hovered in view with their plates and the visit was left at once. The group's own members do not keep
+        the guard from approaching; nothing is attacked before the objective is confirmed.
+        """
+        from tasks.explore.minigames.camps import _close_ring
+
+        image = ui.device.image
+        plates = ui.field_kibo_plates()
+        if ui.field_special_kibo() is not None or not plates or _close_ring(image):
+            return False
+        named = self._labels(image)
+        for plate in plates:
+            tags = [label for label in named
+                    if TAG_DX[0] * label.h <= plate.icon[0] - label.x <= TAG_DX[1] * label.h
+                    and TAG_DY[0] * label.h <= plate.icon[1] - label.y <= TAG_DY[1] * label.h]
+            if not tags or not all(self.resolves(label.name) for label in tags):
+                return False
+        return True
 
     def _read(self, image, plates, close):
         named = self._labels(image)
@@ -110,13 +146,13 @@ class PlateGate:
             tags = [label for label in named
                     if TAG_DX[0] * label.h <= plate.icon[0] - label.x <= TAG_DX[1] * label.h
                     and TAG_DY[0] * label.h <= plate.icon[1] - label.y <= TAG_DY[1] * label.h]
-            if any(name_of(label.name, self.names, self.every) is None for label in tags):
+            if any(not self.resolves(label.name) for label in tags):
                 others.append(plate)
             elif not tags and self.corridor is not None and not self.corridor(plate):
                 # T12 bouts: a plate without a readable tag must lie in the camp's spawn corridor
                 others.append(plate)
         # A close plate has no position: any readable name that is not of the group keeps it
-        mismatch = bool(others) or (close and any(name_of(label.name, self.names, self.every) is None
+        mismatch = bool(others) or (close and any(not self.resolves(label.name)
                                                   for label in named))
         verdict = PAUSE if mismatch else CLEAR
         logger.info(f'{self.label}: plates {plates} close={close}, {len(named)} named tags, {verdict}')

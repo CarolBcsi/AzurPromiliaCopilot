@@ -481,9 +481,19 @@ def _claim(ui, spec, target, groups):
             return FAILED
     landing_check = None
     if spec.id == 11020 and game_lang() == 'cn':
-        from tasks.explore.minigames.stronghold_return import check_landing, nest_jump_return
+        from tasks.explore.minigames.stronghold_return import NO_JUMP, check_landing, nest_jump_return
 
         crossed = nest_jump_return(ui, spec, fix, target, point, obstacles, groups)
+        if crossed == NO_JUMP:
+            crossed = FAILED
+            if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not _combat(ui):
+                # 12-15 19:04: the verified jump's steps ended 1.6 m short of its lip ('gap 1.623'), group cleared.
+                # The route's own link jump reached the nest at 03:37 and at 11:53 (that run then carried on off the
+                # branch): walk the route to the standing point at walking pace and let the claim check it
+                logger.info('T29 pl=11020: verified jump not taken, walking the route link to the nest')
+                ui._mg_move_to(spec.plane, point, threshold=.65, speed='walk', allow_fly=False, timeout=15.)
+                if _position(ui, spec, target, obstacles) is not None:
+                    crossed = 'arrive'
         if crossed in (FAILED, SKIP):
             return crossed
         if crossed == 'arrive':
@@ -889,15 +899,19 @@ def _clear_stronghold(ui, spec):
             gate = getattr(ui, '_mg_plate_gate', None)
             # Before the objective is confirmed only a fight lets the gate judge a plate. Once confirmed it judges
             # every one: PL11020 14:01:04, mid-fight with the bird's bar unread for a frame, the visit was left
-            if (gate is None or ui.appear(POPUP_CONFIRM)
-                    or not (gate.confirmed or ui.is_combo() or ui.is_auto_fighting()
-                            or enemy_bars(ui.device.image))):
+            fighting = ui.is_combo() or ui.is_auto_fighting() or enemy_bars(ui.device.image)
+            if gate is None or ui.appear(POPUP_CONFIRM):
                 return SKIP
-            if not gate.confirmed:
+            if not gate.confirmed and not fighting:
+                # Only the group's own plates in view, before the objective shows: go on without input to them
+                if not gate.only_group(ui):
+                    return SKIP
+                logger.info(f'T29 pl={spec.id}: only the group\'s own plates in view, objective not shown yet')
+            elif not gate.confirmed:
                 # The heading and the treasure row are templates: a wing over the counter (PL11020 05:06, 0/1 read
                 # as 01/1) does not hide that the objective runs
                 gate.hud(ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75) and ui.appear(MG_STRONGHOLD_TREASURE))
-            verdict = gate.verdict(ui)
+            verdict = gate.verdict(ui) if gate.confirmed or fighting else 'clear'
             paused = paused + 1 if verdict == 'pause' else 0
             if verdict == 'stop' or paused >= PAUSE_FRAMES:
                 return SKIP

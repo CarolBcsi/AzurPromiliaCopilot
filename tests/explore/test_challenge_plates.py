@@ -180,14 +180,20 @@ def test_a_garbled_name_under_a_small_tag_does_not_pause(monkeypatch):
         assert gate.verdict(ui) == CLEAR
 
 
-@pytest.mark.parametrize('confirmed', [True, False])
-def test_t29_confirmed_objective_judges_plates_even_on_a_frame_without_a_bar(monkeypatch, confirmed):
+@pytest.mark.parametrize('confirmed,tag,result', [
+    (True, SPARROW, 'fight'),
+    # 23:51:07: on arrival, before the objective shows, only the group's own plates: no reason to leave
+    (False, SPARROW, 'fight'),
+    # Before the objective, another kibo's plate still keeps the guard
+    (False, BAT, SKIP),
+])
+def test_t29_confirmed_objective_judges_plates_even_on_a_frame_without_a_bar(monkeypatch, confirmed, tag, result):
     # PL11020 14:01:04: mid-fight, the bird's bar unread on that frame, the plate guard left at once.
     from tasks.explore.minigames import stronghold
 
     monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
     spec = minigame_spec(11020)
-    ui = _ui(monkeypatch, [SPARROW[0]], [SPARROW[1]])
+    ui = _ui(monkeypatch, [tag[0]], [tag[1]])
     ui.is_in_main = lambda: True
     ui.appear = lambda button, **kw: button is not stronghold.POPUP_CONFIRM
     ui.is_combo = ui.is_auto_fighting = lambda: False
@@ -226,4 +232,17 @@ def test_t29_confirmed_objective_judges_plates_even_on_a_frame_without_a_bar(mon
         outcome = stronghold.clear_stronghold(ui, spec)
     except StopIteration:
         outcome = 'fight'
-    assert outcome == ('fight' if confirmed else SKIP)
+    assert outcome == result
+
+
+def test_a_group_name_cut_short_is_still_the_group(monkeypatch):
+    # PL11020 16:37:22: 火花雀 under a 17 px Lv.12 read as 火花, three pauses and the visit was left.
+    cut = Label(12, '火花', 513, 67, 17), KiboPlate((550, 68), .74)
+    ui = _ui(monkeypatch, [cut[0]], [cut[1]])
+    with challenge_gate(ui, minigame_spec(11020)) as gate:
+        gate.hud(True)
+        gate.hud(True)
+        assert gate.verdict(ui) == CLEAR
+        assert gate.resolves('火花') and gate.resolves('火花雀') and not gate.resolves('小夜蝠')
+        # A part of another species' name is no part of the group's
+        assert not gate.resolves('夜蝠')

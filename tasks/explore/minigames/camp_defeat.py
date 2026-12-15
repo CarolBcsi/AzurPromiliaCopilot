@@ -42,6 +42,10 @@ PROVOKE_TAG = 24
 CLOSE_STEPS = 4
 CLOSE_PULSE = .8
 CLOSE_READ = 5.
+# Points around the guard spawn walked to when a full look finds no guard: the passive members patrol 6 m around it
+SEARCH = ((6., 0.), (0., 6.), (-6., 0.), (0., -6.))
+# Metres from the chest beyond which an answering bout first goes back to it
+FIGHT_FROM = 6.
 # Walks back to the camp after a bout that carried the character farther than CATCH_FROM, up to this far
 RETURNS = 3
 RETURN_FROM = 45.
@@ -113,7 +117,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         return FAILED
     logger.info(f'T12 pl={spec.id}: {roster.members} passive wild kibo guard the chest, defeating them; '
                 f'chest {chest_state(ui)}')
-    bouts = provoked = turns = closer = returns = 0
+    bouts = provoked = turns = closer = returns = searched = 0
     # PL20307 12-15 13:57: the deer were seen, then lost during the 35 s big-map look that followed. The scan comes
     # first now and covers SCAN_FRESH seconds of bouts; a stale one is renewed before the next provoke
     reason = special_near(ui, spec, guard)
@@ -123,6 +127,14 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
     scanned = time.monotonic()
     while time.monotonic() < deadline - 20.:
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
+            return FAILED
+        # PL20307 12-15 19:13:25: the chest offered its row on arrival (rows=1, no ring) and the visit went looking
+        # for guards instead. A row at hand is taken first
+        if ui.interact_rows(CHEST_INTERACTIONS):
+            if ui.interact_until_gone(CHEST_INTERACTIONS, wait=2., settle=.6):
+                logger.info(f'T12 pl={spec.id}: chest opened after {bouts} bouts')
+                ui.chest_count += 1
+                return DONE
             return FAILED
         # Live 08:51:39: the first fix after the star-link HUD closed was unreadable. Give it three frames
         here = None
@@ -155,6 +167,12 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
             if not gate.confirmed:
                 logger.warning(f'T12 pl={spec.id}: a fight before any bout, not the guards\' doing, leaving')
                 return SKIP
+            if math.dist(here, reward[:2]) > FIGHT_FROM:
+                # PL20288 12-15 21:59-22:01: the answering bouts were fought from the river 10-11 m off while the
+                # Lv.66 布鲁达 and the Lv.68 ELITE hovered at the chest; each bout ended 'win' or 'timeout' with
+                # both alive. Go back to the chest, where the guards stay, before fighting on
+                logger.info(f'T12 pl={spec.id}: fighting {math.dist(here, reward[:2]):.0f} m off, back to the chest')
+                ui._mg_move_to(spec.plane, reward, threshold=3., speed='run', allow_fly=False, timeout=12.)
             bouts += 1
             outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline)
             if outcome is not None:
@@ -165,6 +183,18 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
             continue
         if reading.status == EMPTY:
             if turns >= LOOK_STEPS:
+                # PL20307 12-15 16:34 (no deer in six looks from the chest) and PL20288 16:32-16:33 (sealed after two
+                # bouts, nobody in view): the guards wander their patrol out of sight behind trees and rocks. Walk
+                # around the spawn at PATROL_M before giving up, looking around at each point
+                if searched < len(SEARCH):
+                    dx, dz = SEARCH[searched]
+                    searched += 1
+                    point = (guard[0] + dx, guard[1] + dz, guard[2])
+                    logger.info(f'T12 pl={spec.id}: no guard in view, searching the patrol at {point[:2]} '
+                                f'({searched}/{len(SEARCH)})')
+                    ui._mg_move_to(spec.plane, point, threshold=1.5, speed='walk', allow_fly=False, timeout=12.)
+                    turns = 0
+                    continue
                 break
             turns += 1
             logger.info(f'T12 pl={spec.id}: no guard tag in view, looking around ({turns}/{LOOK_STEPS})')

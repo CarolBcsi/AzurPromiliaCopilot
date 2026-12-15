@@ -161,7 +161,11 @@ def test_no_guard_in_view_leaves_the_ordinary_approach(monkeypatch):
     camp = _camp(monkeypatch)
     assert _run(*camp) is None
     camp[0].field_fight.assert_not_called()
-    assert camp[0].joystick.camera_turn.call_count == camp_defeat.LOOK_STEPS
+    # A full turn at the chest and at each of the four patrol points around the spawn
+    assert camp[0].joystick.camera_turn.call_count == camp_defeat.LOOK_STEPS * (1 + len(camp_defeat.SEARCH))
+    guard = camp[4]
+    walks = [c.args[1][:2] for c in camp[0]._mg_move_to.call_args_list]
+    assert walks == [(guard[0] + dx, guard[1] + dz) for dx, dz in camp_defeat.SEARCH]
 
 
 def test_plates_without_a_tag_count_only_in_the_spawn_corridor(monkeypatch):
@@ -257,3 +261,43 @@ def test_the_special_kibo_scan_comes_before_the_first_look(monkeypatch):
     monkeypatch.setattr(camp_defeat, 'read_guards', read)
     assert _run(*camp) == DONE
     assert order[:2] == ['scan', 'read'] and order.count('scan') == 1
+
+
+def test_guards_found_on_the_patrol_search_are_fought(monkeypatch):
+    # 16:34: no deer in six looks from the chest; the first patrol point shows them.
+    looks = [Reading(EMPTY)] * (camp_defeat.LOOK_STEPS + 1) + [GUARDS]
+    camp = _camp(monkeypatch, readings=looks, chest=lambda bouts: OPEN if bouts else SEALED)
+    assert _run(*camp) == DONE
+    assert camp[0]._mg_move_to.call_count == 1
+
+
+def test_a_chest_row_at_hand_on_arrival_is_taken_first(monkeypatch):
+    # PL20307 19:13:25: rows=1 and no ring on arrival, the visit went looking for guards instead.
+    camp = _camp(monkeypatch, readings=[GUARDS], chest=lambda bouts: OPEN)
+    ui = camp[0]
+    assert _run(*camp) == DONE
+    ui.field_fight.assert_not_called()
+    camp_defeat.special_near.assert_called_once()
+    assert ui.chest_count == 1
+
+
+def test_answering_bouts_far_from_the_chest_go_back_to_it_first(monkeypatch):
+    # 21:59-22:01: the bouts were fought 10-11 m off in the river while the guards hovered at the chest.
+    combat = Reading(camp_catch.COMBAT)
+    camp = _camp(monkeypatch, readings=[GUARDS, combat], results=['win', 'win'],
+                 chest=lambda bouts: OPEN if bouts >= 2 else SEALED)
+    ui, spec, roster, reward, guard = camp
+    where = {'p': reward[:2]}
+    fight = ui.field_fight.side_effect
+
+    def fought(**kwargs):
+        where['p'] = (reward[0] + 10.5, reward[1])
+        return fight(**kwargs)
+
+    ui.field_fight.side_effect = fought
+    ui._mg_move_to.side_effect = lambda *a, **k: where.update(p=reward[:2])
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
+        position=where['p'], camera=90., similarity=.95, inlier=.7, local=True, plane=spec.plane))
+    assert _run(*camp) == DONE
+    assert ui._mg_move_to.call_args_list[0].kwargs == {'threshold': 3., 'speed': 'run', 'allow_fly': False,
+                                                       'timeout': 12.}
