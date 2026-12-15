@@ -54,3 +54,12 @@ def test_rear_variants_stay_round_the_animal():
     variants = list(dulu._rear_variants(animal, rear))
     assert len(variants) == 14 and rear not in variants
     assert all(7.5 < math.dist(animal, p) < 10.5 for p in variants)
+
+
+def test_ambiguous_pair_takes_the_dulu_nearest_the_pen():
+    here, last, pen = (403.14, 1109.79), (409.5, 1114.5), (412.609, 1124.34)
+    # 20004 13:09:19 (wave 9): 9 m and 13 m markers both within 9 m of the last fix
+    markers = [dulu.ChestIndicator((834, 226), 9), dulu.ChestIndicator((400, 239), 13)]
+    point, _ = dulu._track(markers, here, 61.4, last, seen=True, pen=pen)
+    assert math.dist(point, (409.0, 1121.4)) < 1.
+    assert dulu._track(markers, here, 61.4, last) == (None, None)

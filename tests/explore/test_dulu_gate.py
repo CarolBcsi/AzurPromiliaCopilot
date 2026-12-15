@@ -126,7 +126,12 @@ def test_second_drive_checks_every_frame_and_never_credits_the_bend(field, monke
             local=True, plane=100001, position=STOP, camera=116., similarity=.95, inlier=.6)
     delivered = Mock(return_value=True)
     result = dulu.drive_dulu(ui, SECOND, PEN, budget=ui.budget, delivered=delivered, props=ui.props, reference=THIRD)
-    if not bad:
+    if bad in ('missing_far', 'wrong_far'):
+        # Wave 9 13:11:29-32: without a matching far reference the cone reading drives (c58cdf0c)
+        assert result
+        delivered.assert_called_once()
+        dulu._step.assert_called_once()
+    elif not bad:
         assert result
         delivered.assert_called_once()
         dulu._step.assert_called_once()
@@ -178,7 +183,7 @@ def test_12054_old_short_drive_ended_before_the_gap_and_could_not_circle_back(fi
 
 
 @pytest.mark.parametrize('bad', [
-    None, 'one', 'missing', 'wrong_ref', 'popup', 'locked', 'wild', 'health', 'held',
+    None, 'one', 'popup', 'locked', 'wild', 'health', 'held',
     'count', 'overrun', 'lane', 'destination', 'deadline',
 ])
 def test_12054_north_gate_shortening_keeps_the_two_full_views_and_rechecks_after_release(field, bad):
@@ -190,10 +195,6 @@ def test_12054_north_gate_shortening_keeps_the_two_full_views_and_rechecks_after
     ui.nav_height_here.return_value = gate._floor(walk.mesh, SHORT)
     if bad == 'one':
         ui.frames = [40]
-    if bad == 'missing':
-        ui.markers.pop(0)
-    if bad == 'wrong_ref':
-        ui.markers[0] = dulu.ChestIndicator((845, 274), 49)
     if bad == 'popup':
         ui.appear.return_value = True
     if bad == 'locked':

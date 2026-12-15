@@ -151,6 +151,9 @@ def test_12040_sweep_uses_both_verified_batches_but_never_skips_the_objective(mo
     ui.is_in_main = lambda: True
     ui._mg_trigger_prompt = Mock(return_value='overlay' if bad == 'overlay' else '对话')
     ui._mg_move_to = Mock(return_value=True)
+    # The countdown wait after the objective: the panel is up on the first frame
+    ui.loop = lambda **kw: range(1)
+    ui.appear = lambda button: True
     if bad == 'fallback':
         ui.nav_flight_clear_of_gates = lambda *a: False
     batches = []

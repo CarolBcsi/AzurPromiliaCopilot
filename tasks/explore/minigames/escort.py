@@ -1032,6 +1032,42 @@ def _herd_count(ui: WorldMinigames, total: int) -> int | None:
     return None
 
 
+def _face_guagua(ui: WorldMinigames, spec: MinigameSpec, npc) -> bool:
+    """Turn to Guagua with a short step and tap a 对话 row that appears.
+
+    Wave 9 20112 12:59-13:00 and wave 7b 20115 11:12: the player stood 1-1.4 m from
+    Guagua facing away (or inside a tree) and no talk row came up in 4 s.
+    """
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+    from tasks.map.control.joystick import walk_pulse
+    from tasks.map.control.waypoint import GotoController
+    from tasks.map.resource.resource import bearing
+
+    if game_lang() != 'cn':
+        return False
+    for attempt in range(2):
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_mounted() or ui.is_flying()
+                or ui.is_field_combat() or ui.is_auto_fighting()):
+            return False
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        here = fix.position
+        if (here is None or fix.camera is None or not fix.local or fix.plane != spec.plane
+                or not .3 <= math.dist(here, npc[:2]) <= 3.):
+            return False
+        logger.info(f'T26 pl={spec.id}: no talk row at {here}, step towards Guagua at {npc[:2]}')
+        heading = bearing(here, npc) - (fix.camera + GotoController.CONE_OFFSET)
+        walk_pulse(ui.device, heading, 160 + 120 * attempt)
+        for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=4)):
+            if not ui.is_in_main():
+                return False
+            row = next((r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image) if r.ocr_text == '对话'), None)
+            if row:
+                logger.info(f'T26 pl={spec.id}: talk row after facing Guagua')
+                ui.device.click(row.button)
+                return True
+    return False
+
+
 def _start_herd(ui: WorldMinigames, spec: MinigameSpec, total: int) -> bool:
     """Wait for the actual goals, including Guagua's delayed dialogue (story 805703)."""
     from tasks.story.story import STORY_SCENE_LINE
@@ -1181,13 +1217,27 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         if trigger is None:
             from tasks.explore.minigames.dulu import retry_herd_dialogue
 
-            if not retry_herd_dialogue(ui, spec):
+            if not retry_herd_dialogue(ui, spec) and (spec.id in (12039, 12054, 20003)
+                                                      or not _face_guagua(ui, spec, points['npc'])):
                 return FAILED
         elif not trigger or trigger == 'overlay':
             return FAILED
     total = len(animals)
     if not _start_herd(ui, spec, total):
         return FAILED
+    if spec.id != 12054:
+        # Wave 9 20002 13:13:45-47: the 3-2-1 countdown still ran when the first
+        # approach checked the HUD. The count panel only shows after START and
+        # the heading sat on a bright cloth, so the approach gave up at once.
+        # Frames: 20003 13:05:38-40.6 and 20113 13:01:31-34 show the panel only
+        # from the last countdown frame on.
+        from assets.explore.asset import MG_HERD_SCORE_PANEL
+        from tasks.explore.minigames.dulu_flank import _start_banner
+
+        for _ in ui.loop(skip_first=False, timeout=Timer(6., count=8)):
+            image = getattr(getattr(ui, 'device', None), 'image', None)
+            if ui.appear(MG_HERD_SCORE_PANEL) and not _start_banner(image):
+                break
     here = ui.minimap.position
     if (here is not None and getattr(ui.minimap, 'plane', None) == spec.plane
             and math.dist(here, points['npc'][:2]) <= 6.):
