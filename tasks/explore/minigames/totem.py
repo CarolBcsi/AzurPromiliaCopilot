@@ -423,10 +423,31 @@ def play_totem(ui, spec):
                 continue
             image = ui.device.image
             point = carrier(image)
-            if point is None or interval > .95:
+            if (track is not None and ready_at is not None and now - ready_at > 25.
+                    and running(ui) and image is ui.device.image):
+                # 14:42 (wave 11) and 10:52 (wave 7b): no fitted flight for a minute before the 12th throw and the
+                # game watchdog ended the round. A round played to its end counts on the panel whatever the stack
+                # (coordinator 12-15): after 25 s without a planned release, throw anyway.
+                logger.info(f'T16 pl={spec.id}: no planned release for 25 s, throwing {count + 1}/{total} anyway')
+                delay = 0.
+            elif point is None or interval > .95:
                 previous = None
                 if track is not None:
                     track.reset()
+                continue
+            else:
+                delay = None
+            if delay == 0.:
+                press = TouchBuilder(ui.device)
+                press.down(1039, 531).commit().wait(45).up().commit().send()
+                count += 1
+                track.reset()
+                if count == total:
+                    return _finish_stack(ui, spec, total)
+                previous = last_count = None
+                ready_at = None
+                ready = False
+                frame_start = time.monotonic()
                 continue
             sample = (now - interval / 2, *point)
             # PL10220: daytime samples put the acquisition delay near .75 of
