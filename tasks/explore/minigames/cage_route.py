@@ -230,7 +230,11 @@ def _fight_at_bank(ui, spec, walk, bank_y, provoke=False):
         # 10:17:33: the bank rises to 246.2 m south-west of the steps; only a drop below it counts.
         # 12:03:59: at (-129.3, 160.3) the bank (241.6 m) lies under an overhang (257.9 m). Any dry
         # layer from 3 m below the bank to 6 m above it is still the bank.
-        reason = ('off the bank layer' if not _bank_layer(walk.mesh, fix.position, bank_y)
+        # 05:46:18: a confident fix 8 m east of the steps, off the bank layer, ended a fight the character was
+        # winning. A fight below the bank is still a fight; after it the bank approach is walked again.
+        # Next to the cage the bank ends in the gorge (the floor below it at 231.6 m): stop there.
+        reason = ('off the bank by the gorge' if math.dist(fix.position, cage[:2]) < 6.
+                  and not _bank_layer(walk.mesh, fix.position, bank_y)
                   else 'over 30 m from the guards' if math.dist(fix.position, guard[:2]) > 30.
                   else 'past the gorge side' if fix.position[1] > cage[1] + 7.5 else None)
         if reason:

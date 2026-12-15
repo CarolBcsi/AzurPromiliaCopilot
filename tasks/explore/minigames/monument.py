@@ -511,6 +511,17 @@ class MonumentSquare:
                 arrived = self._walk(point, threshold=.25 if offset else .6)
                 if not arrived and not offset and actions == PUSH and click:
                     self._step_onto_board(step)
+                if not arrived and offset and actions == PUSH:
+                    # 05:36:44: the navigator gave up 1.1 m short of the slot pose at its mouth. Push on with the
+                    # stick along the slot; the stones keep the character in it.
+                    here = ui.minimap.position
+                    fix = ui.minimap.update(ui.device.image, rotation=False)
+                    gap = math.dist(here, point[:2]) if here is not None else 0.
+                    if .4 < gap < 2.5 and isinstance(getattr(fix, 'camera', None), (int, float)):
+                        logger.info(f'T13 pl={self.spec.id}: into the slot by stick from {here}, {gap:.2f}m')
+                        walk_pulse(ui.device, bearing(here, point) - (fix.camera + GotoController.CONE_OFFSET),
+                                   min(round(gap * 700), 900))
+                        ui._mg_settle(.6)
             elif not ui.is_in_main():
                 return False
             elif scale == 0.7 or not self._step_closer(step):
@@ -965,6 +976,7 @@ class MonumentSquare:
             target = step['to_pos']
             if target[:2] not in self.goals and (i + 1 == len(plan) or plan[i + 1].get('box_pos') != target):
                 if not self._verify_landing(target, plan[i + 1:]):
-                    logger.warning(f'T13: no verified push prompt at predicted stop {target}')
-                    return FAILED
+                    # 05:33:16 (PL20389 step 3): the slide was released and confirmed, but the walk to its next
+                    # stance stuck 2.1 m short. The next push of that tablet checks its own aligned row; go on.
+                    logger.warning(f'T13: no verified push prompt at predicted stop {target}, continuing')
         return self._reward() if self.solved == len(self.goals) else FAILED
