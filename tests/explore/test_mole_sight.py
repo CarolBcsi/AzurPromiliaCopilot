@@ -41,16 +41,23 @@ def _night(*questions, leaves=False):
 def _read(image, polar, floor=None, height=0.):
     """Names of the holes read, each with the place of its question mark to a pixel."""
     holes = _holes(polar, height=height)
-    return [(holes[hole], pytest.approx(q, abs=1.)) for _, hole, q in
+    return [(holes[hole], pytest.approx(q, abs=1.)) for _, hole, q, _ in
             sight.visible_moles(image, (0., 0.), 0., list(holes), floor)]
 
 
 def test_measured_projection_of_the_recorded_holes():
-    # 66 px off its projection at 4.86 m, 24 deg off the axis: the old 65 px limit turned the left one away
-    assert abs(483 - sight.project_x(4.86, -24.3)) == pytest.approx(66, abs=1.5)
+    # 05:16 frame 100, the left mole at 4.86 m 24 deg off the axis stood at column 483: 13 px from the projection
+    # (66 px with the 940 px focal length before). 09:14 frame 48: column 483 at 5.3 m, 29 deg off the axis.
+    assert sight.project_x(4.86, -24.3) == pytest.approx(467, abs=2)
+    assert sight.project_x(5.3, -29.) == pytest.approx(423, abs=3)
     assert sight.mound_y(4.86) == pytest.approx(380, abs=2) and sight.mound_y(7.03) == pytest.approx(346, abs=8)
-    # 1 m up at 4.86 m: 106 px higher on the screen
-    assert sight.mound_y(4.86, 1.) == pytest.approx(sight.mound_y(4.86) - 940. / 8.86)
+    # 1 m up at 4.86 m: 82 px higher on the screen
+    assert sight.mound_y(4.86, 1.) == pytest.approx(sight.mound_y(4.86) - 730. / 8.86)
+
+
+@pytest.mark.parametrize('dist, angle', [(4.86, -24.3), (2., 30.), (9., 5.), (1.5, -20.)])
+def test_screen_column_gives_back_the_angle(dist, angle):
+    assert sight.screen_angle(sight.project_x(dist, angle), dist) == pytest.approx(angle, abs=.01)
 
 
 def test_question_over_the_left_near_hole():
@@ -75,7 +82,7 @@ def test_far_hole_on_the_same_bearing_is_told_apart_by_its_ground_depth():
 
 
 def test_a_hole_above_the_floor_shows_higher():
-    assert _read(_night((504, 332 - 106)), AFTER, floor=0., height=1.) == [('H', (504, 226))]
+    assert _read(_night((504, 332 - 82)), AFTER, floor=0., height=1.) == [('H', (504, 250))]
     assert _read(_night((504, 332)), AFTER, floor=0., height=1.) == []
 
 
@@ -88,7 +95,12 @@ def test_question_behind_the_character_or_off_its_hole_is_nobodys():
 
 
 def test_two_holes_explaining_one_question_equally_give_none():
-    assert _read(_night((494, 332)), [('A', 4.8, -24.), ('B', 5.0, -22.)]) == []
+    holes = [('A', 4.9, -27.), ('B', 4.9, -21.)]
+    # Its mole would stand halfway between the two holes on the screen, at their common depth
+    x = round((sight.project_x(4.9, -27.) + sight.project_x(4.9, -21.)) / 2) + 24
+    y = round(sight.mound_y(4.9)) - 48
+    assert _read(_night((x, y)), holes) == []
+    assert _read(_night((x, y)), holes[:1]) == [('A', (x, y))]
 
 
 def test_a_green_shape_is_no_question():

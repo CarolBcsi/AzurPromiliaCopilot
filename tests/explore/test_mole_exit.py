@@ -10,7 +10,7 @@ from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
 from assets.explore.mole.asset import MG_MOLE_GOAL, MG_MOLE_TIMER
 from tasks.explore.minigames import mole, runner
 from tasks.explore.minigames.data import minigame_spec
-from tasks.map.world.world import FAILED
+from tasks.map.world.world import DONE, FAILED
 from tests.explore.test_minigame_mole import _playback, _session
 
 
@@ -121,3 +121,16 @@ def test_mole_exit_owned_only_after_confirming_the_sign(monkeypatch, bad):
     assert ui.device.click.call_count == int(bad is None)
     assert ui._mole_sign_read == (None if bad else spec.id)
     assert ui._mole_exit_sent is None
+
+
+@pytest.mark.parametrize('stars', [0, 1])
+def test_wait_exits_a_complete_panel_and_opens_the_chests(monkeypatch, stars):
+    """12055 09:15: the round had ended at 4/10 with one star, the wait saw neither a clock nor a failure panel."""
+    ui = _mole_exit(monkeypatch, ['game', 'complete', 'complete', 'complete', 'world'], [62., 58.])
+    monkeypatch.setattr(mole, '_complete_exit',
+                        lambda img: ((425, 570, 540, 596), stars) if img == 'complete' else None)
+    ui._mg_claim_all_rewards = Mock(return_value=DONE)
+    assert mole.wait_mole_end(ui, minigame_spec(12055)) is True
+    ui.device.click.assert_called_once()
+    assert tuple(ui.device.click.call_args.args[0].button) == (425, 570, 540, 596)
+    assert ui._mg_claim_all_rewards.call_count == (1 if stars else 0)

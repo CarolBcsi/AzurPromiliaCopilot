@@ -134,7 +134,7 @@ def _playback(monkeypatch, scores, sights=None):
     ui.minimap.update = lambda *a, **k: fix
     clock = SimpleNamespace(now=0.)
     monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=lambda: clock.now))
-    sights = [(hole, (600, 380))] * len(scores) if sights is None else sights
+    sights = [(hole, (600, 380), 576)] * len(scores) if sights is None else sights
 
     def frames(**kw):
         for i, score in enumerate(scores):
@@ -158,7 +158,8 @@ def test_strike_on_the_second_sighting_and_again_after_a_miss(monkeypatch):
     # starts over: strikes on frames 3, 8 and 13.
     assert mole.run_and_strike.call_count == 3
     _, heading, dist = mole.run_and_strike.call_args.args
-    assert dist == pytest.approx(4.) and heading == pytest.approx(3.)
+    # Aimed by the mole's column on the screen (576), not by the cone and the catalogue (3 deg)
+    assert dist == pytest.approx(4.) and heading == pytest.approx(mole.screen_angle(576, 4.)) and heading < -3.
     ui.field_attack.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
 
@@ -178,9 +179,9 @@ def test_no_strike_without_two_sightings_at_the_same_place(monkeypatch, sights):
     hole_a = minigame_spec(12055).object_world_pos(minigame_spec(12055).objects_by_tag('hole')[0])
     hole_b = minigame_spec(12055).object_world_pos(minigame_spec(12055).objects_by_tag('hole')[1])
     frames = {
-        'single': [(hole_a, (600, 380)), None] * 3,
-        'alternating': [(hole_a, (600, 380)), (hole_b, (800, 380))] * 3,
-        'moved': [(hole_a, (600, 380)), (hole_a, (640, 380))] * 3,
+        'single': [(hole_a, (600, 380), 576), None] * 3,
+        'alternating': [(hole_a, (600, 380), 576), (hole_b, (800, 380), 776)] * 3,
+        'moved': [(hole_a, (600, 380), 576), (hole_a, (640, 380), 616)] * 3,
         'none': [None] * 6,
     }[sights]
     ui, spec, holes, _ = _playback(monkeypatch, [0] * 6, frames)
@@ -302,7 +303,7 @@ def test_hold_walks_to_the_stance_then_turns_the_camera(monkeypatch):
 
 def test_a_mole_in_view_holds_the_stance_walk(monkeypatch):
     ui, spec, holes, fix = _playback(monkeypatch, [0], [(None, (0, 0))])
-    monkeypatch.setattr(mole, 'visible_mole', lambda *a: (holes[0], (600, 380)))
+    monkeypatch.setattr(mole, 'visible_mole', lambda *a: (holes[0], (600, 380), 576))
     stance = mole_stance.Stance(point=(fix.position[0] + 3., fix.position[1]), camera=0., floor=0., watched=())
     assert mole._play(ui, spec, holes, stance) == FAILED
     mole.run_pulse.assert_not_called()
@@ -350,6 +351,54 @@ def test_t24_failed_result_only_exits_a_recognised_panel(monkeypatch, bad):
         ui.device.click.assert_not_called()
     ui.field_attack.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
+
+
+def _complete(stars):
+    """The finished round panel of 12055 09:15: COMPLETE!!, the exit door, `stars` gold stars."""
+    image = np.full((720, 1280, 3), 60, np.uint8)
+    image[228:298, 330:630] = get_button(mole.MG_MOLE_COMPLETE).templates[0].image
+    image[555:611, 363:409] = get_button(mole.MG_MOLE_RESULT_EXIT).templates[0].image
+    for x, y in mole._STARS[:stars]:
+        image[y - 16:y + 16, x - 16:x + 16] = (250, 215, 90)
+    return image
+
+
+@pytest.mark.parametrize('stars', [0, 1, 2, 3])
+def test_complete_panel_counts_its_stars(stars):
+    button, lit = mole._complete_exit(_complete(stars))
+    assert lit == stars and button == (425, 570, 540, 596)
+    assert mole._complete_exit(np.full((720, 1280, 3), 60, np.uint8)) is None
+
+
+@pytest.mark.parametrize('stars, frames, gold', [(1, 2, False), (3, 2, True), (1, 1, None)])
+def test_complete_panel_exits_then_opens_the_earned_chests(monkeypatch, stars, frames, gold):
+    """12055 09:15: 4/10 showed COMPLETE with one star for 60 s, nothing recognised it."""
+    from tasks.explore.minigames import rewards
+
+    ui, spec, holes, _ = _playback(monkeypatch, [])
+    page = _complete(stars)
+    screens = [page] * frames + ['world'] * 3
+
+    def loop(**kw):
+        for screen in screens[:]:
+            screens.pop(0)
+            ui.device.image = page if screen is page else np.zeros((720, 1280, 3), np.uint8)
+            ui.screen = screen
+            yield None
+
+    ui.loop = loop
+    ui.score = None
+    ui.is_in_main = lambda: ui.screen == 'world'
+    collect = Mock(return_value=DONE)
+    monkeypatch.setattr(rewards, 'collect_result', collect)
+    mole._play(ui, spec, holes)
+    if gold is None:
+        ui.device.click.assert_not_called()
+        collect.assert_not_called()
+    else:
+        assert ui.device.click.call_args.args[0].name == 'T24_RESULT_EXIT'
+        assert tuple(ui.device.click.call_args.args[0].button) == (425, 570, 540, 596)
+        collect.assert_called_once_with(ui, spec, gold=gold)
 
 
 def _sunlit():

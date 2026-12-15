@@ -15,15 +15,17 @@ import numpy as np
 from module.device.control import TouchBuilder
 from tasks.combat.field import FIGHT_ATTACK
 from tasks.explore.minigames.cage_route import _floor
-from tasks.explore.minigames.mole_sight import mound_y
+from tasks.explore.minigames.mole_sight import FOCAL, MOUND_FROM_QUESTION, PLAYER_BOX, mound_y
 from tasks.map.control.joystick import CONTACT_JOYSTICK, JOYSTICK_CENTER, RADIUS_RUN, angle_to_point
 from tasks.map.control.waypoint import MotionModel
 
 # A hole to watch from the stance: close enough to reach within the time left after the second sighting,
-# inside the view (the screen spans +-34 degrees) and not behind the character
-NEAR, FAR = 1.8, 8.
-HALF_VIEW = 31.
-BESIDE_PLAYER = 70.
+# inside the view and with its question mark clear of the character
+NEAR, FAR = 1.8, 9.
+# 12055 09:14 stood 0.6 m from the stance: the 2 m hole it watched moved from 31 to 43 deg off the camera, out of
+# view. Watch holes from 2.5 m on, where 0.45 m moves a hole by 10 deg at most.
+WATCH = 2.5
+HALF_VIEW = 36.
 # Two watched mounds closer than this on the screen could be read for each other
 APART_X, APART_Y = 70., 35.
 # The run stops this far from the mole: the release coasts on, the normal attack lunges
@@ -59,9 +61,12 @@ def _views(here, floor, holes):
     rad = np.radians(angle)
     with np.errstate(divide='ignore', invalid='ignore'):
         # A hole 4 m straight behind has no column, it is outside the view anyway
-        x = 640. + 940. * dist * np.sin(rad) / (dist * np.cos(rad) + 4.)
+        x = 640. + FOCAL * dist * np.sin(rad) / (dist * np.cos(rad) + 4.)
     y = np.broadcast_to(mound_y(dist, holes[:, 2] - floor), x.shape)
-    seen = ((NEAR <= dist) & (dist <= FAR) & (np.abs(angle) <= HALF_VIEW) & (np.abs(x - 640.) >= BESIDE_PLAYER)
+    # Its question floats 24 px right of the mole and must stay clear of the character
+    question = x - MOUND_FROM_QUESTION[0]
+    beside = (question <= PLAYER_BOX[0] - 10.) | (question >= PLAYER_BOX[2] + 10.)
+    seen = ((WATCH <= dist) & (dist <= FAR) & (np.abs(angle) <= HALF_VIEW) & beside
             & (y >= 280.) & (y <= 520.))
     worth = (seen * _worth(dist)).sum(axis=1)
     out = []

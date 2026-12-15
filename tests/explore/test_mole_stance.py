@@ -103,8 +103,9 @@ def test_stance_watches_holes_apart_and_reachable(monkeypatch):
         dist = math.dist(plan.point, hole[:2])
         angle = angle_diff(bearing(plan.point, hole), plan.camera)
         x, y = project_x(dist, angle), mound_y(dist)
-        assert stance.NEAR <= dist <= stance.FAR and abs(angle) <= stance.HALF_VIEW
-        assert abs(x - 640.) >= stance.BESIDE_PLAYER and not behind_player(x, y)
+        assert stance.WATCH <= dist <= stance.FAR and abs(angle) <= stance.HALF_VIEW
+        # Its question mark, 24 px right of the mole and 48 px up, stays off the character
+        assert not behind_player(x + 24, y - 48) and not behind_player(x + 24, y)
         seen.append((x, y))
     assert all(abs(a[0] - b[0]) > stance.APART_X or abs(a[1] - b[1]) > stance.APART_Y
                for i, a in enumerate(seen) for b in seen[i + 1:])
@@ -116,13 +117,16 @@ def test_no_stance_without_ground(monkeypatch):
     assert stance.plan_stance(SimpleNamespace(mesh=None), (0., 0.), [(-2., 6., 0.), (2., 6., 0.)]) is None
 
 
-@pytest.mark.parametrize('pl', [12055, 12056, 20015, 20016, 20267, 20268, 20505])
-def test_every_mole_field_has_a_stance_on_its_navmesh(pl):
+# 20016's six holes spread 13 m around the sign: two of them from 2.5 m on fit one view
+@pytest.mark.parametrize('pl, least', [(12055, 4), (12056, 4), (20015, 3), (20016, 2), (20267, 3), (20268, 3),
+                                       (20505, 3)])
+def test_every_mole_field_has_a_stance_on_its_navmesh(pl, least):
     spec = minigame_spec(pl)
     sign = spec.object_world_pos(spec.objects_by_spawner(6040761)[0])
     holes = tuple(spec.object_world_pos(o) for o in spec.objects_by_spawner(6040770))
     plan = stance.stance_for(spec.plane, sign, holes)
-    assert plan is not None and len(plan.watched) >= 3
+    assert plan is not None and len(plan.watched) >= least
+    assert all(stance.WATCH <= math.dist(plan.point, hole[:2]) <= stance.FAR for hole in plan.watched)
     assert all(hole in holes for hole in plan.watched)
     assert math.dist(plan.point, sign[:2]) <= 15.
     assert min(math.dist(plan.point, hole[:2]) for hole in holes) >= stance.NEAR
