@@ -15,15 +15,18 @@ One run:
    team is low. The amounts are read again: the gain of the run goes to the dashboard.
 
 The owner's rule (never attack a 异色 / 星彩 / 珍迹 / special kibo) holds as in every open-world fight: camps within
-PROTECTED_CAMP_M of a census sighting are not planned, nothing is pressed near one (FieldWorldGuard), a kibo plate
-next to a fight is run away from (FieldCombat), passive wild kibo are never provoked (they show plates). No card is
-thrown, nothing is bought.
+PROTECTED_CAMP_M of a census sighting are not planned, and a special kibo near a camp ends its fight at once. The
+camp's kibo show name plates before they engage: at a planned camp the plate gate of the challenges
+(challenge_plates.PlateGate) lets the plates whose tag names the camp's species through, untagged ones only inside
+its spawn corridor, any other kibo's plate keeps FieldCombat's guard (no provoke, away from it). No card is thrown,
+nothing is bought.
 
 WorldFight (tasks/combat/world_fight.py) is the model: route_run over a RoutePlan, a stop handler that provokes
 the field fight, a fight on the way near the stop counting for it.
 """
 import math
 import time
+from contextlib import contextmanager
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
@@ -31,6 +34,8 @@ from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
 from tasks.combat.field import FIELD_RETREAT_HP, FieldCombat, FieldWorldGuard
+from tasks.explore.minigames.camp_defeat import in_corridor
+from tasks.explore.minigames.challenge_plates import PlateGate
 from tasks.map.keywords import MapPlane
 from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord
@@ -58,6 +63,11 @@ class ParticleFarmOver(Exception):
     pass
 
 
+class ParticleSpecialStop(Exception):
+    """A special kibo near during a camp fight: no further input, the camp is left"""
+    pass
+
+
 class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     # Camp kibo start their fight within a few metres, a walk blocked closer than 12 m fights from there
     STOP_THRESHOLD = 3.
@@ -72,6 +82,8 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     particle_walking = None
     particle_beaten_on_way = None
     particle_kibo_timer: Timer = None
+    # The plate gate of the camp being fought (challenge_plates.PlateGate), None elsewhere
+    _particle_gate: PlateGate = None
 
     """
     Settings
@@ -176,6 +188,67 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     Route
     """
 
+    """
+    Plates at a camp (the rule of challenge_plates.py, apc-plate-guard-policy 12-15): the camp's kibo show name plates
+    before they engage, FieldCombat would never provoke them. At a planned camp a plate whose tag names one of the
+    camp's species is a target; a plate without a readable tag only inside the camp's spawn corridor (8 m); any other
+    species' plate pauses (FieldCombat's guard); a special kibo near stops the camp at once, mid-fight too.
+    """
+
+    @contextmanager
+    def particle_gate(self, target):
+        """
+        Install the plate gate of a camp while it is fought
+
+        Yields:
+            PlateGate | None: None for a target that is no particle camp
+        """
+        camp = target_camp(target) if target is not None else None
+        if camp is None:
+            yield None
+            return
+        gate = PlateGate(None, species=camp.species, label=f'ParticleCamp {camp.id} {camp.cn}')
+        # The planned camp is the confirmation, there is no objective HUD
+        gate.confirmed = True
+        gate.corridor = lambda plate: in_corridor(self, target, target.position, plate)
+        previous, self._particle_gate = self._particle_gate, gate
+        try:
+            yield gate
+        finally:
+            self._particle_gate = previous
+
+    def field_kibo_plates(self):
+        plates = super().field_kibo_plates()
+        if plates and self._particle_gate is not None:
+            plates = self._particle_gate.filter(self, plates)
+        return plates
+
+    def field_special_kibo(self):
+        special = super().field_special_kibo()
+        if special is not None and self._particle_gate is not None:
+            raise ParticleSpecialStop(special)
+        return special
+
+    def particle_camp_fight(self, target, provoke):
+        """
+        field_fight() with the camp's plate gate and elements
+
+        Returns:
+            str: field_fight()'s result, 'special' when a special kibo came near
+        """
+        self.combat_enemies = camp_elements(target_camp(target)) if target is not None else ()
+        try:
+            with self.particle_gate(target):
+                return self.field_fight(provoke=provoke)
+        except ParticleSpecialStop as e:
+            logger.warning(f'A special kibo is near {e.args[0]}: the camp is left, nothing pressed')
+            self.control_release()
+            self.device.screenshot_interval_set()
+            self.field_kibo_away()
+            return 'special'
+        finally:
+            self.combat_enemies = ()
+
     def particle_team_ok(self):
         """
         Returns:
@@ -207,16 +280,12 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         here = self.minimap.position
         near = (stop is not None and stop.target is not None and here is not None
                 and math.dist(here, stop.target.position) <= CAMP_DOMAIN)
-        self.combat_enemies = camp_elements(target_camp(stop.target)) if near else ()
-        try:
-            result = self.field_fight()
-        finally:
-            self.combat_enemies = ()
+        result = self.particle_camp_fight(stop.target if near else None, provoke=False)
         here = self.minimap.position
         if result == 'win' and stop is not None and stop.target is not None and here is not None:
             if math.dist(here, stop.target.position) <= CAMP_DOMAIN:
                 self.particle_beaten_on_way = stop.target
-        return result in ('win', 'none', 'avoid', 'shiny')
+        return result in ('win', 'none', 'avoid', 'shiny', 'special')
 
     def particle_enough(self):
         """
@@ -246,11 +315,10 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         logger.hr(f'Particle camp {camp.cn if camp else target.ref} at {stop}', level=2)
         if not self.particle_team_ok():
             raise ParticleFarmOver('team low')
-        self.combat_enemies = camp_elements(camp)
-        try:
-            result = self.field_fight(provoke=True)
-        finally:
-            self.combat_enemies = ()
+        result = self.particle_camp_fight(target, provoke=True)
+        if result == 'special':
+            # Rests SKIPPED_RETRY: the special kibo may have moved on by then
+            return SKIP
         if result == 'none' and self.particle_beaten_on_way is target:
             logger.info('Nothing here, the fight on the way was the camp')
             result = 'win'
