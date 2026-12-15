@@ -18,6 +18,11 @@ from tasks.map.route.target import select_targets
 
 WEST = (600., -260.)
 DECK = (647.2, -257.9)
+# 12-15 08:23 (wave cl): the precise flight from WEST reached (646.0,-258.7), then the drop-landing carried
+# the hero 9.7 m on east, off the 255.8 m deck (x 642-652) to 232 m. 12-14 17:02 carried 3.6 m. Aim 4.5 m
+# short of DECK on the same line so a carry of 3.6-9.7 m lands at x 646-652.
+AIM = (DECK[0] - 4.5 * (DECK[0] - WEST[0]) / math.dist(WEST, DECK),
+       DECK[1] - 4.5 * (DECK[1] - WEST[1]) / math.dist(WEST, DECK))
 _BASE = (647.989, -259.218, 256.35)
 
 
@@ -142,14 +147,14 @@ def staged_totem_flight(ui, stop, route_walk):
             return 'stuck'
         # A normal route retry walked from 213.4 m to the same XY and
         # reported arrival. Make one precise flight, with no such fallback.
-        waypoint = Waypoint(DECK, threshold=1.5, height=y, precise=True,
+        waypoint = Waypoint(AIM, threshold=1.5, height=y, precise=True,
                             expected_end=[check for check, _ in ui.world_interrupts()])
         result = ui._goto_fly(waypoint, end=True)
         if result != ['arrive']:
             return result[-1] if result and result[-1] in ('lost', 'timeout', 'combat') else 'stuck'
     here = _stationary(ui)
     tracked = ui.nav_height_here(here) if here is not None else None
-    if (here is None or math.dist(here, DECK) > 4.2 or not _allowed(ui)
+    if (here is None or math.dist(here, DECK) > 5.5 or not _allowed(ui)
             or tracked is None or not math.isfinite(tracked) or ui.nav_gate_at(100000, _BASE[:2])
             or not _pedestal_floor(ui, spec, here, _BASE)):
         logger.warning('T16 pl=10222: could not confirm the pedestal layer after flight')

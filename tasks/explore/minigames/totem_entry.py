@@ -313,6 +313,45 @@ def _east_distance(row):
             and math.dist(row.center, (983, 482)) <= 6.)
 
 
+def _build_row_in_reach(ui, spec, base):
+    """
+    PL10219 08:19 (wave cl): at (-277.55,-505.91), 1.7 m from the base, the exact 搭建祖赞卡之梯 row was
+    already offered, but the meadow entry wanted the camera at 335±12 and saw 321. The row is the game's
+    own word that the pedestal is in reach: two reads of the sole build row in its slot, no 拆除/重置, open it.
+    """
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=3)):
+        image = ui.device.image
+        if (getattr(image, 'shape', ()) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                or ui.appear(MG_TOTEM_TITLE) or ui._mg_is_challenge_hud() or ui.is_flying() or ui.is_mounted()
+                or ui.is_field_combat() or enemy_bars(image) or stack_guarded(ui, image)):
+            return False
+        fix = ui.minimap.update(image, rotation=False)
+        if (fix.position is None or not getattr(fix, 'local', True) or fix.plane != spec.plane
+                or math.dist(fix.position, base[:2]) > 2.5):
+            return False
+        rows = OCR_MG_INTERACT.detect_and_ocr(image)
+        if image is not ui.device.image:
+            return False
+        texts = [(r.ocr_text or '').strip() for r in rows]
+        if any(w in t for t in texts for w in ('拆除', '重置', '重新搭建')):
+            return False
+        builds = [r for r, t in zip(rows, texts) if t == '搭建祖赞卡之梯']
+        if (len(builds) != 1 or getattr(builds[0], 'score', 1.) < .9
+                or not (770 <= builds[0].center[0] <= 935 and 300 <= builds[0].center[1] <= 428)):
+            previous = None
+            continue
+        row = builds[0]
+        if previous is not None and math.dist(previous, row.center) <= 6.:
+            logger.info(f'T16 pl={spec.id}: build row in reach at {fix.position}, opening it')
+            ui.device.click(row.button)
+            return True
+        previous = row.center
+    return False
+
+
 def face_pedestal(ui, spec, base):
     """An empty row may allow one short turn on foot. Only the exact build row permits a tap."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
@@ -322,6 +361,8 @@ def face_pedestal(ui, spec, base):
             or len(bases) != 1 or bases[0].spawner != 6040970
             or spec.object_world_pos(bases[0]) != base or not ui._has_nav_context()):
         return False
+    if spec.id == 10219 and _build_row_in_reach(ui, spec, base):
+        return True
     if spec.id == 10219:
         return _meadow_entry(ui, spec, base)
     stepped = False

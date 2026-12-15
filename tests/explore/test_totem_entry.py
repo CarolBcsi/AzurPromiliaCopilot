@@ -116,6 +116,8 @@ def test_t16_jp_uses_original_localized_entry(monkeypatch):
     'drift_row', 'unknown_then_build', 'passive', None,
 ])
 def test_10219_northwest_landing_needs_two_fresh_build_rows_and_an_uncontested_pedestal(monkeypatch, bad):
+    # The measured stance path, after the build row was not in reach on arrival (see test_10219_build_row_*).
+    monkeypatch.setattr(totem_entry, '_build_row_in_reach', lambda *a: False)
     spec = minigame_spec(10219)
     base = spec.object_world_pos(spec.objects_by_tag('base')[0])
     ui = Mock()
@@ -422,3 +424,37 @@ def test_10219_northern_build_tent_needs_new_reads_after_a_slow_ocr(monkeypatch,
     else:
         ui.device.click.assert_not_called()
     totem_entry.walk_pulse.assert_not_called()
+
+
+@pytest.mark.parametrize('case', ['ok', 'one_read', 'demolish', 'special', 'bar', 'far', 'off_slot', 'passive'])
+def test_10219_build_row_in_reach_opens_without_the_stance(monkeypatch, case):
+    """08:19 wave cl: 搭建祖赞卡之梯 offered at (-277.55,-505.91) with the camera at 321, outside 335±12."""
+    spec = minigame_spec(10219)
+    base = spec.object_world_pos(spec.objects_by_tag('base')[0])
+    ui = Mock()
+    ui.is_in_main.return_value = True
+    ui.appear.return_value = ui._mg_is_challenge_hud.return_value = False
+    ui.is_flying.return_value = ui.is_mounted.return_value = ui.is_field_combat.return_value = False
+    ui.field_special_kibo.return_value = 'rare' if case == 'special' else None
+    ui.field_kibo_plates.return_value = [1] if case == 'passive' else []
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.minimap.update.return_value = SimpleNamespace(
+        position=(-280.0, -503.0) if case == 'far' else (-277.55, -505.91), local=True, plane=spec.plane)
+    ui.loop.side_effect = lambda **kw: iter(range(1 if case == 'one_read' else 3))
+    monkeypatch.setattr(totem_entry, 'enemy_bars', lambda _: [1] if case == 'bar' else [])
+    monkeypatch.setattr(totem_entry, '_close_plate', lambda _: False)
+
+    def rows(_):
+        out = [SimpleNamespace(ocr_text='搭建祖赞卡之梯', center=(849, 412 if case == 'off_slot' else 364),
+                               score=1., button='build')]
+        if case == 'demolish':
+            out.append(SimpleNamespace(ocr_text='拆除祖赞卡之梯', center=(849, 412), score=1., button='x'))
+        return out
+
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
+    opened = case in ('ok', 'passive', 'off_slot')
+    assert totem_entry._build_row_in_reach(ui, spec, base) is opened
+    if opened:
+        ui.device.click.assert_called_once_with('build')
+    else:
+        ui.device.click.assert_not_called()
