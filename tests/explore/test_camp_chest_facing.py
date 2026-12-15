@@ -19,9 +19,12 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 
 @pytest.fixture(autouse=True)
 def guards_out_of_view(monkeypatch):
-    """These camps are passive kibo camps (camp_roster.KIBO). The catch path found no guard tag in view and did not
+    """These camps are passive kibo camps (camp_roster.KIBO). The defeat path found no guard tag in view and did not
     reach the chest, so the ordinary approach goes on (camp_catch.catch_camp_guards returns None)."""
     monkeypatch.setattr(camp_catch, 'catch_camp_guards', lambda *args: None)
+    from tasks.explore.minigames import camp_defeat
+
+    monkeypatch.setattr(camp_defeat, 'defeat_camp_guards', lambda *args: None)
 
 RETURNS = {
     20283: ((-86.08, 391.79), 303.2, (912, 505)),

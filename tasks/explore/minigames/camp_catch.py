@@ -32,6 +32,9 @@ from tasks.explore.minigames.camp_roster import KIBO_CHASER
 from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
+# The catch path is kept but off: live 12-15 08:50 / 08:53 the cheapest card showed 0.7 % at PL20288's Lv.66/68
+# guards and 0.4 % at PL20307's Lv.57, both throws missed. The guards are defeated instead (camp_defeat.py)
+CATCH_GUARDS = False
 # Throws at one guard before the next look; a miss costs nothing, a hit that breaks free costs the card
 THROWS = 3
 # Star-link visits per camp: one per guard and one more for each that was not caught
@@ -136,7 +139,7 @@ def _busy(ui):
             or ui.is_auto_fighting() or bool(enemy_bars(image)))
 
 
-def read_guards(ui, reader, timeout=READ_SECONDS):
+def read_guards(ui, reader, timeout=READ_SECONDS, corridor=None):
     """
     Returns:
         Reading: CONFIRMED (only roster tags, on two different screenshots), EMPTY on two in a row, or the last
@@ -153,7 +156,11 @@ def read_guards(ui, reader, timeout=READ_SECONDS):
         reading = reader.observe(ui.device.image)
         if reading.status == DUPLICATE:
             continue
-        if reading.status in (PENDING, CONFIRMED) and unlabelled_plates(ui.field_kibo_plates(), reading):
+        stray = unlabelled_plates(ui.field_kibo_plates(), reading) if reading.status in (PENDING, CONFIRMED) else []
+        if corridor is not None:
+            # Plates whose tag was not read, standing where the camp's guards patrol (camp_defeat.in_corridor)
+            stray = [plate for plate in stray if not corridor(plate)]
+        if stray:
             reader.reset()
             reading = Reading(UNKNOWN)
         last = reading

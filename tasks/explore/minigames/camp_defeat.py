@@ -1,0 +1,189 @@
+"""
+CN 守卫金质宝箱 guarded by passive wild kibo (camp_roster.KIBO): defeat them. No card is ever thrown.
+
+Live 12-15 08:50 / 08:53 (wave cl): the star-link catch of camp_catch.py was no way: PL20288's Lv.66/68 guards and
+PL20307's Lv.57 ones showed a 0.7 % / 0.4 % rate with the cheapest card, both throws missed and the chests stayed
+sealed. Coordinator's decision (2026-12-15): the guards are defeated, as the game's own guide allows for guarded
+treasure (击败或者星结); the owner's rule forbids only 异色 / 星彩 / 珍迹 / special kibo, ordinary wild kibo may be
+fought. Before every bout:
+
+1. The tags in view name only the camp's guard species from the tables, on two screenshots (camp_labels), every plate
+   with its own tag. Tags too small or blank to read are allowed only where the plate's line of sight crosses the
+   camp's spawn corridor (stronghold_provoke.PATROL, SPAWN_M); passive guards are walked up to first for a larger tag.
+2. The census and a fresh big-map view: a special or rare kibo marker within 40 m ends the visit and is recorded.
+3. The tags again, then the camera faces a guard and FieldCombat provokes the bout (field_fight(provoke=True)).
+   During it a special kibo near ends it at once (WorldMinigames.field_special_kibo), and the plate gate keeps the
+   plate of any other kibo in every check, so nothing is pressed beside it.
+
+The chest state is logged before and after every bout, as for the catch path.
+"""
+import math
+import time
+
+from alasio.logger import logger
+
+from assets.base.popup.asset import POPUP_CONFIRM
+from tasks.chest.chest import CHEST_INTERACTIONS
+from tasks.explore.minigames.camp_catch import (
+    CATCH_FROM, CLOSE_ENOUGH, CLOSER, LOOK_TURN, LOOK_TURNS, chest_state, read_guards, special_near)
+from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, CampLabels
+from tasks.map.resource.resource import bearing
+from tasks.map.world.world import DONE, FAILED, SKIP
+
+# Provoked bouts per visit, and seconds of one
+BOUTS = 3
+BOUT_SECONDS = 90.
+# Screen px per radian of the camera (tasks/kibo/kibo.py FOCAL_PX)
+FOCAL_PX = 623.5
+
+
+def tag_bearing(camera, tag):
+    """World bearing of the kibo under a level tag (x, y, height): its body sits 1.5 tag heights right of the tag."""
+    x, _, h = tag
+    return (camera + math.degrees(math.atan((x + 1.5 * h - 640) / FOCAL_PX))) % 360
+
+
+def in_corridor(ui, spec, guard, plate):
+    """A plate whose line of sight from the current fix crosses the patrol corridor of the camp's spawn."""
+    from tasks.explore.minigames.stronghold_provoke import PATROL, SPAWN_M, ray_gap
+
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.position is None or fix.camera is None or not fix.local or fix.plane != spec.plane
+            or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, guard[:2]) > SPAWN_M):
+        return False
+    heading = (fix.camera + math.degrees(math.atan((plate.body[0] - 640) / FOCAL_PX))) % 360
+    return ray_gap(fix.position, heading, guard) <= PATROL
+
+
+def defeat_camp_guards(ui, spec, roster, reward, guard, deadline):
+    """
+    Args:
+        ui (WorldMinigames):
+        spec (MinigameSpec): A CN T12 challenge with camp_roster(spec).passive
+        roster (CampRoster):
+        reward (tuple): The chest, world (x, z, y)
+        guard (tuple): The guard object, world (x, z, y)
+        deadline (float):
+
+    Returns:
+        str | None: DONE, FAILED or SKIP; None when no guard was in view and the chest was not reached, for the
+            ordinary approach of camps.clear_camp to go on
+
+    Pages:
+        in: page_main, in the camp
+        out: page_main
+    """
+    from tasks.explore.minigames.challenge_plates import challenge_gate
+
+    with challenge_gate(ui, spec) as gate:
+        gate.corridor = lambda plate: in_corridor(ui, spec, guard, plate)
+        return _defeat(ui, spec, roster, reward, guard, deadline, gate)
+
+
+def _defeat(ui, spec, roster, reward, guard, deadline, gate):
+    from tasks.explore.minigames.camp_boundary import PursuitStopped
+    from tasks.explore.minigames.camps import _position
+
+    reader = CampLabels(roster)
+    if not reader.names:
+        return FAILED
+    logger.info(f'T12 pl={spec.id}: {roster.members} passive wild kibo guard the chest, defeating them; '
+                f'chest {chest_state(ui)}')
+    bouts = turns = closer = 0
+    while bouts < BOUTS and time.monotonic() < deadline - 20.:
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
+            return FAILED
+        # Live 08:51:39: the first fix after the star-link HUD closed was unreadable. Give it three frames
+        here = None
+        for _ in range(3):
+            here = _position(ui)
+            if here is not None:
+                break
+            ui._mg_settle(.5)
+            ui.device.screenshot()
+        if here is None or math.dist(here, guard[:2]) > CATCH_FROM:
+            logger.info(f'T12 pl={spec.id}: no position within {CATCH_FROM:.0f} m of the guards ({here})')
+            return FAILED
+        if turns:
+            ui.joystick.camera_turn(LOOK_TURN)
+        elif math.dist(here, guard[:2]) > 1.:
+            ui.camera_set(bearing(here, guard), threshold=20, trials=2)
+        reading = read_guards(ui, reader, corridor=gate.corridor)
+        if reading.status == EMPTY:
+            if turns >= LOOK_TURNS:
+                break
+            turns += 1
+            logger.info(f'T12 pl={spec.id}: no guard tag in view, looking around ({turns}/{LOOK_TURNS})')
+            continue
+        if reading.status != CONFIRMED:
+            if closer < CLOSER and math.dist(here, guard[:2]) > CLOSE_ENOUGH and time.monotonic() < deadline - 60.:
+                closer += 1
+                logger.info(f'T12 pl={spec.id}: tags not read as guards ({reading.status}), closer to the spawn '
+                            f'({closer}/{CLOSER})')
+                ui._mg_move_to(spec.plane, guard, threshold=CLOSE_ENOUGH, speed='walk', allow_fly=False, timeout=10.)
+                continue
+            logger.warning(f'T12 pl={spec.id}: a tag in view is not a known guard ({reading.status}), no bout')
+            return SKIP
+        reason = special_near(ui, spec, guard)
+        if reason:
+            logger.warning(f'T12 pl={spec.id}: leaving the camp, {reason}')
+            return SKIP
+        reading = read_guards(ui, reader, corridor=gate.corridor)
+        if reading.status != CONFIRMED:
+            logger.warning(f'T12 pl={spec.id}: guards not confirmed again after the big map ({reading.status})')
+            return SKIP if reading.status != EMPTY else FAILED
+        turns = 0
+        bouts += 1
+        # The guards' plates are attackers from now on, any other kibo's keeps every check (challenge_plates.py)
+        gate.confirmed = True
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        target = max(reading.guards, key=lambda tag: tag[4])
+        if fix.camera is not None:
+            ui.camera_set(tag_bearing(fix.camera, target[2:]), threshold=10, trials=2)
+        logger.info(f'T12 pl={spec.id}: guards {[tag[:2] for tag in reading.guards]}, bout {bouts}/{BOUTS}; '
+                    f'chest before: {chest_state(ui)}')
+        ui._mg_provoked = True
+        try:
+            result = ui.field_fight(provoke=True, timeout=min(BOUT_SECONDS, deadline - time.monotonic()),
+                                    shiny_action='abort')
+        except PursuitStopped as exc:
+            ui.device.screenshot_interval_set()
+            logger.warning(f'T12 pl={spec.id}: bout stopped, {exc}')
+            return SKIP
+        finally:
+            ui._mg_provoked = False
+        ui._mg_settle(1.)
+        logger.info(f'T12 pl={spec.id}: bout {bouts} {result}; chest after: {chest_state(ui)}')
+        if result in ('shiny', 'shiny_starlink', 'avoid'):
+            return SKIP
+        if result == 'retreat':
+            return FAILED
+        if ui.interact_rows(CHEST_INTERACTIONS) and ui.interact_until_gone(CHEST_INTERACTIONS, wait=2., settle=.6):
+            logger.info(f'T12 pl={spec.id}: chest opened after {bouts} bouts')
+            ui.chest_count += 1
+            return DONE
+    if not bouts:
+        return None
+    return _open_after(ui, spec, reward, bouts, deadline)
+
+
+def _open_after(ui, spec, reward, bouts, deadline):
+    """No guard left in view: walk to the chest and open it if it is unsealed."""
+    from tasks.explore.minigames.camps import _position
+
+    here = _position(ui)
+    if here is not None and math.dist(here, reward[:2]) > 1.4 and time.monotonic() < deadline:
+        ui._mg_move_to(spec.plane, reward, threshold=1.4, speed='walk', allow_fly=False, timeout=15.)
+        ui._mg_settle(1.)
+        here = _position(ui)
+    state = chest_state(ui)
+    logger.info(f'T12 pl={spec.id}: after {bouts} bouts no guard in view, at '
+                f'{None if here is None else round(math.dist(here, reward[:2]), 2)} m from the chest: {state}')
+    if here is None or math.dist(here, reward[:2]) > 1.8:
+        return None
+    if ui.interact_rows(CHEST_INTERACTIONS):
+        if ui.interact_until_gone(CHEST_INTERACTIONS, wait=2., settle=.6):
+            logger.info(f'T12 pl={spec.id}: chest opened after {bouts} bouts')
+            ui.chest_count += 1
+            return DONE
+    return FAILED

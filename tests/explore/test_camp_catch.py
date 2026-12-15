@@ -187,19 +187,32 @@ def test_only_the_fourteen_passive_camps_left_take_the_catch_path(monkeypatch):
         assert not camp_roster.camp_roster(minigame_spec(pl)).passive
 
 
-@pytest.mark.parametrize('pl,routed', [(10311, True), (20288, True), (20286, True), (10234, False), (20300, False)])
-def test_clear_camp_hands_passive_camps_to_the_catch_path_first(monkeypatch, pl, routed):
+@pytest.mark.parametrize('catch', [False, True])
+@pytest.mark.parametrize('pl', [10311, 20288, 20286, 10234, 20300])
+def test_clear_camp_hands_kibo_camps_to_the_defeat_path_and_the_catch_path_only_when_on(monkeypatch, pl, catch):
+    from tasks.explore.minigames import camp_defeat
+
     spec = minigame_spec(pl)
     ui = SimpleNamespace(_mg_dismount=Mock())
     seen = []
+    monkeypatch.setattr(camp_catch, 'CATCH_GUARDS', catch)
     monkeypatch.setattr(camp_catch, 'catch_camp_guards',
-                        lambda ui, spec, roster, reward, guard, deadline: seen.append((roster.kind, guard)) or SKIP)
+                        lambda ui, spec, roster, reward, guard, deadline: seen.append(('catch', roster.kind)) or SKIP)
+    monkeypatch.setattr(camp_defeat, 'defeat_camp_guards',
+                        lambda ui, spec, roster, reward, guard, deadline: seen.append(('defeat', roster.kind)) or SKIP)
     monkeypatch.setattr(camps, '_arrival_bars', lambda *a: False)
     monkeypatch.setattr(camps, '_observe', lambda *a, **k: (FAILED, None))
-    assert camps.clear_camp(ui, spec) == (SKIP if routed else FAILED)
-    guard = spec.object_world_pos(spec.objects_by_spawner(99010, 99016)[0])
-    kind = camp_roster.KIBO_CHASER if pl == 20286 else camp_roster.KIBO
-    assert seen == ([(kind, guard)] if routed else [])
+    outcome = camps.clear_camp(ui, spec)
+    kind = camp_roster.camp_roster(spec).kind
+    if pl in (10234, 20300):
+        assert seen == [] and outcome == FAILED
+    elif catch:
+        assert seen == [('catch', kind)]
+    elif pl == 20286:
+        # The chasing bat keeps the bounded fight; no card, no provoke
+        assert seen == [] and outcome == FAILED
+    else:
+        assert seen == [('defeat', camp_roster.KIBO)] and outcome == SKIP
 
 
 def test_20286_chaser_that_attacks_first_is_left_to_the_bounded_fight(monkeypatch):
