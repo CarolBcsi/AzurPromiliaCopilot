@@ -313,6 +313,19 @@ def _active(ui):
     return ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.68) and _remaining(ui) is not None
 
 
+def _face_post(ui, dummy, duration):
+    """A short step toward the post, whatever the arrow reading says about the facing."""
+    from tasks.map.control.joystick import walk_pulse
+
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if fix.position is None or fix.camera is None or fix.similarity < .68 or fix.inlier < .42:
+        return
+    heading = bearing(fix.position, dummy) - (fix.camera + GotoController.CONE_OFFSET)
+    logger.info(f'T23: facing the post from {math.dist(fix.position, dummy[:2]):.2f}m, {duration}ms')
+    walk_pulse(ui.device, heading, duration)
+    ui._mg_settle(.5)
+
+
 def _start(ui, spec, dummy):
     from tasks.explore.minigames.runner import find_safe_interact_row
 
@@ -328,7 +341,8 @@ def _start(ui, spec, dummy):
         return FAILED
     # PL20396: the first four frames already offered 调查 at 1.35 m.
     # Turning the character first put the dummy behind it and lost the row.
-    faced = stepped = False
+    faced = False
+    stepped = 0
     empty = 0
     previous = None
     actions = ('修复', '修复稻草人', '守护稻草人', '调查', '坚守之志', '开始挑战')
@@ -382,12 +396,16 @@ def _start(ui, spec, dummy):
                     logger.info(f'T23 pl={spec.id}: northwest entry check {result}, facing the post instead')
             ui._mg_face_nearby(dummy)
             faced = True
-        elif empty >= 5 and faced and not stepped:
-            # 20351 10:25: 1.41 m from the post, facing away after the turn, no row on 10 frames. Step in.
-            logger.info(f'T23 pl={spec.id}: no row at {math.dist(here, dummy[:2]):.2f}m after facing, stepping in')
-            ui._mg_move_to(spec.plane, dummy, threshold=1., allow_fly=False, speed='walk', timeout=4.)
-            ui._mg_face_nearby(dummy)
-            stepped = True
+        elif empty >= 5 and faced and stepped < 2:
+            if not stepped:
+                # 20351 10:25: 1.41 m from the post, facing away after the turn, no row on 10 frames. Step in.
+                logger.info(f'T23 pl={spec.id}: no row at {math.dist(here, dummy[:2]):.2f}m after facing, stepping in')
+                ui._mg_move_to(spec.plane, dummy, threshold=1., allow_fly=False, speed='walk', timeout=4.)
+            # 20396 14:15: 0.87 m from the post with the character's back to it on 14 reads. The ordinary turn
+            # skips under 0.9 m when the arrow reading says the character already faces the post. Always push
+            # a short step toward the post here, the solid post stops it and the character turns to face it.
+            _face_post(ui, dummy, 90 if not stepped else 160)
+            stepped += 1
             empty = 0
         previous = name
     logger.warning(f'T23 pl={spec.id}: no investigation row at the post')
