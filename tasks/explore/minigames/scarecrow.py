@@ -51,9 +51,12 @@ QUIET_TURN = 2.5
 # - 'intercept': run to the spawn of each wave INTERCEPT_LEAD s before it appears and fight there, back to 'hold'
 #   after the last wave or as soon as the post loses more than FALLBACK_RATE %/s.
 # Wave 5 (12-15 09:02, Lv.70 team) lost 20396 at 3.6 %/s after the elite pulled the character 9-13.5 m away.
-GUARD_MODE = {20351: 'hold', 20396: 'intercept'}
-HOLD_RADIUS = 2.
-HOLD_LIMIT = 4.
+# 20396 16:38 (wave 13a): intercept met no bird on lane 1 and the post lost 18% meanwhile, then hold with a 2 m
+# leash made 17 returns in 27 s and only 14 fight looks (FightByHand); the post fell 100 -> 15%. Every attack
+# moves the character 2-4 m. Hold on all fields, fighting anywhere within 6 m and returning past 9 m.
+GUARD_MODE = {}
+HOLD_RADIUS = 6.
+HOLD_LIMIT = 9.
 INTERCEPT_RADIUS = 4.
 INTERCEPT_DISTANCE = 6.
 INTERCEPT_LEAD = 1.5

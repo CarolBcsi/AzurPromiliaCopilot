@@ -46,6 +46,11 @@ BODY_RADIUS = .5
 # kibo_main) hides the AirWall when the roll starts (技能开始 -> SetPlayableObjectEntityShowState AirWall), so the
 # wall is not what stops a roll. Off on every board.
 PROBE_ARROWS = {12035: False, 12036: False, 20009: False, 20095: False, 20202: False, 20203: False}
+# Roll 1 along these bearings stayed inside the challenge on the live boards, where the planned first lane left it
+# (12036 21.0° at 09:04 / 17:43 / 18:58 / 21:12, 20095 249-268° at 09:05 / 10:30 / 17:57 / 21:08). A round that
+# leaves after roll 1 never counts; 20203's three-roll round at 21:09 moved 丰饶谷地 50 -> 51/84 at 0/6.
+#   12036 71.4°: 10:28, all three rolls played.  20095 225.5°: 07:18 (wave cl), all three rolls played.
+FIRST_LANE = {12036: 71.4, 20095: 225.5}
 # The charge gauge: an arc right of the roll button, filled from the bottom (blue under 115) over a pale track
 # (blue about 150). Rows of the arc and its left edge on 720p.
 GAUGE_TOP, GAUGE_BOTTOM = 405, 690
@@ -58,7 +63,10 @@ GAUGE_EDGES = (
 # Release the charge at this part of the gauge. 0.37-0.44 (fixed holds, wave cl) reached the 9 m front fence of
 # 20095 and stayed in the challenge. 1.0 (wave 5, 09:04 and 09:05) carried 12036 into the trees and 20095 across
 # the plaza, out of the challenge after the first roll. Bracket between the two.
-CHARGE = .65
+# Rounds that ended after roll 1 (the armadillo left the area): releases read 0.72-1.0 (12036 17:43 / 18:58,
+# 20095 17:57, 20203 17:52, 09:04-09:05). Rounds that played all three rolls: 0.37-0.44 (wave cl 07:18, 07:20)
+# and 0.51-0.72 (12035 17:46, 20009 17:49). Only finished rounds have moved the panel (雾叶密林 62 -> 63).
+CHARGE = .45
 ROLL_BUTTON = (1156, 610)
 # The aim preview of PlayableBowlingNode (same blueprint): trajectoryInitialLength 20, trajectoryTotalLength 24,
 # trajectoryReboundCount 1. Plan within what the game itself shows: one rebound, 24 m.

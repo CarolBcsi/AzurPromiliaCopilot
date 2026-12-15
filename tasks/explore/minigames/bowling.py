@@ -480,6 +480,8 @@ def finish_bowling(ui, spec, total, knocked):
 
             # A lower tier opens its own chests and counts them across visits, never gold
             return collect_result(ui, spec, gold=knocked >= spec.target_3star_score)
+        if knocked < spec.scores[0] and not markers:
+            logger.info(f'T19 pl={spec.id}: round finished at {knocked}/{total}, below the first chest')
         markers = markers + 1 if _gold_marker(ui, spec) else 0
         if markers >= 2:
             return ui._mg_claim_all_rewards(spec, require_chest=True)
@@ -803,6 +805,11 @@ def _planned_turns(ui, spec, total, plan):
 
     # Three rolls are always taken: the challenge only ends after the last one
     rolls = (plan * 3)[:3]
+    from tasks.explore.minigames.bowling_plan import FIRST_LANE
+
+    if spec.id in FIRST_LANE:
+        logger.info(f'T19 pl={spec.id}: roll 1 along {FIRST_LANE[spec.id]:.1f}°, a lane that stayed in the area')
+        rolls[0] = (FIRST_LANE[spec.id], 0, 0., rolls[0][3])
     probe = arrow_lane(spec, rolls[0][0]) if PROBE_ARROWS.get(spec.id) else None
     if probe is not None:
         logger.info(f'T19 pl={spec.id}: roll 1 probes the arrow at {probe:.1f}° (planned {rolls[0][0]:.1f}°)')
@@ -813,7 +820,17 @@ def _planned_turns(ui, spec, total, plan):
             logger.warning(f'T19 pl={spec.id}: no settled rear view for roll {turn + 1}')
             if ui.is_in_main():
                 return finish_bowling(ui, spec, total, knocked)
-            return FAILED
+            # 雾叶密林 went 62 -> 63/67 after the 10:28 round of 12036, the only round that played all three rolls
+            # (0/10). Rounds left after one roll never counted. Roll from the current view instead of abandoning.
+            if not (ui.appear(MG_BOWLING_ROLL) and ui._mg_is_challenge_hud()):
+                return FAILED
+            logger.info(f'T19 pl={spec.id}: roll {turn + 1} from the current view to finish the round')
+            charged_roll(ui)
+            ui.device.stuck_record_clear()
+            yaw, reference = lane, None
+            if turn < 2:
+                ui._mg_settle(3.0)
+            continue
         knocked, yaw, reference = aim
         if knocked == total:
             break
