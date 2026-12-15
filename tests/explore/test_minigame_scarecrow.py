@@ -374,8 +374,8 @@ def test_scarecrow_stranger_reads_up_to_two_plates(monkeypatch, lang, texts, exp
 
 def test_scarecrow_returns_only_from_a_steady_reading(monkeypatch):
     ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 8)
-    away = (anchor[0] + 3., anchor[1])
-    path = {5: (anchor[0] + 3.9, anchor[1]), 6: away, 7: away}
+    away = (anchor[0] + 7., anchor[1])
+    path = {5: (anchor[0] + 7.9, anchor[1]), 6: away, 7: away}
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         position=path.get(int(ui.now), anchor[:2]), similarity=.95, inlier=.8, camera=0., local=True,
         plane=spec.plane)
@@ -421,7 +421,7 @@ def test_scarecrow_plate_before_the_investigation_still_skips(monkeypatch):
 def test_scarecrow_hold_goes_back_at_once_past_the_limit_and_never_locks_on(monkeypatch):
     ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 6)
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
-        position=(anchor[0] + 5., anchor[1]) if ui.now == 5 else anchor[:2], similarity=.95, inlier=.8, camera=0.,
+        position=(anchor[0] + 10., anchor[1]) if ui.now == 5 else anchor[:2], similarity=.95, inlier=.8, camera=0.,
         local=True, plane=spec.plane)
     steps = []
     monkeypatch.setattr(scarecrow, '_return_step', lambda ui, fix, target, distance: steps.append((ui.now, target)))
