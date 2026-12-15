@@ -222,7 +222,11 @@ class _CagePursuit:
             # PL20401: a guard that keeps pulling towards the waterfall is left there.
             ui.control_release()
             raise _CageBoundary
-        if (stamp >= self.deadline or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+        if not ui.is_in_main():
+            # 14:12:20 (frames 20399_141143_cl watch_5861387826/88473) and 14:09:18: an ultimate's full-screen
+            # cut-in hides the HUD for a second. It is part of the fight, not a reason to leave it.
+            return False
+        if (stamp >= self.deadline or ui.appear(POPUP_CONFIRM)
                 or ui.is_mounted() or ui.is_flying() or _protected(ui) or _close_plate(image)):
             ui.control_release()
             raise _CageBoundary

@@ -712,6 +712,70 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             return True
         return False
 
+    def _mg_restart_link(self):
+        """
+        The cyan 重新挑战 link under the challenge objectives, None if no challenge HUD is up. One objective line
+        puts it at y 292 (T13, T08), the two of a rescue (T28) at y 320: search both, aligned at x 27.
+        """
+        from module.base.button import get_button
+
+        image = getattr(self.device, 'image', None)
+        if getattr(image, 'shape', None) != (720, 1280, 3) or not any(
+                t.match_template(image, search=t.search, similarity=0.80)
+                for t in get_button(MG_SUBMAP_CHALLENGE_CHECK).templates):
+            return None
+        for template in get_button(MG_SUBMAP_RESTART).templates:
+            match = template.match_template(image, search=(16, 282, 140, 372), similarity=0.60)
+            if match and 25 <= match.area[0] <= 29:
+                return ClickButton(match.area, name='MG_RESTART_LINK')
+        return None
+
+    def mg_abandon_challenge(self) -> bool:
+        """
+        End an unfinished challenge through its own HUD before the route moves on: 重新挑战 opens the 放弃挑战
+        dialog, which is confirmed only by its exact title and question. An open challenge with its timer
+        running can keep the next one from starting (PL12055 showed no 阅读 right after the T28 rescues
+        20398 (12:02, 80 s left) and 20399 (14:12, 137 s left) were left running).
+
+        Returns:
+            bool: True if no challenge HUD is up afterwards
+        """
+        from assets.base.popup.asset import POPUP_CANCEL
+        from assets.explore.asset import MG_BOWLING_LEAVE, MG_TILE_RESET_BODY, MG_TILE_RESET_CHECK
+        from tasks.explore.minigames.tiles import _tile_reset_dialog
+
+        tapped = confirmed = False
+        clear = 0
+        for _ in self.loop(skip_first=False, timeout=12.):
+            if self.is_in_main():
+                link = self._mg_restart_link()
+                if link is None:
+                    clear += 1
+                    if clear >= 2:
+                        if tapped:
+                            logger.info('WorldMinigames: unfinished challenge ended through 放弃挑战')
+                        return True
+                    continue
+                clear = 0
+                if not confirmed and self.click_interval(link, interval=2.5):
+                    logger.info('WorldMinigames: unfinished challenge on screen, 重新挑战 -> 放弃挑战')
+                    tapped = True
+                continue
+            clear = 0
+            if not tapped or confirmed:
+                continue
+            if self.appear(POPUP_CONFIRM):
+                return False
+            if (all(self.appear(a) for a in (MG_TILE_RESET_CHECK, MG_TILE_RESET_BODY, POPUP_CANCEL, MG_BOWLING_LEAVE))
+                    and _tile_reset_dialog(self.device.image)):
+                self.device.click(MG_BOWLING_LEAVE)
+                confirmed = True
+        if tapped and not confirmed and not self.is_in_main() and self.appear(POPUP_CANCEL):
+            # Our own tap opened a dialog that is not the exact 放弃挑战: close it, never confirm it.
+            self.device.click(POPUP_CANCEL)
+        logger.warning('WorldMinigames: the unfinished challenge is still on screen')
+        return False
+
     def _mg_safe_exit(self) -> bool:
         """Exit an active minigame or challenge modal cleanly back to `page_main` (zero sleep, zero full-screen OCR)."""
         if self.is_in_main():
@@ -2636,6 +2700,18 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         self.device.click_record_clear()
                     if hasattr(self, 'ui_goto_main'):
                         self.ui_goto_main()
+            # A failed challenge whose HUD is still up is ended here, where it was started. The stronghold (29)
+            # is left at the end of the sweep, races (2) and moles (24) end by themselves above.
+            if (res != DONE and spec.type not in (2, 24, 29) and race_exit is None
+                    and getattr(self, '_mg_exit_unresolved', False) is not True):
+                try:
+                    if (self.is_in_main() and self._mg_restart_link() is not None
+                            and not self.mg_abandon_challenge()):
+                        self._mg_exit_unresolved = True
+                except (GameTooManyClickError, GameStuckError):
+                    if hasattr(self.device, 'click_record_clear'):
+                        self.device.click_record_clear()
+                    self._mg_exit_unresolved = True
         # A lower-tier reward can advance the regional total without
         # completing our separate three-star objective.
         changed = getattr(self, '_mg_changed_planes', None)

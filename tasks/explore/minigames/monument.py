@@ -257,6 +257,8 @@ class MonumentSquare:
         self.tablets = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021480)]
         self.floor = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6021490, 6021500)]
         self.solved = 0
+        # The fixed enemy group by the board was beaten in this run.
+        self.quiet = False
 
     def _active(self):
         # The white heading loses contrast on a pale sky. The cyan restart link stays readable.
@@ -443,7 +445,9 @@ class MonumentSquare:
             # The second leg of that walk can enter the southern encounter.
             started = start_from_east(self, step)
             if started is not None:
-                return started
+                # 14:04:19: its east branch refused two 开启玩法 rows (two tablets in reach) right by the stone.
+                # Only on a quiet board: with its guards beaten, a start row by the stone is the board's own.
+                return started or (self.quiet and self._start_from_here())
         flank = approach_flank(ui.minimap.position, step)
         if click and actions == PUSH and self.spec.id == 20386:
             from tasks.explore.minigames.monument_west import approach_fourth
@@ -517,7 +521,9 @@ class MonumentSquare:
 
     def _start_from_here(self):
         here = self.ui.minimap.position
-        if here is None or not any(.85 <= math.dist(here, point[:2]) <= 2.6 for point in self.tablets):
+        # PL20389 14:04:16: the walk to the start stance stuck 2.61 m from the first tablet with its 开启玩法 on
+        # screen. Any start row by a tablet starts the same board, two of them included.
+        if here is None or not any(.85 <= math.dist(here, point[:2]) <= 3. for point in self.tablets):
             return False
         return self._row(START, click=True)
 
@@ -718,10 +724,6 @@ class MonumentSquare:
         # PL20385 at (122.12,1224.23): the walk stopped 1.82 m short.
         # The orange top and the exact 按压 row remained visible.
         arrived = west or (self._walk(stance, threshold=.5) if stance else self._walk(point, threshold=1.5))
-        if stance and self.ui.minimap.position is not None:
-            # PL20388 11:59:34: pressed from the side stance with the camera still looking north, away from
-            # the pillar. The raised orange top came up below the view and no change was read. Face it first.
-            self.ui.camera_set(bearing(self.ui.minimap.position, point), threshold=20)
         if not arrived or west or self._check_ring(point):
             if not self._inspect_object(point, PRESS, before=before):
                 if self.spec.id == 20388 and before and game_lang() == 'cn':
@@ -747,6 +749,11 @@ class MonumentSquare:
         if not self._row(PRESS, click=True):
             return False
         self.ui._mg_settle(1.0)
+        if stance and self.ui.minimap.position is not None:
+            # PL20388 11:59:34: pressed from the side stance with the camera looking north, away from the pillar:
+            # the raised orange top came up below the view and no change was read. Turning before the press
+            # (14:06:10) lost the 按压 row at the same stance. Press first, then face the pillar to read it.
+            self.ui.camera_set(bearing(self.ui.minimap.position, point), threshold=20)
         stable = 0
         for _ in self.ui.loop(skip_first=False, timeout=4.0):
             if not self.ui.is_in_main() or not self._active():
@@ -856,6 +863,7 @@ class MonumentSquare:
             if not self._clear_guards():
                 logger.warning(f'T13 pl={self.spec.id}: the enemies by the board are still there')
                 return FAILED
+            self.quiet = True
             # PL20389 11:57:34: back on the landing pad after the fight, the first hand-pulsed step of the
             # northern approach went 1.2 m the wrong way and the approach gave up. With the guards beaten the
             # board is quiet: walk with the navigator to the free tile beside the first tablet and start there.

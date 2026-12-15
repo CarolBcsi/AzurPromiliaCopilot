@@ -195,3 +195,16 @@ def test_pl20388_step_three_walks_round_the_moved_tablet(monkeypatch):
 
 def test_around_keeps_a_clear_line():
     assert monument.around((890.8, -10.43), (895.28, -16.49, 245.22), [(892.802, -9.623, 245.22)]) == ()
+
+
+def test_pl20389_starts_where_the_stance_walk_stuck():
+    """14:04:16: stuck 2.61 m from the first tablet, two 开启玩法 rows on screen."""
+    spec = minigame_spec(20389)
+    ui = SimpleNamespace(minimap=SimpleNamespace(position=(992.7, 1370.83)))
+    board = monument.MonumentSquare(ui, spec)
+    rows = []
+    board._row = lambda actions, click=False, push=None: rows.append((actions, click)) or True
+    assert board._start_from_here()
+    assert rows == [(monument.START, True)]
+    ui.minimap.position = (994.5, 1371.)
+    assert not board._start_from_here()

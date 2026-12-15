@@ -173,10 +173,13 @@ def walk_waterfall_entry(ui, via, stop, route_walk):
         return outcome
     ui._mg_dismount()
     here = walk_bank_steps(ui, target, walk)
-    if here == 'combat':
+    for bout in range(3):
+        if here != 'combat':
+            break
         # 06:23:32 and 21:50:23: the cage guards come out to the bank and attack, before the
         # rescue objectives show. Fight them here, then take the checked bank steps again.
-        if _fight_at_bank(ui, spec, walk, bank_y) not in ('win', 'none'):
+        # 14:13:22: after a won bout another guard's bar showed by the cage. Fight again, locked on.
+        if _fight_at_bank(ui, spec, walk, bank_y, provoke=bool(bout)) not in ('win', 'none'):
             return 'stuck'
         if _approach_bank(ui, route_walk, [], bank_y) != 'arrive':
             return 'stuck'
@@ -196,7 +199,7 @@ def _bank_layer(mesh, point, bank_y):
     return bool(layers) and not any(mesh.tags[t] == WATER_TAG for t in layers)
 
 
-def _fight_at_bank(ui, spec, walk, bank_y):
+def _fight_at_bank(ui, spec, walk, bank_y, provoke=False):
     """Fight what attacks on the PL20401 bank, stopping only if it leaves the bank level or passes the cage."""
     from tasks.explore.minigames.escort import _CageBoundary
 
@@ -222,7 +225,7 @@ def _fight_at_bank(ui, spec, walk, bank_y):
     logger.info(f'T28 pl={spec.id}: guards on the bank, fighting before the bank steps')
     ui.minimap.observer = observe
     try:
-        return ui.field_fight(provoke=False, timeout=90, shiny_action='abort')
+        return ui.field_fight(provoke=provoke, timeout=90, shiny_action='abort')
     except _CageBoundary:
         ui.device.screenshot_interval_set()
         logger.info(f'T28 pl={spec.id}: the bank fight left the guard area, stopping')
