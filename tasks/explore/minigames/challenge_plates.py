@@ -67,6 +67,9 @@ class PlateGate:
         self.names = {name: kibo for name, kibo in every.items() if kibo in group_species(spec)}
         self.frames = 0
         self.confirmed = False
+        # callable(plate) -> bool, where a plate without a readable tag may stand (camp_defeat.in_corridor); None
+        # lets such plates through, as inside T03 / T29
+        self.corridor = None
         # (screenshot, named tags on it) of the last reading
         self._last = (None, [])
 
@@ -97,6 +100,9 @@ class PlateGate:
                     if TAG_DX[0] * label.h <= plate.icon[0] - label.x <= TAG_DX[1] * label.h
                     and TAG_DY[0] * label.h <= plate.icon[1] - label.y <= TAG_DY[1] * label.h]
             if any(name_of(label.name, self.names, self.every) is None for label in tags):
+                others.append(plate)
+            elif not tags and self.corridor is not None and not self.corridor(plate):
+                # T12 bouts: a plate without a readable tag must lie in the camp's spawn corridor
                 others.append(plate)
         # A close plate has no position: any readable name that is not of the group keeps it
         mismatch = bool(others) or (close and any(name_of(label.name, self.names, self.every) is None

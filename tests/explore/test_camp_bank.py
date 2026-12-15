@@ -24,6 +24,9 @@ def guards_out_of_view(monkeypatch):
     """PL20286's bats are catchable (camp_roster.KIBO_CHASER). The catch path found no guard tag in view or left the
     chaser's fight to the bounded fight, so the ordinary approach goes on (catch_camp_guards returns None)."""
     monkeypatch.setattr(camp_catch, 'catch_camp_guards', lambda *args: None)
+    from tasks.explore.minigames import camp_defeat
+
+    monkeypatch.setattr(camp_defeat, 'defeat_camp_guards', lambda *args: None)
 
 
 @pytest.fixture

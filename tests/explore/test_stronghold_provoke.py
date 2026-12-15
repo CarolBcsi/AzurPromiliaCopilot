@@ -132,3 +132,86 @@ def test_a_special_kibo_during_the_provoked_bout_ends_it_at_once(monkeypatch):
         ui.field_special_kibo()
     assert stop.value.result == 'avoid'
     ui.control_release.assert_called_once()
+
+
+def _sweep(monkeypatch, *, tags=(), bars=(), special=None, verdict='clear', combat_at=None, state=(0, 0)):
+    from tasks.explore.minigames import camp_labels
+
+    spec = minigame_spec(11020)
+    spawn = spec.object_world_pos(spec.objects_by_tag('monster')[0])
+    here = (spawn[0], spawn[1] - 6.)
+    ui = SimpleNamespace(device=SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), screenshot=Mock()))
+    ui.steps = 0
+    ui.is_in_main = lambda: True
+    ui.appear = lambda *a, **k: False
+    ui.field_special_kibo = lambda: special
+    ui.field_kibo_plates = lambda: [object()] if verdict == 'pause' else []
+    ui.is_combo = lambda: combat_at is not None and ui.steps >= combat_at
+    ui.is_field_combat = lambda: False
+    from tasks.map.resource.resource import bearing
+
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
+        position=here, camera=bearing(here, spawn), local=True, plane=spec.plane, similarity=.95, inlier=.7))
+    ui.camera_set = Mock(return_value=True)
+
+    def turn(degrees):
+        ui.steps += 1
+
+    ui.joystick = SimpleNamespace(camera_turn=Mock(side_effect=turn))
+    ui._mg_settle = Mock()
+    ui.field_fight = Mock(return_value='win')
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(provoke, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    ui._mg_settle.side_effect = lambda s: setattr(clock, 'now', clock.now + 6.)
+    monkeypatch.setattr(camps, '_close_plate', lambda image: False)
+    # The tag or bar shows after two steps of the sweep
+    monkeypatch.setattr(camp_labels, 'read_labels', lambda image: list(tags) if ui.steps >= 2 else [])
+    monkeypatch.setattr(challenge_plates, 'read_labels', lambda image: [])
+    monkeypatch.setattr(provoke, 'enemy_bars', lambda image: list(bars) if ui.steps >= 2 else [])
+    return ui, spec, state
+
+
+def _sweep_run(ui, spec, state):
+    with challenge_gate(ui, spec) as gate:
+        gate.hud(True)
+        gate.hud(True)
+        return provoke.sweep_for_group(ui, spec, lambda: state, 1000.)
+
+
+def test_11020_sweep_finds_the_group_by_its_tag_and_provokes_one_bout(monkeypatch):
+    from tasks.explore.minigames.camp_labels import Label
+
+    ui, spec, state = _sweep(monkeypatch, tags=[Label(13, '焰火雀', 600, 200, 18)])
+    assert _sweep_run(ui, spec, state) == 'fought'
+    assert ui.joystick.camera_turn.call_count == 2
+    assert ui.joystick.camera_turn.call_args.args[0] == provoke.SWEEP_STEP
+    ui.field_fight.assert_called_once_with(provoke=True, timeout=pytest.approx(provoke.BOUT_SECONDS, abs=13.),
+                                           shiny_action='abort')
+
+
+def test_11020_sweep_finds_a_bar_in_the_spawn_corridor(monkeypatch):
+    ui, spec, state = _sweep(monkeypatch, bars=[EnemyBar(620, 200, 60, 4)])
+    assert _sweep_run(ui, spec, state) == 'fought'
+    ui.field_fight.assert_called_once()
+
+
+@pytest.mark.parametrize('case', ['nothing', 'other_kibo', 'finished', 'other_name'])
+def test_11020_sweep_without_a_verified_guard_fails_after_40s(monkeypatch, case):
+    from tasks.explore.minigames.camp_labels import Label
+
+    tags = [Label(31, '小夜蝠', 600, 200, 18)] if case == 'other_name' else []
+    ui, spec, state = _sweep(monkeypatch, tags=tags, verdict='pause' if case == 'other_kibo' else 'clear',
+                             state=(1, 0) if case == 'finished' else (0, 0))
+    assert _sweep_run(ui, spec, state) == FAILED
+    ui.field_fight.assert_not_called()
+    # 40 s of 60° steps
+    assert ui.joystick.camera_turn.call_count == round(provoke.SWEEP_SECONDS / 6.)
+
+
+def test_11020_sweep_hands_an_attack_to_the_objective_loop_and_stops_on_special(monkeypatch):
+    ui, spec, state = _sweep(monkeypatch, combat_at=1)
+    assert _sweep_run(ui, spec, state) == 'engaged'
+    ui.field_fight.assert_not_called()
+    ui, spec, state = _sweep(monkeypatch, special=('special_kibo', 1., 2., 0))
+    assert _sweep_run(ui, spec, state) == SKIP
+    ui.joystick.camera_turn.assert_not_called()

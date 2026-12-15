@@ -1096,3 +1096,25 @@ def test_squad_record_round_trip_and_age(tmp_path, monkeypatch):
     squad_record.squad_save('apc', [60, 0, 58], now=1000)
     assert squad_record.squad_levels('apc', now=1000 + 3600) == [60, 58]
     assert squad_record.squad_levels('apc', now=1000 + squad_record.SQUAD_FRESH + 1) is None
+
+
+def test_pl11020_sweeps_for_the_flying_group_before_failing(monkeypatch):
+    from tasks.explore.minigames import stronghold_provoke
+
+    ui, spec, fix, _ = _scene(monkeypatch, 11020)
+    fix.camera = 281.
+    monkeypatch.setattr(stronghold, 'progress', lambda *args: (0, 0))
+    monkeypatch.setattr(stronghold, '_objectives', lambda *args: (0, 0))
+    ui.loop.side_effect = lambda **kw: range(60)
+    clock = SimpleNamespace(now=0.)
+
+    def monotonic():
+        clock.now += .4
+        return clock.now
+
+    monkeypatch.setattr(stronghold, 'time', SimpleNamespace(monotonic=monotonic))
+    calls = []
+    monkeypatch.setattr(stronghold_provoke, 'sweep_for_group', lambda *args: calls.append(args[1].id) or FAILED)
+    assert stronghold.clear_stronghold(ui, spec) == FAILED
+    assert calls == [11020]
+    ui.device.click.assert_not_called()

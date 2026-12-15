@@ -1,0 +1,150 @@
+"""CN guarded chests of passive wild kibo: defeat them under the special-kibo and tag checks, never a card."""
+import time
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import numpy as np
+import pytest
+
+from tasks.explore.minigames import camp_catch, camp_defeat, camp_roster, camps, challenge_plates
+from tasks.explore.minigames.camp_boundary import PursuitStopped
+from tasks.explore.minigames.camp_catch import ChestState
+from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, UNKNOWN, Reading
+from tasks.explore.minigames.data import minigame_spec
+from tasks.kibo.plate import KiboPlate
+from tasks.map.world.world import DONE, FAILED, SKIP
+
+# PL20288 12-15 08:50: 布鲁达 Lv.66 and 蓝羽西格尼 Lv.68, the second a close 35 px tag at (732, 198)
+GUARDS = Reading(CONFIRMED, ((500186, 66, 310, 283, 14), (500187, 68, 732, 198, 35)))
+SEALED, OPEN = ChestState(0, 1, True), ChestState(1, 1, False)
+
+
+@pytest.fixture(autouse=True)
+def cn(monkeypatch):
+    monkeypatch.setattr(camp_roster, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(camps, 'game_lang', lambda: 'cn')
+
+
+def _camp(monkeypatch, pl=20288, readings=(), results=('win',), special=None, chest=None):
+    spec = minigame_spec(pl)
+    roster = camp_roster.camp_roster(spec)
+    reward = spec.object_world_pos(spec.objects_by_spawner(50030)[0])
+    guard = spec.object_world_pos(spec.objects_by_spawner(99010, 99016)[0])
+    ui = SimpleNamespace(bouts=0, chest_count=0)
+    ui.device = SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8), screenshot_interval_set=Mock(),
+                                screenshot=Mock())
+    ui.is_in_main = lambda: True
+    ui.appear = lambda *a, **k: False
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
+        position=reward[:2], camera=90., similarity=.95, inlier=.7, local=True, plane=spec.plane))
+    ui.joystick = SimpleNamespace(camera_turn=Mock())
+    ui.camera_set = Mock()
+    ui._mg_settle = Mock()
+    ui._mg_move_to = Mock()
+    ui.catch = Mock()
+    queue = list(results)
+
+    def fight(**kwargs):
+        assert ui._mg_provoked and ui._mg_plate_gate.confirmed
+        ui.bouts += 1
+        result = queue.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    ui.field_fight = Mock(side_effect=fight)
+    state = chest or (lambda bouts: SEALED)
+    ui.interact_rows = lambda keyword: [object()] * state(ui.bouts).rows
+    ui.interact_until_gone = Mock(return_value=True)
+    seen = list(readings)
+    monkeypatch.setattr(camp_defeat, 'read_guards', lambda ui, reader, corridor=None: seen.pop(0) if seen
+                        else Reading(EMPTY))
+    specials = list(special) if special else []
+    monkeypatch.setattr(camp_defeat, 'special_near', Mock(side_effect=lambda *a: specials.pop(0) if specials
+                                                          else None))
+    monkeypatch.setattr(camp_defeat, 'chest_state', lambda ui: state(ui.bouts))
+    monkeypatch.setattr(camps, 'enemy_bars', lambda image: [])
+    return ui, spec, roster, reward, guard
+
+
+def _run(ui, spec, roster, reward, guard):
+    return camp_defeat.defeat_camp_guards(ui, spec, roster, reward, guard, time.monotonic() + 300.)
+
+
+def test_confirmed_guards_and_a_clear_big_map_provoke_one_bout_then_the_open_chest_is_done(monkeypatch):
+    ui, *rest = camp = _camp(monkeypatch, readings=[GUARDS] * 2, chest=lambda bouts: OPEN if bouts else SEALED)
+    assert _run(*camp) == DONE
+    ui.field_fight.assert_called_once()
+    assert ui.field_fight.call_args.kwargs['provoke'] is True
+    assert ui.field_fight.call_args.kwargs['shiny_action'] == 'abort'
+    ui.catch.assert_not_called()
+    camp_defeat.special_near.assert_called_once()
+    # Faced the nearest guard, the largest tag (蓝羽西格尼, 35 px)
+    assert ui.camera_set.call_args.args[0] == pytest.approx(camp_defeat.tag_bearing(90., (732, 198, 35)))
+    assert ui.chest_count == 1
+    # The gate is gone after the visit and nothing stays provoked.
+    assert challenge_plates.active_gate() is None and not ui._mg_provoked
+
+
+def test_three_bouts_at_most_and_a_chest_still_sealed_fails(monkeypatch):
+    camp = _camp(monkeypatch, readings=[GUARDS] * 8, results=['win'] * 3)
+    assert _run(*camp) == FAILED
+    assert camp[0].field_fight.call_count == camp_defeat.BOUTS
+
+
+@pytest.mark.parametrize('result,outcome', [
+    ('avoid', SKIP), ('shiny', SKIP), ('retreat', FAILED), (PursuitStopped('special kibo near', 'avoid'), SKIP)])
+def test_a_special_kibo_or_a_kibo_beside_the_fight_ends_the_bout(monkeypatch, result, outcome):
+    camp = _camp(monkeypatch, readings=[GUARDS] * 2, results=[result])
+    assert _run(*camp) == outcome
+    camp[0].catch.assert_not_called()
+
+
+def test_a_special_kibo_marker_ends_the_visit_before_any_input(monkeypatch):
+    camp = _camp(monkeypatch, readings=[GUARDS] * 2, special=['special_kibo marker within 40 m'])
+    assert _run(*camp) == SKIP
+    camp[0].field_fight.assert_not_called()
+
+
+@pytest.mark.parametrize('second', [Reading(UNKNOWN), Reading(EMPTY)])
+def test_guards_are_read_again_after_the_big_map(monkeypatch, second):
+    camp = _camp(monkeypatch, readings=[GUARDS, second])
+    assert _run(*camp) == (SKIP if second.status == UNKNOWN else FAILED)
+    camp[0].field_fight.assert_not_called()
+
+
+def test_unknown_tags_take_two_walks_towards_the_spawn_then_leave(monkeypatch):
+    # PL20313: 啵啵丁 garbled from 20 m; its spawn is 4.9 m from the chest.
+    camp = _camp(monkeypatch, pl=20313, readings=[Reading(UNKNOWN)] * 3)
+    assert _run(*camp) == SKIP
+    assert camp[0]._mg_move_to.call_count == camp_defeat.CLOSER
+    camp[0].field_fight.assert_not_called()
+
+
+def test_no_guard_in_view_leaves_the_ordinary_approach(monkeypatch):
+    camp = _camp(monkeypatch)
+    assert _run(*camp) is None
+    camp[0].field_fight.assert_not_called()
+    assert camp[0].joystick.camera_turn.call_count == camp_catch.LOOK_TURNS
+
+
+def test_plates_without_a_tag_count_only_in_the_spawn_corridor(monkeypatch):
+    spec = minigame_spec(20288)
+    guard = spec.object_world_pos(spec.objects_by_spawner(99010)[0])
+    here = (guard[0], guard[1] - 18.)
+    ui = SimpleNamespace(device=SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8)))
+    from tasks.map.resource.resource import bearing
+
+    camera = bearing(here, guard)
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
+        position=here, camera=camera, similarity=.95, inlier=.7, local=True, plane=spec.plane))
+    # A plate straight ahead, towards the spawn 18 m away, and one 41° to the side, 12 m off the spawn.
+    ahead, aside = KiboPlate((653, 300), .8), KiboPlate((1200 + 13, 300), .8)
+    assert camp_defeat.in_corridor(ui, spec, guard, ahead)
+    assert not camp_defeat.in_corridor(ui, spec, guard, aside)
+    # The gate keeps a tagless plate outside the corridor in every check.
+    gate = challenge_plates.PlateGate(spec)
+    gate.confirmed = True
+    gate.corridor = lambda plate: plate is ahead
+    monkeypatch.setattr(challenge_plates, 'read_labels', lambda image: [])
+    assert gate.filter(ui, [ahead, aside]) == [aside]

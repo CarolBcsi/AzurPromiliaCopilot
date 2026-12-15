@@ -18,7 +18,7 @@ from tasks.combat.enemy import enemy_bars
 from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
-# Seconds for camp_catch at a camp of wild kibo, before the ordinary 180 s
+# Seconds for camp_defeat / camp_catch at a camp of wild kibo, before the ordinary 180 s
 CATCH_SECONDS = 330
 # 清除凶兽波次 2/3. The narrow slash frequently reads as a 1 on the grey screen (PL10096, PL20122).
 OCR_WAVE_CURRENT = Ocr((128, 247, 146, 276), name='OCR_WAVE_CURRENT')
@@ -271,6 +271,11 @@ def _observe(ui, waves, opening=False, arrival=False, spec=None):
                 previous = None
                 continue
             cleared = int(current)
+            if gate is not None:
+                # PL20128 12-15 08:56-08:58: snow sparkles matched the plate icon at .70-.71 and FieldCombat stepped
+                # away from them five times until the 100 s timeout. Two wave reads confirm the challenge, after
+                # which plates without a tag do not block (challenge_plates.py), inside FieldCombat too.
+                gate.hud(True)
             if not combat and ui.device.image is not None:
                 # The grey purification field compresses the contrast of enemy health bars.
                 # Only enhance the detector's input inside a verified wave HUD. The plate
@@ -1257,12 +1262,19 @@ def _clear_camp(ui, spec):
     # elite at PL20323 cannot be attributed to the group by elapsed time.
     deadline = time.monotonic() + (300 if waves else 180)
     if roster is not None and roster.catchable and not checking_lid:
-        # Wild kibo guard the chest: 星结 them, never an attack (camp_catch.py). PL20286's one chasing
-        # bat goes on to the bounded fight below if it starts one.
-        from tasks.explore.minigames.camp_catch import catch_camp_guards
+        from tasks.explore.minigames import camp_catch
 
-        # Up to three star-link visits, each with two tag readings and a big-map view, then the ordinary approach.
-        outcome = catch_camp_guards(ui, spec, roster, reward, guards[0], time.monotonic() + CATCH_SECONDS)
+        outcome = None
+        if camp_catch.CATCH_GUARDS:
+            # 星结 of the guards (camp_catch.py), off since 12-15 08:50: 0.4-0.7 % rates at Lv.57-68
+            outcome = camp_catch.catch_camp_guards(ui, spec, roster, reward, guards[0],
+                                                   time.monotonic() + CATCH_SECONDS)
+        elif roster.passive:
+            # Passive wild kibo guard the chest: defeat them under the special-kibo and tag checks (camp_defeat.py).
+            # PL20286's chasing bat keeps the bounded fight below.
+            from tasks.explore.minigames.camp_defeat import defeat_camp_guards
+
+            outcome = defeat_camp_guards(ui, spec, roster, reward, guards[0], time.monotonic() + CATCH_SECONDS)
         if outcome is not None:
             return outcome
         deadline = time.monotonic() + 180
