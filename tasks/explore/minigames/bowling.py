@@ -805,6 +805,11 @@ def _planned_turns(ui, spec, total, plan):
 
     # Three rolls are always taken: the challenge only ends after the last one
     rolls = (plan * 3)[:3]
+    from tasks.explore.minigames.bowling_plan import FIRST_LANE
+
+    if spec.id in FIRST_LANE:
+        logger.info(f'T19 pl={spec.id}: roll 1 along {FIRST_LANE[spec.id]:.1f}°, a lane that stayed in the area')
+        rolls[0] = (FIRST_LANE[spec.id], 0, 0., rolls[0][3])
     probe = arrow_lane(spec, rolls[0][0]) if PROBE_ARROWS.get(spec.id) else None
     if probe is not None:
         logger.info(f'T19 pl={spec.id}: roll 1 probes the arrow at {probe:.1f}° (planned {rolls[0][0]:.1f}°)')

@@ -46,6 +46,11 @@ BODY_RADIUS = .5
 # kibo_main) hides the AirWall when the roll starts (技能开始 -> SetPlayableObjectEntityShowState AirWall), so the
 # wall is not what stops a roll. Off on every board.
 PROBE_ARROWS = {12035: False, 12036: False, 20009: False, 20095: False, 20202: False, 20203: False}
+# Roll 1 along these bearings stayed inside the challenge on the live boards, where the planned first lane left it
+# (12036 21.0° at 09:04 / 17:43 / 18:58 / 21:12, 20095 249-268° at 09:05 / 10:30 / 17:57 / 21:08). A round that
+# leaves after roll 1 never counts; 20203's three-roll round at 21:09 moved 丰饶谷地 50 -> 51/84 at 0/6.
+#   12036 71.4°: 10:28, all three rolls played.  20095 225.5°: 07:18 (wave cl), all three rolls played.
+FIRST_LANE = {12036: 71.4, 20095: 225.5}
 # The charge gauge: an arc right of the roll button, filled from the bottom (blue under 115) over a pale track
 # (blue about 150). Rows of the arc and its left edge on 720p.
 GAUGE_TOP, GAUGE_BOTTOM = 405, 690
