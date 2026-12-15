@@ -6,6 +6,19 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/explore/mole'
 
+# COMPLETE!! banner of a finished mole round, one or more stars above it
+MG_MOLE_COMPLETE = Asset(
+    path=_path_, name='MG_MOLE_COMPLETE',
+    search=(300, 200, 660, 330),
+    match=Template.match_template_luma,
+    similarity=0.8,
+    template=lambda: (
+        Template(
+            area=(330, 228, 630, 298), color=(208, 176, 125)
+            # source='~mole_complete_masked.webp'
+        ),
+    )
+)
 # 阻止捣乱的地息灵 objective on the open-world challenge HUD
 MG_MOLE_GOAL = Asset(
     path=_path_, name='MG_MOLE_GOAL',
@@ -75,6 +88,19 @@ MG_MOLE_QUESTION = Asset(
         Template(
             frame=3, area=(549, 311, 569, 333), color=(151, 123, 86)
             # source='~mole_sunlit_spirit_masked.webp'
+        ),
+    )
+)
+# Exit door left of 退出 on the finished mole round panel
+MG_MOLE_RESULT_EXIT = Asset(
+    path=_path_, name='MG_MOLE_RESULT_EXIT',
+    search=(342, 538, 430, 630),
+    button=(425, 570, 540, 596),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(363, 555, 409, 611), color=(169, 170, 195)
+            # source='~mole_complete_masked.webp'
         ),
     )
 )

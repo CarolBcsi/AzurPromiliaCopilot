@@ -20,7 +20,13 @@ from assets.explore.asset import (
     MG_LINK_RESULT_HEADER,
     MG_SUBMAP_CHALLENGE_CHECK,
 )
-from assets.explore.mole.asset import MG_MOLE_GOAL, MG_MOLE_TIMER, MG_MOLE_UNLOCKED
+from assets.explore.mole.asset import (
+    MG_MOLE_COMPLETE,
+    MG_MOLE_GOAL,
+    MG_MOLE_RESULT_EXIT,
+    MG_MOLE_TIMER,
+    MG_MOLE_UNLOCKED,
+)
 from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.ocr.ocr import DigitCounter, Ocr
@@ -28,7 +34,7 @@ from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.cloud_readings import StableDigits
-from tasks.explore.minigames.mole_sight import Sightings, visible_mole
+from tasks.explore.minigames.mole_sight import Sightings, screen_angle, visible_mole
 from tasks.explore.minigames.mole_stance import run_and_strike, run_pulse, stance_for
 from tasks.map.control.state import MOUNT_AREA
 from tasks.map.control.waypoint import GotoController
@@ -226,6 +232,49 @@ def _failure_exit(image):
     return tuple(door.button) if door else None
 
 
+# Stars over the finished round panel, left to right
+_STARS = ((540, 145), (640, 137), (737, 145))
+
+
+def _lit_stars(image):
+    """12055 09:15 at 4/10 (tier1 3): the left star gold (53% of its box), the other two dark (0%)."""
+    lit = 0
+    for x, y in _STARS:
+        r, g, b = cv2.split(image[y - 22:y + 22, x - 22:x + 22].astype(np.int16))
+        lit += np.count_nonzero((r > 220) & (g > 170) & (b < 150)) >= .25 * 44 * 44
+    return lit
+
+
+def _complete_exit(image):
+    """
+    The finished round: COMPLETE!! with 1-3 stars, 退出 and 重新开始 below. Reaching tier1 completes the round.
+
+    12055 09:15 (4/10) showed it for 60 s while the round waited for a failure panel or the world: neither the
+    failure layout (label and door 45 px lower) nor the generic door template (.73) matched.
+
+    Returns:
+        tuple: (exit button, lit stars), None without the panel
+    """
+    if getattr(image, 'shape', None) != (720, 1280, 3) or not get_button(MG_MOLE_COMPLETE).match(image):
+        return None
+    door = get_button(MG_MOLE_RESULT_EXIT).match(image)
+    return (tuple(door.button), _lit_stars(image)) if door else None
+
+
+def _after_complete(ui, spec, stars):
+    """Back in the world, open the chests of the earned tiers. Only three stars are gold."""
+    from tasks.explore.minigames.rewards import collect_result
+
+    frames = 0
+    for _ in ui.loop(skip_first=False, timeout=10.):
+        if ui.appear(POPUP_CONFIRM):
+            return FAILED
+        frames = frames + 1 if ui.is_in_main() and not ui._mg_is_challenge_hud() else 0
+        if frames >= 2:
+            return collect_result(ui, spec, gold=stars == 3)
+    return FAILED
+
+
 def _check_countdown(ui, limit, now, previous):
     """Only a measured, advancing clock can keep a long T24 round alive."""
     left = _clock_sample(ui.device.image, limit)
@@ -277,6 +326,7 @@ def _wait_result(ui, spec):
     clock = previous = None
     exited = getattr(ui, '_mole_exit_sent', None) == spec.id
     sent_at = None
+    stars = 0
     for _ in ui.loop(skip_first=False, timeout=8. if exited else limit + 14.):
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD):
             return False
@@ -290,10 +340,17 @@ def _wait_result(ui, spec):
                 next_sample = now + 4.
             continue
         if ui.is_in_main():
+            if stars:
+                # The chests of the earned tiers stand by the sign
+                ui._mg_claim_all_rewards(spec, require_chest=True)
             return True
         if not exited:
-            button = _failure_exit(ui.device.image)
+            page = _complete_exit(ui.device.image)
+            button = page[0] if page else _failure_exit(ui.device.image)
             if button and previous == button:
+                if page:
+                    stars = page[1]
+                    logger.info(f'T24 pl={spec.id}: round complete, {stars}/3 stars')
                 ui._mole_exit_sent = spec.id
                 ui.device.click(ClickButton(button, name='T24_RESULT_EXIT'))
                 exited = True
@@ -334,8 +391,8 @@ class _Cone:
 class _Hold:
     """Walk to the stance and keep its camera. Every input here is a step or a camera drag, never an attack."""
 
-    # Close enough to the stance, and to its camera bearing
-    PLACE = .7
+    # Close enough to the stance, and to its camera bearing. 12055 09:14 stopped 0.6 m off and lost a 2 m hole.
+    PLACE = .45
     BEARING = 8.
     # 20016 and 20505 turned by 1.43 and 1.37 times the requested angle
     GAIN = 1.4
@@ -425,7 +482,8 @@ def _play(ui, spec, holes, stance=None):
     next_sample = time.monotonic() + 4.
     clock = None
     end_frames = 0
-    for _ in ui.loop(skip_first=False, timeout=limit + 12):
+    # The panel shows up to 10 s after the clock ends, the round started a few seconds before this
+    for _ in ui.loop(skip_first=False, timeout=limit + 20):
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_field_combat():
             return FAILED
         if not _round_hud(ui, spec):
@@ -438,6 +496,17 @@ def _play(ui, spec, holes, stance=None):
                 if now >= next_sample:
                     clock = _check_countdown(ui, limit, now, clock)
                     next_sample = now + 4.
+                continue
+            page = _complete_exit(ui.device.image)
+            if page:
+                if previous == ('complete', page):
+                    button, stars = page
+                    logger.info(f'T24 pl={spec.id}: round complete at {score}/{goal}, {stars}/3 stars '
+                                f'after {strikes} strikes')
+                    ui._mole_exit_sent = spec.id
+                    ui.device.click(ClickButton(button, name='T24_RESULT_EXIT'))
+                    return _after_complete(ui, spec, stars)
+                previous = ('complete', page)
                 continue
             button = _failure_exit(ui.device.image)
             if button and previous == ('failed', button):
@@ -524,8 +593,10 @@ def _play(ui, spec, holes, stance=None):
             if time.monotonic() - now > .55 or _protected(ui) or ui.is_field_combat():
                 continue
             dist = math.dist(fix.position, hole[:2])
-            heading = bearing(fix.position, hole) - camera - GotoController.CONE_OFFSET
-            logger.info(f'T24 pl={spec.id}: strike the mole at {hole[:2]}, {dist:.1f}m')
+            # Aim by where the mole stands on the screen: the minimap cone was 0-12 deg off from view to view
+            heading = screen_angle(sight[2], dist)
+            logger.info(f'T24 pl={spec.id}: strike the mole at {hole[:2]}, {dist:.1f}m, {heading:+.0f}° '
+                        f'(cone {angle_diff(bearing(fix.position, hole), camera):+.0f}°)')
             run_and_strike(ui.device, heading, dist)
             struck = time.monotonic(), hole
             strikes += 1

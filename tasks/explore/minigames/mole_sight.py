@@ -33,12 +33,16 @@ GOLDEN = dict(red=120, red_blue=50)
 MOUND_FROM_QUESTION = (-24, 48)
 GLYPH_SCALES = (.65, .8, .9, 1., 1.1, 1.25, 1.45, 1.7)
 # Mound centre below a hole at d metres on level ground: 346 at 7.03 m, 380 at 4.86 m, 390 at 4.52 m.
-# A hole h metres above the character's floor shows (focal 940 px) h * 940 / (d + 4) pixels higher.
+# A hole h metres above the character's floor shows h * FOCAL / (d + 4) pixels higher.
 MOUND_Y = (248., 1160.)
-FOCAL = 940.
+# Screen columns of 9 verified moles from 4.5 to 9.4 m and -29 to +47 deg (12055 05:16, 00:08, 09:14, 20505 07:25)
+# fit a focal length of 730 px (rms 33 px); the 940 px used before put a hole 29 deg off the axis 123 px too far
+# out (12055 09:14, the left hole) and one at 47 deg 129 px (20505). The height term fits best at 700-940.
+FOCAL = 730.
 Y_BAND = 25.
-# Sideways error of the projection: 7 and 12 px on two views, 66 px on a third, 24° off the axis at 4.86 m
-X_FAR, X_NEAR, NEAR_METRES = 65., 90., 5.5
+# Sideways error of the projection. Fitting a camera offset per view, the minimap cone was 0-12 deg off (mostly
+# within 4) and the columns then fit within 19 px rms. Allow about 8 deg of cone error.
+X_FAR, X_NEAR, NEAR_METRES = 90., 120., 5.5
 # Holes the reading looks at
 VIEW_METRES = (1.2, 10.)
 VIEW_ANGLE = 34.
@@ -130,8 +134,8 @@ def visible_moles(image, here, camera, holes, floor=None):
         floor: Ground height under the character, None for the level of the holes
 
     Returns:
-        list[tuple]: (metres, hole, (x, y) of its question mark) of each question mark that one hole explains
-            better than any other, nearest first
+        list[tuple]: (metres, hole, (x, y) of its question mark, column of the mole under it) of each question
+            mark that one hole explains better than any other, nearest first
     """
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return []
@@ -152,20 +156,33 @@ def visible_moles(image, here, camera, holes, floor=None):
         residual = ((mx - x0) / limit) ** 2 + ((my - y0) / Y_BAND) ** 2
         if residual > 1. or behind_player(qx, qy):
             continue
-        found.append((residual, dist, hole, (qx, qy)))
+        found.append((residual, dist, hole, (qx, qy), mx))
     out = []
-    for residual, dist, hole, question in found:
+    for residual, dist, hole, question, mx in found:
         # The same question read for another hole: keep it only if this hole explains it twice as well
-        rivals = [r for r, _, other, q in found if other != hole and math.dist(q, question) <= STILL]
+        rivals = [r for r, _, other, q, _ in found if other != hole and math.dist(q, question) <= STILL]
         if all(residual * 2. <= r for r in rivals):
-            out.append((dist, hole, question))
+            out.append((dist, hole, question, mx))
     return sorted(out)
 
 
 def visible_mole(image, here, camera, holes, floor=None):
-    """The nearest hole with a question mark over it as (hole, question), None without one."""
+    """The nearest hole with a question mark over it as (hole, question, mole column), None without one."""
     moles = visible_moles(image, here, camera, holes, floor)
     return moles[0][1:] if moles else None
+
+
+def screen_angle(x, dist):
+    """
+    Degrees right of the camera of a point `dist` metres away at screen column `x`, the inverse of `project_x`.
+
+    It does not depend on the minimap cone, which was 0-12 deg off from one view to the next.
+    """
+    k = (x - 640.) / FOCAL
+    # k = d sin a / (d cos a + 4)  =>  d sin a - k d cos a = 4 k
+    r = dist * math.hypot(1., k)
+    ratio = max(-1., min(1., 4. * k / r))
+    return math.degrees(math.asin(ratio) + math.atan(k))
 
 
 class Sightings:
