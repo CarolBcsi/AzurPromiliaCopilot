@@ -43,6 +43,12 @@ class StubParticleFarm(ParticleFarm):
     def particle_squad(self, enable):
         self.squads.append(enable)
 
+    def world_teleports_load(self):
+        return None
+
+    def world_teleports_save(self, record):
+        pass
+
     def particle_dashboard(self, gain=0):
         self.dashboard_gain = gain
 
@@ -195,5 +201,6 @@ class TestRun:
 
         monkeypatch.setattr(stub, 'route_run', route_run)
         assert stub.particle_sweep(Timer(600).start()) == 'time'
-        assert legs == [100000, 100000, 100000]
-        assert stub.scans == [100000]
+        assert len(legs) == 3
+        # Both maps were looked at for special kibo before the legs
+        assert stub.scans == [100000, 101000]

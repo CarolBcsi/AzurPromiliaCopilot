@@ -6,9 +6,9 @@ One run:
 1. The amounts and caps of the nine particles are read from the game (tasks/particle/ui.py) and shown on the
    dashboard; the weights and the camps follow from them (tasks/particle/plan.py).
 2. With CombatSquad on, the strongest trio becomes the active squad (TeamSet.team_combat), and goes back at the end.
-3. Per map: the big map is looked at for special and rare kibo (异色 / 珍迹, the census, every KIBO_RESCAN seconds
-   again); camps near them are left out. The route planner orders the camps into legs, the legs go by particles per
-   second.
+3. Each map's big map is looked at for special and rare kibo (异色 / 珍迹, the census, again every KIBO_RESCAN
+   seconds); camps near them are left out. The route planner orders each map's camps into legs, and the legs of
+   both maps go by weighted particles per second.
 4. At each camp the field fight provokes the camp (its kibo stand still until attacked) and fights it out; camps
    beaten on the way count for their stop. A cleared camp is back in 600 s (RouteRecord, spawnerReborn 6|600).
 5. The run ends on the time budget, when the expected amounts reach the targets, when no camp is left, or when the
@@ -37,8 +37,8 @@ from tasks.map.route.record import RouteRecord
 from tasks.map.world.world import DONE, FAILED, SKIP, World
 from tasks.particle.plan import (
     CURRENCY_PARTICLE, PARTICLE_OPTIONS, PARTICLE_PLANES, PROTECTED_CAMP_M, ParticleGain, camp_elements,
-    particle_targets, particle_targets_of,
-    particle_weights, particles_reached, sort_legs, target_camp,
+    leg_seconds, leg_value, particle_targets, particle_targets_of, particle_weights, particles_reached, sort_legs,
+    target_camp,
 )
 from tasks.particle.ui import ParticleUI
 from tasks.stroll.census import CENSUS_MERGE, KIBO_KINDS, PROTECTED_KINDS, Census
@@ -287,6 +287,24 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         logger.info(f'{plane.cn}: {len(targets)} camps in {len(plan.legs)} legs')
         return plan
 
+    def particle_legs(self):
+        """
+        The legs of every map, by weighted particles per second across the maps (弗利斯城邦's camps of three gave ~9.7
+        a minute against ~6.7 on 新芽山谷 in the plan of 12-15)
+
+        Returns:
+            list[tuple[MapPlane, RouteLeg]]:
+        """
+        legs = []
+        for plane_id in PARTICLE_PLANES:
+            plane = MapPlane.find(plane_id)
+            self.particle_kibo_scan(plane)
+            plan = self.particle_plan(plane)
+            if plan is not None:
+                legs += [(plane, leg) for leg in plan.legs]
+        legs.sort(key=lambda p: leg_value(p[1], self.particle_weights) / leg_seconds(p[1]), reverse=True)
+        return legs
+
     def particle_sweep(self, deadline):
         """
         Farm the camps of every map until the deadline or the targets
@@ -299,39 +317,34 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
             out: page_main
         """
         self.particle_kibo_timer = None
+        misses = 0
         try:
-            for plane_id in PARTICLE_PLANES:
-                plane = MapPlane.find(plane_id)
-                self.particle_kibo_scan(plane)
-                plan = self.particle_plan(plane)
-                if plan is None:
+            legs = self.particle_legs()
+            for plane, leg in legs:
+                if deadline.reached():
+                    return 'time'
+                if self.particle_enough():
+                    return 'enough'
+                if self.particle_kibo_timer.reached():
+                    # A special kibo may have come since
+                    self.particle_kibo_scan(plane)
+                protected = self.particle_protected(plane.id)
+                if any(math.dist(t.position, p) <= PROTECTED_CAMP_M for t in leg.targets for p in protected):
+                    logger.info(f'A special kibo near the leg of {leg.teleport.cn}, it is skipped')
                     continue
-                misses = 0
-                for leg in plan.legs:
-                    if deadline.reached():
-                        return 'time'
-                    if self.particle_enough():
-                        return 'enough'
-                    if self.particle_kibo_timer.reached():
-                        # A special kibo may have come since: plan the rest of the map again
-                        self.particle_kibo_scan(plane)
-                        protected = self.particle_protected(plane.id)
-                        if any(math.dist(t.position, p) <= PROTECTED_CAMP_M for t in leg.targets for p in protected):
-                            logger.info('A special kibo near this leg, it is skipped')
-                            continue
-                    run = self.route_run(RoutePlan(plane=plan.plane, legs=[leg], unreachable=[]),
-                                         self.particle_stop, record=self.particle_record, deadline=deadline,
-                                         enough=self.particle_enough)
-                    self.ui_goto_main()
-                    if run.done:
-                        misses = 0
-                    elif run.failed:
-                        misses += 1
-                    if misses >= self.FAILURES_IN_ROW:
-                        logger.warning(f'{plane.cn}: too many camps missed in a row')
-                        break
-                    if run.aborted in ('time', 'enough'):
-                        return run.aborted
+                run = self.route_run(RoutePlan(plane=plane.id, legs=[leg], unreachable=[]),
+                                     self.particle_stop, record=self.particle_record, deadline=deadline,
+                                     enough=self.particle_enough)
+                self.ui_goto_main()
+                if run.done:
+                    misses = 0
+                elif run.failed:
+                    misses += 1
+                if misses >= self.FAILURES_IN_ROW:
+                    logger.warning('Too many legs without a camp cleared in a row')
+                    return 'camps'
+                if run.aborted in ('time', 'enough'):
+                    return run.aborted
         except ParticleFarmOver as e:
             logger.info(f'Particle farm over: {e}')
             return 'team'
@@ -360,9 +373,11 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
         self.particle_record = RouteRecord.for_config(self.config.config_name)
         self.particle_gain = ParticleGain()
         deadline = Timer(self.config.ParticleFarm.TimeLimit * 60).start()
+        teleports = self.world_teleports_load()
         self.particle_squad(True)
         ended = self.particle_sweep(deadline)
         self.particle_record.save()
+        self.world_teleports_save(teleports)
         self.particle_squad(False)
         logger.attr('ParticleFarmEnd', f'{ended}, {self.particle_gain.cleared} camps')
 
