@@ -162,7 +162,11 @@ def test_20396_only_the_current_verified_investigation_button_is_allowed(arrival
     protected = bad in ('pre_wild', 'pre_special', 'pre_close', 'special', 'wild', 'close')
     expected = 'triggered' if bad is None else SKIP if protected else FAILED
     assert scarecrow._start(ui, spec, dummy) == expected
-    ui._mg_face_nearby.assert_not_called()
+    if bad is None or protected:
+        ui._mg_face_nearby.assert_not_called()
+    else:
+        # 20396 12:06: a refused northwest check falls back to the ordinary turn instead of ending the challenge
+        assert ui._mg_face_nearby.call_count <= 2
     if bad and bad.startswith('pre_'):
         entry.walk_pulse.assert_not_called()
     else:

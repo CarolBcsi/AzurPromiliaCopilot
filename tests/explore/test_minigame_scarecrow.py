@@ -490,3 +490,29 @@ def test_scarecrow_steps_in_when_no_row_appears_after_facing(monkeypatch):
     assert scarecrow._start(ui, spec, dummy) == 'triggered'
     ui._mg_move_to.assert_called_with(spec.plane, dummy, threshold=1., allow_fly=False, speed='walk', timeout=4.)
     assert ui._mg_face_nearby.call_count == 2
+
+
+def test_scarecrow_claims_the_chest_when_the_defence_is_already_over(monkeypatch):
+    # 20351 12:05: no scarecrow, a 宝箱 row on every read and the chest marker 3 m away
+    spec = minigame_spec(20351)
+    ui = _scene(monkeypatch, spec, ['chest'] * 3)
+    monkeypatch.setattr(runner, 'find_safe_interact_row',
+                        lambda img, **kw: ('宝箱', 'box') if img == 'chest' and '宝箱' in kw['keywords'] else None)
+    assert ui.solve_t23_defense_wave(spec) == DONE
+    assert ui.actions == ['chest']
+    ui.control_reset.assert_not_called()
+
+
+def test_scarecrow_20396_refused_entry_check_falls_back_to_facing(monkeypatch):
+    # 20396 12:06: face_and_verify refused at 1.6 m and ended the challenge in 1.6 s
+    from tasks.explore.minigames import scarecrow_entry
+
+    spec = minigame_spec(20396)
+    ui = _scene(monkeypatch, spec, ['empty'] * 3 + ['prompt'] * 2)
+    ui._mg_face_nearby = Mock()
+    monkeypatch.setattr(scarecrow, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(scarecrow_entry, 'face_and_verify', lambda *a: FAILED)
+    dummy = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
+    assert scarecrow._start(ui, spec, dummy) == 'triggered'
+    ui._mg_face_nearby.assert_called_once_with(dummy)
+    assert ui.actions == ['repair']
