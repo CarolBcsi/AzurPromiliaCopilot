@@ -1,3 +1,4 @@
+import math
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
@@ -440,9 +441,11 @@ def test_scarecrow_hold_goes_back_at_once_past_the_limit_and_never_locks_on(monk
 def test_guard_plan_intercepts_each_lane_ahead_of_its_spawn_then_holds():
     anchor, spawns = (0., 0., 0.), [(16., 0., 0.), (0., 16., 0.), (-16., 0., 0.), (0., -16., 0.)]
     plan = scarecrow.GuardPlan(1, 'intercept', anchor, spawns, 10)
-    assert plan.target(0.)[0] is spawns[0] and plan.target(8.4)[0] is spawns[0]
-    assert plan.target(8.6)[0] is spawns[1]
-    assert plan.target(28.6)[0] is spawns[3]
+    # 20396 10:26: the 16 m spawn met no bird, wait 6 m out on each lane instead
+    assert plan.target(0.) == ((6., 0., 0.), scarecrow.INTERCEPT_RADIUS)
+    assert plan.target(8.4)[0] == (6., 0., 0.)
+    assert plan.target(8.6)[0] == (0., 6., 0.)
+    assert plan.target(28.6)[0] == (0., -6., 0.)
     assert plan.target(38.6) == (anchor, scarecrow.HOLD_RADIUS)
     assert scarecrow.GuardPlan(1, 'hold', anchor, spawns, 10).target(0.) == (anchor, scarecrow.HOLD_RADIUS)
     assert scarecrow.GuardPlan(1, 'other', anchor, spawns, 10).mode == 'hold'
@@ -453,7 +456,8 @@ def test_guard_plan_falls_back_to_hold_on_a_fast_loss_and_logs_each_wave():
     plan = scarecrow.GuardPlan(1, 'intercept', anchor, spawns, 10)
     for t, hp in ((1., 100), (3., 100), (5., 99), (9., 97), (11., 96)):
         plan.record(t, hp)
-    assert plan.mode == 'intercept' and plan.waves == [3]
+    # Wave 1 closes with the first reading after 10 s (96%), as 10:26:40 carried 20396's first loss
+    assert plan.mode == 'intercept' and plan.waves == [4]
     # 20396 wave 5: 82% -> 58% in about 4 s
     plan.record(14., 91)
     assert plan.mode == 'intercept'
@@ -466,8 +470,23 @@ def test_guard_plan_falls_back_to_hold_on_a_fast_loss_and_logs_each_wave():
 def test_scarecrow_intercept_runs_to_the_first_spawn(monkeypatch):
     ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 4)
     monkeypatch.setattr(scarecrow, 'GUARD_MODE', {spec.id: 'intercept'})
+    monkeypatch.setattr(scarecrow, '_return_step', lambda *a: None)
     ui._mg_move_to = Mock(return_value=True)
     assert ui.solve_t23_defense_wave(spec) == FAILED
     first = [spec.object_world_pos(o) for idx in spec.parsed_params()['MonsterGroupIndexes'].split(',')
              for o in spec.objects if str(o.idx) == idx][0]
-    ui._mg_move_to.assert_any_call(spec.plane, first, threshold=3., allow_fly=False, speed='run', timeout=6.)
+    point = scarecrow.GuardPlan(spec.id, 'intercept', anchor, [first], 10).points[0]
+    assert math.dist(point[:2], anchor[:2]) == pytest.approx(scarecrow.INTERCEPT_DISTANCE)
+    ui._mg_move_to.assert_any_call(spec.plane, point, threshold=2., allow_fly=False, speed='run', timeout=4.)
+
+
+def test_scarecrow_steps_in_when_no_row_appears_after_facing(monkeypatch):
+    # 20351 10:25:27-36: 1.41 m from the post, ten empty interaction reads, the challenge never started
+    spec = minigame_spec(20351)
+    ui = _scene(monkeypatch, spec, ['empty'] * 8 + ['prompt'] * 2)
+    ui._mg_face_nearby = Mock()
+    ui._mg_move_to = Mock(return_value=True)
+    dummy = spec.object_world_pos(spec.objects_by_tag('dummy')[0])
+    assert scarecrow._start(ui, spec, dummy) == 'triggered'
+    ui._mg_move_to.assert_called_with(spec.plane, dummy, threshold=1., allow_fly=False, speed='walk', timeout=4.)
+    assert ui._mg_face_nearby.call_count == 2
