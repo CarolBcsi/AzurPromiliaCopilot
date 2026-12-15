@@ -425,7 +425,9 @@ def _walk(ui, spec, position, radius=2.1):
 # 12-14 10:32 (274.01, -318.42), 11:25 (274.1, -317.84), 17:39 (274.08, -318.06), all west of the
 # plinth. On 12-15 05:21 a flight dropped the hero onto the plinth at (274.89, -317.91), 1.06 m
 # from the anchor, and no prompt came in 13 s, before or after facing it.
-_MAIN_STANDS = {10194: (274.05, -318.2)}
+# PL10202 opened from (209.2, 277.62) on 12-13 22:12 (east, 1.47 m); 12-15 08:17 (wave cl) a flight
+# dropped the hero onto the pedestal at (207.33, 277.67), 0.6 m from the anchor, and no row came.
+_MAIN_STANDS = {10194: (274.05, -318.2), 10202: (209.2, 277.63)}
 
 
 def _from_stand(ui, spec, position, labels, entrance):

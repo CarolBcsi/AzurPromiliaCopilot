@@ -1,5 +1,6 @@
 """Verify T14 repair identities independently of the order of the HUD rows."""
 
+import math
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -573,3 +574,28 @@ def test_10145_answers_the_pack_that_attacks_at_the_entrance(monkeypatch, case):
         assert ui.field_fight.call_args.kwargs == {'timeout': 90, 'provoke': False, 'shiny_action': 'abort'}
     assert len(tries) == (2 if case == 'wolves' else 1)
     assert all(t[2] == origin for t in tries)
+
+
+def test_10202_steps_off_the_pedestal_to_the_east_stand(monkeypatch):
+    """08:17 wave cl: dropped onto the pedestal 0.6 m from the anchor, no row; opened from the east on 12-13."""
+    import numpy as np
+
+    spec = minigame_spec(10202)
+    origin = spec.object_world_pos(spec.objects_by_tag('main')[0])
+    ui = _ui(spec)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    ui.is_combo = ui.is_auto_fighting = ui.is_flying = ui.is_mounted = lambda: False
+    ui.appear = lambda *a, **k: False
+    ui.field_kibo_plates = lambda: []
+    ui.camera_set = MagicMock()
+    ui._mg_face_nearby = MagicMock()
+    ui.minimap.position = (207.33, 277.67)
+    ui.minimap.update = lambda *a, **k: SimpleNamespace(
+        position=ui.minimap.position, local=True, plane=spec.plane, similarity=.95, inlier=.7)
+    monkeypatch.setattr(altar, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
+    monkeypatch.setattr('tasks.explore.minigames.altar_main_side.open_from_south', lambda *a: None)
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: (
+        [_row('开启')] if math.dist(ui.minimap.position, (209.2, 277.63)) <= .1 else []))
+    assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR)
+    assert ui.clicks == ['开启'] and ui.moves[0][:2] == (209.2, 277.63)

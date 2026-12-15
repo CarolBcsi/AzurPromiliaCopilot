@@ -183,3 +183,19 @@ def test_12062_failed_measurement_never_repeats_a_step_or_activates(monkeypatch,
     assert entry.approach_main(ui, spec, pillar) is False
     assert len(ui.steps) == int(bad in ('stuck', 'hp', 'slide', 'overrun', 'late', 'challenge'))
     assert not ui.clicks and not ui.moves
+
+
+@pytest.mark.parametrize('rows, found', [
+    ([('开启', (808, 364))], True), ([('开启', (808, 412))], False),
+    ([('开启', (808, 364)), ('开启', (808, 412))], False), ([('调查', (808, 364))], False), ([], False),
+])
+def test_12062_start_row_on_the_stairs(monkeypatch, rows, found):
+    """08:18:27 wave cl: 开启 stood in its slot after one measured step, 2.9 m short of the end point."""
+    from types import SimpleNamespace
+
+    from tasks.explore.minigames import altar_entry
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [
+        SimpleNamespace(ocr_text=t, center=c, button=t) for t, c in rows])
+    assert (altar_entry._start_row(None) is not None) is found
