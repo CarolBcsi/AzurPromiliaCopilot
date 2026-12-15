@@ -54,7 +54,8 @@ QUIET_TURN = 2.5
 GUARD_MODE = {20351: 'hold', 20396: 'intercept'}
 HOLD_RADIUS = 2.
 HOLD_LIMIT = 4.
-INTERCEPT_RADIUS = 6.
+INTERCEPT_RADIUS = 4.
+INTERCEPT_DISTANCE = 6.
 INTERCEPT_LEAD = 1.5
 FALLBACK_RATE = 2.
 FALLBACK_WINDOW = 3.
@@ -327,11 +328,11 @@ def _start(ui, spec, dummy):
         return FAILED
     # PL20396: the first four frames already offered 调查 at 1.35 m.
     # Turning the character first put the dummy behind it and lost the row.
-    faced = False
+    faced = stepped = False
     empty = 0
     previous = None
     actions = ('修复', '修复稻草人', '守护稻草人', '调查', '坚守之志', '开始挑战')
-    for _ in ui.loop(skip_first=False, timeout=Timer(7., count=4)):
+    for _ in ui.loop(skip_first=False, timeout=Timer(12., count=6)):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
         if ui.field_special_kibo() is not None:
@@ -371,7 +372,15 @@ def _start(ui, spec, dummy):
                     return result
             ui._mg_face_nearby(dummy)
             faced = True
+        elif empty >= 5 and faced and not stepped:
+            # 20351 10:25: 1.41 m from the post, facing away after the turn, no row on 10 frames. Step in.
+            logger.info(f'T23 pl={spec.id}: no row at {math.dist(here, dummy[:2]):.2f}m after facing, stepping in')
+            ui._mg_move_to(spec.plane, dummy, threshold=1., allow_fly=False, speed='walk', timeout=4.)
+            ui._mg_face_nearby(dummy)
+            stepped = True
+            empty = 0
         previous = name
+    logger.warning(f'T23 pl={spec.id}: no investigation row at the post')
     return FAILED
 
 
@@ -392,6 +401,13 @@ class GuardPlan:
         self.mode = mode if mode in ('hold', 'intercept') else 'hold'
         self.anchor = anchor
         self.spawns = spawns
+        # 20396 10:26: running 16 m to the spawn met no bird (0 bars) and the walk back took 9 s. Wait on the lane
+        # INTERCEPT_DISTANCE out from the post, where the birds fly past on their way in.
+        self.points = []
+        for spawn in spawns:
+            length = math.dist(spawn[:2], anchor[:2]) or 1.
+            k = min(1., INTERCEPT_DISTANCE / length)
+            self.points.append(tuple(a + (b - a) * k for a, b in zip(anchor, spawn)))
         self.interval = interval
         self.samples = []
         self.waves = []
@@ -408,16 +424,18 @@ class GuardPlan:
         index = self.lane(elapsed)
         if index is None:
             return self.anchor, HOLD_RADIUS
-        return self.spawns[index], INTERCEPT_RADIUS
+        return self.points[index], INTERCEPT_RADIUS
 
     def record(self, elapsed, hp):
         """Keep the HP reading, log a finished wave and fall back to holding on a fast loss."""
         if self.samples and elapsed <= self.samples[-1][0]:
             return
         wave = int(elapsed // self.interval)
-        if self.samples and wave > int(self.samples[-1][0] // self.interval):
-            self._close_wave(wave)
         self.samples.append((elapsed, hp))
+        # 10:26:40: the first reading after the boundary carries that wave's loss, close the wave with it
+        done = int(self.samples[-2][0] // self.interval) if len(self.samples) > 1 else wave
+        for closed in range(done + 1, wave + 1):
+            self._close_wave(closed)
         if self.mode == 'intercept':
             past = [(t, h) for t, h in self.samples if elapsed - t >= FALLBACK_WINDOW]
             if past:
@@ -428,12 +446,15 @@ class GuardPlan:
                     self.mode = 'hold'
 
     def _close_wave(self, wave):
-        start = (wave - 1) * self.interval
-        inside = [h for t, h in self.samples if t >= start]
-        before = [h for t, h in self.samples if t < start]
+        """Wave `wave` ended at wave * interval: HP from the last reading of the wave before to the first after."""
+        end = wave * self.interval
+        begin = end - self.interval
+        before = [h for t, h in self.samples if t < begin]
+        inside = [h for t, h in self.samples if begin <= t < end]
+        after = [h for t, h in self.samples if t >= end]
         first = before[-1] if before else (inside[0] if inside else None)
-        last = self.samples[-1][1]
-        if first is None:
+        last = after[0] if after else (inside[-1] if inside else None)
+        if first is None or last is None:
             return
         self.waves.append(first - last)
         logger.info(f'T23 pl={self.spec_id}: wave {wave} ({self.mode}) scarecrow {first}% -> {last}%, '
@@ -463,7 +484,7 @@ def defend_scarecrow(ui, spec):
     guard, interval = int(params['GuardTime']), int(params['SpawnIntervals'])
     anchor = spec.object_world_pos(dummy[0])
     spawns = [spec.object_world_pos(o) for o in attackers]
-    if (min(math.dist(p[:2], anchor[:2]) for p in spawns) <= 2 * INTERCEPT_RADIUS
+    if (min(math.dist(p[:2], anchor[:2]) for p in spawns) <= INTERCEPT_DISTANCE + INTERCEPT_RADIUS
             or math.dist(spec.object_world_pos(friendly[0])[:2], anchor[:2]) > 1):
         return SKIP
     state = _start(ui, spec, anchor)
@@ -548,13 +569,14 @@ def defend_scarecrow(ui, spec):
             elapsed = guard - (deadline - now)
             point, leash = plan.target(elapsed)
             if point is not target:
-                where = 'the post' if point is anchor else f'lane {plan.lane(elapsed) + 1}'
+                where = ('the post' if point is anchor
+                         else f'lane {plan.lane(elapsed) + 1} ({INTERCEPT_DISTANCE:.0f}m out)')
                 logger.info(f'T23 pl={spec.id}: {plan.mode}, moving to {where} at {elapsed:.1f}s')
                 target = point
                 if point is not anchor:
                     if manual:
                         ui.control_release()
-                    ui._mg_move_to(spec.plane, point, threshold=3., allow_fly=False, speed='run', timeout=6.)
+                    ui._mg_move_to(spec.plane, point, threshold=2., allow_fly=False, speed='run', timeout=4.)
                     previous = None
                     continue
             fix = ui.minimap.update(frame, rotation=False)

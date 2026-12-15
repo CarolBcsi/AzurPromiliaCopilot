@@ -41,7 +41,11 @@ BODY_RADIUS = .5
 # at 4 m (wave 5), 20095 bounced off it back to the plaza (wave cl). The arrows sit on that wall line, at its front
 # corners on 12035 / 12036 / 20095 and across its middle on 20009 / 20202 / 20203. Whether they let the armadillo
 # out is not in any decoded table (the playable blueprint holds the rule), so roll 1 tests it. Flip per board.
-PROBE_ARROWS = {12035: True, 12036: True, 20009: True, 20095: True, 20202: True, 20203: True}
+# Wave 7a (12-15 10:28, 10:30): the arrow probes did not leave by the arrows. 12036 met the right front corner and
+# rolled off to the left, 20095 rolled out of the challenge. The bowling blueprint (ast_playable_transform_into_
+# kibo_main) hides the AirWall when the roll starts (技能开始 -> SetPlayableObjectEntityShowState AirWall), so the
+# wall is not what stops a roll. Off on every board.
+PROBE_ARROWS = {12035: False, 12036: False, 20009: False, 20095: False, 20202: False, 20203: False}
 # The charge gauge: an arc right of the roll button, filled from the bottom (blue under 115) over a pale track
 # (blue about 150). Rows of the arc and its left edge on 720p.
 GAUGE_TOP, GAUGE_BOTTOM = 405, 690
@@ -56,9 +60,10 @@ GAUGE_EDGES = (
 # the plaza, out of the challenge after the first roll. Bracket between the two.
 CHARGE = .65
 ROLL_BUTTON = (1156, 610)
-# Rebounds followed and distance rolled at a full charge, metres (12036: the 16.4 m barrel is the farthest target)
-BOUNCES = 3
-TRAVEL = 30.
+# The aim preview of PlayableBowlingNode (same blueprint): trajectoryInitialLength 20, trajectoryTotalLength 24,
+# trajectoryReboundCount 1. Plan within what the game itself shows: one rebound, 24 m.
+BOUNCES = 1
+TRAVEL = 24.
 # Degrees of rear-view rotation per degree requested from joystick.camera_turn
 REAR_GAIN = 1.38
 # Lanes are searched at this step, degrees

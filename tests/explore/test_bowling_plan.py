@@ -52,7 +52,7 @@ def test_rails_come_from_the_playable_asset():
     assert plan.spec_rails(replace(spec, id=1)) == []
 
 
-@pytest.mark.parametrize('pid', [12035, 12036, 20009, 20095, 20202, 20203])
+@pytest.mark.parametrize('pid', [12035, 12036, 20009, 20202, 20203])
 def test_every_board_has_a_robust_plan_to_gold(pid):
     spec = minigame_spec(pid)
     lanes = plan.spec_plan(spec)
@@ -61,12 +61,17 @@ def test_every_board_has_a_robust_plan_to_gold(pid):
     assert lanes[0][2] >= .7 * lanes[0][1]
 
 
-def test_roll_1_probes_the_arrow_nearest_the_first_lane():
+def test_20095_reaches_the_first_chests_within_the_shown_trajectory():
+    # One rebound and 24 m, as the game's own aim preview: fence 21 shields both inner columns
+    spec = minigame_spec(20095)
+    assert spec.scores[1] <= sum(hits for _, hits, _, _ in plan.spec_plan(spec)) < spec.target_3star_score
+
+
+def test_arrow_probe_is_off_after_wave_7a():
+    assert not any(plan.PROBE_ARROWS.values())
     spec = minigame_spec(12036)
-    lane = plan.spec_plan(spec)[0][0]
-    probe = plan.arrow_lane(spec, lane)
-    assert probe == pytest.approx(71.4, abs=.1)
-    assert plan.arrow_lane(replace(spec, objects=tuple(o for o in spec.objects if o.tag != 'arrow')), lane) is None
+    assert plan.arrow_lane(spec, 60.) == pytest.approx(71.4, abs=.1)
+    assert plan.arrow_lane(replace(spec, objects=tuple(o for o in spec.objects if o.tag != 'arrow')), 60.) is None
 
 
 def test_a_board_without_a_lane_probes_the_middle_of_the_barrels():
