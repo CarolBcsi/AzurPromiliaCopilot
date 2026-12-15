@@ -241,3 +241,21 @@ def test_planned_turns_roll_three_times_along_the_plan(monkeypatch):
     first, second = lanes[0][0], lanes[1][0]
     assert seen == [(205., first, 3, 0, None), (first, second, 2, 0, 'a'), (second, first, 1, 3, 'b')]
     assert len(rolls) == 3
+
+
+def test_planned_turns_finish_the_round_when_a_view_never_settles(monkeypatch):
+    # 12036 10:28: the only round that played all three rolls moved the panel 62 -> 63/67 at 0/10
+    spec = minigame_spec(20203)
+    ui = MagicMock()
+    ui._bowling_yaw = 205.
+    ui.is_in_main.return_value = False
+    ui.appear.return_value = True
+    ui._mg_is_challenge_hud.return_value = True
+    aims = iter([(0, 205., 'a'), None, (0, 218., 'c')])
+    monkeypatch.setattr(plan, 'aim_planned', lambda *a: next(aims))
+    monkeypatch.setitem(plan.PROBE_ARROWS, 20203, False)
+    rolls = []
+    monkeypatch.setattr(plan, 'charged_roll', lambda ui: rolls.append(1))
+    monkeypatch.setattr(bowling, 'finish_bowling', lambda ui, spec, total, knocked: 'finish')
+    assert bowling._planned_turns(ui, spec, 6, [(205., 3, 3., 14.), (218., 3, 3., 14.)]) == 'finish'
+    assert len(rolls) == 3
