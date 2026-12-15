@@ -49,7 +49,8 @@ class MoleCounter(DigitCounter):
         if game_lang() == 'cn':
             # PL20016: the translucent slash in 00/08 read as 1 in
             # the evening and 11 in daylight. Keep both digits on each side.
-            match = re.fullmatch(r'([0-9]{2})(?:11(08|10|15)|1(08|10))', result.replace(' ', ''))
+            # PL12056 22:13 at night: 02/15 read as 02115 on 35 frames in a row.
+            match = re.fullmatch(r'([0-9]{2})(?:11(08|10|15)|1(08|10|15))', result.replace(' ', ''))
             if match:
                 current, total = int(match[1]), int(match[2] or match[3])
                 if current <= total:
@@ -250,15 +251,16 @@ def _complete_exit(image):
     The finished round: COMPLETE!! with 1-3 stars, 退出 and 重新开始 below. Reaching tier1 completes the round.
 
     12055 09:15 (4/10) showed it for 60 s while the round waited for a failure panel or the world: neither the
-    failure layout (label and door 45 px lower) nor the generic door template (.73) matched.
+    failure layout (label and door 45 px lower) nor the generic door template (.73) matched. The door is
+    translucent over the blurred field: 12055 00:07 (4/10) matched it at .779 for 50 s while the banner read
+    .97-.98, so the banner alone stands for the panel and 退出 is where it always is.
 
     Returns:
         tuple: (exit button, lit stars), None without the panel
     """
     if getattr(image, 'shape', None) != (720, 1280, 3) or not get_button(MG_MOLE_COMPLETE).match(image):
         return None
-    door = get_button(MG_MOLE_RESULT_EXIT).match(image)
-    return (tuple(door.button), _lit_stars(image)) if door else None
+    return tuple(get_button(MG_MOLE_RESULT_EXIT).button), _lit_stars(image)
 
 
 def _after_complete(ui, spec, stars):
@@ -486,8 +488,11 @@ def _play(ui, spec, holes, stance=None):
     # (time, hole) of the last strike, until the score moves or the mole has dug back in
     struck = None
     strikes = 0
-    # Since when a kibo plate shows
-    plates = None
+    # Since when a kibo plate, an enemy bar, a mount or a flight shows
+    blocked = None
+    landing = None
+    plate = False
+    plates_due = 0.
     next_sample = time.monotonic() + 4.
     clock = None
     end_frames = 0
@@ -541,24 +546,35 @@ def _play(ui, spec, holes, stance=None):
             next_sample = now + 4.
             clock = _check_countdown(ui, limit, now, clock)
         image = ui.device.image
-        fix = ui.minimap.update(image)
+        # The arrow is not needed here: 59 ms instead of 316 ms on the 12055 16:11 frames
+        fix = ui.minimap.update(image, rotation=False)
         if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or fix.camera is None
                 or not getattr(fix, 'local', True) or getattr(fix, 'plane', spec.plane) != spec.plane):
             continue
+        if landing is not None:
+            # Where the run and the dash ended, to tune them
+            logger.info(f'T24 pl={spec.id}: after the strike {math.dist(fix.position, landing[:2]):.1f}m '
+                        f'from the hole')
+            landing = None
         if ui.field_special_kibo() is not None or _close_plate(image):
             return SKIP
-        if ui.field_kibo_plates():
-            # PL12055 01:53: a firefly in the night forest matched the plate icon at .70-.72 for about a second and
-            # ended the round. Hold every input while a plate shows, a wild kibo that stays 2 s ends it.
-            plates = plates or now
-            if now - plates > 2.:
-                logger.info(f'T24 pl={spec.id}: kibo plate for 2 s, stopping without a strike')
+        # The plate search took 262 ms a frame (12055 16:11, a frame every 0.5-0.8 s): look every 0.6 s
+        if now >= plates_due:
+            plate = bool(ui.field_kibo_plates())
+            plates_due = now + .6
+        # PL12055 01:53: a firefly in the night forest matched the plate icon at .70-.72 for about a second and
+        # ended the round. 16:11: two seconds after a strike, among slash effects and a red -2, an enemy, mount
+        # or flight check fired once and ended a running round. Hold every input while one shows, end the round
+        # on one that stays 2 s.
+        alarm = ('kibo plate' if plate else 'enemy bar' if enemy_bars(image) else 'mount' if _riding(ui)
+                 else 'flight' if ui.is_flying() else None)
+        if alarm:
+            blocked = blocked or now
+            if now - blocked > 2.:
+                logger.info(f'T24 pl={spec.id}: {alarm} for 2 s, stopping without a strike')
                 return SKIP
             continue
-        plates = None
-        if enemy_bars(image) or _riding(ui) or ui.is_flying():
-            logger.info(f'T24 pl={spec.id}: enemy or mount visible, stopping without a strike')
-            return SKIP
+        blocked = None
         if _locked(ui):
             # Our own strike may lock on to the mole it hit: wait that out, a lock at any other time is a stranger
             if struck is not None and now - struck[0] < 2.5:
@@ -567,8 +583,10 @@ def _play(ui, spec, holes, stance=None):
             return SKIP
         current, _, total = digits.current(image, now, score, goal, struck is not None)
         if total != goal or current > goal:
+            # An unread counter says nothing about the moles: 12056 22:13 read it wrong for 35 s and never
+            # looked for one again. Keep the score and play on.
             previous = None
-            continue
+            current = score
         if current != score:
             # A decoy hit takes 2 points off. Two equal readings in a row move the score either way.
             if previous == ('score', current):
@@ -596,9 +614,11 @@ def _play(ui, spec, holes, stance=None):
         # 12055 10:05: a mole at 2.6 m showed its question from 10:05:03.6 to 10:05:05.7, the strike after a
         # second reading left at 10:05:05.2 and met MISS. Strike on the first reading of the nearest one in reach:
         # every reading over 13 recordings was a live mole, a decoy has no question mark.
-        moles = [m for m in visible_moles(image, fix.position, camera, holes, floor) if m[0] <= REACH]
+        near = [h for h in holes if math.dist(fix.position, h[:2]) <= REACH + .5]
+        moles = [m for m in visible_moles(image, fix.position, camera, near, floor) if m[0] <= REACH]
         if moles:
-            if time.monotonic() - now > .55 or _protected(ui) or ui.is_field_combat():
+            # The reading of this frame took up to 0.5 s with the plate search on the host under load
+            if time.monotonic() - now > 1. or ui.field_special_kibo() is not None or ui.is_field_combat():
                 continue
             dist, hole, _, column = moles[0]
             # Aim by where the mole stands on the screen: the minimap cone was 0-12 deg off from view to view
@@ -607,6 +627,7 @@ def _play(ui, spec, holes, stance=None):
                         f'(cone {angle_diff(bearing(fix.position, hole), camera):+.0f}°)')
             run_and_strike(ui.device, heading, dist)
             struck = time.monotonic(), hole
+            landing = hole
             strikes += 1
             cone.reset()
             hold.away()

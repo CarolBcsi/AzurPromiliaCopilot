@@ -16,24 +16,30 @@ from module.device.control import TouchBuilder
 from tasks.combat.field import FIGHT_ATTACK
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.mole_sight import FOCAL, MOUND_FROM_QUESTION, PLAYER_BOX, mound_y
-from tasks.map.control.joystick import CONTACT_JOYSTICK, JOYSTICK_CENTER, RADIUS_RUN, angle_to_point
+from tasks.map.control.joystick import CONTACT_JOYSTICK, DASH_BUTTON, JOYSTICK_CENTER, RADIUS_RUN, angle_to_point
 from tasks.map.control.waypoint import MotionModel
 
 # A hole to watch from the stance: close enough to reach within the time left after the second sighting,
 # inside the view and with its question mark clear of the character
-NEAR, FAR = 1.8, 7.
+NEAR, FAR = 1.8, 6.
 # A strike leaves after the first reading (a frame every ~0.5 s) and runs 4.25 m/s; the taps of a run to a mole
 # 6.5 m away land about 1.5 s after it shows, a 2 s mole farther off is gone (12055 10:05:40, 7.2 m: MISS)
-REACH = 6.5
+REACH = 5.5
 # 12055 09:14 stood 0.6 m from the stance: the 2 m hole it watched moved from 31 to 43 deg off the camera, out of
 # view. Watch holes from 2.5 m on, where 0.45 m moves a hole by 10 deg at most.
 WATCH = 2.5
 HALF_VIEW = 36.
 # Two watched mounds closer than this on the screen could be read for each other
 APART_X, APART_Y = 70., 35.
-# The run stops this far from the mole: the release coasts on, the normal attack lunges
-STOP_SHORT = 1.
+# The run stops this far from the mole: the release coasts on, the normal attack lunges. 12055 22:09-22:10: the
+# strikes that ended 0.9 and 1.1 m from the hole scored, those at 1.6, 1.9 and 2.8 m did not; aim at the hole.
+STOP_SHORT = .3
 SLOW = 2.5
+# 12055 19:21-19:22: five strikes at 5.5-6.3 m all came after the mole had dug in (MISS), the one at 4.5 m scored.
+# From 3.5 m on a dash opens the run (tex_icon_skill_dash, a burst the way the joystick points): race starts went
+# 3.6 m in 0.46 s with it. Count it as 1.5 m of the run (2 m left the strikes 0.6-0.9 m short).
+DASH_FROM = 3.5
+DASH_GAIN = 1.5
 
 
 @dataclass(frozen=True)
@@ -144,12 +150,16 @@ def run_press(dist):
     """Seconds of a full joystick push that end STOP_SHORT before a mole `dist` metres away, 0 to walk."""
     if dist <= SLOW:
         return 0.
-    return max(0., (dist - STOP_SHORT - MotionModel.COAST_RUN) / MotionModel.RUN_SPEED)
+    gain = DASH_GAIN if dist >= DASH_FROM else 0.
+    return max(0., (dist - STOP_SHORT - MotionModel.COAST_RUN - gain) / MotionModel.RUN_SPEED)
 
 
-def run_and_strike(device, heading, dist, taps=2):
+def run_and_strike(device, heading, dist, taps=1):
     """
     One touch sequence: run (or turn with a short step) towards the mole, then the normal attack.
+
+    One tap: 12055 16:11 swung at a mole that had just dug in (MISS) and the second tap landed on the decoy
+    sapling beside the stance (-2).
 
     Args:
         device:
@@ -159,14 +169,17 @@ def run_and_strike(device, heading, dist, taps=2):
     touch = TouchBuilder(device, contact=CONTACT_JOYSTICK)
     press = run_press(dist)
     touch.down(*JOYSTICK_CENTER).commit().wait(30)
-    if press > 0:
+    if dist > SLOW:
         for scale in (.5, 1.):
             touch.move(*angle_to_point(heading, scale * RADIUS_RUN)).commit().wait(15)
-        touch.wait(round(press * 1000)).up().commit().wait(120)
+        if dist >= DASH_FROM:
+            touch.down(*DASH_BUTTON, contact=0).commit().wait(40)
+            touch.up(contact=0).commit()
+        touch.wait(round(max(press, .05) * 1000)).up().commit().wait(120)
     else:
         # Face the mole and close a step at walking pace
         touch.move(*angle_to_point(heading, .5 * RADIUS_RUN)).commit().wait(15)
-        walk = max(.12, (dist - STOP_SHORT) / MotionModel.WALK_SPEED)
+        walk = max(.12, (dist - STOP_SHORT - MotionModel.COAST_WALK) / MotionModel.WALK_SPEED)
         touch.wait(round(min(walk, .9) * 1000)).up().commit().wait(60)
     for _ in range(taps):
         touch.down(*FIGHT_ATTACK, contact=0).commit().wait(40)

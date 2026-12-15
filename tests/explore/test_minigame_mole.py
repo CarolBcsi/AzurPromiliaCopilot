@@ -97,6 +97,8 @@ def test_t24_countdown_is_not_active_play(monkeypatch):
 @pytest.mark.parametrize('digits,expected', [
     ('00108', (0, 8, 8)), ('03108', (3, 5, 8)), ('08108', (8, 0, 8)),
     ('09108', (0, 0, 0)), ('0018', (0, 0, 0)), ('00109', (0, 0, 0)), ('80108', (0, 0, 0)),
+    # PL12056 22:13: 02/15 at night, 35 frames in a row
+    ('02115', (2, 13, 15)), ('021115', (2, 13, 15)), ('16115', (0, 0, 0)),
 ])
 def test_20016_counter_requires_exact_two_digit_goal(digits, expected):
     assert mole.OCR_MOLE_GOAL.format_result(digits) == expected
@@ -237,7 +239,7 @@ def test_one_reading_of_ten_is_no_success(monkeypatch):
     ui._mg_claim_all_rewards.assert_not_called()
 
 
-@pytest.mark.parametrize('bad', ['special', 'plate', 'enemy', 'lock', 'flying', 'wrong_score', 'dialog', 'lost'])
+@pytest.mark.parametrize('bad', ['special', 'plate', 'enemy', 'lock', 'flying', 'dialog', 'lost'])
 def test_midgame_guards_prevent_a_strike(monkeypatch, bad):
     ui, spec, holes, fix = _playback(monkeypatch, [0, 0, 0])
     if bad == 'special':
@@ -250,8 +252,6 @@ def test_midgame_guards_prevent_a_strike(monkeypatch, bad):
         ui.is_field_locked_on = lambda: True
     elif bad == 'flying':
         ui.is_flying = lambda: True
-    elif bad == 'wrong_score':
-        monkeypatch.setattr(mole.OCR_MOLE_GOAL, 'ocr_single_line', lambda _: (0, 0, 0))
     elif bad == 'lost':
         fix.similarity = .5
     else:
@@ -280,6 +280,34 @@ def test_a_passing_plate_holds_inputs_a_staying_one_ends_the_round(monkeypatch, 
     assert mole._play(ui, spec, holes) == result
     assert mole.run_and_strike.call_count == strikes
     mole.run_pulse.assert_not_called()
+
+
+@pytest.mark.parametrize('last, result, strikes', [(3, FAILED, 3), (8, SKIP, 0)])
+def test_a_passing_enemy_bar_holds_inputs_a_staying_one_ends_the_round(monkeypatch, last, result, strikes):
+    """12055 16:11: one enemy, mount or flight reading two seconds after a strike ended a running round."""
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 10)
+    frame = iter(range(100))
+    monkeypatch.setattr(mole, 'enemy_bars', lambda _: [object()] if ui.i <= last else [])
+
+    original = ui.loop
+
+    def loop(**kw):
+        for _ in original(**kw):
+            ui.i = next(frame)
+            yield None
+
+    ui.loop = loop
+    assert mole._play(ui, spec, holes) == result
+    assert mole.run_and_strike.call_count == strikes
+
+
+def test_an_unread_counter_keeps_the_score_and_the_strikes(monkeypatch):
+    """PL12056 22:13: the counter read (0, 0, 0) for 35 s and the round stopped looking for moles."""
+    ui, spec, holes, _ = _playback(monkeypatch, [0] * 3)
+    monkeypatch.setattr(mole.OCR_MOLE_GOAL, 'ocr_single_line', lambda _: (0, 0, 0))
+    assert mole._play(ui, spec, holes) == FAILED
+    assert mole.run_and_strike.call_count == 2
+    ui._mg_claim_all_rewards.assert_not_called()
 
 
 def test_hold_walks_to_the_stance_then_turns_the_camera(monkeypatch):
@@ -370,6 +398,10 @@ def _complete(stars):
 def test_complete_panel_counts_its_stars(stars):
     button, lit = mole._complete_exit(_complete(stars))
     assert lit == stars and button == (425, 570, 540, 596)
+    # 12055 00:07: the translucent door matched .779 over the blurred field, the banner .97
+    image = _complete(stars)
+    image[555:611, 363:409] = 90
+    assert mole._complete_exit(image) == ((425, 570, 540, 596), stars)
     assert mole._complete_exit(np.full((720, 1280, 3), 60, np.uint8)) is None
 
 
