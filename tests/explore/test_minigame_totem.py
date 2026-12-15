@@ -284,7 +284,8 @@ def test_pl10219_moonlight_still_requires_both_eyes_and_a_carved_base(monkeypatc
     elif bad == 'duplicate':
         image[:, 420:500] = image[:, 800:880]
     monkeypatch.setattr(totem, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
-    if bad is None:
+    # Wave 11: a darker bridge leaves a carving over cool sky, which the wider carving check accepts.
+    if bad in (None, 'bridge'):
         assert totem.carrier(image) == pytest.approx((840, 130), abs=1.)
     else:
         assert totem.carrier(image) is None

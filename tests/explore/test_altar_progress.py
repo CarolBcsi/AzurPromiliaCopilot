@@ -547,10 +547,11 @@ def test_10194_reads_the_prompt_from_the_ground_west_of_the_plinth(monkeypatch, 
     ui._mg_move_to = move
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: (
         [_row('开启')] if abs(ui.minimap.position[0] - 274.05) <= .1 and (case != 'facing' or facing) else []))
-    opened = case in ('plinth', 'stand', 'facing')
+    # 14:31 wave 11: a stuck stand walk within 1.6 m still reads and walks into the plinth ('stays').
+    opened = case in ('plinth', 'stand', 'facing', 'stays')
     assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is opened
     assert ui.clicks == (['开启'] if opened else [])
-    assert len(ui.moves) == {'plinth': 1, 'stays': 2, 'facing': 2}.get(case, 0)
+    assert len(ui.moves) == {'plinth': 1, 'stays': 3, 'facing': 2}.get(case, 0)
     ui._mg_face_nearby.assert_not_called()
 
 

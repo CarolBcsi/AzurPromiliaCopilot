@@ -106,12 +106,15 @@ def _stone_on_sky(below):
     head was 29-40% dark stone and the rest blue night sky (light pixels about (95,140,180)); the carving
     check needed a warm face, so the head was dropped on 60 of 120 frames and no flight could be fitted for
     a minute. A bird without a carving leaves the same column all sky.
+    14:42 (wave 11): at the top of the right turn by day, wings spread, the lit grey rabbit carving and pale sky
+    read 36% dark with light pixels (150,167,178); the head was dropped on every pass over the turn, no track
+    started before the turn, and the 12th throw never went out (8 of 11 had stacked).
     """
     dark = below.max(axis=2) < 110
     light = below[~dark].astype('int16')
-    return bool(.28 <= dark.mean() <= .40 and len(light)
-                and 40 <= light[:, 2].mean() - light[:, 0].mean() <= 120
-                and light[:, 1].mean() - light[:, 0].mean() >= 20)
+    return bool(.28 <= dark.mean() <= .45 and len(light)
+                and 20 <= light[:, 2].mean() - light[:, 0].mean() <= 120
+                and light[:, 1].mean() - light[:, 0].mean() >= 10)
 
 
 def carrier(image):
@@ -127,7 +130,7 @@ def carrier(image):
         _, _, stats, centres = cv2.connectedComponentsWithStats(mask)
         for (x, y), (_, _, w, h, area) in zip(centres[1:], stats[1:].tolist()):
             if not (16 <= w <= 29 and 28 <= h <= 43 and minimum <= area <= 720
-                    and area >= .52 * w * h and 25 <= y <= 210):
+                    and area >= .52 * w * h and 10 <= y <= 210):
                 continue
             x, y = round(x) + 380, round(y)
             if not 426 <= x <= 870:

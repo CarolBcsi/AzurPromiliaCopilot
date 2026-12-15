@@ -261,9 +261,10 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
         OBJECTIVES['altar_organ_01'], OBJECTIVES['altar_organ_03'], OBJECTIVES['altar_organ_06'])
     reader = OCR_ALTAR_ROWS_CN if individual else OCR_ALTAR_GOALS
     previous = None
+    covered = 0
     # On a slow stream the entrance animation and one truncated 0/ left
     # just one clean read in three seconds. Still require two matching reads.
-    for _ in ui.loop(skip_first=False, timeout=Timer(wait, count=4 if cn_goals else 0)):
+    for _ in ui.loop(skip_first=False, timeout=Timer(wait + 2.5, count=4 if cn_goals else 0)):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             previous = None
             continue
@@ -281,12 +282,27 @@ def _count(ui, wait=3.0, *, goals=(), completed=None):
         now = repair_progress(rows, goals)
         if individual and now is None:
             now = _covered_guard_progress(ui.device.image, rows, goals)
+        if now is None and cn_goals and _fraction_covered(rows):
+            # 14:30 / 14:33 (wave 11): the tracked quest's star and distance (1141m, 117m) sat on the
+            # fractions of the guard and 列序 rows on every frame (10200, 12062). The marker follows the
+            # camera; turn it away once and read again.
+            covered += 1
+            if covered == 2 and hasattr(ui, 'joystick'):
+                ui.joystick.camera_turn(70.)
+                previous = None
+                continue
         if now is not None and now == previous:
             if completed is not None:
                 completed.update(now[1])
             return now[0]
         previous = now
     return None
+
+
+def _fraction_covered(rows):
+    """A goal title read with nothing after it: its fraction is hidden."""
+    titles = set(OBJECTIVES.values())
+    return any(re.sub(r'\s', '', r.ocr_text or '') in titles for r in rows)
 
 
 def _quiet_entrance(ui, plates=True):
@@ -496,7 +512,9 @@ def _from_stand(ui, spec, position, labels, entrance):
         if (fix.plane != spec.plane or fix.position is None or not getattr(fix, 'local', False)
                 or fix.similarity < .68 or fix.inlier < .42):
             return False
-    if math.dist(fix.position, stand) > .6:
+    # 14:31 (wave 11): both walks stuck at (272.6,-317.3), 1.5 m short of the 10194 stand and 2.9 m from the
+    # anchor. Read from there and let the walk into the plinth below close the rest.
+    if math.dist(fix.position, stand) > 1.6 or math.dist(fix.position, position[:2]) > 3.2:
         return False
     if _press(ui, position, labels, entrance=entrance):
         return True
@@ -513,8 +531,8 @@ def _from_stand(ui, spec, position, labels, entrance):
         return False
     fix = ui.minimap.update(ui.device.image, rotation=False)
     if (fix.plane != spec.plane or fix.position is None or not getattr(fix, 'local', False)
-            or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, stand) > .8
-            or not 1.2 <= math.dist(fix.position, position[:2]) <= 2.):
+            or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, stand) > 1.6
+            or not 1.2 <= math.dist(fix.position, position[:2]) <= 2.6):
         return False
     return _press(ui, position, labels, entrance=entrance)
 
@@ -688,7 +706,10 @@ def _rotary(ui, spec, pos, before, goals=()):
             else:
                 absent = 0
         else:
-            return FAILED
+            # 14:37 / 14:40 (wave 11): after the 21st turn on 10203 and the 7th on 10210 the ring controls
+            # left and never came back while the objective stayed 0/1. The pillar has locked at its answer;
+            # the objective waits for the other pillar.
+            return 'locked' if absent >= 3 else FAILED
     return 'exhausted'
 
 
@@ -725,6 +746,15 @@ def _child(ui, child, before, goals=()):
         # The child has no reward object. Reuse the walk without the chest stage,
         # and never press the parent restart button while on a child.
         board = AltarTiles(ui, replace(child, can_restart=False))
+        # 14:28 (wave 11) PL10133: the walk to the entry stage stuck 4.0 m short after its one jump and the
+        # board was never started. Walk there up to twice before the board walk takes over.
+        from tasks.explore.minigames.tiles import entry_approach
+
+        stage = entry_approach(path, child.plane)
+        if stage:
+            for _ in range(2):
+                if ui._mg_move_to(child.plane, stage, threshold=.75, allow_fly=False, speed='walk', timeout=12):
+                    break
         return DONE if board.walk(path) else FAILED
     if child.objects_by_spawner(6021490):
         from tasks.explore.minigames.monument import MonumentSquare
@@ -764,9 +794,10 @@ def _child(ui, child, before, goals=()):
         # nearer one leaves the counter unchanged, the other is turned through its own states.
         for obj in sorted(pillars, key=lambda p: math.hypot(p.dx, p.dz)):
             result = _rotary(ui, child, child.object_world_pos(obj), before, goals if game_lang() == 'cn' else ())
-            if result != 'exhausted':
+            if result not in ('exhausted', 'locked'):
                 return result
-        return FAILED
+            logger.info(f'T14 pl={child.id}: rotary pillar at {child.object_world_pos(obj)[:2]} {result}')
+        return DONE if _count(ui, wait=1.5, goals=goals) == before + 1 else FAILED
     return SKIP
 
 
