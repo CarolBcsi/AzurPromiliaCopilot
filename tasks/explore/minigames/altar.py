@@ -305,6 +305,18 @@ def _fraction_covered(rows):
     return any(re.sub(r'\s', '', r.ocr_text or '') in titles for r in rows)
 
 
+def _pad_flash(image):
+    """
+    Share of bright cyan particles around the hero's feet. PL12063 14:33 (wave 11): 0.10 / 0.02 / 0.11 on the
+    frames right after pads 2-4 lit, 0.001 on the plain board between steps.
+    """
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return 0.
+    region = image[560:700, 520:760].astype('int16')
+    r, g, b = region[..., 0], region[..., 1], region[..., 2]
+    return float(((b > 225) & (g > 205) & (r > 140) & (b - r > 40)).mean())
+
+
 def _quiet_entrance(ui, plates=True):
     """PL10145: nearby wolves hit the player without triggering the auto-combat banner."""
     from tasks.combat.enemy import enemy_bars
@@ -732,13 +744,29 @@ def _child(ui, child, before, goals=()):
                 self._hud = False
                 return None
 
+            def _pulse(self, heading, seconds, *, hop=False):
+                # 14:33 (wave 11) PL12063: after the 0.41 s centring pulse on pad 1 the hero coasted 0.75 m on,
+                # 0.53 m from pad 2, before the next step. A coast onto the next pad is an extra step that resets
+                # the board. Keep strides short so fresh fixes steer each pad.
+                super()._pulse(heading, min(seconds, .9 if seconds > .5 else seconds * .75), hop=hop)
+
             def _progress(self, visited, path, final):
-                fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
-                if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                # Per-step confirmation without a counter: the pad's blue flash under the hero within ~1 s.
+                flash = 0.
+                fix = None
+                for _ in self.ui.loop(skip_first=False, timeout=Timer(1.2, count=3)):
+                    flash = max(flash, _pad_flash(self.ui.device.image))
+                    fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
+                if (fix is None or fix.position is None or fix.similarity < .68 or fix.inlier < .42
                         or not getattr(fix, 'local', True)):
                     return False
                 self._last_fix = fix
-                return math.dist(fix.position, visited[-1][:2]) <= .9
+                pad = visited[-1]
+                rest = [p for p in path if p not in visited]
+                nearer = [p for p in rest if math.dist(fix.position, p[:2]) < math.dist(fix.position, pad[:2])]
+                logger.info(f'T08 pl={self.spec.id}: pad {len(visited)}/{len(path)} flash {flash:.3f}'
+                            + (', coasted towards an unlit pad' if nearer else ''))
+                return math.dist(fix.position, pad[:2]) <= .9
 
         path = solve_t08_tile_walk(child)
         if not path:

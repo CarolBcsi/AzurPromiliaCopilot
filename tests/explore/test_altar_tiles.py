@@ -97,3 +97,14 @@ def test_child_walk_never_restarts_the_parent_or_claims_a_chest(child_board, mon
     ui.device.click.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
     ui.interact_until_gone.assert_not_called()
+
+
+def test_pad_flash_reads_the_cyan_burst_under_the_hero():
+    """12063 14:33 wave 11: ~0.10 right after a pad lit, ~0.001 on the plain board between steps."""
+    import numpy as np
+
+    board = np.full((720, 1280, 3), (120, 150, 180), np.uint8)
+    assert altar._pad_flash(board) < .01
+    board[600:640, 600:700] = (200, 240, 255)
+    assert altar._pad_flash(board) > .1
+    assert altar._pad_flash(None) == 0.
