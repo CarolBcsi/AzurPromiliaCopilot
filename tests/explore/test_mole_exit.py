@@ -104,7 +104,8 @@ def test_20267_timer_without_a_goal_cannot_trigger_input_or_count_as_the_end(mon
     ui.field_attack.assert_not_called()
     ui.device.click.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
-    mole.walk_pulse.assert_not_called()
+    mole.run_and_strike.assert_not_called()
+    mole.run_pulse.assert_not_called()
 
 
 @pytest.mark.parametrize('bad', ['global', 'other_plane', None])

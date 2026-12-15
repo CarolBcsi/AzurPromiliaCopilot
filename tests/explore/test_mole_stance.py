@@ -1,0 +1,128 @@
+"""T24: a standing point among the holes, and one run and strike per confirmed mole."""
+import math
+from types import SimpleNamespace
+
+import pytest
+
+from tasks.explore.minigames import mole_stance as stance
+from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames.mole_sight import behind_player, mound_y, project_x
+from tasks.map.resource.resource import angle_diff, bearing
+
+
+class _Touch:
+    def __init__(self, device, contact=0):
+        self.device = device
+        self.contact = contact
+
+    def _add(self, *command):
+        self.device.commands.append(command)
+        return self
+
+    def down(self, x, y, contact=None):
+        return self._add('down', self.contact if contact is None else contact, x, y)
+
+    def move(self, x, y, contact=None):
+        return self._add('move', self.contact if contact is None else contact, x, y)
+
+    def up(self, contact=None):
+        return self._add('up', self.contact if contact is None else contact)
+
+    def wait(self, ms):
+        return self._add('wait', ms)
+
+    def commit(self):
+        return self
+
+    def send(self):
+        return self._add('send')
+
+
+def _device(monkeypatch):
+    monkeypatch.setattr(stance, 'TouchBuilder', _Touch)
+    return SimpleNamespace(commands=[], stuck_record_clear=lambda: None)
+
+
+@pytest.mark.parametrize('dist, press', [(1.5, 0.), (2.5, 0.), (4.86, .55), (7., 1.06)])
+def test_run_press_ends_short_of_the_mole(dist, press):
+    # The release coasts 1.5 m on, the run stops 1 m before the mole
+    assert stance.run_press(dist) == pytest.approx(press, abs=.01)
+
+
+def test_a_far_mole_is_one_run_then_the_attack(monkeypatch):
+    device = _device(monkeypatch)
+    stance.run_and_strike(device, 90., 4.86)
+    moves = [c for c in device.commands if c[0] == 'move']
+    # Pushed to the run radius to the right, held for 0.55 s, released before the attack taps
+    assert moves[-1][2:] == (200 + 85, 533)
+    assert ('wait', 555) in device.commands
+    attack = [c for c in device.commands if c[0] == 'down' and c[1] == 0]
+    assert [c[2:] for c in attack] == [(1023, 530)] * 2
+    assert device.commands.index(attack[0]) > device.commands.index(('up', 1))
+    assert device.commands[-1] == ('send',)
+
+
+def test_a_close_mole_is_a_short_walking_turn_then_the_attack(monkeypatch):
+    device = _device(monkeypatch)
+    stance.run_and_strike(device, 0., 1.5)
+    moves = [c for c in device.commands if c[0] == 'move']
+    # Below the run radius: the character turns and steps, it does not run past
+    assert moves == [('move', 1, 200, 490)]
+    assert ('wait', 385) in device.commands
+    assert sum(c[0] == 'down' and c[1] == 0 for c in device.commands) == 2
+
+
+def test_run_pulse_walks_the_last_metres(monkeypatch):
+    device = _device(monkeypatch)
+    stance.run_pulse(device, 0., 6.)
+    assert ('move', 1, 200, 533 - 85) in device.commands and ('wait', 1059) in device.commands
+    device = _device(monkeypatch)
+    stance.run_pulse(device, 0., 1.)
+    assert ('move', 1, 200, 533 - 38) in device.commands and ('wait', 423) in device.commands
+
+
+class _Walk:
+    """Level dry ground everywhere, except a wall south of z = -4."""
+
+    mesh = SimpleNamespace(vertex_y=True)
+
+    @staticmethod
+    def line(a, b):
+        blocked = min(a[1], b[1]) < -4.
+        return SimpleNamespace(is_blocked=blocked, water=0., steep=0.)
+
+
+def test_stance_watches_holes_apart_and_reachable(monkeypatch):
+    monkeypatch.setattr(stance, '_floor', lambda mesh, point: 0.)
+    holes = [(-2., 6., 0.), (2., 6., 0.), (0., 9., 0.), (-4., 11., 0.), (4., 11., 0.)]
+    plan = stance.plan_stance(_Walk(), (0., 0.), holes)
+    assert plan is not None and len(plan.watched) >= 3
+    assert plan.point[1] >= -4.
+    seen = []
+    for hole in plan.watched:
+        dist = math.dist(plan.point, hole[:2])
+        angle = angle_diff(bearing(plan.point, hole), plan.camera)
+        x, y = project_x(dist, angle), mound_y(dist)
+        assert stance.NEAR <= dist <= stance.FAR and abs(angle) <= stance.HALF_VIEW
+        assert abs(x - 640.) >= stance.BESIDE_PLAYER and not behind_player(x, y)
+        seen.append((x, y))
+    assert all(abs(a[0] - b[0]) > stance.APART_X or abs(a[1] - b[1]) > stance.APART_Y
+               for i, a in enumerate(seen) for b in seen[i + 1:])
+
+
+def test_no_stance_without_ground(monkeypatch):
+    monkeypatch.setattr(stance, '_floor', lambda mesh, point: None)
+    assert stance.plan_stance(_Walk(), (0., 0.), [(-2., 6., 0.), (2., 6., 0.)]) is None
+    assert stance.plan_stance(SimpleNamespace(mesh=None), (0., 0.), [(-2., 6., 0.), (2., 6., 0.)]) is None
+
+
+@pytest.mark.parametrize('pl', [12055, 12056, 20015, 20016, 20267, 20268, 20505])
+def test_every_mole_field_has_a_stance_on_its_navmesh(pl):
+    spec = minigame_spec(pl)
+    sign = spec.object_world_pos(spec.objects_by_spawner(6040761)[0])
+    holes = tuple(spec.object_world_pos(o) for o in spec.objects_by_spawner(6040770))
+    plan = stance.stance_for(spec.plane, sign, holes)
+    assert plan is not None and len(plan.watched) >= 3
+    assert all(hole in holes for hole in plan.watched)
+    assert math.dist(plan.point, sign[:2]) <= 15.
+    assert min(math.dist(plan.point, hole[:2]) for hole in holes) >= stance.NEAR
