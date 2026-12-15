@@ -268,8 +268,37 @@ def check_landing(ui):
     return None
 
 
+# A fight can end anywhere on the lower shelf: from this far the jump's start is walked to first
+START_FROM = 12.
+
+
+def _to_start(ui, spec, fix):
+    """
+    PL11020 12-15 10:24: the group cleared (1/1) with the fight ending at (125.6, -359.01), 4.8 m from START; the
+    plain walk to the nest then stuck 1.8 m short under the branch, the nest is only reached by the jump. Walk to
+    START on the lower shelf first, then the verified jump takes over.
+    """
+    if math.dist(fix.position, START) <= .45 or math.dist(fix.position, SHOULDER) <= .25:
+        return fix
+    if math.dist(fix.position, START) > START_FROM or not ui._has_nav_context():
+        return fix
+    walk = ui.nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    y = stronghold._dry_height(mesh, START) if mesh is not None and mesh.vertex_y is not None else None
+    if y is None:
+        return fix
+    logger.info(f'T29 pl=11020: walk to the jump start {START} from {fix.position}')
+    ui._mg_move_to(spec.plane, (*START, y), threshold=.4, speed='walk', allow_fly=False, timeout=10.)
+    ui._mg_settle(.6)
+    return ui.minimap.update(ui.device.image, rotation=False)
+
+
 def nest_jump_return(ui, spec, fix, target, point, obstacles, groups):
     """Use one verified link, then hand the original nest back to the normal two-read claim."""
+    if spec.id == 11020 and game_lang() == 'cn' and fix.position is not None:
+        fix = _to_start(ui, spec, fix)
+        if fix.position is None:
+            return FAILED
     shoulder = math.dist(fix.position, SHOULDER) <= .25
     if spec.id != 11020 or game_lang() != 'cn' or (not shoulder and math.dist(fix.position, START) > .45):
         return None
