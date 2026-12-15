@@ -53,8 +53,10 @@ def test_the_entry_and_eight_adjacent_steps_reach_only_the_nine_pads(child_board
             assert height is not None and abs(height - child.pos[2]) < .4
 
 
-@pytest.mark.parametrize('kind', ['individual', 'parent_only', 'jump_to_two', 'regressed'])
+@pytest.mark.parametrize('kind', ['walked', 'stalled'])
 def test_child_walk_never_restarts_the_parent_or_claims_a_chest(child_board, monkeypatch, kind):
+    """10199 07:54 (wave cl): no tile counter inside the altar, '0/1' was the parent's goal row.
+    Settled positions decide each pad; the parent's goal row checks the board afterwards."""
     parent, child, _ = child_board
     path = solve_t08_tile_walk(child)
     stage = tiles.entry_approach(path, child.plane)
@@ -75,6 +77,8 @@ def test_child_walk_never_restarts_the_parent_or_claims_a_chest(child_board, mon
 
     def pulse(board, heading, seconds, *, hop=False):
         assert not board.spec.can_restart and board.total == 9 and not hop
+        if kind == 'stalled' and len(visits) >= 3:
+            return
         angle = math.radians(heading + 257. + GotoController.CONE_OFFSET)
         x, z = ui.minimap.position
         ui.minimap.position = x + 1.3 * seconds * math.sin(angle), z + 1.3 * seconds * math.cos(angle)
@@ -82,22 +86,13 @@ def test_child_walk_never_restarts_the_parent_or_claims_a_chest(child_board, mon
         if math.dist(ui.minimap.position, tile[:2]) <= .65 and (not visits or visits[-1] != tile):
             visits.append(tile)
 
-    def count(board):
-        board._hud = True
-        if not visits or kind == 'parent_only':
-            return None
-        if kind == 'jump_to_two':
-            return 2, 9
-        if kind == 'regressed' and len(visits) >= 3:
-            return 1, 9
-        return len(visits), 9
-
     ui._mg_move_to.side_effect = approach
     monkeypatch.setattr(tiles.TileWalk, '_pulse', pulse)
-    monkeypatch.setattr(tiles.TileWalk, '_count', count)
+    # The parent's goal row sits where a board shows its own counter: never read it as one.
+    monkeypatch.setattr(tiles.OCR_TILE_COUNT, 'ocr_single_line', Mock(side_effect=AssertionError))
     monkeypatch.setattr(tiles.Timer, 'reached', lambda self: True)
-    assert altar._child(ui, child, 0, altar.repair_goals(parent)) == (DONE if kind == 'individual' else FAILED)
-    assert visits == path[:{'individual': 9, 'parent_only': 1, 'jump_to_two': 1, 'regressed': 3}[kind]]
+    assert altar._child(ui, child, 0, altar.repair_goals(parent)) == (DONE if kind == 'walked' else FAILED)
+    assert visits == path[:9 if kind == 'walked' else 3]
     ui.appear_then_click.assert_not_called()
     ui.device.click.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()

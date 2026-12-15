@@ -450,6 +450,19 @@ def _from_stand(ui, spec, position, labels, entrance):
     ui.camera_set(bearing(fix.position, position), threshold=15, trials=2)
     if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _quiet_entrance(ui):
         return False
+    if _press(ui, position, labels, entrance=entrance):
+        return True
+    # 12-15 07:55:47 (wave cl): at (274.11,-317.97) the hero faced north after the walk back and no
+    # prompt came, camera turned or not. All four openings had walked into the plinth towards the
+    # anchor and stopped 'stuck at 1.5m', facing it. Do the same, then read again.
+    ui._mg_move_to(spec.plane, position, threshold=1.35, speed='walk', allow_fly=False, timeout=4.)
+    if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _quiet_entrance(ui):
+        return False
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.plane != spec.plane or fix.position is None or not getattr(fix, 'local', False)
+            or fix.similarity < .68 or fix.inlier < .42 or math.dist(fix.position, stand) > .8
+            or not 1.2 <= math.dist(fix.position, position[:2]) <= 2.):
+        return False
     return _press(ui, position, labels, entrance=entrance)
 
 
@@ -551,6 +564,41 @@ def _entrance_fight(ui, spec, origin):
     return _walk(ui, spec, origin, 2.2)
 
 
+def _open_rings(ui, spec, pos):
+    """
+    PL10203 07:58 (wave cl): beside the rotary pillar the column held 调查 above two 月麻 gather rows and no
+    ring control; the ring turns only appear after the pillar is investigated (as on PL10210). Tap the sole
+    调查 row read twice at the same place, then wait for all three rings. Gather rows are never touched.
+    """
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    previous = None
+    pressed = False
+    for _ in ui.loop(skip_first=False, timeout=Timer(8., count=6)):
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _active(ui):
+            return False
+        rows = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+        texts = [(r.ocr_text or '').strip() for r in rows]
+        if set(RINGS) <= set(texts):
+            return True
+        if pressed:
+            continue
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        looks = [r for r, t in zip(rows, texts) if t == '调查']
+        if (len(looks) != 1 or fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(fix.position, pos[:2]) > 2.8):
+            previous = None
+            continue
+        row = looks[0]
+        if previous is not None and math.dist(previous, row.center) <= 6.:
+            logger.info(f'T14 pl={spec.id}: investigating the rotary pillar before its rings')
+            ui.device.click(row.button)
+            pressed = True
+            continue
+        previous = row.center
+    return False
+
+
 def _rotary(ui, spec, pos, before, goals=()):
     """Without a live response to a turn, never continue through the remaining combinations."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
@@ -562,6 +610,8 @@ def _rotary(ui, spec, pos, before, goals=()):
 
         if investigate(ui, spec, pos, before, goals) is False:
             return FAILED
+    elif not _open_rings(ui, spec, pos):
+        return FAILED
     for layer in T14_PILLAR_HAMILTONIAN:
         if not _press(ui, pos, RINGS, layer=layer):
             return FAILED
@@ -592,12 +642,32 @@ def _child(ui, child, before, goals=()):
     if child.objects_by_spawner(6040720):
         from tasks.explore.minigames.tiles import TileWalk
 
+        class AltarTiles(TileWalk):
+            """
+            PL10199 07:54 (wave cl): inside the altar the HUD lists the parent's three goals and no tile
+            counter. The counter crop read '0/1' of 完成巡灵踏板修复石柱 under the lit first tile, so the walk
+            stopped at 'unconfirmed tile 1/9'. Here two settled fixes on each tile decide the step, and the
+            parent's own goal row confirms the whole board afterwards.
+            """
+
+            def _count(self):
+                self._hud = False
+                return None
+
+            def _progress(self, visited, path, final):
+                fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
+                if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                        or not getattr(fix, 'local', True)):
+                    return False
+                self._last_fix = fix
+                return math.dist(fix.position, visited[-1][:2]) <= .9
+
         path = solve_t08_tile_walk(child)
         if not path:
             return FAILED
-        # The child has no reward object. Reuse the walk and counter without the chest
-        # stage, and never press the parent restart button while on a child.
-        board = TileWalk(ui, replace(child, can_restart=False))
+        # The child has no reward object. Reuse the walk without the chest stage,
+        # and never press the parent restart button while on a child.
+        board = AltarTiles(ui, replace(child, can_restart=False))
         return DONE if board.walk(path) else FAILED
     if child.objects_by_spawner(6021490):
         from tasks.explore.minigames.monument import MonumentSquare

@@ -70,22 +70,32 @@ def released(ui):
 
 
 def _position(ui, plane):
+    """
+    Two stationary fixes on changing frames. 12-15 07:52:51 (wave cl): after the second aisle leg the
+    watcher saved only two frames in the four seconds of a loaded host and the hero still settled
+    between them, so the window ran out. Wait up to six seconds and say why it ends without a fix.
+    """
     last = None
-    for _ in ui.loop(skip_first=False, timeout=Timer(4., count=3)):
+    reason = 'timeout'
+    for _ in ui.loop(skip_first=False, timeout=Timer(6., count=5)):
         frame = ui.device.image
         if getattr(frame, 'shape', None) != (720, 1280, 3) or not _quiet_entrance(ui):
+            logger.info('T14 pl=10174: no quiet frame for the aisle position')
             return None
         # A bright background hid the header for one frame on the way to bowl 6.
         if not _active(ui):
-            last = None
+            last, reason = None, 'no challenge header'
             continue
         fix = ui.minimap.update(frame, rotation=False)
         if (fix.plane != plane or not fix.local or fix.position is None or fix.similarity < .68 or fix.inlier < .42):
+            logger.info(f'T14 pl=10174: weak minimap fix {fix.position} {fix.similarity:.2f}/{fix.inlier:.2f}')
             return None
         view = frame[120:540:8, 240:1060:8].tobytes()
         if last and last[1] != view and math.dist(last[0], fix.position) <= .35:
             return fix.position
+        reason = 'still moving' if last and math.dist(last[0], fix.position) > .35 else reason
         last = fix.position, view
+    logger.info(f'T14 pl=10174: no settled aisle position ({reason})')
     return None
 
 

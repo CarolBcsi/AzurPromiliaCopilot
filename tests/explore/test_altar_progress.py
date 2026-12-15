@@ -238,12 +238,34 @@ def test_10194_rotary_checks_parent_progress_after_a_turn(monkeypatch):
     spec = minigame_spec(10194)
     child = child_playable_spec(spec, 10217)
     ui = _ui(spec)
-    rows = iter([[_row(label) for label in altar.RINGS]] * 2 + [[], []])
+    # One read finds the rings already open, two more for the turn, then the cycle.
+    rows = iter([[_row(label) for label in altar.RINGS]] * 3 + [[], []])
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: next(rows))
     monkeypatch.setattr(altar.OCR_ALTAR_GOALS, 'detect_and_ocr', lambda _: _rotary_rows(1, 1, 0))
     assert altar._child(ui, child, 1, altar.repair_goals(spec)) == DONE
     assert ui.clicks == ['下层']
     ui._mg_claim_all_rewards.assert_not_called()
+
+
+@pytest.mark.parametrize('case', ['look', 'two_looks', 'far', 'never_opens', 'open'])
+def test_10203_investigates_the_rotary_pillar_before_its_rings(monkeypatch, case):
+    """07:58 wave cl: 调查 above two 月麻 gather rows, no ring control until the pillar is investigated."""
+    spec = minigame_spec(10145)
+    child = child_playable_spec(spec, 10203)
+    pos = (-272.7, -371.9, 109.632)
+    ui = _ui(child)
+    ui.minimap.position = (-278.0, -371.9) if case == 'far' else (-271.38, -372.9)
+    ui.loop = lambda **kw: range(6)
+
+    def read(_):
+        if case == 'open' or (ui.clicks and case != 'never_opens'):
+            return [_row(label) for label in altar.RINGS]
+        looks = [_row('调查')] * (2 if case == 'two_looks' else 1)
+        return looks + [_row('月麻', (808, 412)), _row('月麻', (808, 460))]
+
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', read)
+    assert altar._open_rings(ui, child, pos) is (case in ('look', 'open'))
+    assert ui.clicks == (['调查'] if case in ('look', 'never_opens') else [])
 
 
 def test_resume_runs_only_the_confirmed_unfinished_child(monkeypatch):
@@ -480,7 +502,7 @@ def test_12062_only_excludes_the_remote_tracked_marker_from_the_start_row(monkey
         ui.camera_set.assert_not_called()
 
 
-@pytest.mark.parametrize('case', ['plinth', 'stand', 'far', 'stays'])
+@pytest.mark.parametrize('case', ['plinth', 'stand', 'far', 'stays', 'facing'])
 def test_10194_reads_the_prompt_from_the_ground_west_of_the_plinth(monkeypatch, case):
     """12-15 05:21: dropped on the plinth 1.06 m from the anchor, no 开启 before or after facing it."""
     import numpy as np
@@ -495,25 +517,32 @@ def test_10194_reads_the_prompt_from_the_ground_west_of_the_plinth(monkeypatch, 
     ui.camera_set = MagicMock()
     ui._mg_face_nearby = MagicMock()
     ui.minimap.position = {'plinth': (274.89, -317.91), 'stand': (274.1, -317.84),
-                           'far': (279.6, -318.6), 'stays': (274.89, -317.91)}[case]
+                           'far': (279.6, -318.6), 'stays': (274.89, -317.91), 'facing': (271.9, -319.2)}[case]
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         position=ui.minimap.position, local=True, plane=spec.plane, similarity=.95, inlier=.7)
     monkeypatch.setattr(altar, 'game_lang', lambda: 'cn')
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
 
+    facing = []
+
     def move(plane, pos, **kw):
         assert not kw['allow_fly'] and kw['speed'] == 'walk'
         ui.moves.append(pos)
-        if case != 'stays':
+        if pos[:2] == origin[:2]:
+            # 07:55 wave cl: the walk into the plinth stops 1.5 m out, facing the anchor.
+            ui.minimap.position = (274.12, -318.05)
+            facing.append(True)
+        elif case != 'stays':
             ui.minimap.position = pos[:2]
         return True
 
     ui._mg_move_to = move
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: (
-        [_row('开启')] if abs(ui.minimap.position[0] - 274.05) <= .1 else []))
-    assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is (case in ('plinth', 'stand'))
-    assert ui.clicks == (['开启'] if case in ('plinth', 'stand') else [])
-    assert len(ui.moves) == (1 if case in ('plinth', 'stays') else 0)
+        [_row('开启')] if abs(ui.minimap.position[0] - 274.05) <= .1 and (case != 'facing' or facing) else []))
+    opened = case in ('plinth', 'stand', 'facing')
+    assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is opened
+    assert ui.clicks == (['开启'] if opened else [])
+    assert len(ui.moves) == {'plinth': 1, 'stays': 1, 'facing': 2}.get(case, 0)
     ui._mg_face_nearby.assert_not_called()
 
 
