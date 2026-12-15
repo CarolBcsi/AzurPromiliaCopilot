@@ -96,13 +96,23 @@ def _eastward(ui, walk, point, y):
             and ui._should_fly_shortcut(point, DECK, [DECK], walk=walk, height=y))
 
 
+def _skip(gate):
+    """Wave 9 12:53: the staged approach was skipped twice with no trace. Say which gate declined it."""
+    logger.info(f'T16 pl=10222: staged deck approach declined at gate {gate}')
+    return None
+
+
 def staged_totem_flight(ui, stop, route_walk):
     """Return None outside the verified route. After leaving it, never retry by walking below the deck."""
     target = getattr(stop, 'target', None)
     if (game_lang() != 'cn' or getattr(target, 'ref', None) != 10222 or target.spawner != 16
-            or target.plane != 100000 or stop.kind != 'minigame' or stop.position != target.position
-            or getattr(ui, '_last_fly_lip_target', None) or not _allowed(ui)):
+            or target.plane != 100000 or stop.kind != 'minigame'):
         return None
+    if math.dist(stop.position, target.position) > 3. or getattr(ui, '_last_fly_lip_target', None):
+        return _skip(f'1 position {stop.position} vs {target.position}')
+    if not _allowed(ui):
+        return _skip(f'1 flight: stamina={ui.nav_fly_has_stamina} flying={ui.nav_flying} '
+                     f'plane={ui.minimap.plane} context={ui._has_nav_context()}')
     spec = minigame_spec(10222)
     # 10:55 (wave 7b): with flight stamina known the route kept the plain challenge target (648.0,-257.2),
     # this staged approach declined it, and the direct flight dropped onto the 204-211 m floor below the deck.
@@ -110,31 +120,31 @@ def staged_totem_flight(ui, stop, route_walk):
     if (not spec or spec.type != 16 or spec.target_3star_score != 17 or spec.forbid_fly or spec.forbid_mount
             or target not in (spec.to_route_target(), totem_route_target(ui, spec.to_route_target()))
             or len(spec.objects_by_tag('base')) != 1 or spec.object_world_pos(spec.objects_by_tag('base')[0]) != _BASE):
-        return None
+        return _skip(2)
     start = ui.minimap.position
     if (start is None or not all(map(math.isfinite, start)) or math.dist(start, WEST) < 55.
             or start[0] >= WEST[0] or ui.nav_gate_at(100000, WEST)):
-        return None
+        return _skip(3)
     walk = ui.nav_walk(100000)
     mesh = getattr(walk, 'mesh', None)
     if mesh is None or mesh.tags is None or mesh.vertex_y is None:
-        return None
+        return _skip(4)
     field = _floor(mesh, WEST)
     y = _deck_height(ui, mesh)
     if (field is None or not abs(field - 208.417) <= .2 or y is None
             or not _clear_pad(walk, WEST, field) or not _level_passage_pad(mesh, WEST, field)
             or ui._nav_target_has_roof(100000, WEST, height=field) or not _eastward(ui, walk, WEST, y)):
-        return None
+        return _skip(5)
     hazards = select_targets(100000, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
     if any(math.dist(WEST, obj.position) < 24.5 for obj in hazards):
-        return None
+        return _skip(6)
     here = _stationary(ui)
     if here is None or not _allowed(ui):
         return 'stuck'
     if (math.dist(start, here) > 2. or _ground(ui, mesh, here, origin=True) is None
             or not _clear_flight(ui, 100000, mesh, here, WEST, field)
             or not ui._should_fly_shortcut(here, WEST, [WEST], walk=walk, height=field)):
-        return None
+        return _skip(7)
     logger.info(f'T16 pl=10222: approach the upper deck from the western field at {WEST}')
     with ui._brake_before_landing(64.), brake_touchup(ui):
         result = route_walk([], RouteStop(WEST, 'via'), threshold=2., height=field)

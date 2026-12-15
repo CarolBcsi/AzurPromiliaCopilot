@@ -154,3 +154,16 @@ def test_one_confirmed_throw_never_means_one_point(monkeypatch, bad):
     ui.device.click.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
     ui.device.screenshot_interval_set.assert_called_with()
+
+
+def test_release_offset_searches_on_the_live_score():
+    """10219 12:51 stacked none of 12 at the fitted timing, 10:51 five of 11: search the offset per throw."""
+    lead = totem.LeadSearch()
+    offsets = []
+    for stacked in ('00000', '00000', '00001', '00002', '00002', '00003', '00003', '00003'):
+        lead.observe(stacked)
+        offsets.append(round(lead.offset, 2))
+    # miss -> later, miss -> later still, hit -> keep, hit, one miss -> keep, hit, two misses -> search again
+    assert offsets == [.08, .16, .16, .16, .16, .16, .16, .24]
+    lead.observe('0000')  # an unreadable score changes nothing
+    assert round(lead.offset, 2) == .24

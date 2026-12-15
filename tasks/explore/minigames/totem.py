@@ -313,6 +313,44 @@ def standing_tower(ui):
     return '拆除祖赞卡之梯' in texts, any('宝箱' in t for t in texts)
 
 
+class LeadSearch:
+    """
+    Shift the fitted release by the stacked score's answer, throw by throw.
+    PL10219 on 12-15: at the same fitted timing (tau .91-.93 from the right turn) 10:51 stacked 5 of 11 and
+    12:51 none of 12; the 12:51 carvings fell right of the stump at x 640 (released early for that view).
+    The timing transfers between visits only up to an offset, so search it on the live score: after a miss
+    try later first, then earlier, widening; keep an offset while it stacks, search again after two misses.
+    """
+    STEPS = (.08, .16, -.08, .24, -.16, .32)
+
+    def __init__(self):
+        self.offset = 0.
+        self.base = 0.
+        self.steps = iter(self.STEPS)
+        self.stacked = 0
+        self.locked = False
+        self.misses = 0
+
+    def observe(self, text):
+        digits = re.sub(r'\D', '', text or '')
+        if len(digits) != 5:
+            return
+        now = int(digits)
+        hit = now > self.stacked
+        self.stacked = now
+        if hit:
+            self.locked, self.misses = True, 0
+            return
+        self.misses += 1
+        if self.locked and self.misses < 2:
+            return
+        if self.locked:
+            self.locked, self.base, self.steps = False, self.offset, iter(self.STEPS)
+        step = next(self.steps, None)
+        if step is not None:
+            self.offset = self.base + step
+
+
 def play_totem(ui, spec):
     """Place a block only after the previous drop has advanced the visible counter."""
     from tasks.explore.minigames.totem_phase import CarrierTrack
@@ -323,6 +361,7 @@ def play_totem(ui, spec):
         return FAILED
     verify_resume = spec.type == 16 and game_lang() == 'cn'
     track = CarrierTrack.for_board(spec) if verify_resume else None
+    lead = LeadSearch() if track is not None else None
     # The fitted right turn replaces the older single-pair timings and their tower shift.
     prefer_right = verify_resume and spec.id in (10219, 10221) and track is None
     tower = TowerTop.for_board(spec) if verify_resume and track is None else None
@@ -372,6 +411,9 @@ def play_totem(ui, spec):
                                if count and getattr(ui.device.image, 'shape', None) == (720, 1280, 3) else '')
                     logger.info(f'T16 pl={spec.id}: verified {count}/{total} on the stack HUD'
                                 + (f', stacked {stacked}' if stacked else ''))
+                    if lead is not None and count:
+                        lead.observe(stacked)
+                        logger.info(f'T16 pl={spec.id}: release offset {lead.offset:+.2f}s')
                     ui.device.stuck_record_clear()
                 last_count = seen
                 frame_start = time.monotonic()
@@ -412,6 +454,7 @@ def play_totem(ui, spec):
             if track is not None:
                 if not running(ui) or image is not ui.device.image:
                     return FAILED
+                delay += lead.offset
                 delay -= time.monotonic() - now
                 if delay < .04:
                     track.reset()
