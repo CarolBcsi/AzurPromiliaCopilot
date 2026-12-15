@@ -1245,7 +1245,7 @@ def test_t26_stall_stops_without_a_phantom_delivery(monkeypatch):
     ui = _ui(minigame_spec(12039))
     ui.minimap.position = (0, 0)
     monkeypatch.setattr(dulu, '_reacquire', lambda *a, **kw: (0, 8))
-    monkeypatch.setattr(dulu, '_step', lambda ui, here, dest: ui.moves.append(dest))
+    monkeypatch.setattr(dulu, '_step', lambda ui, here, dest, **kw: ui.moves.append(dest))
     assert not dulu.drive_dulu(ui, (0, 6, 0), (0, 20, 0), budget=Timer(60).start(), delivered=lambda: False)
     assert ui.moves == [(0, 5), (0, 5)]
 

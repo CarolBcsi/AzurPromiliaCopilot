@@ -120,7 +120,9 @@ class HerdView:
         if countdown:
             from tasks.explore.minigames.escort import OCR_HERD, OCR_HERD_SCORE
 
-            if (not relock or math.dist(p, FENCE_START) > .20 or abs(angle_diff(fix.camera, 27.3)) > 4.
+            # Wave 11 14:58:45: the same start read 22.4 with the icon-free cone reader
+            # (c58cdf0c); the start camera varies by a few degrees between runs.
+            if (not relock or math.dist(p, FENCE_START) > .20 or abs(angle_diff(fix.camera, 27.3)) > 9.
                     or not (fix.similarity >= .90 and fix.inlier >= .70)):
                 logger.info(f'T26 pl=12054: unexpected countdown fix at {p}, camera={fix.camera:.1f}, '
                             f'sim={fix.similarity:.3f}, inlier={fix.inlier:.3f}, lock={locked}')
@@ -227,7 +229,7 @@ def _leave_fence(view, first, props):
             or [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040808)] != [POST]
             or [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('npc')] != [GUAGUA]
             or [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(171058)] != [NPC_PAD]
-            or abs(angle_diff(first.camera, 24.7)) > 2. or not view.fresh()):
+            or abs(angle_diff(first.camera, 24.7)) > 7. or not view.fresh()):
         return None
     for moved in (False, True):
         prior = None

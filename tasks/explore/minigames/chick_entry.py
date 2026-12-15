@@ -18,24 +18,33 @@ REACH = 3.6
 STOP = 1.6
 
 
-def _steady(ui, spec):
-    """Two local fixes of a standing character on an unchanged camera."""
+def _steady(ui, spec, *, camera=True):
+    """Two local fixes of a standing character, on an unchanged camera unless camera=False."""
     previous = None
     for _ in ui.loop(skip_first=False, timeout=2.5):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or ui._mg_is_challenge_hud():
             return None
         fix = ui.minimap.update(ui.device.image, rotation=False)
-        camera = getattr(fix, 'camera', None)
+        cone = getattr(fix, 'camera', None)
         if (fix.position is None or getattr(fix, 'plane', spec.plane) != spec.plane
-                or not getattr(fix, 'local', True) or camera is None
+                or not getattr(fix, 'local', True) or (camera and cone is None)
                 or fix.similarity < .68 or fix.inlier < .42):
             previous = None
             continue
         if (previous is not None and math.dist(previous.position, fix.position) <= .2
-                and abs(angle_diff(previous.camera, camera)) <= 8.):
+                and (not camera or abs(angle_diff(previous.camera, cone)) <= 8.)):
             return fix
         previous = fix
     return None
+
+
+def _safe(ui):
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.camps import _close_plate, _protected
+
+    image = ui.device.image
+    return not (ui.is_mounted() or ui.is_flying() or ui.is_auto_fighting() or ui.is_combo()
+                or _protected(ui) or _close_plate(image) or enemy_bars(image))
 
 
 def pulse_ms(distance):
@@ -54,7 +63,7 @@ def face_chick(ui, spec, chick):
     for attempt in range(2):
         fix = _steady(ui, spec)
         if fix is None:
-            return False
+            break
         image = ui.device.image
         if (ui.is_mounted() or ui.is_flying() or ui.is_auto_fighting() or ui.is_combo()
                 or _protected(ui) or _close_plate(image) or enemy_bars(image)):
@@ -75,5 +84,32 @@ def face_chick(ui, spec, chick):
             walk_pulse(ui.device, heading, duration)
         ui._mg_settle(.6)
         if _tap_transform(ui, spec):
+            return True
+    return sweep(ui, spec, bird)
+
+
+def sweep(ui, spec, bird):
+    """Turn the camera round in 45° steps, each followed by a short step ahead, until the row shows.
+
+    Wave 11 10104 15:04:52-57: beside the 「?」 and lantern icons the cone gave no steady
+    camera for 2.5 s, so the turn to the chick never ran; 20010 15:06:12-20: the step after
+    the turn still went 56° off. Neither needs the cone: the row only wants the chick ahead.
+    """
+    from tasks.explore.minigames.chick import _tap_transform
+
+    for _ in range(8):
+        # A standing character in reach on a local fix; the cone is not needed.
+        fix = _steady(ui, spec, camera=False)
+        if fix is None or not _safe(ui) or not .6 <= math.dist(fix.position, bird[:2]) <= REACH:
+            return False
+        ui.joystick.camera_turn(45.)
+        ui._mg_settle(.5)
+        if _tap_transform(ui, spec):
+            logger.info(f'T05 pl={spec.id}: transformation row after turning the camera')
+            return True
+        walk_pulse(ui.device, 0., 120)
+        ui._mg_settle(.4)
+        if _tap_transform(ui, spec):
+            logger.info(f'T05 pl={spec.id}: transformation row after a step ahead')
             return True
     return False

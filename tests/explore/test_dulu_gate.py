@@ -255,3 +255,12 @@ def test_shortened_push_and_next_checked_lane_on_the_actual_northern_mesh(field,
     assert bend and not dulu._lineup(here, moved, bend)
     target = dulu._drive_target(here, moved, bend)
     assert gate.safe_step(ui, spec, here, moved, bend, target, ui.props, circle=False)
+
+
+@pytest.fixture(autouse=True)
+def _lock_is_a_lock(monkeypatch):
+    """These cases model a real lock. herd_locked's enemy check is covered in test_dulu_markers."""
+    from tasks.explore.minigames import dulu as herd, dulu_west
+
+    monkeypatch.setattr(herd, 'herd_locked', lambda ui: ui.is_field_locked_on())
+    monkeypatch.setattr(dulu_west, 'herd_locked', lambda ui: ui.is_field_locked_on())

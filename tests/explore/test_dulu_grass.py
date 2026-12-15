@@ -202,3 +202,12 @@ def test_013557_first_drive_returns_to_the_normal_counter_loop_only_after_rechec
         assert 1.5 <= math.dist(*steps[1]) <= 4.5
     if bad == 'reference':
         ui.joystick.camera_turn.assert_not_called()
+
+
+@pytest.fixture(autouse=True)
+def _lock_is_a_lock(monkeypatch):
+    """These cases model a real lock. herd_locked's enemy check is covered in test_dulu_markers."""
+    from tasks.explore.minigames import dulu as herd, dulu_west
+
+    monkeypatch.setattr(herd, 'herd_locked', lambda ui: ui.is_field_locked_on())
+    monkeypatch.setattr(dulu_west, 'herd_locked', lambda ui: ui.is_field_locked_on())

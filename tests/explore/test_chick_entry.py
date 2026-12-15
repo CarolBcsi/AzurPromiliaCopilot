@@ -124,7 +124,9 @@ def test_one_turn_one_step_and_never_a_tap_without_the_row(monkeypatch, quiet):
     ui, spec, chicken, pulses = _entry(20011, 'no_row')
     monkeypatch.setattr(chick_entry, 'walk_pulse', lambda device, heading, ms: pulses.append((heading, ms)))
     assert not chick_entry.face_chick(ui, spec, chicken)
-    assert len(pulses) == 1 and ui.camera_set.call_count == 1
+    # One turn and one step on the cone, then the cone-free sweep: 8 turns, each with a short step ahead
+    assert len(pulses) == 9 and ui.camera_set.call_count == 1 and ui.joystick.camera_turn.call_count == 8
+    assert all(p == (0., 120) for p in pulses[1:])
     ui.device.click.assert_not_called()
 
 
@@ -352,3 +354,50 @@ def test_a_late_lift_gets_ten_more_seconds(monkeypatch, clock):
     lifted = True
     assert list(phases) == [None] and calls == [16., 10.]
     assert list(chick._phases(ui, 16., lambda: False)) == [None] and calls == [16., 10., 16.]
+
+
+def test_hop_then_fold_onto_the_seed(monkeypatch, clock):
+    # Wave 11 20011 15:00:50-15:01:10: held at (83.12, 712.54), hop, glided to 0.08 m of
+    # the first seed (1.5 m up) with wings spread, 0/25 for 14 s. Fold once over it.
+    from tests.explore.test_minigame_chick import _transformed
+
+    ui = _transformed()
+    spec = minigame_spec(20011)
+    target = (85.68, 713.35, 252.36)
+    fix = ui.minimap.update.return_value
+    fix.plane, fix.position, fix.camera = 101000, (83.12, 712.54), 58.6
+    clicks = []
+
+    def frames(**kw):
+        for _ in range(60):
+            clock.tick(.4)
+            yield None
+
+    def pulse(device, heading, ms):
+        clock.tick(ms / 1000)
+        if clicks:
+            fix.position = (85.6, 713.4)
+
+    ui.loop.side_effect = frames
+    ui.device.click.side_effect = lambda button: clicks.append(button)
+    monkeypatch.setattr(chick, 'walk_pulse', pulse)
+    # The seed only counts once folded
+    monkeypatch.setattr(chick, '_score', lambda *_: 1 if len(clicks) >= 2 else 0)
+    result = chick._pick_up(ui, spec, target, 25, 0, 250.848, chick.Timer(150).start(), remaining=[target])
+    assert clicks == [chick.CHICK_FLIGHT] * 2
+    assert result == 1
+
+
+def test_no_cone_sweeps_the_camera_until_the_row_shows(monkeypatch, quiet):
+    # Wave 11 10104 15:04:52-57: beside the 「?」 and lantern icons the cone never read for 2.5 s
+    ui, spec, chicken, pulses = _entry(10104)
+    fix = ui.minimap.update.side_effect
+    ui.minimap.update.side_effect = lambda *a, **kw: SimpleNamespace(**{**vars(fix()), 'camera': None})
+    turns = []
+    ui.joystick.camera_turn.side_effect = turns.append
+    ui.interact_rows.side_effect = lambda *a: [ROW] if len(turns) >= 3 else []
+    monkeypatch.setattr(chick_entry, 'walk_pulse', lambda device, heading, ms: pulses.append((heading, ms)))
+    assert chick_entry.face_chick(ui, spec, chicken)
+    ui.camera_set.assert_not_called()
+    assert turns == [45.] * 3 and pulses == [(0., 120)] * 2
+    ui.device.click.assert_called_once_with('奇波变身')

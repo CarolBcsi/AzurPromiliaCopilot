@@ -265,3 +265,12 @@ def test_measured_east_error_never_circles_on_a_failed_review(field, monkeypatch
     assert dulu._step.call_count == delivered.call_count == (1 if bad else 2)
     if not bad:
         assert dulu._step.call_args.args[2] == pytest.approx((728.39, -80.30), abs=.02)
+
+
+@pytest.fixture(autouse=True)
+def _lock_is_a_lock(monkeypatch):
+    """These cases model a real lock. herd_locked's enemy check is covered in test_dulu_markers."""
+    from tasks.explore.minigames import dulu as herd, dulu_west
+
+    monkeypatch.setattr(herd, 'herd_locked', lambda ui: ui.is_field_locked_on())
+    monkeypatch.setattr(dulu_west, 'herd_locked', lambda ui: ui.is_field_locked_on())

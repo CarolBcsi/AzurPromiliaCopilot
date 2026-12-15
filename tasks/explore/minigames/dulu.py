@@ -207,6 +207,18 @@ def locate_dulu(image, position, camera, expected):
     return _track(_markers(image), position, camera, expected)[0]
 
 
+def herd_locked(ui) -> bool:
+    """A target lock only matters with an enemy in view.
+
+    Wave 11 20002 14:48:00-04: the gold start ring on the ground showed through the
+    translucent lock button (FIGHT_LOCKON), is_field_locked_on read True on 5 of 6
+    frames with no enemy and the first approach was refused.
+    """
+    from tasks.combat.enemy import enemy_bars
+
+    return ui.is_field_locked_on() and bool(enemy_bars(ui.device.image))
+
+
 def escort_hud(ui) -> bool:
     """Bright sky and grass behind the heading lower its luma score on 20002, 12039 and 20084."""
     # PL12054 01:35:54-58: white reeds behind 挑战目标 hid the heading on
@@ -335,7 +347,7 @@ def _reference_camera(markers, position, reference):
     return (bearing(position, reference) - math.degrees(offset) + 4.) % 360.
 
 
-def _observe(ui, expected, reference=None, *, rear_spec=None, seen=None, pen=None):
+def _observe(ui, expected, reference=None, *, rear_spec=None, seen=None, pen=None, hint=None):
     """Two consistent positions for a walk, two consistent edge hints for a camera correction."""
     last = last_turn = last_camera = last_position = None
     last_reference = None
@@ -371,6 +383,11 @@ def _observe(ui, expected, reference=None, *, rear_spec=None, seen=None, pen=Non
             last = last_turn = last_camera = last_position = last_view = None
             continue
         camera = fix.camera
+        if camera is None and hint is not None and rear_spec is None and reference is None:
+            # Wave 11 20113 14:54:22-26: after the turn towards the Dulu the cone sank into
+            # the faded lower-left of the minimap and read nothing for 4 s while the 9 m
+            # marker sat mid-screen. Use the bearing just turned to.
+            camera = hint
         paired = reference is not None and game_lang() == 'cn'
         compass = rear_spec is not None and rear_spec.id == 20004
         if camera is None and not paired and not compass:
@@ -441,6 +458,7 @@ def _observe(ui, expected, reference=None, *, rear_spec=None, seen=None, pen=Non
 
 
 def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=None, pen=None):
+    hint = None
     for attempt in range(4):
         if budget.reached():
             break
@@ -449,7 +467,7 @@ def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=Non
             if point is None and aim is None:
                 return None
         else:
-            point, aim = _observe(ui, expected, reference, seen=seen, pen=pen)
+            point, aim = _observe(ui, expected, reference, seen=seen, pen=pen, hint=hint)
         if point:
             here = ui.minimap.position
             # At PL12039 a marker near the edge projected 3.9 m sideways. After centring,
@@ -478,6 +496,7 @@ def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=Non
         # camera_set runs trials+1 iterations. Two consecutive 25° commands on delayed
         # video moved the camera from 22° through the target to 313°. Allow one per reading.
         ui.camera_set(aim, threshold=10, trials=0)
+        hint = aim
     return None
 
 
@@ -946,14 +965,16 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             return False
         logger.info(f'T26: {action} from {here} towards {destination}, Dulu={animal}, aim={aim[:2]}, '
                     f'pen gap={math.dist(animal, pen[:2]):.1f}m')
-        jump = hop and action == 'circle'
+        # Wave 11 20112 14:49:53-14:50:04: three drives from (31.7, 1250.7) slid 3.4 m sideways
+        # along a ledge and gained under 1 m; drives get the same single jump.
+        jump = hop
         if jump:
             _step(ui, here, destination, hop=True)
         else:
             _step(ui, here, destination)
         hopped = hopped or jump
         hop = False
-        circled = (here, destination) if action == 'circle' else None
+        circled = (here, destination)
         last = here
         if delivered():
             return True

@@ -14,7 +14,7 @@ from module.ocr.ocr import Ocr
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.camp_chest import _saddle_colour
 from tasks.explore.minigames.data import minigame_spec
-from tasks.explore.minigames.dulu import _flank_clearance
+from tasks.explore.minigames.dulu import _flank_clearance, herd_locked
 from tasks.explore.minigames.purification_entry import _quiet
 from tasks.explore.minigames.race_fris_cone import _inner_cone
 from tasks.map.control.joystick import walk_pulse
@@ -57,7 +57,7 @@ def _lane(ui, spec, walk, start, end):
 
 def _pose(ui, spec, walk, image):
     if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.is_mounted()
-            or ui.joystick.is_down or ui.is_field_locked_on() or not ui.is_hp_bar()
+            or ui.joystick.is_down or herd_locked(ui) or not ui.is_hp_bar()
             or _saddle_colour(image) != 'white'):
         return None
     fix = ui.minimap.update(image, rotation=True)
