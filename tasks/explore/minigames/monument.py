@@ -870,9 +870,10 @@ class MonumentSquare:
             stance = self._side_stance(first['box_pos'])
             if stance is not None:
                 logger.info(f'T13 pl={self.spec.id}: guards beaten, walking to the start stance {stance[:2]}')
+                # 20:38:54: the corner walk stuck 0.5 m short of its via point and the run gave up there.
+                # Where each walk stops does not matter: the start read below checks the actual position.
                 for via in (*around(self.ui.minimap.position, stance, self.tablets), stance):
-                    if not self._walk(via, threshold=.5) and via is not stance:
-                        return FAILED
+                    self._walk(via, threshold=.5)
         if not self._pose(first, START):
             logger.warning(f'T13 pl={self.spec.id}: no start prompt on the initial tablet')
             return FAILED

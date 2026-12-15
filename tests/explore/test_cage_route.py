@@ -336,7 +336,7 @@ def test_20401_bank_fight_stops_only_off_the_bank(position, inside):
     walk = load_walk(spec.plane)
 
     def fight(**kw):
-        ui.minimap.observer(None, SimpleNamespace(local=True, position=position))
+        ui.minimap.observer(None, SimpleNamespace(local=True, position=position, similarity=.9, inlier=.7))
         return 'win'
 
     ui = SimpleNamespace(minimap=SimpleNamespace(observer=None), field_fight=fight,
