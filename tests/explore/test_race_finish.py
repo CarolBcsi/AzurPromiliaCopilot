@@ -158,3 +158,46 @@ def test_pilot_still_fails_on_a_screen_change_mid_course(clock, monkeypatch):
 
     assert not race_pilot.Pilot(rider.ui, rider.course, Timer(rider.course.limit).start(), rider).run()
     assert rider.count == 5
+
+
+def _at_sign(ui, spec, monkeypatch):
+    course = race.Course.from_spec(spec)
+    def start(ui, *a):
+        ui._mg_race_sign = None
+        return False
+
+    monkeypatch.setattr(race, '_start', start)
+    ui.is_in_main.return_value = True
+    ui.appear.return_value = False
+    ui.is_field_combat.return_value = False
+    ui._mg_is_challenge_hud.return_value = False
+    ui.match_white.return_value = False
+    ui.minimap.update.return_value = SimpleNamespace(position=course.entrance[:2], local=True,
+                                                     similarity=.95, inlier=.8)
+    ui._mg_move_to.return_value = True
+
+
+@pytest.mark.parametrize('opened,expected', [(3, DONE), (0, FAILED)])
+def test_sign_without_a_race_sends_the_rider_to_the_finish_once(monkeypatch, opened, expected):
+    # PL12081, 10:04: no 坐骑挑战 at the sign after the won race, chests at the finish
+    spec = minigame_spec(12081)
+    ui = _claiming_ui(opened)
+    _at_sign(ui, spec, monkeypatch)
+    assert race.mount_race(ui, spec) == expected
+    gold_chest = spec.object_world_pos(spec.objects_by_tag('chest_2')[0])
+    assert ui._mg_move_to.call_args.args[1] == gold_chest
+    ui._mg_move_to.reset_mock()
+    race.mount_race(ui, spec)
+    # An empty finish is checked once; an opened one is no longer pending either
+    if not opened:
+        ui._mg_move_to.assert_not_called()
+    assert race_finish.pending_finish(ui, spec) is None
+
+
+def test_failed_start_away_from_the_sign_does_not_fly_to_the_finish(monkeypatch):
+    spec = minigame_spec(12081)
+    ui = _claiming_ui(3)
+    _at_sign(ui, spec, monkeypatch)
+    ui.minimap.update.return_value = SimpleNamespace(position=(0., 0.), local=True, similarity=.95, inlier=.8)
+    assert race.mount_race(ui, spec) == FAILED
+    ui._mg_move_to.assert_not_called()

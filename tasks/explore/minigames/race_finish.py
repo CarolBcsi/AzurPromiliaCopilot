@@ -6,6 +6,7 @@ seconds while three chests stood 8-9 m away; the run was logged as failed and le
 09:07:59: the last pickup at 42.8 s, over the 30 s gold time, opened the CHALLENGE CLEARED screen
 with 结算退出 / 重新挑战 instead.
 """
+import math
 import time
 
 from alasio.base.timer import Timer
@@ -66,11 +67,7 @@ def _entry(ui, spec, create=False):
 
 def remember_finish(ui, spec, gold):
     """Every seed counted: the finish chests stand until opened, a later visit can claim them without a race."""
-    record, entry = _entry(ui, spec, create=True)
-    if entry is None or entry.get('status') == DONE:
-        return
-    entry.setdefault('rewards', {})['race'] = 'gold' if gold else 'cleared'
-    record.save()
+    mark_finish(ui, spec, 'gold' if gold else 'cleared')
 
 
 def forget_finish(ui, spec):
@@ -89,7 +86,8 @@ def pending_finish(ui, spec):
     _, entry = _entry(ui, spec)
     if entry is None or entry.get('status') == DONE:
         return None
-    return entry.get('rewards', {}).get('race')
+    state = entry.get('rewards', {}).get('race')
+    return state if state in ('gold', 'cleared') else None
 
 
 def claim_finish(ui, spec, gold):
@@ -114,6 +112,9 @@ def resume_finish(ui, spec, pending):
     """
     A finished race whose chests were left: go to the gold chest and claim, no new race.
 
+    Args:
+        pending (str): 'gold' or 'cleared' from the route record, or 'sign' when the sign offered no race
+
     Returns:
         str: DONE or FAILED
     """
@@ -127,9 +128,44 @@ def resume_finish(ui, spec, pending):
     if not ui._mg_move_to(spec.plane, position, threshold=6., allow_fly=not spec.forbid_fly, timeout=60.):
         return FAILED
     before = ui.chest_count
-    result = claim_finish(ui, spec, gold=pending == 'gold')
+    # Without a remembered time the chests decide: only the gold chest or all three count
+    result = claim_finish(ui, spec, gold=pending != 'cleared')
     if ui.chest_count == before:
-        # Nothing there any more: race again on the next visit
         logger.info(f'T02 pl={spec.id}: no finish chest left to open')
-        forget_finish(ui, spec)
+        if pending == 'sign':
+            # Do not fly to this finish again for an empty sign, race when the sign offers it
+            mark_finish(ui, spec, 'checked')
+        else:
+            forget_finish(ui, spec)
     return result
+
+
+def inert_sign(ui, spec, course):
+    """
+    PL12081, 2026-12-15 10:04: back at the sign after a won race whose chests stood at the finish,
+    the sign offered no 坐骑挑战 on two tries, from 1.4 m. Its finish is worth one look per record.
+
+    Returns:
+        bool: Standing at the sign on the world HUD, no race running, finish not checked before
+    """
+    from tasks.explore.minigames.race import _active
+
+    if getattr(ui, '_mg_race_sign', 'unknown') is not None:
+        # A sign that offered the race, a drawer or an overlay is not an empty sign
+        return False
+    _, entry = _entry(ui, spec)
+    if entry is not None and entry.get('rewards', {}).get('race') == 'checked':
+        return False
+    if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or _active(ui):
+        return False
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    return (fix.position is not None and fix.local and fix.similarity >= .68 and fix.inlier >= .42
+            and math.dist(fix.position, course.entrance[:2]) <= 3.)
+
+
+def mark_finish(ui, spec, state):
+    record, entry = _entry(ui, spec, create=True)
+    if entry is None or entry.get('status') == DONE:
+        return
+    entry.setdefault('rewards', {})['race'] = state
+    record.save()

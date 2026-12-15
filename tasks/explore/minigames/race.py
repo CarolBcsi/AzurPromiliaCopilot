@@ -372,6 +372,7 @@ def _stalled_sign(ui, spec, course):
 
 
 def _start(ui, spec, course):
+    ui._mg_race_sign = 'unknown'
     if not ui._mg_move_to(spec.plane, course.entrance, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0):
         return False
     ui._mg_dismount()
@@ -421,6 +422,8 @@ def _start(ui, spec, course):
                             trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.5)
         if not trigger or trigger == 'overlay':
             if not _drawer(ui, course):
+                # No race offered here, mount_race may look at the finish (race_finish.inert_sign)
+                ui._mg_race_sign = trigger
                 return False
         else:
             ui._mg_settle(1.4)
@@ -805,7 +808,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
 
 def mount_race(ui, spec: MinigameSpec) -> str:
     from tasks.explore.minigames.race_finish import (
-        claim_finish, pending_finish, remember_finish, resume_finish, wait_finish,
+        claim_finish, inert_sign, pending_finish, remember_finish, resume_finish, wait_finish,
     )
 
     course = Course.from_spec(spec)
@@ -817,6 +820,9 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     if not _start(ui, spec, course):
         if not ui.is_in_main():
             ui._mg_safe_exit()
+        elif inert_sign(ui, spec, course):
+            logger.info(f'T02 pl={spec.id}: no race at the sign, checking the finish for chests left')
+            return resume_finish(ui, spec, 'sign')
         return FAILED
     logger.info(f'T02 pl={spec.id}: {len(course.seeds)} seeds, gold {course.gold}s, course limit {course.limit}s')
     ui._mg_active_race = course
