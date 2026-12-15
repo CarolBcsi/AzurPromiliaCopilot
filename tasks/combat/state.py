@@ -43,8 +43,86 @@ HP_BAR_BADGE = 758
 HP_BAR_START = (505, 652, 510, 655)
 # The edges of the bar two pixels above and below the start, dark around the fill: a bright scene is no bar
 HP_BAR_EDGE = 60
+# Columns of the bar under the centred HP text
+HP_TEXT = (105, 175)
+# The blue look: blue minus red at HP_BAR_START, 90-110 on the blue look, 0-5 on the white one
+HP_BLUE_LOOK = 40
+# Rows of the fill and the frame lines of the bar right above and below it. A column of the blue fill is brighter
+# than the lines (green 35-150 over their mean) and about as blue as the start of the bar (230-255; the lost part
+# 170-215, more on a blue scene), the lost part is the scene seen through, about as bright as the lines (-45-23)
+HP_BAR_CORE = (652, 656)
+HP_BAR_LINES = [650, 657]
+HP_FILL_CONTRAST = 25
+HP_BLUE_FILL = 0.85
+# Columns before the slot badge where the end of a full blue fill glows: an end there is full (91% and more)
+HP_BLUE_END = 6
+# A lower reading makes the member switch or retreat, see CombatState.hp_ratio(): two frames must agree on it
+HP_CONFIRM = 0.5
+HP_CONFIRM_DIFF = 0.1
 # Shape similarity of the gold COMBO glyphs, 0.57-1.0 with the counter on screen, 0.1-0.2 without
 COMBO_SIMILARITY = 0.45
+
+
+def hp_bar_ratio(image):
+    """
+    Args:
+        image: a frame with the HP bar of the member on the field, see CombatState.is_hp_bar()
+
+    Returns:
+        float: HP of the member on the field, 0 to 1, from the length of the white/blue fill
+    """
+    x1, y1, x2, y2 = HP_BAR
+    band = image[y1:y2 + 1, x1:x2 + 1].astype(int)
+    min_c = band.min(axis=2)
+    lost_outer = (min_c < 150).sum(axis=0) >= (y2 - y1 + 1) - 2
+    # The blue look: its fill has a red channel of 135-175, on some frames 5-15 lower and the whole bar read lost
+    # (2% at full HP, 12-15 ParticleFarm), and its lost part is the scene seen through, on a bright blue scene as
+    # light as the fill (83% read full). Its colour tells neither, its shape does: a column of the fill stands out
+    # of the frame lines of the bar and is blue, the empty bar is about as bright as them
+    sx1, sy1, sx2, sy2 = HP_BAR_START
+    start = image[sy1:sy2 + 1, sx1:sx2 + 1].astype(int)
+    full = HP_BAR_BADGE
+    if start[..., 2].mean() - start[..., 0].mean() > HP_BLUE_LOOK:
+        cy1, cy2 = HP_BAR_CORE
+        core = image[cy1:cy2 + 1, x1:x2 + 1].astype(int).mean(axis=0)
+        lines = image[HP_BAR_LINES, x1:x2 + 1, 1].astype(int).mean(axis=0)
+        fill = (core[:, 1] - lines >= HP_FILL_CONTRAST) & (core[:, 2] >= start[..., 2].mean() * HP_BLUE_FILL)
+        # The rounded end of the blue fill glows over the frame lines, then the slot badge with its bright ring
+        full = HP_BAR_BADGE - HP_BLUE_END
+        fill[full - x1:] = False
+        lost_outer = ~fill
+    n = len(lost_outer)
+    # A low reading must agree with the fill: none right of the HP text, up to the slot badge
+    right = lost_outer[HP_TEXT[1] + 1:HP_BAR_BADGE - x1 - 4]
+    # 1. Left-of-text scan (cols 5..104, 0%..37.4% HP): zero HP digit text sits here, so >=4 consecutive
+    #    dark lost columns immediately measures low HP without ever getting stopped by wide digits ("8"/"9").
+    #    Only if the bar right of the text is empty too, a low reading has no fill after it
+    if right.mean() > 0.5:
+        streak = 0
+        for i in range(5, min(HP_TEXT[0], n)):
+            if lost_outer[i]:
+                streak += 1
+                if streak >= 4:
+                    return (i - streak + 1) / n
+            else:
+                streak = 0
+    # 2. Right-to-left scan across right side & centered HP text zone (cols 105..175):
+    #    filled bar behind digit drop-shadows stays >= 80 on rows 0..5, whereas empty bar drops < 80 between digits.
+    lost_text = (min_c[:6] < 80).sum(axis=0) >= 3
+    idx = np.arange(n)
+    lost = np.where((idx >= HP_TEXT[0]) & (idx <= HP_TEXT[1]), lost_text, lost_outer)
+    end, miss = n, 0
+    for i in range(n - 1, -1, -1):
+        if lost[i]:
+            end, miss = i, 0
+        else:
+            miss += 1
+            max_miss = 12 if 100 <= i <= 178 else 3
+            if miss > max_miss:
+                break
+    if x1 + end >= full:
+        return 1.
+    return end / n
 
 
 def gold_mask(image):
@@ -140,43 +218,31 @@ class CombatState(UI):
         edges = image[[y1 - 2, y2 + 2], x1:x2 + 1].astype(int)
         return bool(fill.mean() - edges.mean() > HP_BAR_EDGE)
 
+    # The last frame hp_ratio() looked at, its own reading and the value returned
+    _hp_image = None
+    _hp_raw = None
+    _hp_value = 1.
+
     def hp_ratio(self):
         """
+        A reading below HP_CONFIRM (the field switches at 0.45 and retreats at 0.2) is only returned once the
+        next frame agrees with it, until then the last value stands: one frame with an effect over the bar
+        must not swap or retreat a healthy member.
+
         Returns:
             float: HP of the member on the field, 0 to 1, from the length of the white/blue fill
         """
-        x1, y1, x2, y2 = HP_BAR
-        band = self.device.image[y1:y2 + 1, x1:x2 + 1].astype(int)
-        min_c = band.min(axis=2)
-        lost_outer = (min_c < 150).sum(axis=0) >= (y2 - y1 + 1) - 2
-        n = len(lost_outer)
-        # 1. Left-of-text scan (cols 5..104, 0%..37.4% HP): zero HP digit text sits here, so >=4 consecutive
-        #    dark lost columns immediately measures low HP without ever getting stopped by wide digits ("8"/"9").
-        streak = 0
-        for i in range(5, min(105, n)):
-            if lost_outer[i]:
-                streak += 1
-                if streak >= 4:
-                    return (i - streak + 1) / n
-            else:
-                streak = 0
-        # 2. Right-to-left scan across right side & centered HP text zone (cols 105..175):
-        #    filled bar behind digit drop-shadows stays >= 80 on rows 0..5, whereas empty bar drops < 80 between digits.
-        lost_text = (min_c[:6] < 80).sum(axis=0) >= 3
-        idx = np.arange(n)
-        lost = np.where((idx >= 105) & (idx <= 175), lost_text, lost_outer)
-        end, miss = n, 0
-        for i in range(n - 1, -1, -1):
-            if lost[i]:
-                end, miss = i, 0
-            else:
-                miss += 1
-                max_miss = 12 if 100 <= i <= 178 else 3
-                if miss > max_miss:
-                    break
-        if x1 + end >= HP_BAR_BADGE:
-            return 1.
-        return end / n
+        image = self.device.image
+        if image is self._hp_image:
+            return self._hp_value
+        raw = hp_bar_ratio(image)
+        prev = self._hp_raw
+        self._hp_image, self._hp_raw = image, raw
+        if raw >= HP_CONFIRM or (prev is not None and abs(raw - prev) <= HP_CONFIRM_DIFF):
+            self._hp_value = raw
+        else:
+            logger.info(f'HP {raw:.0%} on one frame, {self._hp_value:.0%} until the next agrees')
+        return self._hp_value
 
     def is_combat_auto_on(self):
         """

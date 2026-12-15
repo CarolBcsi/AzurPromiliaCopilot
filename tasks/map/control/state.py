@@ -240,6 +240,9 @@ class NavState(UI):
 
     # HP of the member on the field, 0 to 1: the HP bar is the same on the world HUD as in a dungeon
     hp_ratio = CombatState.hp_ratio
+    _hp_image = CombatState._hp_image
+    _hp_raw = CombatState._hp_raw
+    _hp_value = CombatState._hp_value
 
     def is_field_combat(self):
         """

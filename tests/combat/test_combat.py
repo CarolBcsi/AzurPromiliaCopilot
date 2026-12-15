@@ -1,3 +1,4 @@
+import numpy as np
 from alasio.testing.screenshot import image
 
 from assets.combat.finish.asset import (
@@ -17,11 +18,36 @@ from assets.combat.state.asset import AUTO_COLLECT_CHECK, COMBAT_APPROACH
 from tasks.base.page import page_commission, page_dungeon_daily, page_main, page_weekly_remnant
 from tasks.combat.combat import Combat
 from tasks.combat.difficulty import DifficultyBar
-from tasks.combat.state import CombatState
+from tasks.combat.state import CombatState, hp_bar_ratio
 
 DAILY_BAR = DifficultyBar('Daily', first=(893, 235))
 WEEKLY_BAR = DifficultyBar('Weekly', first=(891, 268))
 SETUP_BAR = DifficultyBar('Setup', first=(176, 195), pitch=55)
+
+
+def dimmed(image):
+    """
+    The frame with the HP bar a little darker or less red, as the bar looks on other frames
+    """
+    for red in (5, 10, 15, 20):
+        frame = image.astype(int)
+        frame[640:670, 490:790, 0] -= red
+        yield np.clip(frame, 0, 255).astype(np.uint8)
+    for scale in (0.95, 0.9):
+        frame = image.astype(float)
+        frame[640:670, 490:790] *= scale
+        yield np.clip(frame, 0, 255).astype(np.uint8)
+
+
+def cut_bar(image, ratio):
+    """
+    The frame of abyss_v_wave2.webp (2525/4835) with the fill ending at ratio, the lost part copied from an empty
+    column
+    """
+    image = image.copy()
+    cut = int(round(ratio * 278))
+    image[651:658, 501 + cut:501 + 112] = image[651:658, 501 + 210:501 + 211]
+    return image
 
 
 def only_page(main, page):
@@ -378,8 +404,71 @@ class TestHudState:
             sim = base.copy()
             cut = int(round(target_hp * 278))
             sim[651:658, 501 + cut:501 + 112] = empty_col
-            main.device.image = sim
-            assert abs(main.hp_ratio() - target_hp) < 0.015
+            assert abs(hp_bar_ratio(sim) - target_hp) < 0.015
+
+    @image('combat/hp_blue_full.webp')
+    def test_blue_bar_dim_full(self, main: CombatState):
+        # 12-15 ParticleFarm: the fill of the blue look has a red channel of 135-175, 5-15 lower on some frames and
+        # the old reader saw the whole bar lost, 2% at full HP at every switch, then a retreat 1 s into a fight
+        assert main.is_hp_bar()
+        assert main.hp_ratio() == 1.
+        for frame in dimmed(main.device.image):
+            assert hp_bar_ratio(frame) == 1.
+
+    @image('combat/hp_blue_end_glow.webp')
+    def test_blue_bar_end_glow(self, main: CombatState):
+        # 5044/5044: the rounded end of the fill glows over the frame lines of the bar, still full
+        assert main.is_hp_bar()
+        assert main.hp_ratio() == 1.
+        for frame in dimmed(main.device.image):
+            assert hp_bar_ratio(frame) == 1.
+
+    @image('combat/hud_moyin.webp')
+    def test_blue_bar_dim_moyin(self, main: CombatState):
+        for frame in dimmed(main.device.image):
+            assert hp_bar_ratio(frame) == 1.
+
+    @image('combat/hp_blue.webp')
+    def test_blue_bar_dim_lost(self, main: CombatState):
+        # 2999/4116, the lost part lavender
+        for frame in dimmed(main.device.image):
+            assert abs(hp_bar_ratio(frame) - 0.729) < 0.01
+
+    @image('combat/hp_blue_scene.webp')
+    def test_blue_bar_blue_scene(self, main: CombatState):
+        # 5923/7136: the lost part shows a bright blue scene, as light as the fill, the old reader saw it full
+        assert main.is_hp_bar()
+        assert abs(main.hp_ratio() - 5923 / 7136) < 0.01
+        for frame in dimmed(main.device.image):
+            assert abs(hp_bar_ratio(frame) - 5923 / 7136) < 0.01
+
+    @image('combat/hp_blue_text_end.webp')
+    def test_blue_bar_end_at_text(self, main: CombatState):
+        # 4568/7260, the fill ends at the HP text over a blue scene
+        assert main.is_hp_bar()
+        assert abs(main.hp_ratio() - 4568 / 7260) < 0.01
+        for frame in dimmed(main.device.image):
+            assert abs(hp_bar_ratio(frame) - 4568 / 7260) < 0.05
+
+    @image('combat/abyss_v_wave2.webp')
+    def test_low_hp_two_frames(self, main: CombatState):
+        # A low reading acts (switch, retreat): it is returned once the next frame agrees with it
+        base = main.device.image
+        assert abs(main.hp_ratio() - 0.522) < 0.02
+        main.device.image = cut_bar(base, 0.15)
+        assert abs(main.hp_ratio() - 0.522) < 0.02
+        # The same frame read again is no second frame
+        assert abs(main.hp_ratio() - 0.522) < 0.02
+        main.device.image = cut_bar(base, 0.12)
+        assert abs(main.hp_ratio() - 0.12) < 0.015
+        # Back up: at once
+        main.device.image = base.copy()
+        assert abs(main.hp_ratio() - 0.522) < 0.02
+        # A single low frame between two fine ones never shows
+        main.device.image = cut_bar(base, 0.05)
+        assert abs(main.hp_ratio() - 0.522) < 0.02
+        main.device.image = base.copy()
+        assert abs(main.hp_ratio() - 0.522) < 0.02
 
     @image('combat/defeat.webp')
     def test_no_bar_defeat(self, main: CombatState):
