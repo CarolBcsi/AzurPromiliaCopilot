@@ -339,8 +339,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 from tasks.explore.minigames.wind_ledge import land_on_island
 
                 return land_on_island(self, stop, super().route_walk)
+        # 10:53 (wave 7b): the route run arrived with a grid plan ('walk, grid plan of 36s'), so this staged
+        # approach was skipped and the direct flight landed below the deck. It plans its own two legs.
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 16 and target.ref == 10222
-                and not via and threshold is None and height is None and game_lang() == 'cn'):
+                and threshold is None and height is None and game_lang() == 'cn'):
             from tasks.explore.minigames.totem_flight import staged_totem_flight
 
             arrival = staged_totem_flight(self, stop, super().route_walk)

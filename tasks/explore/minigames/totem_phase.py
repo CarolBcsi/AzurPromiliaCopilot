@@ -19,13 +19,14 @@ def fit_arc(samples):
         return None
     t, x, y = np.asarray(samples, dtype=np.float64).T
     if (not np.isfinite((t, x, y)).all() or t[-1]-t[0] > 1.9 or np.any(np.diff(t) < .09)
-            or np.any(np.diff(t) > .62) or not np.all((x >= 443) & (x <= 853) & (y >= 50) & (y <= 215))):
+            or np.any(np.diff(t) > .62) or not np.all((x >= 443) & (x <= 853) & (y >= 20) & (y <= 215))):
         return None
     angle = _PHASES[:, None] - _RATE * (t-t[-1])
-    # PL10221 21:53: the same arc sat lower on the screen (heads down to y=203) as the camera rose with
-    # the tower. Fit the vertical centre of the eight with the phase, within 30 px of 123.
+    # PL10221 21:53: the same arc sat lower on the screen (heads down to y=203); PL10219 10:52 (wave 7b)
+    # higher (heads from y=20 to 145) as the camera rose with the tower. Fit the vertical centre with
+    # the phase, between 63 and 153.
     level = y + 58.*np.sin(2.*angle)
-    centre = np.clip(level.mean(axis=1), 93., 153.)
+    centre = np.clip(level.mean(axis=1), 63., 153.)
     residual = (649. + 191.*np.cos(angle) - x)**2 + (level - centre[:, None])**2
     loss = residual.mean(axis=1)
     best = int(loss.argmin())
@@ -77,7 +78,7 @@ class CarrierTrack:
         x, y = point
         # The right lead was measured on receipt times, the left one on the estimated capture time.
         t = now if self.side == 'right' else now - .25 * interval
-        if (not 443 <= x <= 853 or not 50 <= y <= 215
+        if (not 443 <= x <= 853 or not 20 <= y <= 215
                 or self.samples and not .09 <= t-self.samples[-1][0] <= .62):
             self.reset()
             return None

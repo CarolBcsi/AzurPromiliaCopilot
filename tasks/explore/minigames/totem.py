@@ -100,6 +100,19 @@ def _moonlit_owl(image, x, y):
             and 8 < blue - green < 46 and 8 < green - red < 46)
 
 
+def _stone_on_sky(below):
+    """
+    PL10219 10:52 (wave 7b): from the 11th throw the bird carried a narrow grey stone owl. Its column under the
+    head was 29-40% dark stone and the rest blue night sky (light pixels about (95,140,180)); the carving
+    check needed a warm face, so the head was dropped on 60 of 120 frames and no flight could be fitted for
+    a minute. A bird without a carving leaves the same column all sky.
+    """
+    dark = below.max(axis=2) < 110
+    light = below[~dark].astype('int16')
+    return bool(.28 <= dark.mean() <= .40 and len(light)
+                and 40 <= light[:, 2].mean() - light[:, 0].mean() <= 120 and light[:, 1].mean() - light[:, 0].mean() >= 20)
+
+
 def carrier(image):
     """Follow the gold bird's head above the sculpture, independent of the wing animation."""
     if getattr(image, 'shape', ()) != (720, 1280, 3):
@@ -129,7 +142,7 @@ def carrier(image):
                     continue
                 if warm.mean() < .46 and not (
                         game_lang() == 'cn' and 18 <= w <= 23 and 30 <= h <= 38
-                        and _moonlit_owl(image, x, y)):
+                        and (_moonlit_owl(image, x, y) or _stone_on_sky(below))):
                     continue
             if hits and math.dist(hits[0], (x, y)) > 4:
                 return None

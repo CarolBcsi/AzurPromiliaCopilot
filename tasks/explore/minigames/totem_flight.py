@@ -104,8 +104,11 @@ def staged_totem_flight(ui, stop, route_walk):
             or getattr(ui, '_last_fly_lip_target', None) or not _allowed(ui)):
         return None
     spec = minigame_spec(10222)
+    # 10:55 (wave 7b): with flight stamina known the route kept the plain challenge target (648.0,-257.2),
+    # this staged approach declined it, and the direct flight dropped onto the 204-211 m floor below the deck.
+    # Take either the plain target or the adjusted ledge target.
     if (not spec or spec.type != 16 or spec.target_3star_score != 17 or spec.forbid_fly or spec.forbid_mount
-            or target.position == spec.pos[:2] or target != totem_route_target(ui, spec.to_route_target())
+            or target not in (spec.to_route_target(), totem_route_target(ui, spec.to_route_target()))
             or len(spec.objects_by_tag('base')) != 1 or spec.object_world_pos(spec.objects_by_tag('base')[0]) != _BASE):
         return None
     start = ui.minimap.position

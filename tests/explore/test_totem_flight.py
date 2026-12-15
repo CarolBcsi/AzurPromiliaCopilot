@@ -90,10 +90,15 @@ def test_10222_western_field_and_eastward_drift_fit_the_ground(monkeypatch):
 @pytest.mark.parametrize('bad', [
     None, 'slide', 'stricter', 'short', 'timeout', 'global', 'weak', 'stale', 'drift', 'mounted', 'flying',
     'popup', 'special', 'locked', 'blocked', 'off_field', 'field_height', 'combat', 'wild', 'lower',
-    'unknown_height', 'nan', 'ledge', 'no_fly', 'interrupted',
+    'unknown_height', 'nan', 'ledge', 'no_fly', 'interrupted', 'grid_via', 'plain_target',
 ])
 def test_10222_recheck_both_landings_without_a_fallback_walk(monkeypatch, bad):
     ui, spec, stop = _session(monkeypatch, bad)
+    # 10:53 wave 7b: a route run arrives with a grid plan, or with the plain challenge target.
+    via = [(500., -200.)] if bad == 'grid_via' else []
+    if bad == 'plain_target':
+        stop.target = spec.to_route_target()
+        stop.position = stop.target.position
     if bad == 'stricter':
         ui.DASH_REMAIN, ui.FLY_DASH_REMAIN = 21., 90.
     original = ui.FLY_DASH_REMAIN, ui.DASH_REMAIN
@@ -137,12 +142,13 @@ def test_10222_recheck_both_landings_without_a_fallback_walk(monkeypatch, bad):
     monkeypatch.setattr(WorldCollectibles, 'route_walk', walk)
     if bad == 'interrupted':
         with pytest.raises(RuntimeError, match='interrupted'):
-            ui.route_walk([], stop)
+            ui.route_walk(via, stop)
     else:
-        expected = 'arrive' if bad in (None, 'slide', 'stricter') else 'timeout' if bad == 'timeout' else 'stuck'
-        assert ui.route_walk([], stop) == expected
+        ok = (None, 'slide', 'stricter', 'grid_via', 'plain_target')
+        expected = 'arrive' if bad in ok else 'timeout' if bad == 'timeout' else 'stuck'
+        assert ui.route_walk(via, stop) == expected
     second = bad in (None, 'slide', 'stricter', 'combat', 'wild', 'lower', 'unknown_height', 'nan', 'ledge',
-                     'no_fly', 'interrupted')
+                     'no_fly', 'interrupted', 'grid_via', 'plain_target')
     assert points == ([flight.WEST, flight.AIM] if second else [flight.WEST])
     assert (ui.FLY_DASH_REMAIN, ui.DASH_REMAIN) == original
     assert ('FLY_DASH_REMAIN' in vars(ui)) == ('DASH_REMAIN' in vars(ui)) == (bad == 'stricter')
@@ -151,7 +157,7 @@ def test_10222_recheck_both_landings_without_a_fallback_walk(monkeypatch, bad):
 
 
 @pytest.mark.parametrize('bad', [
-    'via', 'threshold', 'height', 'other', 'stale', 'original', 'jp', 'glider', 'unknown', 'gate',
+    'threshold', 'height', 'other', 'stale', 'jp', 'glider', 'unknown', 'gate',
     'roof', 'hazard', 'blocked', 'mesh', 'unconfirmed', 'lip', 'disabled', 'water', 'near', 'wrong_plane',
 ])
 def test_unverified_flight_preserves_normal_navigation(monkeypatch, bad):
