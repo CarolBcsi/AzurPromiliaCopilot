@@ -11,6 +11,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
+from assets.explore.race_result.asset import MG_RACE_CLEARED
 from assets.explore.asset import (
     MG_DRAWER_GOLD,
     MG_DRAWER_SILVER,
@@ -539,7 +540,8 @@ def _race(ui, course: Course, timer: Timer) -> bool:
                 interval = elapsed - last_time
                 last_time = elapsed
                 if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
-                    return False
+                    # The CHALLENGE CLEARED screen comes on the last pickup below three stars
+                    return index >= len(course.seeds) - 1 and ui.appear(MG_RACE_CLEARED)
                 active = _active(ui)
                 finish_pair = False
                 if not active:
@@ -802,9 +804,16 @@ def _race(ui, course: Course, timer: Timer) -> bool:
 
 
 def mount_race(ui, spec: MinigameSpec) -> str:
+    from tasks.explore.minigames.race_finish import (
+        claim_finish, pending_finish, remember_finish, resume_finish, wait_finish,
+    )
+
     course = Course.from_spec(spec)
     if not course:
         return SKIP
+    pending = pending_finish(ui, spec)
+    if pending:
+        return resume_finish(ui, spec, pending)
     if not _start(ui, spec, course):
         if not ui.is_in_main():
             ui._mg_safe_exit()
@@ -825,19 +834,10 @@ def mount_race(ui, spec: MinigameSpec) -> str:
         return FAILED
     # Collect only after all the course locations and a natural transition back to the world.
     # Exiting an unfinished race and walking to a random nearby chest is never a completion.
-    world = 0
-    for _ in ui.loop(skip_first=False, timeout=Timer(6.0)):
-        if ui.is_in_main() and not _active(ui):
-            world += 1
-            if world >= 2:
-                # The local clock includes 3-2-1 and waiting for the
-                # last HUD update. A fresh, verified top-tier drop at
-                # this finish is authoritative even across that boundary.
-                ui._mg_race_gold = None
-                result = ui._mg_claim_all_rewards(spec, require_chest=True)
-                verified_gold = ui._mg_race_gold == spec.id
-                ui._mg_race_gold = None
-                return result if finish_time <= course.gold or verified_gold else FAILED
-        else:
-            world = 0
-    return FAILED
+    if not wait_finish(ui, spec):
+        return FAILED
+    gold = finish_time <= course.gold
+    logger.info(f'T02 pl={spec.id}: finished in {finish_time:.1f}s, gold {course.gold}s')
+    remember_finish(ui, spec, gold)
+    ui._mg_dismount()
+    return claim_finish(ui, spec, gold)

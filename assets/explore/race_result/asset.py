@@ -6,6 +6,19 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/explore/race_result'
 
+# Timed mount course CHALLENGE CLEARED heading, a finish below three stars
+MG_RACE_CLEARED = Asset(
+    path=_path_, name='MG_RACE_CLEARED',
+    search=(392, 356, 928, 414),
+    match=Template.match_template_luma,
+    similarity=0.88,
+    template=lambda: (
+        Template(
+            area=(400, 364, 920, 402), color=(126, 105, 60)
+            # source='~mg_race_cleared_masked.webp'
+        ),
+    )
+)
 # Timed mount course CHALLENGE FAILED heading
 MG_RACE_FAILED = Asset(
     path=_path_, name='MG_RACE_FAILED',

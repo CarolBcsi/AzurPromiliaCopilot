@@ -86,6 +86,7 @@ def _ui():
     ui.is_flying.return_value = True
     ui.is_fly_up_locked.return_value = False
     ui.flight_stamina.return_value = None
+    ui.chest_count = 0
     return ui
 
 
