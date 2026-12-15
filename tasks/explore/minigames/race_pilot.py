@@ -266,25 +266,41 @@ def _outside(value, bounds):
 
 
 class CameraFilter:
-    """The minimap cone can misread by 60-110 degrees for a frame. Follow agreeing readings only."""
+    """
+    The minimap cone can misread by 60-110 degrees for a frame, and flip by about 180 degrees for
+    many frames while the mount hovers. Follow agreeing readings only, a jump after AGREE of them.
+    `offset` corrects a cone that the travel direction shows to be wrong.
+    """
 
     JUMP = 25.
+    AGREE = 3
 
     def __init__(self):
         self.camera = None
-        self.pending = None
+        self.pending = []
+        self.offset = 0.
 
     def update(self, reading):
         if reading is None:
             return self.camera
+        reading = (reading + self.offset) % 360
         if self.camera is None or abs(angle_diff(reading, self.camera)) <= self.JUMP:
             self.camera = reading if self.camera is None else (self.camera + angle_diff(reading, self.camera) / 2) % 360
-            self.pending = None
-        elif self.pending is not None and abs(angle_diff(reading, self.pending)) <= 15.:
-            self.camera, self.pending = reading, None
-        else:
-            self.pending = reading
+            self.pending = []
+            return self.camera
+        if self.pending and abs(angle_diff(reading, self.pending[-1])) > 15.:
+            self.pending = []
+        self.pending.append(reading)
+        if len(self.pending) >= self.AGREE:
+            self.camera, self.pending = reading, []
         return self.camera
+
+    def correct(self, error):
+        """The rider travels `error` degrees off the steered bearing: the cone is off by as much."""
+        self.offset = (self.offset + error) % 360
+        if self.camera is not None:
+            self.camera = (self.camera + error) % 360
+        self.pending = []
 
 
 def _clock_running(ui):
@@ -295,6 +311,10 @@ def _clock_running(ui):
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return False
     return re.fullmatch(r'\d{2}[:：][0-5]\d', OCR_RACE_CLOCK.ocr_single_line(image).replace(' ', '')) is not None
+
+
+# Joystick push to creep over a seed, pixels: half the walk radius
+CREEP_RADIUS = 20
 
 
 def fly_pulse(device, direction, seconds):
@@ -327,6 +347,9 @@ class Pilot:
     RANGE_NEAR = 25.
     # Longest flight-button pulse, seconds. A pulse blocks the loop, a longer gap is held across frames.
     PULSE_MAX = .35
+    # Within this planar distance of the seed every vertical move is a pulse of at most NEAR_PULSE s
+    NEAR = 8.
+    NEAR_PULSE = .6
 
     def __init__(self, ui, course, timer, stick, *, index=0, height=None):
         self.ui, self.course, self.timer, self.stick = ui, course, timer, stick
@@ -345,6 +368,9 @@ class Pilot:
         self.misses = 0
         self.stall = None
         self.stalls = 0
+        # Last steered bearing and frames travelling against it
+        self.steered = None
+        self.against = 0
         # (until, vertical input, steering offset, where it stalled) while getting free of an obstacle
         self.escape = None
         self.towards = 1
@@ -446,7 +472,7 @@ class Pilot:
                 best = score, marker
         return best[1] if best else None
 
-    def _steer_vertical(self, rise, hold=False):
+    def _steer_vertical(self, rise, hold=False, near=False):
         if not self.ui.is_flying():
             self._set_vertical(0)
             return
@@ -456,6 +482,14 @@ class Pilot:
             return
         rate = self.altitude.climb if want > 0 else self.altitude.dive
         seconds = abs(rise) / rate
+        if near and not hold and seconds >= self.frame:
+            # By the seed a held button overshot: PL20118 swung 20 m over and under its second orb on
+            # every hold, the marker out of view on most frames. Measured pulses instead.
+            self._set_vertical(0)
+            seconds = min(self.NEAR_PULSE, seconds)
+            fly_pulse(self.ui.device, want, seconds)
+            self.altitude.move(want, seconds)
+            return
         if seconds < self.frame and not hold:
             # Holding through a frame would overshoot the seed. Press for the gap, a part of it at most
             # per frame: a pulse blocks the loop, and PL10077 went from 15 m over to 20 m under its
@@ -467,10 +501,34 @@ class Pilot:
             return
         self._set_vertical(want)
 
+    def _check_cone(self, aim, speed):
+        """
+        PL20116 12:21:28 and PL12061 12:09:40: steering at the seed, the rider flew away from it at
+        5-12 m/s for 6-70 s, the marker behind it: the cone was read about 180 degrees off. Travel
+        against the steered bearing on two frames in a row corrects the camera.
+        """
+        steered, self.steered = self.steered, None
+        if steered is None or speed < 4. or abs(angle_diff(aim, steered)) > 20.:
+            self.against = 0
+            return
+        error = angle_diff(math.degrees(math.atan2(*self.velocity)) % 360, steered)
+        self.against = self.against + 1 if abs(error) > 120. else 0
+        if self.against >= 2:
+            self.against = 0
+            self.camera.correct(error)
+            logger.info(f'T02: travel {error:+.0f} deg off the steered bearing, camera corrected')
+        elif abs(error) < 40. and speed > 6. and abs(angle_diff(aim, steered)) < 8.:
+            # A straight run at speed: trim what is left of the cone error
+            self.camera.correct(.25 * error)
+        else:
+            return
+        self.stick.camera = (self.camera.camera + GotoController.CONE_OFFSET) % 360.
+
     def _steer_planar(self, here, seed, rise, now):
         planar = math.dist(here, seed[:2])
         speed = math.hypot(*self.velocity)
         aim = bearing(here, seed)
+        self._check_cone(aim, speed)
         error = angle_diff(aim, math.degrees(math.atan2(*self.velocity)) % 360) if speed > 1.5 else 0.
         if planar <= self.LEVEL + .4:
             # Over or under the seed: hold the position and fix the height
@@ -494,9 +552,14 @@ class Pilot:
             # Already on the line through the seed and at its height: keep the speed through it
             run = abs(planar * math.sin(math.radians(error))) < .8
         if climb_time > planar / 3. and planar < 6.:
-            # Far too high or low for the remaining distance. Fix the height first.
-            self.stick.release()
+            # Far too high or low for the remaining distance. Fix the height first, creeping over
+            # the seed: PL20118 12:16:38-18:31 hovered 1.9-2.3 m beside its second orb for 114 s,
+            # rising and diving through its height without a count.
             self.stall = None
+            if planar <= 1.6:
+                self.stick.release()
+            else:
+                self.stick.steer(aim, run=False, radius=CREEP_RADIUS)
             return 'lift'
         # Fixes jitter by a few decimetres: stalled is less than a metre from where it was STALL ago
         if self.stick.point is None:
@@ -510,6 +573,8 @@ class Pilot:
             aim = (aim + self.escape[2]) % 360
             run = False
         self.stick.steer(aim, run=run)
+        if self.escape is None:
+            self.steered = aim
         return 'run' if run else 'walk'
 
     def _escape(self, here, rise, now):
@@ -640,7 +705,7 @@ class Pilot:
             steer = self._escape_rise(here, seed, rise, now)
             escaping = self.escape is not None and now < self.escape[0] and bool(self.escape[1])
             mode = self._steer_planar(here, seed, rise, now)
-            self._steer_vertical(steer, hold=escaping)
+            self._steer_vertical(steer, hold=escaping, near=planar < self.NEAR)
             logger.info(f'T02 pilot {self.index}/{total} dt={dt:.2f} P={here} h={planar:.1f}m '
                         f'y={self.altitude.height:.1f} rise={rise:+.1f} '
                         f'M={None if marker is None else (marker.x, marker.y, marker.metres)} {mode} v={self.vertical}')

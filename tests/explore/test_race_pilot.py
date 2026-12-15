@@ -24,7 +24,7 @@ class Rider:
 
     def __init__(self, clock, pl, *, climb=6.5, dive=6.5, run=11., walk=4., turn=110., lag=.15,
                  frames=(.4,), pickup=1.6, seed=0, miss_first=False, eye=0., pitch=7.5, noise=.3,
-                 misread=0., held=False, wall=None):
+                 misread=0., held=False, wall=None, flip=None):
         self.clock = clock
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.climb, self.dive, self.run_speed, self.walk_speed = climb, dive, run, walk
@@ -33,6 +33,8 @@ class Rider:
         self.eye, self.pitch, self.noise, self.misread = eye, pitch, noise, misread
         # PL20134: a stick held from the countdown does nothing until it is pressed again
         self.held = held
+        # PL20116, PL12061: the cone read 180 degrees off from frame `flip` on
+        self.flip = flip
         # PL10041: a tree canopy, (x, z, radius, top), that stops planar motion under its top
         self.wall = wall
         self.pos = list(self.course.start)
@@ -41,7 +43,9 @@ class Rider:
         self.miss_first = miss_first
         self.inside = False
         self.frame = 0
-        self.camera = self.random.uniform(0, 360)
+        # The game's camera yaw. `camera` is the joystick's own idea of it, set by the pilot.
+        self.view = self.random.uniform(0, 360)
+        self.camera = self.view - 3.
         # Inputs as sent, and as the game applies them after the lag
         self.command = None
         self.lift = 0
@@ -59,11 +63,15 @@ class Rider:
         )
 
     # Joystick
-    def steer(self, angle, run=False):
+    def steer(self, angle, run=False, radius=None):
         if self.held and self.point is not None:
             return
         self.held = False
-        self.command = (angle, self.run_speed if run else self.walk_speed)
+        speed = self.run_speed if run else self.walk_speed
+        if radius is not None:
+            speed = self.walk_speed * radius / 40.
+        # The stick is pushed at a screen angle from the joystick's camera; the game turns it with its own
+        self.command = ((angle - self.camera + self.view - 3.) % 360, speed)
         self.point = angle
 
     def release(self):
@@ -138,7 +146,9 @@ class Rider:
     # Readings
     def fix(self, image, rotation=False):
         noise = self.random.uniform(-self.noise, self.noise), self.random.uniform(-self.noise, self.noise)
-        camera = self.camera
+        camera = self.view
+        if self.flip is not None and self.frame >= self.flip:
+            camera = (camera + 180.) % 360
         if self.random.random() < self.misread:
             camera = (camera + self.random.choice((-1, 1)) * self.random.uniform(60, 110)) % 360
         return SimpleNamespace(position=(self.pos[0] + noise[0], self.pos[1] + noise[1]), plane=100000,
@@ -149,7 +159,7 @@ class Rider:
         if self.count >= len(self.course.seeds):
             return []
         seed = self.course.seeds[self.count]
-        yaw = math.radians(self.camera)
+        yaw = math.radians(self.view)
         eye = self.pos[0] - 6. * math.sin(yaw), self.pos[1] - 6. * math.cos(yaw), self.pos[2] + self.eye
         dx, dz, dy = (s - e for s, e in zip(seed, eye))
         forward = dx * math.sin(yaw) + dz * math.cos(yaw)
@@ -316,5 +326,21 @@ def test_pilot_gets_over_a_canopy_on_the_way(fly, pl, seed, above):
     # Half way between two seeds, up to a few metres over the higher one
     wall = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 3., max(a[2], b[2]) + above)
     rider, result, _ = fly(pl, wall=wall)
+    assert result
+    assert rider.count == len(rider.course.seeds)
+
+
+@pytest.mark.parametrize('pl', [20116, 12061, 10107, 20041])
+def test_pilot_corrects_a_cone_read_the_wrong_way_round(fly, pl):
+    # From the 10th frame to the end the minimap cone says the camera looks the other way
+    rider, result, _ = fly(pl, flip=10)
+    assert result
+    assert rider.count == len(rider.course.seeds)
+
+
+@pytest.mark.parametrize('pl', [20118, 12061, 10107])
+def test_pilot_settles_on_the_seed_height_with_a_fast_unknown_climb(fly, pl):
+    # PL20118: climbing and diving much faster than assumed overshot by 20 m on every hold
+    rider, result, _ = fly(pl, climb=12., dive=12.)
     assert result
     assert rider.count == len(rider.course.seeds)

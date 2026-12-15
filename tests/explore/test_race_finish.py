@@ -1,4 +1,5 @@
 """T02 finish: the world after the last pickup, the CLEARED screen, and finish chests left for a later visit."""
+import math
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -200,4 +201,47 @@ def test_failed_start_away_from_the_sign_does_not_fly_to_the_finish(monkeypatch)
     _at_sign(ui, spec, monkeypatch)
     ui.minimap.update.return_value = SimpleNamespace(position=(0., 0.), local=True, similarity=.95, inlier=.8)
     assert race.mount_race(ui, spec) == FAILED
+    ui._mg_move_to.assert_not_called()
+
+
+@pytest.mark.parametrize('tag', ['chest_2', 'chest_0'])
+def test_race_chest_without_a_row_is_faced_from_the_free_side(tag):
+    # PL12081 11:38:55: beside the gold chest, facing away, no row; PL10077 12:15: on the bronze lid
+    from tasks.explore.minigames import rewards
+
+    spec = minigame_spec(12081)
+    pos = spec.object_world_pos(spec.objects_by_tag(tag)[0])
+    others = [spec.object_world_pos(o)[:2] for o in spec.objects_by_tag('chest_2', 'chest_1', 'chest_0')
+              if spec.object_world_pos(o) != pos]
+    ui = MagicMock()
+    ui.chest_count = 0
+    ui._mg_move_to.return_value = True
+    ui.is_in_main.return_value = True
+    ui.is_field_combat.return_value = False
+    ui.appear.return_value = False
+    # Arrived on the side away from the other tiers, as open_reward walks there for gold
+    ring = [(pos[0] + 1.2 * math.cos(i * math.pi / 12), pos[1] + 1.2 * math.sin(i * math.pi / 12)) for i in range(24)]
+    here = max(ring, key=lambda p: min(math.dist(p, other) for other in others))
+    ui.minimap.position = here
+    ui.minimap.update.return_value = SimpleNamespace(position=here, similarity=.95, inlier=.8)
+    ui.loop.side_effect = lambda **kw: iter(range(3))
+    ui.interact_rows.return_value = []
+    ui.interact_until_gone.side_effect = [False, True]
+    assert rewards.open_reward(ui, spec, tag)
+    side = ui._mg_move_to.call_args.args[1]
+    assert abs(math.dist(side[:2], pos[:2]) - 1.4) < .01
+    assert min(math.dist(side[:2], other) for other in others) > 2.
+    ui._mg_face_nearby.assert_called_once_with(pos)
+
+
+def test_race_chest_retry_stops_on_a_popup():
+    from tasks.explore.minigames import rewards
+
+    spec = minigame_spec(12081)
+    ui = MagicMock()
+    ui.is_in_main.return_value = True
+    ui.is_field_combat.return_value = False
+    ui.appear.side_effect = lambda button, **kw: button is rewards.POPUP_CONFIRM
+    pos = spec.object_world_pos(spec.objects_by_tag('chest_1')[0])
+    assert not rewards._face_race_chest(ui, spec, 'chest_1', pos)
     ui._mg_move_to.assert_not_called()
