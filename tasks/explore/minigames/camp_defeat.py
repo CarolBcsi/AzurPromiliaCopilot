@@ -46,6 +46,8 @@ CLOSE_READ = 5.
 SEARCH = ((6., 0.), (0., 6.), (-6., 0.), (0., -6.))
 # Metres from the chest beyond which an answering bout first goes back to it
 FIGHT_FROM = 6.
+# Metres a patrol search point's floor may be from the spawn's height
+FLOOR_M = 1.5
 # Walks back to the camp after a bout that carried the character farther than CATCH_FROM, up to this far
 RETURNS = 3
 RETURN_FROM = 45.
@@ -186,10 +188,12 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
                 # PL20307 12-15 16:34 (no deer in six looks from the chest) and PL20288 16:32-16:33 (sealed after two
                 # bouts, nobody in view): the guards wander their patrol out of sight behind trees and rocks. Walk
                 # around the spawn at PATROL_M before giving up, looking around at each point
-                if searched < len(SEARCH):
+                point = None
+                while searched < len(SEARCH) and point is None:
                     dx, dz = SEARCH[searched]
                     searched += 1
-                    point = (guard[0] + dx, guard[1] + dz, guard[2])
+                    point = _search_point(ui, spec, guard, dx, dz)
+                if point is not None:
                     logger.info(f'T12 pl={spec.id}: no guard in view, searching the patrol at {point[:2]} '
                                 f'({searched}/{len(SEARCH)})')
                     ui._mg_move_to(spec.plane, point, threshold=1.5, speed='walk', allow_fly=False, timeout=12.)
@@ -245,6 +249,29 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
     if not bouts:
         return None
     return _open_after(ui, spec, reward, bouts, deadline)
+
+
+def _search_point(ui, spec, guard, dx, dz):
+    """
+    A patrol point around the spawn on the chest's own floor, None if there is none.
+
+    PL20290 12-16 07:29-07:31: one search point lay off the chest's terrace; back from it the walk to the chest stuck
+    at 13 m three times and the visit failed. Only points with a single dry floor within FLOOR_M of the spawn's height
+    are walked to.
+    """
+    from tasks.explore.minigames.stronghold import _dry_height
+
+    point = (guard[0] + dx, guard[1] + dz, guard[2])
+    if not ui._has_nav_context():
+        return point
+    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return point
+    y = _dry_height(mesh, point[:2])
+    if y is None or abs(y - guard[2]) > FLOOR_M:
+        logger.info(f'T12 pl={spec.id}: patrol point {point[:2]} is off the camp floor ({y}), not searched')
+        return None
+    return point[0], point[1], y
 
 
 def _close_in(ui, spec, reader, corridor, reading):

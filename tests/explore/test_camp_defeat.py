@@ -56,6 +56,7 @@ def _camp(monkeypatch, pl=20288, readings=(), results=('win',), special=None, ch
     ui._mg_move_to = Mock()
     ui.catch = Mock()
     ui.follower_state = Mock(return_value='out')
+    ui._has_nav_context = lambda: False
     ui.follower_set = Mock(return_value=True)
     queue = list(results)
 
@@ -166,6 +167,19 @@ def test_no_guard_in_view_leaves_the_ordinary_approach(monkeypatch):
     guard = camp[4]
     walks = [c.args[1][:2] for c in camp[0]._mg_move_to.call_args_list]
     assert walks == [(guard[0] + dx, guard[1] + dz) for dx, dz in camp_defeat.SEARCH]
+
+
+def test_patrol_points_off_the_camp_floor_are_not_searched(monkeypatch):
+    # PL10311: 6 m east of the spawn the only floor is 146.3 m, 41 m above the 105.2 m camp.
+    from tasks.map.route.walk import load_walk
+
+    camp = _camp(monkeypatch, pl=10311)
+    ui, spec, guard = camp[0], camp[1], camp[4]
+    ui._has_nav_context = lambda: True
+    ui.nav_walk = lambda plane=None: load_walk(spec.plane)
+    assert camp_defeat._search_point(ui, spec, guard, 6., 0.) is None
+    point = camp_defeat._search_point(ui, spec, guard, 0., 6.)
+    assert point is not None and abs(point[2] - guard[2]) <= camp_defeat.FLOOR_M
 
 
 def test_plates_without_a_tag_count_only_in_the_spawn_corridor(monkeypatch):

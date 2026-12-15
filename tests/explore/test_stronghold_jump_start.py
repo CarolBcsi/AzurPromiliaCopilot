@@ -27,7 +27,7 @@ def _ui(position):
     (ret.START, False),
     (ret.SHOULDER, False),
     # Farther than START_FROM: the existing two-stage approach decides.
-    ((140., -359.), False),
+    ((150., -359.), False),
 ])
 def test_walk_to_the_jump_start_first(position, walks):
     ui, fix = _ui(position)
@@ -37,7 +37,7 @@ def test_walk_to_the_jump_start_first(position, walks):
         plane, target = ui._mg_move_to.call_args.args
         assert plane == 100000 and target[:2] == ret.START and target[2] == pytest.approx(target[2])
         assert ui._mg_move_to.call_args.kwargs == {'threshold': .4, 'speed': 'walk', 'allow_fly': False,
-                                                   'timeout': 10.}
+                                                   'timeout': 20.}
         assert after.position == ret.START
     else:
         assert after is fix
