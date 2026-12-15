@@ -122,6 +122,7 @@ def test_third_switch_keeps_the_blue_frame_before_exactly_one_press(monkeypatch)
     ui.device.image = _surface()
     board._inspect_object = Mock(return_value=True)
     board._walk = Mock(return_value=False)  # stopped short of the side stance: inspected read
+    ui.minimap.position = (897.9, -20.)
 
     def press(*args, **kwargs):
         ui.device.image[:] = 0

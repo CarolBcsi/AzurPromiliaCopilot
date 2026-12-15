@@ -169,7 +169,7 @@ def approach_flank(here, step):
     return (sx + side * dz * scale, sz - side * dx * scale, y)
 
 
-def gap_stance(here, step, tablets):
+def gap_stance(here, step, tablets, raised=()):
     """Shift the stance away from a second tablet immediately behind the push."""
     box = step['box_pos']
     sx, sz, _ = step['stand_pos']
@@ -188,8 +188,24 @@ def gap_stance(here, step, tablets):
     for sign in (-1, 1):
         pose = x + 1.38 * ux - sign * .72 * uz, z + 1.38 * uz + sign * .72 * ux, y
         if all(math.dist(p[:2], pose[:2]) > 1.70 for p in others):
-            options.append(pose)
-    return min(options, key=lambda p: math.dist(here, p[:2]) if here else 0., default=None)
+            # 23:07:38: walking into the slot between the two stones from its blocked side stuck 1.2 m short.
+            # Prefer the side whose mouth is open, then the nearer one.
+            mouth = slot_mouth(step, pose)
+            closed = any(math.dist(p[:2], mouth[:2]) < 1.8 for p in [*others, *raised])
+            options.append(((closed, math.dist(here, pose[:2]) if here else 0.), pose))
+    return min(options)[1] if options else None
+
+
+def slot_mouth(step, pose):
+    """The open end of the slot between the two stones, 2.4 m out from its axis on the side of `pose`."""
+    x, z, y = step['box_pos']
+    sx, sz, _ = step['stand_pos']
+    length = math.hypot(sx - x, sz - z)
+    ux, uz = (sx - x) / length, (sz - z) / length
+    ax, az = x + 1.6 * ux, z + 1.6 * uz
+    px, pz = pose[0] - (x + 1.38 * ux), pose[1] - (z + 1.38 * uz)
+    side = math.hypot(px, pz) or 1.
+    return ax + 2.4 * px / side, az + 2.4 * pz / side, y
 
 
 def around(here, end, blockers, clearance=1.5):
@@ -476,7 +492,13 @@ class MonumentSquare:
             started = start_from_east(self, step)
             if started is not None:
                 return started
-        offset = gap_stance(ui.minimap.position, step, self.tablets)
+        offset = gap_stance(ui.minimap.position, step, self.tablets, self.raised)
+        if offset and click and actions == PUSH:
+            # Enter the slot from its open mouth, straight along it, never across a stone's corner.
+            mouth = slot_mouth(step, offset)
+            logger.info(f'T13 pl={self.spec.id}: into the slot from its mouth {mouth[:2]}')
+            for via in (*around(ui.minimap.position, mouth, [*self.tablets, *self.raised]), mouth):
+                self._walk(via, threshold=.5)
         # If outside interaction range, close the gap along the same axis. Never walk onto the
         # centre of the tablet: that can put the player on the wrong side of it.
         for scale in ((1.0, .9) if offset else (1.0, .8, .7)):
@@ -723,7 +745,21 @@ class MonumentSquare:
                     return False
         # PL20385 at (122.12,1224.23): the walk stopped 1.82 m short.
         # The orange top and the exact 按压 row remained visible.
-        arrived = west or (self._walk(stance, threshold=.5) if stance else self._walk(point, threshold=1.5))
+        if west:
+            arrived = True
+        elif stance:
+            # 23:09:33: the walk coasted 0.7 m past the stance onto the lowered pillar, 0.95 m from its centre,
+            # where no 按压 shows. Walk back out once; the way out coasts away from the pillar.
+            arrived = False
+            for _ in range(2):
+                walked = self._walk(stance, threshold=.5)
+                here = self.ui.minimap.position
+                gap = math.dist(here, point[:2]) if here is not None else None
+                if (gap is None or gap >= 1.05) and (walked or (gap is not None and gap <= 2.3)):
+                    arrived = True
+                    break
+        else:
+            arrived = self._walk(point, threshold=1.5)
         if not arrived or west or self._check_ring(point):
             if not self._inspect_object(point, PRESS, before=before):
                 if self.spec.id == 20388 and before and game_lang() == 'cn':

@@ -173,9 +173,11 @@ def walk_waterfall_entry(ui, via, stop, route_walk):
         return outcome
     ui._mg_dismount()
     here = walk_bank_steps(ui, target, walk)
+    fought = False
     for bout in range(3):
         if here != 'combat':
             break
+        fought = True
         # 06:23:32 and 21:50:23: the cage guards come out to the bank and attack, before the
         # rescue objectives show. Fight them here, then take the checked bank steps again.
         # 14:13:22: after a won bout another guard's bar showed by the cage. Fight again, locked on.
@@ -185,6 +187,15 @@ def walk_waterfall_entry(ui, via, stop, route_walk):
             return 'stuck'
         ui._mg_dismount()
         here = walk_bank_steps(ui, target, walk)
+    if fought and here in ('stuck', 'timeout') and ui.is_in_main() and ui.field_special_kibo() is None:
+        # 23:20:04: after the won bank fight the hand-pulsed bank steps stopped 'stuck' at (-123.46, 146.23),
+        # 7.8 m short of the trigger on the same bank. Finish with the navigator at walking speed.
+        position = ui.minimap.position
+        if position is not None and math.dist(position, trigger) <= 12. and _bank_layer(walk.mesh, position, bank_y):
+            logger.info(f'T28 pl=20401: bank steps {here} at {position}, walking to the trigger')
+            ui._mg_move_to(target.plane, (*trigger, bank_y), speed='walk', threshold=1.5, allow_fly=False,
+                           timeout=15.)
+            here = ui.minimap.position or here
     if isinstance(here, str):
         return here
     if math.dist(here, stop.position) <= ui.route_threshold(stop) and math.dist(here, trigger) <= 3.6:
