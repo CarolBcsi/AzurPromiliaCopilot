@@ -332,6 +332,9 @@ def _start(ui, spec, dummy):
     empty = 0
     previous = None
     actions = ('修复', '修复稻草人', '守护稻草人', '调查', '坚守之志', '开始挑战')
+    # 20351 12:05: no scarecrow and a 宝箱 row with the chest marker 3 m away, on every read. The defence is
+    # over and its chest is out: claim it instead of waiting for an investigation that no longer exists.
+    chest = actions + ('宝箱',)
     for _ in ui.loop(skip_first=False, timeout=Timer(12., count=6)):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
@@ -356,9 +359,12 @@ def _start(ui, spec, dummy):
 
             if (meadow_plate if spec.id == 20393 else wheat_plate)(ui.device.image):
                 return SKIP
-        row = find_safe_interact_row(ui.device.image, keywords=actions)
-        name = row[0] if row and row[0] in actions else None
+        row = find_safe_interact_row(ui.device.image, keywords=chest)
+        name = row[0] if row and (row[0] in actions or row[0] == '宝箱') else None
         if name and previous == name:
+            if name == '宝箱':
+                logger.info(f'T23 pl={spec.id}: the defence chest is out, no scarecrow to investigate')
+                return 'chest'
             logger.info(f'T23 pl={spec.id}: {name}')
             ui.device.click(row[1])
             return 'triggered'
@@ -368,8 +374,12 @@ def _start(ui, spec, dummy):
                 from tasks.explore.minigames.scarecrow_entry import face_and_verify
 
                 result = face_and_verify(ui, spec, dummy, here)
-                if result is not None:
+                if result == 'triggered' or result == SKIP:
                     return result
+                if result is not None:
+                    # 20396 12:06: the strict northwest check refused at 1.6 m (wild birds perched on the post) and
+                    # ended the challenge. Fall back to the ordinary turn and step-in instead.
+                    logger.info(f'T23 pl={spec.id}: northwest entry check {result}, facing the post instead')
             ui._mg_face_nearby(dummy)
             faced = True
         elif empty >= 5 and faced and not stepped:
@@ -490,6 +500,8 @@ def defend_scarecrow(ui, spec):
     state = _start(ui, spec, anchor)
     if state in (FAILED, SKIP):
         return state
+    if state == 'chest':
+        return DONE if open_reward(ui, spec, 'chest') else FAILED
     names = attacker_names()
     plan = GuardPlan(spec.id, GUARD_MODE.get(spec.id, 'hold'), anchor, spawns, interval)
     logger.info(f'T23 pl={spec.id}: defence mode {plan.mode}')
