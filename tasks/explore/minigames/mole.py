@@ -488,6 +488,7 @@ def _play(ui, spec, holes, stance=None):
     strikes = 0
     # Since when a kibo plate, an enemy bar, a mount or a flight shows
     blocked = None
+    landing = None
     plate = False
     plates_due = 0.
     next_sample = time.monotonic() + 4.
@@ -548,6 +549,11 @@ def _play(ui, spec, holes, stance=None):
         if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or fix.camera is None
                 or not getattr(fix, 'local', True) or getattr(fix, 'plane', spec.plane) != spec.plane):
             continue
+        if landing is not None:
+            # Where the run and the dash ended, to tune them
+            logger.info(f'T24 pl={spec.id}: after the strike {math.dist(fix.position, landing[:2]):.1f}m '
+                        f'from the hole')
+            landing = None
         if ui.field_special_kibo() is not None or _close_plate(image):
             return SKIP
         # The plate search took 262 ms a frame (12055 16:11, a frame every 0.5-0.8 s): look every 0.6 s
@@ -617,6 +623,7 @@ def _play(ui, spec, holes, stance=None):
                         f'(cone {angle_diff(bearing(fix.position, hole), camera):+.0f}°)')
             run_and_strike(ui.device, heading, dist)
             struck = time.monotonic(), hole
+            landing = hole
             strikes += 1
             cone.reset()
             hold.away()

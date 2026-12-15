@@ -43,9 +43,9 @@ def _device(monkeypatch):
     return SimpleNamespace(commands=[], stuck_record_clear=lambda: None)
 
 
-@pytest.mark.parametrize('dist, press', [(1.5, 0.), (2.5, 0.), (4.86, .55), (7., 1.06)])
+@pytest.mark.parametrize('dist, press', [(1.5, 0.), (2.5, 0.), (3.2, .16), (4.86, .08), (5.5, .24)])
 def test_run_press_ends_short_of_the_mole(dist, press):
-    # The release coasts 1.5 m on, the run stops 1 m before the mole
+    # The release coasts 1.5 m on, a dash from 3.5 m on adds 2 m, the run stops 1 m before the mole
     assert stance.run_press(dist) == pytest.approx(press, abs=.01)
 
 
@@ -53,10 +53,12 @@ def test_a_far_mole_is_one_run_then_the_attack(monkeypatch):
     device = _device(monkeypatch)
     stance.run_and_strike(device, 90., 4.86)
     moves = [c for c in device.commands if c[0] == 'move']
-    # Pushed to the run radius to the right, held for 0.55 s, released before the attack taps
+    # Pushed to the run radius to the right, a dash, held for 0.08 s, released before the attack tap
     assert moves[-1][2:] == (200 + 85, 533)
-    assert ('wait', 555) in device.commands
-    attack = [c for c in device.commands if c[0] == 'down' and c[1] == 0]
+    assert ('wait', 85) in device.commands
+    taps = [c for c in device.commands if c[0] == 'down' and c[1] == 0]
+    assert taps[0][2:] == (1030, 662)
+    attack = taps[1:]
     # One tap: a second one landed on the decoy beside the stance (12055 16:11, -2)
     assert [c[2:] for c in attack] == [(1023, 530)]
     assert device.commands.index(attack[0]) > device.commands.index(('up', 1))
@@ -118,8 +120,8 @@ def test_no_stance_without_ground(monkeypatch):
     assert stance.plan_stance(SimpleNamespace(mesh=None), (0., 0.), [(-2., 6., 0.), (2., 6., 0.)]) is None
 
 
-# Within reach (2.5-7 m) one view holds two of the holes spread around the signs of 20015, 20016 and 20268
-@pytest.mark.parametrize('pl, least', [(12055, 4), (12056, 4), (20015, 2), (20016, 2), (20267, 3), (20268, 2),
+# Within reach (2.5-6 m) one view holds two or three holes
+@pytest.mark.parametrize('pl, least', [(12055, 3), (12056, 3), (20015, 2), (20016, 2), (20267, 2), (20268, 2),
                                        (20505, 3)])
 def test_every_mole_field_has_a_stance_on_its_navmesh(pl, least):
     spec = minigame_spec(pl)
