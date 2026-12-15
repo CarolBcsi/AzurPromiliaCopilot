@@ -496,6 +496,17 @@ def _flight(ui):
     ui._mg_chick_flew = True
 
 
+def _phases(ui, seconds, lifted):
+    """The pickup loop, and 10 s more once after a hop or lift inside it.
+
+    Wave 9 20010 13:20:08: the lift came 12 s into a 16 s pickup and the loop
+    ended 4 s later on the roof, before a single airborne stride.
+    """
+    yield from ui.loop(skip_first=False, timeout=seconds)
+    if lifted():
+        yield from ui.loop(skip_first=False, timeout=10.)
+
+
 def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), remaining=(),
              airborne=False, same_column=False, previous_fix=None, rising=False, camera_check=None,
              first_flight=None, hovering=False, course=None):
@@ -550,7 +561,8 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
     # ordinary strides at the observed airborne speed with a slow HUD.
     transfer = bool(collected and previous_fix is not None
                     and math.dist(previous_fix.position, target[:2]) > 18.)
-    for _ in ui.loop(skip_first=False, timeout=32. if courtyard else 24. if via or transfer else 16.):
+    lifted = None
+    for _ in _phases(ui, 32. if courtyard else 24. if via or transfer else 16., lambda: lifted):
         if budget.reached() or ui.appear(POPUP_CONFIRM):
             return None
         if settling is not None and not settling.reached():
@@ -780,16 +792,23 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             # PL10104 09:59-10:00: six seeds on the platform 4.5 m above the ring,
             # each walk stalled against its side. PL20010 12:46: the low roof
             # against the wall under the 216 m row. Take off once at the edge.
-            if (blocked >= 2 and not wall_lift and not waypoints and target[2] >= height + 2.5 and gap <= 6.
+            # Wave 9: 20011 13:17:11 stood in the fenced pen under the pergola, 10104 13:24:14
+            # behind Guagua and the balcony rail; every stride moved 0 m. Hop once on any stall.
+            if (blocked >= 2 and not wall_lift
                     and not (first_seed or courtyard or ledge or west or roof or descending)):
                 if budget.reached() or not ui.appear(CHICK_FLIGHT):
                     return None
-                logger.info(f'T05 pl={spec.id}: blocked {gap:.2f}m below {target} at {fix.position}, '
-                            f'lift over the edge')
+                if not waypoints and target[2] >= height + 2.5 and gap <= 6.:
+                    logger.info(f'T05 pl={spec.id}: blocked {gap:.2f}m below {target} at {fix.position}, '
+                                f'lift over the edge')
+                else:
+                    logger.info(f'T05 pl={spec.id}: held at {fix.position} on the way to {aim}, hop over it')
                 _flight(ui)
                 wall_lift = True
                 blocked, origin, last = 0, None, None
                 speed = 2.7
+                pulses = 0
+                lifted = True
                 settling = Timer(1.6).start()
                 continue
             if blocked >= 2:

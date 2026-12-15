@@ -298,8 +298,9 @@ def test_one_fold_through_a_lower_column_after_a_lift(monkeypatch, clock, hoveri
 
 @pytest.mark.parametrize('target, lifts', [
     ((549.623, -286.203, 218.185), 1),
-    ((549.5, -291.13, 223.45), 0),
-    ((542.59, -287.89, 213.69), 0),
+    # Wave 9 (20011 pen, 10104 balcony): a stall towards any seed now hops once
+    ((549.5, -291.13, 223.45), 1),
+    ((542.59, -287.89, 213.69), 1),
 ])
 def test_one_lift_at_the_platform_edge(monkeypatch, clock, target, lifts):
     # PL10104 09:59:46-50: 8/19 on the ring at 213.69 m, two strides stalled at the platform side.
@@ -331,3 +332,23 @@ def test_one_lift_at_the_platform_edge(monkeypatch, clock, target, lifts):
     result = chick._pick_up(ui, spec, target, 19, 8, 213.69, chick.Timer(150).start(), remaining=[target])
     assert flown == [chick.CHICK_FLIGHT] * lifts
     assert result == (9 if lifts else None)
+
+
+def test_a_late_lift_gets_ten_more_seconds(monkeypatch, clock):
+    # PL20010 13:20:08: the lift came 12 s into the 16 s pickup
+    from tests.explore.test_minigame_chick import _transformed
+
+    ui = _transformed()
+    calls = []
+
+    def loop(**kw):
+        calls.append(kw['timeout'])
+        yield None
+
+    ui.loop.side_effect = loop
+    lifted = False
+    phases = chick._phases(ui, 16., lambda: lifted)
+    next(phases)
+    lifted = True
+    assert list(phases) == [None] and calls == [16., 10.]
+    assert list(chick._phases(ui, 16., lambda: False)) == [None] and calls == [16., 10., 16.]
