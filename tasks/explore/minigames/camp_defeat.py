@@ -30,12 +30,15 @@ from tasks.explore.minigames.camp_labels import CONFIRMED, EMPTY, CampLabels
 from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
-# Bouts per visit, provoked or answering the guards, and seconds of one
+# Provoked bouts per visit (answering ones last while the guards attack), and seconds of one
 BOUTS = 4
 BOUT_SECONDS = 90.
 # Camera steps of the look for guards out of view, degrees, and how many (one full turn)
 LOOK_STEP = 60.
 LOOK_STEPS = 6
+# Walks back to the camp after a bout that carried the character farther than CATCH_FROM, up to this far
+RETURNS = 3
+RETURN_FROM = 45.
 # Seconds a clear special-kibo scan (census and big map) covers the following bouts
 SCAN_FRESH = 60.
 # Screen px per radian of the camera (tasks/kibo/kibo.py FOCAL_PX)
@@ -81,11 +84,22 @@ def defeat_camp_guards(ui, spec, roster, reward, guard, deadline):
     from tasks.explore.minigames.challenge_plates import challenge_gate
 
     with challenge_gate(ui, spec) as gate:
-        gate.corridor = lambda plate: in_corridor(ui, spec, guard, plate)
-        return _defeat(ui, spec, roster, reward, guard, deadline, gate)
+        # The corridor picks what may be provoked (read_guards). Inside the fight an untagged "plate" does not block,
+        # as in T03 / T29: PL20288 12-15 11:45-11:47 paused four times on .70-.71 hits that were the follower's glow
+        # outline, background and HUD edges, and the first bout ran into its 90 s timeout
+        corridor = lambda plate: in_corridor(ui, spec, guard, plate)  # noqa: E731
+        # The follower kibo is put away for the visit, its glow outline was taken for a plate
+        follower = ui.follower_state()
+        if follower == 'out':
+            ui.follower_set(False)
+        try:
+            return _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor)
+        finally:
+            if follower == 'out' and ui.is_in_main():
+                ui.follower_set(True)
 
 
-def _defeat(ui, spec, roster, reward, guard, deadline, gate):
+def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
     from tasks.explore.minigames.camps import _position
 
     reader = CampLabels(roster)
@@ -93,9 +107,9 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate):
         return FAILED
     logger.info(f'T12 pl={spec.id}: {roster.members} passive wild kibo guard the chest, defeating them; '
                 f'chest {chest_state(ui)}')
-    bouts = turns = closer = 0
+    bouts = provoked = turns = closer = returns = 0
     scanned = None
-    while bouts < BOUTS and time.monotonic() < deadline - 20.:
+    while time.monotonic() < deadline - 20.:
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
         # Live 08:51:39: the first fix after the star-link HUD closed was unreadable. Give it three frames
@@ -106,6 +120,14 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate):
                 break
             ui._mg_settle(.5)
             ui.device.screenshot()
+        if (here is not None and bouts and returns < RETURNS
+                and CATCH_FROM < math.dist(here, guard[:2]) <= RETURN_FROM):
+            # PL20307 11:51:32: the bout carried the character 29 m off after a fleeing deer
+            returns += 1
+            logger.info(f'T12 pl={spec.id}: back to the camp from {here} ({returns}/{RETURNS})')
+            ui._mg_move_to(spec.plane, reward, threshold=2., speed='run', allow_fly=False, timeout=25.)
+            turns = 0
+            continue
         if here is None or math.dist(here, guard[:2]) > CATCH_FROM:
             logger.info(f'T12 pl={spec.id}: no position within {CATCH_FROM:.0f} m of the guards ({here})')
             return FAILED
@@ -113,7 +135,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate):
             ui.joystick.camera_turn(LOOK_STEP)
         elif math.dist(here, guard[:2]) > 1.:
             ui.camera_set(bearing(here, guard), threshold=20, trials=2)
-        reading = read_guards(ui, reader, corridor=gate.corridor)
+        reading = read_guards(ui, reader, corridor=corridor)
         if reading.status == COMBAT:
             # PL20288 10:20:31 / 10:20:57: after bout 1 the Lv.68 蓝羽西格尼 ELITE kept attacking (HP 4887 -> 3736),
             # the reading came back unknown, a walk to the spawn ran through the fight and the visit was left.
@@ -125,6 +147,9 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate):
             outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline)
             if outcome is not None:
                 return outcome
+            # PL20288 11:46-11:47: three answering bouts came back 'win' with the Lv.68 ELITE still fighting at 75 %,
+            # and the old limit of four bouts ended the visit at a sealed chest. Answering bouts last while the
+            # guards attack and time remains
             continue
         if reading.status == EMPTY:
             if turns >= LOOK_STEPS:
@@ -151,15 +176,18 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate):
             # view. Read again, looking around as needed, while the scan stays fresh
             turns = 0
             continue
+        if provoked >= BOUTS:
+            break
         turns = 0
         bouts += 1
+        provoked += 1
         # The guards' plates are attackers from now on, any other kibo's keeps every check (challenge_plates.py)
         gate.confirmed = True
         fix = ui.minimap.update(ui.device.image, rotation=False)
         target = max(reading.guards, key=lambda tag: tag[4])
         if fix.camera is not None:
             ui.camera_set(tag_bearing(fix.camera, target[2:]), threshold=10, trials=2)
-        logger.info(f'T12 pl={spec.id}: guards {[tag[:2] for tag in reading.guards]}, bout {bouts}/{BOUTS}')
+        logger.info(f'T12 pl={spec.id}: guards {[tag[:2] for tag in reading.guards]}, provoked bout {provoked}/{BOUTS}')
         outcome = _bout(ui, spec, bouts, provoke=True, deadline=deadline)
         if outcome is not None:
             return outcome

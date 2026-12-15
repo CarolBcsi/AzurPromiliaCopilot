@@ -462,7 +462,14 @@ def _claim(ui, spec, target, groups):
             fix = returned
     # PL11021: the detour around a tree ended 6m from the treasure, after spending
     # the whole timeout walking to the first bend. Approach the nest in two stages.
-    if math.dist(fix.position, point[:2]) > 8.:
+    jump_start = False
+    if spec.id == 11020 and game_lang() == 'cn':
+        from tasks.explore.minigames.stronghold_return import START, START_FROM
+
+        # 12-15 11:53:30: the run to the nest crossed the branch jump, reached the nest at (118.69, -358.23) and ran
+        # on off the branch to (121.65, -361.16). Within reach of the jump start the verified jump is the only way.
+        jump_start = math.dist(fix.position, START) <= START_FROM
+    if math.dist(fix.position, point[:2]) > 8. and not jump_start:
         ui._mg_move_to(spec.plane, point, threshold=3.0, speed='run', allow_fly=False, timeout=24.)
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or _combat(ui):
             return FAILED
