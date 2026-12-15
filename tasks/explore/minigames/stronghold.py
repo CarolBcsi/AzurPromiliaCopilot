@@ -894,6 +894,10 @@ def _clear_stronghold(ui, spec):
             paused = 0
         if glow is None:
             state = _objectives(ui, spec, len(guards))
+            gate = getattr(ui, '_mg_plate_gate', None)
+            if gate is not None and state is not None:
+                # Two objective reads confirm the challenge for FieldCombat's plate checks too
+                gate.hud(True)
         else:
             raw = []
             state = progress(ui, len(guards), spec, raw)
