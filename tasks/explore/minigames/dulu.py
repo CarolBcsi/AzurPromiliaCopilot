@@ -185,9 +185,10 @@ def _track(markers, position, camera, expected, *, seen=None, pen=None):
         # Wave 7b 20003 11:03:19-26: the approach route passed 2 m from the second
         # Dulu, it ran 11.6 m off its spawn and stood 18 m away. Any Dulu brought
         # in counts, so take the one clearly nearest marker within 20 m.
-        near = sorted((m.distance, m) for m in markers if not m.side and 2 <= m.distance <= 20)
-        if near and (len(near) == 1 or near[1][0] - near[0][0] >= 4):
-            point = _herd_position(near[0][1], position, camera, reach=20)
+        # Live 18:23:20-31 20113: the second Dulu had gone to 26 m (next marker 44 m).
+        near = sorted((m for m in markers if not m.side and 2 <= m.distance <= 30), key=lambda m: m.distance)
+        if near and (len(near) == 1 or near[1].distance - near[0].distance >= 4):
+            point = _herd_position(near[0], position, camera, reach=30)
             if point:
                 return point, None
     if not visible and edges:
