@@ -225,6 +225,11 @@ def test_11020_short_bounded_steps_once_over_the_gap_then_the_real_claim(monkeyp
         ui._mg_move_to.assert_called_once()
         assert ui._mg_move_to.call_args.kwargs == {'threshold': .65, 'speed': 'walk', 'allow_fly': False,
                                                    'timeout': 15.}
+    elif bad == 'egg':
+        # 12-15 21:53:19: a landing beside the egg is a landing; one short walk on the nest to the standing point
+        ui._mg_move_to.assert_called_once()
+        assert ui._mg_move_to.call_args.kwargs == {'threshold': .5, 'speed': 'walk', 'allow_fly': False,
+                                                   'timeout': 6.}
     else:
         ui._mg_move_to.assert_not_called()
     ui._goto_fly.assert_not_called()

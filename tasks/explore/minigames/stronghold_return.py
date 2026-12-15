@@ -43,8 +43,8 @@ def _surface(mesh, p, bank):
     return upper[0][0]
 
 
-def _clear(ui, p):
-    return (all(map(math.isfinite, p)) and math.dist(p, _EGG) > 1.3
+def _clear(ui, p, egg=1.3):
+    return (all(map(math.isfinite, p)) and math.dist(p, _EGG) > egg
             and math.dist(p, (124.8, -362.)) >= 2.4 and math.dist(p, (127.1, -363.7)) >= 4.
             and not ui.nav_gate_at(100000, p))
 
@@ -75,9 +75,10 @@ def _stop(ui, deadline):
     return None
 
 
-def _local(ui, fix):
+def _local(ui, fix, egg=1.3):
     return (fix.plane == 100000 and fix.local and fix.position is not None and fix.camera is not None
-            and math.isfinite(fix.camera) and fix.similarity >= .68 and fix.inlier >= .42 and _clear(ui, fix.position))
+            and math.isfinite(fix.camera) and fix.similarity >= .68 and fix.inlier >= .42
+            and _clear(ui, fix.position, egg))
 
 
 def _height_source(ui, mesh, p, y):
@@ -132,7 +133,7 @@ def _shoulder_path(ui, walk, start, end):
     return distance == 0.
 
 
-def _pair(ui, spec, mesh, anchor, radius, bank, deadline, *, rejoining=False):
+def _pair(ui, spec, mesh, anchor, radius, bank, deadline, *, rejoining=False, egg=1.3):
     previous = None
     for _ in ui.loop(skip_first=False, timeout=5.):
         image = ui.device.image
@@ -143,7 +144,7 @@ def _pair(ui, spec, mesh, anchor, radius, bank, deadline, *, rejoining=False):
         if stop:
             return stop
         p = fix.position
-        if not _local(ui, fix) or math.dist(anchor, p) > radius:
+        if not _local(ui, fix, egg) or math.dist(anchor, p) > radius:
             return FAILED
         if anchor == SHOULDER:
             if (not (fix.similarity >= .90 and fix.inlier >= .6 and 225. <= fix.camera <= 250.)
@@ -238,7 +239,9 @@ def _cross(ui, lip, bank, deadline):
     def observe(image, fix):
         if observer is not None:
             observer(image, fix)
-        if (image is not ui.device.image or not _local(ui, fix)
+        # 12-15 21:53:19 (and 11:53:41 at (118.69, -358.23)): the jump lands on the nest beside the egg. Standing
+        # next to it ends nothing; only the claim keeps its distance from the egg's own row
+        if (image is not ui.device.image or not _local(ui, fix, egg=0.)
                 or math.dist(fix.position, lip) + math.dist(fix.position, bank) > math.dist(lip, bank) + 2.2):
             raise PursuitStopped('outside jump')
         stopped = _stop(ui, deadline)
@@ -268,6 +271,8 @@ def check_landing(ui):
     return None
 
 
+# Metres from the bank a verified landing on the nest may be: the jump carries on up to 2.2 m (12-15 11:53:41)
+LANDING_M = 2.6
 # nest_jump_return(): the steps to the lip failed before the jump, nothing else was refused
 NO_JUMP = 'no_jump'
 # A fight can end anywhere on the lower shelf: from this far the jump's start is walked to first
@@ -348,14 +353,21 @@ def nest_jump_return(ui, spec, fix, target, point, obstacles, groups):
     crossing = _cross(ui, lip, bank, deadline)
     if crossing != 'over':
         return SKIP if crossing == SKIP else FAILED
-    landed = _pair(ui, spec, mesh, bank, 1.15, True, deadline)
+    # 12-15 11:53:41 and 21:53:19: the jump carries on onto the nest, up to (118.69, -358.23) beside the egg, 2.2 m
+    # past the bank. Any verified stand on the nest's surface is a landing; the claim then keeps clear of the egg
+    landed = _pair(ui, spec, mesh, bank, LANDING_M, True, deadline, egg=0.)
     if isinstance(landed, str):
         return landed
     # A little overshoot can already put us within the safe action
     # radius. Never issue another movement in that case.
     if stronghold._position(ui, spec, target, obstacles) is not None:
         return 'arrive'
-    end = _steps(ui, spec, walk, landed, point[:2], True, deadline)
-    if isinstance(end, str):
-        return end
+    if _clear(ui, landed.position):
+        end = _steps(ui, spec, walk, landed, point[:2], True, deadline)
+        if isinstance(end, str):
+            return end
+    else:
+        # Beside the egg: one short walk on the nest to the standing point
+        logger.info(f'T29 pl=11020: landed beside the egg at {landed.position}, stepping to {point[:2]}')
+        ui._mg_move_to(spec.plane, point, threshold=.5, speed='walk', allow_fly=False, timeout=6.)
     return 'arrive' if stronghold._position(ui, spec, target, obstacles) is not None else FAILED
