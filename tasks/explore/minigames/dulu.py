@@ -164,8 +164,10 @@ def _track(markers, position, camera, expected, *, seen=None, pen=None):
             # Wave 9 20004 13:09:19-22: after a circle the herded Dulu stood 3.6 m from
             # the pen and another one 4.8 m from the last fix. Any Dulu counts: take
             # the one clearly nearest the pen.
+            # Wave 13b 20112 16:50:32-35: two Dulu at 8 m, 10.6 and 13.3 m from the pen.
+            # Both count; push the one nearer the pen instead of losing both.
             nearest = sorted((math.dist(point, pen[:2]), point) for _, point in visible)
-            if nearest[1][0] - nearest[0][0] >= 3:
+            if nearest[1][0] - nearest[0][0] >= 1.5:
                 return nearest[0][1], None
     if not visible and seen and 3 <= math.dist(position, expected[:2]) <= 12:
         # Wave 7b 20112 11:07:37-43: the herded Dulu walked in line with an 18 m one
