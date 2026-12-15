@@ -42,6 +42,8 @@ def _camp(monkeypatch, pl=20288, readings=(), results=('win',), special=None, ch
     ui._mg_settle = Mock()
     ui._mg_move_to = Mock()
     ui.catch = Mock()
+    ui.follower_state = Mock(return_value='out')
+    ui.follower_set = Mock(return_value=True)
     queue = list(results)
 
     def fight(**kwargs):
@@ -177,3 +179,36 @@ def test_plates_without_a_tag_count_only_in_the_spawn_corridor(monkeypatch):
     gate.corridor = lambda plate: plate is ahead
     monkeypatch.setattr(challenge_plates, 'read_labels', lambda image: [])
     assert gate.filter(ui, [ahead, aside]) == [aside]
+
+
+def test_pl20288_answering_bouts_last_while_the_elite_keeps_attacking(monkeypatch):
+    # 11:46-11:47: three answering bouts said 'win' with the Lv.68 ELITE still at 75 %; four bouts ended the visit.
+    combat = Reading(camp_catch.COMBAT)
+    camp = _camp(monkeypatch, readings=[GUARDS, GUARDS] + [combat] * 6, results=['timeout'] + ['win'] * 6,
+                 chest=lambda bouts: OPEN if bouts >= 7 else SEALED)
+    ui = camp[0]
+    assert _run(*camp) == DONE
+    assert [c.kwargs['provoke'] for c in ui.field_fight.call_args_list] == [True] + [False] * 6
+    # The follower was put away for the visit and brought back.
+    assert [c.args for c in ui.follower_set.call_args_list] == [(False,), (True,)]
+
+
+def test_pl20307_a_bout_that_carried_the_character_off_walks_back_to_the_camp(monkeypatch):
+    camp = _camp(monkeypatch, pl=20307, readings=[GUARDS, GUARDS, GUARDS, GUARDS],
+                 results=['win', 'win'], chest=lambda bouts: OPEN if bouts >= 2 else SEALED)
+    ui, spec, roster, reward, guard = camp
+    # 11:51:32: 29 m off after bout 1, then back at the chest
+    where = {'p': reward[:2]}
+    fight = ui.field_fight.side_effect
+
+    def fought(**kwargs):
+        where['p'] = (reward[0] - 29.4, reward[1] + 3.9)
+        return fight(**kwargs)
+
+    ui.field_fight.side_effect = fought
+    ui._mg_move_to.side_effect = lambda *a, **k: where.update(p=reward[:2])
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
+        position=where['p'], camera=90., similarity=.95, inlier=.7, local=True, plane=spec.plane))
+    assert _run(*camp) == DONE
+    ui._mg_move_to.assert_called_once()
+    assert ui._mg_move_to.call_args.args == (spec.plane, reward)
