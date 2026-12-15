@@ -1192,6 +1192,10 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         return SKIP
     if not animals or not {'npc', 'trigger', 'chest_2', 'chest_1', 'chest_0'} <= points.keys():
         return SKIP
+    if _real_minimap(ui):
+        from tasks.explore.minigames.marker import log_marker_tick
+
+        log_marker_tick(ui, spec, 'before')
     approach = pen_flank(ui, spec)
     entered = None
     if spec.id == 12040 and game_lang() == 'cn' and ui._has_nav_context():
@@ -1243,8 +1247,18 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
     if result == FAILED and ui.is_in_main() and escort_hud(ui):
         # Live 18:30 (10104, T05): a round left to run out its clock counted on the
         # 探索度 panel (201 -> 202) even below 1★. Never abandon a running round.
-        return _herd_wait_out(ui, spec, float(params['gameDuration']))
+        result = _herd_wait_out(ui, spec, float(params['gameDuration']))
+    if _real_minimap(ui):
+        from tasks.explore.minigames.marker import log_marker_tick
+
+        log_marker_tick(ui, spec, 'after')
     return result
+
+
+def _real_minimap(ui):
+    from tasks.map.minimap.minimap import MinimapTracker
+
+    return isinstance(getattr(ui, 'minimap', None), MinimapTracker)
 
 
 def _herd_wait_out(ui, spec, duration):
@@ -1254,8 +1268,9 @@ def _herd_wait_out(ui, spec, duration):
     for _ in ui.loop(skip_first=False, timeout=Timer(duration + 15.)):
         # Live 19:31:18 20113: a minute without input raised GameStuckError and the
         # wave restarted the game mid-round. Standing still is the plan here.
-        if hasattr(ui.device, 'stuck_record_clear'):
-            ui.device.stuck_record_clear()
+        device = getattr(ui, 'device', None)
+        if hasattr(device, 'stuck_record_clear'):
+            device.stuck_record_clear()
         if ui.is_in_main() and not escort_hud(ui):
             over += 1
             if over >= 3:

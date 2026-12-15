@@ -325,6 +325,7 @@ def chick_seeds(ui, spec: MinigameSpec):
     if (len(npc) != 1 or not seeds or len(set(seeds)) != len(seeds) or not params.get('tier3', '').isdigit()
             or params.get('maxGoals') != str(len(seeds)) or int(params['tier3']) != len(seeds)):
         return SKIP
+    _marker_tick(ui, spec, 'before')
     if not _engage(ui, spec, spec.object_world_pos(npc[0])):
         return FAILED
     ui._mg_chick_course = spec.id
@@ -350,9 +351,24 @@ def chick_seeds(ui, spec: MinigameSpec):
             ui._mg_exit_unresolved = True
             if _wait_for_end(ui):
                 ui._mg_exit_unresolved = False
+        _marker_tick(ui, spec, 'after')
         return result
     finally:
         ui._mg_chick_course = None
+
+
+def _marker_tick(ui, spec, when):
+    # Coordinator 12-15 20:0x: the panel cannot tell which challenge counted; the tent tick can
+    if _real_minimap(ui):
+        from tasks.explore.minigames.marker import log_marker_tick
+
+        log_marker_tick(ui, spec, when)
+
+
+def _real_minimap(ui):
+    from tasks.map.minimap.minimap import MinimapTracker
+
+    return isinstance(getattr(ui, 'minimap', None), MinimapTracker)
 
 
 def _tier(spec, name):
