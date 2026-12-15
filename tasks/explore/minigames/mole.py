@@ -607,6 +607,23 @@ def _play(ui, spec, holes, stance=None):
     return FAILED
 
 
+def _step_off_sign(ui, spec, sign, holes):
+    """
+    12055 12:04 drop-landed from a flight 0.3 m from the board: for 6 s no interaction row showed, the camera sat
+    in the grass with the character out of sight and the board's marker 1 m below the view. On foot from the node
+    the 阅读 row came at once. Take one step of about 1.2 m towards the field and look again.
+    """
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if (fix.position is None or fix.camera is None or fix.similarity < .68 or fix.inlier < .42
+            or math.dist(fix.position, sign[:2]) > 2.):
+        return False
+    centre = (sum(h[0] for h in holes) / len(holes), sum(h[1] for h in holes) / len(holes))
+    heading = bearing(fix.position, centre) - fix.camera - GotoController.CONE_OFFSET
+    logger.info(f'T24 pl={spec.id}: no 阅读 at the board from {fix.position}, one step towards the field')
+    run_pulse(ui.device, heading, 1.2)
+    return True
+
+
 def observe_mole(ui, spec):
     """Only start on a known entry. A world-space yellow patch cannot identify a live target."""
     from tasks.explore.minigames.runner import find_safe_interact_row
@@ -631,7 +648,9 @@ def observe_mole(ui, spec):
         if stopped:
             return stopped
     previous = False
-    for _ in ui.loop(skip_first=False, timeout=5.):
+    quiet = time.monotonic()
+    stepped = False
+    for _ in ui.loop(skip_first=False, timeout=9.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
             return FAILED
         if _protected(ui):
@@ -643,6 +662,12 @@ def observe_mole(ui, spec):
             ui.device.click(row[1])
             break
         previous = valid
+        if row:
+            quiet = time.monotonic()
+        elif not stepped and time.monotonic() - quiet > 2.5 and _step_off_sign(ui, spec, sign, positions):
+            stepped = True
+            previous = False
+            quiet = time.monotonic()
     else:
         return FAILED
 
