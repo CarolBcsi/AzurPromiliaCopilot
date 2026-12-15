@@ -361,6 +361,18 @@ def test_pilot_gets_over_a_canopy_on_the_way(fly, pl, seed, above):
     assert rider.count == len(rider.course.seeds)
 
 
+def test_pilot_climbs_over_a_log_a_planned_way_round_does_not_pass(fly, monkeypatch):
+    # PL10041 22:48-50: a way round was planned on every escape cycle and took the place of the
+    # vertical steps, so the climb over the log between orb 6 and 7 never came
+    course = race.Course.from_spec(minigame_spec(10041))
+    a, b = course.seeds[5], course.seeds[6]
+    wall = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 5., max(a[2], b[2]) + 3.)
+    monkeypatch.setattr(Pilot, '_plan_detour', lambda self, here, seed: True)
+    rider, result, _ = fly(10041, wall=wall)
+    assert result
+    assert rider.count == len(rider.course.seeds)
+
+
 @pytest.mark.parametrize('pl', [20116, 12061, 10107, 20041])
 def test_pilot_ignores_a_cone_read_the_wrong_way_round_for_two_frames(fly, pl):
     rider, result, _ = fly(pl, flip=(10, 12))

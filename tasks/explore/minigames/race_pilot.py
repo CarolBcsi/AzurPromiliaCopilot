@@ -429,7 +429,8 @@ class Pilot:
         self.detour = []
         # (until, vertical input, steering offset, where it stalled) while getting free of an obstacle
         self.escape = None
-        self.towards = 1
+        # Steps left in the current escape cycle
+        self.escapes = []
         self.frame = .4
         self.last = None
         self.picked = None
@@ -455,6 +456,7 @@ class Pilot:
         self.inside = None
         self.misses = 0
         self.stalls = 0
+        self.escapes = []
         self.escape = None
         self.detour = []
         return True
@@ -678,18 +680,23 @@ class Pilot:
         self.stalls += 1
         self.stall = None
         self.stick.release()
-        step = (self.stalls - 1) % 5
-        if step == 1:
+        if not self.escapes:
+            # A cycle: press again, a planned way round, the seed's side vertically, decided before
+            # the first move changes the estimate, then the other side and both sides. PL10041
+            # 22:48-50: the way round took the place of the seed's side and the climb over the log
+            # between orb 6 and 7 never came, 2 minutes against it.
+            towards = 1 if rise >= 0 else -1
+            self.escapes = [(0, 0.), 'detour', (towards, 0.), (-towards, 0.), (0, 70.), (0, -70.)]
+        step = self.escapes.pop(0)
+        if step == 'detour':
             if self._plan_detour(here, seed):
                 self.escape = None
                 return
-            # The seed's side first, decided before the first move changes the estimate
-            self.towards = 1 if rise >= 0 else -1
-        towards = self.towards
-        vertical, offset = ((0, 0.), (towards, 0.), (-towards, 0.), (0, 70.), (0, -70.))[step]
+            step = self.escapes.pop(0)
+        vertical, offset = step
         if not self.ui.is_flying():
             vertical = 0
-        self.escape = (now + 1.2, vertical, offset, here) if step else None
+        self.escape = (now + 1.2, vertical, offset, here) if vertical or offset else None
         logger.info(f'T02: no planar motion towards seed {self.index + 1} at {here}, '
                     f'press again, vertical {vertical}, aside {offset:.0f}')
 
