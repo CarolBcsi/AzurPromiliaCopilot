@@ -355,6 +355,24 @@ def chick_seeds(ui, spec: MinigameSpec):
         ui._mg_chick_course = None
 
 
+def _tier(spec, name):
+    value = spec.parsed_params().get(name, '')
+    return int(value) if value.isdigit() else 10 ** 6
+
+
+def _course_over(ui):
+    """Two plain world frames with no challenge HUD and no transformed controls."""
+    over = 0
+    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=4)):
+        if ui.is_in_main() and not ui._mg_is_challenge_hud() and not ui.appear(CHICK_FLIGHT) and not _seed_label(ui):
+            over += 1
+            if over >= 2:
+                return True
+        else:
+            over = 0
+    return False
+
+
 def _course_running(ui):
     """A seed sprite can cover the label for seconds (PL20010 12:47). Any transformed control keeps us waiting."""
     for _ in ui.loop(skip_first=True, timeout=Timer(2.5, count=4)):
@@ -1024,6 +1042,13 @@ def _collect(ui, spec, seeds):
             flight_window = None
             logger.info(f'T05 pl={spec.id}: still {collected}/{total}, deferring column {dest[:2]}')
             continue
+        if count is None and collected >= _tier(spec, 'tier1') and _course_over(ui):
+            # Wave 13b 10104 17:11:11: the clock ran out at 14/19 (1★ needs 11), the HUD
+            # went and the solver reported a missing seed and left the earned chest.
+            logger.info(f'T05 pl={spec.id}: the course ended at {collected}/{total}, claiming the earned tier')
+            from tasks.explore.minigames.rewards import collect_result
+
+            return collect_result(ui, spec, gold=collected >= _tier(spec, 'tier3'))
         if count is None or not 1 <= count - collected <= len(stack):
             logger.warning(f'T05 pl={spec.id}: no verified seed after {dest} at {collected}/{total}')
             return FAILED

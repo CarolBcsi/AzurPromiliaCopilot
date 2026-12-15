@@ -163,8 +163,10 @@ def test_12040_sweep_uses_both_verified_batches_but_never_skips_the_objective(mo
     def batch(plane, route, timeout):
         assert plane == spec.plane and timeout == 14.
         batches.append([point[:2] for point, _ in route])
-        ui.minimap.position = route[-1][0][:2]
-        return (len(batches), bad) not in ((1, 'npc_walk'), (2, 'first_walk'))
+        arrived = (len(batches), bad) not in ((1, 'npc_walk'), (2, 'first_walk'))
+        if arrived:
+            ui.minimap.position = route[-1][0][:2]
+        return arrived
 
     def drive(ui, animal, destination, *, delivered, reference, **kw):
         assert reference is None and destination == pen

@@ -1293,8 +1293,15 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
             from tasks.explore.minigames.dulu_flank import approach_first
 
             segmented = approach_first(ui, spec, animal, pen, props, side, behind, budget)
-        if segmented is False or (segmented is None and not ui._mg_sprint_batch(spec.plane, batch, timeout=14.0)):
+        if segmented is False:
             return FAILED
+        if segmented is None and not ui._mg_sprint_batch(spec.plane, batch, timeout=14.0):
+            # Wave 13b 20113 16:56:06: the third rear stuck 1.9 m short of its 1.5 m
+            # threshold at 2/3; the drive reacquires the Dulu from wherever we stand.
+            here = ui.minimap.position
+            if here is None or math.dist(here, batch[-1][0][:2]) > 3.5 or not escort_hud(ui):
+                return FAILED
+            logger.info(f'T26 pl={spec.id}: rear approach stopped at {here}, drive from there')
         delivered = lambda goal=i + 1: _herd_advanced(ui, goal, total)
         use_reference = i == 1 and total == 3 and spec.id in (12054, 20115) and game_lang() == 'cn'
         options = {'rear_plan': (spec, early)} if early else {}
