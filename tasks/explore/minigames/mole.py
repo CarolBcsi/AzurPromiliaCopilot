@@ -251,15 +251,16 @@ def _complete_exit(image):
     The finished round: COMPLETE!! with 1-3 stars, 退出 and 重新开始 below. Reaching tier1 completes the round.
 
     12055 09:15 (4/10) showed it for 60 s while the round waited for a failure panel or the world: neither the
-    failure layout (label and door 45 px lower) nor the generic door template (.73) matched.
+    failure layout (label and door 45 px lower) nor the generic door template (.73) matched. The door is
+    translucent over the blurred field: 12055 00:07 (4/10) matched it at .779 for 50 s while the banner read
+    .97-.98, so the banner alone stands for the panel and 退出 is where it always is.
 
     Returns:
         tuple: (exit button, lit stars), None without the panel
     """
     if getattr(image, 'shape', None) != (720, 1280, 3) or not get_button(MG_MOLE_COMPLETE).match(image):
         return None
-    door = get_button(MG_MOLE_RESULT_EXIT).match(image)
-    return (tuple(door.button), _lit_stars(image)) if door else None
+    return tuple(get_button(MG_MOLE_RESULT_EXIT).button), _lit_stars(image)
 
 
 def _after_complete(ui, spec, stars):

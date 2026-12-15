@@ -398,6 +398,10 @@ def _complete(stars):
 def test_complete_panel_counts_its_stars(stars):
     button, lit = mole._complete_exit(_complete(stars))
     assert lit == stars and button == (425, 570, 540, 596)
+    # 12055 00:07: the translucent door matched .779 over the blurred field, the banner .97
+    image = _complete(stars)
+    image[555:611, 363:409] = 90
+    assert mole._complete_exit(image) == ((425, 570, 540, 596), stars)
     assert mole._complete_exit(np.full((720, 1280, 3), 60, np.uint8)) is None
 
 
