@@ -55,6 +55,9 @@ FIRST_LANE = {12036: 71.4, 20095: 225.5}
 # rebound at a 0.51 release crossed the launch area onto the plaza, out of the challenge. The wave cl rolls on the
 # same lanes at 0.37-0.44 stopped on the plaza inside the challenge and all three rolls were played.
 CHARGE_BY_BOARD = {20095: .32}
+# Boards where every roll repeats the first lane. 20095 06:28: roll 1 along 225.5° at 0.32 stayed in, roll 2 along
+# the planned 177.5° left the challenge before roll 3 and the round did not count.
+SAME_LANE = {20095}
 # The charge gauge: an arc right of the roll button, filled from the bottom (blue under 115) over a pale track
 # (blue about 150). Rows of the arc and its left edge on 720p.
 GAUGE_TOP, GAUGE_BOTTOM = 405, 690
