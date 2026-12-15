@@ -605,12 +605,9 @@ def _rotary(ui, spec, pos, before, goals=()):
 
     if not _walk(ui, spec, pos):
         return FAILED
-    if spec.id == 10210 and game_lang() == 'cn':
-        from tasks.explore.minigames.altar_rotary import investigate
-
-        if investigate(ui, spec, pos, before, goals) is False:
-            return FAILED
-    elif not _open_rings(ui, spec, pos):
+    # PL10210 08:15 (wave cl): the bespoke check wanted an outlined pillar and a lone row, but 灌木 sat under
+    # 调查 and the outline was not found; the same generic investigation as PL10203 applies.
+    if not _open_rings(ui, spec, pos):
         return FAILED
     for layer in T14_PILLAR_HAMILTONIAN:
         if not _press(ui, pos, RINGS, layer=layer):
