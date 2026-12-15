@@ -402,6 +402,9 @@ class Pilot:
     # Turn the camera to a seed this far behind the view, at most once per VIEW_INTERVAL seconds
     VIEW_ANGLE = 110.
     VIEW_INTERVAL = 1.2
+    # Near a seed, line the view up with it from a stop before pushing
+    VIEW_NEAR = 25.
+    VIEW_NEAR_ANGLE = 90.
     # Longest flight-button pulse, seconds. A pulse blocks the loop, a longer gap is held across frames.
     PULSE_MAX = .35
     # Within this planar distance of the seed every vertical move is a pulse of at most NEAR_PULSE s
@@ -570,10 +573,17 @@ class Pilot:
         """
         target = self._waypoint(here, seed)
         error = angle_diff(bearing(here, target), camera)
-        if (abs(error) <= self.VIEW_ANGLE or math.dist(here, target) < .5
+        distance = math.dist(here, target)
+        limit = self.VIEW_NEAR_ANGLE if 3. <= distance < self.VIEW_NEAR else self.VIEW_ANGLE
+        if (abs(error) <= limit or distance < .5
                 or (self.view is not None and now - self.view < self.VIEW_INTERVAL)):
             return None
         self.stick.release()
+        self.stall = None
+        if math.hypot(*self.velocity) > 3.:
+            # PL12061 01:29-01:30: turned at speed, the mount flew on 12-15 m during the turn and the
+            # orb was behind again, round it for a minute. Stop first.
+            return 'brake'
         self.stick.camera_turn(max(-90., min(90., error)))
         self.view = now
         # The turn's size is only rough: take the next cone reading as it comes
@@ -628,6 +638,12 @@ class Pilot:
         if self.escape is not None and now < self.escape[0]:
             aim = (aim + self.escape[2]) % 360
             run = False
+        if not run and speed > 4. and planar < speed * self.frame + 4.:
+            # PL12061 and PL20116 01:29-01:37: on 1.0-1.6 s frames a full push passed the orb 3-6 m
+            # aside and carried on 15-20 m before the next frame, round and round it for a minute.
+            # Slow down where the seed would be reached within a frame.
+            self.stick.steer(aim, run=False, radius=CREEP_RADIUS)
+            return 'slow'
         if speed < 3. and planar < 15. and not run:
             # PL10077 17:17:51-18:19: from a stop the mount turns along a wide arc while it speeds up,
             # and passed orb 7 at 4-7 m for 100 s. Creep until the travel lines up with the seed.
@@ -756,7 +772,8 @@ class Pilot:
                 self._release()
                 inactive += 1
                 if inactive >= 2:
-                    return self.index >= total - 1 and self._near_last()
+                    # The last two seeds can go in one frame gap, the counter never read in between
+                    return self.index >= total - 2 and self._near_last()
                 continue
             inactive = 0
             # A flight course cannot be finished on the ground: the mount landed or ran out of stamina.
@@ -852,8 +869,10 @@ class Pilot:
     def _near_last(self):
         if self.previous is None:
             return False
-        # The HUD goes on the frame of the last pickup, a frame or two after the last fix
-        return math.dist(self.previous[1], self.seeds[-1][:2]) <= 15.
+        # The HUD goes on the frame of the last pickup, a frame or two after the last fix, which
+        # at full speed on a slow frame is 15-20 m before the seed
+        reach = max(20., 5. + 2. * self.frame * math.hypot(*self.velocity))
+        return math.dist(self.previous[1], self.seeds[-1][:2]) <= reach
 
 
 def fly_course(ui, course, timer, stick, *, index=0, height=None):
