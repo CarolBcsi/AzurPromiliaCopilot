@@ -238,7 +238,7 @@ def test_t02_clicks_challenge_start_drawer_and_never_enters_goto_on_unclosed_mod
         screenshot=lambda: None,
         stuck_record_clear=lambda: None,
     )
-    wm.minimap = SimpleNamespace(position=(spec.pos[0], spec.pos[1]))
+    wm.minimap = SimpleNamespace(position=(spec.pos[0], spec.pos[1]), set_plane=lambda *_a, **_kw: None)
     wm.is_in_main = lambda: state['in_main']
     wm.appear = lambda _btn: False
     wm._mg_settle = lambda _s=1.0: None
