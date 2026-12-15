@@ -1252,6 +1252,10 @@ def _herd_wait_out(ui, spec, duration):
     logger.info(f'T26 pl={spec.id}: plan broke, idle until the round ends')
     over = 0
     for _ in ui.loop(skip_first=False, timeout=Timer(duration + 15.)):
+        # Live 19:31:18 20113: a minute without input raised GameStuckError and the
+        # wave restarted the game mid-round. Standing still is the plan here.
+        if hasattr(ui.device, 'stuck_record_clear'):
+            ui.device.stuck_record_clear()
         if ui.is_in_main() and not escort_hud(ui):
             over += 1
             if over >= 3:

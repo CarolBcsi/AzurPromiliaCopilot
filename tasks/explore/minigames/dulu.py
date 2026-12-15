@@ -870,8 +870,11 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
         else:
             stalls = 0
         if circled:
-            start, end = circled
-            if math.dist(start, end) - math.dist(here, end) < .35 * _intended(math.dist(start, end)):
+            start, end, kind = circled
+            gain = math.dist(start, end) - math.dist(here, end)
+            # A drive ends early on the Dulu it pushes (live 19:30:12 20113 gained 1.5 m
+            # of 4.4 while the Dulu moved 2 m on). Only a near-zero drive is a wall.
+            if gain < (.35 * _intended(math.dist(start, end)) if kind == 'circle' else 1.):
                 # 14:58:33-59: eight circle steps bounced along the rope for 26 s.
                 if hopped:
                     logger.warning('T26: the rear stays blocked after a jump')
@@ -977,7 +980,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             _step(ui, here, destination)
         hopped = hopped or jump
         hop = False
-        circled = (here, destination)
+        circled = (here, destination, action)
         last = here
         if delivered():
             return True
