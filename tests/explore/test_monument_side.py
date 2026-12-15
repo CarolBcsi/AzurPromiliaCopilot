@@ -153,3 +153,13 @@ def test_pl20389_never_starts_when_the_guard_fight_is_left(monkeypatch):
 def test_pl20388_has_no_guard_group():
     board = monument.MonumentSquare(None, minigame_spec(20388))
     assert board.guard_groups() == []
+
+
+def test_raised_pillar_on_a_blue_dusk_floor():
+    """PL20388 08:04: the dusk floor is blue at V 180-240, the lowered pillar glows at V 250+."""
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    frame[385:650, 280:1000] = (118, 150, 205)  # bluish floor, S 108, V 205
+    frame[560:575, 470:900] = (242, 138, 67)  # orange trim of the raised pillar
+    assert monument.pillar_up(frame) is True
+    frame[430:600, 470:900] = (60, 150, 252)  # the glowing lowered pillar
+    assert monument.pillar_up(frame) is False
