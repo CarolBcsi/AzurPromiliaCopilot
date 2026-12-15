@@ -164,8 +164,10 @@ def _track(markers, position, camera, expected, *, seen=None, pen=None):
             # Wave 9 20004 13:09:19-22: after a circle the herded Dulu stood 3.6 m from
             # the pen and another one 4.8 m from the last fix. Any Dulu counts: take
             # the one clearly nearest the pen.
+            # Wave 13b 20112 16:50:32-35: two Dulu at 8 m, 10.6 and 13.3 m from the pen.
+            # Both count; push the one nearer the pen instead of losing both.
             nearest = sorted((math.dist(point, pen[:2]), point) for _, point in visible)
-            if nearest[1][0] - nearest[0][0] >= 3:
+            if nearest[1][0] - nearest[0][0] >= 1.5:
                 return nearest[0][1], None
     if not visible and seen and 3 <= math.dist(position, expected[:2]) <= 12:
         # Wave 7b 20112 11:07:37-43: the herded Dulu walked in line with an 18 m one
@@ -183,9 +185,10 @@ def _track(markers, position, camera, expected, *, seen=None, pen=None):
         # Wave 7b 20003 11:03:19-26: the approach route passed 2 m from the second
         # Dulu, it ran 11.6 m off its spawn and stood 18 m away. Any Dulu brought
         # in counts, so take the one clearly nearest marker within 20 m.
-        near = sorted((m.distance, m) for m in markers if not m.side and 2 <= m.distance <= 20)
-        if near and (len(near) == 1 or near[1][0] - near[0][0] >= 4):
-            point = _herd_position(near[0][1], position, camera, reach=20)
+        # Live 18:23:20-31 20113: the second Dulu had gone to 26 m (next marker 44 m).
+        near = sorted((m for m in markers if not m.side and 2 <= m.distance <= 30), key=lambda m: m.distance)
+        if near and (len(near) == 1 or near[1].distance - near[0].distance >= 4):
+            point = _herd_position(near[0], position, camera, reach=30)
             if point:
                 return point, None
     if not visible and edges:
@@ -867,8 +870,11 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
         else:
             stalls = 0
         if circled:
-            start, end = circled
-            if math.dist(start, end) - math.dist(here, end) < .35 * _intended(math.dist(start, end)):
+            start, end, kind = circled
+            gain = math.dist(start, end) - math.dist(here, end)
+            # A drive ends early on the Dulu it pushes (live 19:30:12 20113 gained 1.5 m
+            # of 4.4 while the Dulu moved 2 m on). Only a near-zero drive is a wall.
+            if gain < (.35 * _intended(math.dist(start, end)) if kind == 'circle' else 1.):
                 # 14:58:33-59: eight circle steps bounced along the rope for 26 s.
                 if hopped:
                     logger.warning('T26: the rear stays blocked after a jump')
@@ -974,7 +980,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             _step(ui, here, destination)
         hopped = hopped or jump
         hop = False
-        circled = (here, destination)
+        circled = (here, destination, action)
         last = here
         if delivered():
             return True

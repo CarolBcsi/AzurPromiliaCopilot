@@ -101,3 +101,24 @@ class MarkerConfirmation:
         if previous and value is previous[0] and math.dist(previous[1], fix.position) <= .45:
             return value
         return None
+
+
+def log_marker_tick(ui, spec, when):
+    """Log the challenge tent's tick: whether the game already counts this challenge as done.
+
+    The 探索度 panel only has region totals; the tick tells a single challenge apart. Reads a few
+    fresh frames and logs True / False / None (unknown: too close to the tent or no clear view).
+    """
+    from alasio.base.timer import Timer
+    from alasio.logger import logger
+
+    confirm = MarkerConfirmation(spec)
+    value = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=5)):
+        image = ui.device.image
+        fix = ui.minimap.update(image, rotation=False)
+        value = confirm.observe(image, fix)
+        if value is not None:
+            break
+    logger.info(f'T{spec.type:02d} pl={spec.id}: marker done {when}: {value}')
+    return value

@@ -325,6 +325,7 @@ def chick_seeds(ui, spec: MinigameSpec):
     if (len(npc) != 1 or not seeds or len(set(seeds)) != len(seeds) or not params.get('tier3', '').isdigit()
             or params.get('maxGoals') != str(len(seeds)) or int(params['tier3']) != len(seeds)):
         return SKIP
+    _marker_tick(ui, spec, 'before')
     if not _engage(ui, spec, spec.object_world_pos(npc[0])):
         return FAILED
     ui._mg_chick_course = spec.id
@@ -350,9 +351,42 @@ def chick_seeds(ui, spec: MinigameSpec):
             ui._mg_exit_unresolved = True
             if _wait_for_end(ui):
                 ui._mg_exit_unresolved = False
+        _marker_tick(ui, spec, 'after')
         return result
     finally:
         ui._mg_chick_course = None
+
+
+def _marker_tick(ui, spec, when):
+    # Coordinator 12-15 20:0x: the panel cannot tell which challenge counted; the tent tick can
+    if _real_minimap(ui):
+        from tasks.explore.minigames.marker import log_marker_tick
+
+        log_marker_tick(ui, spec, when)
+
+
+def _real_minimap(ui):
+    from tasks.map.minimap.minimap import MinimapTracker
+
+    return isinstance(getattr(ui, 'minimap', None), MinimapTracker)
+
+
+def _tier(spec, name):
+    value = spec.parsed_params().get(name, '')
+    return int(value) if value.isdigit() else 10 ** 6
+
+
+def _course_over(ui):
+    """Two plain world frames with no challenge HUD and no transformed controls."""
+    over = 0
+    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=4)):
+        if ui.is_in_main() and not ui._mg_is_challenge_hud() and not ui.appear(CHICK_FLIGHT) and not _seed_label(ui):
+            over += 1
+            if over >= 2:
+                return True
+        else:
+            over = 0
+    return False
 
 
 def _course_running(ui):
@@ -1024,6 +1058,13 @@ def _collect(ui, spec, seeds):
             flight_window = None
             logger.info(f'T05 pl={spec.id}: still {collected}/{total}, deferring column {dest[:2]}')
             continue
+        if count is None and collected >= _tier(spec, 'tier1') and _course_over(ui):
+            # Wave 13b 10104 17:11:11: the clock ran out at 14/19 (1★ needs 11), the HUD
+            # went and the solver reported a missing seed and left the earned chest.
+            logger.info(f'T05 pl={spec.id}: the course ended at {collected}/{total}, claiming the earned tier')
+            from tasks.explore.minigames.rewards import collect_result
+
+            return collect_result(ui, spec, gold=collected >= _tier(spec, 'tier3'))
         if count is None or not 1 <= count - collected <= len(stack):
             logger.warning(f'T05 pl={spec.id}: no verified seed after {dest} at {collected}/{total}')
             return FAILED

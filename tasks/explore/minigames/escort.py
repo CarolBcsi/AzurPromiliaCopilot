@@ -1192,6 +1192,10 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
         return SKIP
     if not animals or not {'npc', 'trigger', 'chest_2', 'chest_1', 'chest_0'} <= points.keys():
         return SKIP
+    if _real_minimap(ui):
+        from tasks.explore.minigames.marker import log_marker_tick
+
+        log_marker_tick(ui, spec, 'before')
     approach = pen_flank(ui, spec)
     entered = None
     if spec.id == 12040 and game_lang() == 'cn' and ui._has_nav_context():
@@ -1239,6 +1243,47 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
             image = getattr(getattr(ui, 'device', None), 'image', None)
             if ui.appear(MG_HERD_SCORE_PANEL) and not _start_banner(image):
                 break
+    result = _herd_round(ui, spec, points, animals, params, total)
+    if result == FAILED and ui.is_in_main() and escort_hud(ui):
+        # Live 18:30 (10104, T05): a round left to run out its clock counted on the
+        # 探索度 panel (201 -> 202) even below 1★. Never abandon a running round.
+        result = _herd_wait_out(ui, spec, float(params['gameDuration']))
+    if _real_minimap(ui):
+        from tasks.explore.minigames.marker import log_marker_tick
+
+        log_marker_tick(ui, spec, 'after')
+    return result
+
+
+def _real_minimap(ui):
+    from tasks.map.minimap.minimap import MinimapTracker
+
+    return isinstance(getattr(ui, 'minimap', None), MinimapTracker)
+
+
+def _herd_wait_out(ui, spec, duration):
+    """Stand still until the clock ends the round, then open whatever chests it gave."""
+    logger.info(f'T26 pl={spec.id}: plan broke, idle until the round ends')
+    over = 0
+    for _ in ui.loop(skip_first=False, timeout=Timer(duration + 15.)):
+        # Live 19:31:18 20113: a minute without input raised GameStuckError and the
+        # wave restarted the game mid-round. Standing still is the plan here.
+        device = getattr(ui, 'device', None)
+        if hasattr(device, 'stuck_record_clear'):
+            device.stuck_record_clear()
+        if ui.is_in_main() and not escort_hud(ui):
+            over += 1
+            if over >= 3:
+                logger.info(f'T26 pl={spec.id}: round over, claiming its rewards')
+                _herd_rewards(ui, spec, False)
+                return FAILED
+        else:
+            over = 0
+    logger.warning(f'T26 pl={spec.id}: round still running after {duration + 15.:.0f}s')
+    return FAILED
+
+
+def _herd_round(ui, spec, points, animals, params, total):
     here = ui.minimap.position
     if (here is not None and getattr(ui.minimap, 'plane', None) == spec.plane
             and math.dist(here, points['npc'][:2]) <= 6.):
@@ -1293,8 +1338,15 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
             from tasks.explore.minigames.dulu_flank import approach_first
 
             segmented = approach_first(ui, spec, animal, pen, props, side, behind, budget)
-        if segmented is False or (segmented is None and not ui._mg_sprint_batch(spec.plane, batch, timeout=14.0)):
+        if segmented is False:
             return FAILED
+        if segmented is None and not ui._mg_sprint_batch(spec.plane, batch, timeout=14.0):
+            # Wave 13b 20113 16:56:06: the third rear stuck 1.9 m short of its 1.5 m
+            # threshold at 2/3; the drive reacquires the Dulu from wherever we stand.
+            here = ui.minimap.position
+            if here is None or math.dist(here, batch[-1][0][:2]) > 3.5 or not escort_hud(ui):
+                return FAILED
+            logger.info(f'T26 pl={spec.id}: rear approach stopped at {here}, drive from there')
         delivered = lambda goal=i + 1: _herd_advanced(ui, goal, total)
         use_reference = i == 1 and total == 3 and spec.id in (12054, 20115) and game_lang() == 'cn'
         options = {'rear_plan': (spec, early)} if early else {}
