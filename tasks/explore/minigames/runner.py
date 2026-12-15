@@ -745,7 +745,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         from tasks.explore.minigames.tiles import _tile_reset_dialog
 
         tapped = confirmed = False
-        clear = 0
+        clear = seen = 0
         for _ in self.loop(skip_first=False, timeout=12.):
             if self.is_in_main():
                 link = self._mg_restart_link()
@@ -757,7 +757,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         return True
                     continue
                 clear = 0
-                if not confirmed and self.click_interval(link, interval=2.5):
+                if confirmed:
+                    # 02:01:55 (PL20398, back at the cage): the HUD stayed after the confirmed 放弃挑战. A rescue
+                    # starts again by itself inside its trigger; this is a fresh start, not the abandoned run.
+                    seen += 1
+                    if seen >= 4:
+                        logger.info('WorldMinigames: 放弃挑战 confirmed, the challenge restarted at its trigger')
+                        return True
+                    continue
+                if self.click_interval(link, interval=2.5):
                     logger.info('WorldMinigames: unfinished challenge on screen, 重新挑战 -> 放弃挑战')
                     tapped = True
                 continue

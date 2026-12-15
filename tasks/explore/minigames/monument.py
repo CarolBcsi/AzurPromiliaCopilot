@@ -142,7 +142,7 @@ def push_aligned(here, step):
     box = step['box_pos'][:2]
     direction = bearing(box, step['to_pos'])
     return (0.85 <= math.dist(here, box) <= 2.45
-            and abs(angle_diff(bearing(here, box), direction)) <= 32)
+            and abs(angle_diff(bearing(here, box), direction)) <= step.get('cone', 32))
 
 
 def approach_flank(here, step):
@@ -493,6 +493,10 @@ class MonumentSquare:
             if started is not None:
                 return started
         offset = gap_stance(ui.minimap.position, step, self.tablets, self.raised)
+        if offset and actions == PUSH:
+            # 01:56:02: in the slot the 推动 row was on screen 0.22 m from the 28° pose, at 36° off the axis.
+            # The push snaps to the nearest axis (45° boundaries): accept 38° there.
+            step = {**step, 'cone': 38}
         if offset and click and actions == PUSH:
             # Enter the slot from its open mouth, straight along it, never across a stone's corner.
             mouth = slot_mouth(step, offset)
@@ -723,6 +727,19 @@ class MonumentSquare:
             options.append(tuple(c + (t - c) * 1.7 / d for c, t in zip(point[:2], tile[:2])) + (point[2],))
         return min(options, key=lambda p: math.dist(here, p[:2]), default=None)
 
+    def _face(self, point):
+        """
+        Turn the character towards a switch with a tap of the stick. 01:58:20: back out of an overshoot, 2.02 m
+        from the lowered pillar but facing away from it, no 按压 for 6 s; 11:59:33 read it at 2.06 m facing it.
+        """
+        fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
+        if (not isinstance(getattr(fix, 'position', None), tuple)
+                or not isinstance(getattr(fix, 'camera', None), (int, float))):
+            return
+        heading = bearing(fix.position, point) - (fix.camera + GotoController.CONE_OFFSET)
+        walk_pulse(self.ui.device, heading, 90)
+        self.ui._mg_settle(.5)
+
     def _toggle(self, point):
         # PL10173 opens the board while standing directly behind the tablet. Going
         # straight to the first pillar stalls against it, even with an automatic jump.
@@ -758,6 +775,8 @@ class MonumentSquare:
                 if (gap is None or gap >= 1.05) and (walked or (gap is not None and gap <= 2.3)):
                     arrived = True
                     break
+            if arrived:
+                self._face(point)
         else:
             arrived = self._walk(point, threshold=1.5)
         if not arrived or west or self._check_ring(point):
