@@ -6,7 +6,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
-from assets.explore.race_result.asset import MG_RACE_FAILED, MG_RACE_RESULT_EXIT
+from assets.explore.race_result.asset import MG_RACE_CLEARED, MG_RACE_FAILED, MG_RACE_RESULT_EXIT
 from module.base.lang import game_lang
 
 
@@ -38,7 +38,8 @@ def wait_race_result(ui, spec, course):
             return False
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or (sent is not None and now - sent > 8.):
             return False
-        heading = ui.appear(MG_RACE_FAILED)
+        # PL10053, 09:08: a finish below three stars shows CHALLENGE CLEARED with the same exit button
+        heading = ui.appear(MG_RACE_FAILED) or ui.appear(MG_RACE_CLEARED)
         exit_visible = ui.appear(MG_RACE_RESULT_EXIT)
         if heading or exit_visible:
             clear_views.clear()

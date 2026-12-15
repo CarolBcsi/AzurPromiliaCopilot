@@ -29,6 +29,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
+from assets.explore.race_result.asset import MG_RACE_CLEARED
 from assets.explore.race.asset import MG_RACE_SEED
 from module.base.button import get_button
 from module.device.control import TouchBuilder
@@ -573,7 +574,14 @@ class Pilot:
             if self.timer.reached():
                 logger.warning(f'T02: out of time at {self.index}/{total}')
                 return False
-            if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
+            if ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
+                return False
+            if not ui.is_in_main():
+                # PL12081, 09:12:25: the HUD went on the last pickup, then the level-up banner. PL10053:
+                # the CHALLENGE CLEARED screen. The caller waits for the world and checks the chests.
+                if ui.appear(MG_RACE_CLEARED) or (inactive and self.index >= total - 1 and self._near_last()):
+                    self._release()
+                    return True
                 return False
             if not _active(ui) and not _clock_running(ui):
                 # The HUD goes when the last seed registers. Anything else is a failure. PL20041,
