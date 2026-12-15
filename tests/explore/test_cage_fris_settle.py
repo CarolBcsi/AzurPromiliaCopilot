@@ -57,7 +57,7 @@ def test_20398_after_teleport_checks_the_western_bank_again(monkeypatch, bad):
         return 'arrive'
 
     result = fris.approach_fris(ui, stop, follow)
-    if bad in ('wrong_start', 'direct'):
+    if bad in ('wrong_start', 'direct', 'lost'):
         assert result is None and not visited
     elif bad:
         assert result == ('combat' if bad == 'combat' else 'stuck')

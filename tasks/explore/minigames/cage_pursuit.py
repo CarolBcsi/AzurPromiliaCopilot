@@ -191,13 +191,12 @@ class _CagePursuit:
         self.since = None
 
     def _outward(self, fix, bars):
+        """PL20401 only: never chase a guard towards the waterfall lip. Elsewhere the fight follows the guards."""
+        if self.spec.id != 20401:
+            return False
         here = fix.position
         if not bars:
-            # PL20399: at 11.21 m the combo remained without any visible
-            # bar, followed by a lunge to 14.33 m on the next sample.
-            if self.spec.id == 20401:
-                return here[1] >= self.cage[1] - 4.25 and abs(here[0] - self.cage[0]) <= 3.
-            return math.dist(here, self.cage) >= 8.5
+            return here[1] >= self.cage[1] - 4.25 and abs(here[0] - self.cage[0]) <= 3.
         if any(b.y <= ENEMY_TOP_BAR_Y or b.h > FAR_BAR_HEIGHT or b.y >= 300 for b in bars):
             return False
         if fix.camera is None or not math.isfinite(fix.camera):
@@ -206,39 +205,31 @@ class _CagePursuit:
         dx = max(-1., min(1., (bars[0].center[0] - 640) / 320.))
         angle = math.radians(fix.camera + GotoController.CONE_OFFSET) + math.atan(dx)
         end = here[0] + 5. * math.sin(angle), here[1] + 5. * math.cos(angle)
-        if self.spec.id == 20401:
-            guard = self.spec.object_world_pos(self.spec.objects_by_tag('group01')[0])
-            return math.dist(end, guard[:2]) > 14. or end[1] > self.cage[1] + 7.5
-        return math.dist(end, self.cage) > 12.
+        guard = self.spec.object_world_pos(self.spec.objects_by_tag('group01')[0])
+        return math.dist(end, guard[:2]) > 14. or end[1] > self.cage[1] + 7.5
 
     def hold(self, ui, bars):
-        """Only veto actions. The original observer still owns every hard boundary and drift recheck."""
-        from tasks.explore.minigames.escort import _CageBoundary, _CageDrift, _rescue_frame
+        """
+        Veto a far walk only for real danger: a popup, a mount or flight, a special kibo, a wild kibo plate
+        close by, or (PL20401) the waterfall. 12:02:44 and 10:16:20: a lost rescue header during a cut-in, an
+        unread fix in the skill effects or a guard's elite bar ended fights the character was winning.
+        """
+        from tasks.explore.minigames.escort import _CageBoundary
 
-        stamp = self.now()
         image = ui.device.image
-        if self.since is not None and stamp - self.since >= 2.5 and stamp < self.deadline:
-            # PL20399 10:16:20: 10.1 m from the cage, the bars of the guards beside the character were too
-            # small to read and the outward veto held the fight still. Go back to the cage and fight from there.
+        stamp = self.now()
+        if self.since is not None and stamp - self.since >= 2.5:
+            # PL20401: a guard that keeps pulling towards the waterfall is left there.
             ui.control_release()
-            raise _CageDrift
+            raise _CageBoundary
         if (stamp >= self.deadline or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
-                or ui.is_mounted() or ui.is_flying() or not _rescue_frame(image) or boss_hp_ratio(image) is not None
-                or boss_active_layer_ratio(image) is not None):
+                or ui.is_mounted() or ui.is_flying() or _protected(ui) or _close_plate(image)):
             ui.control_release()
             raise _CageBoundary
-        # The world census normally refreshes only every 1.5 s. On PL20398
-        # 5.33 -> 6.93 -> 9.16 m took 1.42 s, then the next fix exceeded 12 m.
-        try:
-            fix = ui.minimap.update(image, rotation=False)
-        except _CageBoundary:
-            ui.control_release()
-            raise
+        fix = ui.minimap.update(image, rotation=False)
         if (not fix.local or fix.plane != self.spec.plane or fix.position is None
-                or not all(map(math.isfinite, fix.position)) or not (fix.similarity >= .68 and fix.inlier >= .42)
-                or _protected(ui) or _close_plate(image) or self.now() >= self.deadline):
-            ui.control_release()
-            raise _CageBoundary
+                or not all(map(math.isfinite, fix.position)) or not (fix.similarity >= .68 and fix.inlier >= .42)):
+            return False
         if self._outward(fix, bars):
             ui.control_release()
             if self.since is None:

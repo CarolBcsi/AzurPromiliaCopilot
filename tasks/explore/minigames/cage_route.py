@@ -189,6 +189,13 @@ def walk_waterfall_entry(ui, via, stop, route_walk):
     return 'stuck'
 
 
+def _bank_layer(mesh, point, bank_y):
+    """A dry walk layer at the bank's level, ignoring overhangs above it."""
+    layers = [t for t in mesh.candidates(point) if mesh.contains(t, point)
+              and bank_y - 3. <= float(mesh.height(t, point)) <= bank_y + 6.]
+    return bool(layers) and not any(mesh.tags[t] == WATER_TAG for t in layers)
+
+
 def _fight_at_bank(ui, spec, walk, bank_y):
     """Fight what attacks on the PL20401 bank, stopping only if it leaves the bank level or passes the cage."""
     from tasks.explore.minigames.escort import _CageBoundary
@@ -205,9 +212,10 @@ def _fight_at_bank(ui, spec, walk, bank_y):
         # 08:10:05: after 46 s the fight was at (-125.1, 130.6), 18.7 m from the guards but on the
         # same bank (243.0 m) the approach had just walked. Stop on a drop off the bank, on water,
         # past the gorge side of the cage, or beyond the approach.
-        floor = _floor(walk.mesh, fix.position)
         # 10:17:33: the bank rises to 246.2 m south-west of the steps; only a drop below it counts.
-        if (floor is None or floor < bank_y - 3. or math.dist(fix.position, guard[:2]) > 30.
+        # 12:03:59: at (-129.3, 160.3) the bank (241.6 m) lies under an overhang (257.9 m). Any dry
+        # layer from 3 m below the bank to 6 m above it is still the bank.
+        if (not _bank_layer(walk.mesh, fix.position, bank_y) or math.dist(fix.position, guard[:2]) > 30.
                 or fix.position[1] > cage[1] + 7.5):
             raise _CageBoundary
 

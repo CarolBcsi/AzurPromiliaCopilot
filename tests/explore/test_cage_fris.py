@@ -202,9 +202,10 @@ def test_20398_flight_checks_both_departures_without_moving_the_north_contact(mo
             fris.approach_fris(ui, stop, follow)
     else:
         outcome = fris.approach_fris(ui, stop, follow)
-        if bad in ('wrong_origin', 'jp', 'glider', 'other_plane', 'via', 'target'):
+        # 12:03:06: an unchecked departure hands the leg to the ordinary route instead of failing in place.
+        if bad in ('wrong_origin', 'jp', 'glider', 'other_plane', 'via', 'target', 'stale', 'locked'):
             assert outcome is None and not visited
-        elif bad in ('stale', 'locked', 'wall', 'profile'):
+        elif bad in ('wall', 'profile'):
             assert outcome == 'stuck' and not visited
         elif bad:
             assert outcome == ('timeout' if bad == 'timeout' else 'stuck')
@@ -239,6 +240,6 @@ def test_20399_never_substitutes_an_unsafe_or_unknown_approach(monkeypatch, bad)
     elif bad == 'overshoot':
         assert outcome == 'stuck' and follow.call_count == 1
     else:
-        assert outcome == ('stuck' if bad == 'stale' else None)
+        assert outcome is None
         follow.assert_not_called()
     ui.field_fight.assert_not_called()

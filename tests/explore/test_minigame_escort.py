@@ -472,109 +472,71 @@ def _watched_cage(monkeypatch, pl):
     return ui, spec, cage, old, now
 
 
-@pytest.mark.parametrize('pl,position,scene', [
-    (20398, (1112.25, 1355.9), 'nest'),  # 4.91 m from T29 PL20092
-    (20398, (1102.61, 1375.97), 'nest'),  # the wrong challenge always ends the fight
-    (20399, (914.74, 1056.55), 'rescue'),  # 24.68 m away with labels still visible
-    (20399, (922.23, 1080.60), 'unknown'),
-])
-def test_t28_foreign_objective_or_large_drift_stops_current_encounter(monkeypatch, pl, position, scene):
-    ui, spec, cage, old, _ = _watched_cage(monkeypatch, pl)
+def test_t28_fight_follows_the_guards_inside_20m(monkeypatch):
+    """12:02:44: the outward-speed check ended a fight the character won at full HP, 10 m from the cage."""
+    ui, spec, cage, old, now = _watched_cage(monkeypatch, 20398)
 
     def fight(**kw):
         ui.fights.append(kw)
-        ui.minimap.observer(scene, SimpleNamespace(
-            plane=spec.plane, position=position, local=True, similarity=.892, inlier=.637))
-        pytest.fail('must not send further commands at the wrong objective')
+        for i, gap in enumerate((5.3, 6.9, 9.16, 12.08, 18.5)):
+            now.seconds = float(i)
+            ui.minimap.observer('rescue', SimpleNamespace(
+                plane=spec.plane, position=(cage[0] + gap, cage[1]), local=True, similarity=.93, inlier=.75))
+        return 'win'
 
     ui.field_fight = fight
-    assert escort._cage_encounter(ui, spec, cage, engaged=True) == FAILED
-    assert ui.fights == [{'provoke': False, 'timeout': 140, 'shiny_action': 'abort'}]
-    assert ui.minimap.observer is old
-    old.assert_called_once()
-    ui.device.screenshot_interval_set.assert_called_once_with()
-    assert not ui.moves and not ui.prompts and not ui.chest_count
+    assert escort._cage_encounter(ui, spec, cage, engaged=True) is None
+    assert len(ui.fights) == 1 and not ui.moves
+    assert ui.minimap.observer is old and old.call_count == 5
 
 
 @pytest.mark.parametrize('pl,position,scene', [
-    (20398, (1112.25, 1355.9), 'nest'),
-    (20399, (914.74, 1056.55), 'rescue'),
+    (20398, (1112.25, 1355.9), 'nest'),  # 4.91 m from T29 PL20092
+    (20398, (1102.61, 1375.97), 'nest'),  # a nest header beside the cage
+    (20399, (914.74, 1056.55), 'rescue'),  # 24.68 m away with labels still visible
 ])
-def test_t28_returning_guards_have_the_same_cage_boundary(monkeypatch, pl, position, scene):
-    from tasks.explore.minigames import cage_pursuit
-
-    ui, spec, cage, old, _ = _watched_cage(monkeypatch, pl)
-    monkeypatch.setattr(cage_pursuit, 'review_first_contact', lambda *a: 'active')
-    monkeypatch.setattr(escort, '_escort_progress', lambda *a, **kw: (0, 0))
-    monkeypatch.setattr(escort, '_approach_cage', lambda *a: False)
-    monkeypatch.setattr(escort, '_guards_returned', lambda ui, anchor: anchor == cage)
+@pytest.mark.parametrize('returning', [False, True])
+def test_t28_far_drift_or_nest_walks_back_and_fights_on(monkeypatch, pl, position, scene, returning):
+    ui, spec, cage, old, now = _watched_cage(monkeypatch, pl)
 
     def fight(**kw):
         ui.fights.append(kw)
         if len(ui.fights) == 1:
-            return 'win'
-        ui.minimap.observer(scene, SimpleNamespace(
-            plane=spec.plane, position=position, local=True, similarity=.892, inlier=.637))
-        pytest.fail('must stop when a returning guard leads away from the rescue')
-
-    ui.field_fight = fight
-    assert ui.solve_t28_chick_escort(spec) == FAILED
-    assert len(ui.fights) == 2
-    # 10:14:29: a guard too hurt for its bar to read; the returning fight locks on.
-    assert ui.fights[1] == {'provoke': True, 'timeout': 80, 'shiny_action': 'abort'}
-    assert ui.minimap.observer is old
-    old.assert_called_once()
-    ui.device.screenshot_interval_set.assert_called_once_with()
-    assert not ui.prompts and not ui.chest_count
-
-
-@pytest.mark.parametrize('bad', [
-    'one', 'shiny', 'wild', 'low_hp', 'no_bars', 'changed', 'rescued', 'timeout', 'distant', 'again', None,
-])
-def test_t28_minor_drift_only_resumes_a_verified_local_fight_with_remaining_time(monkeypatch, bad):
-    ui, spec, cage, old, now = _watched_cage(monkeypatch, 20398)
-    outside = SimpleNamespace(plane=spec.plane, position=(cage[0] + 13, cage[1]),
-                              local=True, similarity=.95, inlier=.75)
-    if bad == 'one':
-        ui.loop = lambda **kw: range(1)
-    if bad == 'shiny':
-        ui.field_special_kibo = lambda: 'special' if ui.fights else None
-    if bad == 'wild':
-        ui.field_kibo_plates = lambda: [object()]
-    if bad == 'low_hp':
-        ui.hp_ratio = lambda: .10
-    if bad == 'no_bars':
-        monkeypatch.setattr(escort, '_guard_signal', lambda _: False)
-    if bad == 'changed':
-        ui.device.image = 'nest'
-    if bad == 'rescued':
-        monkeypatch.setattr(escort.OCR_RESCUED, 'ocr_single_line', lambda _: (1, 0, 1))
-    if bad == 'distant':
-        ui.minimap.update = lambda *a, **k: outside
-
-    def fight(**kw):
-        ui.fights.append(kw)
-        now.seconds = 74.
-        if len(ui.fights) == 1 or bad == 'again':
-            ui.minimap.observer('rescue', outside)
+            now.seconds = 30.
+            ui.minimap.observer(scene, SimpleNamespace(
+                plane=spec.plane, position=position, local=True, similarity=.892, inlier=.637))
+            pytest.fail('the drift must interrupt the fight')
         return 'win'
 
     ui.field_fight = fight
-    if bad == 'timeout':
-        def delayed(*a, **kw):
-            now.seconds = 141.
-            return 0, 1, 1
-        monkeypatch.setattr(escort.OCR_ESCORTED, 'ocr_single_line', delayed)
     ui.map_mount = False
-    # 12-14 06:28: the recheck after a drift needs the cage within 12 m. Walk back first.
-    # Guards that did not follow hand over to the cage approach, which rechecks them.
-    assert escort._cage_encounter(ui, spec, cage, engaged=True) == (FAILED if bad in ('timeout', 'again') else None)
-    assert len(ui.fights) == (2 if bad in ('again', None) else 1)
-    if len(ui.fights) == 2:
-        assert ui.fights[1] == {'provoke': False, 'timeout': 66., 'shiny_action': 'abort'}
-    assert ui.minimap.observer is old
+    timeout = 80 if returning else 140
+    assert escort._cage_encounter(ui, spec, cage, engaged=True, returning=returning) is None
     assert ui.moves == [cage]
+    # Back at the cage a hurt guard may have no readable bar: lock on to it.
+    assert ui.fights[1] == {'provoke': True, 'timeout': timeout - 30., 'shiny_action': 'abort'}
+    assert ui.minimap.observer is old
     assert not ui.prompts and not ui.chest_count
+
+
+@pytest.mark.parametrize('bad', ['again', 'expired', 'plane'])
+def test_t28_encounter_ends_on_its_budget_or_another_map(monkeypatch, bad):
+    ui, spec, cage, old, now = _watched_cage(monkeypatch, 20398)
+    far = SimpleNamespace(plane=spec.plane if bad != 'plane' else 0, position=(cage[0] + 21, cage[1]),
+                          local=True, similarity=.95, inlier=.75)
+
+    def fight(**kw):
+        ui.fights.append(kw)
+        now.seconds = 141. if bad == 'expired' else 10. * len(ui.fights)
+        ui.minimap.observer('rescue', far)
+        pytest.fail('the observer must interrupt')
+
+    ui.field_fight = fight
+    ui.map_mount = False
+    assert escort._cage_encounter(ui, spec, cage, engaged=True) == FAILED
+    assert len(ui.fights) == (3 if bad == 'again' else 1)
+    assert ui.moves == ([cage] * 3 if bad == 'again' else [])
+    assert ui.minimap.observer is old
 
 
 def _quiet_11007(monkeypatch, marks):
@@ -1541,119 +1503,6 @@ def test_t26_pl20002_marker_survives_bright_field_after_camera_turn(monkeypatch)
     assert not escort._herd_advanced(ui, 3, 3)
     ui.match_white = lambda *a, **k: False
     assert dulu._observe(ui, (389.097, 425.86)) == (None, None)
-
-
-@pytest.mark.parametrize('samples,expected', [
-    ([(0., 5.33, 8), (.73, 6.93, 9), (1.42, 9.16, 10)], True),
-    ([(0., 5.33, 8), (1.42, 9.16, 10)], True),
-    ([(0., 3., 1), (1.6, 5.8, 2), (3.2, 8.95, 3)], True),
-    ([(0., 3.02, 4), (.62, 7.24, 5), (1.28, 8.19, 6)], False),
-    ([(0., 5.33, 8), (.7, 6.93, 9), (1.42, 9.16, 9)], False),
-    ([(0., 5.33, 8), (1.42, 9.16, 8)], False),
-    ([(0., 5.33, 8), (.7, 6.93, 9), (1.42, 9.16, 8)], False),
-    ([(0., 5.33, 8), (.7, 6.93, 9), (1.42, 9.16, None)], False),
-    ([(0., 5.33, 8), (.7, 6.93, 9), (3.2, 9.16, 10)], False),
-    ([(0., 9.16, 10), (.7, 8.35, 11), (1.42, 9.88, 12)], False),
-    ([(0., 7.5, 1), (1.5, 8.3, 2), (3., 9.2, 3)], False),
-    ([(0., 8.8, 1), (1.5, 8.8, 2)], False),
-])
-def test_pl20398_outward_motion_requires_distinct_recent_views(samples, expected):
-    history = []
-    alerts = [escort._outward_drift(history, *sample) for sample in samples]
-    assert not any(alerts[:-1])
-    assert alerts[-1] is expected
-
-
-@pytest.mark.parametrize('after', [
-    'over', 'duplicate', 'repeat_interrupted', 'stale_second', 'close', 'wild', 'special', 'popup', 'combat_lost',
-    'rescued', 'other_objective', 'expired', 'again', 'returning', 'steady',
-])
-def test_pl20398_preempt_before_the_hard_boundary_and_verify_before_resuming(monkeypatch, after):
-    import numpy as np
-
-    ui, spec, cage, old, now = _watched_cage(monkeypatch, 20398)
-    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
-    monkeypatch.setattr(escort, 'get_button', lambda a: SimpleNamespace(
-        match=lambda _: a != escort.MG_STRONGHOLD_TREASURE))
-    frames = []
-    monkeypatch.setattr('tasks.explore.minigames.camps._close_plate',
-                        lambda _: after == 'close' and len(frames) == 2)
-    ui.field_special_kibo = lambda: 'special' if after == 'special' and len(frames) == 2 else None
-    ui.field_kibo_plates = lambda: [object()] if after == 'wild' and len(frames) == 2 else []
-    ui.appear = lambda a: after == 'popup' and a == escort.POPUP_CONFIRM and len(frames) == 2
-    monkeypatch.setattr(escort, '_guard_signal', lambda _: after != 'combat_lost' or len(frames) < 2)
-    monkeypatch.setattr(escort, '_rescue_frame', lambda _: after != 'other_objective' or len(frames) < 2)
-    monkeypatch.setattr(escort.OCR_RESCUED, 'ocr_single_line',
-                        lambda _: (1, 0, 1) if after == 'rescued' and len(frames) == 2 else (0, 1, 1))
-
-    def observe_after_release(**kw):
-        assert ui.minimap.observer is old
-        for i in [11, 12]:
-            frames.append(i)
-            now.seconds = 141. if after == 'expired' else float(i)
-            ui.device.image[120, 240] = {'duplicate': 11, 'repeat_interrupted': 10}.get(after, i)
-            if after == 'stale_second' and i == 12:
-                ui.device.image[120, 240] = 10
-            if after == 'over':
-                ui.minimap.update = lambda *a, **k: SimpleNamespace(
-                    plane=spec.plane, position=(1092.96, 1380.19), local=True, similarity=.93, inlier=.75)
-            yield
-
-    ui.loop = observe_after_release
-
-    def fight(**kw):
-        ui.fights.append(kw)
-        if len(ui.fights) == 2 and after != 'again':
-            return 'win'
-        start = 6. if len(ui.fights) == 1 else 13.
-        for i, dt, p in [(8, 0., (1098.8, 1376.79)), (9, .73, (1097.39, 1377.55)), (10, 1.42, (1096.37, 1380.08))]:
-            now.seconds = start + dt
-            ui.device.image[120, 240] = i
-            ui.minimap.observer(ui.device.image, SimpleNamespace(
-                plane=spec.plane, position=p, local=True, similarity=.93, inlier=.75))
-        pytest.fail('must stop before another input after the fast outward run')
-
-    ui.field_fight = fight
-    ui.map_mount = False
-    # A failed recheck after walking back hands over to the cage approach, which rechecks the guards.
-    expected = FAILED if after in ('expired', 'again', 'returning') else None
-    assert escort._cage_encounter(ui, spec, cage, engaged=True, returning=after == 'returning') == expected
-    resumed = after in ('steady', 'again')
-    assert len(ui.fights) == (2 if resumed else 1)
-    assert old.call_count == (6 if after == 'again' else 3)
-    assert ui.minimap.observer is old
-    assert ui.device.screenshot_interval_set.call_count == (2 if after == 'again' else 1)
-    if resumed:
-        assert ui.fights[1] == {'timeout': 128., 'provoke': False, 'shiny_action': 'abort'}
-    assert ui.moves == ([] if after == 'returning' else [cage])
-    assert not ui.prompts and not ui.chest_count
-
-
-@pytest.mark.parametrize('bad', ['other_board', 'invalid_fix', 'no_rescue', 'duplicate_over_limit'])
-def test_pl20398_early_stop_keeps_other_observers_and_the_original_hard_limit(monkeypatch, bad):
-    import numpy as np
-
-    ui, spec, cage, old, now = _watched_cage(monkeypatch, 20399 if bad == 'other_board' else 20398)
-    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
-    monkeypatch.setattr(escort, 'get_button', lambda a: SimpleNamespace(match=lambda _: False))
-    monkeypatch.setattr(escort, '_rescue_frame', lambda _: bad != 'no_rescue' or now.seconds != .7)
-    reached = []
-
-    def fight(**kw):
-        for i, dt, gap in [(1, 0., 5.3), (2, .7, 6.9), (3, 1.42, 9.16), (3, 2.25, 12.08)]:
-            now.seconds = dt
-            ui.device.image[120, 240] = 3 if bad == 'duplicate_over_limit' else i
-            ui.minimap.observer(ui.device.image, SimpleNamespace(
-                plane=spec.plane, position=(cage[0] + gap, cage[1]), local=not (bad == 'invalid_fix' and i == 2),
-                similarity=.93, inlier=.75))
-            reached.append(gap)
-        pytest.fail('the 12m boundary must also apply to a repeated scene')
-
-    ui.field_fight = fight
-    assert escort._cage_encounter(ui, spec, cage, engaged=True, returning=True) == FAILED
-    assert reached == [5.3, 6.9, 9.16]
-    assert ui.minimap.observer is old and old.call_count == 4
-    assert not ui.moves and not ui.prompts
 
 
 def _left_chest(monkeypatch, spec, reads):

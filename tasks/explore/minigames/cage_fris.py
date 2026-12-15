@@ -124,11 +124,14 @@ def approach_fris(ui, stop, route_walk):
         # hand the known hazardous altar diagonal to the default flyer.
         return 'stuck' if from_altar else None
     walk = ui.nav_walk(PLANE)
-    if getattr(walk, 'mesh', None) is None or walk.mesh.tags is None or walk.mesh.vertex_y is None:
-        return 'stuck'
-    start = _departure(ui, walk, origin, radius)
+    start = None
+    if getattr(walk, 'mesh', None) is not None and walk.mesh.tags is not None and walk.mesh.vertex_y is not None:
+        start = _departure(ui, walk, origin, radius)
     if start is None:
-        return 'stuck'
+        # 12:03:06: right after the 20398 fight the checked departure from the altar refused in 1.1 s and
+        # the stop failed without moving. Nothing has moved yet: hand the leg to the ordinary route.
+        logger.info(f'T28 pl={target.ref}: no checked departure at {ui.minimap.position}, ordinary route')
+        return None
     objects = select_targets(PLANE, categories=['enemy_fixed', 'enemy_random', 'boss', 'kibo'])
     near = [o.position for o in objects if math.dist(pad, o.position) <= 40.]
     with ui._brake_before_landing(80.), brake_touchup(ui):

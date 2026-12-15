@@ -206,33 +206,6 @@ def _cage_view(image):
     return None
 
 
-def _outward_drift(history, stamp, gap, frame):
-    """Stop input on a fast outward run while the existing 12m boundary still has room."""
-    if frame is None:
-        history.clear()
-        return False
-    if history and stamp - history[-1][0] > 2.25:
-        history.clear()
-    if any(entry[2] == frame for entry in history):
-        return False
-    history.append((stamp, gap, frame))
-    del history[:-3]
-    if gap < 8.5 or len(history) < 2:
-        return False
-    t, before, _ = history[-2]
-    dt = stamp - t
-    # PL20398: 5.33 -> 6.93 -> 9.16 m in 1.42s, then 12.08m on
-    # the next frame. The normal census refresh can skip the middle
-    # observation. Require a larger displacement for that sparse pair.
-    if 1.25 <= dt <= 2.25 and gap - before >= max(3.5, 2. * dt):
-        return True
-    if len(history) < 3 or not .1 <= dt <= 2.25:
-        return False
-    first, start, _ = history[0]
-    return (.1 <= t - first <= 2.25 and before - start >= .8 and gap - before >= .8
-            and gap - start >= max(2.5, 1.6 * (stamp - first)))
-
-
 def _guard_check(ui, spec, cage, *, arrival=None, interrupted_frame=None):
     """Only continue an active encounter on fresh evidence of the original guards."""
     from tasks.combat.field import FIELD_RETREAT_HP
@@ -346,40 +319,24 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
     # minimap observer runs during FieldWorldGuard's normal position refresh.
     previous = getattr(ui.minimap, 'observer', None)
     deadline = time.monotonic() + timeout
-    history = []
-    interrupted_frame = None
 
     def observe(image, fix):
-        nonlocal interrupted_frame
         if previous is not None:
             previous(image, fix)
-        now = time.monotonic()
-        if (get_button(MG_STRONGHOLD_TREASURE).match(image) or fix.plane != spec.plane
-                or now >= deadline):
+        if fix.plane != spec.plane or time.monotonic() >= deadline:
             raise _CageBoundary
-        if not fix.local or fix.position is None or fix.similarity < .68 or fix.inlier < .42:
-            history.clear()
-            return
-        gap = math.dist(fix.position, cage[:2])
-        if gap > 12.:
-            logger.info(f'T28 pl={spec.id}: guard drift to {gap:.1f}m from the cage')
-            if gap <= 20. and _rescue_frame(image):
-                if spec.id == 20398:
-                    interrupted_frame = _cage_view(image)
-                raise _CageDrift
-            raise _CageBoundary
-        if spec.id == 20398:
-            if not _rescue_frame(image):
-                history.clear()
-                return
-            frame = _cage_view(image)
-            if _outward_drift(history, now, gap, frame):
-                logger.info(f'T28 pl=20398: rapid outward movement at {gap:.1f}m, rechecking guards')
-                interrupted_frame = frame
+        # 12:02:44: four guards and a Lv68 beast, the character at full HP, and the outward-speed check
+        # ended the fight 10 m from the cage. Let the fight follow the guards. Only far out (past 20 m,
+        # where PL20398 once reached the PL20092 nest) or into a nest's HUD, walk back and fight on there.
+        if get_button(MG_STRONGHOLD_TREASURE).match(image):
+            raise _CageDrift
+        if fix.local and fix.position is not None and fix.similarity >= .68 and fix.inlier >= .42:
+            gap = math.dist(fix.position, cage[:2])
+            if gap > 20.:
+                logger.info(f'T28 pl={spec.id}: fight drifted {gap:.1f}m from the cage')
                 raise _CageDrift
 
-    for attempt in range(2):
-        history.clear()
+    for attempt in range(3):
         remaining = timeout if not attempt else deadline - time.monotonic()
         if remaining <= 1:
             return FAILED
@@ -399,28 +356,21 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
                     remaining = deadline - time.monotonic()
                     if remaining <= 1.:
                         return FAILED
-                # Back at the cage after a drift, a guard may be too hurt for its bar to read: lock on to it.
-                return _escort_fight(ui, timeout=remaining, provoke=returning and not engaged)
+                # Back at the cage, a guard may be too hurt for its bar to read: lock on to it.
+                return _escort_fight(ui, timeout=remaining, provoke=bool(attempt) or (returning and not engaged))
         except _CageBoundary as interrupted:
             # FieldCombat releases its controller in finally. The ordinary
             # interval restoration is after that block, so do it here too.
             ui.device.screenshot_interval_set()
-            if returning or attempt or not isinstance(interrupted, _CageDrift):
+            if not isinstance(interrupted, _CageDrift):
                 logger.info(f'T28 pl={spec.id}: no longer at the active rescue, stopping the encounter')
                 return FAILED
         finally:
             ui.minimap.observer = previous
-        # 12-14 06:28: the Lv66 guard kited the fight 12.5 m out, then into a neighbouring
-        # Lv68. The recheck below needs the cage within 12 m: go back before reading it.
         logger.info(f'T28 pl={spec.id}: back to the cage after the drift')
         if hasattr(ui, 'control_release'):
             ui.control_release()
         ui._mg_move_to(spec.plane, cage, threshold=4., allow_fly=False, timeout=12.)
-        if time.monotonic() >= deadline:
-            return FAILED
-        if not _guard_check(ui, spec, cage, interrupted_frame=interrupted_frame):
-            # The guards did not follow. The cage approach rechecks any guard still there.
-            return None
     return FAILED
 
 

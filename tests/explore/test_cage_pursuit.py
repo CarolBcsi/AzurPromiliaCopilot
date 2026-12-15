@@ -90,33 +90,23 @@ def test_guard_contact_after_the_trigger_can_only_suppress_provocation(monkeypat
     assert ui.minimap.observer is old and ui._mg_camp_pursuit is None
 
 
-def test_20398_manual_refresh_catches_the_entire_1420ms_departure(monkeypatch):
+def test_20398_an_outward_run_inside_20m_keeps_fighting(monkeypatch):
+    """12:02:44: 5.33 -> 9.16 m in 1.42 s while the character won at full HP. The fight goes on."""
     ui, spec, cage, parent = _session(monkeypatch, 20398)
-    old = ui.minimap.observer
-    retry = Mock(return_value=False)
-    monkeypatch.setattr(escort, '_guard_check', retry)
 
     def fight(**kw):
-        assert not kw['provoke']
         for i, (stamp, point, bars) in enumerate([
             (0., (1098.8, 1376.79), []), (.73, (1097.39, 1377.55), []), (1.42, (1096.37, 1380.08), NEAR),
         ], start=1):
             ui.stamp, ui.pos, ui.bars = stamp, point, bars
             ui.device.image[120, 240] = i
-            ui.field_far_walk(bars)
-        pytest.fail('must stop at 9.16 m before the next 12.08 m fix')
+            assert not ui.field_far_walk(bars)
+        return 'win'
 
     ui.field_fight.side_effect = fight
-    # The guards did not follow back to the cage: the cage approach rechecks them.
     assert escort._cage_encounter(ui, spec, cage, True) is None
-    assert ui.minimap.update.call_count == old.call_count == 3
-    assert ui.minimap.observer is old and ui._mg_camp_pursuit is None
-    assert parent.call_count == 2
-    retry.assert_called_once()
-    assert ui.control_release.called
-    ui.device.screenshot_interval_set.assert_called_once_with()
-    ui._mg_move_to.assert_called_once_with(spec.plane, cage, threshold=4., allow_fly=False, timeout=12.)
-    ui.interact_until_gone.assert_not_called()
+    assert parent.call_count == 3
+    ui._mg_move_to.assert_not_called()
 
 
 def _review(monkeypatch, pl, states):
@@ -303,9 +293,6 @@ def test_004740_ambiguous_second_counter_discards_both_reads_before_rechecking(m
 
 
 @pytest.mark.parametrize('pl,point,yaw,bars', [
-    (20399, (898.04, 1079.84), 270., []),
-    (20399, (900.5, 1081.5), 270., FAR),
-    (20398, (1096.37, 1380.08), 325., FAR),
     (20401, (-120.89, 151.10), 0., []),
     (20401, (-121.78, 157.36), 0., FAR),
 ])
@@ -321,19 +308,29 @@ def test_guard_holds_no_more_than_the_existing_encounter_budget(monkeypatch, pl,
         pytest.fail('must not release the pause after the wait limit')
 
     ui.field_fight.side_effect = fight
-    if pl == 20401:
-        assert escort._cage_encounter(ui, spec, cage, True) == FAILED
-        assert ui.control_release.call_count == 4 and ui._mg_camp_pursuit is None
-        parent.assert_not_called()
-        ui.joystick_hold.assert_not_called()
-        return
-    # 10:16:20 (20399): a held veto goes back to the cage instead of leaving the rescue.
-    monkeypatch.setattr(escort, '_guard_check', lambda *a, **kw: False)
-    assert escort._cage_encounter(ui, spec, cage, True) is None
-    assert ui._mg_move_to.call_args.args[1] == cage
-    assert ui.field_fight.call_count == 1 and ui._mg_camp_pursuit is None
+    assert escort._cage_encounter(ui, spec, cage, True) == FAILED
+    assert ui.control_release.call_count == 4 and ui._mg_camp_pursuit is None
     parent.assert_not_called()
     ui.joystick_hold.assert_not_called()
+
+
+@pytest.mark.parametrize('pl,point,bars', [
+    (20399, (898.04, 1079.84), []),  # 10:16:20: 10.1 m, combo without a readable bar
+    (20399, (900.5, 1081.5), FAR),
+    (20398, (1096.37, 1380.08), FAR),
+])
+def test_20398_20399_far_walk_is_never_held(monkeypatch, pl, point, bars):
+    ui, spec, cage, parent = _session(monkeypatch, pl)
+    ui.pos, ui.bars = point, bars
+
+    def fight(**kw):
+        for ui.stamp in (0., .6, 1.8, 2.5, 4.):
+            assert not ui.field_far_walk(bars)
+        return 'win'
+
+    ui.field_fight.side_effect = fight
+    assert escort._cage_encounter(ui, spec, cage, True) is None
+    assert parent.call_count == 5 and ui._mg_camp_pursuit is None
 
 
 @pytest.mark.parametrize('bad', [
@@ -345,7 +342,7 @@ def test_20399_only_fresh_safe_actions_continue_and_restore_the_old_guard(monkey
 
     def fight(**kw):
         ui.pos, ui.bars = (898.04, 1079.84), []
-        assert ui.field_far_walk([])
+        assert not ui.field_far_walk([])  # 10:16:20: no outward hold at 10.1 m
         ui.stamp, ui.camera = (.7 if bad != 'time' else 140.), 93.
         if bad == 'stale':
             ui.pos = None
@@ -369,8 +366,9 @@ def test_20399_only_fresh_safe_actions_continue_and_restore_the_old_guard(monkey
         return 'win'
 
     ui.field_fight.side_effect = fight
-    ok = bad in ('near', 'inward')
+    # A lost header (cut-in), a missing fix or an elite bar no longer end a winning fight.
+    ok = bad in ('near', 'inward', 'stale', 'hud', 'boss', 'layered')
     assert escort._cage_encounter(ui, spec, cage, True) == (None if ok else FAILED)
-    assert parent.call_count == int(ok)
+    assert parent.call_count == 1 + int(ok)
     assert ui._mg_camp_pursuit is old
     ui.joystick_hold.assert_not_called()
