@@ -907,7 +907,7 @@ def test_t26_reacquires_after_a_brief_hud_loss_after_the_final_stride(monkeypatc
     ui.minimap.position = (433.49, 186.21)
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         position=ui.minimap.position, local=True, camera=24., similarity=.857, inlier=.8)
-    monkeypatch.setattr(dulu, '_markers', lambda _: [dulu.ChestIndicator((270, 250), 13, 'left')])
+    monkeypatch.setattr(dulu, '_markers', lambda *_, **__: [dulu.ChestIndicator((270, 250), 13, 'left')])
     assert dulu._observe(ui, (430.96, 195.44)) == (None, 348)
     assert not ui.moves
 
@@ -924,7 +924,7 @@ def test_t26_unknown_or_moving_fix_cannot_authorize_a_push(monkeypatch, reason):
     pos = iter([(0, 0), (0, .8)] * 2 if reason == 'moving' else [(0, 0)] * 4)
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         position=next(pos), local=reason != 'global', camera=4., similarity=.95, inlier=.8)
-    monkeypatch.setattr(dulu, '_markers', lambda _: [dulu.ChestIndicator((640, 218), 9)])
+    monkeypatch.setattr(dulu, '_markers', lambda *_, **__: [dulu.ChestIndicator((640, 218), 9)])
     assert dulu._observe(ui, (0, 9)) == (None, None)
 
 
@@ -939,7 +939,7 @@ def test_t26_large_angle_reacquisition_uses_the_animal_side_and_remeasures(monke
     turns = []
     ui.camera_set = lambda aim, threshold, trials: turns.append((aim, trials))
     views = iter([(None, 118.), ((389.1, 425.9), None)])
-    monkeypatch.setattr(dulu, '_observe', lambda *args: next(views))
+    monkeypatch.setattr(dulu, '_observe', lambda *args, **kw: next(views))
     assert dulu._reacquire(ui, expected, Timer(10).start()) == (389.1, 425.9)
     assert turns == [(pytest.approx(169.5, abs=.2), 0)]
     assert not ui.moves
@@ -1072,7 +1072,7 @@ def test_t26_edge_markers_turn_the_camera_only_after_two_consistent_frames(monke
     )
     turns = []
     ui.camera_set = lambda angle, **kw: turns.append(angle) or False
-    monkeypatch.setattr(dulu, '_markers', lambda img: iter(next(records)))
+    monkeypatch.setattr(dulu, '_markers', lambda *_, **__: iter(next(records)))
     animal = dulu._reacquire(ui, expected, Timer(10).start())
     assert turns == [340] and not ui.moves
     assert animal and math.dist(here, animal) == pytest.approx(9)
@@ -1113,7 +1113,7 @@ def test_t26_pl12039_recentres_before_spurious_sidestep(monkeypatch):
     ui.minimap.position = (433.70, 186.26)
     ui.map_camera = 19
     readings = iter([((434.40, 197.24), None), ((431.06, 195.29), None)])
-    monkeypatch.setattr(dulu, '_observe', lambda *args: next(readings))
+    monkeypatch.setattr(dulu, '_observe', lambda *args, **kw: next(readings))
     turns = []
     ui.camera_set = lambda aim, threshold, trials: turns.append((aim, trials))
     point = dulu._reacquire(ui, (430.96, 195.44), Timer(10).start())
@@ -1130,8 +1130,8 @@ def test_t26_pl12039_oscillation_rechecks_instead_of_undoing_last_step(monkeypat
     ui = _ui(minigame_spec(12039))
     ui.minimap.position = (433.70, 186.26)
     readings = iter([(434.40, 197.24), (431.06, 195.29)])
-    monkeypatch.setattr(dulu, '_reacquire', lambda *args: next(readings))
-    monkeypatch.setattr(dulu, '_observe', lambda *args: (None, 305))
+    monkeypatch.setattr(dulu, '_reacquire', lambda *args, **kw: next(readings))
+    monkeypatch.setattr(dulu, '_observe', lambda *args, **kw: (None, 305))
 
     def step(ui, here, dest):
         ui.moves.append(dest)
@@ -1186,7 +1186,7 @@ def test_t26_realigns_when_dulu_flees_sideways_and_stops_on_counter(monkeypatch)
     # First drive, then a sidestep when the animal darts right, then two pushes.
     readings = iter([(0, 9), (4, 13), (4, 13), (2, 19)])
     pen = (0, 25, 0)
-    monkeypatch.setattr(dulu, '_reacquire', lambda *a: next(readings))
+    monkeypatch.setattr(dulu, '_reacquire', lambda *a, **kw: next(readings))
 
     def step(ui, here, dest):
         ui.moves.append(dest)
@@ -1282,7 +1282,7 @@ def test_t26_stall_stops_without_a_phantom_delivery(monkeypatch):
 
     ui = _ui(minigame_spec(12039))
     ui.minimap.position = (0, 0)
-    monkeypatch.setattr(dulu, '_reacquire', lambda *a: (0, 8))
+    monkeypatch.setattr(dulu, '_reacquire', lambda *a, **kw: (0, 8))
     monkeypatch.setattr(dulu, '_step', lambda ui, here, dest: ui.moves.append(dest))
     assert not dulu.drive_dulu(ui, (0, 6, 0), (0, 20, 0), budget=Timer(60).start(), delivered=lambda: False)
     assert ui.moves == [(0, 5), (0, 5)]
@@ -1533,7 +1533,7 @@ def test_t26_pl20002_marker_survives_bright_field_after_camera_turn(monkeypatch)
     ui.minimap.position = (387.32, 435.72)
     ui.minimap.update = lambda *a, **k: SimpleNamespace(position=ui.minimap.position, camera=118.,
                                                         similarity=.97, inlier=.8)
-    monkeypatch.setattr(dulu, '_markers', lambda image: [dulu.ChestIndicator((966, 296), 9)])
+    monkeypatch.setattr(dulu, '_markers', lambda *_, **__: [dulu.ChestIndicator((966, 296), 9)])
     point, turn = dulu._observe(ui, (389.097, 425.86))
     assert turn is None and point == pytest.approx((390.53, 427.31), abs=.1)
     monkeypatch.setattr(escort.OCR_HERD, 'ocr_single_line', lambda _: (0, 3, 3))
@@ -1767,3 +1767,34 @@ def test_t26_reprimes_the_minimap_beside_guagua_after_the_dialogue(monkeypatch):
     with pytest.raises(Planned):
         ui.solve_t26_dulu_herding(spec)
     assert calls == [(npc[:2], 6.)]
+
+
+def test_t26_taps_the_talk_row_again_when_no_dialogue_opened(monkeypatch):
+    # PL20002 11:11:08 (wave 7b): a third row appeared under the tap, the list moved
+    # up 25 px and the tap landed between rows. The 对话 row stayed for 30 s.
+    from tasks.explore.minigames import runner
+
+    class Elapsed:
+        def __init__(self, *a, **kw):
+            pass
+
+        def start(self):
+            return self
+
+        def reset(self):
+            return self
+
+        def reached(self):
+            return True
+
+    spec = minigame_spec(20002)
+    ui = _ui(spec)
+    ui.appear = lambda button: False
+    ui.loop = lambda **kwargs: range(3)
+    rows = [SimpleNamespace(ocr_text='对话', button='talk'), SimpleNamespace(ocr_text='金沙南瓜', button='pumpkin')]
+    monkeypatch.setattr(escort, 'Timer', Elapsed)
+    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows)
+    monkeypatch.setattr(escort.OCR_HERD, 'ocr_single_line', lambda _: (0, 0, 0))
+    monkeypatch.setattr(escort.OCR_HERD_SCORE, 'ocr_single_line', lambda _: (0, 0, 0))
+    assert not escort._start_herd(ui, spec, 3)
+    assert ui.prompts == ['talk'] * 3

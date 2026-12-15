@@ -1,5 +1,6 @@
 """Locate a moving Dulu from its world marker and line up a straight drive towards the pen."""
 import math
+import re
 
 import cv2
 import numpy as np
@@ -10,7 +11,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_HERD_SCORE_PANEL, MG_SUBMAP_CHALLENGE_CHECK
 from module.base.lang import game_lang
 from module.device.control import TouchBuilder
-from module.ocr.ocr import Digit
+from module.ocr.ocr import Digit, Ocr
 from tasks.chest.indicator import ChestIndicator, arrow_side
 from tasks.map.control.joystick import (
     CONTACT_CAMERA, CONTACT_JOYSTICK, JOYSTICK_CENTER, JUMP_BUTTON, RADIUS_RUN, angle_to_point, walk_pulse,
@@ -42,23 +43,67 @@ def marker_centres(image):
             yield x + 180, y + 120
 
 
+_LOOKALIKE = str.maketrans({'B': '8', 'O': '0', 'o': '0', 'S': '5', 'l': '1', 'I': '1'})
+
+
+def _range(image, x, y):
+    return Digit((x - 18, y + 16, x + 18, y + 36), name='OCR_T26_RANGE').ocr_single_line(image)
+
+
+def _ranges(image, centres):
+    """Separate the distance labels of two markers drawn over each other.
+
+    Wave 7b: the herded Dulu walks in line with another one beyond the pen.
+    20111 11:05:51 read its 9 m label merged with the 47 m one below as 947,
+    20112 11:07:27 read the 8 m one half covered by the 24 m disc as 0 ('Bm').
+    """
+    ranges = [_range(image, x, y) for x, y in centres]
+    for i, (x, y) in enumerate(centres):
+        others = [ranges[j] for j, (u, v) in enumerate(centres)
+                  if j != i and abs(u - x) < 45 and abs(v - y) < 45 and ranges[j] >= 2]
+        if not others:
+            continue
+        text = str(ranges[i])
+        for other in others:
+            tail = str(other)
+            if len(text) > len(tail) and text.endswith(tail):
+                ranges[i] = int(text[:-len(tail)])
+                break
+        else:
+            if ranges[i] < 2:
+                raw = Ocr((x - 18, y + 16, x + 18, y + 36), name='OCR_T26_RANGE_RAW').ocr_single_line(image)
+                match = re.fullmatch(r'(\d{1,2})[mn]?', raw.replace(' ', '').translate(_LOOKALIKE))
+                if match and match.group(1).isdigit():
+                    ranges[i] = int(match.group(1))
+    return ranges
+
+
 def _markers(image, *, include_distant=False, minimum=25):
     """Distinguish clamped edge hints from markers whose screen X carries a bearing."""
     clipped = []
     visible = False
-    for x, y in marker_centres(image):
+    centres = list(marker_centres(image))
+    ranges = _ranges(image, centres) if len(centres) > 1 else None
+    for i, (x, y) in enumerate(centres):
         side = arrow_side(image, (x, y))
         # 12039's 11 m on-screen Dulu is at (371,220), radius .936. Clamped markers
         # were at .99–1.07. Even when their green arrow fades, use them only to turn.
         edge = math.hypot((x - 640) / 420, (y - 360) / 205) >= .97
         if edge and not side:
             if abs(x - 640) < 280:
-                continue
-            side = 'left' if x < 640 else 'right'
+                # PL20113 10:59:33-41 and 08:33: a Dulu on a ledge above the
+                # player showed its 11 m / 24 m marker at (561,132) / (866,162),
+                # on screen with no arrow. Only the bottom (behind) is unusable.
+                if y >= 360:
+                    continue
+            else:
+                side = 'left' if x < 640 else 'right'
+        distance = ranges[i] if ranges else None
         if side:
-            clipped.append((x, y, side))
+            clipped.append((x, y, side, distance))
             continue
-        distance = Digit((x - 18, y + 16, x + 18, y + 36), name='OCR_T26_RANGE').ocr_single_line(image)
+        if distance is None:
+            distance = _range(image, x, y)
         if 2 <= distance <= 15:
             visible = True
             yield ChestIndicator((x, y), distance)
@@ -67,15 +112,16 @@ def _markers(image, *, include_distant=False, minimum=25):
             # _herd_position still never walks toward a far marker.
             yield ChestIndicator((x, y), distance)
     if not visible:
-        for x, y, side in clipped:
-            distance = Digit((x - 18, y + 16, x + 18, y + 36), name='OCR_T26_RANGE').ocr_single_line(image)
+        for x, y, side, distance in clipped:
+            if distance is None:
+                distance = _range(image, x, y)
             if 2 <= distance <= 15:
                 yield ChestIndicator((x, y), distance, side)
 
 
-def _herd_position(marker, position, camera):
+def _herd_position(marker, position, camera, reach=15):
     """Intersect the view ray with the measured range from the player, not the camera."""
-    if marker.side or not 2 <= marker.distance <= 15:
+    if marker.side or not 2 <= marker.distance <= reach:
         return None
     # PL12039: with a 10m rear approach the same Dulu appeared at x=408
     # and x=371 on two runs. A chest's 70 degree projection moved it 4m
@@ -93,7 +139,7 @@ def _herd_position(marker, position, camera):
             position[1] + marker.distance * math.cos(heading))
 
 
-def _track(markers, position, camera, expected):
+def _track(markers, position, camera, expected, *, seen=None):
     visible, edges = [], []
     expected_offset = angle_diff(bearing(position, expected), camera + GotoController.CONE_OFFSET)
     for marker in markers:
@@ -112,6 +158,27 @@ def _track(markers, position, camera, expected):
         visible.sort()
         if visible[0][0] <= 2 and visible[1][0] >= 6:
             return visible[0][1], None
+    if not visible and seen and 3 <= math.dist(position, expected[:2]) <= 12:
+        # Wave 7b 20112 11:07:37-43: the herded Dulu walked in line with an 18 m one
+        # and its marker went behind that disc. A farther marker on the bearing of
+        # the last fix keeps that fix, so the drive carries on along the same line.
+        reach, aim = math.dist(position, expected[:2]), bearing(position, expected)
+        for marker in markers:
+            if marker.side or not reach + 3 <= marker.distance <= 70:
+                continue
+            ray = math.atan2(marker.point[0] - 640., 600.)
+            heading = camera - 4. + math.degrees(ray + math.asin(5.25 * math.sin(ray) / marker.distance))
+            if abs(angle_diff(heading, aim)) <= 6.:
+                return tuple(expected[:2]), None
+    if not visible and not edges and seen is not None:
+        # Wave 7b 20003 11:03:19-26: the approach route passed 2 m from the second
+        # Dulu, it ran 11.6 m off its spawn and stood 18 m away. Any Dulu brought
+        # in counts, so take the one clearly nearest marker within 20 m.
+        near = sorted((m.distance, m) for m in markers if not m.side and 2 <= m.distance <= 20)
+        if near and (len(near) == 1 or near[1][0] - near[0][0] >= 4):
+            point = _herd_position(near[0][1], position, camera, reach=20)
+            if point:
+                return point, None
     if not visible and edges:
         # PL12039: going around the first animal brought the player next to the second.
         # The nearest arrow was on the left but the tracked animal was 59° to the right.
@@ -259,7 +326,7 @@ def _reference_camera(markers, position, reference):
     return (bearing(position, reference) - math.degrees(offset) + 4.) % 360.
 
 
-def _observe(ui, expected, reference=None, *, rear_spec=None):
+def _observe(ui, expected, reference=None, *, rear_spec=None, seen=None):
     """Two consistent positions for a walk, two consistent edge hints for a camera correction."""
     last = last_turn = last_camera = last_position = None
     last_reference = None
@@ -308,9 +375,9 @@ def _observe(ui, expected, reference=None, *, rear_spec=None):
             paired = measured is not None
             if paired:
                 camera = measured
-            elif len(markers) == 4 and sum(m.distance >= 22 for m in markers) == 3:
-                # Conflicting references cannot authorise a move.
-                camera = None
+            # 20004 11:09:33-37 (wave 7b): the east Dulu had left their spawns, the
+            # references never agreed and the 9 m Dulu was never read. The cone
+            # reader no longer takes icon glow for the cone (c58cdf0c): keep it.
         elif rear_spec and rear_spec.id == 20111 and paired:
             from tasks.explore.minigames.dulu_meadow import western_pair
 
@@ -325,7 +392,7 @@ def _observe(ui, expected, reference=None, *, rear_spec=None):
             if paired:
                 camera = _reference_camera(markers, fix.position, reference)
         else:
-            markers = _markers(ui.device.image)
+            markers = list(_markers(ui.device.image, include_distant=True, minimum=16))
         if camera is None:
             # On the second approach a lone far disc can precede both
             # markers. The raw cone may authorise looking toward the
@@ -339,7 +406,8 @@ def _observe(ui, expected, reference=None, *, rear_spec=None):
             last_camera = None
             continue
         last_view = None
-        point, turn = _track(markers, fix.position, camera, expected)
+        point, turn = _track(markers, fix.position, camera, expected,
+                             seen=None if paired or rear_spec else seen)
         if rear_spec and rear_spec.id == 12054 and reference is not None and not paired:
             # The far marker is the only stable bearing on the second
             # drive. A raw cone can still support a camera check.
@@ -363,7 +431,7 @@ def _observe(ui, expected, reference=None, *, rear_spec=None):
     return None, None
 
 
-def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None):
+def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=None):
     for attempt in range(4):
         if budget.reached():
             break
@@ -372,7 +440,7 @@ def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None):
             if point is None and aim is None:
                 return None
         else:
-            point, aim = _observe(ui, expected, reference)
+            point, aim = _observe(ui, expected, reference, seen=seen)
         if point:
             here = ui.minimap.position
             # At PL12039 a marker near the edge projected 3.9 m sideways. After centring,
@@ -421,6 +489,18 @@ def _lineup(here, animal, pen):
     delta = angle_diff(bearing(pen, animal), current)
     angle = math.radians(current + max(-45., min(delta, 45.)))
     return animal[0] + math.sin(angle) * 9, animal[1] + math.cos(angle) * 9
+
+
+def _rear_variants(animal, rear):
+    """Rears a little nearer, farther or round the animal from the planned one, nearest first."""
+    radius = math.dist(animal, rear)
+    angle = bearing(animal, rear)
+    for turn in (0., -10., 10., -20., 20.):
+        for scale in (1., .85, 1.15):
+            if not (turn or scale != 1.):
+                continue
+            a = math.radians(angle + turn)
+            yield animal[0] + math.sin(a) * radius * scale, animal[1] + math.cos(a) * radius * scale
 
 
 def _drive_target(here, animal, pen):
@@ -734,7 +814,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             if not animal or budget.reached():
                 return False
         elif animal is None:
-            animal = _reacquire(ui, expected, budget, reference)
+            animal = _reacquire(ui, expected, budget, reference, seen=last is not None)
             if (not animal and last is not None and not last_circle and reference is None
                     and spawn[:2] == (-2.984, -509.985) and pen[:2] == (2.153, -492.812)):
                 from tasks.explore.minigames.dulu_grass import recover_first
@@ -841,8 +921,15 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             # even if it runs off to one side or the fence blocks the rest of the line.
             destination = opening or _drive_target(here, animal, aim)
             action = 'drive'
-        if bend and (not safe_step(ui, north, here, animal, bend, destination, props, circle=last_circle)
-                     or budget.reached()):
+        if bend and not safe_step(ui, north, here, animal, bend, destination, props, circle=last_circle):
+            # Wave 7b 12054 11:14:24: the 9 m rear for the pushed second Dulu fell
+            # on the navmesh hole at (-13.4, -479.5), so the dry-lane check refused
+            # the whole drive. Try nearby rears on the same side before giving up.
+            destination = next((p for p in _rear_variants(animal, destination) if action == 'circle'
+                                and safe_step(ui, north, here, animal, bend, p, props, circle=True)), None)
+            if destination is None:
+                return False
+        if bend and budget.reached():
             return False
         logger.info(f'T26: {action} from {here} towards {destination}, Dulu={animal}, aim={aim[:2]}, '
                     f'pen gap={math.dist(animal, pen[:2]):.1f}m')

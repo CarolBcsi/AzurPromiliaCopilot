@@ -165,7 +165,7 @@ def test_the_new_pair_must_still_go_through_the_ordinary_drive_and_delivery(fiel
     ui.minimap.position = LAST
     ui.map_camera = 191.
 
-    def reacquire(*a):
+    def reacquire(*a, **kw):
         return EXPECTED if ui.minimap.position == LAST else None
 
     def step(ui, here, dest):

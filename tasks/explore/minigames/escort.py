@@ -1086,16 +1086,30 @@ def _start_herd(ui: WorldMinigames, spec: MinigameSpec, total: int) -> bool:
     """Wait for the actual goals, including Guagua's delayed dialogue (story 805703)."""
     from tasks.story.story import STORY_SCENE_LINE
 
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
     response_seen = False
     previous = None
+    story = False
+    retry = Timer(4.0).start()
     for _ in ui.loop(skip_first=False, timeout=Timer(30.0)):
         count = _herd_count(ui, total)
         if count is not None and count == previous:
             return count == 0
         previous = count
+        if count is None and not story and retry.reached() and ui.is_in_main() and not ui.appear(POPUP_CONFIRM):
+            # Wave 7b 20002 11:11:08: a third row appeared under the tap and the
+            # list moved up 25 px, the tap landed between rows and nothing opened.
+            row = next((r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image) if r.ocr_text == '对话'), None)
+            if row:
+                logger.info(f'T26 pl={spec.id}: no dialogue yet, tap 对话 again')
+                ui.device.click(row.button)
+            retry.reset()
+            continue
         if count is not None or ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             response_seen = False
             continue
+        story = story or ui.appear(STORY_HIDE) or ui.appear(STORY_AUTO)
         if ui.appear(STORY_HIDE) or ui.appear(STORY_AUTO):
             # Skipping the conversation bypasses the offer to help. Read the dynamic reply list
             # and only accept story_text 80570302 Option0, never the default or the other branch.
