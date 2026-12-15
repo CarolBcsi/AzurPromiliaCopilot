@@ -288,9 +288,16 @@ def _to_start(ui, spec, fix):
     if y is None:
         return fix
     logger.info(f'T29 pl=11020: walk to the jump start {START} from {fix.position}')
-    ui._mg_move_to(spec.plane, (*START, y), threshold=.4, speed='walk', allow_fly=False, timeout=10.)
-    ui._mg_settle(.6)
-    return ui.minimap.update(ui.device.image, rotation=False)
+    for threshold in (.4, .3):
+        ui._mg_move_to(spec.plane, (*START, y), threshold=threshold, speed='walk', allow_fly=False, timeout=10.)
+        ui._mg_settle(.6)
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        # 11:53:48: the walk ended at (122.87, -363.9) but the settled fix was not within .45 m, and the plain walk
+        # under the branch followed. A second, shorter walk from close by settles it
+        if fix.position is None or math.dist(fix.position, START) <= .45 or math.dist(fix.position, START) > 1.5:
+            break
+    logger.info(f'T29 pl=11020: at {fix.position} after the walk to the jump start')
+    return fix
 
 
 def nest_jump_return(ui, spec, fix, target, point, obstacles, groups):

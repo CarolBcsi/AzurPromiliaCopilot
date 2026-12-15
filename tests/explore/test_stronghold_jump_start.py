@@ -41,3 +41,32 @@ def test_walk_to_the_jump_start_first(position, walks):
         assert after.position == ret.START
     else:
         assert after is fix
+
+
+def test_a_walk_that_settles_just_short_of_the_start_takes_one_more_short_walk():
+    # 11:53:48: the walk ended at (122.87, -363.9) but the settled fix was not within .45 m of START.
+    ui, fix = _ui((125.6, -359.01))
+    fixes = iter([SimpleNamespace(position=(ret.START[0] + .8, ret.START[1]), plane=100000, local=True),
+                  SimpleNamespace(position=ret.START, plane=100000, local=True)])
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: next(fixes))
+    after = ret._to_start(ui, minigame_spec(11020), fix)
+    assert after.position == ret.START
+    assert [c.kwargs['threshold'] for c in ui._mg_move_to.call_args_list] == [.4, .3]
+
+
+def test_the_claim_never_runs_over_the_branch_within_reach_of_the_jump_start(monkeypatch):
+    # 11:53:30: the 3 m run to the nest crossed the jump, reached the nest and ran on off the branch.
+    from tasks.explore.minigames import stronghold
+
+    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(ret, 'game_lang', lambda: 'cn')
+    spec = minigame_spec(11020)
+    target = spec.object_world_pos(spec.objects_by_spawner(6040909)[0])
+    ui, _ = _ui((128., -368.))
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
+        position=(128., -368.), plane=100000, local=True, similarity=.95, inlier=.7))
+    walked = []
+    monkeypatch.setattr(ret, 'nest_jump_return', lambda *a: walked.append('jump') or 'skip')
+    assert stronghold._claim(ui, spec, target, 1) == 'skip'
+    assert walked == ['jump']
+    ui._mg_move_to.assert_not_called()
