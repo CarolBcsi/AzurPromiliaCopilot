@@ -119,7 +119,7 @@ def test_10222_recheck_both_landings_without_a_fallback_walk(monkeypatch, bad):
         return 'timeout' if bad == 'timeout' else 'arrive'
 
     def fly(waypoint, *, end):
-        assert end and waypoint.precise and waypoint.position == flight.DECK
+        assert end and waypoint.precise and waypoint.position == flight.AIM
         assert waypoint.expected_end == [ui.is_field_combat]
         assert waypoint.height == pytest.approx(255.759, abs=.02)
         assert ui.FLY_DASH_REMAIN == max(64., original[0])
@@ -143,7 +143,7 @@ def test_10222_recheck_both_landings_without_a_fallback_walk(monkeypatch, bad):
         assert ui.route_walk([], stop) == expected
     second = bad in (None, 'slide', 'stricter', 'combat', 'wild', 'lower', 'unknown_height', 'nan', 'ledge',
                      'no_fly', 'interrupted')
-    assert points == ([flight.WEST, flight.DECK] if second else [flight.WEST])
+    assert points == ([flight.WEST, flight.AIM] if second else [flight.WEST])
     assert (ui.FLY_DASH_REMAIN, ui.DASH_REMAIN) == original
     assert ('FLY_DASH_REMAIN' in vars(ui)) == ('DASH_REMAIN' in vars(ui)) == (bad == 'stricter')
     assert stop.target.key == spec.to_route_target().key

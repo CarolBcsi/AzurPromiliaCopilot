@@ -286,13 +286,17 @@ def _finish_stack(ui, spec, total):
     return FAILED
 
 
-def leftover_chest(ui):
-    """A standing tower from an earlier round with its lower-tier chest still unopened beside it."""
+def standing_tower(ui):
+    """
+    (tower, chest): an earlier round's tower stands (its exact 拆除 row), a chest row is in reach.
+    Wave cl 12-15: 10224 read the chest row as '2宝箱' (its icon), 10223 showed only 拆除 with the chest 4 m off.
+    """
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
     if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
-        return False
-    return any((row.ocr_text or '').strip() == '宝箱' for row in OCR_MG_INTERACT.detect_and_ocr(ui.device.image))
+        return False, False
+    texts = [(row.ocr_text or '').strip() for row in OCR_MG_INTERACT.detect_and_ocr(ui.device.image)]
+    return '拆除祖赞卡之梯' in texts, any('宝箱' in t for t in texts)
 
 
 def play_totem(ui, spec):

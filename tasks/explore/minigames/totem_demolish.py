@@ -48,9 +48,28 @@ def remember_stack(ui, spec, score):
     if record is None:
         return
     file = _stack_file(record)
-    best = file.load().get('best', {})
+    data = file.load()
+    best = data.get('best', {})
     best[str(spec.id)] = max(score, int(best.get(str(spec.id), 0)))
-    file.save({'version': 1, 'best': best})
+    # A new round leaves a new tower and new chests.
+    checked = [i for i in data.get('chests_checked', []) if i != spec.id]
+    file.save({'version': 1, 'best': best, 'chests_checked': checked})
+
+
+def chests_checked(ui, spec):
+    """The chests beside this standing tower were already walked to and claimed once."""
+    record, _ = _entry(ui, spec)
+    return record is not None and spec.id in _stack_file(record).load().get('chests_checked', [])
+
+
+def mark_chests_checked(ui, spec):
+    record, _ = _entry(ui, spec)
+    if record is None:
+        return
+    file = _stack_file(record)
+    data = file.load()
+    data['chests_checked'] = sorted({*data.get('chests_checked', []), spec.id})
+    file.save(data)
 
 
 def recorded_best(ui, spec):

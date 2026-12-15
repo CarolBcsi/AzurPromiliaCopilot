@@ -8,7 +8,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.popup.asset import GET_REWARD
+from assets.base.popup.asset import GET_REWARD, POPUP_CONFIRM
 from module.base.lang import game_lang
 from tasks.explore.minigames.cage_route import _clear_pad, _floor, _samples
 from tasks.explore.minigames.camp_chest import _saddle_colour
@@ -167,6 +167,13 @@ def face_east_side(ui, spec, pillar, here):
     return False
 
 
+def _start_row(image):
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image) if (r.ocr_text or '').strip() == '开启']
+    return rows[0] if len(rows) == 1 and math.dist(rows[0].center, (808, 364)) <= 12. else None
+
+
 def _walk_stairs(ui, spec, walk, initial):
     """Wait for a stable view of the actual terrace, then stop short of the pillar."""
     from tasks.explore.minigames.altar import _active, _quiet_entrance
@@ -176,11 +183,26 @@ def _walk_stairs(ui, spec, walk, initial):
     peak = 0.
     origin = initial
     limit = 1.1
+    seen = None
     for step in range(9):
         previous = None
         stable = 0
         for _ in ui.loop(skip_first=False, timeout=Timer(7., count=4)):
             image = ui.device.image
+            # 08:18:27 (wave cl): one measured step from 3.56 m and 开启 stood in its slot, but the walking
+            # camera kept the view unsettled and the stairs walk gave up 2 s later. The prompt is the goal:
+            # stop here and let the entrance read it twice.
+            row = (_start_row(image) if step and getattr(image, 'shape', ()) == (720, 1280, 3)
+                   and ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not _active(ui) else None)
+            if row is not None:
+                if seen is not None and math.dist(seen, row.center) <= 8.:
+                    logger.info('T14 pl=12062: 开启 in reach on the stairs, opening there')
+                    ui.device.click(row.button)
+                    ui._mg_settle(.85)
+                    return True
+                seen = row.center
+                continue
+            seen = None
             if (time.monotonic() >= deadline or getattr(image, 'shape', ()) != (720, 1280, 3)
                     or _active(ui) or not _quiet_entrance(ui) or ui.is_field_locked_on() or ui.is_world_dead()
                     or ui.is_fly_up_visible() or ui.joystick.is_down or _saddle_colour(image) != 'white'

@@ -37,6 +37,16 @@ def test_only_a_counted_below_gold_tower_may_come_down(tmp_path, monkeypatch, ca
     assert dem.may_demolish(ui, spec) is (case == 'ok')
 
 
+def test_chest_mark_is_cleared_by_a_new_round(tmp_path):
+    ui = SimpleNamespace(_active_route_record=_record(tmp_path, 10224))
+    spec = minigame_spec(10224)
+    assert not dem.chests_checked(ui, spec)
+    dem.mark_chests_checked(ui, spec)
+    assert dem.chests_checked(ui, spec)
+    dem.remember_stack(ui, spec, 8)
+    assert not dem.chests_checked(ui, spec) and dem.recorded_best(ui, spec) == 8
+
+
 def test_stacked_best_is_kept_beside_the_route_record(tmp_path):
     ui = SimpleNamespace(_active_route_record=_record(tmp_path, 10222))
     spec = minigame_spec(10222)
@@ -93,7 +103,8 @@ def test_stack_solver_rebuilds_only_after_a_gated_demolish(monkeypatch, gate):
     spec = minigame_spec(10224)
     ui = MagicMock()
     ui._t16_start.side_effect = [False, True]
-    monkeypatch.setattr(totem, 'leftover_chest', lambda _: False)
+    monkeypatch.setattr(totem, 'standing_tower', lambda _: (True, False))
+    monkeypatch.setattr(dem, 'chests_checked', lambda *a: True)
     monkeypatch.setattr(dem, 'may_demolish', lambda *a: gate)
     knock = MagicMock(return_value=True)
     monkeypatch.setattr(dem, 'demolish', knock)
