@@ -388,6 +388,12 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
             with watch_cage(ui, spec, cage, deadline, time.monotonic):
                 if not (attempt or returning or engaged):
                     status = review_first_contact(ui, spec, cage, deadline)
+                    if status == FAILED and _fight_started(ui):
+                        # 08:06:59 (20398) and 08:08:33 (20399): the guards were already attacking
+                        # (bars, hits on the character) beside the trigger. The quiet first-contact
+                        # review refused that view; the fight is the rescue.
+                        logger.info(f'T28 pl={spec.id}: guards already fighting at {ui.minimap.position}')
+                        status = 'active'
                     if status != 'active':
                         return status
                     remaining = deadline - time.monotonic()
@@ -415,6 +421,18 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
             # The guards did not follow. The cage approach rechecks any guard still there.
             return None
     return FAILED
+
+
+def _fight_started(ui):
+    """The rescue objectives are up and an enemy fights on one of a few frames: bars, a combo or the banner."""
+    from tasks.explore.minigames.cage_pursuit import engaged_after_walk
+
+    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=3)):
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.field_special_kibo() is not None:
+            return False
+        if _rescue_frame(ui.device.image) and engaged_after_walk(ui):
+            return True
+    return False
 
 
 def _guard_signal(ui):
