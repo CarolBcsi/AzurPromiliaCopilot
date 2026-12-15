@@ -29,6 +29,8 @@ def _session(monkeypatch, pl=12055):
     ui.field_special_kibo = lambda: None
     ui.field_kibo_plates = lambda: []
     ui.appear = lambda b: False
+    ui.follower_state = lambda: 'away'
+    ui.follower_set = Mock(return_value=True)
     ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
         position=spec.pos[:2], similarity=.96, inlier=.67))
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **kw: ('阅读', 'sign'))
@@ -310,6 +312,26 @@ def test_an_unread_counter_keeps_the_score_and_the_strikes(monkeypatch):
     ui._mg_claim_all_rewards.assert_not_called()
 
 
+@pytest.mark.parametrize('last, result, strikes', [(1, FAILED, 4), (8, SKIP, 0)])
+def test_a_passing_lock_reading_holds_a_staying_one_ends_the_round(monkeypatch, last, result, strikes):
+    """20016 07:07: the golden quest marker drifted over the lock button for one frame."""
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 10)
+    frame = iter(range(100))
+    ui.is_field_locked_on = lambda: ui.i <= last
+
+    original = ui.loop
+
+    def loop(**kw):
+        for _ in original(**kw):
+            ui.i = next(frame)
+            yield None
+
+    ui.loop = loop
+    monkeypatch.setattr(mole, '_reticle_idle', lambda image: False)
+    assert mole._play(ui, spec, holes) == result
+    assert mole.run_and_strike.call_count == strikes
+
+
 def test_hold_walks_to_the_stance_then_turns_the_camera(monkeypatch):
     ui, spec, holes, fix = _playback(monkeypatch, [0] * 7, [None] * 7)
     stance = mole_stance.Stance(point=(fix.position[0] + 3., fix.position[1]), camera=40., floor=0., watched=())
@@ -322,8 +344,9 @@ def test_hold_walks_to_the_stance_then_turns_the_camera(monkeypatch):
     ui.joystick.camera_turn.assert_not_called()
     mole.run_pulse.reset_mock()
     stance = mole_stance.Stance(point=fix.position, camera=40., floor=0., watched=())
-    ui, spec, holes, fix = _playback(monkeypatch, [0] * 3, [None] * 3)
-    turned = iter([0., 28., 39.])
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 5, [None] * 5)
+    # Each drag is left 0.6 s to settle (the next frame, at 20 deg, is mid-turn)
+    turned = iter([0., 20., 28., 28., 39.])
     ui.minimap.update = lambda *a, **k: SimpleNamespace(**{**vars(fix), 'camera': next(turned)})
     assert mole._play(ui, spec, holes, stance) == FAILED
     mole.run_pulse.assert_not_called()
@@ -570,3 +593,18 @@ def test_no_reading_row_at_the_board_takes_one_step_towards_the_field(monkeypatc
     else:
         ui.device.click.assert_not_called()
         ui._mg_diag.assert_called_once_with(spec, 'no_read')
+
+
+@pytest.mark.parametrize('state', ['out', 'away', ''])
+def test_follower_put_away_for_the_round_and_back_after(monkeypatch, state):
+    """12056 00:11: the follower kibo hovered over the near holes and hid their question marks."""
+    ui, spec = _session(monkeypatch)
+    ui.follower_state = lambda: state
+    played = Mock(return_value=FAILED)
+    monkeypatch.setattr(mole, '_read_and_play', played)
+    assert mole.observe_mole(ui, spec) == FAILED
+    played.assert_called_once()
+    if state == 'out':
+        assert [c.args for c in ui.follower_set.call_args_list] == [(False,), (True,)]
+    else:
+        ui.follower_set.assert_not_called()

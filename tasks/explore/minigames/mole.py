@@ -328,6 +328,9 @@ def wait_mole_end(ui, spec):
         return False
     finally:
         ui._mole_sign_read = None
+        if getattr(ui, '_mole_follower', False) and ui.is_in_main():
+            ui.follower_set(True)
+            ui._mole_follower = False
 
 
 def _wait_result(ui, spec):
@@ -413,6 +416,8 @@ class _Hold:
     TURNS = 4
     # A released run coasts on for about this long (MotionModel.COAST_RUN 1.5 m at 4.25 m/s)
     COAST = .35
+    # A camera drag takes this long to come to rest
+    SETTLE = .6
 
     def __init__(self, stance):
         self.stance = stance
@@ -464,6 +469,9 @@ class _Hold:
         ui.joystick.camera_turn(drag)
         self.turns += 1
         self.turned = camera, drag
+        # 20505 07:11: the frame right after a drag still showed the camera turning (88 -> 61 -> 33 -> 60 -> 88
+        # over four drags), and the stance kept a camera 28 deg off for the whole round. Let it settle.
+        self.coast = time.monotonic() + self.SETTLE
         return True
 
     def away(self):
@@ -490,6 +498,7 @@ def _play(ui, spec, holes, stance=None):
     strikes = 0
     # Since when a kibo plate, an enemy bar, a mount or a flight shows
     blocked = None
+    locked = None
     landing = None
     plate = False
     plates_due = 0.
@@ -576,11 +585,16 @@ def _play(ui, spec, holes, stance=None):
             continue
         blocked = None
         if _locked(ui):
-            # Our own strike may lock on to the mole it hit: wait that out, a lock at any other time is a stranger
+            # Our own strike may lock on to the mole it hit: wait that out. 20016 07:07: the golden quest marker
+            # (778m) drifted over the lock button for one frame and ended the round; hold, end on a lock that stays.
             if struck is not None and now - struck[0] < 2.5:
                 continue
-            logger.info(f'T24 pl={spec.id}: target lock without a strike, stopping')
-            return SKIP
+            locked = locked or now
+            if now - locked > 2.:
+                logger.info(f'T24 pl={spec.id}: target lock for 2 s without a strike, stopping')
+                return SKIP
+            continue
+        locked = None
         current, _, total = digits.current(image, now, score, goal, struck is not None)
         if total != goal or current > goal:
             # An unread counter says nothing about the moles: 12056 22:13 read it wrong for 35 s and never
@@ -663,8 +677,6 @@ def _step_off_sign(ui, spec, sign, holes):
 
 def observe_mole(ui, spec):
     """Only start on a known entry. A world-space yellow patch cannot identify a live target."""
-    from tasks.explore.minigames.runner import find_safe_interact_row
-
     ui._mole_sign_read = ui._mole_exit_sent = None
     entries = spec.objects_by_spawner(6040761)
     holes = spec.objects_by_spawner(6040770)
@@ -678,6 +690,30 @@ def observe_mole(ui, spec):
         return SKIP
     if not ui._mg_move_to(spec.plane, sign, threshold=1.65, allow_fly=False, timeout=18.):
         return FAILED
+    # 12056 00:11-00:12: the follower kibo hovered right of the character over the near holes and hid their
+    # question marks. Put it away for the round, as the camp visits do.
+    follower = ui.follower_state() == 'out'
+    if follower:
+        ui.follower_set(False)
+    try:
+        return _read_and_play(ui, spec, sign, holes)
+    finally:
+        if follower:
+            _follower_back(ui, spec)
+
+
+def _follower_back(ui, spec):
+    """Bring the follower back in the world; a round still on leaves it to the wait after it."""
+    if ui.is_in_main() and not _round_hud(ui, spec):
+        ui.follower_set(True)
+        ui._mole_follower = False
+    else:
+        ui._mole_follower = True
+
+
+def _read_and_play(ui, spec, sign, holes):
+    from tasks.explore.minigames.runner import find_safe_interact_row
+
     positions = [spec.object_world_pos(o) for o in holes]
     stance = stance_for(spec.plane, tuple(sign), tuple(positions)) if ui._has_nav_context() else None
     if stance is None:
