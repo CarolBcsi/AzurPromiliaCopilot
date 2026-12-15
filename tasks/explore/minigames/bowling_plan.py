@@ -58,7 +58,10 @@ GAUGE_EDGES = (
 # Release the charge at this part of the gauge. 0.37-0.44 (fixed holds, wave cl) reached the 9 m front fence of
 # 20095 and stayed in the challenge. 1.0 (wave 5, 09:04 and 09:05) carried 12036 into the trees and 20095 across
 # the plaza, out of the challenge after the first roll. Bracket between the two.
-CHARGE = .65
+# Rounds that ended after roll 1 (the armadillo left the area): releases read 0.72-1.0 (12036 17:43 / 18:58,
+# 20095 17:57, 20203 17:52, 09:04-09:05). Rounds that played all three rolls: 0.37-0.44 (wave cl 07:18, 07:20)
+# and 0.51-0.72 (12035 17:46, 20009 17:49). Only finished rounds have moved the panel (雾叶密林 62 -> 63).
+CHARGE = .45
 ROLL_BUTTON = (1156, 610)
 # The aim preview of PlayableBowlingNode (same blueprint): trajectoryInitialLength 20, trajectoryTotalLength 24,
 # trajectoryReboundCount 1. Plan within what the game itself shows: one rebound, 24 m.
