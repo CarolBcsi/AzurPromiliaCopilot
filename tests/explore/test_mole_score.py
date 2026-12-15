@@ -56,3 +56,18 @@ def test_unconfirmed_score_never_becomes_a_reference(monkeypatch, result):
         assert counter.current(image, t, 0, 10, False) == result
     assert reader.call_count == 3
     assert counter.peek(image, 2.1) is None
+
+
+@pytest.mark.parametrize('panel', [True, False])
+def test_counter_panel_stands_for_a_hidden_goal_line(panel):
+    """12055 15:27: goal line .758 and 挑战目标 .760 behind a villager and a brazier, clock .996, counter clear."""
+    from types import SimpleNamespace
+
+    from assets.explore.mole.asset import MG_MOLE_TIMER
+
+    image = _frame() if panel else np.full((720, 1280, 3), 232, np.uint8)
+    ui = Mock()
+    ui.device = SimpleNamespace(image=image)
+    ui.appear.side_effect = lambda asset, **kw: asset == MG_MOLE_TIMER
+    assert mole._counter_panel(image) == panel
+    assert mole._round_hud(ui, SimpleNamespace(id=12055)) == panel

@@ -285,10 +285,19 @@ def _check_countdown(ui, limit, now, previous):
     return now, left
 
 
+def _counter_panel(image):
+    """The opaque 00/10 counter under the round clock, two digits on each side of the slash."""
+    return _MoleScore()._marks(image) is not None
+
+
 def _round_hud(ui, spec):
     if not ui.appear(MG_MOLE_TIMER):
         return False
     if ui.appear(MG_MOLE_GOAL):
+        return True
+    # 12055 15:27: a villager and a brazier behind the translucent objective, the goal line scored .758 and
+    # 挑战目标 .760 for the whole round while the clock (.996) and the opaque counter read every frame.
+    if _counter_panel(ui.device.image):
         return True
     # PL20016: the field behind the objective stayed bright, scoring
     # .75–.78. Without the label even the countdown stopped updating.
@@ -698,7 +707,8 @@ def observe_mole(ui, spec):
             frames = 0
             continue
         blocked = False
-        active = (ui.appear(MG_CHALLENGE_CHECK) and ui.appear(MG_EXIT)) or ui.appear(MG_SUBMAP_CHALLENGE_CHECK)
+        active = ((ui.appear(MG_CHALLENGE_CHECK) and ui.appear(MG_EXIT)) or ui.appear(MG_SUBMAP_CHALLENGE_CHECK)
+                  or (ui.appear(MG_MOLE_TIMER) and _counter_panel(ui.device.image)))
         frames = frames + 1 if active else 0
         if frames == 2:
             logger.info(f'T24 pl={spec.id}: challenge HUD after reading sign, {len(holes)} holes')
