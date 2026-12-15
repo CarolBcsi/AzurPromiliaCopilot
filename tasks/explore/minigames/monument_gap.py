@@ -242,24 +242,7 @@ def _alert_plate(image):
     return False
 
 
-def _distant_pin(row, image):
-    """Distinguish the floating objective over the skill bar from a second interaction."""
-    from assets.explore.nest_pin.asset import MG_NEST_DISTANCE_STAR
-
-    # 03:44:43: the 407m label was 148 px below the start
-    # action. Its star stays centred 34–35 px above the digits.
-    if (row.ocr_text.strip() not in ('406m', '407m', '408m') or not getattr(row, 'score', 0.) >= .97
-            or math.dist(row.center, (958, 511)) > 13.):
-        return False
-    x, y = row.center
-    icon = get_button(MG_NEST_DISTANCE_STAR).templates[0]
-    pin = icon.match_template(image, search=(x-23, y-56, x+23, y-12), similarity=.91)
-    if not pin or math.dist(pin.area.center(), (x, y-34)) > 3.:
-        return False
-    return bool(icon.match_template_white(image, search=pin.area, threshold=195, similarity=.72))
-
-
-def _west_row(board, fix, image, stamp, *, north=False):
+def _west_row(board, fix, image, stamp):
     """Observe the sole prompt on the northwest side. This never authorizes a push."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
@@ -271,15 +254,10 @@ def _west_row(board, fix, image, stamp, *, north=False):
     tracked = ui.nav_height_here(fix.position)
     if tracked is None or not abs(tracked - 171.88) <= .45:
         return None
-    rows = OCR_MG_INTERACT.detect_and_ocr(image)
-    if north and len(rows) == 2:
-        # 02:35:16: the 408m marker was 131px below the start
-        # prompt. Reject any second interaction or unknown label.
-        rows = [r for r in rows if not (math.dist(r.center, (974, 496)) <= 10.
-                                        and getattr(r, 'score', 0.) >= .96
-                                        and re.fullmatch(r'4[0-9]{2}m', r.ocr_text.strip()))]
-    if len(rows) == 2 and rows[0].ocr_text.strip() == '开启玩法' and _distant_pin(rows[1], image):
-        rows = rows[:1]
+    # 02:35:16, 03:44:43 and 10:09:15: the distance label of the tracked objective (406-408m) sits below the
+    # start prompt, at a place that moves with the skill buttons of the character on the field
+    # ((974, 496), (958, 511), (928, 527)). A bare distance is never an interaction.
+    rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image) if not re.fullmatch(r'[0-9]+m', r.ocr_text.strip())]
     if (len(rows) != 1 or rows[0].ocr_text.strip() != '开启玩法'
             or not getattr(rows[0], 'score', 0.) >= .96
             or not math.dist(rows[0].center, (824, 364)) <= 7.
@@ -446,7 +424,7 @@ def start_from_east(board, step):
                 return False
             if west is not None and not _west_arrived(board, west, here, box):
                 return False
-            row = _west_row(board, fix, image, stamp, north=approach == _NORTH_ROW)
+            row = _west_row(board, fix, image, stamp)
             if row is None:
                 return False
             current = here, fix.camera, image[120:540:8, 240:1060:8].copy()

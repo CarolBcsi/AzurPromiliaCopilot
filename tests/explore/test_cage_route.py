@@ -324,6 +324,7 @@ def test_11010_walk_requires_a_verified_free_landing_and_clear_path(passage, bad
 @pytest.mark.parametrize('position,inside', [
     ((-125.1, 130.6), True),    # 08:10:05, 18.7 m from the guards on the approach bank
     ((-124.95, 144.61), True),
+    ((-136.6, 126.2), True),    # 10:17:33, 27 m from the guards where the bank rises to 246.2 m
     ((-120.0, 163.0), False),   # past the gorge side of the cage
     ((-118.33, 157.91), False),  # the floor below the cage at 231.6 m
     ((-133.3, 95.6), False),    # beyond the approach

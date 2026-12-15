@@ -165,3 +165,22 @@ def test_raised_pillar_on_a_blue_dusk_floor():
     assert monument.pillar_up(frame) is True
     frame[430:600, 470:900] = (60, 150, 252)  # the glowing lowered pillar
     assert monument.pillar_up(frame) is False
+
+
+def test_pl20388_step_three_walks_round_the_moved_tablet(monkeypatch):
+    """10:11:04: after verifying the slide from (891.53, -9.66), 1.25 m west of the tablet."""
+    ui, board, plan = _after_second_step(monkeypatch)
+    ui.minimap.position = (891.53, -9.66)
+    ui._has_nav_context = lambda: False
+    assert board._toggle(PILLAR)
+    box = plan[1]['to_pos'][:2]
+    points = [(891.53, -9.66), *(w[:2] for w in ui.walks)]
+    assert len(ui.walks) == 2
+    for a, b in zip(points[1:], points[2:]):
+        for i in range(41):
+            assert math.dist(box, tuple(x + (y - x) * i / 40 for x, y in zip(a, b))) >= 1.5
+    assert ui.clicks == ['按压'] and PILLAR in board.raised
+
+
+def test_around_keeps_a_clear_line():
+    assert monument.around((890.8, -10.43), (895.28, -16.49, 245.22), [(892.802, -9.623, 245.22)]) == ()

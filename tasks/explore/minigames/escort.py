@@ -399,7 +399,8 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
                     remaining = deadline - time.monotonic()
                     if remaining <= 1.:
                         return FAILED
-                return _escort_fight(ui, timeout=remaining, provoke=False)
+                # Back at the cage after a drift, a guard may be too hurt for its bar to read: lock on to it.
+                return _escort_fight(ui, timeout=remaining, provoke=returning and not engaged)
         except _CageBoundary as interrupted:
             # FieldCombat releases its controller in finally. The ordinary
             # interval restoration is after that block, so do it here too.
@@ -1004,13 +1005,15 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
         if result:
             return result
         if not _approach_cage(ui, spec, points):
-            if not _guards_returned(ui, points['cage']):
+            # The cage opens only after every guard fell. 10:14:29 (20398): back at the cage a Lv66 guard
+            # at ~5% HP still hit the character; its bar was too short for enemy_bars. With the rescue
+            # still 0/1 the guards are up: fight again, locking on to them.
+            if (_escort_progress(ui) != (0, 0) or not ui.is_in_main() or ui.is_flying()
+                    or ui.appear(POPUP_CONFIRM)):
                 return FAILED
-            if _escort_progress(ui) != (0, 0):
-                return FAILED
-            logger.info(f'T28 pl={spec.id}: still in combat at the cage, rechecking guards')
+            logger.info(f'T28 pl={spec.id}: cage still shut, fighting the remaining guards')
             # The same drift into a neighbouring nest can happen on the way back.
-            result = _cage_encounter(ui, spec, points['cage'], engaged=True, returning=True)
+            result = _cage_encounter(ui, spec, points['cage'], engaged=False, returning=True)
             if result:
                 return result
             if not _approach_cage(ui, spec, points):

@@ -11,10 +11,13 @@ from tasks.map.control.waypoint import GotoController
 from tests.explore.test_monument_northeast import entry as entry
 
 
-@pytest.mark.parametrize('bad', [
-    None, 'wrong_text', 'no_icon', 'second_action', 'displaced', 'low_confidence', 'near', 'other_offer', 'shift',
+@pytest.mark.parametrize('bad, accepted', [
+    (None, True), ('no_icon', True), ('displaced', True), ('low_confidence', True), ('near', True),
+    ('shift', True), ('layout_1009', True),
+    ('wrong_text', False), ('second_action', False), ('other_offer', False),
 ])
-def test_034443_distant_star_needs_the_icon_and_an_exact_lone_start(entry, monkeypatch, bad):
+def test_start_row_ignores_the_distance_label_wherever_it_sits(entry, monkeypatch, bad, accepted):
+    """10:09:15: with another character on the field the 407m label was at (928, 527), not (958, 512)."""
     from assets.explore.nest_pin.asset import MG_NEST_DISTANCE_STAR
     from module.base.button import get_button
 
@@ -30,10 +33,10 @@ def test_034443_distant_star_needs_the_icon_and_an_exact_lone_start(entry, monke
         image[461:493, x:x+32] = tile
     row = SimpleNamespace(ocr_text='推动' if bad == 'other_offer' else '开启玩法', center=(824, 364), score=.999)
     text = {'wrong_text': '未知', 'near': '4m', 'second_action': '开启玩法'}.get(bad, '407m')
-    label = SimpleNamespace(ocr_text=text, center=(958, 512) if bad != 'shift' else (824, 408),
-                            score=.9 if bad == 'low_confidence' else .999)
+    centre = {'shift': (824, 408), 'layout_1009': (928, 527)}.get(bad, (958, 512))
+    label = SimpleNamespace(ocr_text=text, center=centre, score=.9 if bad == 'low_confidence' else .999)
     monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [row, label])
-    assert gap._west_row(board, fix, image, gap.time.monotonic()) is (row if bad is None else None)
+    assert gap._west_row(board, fix, image, gap.time.monotonic()) is (row if accepted else None)
     ui.device.click.assert_not_called()
 
 
@@ -198,7 +201,8 @@ def test_023516_north_pair_changes_only_the_last_step_and_never_opens_from_three
     ui.loop.side_effect = frames
     monkeypatch.setattr(gap, 'walk_pulse', pulse)
     monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
-    success = bad in (None, 'without_marker', 'coast')
+    # Any bare distance label is ignored, wherever it sits and however confident (10:09:15).
+    success = bad in (None, 'without_marker', 'coast', 'low_confidence', 'not_far', 'shifted')
     assert gap.start_from_east(board, step) is success
     if success:
         ui.device.click.assert_called_once_with(17)

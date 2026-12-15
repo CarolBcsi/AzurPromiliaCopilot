@@ -213,13 +213,17 @@ class _CagePursuit:
 
     def hold(self, ui, bars):
         """Only veto actions. The original observer still owns every hard boundary and drift recheck."""
-        from tasks.explore.minigames.escort import _CageBoundary, _rescue_frame
+        from tasks.explore.minigames.escort import _CageBoundary, _CageDrift, _rescue_frame
 
         stamp = self.now()
         image = ui.device.image
-        if (stamp >= self.deadline or (self.since is not None and stamp - self.since >= 2.5)
-                or not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_mounted() or ui.is_flying()
-                or not _rescue_frame(image) or boss_hp_ratio(image) is not None
+        if self.since is not None and stamp - self.since >= 2.5 and stamp < self.deadline:
+            # PL20399 10:16:20: 10.1 m from the cage, the bars of the guards beside the character were too
+            # small to read and the outward veto held the fight still. Go back to the cage and fight from there.
+            ui.control_release()
+            raise _CageDrift
+        if (stamp >= self.deadline or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                or ui.is_mounted() or ui.is_flying() or not _rescue_frame(image) or boss_hp_ratio(image) is not None
                 or boss_active_layer_ratio(image) is not None):
             ui.control_release()
             raise _CageBoundary

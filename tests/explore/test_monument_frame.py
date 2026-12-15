@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 import pytest
 
-from tasks.explore.minigames import monument, monument_corner, monument_fork as fork, monument_medallion as med
+from tasks.explore.minigames import monument, monument_fork as fork, monument_medallion as med
 from tests.explore.test_monument_fork import _board
 
 
@@ -151,7 +151,7 @@ def test_pressed_once_then_recheck_without_repeating_the_action(monkeypatch, suc
     board._pillar_state = lambda _: False
     board._inspect_object = Mock(return_value=True)
     board._row = Mock(return_value=True)
-    monkeypatch.setattr(monument_corner, 'approach_corner', lambda *args: True)
+    board._walk = Mock(return_value=False)  # stopped short of the side stance: inspected read
 
     def frames(**kw):
         for i in (1, 2):
