@@ -279,3 +279,25 @@ def test_a_chest_row_at_hand_on_arrival_is_taken_first(monkeypatch):
     ui.field_fight.assert_not_called()
     camp_defeat.special_near.assert_called_once()
     assert ui.chest_count == 1
+
+
+def test_answering_bouts_far_from_the_chest_go_back_to_it_first(monkeypatch):
+    # 21:59-22:01: the bouts were fought 10-11 m off in the river while the guards hovered at the chest.
+    combat = Reading(camp_catch.COMBAT)
+    camp = _camp(monkeypatch, readings=[GUARDS, combat], results=['win', 'win'],
+                 chest=lambda bouts: OPEN if bouts >= 2 else SEALED)
+    ui, spec, roster, reward, guard = camp
+    where = {'p': reward[:2]}
+    fight = ui.field_fight.side_effect
+
+    def fought(**kwargs):
+        where['p'] = (reward[0] + 10.5, reward[1])
+        return fight(**kwargs)
+
+    ui.field_fight.side_effect = fought
+    ui._mg_move_to.side_effect = lambda *a, **k: where.update(p=reward[:2])
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
+        position=where['p'], camera=90., similarity=.95, inlier=.7, local=True, plane=spec.plane))
+    assert _run(*camp) == DONE
+    assert ui._mg_move_to.call_args_list[0].kwargs == {'threshold': 3., 'speed': 'run', 'allow_fly': False,
+                                                       'timeout': 12.}

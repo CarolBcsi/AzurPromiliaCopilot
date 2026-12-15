@@ -19,7 +19,8 @@ from tasks.map.resource.resource import bearing
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 # Seconds for camp_defeat / camp_catch at a camp of wild kibo, before the ordinary 180 s
-CATCH_SECONDS = 330
+# PL20288 12-15 21:55-22:01: five bouts with the Lv.68 ELITE ran out the old 330 s mid-fight
+CATCH_SECONDS = 480
 # 清除凶兽波次 2/3. The narrow slash frequently reads as a 1 on the grey screen (PL10096, PL20122).
 OCR_WAVE_CURRENT = Ocr((128, 247, 146, 276), name='OCR_WAVE_CURRENT')
 OCR_WAVE_TOTAL = Ocr((154, 247, 173, 276), name='OCR_WAVE_TOTAL')

@@ -44,6 +44,8 @@ CLOSE_PULSE = .8
 CLOSE_READ = 5.
 # Points around the guard spawn walked to when a full look finds no guard: the passive members patrol 6 m around it
 SEARCH = ((6., 0.), (0., 6.), (-6., 0.), (0., -6.))
+# Metres from the chest beyond which an answering bout first goes back to it
+FIGHT_FROM = 6.
 # Walks back to the camp after a bout that carried the character farther than CATCH_FROM, up to this far
 RETURNS = 3
 RETURN_FROM = 45.
@@ -165,6 +167,12 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
             if not gate.confirmed:
                 logger.warning(f'T12 pl={spec.id}: a fight before any bout, not the guards\' doing, leaving')
                 return SKIP
+            if math.dist(here, reward[:2]) > FIGHT_FROM:
+                # PL20288 12-15 21:59-22:01: the answering bouts were fought from the river 10-11 m off while the
+                # Lv.66 布鲁达 and the Lv.68 ELITE hovered at the chest; each bout ended 'win' or 'timeout' with
+                # both alive. Go back to the chest, where the guards stay, before fighting on
+                logger.info(f'T12 pl={spec.id}: fighting {math.dist(here, reward[:2]):.0f} m off, back to the chest')
+                ui._mg_move_to(spec.plane, reward, threshold=3., speed='run', allow_fly=False, timeout=12.)
             bouts += 1
             outcome = _bout(ui, spec, bouts, provoke=False, deadline=deadline)
             if outcome is not None:
