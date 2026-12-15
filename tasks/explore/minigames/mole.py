@@ -49,7 +49,8 @@ class MoleCounter(DigitCounter):
         if game_lang() == 'cn':
             # PL20016: the translucent slash in 00/08 read as 1 in
             # the evening and 11 in daylight. Keep both digits on each side.
-            match = re.fullmatch(r'([0-9]{2})(?:11(08|10|15)|1(08|10))', result.replace(' ', ''))
+            # PL12056 22:13 at night: 02/15 read as 02115 on 35 frames in a row.
+            match = re.fullmatch(r'([0-9]{2})(?:11(08|10|15)|1(08|10|15))', result.replace(' ', ''))
             if match:
                 current, total = int(match[1]), int(match[2] or match[3])
                 if current <= total:
@@ -581,8 +582,10 @@ def _play(ui, spec, holes, stance=None):
             return SKIP
         current, _, total = digits.current(image, now, score, goal, struck is not None)
         if total != goal or current > goal:
+            # An unread counter says nothing about the moles: 12056 22:13 read it wrong for 35 s and never
+            # looked for one again. Keep the score and play on.
             previous = None
-            continue
+            current = score
         if current != score:
             # A decoy hit takes 2 points off. Two equal readings in a row move the score either way.
             if previous == ('score', current):

@@ -97,6 +97,8 @@ def test_t24_countdown_is_not_active_play(monkeypatch):
 @pytest.mark.parametrize('digits,expected', [
     ('00108', (0, 8, 8)), ('03108', (3, 5, 8)), ('08108', (8, 0, 8)),
     ('09108', (0, 0, 0)), ('0018', (0, 0, 0)), ('00109', (0, 0, 0)), ('80108', (0, 0, 0)),
+    # PL12056 22:13: 02/15 at night, 35 frames in a row
+    ('02115', (2, 13, 15)), ('021115', (2, 13, 15)), ('16115', (0, 0, 0)),
 ])
 def test_20016_counter_requires_exact_two_digit_goal(digits, expected):
     assert mole.OCR_MOLE_GOAL.format_result(digits) == expected
@@ -237,7 +239,7 @@ def test_one_reading_of_ten_is_no_success(monkeypatch):
     ui._mg_claim_all_rewards.assert_not_called()
 
 
-@pytest.mark.parametrize('bad', ['special', 'plate', 'enemy', 'lock', 'flying', 'wrong_score', 'dialog', 'lost'])
+@pytest.mark.parametrize('bad', ['special', 'plate', 'enemy', 'lock', 'flying', 'dialog', 'lost'])
 def test_midgame_guards_prevent_a_strike(monkeypatch, bad):
     ui, spec, holes, fix = _playback(monkeypatch, [0, 0, 0])
     if bad == 'special':
@@ -250,8 +252,6 @@ def test_midgame_guards_prevent_a_strike(monkeypatch, bad):
         ui.is_field_locked_on = lambda: True
     elif bad == 'flying':
         ui.is_flying = lambda: True
-    elif bad == 'wrong_score':
-        monkeypatch.setattr(mole.OCR_MOLE_GOAL, 'ocr_single_line', lambda _: (0, 0, 0))
     elif bad == 'lost':
         fix.similarity = .5
     else:
@@ -299,6 +299,15 @@ def test_a_passing_enemy_bar_holds_inputs_a_staying_one_ends_the_round(monkeypat
     ui.loop = loop
     assert mole._play(ui, spec, holes) == result
     assert mole.run_and_strike.call_count == strikes
+
+
+def test_an_unread_counter_keeps_the_score_and_the_strikes(monkeypatch):
+    """PL12056 22:13: the counter read (0, 0, 0) for 35 s and the round stopped looking for moles."""
+    ui, spec, holes, _ = _playback(monkeypatch, [0] * 3)
+    monkeypatch.setattr(mole.OCR_MOLE_GOAL, 'ocr_single_line', lambda _: (0, 0, 0))
+    assert mole._play(ui, spec, holes) == FAILED
+    assert mole.run_and_strike.call_count == 2
+    ui._mg_claim_all_rewards.assert_not_called()
 
 
 def test_hold_walks_to_the_stance_then_turns_the_camera(monkeypatch):
