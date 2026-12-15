@@ -2272,9 +2272,9 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
                 break
             if not msg:
                 continue
-            if msg.startswith('IME:StartIM') or msg.startswith('IME:StartLocalIM'):
+            if msg.startswith(('IME:StartIM', 'IME:StartLocalIM', 'startIM', 'startLocalIM')):
                 self._ime_open = True
-            elif msg.startswith('IME:StopIM'):
+            elif msg.startswith(('IME:StopIM', 'IME:StopLocalIM', 'IME:HideIM', 'IME:CloseIM', 'stopIM', 'stopLocalIM')):
                 self._ime_open = False
 
     def _bili_heartbeat_loop(self) -> None:
@@ -2460,6 +2460,7 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         if not self._input_url:
             return 'no_input_url'
         try:
+            self._ime_open = False
             self.maatouch_release()
             self._connect_input_ws()
             logger.info('Bilibili Cloud reconnected input WebSocket')
@@ -2591,6 +2592,8 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
             time.sleep(0.05)
         self._send_input(f'keyDown:{HAIMA_KEY_ENTER}')
         self._send_input(f'keyUp:{HAIMA_KEY_ENTER}')
+        time.sleep(0.06)
+        self._ime_open = False
 
     def key_back(self, name='KEY_BACK') -> None:
         self.handle_control_check(name)
@@ -2598,3 +2601,4 @@ class BilibiliCloudDevice(StuckAndClickMixin, DeviceBase):
         self._send_input(f'keyDown:{HAIMA_KEY_BACK}')
         time.sleep(0.04)
         self._send_input(f'keyUp:{HAIMA_KEY_BACK}')
+        self._ime_open = False
