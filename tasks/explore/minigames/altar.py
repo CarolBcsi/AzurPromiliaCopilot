@@ -150,7 +150,10 @@ def _active(ui):
 
 def _goal_rows(rows, *, goals_known):
     """Pair a detached fraction only with a unique goal on the same baseline."""
-    texts = [(''.join((row.ocr_text or '').split()).strip('·:：()（）'), row) for row in rows]
+    # 12:39 (wave 9) PL10200: '击败守卫怪物修复石柱_0/1' on three of four reads; 07:51 '…石柱-0/1'.
+    # Separators the OCR invents between a title and its fraction carry no meaning.
+    texts = [(re.sub(r'[_\-·,，、]', '', ''.join((row.ocr_text or '').split())).strip(':：()（）'), row)
+             for row in rows]
     labels = {word: title for title in (*OBJECTIVES.values(), '修复残破的石柱') for word in variants(title)}
     # The JP objective has the object before the repair verb, unlike its CN counterpart.
     labels['石柱を修復する'] = '修复石柱'
@@ -172,6 +175,13 @@ def _goal_rows(rows, *, goals_known):
                 yield labels[title], int(match[1]), int(match[2]), row
             elif not goals_known and '石柱' in title and has_word(title, '修复') and match[2] == '3':
                 yield '修复石柱', int(match[1]), 3, row
+        elif goals_known:
+            # 12:45 (wave 9) PL10194: at child 10216 the last row read '完成列序石柱修复石柱0' on four frames,
+            # its '/1' covered. A named child objective always counts to 1; the numerator alone is enough.
+            short = re.fullmatch(r'(.+?)([01])[/／]?', text)
+            if (short and short[1] in labels and labels[short[1]] in OBJECTIVES.values()
+                    and labels[short[1]] != OBJECTIVES['altar_organ_num']):
+                yield labels[short[1]], int(short[2]), 1, row
 
 
 def repair_progress(rows, goals=()):
@@ -331,7 +341,7 @@ def _without_tracked_marker(rows, entrance=12062, image=None):
     return [action]
 
 
-def _without_plates(rows):
+def _without_plates(rows, markers=True):
     """
     PL10200 10:45 (wave 7b): a wandering Lv.23 雾球蛙 put its plate ('Lv.23' over its name, 10-12 px apart)
     into the interaction column on 7 of 8 frames beside a steady 开启 at (808,364). A plate is not an action.
@@ -339,7 +349,15 @@ def _without_plates(rows):
     levels = [r for r in rows if re.match(r'Lv\.?\d', (r.ocr_text or '').strip())]
     names = [r for r in rows if r not in levels and any(
         0 < r.center[1] - lv.center[1] <= 20 and abs(r.center[0] - lv.center[0]) <= 15 for lv in levels)]
-    return [r for r in rows if r not in levels and r not in names]
+    # PL10199 12:38 (wave 9): the 363m quest distance was clipped to '36' at another place than the two
+    # measured ones, beside a steady 开启. Distance labels and one-glyph map icons ('金', '文') are never an
+    # action; they are dropped when they stand off the action slot (808,364).
+    def marker(r):
+        text = (r.ocr_text or '').strip()
+        off = math.dist(r.center, (808, 364)) > 24.
+        return off and (re.fullmatch(r'\d{1,4}m?\w?', text) is not None or len(text) == 1)
+
+    return [r for r in rows if r not in levels and r not in names and not (markers and marker(r))]
 
 
 def _press(ui, pos, labels, *, layer=None, entrance=None):
@@ -374,7 +392,17 @@ def _press(ui, pos, labels, *, layer=None, entrance=None):
                 action, marker = measured
                 detected = [action]
         if labels == START_ALTAR and len(detected) > 1:
-            detected = _without_plates(detected)
+            # PL12062 keeps its measured lower-view check for the stairs marker.
+            kept = _without_plates(detected, markers=entrance != 12062)
+            if entrance == 10199 and len(kept) == 1 < len(detected):
+                from tasks.explore.minigames.cage_route import _floor
+
+                # A dropped marker still needs the hero on the pillar's own floor.
+                mesh = getattr(ui.nav_walk(fix.plane), 'mesh', None)
+                floor = _floor(mesh, fix.position) if mesh is not None and mesh.vertex_y is not None else None
+                if floor is None or abs(floor - pos[2]) > 1.:
+                    return False
+            detected = kept
         if labels == START_ALTAR and entrance in (10199, 12062) and len(detected) != 1:
             from tasks.explore.minigames.cage_route import _floor
 
@@ -643,7 +671,9 @@ def _rotary(ui, spec, pos, before, goals=()):
         # turn 1.2 s, then read the parent's counter before the next layer.
         absent = 0
         turned = Timer(1.2).start()
-        for _ in ui.loop(skip_first=False, timeout=Timer(4.5)):
+        # 12:43 (wave 9) PL10203: the 21st turn ran out of this window while two counter reads (up to
+        # 1.5 s each) were taken; give the turn and its reads eight seconds.
+        for _ in ui.loop(skip_first=False, timeout=Timer(8.)):
             if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or not _active(ui):
                 return FAILED
             labels = {r.ocr_text.strip() for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image)}
@@ -659,7 +689,7 @@ def _rotary(ui, spec, pos, before, goals=()):
                 absent = 0
         else:
             return FAILED
-    return FAILED
+    return 'exhausted'
 
 
 def _child(ui, child, before, goals=()):
@@ -730,8 +760,13 @@ def _child(ui, child, before, goals=()):
     if pillars:
         # Stop on the first unverified action. Two nearby pillars can belong to the same
         # objective. Only the parent's confirmed count establishes an advance.
-        obj = min(pillars, key=lambda p: math.hypot(p.dx, p.dz))
-        return _rotary(ui, child, child.object_world_pos(obj), before, goals if game_lang() == 'cn' else ())
+        # 12:43 (wave 9): the child has two rotary pillars of one 列序 objective. When every state of the
+        # nearer one leaves the counter unchanged, the other is turned through its own states.
+        for obj in sorted(pillars, key=lambda p: math.hypot(p.dx, p.dz)):
+            result = _rotary(ui, child, child.object_world_pos(obj), before, goals if game_lang() == 'cn' else ())
+            if result != 'exhausted':
+                return result
+        return FAILED
     return SKIP
 
 

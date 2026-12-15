@@ -74,9 +74,12 @@ def test_10199_remote_distance_above_the_activation_row(monkeypatch, bad):
     if bad == 'missing':
         rows.pop(0)
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows[::-1])
-    assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is (bad is None)
-    assert ui.clicks == (['开启'] if bad is None else [])
-    if bad is None:
+    # 12:38 wave 9: '36' (a clipped 363m) stood elsewhere. Any off-slot distance label is now dropped,
+    # on the pillar's own floor; 'title', 'other', 'unrelated' and the rest still refuse.
+    opened = bad in (None, 'short', 'next_row', 'side', 'jp')
+    assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is opened
+    assert ui.clicks == (['开启'] if opened else [])
+    if opened:
         ui.camera_set.assert_not_called()
 
 
@@ -306,7 +309,8 @@ def test_10200_slow_fade_and_truncated_counter_need_two_later_full_reads(monkeyp
     good = [_row(f'{goal}0/1') for goal in goals]
     assert altar.repair_progress(noisy, goals) is None
     assert altar.repair_progress(noisy[:1] + good[1:], goals) is None
-    assert altar.repair_progress([good[0], noisy[1], good[2]], goals) is None
+    # Wave 9 (10194/12062): a named goal whose '/1' is cut still counts by its numerator.
+    assert altar.repair_progress([good[0], noisy[1], good[2]], goals) == (0, frozenset())
     reads = MagicMock(side_effect=[noisy, good, good[::-1]])
     monkeypatch.setattr(altar.OCR_ALTAR_ROWS_CN, 'detect_and_ocr', reads)
     monkeypatch.setattr(altar, '_active', lambda _: ui.device.image != 'fading')
@@ -498,9 +502,11 @@ def test_12062_only_excludes_the_remote_tracked_marker_from_the_start_row(monkey
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows[::-1])
     if bad == 'other':
         spec = minigame_spec(10200)
-    assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is (bad is None)
-    assert ui.clicks == (['开启'] if bad is None else [])
-    if bad is None:
+    # In JP there is no 12062 entrance: the generic marker drop applies (wave 9).
+    opened = bad in (None, 'jp')
+    assert altar._interact_at_pillar(ui, spec, origin, altar.START_ALTAR) is opened
+    assert ui.clicks == (['开启'] if opened else [])
+    if opened:
         ui.camera_set.assert_not_called()
 
 

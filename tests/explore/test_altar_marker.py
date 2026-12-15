@@ -152,8 +152,10 @@ def test_12062_marker_cannot_replace_the_actual_verified_nearby_row(monkeypatch,
     monkeypatch.setattr(marker.OCR_ALTAR_LOWER_DISTANCE, 'ocr_single_line', distance)
     monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda image: ui.rows)
     entrance = 10199 if bad == 'other_site' else 12062
-    assert altar._press(ui, PILLAR, altar.START_ALTAR, entrance=entrance) is (bad is None)
-    if bad:
+    # Wave 9: off-slot distance labels are dropped for any entrance but 12062's own checks.
+    opened = bad in (None, 'other_site')
+    assert altar._press(ui, PILLAR, altar.START_ALTAR, entrance=entrance) is opened
+    if not opened:
         ui.device.click.assert_not_called()
     else:
         ui.device.click.assert_called_once()
