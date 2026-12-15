@@ -28,6 +28,9 @@ SQUAD_MARGIN = 5
 # Strongholds whose guards hover in view without ever attacking: the bout is provoked (stronghold_provoke.py)
 PROVOKE = (11024, 20093)
 PROVOKE_BOUTS = 3
+# Strongholds whose flying group can be out of view at the nest: a camera sweep before the visit fails
+SWEEP = (11020,)
+SWEEPS = 2
 # Screenshots in a row with another kibo's plate beside a running challenge before it is left alone
 PAUSE_FRAMES = 3
 OCR_STRONGHOLD_GROUPS = Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS')
@@ -867,6 +870,7 @@ def _clear_stronghold(ui, spec):
     first_view = FirstView.for_site(spec) if game_lang() == 'cn' else None
     paused = 0
     provoked = 0
+    swept = 0
     for _ in ui.loop(skip_first=False, timeout=220.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
@@ -1113,6 +1117,18 @@ def _clear_stronghold(ui, spec):
                 local_review = True
                 previous = None
                 continue
+            if (guard is None and spec.id in SWEEP and game_lang() == 'cn' and swept < SWEEPS
+                    and cleared < len(guards) and time.monotonic() < deadline - 20.):
+                # PL11020 12-15 09:00: 0/1 at the nest, the birds out of view after the spawn was looked at
+                from tasks.explore.minigames.stronghold_provoke import sweep_for_group
+
+                swept += 1
+                outcome = sweep_for_group(ui, spec, lambda: _objectives(ui, spec, len(guards)), deadline)
+                if outcome in ('fought', 'engaged'):
+                    remaining = spawns.copy()
+                    previous = None
+                    continue
+                return outcome
             return FAILED
         if (check_edge or ridge) and not upper_approach(ui, spec, fix, guard):
             return FAILED

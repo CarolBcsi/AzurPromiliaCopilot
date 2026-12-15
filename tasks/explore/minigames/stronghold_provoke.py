@@ -39,6 +39,9 @@ LOOK_SECONDS = 9.
 TURNS = 2
 # Seconds of one provoked bout; the objective loop rereads the HUD after it
 BOUT_SECONDS = 30.
+# A flying group out of view: camera steps, degrees, and seconds of the sweep before the visit fails
+SWEEP_STEP = 60.
+SWEEP_SECONDS = 40.
 
 
 def bar_bearing(camera, bar):
@@ -101,8 +104,6 @@ def provoke_hovering(ui, spec, objectives, deadline):
         in: page_main
         out: page_main
     """
-    from tasks.explore.minigames.stronghold_edge import guard_bout
-
     # Installed by stronghold.clear_stronghold (challenge_plates.challenge_gate)
     gate = getattr(ui, '_mg_plate_gate', None)
     groups = spec.objects_by_tag('monster')
@@ -142,15 +143,99 @@ def provoke_hovering(ui, spec, objectives, deadline):
             continue
         heading = bar_bearing(fix.camera, target)
         logger.info(f'T29 pl={spec.id}: hovering guard at {heading:.0f}°, objective {state}, provoking the bout')
-        ui.camera_set(heading, threshold=15, trials=2)
-        # A special kibo near ends the bout at once (WorldMinigames.field_special_kibo)
-        ui._mg_provoked = True
-        try:
-            result = guard_bout(ui, spec, timeout=min(BOUT_SECONDS, deadline - time.monotonic()), provoke=True)
-        finally:
-            ui._mg_provoked = False
-        logger.info(f'T29 pl={spec.id}: provoked bout {result}')
-        if result in ('shiny', 'shiny_starlink', 'avoid'):
+        return _bout(ui, spec, heading, deadline)
+    return FAILED
+
+
+def _bout(ui, spec, heading, deadline):
+    """Face a verified guard and provoke one bout. A special kibo near ends it at once."""
+    from tasks.explore.minigames.camp_boundary import PursuitStopped
+    from tasks.explore.minigames.stronghold_edge import SITES, guard_bout
+
+    ui.camera_set(heading, threshold=15, trials=2)
+    timeout = min(BOUT_SECONDS, deadline - time.monotonic())
+    # WorldMinigames.field_special_kibo raises PursuitStopped while this is set
+    ui._mg_provoked = True
+    try:
+        if spec.id in SITES or spec.id == 11024:
+            result = guard_bout(ui, spec, timeout=timeout, provoke=True)
+        else:
+            result = ui.field_fight(provoke=True, timeout=timeout, shiny_action='abort')
+    except PursuitStopped as exc:
+        ui.device.screenshot_interval_set()
+        logger.warning(f'T29 pl={spec.id}: provoked bout stopped, {exc}')
+        result = exc.result
+    finally:
+        ui._mg_provoked = False
+    logger.info(f'T29 pl={spec.id}: provoked bout {result}')
+    if result in ('shiny', 'shiny_starlink', 'avoid'):
+        return SKIP
+    return 'fought' if result in ('win', 'none', 'timeout') else FAILED
+
+
+def group_tag(image, gate):
+    """
+    Returns:
+        tuple | None: (x, y, height) of the largest tag naming a species of the challenge's groups, None if none
+    """
+    from tasks.explore.minigames.camp_labels import name_of, read_labels
+
+    tags = [label for label in read_labels(image)
+            if label.level is not None and label.name and name_of(label.name, gate.names, gate.every) is not None]
+    if not tags:
+        return None
+    label = max(tags, key=lambda t: t.h)
+    return label.x, label.y, label.h
+
+
+def sweep_for_group(ui, spec, objectives, deadline):
+    """
+    PL11020 12-15 09:00: at the nest with 0/1 on the HUD and no bird in view; after the one spawn was looked at the
+    visit failed. The group flies: sweep the camera in SWEEP_STEP steps for up to SWEEP_SECONDS, reading bars and tags
+    at each step, and provoke a bout only under provoke_hovering's checks: a confirmed unfinished objective, no
+    special kibo, no other kibo (gate verdict clear), and either a tag naming one of the groups' species or a bar in
+    the 8 m corridor of a group spawn with agreeing levels.
+
+    Returns:
+        str: 'fought', 'engaged' when the group attacked first (the objective loop takes it), SKIP, or FAILED once the
+            sweep found nothing
+    """
+    from tasks.explore.minigames.camp_defeat import tag_bearing
+
+    gate = getattr(ui, '_mg_plate_gate', None)
+    groups = spec.objects_by_tag('monster')
+    spawns = [spec.object_world_pos(o) for o in groups]
+    if gate is None or not spawns:
+        return FAILED
+    logger.info(f'T29 pl={spec.id}: no guard in view, sweeping for the flying group')
+    end = min(deadline, time.monotonic() + SWEEP_SECONDS)
+    while time.monotonic() < end:
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
+            return FAILED
+        state = objectives()
+        gate.hud(state is not None)
+        verdict = gate.verdict(ui)
+        if verdict == 'stop':
+            logger.warning(f'T29 pl={spec.id}: special kibo near, sweep ended')
             return SKIP
-        return 'fought' if result in ('win', 'none', 'timeout') else FAILED
+        image = ui.device.image
+        if ui.is_combo() or ui.is_field_combat():
+            return 'engaged'
+        fix = ui.minimap.update(image, rotation=False)
+        usable = (fix.local and fix.plane == spec.plane and fix.position is not None and fix.camera is not None
+                  and fix.similarity >= .68 and fix.inlier >= .42)
+        if (usable and gate.confirmed and state is not None and state[0] < len(groups) and verdict == 'clear'):
+            tag = group_tag(image, gate)
+            if tag is not None:
+                logger.info(f'T29 pl={spec.id}: group tag in view, objective {state}')
+                return _bout(ui, spec, tag_bearing(fix.camera, tag), deadline)
+            bars = enemy_bars(image)
+            target = own_bar(fix, bars, spawns) if bars else None
+            if target is not None and same_level(image):
+                logger.info(f'T29 pl={spec.id}: group bar in the spawn corridor, objective {state}')
+                return _bout(ui, spec, bar_bearing(fix.camera, target), deadline)
+        ui.joystick.camera_turn(SWEEP_STEP)
+        ui._mg_settle(.6)
+        ui.device.screenshot()
+    logger.info(f'T29 pl={spec.id}: sweep found no guard in {SWEEP_SECONDS:.0f}s')
     return FAILED
