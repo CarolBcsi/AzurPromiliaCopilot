@@ -328,6 +328,9 @@ def wait_mole_end(ui, spec):
         return False
     finally:
         ui._mole_sign_read = None
+        if getattr(ui, '_mole_follower', False) and ui.is_in_main():
+            ui.follower_set(True)
+            ui._mole_follower = False
 
 
 def _wait_result(ui, spec):
@@ -663,8 +666,6 @@ def _step_off_sign(ui, spec, sign, holes):
 
 def observe_mole(ui, spec):
     """Only start on a known entry. A world-space yellow patch cannot identify a live target."""
-    from tasks.explore.minigames.runner import find_safe_interact_row
-
     ui._mole_sign_read = ui._mole_exit_sent = None
     entries = spec.objects_by_spawner(6040761)
     holes = spec.objects_by_spawner(6040770)
@@ -678,6 +679,30 @@ def observe_mole(ui, spec):
         return SKIP
     if not ui._mg_move_to(spec.plane, sign, threshold=1.65, allow_fly=False, timeout=18.):
         return FAILED
+    # 12056 00:11-00:12: the follower kibo hovered right of the character over the near holes and hid their
+    # question marks. Put it away for the round, as the camp visits do.
+    follower = ui.follower_state() == 'out'
+    if follower:
+        ui.follower_set(False)
+    try:
+        return _read_and_play(ui, spec, sign, holes)
+    finally:
+        if follower:
+            _follower_back(ui, spec)
+
+
+def _follower_back(ui, spec):
+    """Bring the follower back in the world; a round still on leaves it to the wait after it."""
+    if ui.is_in_main() and not _round_hud(ui, spec):
+        ui.follower_set(True)
+        ui._mole_follower = False
+    else:
+        ui._mole_follower = True
+
+
+def _read_and_play(ui, spec, sign, holes):
+    from tasks.explore.minigames.runner import find_safe_interact_row
+
     positions = [spec.object_world_pos(o) for o in holes]
     stance = stance_for(spec.plane, tuple(sign), tuple(positions)) if ui._has_nav_context() else None
     if stance is None:

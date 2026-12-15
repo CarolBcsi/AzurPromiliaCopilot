@@ -29,6 +29,8 @@ def _session(monkeypatch, pl=12055):
     ui.field_special_kibo = lambda: None
     ui.field_kibo_plates = lambda: []
     ui.appear = lambda b: False
+    ui.follower_state = lambda: 'away'
+    ui.follower_set = Mock(return_value=True)
     ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
         position=spec.pos[:2], similarity=.96, inlier=.67))
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **kw: ('阅读', 'sign'))
@@ -570,3 +572,18 @@ def test_no_reading_row_at_the_board_takes_one_step_towards_the_field(monkeypatc
     else:
         ui.device.click.assert_not_called()
         ui._mg_diag.assert_called_once_with(spec, 'no_read')
+
+
+@pytest.mark.parametrize('state', ['out', 'away', ''])
+def test_follower_put_away_for_the_round_and_back_after(monkeypatch, state):
+    """12056 00:11: the follower kibo hovered over the near holes and hid their question marks."""
+    ui, spec = _session(monkeypatch)
+    ui.follower_state = lambda: state
+    played = Mock(return_value=FAILED)
+    monkeypatch.setattr(mole, '_read_and_play', played)
+    assert mole.observe_mole(ui, spec) == FAILED
+    played.assert_called_once()
+    if state == 'out':
+        assert [c.args for c in ui.follower_set.call_args_list] == [(False,), (True,)]
+    else:
+        ui.follower_set.assert_not_called()
