@@ -198,7 +198,9 @@ def walk_waterfall_entry(ui, via, stop, route_walk):
             here = ui.minimap.position or here
     if isinstance(here, str):
         return here
-    if math.dist(here, stop.position) <= ui.route_threshold(stop) and math.dist(here, trigger) <= 3.6:
+    # 11:58:51: the navigator finish arrived 1.15 m from the trigger but 4.4 m from the stop point, and the leg
+    # ended 'stuck'. The rescue starts at the trigger: being there is the arrival.
+    if math.dist(here, trigger) <= 3.6 and (fought or math.dist(here, stop.position) <= ui.route_threshold(stop)):
         return 'arrive'
     return 'stuck'
 

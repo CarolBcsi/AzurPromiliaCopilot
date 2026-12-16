@@ -519,11 +519,11 @@ class MonumentSquare:
                     gap = math.dist(here, point[:2]) if here is not None else 0.
                     if .4 < gap < 2.5 and isinstance(getattr(fix, 'camera', None), (int, float)):
                         # 07:47:47 (frames 06-08): the north-west mouth of the 20389 slot is on the grass below
-                        # the board lip and the stick alone did not climb it. Hop up into the slot; 09:47:38: a
-                        # 900 ms hop from 1.41 m went 0.73 m past the pose, so keep it shorter.
+                        # the board lip and the stick alone did not climb it. Hop up into the slot; a 900 ms hop
+                        # from 1.41 m (09:47:38) and a 650 ms one from 1.45 m (11:53:02) both crossed the slot.
                         logger.info(f'T13 pl={self.spec.id}: into the slot by stick from {here}, {gap:.2f}m')
                         walk_pulse(ui.device, bearing(here, point) - (fix.camera + GotoController.CONE_OFFSET),
-                                   min(round(gap * 450), 650), hop=True)
+                                   min(round(gap * 300), 450), hop=True)
                         ui._mg_settle(.8)
             elif not ui.is_in_main():
                 return False
