@@ -137,9 +137,17 @@ def approach_altar_fire(ui, spec, node, here):
         if height is None:
             logger.info(f'T14 pl=10174: no clear step from {start} to the first start')
             return False
-        ui._mg_move_to(spec.plane, (*_FIRST_START, height), threshold=.4, speed='walk', allow_fly=False, timeout=8.)
-        start = _position(ui, spec.plane)
-        if start is None:
+        # 13:52:03: a .4 m walk stopped at (-566.7,-21.19), .67 m east, and the leg south from there stuck 1.2 m on.
+        for _ in range(2):
+            ui._mg_move_to(spec.plane, (*_FIRST_START, height), threshold=.25, speed='walk', allow_fly=False,
+                           timeout=8.)
+            start = _position(ui, spec.plane)
+            if start is None:
+                return False
+            if math.dist(start, _FIRST_START) <= .35:
+                break
+        else:
+            logger.info(f'T14 pl=10174: first start not reached, at {start}')
             return False
     legs = list(_aisle(start, totem, fires, prev, node.idx))
     logger.info(f'T14 pl=10174: inner aisle from {start} towards fire {node.idx}')
