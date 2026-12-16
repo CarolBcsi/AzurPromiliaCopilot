@@ -1,12 +1,10 @@
 """T06 short flower segments, terrain breaks and evidence of the finish chest."""
-import math
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
-from alasio.base.timer import Timer
 
 from tasks.explore.minigames import runner, wind_chime as wind
 from tasks.explore.minigames.data import minigame_spec, minigame_specs
@@ -52,40 +50,6 @@ def test_t06_climb_requires_a_real_break_in_the_walkable_surface():
         assert [i for i, (a, b) in enumerate(zip(path, path[1:]), 1) if wind.climb_gap(walk, a, b)] == gap
 
 
-def test_t06_requires_a_real_hud_before_walking_after_investigate():
-    ui = _ui()
-    spec = minigame_spec(10114)
-    ui._mg_is_challenge_hud.side_effect = [False, True, False, False, False, False]
-    assert wind.run_trail(ui, spec, spec.pos, wind.flowers(spec)) == FAILED
-    ui.nav_walk.assert_not_called()
-    ui._mg_move_to.assert_not_called()
-    ui.interact_until_gone.assert_not_called()
-
-
-def test_t06_pl10114_short_leg_cannot_take_a_twelve_waypoint_detour():
-    ui = _ui()
-    spec = minigame_spec(10114)
-    path = wind.flowers(spec)[8:10]
-    ui.minimap.update.side_effect = [_fix(point[:2]) for point in path]
-    assert wind._sprint(ui, path, Timer(10).start())
-    ui._mg_move_to.assert_not_called()
-    ui.mount_set.assert_not_called()
-    ui.joystick.__exit__.assert_called_once()
-    ui.device.screenshot_interval_set.assert_called_with()
-
-
-@pytest.mark.parametrize('bad', ['hud', 'position', 'combat', 'mount', 'timeout'])
-def test_t06_stops_the_short_segments_when_unconfirmed(bad):
-    ui = _ui()
-    ui._mg_is_challenge_hud.return_value = bad != 'hud'
-    ui.minimap.update.return_value = _fix(None if bad == 'position' else (0, 0))
-    ui.is_field_combat.return_value = bad == 'combat'
-    ui.is_mounted.return_value = bad == 'mount'
-    assert not wind._sprint(ui, [(10, 0, 0)], Timer(0 if bad == 'timeout' else 10).start())
-    ui.joystick.__exit__.assert_called_once()
-    ui.interact_until_gone.assert_not_called()
-
-
 def test_t06_pl20215_failed_climb_must_not_advance_to_the_reward(monkeypatch):
     ui = _ui()
     spec = minigame_spec(20215)
@@ -93,7 +57,8 @@ def test_t06_pl20215_failed_climb_must_not_advance_to_the_reward(monkeypatch):
     ui.nav_walk.return_value = load_walk(spec.plane)
     ui._mg_move_to.return_value = False
     batches = []
-    monkeypatch.setattr(wind, '_sprint', lambda ui, pts, budget: batches.append(list(pts)) or True)
+    monkeypatch.setattr(wind, 'accepted', lambda ui, spec: True)
+    monkeypatch.setattr(wind, '_run', lambda ui, spec, pts: batches.append(list(pts)) or True)
     assert wind.run_trail(ui, spec, spec.pos, path) == FAILED
     assert batches == [path[:5]]
     assert ui._mg_move_to.call_args.args[1] == path[5]
@@ -132,9 +97,15 @@ def test_t06_sprite_action_needs_location_and_kibo_safety():
     ui.field_special_kibo.return_value = ('shiny',)
     assert not wind.safe_sprite_action(ui, start)
     ui.field_special_kibo.return_value = None
+    # PL10113 12-15 06:37: a far plate up the meadow is not in the throw's way.
     ui.field_kibo_plates.return_value = ['wild']
-    assert not wind.safe_sprite_action(ui, start)
+    assert wind.safe_sprite_action(ui, start)
     ui.field_kibo_plates.return_value = []
+    wind._close_plate, close = (lambda _: True), wind._close_plate
+    try:
+        assert not wind.safe_sprite_action(ui, start)
+    finally:
+        wind._close_plate = close
     ui.nav_height_here.return_value = 9
     assert not wind.safe_sprite_action(ui, start)
     ui.minimap.update.return_value = _fix((3.5, 0))
@@ -168,87 +139,6 @@ def test_t06_uses_an_existing_investigate_row_before_moving(monkeypatch, pl):
     ui.follower_set.assert_not_called()
 
 
-def _sprite_frame(index, tent):
-    image = np.full((720, 1280, 3), (40, 100, 54), np.uint8)
-    if tent:
-        image[160:200, 750:770] = (195, 55, 45)
-        image[160:200, 770:790] = (235, 230, 215)
-    image[320:350, 566:626] = 15 * index
-    return image
-
-
-@pytest.mark.parametrize('pl', [10114, 20215, 20219])
-@pytest.mark.parametrize('bad', [
-    'unchanged', 'single', 'frozen', 'stale', 'plate', 'special', 'close', 'enemy', 'combat', 'overlay',
-    'popup', 'stronghold', 'other_plane', 'other_row', 'drift', 'no_hud', 'one_hud', 'jp', None,
-])
-def test_t06_sprite_transition_only_extends_observation_until_two_hud_frames(monkeypatch, clock, pl, bad):
-    ui, spec, starter = _entry(pl)
-    start = spec.object_world_pos(starter)
-    fix = _fix(start[:2])
-    fix.plane = spec.plane
-    ui.minimap.update.return_value = fix
-    ui.device.image = _sprite_frame(0, True)
-    ui.is_flying.return_value = ui.is_auto_fighting.return_value = False
-    monkeypatch.setattr(wind, 'game_lang', lambda: 'jp' if bad == 'jp' else 'cn')
-    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: ('调查', 'investigate'))
-    assert wind.start_trail(ui, spec, starter) is True
-    assert bool(ui._wind_investigation) == (bad != 'jp')
-    if bad == 'jp':
-        return
-    visited = []
-
-    def frames(skip_first, timeout):
-        assert not skip_first
-        assert timeout.limit == min(35., 5. + 2. * len(wind.flowers(spec)))
-        for i in range(1, 10):
-            clock.tick(1.)
-            visited.append(i)
-            ui.device.image = _sprite_frame(1 if bad == 'frozen' else i,
-                                            bad == 'unchanged' or (bad == 'single' and i != 3))
-            if i == 3:
-                if bad == 'overlay':
-                    ui.is_in_main.return_value = False
-                elif bad == 'popup':
-                    ui.appear.side_effect = lambda a, **kw: a == wind.POPUP_CONFIRM
-                elif bad == 'stronghold':
-                    ui.appear.side_effect = lambda a, **kw: a == wind.MG_STRONGHOLD_TREASURE
-                elif bad == 'other_plane':
-                    fix.plane = 101000 if spec.plane == 100000 else 100000
-                elif bad == 'stale':
-                    fix.local = False
-                elif bad == 'drift':
-                    fix.position = (start[0] + .6, start[1])
-                elif bad == 'plate':
-                    ui.field_kibo_plates.return_value = [object()]
-                elif bad == 'special':
-                    ui.field_special_kibo.return_value = 'rare'
-                elif bad == 'close':
-                    monkeypatch.setattr(wind, '_close_plate', lambda _: True)
-                elif bad == 'enemy':
-                    monkeypatch.setattr(wind, 'enemy_bars', lambda _: [object()])
-                elif bad == 'combat':
-                    ui.is_combo.return_value = True
-            ui._mg_is_challenge_hud.return_value = (i >= 8 and bad != 'no_hud' and (i == 8 or bad != 'one_hud'))
-            yield None
-
-    ui.loop.side_effect = frames
-    rows = [SimpleNamespace(center=(809, 364), ocr_text='其他')] if bad == 'other_row' else []
-    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows)
-    assert wind.wait_started(ui, spec, start) is (bad is None)
-    if bad in ('unchanged', 'single', 'frozen'):
-        assert len(visited) <= 6
-    if bad is None:
-        assert len(visited) == 9
-    assert '_wind_investigation' not in vars(ui)
-    ui.device.click.assert_called_once_with('investigate')
-    ui._mg_move_to.assert_not_called()
-    ui.follower_set.assert_not_called()
-    ui.handle_guide_card.assert_not_called()
-    ui.joystick.__enter__.assert_not_called()
-    ui.interact_until_gone.assert_not_called()
-
-
 def test_t06_pl10114_only_one_throw_then_recheck_the_prompt(monkeypatch):
     ui, spec, starter = _entry(10114)
     ui.minimap.update.return_value = _fix((7.28, 714.41))
@@ -260,7 +150,7 @@ def test_t06_pl10114_only_one_throw_then_recheck_the_prompt(monkeypatch):
     ui._aim_at_puzzle_target.assert_called_once()
 
 
-@pytest.mark.parametrize('signal', ['special', 'plate', 'enlarged', 'combo', 'fight', 'bar', 'height', 'lost'])
+@pytest.mark.parametrize('signal', ['special', 'enlarged', 'combo', 'fight', 'bar', 'height', 'lost'])
 def test_t06_guard_between_aim_and_throw(monkeypatch, signal):
     ui, spec, starter = _entry(10191)
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: None)
@@ -268,8 +158,6 @@ def test_t06_guard_between_aim_and_throw(monkeypatch, signal):
     def aim(_):
         if signal == 'special':
             ui.field_special_kibo.return_value = ('rare',)
-        elif signal == 'plate':
-            ui.field_kibo_plates.return_value = ['wild']
         elif signal == 'enlarged':
             monkeypatch.setattr(wind, '_close_plate', lambda _: True)
         elif signal == 'bar':
@@ -319,88 +207,10 @@ def test_t06_pl10191_rejects_stronghold_before_or_during_the_trail():
     ui._mg_is_challenge_hud.return_value = True
     ui.appear.side_effect = lambda asset, **kw: asset == wind.MG_STRONGHOLD_TREASURE
     assert wind.start_trail(ui, spec, starter) == SKIP
-    assert not wind.wait_started(ui, spec, spec.pos)
-    assert not wind._sprint(ui, wind.flowers(spec), Timer(10).start())
+    assert not wind.accepted(ui, spec)
     assert wind._reward(ui, spec) == FAILED
     ui.device.click.assert_not_called()
     ui._mg_move_to.assert_not_called()
-    ui.interact_until_gone.assert_not_called()
-    ui.joystick.__enter__.return_value.steer.assert_not_called()
-
-
-def test_t06_pl10113_interpolates_short_legs_in_order_only():
-    path = wind.flowers(minigame_spec(10113))
-    assert wind._crossings(path[0][:2], path[2][:2], path, 1) == 3
-    assert wind._crossings(None, path[2][:2], path, 1) == 1
-    assert wind._crossings(path[2][:2], path[0][:2], path, 1) == 2
-    assert wind._crossings((0., 0.), (13., 0.), [(6., 0., 0.), (10., 0., 0.)], 0) == 0
-
-
-@pytest.mark.parametrize('pl', [10113, 10114, 10191, 20215, 20219])
-@pytest.mark.parametrize('dt,lag', [(.4, .1), (.55, .34), (.7, .34), (.85, .34)])
-def test_t06_corners_with_delayed_controls_cross_the_actual_flowers(clock, pl, dt, lag):
-    # Integrate the old and new joystick inputs separately. A straight
-    # interpolation between screenshots cuts the corner on 10113 and 10191.
-    spec = minigame_spec(pl)
-    path = wind.flowers(spec)
-    if pl == 20215:
-        path = path[:5]  # The sixth flower is across a cliff, outside this walking segment.
-    ui = _ui()
-    stick = ui.joystick.__enter__.return_value
-    here = spec.object_world_pos(spec.objects_by_tag('qikbo')[0])[:2]
-    score = 0
-    heading = None
-
-    def steer(angle, run):
-        nonlocal heading
-        assert run
-        heading = math.radians(angle)
-
-    def release():
-        nonlocal heading
-        heading = None
-
-    def move(angle, duration):
-        nonlocal here, score
-        if angle is None:
-            return
-        distance = duration * 5.8
-        steps = math.ceil(distance / .15)
-        for _ in range(steps):
-            here = (here[0] + distance * math.sin(angle) / steps, here[1] + distance * math.cos(angle) / steps)
-            if score < len(path) and math.dist(here, path[score][:2]) <= 1.45:
-                score += 1
-
-    def frames(**kw):
-        last = None
-        for _ in range(220):
-            move(last, lag)
-            move(heading, dt - lag)
-            last = heading
-            clock.tick(dt)
-            yield
-
-    ui.loop.side_effect = frames
-    stick.steer.side_effect = steer
-    stick.release.side_effect = release
-    ui.minimap.update.side_effect = lambda *a, **k: _fix(here)
-    assert wind._sprint(ui, path, Timer(100.).start())
-    assert score == len(path)
-    ui.interact_until_gone.assert_not_called()
-
-
-@pytest.mark.parametrize('elapsed,previous', [(0., (0., 0.)), (2., (0., 0.)), (.3, (20., 0.)), (.7, None)])
-def test_t06_a_stale_or_impossible_stride_never_steers_ahead(elapsed, previous):
-    assert wind._running_aim(previous, (4., 0.), (5., 5., 100.), elapsed) is None
-
-
-def test_t06_global_fix_never_confirms_arrival_or_authorizes_an_input():
-    ui = _ui()
-    fix = _fix((3., 0.))
-    fix.local = False
-    ui.minimap.update.return_value = fix
-    assert not wind._sprint(ui, [(3., 0., 100.)], Timer(10.).start())
-    ui.joystick.__enter__.return_value.steer.assert_not_called()
     ui.interact_until_gone.assert_not_called()
 
 
@@ -414,7 +224,63 @@ def test_t06_pl20215_landing_must_be_verified_before_the_upper_trail(monkeypatch
     ui.minimap.update.return_value = _fix(None if wrong == 'unknown' else path[4 if wrong == 'position' else 5][:2])
     ui.nav_height_here.return_value = path[4 if wrong == 'elevation' else 5][2]
     completed = []
-    monkeypatch.setattr(wind, '_sprint', lambda ui, pts, budget: completed.append(list(pts)) or True)
+    monkeypatch.setattr(wind, 'accepted', lambda ui, spec: True)
+    monkeypatch.setattr(wind, '_run', lambda ui, spec, pts: completed.append(list(pts)) or True)
     assert wind.run_trail(ui, spec, spec.pos, path) == FAILED
     assert completed == [path[:5]]
+    ui.interact_until_gone.assert_not_called()
+
+
+@pytest.mark.parametrize('rows, expected, taps', [
+    # 20219 12-15 06:42:55: the tent and the row went away at once, the sprite flew to the flowers.
+    ([None, None], True, 0),
+    ([('调查', 'sign'), None, None], True, 0),
+    ([('调查', 'sign')] * 8, False, 1),
+])
+def test_t06_the_tap_is_taken_when_the_row_goes_away(monkeypatch, clock, rows, expected, taps):
+    ui = _ui()
+    ui._mg_is_challenge_hud.return_value = False
+    spec = minigame_spec(20219)
+    reads = iter(rows + [rows[-1]] * 30)
+
+    def frames(**kw):
+        for _ in range(len(rows)):
+            clock.tick(.8)
+            yield
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: next(reads))
+    assert wind.accepted(ui, spec) is expected
+    assert ui.device.click.call_count == taps
+
+
+@pytest.mark.parametrize('pl', [10113, 10114, 10191, 20219])
+def test_t06_runs_every_flower_in_board_order_then_opens_the_chest(monkeypatch, pl):
+    ui = _ui()
+    spec = minigame_spec(pl)
+    path = wind.flowers(spec)
+    ui.nav_walk.return_value = load_walk(spec.plane)
+    ui.map_mount = True
+    sprints = []
+
+    def sprint(plane, batch, timeout):
+        assert ui.map_mount is False and plane == spec.plane
+        sprints.append([p for p, _ in batch])
+        return True
+
+    ui._mg_sprint_batch.side_effect = sprint
+    monkeypatch.setattr(wind, 'accepted', lambda ui, spec: True)
+    monkeypatch.setattr(wind, '_reward', lambda ui, spec: DONE)
+    assert wind.run_trail(ui, spec, spec.object_world_pos(spec.objects_by_tag('qikbo')[0]), path) == DONE
+    assert sprints == [path]
+    assert ui.map_mount is True
+    ui._mg_move_to.assert_not_called()
+
+
+def test_t06_no_run_when_the_tap_was_not_taken(monkeypatch):
+    ui = _ui()
+    spec = minigame_spec(20215)
+    monkeypatch.setattr(wind, 'accepted', lambda ui, spec: False)
+    assert wind.run_trail(ui, spec, spec.pos, wind.flowers(spec)) == FAILED
+    ui._mg_sprint_batch.assert_not_called()
     ui.interact_until_gone.assert_not_called()
