@@ -12,7 +12,7 @@ from tasks.home.cook import cook_recipes
 from tasks.home.keywords import HomeCooking
 from tasks.home.panel import OCR_PANEL_NAME, OCR_PANEL_STOCK
 from tasks.home.mill import (
-    MILL_BATCH, HomeMill, MillCard, card_quality, mill_plan, mill_queue_seconds, mill_recipes)
+    MILL_BATCH, HomeMill, MillCard, card_quality, mill_crop_short, mill_plan, mill_queue_seconds, mill_recipes)
 
 FOLDER = os.path.join(os.path.dirname(__file__), '..', '..', 'collection', 'home')
 
@@ -99,6 +99,17 @@ class TestPlan:
         # 12-17 live: 2200 satiety, the table should hold 1800: 400 flours, the four of the first cards
         plan = mill_plan(self.cards, rows=4, target=100, keep=100, satiety=400)
         assert [n for _, n in plan] == [100] * 4
+
+    def test_crop_short(self):
+        # 12-17 live: only 派派 lacks crops (24 owned, 100 flours + 100 kept); 9970 玉米 held back by satiety is not
+        # short of crops
+        cards = self.cards[:4] + [MillCard(CORN, 1, 0, 9970), MillCard(PEPE, 1, 0, 24)]
+        flours = {c.flour: 100 for c in cards}
+        crops = {c.crop: 100 for c in cards}
+        assert mill_crop_short(cards, flours, crops) == {('common_item', 401001): 376}
+        assert mill_crop_short(cards, flours, crops, blocked={401001}) == {}
+        # 新月薯 after its row: 242 left, 100 flours in stock
+        assert mill_crop_short([MillCard(POTATO, 1, 100, 242)], {1400201: 100}, {400201: 100}) == {}
 
     def test_satiety(self):
         plan = mill_plan(self.cards, rows=4, target=100, keep=100, satiety=150)

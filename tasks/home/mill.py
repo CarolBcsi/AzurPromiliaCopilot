@@ -136,6 +136,29 @@ def mill_plan(cards, rows, target, keep, blocked=(), satiety=None, filler=True, 
     return plan
 
 
+def mill_crop_short(cards, target, keep, blocked=()):
+    """
+    Crops the farm should bring: what the flours under their target take, above what is kept of the crop.
+
+    Args:
+        cards (list[MillCard]):
+        target (dict[int, int]): Flour item id -> flours to keep
+        keep (dict[int, int]): Crop item id -> crops kept
+        blocked (Iterable[int]): Crops something else is short of, already asked for
+
+    Returns:
+        dict[tuple[str, int], int]: ('common_item', crop id) -> crops short
+    """
+    out = {}
+    for card in cards:
+        if card.crop in blocked:
+            continue
+        want = max(target.get(card.flour, 0) - card.stock, 0) * card.need + keep.get(card.crop, 0)
+        if want > card.owned:
+            out[('common_item', card.crop)] = want - card.owned
+    return out
+
+
 def mill_queue_seconds(finish, after, plan):
     """
     Args:
@@ -303,14 +326,9 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         planned = {}
         for card, n in plan:
             planned[card] = planned.get(card, 0) + n
-        short = {}
         for card in cards:
-            want = target.get(card.flour, 0) - card.stock
-            covered = sum(n for c, n in rest if c is card)
-            self.mill_more |= covered > planned.get(card, 0)
-            if want > covered and card.crop not in blocked:
-                short[('common_item', card.crop)] = (want - covered) * card.need
-        needs_save(self.config, 'mill', short)
+            self.mill_more |= sum(n for c, n in rest if c is card) > planned.get(card, 0)
+        needs_save(self.config, 'mill', mill_crop_short(cards, target, keep, blocked))
         logger.attr('MillPlan', [(f'Q{c.quality} {c.recipe.cn}', n) for c, n in plan])
         for card, n in plan:
             if not self.panel_select(card.recipe.cn, grid=False):
