@@ -463,7 +463,8 @@ def forget_gold(ui, spec):
     if not isinstance(record, RouteRecord):
         return False
     rewards = record.entries.get(spec.to_route_target().key, {}).get('rewards', {})
-    if rewards.get('finished') or rewards.pop('gold', None) is None:
+    # A flag with chests already opened (12-16 17:15 PL12062: 2/3, gold chest still to find) was finished too.
+    if rewards.get('finished') or rewards.get('opened', 0) or rewards.pop('gold', None) is None:
         return False
     logger.info(f'T{spec.type:02d} pl={spec.id}: earned flag from before the 获取 finish and no reward, replaying')
     record.save()
