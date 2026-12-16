@@ -32,11 +32,12 @@ WATCH = 2.5
 HALF_VIEW = 36.
 # Two watched mounds closer than this on the screen could be read for each other
 APART_X, APART_Y = 70., 35.
-# The run stops this far from the mole: the release coasts on, the normal attack lunges and reaches on. 20267
-# 09:16: two strikes run at an empty hole scored on the mole 4.0 m beyond it, two more scored from 2.9 and 3.0 m.
-# 14:33-14:34: the misses showed MISS over a mole digging in as the character arrived, 1.4-1.8 s after the
-# reading. Stop 1.5 m short, about 0.3 s sooner on a dashed run.
-STOP_SHORT = 1.5
+# Where a run starts stopping before the mole; the round then learns it from its own strikes (mole._Reach), as the
+# lead may be any character. 20267 09:16 (a whip lead): strikes scored from 2.9, 3.0 and 4.0 m. 16:44 (a spear
+# lead): three runs ended 1.2-1.3 m off with the mole beside the character and the thrust went straight past.
+# 0.8 m suits any melee lead, a hit from farther lets the next runs stop up to 2 m short.
+STOP_SHORT = .8
+STOP_MAX = 2.
 # Below this a short walk faces and closes on the mole; 12056 07:02: walks to 2.4 m holes took 0.9 s and ended
 # 1.6 m short three times, so from 1.8 m on it runs
 SLOW = 1.8
@@ -166,15 +167,15 @@ def stance_for(plane, start, holes):
     return plan_stance(load_walk(plane), start, list(holes))
 
 
-def run_press(dist):
-    """Seconds of a full joystick push that end STOP_SHORT before a mole `dist` metres away, 0 to walk."""
+def run_press(dist, stop=STOP_SHORT):
+    """Seconds of a full joystick push that end `stop` metres before a mole `dist` metres away, 0 to walk."""
     if dist <= SLOW:
         return 0.
     gain = DASH_GAIN if dist >= DASH_FROM else 0.
-    return max(0., (dist - STOP_SHORT - MotionModel.COAST_RUN - gain) / MotionModel.RUN_SPEED)
+    return max(0., (dist - stop - MotionModel.COAST_RUN - gain) / MotionModel.RUN_SPEED)
 
 
-def run_and_strike(device, heading, dist, taps=1):
+def run_and_strike(device, heading, dist, taps=1, stop=STOP_SHORT):
     """
     One touch sequence: run (or turn with a short step) towards the mole, then the normal attack.
 
@@ -186,9 +187,10 @@ def run_and_strike(device, heading, dist, taps=1):
         heading: Screen angle of the joystick, degrees
         dist: Metres to the mole
         taps: 0 to stop after the run, for a look before `strike_tap`
+        stop: Metres short of the mole to end the run
     """
     touch = TouchBuilder(device, contact=CONTACT_JOYSTICK)
-    press = run_press(dist)
+    press = run_press(dist, stop)
     touch.down(*JOYSTICK_CENTER).commit().wait(30)
     if dist > SLOW:
         for scale in (.5, 1.):
@@ -200,7 +202,7 @@ def run_and_strike(device, heading, dist, taps=1):
     else:
         # Face the mole and close a step at walking pace
         touch.move(*angle_to_point(heading, .5 * RADIUS_RUN)).commit().wait(15)
-        walk = max(.12, (dist - STOP_SHORT - MotionModel.COAST_WALK) / MotionModel.WALK_SPEED)
+        walk = max(.12, (dist - stop - MotionModel.COAST_WALK) / MotionModel.WALK_SPEED)
         touch.wait(round(min(walk, .9) * 1000)).up().commit().wait(60)
     for _ in range(taps):
         touch.down(*FIGHT_ATTACK, contact=0).commit().wait(40)

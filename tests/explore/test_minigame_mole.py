@@ -198,11 +198,35 @@ def test_the_run_stops_for_a_look_and_taps_only_on_a_question_still_there(monkey
     assert mole._play(ui, spec, holes) == FAILED
     # Frame 0 runs and finds it gone, no tap; frame 1 cannot tell and taps; its 0.8 s wait takes frame 2
     assert mole.run_and_strike.call_count == 3
-    assert all(c.kwargs == {'taps': 0} for c in mole.run_and_strike.call_args_list)
+    assert all(c.kwargs == {'taps': 0, 'stop': mole.STOP_SHORT} for c in mole.run_and_strike.call_args_list)
     assert mole.strike_tap.call_count == 2
     # Each tap faces the hole from where the run ended: due north with the cone at 0 is 3 deg on the joystick
     _, facing = mole.strike_tap.call_args.args
     assert facing == pytest.approx(-mole.GotoController.CONE_OFFSET)
+
+
+def test_reach_is_learnt_from_the_round_strikes():
+    reach = mole._Reach()
+    assert reach.stop == mole.STOP_SHORT
+    # A whip lead scored from 3 m at the tap: the next runs stop up to 2 m short
+    assert reach.hit(1.6) and reach.stop == pytest.approx(1.4)
+    assert reach.hit(3.) and reach.stop == mole.STOP_MAX
+    assert not reach.hit(1.)
+    # Misses on a question still seen bring it closer two by two; unseen ones (late) say nothing
+    assert not reach.miss(1.9, False) and not reach.miss(None, True)
+    assert not reach.miss(1.9, True) and reach.miss(1.9, True) and reach.stop == pytest.approx(1.6)
+    for _ in range(10):
+        reach.miss(.5, True)
+    assert reach.stop == reach.LEAST
+
+
+def test_a_strike_scored_from_farther_lets_the_next_runs_stop_shorter(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0, 0, 1, 1, 1, 1])
+    ui.minimap.update = lambda *a, **k: fix
+    assert mole._play(ui, spec, holes) == FAILED
+    # The look before the first tap stood 4 m from the hole, the score moved: the next run stops 2 m short
+    stops = [c.kwargs['stop'] for c in mole.run_and_strike.call_args_list]
+    assert stops[0] == mole.STOP_SHORT and stops[-1] == mole.STOP_MAX
 
 
 def test_every_hole_competes_for_a_question_before_reach_is_applied(monkeypatch):

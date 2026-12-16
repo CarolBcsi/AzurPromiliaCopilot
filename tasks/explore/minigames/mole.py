@@ -36,7 +36,8 @@ from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.cloud_readings import StableDigits
 from tasks.explore.minigames.mole_sight import question_left, screen_angle, visible_moles
-from tasks.explore.minigames.mole_stance import REACH, run_and_strike, run_pulse, stance_for, strike_tap
+from tasks.explore.minigames.mole_stance import (
+    REACH, STOP_MAX, STOP_SHORT, run_and_strike, run_pulse, stance_for, strike_tap)
 from tasks.map.control.state import MOUNT_AREA
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
@@ -486,6 +487,38 @@ class _Hold:
         self.turned = None
 
 
+class _Reach:
+    """
+    How far short of a mole a run stops, learnt from this round's own strikes: fight runs may leave any character
+    in the lead, a whip scored from 3-4 m (20267 09:16), a spear thrust passed a mole 1.2 m to its side (20505
+    16:44). Distances are those of the look right before the tap.
+    """
+    # Two misses in a row with the question still seen at the tap bring the stop closer by this much
+    STEP = .4
+    LEAST = .4
+
+    def __init__(self):
+        self.stop = STOP_SHORT
+        self.misses = 0
+
+    def hit(self, gap):
+        self.misses = 0
+        if gap is not None and gap - .2 > self.stop:
+            self.stop = min(STOP_MAX, gap - .2)
+            return True
+        return False
+
+    def miss(self, gap, seen):
+        if not seen or gap is None:
+            return False
+        self.misses += 1
+        if self.misses >= 2 and self.stop > self.LEAST:
+            self.stop = max(self.LEAST, self.stop - self.STEP)
+            self.misses = 0
+            return True
+        return False
+
+
 def _play(ui, spec, holes, stance=None):
     """The normal world menu disappears while the timed HUD owns the screen."""
     params = spec.parsed_params()
@@ -504,6 +537,7 @@ def _play(ui, spec, holes, stance=None):
     # (time, hole) of the last strike, until the score moves or the mole has dug back in
     struck = None
     strikes = 0
+    reach = _Reach()
     # Since when a kibo plate, an enemy bar, a mount or a flight shows
     blocked = None
     locked = None
@@ -629,6 +663,8 @@ def _play(ui, spec, holes, stance=None):
             if previous == ('score', current):
                 logger.info(f'T24 pl={spec.id}: score {score} -> {current}/{goal}')
                 ui.device.stuck_record_clear()
+                if struck is not None and current > score and reach.hit(struck[2]):
+                    logger.info(f'T24 pl={spec.id}: scored from {struck[2]:.1f}m, runs stop {reach.stop:.1f}m short')
                 score = current
                 previous = None
                 struck = None
@@ -643,6 +679,8 @@ def _play(ui, spec, holes, stance=None):
             if now - struck[0] < .8:
                 continue
             logger.info(f'T24 pl={spec.id}: no point for the strike at {struck[1][:2]}')
+            if reach.miss(struck[2], struck[3]):
+                logger.info(f'T24 pl={spec.id}: two misses on a seen question, runs stop {reach.stop:.1f}m short')
             struck = None
         camera = cone.update(fix.camera)
         if camera is None:
@@ -664,15 +702,15 @@ def _play(ui, spec, holes, stance=None):
             heading = screen_angle(column, dist)
             logger.info(f'T24 pl={spec.id}: strike the mole at {hole[:2]}, {dist:.1f}m, {heading:+.0f}° '
                         f'(cone {angle_diff(bearing(fix.position, hole), camera):+.0f}°)')
-            run_and_strike(ui.device, heading, dist, taps=0)
+            run_and_strike(ui.device, heading, dist, taps=0, stop=reach.stop)
             landing = hole
             cone.reset()
             hold.away()
-            gone, facing = _look_before_tap(ui, spec, hole, mesh)
+            gone, facing, gap, seen = _look_before_tap(ui, spec, hole, mesh)
             if gone:
                 continue
             strike_tap(ui.device, facing)
-            struck = time.monotonic(), hole
+            struck = time.monotonic(), hole, gap, seen
             strikes += 1
             continue
         if time.monotonic() - now <= .55 and hold.step(ui, spec, fix.position, camera):
@@ -689,20 +727,23 @@ def _look_before_tap(ui, spec, hole, mesh):
     went straight on (MISS); the tap now faces the hole from where the run ended.
 
     Returns:
-        tuple: (gone, heading) where gone means no tap, heading is the joystick angle to the hole or None
+        tuple: (gone, heading, gap, seen): gone means no tap; heading is the joystick angle to the hole or None;
+            gap the metres to the hole or None; seen if its question mark was still read
     """
     image = ui.device.screenshot()
     fix = ui.minimap.update(image, rotation=False)
     if (fix.position is None or fix.camera is None or fix.similarity < .68 or fix.inlier < .42
             or getattr(fix, 'plane', spec.plane) != spec.plane):
-        return False, None
+        return False, None, None, False
     floor = _floor(mesh, fix.position) if mesh is not None else None
-    if question_left(image, fix.position, fix.camera, hole, floor) is False:
+    verdict = question_left(image, fix.position, fix.camera, hole, floor)
+    if verdict is False:
         logger.info(f'T24 pl={spec.id}: the question at {hole[:2]} has gone, no swing')
-        return True, None
-    if math.dist(fix.position, hole[:2]) < .4:
-        return False, None
-    return False, bearing(fix.position, hole) - fix.camera - GotoController.CONE_OFFSET
+        return True, None, None, False
+    gap = math.dist(fix.position, hole[:2])
+    if gap < .4:
+        return False, None, gap, verdict is True
+    return False, bearing(fix.position, hole) - fix.camera - GotoController.CONE_OFFSET, gap, verdict is True
 
 
 def _step_off_sign(ui, spec, sign, holes):
