@@ -15,6 +15,10 @@
     "zh-CN": "日常委托",
     "en-US": "Daily Commissions"
   },
+  "MainQuestClear": {
+    "zh-CN": "主线委托通关",
+    "en-US": "Main Quest Clears"
+  },
   "Weekly": {
     "zh-CN": "往厄残影",
     "en-US": "Weekly Remnant"
@@ -38,6 +42,10 @@
   "WorldExplore": {
     "zh-CN": "大世界探索收集",
     "en-US": "Open-World Exploration"
+  },
+  "Oculus": {
+    "zh-CN": "织补星律",
+    "en-US": "Astraxiom Offering"
   },
   "ExploreReset": {
     "zh-CN": "探索校对与地区重置",

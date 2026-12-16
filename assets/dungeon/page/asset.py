@@ -70,10 +70,22 @@ DUNGEON_TAB_WEAPON = Asset(
         ),
     )
 )
+# 主线委托 the padlock on the card of a stage not unlocked yet, under its name
+MAIN_QUEST_CARD_LOCK = Asset(
+    path=_path_, name='MAIN_QUEST_CARD_LOCK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(866, 318, 882, 342), color=(179, 179, 177)
+            # source='~mq_ch3.webp'
+        ),
+    )
+)
 # 主线委托: the title, one frame per chapter art behind it
 MAIN_QUEST_CHECK = Asset(
     path=_path_, name='MAIN_QUEST_CHECK',
     match=Template.match_template_luma,
+    similarity=0.8,
     template=lambda: (
         Template(
             area=(75, 26, 163, 53), color=(202, 195, 174)
@@ -82,6 +94,22 @@ MAIN_QUEST_CHECK = Asset(
         Template(
             lang='jp', area=(66, 20, 224, 55), color=(39, 42, 46)
             # source='~page_main_quest.webp'
+        ),
+        Template(
+            frame=2, area=(75, 26, 163, 53), color=(110, 111, 114)
+            # source='~mq_ch1.webp'
+        ),
+        Template(
+            frame=3, area=(75, 26, 163, 53), color=(130, 137, 124)
+            # source='~mq_ch3.webp'
+        ),
+        Template(
+            frame=4, area=(75, 26, 163, 53), color=(119, 119, 121)
+            # source='~mq_ch1_c.webp'
+        ),
+        Template(
+            frame=5, area=(75, 26, 163, 53), color=(107, 108, 113)
+            # source='~mq_ch1_b.webp'
         ),
     )
 )

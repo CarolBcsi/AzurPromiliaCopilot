@@ -1,0 +1,40 @@
+from alasio.assets.template import Asset, Template
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.button_extract ```
+
+_path_ = 'assets/oculus'
+
+# 织补星律 the title of the offering panel a 星脉节点 opens
+OCULUS_CHECK = Asset(
+    path=_path_, name='OCULUS_CHECK',
+    template=lambda: (
+        Template(
+            area=(196, 158, 260, 178), color=(79, 72, 68)
+            # source='~oculus_ui.webp'
+        ),
+    )
+)
+# The X at the top right of the offering panel, back to the world
+OCULUS_CLOSE = Asset(
+    path=_path_, name='OCULUS_CLOSE',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1148, 142, 1180, 174), color=(96, 104, 102)
+            # source='~oculus_ui.webp'
+        ),
+    )
+)
+# 全部提交 the yellow button that submits every 星律 of the region held
+OCULUS_SUBMIT = Asset(
+    path=_path_, name='OCULUS_SUBMIT',
+    button=(240, 503, 450, 541),
+    template=lambda: (
+        Template(
+            area=(305, 510, 380, 532), color=(206, 178, 92)
+            # source='~oculus_ui.webp'
+        ),
+    )
+)

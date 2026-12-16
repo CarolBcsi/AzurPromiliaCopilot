@@ -15,6 +15,13 @@ Dungeon:
         MainQuestWeek ]
     - [ StaminaPotion, PotionUsedToday ]
 
+MainQuestClear:
+  groups:
+    Scheduler: SchedulerEnableU04
+    MainQuestClear:
+  displays:
+    - [ MainQuestClear, Scheduler ]
+
 Weekly:
   groups:
     Scheduler: SchedulerWeekly

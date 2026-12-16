@@ -21,6 +21,13 @@ WorldExplore:
         ExploreRegion100004, ExploreRegion100005, ExploreRegion101001, ExploreRegion101002,
         ExploreRegion101003, ExploreRegion101004, ExploreRegion200000 ]
 
+Oculus:
+  groups:
+    Scheduler: SchedulerEnableU04
+    Oculus:
+  displays:
+    - [ Oculus, Scheduler ]
+
 ExploreReset:
   tool: true
   groups:

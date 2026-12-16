@@ -21,7 +21,7 @@
       "explore/explore_i18n.json"
     ],
     "config": {
-      "task": ["Weekly", "Crisis", "WorldFight", "ParticleFarm"],
+      "task": ["MainQuestClear", "Weekly", "Crisis", "WorldFight", "ParticleFarm"],
       "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "MainQuestWeek"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"], ["Abyss", "Abyss"], ["Abyss", "AbyssStars"], ["Abyss", "Scheduler"], ["WorldExplore", "MountFeed"], ["Dashboard", "ParticleOverall"]]
     }
   },
@@ -45,7 +45,7 @@
     ],
     "config": {
       "task": ["WorldExplore", "ExploreReset", "Gather", "Explore"],
-      "group": [["Chest", "Chest"], ["Chest", "ExploreCurrentScan"], ["Chest", "Scheduler"]]
+      "group": [["Oculus", "Scheduler"], ["Chest", "Chest"], ["Chest", "ExploreCurrentScan"], ["Chest", "Scheduler"]]
     }
   },
   "grow": {

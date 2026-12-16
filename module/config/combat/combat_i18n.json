@@ -383,6 +383,28 @@
       }
     }
   },
+  "MainQuestClear": {
+    "_info": {
+      "zh-CN": {
+        "name": "主线委托通关",
+        "help": "打主线委托还没通关的关卡和没拿满的星星：每关首次领奖不耗原初之流，每颗星首次给奖励（第三颗星 50~60 秘虹晶）。从最早没通关的一关打起，队伍等级比推荐等级低太多的关先放着；输了或没拿到新星星的关，等队伍等级涨了再打。不消耗体力"
+      },
+      "en-US": {
+        "name": "Main Quest Clears",
+        "help": "Clears the main quest commission stages not cleared yet and the stars still missing: the first chest of a stage is free and each star pays once (the third one 50-60 crystals). Starts with the earliest stage not cleared; a stage far above the team level waits, and a stage lost or won without a new star waits until the team level grows. Spends no stamina"
+      }
+    },
+    "ThreeStars": {
+      "zh-CN": {
+        "name": "补星",
+        "help": "已通关但没拿满三星的关也再打一次（不领宝箱，不耗体力）"
+      },
+      "en-US": {
+        "name": "Missing stars",
+        "help": "Also fight cleared stages again for the stars they miss (the chest is left, no stamina)"
+      }
+    }
+  },
   "StaminaPotion": {
     "_info": {
       "zh-CN": {
