@@ -26,7 +26,8 @@ def _ui(spec):
     ui.device = SimpleNamespace(click=ui.clicks.append, image=None)
     ui.loop = lambda **kwargs: range(4)
     ui.is_in_main = lambda: True
-    ui.appear = lambda b, **kwargs: b == MG_SUBMAP_CHALLENGE_CHECK
+    # the challenge header leaves once the parent's 获取 has been tapped
+    ui.appear = lambda b, **kwargs: b == MG_SUBMAP_CHALLENGE_CHECK and '获取' not in ui.clicks
     ui.minimap = SimpleNamespace(position=spec.pos[:2])
     ui.minimap.update = lambda *a, **k: SimpleNamespace(position=ui.minimap.position, similarity=.93, inlier=.78)
     ui.is_field_combat = lambda: False
@@ -197,7 +198,7 @@ def test_t14_unreadable_count_right_after_opening_starts_at_zero(monkeypatch):
     ui.solve_t09_spirit_steps = MagicMock(return_value=DONE)
     reads = iter([None])
     monkeypatch.setattr(altar, '_count', lambda *a, **kw: next(reads, len(ui.clicks) - 1))
-    monkeypatch.setattr(altar, '_active', lambda _: bool(ui.clicks))
+    monkeypatch.setattr(altar, '_active', lambda _: bool(ui.clicks) and '获取' not in ui.clicks)
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr',
                         lambda _: [_row('修复石柱'), _row('获取', (805, 420))] if ui.clicks else [_row('开启')])
     monkeypatch.setattr(altar, '_interact_at_pillar',

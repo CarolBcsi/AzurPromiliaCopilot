@@ -1093,5 +1093,18 @@ def altar(ui, spec: MinigameSpec):
             logger.warning(f'T14 pl={spec.id}: all three repaired, no 获取 at the parent pillar')
             return FAILED
         logger.info(f'T14 pl={spec.id}: 获取 at the parent pillar')
+        # 16:08:15 (mg-altar7) PL10145: the restoration beam played for seconds after 获取 with the header still up;
+        # the claim looked a second later, found no chest and the challenge was abandoned mid-animation. Wait for
+        # the header to leave (two reads) before the claim.
+        gone = 0
+        for _ in ui.loop(skip_first=True, timeout=Timer(25., count=10)):
+            if ui.is_in_main() and not ui.appear(POPUP_CONFIRM):
+                gone = gone + 1 if not _active(ui) else 0
+                if gone >= 2:
+                    break
+        else:
+            logger.warning(f'T14 pl={spec.id}: the challenge header stayed 25 s after 获取')
+            return FAILED
+        logger.info(f'T14 pl={spec.id}: challenge finished after 获取')
     remember_gold(ui, spec)
     return collect_result(ui, spec, gold=True)

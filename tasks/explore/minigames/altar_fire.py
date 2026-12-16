@@ -99,7 +99,9 @@ def _position(ui, plane):
     return None
 
 
-_FIRST_START = (-567.37, -21.15)
+# The first aisle corner south of the totem (08:07:35 reached at (-567.35,-23.23)). Walks aimed at the old start
+# (-567.37,-21.15) beside the totem slid off it to the east (13:52, 16:24) into a blocked strip at x -566.7.
+_FIRST_START = (-567.4, -23.2)
 
 
 def approach_altar_fire(ui, spec, node, here):
@@ -130,7 +132,8 @@ def approach_altar_fire(ui, spec, node, here):
         logger.info(f'T14 pl=10174: unconfirmed departure before fire {node.idx}')
         return False
     # 10:20:14 (mg-altar7): from (-569.35,-21.15), 2 m west of the totem, the first leg south had no clear
-    # floor and the visit ended; 08:07:31 the same leg from (-567.37,-21.15) walked. Start the first bowl there.
+    # floor and the visit ended; 08:07:31 the leg from (-567.37,-21.15) to (-567.4,-23.2) walked. Go to that
+    # corner first (offline: clear from all four recorded starts), the aisle goes on from there.
     obstacles = [totem, *fires.values()]
     if prev is None and math.dist(start, _FIRST_START) > .6:
         height = _leg_height(ui, spec, walk, start, _FIRST_START, list(fires.values()))
