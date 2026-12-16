@@ -181,7 +181,8 @@ def test_t14_parent_owns_the_only_reward_after_three_repairs(monkeypatch):
     monkeypatch.setattr(altar, '_count', lambda *a, **kw: len(ui.clicks))
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('修复石柱')])
     assert ui.solve_t14_altar(spec) == DONE
-    assert ui.clicks == ['修复石柱'] * 3 and ui.moves[0] == ui.moves[-1]
+    # three child repairs, then the parent pillar's own (12:09 mg-altar7: all 1/1 and the challenge still up)
+    assert ui.clicks == ['修复石柱'] * 4 and ui.moves[0] == ui.moves[-1]
     ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
 
 
@@ -199,7 +200,7 @@ def test_t14_unreadable_count_right_after_opening_starts_at_zero(monkeypatch):
     monkeypatch.setattr(altar, '_interact_at_pillar',
                         lambda ui_, spec_, pos, labels: ui.clicks.append(labels[0]) or True)
     assert ui.solve_t14_altar(spec) == DONE
-    assert len(ui.clicks) == 4
+    assert len(ui.clicks) == 5
 
 
 def test_t14_unconfirmed_repair_never_visits_second_child(monkeypatch):

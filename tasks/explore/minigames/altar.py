@@ -1025,7 +1025,9 @@ def altar(ui, spec: MinigameSpec):
         for before, child in enumerate(pending, start=count):
             pillar = child.object_world_pos(child.objects_by_spawner(30100)[0])
             logger.info(f'T14 pl={spec.id}: child {child.id} at {pillar}, {before}/3')
-            if not _walk(ui, child, pillar, 2.5):
+            # 12:27:35 (mg-altar7) PL10212: the flight dropped onto an overhead roof (173.5 m vs 108.1 m) and the
+            # visit ended at 2/3. A second walk takes off from where the first one stopped.
+            if not (_walk(ui, child, pillar, 2.5) or _walk(ui, child, pillar, 2.5)):
                 return FAILED
             # An unreadable counter (quest marker over it) is no evidence of a different count.
             if _count(ui, goals=goals) not in (before, None):
@@ -1054,12 +1056,25 @@ def altar(ui, spec: MinigameSpec):
                     return FAILED
             # The repair tap is the action; an unreadable counter after it is not a refusal (a wrong
             # count still stops the visit).
-            if (not _interact_at_pillar(ui, child, pillar, REPAIR)
-                    or _count(ui, wait=5., goals=goals) not in (before + 1, None)):
+            # 12:20:32 / 12:27 (mg-altar7) PL10205, PL10212: the bare 修复石柱 child offered 调查, not 修复, and
+            # the visit gave up at 2/3. The guard and rotary signs repaired on 调查 too.
+            repaired = (_interact_at_pillar(ui, child, pillar, REPAIR) or _investigate(ui, child, pillar)
+                        or _investigate_round(ui, child, pillar))
+            if not repaired or _count(ui, wait=5., goals=goals) not in (before + 1, None):
                 return FAILED
         # All three repairs are verified even if the return leg from the last
         # pillar fails. The reward chests are all within 11m of the parent.
         remember_gold(ui, spec)
+        # 12:09:34 (mg-altar7) PL12062: all three goals 1/1, the flight back dropped 1.8 m off below the terrace,
+        # the walk check refused and the challenge, still up, was abandoned. Walk on foot if needed, then the
+        # parent pillar's own repair (修复 or 调查) finishes it.
         if not _walk(ui, spec, origin, 2.2):
-            return FAILED
+            ui._mg_move_to(spec.plane, origin, threshold=1.8, allow_fly=False, speed='walk', timeout=25.)
+        if _active(ui):
+            ui._mg_face_nearby(origin)
+            if not (_interact_at_pillar(ui, spec, origin, REPAIR) or _investigate(ui, spec, origin)
+                    or _investigate_round(ui, spec, origin)):
+                logger.warning(f'T14 pl={spec.id}: all three repaired, no repair row at the parent pillar')
+                return FAILED
+            logger.info(f'T14 pl={spec.id}: parent pillar repaired')
     return collect_result(ui, spec, gold=True)

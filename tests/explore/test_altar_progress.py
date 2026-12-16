@@ -284,7 +284,8 @@ def test_resume_runs_only_the_confirmed_unfinished_child(monkeypatch):
     monkeypatch.setattr(altar.OCR_ALTAR_ROWS_CN, 'detect_and_ocr', objectives)
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('修复')])
     assert ui.solve_t14_altar(spec) == DONE
-    assert ui.clicks == ['修复']
+    # the child repair, then (12:09 mg-altar7) the parent pillar's own repair with all three 1/1
+    assert ui.clicks == ['修复', '修复']
     assert ui.solve_t09_spirit_steps.call_args.args[0].id == 10174
     ui.field_fight.assert_not_called()
     ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
