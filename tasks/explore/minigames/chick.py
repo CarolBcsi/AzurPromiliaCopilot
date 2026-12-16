@@ -329,6 +329,7 @@ def chick_seeds(ui, spec: MinigameSpec):
     if not _engage(ui, spec, spec.object_world_pos(npc[0])):
         return FAILED
     ui._mg_chick_course = spec.id
+    ui._mg_chick_best = 0
     talked = getattr(ui.minimap, 'position', None)
     try:
         started = _start(ui, len(seeds))
@@ -358,6 +359,15 @@ def chick_seeds(ui, spec: MinigameSpec):
             ui._mg_exit_unresolved = True
             if _wait_for_end(ui):
                 ui._mg_exit_unresolved = False
+        best = _best(ui)
+        if result == FAILED and best >= _tier(spec, 'tier1') and _course_over(ui):
+            # Live 08:45:34-38 20011: the counter read 20/25 (2★) as the clock hit 00:00, but the
+            # last pickup was not the target seed, so the solver failed and left the earned
+            # chest. Whatever the course gave counts: claim it.
+            logger.info(f'T05 pl={spec.id}: the course ended at {best}/{len(seeds)}, claiming the earned tier')
+            from tasks.explore.minigames.rewards import collect_result
+
+            result = collect_result(ui, spec, gold=best >= _tier(spec, 'tier3'))
         _marker_tick(ui, spec, 'after')
         return result
     finally:
@@ -376,6 +386,11 @@ def _real_minimap(ui):
     from tasks.map.minimap.minimap import MinimapTracker
 
     return isinstance(getattr(ui, 'minimap', None), MinimapTracker)
+
+
+def _best(ui):
+    best = getattr(ui, '_mg_chick_best', 0)
+    return best if isinstance(best, int) else 0
 
 
 def _tier(spec, name):
@@ -1073,6 +1088,7 @@ def _collect(ui, spec, seeds):
 
             return collect_result(ui, spec, gold=collected >= _tier(spec, 'tier3'))
         if count is None or not 1 <= count - collected <= len(stack):
+            ui._mg_chick_best = max(_best(ui), collected, count or 0)
             logger.warning(f'T05 pl={spec.id}: no verified seed after {dest} at {collected}/{total}')
             return FAILED
         previous_frame = ui.device.image
@@ -1087,6 +1103,7 @@ def _collect(ui, spec, seeds):
         last_column = dest[:2]
         # A verified pickup is progress. Only flights without a new seed may add up to the guard.
         _forget_clicks(ui, 'CHICK_FLIGHT')
+        ui._mg_chick_best = max(_best(ui), count)
         logger.info(f'T05 pl={spec.id}: seeds {count}/{total}')
         if spec.id == 10105 and count == 16 and total == 19 and deferred and len(seeds) == 3:
             from tasks.explore.minigames.chick_course import return_to_last_stack
