@@ -125,7 +125,8 @@ class PresetSpec:
 
 # Not in any preset: Grow spends experience materials and 尤尼, the owner's rule keeps it opt-in. Its daily
 # level-ups are 60 of the 100 daily activity points, the presets tell the player where to switch it on
-GROW_HINT = '养成默认关闭：每天各升一次角色 / 灵子 / 奇波等级可拿 60 点日常活跃（3 项各 20），会消耗经验材料与尤尼，需要时在「养成与规划 → 养成」开启。'
+GROW_HINT = ('养成默认关闭：每天各升一次角色 / 灵子 / 奇波等级可拿 60 点日常活跃（3 项各 20），'
+             '会消耗经验材料与尤尼，需要时在「养成与规划 → 养成」开启。')
 
 PRESETS: Dict[str, PresetSpec] = {
     'casual': PresetSpec(
@@ -142,7 +143,8 @@ PRESETS: Dict[str, PresetSpec] = {
     'full_auto': PresetSpec(
         key='full_auto',
         name='全自动长草',
-        description='在佛系清日常的基础上开启大世界探索、激活传送点、全部野外宝箱与自动采集，适合长时间托管持续囤积资源。' + GROW_HINT,
+        description='在佛系清日常的基础上开启大世界探索、激活传送点、全部野外宝箱与自动采集，'
+                    '适合长时间托管持续囤积资源。' + GROW_HINT,
         enable_tasks=FULL_AUTO_TASKS,
         disable_tasks=SHINY_HUNTER_EXTRA_TASKS,
         options=(
@@ -152,7 +154,8 @@ PRESETS: Dict[str, PresetSpec] = {
     'shiny_hunter': PresetSpec(
         key='shiny_hunter',
         name='通宵刷闪与刷奇波',
-        description='在全自动长草的基础上开启全图巡游、自动抓奇波与大世界精英清剿，并强制开启异色/星彩首领避让保护，避免误杀闪光。' + GROW_HINT,
+        description='在全自动长草的基础上开启全图巡游、自动抓奇波与大世界精英清剿，'
+                    '并强制开启异色/星彩首领避让保护，避免误杀闪光。' + GROW_HINT,
         enable_tasks=SHINY_HUNTER_TASKS,
         disable_tasks=(),
         options=(
