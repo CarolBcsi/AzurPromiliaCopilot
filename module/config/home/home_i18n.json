@@ -899,21 +899,21 @@
     "_info": {
       "zh-CN": {
         "name": "磨坊",
-        "help": "领取磨好的面粉，把作物磨成料理要用的面粉和粉料（金麦面粉、狼椒粉、红茄酱、玉米粉、新月薯泥、派派粉），队列磨完时再回来。"
+        "help": "领取磨好的面粉，把作物磨成料理要用的面粉和粉料（金麦面粉、狼椒粉、红茄酱、玉米粉、新月薯泥、派派粉），用尘石磨盐，队列磨完时再回来。"
       },
       "en-US": {
         "name": "Mill",
-        "help": "Collect the ground flour and grind crops into the flours and powders the dishes need (金麦面粉, 狼椒粉, 红茄酱, 玉米粉, 新月薯泥, 派派粉); back when the queue is done."
+        "help": "Collect the ground flour and grind crops into the flours and powders the dishes need (金麦面粉, 狼椒粉, 红茄酱, 玉米粉, 新月薯泥, 派派粉) and 尘石 into 盐; back when the queue is done."
       }
     },
     "TargetStock": {
       "zh-CN": {
         "name": "每种面粉库存",
-        "help": "每种面粉（每个品质）至少磨到这么多；烹饪锅选的料理要用面粉时按它需要的磨"
+        "help": "每种面粉（每个品质）和盐至少磨到这么多；烹饪锅选的料理要用面粉或盐时按它需要的磨"
       },
       "en-US": {
         "name": "Flour stock",
-        "help": "Grind every flour (each quality) up to this many; more when the dish of the cooking pot needs it"
+        "help": "Grind every flour (each quality) and 盐 up to this many; more when the dish of the cooking pot needs it"
       }
     },
     "CropReserve": {

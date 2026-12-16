@@ -12,16 +12,19 @@ from tasks.home.cook import cook_recipes
 from tasks.home.keywords import HomeCooking
 from tasks.home.panel import OCR_PANEL_NAME, OCR_PANEL_STOCK
 from tasks.home.mill import (
-    MILL_BATCH, HomeMill, MillCard, card_quality, mill_crop_short, mill_plan, mill_queue_seconds, mill_recipes)
+    CROPS, MILL_BATCH, HomeMill, MillCard, card_quality, mill_crop_short, mill_multi_quality, mill_plan,
+    mill_queue_seconds, mill_recipes)
 
 FOLDER = os.path.join(os.path.dirname(__file__), '..', '..', 'collection', 'home')
 
-WHEAT = HomeCooking.find('金麦面粉')
-POTATO = HomeCooking.find('新月薯泥')
-PEPPER = HomeCooking.find('狼椒粉')
-TOMATO = HomeCooking.find('红茄酱')
-CORN = HomeCooking.find('玉米粉')
-PEPE = HomeCooking.find('派派粉')
+RECIPES = {r.cn: r for r in mill_recipes()}
+WHEAT = RECIPES['金麦面粉']
+POTATO = RECIPES['新月薯泥']
+PEPPER = RECIPES['狼椒粉']
+TOMATO = RECIPES['红茄酱']
+CORN = RECIPES['玉米粉']
+PEPE = RECIPES['派派粉']
+SALT = RECIPES['盐']
 
 
 def frame(name):
@@ -30,11 +33,25 @@ def frame(name):
 
 class TestRecipes:
     def test_mill_recipes(self):
-        assert [r.cn for r in mill_recipes()] == ['金麦面粉', '新月薯泥', '狼椒粉', '红茄酱', '玉米粉', '派派粉']
+        # the seven of the panel seen live
+        assert list(RECIPES) == ['金麦面粉', '新月薯泥', '狼椒粉', '红茄酱', '玉米粉', '派派粉', '盐']
+
+    def test_salt(self):
+        # 盐 (353006) from 3 尘石 (301000), one quality, sells for 1 under its 3 尘石 of 1
+        assert (SALT.inputs, SALT.outputs, SALT.need, SALT.time) == ((301000,), (353006,), 3, 3)
+        card = MillCard(SALT, 1, 0, 32000)
+        assert (card.crop, card.flour, card.gain) == (301000, 353006, -2)
+        assert 301000 not in CROPS and 400101 in CROPS
+
+    def test_salt_stock_only(self):
+        cards = [MillCard(SALT, 1, 0, 32000)]
+        assert [n for _, n in mill_plan(cards, rows=4, target=100, keep=200)] == [100]
+        assert mill_plan([MillCard(SALT, 1, 100, 32000)], rows=4, target=100, keep=200) == []
 
     def test_not_cooked_in_the_pot(self):
         pot = cook_recipes()
-        assert not set(mill_recipes()) & set(pot)
+        assert not set(mill_multi_quality()) & set(pot)
+        assert [r.cn for r in mill_multi_quality()] == list(RECIPES)[:6]
         assert HomeCooking.find('小份波波饼') in pot
 
     def test_items(self):

@@ -6,6 +6,11 @@ of a quality make one flour of the same quality (金麦 -> 金麦面粉, 新月�
 红茄 -> 红茄酱, 丰盈玉米 -> 玉米粉, 派派 -> 派派粉), 3 s and 1 satiety a flour, 100 a row, 4 rows. No order of the board
 asks for a flour, the dishes do (金麦面包 6 金麦面粉, 红茄汁 2 红茄酱 ...), and a flour sells for 1.5 times its crops.
 
+The mill also makes 盐 from 3 尘石 (a plain product of its production group, products 400701): four dishes take it
+(卷卷蛋饼, 茄红肉丸, 滋滋盐焗肉, 红茄烘蛋), 呱呱小铺 sells it for 4 coins, the mill for 3 尘石 that sell for 1 each.
+It is kept at the stock target like a flour, never made beyond (it sells for 1), and its 尘石 keeps what the
+production of the other buildings keeps (HomeProduce.MaterialReserve and the reserves of the forge and the buildings).
+
 What to grind, row by row:
 1. The flours under HomeMill.TargetStock, the furthest below first, raised to what the dish of HomeCook needs.
 2. HomeMill.Filler: whatever crops are left over, the flour that gains the most coin first.
@@ -26,20 +31,34 @@ from module.ocr.keyword import normalize
 from tasks.base.page import page_home_building, page_home_cook, page_home_produce
 from tasks.home.building import HomeBuildingList
 from tasks.home.feed import PRODUCTION_SATIETY_BUFFER, HomeFeed
-from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeProduct, HomeSellPrice
-from tasks.home.needs import needs_file, needs_ref, needs_save
+from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeProduct, HomeSeed, HomeSellPrice
+from tasks.home.needs import needs_file, needs_load, needs_ref, needs_save
 from tasks.home.panel import DISH_QUALITIES, OCR_PANEL_NAME, PANEL_QUEUE, ProductionPanel
 
 MILL_ID = 2014
 # Most flours of one row (products.numberLimit), the input box clamps above
 MILL_BATCH = 100
+# Items harvested on the farm
+CROPS = frozenset(seed.harvest[0] for seed in HomeSeed.all() if seed.harvest)
+
+
+@dataclass(frozen=True)
+class MillRecipe:
+    """A recipe of the mill, the qualities of a multi-quality one side by side"""
+    cn: str
+    # item id of the input and of the output of each quality, 普通 first; one each for a plain recipe (盐)
+    inputs: tuple
+    outputs: tuple
+    # inputs per output, seconds per output before the work of the kibo
+    need: int
+    time: int
 
 
 @cache
-def mill_recipes():
+def mill_multi_quality():
     """
     Returns:
-        list[HomeCooking]: The recipes of the mill, the ones whose products are made in its production group
+        list[HomeCooking]: The multi-quality recipes whose products are made in the production group of the mill
     """
     group = HomeBuilding.find(MILL_ID).production_group
     out = []
@@ -50,8 +69,36 @@ def mill_recipes():
     return out
 
 
+@cache
+def mill_recipes():
+    """
+    Returns:
+        list[MillRecipe]: The recipes of the mill: the flours (HomeCooking 1028-1033), then the plain products of its
+            production group that take one material (盐 from 3 尘石)
+    """
+    group = HomeBuilding.find(MILL_ID).production_group
+    out = []
+    variants = set()
+    for recipe in mill_multi_quality():
+        products = [HomeProduct.find(product) for _, product, _ in recipe.variants]
+        variants.update(p.id for p in products)
+        out.append(MillRecipe(cn=recipe.cn, inputs=tuple(recipe.materials[0].items),
+                              outputs=tuple(item for _, _, item in recipe.variants),
+                              need=recipe.materials[0].amount, time=products[0].time))
+    for product in HomeProduct.all():
+        if group in product.group and product.id not in variants and len(product.materials) == 1:
+            table, item, amount = product.materials[0]
+            out.append(MillRecipe(cn=product.cn, inputs=(item,), outputs=(product.output[1],), need=amount,
+                                  time=product.time))
+    return out
+
+
 def is_mill_recipe(recipe):
-    return recipe in mill_recipes()
+    """
+    Args:
+        recipe (HomeCooking):
+    """
+    return recipe in mill_multi_quality()
 
 
 @cache
@@ -62,7 +109,7 @@ def _prices():
 @dataclass(frozen=True)
 class MillCard:
     """What the card of a mill recipe shows at one quality"""
-    recipe: HomeCooking
+    recipe: MillRecipe
     # 1 普通 to 5 臻品
     quality: int
     # flours in stock, crops owned and crops per flour
@@ -73,12 +120,12 @@ class MillCard:
     @property
     def crop(self):
         """Item id of the crop of this quality"""
-        return self.recipe.materials[0].items[self.quality - 1]
+        return self.recipe.inputs[min(self.quality, len(self.recipe.inputs)) - 1]
 
     @property
     def flour(self):
         """Item id of the flour of this quality"""
-        return self.recipe.variants[self.quality - 1][2]
+        return self.recipe.outputs[min(self.quality, len(self.recipe.outputs)) - 1]
 
     @property
     def gain(self):
@@ -132,7 +179,9 @@ def mill_plan(cards, rows, target, keep, blocked=(), satiety=None, filler=True, 
     # 2. the crops left over, the best gain first
     if filler:
         for card in sorted(spare, key=lambda c: (-c.gain, -spare[c])):
-            take(card, spare[card])
+            # 盐 sells for 1, under its 3 尘石: made for the stock only
+            if card.gain > 0:
+                take(card, spare[card])
     return plan
 
 
@@ -277,7 +326,7 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         """
         if not self.panel_select(recipe.cn, grid=False):
             return None
-        card = self.panel_card([recipe.materials[0].amount])
+        card = self.panel_card([recipe.need])
         if card is None or self.panel_is_locked():
             return None
         stock, materials = card
@@ -314,8 +363,14 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
             return finish
         cards = [c for c in (self.mill_card(r) for r in mill_recipes()) if c is not None]
         cook = self.mill_cook_need()
-        target = {c.flour: max(conf.TargetStock, cook.get(c.recipe.variants[0][2], 0)) for c in cards}
-        keep = {c.crop: conf.CropReserve + cook.get(c.recipe.materials[0].items[0], 0) for c in cards}
+        target = {c.flour: max(conf.TargetStock, cook.get(c.recipe.outputs[0], 0)) for c in cards}
+        keep = {c.crop: conf.CropReserve + cook.get(c.recipe.inputs[0], 0) for c in cards}
+        # a material of the other buildings (尘石 of 盐) also keeps what production keeps of it
+        reserved = needs_load(self.config, 'reserve')
+        produce = self.config.cross_get('HomeProduce', 'HomeProduce', 'MaterialReserve', default=100)
+        for c in cards:
+            if c.crop not in CROPS:
+                keep[c.crop] += produce + reserved.get(('common_item', c.crop), 0)
         blocked = other_needs(self.config) & {c.crop for c in cards}
         current, total = self.hub_satiety
         if not total:
