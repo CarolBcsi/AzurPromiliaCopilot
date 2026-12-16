@@ -334,3 +334,19 @@ def test_t14_locked_rotary_pillars_then_investigate_the_sign(monkeypatch):
     assert altar._child(ui, child, 2) == DONE
     assert ui.clicks == ['调查']
     assert ui.moves[-1] == child.object_world_pos(child.objects_by_spawner(30100)[0])
+
+
+@pytest.mark.parametrize('rows, gone', [([], True), ([_row('开启宝箱')], False)])
+def test_t14_finished_altar_with_no_chest_row_left_has_its_rewards(monkeypatch, rows, gone):
+    """12-16 19:26 PL10145: three taps opened all three chests, the tier claim credited two."""
+    from types import SimpleNamespace
+
+    spec = minigame_spec(10145)
+    ui = _ui(spec)
+    ui.device.image = np.zeros((720, 1280, 3), np.uint8)
+    key = spec.to_route_target().key
+    ui._active_route_record = SimpleNamespace(entries={key: {'rewards': {'gold': True, 'finished': True}}})
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows)
+    assert altar._chests_gone(ui, spec) is gone
+    chests = [spec.object_world_pos(o) for o in spec.objects_by_tag('chest_2', 'chest_1', 'chest_0')]
+    assert ui.moves and math.dist(ui.moves[-1][:2], tuple(sum(c[i] for c in chests) / 3 for i in range(2))) < .01

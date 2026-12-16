@@ -2697,6 +2697,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
                     if forget_gold(self, spec):
                         res = solver(spec)
+                    else:
+                        from tasks.explore.minigames.altar import _chests_gone
+
+                        if _chests_gone(self, spec):
+                            res = DONE
             else:
                 res = solver(spec)
             # T04 checks transfer to the opposite gate. T21 checks the found banner twice,

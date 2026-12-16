@@ -1133,4 +1133,38 @@ def altar(ui, spec: MinigameSpec):
         logger.info(f'T14 pl={spec.id}: challenge finished after 获取')
         remember_gold(ui, spec, finished=True)
     remember_gold(ui, spec)
-    return collect_result(ui, spec, gold=True)
+    result = collect_result(ui, spec, gold=True)
+    if result != DONE and _chests_gone(ui, spec):
+        return DONE
+    return result
+
+
+def _chests_gone(ui, spec):
+    """
+    12-16 19:26 PL10145 and 17:15 PL12062: after the finish all three reward chests stood within reach of the gold
+    spot; three taps opened them, but the tier claim credited two (the first tap's row count was read mid-animation),
+    and the challenge already counted on the panel. With the finish seen (or chests already opened on the record)
+    and no 宝箱 row left at the cluster, the rewards are taken.
+    """
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    record = getattr(ui, '_active_route_record', None)
+    entry = getattr(record, 'entries', {}).get(spec.to_route_target().key, {}) if record is not None else {}
+    rewards = entry.get('rewards', {})
+    if not (rewards.get('finished') or rewards.get('opened')) or not ui.is_in_main():
+        return False
+    chests = [spec.object_world_pos(o) for o in spec.objects_by_tag('chest_2', 'chest_1', 'chest_0')]
+    if len(chests) != 3:
+        return False
+    centre = tuple(sum(c[i] for c in chests) / 3 for i in range(3))
+    ui._mg_move_to(spec.plane, centre, threshold=1.0, allow_fly=False, speed='walk', timeout=10.)
+    empty = 0
+    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=3)):
+        if not ui.is_in_main() or getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
+            return False
+        rows = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+        empty = 0 if any('宝箱' in (r.ocr_text or '') for r in rows) else empty + 1
+        if empty >= 2:
+            logger.info(f'T14 pl={spec.id}: no 宝箱 row left at the reward cluster, rewards taken')
+            return True
+    return False
