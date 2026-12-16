@@ -35,7 +35,8 @@ def _scene(monkeypatch, spec, frames):
     monkeypatch.setattr(scarecrow, '_wave_bars', lambda img: scarecrow.enemy_bars(img))
     monkeypatch.setattr(scarecrow, 'boss_hp_ratio', lambda _: None)
     monkeypatch.setattr(scarecrow, 'boss_active_layer_ratio', lambda _: None)
-    monkeypatch.setattr(scarecrow, 'GUARD_MODE', {})
+    # The frame-level tests below were written for holding the post; 'tag' has its own tests
+    monkeypatch.setattr(scarecrow, 'GUARD_MODE', {spec.id: 'hold'})
     ui.now = 0.
     monkeypatch.setattr(scarecrow, 'time', SimpleNamespace(monotonic=lambda: ui.now))
     monkeypatch.setattr(scarecrow.OCR_GUARD_TIMER, 'ocr_single_line', lambda _: f'01:{30 - int(ui.now):02}:00')
@@ -439,46 +440,65 @@ def test_scarecrow_hold_goes_back_at_once_past_the_limit_and_keeps_lock_on(monke
     assert locks and not any(locks)
 
 
-def test_guard_plan_intercepts_each_lane_ahead_of_its_spawn_then_holds():
-    anchor, spawns = (0., 0., 0.), [(16., 0., 0.), (0., 16., 0.), (-16., 0., 0.), (0., -16., 0.)]
-    plan = scarecrow.GuardPlan(1, 'intercept', anchor, spawns, 10)
-    # 20396 10:26: the 16 m spawn met no bird, wait 6 m out on each lane instead
-    assert plan.target(0.) == ((6., 0., 0.), scarecrow.INTERCEPT_RADIUS)
-    assert plan.target(8.4)[0] == (6., 0., 0.)
-    assert plan.target(8.6)[0] == (0., 6., 0.)
-    assert plan.target(28.6)[0] == (0., -6., 0.)
-    assert plan.target(38.6) == (anchor, scarecrow.HOLD_RADIUS)
+def test_guard_plan_meets_each_trio_on_its_lane_and_stays_out_after_the_last():
+    anchor, spawns = (0., 0., 0.), [(18., 0., 0.), (0., 18., 0.), (-18., 0., 0.), (0., -18., 0.)]
+    plan = scarecrow.GuardPlan(1, 'tag', anchor, spawns, 10)
+    # Birds walk 2 m/s from 18 m: they pass 9 m out about 4 s after their spawn
+    assert plan.target(0.) == ((9., 0., 0.), scarecrow.TAG_RADIUS)
+    assert plan.target(8.9)[0] == (9., 0., 0.)
+    assert plan.target(9.1)[0] == (0., 9., 0.)
+    assert plan.target(29.1)[0] == (0., -9., 0.)
+    # The last trio was met out there: stay away from the post with the birds that follow
+    assert plan.target(60.)[0] == (0., -9., 0.)
     assert scarecrow.GuardPlan(1, 'hold', anchor, spawns, 10).target(0.) == (anchor, scarecrow.HOLD_RADIUS)
-    assert scarecrow.GuardPlan(1, 'other', anchor, spawns, 10).mode == 'hold'
+    assert scarecrow.GuardPlan(1, 'other', anchor, spawns, 10).mode == 'tag'
 
 
-def test_guard_plan_falls_back_to_hold_on_a_fast_loss_and_logs_each_wave():
-    anchor, spawns = (0., 0., 0.), [(16., 0., 0.)] * 4
-    plan = scarecrow.GuardPlan(1, 'intercept', anchor, spawns, 10)
+def test_guard_plan_fights_at_the_post_for_a_while_when_it_loses_hp_and_logs_each_wave():
+    anchor, spawns = (0., 0., 0.), [(18., 0., 0.)] * 4
+    plan = scarecrow.GuardPlan(1, 'tag', anchor, spawns, 10)
     for t, hp in ((1., 100), (3., 100), (5., 99), (9., 97), (11., 96)):
         plan.record(t, hp)
     # Wave 1 closes with the first reading after 10 s (96%), as 10:26:40 carried 20396's first loss
-    assert plan.mode == 'intercept' and plan.waves == [4]
+    assert plan.waves == [4] and plan.lane(11.) == 1
+    plan.record(14., 93)
+    assert plan.lane(14.) == 1
     # 20396 wave 5: 82% -> 58% in about 4 s
-    plan.record(14., 91)
-    assert plan.mode == 'intercept'
     plan.record(15., 82)
-    assert plan.mode == 'hold'
-    assert plan.target(15.) == (anchor, scarecrow.HOLD_RADIUS)
-    assert plan.summary().startswith('hold')
+    assert plan.target(15.) == (anchor, scarecrow.POST_RADIUS)
+    assert plan.target(15. + scarecrow.POST_STAY - .1)[0] == anchor
+    assert plan.target(15. + scarecrow.POST_STAY)[0] == (9., 0., 0.)
+    assert plan.summary().startswith('tag')
 
 
-def test_scarecrow_intercept_runs_to_the_first_spawn(monkeypatch):
+def test_scarecrow_tag_runs_to_the_first_lane(monkeypatch):
     ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 4)
-    monkeypatch.setattr(scarecrow, 'GUARD_MODE', {spec.id: 'intercept'})
+    monkeypatch.setattr(scarecrow, 'GUARD_MODE', {})
     monkeypatch.setattr(scarecrow, '_return_step', lambda *a: None)
     ui._mg_move_to = Mock(return_value=True)
     assert ui.solve_t23_defense_wave(spec) == FAILED
     first = [spec.object_world_pos(o) for idx in spec.parsed_params()['MonsterGroupIndexes'].split(',')
              for o in spec.objects if str(o.idx) == idx][0]
-    point = scarecrow.GuardPlan(spec.id, 'intercept', anchor, [first], 10).points[0]
-    assert math.dist(point[:2], anchor[:2]) == pytest.approx(scarecrow.INTERCEPT_DISTANCE)
+    point = scarecrow.GuardPlan(spec.id, 'tag', anchor, [first], 10).points[0]
+    assert math.dist(point[:2], anchor[:2]) == pytest.approx(scarecrow.TAG_DISTANCE)
     ui._mg_move_to.assert_any_call(spec.plane, point, threshold=2., allow_fly=False, speed='run', timeout=4.)
+
+
+def test_scarecrow_taps_lock_on_again_every_cycle_while_birds_are_in_view(monkeypatch):
+    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['wave'] * 8)
+    ui._manual_locked = False
+    taps = []
+
+    def control_step(bars):
+        if bars and not ui._manual_locked:
+            ui._manual_locked = True
+            taps.append(ui.now)
+        return 'attack'
+
+    ui.control_step = control_step
+    assert ui.solve_t23_defense_wave(spec) == FAILED
+    # One look a second: lock-on on the first wave look, then again after each LOCK_CYCLE
+    assert len(taps) >= 3 and all(b - a >= scarecrow.LOCK_CYCLE for a, b in zip(taps[1:], taps[2:]))
 
 
 def test_scarecrow_steps_in_when_no_row_appears_after_facing(monkeypatch):
