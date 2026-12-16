@@ -76,6 +76,16 @@ def test_a_close_mole_is_a_short_walking_turn_then_the_attack(monkeypatch):
     assert sum(c[0] == 'down' and c[1] == 0 for c in device.commands) == 1
 
 
+def test_a_run_without_taps_leaves_the_attack_to_strike_tap(monkeypatch):
+    device = _device(monkeypatch)
+    stance.run_and_strike(device, 90., 4.86, taps=0)
+    assert not [c for c in device.commands if c[0] == 'down' and c[2:] == (1023, 530)]
+    assert device.commands[-1] == ('send',)
+    device.commands.clear()
+    stance.strike_tap(device)
+    assert device.commands == [('down', 0, 1023, 530), ('wait', 40), ('up', 0), ('wait', 160), ('send',)]
+
+
 def test_run_pulse_walks_the_last_metres(monkeypatch):
     device = _device(monkeypatch)
     stance.run_pulse(device, 0., 6.)

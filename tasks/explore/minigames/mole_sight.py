@@ -54,6 +54,12 @@ VIEW_ANGLE = 34.
 PLAYER_BOX = (585, 290, 700, 570)
 # Two holes read the same question mark when their matches are this close
 STILL = 15.
+# After the run, before the tap. The glyph scale of 46 readings from 1.3 to 9.6 m was about 7.6 / (d + 4).
+# Over 20 recordings, 160 px either side of where a hole projects: the 129 readings matched .80-.98, holes without
+# a reading half the time below .67. A run may blur the frame, so below .7 the question has gone.
+GLYPH_AT = 7.6
+RECHECK_MIN = .7
+RECHECK_X = 160.
 
 
 def project_x(dist, angle, focal=FOCAL):
@@ -168,6 +174,43 @@ def visible_moles(image, here, camera, holes, floor=None):
         if all(residual * 2. <= r for r in rivals):
             out.append((dist, hole, question, mx))
     return sorted(out)
+
+
+def question_left(image, here, camera, hole, floor=None):
+    """
+    Whether the hole a run went for still shows its question mark, read on the frame after the run.
+
+    Args:
+        image: RGB screenshot
+        here: (x, z) of the character
+        camera: Camera bearing, degrees
+        hole: (x, z, y) of the hole
+        floor: Ground height under the character, None for the level of the hole
+
+    Returns:
+        bool | None: True on a question mark there, False on none where one would show clear of the character,
+            None when it cannot tell: no frame, the hole off the view, or its question behind the character
+    """
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return None
+    dist = max(math.dist(here, hole[:2]), .5)
+    angle = angle_diff(bearing(here, hole), camera)
+    if dist > VIEW_METRES[1] or abs(angle) > 60.:
+        return None
+    x0 = project_x(dist, angle)
+    y0 = mound_y(dist, 0. if floor is None else hole[2] - floor)
+    question = _question_near(image, x0, y0, RECHECK_X)
+    if question is not None and question[0] >= RECHECK_MIN:
+        return True
+    scale = GLYPH_AT / (dist + 4.)
+    qx, qy = x0 - MOUND_FROM_QUESTION[0] * scale, y0 - MOUND_FROM_QUESTION[1] * scale
+    if not (0 <= qx < 1280 and 0 <= qy < 720):
+        return None
+    left, top, right, bottom = PLAYER_BOX
+    reach = 40. * scale + 20.
+    if left - reach <= qx <= right + reach and top - reach <= qy <= bottom + reach:
+        return None
+    return False
 
 
 def screen_angle(x, dist):

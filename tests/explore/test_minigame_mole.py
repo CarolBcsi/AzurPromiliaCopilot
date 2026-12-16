@@ -153,6 +153,10 @@ def _playback(monkeypatch, scores, sights=None):
     monkeypatch.setattr(mole, 'visible_moles', lambda *a: [] if ui.sight is None else [
         (math.dist(fix.position, ui.sight[0][:2]), *ui.sight)])
     monkeypatch.setattr(mole, 'run_and_strike', Mock())
+    monkeypatch.setattr(mole, 'strike_tap', Mock())
+    # The look after the run sees the question still there
+    ui.device.screenshot = lambda: ui.device.image
+    monkeypatch.setattr(mole, 'question_left', lambda *a: True)
     monkeypatch.setattr(mole, 'run_pulse', Mock())
     return ui, spec, [hole], fix
 
@@ -168,6 +172,27 @@ def test_strike_on_the_first_reading_and_again_after_a_miss(monkeypatch):
     assert dist == pytest.approx(4.) and heading == pytest.approx(mole.screen_angle(576, 4.)) and heading < -3.
     ui.field_attack.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_the_run_stops_for_a_look_and_taps_only_on_a_question_still_there(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 4)
+    verdicts = iter([False, None, True])
+    monkeypatch.setattr(mole, 'question_left', lambda *a: next(verdicts))
+    assert mole._play(ui, spec, holes) == FAILED
+    # Frame 0 runs and finds it gone, no tap; frame 1 cannot tell and taps; its 0.8 s wait takes frame 2
+    assert mole.run_and_strike.call_count == 3
+    assert all(c.kwargs == {'taps': 0} for c in mole.run_and_strike.call_args_list)
+    assert mole.strike_tap.call_count == 2
+
+
+def test_every_hole_competes_for_a_question_before_reach_is_applied(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 2, [None] * 2)
+    catalogue = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    seen = []
+    monkeypatch.setattr(mole, 'visible_moles', lambda image, here, camera, holes, floor: seen.append(holes) or [])
+    assert mole._play(ui, spec, catalogue) == FAILED
+    assert seen and all(h == catalogue for h in seen)
+    assert max(math.dist(fix.position, h[:2]) for h in catalogue) > mole_stance.REACH
 
 
 def test_cone_median_steadies_a_flipping_reading():
@@ -353,6 +378,17 @@ def test_hold_walks_to_the_stance_then_turns_the_camera(monkeypatch):
     # 40 deg at the default gain 1.4, then 12 deg left at the measured gain 28 / 28.6
     first, second = (c.args[0] for c in ui.joystick.camera_turn.call_args_list)
     assert first == pytest.approx(40. / 1.4) and second == pytest.approx(12. / (28. / first), abs=.01)
+
+
+def test_hold_keeps_the_camera_when_the_walks_end_just_off_the_stance(monkeypatch):
+    """20015 09:13: six walks ended 0.53 m off, the camera never turned to the stance's 116 deg from 282."""
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 8, [None] * 8)
+    stance = mole_stance.Stance(point=(fix.position[0] + .53, fix.position[1]), camera=116., floor=0., watched=())
+    assert mole._play(ui, spec, holes, stance) == FAILED
+    assert mole.run_pulse.call_count == mole._Hold.STEPS
+    ui.joystick.camera_turn.assert_called()
+    # 116 deg to turn: the largest drag first
+    assert ui.joystick.camera_turn.call_args_list[0].args[0] == pytest.approx(45.)
 
 
 def test_a_mole_in_reach_comes_before_the_stance_walk(monkeypatch):

@@ -34,8 +34,8 @@ from tasks.combat.enemy import enemy_bars
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.cloud_readings import StableDigits
-from tasks.explore.minigames.mole_sight import screen_angle, visible_moles
-from tasks.explore.minigames.mole_stance import REACH, run_and_strike, run_pulse, stance_for
+from tasks.explore.minigames.mole_sight import question_left, screen_angle, visible_moles
+from tasks.explore.minigames.mole_stance import REACH, run_and_strike, run_pulse, stance_for, strike_tap
 from tasks.map.control.state import MOUNT_AREA
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
@@ -408,6 +408,9 @@ class _Hold:
 
     # Close enough to the stance, and to its camera bearing. 12055 09:14 stopped 0.6 m off and lost a 2 m hole.
     PLACE = .45
+    # 20015 09:13: six walks ended 0.53 m from the stance, the camera stayed 166 deg off its bearing for the rest
+    # of the round and no hole came into view. Out of steps this close, keep the camera all the same.
+    CLOSE = 1.
     BEARING = 8.
     # 20016 and 20505 turned by 1.43 and 1.37 times the requested angle
     GAIN = 1.4
@@ -442,7 +445,7 @@ class _Hold:
         if time.monotonic() < self.coast:
             return True
         gap = math.dist(here, stance.point)
-        if gap > self.PLACE:
+        if gap > self.PLACE and (self.steps < self.STEPS or gap > self.CLOSE):
             if self.steps >= self.STEPS:
                 return False
             heading = bearing(here, stance.point) - camera - GotoController.CONE_OFFSET
@@ -455,7 +458,8 @@ class _Hold:
             self.turned = None
             self.coast = time.monotonic() + self.COAST
             return True
-        self.steps = 0
+        if gap <= self.PLACE:
+            self.steps = 0
         error = angle_diff(stance.camera, camera)
         if self.turned is not None:
             before, drag = self.turned
@@ -637,8 +641,10 @@ def _play(ui, spec, holes, stance=None):
         # 12055 10:05: a mole at 2.6 m showed its question from 10:05:03.6 to 10:05:05.7, the strike after a
         # second reading left at 10:05:05.2 and met MISS. Strike on the first reading of the nearest one in reach:
         # every reading over 13 recordings was a live mole, a decoy has no question mark.
-        near = [h for h in holes if math.dist(fix.position, h[:2]) <= REACH + .5]
-        moles = [m for m in visible_moles(image, fix.position, camera, near, floor) if m[0] <= REACH]
+        # 20267 07:10 and 09:17: a question over the hole 9 m off, in line with a near hole, was read for the near
+        # one while the far hole was left out of the reading; the run met the decoy at the near hole (-2). Every
+        # hole in view competes for a question mark, only then the ones out of reach are dropped.
+        moles = [m for m in visible_moles(image, fix.position, camera, holes, floor) if m[0] <= REACH]
         if moles:
             # The reading of this frame took up to 0.5 s with the plate search on the host under load
             if time.monotonic() - now > 1. or ui.field_special_kibo() is not None or ui.is_field_combat():
@@ -648,16 +654,36 @@ def _play(ui, spec, holes, stance=None):
             heading = screen_angle(column, dist)
             logger.info(f'T24 pl={spec.id}: strike the mole at {hole[:2]}, {dist:.1f}m, {heading:+.0f}° '
                         f'(cone {angle_diff(bearing(fix.position, hole), camera):+.0f}°)')
-            run_and_strike(ui.device, heading, dist)
-            struck = time.monotonic(), hole
+            run_and_strike(ui.device, heading, dist, taps=0)
             landing = hole
-            strikes += 1
             cone.reset()
             hold.away()
+            if _question_gone(ui, spec, hole, mesh):
+                continue
+            strike_tap(ui.device)
+            struck = time.monotonic(), hole
+            strikes += 1
             continue
         if time.monotonic() - now <= .55 and hold.step(ui, spec, fix.position, camera):
             cone.reset()
     return FAILED
+
+
+def _question_gone(ui, spec, hole, mesh):
+    """
+    A look between the run and the tap: True when the mole the run went for has dug in, so the tap would only
+    meet whatever stands beside it. 20505 09:09 swung beside a decoy sapling and lost 2 points with the hit.
+    """
+    image = ui.device.screenshot()
+    fix = ui.minimap.update(image, rotation=False)
+    if (fix.position is None or fix.camera is None or fix.similarity < .68 or fix.inlier < .42
+            or getattr(fix, 'plane', spec.plane) != spec.plane):
+        return False
+    floor = _floor(mesh, fix.position) if mesh is not None else None
+    if question_left(image, fix.position, fix.camera, hole, floor) is False:
+        logger.info(f'T24 pl={spec.id}: the question at {hole[:2]} has gone, no swing')
+        return True
+    return False
 
 
 def _step_off_sign(ui, spec, sign, holes):
