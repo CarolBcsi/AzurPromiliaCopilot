@@ -283,3 +283,14 @@ def test_20004_solver_rechecks_before_sprinting_and_only_changes_the_first_drive
         assert [(p[:2], radius) for p, radius in batches[0]] == [((407., 1138.), 2.), ((396.25, 1139.), 1.5)]
     for batch, animal in list(zip(batches, drives))[int(case == 'drive'):]:
         assert math.dist(batch[-1][0][:2], animal[:2]) == pytest.approx(10.)
+
+
+@pytest.mark.parametrize('start', [(409.0, 1120.7), (408.1, 1123.1), (409.7, 1122.2), (409.1, 1122.2)])
+def test_20004_recorded_arrivals_after_the_dialogue_take_the_northern_route(meadow, start):
+    # Guagua's dialogue ends anywhere from 0.2 to 2.7 m from (408.9, 1120.5). Runs 8, 9 and 12
+    # (1.6-2.7 m off) fell back to the nearest animal first and lost it at its rear (0/5);
+    # runs 10 and 11 took the northern animal first (4/5 at 239 s).
+    ui, spec, ordered, pen = meadow
+    ui.minimap.position = start
+    animal, _, _ = herd_route.first_herd_approach(ui, spec, ordered, pen)
+    assert animal[:2] == (399.78, 1132.6)
