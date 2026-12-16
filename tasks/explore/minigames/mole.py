@@ -519,8 +519,37 @@ class _Reach:
         return False
 
 
+class _Pace:
+    """Seconds each frame of the running round took to read, from the frame to its decision, logged at the end."""
+
+    def __init__(self, spec):
+        self.spec = spec
+        self.spent = []
+
+    def add(self, start):
+        self.spent.append(time.monotonic() - start)
+
+    def report(self):
+        if not self.spent:
+            return
+        spent = sorted(self.spent)
+        n = len(spent)
+        logger.info(f'T24 pl={self.spec.id}: {n} frames read in median {spent[n // 2]:.2f}s, '
+                    f'90% {spent[min(n - 1, n * 9 // 10)]:.2f}s, max {spent[-1]:.2f}s, '
+                    f'{sum(t > 1. for t in spent)} over 1 s')
+
+
 def _play(ui, spec, holes, stance=None):
     """The normal world menu disappears while the timed HUD owns the screen."""
+    pace = _Pace(spec)
+    try:
+        return _rounds(ui, spec, holes, stance, pace)
+    finally:
+        pace.report()
+
+
+def _rounds(ui, spec, holes, stance, pace):
+    """The round from its first frame to its result page."""
     params = spec.parsed_params()
     goal = int(params['tier3'])
     limit = int(params['challengeTime'])
@@ -534,7 +563,7 @@ def _play(ui, spec, holes, stance=None):
     walk = ui.nav_walk(spec.plane)
     mesh = getattr(walk, 'mesh', None)
     previous = None
-    # (time, hole) of the last strike, until the score moves or the mole has dug back in
+    # (time, hole, gap, seen) of the last strike, until the score moves or the mole has dug back in
     struck = None
     strikes = 0
     reach = _Reach()
@@ -693,15 +722,16 @@ def _play(ui, spec, holes, stance=None):
         # one while the far hole was left out of the reading; the run met the decoy at the near hole (-2). Every
         # hole in view competes for a question mark, only then the ones out of reach are dropped.
         moles = [m for m in visible_moles(image, fix.position, camera, holes, floor) if m[0] <= REACH]
+        pace.add(now)
         if moles:
-            # 12056 18:42:49-50: a mole 2.5 m off showed on three recorded frames and was never run at; a frame that
-            # took over 1 s to read used to be dropped here. The look after the run now catches a mole that has
-            # gone, so a slow reading is still run at.
-            if ui.field_special_kibo() is not None or ui.is_field_combat():
-                continue
+            # A mole shows for 1-2 s: a reading older than 1 s is not run at. 12056 18:42:49-50 lost a mole 2.5 m
+            # off this way, the reading now tries only the glyph sizes a hole's distance allows (93 -> 57 ms).
             late = time.monotonic() - now
             if late > 1.:
-                logger.info(f'T24 pl={spec.id}: the reading took {late:.1f}s')
+                logger.info(f'T24 pl={spec.id}: reading of {moles[0][1][:2]} dropped, the frame took {late:.1f}s')
+                continue
+            if ui.field_special_kibo() is not None or ui.is_field_combat():
+                continue
             dist, hole, _, column = moles[0]
             # Aim by where the mole stands on the screen: the minimap cone was 0-12 deg off from view to view
             heading = screen_angle(column, dist)
