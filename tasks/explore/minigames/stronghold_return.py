@@ -165,8 +165,10 @@ def _pair(ui, spec, mesh, anchor, radius, bank, deadline, *, rejoining=False, eg
                 return FAILED
         elif (tracked := ui.nav_height_here(p)) is None or not abs(y - tracked) <= .6:
             return FAILED
+        # 12-16 13:58:12: standing on START with 1/1 shown, the counter read None on that screenshot and the jump was
+        # not taken. Only an objective read as something else stops; an unread one does not
         if (not math.isfinite(y)
-                or stronghold._objectives(ui, spec, 1) != (1, 0) or ui.device.image is not image):
+                or stronghold._objectives(ui, spec, 1) not in ((1, 0), None) or ui.device.image is not image):
             return FAILED
         view = image[120:540:8, 240:1060:8]
         if (previous and math.dist(p, previous[0]) <= .25 and abs(angle_diff(fix.camera, previous[1])) < 8.
@@ -275,8 +277,28 @@ def check_landing(ui):
 LANDING_M = 2.6
 # nest_jump_return(): the steps to the lip failed before the jump, nothing else was refused
 NO_JUMP = 'no_jump'
-# A fight can end anywhere on the lower shelf: from this far the jump's start is walked to first
-START_FROM = 12.
+# A fight can end anywhere on the lower shelf: from this far the jump's start is walked to first. 12-16 07:19:33 the
+# provoked bout ended at (139.6, -361.7), 16.8 m off, and the run to the nest found no way to its layer
+START_FROM = 25.
+
+
+def _settled_fix(ui, frames=3):
+    """
+    The fix of a standing character over a few screenshots, the median position. 12-16 11:11:32 the walk arrived at
+    (122.81, -363.86) and the next single fix read (122.72, -364.52), 0.87 m off, so the jump was not taken.
+    """
+    fixes = []
+    for _ in range(frames):
+        fix = ui.minimap.update(ui.device.screenshot() if fixes else ui.device.image, rotation=False)
+        if fix.position is not None:
+            fixes.append(fix)
+    if not fixes:
+        return fix
+    xs = sorted(f.position[0] for f in fixes)
+    zs = sorted(f.position[1] for f in fixes)
+    best = copy(fixes[-1])
+    best.position = (xs[len(xs) // 2], zs[len(zs) // 2])
+    return best
 
 
 def _to_start(ui, spec, fix):
@@ -296,9 +318,9 @@ def _to_start(ui, spec, fix):
         return fix
     logger.info(f'T29 pl=11020: walk to the jump start {START} from {fix.position}')
     for threshold in (.4, .3):
-        ui._mg_move_to(spec.plane, (*START, y), threshold=threshold, speed='walk', allow_fly=False, timeout=10.)
+        ui._mg_move_to(spec.plane, (*START, y), threshold=threshold, speed='walk', allow_fly=False, timeout=20.)
         ui._mg_settle(.6)
-        fix = ui.minimap.update(ui.device.image, rotation=False)
+        fix = _settled_fix(ui)
         # 11:53:48: the walk ended at (122.87, -363.9) but the settled fix was not within .45 m, and the plain walk
         # under the branch followed. A second, shorter walk from close by settles it
         if fix.position is None or math.dist(fix.position, START) <= .45 or math.dist(fix.position, START) > 1.5:
@@ -347,7 +369,10 @@ def nest_jump_return(ui, spec, fix, target, point, obstacles, groups):
     if isinstance(takeoff, str):
         # 12-15 19:04: the steps to the lip ended 1.6 m short ('gap'), before any jump: the claim may take the
         # route's own link instead (stronghold._claim). Every other refusal stays a failure
-        return NO_JUMP if takeoff == FAILED else takeoff
+        if takeoff == FAILED:
+            ui._mg_nest_link = (lip, bank, y)
+            return NO_JUMP
+        return takeoff
     if not ui.nav_flight_clear_of_gates(spec.plane, takeoff.position, bank):
         return FAILED
     crossing = _cross(ui, lip, bank, deadline)

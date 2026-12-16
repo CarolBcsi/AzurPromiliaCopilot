@@ -42,10 +42,14 @@ PROVOKE_TAG = 24
 CLOSE_STEPS = 4
 CLOSE_PULSE = .8
 CLOSE_READ = 5.
+# Looks from another angle at a view whose tags were not read, before it ends the visit
+UNKNOWN_LOOKS = 2
 # Points around the guard spawn walked to when a full look finds no guard: the passive members patrol 6 m around it
 SEARCH = ((6., 0.), (0., 6.), (-6., 0.), (0., -6.))
 # Metres from the chest beyond which an answering bout first goes back to it
 FIGHT_FROM = 6.
+# Metres a patrol search point's floor may be from the spawn's height
+FLOOR_M = 1.5
 # Walks back to the camp after a bout that carried the character farther than CATCH_FROM, up to this far
 RETURNS = 3
 RETURN_FROM = 45.
@@ -117,7 +121,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         return FAILED
     logger.info(f'T12 pl={spec.id}: {roster.members} passive wild kibo guard the chest, defeating them; '
                 f'chest {chest_state(ui)}')
-    bouts = provoked = turns = closer = returns = searched = 0
+    bouts = provoked = turns = closer = returns = searched = unknowns = 0
     # PL20307 12-15 13:57: the deer were seen, then lost during the 35 s big-map look that followed. The scan comes
     # first now and covers SCAN_FRESH seconds of bouts; a stale one is renewed before the next provoke
     reason = special_near(ui, spec, guard)
@@ -150,6 +154,12 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
             returns += 1
             logger.info(f'T12 pl={spec.id}: back to the camp from {here} ({returns}/{RETURNS})')
             ui._mg_move_to(spec.plane, reward, threshold=2., speed='run', allow_fly=False, timeout=25.)
+            after = _position(ui)
+            if after is not None and math.dist(after, here) < 1. and not spec.forbid_fly:
+                # PL20313 12-16 11:30:52: the bout ended 20 m off on a lower layer, 'no way to its layer' three
+                # times on foot. The camp's challenge allows flight: fly back
+                logger.info(f'T12 pl={spec.id}: no way back on foot from {here}, flying to the chest')
+                ui._mg_move_to(spec.plane, reward, threshold=2., allow_fly=True, timeout=40.)
             turns = 0
             continue
         if here is None or math.dist(here, guard[:2]) > CATCH_FROM:
@@ -186,10 +196,12 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
                 # PL20307 12-15 16:34 (no deer in six looks from the chest) and PL20288 16:32-16:33 (sealed after two
                 # bouts, nobody in view): the guards wander their patrol out of sight behind trees and rocks. Walk
                 # around the spawn at PATROL_M before giving up, looking around at each point
-                if searched < len(SEARCH):
+                point = None
+                while searched < len(SEARCH) and point is None:
                     dx, dz = SEARCH[searched]
                     searched += 1
-                    point = (guard[0] + dx, guard[1] + dz, guard[2])
+                    point = _search_point(ui, spec, guard, dx, dz)
+                if point is not None:
                     logger.info(f'T12 pl={spec.id}: no guard in view, searching the patrol at {point[:2]} '
                                 f'({searched}/{len(SEARCH)})')
                     ui._mg_move_to(spec.plane, point, threshold=1.5, speed='walk', allow_fly=False, timeout=12.)
@@ -205,6 +217,14 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
                 logger.info(f'T12 pl={spec.id}: tags not read as guards ({reading.status}), closer to the spawn '
                             f'({closer}/{CLOSER})')
                 ui._mg_move_to(spec.plane, guard, threshold=CLOSE_ENOUGH, speed='walk', allow_fly=False, timeout=10.)
+                continue
+            if unknowns < UNKNOWN_LOOKS:
+                # PL10168 12-16 09:35-09:36: the 柔风鹰's tag up in a tree, behind the chest's chains, read as 0v.21;
+                # an unread view is looked at again from another angle before it ends the visit
+                unknowns += 1
+                logger.info(f'T12 pl={spec.id}: tags not read as guards ({reading.status}), another look '
+                            f'({unknowns}/{UNKNOWN_LOOKS})')
+                ui.joystick.camera_turn(LOOK_STEP)
                 continue
             logger.warning(f'T12 pl={spec.id}: a tag in view is not a known guard ({reading.status}), no bout')
             return SKIP
@@ -245,6 +265,29 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
     if not bouts:
         return None
     return _open_after(ui, spec, reward, bouts, deadline)
+
+
+def _search_point(ui, spec, guard, dx, dz):
+    """
+    A patrol point around the spawn on the chest's own floor, None if there is none.
+
+    PL20290 12-16 07:29-07:31: one search point lay off the chest's terrace; back from it the walk to the chest stuck
+    at 13 m three times and the visit failed. Only points with a single dry floor within FLOOR_M of the spawn's height
+    are walked to.
+    """
+    from tasks.explore.minigames.stronghold import _dry_height
+
+    point = (guard[0] + dx, guard[1] + dz, guard[2])
+    if not ui._has_nav_context():
+        return point
+    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    if mesh is None or mesh.vertex_y is None or mesh.tags is None:
+        return point
+    y = _dry_height(mesh, point[:2])
+    if y is None or abs(y - guard[2]) > FLOOR_M:
+        logger.info(f'T12 pl={spec.id}: patrol point {point[:2]} is off the camp floor ({y}), not searched')
+        return None
+    return point[0], point[1], y
 
 
 def _close_in(ui, spec, reader, corridor, reading):

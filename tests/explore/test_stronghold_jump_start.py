@@ -11,7 +11,8 @@ from tasks.map.route.walk import load_walk
 
 
 def _ui(position):
-    ui = SimpleNamespace(device=SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8)))
+    image = np.zeros((720, 1280, 3), np.uint8)
+    ui = SimpleNamespace(device=SimpleNamespace(image=image, screenshot=lambda: image))
     ui._has_nav_context = lambda: True
     ui.nav_walk = lambda plane=None: load_walk(100000)
     ui._mg_settle = Mock()
@@ -27,7 +28,7 @@ def _ui(position):
     (ret.START, False),
     (ret.SHOULDER, False),
     # Farther than START_FROM: the existing two-stage approach decides.
-    ((140., -359.), False),
+    ((150., -359.), False),
 ])
 def test_walk_to_the_jump_start_first(position, walks):
     ui, fix = _ui(position)
@@ -37,7 +38,7 @@ def test_walk_to_the_jump_start_first(position, walks):
         plane, target = ui._mg_move_to.call_args.args
         assert plane == 100000 and target[:2] == ret.START and target[2] == pytest.approx(target[2])
         assert ui._mg_move_to.call_args.kwargs == {'threshold': .4, 'speed': 'walk', 'allow_fly': False,
-                                                   'timeout': 10.}
+                                                   'timeout': 20.}
         assert after.position == ret.START
     else:
         assert after is fix
@@ -46,8 +47,10 @@ def test_walk_to_the_jump_start_first(position, walks):
 def test_a_walk_that_settles_just_short_of_the_start_takes_one_more_short_walk():
     # 11:53:48: the walk ended at (122.87, -363.9) but the settled fix was not within .45 m of START.
     ui, fix = _ui((125.6, -359.01))
-    fixes = iter([SimpleNamespace(position=(ret.START[0] + .8, ret.START[1]), plane=100000, local=True),
-                  SimpleNamespace(position=ret.START, plane=100000, local=True)])
+    # Three readings per settle: the first walk settles 0.8 m short, the second on START
+    short = SimpleNamespace(position=(ret.START[0] + .8, ret.START[1]), plane=100000, local=True)
+    at = SimpleNamespace(position=ret.START, plane=100000, local=True)
+    fixes = iter([short] * 3 + [at] * 3)
     ui.minimap = SimpleNamespace(update=lambda *a, **k: next(fixes))
     after = ret._to_start(ui, minigame_spec(11020), fix)
     assert after.position == ret.START
@@ -70,3 +73,13 @@ def test_the_claim_never_runs_over_the_branch_within_reach_of_the_jump_start(mon
     assert stronghold._claim(ui, spec, target, 1) == 'skip'
     assert walked == ['jump']
     ui._mg_move_to.assert_not_called()
+
+
+def test_a_single_jittered_fix_does_not_move_the_settled_position():
+    # 11:11:32: arrived at (122.81, -363.86), the next fix read (122.72, -364.52).
+    ui, fix = _ui((125.6, -359.01))
+    readings = iter([(122.81, -363.86), (122.72, -364.52), (122.83, -363.80)])
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(position=next(readings), plane=100000,
+                                                                        local=True))
+    settled = ret._settled_fix(ui)
+    assert settled.position == (122.81, -363.86)
