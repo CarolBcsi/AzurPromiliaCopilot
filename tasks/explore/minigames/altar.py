@@ -28,6 +28,7 @@ from tasks.explore.minigames.data import (
 )
 from tasks.explore.minigames.solvers_extra import (
     T14_PILLAR_HAMILTONIAN,
+    T14_PILLAR_HAMILTONIAN_4,
     child_playable_spec,
     parse_t14_child_ids,
 )
@@ -839,7 +840,7 @@ def _rings_round(ui, spec, pos):
     return False
 
 
-def _rotary(ui, spec, pos, before, goals=()):
+def _rotary(ui, spec, pos, before, goals=(), path=T14_PILLAR_HAMILTONIAN):
     """Without a live response to a turn, never continue through the remaining combinations."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
@@ -851,7 +852,7 @@ def _rotary(ui, spec, pos, before, goals=()):
         # 13:49:50 / 15:06 (mg-altar7) PL10217: after the first pillar locked, the second offered neither 调查 nor
         # rings. Let the caller go on to the child's sign instead of giving the challenge up.
         return 'unopened'
-    for layer in T14_PILLAR_HAMILTONIAN:
+    for layer in path:
         if not _press(ui, pos, RINGS, layer=layer):
             return FAILED
         # Either the controls leave and come back, or (PL10210 10:47 wave 7b) they stay while the layer
@@ -968,7 +969,9 @@ def _child(ui, child, before, goals=()):
         # 12:43 (wave 9): the child has two rotary pillars of one 列序 objective. When every state of the
         # nearer one leaves the counter unchanged, the other is turned through its own states.
         for obj in sorted(pillars, key=lambda p: math.hypot(p.dx, p.dz)):
-            result = _rotary(ui, child, child.object_world_pos(obj), before, goals if game_lang() == 'cn' else ())
+            path = T14_PILLAR_HAMILTONIAN_4 if obj.spawner == 6040900 else T14_PILLAR_HAMILTONIAN
+            result = _rotary(ui, child, child.object_world_pos(obj), before, goals if game_lang() == 'cn' else (),
+                             path=path)
             if result not in ('exhausted', 'locked', 'unopened'):
                 return result
             logger.info(f'T14 pl={child.id}: rotary pillar at {child.object_world_pos(obj)[:2]} {result}')
@@ -1133,4 +1136,44 @@ def altar(ui, spec: MinigameSpec):
         logger.info(f'T14 pl={spec.id}: challenge finished after 获取')
         remember_gold(ui, spec, finished=True)
     remember_gold(ui, spec)
-    return collect_result(ui, spec, gold=True)
+    result = collect_result(ui, spec, gold=True)
+    if result != DONE and _chests_gone(ui, spec):
+        return DONE
+    return result
+
+
+def _chests_gone(ui, spec):
+    """
+    12-16 19:26 PL10145 and 17:15 PL12062: after the finish all three reward chests stood within reach of the gold
+    spot; three taps opened them, but the tier claim credited two (the first tap's row count was read mid-animation),
+    and the challenge already counted on the panel. With the finish seen (or chests already opened on the record)
+    and no 宝箱 row left at the cluster, the rewards are taken.
+    """
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    record = getattr(ui, '_active_route_record', None)
+    entry = getattr(record, 'entries', {}).get(spec.to_route_target().key, {}) if record is not None else {}
+    rewards = entry.get('rewards', {})
+    if not (rewards.get('finished') or rewards.get('opened')) or not ui.is_in_main():
+        return False
+    chests = [spec.object_world_pos(o) for o in spec.objects_by_tag('chest_2', 'chest_1', 'chest_0')]
+    if len(chests) != 3:
+        return False
+    centre = tuple(sum(c[i] for c in chests) / 3 for i in range(3))
+    ui._mg_move_to(spec.plane, centre, threshold=1.0, allow_fly=False, speed='walk', timeout=10.)
+    empty = 0
+    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=3)):
+        if not ui.is_in_main() or getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
+            return False
+        # Only a read from the cluster centre can say "none left" (a far read sees no row either).
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(fix.position, centre[:2]) > 1.5):
+            empty = 0
+            continue
+        rows = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+        empty = 0 if any('宝箱' in (r.ocr_text or '') for r in rows) else empty + 1
+        if empty >= 2:
+            logger.info(f'T14 pl={spec.id}: no 宝箱 row left at the reward cluster, rewards taken')
+            return True
+    return False
