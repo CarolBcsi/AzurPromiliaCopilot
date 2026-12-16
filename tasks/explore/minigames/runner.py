@@ -1331,7 +1331,22 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             result = start_trail(self, spec, starters[0])
             if result is not True:
                 return result
-            return run_trail(self, spec, start, trail)
+            result = run_trail(self, spec, start, trail)
+            if result != 'fight':
+                return result
+            # Fight back only what attacks (provoke=False), never a kibo standing by; then read the sign again.
+            fight = self.field_fight(provoke=False, timeout=150, shiny_action='abort')
+            logger.info(f'T06 pl={spec.id}: fight at the sign: {fight}')
+            if fight != 'win':
+                return FAILED
+            self._mg_settle(1.)
+            if self.is_flying() or self.is_mounted():
+                self._mg_dismount()
+            result = start_trail(self, spec, starters[0])
+            if result is not True:
+                return result
+            result = run_trail(self, spec, start, trail)
+            return FAILED if result == 'fight' else result
         # Without a live tracker, keep the same ordered batch interface as the other trails.
         if hasattr(self.device, 'screenshot') or 'follower_set' in self.__dict__:
             self.follower_set(True)

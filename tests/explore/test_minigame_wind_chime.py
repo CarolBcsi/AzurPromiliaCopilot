@@ -202,16 +202,25 @@ def test_t06_pl10113_no_unconfirmed_start_or_second_throw(monkeypatch, reason):
         ui.device.click.assert_not_called()
 
 
-def test_t06_pl10191_rejects_stronghold_before_or_during_the_trail():
+def test_t06_pl10191_the_nest_header_does_not_block_the_sign(monkeypatch):
+    # The 10191 sign is inside the 11025 nest; its header may stay up after the guards' fight.
     ui, spec, starter = _entry(10191)
     ui._mg_is_challenge_hud.return_value = True
     ui.appear.side_effect = lambda asset, **kw: asset == wind.MG_STRONGHOLD_TREASURE
-    assert wind.start_trail(ui, spec, starter) == SKIP
-    assert not wind.accepted(ui, spec)
-    assert wind._reward(ui, spec) == FAILED
-    ui.device.click.assert_not_called()
-    ui._mg_move_to.assert_not_called()
-    ui.interact_until_gone.assert_not_called()
+    reads = iter([('调查', 'one'), ('调查', 'two')])
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: next(reads))
+    assert wind.start_trail(ui, spec, starter) is True
+    ui.device.click.assert_called_once_with('two')
+
+
+def test_t06_an_attack_after_the_tap_is_reported_as_a_fight():
+    # PL10191 13:09:37 (12-16): a nest guard attacked right after the tap.
+    ui = _ui()
+    ui.is_field_combat.return_value = True
+    spec = minigame_spec(10191)
+    assert wind.accepted(ui, spec) == 'fight'
+    assert wind.run_trail(ui, spec, spec.pos, wind.flowers(spec)) == 'fight'
+    ui._mg_sprint_batch.assert_not_called()
 
 
 @pytest.mark.parametrize('wrong', ['elevation', 'position', 'unknown'])
@@ -254,27 +263,54 @@ def test_t06_the_tap_is_taken_when_the_row_goes_away(monkeypatch, clock, rows, e
     assert ui.device.click.call_count == taps
 
 
-@pytest.mark.parametrize('pl', [10113, 10114, 10191, 20219])
-def test_t06_runs_every_flower_in_board_order_then_opens_the_chest(monkeypatch, pl):
+@pytest.mark.parametrize('pl, direct', [
+    (10113, []), (10191, []),
+    # 10114: 8->9 over the rock top, 9->12 through shallow water. 20219: the short wades to flowers 1 and 10.
+    (10114, [9, 10, 11, 12]), (20219, [1, 10]),
+])
+def test_t06_runs_every_flower_in_board_order_then_opens_the_chest(monkeypatch, pl, direct):
     ui = _ui()
     spec = minigame_spec(pl)
     path = wind.flowers(spec)
     ui.nav_walk.return_value = load_walk(spec.plane)
     ui.map_mount = True
-    sprints = []
+    visited, straight = [], []
 
     def sprint(plane, batch, timeout):
         assert ui.map_mount is False and plane == spec.plane
-        sprints.append([p for p, _ in batch])
+        visited.extend(p for p, _ in batch)
+        return True
+
+    def run_at(_, pos):
+        visited.append(pos)
+        straight.append(path.index(pos) + 1)
         return True
 
     ui._mg_sprint_batch.side_effect = sprint
+    monkeypatch.setattr(wind, '_direct', run_at)
     monkeypatch.setattr(wind, 'accepted', lambda ui, spec: True)
     monkeypatch.setattr(wind, '_reward', lambda ui, spec: DONE)
     assert wind.run_trail(ui, spec, spec.object_world_pos(spec.objects_by_tag('qikbo')[0]), path) == DONE
-    assert sprints == [path]
+    assert visited == path
+    assert straight == direct
     assert ui.map_mount is True
     ui._mg_move_to.assert_not_called()
+
+
+def test_t06_a_held_up_last_flower_still_looks_for_the_chest(monkeypatch):
+    # 10114 13:08:16 (12-16): held up 1.9 m from flower 15 on its rock; the run returned without a look.
+    ui = _ui()
+    spec = minigame_spec(10114)
+    path = wind.flowers(spec)
+    ui.nav_walk.return_value = load_walk(spec.plane)
+    ui._mg_sprint_batch.side_effect = lambda plane, batch, timeout: batch[-1][0] != path[-1]
+    ui.minimap.update.return_value = _fix((path[-1][0] + 1.9, path[-1][1]))
+    monkeypatch.setattr(wind, 'accepted', lambda ui, spec: True)
+    monkeypatch.setattr(wind, '_direct', lambda ui, pos: True)
+    monkeypatch.setattr(wind, '_reward', lambda ui, spec: DONE)
+    assert wind.run_trail(ui, spec, spec.pos, path) == DONE
+    ui.minimap.update.return_value = _fix((path[-1][0] + 4., path[-1][1]))
+    assert wind.run_trail(ui, spec, spec.pos, path) == FAILED
 
 
 def test_t06_no_run_when_the_tap_was_not_taken(monkeypatch):
