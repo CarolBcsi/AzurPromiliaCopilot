@@ -608,3 +608,35 @@ def test_follower_put_away_for_the_round_and_back_after(monkeypatch, state):
         assert [c.args for c in ui.follower_set.call_args_list] == [(False,), (True,)]
     else:
         ui.follower_set.assert_not_called()
+
+
+def test_complete_panel_waits_for_its_stars_and_counts_the_score(monkeypatch):
+    """20016 09:12: 6/8 read 0/3 stars, the stars had not lit yet."""
+    from tasks.explore.minigames import rewards
+
+    ui, spec, holes, _ = _playback(monkeypatch, [])
+    page = _complete(0)
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    screens = ['game'] * 3 + ['panel'] * 10 + ['world'] * 3
+    clicked = []
+
+    def loop(**kw):
+        for i, screen in enumerate(screens):
+            clock.now = i * .45
+            ui.score = 6 if screen == 'game' else None
+            ui.device.image = page if screen == 'panel' else np.zeros((720, 1280, 3), np.uint8)
+            ui.screen = screen
+            yield None
+
+    ui.loop = loop
+    ui.score = 6
+    ui.is_in_main = lambda: ui.screen == 'world'
+    monkeypatch.setattr(mole, 'visible_moles', lambda *a: [])
+    ui.device.click = Mock(side_effect=lambda b: clicked.append(clock.now))
+    collect = Mock(return_value=DONE)
+    monkeypatch.setattr(rewards, 'collect_result', collect)
+    mole._play(ui, spec, holes)
+    # The panel came at 1.35 s; no exit before 3 s of it, then 6/10 counts as two stars (tiers 3, 6)
+    assert clicked and clicked[0] >= 1.35 + 3.
+    collect.assert_called_once_with(ui, spec, gold=False)

@@ -486,7 +486,10 @@ def _play(ui, spec, holes, stance=None):
     params = spec.parsed_params()
     goal = int(params['tier3'])
     limit = int(params['challengeTime'])
+    tiers = [int(params[key]) for key in ('tier1', 'tier2', 'tier3') if params.get(key, '').isdigit()]
     score = 0
+    # When the result panel first showed
+    panel = None
     digits = _MoleScore()
     cone = _Cone()
     hold = _Hold(stance)
@@ -521,8 +524,14 @@ def _play(ui, spec, holes, stance=None):
                 continue
             page = _complete_exit(ui.device.image)
             if page:
+                panel = panel or time.monotonic()
+                # 20016 09:12: the stars light one after another, two readings of 0 came before them at 6/8
+                if page[1] == 0 and time.monotonic() - panel < 3.:
+                    previous = None
+                    continue
                 if previous == ('complete', page):
                     button, stars = page
+                    stars = max(stars, sum(score >= tier for tier in tiers))
                     logger.info(f'T24 pl={spec.id}: round complete at {score}/{goal}, {stars}/3 stars '
                                 f'after {strikes} strikes')
                     ui._mole_exit_sent = spec.id
