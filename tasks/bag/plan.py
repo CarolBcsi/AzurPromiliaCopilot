@@ -91,6 +91,8 @@ class Ledger:
             boxes (dict[GiftBox, int]): Select boxes -> count
         """
         self.left = {k: v for k, v in stock.items() if v > 0}
+        # 星赐合成 is reached from the item panel of the rune in the bag: only a rune the bag shows can be made
+        self.visible = set(self.left)
         self.boxes = {b: n for b, n in boxes.items() if n > 0}
         self.offers = offers(self.boxes)
         # (box, item) -> [count, amount, owners]
@@ -101,6 +103,7 @@ class Ledger:
     def copy(self):
         new = Ledger.__new__(Ledger)
         new.left = dict(self.left)
+        new.visible = self.visible
         new.boxes = dict(self.boxes)
         new.offers = self.offers
         new.opens = {k: list(v[:2]) + [list(v[2])] for k, v in self.opens.items()}
@@ -152,7 +155,8 @@ class Ledger:
         if got >= amount or item[0] != 'common_item':
             return got
         recipe = RuneRecipe.find_or_none(item[1])
-        if not craft or recipe is None or not recipe.materials or item[1] in stack:
+        if not craft or recipe is None or not recipe.materials or item[1] in stack or (
+                item not in self.visible and item not in self.crafts):
             return got
         while got < amount:
             trial = self.copy()

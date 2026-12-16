@@ -43,22 +43,30 @@ def test_bag_first_then_box():
 
 def test_make_from_spare_runes_before_box():
     # 嘹亮的胜利·辉 1532001 = 6 嘹亮的胜利·烁 1531001: spare 烁 make it, no box opened
-    choices, crafts, rest = serve([Want(rune(1532001), 2, 'A star')], {rune(1531001): 13}, {HIGH: 5})
+    choices, crafts, rest = serve([Want(rune(1532001), 3, 'A star')], {rune(1532001): 1, rune(1531001): 13},
+                                  {HIGH: 5})
     assert choices == [] and crafts == {rune(1532001): 2} and rest == {}
+
+
+def test_make_only_what_the_bag_shows():
+    # 星赐合成 opens from the rune's own cell: a rune the bag does not hold comes from a box
+    choices, crafts, rest = serve([Want(rune(1532001), 1, 'A star')], {rune(1531001): 13}, {HIGH: 5})
+    assert crafts == {} and [(c.item, c.count) for c in choices] == [(rune(1532001), 1)]
 
 
 def test_spare_means_after_every_direct_need():
     # The 烁 are wanted as they are by B: A's 辉 comes from a box
-    wants = [Want(rune(1532001), 1, 'A star'), Want(rune(1531001), 6, 'B star')]
-    choices, crafts, rest = serve(wants, {rune(1531001): 6}, {HIGH: 5})
+    wants = [Want(rune(1532001), 2, 'A star'), Want(rune(1531001), 6, 'B star')]
+    choices, crafts, rest = serve(wants, {rune(1532001): 1, rune(1531001): 6}, {HIGH: 5})
     assert crafts == {}
     assert [(c.item, c.count) for c in choices] == [(rune(1532001), 1)]
 
 
 def test_make_from_lower_tiers_recursively():
     # 1532001 = 6 x 1531001, 1531001 = 5 x 1530002
-    choices, crafts, rest = serve([Want(rune(1532001), 1, 'A star')], {rune(1530002): 30}, {})
-    assert crafts == {rune(1531001): 6, rune(1532001): 1} and rest == {}
+    stock = {rune(1532001): 1, rune(1531001): 1, rune(1530002): 25}
+    choices, crafts, rest = serve([Want(rune(1532001), 2, 'A star')], stock, {})
+    assert crafts == {rune(1531001): 5, rune(1532001): 1} and rest == {}
 
 
 def test_short_when_nothing_gives_it():
@@ -121,5 +129,6 @@ def test_plan_stock_updates():
 
 
 def test_no_craft_takes_boxes():
-    choices, crafts, rest = serve([Want(rune(1532001), 1, 'A star')], {rune(1531001): 13}, {HIGH: 5}, craft=False)
+    stock = {rune(1532001): 1, rune(1531001): 13}
+    choices, crafts, rest = serve([Want(rune(1532001), 2, 'A star')], stock, {HIGH: 5}, craft=False)
     assert crafts == {} and [(c.item, c.count) for c in choices] == [(rune(1532001), 1)]
