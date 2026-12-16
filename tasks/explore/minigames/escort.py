@@ -247,7 +247,7 @@ def _guard_check(ui, spec, cage, *, arrival=None, interrupted_frame=None):
 def _waterfall_guards(ui, spec, cage, engaged, timeout):
     """PL20401: stop chasing through the cage towards the waterfall."""
     from tasks.combat.enemy import enemy_bars
-    from tasks.explore.minigames.cage_pursuit import engaged_after_walk, watch_cage
+    from tasks.explore.minigames.cage_pursuit import watch_cage
     from tasks.explore.minigames.camps import _close_plate, _protected
 
     guards = spec.objects_by_tag('group01')
@@ -306,7 +306,10 @@ def _waterfall_guards(ui, spec, cage, engaged, timeout):
         if ui.minimap.update(ui.device.image, rotation=False).position is None:
             return FAILED
         with watch_cage(ui, spec, cage, deadline, time.monotonic):
-            return _escort_fight(ui, timeout=timeout, provoke=not (engaged or engaged_after_walk(ui)))
+            # 23:16:41: with the bank guards beaten, the provoked lock-on at the cage carried the character off the
+            # bank to (-109.3, 156.2), off the walk mesh by the waterfall. Fight only what attacks here; with nothing
+            # left the cage is approached and opened.
+            return _escort_fight(ui, timeout=timeout, provoke=False)
     except _CageBoundary:
         ui.device.screenshot_interval_set()
         logger.info('T28 pl=20401: guard chase near the waterfall or rescue lost, stopping')
