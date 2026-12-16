@@ -120,9 +120,8 @@ class Oculus(WorldInteract, World):
             return True
         for node in self.oculus_nodes(plane):
             logger.info(f'星律: to {node.cn}')
-            if not self.world_goto(plane, node.position, threshold=NODE_ARRIVE):
-                logger.warning(f'星律: {node.cn} not reached')
-                continue
+            # The node stands in a basin, a walk may stop short of NODE_ARRIVE and still be in range of its 6 m
+            arrived = self.world_goto(plane, node.position, threshold=NODE_ARRIVE)
             for _ in self.loop(timeout=8):
                 if self.ui_page_appear(page_oculus):
                     return True
@@ -132,6 +131,9 @@ class Oculus(WorldInteract, World):
                 row = self.interact_row(WorldInteraction_10031)
                 if row is not None:
                     self.click_interval(row, interval=3)
+            if not arrived:
+                logger.warning(f'星律: {node.cn} not reached')
+                continue
             # At the node without its row: nothing of this region is held
             logger.info(f'星律: no 织补星律 at {node.cn}, nothing to submit')
             return False
