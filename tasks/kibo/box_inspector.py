@@ -8,6 +8,7 @@ Safety invariant:
       (shiny/starlight/rare, crown, gold gene, 6SSS, or policy-protected).
 """
 import re
+from datetime import datetime
 
 import cv2
 import numpy as np
@@ -16,7 +17,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.base.button import ClickButton
-from module.ocr.ocr import Ocr
+from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_kibo
 from tasks.base.ui import UI
 from tasks.kibo.box_rules import (
@@ -38,6 +39,13 @@ KIBO_GRID_HALF = 32
 KIBO_BOX_PREV = ClickButton((25, 346, 56, 376), name='KIBO_BOX_PREV')
 KIBO_BOX_NEXT = ClickButton((710, 346, 740, 376), name='KIBO_BOX_NEXT')
 OCR_KIBO_BOX_TITLE = (55, 650, 215, 688)
+# The number of the box before its name, 「01 奇波小屋」 (the name can be renamed, the number stays)
+OCR_KIBO_BOX_INDEX = Digit((60, 652, 100, 686), name='OCR_KIBO_BOX_INDEX')
+# Boxes of 奇波小屋 and slots of a box, game table `game`: PET_BOX_NUM 20, PET_BOX_LIMIT 30
+PET_BOX_NUM = 20
+PET_BOX_LIMIT = KIBO_GRID_ROWS * KIBO_GRID_COLS
+# A full 奇波小屋 has all its boxes looked through for precious kibo once in this many days
+FULL_AUDIT_DAYS = 7
 KIBO_FILTER_BUTTON = ClickButton((280, 652, 322, 686), name='KIBO_FILTER_BUTTON')
 KIBO_SORT_BUTTON = ClickButton((332, 652, 475, 686), name='KIBO_SORT_BUTTON')
 KIBO_RELEASE_BUTTON = ClickButton((494, 652, 624, 686), name='KIBO_RELEASE_BUTTON')
@@ -139,6 +147,16 @@ def kibo_slot_is_occupied(image: np.ndarray, row: int, col: int, std_threshold: 
     if patch is None or patch.size == 0:
         return False
     return float(patch.std()) >= std_threshold
+
+
+def box_occupied_slots(image: np.ndarray) -> list[tuple[int, int]]:
+    """(row, col) of the slots of the box on screen that hold a kibo, row by row."""
+    return [
+        (r, c)
+        for r in range(KIBO_GRID_ROWS)
+        for c in range(KIBO_GRID_COLS)
+        if kibo_slot_is_occupied(image, r, c)
+    ]
 
 
 def kibo_slot_release_status(image: np.ndarray, row: int, col: int, ocr_fn=None) -> str:
@@ -444,8 +462,100 @@ class KiboBoxInspector(UI):
                 if close_wait.reached():
                     break
 
+    def box_index(self) -> int | None:
+        """
+        Returns:
+            int | None: Number of the box on screen, 1 to PET_BOX_NUM, None if unreadable
+        """
+        index = OCR_KIBO_BOX_INDEX.ocr_single_line(self.device.image)
+        return index if 1 <= index <= PET_BOX_NUM else None
+
+    def box_turn(self, button, index: int | None) -> int | None:
+        """
+        Turn to the next or previous box.
+
+        Args:
+            button: KIBO_BOX_NEXT or KIBO_BOX_PREV
+            index: Number of the box on screen
+
+        Returns:
+            int | None: Number of the box turned to, None if the arrow did not turn (first / last box)
+
+        Pages:
+            in: page_kibo
+            out: page_kibo
+        """
+        self.interval_clear(button)
+        for _ in self.loop(timeout=(4, 8)):
+            now = self.box_index()
+            if now is not None and now != index:
+                return now
+            if self.click_interval(button, interval=1.5):
+                continue
+        logger.info(f'KiboBox: {button} stays on box {index}')
+        return None
+
+    def box_goto_first(self):
+        """
+        Pages:
+            in: page_kibo
+            out: page_kibo, box 01 (or the first box the arrows reach)
+        """
+        self.device.screenshot()
+        index = self.box_index()
+        for _ in range(PET_BOX_NUM):
+            if index == 1:
+                return
+            turned = self.box_turn(KIBO_BOX_PREV, index)
+            if turned is None:
+                return
+            index = turned
+
+    def box_fill_scan(self) -> dict[int, int]:
+        """
+        Count the kibo of every box: one look at a box, the arrow to the next one, until the boxes go round to
+        the first one again or the arrow stops.
+
+        Returns:
+            dict[int, int]: Box number -> kibo in it
+
+        Pages:
+            in: page_kibo
+            out: page_kibo, the box after the last one counted
+        """
+        self.box_goto_first()
+        self.device.screenshot()
+        index = self.box_index() or 1
+        fill = {}
+        for _ in range(PET_BOX_NUM):
+            if index in fill:
+                break
+            fill[index] = len(box_occupied_slots(self.device.image))
+            turned = self.box_turn(KIBO_BOX_NEXT, index)
+            if turned is None:
+                break
+            index = turned
+        logger.attr('KiboBoxFill', fill)
+        return fill
+
+    def box_full_audit_due(self) -> bool:
+        cfg = self.config.KiboBox
+        last = str(getattr(cfg, 'FullAudit', '') or '')
+        try:
+            days = (datetime.now() - datetime.strptime(last, '%Y-%m-%d')).days
+        except ValueError:
+            return True
+        return days >= FULL_AUDIT_DAYS
+
     @alasio_task('KiboBox')
     def run(self):
+        """
+        Count the kibo of every box for the dashboard, lock the precious ones; release only by opt-in.
+
+        A full 奇波小屋 stops 星结 and the hatchery, and APC never releases kibo on its own (AutoRelease is off by
+        default): the player makes room. Before that, every box is looked through once a week and the precious
+        kibo get locked (一键放生 of the game passes locked kibo), otherwise the first BoxPages boxes.
+        """
         cfg = getattr(self.config, 'KiboBox', None)
         auto_lock = bool(getattr(cfg, 'AutoLockPrecious', True))
         auto_release = bool(getattr(cfg, 'AutoRelease', False))
@@ -456,40 +566,50 @@ class KiboBoxInspector(UI):
         )
 
         self.ui_ensure(page_kibo)
+        fill = self.box_fill_scan()
+        occupied = sum(fill.values())
+        capacity = len(fill) * PET_BOX_LIMIT
+        self.config.KiboBoxFill.set(occupied, capacity)
+        full = capacity > 0 and occupied >= capacity
+        if full:
+            logger.warning(f'奇波小屋已满 ({occupied}/{capacity})：星结与孵化会停下，APC 不会自动放生，请手动整理')
+            if self.box_full_audit_due():
+                box_pages = len(fill)
+                self.config.KiboBox.FullAudit = datetime.now().strftime('%Y-%m-%d')
+
         total_kept = 0
         total_candidates = 0
         total_released = 0
-
+        self.box_goto_first()
+        self.device.screenshot()
+        index = self.box_index()
         for page_idx in range(box_pages):
-            self.device.screenshot()
-            occupied = [
-                (r, c)
-                for r in range(KIBO_GRID_ROWS)
-                for c in range(KIBO_GRID_COLS)
-                if kibo_slot_is_occupied(self.device.image, r, c)
-            ]
-            if not occupied:
-                logger.info(f'KiboBox: page {page_idx + 1} has no occupied slots, stopping scan')
+            image = self.device.image
+            slots = box_occupied_slots(image)
+            if not slots:
+                logger.info(f'KiboBox: box {index} is empty, stopping the audit')
                 break
-            slot_map = {idx: rc for idx, rc in enumerate(occupied)}
+            if not auto_release:
+                # A locked kibo is protected already, only release planning needs to read it
+                slots = [(r, c) for r, c in slots if not kibo_slot_is_locked(image, r, c)]
+            slot_map = {idx: rc for idx, rc in enumerate(slots)}
             to_keep, to_release = self.box_audit_slots(
-                occupied,
+                slots,
                 policy=policy,
                 auto_lock_precious=auto_lock,
                 reserve_per_species=reserve,
             )
             total_kept += len(to_keep)
             total_candidates += len(to_release)
-            logger.info(f'KiboBox page {page_idx + 1}: kept={len(to_keep)}, release_candidates={len(to_release)}')
-            if to_release:
+            logger.info(f'KiboBox box {index}: kept={len(to_keep)}, release_candidates={len(to_release)}')
+            if to_release and auto_release:
                 cand_tuples = [(*slot_map[rec.slot_index], rec) for rec in to_release if rec.slot_index in slot_map]
-                total_released += self.box_safe_release(cand_tuples, policy=policy, dry_run=(not auto_release))
+                total_released += self.box_safe_release(cand_tuples, policy=policy, dry_run=False)
             if page_idx + 1 < box_pages:
-                self.device.click(KIBO_BOX_NEXT)
-                page_settle = Timer(0.6, count=2).start()
-                for _ in self.loop(timeout=3):
-                    if page_settle.reached():
-                        break
+                turned = self.box_turn(KIBO_BOX_NEXT, index)
+                if turned is None or turned == 1:
+                    break
+                index = turned
 
         logger.attr('KiboBoxAudit', f'kept={total_kept}, candidates={total_candidates}, released={total_released}')
         self.ui_goto_main()

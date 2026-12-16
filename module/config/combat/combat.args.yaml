@@ -121,8 +121,9 @@ DungeonWeekMaterial:
       dt: static-hide
       value: "weekday1-04:00"
 
+# Default on: 往厄残影 spends stamina only (its weekly reward claims), Dungeon keeps stamina for one
 SchedulerWeekly:
-  parent: [ Future1weekMixin, Scheduler ]
+  parent: [ Future1weekMixin, SchedulerEnable ]
   args:
     ServerUpdate:
       dt: static-hide

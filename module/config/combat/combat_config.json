@@ -115,16 +115,17 @@
         "task": "Dungeon",
         "group": "Scheduler",
         "arg": "Enable",
-        "cls": "SchedulerU04",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
         "dt": "enable",
-        "value": false,
+        "value": true,
         "option": ["true", "false"]
       },
       "NextRun": {
         "task": "Dungeon",
         "group": "Scheduler",
         "arg": "NextRun",
-        "cls": "SchedulerU04",
+        "cls": "SchedulerEnableU04",
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
@@ -324,8 +325,9 @@
         "group": "Scheduler",
         "arg": "Enable",
         "cls": "SchedulerWeekly",
+        "i18ngroup": "SchedulerEnable",
         "dt": "enable",
-        "value": false,
+        "value": true,
         "option": ["true", "false"]
       },
       "NextRun": {
@@ -371,16 +373,17 @@
         "task": "Crisis",
         "group": "Scheduler",
         "arg": "Enable",
-        "cls": "SchedulerU04",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
         "dt": "enable",
-        "value": false,
+        "value": true,
         "option": ["true", "false"]
       },
       "NextRun": {
         "task": "Crisis",
         "group": "Scheduler",
         "arg": "NextRun",
-        "cls": "SchedulerU04",
+        "cls": "SchedulerEnableU04",
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }

@@ -444,6 +444,10 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                 and needs_card_crafting(self.config, stock_record=CardStockRecord.for_config(self.config))
             ):
                 self.config.task_call('HomeProduce', force_call=False)
+        if self.kibo_box_full:
+            # Count the boxes for the dashboard and lock the precious kibo before the player makes room; KiboBox
+            # releases nothing unless the player switched AutoRelease on
+            self.config.task_call('KiboBox')
         if caught >= need or self.kibo_no_card or self.kibo_box_full:
             self.config.task_delay(server_update=True)
         else:

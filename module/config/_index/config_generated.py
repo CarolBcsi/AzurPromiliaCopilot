@@ -59,7 +59,7 @@ class ConfigGenerated(AlasioConfigBase):
     ========== nav: combat ==========
     """
     # ----- Dungeon -----
-    # Scheduler: "alasio.SchedulerU04"
+    # Scheduler: "alasio.SchedulerEnableU04"
     Dungeon: "combat.Dungeon"
     DungeonRunsToday: "combat.DungeonRunsToday"
     DungeonLossesToday: "combat.DungeonLossesToday"
@@ -75,7 +75,7 @@ class ConfigGenerated(AlasioConfigBase):
     Weekly: "combat.Weekly"
 
     # ----- Crisis -----
-    # Scheduler: "alasio.SchedulerU04"
+    # Scheduler: "alasio.SchedulerEnableU04"
     Crisis: "combat.Crisis"
     CrisisRunsToday: "combat.CrisisRunsToday"
 
@@ -119,7 +119,7 @@ class ConfigGenerated(AlasioConfigBase):
     HomeHatch: "home.HomeHatch"
 
     # ----- HomeProduce -----
-    # Scheduler: "alasio.SchedulerU04"
+    # Scheduler: "alasio.SchedulerEnableU04"
     HomeProduce: "home.HomeProduce"
 
     """
@@ -279,6 +279,7 @@ class ConfigGenerated(AlasioConfigBase):
     KiboDuelToday: "dashboard.KiboDuelToday"
     KiboDuelWeek: "dashboard.KiboDuelWeek"
     KiboCodex: "dashboard.KiboCodex"
+    KiboBoxFill: "dashboard.KiboBoxFill"
     KiboShell: "dashboard.KiboShell"
     KiboEggWeek: "dashboard.KiboEggWeek"
     GrowTeamLevel: "dashboard.GrowTeamLevel"

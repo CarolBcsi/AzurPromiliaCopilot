@@ -55,7 +55,7 @@ class ShopShinySpent(a.DashboardAmount):
     ServerUpdate: LITERAL_ShopTickets_ServerUpdate = 'weekday1-04:00'
 
 
-class SchedulerSpecialExchange(a.Scheduler):
+class SchedulerSpecialExchange(a.SchedulerEnable):
     ServerUpdate: LITERAL_ShopTickets_ServerUpdate = 'weekday1-04:00'
 
 
