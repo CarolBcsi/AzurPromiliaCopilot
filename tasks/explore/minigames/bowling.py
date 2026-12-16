@@ -755,6 +755,12 @@ def _enter(ui, spec, entrance, heading, target=None):
     return False
 
 
+def _real_minimap(ui):
+    from tasks.map.minimap.minimap import MinimapTracker
+
+    return isinstance(getattr(ui, 'minimap', None), MinimapTracker)
+
+
 def play_bowling(ui, spec):
     from tasks.explore.minigames.bowling_plan import cone_target, spec_plan
 
@@ -767,6 +773,12 @@ def play_bowling(ui, spec):
         return SKIP
     entrance = spec.object_world_pos(entrances[0])
     ui._mg_dismount()
+    # Diagnostic: 雾叶密林 counted only one of 12035 / 12036 after full rounds of both; the tent tick tells which
+    ticked = spec.id in (12035, 12036) and _real_minimap(ui)
+    if ticked:
+        from tasks.explore.minigames.marker import log_marker_tick
+
+        log_marker_tick(ui, spec, 'before', back=True)
     guarded = spec.id == 20009 and game_lang() == 'cn'
     if guarded:
         from tasks.explore.minigames.bowling_exit import clear_20009_round
@@ -781,6 +793,8 @@ def play_bowling(ui, spec):
         result = _play_turns(ui, spec, lanes, plan)
         if result == FAILED and not ui.is_in_main():
             _leave_bowling(ui, spec)
+        if ticked and ui.is_in_main():
+            log_marker_tick(ui, spec, 'after')
         return result
     finally:
         vars(ui).pop('_bowling_opening', None)
