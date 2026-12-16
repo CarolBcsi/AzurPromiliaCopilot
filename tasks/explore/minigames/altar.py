@@ -1161,19 +1161,35 @@ def _chests_gone(ui, spec):
         return False
     centre = tuple(sum(c[i] for c in chests) / 3 for i in range(3))
     ui._mg_move_to(spec.plane, centre, threshold=1.0, allow_fly=False, speed='walk', timeout=10.)
-    empty = 0
-    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=3)):
+    empty = taps = 0
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(8., count=6)):
         if not ui.is_in_main() or getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
             return False
         # Only a read from the cluster centre can say "none left" (a far read sees no row either).
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
                 or math.dist(fix.position, centre[:2]) > 1.5):
-            empty = 0
+            empty, previous = 0, None
             continue
-        rows = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
-        empty = 0 if any('宝箱' in (r.ocr_text or '') for r in rows) else empty + 1
-        if empty >= 2:
-            logger.info(f'T14 pl={spec.id}: no 宝箱 row left at the reward cluster, rewards taken')
-            return True
+        chests = [r for r in OCR_MG_INTERACT.detect_and_ocr(ui.device.image) if '宝箱' in (r.ocr_text or '')]
+        if not chests:
+            empty += 1
+            if empty >= 2:
+                logger.info(f'T14 pl={spec.id}: no 宝箱 row left at the reward cluster, rewards taken')
+                return True
+            continue
+        empty = 0
+        # 21:32:14 (mg-altar8) PL12062: the gold chest still offered its 宝箱 row at the centre after the tier claim
+        # opened nothing. A sole row read twice in place belongs to the cluster: open it (twice at most).
+        if len(chests) == 1 and taps < 2 and previous is not None and math.dist(previous, chests[0].center) <= 8.:
+            from tasks.chest.chest import CHEST_INTERACTIONS
+
+            logger.info(f'T14 pl={spec.id}: a chest row left at the reward cluster, opening it')
+            if ui.interact_until_gone(CHEST_INTERACTIONS, wait=4.0, settle=0.6):
+                ui.chest_count += 1
+            taps += 1
+            previous = None
+            continue
+        previous = chests[0].center if len(chests) == 1 else None
     return False
