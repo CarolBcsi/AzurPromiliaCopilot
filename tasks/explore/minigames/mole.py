@@ -694,9 +694,14 @@ def _play(ui, spec, holes, stance=None):
         # hole in view competes for a question mark, only then the ones out of reach are dropped.
         moles = [m for m in visible_moles(image, fix.position, camera, holes, floor) if m[0] <= REACH]
         if moles:
-            # The reading of this frame took up to 0.5 s with the plate search on the host under load
-            if time.monotonic() - now > 1. or ui.field_special_kibo() is not None or ui.is_field_combat():
+            # 12056 18:42:49-50: a mole 2.5 m off showed on three recorded frames and was never run at; a frame that
+            # took over 1 s to read used to be dropped here. The look after the run now catches a mole that has
+            # gone, so a slow reading is still run at.
+            if ui.field_special_kibo() is not None or ui.is_field_combat():
                 continue
+            late = time.monotonic() - now
+            if late > 1.:
+                logger.info(f'T24 pl={spec.id}: the reading took {late:.1f}s')
             dist, hole, _, column = moles[0]
             # Aim by where the mole stands on the screen: the minimap cone was 0-12 deg off from view to view
             heading = screen_angle(column, dist)
