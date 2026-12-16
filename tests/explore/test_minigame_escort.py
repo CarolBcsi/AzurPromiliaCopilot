@@ -6,6 +6,9 @@ import pytest
 
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
 from assets.story.asset import STORY_HIDE, STORY_SKIP
+# Imported before any test patches tasks.combat.enemy.enemy_bars: a module first imported under that patch
+# keeps the fake for the rest of the session (it broke test_cage_route's bank walk).
+from tasks.explore.minigames import cage_waterfall  # noqa: F401
 from tasks.explore.minigames import escort
 from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.explore.minigames.runner import WorldMinigames
@@ -409,7 +412,7 @@ def test_t28_special_kibo_after_approach_blocks_attack(monkeypatch):
     assert not ui.fights and not ui.chest_count
 
 
-@pytest.mark.parametrize('pl,seconds', [(11011, 140), (20088, 140), (11012, 80), (20401, 140), (20399, 140)])
+@pytest.mark.parametrize('pl,seconds', [(11011, 140), (20088, 140), (11012, 140), (20401, 140), (20399, 140)])
 def test_t28_ambush_uses_its_own_guard_count_and_group(monkeypatch, pl, seconds):
     spec = minigame_spec(pl)
     ui = _ui(spec)

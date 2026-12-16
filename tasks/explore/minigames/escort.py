@@ -986,12 +986,10 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
             return FAILED
         if not _land_at_trigger(ui, spec, ambush) or _escort_progress(ui) != (1, 0):
             return FAILED
-        # PL20401's single group 9511 still had an elite and a second
-        # guard at 80s. Allow one longer fight like the double ambush,
-        # never a second provoke after a timeout.
-        groups = spec.objects_by_tag('group02')
-        extended = len(groups) > 1 or any(g.expand_id == 9511 for g in groups)
-        result = _escort_fight(ui, timeout=140 if extended else 80)
+        # PL20401's single group 9511 still had an elite and a second guard at 80 s, and 09:57:41 (PL20398,
+        # group 9510) was still going at 80 s at full HP: every ambush gets the longer fight, never a second
+        # provoke after a timeout.
+        result = _escort_fight(ui, timeout=140)
         if result:
             return result
         if not ui._mg_move_to(spec.plane, points['trigger03'], threshold=1.8, allow_fly=False, timeout=40.0):
