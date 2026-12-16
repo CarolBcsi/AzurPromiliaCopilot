@@ -318,3 +318,27 @@ def test_answering_bouts_far_from_the_chest_go_back_to_it_first(monkeypatch):
     assert _run(*camp) == DONE
     assert ui._mg_move_to.call_args_list[0].kwargs == {'threshold': 3., 'speed': 'run', 'allow_fly': False,
                                                        'timeout': 12.}
+
+
+def test_a_chase_down_to_another_layer_flies_back_to_the_chest(monkeypatch):
+    # PL20313 11:30:52: 20 m off on a lower layer, 'no way to its layer' on foot three times.
+    camp = _camp(monkeypatch, pl=20313, readings=[GUARDS, GUARDS], results=['win', 'win'],
+                 chest=lambda bouts: OPEN if bouts >= 2 else SEALED)
+    ui, spec, roster, reward, guard = camp
+    where = {'p': reward[:2]}
+    fight = ui.field_fight.side_effect
+
+    def fought(**kwargs):
+        where['p'] = (reward[0] + 9.7, reward[1] - 14.)
+        return fight(**kwargs)
+
+    def move(plane, target, **kw):
+        if kw.get('allow_fly'):
+            where['p'] = reward[:2]
+
+    ui.field_fight.side_effect = fought
+    ui._mg_move_to.side_effect = move
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
+        position=where['p'], camera=90., similarity=.95, inlier=.7, local=True, plane=spec.plane))
+    assert _run(*camp) == DONE
+    assert [c.kwargs['allow_fly'] for c in ui._mg_move_to.call_args_list[:2]] == [False, True]

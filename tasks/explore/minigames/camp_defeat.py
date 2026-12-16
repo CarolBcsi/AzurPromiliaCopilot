@@ -154,6 +154,12 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
             returns += 1
             logger.info(f'T12 pl={spec.id}: back to the camp from {here} ({returns}/{RETURNS})')
             ui._mg_move_to(spec.plane, reward, threshold=2., speed='run', allow_fly=False, timeout=25.)
+            after = _position(ui)
+            if after is not None and math.dist(after, here) < 1. and not spec.forbid_fly:
+                # PL20313 12-16 11:30:52: the bout ended 20 m off on a lower layer, 'no way to its layer' three
+                # times on foot. The camp's challenge allows flight: fly back
+                logger.info(f'T12 pl={spec.id}: no way back on foot from {here}, flying to the chest')
+                ui._mg_move_to(spec.plane, reward, threshold=2., allow_fly=True, timeout=40.)
             turns = 0
             continue
         if here is None or math.dist(here, guard[:2]) > CATCH_FROM:

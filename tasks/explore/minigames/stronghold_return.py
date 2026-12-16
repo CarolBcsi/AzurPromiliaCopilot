@@ -280,6 +280,25 @@ NO_JUMP = 'no_jump'
 START_FROM = 25.
 
 
+def _settled_fix(ui, frames=3):
+    """
+    The fix of a standing character over a few screenshots, the median position. 12-16 11:11:32 the walk arrived at
+    (122.81, -363.86) and the next single fix read (122.72, -364.52), 0.87 m off, so the jump was not taken.
+    """
+    fixes = []
+    for _ in range(frames):
+        fix = ui.minimap.update(ui.device.screenshot() if fixes else ui.device.image, rotation=False)
+        if fix.position is not None:
+            fixes.append(fix)
+    if not fixes:
+        return fix
+    xs = sorted(f.position[0] for f in fixes)
+    zs = sorted(f.position[1] for f in fixes)
+    best = copy(fixes[-1])
+    best.position = (xs[len(xs) // 2], zs[len(zs) // 2])
+    return best
+
+
 def _to_start(ui, spec, fix):
     """
     PL11020 12-15 10:24: the group cleared (1/1) with the fight ending at (125.6, -359.01), 4.8 m from START; the
@@ -299,7 +318,7 @@ def _to_start(ui, spec, fix):
     for threshold in (.4, .3):
         ui._mg_move_to(spec.plane, (*START, y), threshold=threshold, speed='walk', allow_fly=False, timeout=20.)
         ui._mg_settle(.6)
-        fix = ui.minimap.update(ui.device.image, rotation=False)
+        fix = _settled_fix(ui)
         # 11:53:48: the walk ended at (122.87, -363.9) but the settled fix was not within .45 m, and the plain walk
         # under the branch followed. A second, shorter walk from close by settles it
         if fix.position is None or math.dist(fix.position, START) <= .45 or math.dist(fix.position, START) > 1.5:
