@@ -165,8 +165,10 @@ def _pair(ui, spec, mesh, anchor, radius, bank, deadline, *, rejoining=False, eg
                 return FAILED
         elif (tracked := ui.nav_height_here(p)) is None or not abs(y - tracked) <= .6:
             return FAILED
+        # 12-16 13:58:12: standing on START with 1/1 shown, the counter read None on that screenshot and the jump was
+        # not taken. Only an objective read as something else stops; an unread one does not
         if (not math.isfinite(y)
-                or stronghold._objectives(ui, spec, 1) != (1, 0) or ui.device.image is not image):
+                or stronghold._objectives(ui, spec, 1) not in ((1, 0), None) or ui.device.image is not image):
             return FAILED
         view = image[120:540:8, 240:1060:8]
         if (previous and math.dist(p, previous[0]) <= .25 and abs(angle_diff(fix.camera, previous[1])) < 8.
