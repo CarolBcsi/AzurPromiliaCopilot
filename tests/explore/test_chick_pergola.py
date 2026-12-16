@@ -141,3 +141,13 @@ def test_an_odd_tap_count_folds_before_the_lift(monkeypatch, clock):
     result = chick._pick_up(ui, spec, target, 25, 13, 250.5, chick.Timer(150).start(), via=[LIFT],
                             remaining=[p for p in seeds if p[2] > 257], lift_at=LIFT)
     assert clicks == [chick.CHICK_FLIGHT] * 2 and ui._mg_chick_taps == 3 and result == 14
+
+
+def test_a_near_perfect_match_steers_with_a_lower_inlier_share():
+    # Live 22:02:20-44: similarity .95-.96, inliers .418-.473 while hovering over the wall.
+    from types import SimpleNamespace as F
+    assert chick._steady(F(similarity=.957, inlier=.418))
+    assert chick._steady(F(similarity=.80, inlier=.45))
+    assert not chick._steady(F(similarity=.80, inlier=.40))
+    assert not chick._steady(F(similarity=.957, inlier=.35))
+    assert not chick._steady(F(similarity=.60, inlier=.60))

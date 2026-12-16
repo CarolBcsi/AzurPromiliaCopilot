@@ -557,6 +557,17 @@ def _can_cut_corner(spec, here, following):
     return True
 
 
+def _steady(fix):
+    """A fix good enough to steer by.
+
+    Live 22:02:20-44 20011: hovering over the wall at (98.9, 700.9) the minimap matched at .95-.96
+    with inliers .418-.473 for 24 s. Two consecutive fixes over .42 were rare, the chick never got
+    another stride and the course ended at 16/25. A near-perfect match carries a slightly lower
+    inlier share.
+    """
+    return fix.similarity >= .68 and (fix.inlier >= .42 or (fix.similarity >= .9 and fix.inlier >= .38))
+
+
 def _taps(ui):
     """Flight taps since the course started. The button looks the same in flight and on foot, it toggles."""
     taps = getattr(ui, '_mg_chick_taps', 0)
@@ -649,8 +660,7 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             last = None
             continue
         fix = ui.minimap.update(ui.device.image, rotation=False)
-        if (fix.position is None or fix.plane != spec.plane or not fix.local
-                or fix.similarity < .68 or fix.inlier < .42):
+        if fix.position is None or fix.plane != spec.plane or not fix.local or not _steady(fix):
             if west or descending:
                 history.clear()
                 takeoff = None
@@ -1018,8 +1028,7 @@ def _collect(ui, spec, seeds):
             return FAILED
         same_frame = previous_frame is not None and ui.device.image is previous_frame
         fix = ui.minimap.update(ui.device.image, rotation=False)
-        if (fix.position is None or fix.plane != spec.plane or not fix.local
-                or fix.similarity < .68 or fix.inlier < .42):
+        if fix.position is None or fix.plane != spec.plane or not fix.local or not _steady(fix):
             same_frame = False
             # The opening dialogue can last long enough to force a global fix.
             # Wait for the next local frame before choosing the first destination.
@@ -1027,8 +1036,7 @@ def _collect(ui, spec, seeds):
                 if ui.appear(POPUP_CONFIRM) or not _active(ui):
                     return FAILED
                 fix = ui.minimap.update(ui.device.image, rotation=False)
-                if (fix.position is not None and fix.plane == spec.plane and fix.local
-                        and fix.similarity >= .68 and fix.inlier >= .42):
+                if fix.position is not None and fix.plane == spec.plane and fix.local and _steady(fix):
                     break
             else:
                 return FAILED
