@@ -24,7 +24,7 @@ class Rider:
 
     def __init__(self, clock, pl, *, climb=6.5, dive=6.5, run=11., walk=4., turn=110., lag=.15,
                  frames=(.4,), pickup=1.6, seed=0, miss_first=False, eye=0., pitch=7.5, noise=.3,
-                 misread=0., held=False, wall=None, flip=None, glide=0.):
+                 misread=0., held=False, wall=None, flip=None, glide=0., wide=None):
         self.clock = clock
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.climb, self.dive, self.run_speed, self.walk_speed = climb, dive, run, walk
@@ -35,6 +35,9 @@ class Rider:
         self.held = held
         # PL12061 06:05:36-06:06:05: a released flying mount glides on at this speed, m/s
         self.glide = glide
+        # PL20116 08:25:07-08:26:22: pushed more than 30 degrees off the view, the mount turned at
+        # this rate only, degrees per second, along the view it turned at once
+        self.wide = wide
         # The cone read 180 degrees off for frames flip[0] to flip[1]
         self.flip = flip
         # PL10041: a tree canopy, (x, z, radius, top), that stops planar motion under its top
@@ -99,7 +102,8 @@ class Rider:
         pass
 
     def camera_turn(self, degree):
-        self.view = (self.view + degree * self.random.uniform(.8, 1.2)) % 360
+        # PL20039 08:19-08:20: a drag asked for 90 degrees turned the view by 93-167
+        self.view = (self.view + degree * 1.3 * self.random.uniform(.8, 1.2)) % 360
         self.camera = (self.camera + degree) % 360
         self.clock.tick(.3)
 
@@ -124,7 +128,10 @@ class Rider:
                 angle, target = command
                 heading = math.atan2(vx, vz) if speed > .3 else math.radians(angle)
                 error = (math.radians(angle) - heading + math.pi) % (2 * math.pi) - math.pi
-                limit = math.radians(self.turn * (2. if target <= self.walk_speed else 1.)) * dt
+                rate = self.turn * (2. if target <= self.walk_speed else 1.)
+                if self.wide is not None and abs((angle - self.view + 180.) % 360 - 180.) > 30.:
+                    rate = self.wide
+                limit = math.radians(rate) * dt
                 heading += max(-limit, min(limit, error))
                 speed += max(-9. * dt, min(6. * dt, target - speed))
             self.velocity = [speed * math.sin(heading), speed * math.cos(heading)]
@@ -379,6 +386,14 @@ def test_pilot_climbs_over_a_log_a_planned_way_round_does_not_pass(fly, monkeypa
 def test_pilot_collects_every_seed_on_a_mount_that_glides_when_released(fly, pl):
     # PL12061 06:05:36-06:06:05: released by orb 1, the mount went on at 9 m/s for 30 s
     rider, result, _ = fly(pl, glide=9., seed=pl)
+    assert result
+    assert rider.count == len(rider.course.seeds)
+
+
+@pytest.mark.parametrize('pl', ALL_COURSES)
+def test_pilot_collects_every_seed_on_a_mount_that_turns_slowly_off_the_view(fly, pl):
+    # PL20116 08:25:07-08:26:22: pushed 90 degrees off the view the mount circled orb 4 at 13-37 m
+    rider, result, _ = fly(pl, wide=26., seed=pl)
     assert result
     assert rider.count == len(rider.course.seeds)
 
