@@ -2649,10 +2649,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 res = collect_result(self, spec, gold=True)
                 if spec.type == 14 and res != DONE:
                     # 13:36 (mg-altar7) PL12062: the flag was set before the parent's 获取 and the challenge
-                    # was abandoned; the resumed visit found no chest. Replay it.
+                    # was abandoned; the resumed visit found no chest. Replay it now.
                     from tasks.explore.minigames.rewards import forget_gold
 
                     forget_gold(self, spec)
+                    res = solver(spec)
             else:
                 res = solver(spec)
             # T04 checks transfer to the opposite gate. T21 checks the found banner twice,
