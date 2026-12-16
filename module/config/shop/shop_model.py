@@ -10,7 +10,7 @@ import typing_extensions as e
 
 LITERAL_ShopCrisis_Filter = t.Literal[
     'gacha', 'stamina', 'permanent', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution', 'gifts',
-    'buildings', 'books', 'currency',
+    'buildings', 'books', 'currency', 'home',
 ]
 
 
@@ -64,3 +64,15 @@ class SpecialExchange(a.GroupBase):
         'gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
     )
     ShellReserve: e.Annotated[int, m.Meta(ge=0, le=99999)] = 0
+
+
+class WorldShop(a.GroupBase):
+    Filter: t.Tuple[LITERAL_ShopCrisis_Filter, ...] = ('gacha', 'runes', 'kibo', 'materials', 'home', 'exp', 'cards')
+    UniReserve: e.Annotated[int, m.Meta(ge=0, le=99999999)] = 0
+
+
+LITERAL_WorldShopSpent_ServerUpdate = t.Literal['04:00']
+
+
+class WorldShopSpent(a.DashboardAmount):
+    ServerUpdate: LITERAL_WorldShopSpent_ServerUpdate = '04:00'

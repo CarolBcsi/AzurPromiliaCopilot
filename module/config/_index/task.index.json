@@ -370,6 +370,14 @@
     },
     "config": {"task": ["SpecialExchange"], "group": []}
   },
+  "WorldShop": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldShop"},
+      "WorldShop": {"file": "shop/shop_model.py", "cls": "WorldShop", "task": "WorldShop"},
+      "WorldShopSpent": {"file": "shop/shop_model.py", "cls": "WorldShopSpent", "task": "WorldShop"}
+    },
+    "config": {"task": ["WorldShop"], "group": []}
+  },
   "StoryQuest": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "StoryQuest"},

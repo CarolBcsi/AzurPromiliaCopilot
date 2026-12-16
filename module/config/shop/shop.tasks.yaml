@@ -20,3 +20,11 @@ SpecialExchange:
     SpecialExchange:
   displays:
     - [ SpecialExchange, Scheduler ]
+
+WorldShop:
+  groups:
+    Scheduler: SchedulerU04
+    WorldShop:
+    WorldShopSpent:
+  displays:
+    - [ WorldShop, Scheduler, WorldShopSpent ]

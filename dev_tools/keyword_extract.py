@@ -65,9 +65,11 @@ def _ref(entry):
 # Shop groups of the 栗栗花商店 (shop.groupId), their goods become HomeShopGoods
 HOME_SHOP_GROUPS = (20000, 20001)
 # Shops that sell for a soft currency and refresh their limits, their goods become ShopGoods: 特殊兑换, 危机讨伐 and
-# 日渡尘影 (商城 > 资源交换), the 家园商店 tabs of 闪亮奇珍, 星轨兑换 (商城), 星光商店 (an event)
+# 日渡尘影 (商城 > 资源交换), the 家园商店 tabs of 闪亮奇珍, 星轨兑换 (商城), 星光商店 (an event), and the NPC
+# shops of the world that sell for 尤尼 (tasks/shop/world.py): 城镇商店 of 新芽山谷 / 弗利斯, the 百炼 and 杂货
+# tabs of the two 云游商店, 水果商店 of 夏露露村, 伊冬书铺
 SHOP_PLAN_SHOPS = (130100, 502, 504, 200021, 200022, 200023, 200024, 200025, 200026, 401, 402, 403,
-                   100101, 100102, 100103)
+                   100101, 100102, 100103, 1110, 1120, 1212, 1211, 1222, 1221, 1000, 130200)
 # Texts of pet_egg that name the species it hatches, '、' between several: (pattern, the egg always hatches one)
 EGG_HATCH_TEXTS = (
     (re.compile(r'可以孵化出(.+?)的蛋'), True),  # 小雪狼蛋; 曦光之蛋 lists six
