@@ -1131,5 +1131,6 @@ def altar(ui, spec: MinigameSpec):
             logger.warning(f'T14 pl={spec.id}: the challenge header stayed 25 s after 获取')
             return FAILED
         logger.info(f'T14 pl={spec.id}: challenge finished after 获取')
+        remember_gold(ui, spec, finished=True)
     remember_gold(ui, spec)
     return collect_result(ui, spec, gold=True)

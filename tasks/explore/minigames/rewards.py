@@ -430,27 +430,44 @@ def has_pending_gold(ui, spec):
     return entry.get('status') != DONE and entry.get('rewards', {}).get('gold') is True
 
 
-def remember_gold(ui, spec):
-    """Keep a verified top-tier result through a failed walk back to a local reward site."""
+def remember_gold(ui, spec, *, finished=False):
+    """
+    Keep a verified top-tier result through a failed walk back to a local reward site.
+    `finished`: a T14 altar's parent 获取 finished the challenge; only such a flag survives a resume without a chest
+    (see forget_gold).
+    """
     record = getattr(ui, '_active_route_record', None)
-    if not isinstance(record, RouteRecord) or not _resume_at_entrance(spec) or has_pending_gold(ui, spec):
+    if not isinstance(record, RouteRecord) or not _resume_at_entrance(spec):
         return
     key = spec.to_route_target().key
     entry = record.entries.setdefault(key, {'status': 'skipped', 'time': int(time.time()), 'until': 0})
-    if entry.get('status') != DONE:
-        entry.setdefault('rewards', {})['gold'] = True
-        record.save()
+    if entry.get('status') == DONE:
+        return
+    rewards = entry.setdefault('rewards', {})
+    if rewards.get('gold') is True and (not finished or rewards.get('finished')):
+        return
+    rewards['gold'] = True
+    if finished:
+        rewards['finished'] = True
+    record.save()
 
 
 def forget_gold(ui, spec):
-    """A resumed T14 reward visit that opened nothing: the challenge never finished, replay it next time."""
+    """
+    A resumed T14 reward visit that opened nothing, on a flag recorded before the parent's 获取 finish (an older
+    order wrote it there; 12-16 12:09 PL12062 was then abandoned and reset): the challenge never finished, so the
+    flag is dropped and the altar replays. A flag written after the finish (rewards.finished) stays: its tier
+    chests are still at the reward site and a reload resumes there. True if the flag was dropped.
+    """
     record = getattr(ui, '_active_route_record', None)
     if not isinstance(record, RouteRecord):
-        return
-    entry = record.entries.get(spec.to_route_target().key, {})
-    if entry.get('rewards', {}).pop('gold', None) is not None:
-        logger.info(f'T{spec.type:02d} pl={spec.id}: no reward at the parent, the earned flag is dropped')
-        record.save()
+        return False
+    rewards = record.entries.get(spec.to_route_target().key, {}).get('rewards', {})
+    if rewards.get('finished') or rewards.pop('gold', None) is None:
+        return False
+    logger.info(f'T{spec.type:02d} pl={spec.id}: earned flag from before the 获取 finish and no reward, replaying')
+    record.save()
+    return True
 
 
 def collect_result(ui, spec, *, gold, verified=True):
