@@ -43,9 +43,9 @@ def _device(monkeypatch):
     return SimpleNamespace(commands=[], stuck_record_clear=lambda: None)
 
 
-@pytest.mark.parametrize('dist, press', [(1.5, 0.), (2.5, .16), (3.2, .33), (4.86, .37), (5.5, .52)])
+@pytest.mark.parametrize('dist, press', [(1.5, 0.), (2.5, 0.), (3.2, .05), (4.86, .09), (5.5, .24), (6.3, .42)])
 def test_run_press_ends_short_of_the_mole(dist, press):
-    # The release coasts 1.5 m on, a dash from 3.5 m on adds 1.5 m, the run ends 0.3 m before the mole
+    # The release coasts 1.5 m on, a dash from 3.5 m on adds 1.5 m, the run ends 1.5 m before the mole
     assert stance.run_press(dist) == pytest.approx(press, abs=.01)
 
 
@@ -53,9 +53,9 @@ def test_a_far_mole_is_one_run_then_the_attack(monkeypatch):
     device = _device(monkeypatch)
     stance.run_and_strike(device, 90., 4.86)
     moves = [c for c in device.commands if c[0] == 'move']
-    # Pushed to the run radius to the right, a dash, held for 0.37 s, released before the attack tap
+    # Pushed to the run radius to the right, a dash, held for 0.085 s, released before the attack tap
     assert moves[-1][2:] == (200 + 85, 533)
-    assert ('wait', 367) in device.commands
+    assert ('wait', 85) in device.commands
     taps = [c for c in device.commands if c[0] == 'down' and c[1] == 0]
     assert taps[0][2:] == (1030, 662)
     attack = taps[1:]
@@ -71,8 +71,8 @@ def test_a_close_mole_is_a_short_walking_turn_then_the_attack(monkeypatch):
     moves = [c for c in device.commands if c[0] == 'move']
     # Below the run radius: the character turns and steps, it does not run past
     assert moves == [('move', 1, 200, 490)]
-    # (1.5 - 0.3 - 0.45 coast) / 1.3 m/s
-    assert ('wait', 577) in device.commands
+    # The shortest step: 1.5 m is within the 1.5 m the attack is left to reach
+    assert ('wait', 120) in device.commands
     assert sum(c[0] == 'down' and c[1] == 0 for c in device.commands) == 1
 
 

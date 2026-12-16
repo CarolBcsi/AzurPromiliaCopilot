@@ -32,9 +32,11 @@ WATCH = 2.5
 HALF_VIEW = 36.
 # Two watched mounds closer than this on the screen could be read for each other
 APART_X, APART_Y = 70., 35.
-# The run stops this far from the mole: the release coasts on, the normal attack lunges. 12055 22:09-22:10: the
-# strikes that ended 0.9 and 1.1 m from the hole scored, those at 1.6, 1.9 and 2.8 m did not; aim at the hole.
-STOP_SHORT = .3
+# The run stops this far from the mole: the release coasts on, the normal attack lunges and reaches on. 20267
+# 09:16: two strikes run at an empty hole scored on the mole 4.0 m beyond it, two more scored from 2.9 and 3.0 m.
+# 14:33-14:34: the misses showed MISS over a mole digging in as the character arrived, 1.4-1.8 s after the
+# reading. Stop 1.5 m short, about 0.3 s sooner on a dashed run.
+STOP_SHORT = 1.5
 # Below this a short walk faces and closes on the mole; 12056 07:02: walks to 2.4 m holes took 0.9 s and ended
 # 1.6 m short three times, so from 1.8 m on it runs
 SLOW = 1.8
