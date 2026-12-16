@@ -105,8 +105,16 @@ def safe_step(ui, spec, here, animal, aim, destination, props, *, circle):
     if mesh is None or mesh.tags is None or mesh.vertex_y is None:
         return False
     for start, end in ((here, destination), (animal, aim), (aim, PEN[:2])):
-        if (not _dry_lane(ui, walk, start, end)
-                or any(ui.nav_gate_at(spec.plane, p) for p in (start, *_samples(start, end, .5)))):
+        if start == here:
+            ok = _dry_lane(ui, walk, start, end)
+        else:
+            # Live 15:51:52-56: the Dulu's own lane to the gap crossed 2-3 samples with no navmesh
+            # floor by the posts, so every rear variant was refused and the round dropped. The
+            # player never walks that lane: require no water and no closed gate there, the
+            # posts themselves are covered by the 1.65 m prop clearance.
+            line = walk.line(start, end)
+            ok = not line.water and ui.nav_flight_clear_of_gates(walk.plane, start, end)
+        if not ok or any(ui.nav_gate_at(spec.plane, p) for p in (start, *_samples(start, end, .5))):
             return False
     heights = _floor(mesh, here), _floor(mesh, destination)
     plan = walk.plan(here, destination, radius=.6, heights=heights)
