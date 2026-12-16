@@ -334,3 +334,17 @@ def test_t06_no_run_when_the_tap_was_not_taken(monkeypatch):
     assert wind.run_trail(ui, spec, spec.pos, wind.flowers(spec)) == FAILED
     ui._mg_sprint_batch.assert_not_called()
     ui.interact_until_gone.assert_not_called()
+
+
+def test_t06_a_fight_during_the_run_is_handed_back_before_the_chest(monkeypatch):
+    # PL10191 17:47 (12-16): the 11025 nest engaged past flower 5, the walk ran on and no chest came.
+    ui = _ui()
+    spec = minigame_spec(10191)
+    ui.nav_walk.return_value = load_walk(spec.plane)
+    ui._mg_sprint_batch.return_value = True
+    monkeypatch.setattr(wind, 'accepted', lambda ui, spec: True)
+    reward = MagicMock(return_value=DONE)
+    monkeypatch.setattr(wind, '_reward', reward)
+    ui.is_field_combat.return_value = True
+    assert wind.run_trail(ui, spec, spec.pos, wind.flowers(spec)) == 'fight'
+    reward.assert_not_called()

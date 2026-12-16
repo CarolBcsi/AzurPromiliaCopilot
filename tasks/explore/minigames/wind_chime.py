@@ -365,11 +365,16 @@ def run_trail(ui, spec, start, path):
             # held up 1.9 m away). The chest is the only evidence, so look for it from there.
             if not reached and not (index == len(path) - 1 and _near(ui, pos, 2.5)):
                 logger.info(f'T06 pl={spec.id}: flower {index + 1} not reached')
-                return FAILED
+                return 'fight' if ui.is_field_combat() else FAILED
         else:
             batch.append(pos)
         previous = pos
     if batch and not _run(ui, spec, batch) and not _near(ui, path[-1], 2.5):
         logger.info(f'T06 pl={spec.id}: the flower run stopped')
-        return FAILED
+        return 'fight' if ui.is_field_combat() else FAILED
+    if ui.is_field_combat():
+        # PL10191 17:47 (12-16): the 11025 nest's bird and kibo engaged past flower 5; the walk kept running
+        # through the fight and no chest came.
+        logger.info(f'T06 pl={spec.id}: fighting at the end of the run')
+        return 'fight'
     return _reward(ui, spec)
