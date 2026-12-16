@@ -169,6 +169,10 @@ def _track(markers, position, camera, expected, *, seen=None, pen=None):
             nearest = sorted((math.dist(point, pen[:2]), point) for _, point in visible)
             if nearest[1][0] - nearest[0][0] >= 1.5:
                 return nearest[0][1], None
+            # Live 09:00:02-08 20004: two Dulu 2 m apart, 4.8 and 5.1 m from the last fix and
+            # 8.5 / 9.6 m from the pen; neither rule chose and the herd was lost. Both count:
+            # keep the one nearest the last fix, the most likely to be the one being pushed.
+            return visible[0][1], None
     if not visible and seen and 3 <= math.dist(position, expected[:2]) <= 12:
         # Wave 7b 20112 11:07:37-43: the herded Dulu walked in line with an 18 m one
         # and its marker went behind that disc. A farther marker on the bearing of
@@ -460,13 +464,52 @@ def _observe(ui, expected, reference=None, *, rear_spec=None, seen=None, pen=Non
     return None, None
 
 
-def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=None, pen=None):
+def _closer_look(ui, spec, expected):
+    """Step to 7 m from the last fix, only on two fresh, safe, local frames of the challenge plane."""
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.camps import _close_plate, _protected
+
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(2., count=3)):
+        image = ui.device.image
+        if (getattr(image, 'shape', ()) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                or ui.is_mounted() or ui.is_flying() or ui.is_field_combat() or ui.is_auto_fighting()
+                or ui.is_combo() or enemy_bars(image) or _protected(ui) or _close_plate(image)
+                or not escort_hud(ui)):
+            return False
+        fix = ui.minimap.update(image, rotation=False)
+        if (fix.plane != spec.plane or not fix.local or fix.position is None or fix.camera is None
+                or not (fix.similarity >= .68 and fix.inlier >= .42)):
+            return False
+        sample = image[60:600:8, 150:1100:8]
+        if previous is None or np.count_nonzero(cv2.absdiff(previous, sample).max(axis=2) > 20) < 8:
+            previous = sample.copy()
+            continue
+        here, gap = fix.position, math.dist(fix.position, expected[:2])
+        ui.map_camera = (fix.camera + GotoController.CONE_OFFSET) % 360
+        if gap > 7.5:
+            target = tuple(e + (h - e) * 7. / gap for e, h in zip(expected[:2], here))
+            logger.info(f'T26: no pair after the circle, step from {here} to {target} for a closer look')
+            _step(ui, here, target)
+        else:
+            ui.camera_set(bearing(here, expected), threshold=10, trials=0)
+        return True
+    return False
+
+
+def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=None, pen=None, closer=False):
     hint = None
     for attempt in range(4):
         if budget.reached():
             break
         if rear_spec:
             point, aim = _observe(ui, expected, reference, rear_spec=rear_spec)
+            if point is None and aim is None and closer and not attempt and _closer_look(ui, rear_spec, expected):
+                # Live 10:55:26-29 12054: after a circle round the second Dulu (10 m from
+                # the pen) the strict observation found no pair and the round was dropped.
+                # One step back towards the last fix on a safe fresh frame, then the same
+                # strict reading again.
+                point, aim = _observe(ui, expected, reference, rear_spec=rear_spec)
             if point is None and aim is None:
                 return None
         else:
@@ -858,7 +901,8 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             if animal is False:
                 return False
         if meadow or rear_plan or north or compass:
-            animal = _reacquire(ui, expected, budget, reference, rear_spec=meadow or north or compass or rear_plan[0])
+            animal = _reacquire(ui, expected, budget, reference, rear_spec=meadow or north or compass or rear_plan[0],
+                                **({'closer': True} if last_circle else {}))
             if not animal or budget.reached():
                 return False
         elif animal is None:

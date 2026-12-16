@@ -74,3 +74,11 @@ def test_gold_ring_under_the_lock_button_is_no_lock(monkeypatch):
     assert not dulu.herd_locked(ui)
     monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [(1, 2)])
     assert dulu.herd_locked(ui)
+
+
+def test_two_dulu_side_by_side_keep_the_one_nearest_the_last_fix():
+    here, last, pen = (413.21, 1108.14), (413.55, 1111.29), (412.609, 1124.34)
+    # 20004 09:00:02-08: two 8 m Dulu 2 m apart, 8.5 / 9.6 m from the pen
+    markers = [dulu.ChestIndicator((635, 315), 8), dulu.ChestIndicator((728, 321), 8)]
+    point, _ = dulu._track(markers, here, 14.6, last, seen=True, pen=pen)
+    assert math.dist(point, (414.57, 1116.02)) < .5
