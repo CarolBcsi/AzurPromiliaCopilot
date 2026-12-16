@@ -761,10 +761,50 @@ def _log_missing_hud(ui, spec):
         entry = record.entries.get(spec.to_route_target().key)
     if entry and entry.get('time'):
         minutes = (time.time() - entry['time']) / 60
-        logger.warning(f'T29 pl={spec.id}: no challenge HUD, route record: last visit {entry.get("status")} {minutes:.0f} min ago '
-                       f'({entry.get("fails", 0)} fails in a row)')
+        logger.warning(f'T29 pl={spec.id}: no challenge HUD, route record: last visit {entry.get("status")} '
+                       f'{minutes:.0f} min ago ({entry.get("fails", 0)} fails in a row)')
     else:
         logger.warning(f'T29 pl={spec.id}: no challenge HUD, no earlier visit on record')
+
+
+def peek_bigmap(ui, spec):
+    """
+    No challenge HUD: look at the challenge's marker on the big map and open its card, where a challenge on cooldown
+    or reset may show a timer or another icon. Records both views when the run records frames (ui.capture), logs
+    the card's title. Taps only the marker, closes the map whatever opened.
+
+    Pages:
+        in: page_main
+        out: page_main
+    """
+    from assets.map.bigmap.asset import BIGMAP_DETAIL_CHECK, BIGMAP_MARK_CHECK
+    from module.base.button import ClickButton
+    from tasks.map.bigmap.bigmap import BigmapUnavailable
+
+    capture = getattr(ui, 'capture', None)
+    here = ui.minimap.position
+    try:
+        if not ui.bigmap_plane_set(spec.plane):
+            return
+        prior = ui.bigmap_view_at(spec.plane, here) if here is not None else None
+        point = ui.bigmap_goto(spec.pos[:2], prior=prior, allow_zoom_out=False)
+        if not isinstance(point, tuple):
+            logger.info(f'T29 pl={spec.id}: the big map did not bring the challenge into view')
+            return
+        if callable(capture):
+            capture(f'bigmap_marker_{spec.id}')
+        x, y = (int(round(v)) for v in point)
+        ui.device.click(ClickButton((x - 2, y - 2, x + 3, y + 3), name='BIGMAP_CHALLENGE'))
+        for _ in ui.loop(timeout=3.):
+            if ui.appear(BIGMAP_DETAIL_CHECK) or ui.appear(BIGMAP_MARK_CHECK):
+                break
+        if callable(capture):
+            capture(f'bigmap_detail_{spec.id}')
+        logger.info(f'T29 pl={spec.id}: big map card at the challenge: {ui.bigmap_title()!r}')
+    except BigmapUnavailable as exc:
+        logger.info(f'T29 pl={spec.id}: no big map here, {exc}')
+    finally:
+        ui.ui_goto_main()
 
 
 def _fight_on(ui, bars=True):
@@ -1015,6 +1055,7 @@ def _clear_stronghold(ui, spec):
                 continue
             if missed >= 6:
                 _log_missing_hud(ui, spec)
+                peek_bigmap(ui, spec)
                 return FAILED
             continue
         missed = 0

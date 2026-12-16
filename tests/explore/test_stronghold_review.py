@@ -199,3 +199,25 @@ def test_a_missing_hud_logs_minutes_since_the_last_visit(monkeypatch, caplog):
     assert lines == ['T29 pl=11025: no challenge HUD, route record: last visit failed 125 min ago (2 fails in a row)']
     stronghold._log_missing_hud(SimpleNamespace(), spec)
     assert lines[-1] == 'T29 pl=11025: no challenge HUD, no earlier visit on record'
+
+
+@pytest.mark.parametrize('point', [(640., 360.), None])
+def test_a_missing_hud_looks_at_the_challenge_on_the_big_map(monkeypatch, point):
+    from tasks.explore.minigames.data import minigame_spec
+
+    spec = minigame_spec(11025)
+    ui = Mock()
+    ui.minimap.position = (-74.8, 559.0)
+    ui.bigmap_plane_set.return_value = True
+    ui.bigmap_goto.return_value = point
+    ui.loop.side_effect = lambda **kw: range(2)
+    ui.bigmap_title.return_value = '奇波群落'
+    stronghold.peek_bigmap(ui, spec)
+    ui.bigmap_goto.assert_called_once()
+    assert ui.bigmap_goto.call_args.args[0] == spec.pos[:2]
+    if point:
+        assert [c.args[0] for c in ui.capture.call_args_list] == ['bigmap_marker_11025', 'bigmap_detail_11025']
+        ui.device.click.assert_called_once()
+    else:
+        ui.device.click.assert_not_called()
+    ui.ui_goto_main.assert_called_once()
