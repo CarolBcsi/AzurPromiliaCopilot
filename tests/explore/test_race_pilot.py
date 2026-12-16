@@ -24,7 +24,7 @@ class Rider:
 
     def __init__(self, clock, pl, *, climb=6.5, dive=6.5, run=11., walk=4., turn=110., lag=.15,
                  frames=(.4,), pickup=1.6, seed=0, miss_first=False, eye=0., pitch=7.5, noise=.3,
-                 misread=0., held=False, wall=None, flip=None, glide=0., wide=None):
+                 misread=0., held=False, wall=None, flip=None, glide=0., wide=None, cone=0.):
         self.clock = clock
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.climb, self.dive, self.run_speed, self.walk_speed = climb, dive, run, walk
@@ -38,6 +38,8 @@ class Rider:
         # PL20116 08:25:07-08:26:22: pushed more than 30 degrees off the view, the mount turned at
         # this rate only, degrees per second, along the view it turned at once
         self.wide = wide
+        # PL20039 08:19-08:20: the minimap cone read up to this far off the view, degrees, drifting
+        self.cone, self.cone_error = cone, 0.
         # The cone read 180 degrees off for frames flip[0] to flip[1]
         self.flip = flip
         # PL10041: a tree canopy, (x, z, radius, top), that stops planar motion under its top
@@ -164,7 +166,9 @@ class Rider:
     # Readings
     def fix(self, image, rotation=False):
         noise = self.random.uniform(-self.noise, self.noise), self.random.uniform(-self.noise, self.noise)
-        camera = self.view
+        if self.cone:
+            self.cone_error = max(-self.cone, min(self.cone, self.cone_error + self.random.uniform(-8., 8.)))
+        camera = (self.view + self.cone_error) % 360
         if self.flip is not None and self.flip[0] <= self.frame < self.flip[1]:
             camera = (camera + 180.) % 360
         if self.random.random() < self.misread:
@@ -394,6 +398,14 @@ def test_pilot_collects_every_seed_on_a_mount_that_glides_when_released(fly, pl)
 def test_pilot_collects_every_seed_on_a_mount_that_turns_slowly_off_the_view(fly, pl):
     # PL20116 08:25:07-08:26:22: pushed 90 degrees off the view the mount circled orb 4 at 13-37 m
     rider, result, _ = fly(pl, wide=26., seed=pl)
+    assert result
+    assert rider.count == len(rider.course.seeds)
+
+
+@pytest.mark.parametrize('pl', ALL_COURSES)
+def test_pilot_steers_by_the_marker_with_the_cone_off_the_view(fly, pl):
+    # PL20039 08:19-08:20: the cone read 4-42 degrees off the view the marker showed
+    rider, result, _ = fly(pl, cone=25., seed=pl)
     assert result
     assert rider.count == len(rider.course.seeds)
 

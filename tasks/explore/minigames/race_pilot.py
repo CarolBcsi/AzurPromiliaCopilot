@@ -141,6 +141,10 @@ def vertical_gap(metres, planar):
     return math.sqrt(max(0., low)), math.sqrt(high)
 
 
+# Largest climb or dive rate believed, m/s
+RATE_MAX = 12.
+
+
 class Altitude:
     """
     Rider height from dead reckoning with the flight buttons, anchored at every pickup and
@@ -196,8 +200,8 @@ class Altitude:
         det = a11 * a22 - a12 * a12
         if det <= 0:
             return
-        self.climb = min(12., max(3., (b1 * a22 - a12 * b2) / det))
-        self.dive = min(12., max(3., (a11 * b2 - a12 * b1) / det))
+        self.climb = min(RATE_MAX, max(3., (b1 * a22 - a12 * b2) / det))
+        self.dive = min(RATE_MAX, max(3., (a11 * b2 - a12 * b1) / det))
 
     def calibrate(self, marker, forward, seed):
         """
@@ -263,6 +267,8 @@ class Altitude:
                 low = min(high, max(low, 1.))
             under = (target - high, target - low)
             over = (target + low, target + high)
+            # A side read off the screen, not guessed from the range's trend, can teach the rates
+            seen = side is not None
             if side is None:
                 side = self._trend(seed, (low + high) / 2)
             if side is None:
@@ -275,7 +281,7 @@ class Altitude:
             # The seed is on the other side of the estimate: at least level with it
             self.height = target
         if side is not None and bounds is not None:
-            self._learn_rate()
+            self._learn_rate(seen)
         return self.height - before
 
     def _trend(self, seed, gap):
@@ -300,18 +306,21 @@ class Altitude:
             return None
         return 1 if above < below else -1
 
-    def _learn_rate(self):
+    def _learn_rate(self, seen=True):
         """
         PL20118 17:23:18-24:00: by orb 2 every held climb or dive overshot 20 m at the default
         6.5 m/s, and no pickup came to fit the rates. Two confident readings around a move in one
         direction compare the measured change with the dead-reckoned one.
         """
-        if self.measured is not None:
+        # PL20116 and PL20118 10:38-10:43: sides guessed wrongly from the trend booked 40 m swings as
+        # moves and drove both rates to 20 m/s against a true 6.5, every press then fell short.
+        # Learn from sides seen on screen only, a quarter at a time, within the fit's bounds.
+        if self.measured is not None and seen:
             change = self.height - self.measured
             if self.moved_up >= 4. and not self.moved_down and change > 0:
-                self.climb = min(20., max(3., self.climb * math.sqrt(min(4., max(.25, change / self.moved_up)))))
+                self.climb = min(RATE_MAX, max(3., self.climb * min(1.25, max(.8, change / self.moved_up))))
             elif self.moved_down >= 4. and not self.moved_up and change < 0:
-                self.dive = min(20., max(3., self.dive * math.sqrt(min(4., max(.25, -change / self.moved_down)))))
+                self.dive = min(RATE_MAX, max(3., self.dive * min(1.25, max(.8, -change / self.moved_down))))
         self.measured = self.height
         self.moved_up = self.moved_down = 0.
 
@@ -507,6 +516,29 @@ class Pilot:
     def _release(self):
         self.stick.release()
         self._set_vertical(0)
+
+    def _marker_camera(self, here, seed, marker, camera):
+        """
+        The view's yaw from where the seed's marker sits on screen, the camera CAMERA_BACK behind the
+        rider. PL20039 08:19-08:20: the minimap cone was 4-42 degrees off it, and orbs went by 3-6 m
+        aside on the way in.
+
+        Returns:
+            float | None: Yaw in degrees, None unless the marker is in view well in front
+        """
+        if marker.edge is not None or marker.metres is None or math.dist(here, seed[:2]) < 2.5:
+            return None
+        yaw = camera
+        for _ in range(4):
+            rad = math.radians(yaw)
+            eye = here[0] - CAMERA_BACK * math.sin(rad), here[1] - CAMERA_BACK * math.cos(rad)
+            towards = bearing(eye, seed)
+            if abs(angle_diff(towards, yaw)) > 60.:
+                return None
+            yaw = (towards - math.degrees(math.atan((marker.x - 640) / FOCAL))) % 360
+        if abs(angle_diff(yaw, camera)) > 45.:
+            return None
+        return yaw
 
     def _pick(self, markers, here, seed, camera):
         """The seed's marker: a printed range that fits the planar distance, near the expected column."""
@@ -867,6 +899,11 @@ class Pilot:
                 # Far off the range adds little to the row, read it on every other frame only
                 ranged = planar <= self.RANGE_NEAR or self.unread % 2 == 0
                 marker = self._pick(read_markers(ui.device.image, ranged=ranged), here, seed, camera)
+                seen = None if marker is None else self._marker_camera(here, seed, marker, camera)
+                if seen is not None:
+                    # Steer by the marker: the view's yaw it shows beats the cone's
+                    camera = self.camera.camera = seen
+                    stick.camera = (camera + GotoController.CONE_OFFSET) % 360
                 # Along the camera's view, negative behind the rider
                 forward = planar * math.cos(math.radians(angle_diff(bearing(here, seed), camera)))
                 if (marker is not None and self.picked is not None and now - self.picked <= .8
