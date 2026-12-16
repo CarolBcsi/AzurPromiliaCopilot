@@ -54,7 +54,20 @@ def test_a_walk_that_settles_just_short_of_the_start_takes_one_more_short_walk()
     ui.minimap = SimpleNamespace(update=lambda *a, **k: next(fixes))
     after = ret._to_start(ui, minigame_spec(11020), fix)
     assert after.position == ret.START
-    assert [c.kwargs['threshold'] for c in ui._mg_move_to.call_args_list] == [.4, .3]
+    assert [c.kwargs['threshold'] for c in ui._mg_move_to.call_args_list] == [.4, .4]
+
+
+def test_a_walk_stuck_further_off_the_start_walks_again():
+    # 12-16 16:34:27: the walk stuck after 2 s, the settled fix 1.8 m off START, and the plain walk under the branch
+    # followed. Walk again from there.
+    ui, fix = _ui((124.45, -363.28))
+    off = SimpleNamespace(position=(122.86, -361.87), plane=100000, local=True)
+    at = SimpleNamespace(position=ret.START, plane=100000, local=True)
+    fixes = iter([off] * 3 + [at] * 3)
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: next(fixes))
+    after = ret._to_start(ui, minigame_spec(11020), fix)
+    assert after.position == ret.START
+    assert ui._mg_move_to.call_count == 2
 
 
 def test_the_claim_never_runs_over_the_branch_within_reach_of_the_jump_start(monkeypatch):

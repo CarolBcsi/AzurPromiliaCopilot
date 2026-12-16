@@ -364,6 +364,12 @@ class _Edge:
         # extra movement and reserve room for the release and coast.
         if all(ENEMY_TOP_BAR_Y < b.y < 300 and b.h <= FAR_BAR_HEIGHT for b in bars):
             if not room:
+                if self.pid == 20091:
+                    # 12-16 16:32:51: the Lv.60 pack was going down under the Lv.70 squad when its bars read far
+                    # 10 m out from the spawns, and the encounter was stopped. The pack attacks: stand and let it
+                    # come instead of stepping after it. _check above still keeps the fight on the upper floor
+                    ui.control_release()
+                    return True
                 raise PursuitStopped('insufficient room for the next displacement')
             if fix.camera is None or not math.isfinite(fix.camera):
                 raise PursuitStopped('unknown pursuit heading')
