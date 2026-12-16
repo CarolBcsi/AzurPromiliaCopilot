@@ -19,9 +19,10 @@ from tasks.explore.minigames.mole_sight import FOCAL, MOUND_FROM_QUESTION, PLAYE
 from tasks.map.control.joystick import CONTACT_JOYSTICK, DASH_BUTTON, JOYSTICK_CENTER, RADIUS_RUN, angle_to_point
 from tasks.map.control.waypoint import MotionModel
 
-# A hole to watch from the stance: close enough to reach within the time left after the second sighting,
-# inside the view and with its question mark clear of the character
-NEAR, FAR = 1.8, 6.
+# A hole to watch from the stance: within the reach a round can learn (REACH - STOP_SHORT + STOP_MAX), inside the
+# view and with its question mark clear of the character. Out to 6 m the stances watched 2-3 holes (12056 3 of 8);
+# out to 7.3 m 12055 and 12056 watch 4, 20267 and 20268 3.
+NEAR, FAR = 1.8, 7.3
 # A strike leaves after the first reading and runs 4.25 m/s with a dash; a 2 s mole 7.2 m off was gone
 # (12055 10:05:40, MISS). 20505 09:09: the stance watched two holes at 5.9 and 6.2 m, their moles showed four times
 # in 25 s and were never run at under the 5.5 m used then; the strikes from 4.5-5.3 m scored at 20267.
@@ -59,8 +60,14 @@ class Stance:
 
 
 def _worth(dist):
-    """A hole within 5 m can be reached after its second sighting, a farther one less and less often."""
-    return np.where(dist <= 5., 1., np.maximum(.2, 1. - (dist - 5.) * .25))
+    """
+    A hole within the first reach counts in full, a farther one only once the round has learnt a longer reach.
+
+    Every hole counts alike: the blueprint draws the hole of each pop from a shuffled list of all of them
+    (PlayableRandomList holeRandomList), and the recordings only saw the holes the stances watched, so counting
+    their pops would keep the stance where it was.
+    """
+    return np.where(dist <= REACH, 1., .6)
 
 
 def _views(here, floor, holes):
