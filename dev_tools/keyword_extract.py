@@ -1554,6 +1554,19 @@ class Generator:
             gear.add('GearQuality', kwargs['name'], comment=kwargs['cn'], **kwargs)
         return [talent, gear]
 
+    def gen_bag(self):
+        """The boxes the bag opens (tasks/bag): their item type, use type, bag tab and what each gives"""
+        module = self.module('bag', 'box', ['GiftBox'])
+        for row in sorted(self.optional('gift_boxes'), key=lambda r: _int(r['id'])):
+            ident = _int(row['id'])
+            contents = tuple(_ref(e) for e in row['contents'] if e.get('parsed', True))
+            self.use(contents + (('common_item', ident, None),))
+            kwargs = self.kw(row, 'GiftBox', ident)
+            kwargs.update(type=row['type'] or 0, use_type=row['use_type'] or 0, bag=row['bag'] or 0,
+                          sub_tab=row['sub_tab'] or 0, contents=contents)
+            module.add('GiftBox', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('bag', [module])
+
     def gen_doors(self):
         """Doors between scenes (scene_doors) and the points quests and doors move the player to (scene_points)"""
         planes = {_int(r['id']): r for r in self.data.load('world_planes')}
@@ -1747,6 +1760,7 @@ class Generator:
         self.gen_codex()
         self.gen_shop()
         self.gen_grow()
+        self.gen_bag()
         self.gen_story()
         self.gen_items()
         index = {'source': self.data.version, 'icons': dict(sorted(self.map_icon_index.items()))}
