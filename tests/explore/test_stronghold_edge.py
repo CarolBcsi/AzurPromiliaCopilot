@@ -279,3 +279,24 @@ def test_20091_uses_the_west_stand_only_for_the_original_west_guard(monkeypatch)
     ui._mg_move_to.assert_called_once_with(101000, edge.WEST_STAND, threshold=.4, allow_fly=False, timeout=20.)
     ui.field_fight.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+def test_20091_far_pack_beyond_the_room_holds_instead_of_stopping(monkeypatch):
+    # 12-16 16:32:51: the Lv.60 pack was going down when its bars read far, 10 m out from the spawns, and the
+    # encounter was stopped. On the upper floor the hold stands still: no step after the pack, no stop.
+    ui, spec = _session(monkeypatch, (654.31, 1083.3), pid=20091)
+    assert edge.upper_arrival(ui, spec)
+    ui.device.has_cached_screenshot.return_value = True
+    ui.is_combo.return_value = True
+    held = []
+
+    def fight(**kw):
+        ui.current.position = (652., 1089.5)
+        held.append(ui._mg_camp_pursuit.hold(ui, [EnemyBar(857, 236, 56, 2)]))
+        return 'timeout'
+
+    ui.field_fight.side_effect = fight
+    assert edge.guard_bout(ui, spec, 24.) == 'timeout'
+    assert held == [True]
+    ui.joystick_hold.assert_not_called()
+    ui.control_release.assert_called()

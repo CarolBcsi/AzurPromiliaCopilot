@@ -317,13 +317,14 @@ def _to_start(ui, spec, fix):
     if y is None:
         return fix
     logger.info(f'T29 pl=11020: walk to the jump start {START} from {fix.position}')
-    for threshold in (.4, .3):
+    for threshold in (.4, .4, .3):
         ui._mg_move_to(spec.plane, (*START, y), threshold=threshold, speed='walk', allow_fly=False, timeout=20.)
         ui._mg_settle(.6)
         fix = _settled_fix(ui)
         # 11:53:48: the walk ended at (122.87, -363.9) but the settled fix was not within .45 m, and the plain walk
-        # under the branch followed. A second, shorter walk from close by settles it
-        if fix.position is None or math.dist(fix.position, START) <= .45 or math.dist(fix.position, START) > 1.5:
+        # under the branch followed. 12-16 16:34:27 the walk stuck after 2 s and the fix was 1.8 m off: walk again
+        # from wherever it stopped, the plain walk under the branch never reaches the nest
+        if fix.position is None or math.dist(fix.position, START) <= .45 or math.dist(fix.position, START) > START_FROM:
             break
     logger.info(f'T29 pl=11020: at {fix.position} after the walk to the jump start')
     return fix

@@ -173,6 +173,8 @@ def test_20322_first_contact_uses_the_normal_three_bouts(sighting, monkeypatch, 
     from tasks.explore.minigames import stronghold_edge
 
     ui, spec, fix = sighting
+    # Short encounters: none of these bouts ends with the fight still on screen
+    monkeypatch.setattr(stronghold, '_fight_on', lambda ui: False)
     ui.states = states
     observations = ui.loop.side_effect
     ui.loop.side_effect = lambda **kw: range(10) if kw['timeout'] == 220. else observations(**kw)
