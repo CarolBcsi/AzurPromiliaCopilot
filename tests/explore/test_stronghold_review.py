@@ -184,3 +184,18 @@ def test_an_attacker_at_the_nest_after_all_groups_is_fought_then_claimed(monkeyp
     assert stronghold.clear_stronghold(ui, spec) == ('done' if result == 'win' else SKIP)
     bout.assert_called_once()
     assert stronghold._claim.call_count == (2 if result == 'win' else 1)
+
+
+def test_a_missing_hud_logs_minutes_since_the_last_visit(monkeypatch, caplog):
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.route.record import RouteRecord
+
+    spec = minigame_spec(11025)
+    record = RouteRecord.__new__(RouteRecord)
+    record.entries = {spec.to_route_target().key: {'status': 'failed', 'time': time.time() - 125 * 60, 'fails': 2}}
+    lines = []
+    monkeypatch.setattr(stronghold.logger, 'warning', lines.append)
+    stronghold._log_missing_hud(SimpleNamespace(_active_route_record=record), spec)
+    assert lines == ['T29 pl=11025: no challenge HUD, route record: last visit failed 125 min ago (2 fails in a row)']
+    stronghold._log_missing_hud(SimpleNamespace(), spec)
+    assert lines[-1] == 'T29 pl=11025: no challenge HUD, no earlier visit on record'

@@ -748,6 +748,25 @@ def _rock_reward_approach(ui, spec, target, deadline):
     return time.monotonic() < deadline
 
 
+def _log_missing_hud(ui, spec):
+    """
+    PL11025 12-16 20:29: no challenge HUD on the bank where it read 0/2 at 18:20, the visit before failed and was
+    left by teleport. Log how long ago this challenge's last visit ended, to tell a cooldown from another cause.
+    """
+    from tasks.map.route.record import RouteRecord
+
+    record = getattr(ui, '_active_route_record', None)
+    entry = None
+    if isinstance(record, RouteRecord):
+        entry = record.entries.get(spec.to_route_target().key)
+    if entry and entry.get('time'):
+        minutes = (time.time() - entry['time']) / 60
+        logger.warning(f'T29 pl={spec.id}: no challenge HUD, route record: last visit {entry.get("status")} {minutes:.0f} min ago '
+                       f'({entry.get("fails", 0)} fails in a row)')
+    else:
+        logger.warning(f'T29 pl={spec.id}: no challenge HUD, no earlier visit on record')
+
+
 def _fight_on(ui, bars=True):
     """
     A fresh screenshot still shows the fight: field combat or a combo with an enemy bar.
@@ -995,6 +1014,7 @@ def _clear_stronghold(ui, spec):
                 first_miss = None
                 continue
             if missed >= 6:
+                _log_missing_hud(ui, spec)
                 return FAILED
             continue
         missed = 0
