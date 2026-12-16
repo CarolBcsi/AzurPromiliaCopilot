@@ -265,9 +265,13 @@ def _waterfall_guards(ui, spec, cage, engaged, timeout):
         nonlocal last
         if previous is not None:
             previous(image, fix)
-        if (fix.plane != spec.plane or not fix.local or fix.position is None
-                or fix.similarity < .68 or fix.inlier < .42 or not _rescue_frame(image)):
+        if fix.plane != spec.plane:
             raise _CageBoundary
+        # 10:00:07: the cage fight stopped as 'near the waterfall or rescue lost' at the cage itself. A cut-in hides
+        # the rescue HUD and skill effects spoil single fixes; only a confident fix can end the fight.
+        if (not fix.local or fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                or not _rescue_frame(image)):
+            return
         x, z = fix.position
         # The dry approach reaches 14 m south of the cage. On its north
         # side the same distance is already in the gorge below the fall.

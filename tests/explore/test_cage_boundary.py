@@ -45,7 +45,8 @@ def waterfall(monkeypatch):
     return ui, spec, cage
 
 
-@pytest.mark.parametrize('bad', ['chase', 'sparse', 'gorge', 'distant', 'lost_hud', 'wrong_plane', 'global'])
+# 10:00:07: a lost rescue HUD (cut-in) or an unconfident fix no longer ends the fight; see the test below.
+@pytest.mark.parametrize('bad', ['chase', 'sparse', 'gorge', 'distant', 'wrong_plane'])
 @pytest.mark.parametrize('returning', [False, True])
 def test_20401_stops_at_boundary_and_never_restarts_fight(waterfall, bad, returning):
     ui, spec, cage = waterfall
@@ -151,3 +152,21 @@ def test_20401_observer_is_local_to_this_cn_encounter(waterfall, monkeypatch, ca
     else:
         assert escort._cage_encounter(ui, spec, cage, engaged=False) is None
     assert ui.minimap.observer is old
+
+
+@pytest.mark.parametrize('bad', ['lost_hud', 'global'])
+def test_20401_cut_in_or_unconfident_fix_keeps_the_fight(waterfall, bad):
+    ui, spec, cage = waterfall
+
+    def fight(**kw):
+        if bad == 'lost_hud':
+            ui.rescue = False
+            ui.step(ui.here)
+        else:
+            ui.minimap.observer(ui.device.image, SimpleNamespace(
+                plane=spec.plane, position=ui.here, local=False, similarity=.95, inlier=.75))
+        return 'win'
+
+    ui.field_fight.side_effect = fight
+    escort._cage_encounter(ui, spec, cage, engaged=True, returning=True)
+    ui.field_fight.assert_called_once()
