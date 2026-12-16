@@ -110,3 +110,34 @@ def test_an_overshoot_under_the_seed_never_taps_before_the_lift(monkeypatch, clo
     result = chick._pick_up(ui, spec, target, 25, 13, 250.5, chick.Timer(150).start(), via=[LIFT],
                             remaining=[p for p in seeds if p[2] > 257], lift_at=LIFT)
     assert clicks == [LIFT] and result == 14
+
+
+def test_an_odd_tap_count_folds_before_the_lift(monkeypatch, clock):
+    # Live 20:06:03-12: one earlier tap left the chick flying under the canopy, the lift tap folded it.
+    from tests.explore.test_minigame_chick import _transformed
+
+    ui = _transformed()
+    ui._mg_chick_taps = 1
+    spec, seeds = _seeds()
+    target = next(p for p in seeds if p[:2] == MIDDLE)
+    fix = ui.minimap.update.return_value
+    fix.plane, fix.position, fix.camera = 101000, LIFT, 57.
+    clicks = []
+
+    def frames(**kw):
+        for _ in range(60):
+            clock.tick(.4)
+            yield None
+
+    def pulse(device, heading, ms):
+        clock.tick(ms / 1000)
+        if len(clicks) >= 2:
+            fix.position = (89.74, 705.13)
+
+    ui.loop.side_effect = frames
+    ui.device.click.side_effect = lambda button: clicks.append(button)
+    monkeypatch.setattr(chick, 'walk_pulse', pulse)
+    monkeypatch.setattr(chick, '_score', lambda *_: 14 if fix.position == (89.74, 705.13) else 13)
+    result = chick._pick_up(ui, spec, target, 25, 13, 250.5, chick.Timer(150).start(), via=[LIFT],
+                            remaining=[p for p in seeds if p[2] > 257], lift_at=LIFT)
+    assert clicks == [chick.CHICK_FLIGHT] * 2 and ui._mg_chick_taps == 3 and result == 14

@@ -557,9 +557,16 @@ def _can_cut_corner(spec, here, following):
     return True
 
 
+def _taps(ui):
+    """Flight taps since the course started. The button looks the same in flight and on foot, it toggles."""
+    taps = getattr(ui, '_mg_chick_taps', 0)
+    return taps if isinstance(taps, int) else 0
+
+
 def _flight(ui):
     ui.device.click(CHICK_FLIGHT)
     ui._mg_chick_flew = True
+    ui._mg_chick_taps = _taps(ui) + 1
 
 
 def _phases(ui, seconds, lifted):
@@ -838,6 +845,14 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                     # PL20011: lift on open ground, then only strides in the air (chick_pergola).
                     if budget.reached() or not ui.appear(CHICK_FLIGHT):
                         return None
+                    if _taps(ui) % 2:
+                        # Live 20:06:12: an odd tap count left the chick in flight under the
+                        # canopy, so the lift folded it. Fold first, then lift from the ground.
+                        logger.info(f'T05 pl={spec.id}: {_taps(ui)} taps so far, fold before the lift')
+                        _flight(ui)
+                        last = None
+                        settling = Timer(1.2).start()
+                        continue
                     logger.info(f'T05 pl={spec.id}: lift in the open at {fix.position} for {target}')
                     waypoints.pop(0)
                     _flight(ui)
@@ -979,6 +994,8 @@ def _collect(ui, spec, seeds):
 
     budget = Timer(150).start()
     total = len(seeds)
+    # The course starts on foot
+    ui._mg_chick_taps = 0
     camera_check = market_camera(ui, spec, total)
     height = spec.pos[2]
     deferred = set()
