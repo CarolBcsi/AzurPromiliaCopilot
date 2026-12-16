@@ -31,10 +31,11 @@ from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.combat.enemy import enemy_bars
-from tasks.combat.field import FIGHT_LOCKON
+from tasks.combat.field import FIGHT_LOCKON, KIBO_GUARD_HUD
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.cloud_readings import StableDigits
+from tasks.kibo.plate import kibo_plates
 from tasks.explore.minigames.mole_sight import question_left, screen_angle, visible_moles
 from tasks.explore.minigames.mole_stance import (
     REACH, STOP_MAX, STOP_SHORT, run_and_strike, run_pulse, stance_for, strike_tap)
@@ -103,6 +104,21 @@ def _clock_sample(image, limit):
     minutes, seconds, hundredths = map(int, text.split(':'))
     left = minutes * 60 + seconds + hundredths / 100
     return left if 0 < left <= limit else None
+
+
+# Plates are searched in this band around the character during a round, the buttons right of it left out
+PLATE_BAND = (250, 90, 1030, 600)
+PLATE_EVERY = 2.
+PLATE_RECHECK = .6
+# A minimap fix holds this long while no input was sent
+FIX_HOLD = 1.
+
+
+def _plates_near(image):
+    """Kibo plates in the band around the character, none on the button cluster (FieldCombat.field_kibo_plates)."""
+    x1, y1, x2, y2 = KIBO_GUARD_HUD
+    return [plate for plate in kibo_plates(image, area=PLATE_BAND)
+            if not (x1 <= plate.icon[0] <= x2 and y1 <= plate.icon[1] <= y2)]
 
 
 def _protected(ui):
@@ -520,23 +536,41 @@ class _Reach:
 
 
 class _Pace:
-    """Seconds each frame of the running round took to read, from the frame to its decision, logged at the end."""
+    """
+    Where a frame of the running round goes, logged when it ends: the screenshot (from the end of one frame's
+    decision to the start of the next) and the reading (from the frame to its decision).
+    """
 
     def __init__(self, spec):
         self.spec = spec
-        self.spent = []
+        self.capture = []
+        self.read = []
+
+    def frames(self, loop):
+        """`loop` with the time between the end of one frame and the start of the next recorded."""
+        end = None
+        for state in loop:
+            if end is not None:
+                self.capture.append(time.monotonic() - end)
+            yield state
+            end = time.monotonic()
 
     def add(self, start):
-        self.spent.append(time.monotonic() - start)
+        self.read.append(time.monotonic() - start)
+
+    @staticmethod
+    def _summary(spent):
+        spent = sorted(spent)
+        n = len(spent)
+        return (f'median {spent[n // 2]:.2f}s, 90% {spent[min(n - 1, n * 9 // 10)]:.2f}s, max {spent[-1]:.2f}s, '
+                f'{sum(t > 1. for t in spent)} over 1 s')
 
     def report(self):
-        if not self.spent:
+        if not self.read:
             return
-        spent = sorted(self.spent)
-        n = len(spent)
-        logger.info(f'T24 pl={self.spec.id}: {n} frames read in median {spent[n // 2]:.2f}s, '
-                    f'90% {spent[min(n - 1, n * 9 // 10)]:.2f}s, max {spent[-1]:.2f}s, '
-                    f'{sum(t > 1. for t in spent)} over 1 s')
+        capture = self._summary(self.capture) if self.capture else '-'
+        logger.info(f'T24 pl={self.spec.id}: {len(self.read)} frames read in {self._summary(self.read)}; '
+                    f'screenshots {capture}')
 
 
 def _play(ui, spec, holes, stance=None):
@@ -574,11 +608,14 @@ def _rounds(ui, spec, holes, stance, pace):
     landing = None
     plate = False
     plates_due = 0.
+    # The last minimap fix and until when it holds, cleared by every input
+    held = None
+    fix_due = 0.
     next_sample = time.monotonic() + 4.
     clock = None
     end_frames = 0
     # The panel shows up to 10 s after the clock ends, the round started a few seconds before this
-    for _ in ui.loop(skip_first=False, timeout=limit + 20):
+    for _ in pace.frames(ui.loop(skip_first=False, timeout=limit + 20)):
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_field_combat():
             return FAILED
         if not _round_hud(ui, spec):
@@ -633,8 +670,12 @@ def _rounds(ui, spec, holes, stance, pace):
             next_sample = now + 4.
             clock = _check_countdown(ui, limit, now, clock)
         image = ui.device.image
-        # The arrow is not needed here: 59 ms instead of 316 ms on the 12055 16:11 frames
-        fix = ui.minimap.update(image, rotation=False)
+        # The arrow is not needed here: 59 ms instead of 316 ms on the 12055 16:11 frames. Standing still between
+        # inputs, the place and the cone stay: keep the fix for up to a second (109 ms a read on 12056 frames).
+        if held is None or now >= fix_due:
+            held = ui.minimap.update(image, rotation=False)
+            fix_due = now + FIX_HOLD
+        fix = held
         if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or fix.camera is None
                 or not getattr(fix, 'local', True) or getattr(fix, 'plane', spec.plane) != spec.plane):
             continue
@@ -645,10 +686,12 @@ def _rounds(ui, spec, holes, stance, pace):
             landing = None
         if ui.field_special_kibo() is not None or _close_plate(image):
             return SKIP
-        # The plate search took 262 ms a frame (12055 16:11, a frame every 0.5-0.8 s): look every 0.6 s
+        # The plate search took 262 ms a frame (12055 16:11), 123 ms on 12056 18:42 with a frame every 0.6-0.8 s.
+        # Look in the band around the character every 2 s, again after 0.6 s while one shows; a special kibo or a
+        # close ring still ends the round on sight.
         if now >= plates_due:
-            plate = bool(ui.field_kibo_plates())
-            plates_due = now + .6
+            plate = bool(_plates_near(image))
+            plates_due = now + (PLATE_RECHECK if plate else PLATE_EVERY)
         # PL12055 01:53: a firefly in the night forest matched the plate icon at .70-.72 for about a second and
         # ended the round. 16:11: two seconds after a strike, among slash effects and a red -2, an enemy, mount
         # or flight check fired once and ended a running round. Hold every input while one shows, end the round
@@ -674,6 +717,7 @@ def _rounds(ui, spec, holes, stance, pace):
                 if releases < 2:
                     logger.info(f'T24 pl={spec.id}: target lock for 2 s with nothing in view, releasing it')
                     ui.field_tap(FIGHT_LOCKON)
+                    fix_due = 0.
                     releases += 1
                     locked = now
                     continue
@@ -741,6 +785,7 @@ def _rounds(ui, spec, holes, stance, pace):
             landing = hole
             cone.reset()
             hold.away()
+            fix_due = 0.
             gone, facing, gap, seen = _look_before_tap(ui, spec, hole, mesh)
             if gone:
                 continue
@@ -750,6 +795,7 @@ def _rounds(ui, spec, holes, stance, pace):
             continue
         if time.monotonic() - now <= .55 and hold.step(ui, spec, fix.position, camera):
             cone.reset()
+            fix_due = 0.
     return FAILED
 
 

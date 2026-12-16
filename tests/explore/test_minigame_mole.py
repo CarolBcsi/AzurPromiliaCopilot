@@ -317,6 +317,7 @@ def test_midgame_guards_prevent_a_strike(monkeypatch, bad):
         ui.field_special_kibo = lambda: ('shiny',)
     elif bad == 'plate':
         ui.field_kibo_plates = lambda: [object()]
+        monkeypatch.setattr(mole, '_plates_near', lambda image: [object()])
     elif bad == 'enemy':
         monkeypatch.setattr(mole, 'enemy_bars', lambda _: [object()])
     elif bad == 'lock':
@@ -338,7 +339,7 @@ def test_a_passing_plate_holds_inputs_a_staying_one_ends_the_round(monkeypatch, 
     """PL12055 01:53: a firefly read as a kibo plate for about a second."""
     ui, spec, holes, fix = _playback(monkeypatch, [0] * 10)
     frame = iter(range(100))
-    ui.field_kibo_plates = lambda: [object()] if ui.i <= last else []
+    monkeypatch.setattr(mole, '_plates_near', lambda image: [object()] if ui.i <= last else [])
 
     original = ui.loop
 
@@ -732,3 +733,28 @@ def test_complete_panel_waits_for_its_stars_and_counts_the_score(monkeypatch):
     # The panel came at 1.35 s; no exit before 3 s of it, then 6/10 counts as two stars (tiers 3, 6)
     assert clicked and clicked[0] >= 1.35 + 3.
     collect.assert_called_once_with(ui, spec, gold=False)
+
+
+def test_round_frames_search_plates_every_2_s_and_hold_the_fix_while_still(monkeypatch):
+    """12056 18:42: frames 0.6-0.8 s apart; plates took 123 ms and the minimap 109 ms of each."""
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 12, [None] * 12)
+    searched, updates = [], []
+    monkeypatch.setattr(mole, '_plates_near', lambda image: searched.append(1) or [])
+    ui.minimap.update = lambda *a, **k: updates.append(1) or fix
+    seen = []
+    monkeypatch.setattr(mole.logger, 'info', lambda text: seen.append(text))
+    assert mole._play(ui, spec, holes) == FAILED
+    # 12 frames 0.45 s apart over 4.95 s, no input: plates at 0, 2.25 and 4.5 s, the fix at 0, 1.35, 2.7, 4.05 s
+    assert len(searched) == 3
+    assert len(updates) == 4
+    assert any('12 frames read in median' in t and 'screenshots median' in t for t in seen)
+
+
+def test_an_input_drops_the_held_fix(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 4)
+    updates = []
+    ui.minimap.update = lambda *a, **k: updates.append(1) or fix
+    assert mole._play(ui, spec, holes) == FAILED
+    # A strike on frame 0 (its look reads the minimap too), the next frame reads it again; frame 2 holds it
+    assert mole.run_and_strike.call_count == 2
+    assert len(updates) >= 5
