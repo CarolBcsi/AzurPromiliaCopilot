@@ -375,7 +375,7 @@ class Generator:
             )
             module.add('DailyDungeon', kwargs['name'], comment=f'{kwargs["cn"]} / {_cn(top, "tab_name")}', **kwargs)
         # 主线委托: chapters and stages
-        quest = self.module('dungeon', 'main_quest', ['MainQuestChapter', 'MainQuestStage'])
+        quest = self.module('dungeon', 'main_quest', ['MainQuestChapter', 'MainQuestStage', 'MainQuestStar'])
         for row in sorted(self.data.load('main_quest_chapters'), key=lambda r: (r['sort'], _int(r['id']))):
             kwargs = self.kw(row, 'MainQuestChapter', _int(row['id']))
             kwargs.update(label=(row['label'] or {}).get('zh-CN', ''), sort=row['sort'],
@@ -387,6 +387,11 @@ class Generator:
                           stamina=_int(row['cost'][0]['amount']), dungeon_id=_int(row['dungeon_id']),
                           unlock=row['unlock'] or '')
             self.with_elements(kwargs, self.stage_elements(row['dungeon_id']))
+            rewards = row.get('star_rewards') or []
+            kwargs['stars'] = tuple(
+                _Call('MainQuestStar', dict(condition=task['condition'], text=_cn(task, 'text'),
+                                            reward=self.use(_refs(rewards[n] if n < len(rewards) else ()))))
+                for n, task in enumerate(row.get('star_tasks') or ()))
             quest.add('MainQuestStage', kwargs['name'], comment=f'{row["code"]} {kwargs["cn"]}', **kwargs)
         self.finish('dungeon', [tab_module, module, quest])
 
