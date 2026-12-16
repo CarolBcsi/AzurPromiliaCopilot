@@ -80,3 +80,33 @@ def test_no_tap_under_the_roof_once_up(monkeypatch, clock):
     assert chick._pick_up(ui, spec, target, 25, 14, 258.46, chick.Timer(150).start(),
                           remaining=[target]) is None
     ui.device.click.assert_not_called()
+
+
+def test_an_overshoot_under_the_seed_never_taps_before_the_lift(monkeypatch, clock):
+    # Live 20:06:01-12: a 1.15 s stride to the lift point ended 0.17 m from the middle seed and
+    # tapped flight there; the tap at the lift point then folded the chick instead of lifting it.
+    from tests.explore.test_minigame_chick import _transformed
+
+    ui = _transformed()
+    spec, seeds = _seeds()
+    target = next(p for p in seeds if p[:2] == MIDDLE)
+    fix = ui.minimap.update.return_value
+    fix.plane, fix.position, fix.camera = 101000, (84.79, 701.85), 57.
+    clicks, steps = [], iter([(89.69, 705.98), LIFT])
+
+    def frames(**kw):
+        for _ in range(60):
+            clock.tick(.4)
+            yield None
+
+    def pulse(device, heading, ms):
+        clock.tick(ms / 1000)
+        fix.position = (89.74, 705.13) if clicks else next(steps, LIFT)
+
+    ui.loop.side_effect = frames
+    ui.device.click.side_effect = lambda button: clicks.append(fix.position)
+    monkeypatch.setattr(chick, 'walk_pulse', pulse)
+    monkeypatch.setattr(chick, '_score', lambda *_: 14 if fix.position == (89.74, 705.13) else 13)
+    result = chick._pick_up(ui, spec, target, 25, 13, 250.5, chick.Timer(150).start(), via=[LIFT],
+                            remaining=[p for p in seeds if p[2] > 257], lift_at=LIFT)
+    assert clicks == [LIFT] and result == 14

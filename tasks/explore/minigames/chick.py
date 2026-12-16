@@ -735,7 +735,10 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
         above = (spec.id == 10101 and game_lang() == 'cn' and total == 18
                  and same_column and target[2] > height + 1.3 and distance <= 1.2
                  and not waypoints and _column_pickup(fix.position, target, remaining, 1))
-        if distance <= .7 or at_column or above:
+        # Live 20:06:03 20011: a stride to the lift point overshot under the middle seed and tapped
+        # there. Flight toggles, so the lift at the open ground 9 s later folded instead of rising.
+        pending_lift = lift_at is not None and lift_at in waypoints
+        if (distance <= .7 or at_column or above) and not pending_lift:
             if settle_stack is not None and not settle_stack.reached():
                 # The same lift produced 2 -> 3 -> 4 in two separate
                 # readings. Do not toggle flight off between them.
