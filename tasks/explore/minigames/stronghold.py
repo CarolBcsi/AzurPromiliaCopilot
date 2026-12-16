@@ -39,6 +39,10 @@ PAUSE_FRAMES = 3
 LIVE_BOUTS = 6
 # Bouts at the nest against an attacker that stops the claim once every group is cleared
 CLAIM_FIGHTS = 2
+# PL11025: bank views interrupted by the attacking bird, read again before the visit ends
+BANK_LOOKS = 3
+# Seconds off the main page (a cut-in, a dimmed HUD) before a stronghold visit ends
+AWAY_SECONDS = 5.
 OCR_STRONGHOLD_GROUPS = Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS')
 OCR_STRONGHOLD_TREASURE = Ocr((138, 279, 180, 305), name='OCR_STRONGHOLD_TREASURE')
 
@@ -807,18 +811,10 @@ def peek_bigmap(ui, spec):
         ui.ui_goto_main()
 
 
-def _fight_on(ui, bars=True):
-    """
-    A fresh screenshot still shows the fight: field combat or a combo with an enemy bar.
-
-    Args:
-        bars (bool): Require an enemy bar too. Without, field combat, a combo or an enemy bar each is enough
-    """
+def _fight_on(ui):
+    """A fresh screenshot still shows the fight: field combat or a combo with an enemy bar."""
     ui.device.screenshot()
-    engaged = ui.is_field_combat() or ui.is_combo()
-    if bars:
-        return bool(engaged and enemy_bars(ui.device.image))
-    return bool(engaged or enemy_bars(ui.device.image))
+    return bool((ui.is_field_combat() or ui.is_combo()) and enemy_bars(ui.device.image))
 
 
 def _local_guard(ui, spec, here, spawns):
@@ -970,6 +966,7 @@ def _clear_stronghold(ui, spec):
     bouts = 0
     live = 0
     claims = 0
+    bank_looks = 0
     reviewed = False
     local_review = False
     glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
@@ -977,9 +974,19 @@ def _clear_stronghold(ui, spec):
     paused = 0
     provoked = 0
     swept = 0
+    away = None
     for _ in ui.loop(skip_first=False, timeout=220.):
-        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
+        if ui.appear(POPUP_CONFIRM):
             return FAILED
+        if not ui.is_in_main():
+            # PL20091 12-16 22:34:00: an ultimate's dark cut-in at 1/3 read as off the main page and ended the visit.
+            # Only a page away for AWAY_SECONDS is
+            away = away or time.monotonic()
+            if time.monotonic() - away >= AWAY_SECONDS:
+                return FAILED
+            previous = None
+            continue
+        away = None
         guard_close = ridge or rechecked or lookout or road or reviewed or local_review
         if (ui.field_special_kibo() is not None or ui.field_kibo_plates()
                 or (guard_close and _close_plate(ui.device.image))):
@@ -1255,6 +1262,11 @@ def _clear_stronghold(ui, spec):
                     remaining = spawns.copy()
                     previous = None
                     continue
+                if outcome == FAILED and swept < SWEEPS:
+                    # 12-16 22:37:48: after a won bout the birds were out of view for the whole first sweep
+                    remaining = spawns.copy()
+                    previous = None
+                    continue
                 return outcome
             return FAILED
         if (check_edge or ridge) and not upper_approach(ui, spec, fix, guard):
@@ -1280,9 +1292,12 @@ def _clear_stronghold(ui, spec):
             from tasks.explore.minigames.stronghold_bank import observe_upper_guard
 
             outcome = observe_upper_guard(ui, spec, fix.position, guard, state, deadline)
-            if outcome == FAILED and spec.id == 11025 and _fight_on(ui, bars=False):
-                # 12-16 18:20:36: the bird engaged while the bank view was checked. Fight it in the bout above
-                logger.info('T29 pl=11025: the group engaged at the bank, taking the fight')
+            if outcome == FAILED and spec.id == 11025 and bank_looks < BANK_LOOKS:
+                # 12-16 18:20:36: the bird engaged while the bank view was checked. 22:47:41: its fire hit the squad
+                # (6379/6503) with no bar on screen and a wing over the counter ('141'). Read the objective again: a
+                # fight goes to the bout above, else the bank is looked at again
+                bank_looks += 1
+                logger.info(f'T29 pl=11025: the bank view was interrupted, again ({bank_looks}/{BANK_LOOKS})')
                 remaining.append(guard)
                 previous = None
                 continue

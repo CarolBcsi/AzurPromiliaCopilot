@@ -221,3 +221,31 @@ def test_a_missing_hud_looks_at_the_challenge_on_the_big_map(monkeypatch, point)
     else:
         ui.device.click.assert_not_called()
     ui.ui_goto_main.assert_called_once()
+
+
+def test_a_cut_in_off_the_main_page_does_not_end_the_visit(monkeypatch):
+    # PL20091 12-16 22:34:00: an ultimate's dark cut-in at 1/3 read as off the main page and ended the visit.
+    ui, spec, fix, _ = _scene(monkeypatch)
+    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
+    ui.loop.side_effect = lambda **kw: range(12)
+    pages = iter([False, False])
+    ui.is_in_main.side_effect = lambda: next(pages, True)
+    monkeypatch.setattr(stronghold, '_claim', Mock(return_value='done'))
+    assert stronghold.clear_stronghold(ui, spec) == 'done'
+
+
+def test_a_page_away_for_long_ends_the_visit(monkeypatch):
+    ui, spec, fix, _ = _scene(monkeypatch)
+    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
+    clock = SimpleNamespace(now=0.)
+
+    def frames(**kw):
+        for clock.now in range(0, 24, 2):
+            yield None
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(stronghold, 'time', SimpleNamespace(monotonic=lambda: clock.now, time=time.time))
+    ui.is_in_main.return_value = False
+    monkeypatch.setattr(stronghold, '_claim', Mock(return_value='done'))
+    assert stronghold.clear_stronghold(ui, spec) == FAILED
+    stronghold._claim.assert_not_called()

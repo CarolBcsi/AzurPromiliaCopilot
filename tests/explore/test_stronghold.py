@@ -1116,5 +1116,6 @@ def test_pl11020_sweeps_for_the_flying_group_before_failing(monkeypatch):
     calls = []
     monkeypatch.setattr(stronghold_provoke, 'sweep_for_group', lambda *args: calls.append(args[1].id) or FAILED)
     assert stronghold.clear_stronghold(ui, spec) == FAILED
-    assert calls == [11020]
+    # 12-16 22:37:48: a failed first sweep is followed by the second one
+    assert calls == [11020] * stronghold.SWEEPS
     ui.device.click.assert_not_called()
