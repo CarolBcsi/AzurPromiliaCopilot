@@ -81,6 +81,22 @@ def test_t24_sign_requires_two_safe_matching_readings(monkeypatch, guard):
     ui.device.click.assert_not_called()
 
 
+@pytest.mark.parametrize('frames, read', [((1,), True), ((1, 2, 3, 4), False)])
+def test_t24_a_passing_plate_at_the_board_holds_the_reading(monkeypatch, frames, read):
+    """12-16 11:38 / 11:40: sparkles matched the plate icon at .71 on one frame at the 20505 and 12056 boards."""
+    ui, spec = _session(monkeypatch)
+    # With a stance planned the board is read without turning to the field first: call 0 is the arrival check
+    ui._has_nav_context = lambda: True
+    monkeypatch.setattr(mole, 'stance_for', lambda *a: object())
+    calls = iter(range(100))
+    ui.field_kibo_plates = lambda: [object()] if next(calls) in frames else []
+    ui.solve_t24_pot_whack_wumi(spec)
+    if read:
+        ui.device.click.assert_called_once_with('sign')
+    else:
+        ui.device.click.assert_not_called()
+
+
 def test_t24_special_guard_rechecked_after_sign(monkeypatch):
     ui, spec = _session(monkeypatch)
     ui.field_special_kibo = lambda: ('rare',) if ui.device.click.called else None
@@ -154,6 +170,7 @@ def _playback(monkeypatch, scores, sights=None):
         (math.dist(fix.position, ui.sight[0][:2]), *ui.sight)])
     monkeypatch.setattr(mole, 'run_and_strike', Mock())
     monkeypatch.setattr(mole, 'strike_tap', Mock())
+    ui.field_tap = Mock()
     # The look after the run sees the question still there
     ui.device.screenshot = lambda: ui.device.image
     monkeypatch.setattr(mole, 'question_left', lambda *a: True)
@@ -220,9 +237,9 @@ def test_strike_the_nearest_mole_in_reach(monkeypatch):
     assert dist == 3. and heading == pytest.approx(mole.screen_angle(776, 3.))
 
 
-@pytest.mark.parametrize('last, result, strikes', [(3, FAILED, 5), (11, SKIP, 1)])
+@pytest.mark.parametrize('last, result, strikes', [(3, FAILED, 5), (29, SKIP, 1)])
 def test_a_lock_right_after_our_strike_is_waited_out(monkeypatch, last, result, strikes):
-    ui, spec, holes, fix = _playback(monkeypatch, [0] * 12)
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 12 if last == 3 else [0] * 30)
     # A lock from frame 1, after the strike on frame 0: gone 1.35 s later, or still there after 2.7 s
     frame = iter(range(100))
     ui.is_field_locked_on = lambda: 1 <= ui.i <= last
@@ -337,10 +354,11 @@ def test_an_unread_counter_keeps_the_score_and_the_strikes(monkeypatch):
     ui._mg_claim_all_rewards.assert_not_called()
 
 
-@pytest.mark.parametrize('last, result, strikes', [(1, FAILED, 4), (8, SKIP, 0)])
+@pytest.mark.parametrize('last, result, strikes', [(1, FAILED, 4), (30, SKIP, 0)])
 def test_a_passing_lock_reading_holds_a_staying_one_ends_the_round(monkeypatch, last, result, strikes):
-    """20016 07:07: the golden quest marker drifted over the lock button for one frame."""
-    ui, spec, holes, fix = _playback(monkeypatch, [0] * 10)
+    """20016 07:07: the golden quest marker drifted over the lock button for one frame. 20015 11:41: a lock that
+    stays is let go with the lock button twice before it ends the round."""
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 10 if last == 1 else [0] * 30)
     frame = iter(range(100))
     ui.is_field_locked_on = lambda: ui.i <= last
 
@@ -355,6 +373,17 @@ def test_a_passing_lock_reading_holds_a_staying_one_ends_the_round(monkeypatch, 
     monkeypatch.setattr(mole, '_reticle_idle', lambda image: False)
     assert mole._play(ui, spec, holes) == result
     assert mole.run_and_strike.call_count == strikes
+    if result == SKIP:
+        assert [c.args for c in ui.field_tap.call_args_list] == [(mole.FIGHT_LOCKON,)] * 2
+
+
+def test_a_released_lock_lets_the_round_go_on(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 12)
+    ui.is_field_locked_on = lambda: not ui.field_tap.called
+    monkeypatch.setattr(mole, '_reticle_idle', lambda image: False)
+    assert mole._play(ui, spec, holes) == FAILED
+    ui.field_tap.assert_called_once_with(mole.FIGHT_LOCKON)
+    assert mole.run_and_strike.call_count > 0
 
 
 def test_hold_walks_to_the_stance_then_turns_the_camera(monkeypatch):

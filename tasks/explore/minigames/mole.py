@@ -31,6 +31,7 @@ from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.combat.enemy import enemy_bars
+from tasks.combat.field import FIGHT_LOCKON
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.cloud_readings import StableDigits
@@ -506,6 +507,7 @@ def _play(ui, spec, holes, stance=None):
     # Since when a kibo plate, an enemy bar, a mount or a flight shows
     blocked = None
     locked = None
+    releases = 0
     landing = None
     plate = False
     plates_due = 0.
@@ -604,6 +606,14 @@ def _play(ui, spec, holes, stance=None):
                 continue
             locked = locked or now
             if now - locked > 2.:
+                # 20015 11:41: the lock showed from before the reading on, no plate, enemy bar or kibo in view, and
+                # ended the round 3 s in. A tap on the lock button lets it go; one that stays after two ends it.
+                if releases < 2:
+                    logger.info(f'T24 pl={spec.id}: target lock for 2 s with nothing in view, releasing it')
+                    ui.field_tap(FIGHT_LOCKON)
+                    releases += 1
+                    locked = now
+                    continue
                 logger.info(f'T24 pl={spec.id}: target lock for 2 s without a strike, stopping')
                 return SKIP
             continue
@@ -758,11 +768,23 @@ def _read_and_play(ui, spec, sign, holes):
     previous = False
     quiet = time.monotonic()
     stepped = False
+    plate = None
     for _ in ui.loop(skip_first=False, timeout=9.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
             return FAILED
-        if _protected(ui):
+        if ui.field_special_kibo() is not None or _close_plate(ui.device.image):
             return SKIP
+        # 12-16 11:38 and 11:40: at 20505 and 12056 sparkles by blue crystals and the 阅读 row matched the plate
+        # icon at .71 on one frame each and the round was given up. Read nothing while a plate shows, give up on
+        # one that stays 2 s.
+        if ui.field_kibo_plates():
+            plate = plate or time.monotonic()
+            if time.monotonic() - plate > 2.:
+                logger.info(f'T24 pl={spec.id}: kibo plate at the board for 2 s, skipping')
+                return SKIP
+            previous = False
+            continue
+        plate = None
         row = find_safe_interact_row(ui.device.image, keywords=('阅读',))
         valid = bool(row and row[0] == '阅读' and _at_sign(ui, spec, sign))
         if previous and valid:
