@@ -518,10 +518,12 @@ class MonumentSquare:
                     fix = ui.minimap.update(ui.device.image, rotation=False)
                     gap = math.dist(here, point[:2]) if here is not None else 0.
                     if .4 < gap < 2.5 and isinstance(getattr(fix, 'camera', None), (int, float)):
+                        # 07:47:47 (frames 06-08): the north-west mouth of the 20389 slot is on the grass below
+                        # the board lip and the stick alone did not climb it. Hop up into the slot.
                         logger.info(f'T13 pl={self.spec.id}: into the slot by stick from {here}, {gap:.2f}m')
                         walk_pulse(ui.device, bearing(here, point) - (fix.camera + GotoController.CONE_OFFSET),
-                                   min(round(gap * 700), 900))
-                        ui._mg_settle(.6)
+                                   min(round(gap * 700), 900), hop=True)
+                        ui._mg_settle(.8)
             elif not ui.is_in_main():
                 return False
             elif scale == 0.7 or not self._step_closer(step):
@@ -815,11 +817,24 @@ class MonumentSquare:
         if not self._row(PRESS, click=True):
             return False
         self.ui._mg_settle(1.0)
-        if stance and self.ui.minimap.position is not None:
-            # PL20388 11:59:34: pressed from the side stance with the camera looking north, away from the pillar:
-            # the raised orange top came up below the view and no change was read. Turning before the press
-            # (14:06:10) lost the 按压 row at the same stance. Press first, then face the pillar to read it.
-            self.ui.camera_set(bearing(self.ui.minimap.position, point), threshold=20)
+        for turn in ((False, True) if stance else (False,)):
+            if turn and self.ui.minimap.position is not None:
+                # PL20388 11:59:34: the camera looked north, away from the pillar, and the raised orange top came
+                # up below the view. 07:49:48: turning at once lost a raise that was plainly at the character's
+                # feet. Read first; turn to the pillar only when no change was seen.
+                self.ui.camera_set(bearing(self.ui.minimap.position, point), threshold=20)
+            if self._read_switch(point, before, side_light, check_light):
+                return True
+        if self.spec.id == 20388 and not before and game_lang() == 'cn':
+            from tasks.explore.minigames.monument_fork import verify_west_lift
+
+            if verify_west_lift(self, point, pressed_image):
+                self.raised.add(point)
+                return True
+        return False
+
+    def _read_switch(self, point, before, side_light, check_light):
+        """Two readings of the changed switch colour within 4 s."""
         stable = 0
         for _ in self.ui.loop(skip_first=False, timeout=4.0):
             if not self.ui.is_in_main() or not self._active():
@@ -843,12 +858,6 @@ class MonumentSquare:
                     return True
             else:
                 stable = 0
-        if self.spec.id == 20388 and not before and game_lang() == 'cn':
-            from tasks.explore.minigames.monument_fork import verify_west_lift
-
-            if verify_west_lift(self, point, pressed_image):
-                self.raised.add(point)
-                return True
         return False
 
     def _check_slide(self, step):

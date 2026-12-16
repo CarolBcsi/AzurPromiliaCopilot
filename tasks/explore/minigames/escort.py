@@ -332,7 +332,9 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
             raise _CageDrift
         if fix.local and fix.position is not None and fix.similarity >= .68 and fix.inlier >= .42:
             gap = math.dist(fix.position, cage[:2])
-            if gap > 20.:
+            # 05:39 and 07:53 (PL20398): three drifts just past 20 m (20.0-22.5) used up the whole budget walking
+            # back. The PL20092 nest is caught by its own HUD above; let the fight follow the guards to 28 m.
+            if gap > 28.:
                 logger.info(f'T28 pl={spec.id}: fight drifted {gap:.1f}m from the cage')
                 raise _CageDrift
 
