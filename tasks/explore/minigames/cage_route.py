@@ -208,6 +208,8 @@ def walk_waterfall_entry(ui, via, stop, route_walk):
 
 def _bank_finish_ok(ui, target, walk, bank_y, trigger, fought):
     """Real dangers only: a popup, flight, a special kibo or a close wild kibo, an unknown or far position."""
+    if getattr(getattr(ui, 'device', None), 'image', None) is None:
+        return False
     if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_flying() or ui.field_special_kibo() is not None
             or _close_plate(ui.device.image)):
         return False
