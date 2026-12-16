@@ -53,13 +53,14 @@ def tier_of(names):
     return max(count, key=lambda k: (count[k], -k[1], -k[0]))[1]
 
 
-def choose_stage(rows, tier, record, now=None):
+def choose_stage(rows, tier, record, now=None, skip=()):
     """
     Args:
         rows (list[tuple[str, bool]]): (name, beaten) of the duel map list
         tier (int): Region level of the list
         record (DuelRecord):
         now (float): Unix time
+        skip (Iterable[int]): Stage ids left out, e.g. a duelist not found in this run
 
     Returns:
         DuelStage | None:
@@ -69,7 +70,7 @@ def choose_stage(rows, tier, record, now=None):
         if beaten:
             continue
         stage = stage_of(name, tier)
-        if stage is None or not stage.plane or record.parked(stage, now):
+        if stage is None or not stage.plane or stage.id in skip or record.parked(stage, now):
             continue
         candidates.append(stage)
     if not candidates:
