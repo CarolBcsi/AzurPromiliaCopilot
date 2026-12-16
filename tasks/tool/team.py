@@ -676,6 +676,12 @@ class TeamSet(World):
             spot = next((f for f in found if f[3] == name), None)
             if spot is not None:
                 found.remove(spot)
+        if prefer:
+            # A kibo at work in the homestead reads 家园中 in the list and is never in `found`: no worker is pulled
+            # off its job. A species in the codex may have been released since: none at hand, the marks decide.
+            at_hand = [k for k in prefer if any(f[3] == k for f in found)]
+            logger.info(f'[Kibo] preferred at hand: {at_hand}' if at_hand
+                        else f'[Kibo] none of {list(prefer)} at hand (idle), the usual mark scoring')
         wanted = kibo_assign(names, [f[3] for f in found], prefer=prefer)
         logger.attr('Kibo', wanted)
         used, done = set(), {}
