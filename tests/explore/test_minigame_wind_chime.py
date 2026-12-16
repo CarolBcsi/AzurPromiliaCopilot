@@ -278,7 +278,8 @@ def test_t06_the_tap_is_taken_when_the_row_goes_away(monkeypatch, clock, rows, e
 
 @pytest.mark.parametrize('pl, direct', [
     (10113, []), (10191, []),
-    # 10114: 8-11 on the rock top without mesh, 9->12 through shallow water, 15 on the tree root. 20219: the short wades to flowers 1 and 10.
+    # 10114: 8-11 on the rock top without mesh, 9->12 through shallow water, 15 on the tree root.
+    # 20219: the short wades to flowers 1 and 10.
     (10114, [8, 9, 10, 11, 12, 15]), (20219, [1, 10]),
 ])
 def test_t06_runs_every_flower_in_board_order_then_opens_the_chest(monkeypatch, pl, direct):

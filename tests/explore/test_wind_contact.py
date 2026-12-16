@@ -194,3 +194,19 @@ def test_investigation_never_taps_or_approaches_through_a_plate(monkeypatch, pl,
     ui._mg_move_to.assert_not_called()
     ui._mg_face_nearby.assert_not_called()
     ui.follower_set.assert_not_called()
+
+
+def test_10113_the_two_tent_read_at_the_node_records_the_prior_clear(monkeypatch):
+    # 12-16 15:40: 10113's tent is ticked next to 10194's pending one; completed_marker cannot read the overlap.
+    ui, spec = _session(monkeypatch, 10113)
+    stop = RouteStop(spec.pos[:2], 'minigame', target=spec.to_route_target())
+    ui.minimap.position = (293.9, -337.6)
+    ordinary = Mock(return_value='stuck')
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', ordinary)
+    monkeypatch.setattr(contact, 'checked_by_node', lambda *a: False)
+    monkeypatch.setattr(contact, 'read_lower_tick', lambda *a: True)
+    assert runner.WorldMinigames.route_walk(ui, [], stop) == 'arrive'
+    ordinary.assert_not_called()
+    assert runner.WorldMinigames.collect_minigame(ui, stop) == DONE
+    ui._mg_move_to.assert_not_called()
+    ui.device.click.assert_not_called()
