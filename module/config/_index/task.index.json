@@ -269,6 +269,13 @@
     },
     "config": {"task": ["HomeHatch"], "group": []}
   },
+  "HomeMill": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "HomeMill"},
+      "HomeMill": {"file": "home/home_model.py", "cls": "HomeMill", "task": "HomeMill"}
+    },
+    "config": {"task": ["HomeMill"], "group": []}
+  },
   "HomeProduce": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "HomeProduce"},

@@ -231,6 +231,13 @@
         "en-US": "Hatchery"
       }
     },
+    "card-HomeMill-HomeMill": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "磨坊",
+        "en-US": "Mill"
+      }
+    },
     "card-HomeProduce-HomeProduce": {
       "scheduler": true,
       "i18n": {

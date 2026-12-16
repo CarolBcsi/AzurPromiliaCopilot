@@ -118,6 +118,10 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerEnableU04"
     HomeHatch: "home.HomeHatch"
 
+    # ----- HomeMill -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    HomeMill: "home.HomeMill"
+
     # ----- HomeProduce -----
     # Scheduler: "alasio.SchedulerU04"
     HomeProduce: "home.HomeProduce"

@@ -174,12 +174,6 @@
           "HomeCooking_1025": "秋日田园派",
           "HomeCooking_1026": "圆滚滚南瓜包",
           "HomeCooking_1027": "双色派派糖",
-          "HomeCooking_1028": "金麦面粉",
-          "HomeCooking_1029": "新月薯泥",
-          "HomeCooking_1030": "狼椒粉",
-          "HomeCooking_1031": "红茄酱",
-          "HomeCooking_1032": "玉米粉",
-          "HomeCooking_1033": "派派粉",
           "HomeCooking_1034": "友爱团子",
           "HomeCooking_1035": "幸运甜糕",
           "HomeCooking_1037": "璐璐卡营养餐",
@@ -230,12 +224,6 @@
           "HomeCooking_1025": "秋日田园派",
           "HomeCooking_1026": "圆滚滚南瓜包",
           "HomeCooking_1027": "双色派派糖",
-          "HomeCooking_1028": "金麦面粉",
-          "HomeCooking_1029": "新月薯泥",
-          "HomeCooking_1030": "狼椒粉",
-          "HomeCooking_1031": "红茄酱",
-          "HomeCooking_1032": "玉米粉",
-          "HomeCooking_1033": "派派粉",
           "HomeCooking_1034": "友爱团子",
           "HomeCooking_1035": "幸运甜糕",
           "HomeCooking_1037": "璐璐卡营养餐",
@@ -904,6 +892,48 @@
       "en-US": {
         "name": "Pieces a week",
         "help": "Forge this many pieces a week (resets Monday 04:00)"
+      }
+    }
+  },
+  "HomeMill": {
+    "_info": {
+      "zh-CN": {
+        "name": "磨坊",
+        "help": "领取磨好的面粉，把作物磨成料理要用的面粉和粉料（金麦面粉、狼椒粉、红茄酱、玉米粉、新月薯泥、派派粉），队列磨完时再回来。"
+      },
+      "en-US": {
+        "name": "Mill",
+        "help": "Collect the ground flour and grind crops into the flours and powders the dishes need (金麦面粉, 狼椒粉, 红茄酱, 玉米粉, 新月薯泥, 派派粉); back when the queue is done."
+      }
+    },
+    "TargetStock": {
+      "zh-CN": {
+        "name": "每种面粉库存",
+        "help": "每种面粉（每个品质）至少磨到这么多；烹饪锅选的料理要用面粉时按它需要的磨"
+      },
+      "en-US": {
+        "name": "Flour stock",
+        "help": "Grind every flour (each quality) up to this many; more when the dish of the cooking pot needs it"
+      }
+    },
+    "CropReserve": {
+      "zh-CN": {
+        "name": "作物保留",
+        "help": "每种作物（每个品质）至少留这么多不磨；农场或其他任务缺的作物一律不磨"
+      },
+      "en-US": {
+        "name": "Crops kept",
+        "help": "Keep at least this many of every crop (each quality); crops the farm or other tasks are short of are never ground"
+      }
+    },
+    "Filler": {
+      "zh-CN": {
+        "name": "磨掉多余作物",
+        "help": "库存够了以后，把保留以外多余的作物也磨成面粉（面粉售价是作物的 1.5 倍），让磨坊不闲着"
+      },
+      "en-US": {
+        "name": "Grind spare crops",
+        "help": "Once the stock is reached, grind the crops above the reserve too (a flour sells for 1.5 times its crops), so the mill never idles"
       }
     }
   },
