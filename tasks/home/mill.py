@@ -318,6 +318,10 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         keep = {c.crop: conf.CropReserve + cook.get(c.recipe.materials[0].items[0], 0) for c in cards}
         blocked = other_needs(self.config) & {c.crop for c in cards}
         current, total = self.hub_satiety
+        if not total:
+            # the counter of the hub unreadable (live: "1600/"), the last one recorded
+            current = int(self.config.cross_get('Dashboard', 'HomeSatiety', 'Value', default=0) or 0)
+            total = int(self.config.cross_get('Dashboard', 'HomeSatiety', 'Total', default=0) or 0)
         # the table keeps what the kibo eat until the next feed; the production buffer of the feed target is for
         # the buildings, the mill among them
         satiety = max(current - max(self.feed_target() - PRODUCTION_SATIETY_BUFFER, 0), 0) if total else None
