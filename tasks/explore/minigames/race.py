@@ -427,12 +427,6 @@ def _start(ui, spec, course):
                 if not retry:
                     return False
                 trigger = '坐骑挑战'
-            elif spec.id == 20117 and game_lang() == 'cn':
-                from tasks.explore.minigames.race_water_sign import retry_water_sign
-
-                if not retry_water_sign(ui, spec, course):
-                    return False
-                trigger = '坐骑挑战'
             else:
                 # PL10039: the only visible row was a shrub at 1.76 m. Recheck
                 # from the sign itself before leaving, without any camera drags.
