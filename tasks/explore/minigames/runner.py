@@ -200,6 +200,12 @@ MINIGAME_FIGHT_TYPES = (3, 12, 13, 23, 28, 29)
 
 
 def minigame_has_fight(spec: Optional[MinigameSpec]) -> bool:
+    if spec is not None and spec.type == 14:
+        # A T14 altar with a 击败守卫怪物 child (two 99010 guard groups) fights; the combat squad goes in first.
+        from tasks.explore.minigames.solvers_extra import child_playable_spec, parse_t14_child_ids
+
+        children = (child_playable_spec(spec, cid) for cid in parse_t14_child_ids(spec))
+        return any(c is not None and c.objects_by_spawner(99010) for c in children)
     if spec is None or spec.type not in MINIGAME_FIGHT_TYPES:
         return False
     if spec.type == 13:
@@ -2649,6 +2655,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 logger.info(f'T{spec.type:02d} pl={spec.id}: resuming earned three-star rewards')
                 self._mg_dismount()
                 res = collect_result(self, spec, gold=True)
+                if spec.type == 14 and res != DONE:
+                    # 13:36 (mg-altar7) PL12062: the flag was set before the parent's 获取 and the challenge
+                    # was abandoned; the resumed visit found no chest. Replay it now.
+                    from tasks.explore.minigames.rewards import forget_gold
+
+                    forget_gold(self, spec)
+                    res = solver(spec)
             else:
                 res = solver(spec)
             # T04 checks transfer to the opposite gate. T21 checks the found banner twice,

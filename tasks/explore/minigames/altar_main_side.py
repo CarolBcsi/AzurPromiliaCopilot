@@ -10,7 +10,6 @@ from assets.base.popup.asset import GET_REWARD
 from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.combat.identity import SKILL_BUTTON, button_glyph, skill_icons
-from tasks.explore.minigames.altar_entry import _settled, _stair_view
 from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.camp_chest import _saddle_colour
 from tasks.explore.minigames.data import minigame_spec
@@ -149,14 +148,13 @@ def _pair(ui, walk, phase):
                 previous = None
                 continue
             row = None
-        view = _stair_view(image)
-        if (previous and previous[6] == skill and 0. < stamp - previous[0] <= 1.8 and math.dist(p, previous[1]) <= .18
+        if (previous and previous[5] == skill and 0. < stamp - previous[0] <= 1.8 and math.dist(p, previous[1]) <= .18
                 and abs(angle_diff(fix.camera, previous[2])) <= 6.
-                and abs(angle_diff(fix.rotation, previous[3])) <= 8. and _settled(previous[4], view)
-                and ((row is None and previous[5] is None)
-                     or (row and previous[5] and math.dist(row.center, previous[5]) <= 5.))):
+                and abs(angle_diff(fix.rotation, previous[3])) <= 8.
+                and ((row is None and previous[4] is None)
+                     or (row and previous[4] and math.dist(row.center, previous[4]) <= 5.))):
             return fix, row
-        previous = stamp, p, fix.camera, fix.rotation, view, row.center if row else None, skill
+        previous = stamp, p, fix.camera, fix.rotation, row.center if row else None, skill
     return None
 
 

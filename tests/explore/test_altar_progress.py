@@ -282,9 +282,10 @@ def test_resume_runs_only_the_confirmed_unfinished_child(monkeypatch):
                 _row(f'完成祭火之坛修复石柱{int(bool(ui.clicks))}/1')]
 
     monkeypatch.setattr(altar.OCR_ALTAR_ROWS_CN, 'detect_and_ocr', objectives)
-    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('修复')])
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('修复'), _row('获取', (805, 420))])
     assert ui.solve_t14_altar(spec) == DONE
-    assert ui.clicks == ['修复']
+    # the child repair, then (13:39 mg-altar7) the parent pillar's 获取 with all three 1/1
+    assert ui.clicks == ['修复', '获取']
     assert ui.solve_t09_spirit_steps.call_args.args[0].id == 10174
     ui.field_fight.assert_not_called()
     ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
@@ -577,7 +578,8 @@ def test_10145_answers_the_pack_that_attacks_at_the_entrance(monkeypatch, case):
     need = 3 if case == 'second_wave' else 2
     monkeypatch.setattr(altar, '_interact_at_pillar', lambda *a: tries.append(a) or len(tries) >= need)
     monkeypatch.setattr(altar, '_walk', lambda *a: True)
-    monkeypatch.setattr(altar, '_count', lambda *a, **k: None)
+    # An unconfirmed partial count ends the visit after the entrance (an unreadable one now means 0/3).
+    monkeypatch.setattr(altar, '_count', lambda *a, **k: 1)
     assert altar.altar(ui, spec) == FAILED
     fought = {'wolves': 1, 'lost': 1, 'second_wave': 2}.get(case, 0)
     assert ui.field_fight.call_count == fought
