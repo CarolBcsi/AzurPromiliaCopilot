@@ -182,6 +182,7 @@ def test_the_stance_that_scored_best_live_is_played():
     assert stance.stance_for(spec.plane, sign, holes) == options[0]
     first, second = (stance.stance_key(o) for o in options)
     assert stance.stance_for(spec.plane, sign, holes, {first: 3, second: 3}) == options[0]
-    # The other one once it has scored more
+    # The other one once it has scored more; the preferred one gets its round first
     assert stance.stance_for(spec.plane, sign, holes, {first: 2, second: 4}) == options[1]
-    assert stance.stance_for(spec.plane, sign, holes, {second: 1}) == options[1]
+    assert stance.stance_for(spec.plane, sign, holes, {second: 4}) == options[0]
+    assert stance.stance_for(spec.plane, sign, holes, {first: 0, second: 1}) == options[1]

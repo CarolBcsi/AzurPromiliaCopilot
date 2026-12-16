@@ -181,8 +181,8 @@ def stance_options(plane, start, holes):
     longer = plan_stance(walk, start, list(holes), far=FAR_LEARNT)
     options = [s for s in (near, longer) if s is not None]
     if near is not None and longer is not None:
-        if longer == near:
-            options = [near]
+        if stance_key(longer) == stance_key(near):
+            options = [longer if len(longer.watched) > len(near.watched) else near]
         elif len(longer.watched) > len(near.watched):
             options = [longer, near]
     return tuple(options)
@@ -194,15 +194,17 @@ def stance_key(stance):
 
 def stance_for(plane, start, holes, scores=None):
     """
-    The stance to play from: the one that scored best live (`scores`: best score by stance_key), the plan's
-    preference until another one has scored more. 22:23 the 7.3 m stance at 20015 looked into crates the navmesh
-    does not have and scored 0 where the 6 m one had scored 2.
+    The stance to play from: the one that scored best live (`scores`: best score by stance_key). The plan's
+    preference gets one round first, then the best score decides. 22:23 the 7.3 m stance at 20015 looked into
+    crates the navmesh does not have and scored 0 where the 6 m one had scored 2.
     """
     options = stance_options(plane, start, holes)
     if not options:
         return None
     scores = scores or {}
     best = options[0]
+    if stance_key(best) not in scores:
+        return best
     for option in options[1:]:
         if scores.get(stance_key(option), -1) > scores.get(stance_key(best), -1):
             best = option
