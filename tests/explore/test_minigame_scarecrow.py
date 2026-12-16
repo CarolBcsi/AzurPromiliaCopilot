@@ -44,7 +44,7 @@ def _scene(monkeypatch, spec, frames):
     monkeypatch.setattr(runner, 'find_safe_interact_row',
                         lambda img, **kw: ('修复稻草人', 'repair') if img == 'prompt' else None)
 
-    def combat(bars):
+    def combat(bars, no_burst=False):
         # Every live frame of the defence is handed to the fight controller, with or without a bar
         assert bars == (['enemy'] if ui.device.image == 'wave' else [])
         ui.actions.append(ui.device.image)
@@ -429,7 +429,7 @@ def test_scarecrow_hold_goes_back_at_once_past_the_limit_and_keeps_lock_on(monke
     locks = []
     step = ui.control_step
 
-    def control_step(bars):
+    def control_step(bars, no_burst=False):
         locks.append(ui._manual_locked)
         return step(bars)
 
@@ -490,7 +490,7 @@ def test_scarecrow_taps_lock_on_again_every_cycle_while_birds_are_in_view(monkey
     ui._manual_locked = False
     taps = []
 
-    def control_step(bars):
+    def control_step(bars, no_burst=False):
         if bars and not ui._manual_locked:
             ui._manual_locked = True
             taps.append(ui.now)
@@ -555,3 +555,16 @@ def test_scarecrow_20396_refused_entry_check_falls_back_to_facing(monkeypatch):
     assert scarecrow._start(ui, spec, dummy) == 'triggered'
     ui._mg_face_nearby.assert_called_once_with(dummy)
     assert ui.actions == ['repair']
+
+
+def test_scarecrow_keeps_the_ultimate_and_the_kibo_for_two_birds(monkeypatch):
+    ui, spec, _ = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 2 + ['wave'] * 2 + ['pair'] * 2)
+    pair = [SimpleNamespace(x=300, y=200, w=80, h=6), SimpleNamespace(x=700, y=210, w=80, h=6)]
+    bars = {'pair': pair, 'wave': ['enemy']}
+    monkeypatch.setattr(scarecrow, '_wave_bars', lambda img: bars.get(img, []))
+    live = ('quiet', 'wave', 'pair')
+    ui.appear = lambda a, **kw: a == scarecrow.MG_SUBMAP_CHALLENGE_CHECK and ui.device.image in live
+    seen = []
+    ui.control_step = lambda bars, no_burst=False: seen.append((len(bars), no_burst)) or 'attack'
+    ui.solve_t23_defense_wave(spec)
+    assert (0, True) in seen and (1, True) in seen and (2, False) in seen

@@ -82,6 +82,8 @@ TAG_DROP = 1.5
 FALLBACK_WINDOW = 3.
 POST_STAY = 6.
 POST_RADIUS = 6.
+# Birds on screen for the ultimate and the kibo burst
+BURST_BARS = 2
 # Seconds between lock-on taps, so the hits move from bird to bird
 LOCK_CYCLE = 2.5
 OCR_GUARD_TIMER = Ocr((548, 12, 716, 50), name='OCR_T23_TIMER')
@@ -689,7 +691,9 @@ def defend_scarecrow(ui, spec):
                 # The next look taps lock-on again: the hits move to another bird of the trio
                 ui._manual_locked = False
                 last_lock = now
-            action = ui.control_step(bars)
+            # The ultimate and the kibo (a taunting kibo on the combat squad, runner.mg_team_combat) are kept for
+            # two birds and more on screen: a trio arriving, not the last bird of one
+            action = ui.control_step(bars, no_burst=len(bars) < BURST_BARS)
             if action in ('switch', 'ultimate', 'skill', 'kibo'):
                 logger.info(f'T23 pl={spec.id}: {action}, {len(bars)} visible bars')
             if located and now - last_hit >= QUIET_TURN and now >= next_turn:

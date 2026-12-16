@@ -652,13 +652,15 @@ class TeamSet(World):
         logger.info(f'[Kibo] {len(found)} at hand in {last} houses')
         return found
 
-    def team_kibo_assign(self, names: Sequence[str], taken: Sequence[str] = ()) -> Dict[str, str]:
+    def team_kibo_assign(self, names: Sequence[str], taken: Sequence[str] = (),
+                         prefer: Sequence[str] = ()) -> Dict[str, str]:
         """
         Pick a kibo for each member by what the squad needs of the marks (tasks/tool/team_kibo.py).
 
         Args:
             names: members, slot 1 first
             taken: kibo species the other squads hold, one entry per kibo, left out of the choice
+            prefer: kibo species taken first when at hand, in this order
 
         Returns:
             dict[str, str]: member -> kibo species set
@@ -674,7 +676,7 @@ class TeamSet(World):
             spot = next((f for f in found if f[3] == name), None)
             if spot is not None:
                 found.remove(spot)
-        wanted = kibo_assign(names, [f[3] for f in found])
+        wanted = kibo_assign(names, [f[3] for f in found], prefer=prefer)
         logger.attr('Kibo', wanted)
         used, done = set(), {}
         for slot, member in enumerate(names, 1):
@@ -730,11 +732,16 @@ class TeamSet(World):
                 self.team_state_save({'combat': {**combat, 'restore': 0}})
 
     # Combat preset
-    def team_combat_fill(self, slot: int, state: dict) -> bool:
+    def team_combat_fill(self, slot: int, state: dict, prefer: Sequence[str] = ()) -> bool:
         """
         Put the strongest trio of the roster in squad `slot`, planned again on every call from the levels on the
         cards, with kibo by the same mark scoring as the growth squads. A squad that already holds the trio is
-        left as it is (and its kibo too, once set).
+        left as it is (and its kibo too, once set for the same `prefer`).
+
+        Args:
+            slot: the combat preset
+            state: the team file
+            prefer: kibo species taken first (tasks/tool/team_kibo.py TAUNT_KIBO for the guard challenges)
 
         Returns:
             bool: If the squad holds the trio
@@ -765,10 +772,11 @@ class TeamSet(World):
             logger.warning(f'Squad {slot}: {names} not completed, left unsaved')
             self.team_quick_close()
             return False
-        kibo = combat.get('kibo') if same and sorted(combat.get('names') or []) == sorted(names) else None
+        kibo = combat.get('kibo') if (same and sorted(combat.get('names') or []) == sorted(names)
+                                      and list(combat.get('prefer') or []) == list(prefer)) else None
         changed = not same
         if not kibo and self.config.cross_get('TeamSet', 'TeamSet', 'Kibo', True):
-            kibo = self.team_kibo_assign(names, taken=kibo_taken(state, slot))
+            kibo = self.team_kibo_assign(names, taken=kibo_taken(state, slot), prefer=prefer)
             changed = True
         if changed:
             if not self.team_confirm():
@@ -777,11 +785,11 @@ class TeamSet(World):
             logger.info(f'Squad {slot}: {" · ".join(names)} saved')
         else:
             self.team_quick_close()
-        combat.update(names=list(names), kibo=kibo or {})
+        combat.update(names=list(names), kibo=kibo or {}, prefer=list(prefer))
         state['roster'] = roster
         return True
 
-    def team_combat(self, enable: bool) -> bool:
+    def team_combat(self, enable: bool, prefer: Sequence[str] = ()) -> bool:
         """
         Fight the open-world challenges with the strongest characters: switch to the combat preset, the first
         squad after the growth squads, and later back to the squad that was active before. The squad to go back
@@ -789,6 +797,7 @@ class TeamSet(World):
 
         Args:
             enable: True to switch to the combat preset, False to go back
+            prefer: kibo species for the preset, taken first (see team_combat_fill)
 
         Returns:
             bool: If the wanted squad is the active one
@@ -814,7 +823,7 @@ class TeamSet(World):
         if enable:
             slot = combat_slot(self.config.cross_get('TeamSet', 'TeamSet', 'Squads', 2))
             active = self.team_squad_active()
-            if active and self.team_combat_fill(slot, state):
+            if active and self.team_combat_fill(slot, state, prefer=prefer):
                 # Already on the combat preset: keep the squad remembered from before, if any
                 if active != slot:
                     # What the fights were weighed against until now (tasks/combat/squad_record.py), to put back

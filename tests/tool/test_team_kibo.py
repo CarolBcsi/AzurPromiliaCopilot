@@ -1,7 +1,7 @@
 """Kibo for a squad from the marks the squad spends."""
 from tasks.planner.model import AVATAR
 from tasks.tool.team import parse_names, resolve_card_names
-from tasks.tool.team_kibo import kibo_assign, kibo_score, squad_needs
+from tasks.tool.team_kibo import TAUNT_KIBO, kibo_assign, kibo_score, squad_needs
 
 OWNED = ['森彩灵蝶', '小浮蝶', '摩空球', '驮驮龙', '浮云', '音霸蛙', '雷灵苞', '电音花', '水岩卫', '蓬尾狐']
 
@@ -48,3 +48,13 @@ def test_kibo_labels_resolve_to_species():
     assert resolve_kibo_name('森彩灵碟') == '森彩灵蝶'
     assert resolve_kibo_name('家园中') == ''
     assert resolve_kibo_name('') == ''
+
+
+def test_preferred_kibo_come_first_in_their_order_then_the_mark_scoring():
+    squad = ['涂山小玉', '兰香子', '莉莉']
+    owned = ['水岩灵', '目绒兔', '钻山蜥', '目绒兔']
+    got = kibo_assign(squad, owned, prefer=TAUNT_KIBO)
+    # The damage dealer picks first: the widest taunt at hand, then the next one, then by marks
+    assert sorted(v for v in got.values() if v in TAUNT_KIBO) == ['水岩灵', '钻山蜥']
+    assert list(got.values()).count('目绒兔') <= 1 and len(set(got.values()) - {None}) >= 2
+    assert kibo_assign(squad, owned) == kibo_assign(squad, owned, prefer=())

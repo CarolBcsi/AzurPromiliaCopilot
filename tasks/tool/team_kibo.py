@@ -11,6 +11,12 @@ from tasks.combat.keywords import CharacterKit
 from tasks.kibo.keywords import KiboSpecies
 from tasks.tool.team_plan import profile_of
 
+# Kibo whose signature skill (特技, the kibo button of the member) taunts the enemies around (嘲讽), from the
+# skill_level texts of client 3325092, the widest taunt first: 叶冠驼 50003503 all around for 10 s and heals itself
+# when hit, 钻山蜥 50005302 everything in range for 8 s and raises the squad's defence, 水岩卫 50009801 / 水岩灵
+# 50009701 the enemies its charge hits, 10 s. Cooldown 18-24 s, 100 kibo energy.
+TAUNT_KIBO = ('叶冠驼', '钻山蜥', '水岩卫', '水岩灵')
+
 # element id of the game -> the name of its mark icon in the skill texts
 ELEMENT_MARK = {1: 'fire', 2: 'wind', 3: 'earth', 4: 'wood', 5: 'ice', 6: 'water', 7: 'thunder', 8: 'light', 9: 'dark'}
 
@@ -65,7 +71,8 @@ def kibo_score(kibo: str, member: str, squad: Sequence[str]) -> float:
     return score
 
 
-def kibo_assign(squad: Sequence[str], owned: Iterable[str], busy: Iterable[str] = ()) -> Dict[str, Optional[str]]:
+def kibo_assign(squad: Sequence[str], owned: Iterable[str], busy: Iterable[str] = (),
+                prefer: Sequence[str] = ()) -> Dict[str, Optional[str]]:
     """
     One kibo per member, none twice: the damage dealer picks first, then the others.
 
@@ -73,6 +80,7 @@ def kibo_assign(squad: Sequence[str], owned: Iterable[str], busy: Iterable[str] 
         squad: member names
         owned: kibo names available (one entry per individual kibo, a name twice means two)
         busy: names of kibo working in the homestead, taken last
+        prefer: kibo names that come before the mark scoring, in this order (e.g. TAUNT_KIBO)
 
     Returns:
         dict[str, str | None]: member -> kibo name
@@ -85,6 +93,11 @@ def kibo_assign(squad: Sequence[str], owned: Iterable[str], busy: Iterable[str] 
     )
     result: Dict[str, Optional[str]] = {}
     for member in order:
+        wanted = next((k for k in prefer if k in pool), None)
+        if wanted is not None:
+            result[member] = wanted
+            pool.remove(wanted)
+            continue
         ranked: List = sorted(
             pool,
             key=lambda k: (kibo_score(k, member, squad) - (0.2 if k in busy else 0.0)),

@@ -2826,11 +2826,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         if not fights:
             return
         self._mg_team_combat = True
+        # T23: the birds go for the guarded post, a kibo that taunts turns them on the squad (scarecrow.py)
+        from tasks.tool.team_kibo import TAUNT_KIBO
+        prefer = TAUNT_KIBO if any(minigame_spec(ref).type == 23 for ref in fights) else ()
         logger.info(f'WorldMinigames: {len(fights)} challenges with a fight ahead (pl={fights[:6]}), '
-                    f'switching to the combat squad')
+                    f'switching to the combat squad{", taunting kibo first" if prefer else ""}')
         ok = False
         try:
-            ok = self._mg_team_ready() and self._mg_team_set().team_combat(True)
+            ok = self._mg_team_ready() and self._mg_team_set().team_combat(True, prefer=prefer)
         except (GameTooManyClickError, GameStuckError) as e:
             logger.warning(f'WorldMinigames: {type(e).__name__} while switching the squad')
             self.device.click_record_clear()
