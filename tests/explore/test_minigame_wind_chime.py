@@ -178,13 +178,13 @@ def test_t06_guard_between_aim_and_throw(monkeypatch, signal):
 
 
 @pytest.mark.parametrize('reason', ['weak', 'overlay', 'wrong_row', 'no_follower', 'too_far', 'one_frame', 'silent'])
-def test_t06_pl10113_no_unconfirmed_start_or_second_throw(monkeypatch, reason):
-    ui, spec, starter = _entry(10113)
+def test_t06_no_unconfirmed_start_or_second_throw(monkeypatch, reason):
+    ui, spec, starter = _entry(20215)
     replies = [None]
     if reason == 'weak':
         ui.minimap.update.return_value.similarity = .4
     elif reason == 'too_far':
-        ui.minimap.update.return_value = _fix((289., -319.))
+        ui.minimap.update.return_value = _fix((1116., 1240.))
     elif reason == 'overlay':
         ui.appear.side_effect = lambda a, **kw: a == wind.POPUP_CONFIRM
     elif reason == 'no_follower':
@@ -200,6 +200,18 @@ def test_t06_pl10113_no_unconfirmed_start_or_second_throw(monkeypatch, reason):
         ui.device.click.assert_called_once_with(wind.FIGHT_KIBO)
     else:
         ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('tick, expected', [(True, DONE), (False, SKIP), (None, SKIP)])
+def test_t06_pl10113_without_a_sprite_reads_the_radar_tick_and_never_throws(monkeypatch, tick, expected):
+    from tasks.explore.minigames import marker
+
+    ui, spec, starter = _entry(10113)
+    monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: None)
+    monkeypatch.setattr(marker, 'log_marker_tick', lambda ui_, spec_, when: tick)
+    assert wind.start_trail(ui, spec, starter) == expected
+    ui.device.click.assert_not_called()
+    ui.follower_set.assert_not_called()
 
 
 def test_t06_pl10191_the_nest_header_does_not_block_the_sign(monkeypatch):

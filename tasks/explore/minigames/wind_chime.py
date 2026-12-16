@@ -154,6 +154,14 @@ def start_trail(ui, spec, starter):
     row = _read_entry(ui, spec, start, 2.5)
     if row is not None:
         return row
+    if spec.id == 10113 and game_lang() == 'cn':
+        # Four arrivals (12-14 22:00, 12-15 06:02 / 06:37, 12-16 13:10): no sprite, no row and no world tent
+        # above the sign, unlike every open board. Read the radar tent's tick from 18 m out.
+        from tasks.explore.minigames.marker import log_marker_tick
+
+        if log_marker_tick(ui, spec, 'with no sprite at the sign') is True:
+            return DONE
+        return SKIP
     if starter.tag != 'qikbo' or not safe_sprite_action(ui, start):
         return SKIP
     if not ui.follower_set(True) or not safe_sprite_action(ui, start):
