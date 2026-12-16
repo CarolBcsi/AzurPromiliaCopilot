@@ -726,11 +726,10 @@ def _enter(ui, spec, entrance, heading, target=None):
             return ready
         if goal != entrance:
             ui._mg_face_nearby(entrance)
-        # The rear view keeps this yaw. Without a plan the roll still needs its own visual check.
-        if target is not None:
-            ui.camera_set(target, threshold=2.5, trials=6)
-        else:
-            ui.camera_set(heading, threshold=8)
+        # The rear view keeps the yaw remembered below; the planned rolls turn from it. 20202 (12-15 17:54): turning
+        # to the lane before any row was seen hid the sign at 1.6 m and the entry failed twice; the old heading turn
+        # had found the row on 12-14 07:31.
+        ui.camera_set(heading, threshold=8)
         if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)
