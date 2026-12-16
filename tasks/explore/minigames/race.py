@@ -371,6 +371,42 @@ def _stalled_sign(ui, spec, course):
     return None
 
 
+def _sign_fight(ui, spec):
+    """
+    PL12061 19:37:59-38:04: ordinary enemies engaged by the sign, the walk to it kept running from them
+    and timed out. Answer them with the combat squad, nothing special near and plates as the fight
+    handles them, then try the sign again.
+
+    Returns:
+        bool: If a fight was on and won
+    """
+    from alasio.base.exception import GameStuckError, GameTooManyClickError
+    from tasks.combat.enemy import enemy_bars
+
+    for _ in ui.loop(skip_first=False, timeout=Timer(2.5, count=4)):
+        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or _active(ui)
+                or ui.field_special_kibo() is not None):
+            return False
+        if enemy_bars(ui.device.image) or ui.is_field_combat() or ui.is_auto_fighting() or ui.is_combo():
+            break
+    else:
+        return False
+    logger.info(f'T02 pl={spec.id}: enemies fight at the sign, answering them first')
+    if ui._mg_combat_squad_enabled() and not getattr(ui, '_mg_team_combat', False):
+        # Once per sweep as mg_team_combat; the end of the sweep switches back
+        ui._mg_team_combat = True
+        try:
+            if not (ui._mg_team_ready() and ui._mg_team_set().team_combat(True)):
+                logger.warning('combat squad unavailable, fighting with the active squad')
+        except (GameTooManyClickError, GameStuckError) as e:
+            logger.warning(f'T02 pl={spec.id}: {type(e).__name__} while switching the squad')
+            ui.device.click_record_clear()
+            ui.ui_goto_main()
+    result = ui.field_fight(timeout=90, provoke=False, shiny_action='abort')
+    logger.info(f'T02 pl={spec.id}: sign fight {result}')
+    return result in ('win', 'none')
+
+
 def _start(ui, spec, course):
     ui._mg_race_sign = 'unknown'
     if not ui._mg_move_to(spec.plane, course.entrance, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0):
@@ -821,7 +857,10 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     pending = pending_finish(ui, spec)
     if pending:
         return resume_finish(ui, spec, pending)
-    if not _start(ui, spec, course):
+    started = _start(ui, spec, course)
+    if not started and _sign_fight(ui, spec):
+        started = _start(ui, spec, course)
+    if not started:
         if not ui.is_in_main():
             ui._mg_safe_exit()
         elif inert_sign(ui, spec, course):
