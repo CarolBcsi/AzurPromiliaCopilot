@@ -315,6 +315,24 @@ def _east_distance(row):
 
 def _build_row_in_reach(ui, spec, base):
     """
+    16:10 (wave 13a): at (-277.5,-506.6), 1.1 m from the base, the hero faced away and no row came at all.
+    When nothing is offered, walk in, face the base once with a short step and read again.
+    """
+    seen = []
+    if _read_build(ui, spec, base, seen):
+        return True
+    if seen or not ui.is_in_main():
+        return False
+    # 20:56 (mg-altar7): a drop landing 1.76 m off showed no row at all with the earlier round's tower
+    # standing, and the facing step is a no-op beyond 1.6 m. Walk in to ~1 m first, then face the base.
+    logger.info(f'T16 pl={spec.id}: no row by the base, walking in and facing it')
+    ui._mg_move_to(spec.plane, base, threshold=1.0, allow_fly=False, timeout=8.)
+    ui._mg_face_nearby(base)
+    return _read_build(ui, spec, base, seen)
+
+
+def _read_build(ui, spec, base, seen):
+    """
     PL10219 08:19 (wave cl): at (-277.55,-505.91), 1.7 m from the base, the exact 搭建祖赞卡之梯 row was
     already offered, but the meadow entry wanted the camera at 335±12 and saw 321. The row is the game's
     own word that the pedestal is in reach: two reads of the sole build row in its slot, no 拆除/重置, open it.
@@ -336,6 +354,8 @@ def _build_row_in_reach(ui, spec, base):
         if image is not ui.device.image:
             return False
         texts = [(r.ocr_text or '').strip() for r in rows]
+        # 08:14:03 (mg-altar7): a wild plate's 'Lv.8' counted as an offered row and the walk-in was skipped.
+        seen.extend(t for t in texts if '祖赞卡' in t or '宝箱' in t)
         if any(w in t for t in texts for w in ('拆除', '重置', '重新搭建')):
             return False
         builds = [r for r, t in zip(rows, texts) if t == '搭建祖赞卡之梯']

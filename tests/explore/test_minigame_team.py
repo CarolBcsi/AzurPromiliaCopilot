@@ -17,8 +17,11 @@ def test_fights_are_the_camps_chests_scarecrows_rescues_strongholds_and_guarded_
     for spec in minigame_specs():
         if spec.type in (3, 12, 23, 28, 29):
             assert minigame_has_fight(spec)
-        elif spec.type not in MINIGAME_FIGHT_TYPES:
+        elif spec.type not in MINIGAME_FIGHT_TYPES and spec.type != 14:
             assert not minigame_has_fight(spec)
+    # Altars with a 击败守卫怪物 child (12064: Lv.46 厄卒) go in with the combat squad
+    assert minigame_has_fight(minigame_spec(12062)) and minigame_has_fight(minigame_spec(10194))
+    assert not minigame_has_fight(minigame_spec(10219))
     # PL20389: the Lv.62 elite of group 6202 stands by the board; PL10166 has nobody
     assert minigame_has_fight(minigame_spec(20389))
     assert not minigame_has_fight(minigame_spec(10166))

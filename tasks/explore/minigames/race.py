@@ -475,21 +475,25 @@ def _wait_clock(ui, spec, course):
     countdown ignores the stick, and a stick held from it can stay ignored (PL20134, PL10107).
     Two readings with the seconds going down confirm it. An unreadable clock is no reason to give up:
     the pilot presses the stick again when it does not move.
+
+    Returns:
+        float | None: Seconds left on the race clock (the course limit if unread), None if the race went
     """
     previous = None
     for _ in ui.loop(skip_first=False, timeout=Timer(12., count=6)):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _active(ui):
-            return False
+            return None
         text = OCR_RACE_CLOCK.ocr_single_line(ui.device.image).replace(' ', '')
         if not re.fullmatch(r'\d{2}[:：][0-5]\d', text):
             continue
         left = 60 * int(text[:2]) + int(text[3:])
         if previous is not None and 0 < previous - left <= 3:
             logger.info(f'T02 pl={spec.id}: clock running at {text}')
-            return True
+            # PL20041 and PL20017 show 01:28 and 01:39 against a 70 s course limit: the clock rules
+            return float(left + 1)
         previous = left
     logger.info(f'T02 pl={spec.id}: clock not confirmed, starting anyway')
-    return True
+    return float(course.limit)
 
 
 def _race(ui, course: Course, timer: Timer) -> bool:
@@ -827,10 +831,12 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     logger.info(f'T02 pl={spec.id}: {len(course.seeds)} seeds, gold {course.gold}s, course limit {course.limit}s')
     ui._mg_active_race = course
     try:
-        if not _wait_clock(ui, spec, course):
+        left = _wait_clock(ui, spec, course)
+        if left is None:
             return FAILED
-        # The game's clock starts now
-        timer = Timer(course.limit).start()
+        # The game's clock runs from now. Fly for seeds until it ends: a finished round can count on the
+        # exploration panel below one star (a T05 chick course at 5/19, 2026-12-15).
+        timer = Timer(left).start()
         passed = _race(ui, course, timer)
         finish_time = timer.current_time()
     finally:

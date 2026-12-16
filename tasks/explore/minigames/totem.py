@@ -276,13 +276,24 @@ def _finish_stack(ui, spec, total):
     previous = None
     exited = False
     gold = False
+    score_seen = 0
     for _ in ui.loop(skip_first=False, timeout=20.):
         if ui.appear(POPUP_CONFIRM):
             return FAILED
         if ui.is_in_main():
             # A lower result still leaves its chests by the tower (10224 12:32: 宝箱 beside 拆除 after 6/14).
             # Open them: they mark the challenge done even when gold must wait for another round.
-            return collect_result(ui, spec, gold=gold) if exited else FAILED
+            if not exited:
+                return FAILED
+            from tasks.explore.minigames.totem_demolish import remember_stack
+
+            before = getattr(ui, 'chest_count', 0)
+            result = collect_result(ui, spec, gold=gold)
+            after = getattr(ui, 'chest_count', 0)
+            opened = after - before if isinstance(after, int) and isinstance(before, int) else 0
+            # The round ended: keep its score, how many chests it opened and the region's panel count.
+            remember_stack(ui, spec, score_seen, opened=opened)
+            return result
         if exited:
             continue
         door = _result_exit(ui.device.image)
@@ -294,9 +305,7 @@ def _finish_stack(ui, spec, total):
             goal = spec.target_3star_score
             gold = goal is not None and 0 < goal <= score
             logger.info(f'T16 pl={spec.id}: stack result {score}/{total}, gold requires {goal}, earned={gold}')
-            from tasks.explore.minigames.totem_demolish import remember_stack
-
-            remember_stack(ui, spec, score)
+            score_seen = score
             ui.device.click(door)
             exited = True
         previous = score
@@ -423,10 +432,31 @@ def play_totem(ui, spec):
                 continue
             image = ui.device.image
             point = carrier(image)
-            if point is None or interval > .95:
+            if (track is not None and ready_at is not None and now - ready_at > 25.
+                    and running(ui) and image is ui.device.image):
+                # 14:42 (wave 11) and 10:52 (wave 7b): no fitted flight for a minute before the 12th throw and the
+                # game watchdog ended the round. A round played to its end counts on the panel whatever the stack
+                # (coordinator 12-15): after 25 s without a planned release, throw anyway.
+                logger.info(f'T16 pl={spec.id}: no planned release for 25 s, throwing {count + 1}/{total} anyway')
+                delay = 0.
+            elif point is None or interval > .95:
                 previous = None
                 if track is not None:
                     track.reset()
+                continue
+            else:
+                delay = None
+            if delay == 0.:
+                press = TouchBuilder(ui.device)
+                press.down(1039, 531).commit().wait(45).up().commit().send()
+                count += 1
+                track.reset()
+                if count == total:
+                    return _finish_stack(ui, spec, total)
+                previous = last_count = None
+                ready_at = None
+                ready = False
+                frame_start = time.monotonic()
                 continue
             sample = (now - interval / 2, *point)
             # PL10220: daytime samples put the acquisition delay near .75 of

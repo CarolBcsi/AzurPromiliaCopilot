@@ -565,7 +565,9 @@ def separate_final_pair(board, step, other):
                 or not push_aligned(here, step)):
             return False
         gap = math.dist(here, box[:2])
-        if not 1.53 <= gap <= 1.78 or not 0. < math.dist(here, other) - gap < .12:
+        # 20:43:05: the walk into the gap stopped at (905.67, -13.92), 1.75 m from the box but 1.48 m from the
+        # other tablet, with no row at all. Step towards the box whenever the other tablet is as near or nearer.
+        if not 1.4 <= gap <= 1.95 or math.dist(here, other) - gap >= .12:
             return False
         # A lower level at 234.8m overlaps the board. Verify the 245.22m
         # layer, one occupied goal and one exact row before a short step.
@@ -574,12 +576,15 @@ def separate_final_pair(board, step, other):
                 or parse_progress_pair(OCR_MONUMENT_PROGRESS.ocr_single_line(image)) != (1, 2)):
             return False
         rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image) if 300 <= r.center[1] <= 427]
-        if len(rows) != 1 or rows[0].ocr_text.strip() != '推动' or math.dist(rows[0].center, (809, 364)) > 12:
+        if len(rows) > 1 or (rows and (rows[0].ocr_text.strip() != '推动'
+                                       or math.dist(rows[0].center, (809, 364)) > 12)):
             return False
+        centre = rows[0].center if rows else None
         sample = image[120:540:8, 240:1060:8].tobytes()
         if previous is not None:
             if (math.dist(previous[0], here) > .14 or abs(angle_diff(previous[1], fix.camera)) > 6.
-                    or math.dist(previous[2], rows[0].center) > 5.):
+                    or (previous[2] is None) != (centre is None)
+                    or (centre is not None and math.dist(previous[2], centre) > 5.)):
                 return False
             if sample == previous[3]:
                 continue
@@ -587,7 +592,8 @@ def separate_final_pair(board, step, other):
             if not ui.nav_flight_clear_of_gates(spec.plane, here, end):
                 return False
             for p in (here, *_samples(here, end, .08)):
-                if (math.dist(p, other) < 1.56 or any(math.dist(p, q[:2]) < 1.4 for q in board.raised)
+                if ((p is not here and math.dist(p, other) < 1.3)
+                        or any(math.dist(p, q[:2]) < 1.4 for q in board.raised)
                         or not any(mesh.contains(t, p) and mesh.tags[t] != WATER_TAG
                                    and abs(mesh.height(t, p) - box[2]) <= .5 for t in mesh.candidates(p))):
                     return False
@@ -595,5 +601,5 @@ def separate_final_pair(board, step, other):
             walk_pulse(ui.device, bearing(here, box) - fix.camera - GotoController.CONE_OFFSET, 135)
             ui._mg_settle(.55)
             return True
-        previous = here, fix.camera, rows[0].center, sample
+        previous = here, fix.camera, centre, sample
     return False

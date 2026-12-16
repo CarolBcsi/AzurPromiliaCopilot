@@ -153,7 +153,8 @@ def test_12062_marker_cannot_replace_the_actual_verified_nearby_row(monkeypatch,
     monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', lambda image: ui.rows)
     entrance = 10199 if bad == 'other_site' else 12062
     # Wave 9: off-slot distance labels are dropped for any entrance but 12062's own checks.
-    opened = bad in (None, 'other_site')
+    # mg-altar7: a still view is a settled view (frozen).
+    opened = bad in (None, 'other_site', 'frozen')
     assert altar._press(ui, PILLAR, altar.START_ALTAR, entrance=entrance) is opened
     if not opened:
         ui.device.click.assert_not_called()

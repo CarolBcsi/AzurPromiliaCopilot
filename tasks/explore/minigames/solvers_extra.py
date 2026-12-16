@@ -383,7 +383,9 @@ class ExtraMinigameSolversMixin:
             # 拆除 and 宝箱 offered. Phase 1: open the chests it left (walking to their known places when no
             # row is in reach, once per tower), never 拆除. Phase 2: a gated demolish, then a full round.
             tower, chest = standing_tower(self)
-            if chest or (tower and not chests_checked(self, spec)):
+            from tasks.explore.minigames.totem_demolish import round_claimed
+
+            if chest or (tower and not chests_checked(self, spec) and not round_claimed(self, spec)):
                 from tasks.explore.minigames.rewards import collect_result
                 from tasks.explore.minigames.totem_demolish import mark_chests_checked
 

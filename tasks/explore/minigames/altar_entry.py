@@ -3,8 +3,6 @@ import math
 import time
 from dataclasses import replace
 
-import cv2
-import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -61,19 +59,6 @@ def stair_target(ui, target):
             or _lane(ui, target.plane, walk, _STAIRS, end, pillar) is None):
         return target
     return replace(target, position=_STAIRS, height=y)
-
-
-def _stair_view(image):
-    return cv2.resize(cv2.cvtColor(image[108:552, 250:1020], cv2.COLOR_RGB2GRAY),
-                      (96, 56), interpolation=cv2.INTER_AREA)
-
-
-def _settled(previous, current):
-    # 11:45:31: the white saddle and two fixes agreed while still falling.
-    # Over 4400 of 5376 cells changed, including 1856 in the upper scenery.
-    # At the verified 22:16 stance those numbers were 59-339 and 0-23.
-    change = cv2.absdiff(previous, current) > 14
-    return bool(8 <= np.count_nonzero(change) <= 460 and np.count_nonzero(change[:20]) <= 90)
 
 
 def _east_floor(ui, walk, start, end, pillar):
@@ -134,23 +119,24 @@ def face_east_side(ui, spec, pillar, here):
         if rows and (len(rows) != 1 or rows[0].ocr_text.strip() != '开启' or not rows[0].score >= .94
                      or math.dist(rows[0].center, (808, 364)) > 8.):
             return False
+        if rows:
+            # 20:57:46-47 (mg-altar7): 开启 stood in its slot on two reads, but the stance checks below
+            # (a static view is not "settled") refused it. The prompt is the game's word that the pillar is in
+            # reach: hand it to the activation routine, which reads it twice before the tap.
+            return True
         aim = bearing(p, pillar)
         error = abs(angle_diff(aim, rotation))
         if origin is not None:
             if math.dist(origin, p) > .32 or not _east_floor(ui, walk, origin, p, pillar):
                 return False
-            if not rows or not error <= 25.:
-                previous = None
-                continue
-        elif not rows and not error >= 45.:
+            # After the turn only the prompt (returned above) ends the wait.
+            previous = None
+            continue
+        if not error >= 45.:
             return False
-        view = _stair_view(image)
+        # 23:28:52 (mg-altar7): the following pet wags in mid-view; a still hero and camera are the settled stance.
         if (previous and .1 <= stamp-previous[0] <= 2.5 and math.dist(previous[1], p) <= .16
-                and abs(angle_diff(previous[2], inner)) <= 5. and abs(angle_diff(previous[3], rotation)) <= 6.
-                and bool(rows) == previous[4] and _settled(previous[5], view)):
-            if rows:
-                # The ordinary activation routine must still read the row twice.
-                return image is ui.device.image and time.monotonic() - stamp <= 1.5
+                and abs(angle_diff(previous[2], inner)) <= 5. and abs(angle_diff(previous[3], rotation)) <= 6.):
             for delta in (-10., 0., 10.):
                 yaw = math.radians(aim + delta)
                 end = p[0] + .36 * math.sin(yaw), p[1] + .36 * math.cos(yaw)
@@ -163,7 +149,7 @@ def face_east_side(ui, spec, pillar, here):
             continue
         if image is not ui.device.image or time.monotonic() - stamp > 1.5:
             return False
-        previous = stamp, p, inner, rotation, bool(rows), view
+        previous = stamp, p, inner, rotation
     return False
 
 
@@ -238,15 +224,15 @@ def _walk_stairs(ui, spec, walk, initial):
                     previous = None
                     stable = 0
                     continue
-            view = _stair_view(image)
-            if (previous and math.dist(previous[0], p) <= .2
-                    and abs(angle_diff(previous[1], fix.camera)) <= 7. and _settled(previous[2], view)):
+            # 23:28:52 (mg-altar7): the pet wagging beside the hero changed 440-2400 view cells between still
+            # frames and the stance never settled; a still hero and camera are enough.
+            if previous and math.dist(previous[0], p) <= .2 and abs(angle_diff(previous[1], fix.camera)) <= 7.:
                 stable += 1
                 if stable >= 2:
                     break
             else:
                 stable = 0
-            previous = p, fix.camera, view
+            previous = p, fix.camera
         else:
             return False
         if step and _lane(ui, spec.plane, walk, origin, p, pillar) is None:

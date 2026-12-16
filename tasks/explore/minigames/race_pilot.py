@@ -141,6 +141,10 @@ def vertical_gap(metres, planar):
     return math.sqrt(max(0., low)), math.sqrt(high)
 
 
+# Largest climb or dive rate believed, m/s
+RATE_MAX = 12.
+
+
 class Altitude:
     """
     Rider height from dead reckoning with the flight buttons, anchored at every pickup and
@@ -158,14 +162,21 @@ class Altitude:
         # Error of the row reading: offset plus slope with the depth, fitted after pickups
         self.samples = []
         self.offset = self.slope = 0.
+        # Dead-reckoned climb and dive since the last confident reading, and that reading
+        self.moved_up = self.moved_down = 0.
+        self.measured = None
+        # Seed, unsigned gap and height at the last range reading
+        self.ranged = None
 
     def move(self, direction, seconds):
         if direction > 0:
             self.height += self.climb * seconds
             self.up += seconds
+            self.moved_up += self.climb * seconds
         elif direction < 0:
             self.height -= self.dive * seconds
             self.down += seconds
+            self.moved_down += self.dive * seconds
 
     def anchor(self, height):
         """A pickup puts the rider at the seed's height. The climb since the last one fits the rates."""
@@ -173,8 +184,9 @@ class Altitude:
         if self.anchored is not None and self.up + self.down >= .5:
             self.rows.append((self.up, self.down, height - self.anchored))
             self._fit()
-        self.height = self.anchored = height
+        self.height = self.anchored = self.measured = height
         self.up = self.down = 0.
+        self.moved_up = self.moved_down = 0.
 
     def _fit(self):
         """Least squares on climb * up - dive * down = rise, pulled towards the default rates."""
@@ -182,13 +194,14 @@ class Altitude:
         a11 = weight + sum(u * u for u, _, _ in self.rows)
         a22 = weight + sum(d * d for _, d, _ in self.rows)
         a12 = -sum(u * d for u, d, _ in self.rows)
-        b1 = weight * CLIMB + sum(u * r for u, _, r in self.rows)
-        b2 = weight * DIVE - sum(d * r for _, d, r in self.rows)
+        # Pulled towards the rates the marker readings have measured so far
+        b1 = weight * self.climb + sum(u * r for u, _, r in self.rows)
+        b2 = weight * self.dive - sum(d * r for _, d, r in self.rows)
         det = a11 * a22 - a12 * a12
         if det <= 0:
             return
-        self.climb = min(12., max(3., (b1 * a22 - a12 * b2) / det))
-        self.dive = min(12., max(3., (a11 * b2 - a12 * b1) / det))
+        self.climb = min(RATE_MAX, max(3., (b1 * a22 - a12 * b2) / det))
+        self.dive = min(RATE_MAX, max(3., (a11 * b2 - a12 * b1) / det))
 
     def calibrate(self, marker, forward, seed):
         """
@@ -228,7 +241,12 @@ class Altitude:
             return 0.
         target = seed[2]
         before = self.height
-        rise = marker_rise(marker, forward)
+        # PL20118 18:36:10-13: past the seed, behind the camera, its marker sat on the bottom edge,
+        # then on the top edge 2 s later, with ranges of 23 and 29 m. Only a seed in front of the
+        # camera gives its side by the row or the edge. Behind it, the range alone bounds the gap.
+        ahead = forward + CAMERA_BACK >= 4.
+        forward = max(0., forward)
+        rise = marker_rise(marker, forward) if ahead else None
         side = None
         if rise is not None:
             rise -= self.offset + self.slope * (forward + CAMERA_BACK)
@@ -237,27 +255,82 @@ class Altitude:
             self.height += .66 * (target - rise - self.height)
             if abs(rise) > max(1., 1.5 * sigma):
                 side = 1 if rise > 0 else -1
-        elif marker.bottom:
+        elif ahead and marker.bottom:
             side = -1
-        elif marker.top:
+        elif ahead and marker.top:
             side = 1
         bounds = vertical_gap(marker.metres, planar) if marker.metres is not None else None
         if bounds is not None:
             low, high = bounds
-            if marker.top or marker.bottom:
+            if ahead and (marker.top or marker.bottom):
                 # Out of the view above or below: not level with the rider
                 low = min(high, max(low, 1.))
             under = (target - high, target - low)
             over = (target + low, target + high)
+            # A side read off the screen, not guessed from the range's trend, can teach the rates
+            seen = side is not None
+            if side is None:
+                side = self._trend(seed, (low + high) / 2)
             if side is None:
                 interval = min((under, over), key=lambda b: _outside(self.height, b))
             else:
                 interval = under if side > 0 else over
             self.height = min(max(self.height, interval[0]), interval[1])
+            self.ranged = seed, (low + high) / 2, self.height
         elif side is not None and (target - self.height) * side < 0:
             # The seed is on the other side of the estimate: at least level with it
             self.height = target
+        if side is not None and bounds is not None:
+            self._learn_rate(seen)
         return self.height - before
+
+    def _trend(self, seed, gap):
+        """
+        PL20118 20:13:22-27: behind the camera, a dive took the range from 23 to 47 m: the seed was above.
+        The side whose gap, moved by the dead-reckoned height change since the last range, matches the
+        new range best, when that move is clear.
+
+        Returns:
+            int | None: 1 if the seed is above the rider, -1 below
+        """
+        if self.ranged is None or self.ranged[0] != seed:
+            return None
+        _, last, height = self.ranged
+        moved = self.height - height
+        if abs(moved) < 2.:
+            return None
+        # Signed gap, seed minus rider, under each hypothesis for the last reading
+        above = abs(abs(last - moved) - gap)
+        below = abs(abs(-last - moved) - gap)
+        if abs(above - below) < 1.5:
+            return None
+        return 1 if above < below else -1
+
+    def _learn_rate(self, seen=True):
+        """
+        PL20118 17:23:18-24:00: by orb 2 every held climb or dive overshot 20 m at the default
+        6.5 m/s, and no pickup came to fit the rates. Two confident readings around a move in one
+        direction compare the measured change with the dead-reckoned one.
+        """
+        # PL20116 and PL20118 10:38-10:43: sides guessed wrongly from the trend booked 40 m swings as
+        # moves and drove both rates to 20 m/s against a true 6.5, every press then fell short.
+        # Learn from sides seen on screen only, a quarter at a time, within the fit's bounds.
+        if self.measured is not None and seen:
+            change = self.height - self.measured
+            if self.moved_up >= 4. and not self.moved_down and change > 0:
+                self.climb = min(RATE_MAX, max(3., self.climb * min(1.25, max(.8, change / self.moved_up))))
+            elif self.moved_down >= 4. and not self.moved_up and change < 0:
+                self.dive = min(RATE_MAX, max(3., self.dive * min(1.25, max(.8, -change / self.moved_down))))
+        self.measured = self.height
+        self.moved_up = self.moved_down = 0.
+
+
+def _line_distance(point, a, b):
+    """Distance of a point from the segment a-b, planar metres."""
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    length = dx * dx + dz * dz
+    t = 0. if not length else max(0., min(1., ((point[0] - a[0]) * dx + (point[1] - a[1]) * dz) / length))
+    return math.dist(point, (a[0] + t * dx, a[1] + t * dz))
 
 
 def _outside(value, bounds):
@@ -269,7 +342,6 @@ class CameraFilter:
     """
     The minimap cone can misread by 60-110 degrees for a frame, and flip by about 180 degrees for
     many frames while the mount hovers. Follow agreeing readings only, a jump after AGREE of them.
-    `offset` corrects a cone that the travel direction shows to be wrong.
     """
 
     JUMP = 25.
@@ -278,12 +350,10 @@ class CameraFilter:
     def __init__(self):
         self.camera = None
         self.pending = []
-        self.offset = 0.
 
     def update(self, reading):
         if reading is None:
             return self.camera
-        reading = (reading + self.offset) % 360
         if self.camera is None or abs(angle_diff(reading, self.camera)) <= self.JUMP:
             self.camera = reading if self.camera is None else (self.camera + angle_diff(reading, self.camera) / 2) % 360
             self.pending = []
@@ -294,13 +364,6 @@ class CameraFilter:
         if len(self.pending) >= self.AGREE:
             self.camera, self.pending = reading, []
         return self.camera
-
-    def correct(self, error):
-        """The rider travels `error` degrees off the steered bearing: the cone is off by as much."""
-        self.offset = (self.offset + error) % 360
-        if self.camera is not None:
-            self.camera = (self.camera + error) % 360
-        self.pending = []
 
 
 def _clock_running(ui):
@@ -345,6 +408,24 @@ class Pilot:
     # Read the counter, and the marker's range, on every frame this close to the seed, planar metres
     COUNT_NEAR = 10.
     RANGE_NEAR = 25.
+    # Turn the camera to a seed this far off the view, at most once per VIEW_INTERVAL seconds,
+    # within 3 m of it only when behind
+    VIEW_ANGLE = 35.
+    VIEW_BEHIND = 110.
+    VIEW_INTERVAL = 1.2
+    # View turn per degree asked of the drag
+    VIEW_GAIN = 1.3
+    # Largest push off the view the mount follows
+    BANK = 110.
+    # Circling within ORBIT metres for ORBIT_TIME seconds: fly out to LEAVE metres, LEAVE_TIME at most
+    ORBIT = 14.
+    ORBIT_TIME = 8.
+    LEAVE = 22.
+    LEAVE_TIME = 4.
+    # How far past the seed's height a vertical escape goes, metres
+    ESCAPE_HEIGHT = 5.
+    # Longest release to slow down inside the turning circle, seconds
+    BRAKE = 2.
     # Longest flight-button pulse, seconds. A pulse blocks the loop, a longer gap is held across frames.
     PULSE_MAX = .35
     # Within this planar distance of the seed every vertical move is a pulse of at most NEAR_PULSE s
@@ -368,15 +449,21 @@ class Pilot:
         self.misses = 0
         self.stall = None
         self.stalls = 0
-        # Last steered bearing and frames travelling against it
-        self.steered = None
-        self.against = 0
+        # When the current release to slow down began
+        self.braking = None
+        # Planned way round an obstacle to the seed: planar waypoints
+        self.detour = []
         # (until, vertical input, steering offset, where it stalled) while getting free of an obstacle
         self.escape = None
-        self.towards = 1
+        # Steps left in the current escape cycle
+        self.escapes = []
         self.frame = .4
         self.last = None
         self.picked = None
+        self.view = None
+        # Since when inside ORBIT of the seed, and since when flying out of it
+        self.circling = None
+        self.leaving = None
         # Frames since the counter was read
         self.unread = 0
 
@@ -398,7 +485,10 @@ class Pilot:
         self.inside = None
         self.misses = 0
         self.stalls = 0
+        self.escapes = []
         self.escape = None
+        self.detour = []
+        self.circling = self.leaving = None
         return True
 
     def _counter_due(self, planar):
@@ -435,6 +525,58 @@ class Pilot:
     def _release(self):
         self.stick.release()
         self._set_vertical(0)
+
+    def _leave_orbit(self, planar, now):
+        """
+        PL12061 12:51:01-12:52:13: round orb 1 at 6-12 m for 70 s, every view turn onto it followed
+        by the mount's own circle, the orb on the left again a second later. Inside ORBIT metres for
+        ORBIT_TIME seconds, fly straight out to LEAVE metres, then come in from there along the view.
+
+        Returns:
+            bool: If leaving now
+        """
+        if self.leaving is not None:
+            if planar < self.LEAVE and now - self.leaving < self.LEAVE_TIME:
+                return True
+            self.leaving = self.circling = None
+            return False
+        if planar > self.ORBIT or planar < 4.:
+            # Out of it, or over the seed fixing the height
+            self.circling = None
+            return False
+        if self.circling is None:
+            self.circling = now
+        if now - self.circling > self.ORBIT_TIME:
+            logger.info(f'T02: circling seed {self.index + 1} for {now - self.circling:.0f}s, flying out')
+            self.leaving = now
+            return True
+        return False
+
+    def _marker_camera(self, here, seed, marker, camera):
+        """
+        The view's yaw from where the seed's marker sits on screen, the camera CAMERA_BACK behind the
+        rider. PL20039 08:19-08:20: the minimap cone was 4-42 degrees off it, and orbs went by 3-6 m
+        aside on the way in.
+
+        Returns:
+            float | None: Yaw in degrees, None unless the marker is in view well in front
+        """
+        # Off the middle the game draws the marker on its edge ring before the seed leaves the view:
+        # PL20116 12:47-12:49 read x 1000-1050 for a seed further out and circled orb 2 for 3 minutes
+        if (marker.edge is not None or marker.metres is None or abs(marker.x - 640) > 300
+                or math.dist(here, seed[:2]) < 2.5):
+            return None
+        yaw = camera
+        for _ in range(4):
+            rad = math.radians(yaw)
+            eye = here[0] - CAMERA_BACK * math.sin(rad), here[1] - CAMERA_BACK * math.cos(rad)
+            towards = bearing(eye, seed)
+            if abs(angle_diff(towards, yaw)) > 60.:
+                return None
+            yaw = (towards - math.degrees(math.atan((marker.x - 640) / FOCAL))) % 360
+        if abs(angle_diff(yaw, camera)) > 45.:
+            return None
+        return yaw
 
     def _pick(self, markers, here, seed, camera):
         """The seed's marker: a printed range that fits the planar distance, near the expected column."""
@@ -501,34 +643,50 @@ class Pilot:
             return
         self._set_vertical(want)
 
-    def _check_cone(self, aim, speed):
+    def _steer(self, aim, run=False, radius=None):
         """
-        PL20116 12:21:28 and PL12061 12:09:40: steering at the seed, the rider flew away from it at
-        5-12 m/s for 6-70 s, the marker behind it: the cone was read about 180 degrees off. Travel
-        against the steered bearing on two frames in a row corrects the camera.
+        Push the stick, at most BANK degrees off the view: a flying mount ignores a pull back against
+        the view and flies on (PL20116 22:55, 900 m), a push at 110 degrees banks it round tightly.
         """
-        steered, self.steered = self.steered, None
-        if steered is None or speed < 4. or abs(angle_diff(aim, steered)) > 20.:
-            self.against = 0
-            return
-        error = angle_diff(math.degrees(math.atan2(*self.velocity)) % 360, steered)
-        self.against = self.against + 1 if abs(error) > 120. else 0
-        if self.against >= 2:
-            self.against = 0
-            self.camera.correct(error)
-            logger.info(f'T02: travel {error:+.0f} deg off the steered bearing, camera corrected')
-        elif abs(error) < 40. and speed > 6. and abs(angle_diff(aim, steered)) < 8.:
-            # A straight run at speed: trim what is left of the cone error
-            self.camera.correct(.25 * error)
+        camera = getattr(self.stick, 'camera', None)
+        if camera is not None:
+            off = angle_diff(aim, camera)
+            if abs(off) > self.BANK:
+                aim = (camera + math.copysign(self.BANK, off)) % 360
+        if radius is None:
+            self.stick.steer(aim, run=run)
         else:
-            return
-        self.stick.camera = (self.camera.camera + GotoController.CONE_OFFSET) % 360.
+            self.stick.steer(aim, run=run, radius=radius)
+
+    def _turn_view(self, here, seed, camera, now):
+        """
+        PL20116 08:25:07-08:26:22: the mount flew along the camera's view while the stick pushed 90
+        degrees off it, the view still for seconds at a time, round orb 4 at 13-37 m for 100 s. A
+        flying mount goes where the view looks, and turns only on a wide arc off it, so the view is
+        the wheel: turn it onto the seed while the stick stays pushed. A drag asked for 90 degrees
+        turned the view by 93-167, 1.3 times on average (PL20039 08:19:27-08:20:08).
+        """
+        target = self._waypoint(here, seed)
+        error = angle_diff(bearing(here, target), camera)
+        distance = math.dist(here, target)
+        limit = self.VIEW_ANGLE if distance >= 3. else self.VIEW_BEHIND
+        if (abs(error) <= limit or distance < .5
+                or (self.view is not None and now - self.view < self.VIEW_INTERVAL)):
+            return None
+        degree = max(-90., min(90., error / self.VIEW_GAIN))
+        self.stick.camera_turn(degree)
+        # The joystick books the degrees asked, the view turned by about VIEW_GAIN times them
+        self.stick.camera = (self.stick.camera + degree * (self.VIEW_GAIN - 1.)) % 360
+        self.view = now
+        # The turn's size is only rough: take the next cone reading as it comes
+        self.camera.camera, self.camera.pending = None, []
+        self.stall = None
+        return True
 
     def _steer_planar(self, here, seed, rise, now):
         planar = math.dist(here, seed[:2])
         speed = math.hypot(*self.velocity)
-        aim = bearing(here, seed)
-        self._check_cone(aim, speed)
+        aim = bearing(here, self._waypoint(here, seed))
         error = angle_diff(aim, math.degrees(math.atan2(*self.velocity)) % 360) if speed > 1.5 else 0.
         if planar <= self.LEVEL + .4:
             # Over or under the seed: hold the position and fix the height
@@ -537,9 +695,16 @@ class Pilot:
             return 'hold'
         if speed > 3. and abs(error) > self.TURN_ANGLE and planar < self.TURN_DISTANCE:
             # Inside the turning circle at speed. Chasing it orbits the seed, stop first.
-            self.stick.release()
-            self.stall = None
-            return 'brake'
+            if self.braking is None:
+                self.braking = now
+            # PL12061 06:05:36-06:06:05: released, the mount went on at 9 m/s for 30 s. Not slowing
+            # within BRAKE seconds, bank round instead.
+            if now - self.braking <= self.BRAKE or speed < 5.:
+                self.stick.release()
+                self.stall = None
+                return 'brake'
+        else:
+            self.braking = None
         rate = self.altitude.climb if rise > 0 else self.altitude.dive
         if abs(rise) / rate < self.frame:
             # Short gaps go in one pulse per frame
@@ -559,7 +724,7 @@ class Pilot:
             if planar <= 1.6:
                 self.stick.release()
             else:
-                self.stick.steer(aim, run=False, radius=CREEP_RADIUS)
+                self._steer(aim, run=False, radius=CREEP_RADIUS)
             return 'lift'
         # Fixes jitter by a few decimetres: stalled is less than a metre from where it was STALL ago
         if self.stick.point is None:
@@ -567,17 +732,61 @@ class Pilot:
         elif self.stall is None or math.dist(self.stall[1], here) > 1.:
             self.stall = now, here
         elif now - self.stall[0] > self.STALL:
-            self._escape(here, rise, now)
+            self._escape(here, seed, rise, now)
             return 'stall'
         if self.escape is not None and now < self.escape[0]:
             aim = (aim + self.escape[2]) % 360
             run = False
-        self.stick.steer(aim, run=run)
-        if self.escape is None:
-            self.steered = aim
+        if not run and speed > 4. and planar < speed * self.frame + 4.:
+            # PL12061 and PL20116 01:29-01:37: on 1.0-1.6 s frames a full push passed the orb 3-6 m
+            # aside and carried on 15-20 m before the next frame, round and round it for a minute.
+            # Slow down where the seed would be reached within a frame.
+            self._steer(aim, run=False, radius=CREEP_RADIUS)
+            return 'slow'
+        if speed < 3. and planar < 15. and not run:
+            # PL10077 17:17:51-18:19: from a stop the mount turns along a wide arc while it speeds up,
+            # and passed orb 7 at 4-7 m for 100 s. Creep until the travel lines up with the seed.
+            self._steer(aim, run=False, radius=CREEP_RADIUS)
+            return 'creep'
+        self._steer(aim, run=run)
         return 'run' if run else 'walk'
 
-    def _escape(self, here, rise, now):
+    def _waypoint(self, here, seed):
+        """The next point of a planned way round an obstacle, else the seed."""
+        while self.detour and math.dist(here, self.detour[0]) < 1.5:
+            self.detour.pop(0)
+        return self.detour[0] if self.detour else seed[:2]
+
+    def _plan_detour(self, here, seed):
+        """
+        PL10041 17:31:48-32:41: stuck 50 s at the fallen trunk 12 m before orb 7. The walk grid has the
+        way: along the water channel under the trunk, (-56.0,-361.2) and (-55.8,-359.7). Low seeds by
+        an obstacle follow the planned ground or water way at the seed's height.
+        """
+        nav_walk = getattr(self.ui, 'nav_walk', None)
+        if not callable(nav_walk):
+            return False
+        try:
+            walk = nav_walk(getattr(self.ui.minimap, 'plane', None))
+        except Exception as e:
+            logger.warning(f'T02: no walk grid for a detour: {e}')
+            return False
+        if walk is None:
+            return False
+        path = walk.plan(here, seed[:2])
+        points = [tuple(p) for p in path.points[:-1] if math.dist(p, here) > 1.5]
+        straight = math.dist(here, seed[:2])
+        length = sum(math.dist(a, b) for a, b in zip((here, *path.points), path.points))
+        # 20:16:57-18:31: from (-56.8,-367.3) the grid line is open water, yet the bank stops the rider
+        # at z=-361; the planned way keeps to x=-55.8. Take it when it leaves the straight line.
+        off = max((_line_distance(p, here, seed[:2]) for p in points), default=0.)
+        if path.status not in ('mesh', 'grid') or off < .8 or length > 3. * straight + 10.:
+            return False
+        self.detour = points
+        logger.info(f'T02: way round to seed {self.index + 1} via {points}')
+        return True
+
+    def _escape(self, here, seed, rise, now):
         """
         PL20134: the stick held from the countdown did not move the rider, press it again.
         PL10041: the rider stuck in the canopy of the tree over the river, and PL20039 between
@@ -586,15 +795,31 @@ class Pilot:
         self.stalls += 1
         self.stall = None
         self.stick.release()
-        step = (self.stalls - 1) % 5
-        if step == 1:
-            # The seed's side first, decided before the first move changes the estimate
-            self.towards = 1 if rise >= 0 else -1
-        towards = self.towards
-        vertical, offset = ((0, 0.), (towards, 0.), (-towards, 0.), (0, 70.), (0, -70.))[step]
+        if not self.escapes:
+            # A cycle: press again, a planned way round, the seed's side vertically, decided before
+            # the first move changes the estimate, then the other side and both sides. PL10041
+            # 22:48-50: the way round took the place of the seed's side and the climb over the log
+            # between orb 6 and 7 never came, 2 minutes against it.
+            towards = 1 if rise >= 0 else -1
+            self.escapes = [(0, 0.), 'detour', (towards, 0.), (-towards, 0.), (0, 70.), (0, -70.)]
+        step = self.escapes.pop(0)
+        if step == 'detour':
+            if self._plan_detour(here, seed):
+                self.escape = None
+                return
+            step = self.escapes.pop(0)
+        vertical, offset = step
         if not self.ui.is_flying():
             vertical = 0
-        self.escape = (now + 1.2, vertical, offset, here) if step else None
+        # A vertical step goes ESCAPE_HEIGHT past the higher (lower) of the rider and the seed: 1.2 s of
+        # climb after a dive the wrong way only came back to the seed's height, under the canopy
+        if vertical > 0:
+            target = max(self.altitude.height, seed[2]) + self.ESCAPE_HEIGHT
+        elif vertical < 0:
+            target = min(self.altitude.height, seed[2]) - self.ESCAPE_HEIGHT
+        else:
+            target = None
+        self.escape = (now + (3. if vertical else 1.2), vertical, offset, here, target) if vertical or offset else None
         logger.info(f'T02: no planar motion towards seed {self.index + 1} at {here}, '
                     f'press again, vertical {vertical}, aside {offset:.0f}')
 
@@ -605,9 +830,18 @@ class Pilot:
         """
         if self.escape is None:
             return rise
-        until, vertical, _, origin = self.escape
+        until, vertical, _, origin, target = self.escape
         if now < until:
-            return 3. * vertical if vertical else rise
+            if not vertical:
+                return rise
+            # No planar stall while on the way up or down, nor right after
+            self.stall = None
+            gap = target - self.altitude.height
+            if gap * vertical > .5:
+                return gap
+            # There: hold it from here on
+            until = now
+            self.escape = (now, vertical, self.escape[2], origin, target)
         planar = math.dist(here, seed[:2])
         if vertical and now < until + 5. and planar > min(6., math.dist(origin, seed[:2]) - 6.):
             return 0.
@@ -654,14 +888,21 @@ class Pilot:
                 self._release()
                 inactive += 1
                 if inactive >= 2:
-                    return self.index >= total - 1 and self._near_last()
+                    # The last two seeds can go in one frame gap, the counter never read in between
+                    return self.index >= total - 2 and self._near_last()
                 continue
             inactive = 0
-            # A flight course cannot be finished on the ground: the mount landed or ran out of stamina
+            # A flight course cannot be finished on the ground: the mount landed or ran out of stamina.
+            # Take off again rather than leave the round, it counts once the clock ends.
             grounded = 0 if self.course.kind != 1 or ui.is_flying() else grounded + 1
             if grounded >= 3:
-                logger.warning(f'T02: landed on a flight course at {self.index}/{total}')
-                return False
+                logger.warning(f'T02: landed on a flight course at {self.index}/{total}, taking off')
+                self._release()
+                grounded = 0
+                if not ui.fly_takeoff(climb_s=0, heading=bearing(self.previous[1], self.seeds[self.index])
+                                      if self.previous else None):
+                    logger.warning('T02: no take-off, staying in the round')
+                continue
             fix = ui.minimap.update(ui.device.image, rotation=False)
             valid = (fix.position is not None and fix.local and fix.similarity >= .68 and fix.inlier >= .42)
             planar = math.dist(fix.position, self.seeds[self.index][:2]) if valid else None
@@ -675,8 +916,9 @@ class Pilot:
                 self._release()
                 self.previous = None
                 if lost.start().reached():
+                    # Hold still until the minimap reads again, the round runs on regardless
                     logger.warning(f'T02: lost the position at {self.index}/{total}')
-                    return False
+                    lost.clear()
                 continue
             lost.clear()
             ui.device.stuck_record_clear()
@@ -695,16 +937,28 @@ class Pilot:
                 # Far off the range adds little to the row, read it on every other frame only
                 ranged = planar <= self.RANGE_NEAR or self.unread % 2 == 0
                 marker = self._pick(read_markers(ui.device.image, ranged=ranged), here, seed, camera)
-                forward = max(0., planar * math.cos(math.radians(angle_diff(bearing(here, seed), camera))))
+                seen = None if marker is None else self._marker_camera(here, seed, marker, camera)
+                if seen is not None:
+                    # Steer by the marker: the view's yaw it shows beats the cone's
+                    camera = self.camera.camera = seen
+                    stick.camera = (camera + GotoController.CONE_OFFSET) % 360
+                # Along the camera's view, negative behind the rider
+                forward = planar * math.cos(math.radians(angle_diff(bearing(here, seed), camera)))
                 if (marker is not None and self.picked is not None and now - self.picked <= .8
-                        and abs(self.altitude.height - self.altitude.anchored) < 1.):
-                    self.altitude.calibrate(marker, forward, seed)
+                        and forward + CAMERA_BACK >= 4. and abs(self.altitude.height - self.altitude.anchored) < 1.):
+                    self.altitude.calibrate(marker, max(0., forward), seed)
                 self.altitude.measure(seed, planar, marker, forward)
             self._missed(seed, planar, marker, now)
             rise = seed[2] - self.altitude.height
             steer = self._escape_rise(here, seed, rise, now)
             escaping = self.escape is not None and now < self.escape[0] and bool(self.escape[1])
-            mode = self._steer_planar(here, seed, rise, now)
+            if self._leave_orbit(planar, now):
+                # Straight on along the view, out of the circle
+                self._steer(self.stick.camera, run=True)
+                mode = 'leave'
+            else:
+                turned = self._turn_view(here, seed, camera, now)
+                mode = self._steer_planar(here, seed, rise, now) + ('+view' if turned else '')
             self._steer_vertical(steer, hold=escaping, near=planar < self.NEAR)
             logger.info(f'T02 pilot {self.index}/{total} dt={dt:.2f} P={here} h={planar:.1f}m '
                         f'y={self.altitude.height:.1f} rise={rise:+.1f} '
@@ -742,8 +996,10 @@ class Pilot:
     def _near_last(self):
         if self.previous is None:
             return False
-        # The HUD goes on the frame of the last pickup, a frame or two after the last fix
-        return math.dist(self.previous[1], self.seeds[-1][:2]) <= 15.
+        # The HUD goes on the frame of the last pickup, a frame or two after the last fix, which
+        # at full speed on a slow frame is 15-20 m before the seed
+        reach = max(20., 5. + 2. * self.frame * math.hypot(*self.velocity))
+        return math.dist(self.previous[1], self.seeds[-1][:2]) <= reach
 
 
 def fly_course(ui, course, timer, stick, *, index=0, height=None):

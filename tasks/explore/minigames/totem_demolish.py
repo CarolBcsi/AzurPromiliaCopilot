@@ -3,8 +3,10 @@ Take down a standing tower below gold so a new round can be played. A separate, 
 
 12-13 03:27 PL10220: a tap on 拆除祖赞卡之梯 took the tower down at once, with no dialog, and the
 pedestal offered 搭建祖赞卡之梯 again. The reward ticks of the drawer stayed. Gates (coordinator 12-15):
-  (a) the tower's recorded best is below gold, (b) no 宝箱 row is left beside it,
-  (c) the challenge is done in the route record (the panel counted it).
+  (a) the tower's recorded best is below gold, (b) that round was played to its end and its chests were
+  confirmed opened (no 宝箱 row left), (c') the region's challenge count on the panel did not drop since the
+  round ended (coordinator 12-15 evening; replaces 'done in the route record', which only a fully counted
+  region ever reaches).
 Never PL10220, never a tower whose record is gold.
 """
 import math
@@ -42,18 +44,38 @@ def _stack_file(record):
     return ConfigFile(record.file.config_name, 'totem_stack', folder=folder)
 
 
-def remember_stack(ui, spec, score):
-    """Keep the best stacked score of every finished round, gold included."""
+def _panel_count(record, spec):
+    """The region's challenge count from the last panel snapshot beside the route record."""
+    from module.config.config_file import ConfigFile
+
+    folder = os.path.dirname(record.file.file)
+    planes = ConfigFile(record.file.config_name, 'explore_panel', folder=folder).load().get('planes', {})
+    region = planes.get(str(spec.plane), {}).get('regions', {}).get(str(spec.region), {})
+    count = region.get('challenge')
+    return int(count[0]) if isinstance(count, list) and count and isinstance(count[0], int) else None
+
+
+def remember_stack(ui, spec, score, opened=0):
+    """Keep the best stacked score, that the round ended, its opened chests and the region's panel count then."""
     record, _ = _entry(ui, spec)
     if record is None:
         return
     file = _stack_file(record)
     data = file.load()
-    best = data.get('best', {})
-    best[str(spec.id)] = max(score, int(best.get(str(spec.id), 0)))
+    key = str(spec.id)
+    best = data.setdefault('best', {})
+    best[key] = max(score, int(best.get(key, 0)))
     # A new round leaves a new tower and new chests.
-    checked = [i for i in data.get('chests_checked', []) if i != spec.id]
-    file.save({'version': 1, 'best': best, 'chests_checked': checked})
+    data['chests_checked'] = [i for i in data.get('chests_checked', []) if i != spec.id]
+    data.setdefault('finished', {})[key] = {'opened': int(opened), 'panel': _panel_count(record, spec)}
+    file.save(data)
+
+
+def round_claimed(ui, spec):
+    """The last finished round's own chests were opened when it ended."""
+    record, _ = _entry(ui, spec)
+    finished = _stack_file(record).load().get('finished', {}).get(str(spec.id)) if record is not None else None
+    return bool(finished) and int(finished.get('opened', 0)) >= 1
 
 
 def chests_checked(ui, spec):
@@ -81,17 +103,25 @@ def recorded_best(ui, spec):
 
 
 def may_demolish(ui, spec):
-    """Gates (a) and (c) and the never-list. Gate (b) is the caller's fresh read of the rows."""
+    """Gates (a), (b) and (c') and the never-list. The 宝箱 part of (b) is also the caller's fresh read."""
     if game_lang() != 'cn' or spec.type != 16 or spec.id not in BOARDS:
         return False
     record, entry = _entry(ui, spec)
     goal = spec.target_3star_score
     best = recorded_best(ui, spec)
-    if record is None or entry is None or entry.get('status') != 'done':
-        logger.info(f'T16 pl={spec.id}: tower stays, the challenge is not done in the route record')
+    if record is None:
         return False
-    if entry.get('rewards', {}).get('gold') or goal is None or best is None or best >= goal:
+    if (entry or {}).get('rewards', {}).get('gold') or goal is None or best is None or best >= goal:
         logger.info(f'T16 pl={spec.id}: tower stays, recorded best {best} against gold {goal}')
+        return False
+    finished = _stack_file(record).load().get('finished', {}).get(str(spec.id))
+    opened = max(int((finished or {}).get('opened', 0)), int((entry or {}).get('rewards', {}).get('opened', 0)))
+    if finished is None or opened < 1:
+        logger.info(f'T16 pl={spec.id}: tower stays, no finished round with opened chests on record')
+        return False
+    then, now = finished.get('panel'), _panel_count(record, spec)
+    if then is None or now is None or now < then:
+        logger.info(f'T16 pl={spec.id}: tower stays, region panel count {now} against {then} at the round end')
         return False
     return True
 
@@ -129,8 +159,10 @@ def demolish(ui, spec):
         previous = row.center
     else:
         return False
+    # 23:34:37 (mg-altar7): the tower came down, but with wild plates in view each read took 1.0-1.3 s and the
+    # build row was read once (45.85) before the 8 s ran out. Give it 15 s; a plates-only read keeps the count.
     seen = 0
-    for _ in ui.loop(skip_first=False, timeout=Timer(8., count=6)):
+    for _ in ui.loop(skip_first=False, timeout=Timer(15., count=8)):
         if ui.appear(POPUP_CONFIRM):
             from tasks.explore.minigames.runner import OCR_MG_DIALOG
 
@@ -148,7 +180,10 @@ def demolish(ui, spec):
             seen = 0
             continue
         texts = _texts(_rows(ui))
-        seen = seen + 1 if BUILD in texts and DEMOLISH not in texts else 0
+        if DEMOLISH in texts:
+            seen = 0
+        elif BUILD in texts:
+            seen += 1
         if seen >= 2:
             logger.info(f'T16 pl={spec.id}: tower down, stacked {best} -> 0, the build row is back')
             return True

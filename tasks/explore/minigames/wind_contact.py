@@ -1,6 +1,5 @@
 """Recheck the lower wind-chime tent and the upper ledge's investigation prompt in place."""
 import math
-import time
 
 import cv2
 import numpy as np
@@ -20,10 +19,9 @@ from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.marker import completed_marker
 from tasks.map.keywords import Teleport
 from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
-from tasks.map.resource.resource import angle_diff, bearing, load_map
+from tasks.map.resource.resource import load_map
 from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.objects import load_objects
-from tasks.map.world.world import FAILED, SKIP
 
 
 def entry_risk(ui):
@@ -33,7 +31,7 @@ def entry_risk(ui):
     (PL10113 Lv.12 加多利, PL20215 Lv.66 雷咚咚 on 12-15 06:02/06:07) is not
     touched by it, so its plate is logged and the entry goes on. A special
     kibo or an aggroed enemy still stops the entry. The follower throw in
-    wind_chime.safe_sprite_action keeps the full plate guard.
+    wind_chime.safe_sprite_action refuses on a close ring.
     """
     if ui.field_special_kibo() is not None:
         logger.warning('T06: special kibo in the protection radius, leaving')
@@ -171,78 +169,68 @@ def _upper_site(ui, spec, walk, start, p):
     return path.status == 'mesh' and path.points == [start[:2]] and not hasattr(path.points[0], 'kind')
 
 
-def face_ledge_sprite(ui, spec, start):
-    """PL10191: turn in place on the upper shelf and reread the existing investigation row."""
-    from tasks.explore.minigames.runner import OCR_MG_INTERACT
-    from tasks.explore.minigames.wind_chime import _sprite_badge, flowers
-
-    if (game_lang() != 'cn' or spec != minigame_spec(10191) or not ui._has_nav_context()
-            or start != spec.object_world_pos(spec.objects_by_spawner(6021220)[0])):
+def _tent_scores(gray, centre):
+    """Best COMPLETE / PENDING scores within two pixels of a predicted radar tent."""
+    x, y = centre
+    crop = gray[y - 12:y + 13, x - 10:x + 11]
+    if crop.shape != (25, 21):
         return None
-    walk = ui.nav_walk(spec.plane)
-    mesh = getattr(walk, 'mesh', None)
-    if mesh is None or mesh.tags is None or mesh.vertex_y is None:
-        return SKIP
-    deadline = time.monotonic() + 10.
-    previous = anchor = prior_error = prompt = None
-    turns = 0
-    for _ in ui.loop(skip_first=False, timeout=Timer(10., count=3)):
-        if not _quiet(ui) or time.monotonic() > deadline:
-            return SKIP
-        image = ui.device.image
-        fix = ui.minimap.update(image, rotation=False)
-        p = fix.position
-        if (not fix.local or fix.plane != spec.plane or p is None or not all(map(math.isfinite, p))
-                or fix.camera is None or not math.isfinite(fix.camera)
-                or not (fix.similarity >= .68 and fix.inlier >= .42)
-                or entry_risk(ui) or chest_indicators(ui)):
-            return SKIP
-        if not .85 <= math.dist(p, start[:2]) <= 2.45:
-            return None if not turns else FAILED
-        if anchor is None:
-            anchor = p
-        if math.dist(anchor, p) > .3 or not _upper_site(ui, spec, walk, start, p):
-            return SKIP
-        rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image)
-                if 750 <= r.center[0] <= 940 and 295 <= r.center[1] <= 432]
-        if rows:
-            if (len(rows) != 1 or (rows[0].ocr_text or '').strip() != '调查' or rows[0].score < .90
-                    or math.dist(rows[0].center, (809, 364)) > 12. or not _sprite_badge(image)):
-                return SKIP
-            view = _fresh(image, prompt[1] if prompt else None)
-            if view is None:
-                continue
-            if prompt and math.dist(rows[0].center, prompt[0]) <= 6.:
-                if not _quiet(ui) or entry_risk(ui) or time.monotonic() > deadline:
-                    return SKIP
-                from tasks.explore.minigames.wind_melody import prepare
+    return tuple(max(cv2.minMaxLoc(cv2.matchTemplate(crop, t.image_luma, cv2.TM_CCOEFF_NORMED))[1]
+                     for t in get_button(asset).templates)
+                 for asset in (MG_MARKER_COMPLETE, MG_MARKER_PENDING))
 
-                melody = prepare(ui, spec, start, p, flowers(spec))
-                if melody is None:
-                    return FAILED
-                ui._wind_melody = melody
-                return True
-            prompt = rows[0].center, view
+
+def tick_beside_neighbour(image, fix):
+    """PL10113's radar tent overlaps 10194's, 6.78 m west: compare both tents against each other.
+
+    12-16 15:40, 18 m from the sign: 10113 COMPLETE .749 / PENDING .518, 10194 COMPLETE .522 / PENDING .681.
+    The overlap keeps both under marker.completed_marker's .79, so it read None.
+
+    Returns:
+        bool | None: True if 10113 shows the tick and 10194 does not, False if 10113 is clearly pending.
+    """
+    spec = minigame_spec(10113)
+    neighbour = _lower_tent(spec)
+    if (neighbour is None or getattr(image, 'shape', None) != (720, 1280, 3) or fix is None or not fix.local
+            or fix.plane != spec.plane or fix.position is None or not (fix.similarity >= .68 and fix.inlier >= .42)
+            or not 11.5 <= math.dist(fix.position, spec.pos[:2]) <= 35.):
+        return None
+    mp = load_map(spec.plane)
+    u, v = mp.world_to_image(*fix.position)
+
+    def centre(point):
+        x, y = mp.world_to_image(*point[:2])
+        return (round(MINIMAP_CENTER[0] + MINIMAP_CENTER_OFFSET[0] + x - u),
+                round(MINIMAP_CENTER[1] + MINIMAP_CENTER_OFFSET[1] + y - v))
+
+    gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    own, other = _tent_scores(gray, centre(spec.pos)) or (None,), _tent_scores(gray, centre(neighbour.pos))
+    if own[0] is None or other is None:
+        return None
+    (done, pending), (other_done, other_pending) = own, other
+    if max(done, pending) < .65 or max(other_done, other_pending) < .6:
+        return None
+    if done - pending >= .15 and other_pending - other_done >= .08:
+        return True
+    if pending - done >= .15:
+        return False
+    return None
+
+
+def read_lower_tick(ui):
+    """Two fresh local fixes with the same answer, from where she stands."""
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=4)):
+        if not _quiet(ui):
             previous = None
             continue
-        if prompt:
-            return FAILED
-        error = angle_diff(bearing(p, start), fix.camera)
-        if abs(error) <= 24.:
-            if not turns:
-                return None
+        image = ui.device.image
+        fix = ui.minimap.update(image, rotation=False)
+        value = tick_beside_neighbour(image, fix)
+        if value is None:
+            previous = None
             continue
-        if turns >= 2 or (prior_error is not None and abs(error) > prior_error - 8.):
-            continue
-        view = _fresh(image, previous[1] if previous else None)
-        if view is None:
-            continue
-        if previous and abs(angle_diff(previous[0], fix.camera)) <= 6.:
-            if not _quiet(ui) or entry_risk(ui) or time.monotonic() > deadline:
-                return SKIP
-            ui.joystick.camera_turn(max(-82., min(82., .68 * error)))
-            turns += 1
-            previous, prior_error = None, abs(error)
-        else:
-            previous = fix.camera, view
-    return FAILED
+        if previous is not None and previous[0] is value and math.dist(previous[1], fix.position) <= .45:
+            return value
+        previous = value, fix.position
+    return None

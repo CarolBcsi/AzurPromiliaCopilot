@@ -6,6 +6,9 @@ import pytest
 
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK
 from assets.story.asset import STORY_HIDE, STORY_SKIP
+# Imported before any test patches tasks.combat.enemy.enemy_bars: a module first imported under that patch
+# keeps the fake for the rest of the session (it broke test_cage_route's bank walk).
+from tasks.explore.minigames import cage_waterfall  # noqa: F401
 from tasks.explore.minigames import escort
 from tasks.explore.minigames.data import minigame_spec, minigame_specs
 from tasks.explore.minigames.runner import WorldMinigames
@@ -409,7 +412,7 @@ def test_t28_special_kibo_after_approach_blocks_attack(monkeypatch):
     assert not ui.fights and not ui.chest_count
 
 
-@pytest.mark.parametrize('pl,seconds', [(11011, 140), (20088, 140), (11012, 80), (20401, 140), (20399, 140)])
+@pytest.mark.parametrize('pl,seconds', [(11011, 140), (20088, 140), (11012, 140), (20401, 140), (20399, 140)])
 def test_t28_ambush_uses_its_own_guard_count_and_group(monkeypatch, pl, seconds):
     spec = minigame_spec(pl)
     ui = _ui(spec)
@@ -493,7 +496,7 @@ def test_t28_fight_follows_the_guards_inside_20m(monkeypatch):
 @pytest.mark.parametrize('pl,position,scene', [
     (20398, (1112.25, 1355.9), 'nest'),  # 4.91 m from T29 PL20092
     (20398, (1102.61, 1375.97), 'nest'),  # a nest header beside the cage
-    (20399, (914.74, 1056.55), 'rescue'),  # 24.68 m away with labels still visible
+    (20399, (918.2, 1052.), 'rescue'),  # past 28 m with labels still visible
 ])
 @pytest.mark.parametrize('returning', [False, True])
 def test_t28_far_drift_or_nest_walks_back_and_fights_on(monkeypatch, pl, position, scene, returning):
@@ -522,7 +525,7 @@ def test_t28_far_drift_or_nest_walks_back_and_fights_on(monkeypatch, pl, positio
 @pytest.mark.parametrize('bad', ['again', 'expired', 'plane'])
 def test_t28_encounter_ends_on_its_budget_or_another_map(monkeypatch, bad):
     ui, spec, cage, old, now = _watched_cage(monkeypatch, 20398)
-    far = SimpleNamespace(plane=spec.plane if bad != 'plane' else 0, position=(cage[0] + 21, cage[1]),
+    far = SimpleNamespace(plane=spec.plane if bad != 'plane' else 0, position=(cage[0] + 29, cage[1]),
                           local=True, similarity=.95, inlier=.75)
 
     def fight(**kw):

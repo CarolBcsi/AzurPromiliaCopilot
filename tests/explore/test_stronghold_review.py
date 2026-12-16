@@ -86,6 +86,8 @@ def test_20090_one_local_recheck_never_acts_or_claims(monkeypatch, bad):
 def test_20322_stalled_count_limits_only_the_current_search(monkeypatch, case):
     ui, spec, fix, _ = _guard(monkeypatch, 20322)
     ui.field_fight.return_value = 'timeout'
+    # Short encounters: none of these bouts ends with the fight still on screen
+    monkeypatch.setattr(stronghold, '_fight_on', lambda ui: False)
     if case == 'jp':
         monkeypatch.setattr(stronghold, 'game_lang', lambda: 'jp')
 
@@ -117,6 +119,28 @@ def test_20322_stalled_count_limits_only_the_current_search(monkeypatch, case):
     ui._mg_move_to.assert_not_called()
     stronghold._claim.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('live', [True, False])
+def test_live_bouts_do_not_count_toward_the_bound(monkeypatch, live):
+    # PL20092 12-16 16:31:54: the third 24 s bout ended at combo 471, the squad at full HP, and the three-bout
+    # bound left the visit. Bouts ending with the fight still on screen don't count, up to LIVE_BOUTS of them.
+    ui, spec, fix, _ = _guard(monkeypatch, 20322)
+    ui.field_fight.return_value = 'timeout'
+    monkeypatch.setattr(stronghold, '_fight_on', lambda ui: live)
+
+    def frames(**kw):
+        for i in range(2 if kw.get('timeout') == 6. else 40):
+            ui.device.image[120:280, 240:420] = i * 6
+            yield None
+
+    ui.loop.side_effect = frames
+    monkeypatch.setattr(stronghold, 'progress', lambda *a: (0, 0))
+    monkeypatch.setattr(stronghold, '_claim', Mock())
+    assert stronghold.clear_stronghold(ui, spec) == FAILED
+    bouts = ui.field_fight.call_count
+    assert bouts >= 3 + stronghold.LIVE_BOUTS if live else bouts <= 4
+    stronghold._claim.assert_not_called()
 
 
 def test_20090_far_remaining_spawn_does_not_authorise_a_ridge_crossing(monkeypatch):

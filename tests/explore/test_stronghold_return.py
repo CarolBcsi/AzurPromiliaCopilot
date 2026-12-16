@@ -189,6 +189,15 @@ def test_11020_short_bounded_steps_once_over_the_gap_then_the_real_claim(monkeyp
         return 'over'
 
     ui.nav_link.side_effect = jump
+    if bad == 'bad_step':
+        # 12-16 09:26: the fallback walks to the lip, takes the link, walks on to the standing point
+        def fallback_link(kind, lip, bank):
+            assert kind == 'jump' and lip == LIP and bank == BANK
+            fix.position = BANK
+            return 'over'
+
+        ui.nav_link.side_effect = fallback_link
+        ui._mg_move_to.side_effect = lambda plane, target, **kw: setattr(fix, 'position', tuple(target[:2]))
     ui.loop.side_effect = frames
     monkeypatch.setattr(ret, 'walk_pulse', Mock(side_effect=step))
     if bad == 'duplicated':
@@ -204,16 +213,19 @@ def test_11020_short_bounded_steps_once_over_the_gap_then_the_real_claim(monkeyp
             sh._claim(ui, spec, target, 1)
     else:
         result = sh._claim(ui, spec, target, 1)
-        if bad in (None, 'slide', 'transition'):
+        if bad == 'bad_step':
+            # The link taken by the fallback lands on the nest and the ordinary claim opens the treasure
+            assert result == DONE
+        elif bad in (None, 'slide', 'transition'):
             assert result == DONE and ret.walk_pulse.call_count == (2 if bad == 'slide' else 3)
         else:
             assert result == (SKIP if bad in ('protected', 'wild', 'plate', 'nearby') else FAILED)
     assert ui.minimap.observer is old
-    if ui.nav_link.called:
+    if ui.nav_link.called and bad != 'bad_step':
         assert old.called
         ui.nav_link.assert_called_once()
         ui.joystick.release.assert_called_once()
-    if bad in (None, 'slide', 'transition', 'no_reward', 'unreadable', 'once'):
+    if bad in (None, 'slide', 'transition', 'no_reward', 'unreadable', 'once', 'bad_step'):
         ui.device.click.assert_called_once_with('treasure')
     else:
         ui.device.click.assert_not_called()
@@ -221,10 +233,9 @@ def test_11020_short_bounded_steps_once_over_the_gap_then_the_real_claim(monkeyp
         ret.walk_pulse.assert_not_called()
         ui.nav_link.assert_not_called()
     if bad == 'bad_step':
-        # 12-15 19:04: steps that never reach the lip leave the route's own link walk at walking pace, nothing else
-        ui._mg_move_to.assert_called_once()
-        assert ui._mg_move_to.call_args.kwargs == {'threshold': .65, 'speed': 'walk', 'allow_fly': False,
-                                                   'timeout': 15.}
+        # 12-15 19:04 / 12-16 09:26: steps that never reach the lip: walk to the lip, take the link, walk to the point
+        assert [c.kwargs['threshold'] for c in ui._mg_move_to.call_args_list] == [.5, .65]
+        assert tuple(ui._mg_move_to.call_args_list[0].args[1][:2]) == tuple(LIP[:2])
     elif bad == 'egg':
         # 12-15 21:53:19: a landing beside the egg is a landing; one short walk on the nest to the standing point
         ui._mg_move_to.assert_called_once()

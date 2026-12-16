@@ -152,6 +152,7 @@ def test_pressed_once_then_recheck_without_repeating_the_action(monkeypatch, suc
     board._inspect_object = Mock(return_value=True)
     board._row = Mock(return_value=True)
     board._walk = Mock(return_value=False)  # stopped short of the side stance: inspected read
+    ui.minimap.position = (897.9, -20.)
 
     def frames(**kw):
         for i in (1, 2):

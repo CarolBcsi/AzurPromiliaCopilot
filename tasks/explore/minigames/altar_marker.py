@@ -9,7 +9,6 @@ import numpy as np
 from assets.base.popup.asset import GET_REWARD
 from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
-from tasks.explore.minigames.altar_entry import _settled, _stair_view
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camp_chest import _saddle_colour
 from tasks.explore.minigames.data import minigame_spec
@@ -101,10 +100,10 @@ def lower_view(ui, fix, pillar, image, rows, stamp):
             or time.monotonic() - stamp > 1.25 or image is not ui.device.image):
         return None
     action, distance = label
-    return action, (stamp, fix.position, fix.camera, distance.center, distance.ocr_text, _stair_view(image))
+    return action, (stamp, fix.position, fix.camera, distance.center, distance.ocr_text)
 
 
 def same_lower_view(prior, current):
     return (0. < current[0]-prior[0] <= 2. and math.dist(prior[1], current[1]) <= .2
             and abs(angle_diff(prior[2], current[2])) <= 5. and math.dist(prior[3], current[3]) <= 4.
-            and prior[4] == current[4] and _settled(prior[5], current[5]))
+            and prior[4] == current[4])

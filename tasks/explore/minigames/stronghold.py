@@ -33,6 +33,10 @@ SWEEP = (11020,)
 SWEEPS = 2
 # Screenshots in a row with another kibo's plate beside a running challenge before it is left alone
 PAUSE_FRAMES = 3
+# Bouts that end on their time limit with the fight still on screen: a live fight, not an inconclusive encounter.
+# PL20092 12-16 16:31:54: the third 24 s bout ended at combo 471, 171k damage, the squad at full HP, and the old
+# three-bout bound left the visit. That many of them don't count toward that bound
+LIVE_BOUTS = 6
 OCR_STRONGHOLD_GROUPS = Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS')
 OCR_STRONGHOLD_TREASURE = Ocr((138, 279, 180, 305), name='OCR_STRONGHOLD_TREASURE')
 
@@ -490,7 +494,16 @@ def _claim(ui, spec, target, groups):
                 # 12-15 19:04: the verified jump's steps ended 1.6 m short of its lip ('gap 1.623'), group cleared.
                 # The route's own link jump reached the nest at 03:37 and at 11:53 (that run then carried on off the
                 # branch): walk the route to the standing point at walking pace and let the claim check it
-                logger.info('T29 pl=11020: verified jump not taken, walking the route link to the nest')
+                logger.info('T29 pl=11020: verified jump not taken, taking the link to the nest')
+                link = getattr(ui, '_mg_nest_link', None)
+                if link is not None:
+                    # 12-16 09:26: a plain walk to the standing point plans no jump and stuck under the branch 2 m
+                    # short. Walk to the link's lip, take the link itself, then walk on to the standing point
+                    lip, bank, y = link
+                    ui._mg_move_to(spec.plane, (lip[0], lip[1], y), threshold=.5, speed='walk', allow_fly=False,
+                                   timeout=8.)
+                    if ui.is_in_main() and not _combat(ui):
+                        logger.info(f'T29 pl=11020: link {ui.nav_link("jump", lip, bank)}')
                 ui._mg_move_to(spec.plane, point, threshold=.65, speed='walk', allow_fly=False, timeout=15.)
                 if _position(ui, spec, target, obstacles) is not None:
                     crossed = 'arrive'
@@ -734,6 +747,12 @@ def _rock_reward_approach(ui, spec, target, deadline):
     return time.monotonic() < deadline
 
 
+def _fight_on(ui):
+    """A fresh screenshot still shows the fight: field combat or a combo with an enemy bar."""
+    ui.device.screenshot()
+    return bool((ui.is_field_combat() or ui.is_combo()) and enemy_bars(ui.device.image))
+
+
 def _local_guard(ui, spec, here, spawns):
     """A missing group count cannot identify its spawn. Only watch a single nearby, reachable group."""
     nearby = [p for p in spawns if math.dist(here, p[:2]) <= 4.5]
@@ -881,6 +900,7 @@ def _clear_stronghold(ui, spec):
     bounded = check_edge or ridge or (game_lang() == 'cn' and spec.id in (11017, 20090, 20092, 20322))
     high = -1
     bouts = 0
+    live = 0
     reviewed = False
     local_review = False
     glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
@@ -955,7 +975,7 @@ def _clear_stronghold(ui, spec):
             # four-frame timeout stopped just 1.9 s into that same transition.
             if missed < 4 or time.monotonic() - first_miss < 5.5:
                 continue
-            if bounded and (bouts >= 3 or reviewed or local_review or road):
+            if bounded and (bouts - live >= 3 or reviewed or local_review or road):
                 return FAILED
             if not approached and not _combat(ui):
                 approached = True
@@ -979,7 +999,7 @@ def _clear_stronghold(ui, spec):
             if cleared < high:
                 return FAILED
             if cleared > high:
-                high, bouts, local_review = cleared, 0, False
+                high, bouts, live, local_review = cleared, 0, 0, False
         if cleared == len(guards):
             if (spec.id == 20320 and game_lang() == 'cn'
                     and not _rock_reward_approach(ui, spec, target, deadline)):
@@ -1001,7 +1021,7 @@ def _clear_stronghold(ui, spec):
             return FAILED
         if lookout and math.dist(fix.position, (315., -115.)) > 2.:
             return FAILED
-        if bounded and (bouts >= 3 or local_review):
+        if bounded and (bouts - live >= 3 or local_review):
             if reviewed or rechecked:
                 return FAILED
             reviewed = True
@@ -1064,6 +1084,9 @@ def _clear_stronghold(ui, spec):
                     return limit
             result = guard_bout(ui, spec, timeout=min(budget, limit))
             bouts += 1
+            if result == 'timeout' and live < LIVE_BOUTS and _fight_on(ui):
+                live += 1
+                logger.info(f'T29 pl={spec.id}: the fight is still on after bout {bouts}, live {live}/{LIVE_BOUTS}')
             if (result == 'timeout' and spec.id == 11015 and len(guards) == 1 and game_lang() == 'cn'
                     and not ui.is_in_main()):
                 restored = _after_animation(ui, spec, deadline)

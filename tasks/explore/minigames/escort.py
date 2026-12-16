@@ -265,9 +265,13 @@ def _waterfall_guards(ui, spec, cage, engaged, timeout):
         nonlocal last
         if previous is not None:
             previous(image, fix)
-        if (fix.plane != spec.plane or not fix.local or fix.position is None
-                or fix.similarity < .68 or fix.inlier < .42 or not _rescue_frame(image)):
+        if fix.plane != spec.plane:
             raise _CageBoundary
+        # 10:00:07: the cage fight stopped as 'near the waterfall or rescue lost' at the cage itself. A cut-in hides
+        # the rescue HUD and skill effects spoil single fixes; only a confident fix can end the fight.
+        if (not fix.local or fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                or not _rescue_frame(image)):
+            return
         x, z = fix.position
         # The dry approach reaches 14 m south of the cage. On its north
         # side the same distance is already in the gorge below the fall.
@@ -332,7 +336,9 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
             raise _CageDrift
         if fix.local and fix.position is not None and fix.similarity >= .68 and fix.inlier >= .42:
             gap = math.dist(fix.position, cage[:2])
-            if gap > 20.:
+            # 05:39 and 07:53 (PL20398): three drifts just past 20 m (20.0-22.5) used up the whole budget walking
+            # back. The PL20092 nest is caught by its own HUD above; let the fight follow the guards to 28 m.
+            if gap > 28.:
                 logger.info(f'T28 pl={spec.id}: fight drifted {gap:.1f}m from the cage')
                 raise _CageDrift
 
@@ -984,12 +990,10 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
             return FAILED
         if not _land_at_trigger(ui, spec, ambush) or _escort_progress(ui) != (1, 0):
             return FAILED
-        # PL20401's single group 9511 still had an elite and a second
-        # guard at 80s. Allow one longer fight like the double ambush,
-        # never a second provoke after a timeout.
-        groups = spec.objects_by_tag('group02')
-        extended = len(groups) > 1 or any(g.expand_id == 9511 for g in groups)
-        result = _escort_fight(ui, timeout=140 if extended else 80)
+        # PL20401's single group 9511 still had an elite and a second guard at 80 s, and 09:57:41 (PL20398,
+        # group 9510) was still going at 80 s at full HP: every ambush gets the longer fight, never a second
+        # provoke after a timeout.
+        result = _escort_fight(ui, timeout=140)
         if result:
             return result
         if not ui._mg_move_to(spec.plane, points['trigger03'], threshold=1.8, allow_fly=False, timeout=40.0):
@@ -1244,7 +1248,7 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
             if ui.appear(MG_HERD_SCORE_PANEL) and not _start_banner(image):
                 break
     result = _herd_round(ui, spec, points, animals, params, total)
-    if result == FAILED and ui.is_in_main() and escort_hud(ui):
+    if result == FAILED and _round_running(ui):
         # Live 18:30 (10104, T05): a round left to run out its clock counted on the
         # 探索度 panel (201 -> 202) even below 1★. Never abandon a running round.
         result = _herd_wait_out(ui, spec, float(params['gameDuration']))
@@ -1253,6 +1257,15 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
 
         log_marker_tick(ui, spec, 'after')
     return result
+
+
+def _round_running(ui):
+    """Any of a few fresh frames with the herd HUD. Live 13:22:11 12054: the round was running
+    but the first frame missed the heading, so it was abandoned and the wave restarted."""
+    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=4)):
+        if ui.is_in_main() and escort_hud(ui):
+            return True
+    return False
 
 
 def _real_minimap(ui):

@@ -39,7 +39,7 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 ATTACKER_GROUP = 23110
 ATTACKER_ENEMIES = (310031, 310032)
 # Beyond this the character is walked back by the navigator instead of a joystick pulse
-FAR_RETURN = 14.
+FAR_RETURN = 19.
 # Seconds between clock reads once the defence runs
 CLOCK_INTERVAL = 2.
 # Seconds without a bar or a combo before the view turns to the lane of the current wave
@@ -55,8 +55,11 @@ QUIET_TURN = 2.5
 # leash made 17 returns in 27 s and only 14 fight looks (FightByHand); the post fell 100 -> 15%. Every attack
 # moves the character 2-4 m. Hold on all fields, fighting anywhere within 6 m and returning past 9 m.
 GUARD_MODE = {}
-HOLD_RADIUS = 6.
-HOLD_LIMIT = 9.
+# 20396 18:56 (frames 01:17:27-01:15:64): standing at the post the character was idle for 3 s, COMBO frozen at 22,
+# while the Lv.53 elite and a 柔风鹰 hovered 8-10 m away and the post kept losing HP. The fliers hit the post from
+# range: the character must go to them. Fight anywhere within 14 m with lock-on, return only past 18 m.
+HOLD_RADIUS = 14.
+HOLD_LIMIT = 18.
 INTERCEPT_RADIUS = 4.
 INTERCEPT_DISTANCE = 6.
 INTERCEPT_LEAD = 1.5
@@ -652,9 +655,6 @@ def defend_scarecrow(ui, spec):
             if not manual:
                 manual = True
                 ui.control_reset(keep_team=True, record_ocr=False)
-            if target is anchor:
-                # Holding: no lock-on, the game's targeting takes the nearest bird, the one at the post
-                ui._manual_locked = True
             action = ui.control_step(bars)
             if action in ('switch', 'ultimate', 'skill', 'kibo'):
                 logger.info(f'T23 pl={spec.id}: {action}, {len(bars)} visible bars')

@@ -698,6 +698,12 @@ def test_three_star_result_survives_reload_without_replaying_or_inventing_a_ches
     ui = scored_board(spec)
     ui._active_route_record = rec = record(tmp_path)
     ui._mg_claim_all_rewards = lambda *a, **k: FAILED
+    if spec.type == 14:
+        from tasks.explore.minigames.rewards import remember_gold
+
+        # A T14 altar records gold only once the parent's 获取 finished the challenge (altar() passes finished=True);
+        # a flag without that mark is from before the finish and may be dropped (test_t14_stale_gold_flag_*).
+        remember_gold(ui, spec, finished=True)
     assert collect_result(ui, spec, gold=True) == FAILED
     assert has_pending_gold(ui, spec)
     assert not has_pending_gold(ui, minigame_spec(12038))
@@ -719,6 +725,32 @@ def test_three_star_result_survives_reload_without_replaying_or_inventing_a_ches
     assert ui.collect_minigame(stop) == DONE
     rec.done(target)
     assert 'rewards' not in rec.entries[target.key]
+    assert not has_pending_gold(ui, spec)
+
+
+def test_t14_stale_gold_flag_without_the_finish_mark_is_dropped_and_replayed(tmp_path):
+    """12-16 12:09 PL12062: an older order wrote gold before the parent's 获取; the challenge was abandoned."""
+    from tasks.explore.minigames.rewards import collect_result, has_pending_gold
+    from tasks.map.route.planner import RouteStop
+
+    spec = minigame_spec(10200)
+    target = spec.to_route_target()
+    stop = RouteStop(position=target.position, kind='minigame', target=target)
+    ui = scored_board(spec)
+    ui._active_route_record = rec = record(tmp_path)
+    ui._mg_claim_all_rewards = lambda *a, **k: FAILED
+    assert collect_result(ui, spec, gold=True) == FAILED
+    assert has_pending_gold(ui, spec)
+    rec.failed(target, reached=True)
+    rec.save()
+    ui._active_route_record = record(tmp_path)
+    ui.mg_rest_enabled = False
+    ui._mg_stats_record = lambda *a: None
+    replayed = []
+    ui.solver_for_type = lambda _: lambda s: replayed.append(s.id) or FAILED
+    ui.is_stop_blocked_by_energy_door = lambda stop: False
+    assert ui.collect_minigame(stop) == FAILED
+    assert replayed == [10200]
     assert not has_pending_gold(ui, spec)
 
 

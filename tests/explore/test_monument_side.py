@@ -79,8 +79,8 @@ def test_pl20388_lowered_pillar_is_raised_from_the_adjacent_tile(monkeypatch):
     assert all(math.dist(stance[:2], p[:2]) > 2. for p in [*board.tablets, *board.raised])
     assert board._toggle(PILLAR)
     assert ui.walks and all(math.dist(w[:2], PILLAR[:2]) > 1.5 for w in ui.walks)
-    # Looking at the pillar from the north tile: south-south-east (11:59:34 looked north, away from it).
-    assert ui.cameras == [160]
+    # The raise is read at once, so the camera is not turned (07:49:48: turning first lost a plain raise).
+    assert ui.cameras == []
     assert ui.clicks == ['按压'] and PILLAR in board.raised
 
 

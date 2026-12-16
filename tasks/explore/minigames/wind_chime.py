@@ -1,6 +1,5 @@
 """Wind chimes. Follow the short segments between the actual flowers, on foot."""
 import math
-import time
 from types import SimpleNamespace
 
 import cv2
@@ -14,9 +13,7 @@ from tasks.chest.chest import CHEST_INTERACTIONS
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_KIBO
 from tasks.explore.minigames.camps import _close_plate
-from tasks.explore.minigames.race import crossed
-from tasks.map.control.waypoint import GotoController, Waypoint
-from tasks.map.resource.resource import bearing
+from tasks.map.control.waypoint import Waypoint
 from tasks.map.world.world import DONE, FAILED, SKIP
 
 ENTRY_ROWS = ('风铃草', '光点群息灵', '调查', '調べる')
@@ -63,7 +60,12 @@ def _sprite_badge(image):
 
 
 def safe_sprite_action(ui, start):
-    """A missing interaction alone does not permit a throw in combat or near a wild Kibo."""
+    """A missing interaction alone does not permit a throw in combat or next to a wild Kibo.
+
+    PL10113 12-15 06:37: the only plate was a Lv.12 加多利 far up the meadow (a 0.75 small plate at y=190),
+    and the throw was refused. A far plate is not in the throw's way; a close ring, a special kibo or an
+    enemy bar still stop it.
+    """
     if not ui.is_in_main() or ui.is_field_combat() or ui.is_combo() or ui.appear(POPUP_CONFIRM):
         return False
     if ui.appear(MG_STRONGHOLD_TREASURE) or _active(ui):
@@ -71,89 +73,44 @@ def safe_sprite_action(ui, start):
     fix = _position(ui)
     if not fix or math.dist(fix.position, start[:2]) > 2.5:
         return False
-    if (ui.field_special_kibo() is not None or ui.field_kibo_plates()
-            or _close_plate(ui.device.image) or enemy_bars(ui.device.image)):
+    image = ui.device.image
+    if ui.field_special_kibo() is not None or _close_plate(image) or enemy_bars(image):
         return False
+    if ui.field_kibo_plates():
+        logger.info('T06: far wild kibo plate, throwing at the sprite only')
     height = ui.nav_height_here(fix.position)
     return height is None or abs(height - start[2]) <= 3
 
 
-def _read_entry(ui, spec, start, timeout, *, turned=False):
-    """Wait for two consecutive exact readings at the sprite before tapping."""
+def _read_entry(ui, spec, start, timeout):
+    """Tap the sign's row after two identical reads at the sprite."""
     from tasks.explore.minigames.runner import find_safe_interact_row
     from tasks.explore.minigames.wind_contact import entry_risk
-    from tasks.explore.minigames.wind_shore import shore_badge
 
     previous = None
-    high = None
     glimpsed = False
     for _ in ui.loop(skip_first=False, timeout=timeout):
-        prior_high, high = high, None
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
             return FAILED
-        if ui.appear(MG_STRONGHOLD_TREASURE) or ui.is_field_combat() or ui.is_combo():
-            return SKIP
-        if _active(ui):
+        if ui.is_field_combat() or ui.is_combo() or _active(ui):
             return SKIP
         fix = _position(ui)
-        if spec.id in (10113, 10191, 10114, 20215, 20219) and game_lang() == 'cn' and entry_risk(ui):
-            return SKIP
         if not fix or math.dist(fix.position, start[:2]) > 2.5:
             previous = None
             continue
         height = ui.nav_height_here(fix.position)
         if height is not None and abs(height - start[2]) > 3.:
             return FAILED
-        image = ui.device.image
-        stamp = time.monotonic()
-        hit = find_safe_interact_row(image, keywords=ENTRY_ROWS)
+        hit = find_safe_interact_row(ui.device.image, keywords=ENTRY_ROWS)
         if not hit:
             previous = None
             continue
-        if turned and (hit[0] != '调查' or not _sprite_badge(ui.device.image) or ui._has_nav_context() is not True):
-            return SKIP
         if hit[0] not in ENTRY_ROWS:
             return SKIP
         glimpsed = True
-        elevated = False
-        if (not turned and hit[0] == '调查' and spec.id in (10114, 20215, 20219) and game_lang() == 'cn'
-                and getattr(ui, '_has_nav_context', lambda: False)() is True):
-            from tasks.explore.minigames.wind_contact import _fresh
-            from tasks.explore.minigames.wind_high_badge import high_badge, high_pair
-
-            badge = high_badge(image)
-            if badge is not None:
-                if image is not ui.device.image or time.monotonic() - stamp > 1.25:
-                    return SKIP
-                high = stamp, fix, badge, _fresh(image, None)
-                if prior_high is None:
-                    previous = hit[0]
-                    continue
-                if not high_pair(ui, spec, start, prior_high, fix, image, badge, stamp):
-                    return SKIP
-                elevated = True
-            elif prior_high is not None:
-                # Do not let a disappearing tent fall through to a direct click.
-                return SKIP
         if previous == hit[0]:
-            if (spec.id == 10191 and game_lang() == 'cn'
-                    and getattr(ui, '_has_nav_context', lambda: False)() is True
-                    and (hit[0] != '调查' or not _sprite_badge(ui.device.image))):
+            if entry_risk(ui):
                 return SKIP
-            if (hit[0] == '调查' and spec.id in (10114, 10191, 20215, 20219) and game_lang() == 'cn'
-                    and (elevated or _sprite_badge(ui.device.image)
-                         or (spec.id == 20219 and shore_badge(ui.device.image)))):
-                if fix.plane != spec.plane or entry_risk(ui):
-                    return SKIP
-                if getattr(ui, '_has_nav_context', lambda: False)() is True:
-                    from tasks.explore.minigames.wind_melody import prepare
-
-                    melody = prepare(ui, spec, start, fix.position, flowers(spec))
-                    if melody is None:
-                        return FAILED
-                    ui._wind_melody = melody
-                    return True
-                ui._wind_investigation = spec.id, fix.position
             logger.info(f'T06 pl={spec.id}: {hit[0]} at {fix.position}')
             ui.device.click(hit[1])
             return True
@@ -165,62 +122,48 @@ def _read_entry(ui, spec, start, timeout, *, turned=False):
 
 def start_trail(ui, spec, starter):
     """Several signs offer 调查 on arrival. Try that row before repositioning or using a follower."""
-    from tasks.explore.minigames.wind_contact import entry_risk, face_ledge_sprite
-
     start = spec.object_world_pos(starter)
-    ui._wind_investigation = None
-    vars(ui).pop('_wind_melody', None)
     if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
         return FAILED
-    if ui.appear(MG_STRONGHOLD_TREASURE) or _active(ui) or ui.is_combo():
+    if _active(ui) or ui.is_combo():
         logger.info(f'T06 pl={spec.id}: other challenge or combat at the entrance')
         return SKIP
-    # PL10114 had a valid row at 1 m. Walking right through the sprite first
-    # lost it on another run. A local fix and two exact reads govern the tap.
-    if spec.id == 10114 and game_lang() == 'cn':
-        from tasks.explore.minigames.wind_forest import face_first
-
-        turned = face_first(ui, spec, start)
-        if turned is True:
-            return _read_entry(ui, spec, start, 4., turned=True) or SKIP
-        # 08:11:26: the one-turn check at the eastern landing refused on its first frame,
-        # with the single 调查 row and the sprite on screen. Read the sign as on any arrival.
-        if turned is not None:
-            logger.info('T06 pl=10114: no turn from the eastern landing, reading the sign here')
     row = _read_entry(ui, spec, start, 2.5)
     if row is not None:
         return row
     if spec.id == 10191 and game_lang() == 'cn':
-        fix = _position(ui)
-        if fix and .85 <= math.dist(fix.position, start[:2]) <= 2.45:
-            row = face_ledge_sprite(ui, spec, start)
-            if row is not None:
-                return row
-        if getattr(ui, '_has_nav_context', lambda: False)() is True:
-            # The road and the floating island share the same horizontal
-            # coordinates. Missing the upper prompt cannot authorise a cast.
-            from tasks.explore.minigames.wind_ledge import under_island
+        # The road and the floating island share the same horizontal
+        # coordinates. Missing the upper prompt cannot authorise a cast.
+        from tasks.explore.minigames.wind_ledge import under_island
 
-            if fix and under_island(ui.device.image, fix.position):
-                logger.warning(f'T06 pl=10191: under the island at {fix.position}, the sign is 142 m above')
-                return FAILED
-            return SKIP
+        fix = _position(ui)
+        if fix and under_island(ui.device.image, fix.position):
+            logger.warning(f'T06 pl=10191: under the island at {fix.position}, the sign is 142 m above')
+            return FAILED
     ui._mg_move_to(spec.plane, start, threshold=1.05, allow_fly=False, speed='walk', timeout=10.)
     if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
         return FAILED
-    if ui.appear(MG_STRONGHOLD_TREASURE) or _active(ui) or ui.is_combo():
+    if _active(ui) or ui.is_combo():
         return SKIP
     # An approach may time out within interaction range, or overshoot. Check
     # the fresh position before facing the sprite and before any follower input.
     fix = _position(ui)
     if not fix or math.dist(fix.position, start[:2]) > 2.5:
         return FAILED
-    if spec.id in (10113, 10191, 10114, 20215, 20219) and game_lang() == 'cn' and entry_risk(ui):
-        return SKIP
     ui._mg_face_nearby(start)
     row = _read_entry(ui, spec, start, 2.5)
     if row is not None:
         return row
+    if spec.id == 10113 and game_lang() == 'cn':
+        # Four arrivals (12-14 22:00, 12-15 06:02 / 06:37, 12-16 13:10): no sprite, no row and no world tent
+        # above the sign, unlike every open board. 15:40 from 18 m out the radar showed its tent ticked.
+        # Read it from the 倚风林地 node landing the route came from, 22 m south-east.
+        from tasks.explore.minigames.wind_contact import read_lower_tick
+
+        ui._mg_move_to(spec.plane, (293.54, -338.08, 144.73), threshold=2., allow_fly=False, timeout=12.)
+        tick = read_lower_tick(ui)
+        logger.info(f'T06 pl=10113: radar tent beside 10194 reads ticked={tick}')
+        return DONE if tick is True else SKIP
     if starter.tag != 'qikbo' or not safe_sprite_action(ui, start):
         return SKIP
     if not ui.follower_set(True) or not safe_sprite_action(ui, start):
@@ -233,6 +176,7 @@ def start_trail(ui, spec, starter):
         return SKIP
     # PL10114: the first successful prompt appeared two seconds after the
     # follower landed. Never repeat the cast when there is no response.
+    logger.info(f'T06 pl={spec.id}: throwing the follower at the sprite')
     ui.device.click(FIGHT_KIBO)
     ui._mg_settle(1.2)
     row = _read_entry(ui, spec, start, 4.)
@@ -243,77 +187,46 @@ def start_trail(ui, spec, starter):
     return row
 
 
-def wait_started(ui, spec, start):
-    """A tap on 调查 by itself does not establish that the flower trail has started."""
-    pending = vars(ui).pop('_wind_investigation', None)
-    if pending and pending[0] == spec.id and game_lang() == 'cn':
-        return _wait_for_melody(ui, spec, start, pending[1])
-    active = 0
-    for _ in ui.loop(skip_first=False, timeout=Timer(5)):
-        if ui.appear(POPUP_CONFIRM) or ui.appear(MG_STRONGHOLD_TREASURE) or ui.is_field_combat():
+def accepted(ui, spec):
+    """The sign's row goes away when the sprite takes off. There is no challenge header for this type.
+
+    Returns True, False, or 'fight' when something attacks at the sign.
+
+    12-10..12-11 (13 boards cleared): tap 调查, run the flowers in board order, open the chest. Every later
+    attempt that waited for a timed header (12-13..12-15, 20215/20219/10114) or for each flower's beam stood
+    still while the sprite played the melody, and failed.
+    """
+    from tasks.explore.minigames.runner import find_safe_interact_row
+
+    gone = 0
+    retapped = False
+    seen = Timer(1.5).start()
+    for _ in ui.loop(skip_first=False, timeout=Timer(5.)):
+        if ui.appear(POPUP_CONFIRM):
             return False
+        if ui.is_field_combat():
+            # PL10191 13:09:37 (12-16): a guard of the 11025 nest on the island attacked right after the tap.
+            logger.info(f'T06 pl={spec.id}: attacked at the sign')
+            return 'fight'
         if not ui.is_in_main():
-            active = 0
             ui.handle_guide_card()
+            gone = 0
             continue
         if _active(ui):
-            active += 1
-            if active >= 2:
-                return True
-        else:
-            active = 0
-    logger.info(f'T06 pl={spec.id}: no challenge HUD after 调查 at {start[:2]}')
-    ui._mg_diag(spec, 'after_investigate')
-    return False
-
-
-def _wait_for_melody(ui, spec, start, origin):
-    """PL20215 lit the first flower 3.3s after 调查. The sprite was still moving at 5.2s."""
-    from tasks.explore.minigames.runner import OCR_MG_INTERACT
-
-    # Give a visible transition time for the rest of the notes. Neither
-    # the particles nor the disappearing row ever authorize a sprint.
-    initial = Timer(5.).start()
-    extended = False
-    active = missing = 0
-    previous = None
-    for _ in ui.loop(skip_first=False, timeout=Timer(min(35., 5. + 2. * len(flowers(spec))))):
-        if not extended and initial.reached():
-            break
-        image = ui.device.image
-        if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.appear(MG_STRONGHOLD_TREASURE)
-                or ui.is_mounted() or ui.is_flying() or ui.is_field_combat() or ui.is_combo()
-                or ui.is_auto_fighting() or enemy_bars(image)):
-            return False
-        fix = _position(ui)
-        if (not fix or fix.plane != spec.plane or math.dist(fix.position, start[:2]) > 2.5
-                or math.dist(fix.position, origin) > .5 or ui.field_special_kibo() is not None
-                or ui.field_kibo_plates() or _close_plate(image)):
-            return False
-        sample = image[120:540:8, 240:1060:8].tobytes()
-        if sample == previous:
-            continue
-        previous = sample
-        if _active(ui):
-            active += 1
-            if active >= 2:
+            return True
+        hit = find_safe_interact_row(ui.device.image, keywords=ENTRY_ROWS)
+        if hit is None:
+            gone += 1
+            if gone >= 2:
                 return True
             continue
-        active = 0
-        if extended:
-            continue
-        if _sprite_badge(image):
-            missing = 0
-            continue
-        rows = [r for r in OCR_MG_INTERACT.detect_and_ocr(image)
-                if 775 <= r.center[0] <= 915 and 310 <= r.center[1] <= 415]
-        if rows:
-            return False
-        missing += 1
-        if missing >= 2:
-            logger.info(f'T06 pl={spec.id}: sprite marker and row gone, waiting for the melody HUD')
-            extended = True
-    logger.info(f'T06 pl={spec.id}: no verified challenge HUD after investigation')
+        gone = 0
+        if hit[0] in ('调查', '調べる') and seen.reached() and not retapped:
+            logger.info(f'T06 pl={spec.id}: the row is still there, tapping it again')
+            ui.device.click(hit[1])
+            retapped = True
+            seen.reset()
+    logger.info(f'T06 pl={spec.id}: the sign row never went away')
     ui._mg_diag(spec, 'after_investigate')
     return False
 
@@ -326,111 +239,6 @@ def climb_gap(walk, a, b):
     return route is not None and route.status == 'no_route'
 
 
-def _crossings(previous, here, path, index):
-    """A slow frame can span two short legs. Only advance in observed travel order."""
-    if not crossed(previous, here, path[index], radius=1.45):
-        return index
-    index += 1
-    if previous is None or index >= len(path):
-        return index
-    dx, dz = here[0] - previous[0], here[1] - previous[1]
-    length = math.hypot(dx, dz)
-    if not .5 < length <= 12.:
-        return index
-
-    def along(point):
-        return ((point[0] - previous[0]) * dx + (point[1] - previous[1]) * dz) / length
-
-    # PL10113's opening sequence is spaced 4.0, 4.2 and 3.9 m apart.
-    # A flower behind the last crossing can be close on a hairpin turn.
-    while (index < len(path) and along(path[index]) > max(0., along(path[index - 1]))
-           and crossed(previous, here, path[index], radius=1.45)):
-        index += 1
-    return index
-
-
-def _running_aim(previous, here, target, elapsed):
-    """Aim from the estimated position when the turn takes effect, never use it to count a flower."""
-    if previous is None or not .18 <= elapsed <= 1.15:
-        return None
-    drift = math.dist(previous, here)
-    gap = math.dist(here, target[:2])
-    if not (1. <= drift <= 8. and 3. <= drift / elapsed <= 8. and gap >= 2.):
-        return None
-    # PL10113: 4 m flower spacing. Continuing the old input through
-    # the next turn can carry us across the chord but outside the flower.
-    ratio = min(.18 / elapsed, .5 * gap / drift)
-    ahead = tuple(a + (a - b) * ratio for a, b in zip(here, previous))
-    return bearing(ahead, target)
-
-
-def _sprint(ui, path, budget):
-    """Direct minimap steering. A 5.9 m leg at PL10114 previously expanded into 12 via points."""
-    previous = None
-    index = 0
-    controller = None
-    lost = Timer(2.5)
-    missing = 0
-    last_time = 0.
-    ui.device.screenshot_interval_set(ui.GOTO_SCREENSHOT_INTERVAL)
-    try:
-        with ui.joystick as stick:
-            for _ in ui.loop(skip_first=False):
-                if (budget.reached() or not ui.is_in_main() or ui.is_mounted() or ui.is_field_combat()
-                        or ui.appear(POPUP_CONFIRM) or ui.appear(MG_STRONGHOLD_TREASURE)):
-                    return False
-                active = _active(ui)
-                missing = 0 if active else missing + 1
-                if missing >= 2:
-                    logger.info(f'T06: challenge ended before flower {index + 1}/{len(path)}')
-                    return False
-                fix = _position(ui)
-                if fix is None or fix.camera is None:
-                    stick.release()
-                    previous = controller = None
-                    if lost.start().reached():
-                        return False
-                    continue
-                lost.clear()
-                here = fix.position
-                ui.nav_height_track(here)
-                reached = _crossings(previous, here, path, index)
-                if reached != index:
-                    index = reached
-                    controller = None
-                    logger.info(f'T06: crossed flower {index}/{len(path)} at {here}')
-                    if index == len(path):
-                        return True
-                if not active:
-                    stick.release()
-                    previous = controller = None
-                    continue
-                target = path[index]
-                now = budget.current_time()
-                aim = _running_aim(previous, here, target, now - last_time)
-                previous, last_time = here, now
-                if controller is None:
-                    waypoint = Waypoint(target[:2], threshold=1.45, height=target[2], precise=True, timeout=9.)
-                    controller = GotoController(waypoint, end=False)
-                controller.camera_hint(fix.camera)
-                command = controller.step(here, now, local=fix.local)
-                if command.action in ('steer', 'jump'):
-                    stick.camera = command.camera
-                    stick.steer(aim if aim is not None and command.action == 'steer' else command.bearing, run=True)
-                    if command.action == 'jump':
-                        stick.jump()
-                elif command.action == 'release':
-                    stick.release()
-                    previous = None
-                elif command.is_end:
-                    logger.info(f'T06: flower {index + 1} {command.action} at {here}')
-                    return False
-                ui.device.stuck_record_clear()
-    finally:
-        ui.device.screenshot_interval_set()
-    return False
-
-
 def _reward(ui, spec):
     """Only the chest at this challenge's finish is evidence. Never harvest an unrelated field chest."""
     chests = spec.objects_by_spawner(50030)
@@ -438,14 +246,13 @@ def _reward(ui, spec):
         return FAILED
     pos = spec.object_world_pos(chests[0])
     ui._mg_settle(.7)
-    if (not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM)
-            or ui.appear(MG_STRONGHOLD_TREASURE)):
+    # 10191's sign is inside the 11025 nest: its objective header may stay up after the nest guards' fight.
+    if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
         return FAILED
     ui._mg_move_to(spec.plane, pos, threshold=1.45, allow_fly=False, timeout=12.)
     previous = None
     for _ in ui.loop(skip_first=False, timeout=Timer(5.)):
-        if (not ui.is_in_main() or ui.is_field_combat() or _active(ui) or ui.appear(POPUP_CONFIRM)
-                or ui.appear(MG_STRONGHOLD_TREASURE)):
+        if not ui.is_in_main() or ui.is_field_combat() or _active(ui) or ui.appear(POPUP_CONFIRM):
             previous = None
             continue
         fix = _position(ui)
@@ -461,48 +268,113 @@ def _reward(ui, spec):
     return FAILED
 
 
+def _run(ui, spec, batch):
+    """The proven sprint: one multi-waypoint pass on foot, no braking at each flower."""
+    mount = ui.map_mount
+    try:
+        ui.map_mount = False
+        return ui._mg_sprint_batch(spec.plane, [(p, 1.45) for p in batch], timeout=12.)
+    finally:
+        ui.map_mount = mount
+
+
+def short_cut(walk, a, b):
+    """A short leg the walk grid would go a long way round.
+
+    PL10114 13:07 (12-16): flower 8 to 9 is 8.1 m over a rock top with no mesh, 9 to 12 cross shallow water;
+    the planner took 16, 12, 13 and 8 via points and the run fell apart there. Flowers stand where a player walks
+    from one to the next, so a short leg is walked straight, jumping when held up.
+    """
+    if walk is None or math.dist(a[:2], b[:2]) > 10. or abs(b[2] - a[2]) > 3.:
+        return False
+    line = walk.line(a[:2], b[:2])
+    return bool(line.is_blocked or line.water or line.steep or off_mesh(walk, b))
+
+
+def off_mesh(walk, p):
+    """No walkable surface at the flower's own height: 10114 flower 15 on the tree root, 2.8 m up."""
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None:
+        return False
+    return not any(mesh.contains(t, p[:2]) and abs(float(mesh.height(t, p[:2])) - p[2]) <= 1.
+                   for t in mesh.candidates(p[:2]))
+
+
+def _direct(ui, pos):
+    """Run straight at a flower. `end=False` lets the walk jump when it makes no progress."""
+    waypoint = Waypoint(pos[:2], threshold=1.2, height=pos[2], speed='run', timeout=8., precise=True)
+    ui.device.screenshot_interval_set(ui.GOTO_SCREENSHOT_INTERVAL)
+    try:
+        with ui.joystick:
+            result = ui._goto(waypoint, end=False)
+    finally:
+        ui.device.screenshot_interval_set()
+    return result == ['arrive']
+
+
+def _near(ui, pos, radius):
+    fix = _position(ui)
+    return fix is not None and math.dist(fix.position, pos[:2]) <= radius
+
+
+def _climb(ui, spec, pos):
+    """PL20215 flower 6: 4.6 m up. 12-11 a held-up run jumped onto it in 9 s; 12-16 the flight took 50 s."""
+    logger.info(f'T06 pl={spec.id}: climbing the disconnected ledge at {pos}')
+    if _direct(ui, pos):
+        height = ui.nav_height_here(ui.minimap.position) if ui.minimap.position else None
+        if height is None or abs(height - pos[2]) <= 2.:
+            return True
+    if spec.forbid_fly or not ui.is_in_main() or not ui.collectible_flight_enabled(spec.plane):
+        return False
+    if not ui._mg_move_to(spec.plane, pos, threshold=1.4, allow_fly=True, timeout=12.):
+        return False
+    ui._mg_dismount()
+    # Landing can carry the character beyond the ledge. Verify the last
+    # flower again before starting the upper segment on foot.
+    landed = _position(ui)
+    if not landed or math.dist(landed.position, pos[:2]) > 1.45:
+        return False
+    height = ui.nav_height_here(landed.position)
+    return height is None or abs(height - pos[2]) <= 2.
+
+
 def run_trail(ui, spec, start, path):
-    melody = vars(ui).pop('_wind_melody', None)
-    if melody is not None:
-        if melody.spec != spec or path != melody.path or game_lang() != 'cn':
-            return FAILED
-        if spec.id == 10191:
-            sprites = spec.objects_by_tag('qikbo')
-            if len(sprites) != 1 or sprites[0].spawner != 6021220 or start != spec.object_world_pos(sprites[0]):
-                return FAILED
-        elif start != spec.pos:
-            return FAILED
-        return DONE if melody.follow() == DONE else FAILED
-    if not wait_started(ui, spec, start):
-        return FAILED
-    budget = Timer(100.).start()
+    taken = accepted(ui, spec)
+    if taken is not True:
+        return taken or FAILED
+    logger.info(f'T06 pl={spec.id}: following {len(path)} flowers in board order')
     walk = ui.nav_walk(spec.plane)
     batch = []
     previous = start
-    for pos in path:
-        if climb_gap(walk, previous, pos):
-            if batch and not _sprint(ui, batch, budget):
+    for index, pos in enumerate(path):
+        gap = climb_gap(walk, previous, pos)
+        if gap or short_cut(walk, previous, pos):
+            if batch and not _run(ui, spec, batch):
+                logger.info(f'T06 pl={spec.id}: the flower run stopped before flower {index}')
                 return FAILED
             batch.clear()
-            if (budget.reached() or spec.forbid_fly or not ui.is_in_main() or not _active(ui)
-                    or not ui.collectible_flight_enabled(spec.plane)):
-                return FAILED
-            # Reuse the normal climb and landing checks only for the confirmed gap.
-            logger.info(f'T06 pl={spec.id}: climbing the disconnected ledge at {pos}')
-            if not ui._mg_move_to(spec.plane, pos, threshold=1.4, allow_fly=True, timeout=12.):
-                return FAILED
-            ui._mg_dismount()
-            # Landing can carry the character beyond the ledge. Verify the last
-            # flower again before starting the upper segment on foot.
-            landed = _position(ui)
-            if not landed or math.dist(landed.position, pos[:2]) > 1.45:
-                return FAILED
-            height = ui.nav_height_here(landed.position)
-            if height is not None and abs(height - pos[2]) > 2.:
-                return FAILED
+            if gap:
+                reached = _climb(ui, spec, pos)
+            elif off_mesh(walk, pos):
+                # Nothing to plan to: run at it again, the second run jumps again.
+                reached = _direct(ui, pos) or _direct(ui, pos)
+            else:
+                reached = _direct(ui, pos) or ui._mg_move_to(
+                    spec.plane, pos, threshold=1.45, allow_fly=False, speed='run', timeout=12.)
+            # The last flower can stand on a rock out of the walk's reach (10114 flower 15, 2.8 m up,
+            # held up 1.9 m away). The chest is the only evidence, so look for it from there.
+            if not reached and not (index == len(path) - 1 and _near(ui, pos, 2.5)):
+                logger.info(f'T06 pl={spec.id}: flower {index + 1} not reached')
+                return 'fight' if ui.is_field_combat() else FAILED
         else:
             batch.append(pos)
         previous = pos
-    if batch and not _sprint(ui, batch, budget):
-        return FAILED
+    if batch and not _run(ui, spec, batch) and not _near(ui, path[-1], 2.5):
+        logger.info(f'T06 pl={spec.id}: the flower run stopped')
+        return 'fight' if ui.is_field_combat() else FAILED
+    if ui.is_field_combat():
+        # PL10191 17:47 (12-16): the 11025 nest's bird and kibo engaged past flower 5; the walk kept running
+        # through the fight and no chest came.
+        logger.info(f'T06 pl={spec.id}: fighting at the end of the run')
+        return 'fight'
     return _reward(ui, spec)
