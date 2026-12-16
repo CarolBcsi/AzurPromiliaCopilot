@@ -16,8 +16,8 @@ bevtree_puzzle_time_limit_guard_monster and ast_behavior_enemy_02):
   than its target damages it. 12 lost defences at the post (12-13..12-16) show exactly that: the elite the
   character hit chased the character, the two 柔风鹰 nobody hit kept hitting the post.
 
-Decision ('tag'): meet every trio on its way in, TAG_DISTANCE out on its lane, about 4 s after its spawn, and hit
-each bird there so it turns on the character; fight on, away from the post, so the birds' attacks never reach it.
+Decision ('tag'): meet the first trio on its way in and every later one at its spawn, and hit each bird there so it
+turns on the character; fight on, away from the post, and lead the birds along the outside to the next spawn.
 Lock-on is tapped again every LOCK_CYCLE s so the hits spread over the trio instead of staying on the elite. When
 the post loses HP anyway (a bird went back to it), fight at the post until it stops.
 """
@@ -68,10 +68,15 @@ HOLD_RADIUS = 14.
 HOLD_LIMIT = 18.
 # Birds walk 2 m/s (world_obj_property 2020 runSpeed) from 17-19 m: about 4 s after their spawn they pass 9 m out.
 # The first loss of every recorded defence came 8-13 s after the timer started, as a trio spawned at 0 s would.
+# The first trio is met TAG_DISTANCE out on its way in; the later ones OUT_DISTANCE out, at their spawn.
+# 12-16 22:54-22:58 (9 m on every lane, 20396 20356 20395): 20395 met trio 1 and lost 7% in the first 20 s while the
+# character fought 9-11 m out on lanes 1-2 with 1-2 bars in view; then, during the 5 s run to lane 3, the post went
+# 90 -> 41%. Birds left behind go back to the post: lead them along the outside instead of crossing back.
 TAG_DISTANCE = 9.
+OUT_DISTANCE = 15.
 TAG_RADIUS = 5.
-# Leave for the next lane this long before its trio spawns
-TAG_LEAD = 1.
+# Leave for the next lane this long before its trio spawns (a 20-27 m run between two spawns)
+TAG_LEAD = 4.
 # The post losing more than TAG_DROP %/s over FALLBACK_WINDOW s: a bird is back on it, fight there for POST_STAY s
 TAG_DROP = 1.5
 FALLBACK_WINDOW = 3.
@@ -451,9 +456,9 @@ class GuardPlan:
         self.spawns = spawns
         # The meeting point of each trio, TAG_DISTANCE out on the line from the post to its spawn
         self.points = []
-        for spawn in spawns:
+        for index, spawn in enumerate(spawns):
             length = math.dist(spawn[:2], anchor[:2]) or 1.
-            k = min(1., TAG_DISTANCE / length)
+            k = min(1., (TAG_DISTANCE if index == 0 else OUT_DISTANCE) / length)
             self.points.append(tuple(a + (b - a) * k for a, b in zip(anchor, spawn)))
         self.interval = interval
         self.samples = []
@@ -629,7 +634,7 @@ def defend_scarecrow(ui, spec):
             point, leash = plan.target(elapsed)
             if point is not target:
                 where = ('the post' if point is anchor
-                         else f'lane {plan.lane(elapsed) + 1} ({TAG_DISTANCE:.0f}m out)')
+                         else f'lane {plan.lane(elapsed) + 1} ({math.dist(point[:2], anchor[:2]):.0f}m out)')
                 logger.info(f'T23 pl={spec.id}: {plan.mode}, moving to {where} at {elapsed:.1f}s')
                 target = point
                 if manual:

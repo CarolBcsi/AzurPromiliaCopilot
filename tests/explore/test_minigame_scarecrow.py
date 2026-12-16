@@ -445,11 +445,12 @@ def test_guard_plan_meets_each_trio_on_its_lane_and_stays_out_after_the_last():
     plan = scarecrow.GuardPlan(1, 'tag', anchor, spawns, 10)
     # Birds walk 2 m/s from 18 m: they pass 9 m out about 4 s after their spawn
     assert plan.target(0.) == ((9., 0., 0.), scarecrow.TAG_RADIUS)
-    assert plan.target(8.9)[0] == (9., 0., 0.)
-    assert plan.target(9.1)[0] == (0., 9., 0.)
-    assert plan.target(29.1)[0] == (0., -9., 0.)
+    assert plan.target(5.9)[0] == (9., 0., 0.)
+    # 22:58: birds left behind go back to the post, the later trios are met at their spawn
+    assert plan.target(6.1)[0] == (0., 15., 0.)
+    assert plan.target(26.1)[0] == (0., -15., 0.)
     # The last trio was met out there: stay away from the post with the birds that follow
-    assert plan.target(60.)[0] == (0., -9., 0.)
+    assert plan.target(60.)[0] == (0., -15., 0.)
     assert scarecrow.GuardPlan(1, 'hold', anchor, spawns, 10).target(0.) == (anchor, scarecrow.HOLD_RADIUS)
     assert scarecrow.GuardPlan(1, 'other', anchor, spawns, 10).mode == 'tag'
 
@@ -460,14 +461,14 @@ def test_guard_plan_fights_at_the_post_for_a_while_when_it_loses_hp_and_logs_eac
     for t, hp in ((1., 100), (3., 100), (5., 99), (9., 97), (11., 96)):
         plan.record(t, hp)
     # Wave 1 closes with the first reading after 10 s (96%), as 10:26:40 carried 20396's first loss
-    assert plan.waves == [4] and plan.lane(11.) == 1
+    assert plan.waves == [4] and plan.lane(11.) == 1 and plan.lane(5.) == 0
     plan.record(14., 93)
     assert plan.lane(14.) == 1
     # 20396 wave 5: 82% -> 58% in about 4 s
     plan.record(15., 82)
     assert plan.target(15.) == (anchor, scarecrow.POST_RADIUS)
     assert plan.target(15. + scarecrow.POST_STAY - .1)[0] == anchor
-    assert plan.target(15. + scarecrow.POST_STAY)[0] == (9., 0., 0.)
+    assert plan.target(15. + scarecrow.POST_STAY)[0] == plan.points[2]
     assert plan.summary().startswith('tag')
 
 
