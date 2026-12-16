@@ -165,6 +165,9 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         if here is None or math.dist(here, guard[:2]) > CATCH_FROM:
             logger.info(f'T12 pl={spec.id}: no position within {CATCH_FROM:.0f} m of the guards ({here})')
             return FAILED
+        # PL20283 12-16 14:00-14:06: four bouts each carried the character off; the three walks back were used up by
+        # the third and the last bout ended 36 m away. A walk back that arrived counts for nothing
+        returns = 0
         if turns:
             ui.joystick.camera_turn(LOOK_STEP)
         elif math.dist(here, guard[:2]) > 1.:
@@ -359,9 +362,16 @@ def _open_after(ui, spec, reward, bouts, deadline):
 
     here = _position(ui)
     if here is not None and math.dist(here, reward[:2]) > 1.4 and time.monotonic() < deadline:
-        ui._mg_move_to(spec.plane, reward, threshold=1.4, speed='walk', allow_fly=False, timeout=15.)
+        far = math.dist(here, reward[:2]) > CATCH_FROM
+        ui._mg_move_to(spec.plane, reward, threshold=1.4, speed='run' if far else 'walk', allow_fly=False,
+                       timeout=25. if far else 15.)
         ui._mg_settle(1.)
-        here = _position(ui)
+        after = _position(ui)
+        if after is not None and math.dist(after, reward[:2]) > 1.8 and not spec.forbid_fly:
+            ui._mg_move_to(spec.plane, reward, threshold=1.4, allow_fly=True, timeout=40.)
+            ui._mg_settle(1.)
+            after = _position(ui)
+        here = after
     state = chest_state(ui)
     logger.info(f'T12 pl={spec.id}: after {bouts} bouts no guard in view, at '
                 f'{None if here is None else round(math.dist(here, reward[:2]), 2)} m from the chest: {state}')
