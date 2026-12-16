@@ -165,3 +165,59 @@ def test_20090_far_remaining_spawn_does_not_authorise_a_ridge_crossing(monkeypat
     assert ui._mg_move_to.call_count == 2
     ui.field_fight.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+
+@pytest.mark.parametrize('result', ['win', 'avoid'])
+def test_an_attacker_at_the_nest_after_all_groups_is_fought_then_claimed(monkeypatch, result):
+    # PL20091 12-16 20:31:53: 3/3, back at the nest an attacker engaged and the claim was left.
+    from tasks.explore.minigames import stronghold_edge
+
+    ui, spec, fix, _ = _scene(monkeypatch)
+    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
+    ui.loop.side_effect = lambda **kw: range(12)
+    claims = iter([FAILED, 'done'])
+    monkeypatch.setattr(stronghold, '_claim', Mock(side_effect=lambda *a: next(claims)))
+    monkeypatch.setattr(stronghold, '_combat', lambda ui: True)
+    bout = Mock(return_value=result)
+    monkeypatch.setattr(stronghold_edge, 'guard_bout', bout)
+    assert stronghold.clear_stronghold(ui, spec) == ('done' if result == 'win' else SKIP)
+    bout.assert_called_once()
+    assert stronghold._claim.call_count == (2 if result == 'win' else 1)
+
+
+def test_a_missing_hud_logs_minutes_since_the_last_visit(monkeypatch, caplog):
+    from tasks.explore.minigames.data import minigame_spec
+    from tasks.map.route.record import RouteRecord
+
+    spec = minigame_spec(11025)
+    record = RouteRecord.__new__(RouteRecord)
+    record.entries = {spec.to_route_target().key: {'status': 'failed', 'time': time.time() - 125 * 60, 'fails': 2}}
+    lines = []
+    monkeypatch.setattr(stronghold.logger, 'warning', lines.append)
+    stronghold._log_missing_hud(SimpleNamespace(_active_route_record=record), spec)
+    assert lines == ['T29 pl=11025: no challenge HUD, route record: last visit failed 125 min ago (2 fails in a row)']
+    stronghold._log_missing_hud(SimpleNamespace(), spec)
+    assert lines[-1] == 'T29 pl=11025: no challenge HUD, no earlier visit on record'
+
+
+@pytest.mark.parametrize('point', [(640., 360.), None])
+def test_a_missing_hud_looks_at_the_challenge_on_the_big_map(monkeypatch, point):
+    from tasks.explore.minigames.data import minigame_spec
+
+    spec = minigame_spec(11025)
+    ui = Mock()
+    ui.minimap.position = (-74.8, 559.0)
+    ui.bigmap_plane_set.return_value = True
+    ui.bigmap_goto.return_value = point
+    ui.loop.side_effect = lambda **kw: range(2)
+    ui.bigmap_title.return_value = '奇波群落'
+    stronghold.peek_bigmap(ui, spec)
+    ui.bigmap_goto.assert_called_once()
+    assert ui.bigmap_goto.call_args.args[0] == spec.pos[:2]
+    if point:
+        assert [c.args[0] for c in ui.capture.call_args_list] == ['bigmap_marker_11025', 'bigmap_detail_11025']
+        ui.device.click.assert_called_once()
+    else:
+        ui.device.click.assert_not_called()
+    ui.ui_goto_main.assert_called_once()
