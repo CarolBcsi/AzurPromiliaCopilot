@@ -575,7 +575,7 @@ def _phases(ui, seconds, lifted):
 
 def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), remaining=(),
              airborne=False, same_column=False, previous_fix=None, rising=False, camera_check=None,
-             first_flight=None, hovering=False, course=None):
+             first_flight=None, hovering=False, course=None, lift_at=None):
     """Use only the transformed HUD. A pulse has its own release, even if a frame stalls."""
     # A previous pickup ended on a verified frame. Reuse its position
     # only to line up the next move. A higher score always needs two new
@@ -828,6 +828,23 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 from tasks.explore.minigames.chick_market import market_corner
 
                 turn = market_corner(ui, spec, fix.position, waypoints[0], following)
+            if turn and lift_at is not None and waypoints[0] == lift_at:
+                if gap > .8:
+                    turn = False
+                else:
+                    # PL20011: lift on open ground, then only strides in the air (chick_pergola).
+                    if budget.reached() or not ui.appear(CHICK_FLIGHT):
+                        return None
+                    logger.info(f'T05 pl={spec.id}: lift in the open at {fix.position} for {target}')
+                    waypoints.pop(0)
+                    _flight(ui)
+                    wall_lift = True
+                    blocked, origin, last = 0, None, None
+                    speed = 2.7
+                    pulses = 0
+                    lifted = True
+                    settling = Timer(1.6).start()
+                    continue
             if turn:
                 waypoints.pop(0)
                 origin = None
@@ -1057,6 +1074,15 @@ def _collect(ui, spec, seeds):
             # seed's column but never scored it (0/25). Both runs that scored it (19:34, 08:43)
             # came up from the south through (83.9, 710.1).
             via = [(83.6, 710.4)]
+        lift_at = None
+        if spec.id == 20011:
+            from tasks.explore.minigames.chick_pergola import pergola_plan
+
+            plan = pergola_plan(spec, here, available, dest, height, flying)
+            if plan is not None:
+                dest, via, lift_at = plan
+                if lift_at is not None:
+                    logger.info(f'T05 pl={spec.id}: up to {dest} from the open ground at {lift_at}')
         if via:
             logger.info(f'T05 pl={spec.id}: bypassing transformation pair via {via}')
         ui._mg_chick_passed = ui._mg_chick_flew = None
@@ -1065,7 +1091,7 @@ def _collect(ui, spec, seeds):
                          rising=bool(flying and column and dest[2] > height + 1.3),
                          previous_fix=fix if same_frame else None, camera_check=camera_check,
                          first_flight=first_flight if collected <= 1 and not (retrying or deferred) else None,
-                         hovering=lifted, course=course)
+                         hovering=lifted, course=course, lift_at=lift_at)
         # A seed scored right after a flight tap leaves the chick in the air until it lands or folds.
         lifted = count is not None and ui._mg_chick_flew is True
         previous_frame = None
