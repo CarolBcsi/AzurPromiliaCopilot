@@ -117,7 +117,11 @@ def test_20401_brakes_before_the_last_ground_run(waterfall, monkeypatch, bad, ex
         ui.minimap.position = point
 
     ui.loop = frames
+    # Continuous steering only for the last metres from a confident fix on the bank (21:06:36): a frozen
+    # stream still reads the bank, then the navigator finish cannot reach the trigger and the leg stays stuck.
     ui._goto = Mock(side_effect=AssertionError('No continuous steering at the waterfall'))
+    if bad == 'frozen':
+        ui._mg_move_to = Mock(return_value=False)
     monkeypatch.setattr(cage_waterfall, 'walk_pulse', pulse)
     monkeypatch.setattr(WorldCollectibles, 'route_walk', route)
     # 06:23:32: guards at the bank are fought there, then the checked bank steps start over.
