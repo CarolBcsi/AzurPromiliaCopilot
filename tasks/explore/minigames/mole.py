@@ -241,10 +241,15 @@ def _face_field(ui, sign, holes):
 
 
 def _failure_exit(image):
-    """The failed round shifts the common CHALLENGE title and exit door down (PL12055)."""
+    """
+    The failed round shifts the common CHALLENGE title and exit door down (PL12055).
+
+    12056 22:19: over the blurred night forest the title matched .838 (below its .85) for 40 s while the door
+    matched .966, and the round was left on the panel. Both have to match at their failure places, the title at .8.
+    """
     if getattr(image, 'shape', None) != (720, 1280, 3):
         return None
-    header = get_button(MG_LINK_RESULT_HEADER).templates[0].match(image, search=(547, 233, 733, 272))
+    header = get_button(MG_LINK_RESULT_HEADER).templates[0].match(image, similarity=.8, search=(547, 233, 733, 272))
     if not header:
         return None
     door = get_button(MG_CLOUD_RESULT_EXIT).templates[0].match(image, search=(342, 575, 435, 659))
