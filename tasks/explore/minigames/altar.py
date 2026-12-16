@@ -1037,6 +1037,22 @@ def altar(ui, spec: MinigameSpec):
     if count is None:
         logger.info(f'T14 pl={spec.id}: parent repair count unavailable')
         return FAILED
+    def _reenter_on_foot(child, pillar):
+        """
+        21:13:04-21:13:59 (mg-altar8) PL10218, 205 m from the 10194 parent: the 50 s flight (an orbit at the end)
+        arrived with the challenge gone (quest tracker back on the HUD), and the pillars offered nothing. Repairs are
+        kept by the game (12062 and 10145 reopened at their counts), so go back, open it again and walk the leg on
+        the nav mesh this time.
+        """
+        logger.info(f'T14 pl={spec.id}: the challenge ended on the way to {child.id}, reopening and walking')
+        if not _walk(ui, spec, origin, 2.2) or not _interact_at_pillar(ui, spec, origin, START_ALTAR):
+            return False
+        if not ui.is_in_main():
+            ui._mg_dismiss_intro(start_drawer=True)
+        if not ui._mg_move_to(child.plane, pillar, threshold=2.5, allow_fly=False, timeout=240.):
+            return False
+        return _active(ui)
+
     def repair(child, before):
         """One child pillar from `before` to `before + 1`: DONE, or FAILED/SKIP."""
         pillar = child.object_world_pos(child.objects_by_spawner(30100)[0])
@@ -1044,6 +1060,8 @@ def altar(ui, spec: MinigameSpec):
         # 12:27:35 (mg-altar7) PL10212: the flight dropped onto an overhead roof (173.5 m vs 108.1 m) and the
         # visit ended at 2/3. A second walk takes off from where the first one stopped.
         if not (_walk(ui, child, pillar, 2.5) or _walk(ui, child, pillar, 2.5)):
+            return FAILED
+        if not _active(ui) and not _reenter_on_foot(child, pillar):
             return FAILED
         # An unreadable counter (quest marker over it) is no evidence of a different count.
         if _count(ui, goals=goals) not in (before, None):
