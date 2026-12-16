@@ -84,6 +84,11 @@ def test_a_run_without_taps_leaves_the_attack_to_strike_tap(monkeypatch):
     device.commands.clear()
     stance.strike_tap(device)
     assert device.commands == [('down', 0, 1023, 530), ('wait', 40), ('up', 0), ('wait', 160), ('send',)]
+    device.commands.clear()
+    # Facing the hole: the joystick held to the right while the attack lands
+    stance.strike_tap(device, 90.)
+    assert device.commands[:4] == [('down', 1, 200, 533), ('wait', 20), ('move', 1, 242, 533), ('wait', 60)]
+    assert device.commands[4] == ('down', 0, 1023, 530) and device.commands[-2:] == [('up', 1), ('send',)]
 
 
 def test_run_pulse_walks_the_last_metres(monkeypatch):

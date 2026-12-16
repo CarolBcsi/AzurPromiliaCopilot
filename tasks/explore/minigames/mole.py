@@ -668,9 +668,10 @@ def _play(ui, spec, holes, stance=None):
             landing = hole
             cone.reset()
             hold.away()
-            if _question_gone(ui, spec, hole, mesh):
+            gone, facing = _look_before_tap(ui, spec, hole, mesh)
+            if gone:
                 continue
-            strike_tap(ui.device)
+            strike_tap(ui.device, facing)
             struck = time.monotonic(), hole
             strikes += 1
             continue
@@ -679,21 +680,29 @@ def _play(ui, spec, holes, stance=None):
     return FAILED
 
 
-def _question_gone(ui, spec, hole, mesh):
+def _look_before_tap(ui, spec, hole, mesh):
     """
-    A look between the run and the tap: True when the mole the run went for has dug in, so the tap would only
-    meet whatever stands beside it. 20505 09:09 swung beside a decoy sapling and lost 2 points with the hit.
+    A look between the run and the tap.
+
+    20505 09:09 swung beside a decoy sapling and lost 2 points with the hit: no tap when the mole the run went for
+    has dug in. 16:44: three runs ended 1.2-1.3 m from the mole with it beside the character, the spear thrust
+    went straight on (MISS); the tap now faces the hole from where the run ended.
+
+    Returns:
+        tuple: (gone, heading) where gone means no tap, heading is the joystick angle to the hole or None
     """
     image = ui.device.screenshot()
     fix = ui.minimap.update(image, rotation=False)
     if (fix.position is None or fix.camera is None or fix.similarity < .68 or fix.inlier < .42
             or getattr(fix, 'plane', spec.plane) != spec.plane):
-        return False
+        return False, None
     floor = _floor(mesh, fix.position) if mesh is not None else None
     if question_left(image, fix.position, fix.camera, hole, floor) is False:
         logger.info(f'T24 pl={spec.id}: the question at {hole[:2]} has gone, no swing')
-        return True
-    return False
+        return True, None
+    if math.dist(fix.position, hole[:2]) < .4:
+        return False, None
+    return False, bearing(fix.position, hole) - fix.camera - GotoController.CONE_OFFSET
 
 
 def _step_off_sign(ui, spec, sign, holes):

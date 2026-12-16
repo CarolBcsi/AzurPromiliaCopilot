@@ -200,6 +200,9 @@ def test_the_run_stops_for_a_look_and_taps_only_on_a_question_still_there(monkey
     assert mole.run_and_strike.call_count == 3
     assert all(c.kwargs == {'taps': 0} for c in mole.run_and_strike.call_args_list)
     assert mole.strike_tap.call_count == 2
+    # Each tap faces the hole from where the run ended: due north with the cone at 0 is 3 deg on the joystick
+    _, facing = mole.strike_tap.call_args.args
+    assert facing == pytest.approx(-mole.GotoController.CONE_OFFSET)
 
 
 def test_every_hole_competes_for_a_question_before_reach_is_applied(monkeypatch):

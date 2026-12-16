@@ -209,11 +209,22 @@ def run_and_strike(device, heading, dist, taps=1):
     device.stuck_record_clear()
 
 
-def strike_tap(device):
-    """The normal attack, once."""
-    touch = TouchBuilder(device, contact=0)
-    touch.down(*FIGHT_ATTACK).commit().wait(40)
-    touch.up().commit().wait(160)
+def strike_tap(device, heading=None):
+    """
+    The normal attack, once.
+
+    Args:
+        device:
+        heading: Joystick angle to face while it lands, None for the way the character faces
+    """
+    touch = TouchBuilder(device, contact=CONTACT_JOYSTICK)
+    if heading is not None:
+        touch.down(*JOYSTICK_CENTER).commit().wait(20)
+        touch.move(*angle_to_point(heading, .5 * RADIUS_RUN)).commit().wait(60)
+    touch.down(*FIGHT_ATTACK, contact=0).commit().wait(40)
+    touch.up(contact=0).commit().wait(160)
+    if heading is not None:
+        touch.up().commit()
     touch.send()
 
 
