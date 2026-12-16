@@ -99,6 +99,9 @@ def _position(ui, plane):
     return None
 
 
+_FIRST_START = (-567.37, -21.15)
+
+
 def approach_altar_fire(ui, spec, node, here):
     """Only approach. The runner must still identify the nearest bowl and read 调查 twice."""
     if spec.id != 10174 or game_lang() != 'cn' or not ui._has_nav_context():
@@ -126,7 +129,18 @@ def approach_altar_fire(ui, spec, node, here):
             or (prev and math.dist(start, _inside(fires, prev, 1.55)) > 1.2)):
         logger.info(f'T14 pl=10174: unconfirmed departure before fire {node.idx}')
         return False
+    # 10:20:14 (mg-altar7): from (-569.35,-21.15), 2 m west of the totem, the first leg south had no clear
+    # floor and the visit ended; 08:07:31 the same leg from (-567.37,-21.15) walked. Start the first bowl there.
     obstacles = [totem, *fires.values()]
+    if prev is None and math.dist(start, _FIRST_START) > .6:
+        height = _leg_height(ui, spec, walk, start, _FIRST_START, list(fires.values()))
+        if height is None:
+            logger.info(f'T14 pl=10174: no clear step from {start} to the first start')
+            return False
+        ui._mg_move_to(spec.plane, (*_FIRST_START, height), threshold=.4, speed='walk', allow_fly=False, timeout=8.)
+        start = _position(ui, spec.plane)
+        if start is None:
+            return False
     legs = list(_aisle(start, totem, fires, prev, node.idx))
     logger.info(f'T14 pl=10174: inner aisle from {start} towards fire {node.idx}')
     for i, leg in enumerate(legs):

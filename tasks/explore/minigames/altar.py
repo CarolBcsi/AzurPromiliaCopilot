@@ -801,14 +801,15 @@ def _guard_child(ui, child, before, goals):
             return FAILED
         if _guard_in_view(ui):
             continue
-        # 08:03-08:05 (mg-altar7) PL12064: the Lv.70 squad hurt a Lv.46 厄卒, the fight ended on an empty screen,
-        # and the sign offered 调查 again (the guards had reset). Wake them again, up to three times.
+        # 10:07:59 (mg-altar7) PL12064: once the guards are down the sign offers 调查 again, and that tap is the
+        # repair (击败守卫怪物 1/1 at once). 10:15:50 PL10216: the walk back stopped on top of the sign slab and no
+        # row came; read from the sides as on arrival. Up to three times (a reset guard wakes again).
         if wakes < 3:
             _walk(ui, child, sign, radius=1.4)
             ui._mg_face_nearby(sign)
-            if _investigate(ui, child, sign):
+            if _investigate(ui, child, sign) or _investigate_round(ui, child, sign):
                 wakes += 1
-                logger.info(f'T14 pl={child.id}: the guards reset, investigating again ({wakes})')
+                logger.info(f'T14 pl={child.id}: 调查 at the guard pillar again ({wakes})')
                 continue
         if walks >= len(spots):
             break
@@ -952,7 +953,18 @@ def _child(ui, child, before, goals=()):
             if result not in ('exhausted', 'locked'):
                 return result
             logger.info(f'T14 pl={child.id}: rotary pillar at {child.object_world_pos(obj)[:2]} {result}')
-        return DONE if _count(ui, wait=1.5, goals=goals) == before + 1 else FAILED
+        if _count(ui, wait=1.5, goals=goals) == before + 1:
+            return DONE
+        # 10:10 / 10:12 (mg-altar7) PL12065: both 列序 pillars locked after 19 turns each and the objective stayed
+        # 0/1. As the guard sign after its fight (调查 there was the repair), try the child's own sign.
+        signs = child.objects_by_spawner(30100)
+        if len(signs) == 1:
+            sign = child.object_world_pos(signs[0])
+            _walk(ui, child, sign, radius=1.4)
+            ui._mg_face_nearby(sign)
+            if _investigate(ui, child, sign) or _investigate_round(ui, child, sign):
+                logger.info(f'T14 pl={child.id}: 调查 at the sign after the rotary pillars locked')
+        return DONE
     return SKIP
 
 

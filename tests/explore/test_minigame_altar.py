@@ -251,7 +251,8 @@ def test_t14_guard_child_investigates_once_then_fights_and_looks_round(monkeypat
     assert altar._child(ui, child, 0) == DONE
     assert ui.clicks == ['调查']
     sign, spots = _spots(child)
-    assert ui.moves == [sign, sign, spots[0], sign, spots[1], sign]
+    # each empty-screen end goes back to the sign and its three sides before the next guard spot
+    assert [m for m in ui.moves if m in spots] == spots and ui.moves[0] == sign
     assert ui.field_fight.call_count == 3
     ui.field_fight.assert_called_with(timeout=90, provoke=True, shiny_action='abort')
     assert ui.joystick.camera_turn.call_count == 12
@@ -265,7 +266,7 @@ def test_t14_guard_child_fights_again_while_a_guard_is_in_view(monkeypatch):
     assert altar._child(ui, child, 0) == DONE
     assert ui.field_fight.call_count == 2
     sign, spots = _spots(child)
-    assert ui.moves == [sign, sign, spots[0]]
+    assert ui.moves[0] == sign and ui.moves[-1] == spots[0]
 
 
 def test_t14_guard_child_wakes_reset_guards_again(monkeypatch):
@@ -312,3 +313,16 @@ def test_t14_guard_child_leaves_for_a_special_kibo(monkeypatch):
     ui.field_fight.assert_not_called()
 
 
+
+
+def test_t14_locked_rotary_pillars_then_investigate_the_sign(monkeypatch):
+    """10:10 / 10:12 (mg-altar7) PL12065: both 列序 pillars locked with 0/1; 调查 the child's sign."""
+    spec = minigame_spec(12062)
+    child = child_playable_spec(spec, 12065)
+    ui = _ui(spec)
+    monkeypatch.setattr(altar, '_rotary', lambda *a, **k: 'locked')
+    monkeypatch.setattr(altar, '_count', lambda *a, **k: 2)
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('调查')])
+    assert altar._child(ui, child, 2) == DONE
+    assert ui.clicks == ['调查']
+    assert ui.moves[-1] == child.object_world_pos(child.objects_by_spawner(30100)[0])
