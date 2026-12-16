@@ -368,7 +368,9 @@ def chick_seeds(ui, spec: MinigameSpec):
             # Live 08:45:34-38 20011: the counter read 20/25 (2★) as the clock hit 00:00, but the
             # last pickup was not the target seed, so the solver failed and left the earned
             # chest. Whatever the course gave counts: claim it.
-            logger.info(f'T05 pl={spec.id}: the course ended at {best}/{len(seeds)}, claiming the earned tier')
+            # The seed list shrinks with every pickup (run12 logged 16/9): log the tiers instead.
+            tiers = '/'.join(str(_tier(spec, t)) for t in ('tier1', 'tier2', 'tier3'))
+            logger.info(f'T05 pl={spec.id}: the course ended at {best} seeds (tiers {tiers}), claiming the earned tier')
             from tasks.explore.minigames.rewards import collect_result
 
             result = collect_result(ui, spec, gold=best >= _tier(spec, 'tier3'))
