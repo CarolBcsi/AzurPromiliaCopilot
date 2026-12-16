@@ -356,9 +356,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 return arrival
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 6 and target.ref == 10113
                 and game_lang() == 'cn' and threshold is None and height is None):
-            from tasks.explore.minigames.wind_contact import checked_by_node
+            from tasks.explore.minigames.wind_contact import checked_by_node, read_lower_tick
 
-            if checked_by_node(self, stop):
+            here = self.minimap.position
+            at_node = here is not None and math.dist(here, (293.54, -338.08)) <= 2.5
+            if checked_by_node(self, stop) or (at_node and read_lower_tick(self) is True):
                 # The check is visible at this leg's own teleport. The handler
                 # will need another pair here before recording a prior clear.
                 self._wind_node_review = stop, time.monotonic()
@@ -536,6 +538,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if arrival is not None:
                 return arrival
         result = super().route_walk(via, stop, threshold=threshold, height=height)
+        if (result == 'arrive' and getattr(target, 'kind', '') == 'minigame' and target.spawner == 6
+                and target.ref == 10191 and threshold is None and height is None and game_lang() == 'cn'):
+            # 12-16 15:39: the direct flight from the southern node dropped 0.6 m from the sign onto the
+            # grass 142 m below (13:09 the same flight reached the island). Fly again from open ground.
+            from tasks.explore.minigames.wind_ledge import land_on_island
+
+            return land_on_island(self, stop, super().route_walk)
         if (result == 'timeout' and threshold is None and height is None
                 and getattr(target, 'kind', '') == 'minigame' and target.spawner == 12 and target.ref == 20294):
             from tasks.explore.minigames.camps import retry_camp_approach
@@ -1337,7 +1346,22 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             result = start_trail(self, spec, starters[0])
             if result is not True:
                 return result
-            return run_trail(self, spec, start, trail)
+            result = run_trail(self, spec, start, trail)
+            if result != 'fight':
+                return result
+            # Fight back only what attacks (provoke=False), never a kibo standing by; then read the sign again.
+            fight = self.field_fight(provoke=False, timeout=150, shiny_action='abort')
+            logger.info(f'T06 pl={spec.id}: fight at the sign: {fight}')
+            if fight != 'win':
+                return FAILED
+            self._mg_settle(1.)
+            if self.is_flying() or self.is_mounted():
+                self._mg_dismount()
+            result = start_trail(self, spec, starters[0])
+            if result is not True:
+                return result
+            result = run_trail(self, spec, start, trail)
+            return FAILED if result == 'fight' else result
         # Without a live tracker, keep the same ordered batch interface as the other trails.
         if hasattr(self.device, 'screenshot') or 'follower_set' in self.__dict__:
             self.follower_set(True)
@@ -2615,9 +2639,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             fire_review = False
 
             if spec.id == 10113 and wind_review is not None and wind_review[0] is stop:
-                from tasks.explore.minigames.wind_contact import checked_by_node
+                from tasks.explore.minigames.wind_contact import checked_by_node, read_lower_tick
 
-                if 0. <= time.monotonic() - wind_review[1] <= 6. and checked_by_node(self, stop):
+                if 0. <= time.monotonic() - wind_review[1] <= 6. and (
+                        checked_by_node(self, stop) or read_lower_tick(self) is True):
                     self._mg_checked_wind = spec.id
                     logger.info('T06 pl=10113: verified the prior completion tick from the lower bank')
                     res = DONE

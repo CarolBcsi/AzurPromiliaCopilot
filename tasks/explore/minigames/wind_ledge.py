@@ -8,17 +8,13 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.base.lang import game_lang
-from tasks.chest.indicator import chest_indicators
-from tasks.explore.minigames import wind_melody as melody
 from tasks.explore.minigames.cage_route import _clear_flight, _clear_pad, _floor, _samples
 from tasks.explore.minigames.data import minigame_spec
 from tasks.explore.minigames.dulu import _flank_clearance
-from tasks.explore.minigames.wind_chime import _sprite_badge, flowers
-from tasks.explore.minigames.wind_contact import _fresh, _quiet, _upper_site, entry_risk
-from tasks.map.control.joystick import walk_pulse
-from tasks.map.control.waypoint import GotoController, MotionModel
+from tasks.explore.minigames.wind_chime import flowers
+from tasks.explore.minigames.wind_contact import _quiet, entry_risk
 from tasks.map.keywords import Teleport
-from tasks.map.resource.resource import angle_diff, bearing
+from tasks.map.resource.resource import bearing
 from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.target import select_targets
 
@@ -183,21 +179,6 @@ def _lane(ui, walk, a, b):
     return plan.status == 'mesh' and plan.points == [b] and not hasattr(plan.points[0], 'kind')
 
 
-def _sparkles(image):
-    """11:41:21–22: the red tent was above moving gold-green flecks at the sprite's feet."""
-    if not _sprite_badge(image):
-        return None
-    r, g, b = cv2.split(image[240:515, 440:775].astype(np.int16))
-    sparks = (r > 182) & (g > 225) & (b < 175) & (g-b >= 82) & (g-r >= 3)
-    if not 185 <= sparks.sum() <= 1300 or np.count_nonzero(sparks & (r > 204) & (g > 242)) < 100:
-        return None
-    stats = cv2.connectedComponentsWithStats(sparks.astype(np.uint8))[2][1:]
-    dots = [(x, y) for x, y, w, h, area in stats.tolist() if 2 <= w <= 15 and 2 <= h <= 15 and area >= 8]
-    if len(dots) < 10 or np.ptp([x for x, _ in dots]) < 45 or np.ptp([y for _, y in dots]) < 35:
-        return None
-    return sparks
-
-
 def _node_floor(ui, walk, node, start, lower):
     """Recheck a missing height only beside node 1000017, after the caller's two stationary fixes."""
     tracked = ui.nav_height_here(start)
@@ -291,114 +272,3 @@ def upper_flight(ui, stop, start):
         if not _lane(ui, walk, MARKER[:2], edge):
             return False
     return True
-
-
-class LedgeMelody(melody.Melody):
-    """Use a separate height check only on this board. Keep the ordinary light and chest proofs."""
-
-    def _frame(self):
-        ui, image = self.ui, self.ui.device.image
-        if (time.monotonic() >= self.deadline or not _quiet(ui) or ui.joystick.is_down
-                or ui.is_world_dead() or ui.nav_interrupted() or entry_risk(ui)):
-            return None
-        hp = ui.hp_ratio()
-        if not .45 < hp <= 1. or hp < self.health:
-            return None
-        self.health = hp
-        fix = ui.minimap.update(image, rotation=False)
-        p = fix.position
-        if (not fix.local or fix.plane != self.spec.plane or p is None or not all(map(math.isfinite, p))
-                or not (fix.similarity >= .8 and fix.inlier >= .5) or ui.nav_gate_at(self.spec.plane, p)
-                or math.dist(p, GUARD) < 4. or image is not ui.device.image):
-            return None
-        floor = _upper(self.walk.mesh, p)
-        tracked = ui.nav_height_here(p)
-        if floor is None or tracked is None or not abs(floor-tracked) <= 1.25:
-            return None
-        if fix.camera is None or not math.isfinite(fix.camera):
-            return False
-        view = _fresh(image, self.last)
-        if view is None:
-            return False
-        self.last = view
-        return fix
-
-    def confirm_sprite(self, origin):
-        previous = None
-        for _ in self.ui.loop(skip_first=False, timeout=Timer(5., count=3)):
-            fix = self._frame()
-            if fix is None:
-                return False
-            if fix is False:
-                continue
-            image = self.ui.device.image
-            if (math.dist(fix.position, origin) > .35 or math.dist(fix.position, SPRITE[:2]) > 2.45
-                    or not _upper_site(self.ui, self.spec, self.walk, SPRITE, fix.position)
-                    or chest_indicators(self.ui) or melody._columns(image)):
-                return False
-            sparks = _sparkles(image)
-            if sparks is None:
-                previous = None
-                continue
-            rows = melody._rows(image)
-            if (len(rows) != 1 or rows[0].ocr_text != '调查' or rows[0].score < .90
-                    or math.dist(rows[0].center, (809, 364)) > 12. or self.ui.device.image is not image):
-                return False
-            if (previous and math.dist(previous[0].position, fix.position) <= .2
-                    and abs(angle_diff(previous[0].camera, fix.camera)) <= 6.
-                    and math.dist(previous[1], rows[0].center) <= 5.
-                    and np.count_nonzero(sparks ^ previous[2]) >= 130):
-                return True
-            previous = fix, rows[0].center, sparks
-        return False
-
-    def _approach(self, fix, point):
-        stops = [*self.path, CHEST]
-        if point not in stops:
-            return None
-        index = stops.index(point)
-        start = self.path[index-1][:2] if index else self.origin
-        if start is None or math.dist(fix.position, start) > .95:
-            return None
-        floor = _upper(self.walk.mesh, point[:2])
-        if floor is None or not abs(floor-point[2]) <= 1.25:
-            return None
-        legs = [BENDS[index], point[:2]] if index in BENDS else [point[:2]]
-        if not all(_lane(self.ui, self.walk, a, b) for a, b in zip([fix.position, *legs], legs)):
-            return None
-        for _ in range(20):
-            p, goal = fix.position, legs[0]
-            gap = math.dist(p, goal)
-            if gap <= (.50 if len(legs) > 1 else .95):
-                legs.pop(0)
-                if not legs:
-                    return fix
-                continue
-            if not _lane(self.ui, self.walk, p, goal) or time.monotonic() >= self.deadline:
-                return None
-            travel = min(1.6, gap - (.24 if len(legs) > 1 else .45))
-            heading = angle_diff(bearing(p, goal), fix.camera + GotoController.CONE_OFFSET)
-            walk_pulse(self.ui.device, heading, round(1000 * travel / MotionModel.WALK_SPEED))
-            fresh = self._settled(p, travel * 1.45 + .3)
-            if (not fresh or math.dist(fresh.position, goal) > gap-.12
-                    or not _lane(self.ui, self.walk, p, fresh.position)):
-                return None
-            fix = fresh
-            self.ui.nav_height_track(fix.position)
-        return None
-
-
-def prepare_ledge(ui, spec, start, origin, path):
-    """A requested flight altitude alone cannot distinguish the grass below from the high island."""
-    if (not _layout(spec, start, path) or origin is None or not all(map(math.isfinite, origin))
-            or not ui._has_nav_context() or math.dist(origin, SPRITE[:2]) > 2.45):
-        return None
-    walk = ui.nav_walk(spec.plane)
-    if (getattr(walk, 'mesh', None) is None or _upper(walk.mesh, origin) is None
-            or not _upper_site(ui, spec, walk, start, origin)
-            or not _lane(ui, walk, origin, path[0][:2])):
-        return None
-    run = LedgeMelody(ui, spec, walk, path)
-    if not run.confirm_sprite(origin) or not run.investigate(origin):
-        return None
-    return run
