@@ -1034,53 +1034,78 @@ def altar(ui, spec: MinigameSpec):
     if count is None:
         logger.info(f'T14 pl={spec.id}: parent repair count unavailable')
         return FAILED
+    def repair(child, before):
+        """One child pillar from `before` to `before + 1`: DONE, or FAILED/SKIP."""
+        pillar = child.object_world_pos(child.objects_by_spawner(30100)[0])
+        logger.info(f'T14 pl={spec.id}: child {child.id} at {pillar}, {before}/3')
+        # 12:27:35 (mg-altar7) PL10212: the flight dropped onto an overhead roof (173.5 m vs 108.1 m) and the
+        # visit ended at 2/3. A second walk takes off from where the first one stopped.
+        if not (_walk(ui, child, pillar, 2.5) or _walk(ui, child, pillar, 2.5)):
+            return FAILED
+        # An unreadable counter (quest marker over it) is no evidence of a different count.
+        if _count(ui, goals=goals) not in (before, None):
+            return FAILED
+        # A bare pillar has no puzzle in the data. Use its own verified repair prompt.
+        # A 0/1 fire objective says nothing about the six individual
+        # toggles. On re-entry only an already available repair is safe.
+        resume_fire = (child.id == 10174 and spec.id == 10200 and game_lang() == 'cn'
+                       and ui._has_nav_context() and (not entered or before != 0))
+        if resume_fire:
+            logger.info('T14 pl=10200: fire state unknown on resume, checking only for repair')
+            if not _press(ui, pillar, REPAIR) or _count(ui, wait=5., goals=goals) != before + 1:
+                return FAILED
+            return DONE
+        if len(child.objects) > 1:
+            result = _child(ui, child, before, goals)
+            if result != DONE:
+                return SKIP if result == SKIP else FAILED
+            current = _count(ui, goals=goals)
+            if current == before + 1:
+                return DONE
+            if current not in (before, None):
+                return FAILED
+            if not _walk(ui, child, pillar, 2.5):
+                return FAILED
+        # The repair tap is the action; an unreadable counter after it is not a refusal (a wrong
+        # count still stops the visit).
+        # 12:20:32 / 12:27 (mg-altar7) PL10205, PL10212: the bare 修复石柱 child offered 调查, not 修复, and
+        # the visit gave up at 2/3. The guard and rotary signs repaired on 调查 too.
+        repaired = (_interact_at_pillar(ui, child, pillar, REPAIR) or _investigate(ui, child, pillar)
+                    or _investigate_round(ui, child, pillar))
+        if not repaired or _count(ui, wait=5., goals=goals) not in (before + 1, None):
+            return FAILED
+        return DONE
+
     if count in (1, 2) and len(completed) != count:
         # The game permits free choice of which pillar to repair. Never assume a partial
         # count means the first N children in asset order have been solved.
-        logger.info(f'T14 pl={spec.id}: {count}/3 repairs, child identities not confirmed')
-        return FAILED
-    if count < 3:
+        twins = [i for i, g in enumerate(goals) if Counter(goals)[g] > 1]
+        if not twins or not all(i in twins for i in range(3) if i not in completed):
+            logger.info(f'T14 pl={spec.id}: {count}/3 repairs, child identities not confirmed')
+            return FAILED
+        # 17:19:29 (mg-altar7) PL10194: 2/3 with two identically named 列序 goals, so the HUD cannot say which
+        # rotary child is left. Try the unconfirmed ones, the later first (sweeps run them in order); one that is
+        # already repaired leaves the counter as it was and the next is tried.
+        for child in reversed([c for i, c in enumerate(children) if i not in completed]):
+            now = _count(ui, goals=goals)
+            if now == 3:
+                break
+            before = count if now is None else now
+            result = repair(child, before)
+            if result == SKIP:
+                return SKIP
+            if result == DONE:
+                count = before + 1
+            else:
+                logger.info(f'T14 pl={spec.id}: child {child.id} gave no repair, trying the other twin')
+        if _count(ui, goals=goals) not in (3, None):
+            return FAILED
+    elif count < 3:
         pending = [child for index, child in enumerate(children) if index not in completed]
         for before, child in enumerate(pending, start=count):
-            pillar = child.object_world_pos(child.objects_by_spawner(30100)[0])
-            logger.info(f'T14 pl={spec.id}: child {child.id} at {pillar}, {before}/3')
-            # 12:27:35 (mg-altar7) PL10212: the flight dropped onto an overhead roof (173.5 m vs 108.1 m) and the
-            # visit ended at 2/3. A second walk takes off from where the first one stopped.
-            if not (_walk(ui, child, pillar, 2.5) or _walk(ui, child, pillar, 2.5)):
-                return FAILED
-            # An unreadable counter (quest marker over it) is no evidence of a different count.
-            if _count(ui, goals=goals) not in (before, None):
-                return FAILED
-            # A bare pillar has no puzzle in the data. Use its own verified repair prompt.
-            # A 0/1 fire objective says nothing about the six individual
-            # toggles. On re-entry only an already available repair is safe.
-            resume_fire = (child.id == 10174 and spec.id == 10200 and game_lang() == 'cn'
-                           and ui._has_nav_context() and (not entered or before != 0))
-            if resume_fire:
-                logger.info('T14 pl=10200: fire state unknown on resume, checking only for repair')
-                if (not _press(ui, pillar, REPAIR)
-                        or _count(ui, wait=5., goals=goals) != before + 1):
-                    return FAILED
-                continue
-            if len(child.objects) > 1:
-                result = _child(ui, child, before, goals)
-                if result != DONE:
-                    return SKIP if result == SKIP else FAILED
-                current = _count(ui, goals=goals)
-                if current == before + 1:
-                    continue
-                if current not in (before, None):
-                    return FAILED
-                if not _walk(ui, child, pillar, 2.5):
-                    return FAILED
-            # The repair tap is the action; an unreadable counter after it is not a refusal (a wrong
-            # count still stops the visit).
-            # 12:20:32 / 12:27 (mg-altar7) PL10205, PL10212: the bare 修复石柱 child offered 调查, not 修复, and
-            # the visit gave up at 2/3. The guard and rotary signs repaired on 调查 too.
-            repaired = (_interact_at_pillar(ui, child, pillar, REPAIR) or _investigate(ui, child, pillar)
-                        or _investigate_round(ui, child, pillar))
-            if not repaired or _count(ui, wait=5., goals=goals) not in (before + 1, None):
-                return FAILED
+            result = repair(child, before)
+            if result != DONE:
+                return result
     # 12:09:34 (mg-altar7) PL12062: all three goals 1/1, the flight back dropped below the terrace and the
     # challenge, still up, was abandoned; 13:39:04 PL10145 / 13:43 PL10201: at the parent pillar the only row
     # was 获取, the challenge's own finish. 14:57 PL10145: a reopened challenge kept 3/3 and went straight to the

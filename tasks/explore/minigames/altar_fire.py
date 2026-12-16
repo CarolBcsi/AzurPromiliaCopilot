@@ -167,7 +167,10 @@ def approach_altar_fire(ui, spec, node, here):
             arrived = ui._mg_move_to(spec.plane, (*end, height), threshold=.45 if final else .7,
                                      speed='walk', allow_fly=False, timeout=9.)
             start = _position(ui, spec.plane)
-            if start is None or (not final and not arrived) or math.dist(start, end) > 1.1:
+            # 17:18:01 (mg-altar7): arrived .63 m from the third corner, then the settled fix ended the walk; a
+            # leg end is a corner, the next leg's own floor check keeps the path honest.
+            if start is None or (not final and not arrived) or math.dist(start, end) > 1.6:
+                logger.info(f'T14 pl=10174: leg to {end} ended at {start}')
                 return False
     target = fires[node.idx]
     gap = math.dist(start, target[:2])
