@@ -41,6 +41,10 @@ class DuelStage(Keyword):
     spawner: int
     plane: int
     position: Tuple[float, float]
+    # Every placement of him in that plane, `position` first (a layer of the map may put him elsewhere)
+    positions: Tuple[Tuple[float, float], ...]
+    # He strolls about his place (尼多 around his boat): look for him around it
+    wanders: bool
     # A trial lineup (试用对决阵容) comes with the stage, own kibo fill its empty slots
     trial: bool
     # First win loot

@@ -170,34 +170,18 @@ DUEL_GOTO_MAP = Asset(
         ),
     )
 )
-# Compass icon of the title 奇波对决 of the duel map
+# Title 奇波对决 with its compass icon of the duel map (the map shows through it, luma only; the big map has the same icon with 冒险地图)
 DUEL_MAP_CHECK = Asset(
     path=_path_, name='DUEL_MAP_CHECK',
+    match=Template.match_template_luma,
     template=lambda: (
         Template(
-            area=(41, 24, 68, 50), color=(103, 130, 135)
+            area=(41, 24, 162, 50), color=(97, 130, 139)
             # source='~c03_map.webp'
         ),
-    )
-)
-# 传送 of the duelist panel of the duel map
-DUEL_MAP_TELEPORT = Asset(
-    path=_path_, name='DUEL_MAP_TELEPORT',
-    template=lambda: (
         Template(
-            area=(1056, 646, 1094, 663), color=(128, 129, 131)
-            # source='~c03_map.webp'
-        ),
-    )
-)
-# The selected region level (orange star) of the left column of the duel map
-DUEL_MAP_TIER = Asset(
-    path=_path_, name='DUEL_MAP_TIER',
-    search=(20, 100, 90, 600),
-    template=lambda: (
-        Template(
-            area=(34, 122, 72, 162), color=(223, 172, 125)
-            # source='~c03_map.webp'
+            frame=2, area=(41, 24, 162, 50), color=(182, 188, 168)
+            # source='~d2_now4.webp'
         ),
     )
 )
@@ -221,6 +205,37 @@ DUEL_PAUSE = Asset(
         Template(
             area=(1236, 22, 1264, 52), color=(96, 83, 94)
             # source='~k11_battle_full.webp'
+        ),
+    )
+)
+# Title 地区等级 of the region level panel of the duel map
+DUEL_REGION_CHECK = Asset(
+    path=_path_, name='DUEL_REGION_CHECK',
+    template=lambda: (
+        Template(
+            area=(978, 57, 1075, 80), color=(185, 181, 176)
+            # source='~d3_region.webp'
+        ),
+    )
+)
+# 领取, the yellow button of the region level panel once the level is reached (尚未达成 before)
+DUEL_REGION_CLAIM = Asset(
+    path=_path_, name='DUEL_REGION_CLAIM',
+    template=lambda: (
+        Template(
+            area=(1003, 655, 1048, 676), color=(187, 160, 83)
+            # source='~d3_region.webp'
+        ),
+    )
+)
+# Red dot on the region level emblem of the duel map (no duelist selected), a level reward to claim; the emblem opens 地区等级
+DUEL_REGION_DOT = Asset(
+    path=_path_, name='DUEL_REGION_DOT',
+    button=(1150, 105, 1235, 195),
+    template=lambda: (
+        Template(
+            area=(1223, 93, 1238, 108), color=(181, 127, 113)
+            # source='~d3_map_closed.webp'
         ),
     )
 )

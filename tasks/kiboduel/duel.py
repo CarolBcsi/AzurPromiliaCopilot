@@ -1,20 +1,23 @@
 import re
+from collections import Counter
 
 from alasio.base.image.imfile import crop
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_BACK
+from assets.kibo.catch.asset import GET_PET_CHECK, GET_PET_CLOSE
 
 from assets.kiboduel.asset import (
     DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FIRST, DUEL_GOTO_MAP, DUEL_MAP_CHECK,
-    DUEL_MAP_TIER, DUEL_MAP_WON, DUEL_PAUSE, DUEL_RESERVE, DUEL_RETRY, DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT,
-    DUEL_VICTORY, DUEL_VICTORY_EXIT)
+    DUEL_MAP_WON, DUEL_PAUSE, DUEL_REGION_CHECK, DUEL_REGION_CLAIM, DUEL_REGION_DOT, DUEL_RESERVE, DUEL_RETRY,
+    DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT, DUEL_VICTORY, DUEL_VICTORY_EXIT)
 from module.base.button import ClickButton
 from module.device.control import insert_swipe
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_duel_center
+from tasks.kiboduel.plan import tier_of
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import WorldInteraction_34
 
@@ -61,13 +64,11 @@ def duel_row_area(box):
 
 
 # Duel map (1280x720): the list of the duelists of a region level, a row every 60.5 px from y 113, the name under
-# the level; the region levels in the left column, a row every 66.7 px, the selected one is the orange star
+# the level. The region levels in the left column scroll, the one shown is told by its duelists (plan.tier_of)
 MAP_ROW_TOP = 113
 MAP_ROW_PITCH = 60.5
 MAP_ROWS = 9
 OCR_DUEL_MAP = Ocr((190, 110, 285, 670), name='OCR_DUEL_MAP')
-MAP_TIER_TOP = 142
-MAP_TIER_PITCH = 66.7
 
 
 def map_name_area(index):
@@ -86,6 +87,8 @@ def map_row_of(y):
 # Battle (1280x720, measured on the live duels of 12-16):
 DECK_SIZE = 8
 FIELD_MAX = 3
+# Reads of the levels of 选择首发奇波 a card's level is voted from
+FIRST_READS = 3
 # 选择首发奇波: the 8 cards of the deck upright in a row, "Lv N" under each
 FIRST_CARD_X0 = 268
 FIRST_CARD_PITCH = 105.9
@@ -134,7 +137,7 @@ def hand_card(index, count):
 
 
 class KiboDuelUI(WorldInteract):
-    def duel_talk(self, name=None):
+    def duel_talk(self, name=None, timeout=30):
         """
         Start the conversation with the duelist standing next to the character: the row 奇波对决·<name>
         (world_interact 34) is tapped until the prep page shows (SRC combat_enter_from_map).
@@ -142,6 +145,7 @@ class KiboDuelUI(WorldInteract):
 
         Args:
             name (DuelStage | None): The duelist to talk to, None for any
+            timeout (int, float): Seconds to wait for his row, and for the prep page after a tap
 
         Returns:
             bool: If the prep page opened
@@ -152,12 +156,16 @@ class KiboDuelUI(WorldInteract):
         """
         logger.hr('Duel talk', level=2)
         names = names_of(name.cn) if name is not None else ()
-        for _ in self.loop(timeout=30):
+        wait = Timer(timeout, count=3).start()
+        for _ in self.loop():
             if self.appear(DUEL_EDIT):
                 return True
             if not self.is_in_main():
                 # VS splash between the world and the prep page
+                wait.reset()
                 continue
+            if wait.reached():
+                break
             rows = self.interact_rows(WorldInteraction_34)
             if names and rows:
                 crops = [crop(self.device.image, duel_row_area(row.box), copy=False) for row in rows]
@@ -165,6 +173,7 @@ class KiboDuelUI(WorldInteract):
                 rows = [row for row, text in zip(rows, texts) if any(n and n in text for n in names)]
             if rows and self.click_interval(rows[0].button, interval=3):
                 logger.info(f'Duel interaction: {rows[0]}')
+                wait.reset()
         logger.warning('No duelist to talk to here')
         return False
 
@@ -399,6 +408,7 @@ class KiboDuelUI(WorldInteract):
         tries = 0
         summon = Timer(1.2)
         last = None
+        first_reads = []
         for _ in self.loop(timeout=timeout):
             result = self.duel_result()
             if result:
@@ -406,7 +416,12 @@ class KiboDuelUI(WorldInteract):
                 return result
             if self.appear(DUEL_FIRST):
                 if hand is None:
-                    levels = self.duel_first_levels()
+                    # The cards slide in and OCR misreads a level at times (57 as "LvB7", 1 as "Ly13"): the most
+                    # frequent level of each card over three reads
+                    first_reads.append(self.duel_first_levels())
+                    if len(first_reads) < FIRST_READS:
+                        continue
+                    levels = [Counter(card).most_common(1)[0][0] for card in zip(*first_reads)]
                     self.duel_deck = levels
                     first = max(range(len(levels)), key=lambda i: (levels[i], -i))
                     logger.info(f'Duel deck levels {levels}, first kibo: card {first + 1}')
@@ -415,6 +430,8 @@ class KiboDuelUI(WorldInteract):
                 continue
             if not self.appear(DUEL_PAUSE):
                 continue
+            # A duel takes minutes on the same screen, often with nothing to do while the field is full
+            self.device.stuck_record_clear()
             reserve = self.duel_reserve()
             # Two equal reads in a row: a summon close-up or an effect can hide diamonds for a frame
             if reserve is None or reserve != last:
@@ -424,7 +441,10 @@ class KiboDuelUI(WorldInteract):
             if hand is None:
                 # A duel resumed, its deck unknown
                 hand = [0] * count
-            if count < len(hand):
+            if count > len(hand):
+                # The first kibo not out yet, or a misread deck: unknown cards
+                hand = hand + [0] * (count - len(hand))
+            elif count < len(hand):
                 # The card dragged last went in
                 index = pending if pending is not None and pending < len(hand) else len(hand) - 1
                 hand = hand[:index] + hand[index + 1:]
@@ -504,14 +524,15 @@ class KiboDuelUI(WorldInteract):
         Pages:
             in: page_duel_map
         """
-        star = self.match_multi(DUEL_MAP_TIER, search=None)
-        tier = round(((star[0].area[1] + star[0].area[3]) / 2 - MAP_TIER_TOP) / MAP_TIER_PITCH) + 1 if star else 0
         beaten = {map_row_of((b.area[1] + b.area[3]) / 2) for b in self.match_multi(DUEL_MAP_WON, search=None)}
         crops = [crop(self.device.image, map_name_area(i), copy=False) for i in range(MAP_ROWS)]
-        names = [text for text, _ in OCR_DUEL_MAP.ocr_multi_lines(crops)]
-        if '' in names:
-            names = names[:names.index('')]
-        return tier, [(name, i in beaten) for i, name in enumerate(names)]
+        names = []
+        for text, _ in OCR_DUEL_MAP.ocr_multi_lines(crops):
+            # Below the last duelist: nothing, or specks of the map read as digits
+            if len(normalize(text)) < 2 or text.isdigit():
+                break
+            names.append(text)
+        return tier_of(names), [(name, i in beaten) for i, name in enumerate(names)]
 
     def duel_map_read(self):
         """
@@ -548,3 +569,57 @@ class KiboDuelUI(WorldInteract):
                 self.device.key_back()
                 back.reset()
         self.ui_goto_main()
+
+    def duel_region_claim(self):
+        """
+        Claim the region level rewards (100 秘虹晶 and a kibo, cards or items each): the emblem of the duel map
+        has a red dot while one is waiting, its panel 地区等级 claims one level per 领取. A kibo of a reward shows its
+        showcase first (closed with the blank area, 一键放生 is never touched).
+
+        Returns:
+            int: Levels claimed
+
+        Pages:
+            in: page_duel_map, no duelist selected
+            out: page_duel_map
+        """
+        logger.hr('Duel region claim', level=2)
+        claimed = 0
+        opened = False
+        for _ in self.loop(timeout=90):
+            if self.appear(GET_PET_CHECK):
+                self.appear_then_click(GET_PET_CLOSE, interval=2)
+                continue
+            if self.handle_reward():
+                continue
+            if self.appear(DUEL_REGION_CHECK):
+                opened = True
+                if self.appear_then_click(DUEL_REGION_CLAIM, interval=3):
+                    claimed += 1
+                    continue
+                # 尚未达成: the next level is not reached
+                break
+            if self.appear(DUEL_MAP_CHECK):
+                if self.appear_then_click(DUEL_REGION_DOT, interval=3):
+                    continue
+                if not opened:
+                    break
+        logger.attr('DuelRegionClaimed', claimed)
+        return claimed
+
+    def duel_map_panel_close(self):
+        """
+        Close the panel of the duelist selected, the back key does; the emblem and the return arrow show then.
+
+        Pages:
+            in: page_duel_map
+            out: page_duel_map, no duelist selected
+        """
+        back = Timer(2)
+        for _ in self.loop(timeout=20):
+            if self.appear(MENU_BACK):
+                return True
+            if back.reached():
+                self.device.key_back()
+                back.reset()
+        return False

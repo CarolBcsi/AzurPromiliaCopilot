@@ -1,7 +1,7 @@
 from alasio.testing.screenshot import image
 
 from assets.kiboduel.asset import (
-    DUEL_CENTER_CHECK, DUEL_CHECK, DUEL_DEFEAT, DUEL_FIRST, DUEL_GOTO_MAP, DUEL_MAP_CHECK, DUEL_MAP_TELEPORT,
+    DUEL_CENTER_CHECK, DUEL_CHECK, DUEL_DEFEAT, DUEL_FIRST, DUEL_GOTO_MAP, DUEL_MAP_CHECK,
     DUEL_PAUSE, DUEL_RETRY, DUEL_VICTORY, DUEL_VICTORY_EXIT)
 from tasks.base.page import page_duel_center, page_duel_map, page_duel_victory, page_main
 from tasks.kiboduel.duel import hand_card, parse_level
@@ -68,7 +68,6 @@ class TestDuelMap:
     def test_map(self, main: KiboDuel):
         # 新芽山谷 level I after 燎焰 was beaten, 阿缇娜 selected (推荐训练家)
         assert main.appear(DUEL_MAP_CHECK)
-        assert main.appear(DUEL_MAP_TELEPORT)
         assert main.ui_get_current_page() == page_duel_map
         tier, rows = main.duel_map_rows()
         assert tier == 1
@@ -125,3 +124,31 @@ def test_choose_stage():
     assert 1002 not in record.losses
     # Everything beaten
     assert choose_stage([(name, True) for name, _ in rows], 1, record, now=0) is None
+
+
+class TestDuelRegion:
+    @image('kiboduel/map_village_closed.webp')
+    def test_map_closed(self, main: KiboDuel):
+        # Level II in 夏露露村, no duelist selected: the return arrow and the emblem with its red dot show
+        from assets.base.page.asset import MENU_BACK
+        from assets.kiboduel.asset import DUEL_REGION_DOT
+        assert main.appear(DUEL_MAP_CHECK)
+        assert main.appear(MENU_BACK)
+        assert main.appear(DUEL_REGION_DOT)
+        tier, rows = main.duel_map_rows()
+        # The left column scrolled, level II at its top: the level comes from the duelists
+        assert tier == 2
+        assert [name for name, _ in rows] == ['赤牙', '阿拿', '库库雅', '卡露缇', '帕其']
+
+    @image('kiboduel/region_claim.webp')
+    def test_claim(self, main: KiboDuel):
+        from assets.kiboduel.asset import DUEL_REGION_CHECK, DUEL_REGION_CLAIM
+        assert main.appear(DUEL_REGION_CHECK)
+        assert main.appear(DUEL_REGION_CLAIM)
+
+
+def test_tier_of():
+    from tasks.kiboduel.plan import tier_of
+    assert tier_of(['燎焰', '阿缇娜', '拉拉卡', '尼多', '拉凯']) == 1
+    assert tier_of(['赤牙', '阿拿', '库库雅', '卡露缇', '帕其']) == 2
+    assert tier_of([]) == 0

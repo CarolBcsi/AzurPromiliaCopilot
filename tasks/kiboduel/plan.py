@@ -31,6 +31,28 @@ def stage_of(name, tier):
     return found
 
 
+def tier_of(names):
+    """
+    The region level of a list of the duel map, from its duelists: the left column scrolls, the selected level
+    sits at the top of it whichever it is.
+
+    Args:
+        names (list[str]): Duelist names as read
+
+    Returns:
+        int: The region level most of the names are duelists of, 0 if none
+    """
+    count = {}
+    for name in names:
+        target = normalize(name)
+        for stage in DuelStage.instances.values():
+            if stage.kind == 'region' and target and target in stage.keywords():
+                count[(stage.area, stage.tier)] = count.get((stage.area, stage.tier), 0) + 1
+    if not count:
+        return 0
+    return max(count, key=lambda k: (count[k], -k[1], -k[0]))[1]
+
+
 def choose_stage(rows, tier, record, now=None):
     """
     Args:

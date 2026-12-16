@@ -61,7 +61,11 @@ def version(folder):
 
 
 def positions(folder, spawners):
-    """spawner id -> (plane, x, z) of its first placement in SCENE_ORDER"""
+    """
+    Returns:
+        dict[int, tuple[int, tuple[tuple[float, float], ...], bool]]: spawner id -> (plane, its placements in that
+            plane in SCENE_ORDER, if it walks around (aiTree 14, 尼多 strolls about his boat))
+    """
     found = {}
     for path in glob.glob(os.path.join(folder, 'CN', 'tables', 'worldmap_*.json')):
         scene = os.path.basename(path)[9:-5]
@@ -72,9 +76,15 @@ def positions(folder, spawners):
         for row in rows:
             if row.get('spawnerId') in spawners:
                 x, _, z = (float(v) for v in row['position'].split('|'))
-                found.setdefault(row['spawnerId'], []).append((SCENE_ORDER.index(int(scene)), int(scene), x, z))
-    return {k: (SCENE_PLANE[v[1]], round(v[2], 2), round(v[3], 2)) for k, v in
-            ((k, min(v)) for k, v in found.items())}
+                found.setdefault(row['spawnerId'], []).append(
+                    (SCENE_ORDER.index(int(scene)), int(scene), round(x, 2), round(z, 2), row.get('aiTree') == 14))
+    out = {}
+    for spawner, rows in found.items():
+        rows.sort()
+        plane = SCENE_PLANE[rows[0][1]]
+        places = tuple(dict.fromkeys((r[2], r[3]) for r in rows if SCENE_PLANE[r[1]] == plane))
+        out[spawner] = (plane, places, any(r[4] for r in rows))
+    return out
 
 
 def generate(folder):
@@ -102,7 +112,7 @@ def generate(folder):
         ))
     for r in sorted(duel, key=lambda r: r['id']):
         name_key = spawner_names.get(r['worldSpawnerId'], '')
-        plane, x, z = where.get(r['worldSpawnerId'], (0, 0., 0.))
+        plane, places, wanders = where.get(r['worldSpawnerId'], (0, ((0., 0.),), False))
         first = loot(r['firstLoot'])
         auto = split_ints(r['autoCondition'])
         cn = spawner_text.get(name_key, '')
@@ -112,7 +122,7 @@ def generate(folder):
             kind='region' if r['id'] < 2000 else 'commission',
             area=r['areaType'], tier=r['areaLevel'], recommend_level=r['recommendLevel'],
             difficulty=stage_text.get(r['levelName'], ''), difficulty_jp=stage_text_jp.get(r['levelName'], ''),
-            spawner=r['worldSpawnerId'], plane=plane, position=(x, z),
+            spawner=r['worldSpawnerId'], plane=plane, position=places[0], positions=places, wanders=wanders,
             trial=bool(r['kiboList'] and r['kiboLock']),
             kibo_exp=first.get((10, KIBO_EXP), 0),
             region_exp=sum(first.get((10, c), 0) for c in REGION_EXP),

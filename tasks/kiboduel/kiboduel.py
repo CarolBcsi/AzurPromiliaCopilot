@@ -1,3 +1,5 @@
+import math
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import getnow
 from alasio.logger import logger
@@ -16,6 +18,16 @@ FORFEIT_DUELIST = DuelStage_1001
 # Taking part is what the quests count, a given up duel counts (seen live): 参与1次 (daily), 参与3次 (weekly,
 # activity and battle pass)
 WEEKLY_RESET = 'weekday1-04:00'
+# Where to stand to talk to a duelist, (dx, dz) metres from his place: standing inside him shows no row
+# (拉拉卡, live 12-17), 1.7 m off him does; the position read from the minimap can be a metre or two off
+# (赤牙 in 夏露露村): a ring of 2.5 m around him, and of 4.5 m for one who strolls about (尼多 around his boat)
+def ring(radius):
+    return tuple((round(radius * math.cos(a * math.pi / 4), 1), round(radius * math.sin(a * math.pi / 4), 1))
+                 for a in range(8))
+
+
+TALK_SPOTS = ((-1.2, -1.2), (1.2, 1.2)) + ring(2.5)
+WANDER_SPOTS = ring(4.5)
 # Challenges at most in one run, each is a walk and a duel of up to 5 minutes
 CHALLENGES_PER_RUN = 8
 
@@ -91,10 +103,14 @@ class KiboDuel(KiboDuelUI, World):
         """
         if self.ui_page_appear(page_duel_prep) or self.ui_page_appear(page_duel_editor):
             return True
-        if not self.world_goto(stage.plane, stage.position, threshold=2.0):
-            logger.warning(f'Duelist {stage.cn} not reached')
-            return False
-        return self.duel_talk(stage)
+        for x, z in stage.positions:
+            for dx, dz in TALK_SPOTS + (WANDER_SPOTS if stage.wanders else ()):
+                if not self.world_goto(stage.plane, (x + dx, z + dz), threshold=0.6):
+                    logger.warning(f'Duelist {stage.cn} not reached')
+                    return False
+                if self.duel_talk(stage, timeout=5):
+                    return True
+        return False
 
     def duel_once(self):
         """
@@ -170,6 +186,8 @@ class KiboDuel(KiboDuelUI, World):
             if not self.duel_map_open():
                 break
             tier, rows = self.duel_map_read()
+            if self.duel_map_panel_close():
+                self.duel_region_claim()
             stage = choose_stage(rows, tier, record)
             self.duel_map_leave()
             if stage is None:
