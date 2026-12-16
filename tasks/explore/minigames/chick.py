@@ -432,7 +432,13 @@ def _wait_for_end(ui):
     previous = None
     sample = Timer(3.)
     clear = 0
+    alive = Timer(20.).start()
     for _ in ui.loop(skip_first=False, timeout=165.):
+        # Live 10:51:13 20011: with the clock label unreadable no decrement cleared the stuck
+        # record and GameStuckError restarted the game mid-round. Standing still is the plan.
+        if alive.reached():
+            alive.reset()
+            ui.device.stuck_record_clear()
         if ui.appear(POPUP_CONFIRM):
             return False
         # A seed flew across the text on PL20010. In recovery only,
@@ -1041,6 +1047,12 @@ def _collect(ui, spec, seeds):
             from tasks.explore.minigames.chick_start import around_pair
 
             via = around_pair(ui, spec, fix.position, dest, height) or []
+        if (not collected and not via and spec.id == 20011 and game_lang() == 'cn'
+                and math.dist(fix.position, (83.13, 712.53)) <= 1.2 and math.dist(dest[:2], (85.68, 713.35)) < .1):
+            # Live 10:49:52-10:50:16 and 22:26: from (83.1, 712.5) the chick reached the first
+            # seed's column but never scored it (0/25). Both runs that scored it (19:34, 08:43)
+            # came up from the south through (83.9, 710.1).
+            via = [(83.6, 710.4)]
         if via:
             logger.info(f'T05 pl={spec.id}: bypassing transformation pair via {via}')
         ui._mg_chick_passed = ui._mg_chick_flew = None
