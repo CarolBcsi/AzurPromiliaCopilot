@@ -496,7 +496,7 @@ def test_t28_fight_follows_the_guards_inside_20m(monkeypatch):
 @pytest.mark.parametrize('pl,position,scene', [
     (20398, (1112.25, 1355.9), 'nest'),  # 4.91 m from T29 PL20092
     (20398, (1102.61, 1375.97), 'nest'),  # a nest header beside the cage
-    (20399, (918.2, 1052.), 'rescue'),  # past 28 m with labels still visible
+    (20399, (925.0, 1038.), 'rescue'),  # past 45 m with labels still visible
 ])
 @pytest.mark.parametrize('returning', [False, True])
 def test_t28_far_drift_or_nest_walks_back_and_fights_on(monkeypatch, pl, position, scene, returning):
@@ -525,7 +525,7 @@ def test_t28_far_drift_or_nest_walks_back_and_fights_on(monkeypatch, pl, positio
 @pytest.mark.parametrize('bad', ['again', 'expired', 'plane'])
 def test_t28_encounter_ends_on_its_budget_or_another_map(monkeypatch, bad):
     ui, spec, cage, old, now = _watched_cage(monkeypatch, 20398)
-    far = SimpleNamespace(plane=spec.plane if bad != 'plane' else 0, position=(cage[0] + 29, cage[1]),
+    far = SimpleNamespace(plane=spec.plane if bad != 'plane' else 0, position=(cage[0] + 46, cage[1]),
                           local=True, similarity=.95, inlier=.75)
 
     def fight(**kw):

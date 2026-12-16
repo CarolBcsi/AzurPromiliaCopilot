@@ -276,6 +276,9 @@ def _waterfall_guards(ui, spec, cage, engaged, timeout):
         # The dry approach reaches 14 m south of the cage. On its north
         # side the same distance is already in the gorge below the fall.
         if math.dist(fix.position, guard[:2]) > 14. or z > cage[1] + 7.5:
+            logger.info(f'T28 pl=20401: cage fight at {fix.position}: '
+                        f'{math.dist(fix.position, guard[:2]):.1f}m from the guards, past the gorge line '
+                        f'{z > cage[1] + 7.5}')
             raise _CageBoundary
         if enemy_bars(image):
             last = None
@@ -288,8 +291,11 @@ def _waterfall_guards(ui, spec, cage, engaged, timeout):
             stamp, prior_z, prior_frame = last
             if frame == prior_frame:
                 return
-            if (now - stamp <= 3.5 and prior_z < cage[1] and z - prior_z >= .8
-                    and z >= cage[1] - 4.25 and abs(x - cage[0]) <= 3.):
+            # 14:50:20: the remaining guard stood by the cage, the fight stepped towards it and this ended the
+            # rescue at the cage itself. Only a lunge carrying on past the cage, towards the gorge, stops it.
+            if (now - stamp <= 3.5 and prior_z < cage[1] + 1.5 <= z and z - prior_z >= .8
+                    and abs(x - cage[0]) <= 3.):
+                logger.info(f'T28 pl=20401: cage fight lunge past the cage, {prior_z:.2f} -> {z:.2f}')
                 raise _CageBoundary
         last = now, z, frame
 
@@ -336,9 +342,10 @@ def _cage_encounter(ui, spec, cage, engaged, *, returning=False):
             raise _CageDrift
         if fix.local and fix.position is not None and fix.similarity >= .68 and fix.inlier >= .42:
             gap = math.dist(fix.position, cage[:2])
-            # 05:39 and 07:53 (PL20398): three drifts just past 20 m (20.0-22.5) used up the whole budget walking
-            # back. The PL20092 nest is caught by its own HUD above; let the fight follow the guards to 28 m.
-            if gap > 28.:
+            # 05:39 and 07:53 (PL20398): three drifts just past 20 m used up the whole budget walking back; at 28 m
+            # (11:56) the guards still ran to 28-29 m, towards the ambush group 32 m out. The PL20092 nest is caught
+            # by its own HUD above; follow the fight to 45 m and walk back to the cage after it.
+            if gap > 45.:
                 logger.info(f'T28 pl={spec.id}: fight drifted {gap:.1f}m from the cage')
                 raise _CageDrift
 
@@ -954,6 +961,15 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
         # An open, empty cage without objectives: the delivery may have counted on an
         # earlier visit, with its gold chest still waiting at the slot (PL11004, PL11010).
         return DONE if claim_left_chest(ui, spec) else result
+    # 18:59:44 (PL20401): the guards had all fallen in the bank fight; at the cage the encounter locked on to
+    # nothing, lunged past the cage and stopped the rescue. A cage that already offers 打开 is opened first.
+    opened = (progress == (0, 0) and not engaged and not ui.is_field_combat() and not _guard_signal(ui)
+              and _open_cage(ui, points))
+    if opened:
+        progress = _escort_progress(ui, wait_s=8.0, wait_rescue=True)
+        if not progress or not progress[0]:
+            logger.warning(f'T28 pl={spec.id}: rescue unconfirmed after opening the cage')
+            return FAILED
     if progress == (0, 0):
         # PL20398 has just one group but several Lv66 guards still fighting
         # after 80 s. Use a single bounded encounter with FieldCombat's guards.
