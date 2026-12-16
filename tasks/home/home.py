@@ -15,6 +15,7 @@ from tasks.home.feed import HomeFeed
 from tasks.home.forge import HomeForge
 from tasks.home.hatch import HomeHatch
 from tasks.home.labour import HomeLabour
+from tasks.home.mill import HomeMill
 from tasks.home.order import HomeOrder
 from tasks.home.produce import HomeProduce
 from tasks.home.scene import HomeExpand
@@ -106,6 +107,29 @@ class HomeCookTask(HomeCook):
         in_cook = self.ui_page_appear(page_home_cook) or self.ui_page_appear(page_home_produce)
         finish = self.panel_finish_times() if in_cook else []
         chore_delay(self.config, finish)
+
+
+class HomeMillTask(HomeMill):
+    @alasio_task('HomeMill')
+    def run(self):
+        """
+        Take the flours, grind the crops into the flours the stock and the pot lack; back when the queue is done while
+        the targets need more rows, else at the pace of Home (the farm brings the next crops).
+        """
+        self.ui_ensure(page_home)
+        self.home_state()
+        finish = self.mill()
+        if self.mill_started:
+            # a production counts for the daily quests
+            self.config.task_call('DailyQuest', force_call=False)
+            self.config.task_call('BattlePass', force_call=False)
+        idle = timedelta(hours=home_hours(self.config))
+        if finish and self.mill_more:
+            target = getnow() + timedelta(seconds=max(finish)) + CHORE_MARGIN
+        else:
+            target = getnow() + max(timedelta(seconds=max(finish or [0])) + CHORE_MARGIN, idle)
+        logger.info(f'Next mill run: {target.astimezone()}')
+        self.config.task_delay(target=target, server_update=True)
 
 
 class HomeHatchTask(HomeHatch):

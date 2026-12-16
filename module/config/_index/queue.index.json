@@ -79,6 +79,10 @@
     "zh-CN": "孵化桩",
     "en-US": "Hatchery"
   },
+  "HomeMill": {
+    "zh-CN": "磨坊",
+    "en-US": "Mill"
+  },
   "HomeProduce": {
     "zh-CN": "生产订单材料",
     "en-US": "Make order goods"

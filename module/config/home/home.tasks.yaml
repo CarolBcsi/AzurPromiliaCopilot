@@ -33,6 +33,13 @@ HomeHatch:
   displays:
     - [ HomeHatch, Scheduler ]
 
+HomeMill:
+  groups:
+    Scheduler: SchedulerEnableU04
+    HomeMill:
+  displays:
+    - [ HomeMill, Scheduler ]
+
 HomeProduce:
   groups:
     Scheduler: SchedulerU04

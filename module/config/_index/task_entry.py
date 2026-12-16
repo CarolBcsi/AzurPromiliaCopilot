@@ -105,6 +105,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.home.home import HomeHatchTask
         HomeHatchTask(config=self.config, device=self.device).run()
 
+    def HomeMill(self):
+        from tasks.home.home import HomeMillTask
+        HomeMillTask(config=self.config, device=self.device).run()
+
     def HomeProduce(self):
         from tasks.home.home import HomeProduceTask
         HomeProduceTask(config=self.config, device=self.device).run()
