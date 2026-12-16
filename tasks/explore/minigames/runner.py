@@ -530,6 +530,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if arrival is not None:
                 return arrival
         result = super().route_walk(via, stop, threshold=threshold, height=height)
+        if (result == 'arrive' and getattr(target, 'kind', '') == 'minigame' and target.spawner == 6
+                and target.ref == 10191 and threshold is None and height is None and game_lang() == 'cn'):
+            # 12-16 15:39: the direct flight from the southern node dropped 0.6 m from the sign onto the
+            # grass 142 m below (13:09 the same flight reached the island). Fly again from open ground.
+            from tasks.explore.minigames.wind_ledge import land_on_island
+
+            return land_on_island(self, stop, super().route_walk)
         if (result == 'timeout' and threshold is None and height is None
                 and getattr(target, 'kind', '') == 'minigame' and target.spawner == 12 and target.ref == 20294):
             from tasks.explore.minigames.camps import retry_camp_approach

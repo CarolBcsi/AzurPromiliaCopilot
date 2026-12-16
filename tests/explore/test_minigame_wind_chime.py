@@ -204,12 +204,13 @@ def test_t06_no_unconfirmed_start_or_second_throw(monkeypatch, reason):
 
 @pytest.mark.parametrize('tick, expected', [(True, DONE), (False, SKIP), (None, SKIP)])
 def test_t06_pl10113_without_a_sprite_reads_the_radar_tick_and_never_throws(monkeypatch, tick, expected):
-    from tasks.explore.minigames import marker
+    from tasks.explore.minigames import wind_contact
 
     ui, spec, starter = _entry(10113)
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **k: None)
-    monkeypatch.setattr(marker, 'log_marker_tick', lambda ui_, spec_, when: tick)
+    monkeypatch.setattr(wind_contact, 'read_lower_tick', lambda ui_: tick)
     assert wind.start_trail(ui, spec, starter) == expected
+    assert ui._mg_move_to.call_args.args[1] == (293.54, -338.08, 144.73)
     ui.device.click.assert_not_called()
     ui.follower_set.assert_not_called()
 
@@ -277,8 +278,8 @@ def test_t06_the_tap_is_taken_when_the_row_goes_away(monkeypatch, clock, rows, e
 
 @pytest.mark.parametrize('pl, direct', [
     (10113, []), (10191, []),
-    # 10114: 8->9 over the rock top, 9->12 through shallow water. 20219: the short wades to flowers 1 and 10.
-    (10114, [9, 10, 11, 12]), (20219, [1, 10]),
+    # 10114: 8-11 on the rock top without mesh, 9->12 through shallow water, 15 on the tree root. 20219: the short wades to flowers 1 and 10.
+    (10114, [8, 9, 10, 11, 12, 15]), (20219, [1, 10]),
 ])
 def test_t06_runs_every_flower_in_board_order_then_opens_the_chest(monkeypatch, pl, direct):
     ui = _ui()
@@ -315,10 +316,10 @@ def test_t06_a_held_up_last_flower_still_looks_for_the_chest(monkeypatch):
     spec = minigame_spec(10114)
     path = wind.flowers(spec)
     ui.nav_walk.return_value = load_walk(spec.plane)
-    ui._mg_sprint_batch.side_effect = lambda plane, batch, timeout: batch[-1][0] != path[-1]
+    ui._mg_sprint_batch.return_value = True
     ui.minimap.update.return_value = _fix((path[-1][0] + 1.9, path[-1][1]))
     monkeypatch.setattr(wind, 'accepted', lambda ui, spec: True)
-    monkeypatch.setattr(wind, '_direct', lambda ui, pos: True)
+    monkeypatch.setattr(wind, '_direct', lambda ui, pos: pos != path[-1])
     monkeypatch.setattr(wind, '_reward', lambda ui, spec: DONE)
     assert wind.run_trail(ui, spec, spec.pos, path) == DONE
     ui.minimap.update.return_value = _fix((path[-1][0] + 4., path[-1][1]))

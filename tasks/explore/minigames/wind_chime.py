@@ -156,12 +156,14 @@ def start_trail(ui, spec, starter):
         return row
     if spec.id == 10113 and game_lang() == 'cn':
         # Four arrivals (12-14 22:00, 12-15 06:02 / 06:37, 12-16 13:10): no sprite, no row and no world tent
-        # above the sign, unlike every open board. Read the radar tent's tick from 18 m out.
-        from tasks.explore.minigames.marker import log_marker_tick
+        # above the sign, unlike every open board. 15:40 from 18 m out the radar showed its tent ticked.
+        # Read it from the 倚风林地 node landing the route came from, 22 m south-east.
+        from tasks.explore.minigames.wind_contact import read_lower_tick
 
-        if log_marker_tick(ui, spec, 'with no sprite at the sign') is True:
-            return DONE
-        return SKIP
+        ui._mg_move_to(spec.plane, (293.54, -338.08, 144.73), threshold=2., allow_fly=False, timeout=12.)
+        tick = read_lower_tick(ui)
+        logger.info(f'T06 pl=10113: radar tent beside 10194 reads ticked={tick}')
+        return DONE if tick is True else SKIP
     if starter.tag != 'qikbo' or not safe_sprite_action(ui, start):
         return SKIP
     if not ui.follower_set(True) or not safe_sprite_action(ui, start):
@@ -286,7 +288,16 @@ def short_cut(walk, a, b):
     if walk is None or math.dist(a[:2], b[:2]) > 10. or abs(b[2] - a[2]) > 3.:
         return False
     line = walk.line(a[:2], b[:2])
-    return bool(line.is_blocked or line.water or line.steep)
+    return bool(line.is_blocked or line.water or line.steep or off_mesh(walk, b))
+
+
+def off_mesh(walk, p):
+    """No walkable surface at the flower's own height: 10114 flower 15 on the tree root, 2.8 m up."""
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None or mesh.vertex_y is None:
+        return False
+    return not any(mesh.contains(t, p[:2]) and abs(float(mesh.height(t, p[:2])) - p[2]) <= 1.
+                   for t in mesh.candidates(p[:2]))
 
 
 def _direct(ui, pos):
@@ -344,6 +355,9 @@ def run_trail(ui, spec, start, path):
             batch.clear()
             if gap:
                 reached = _climb(ui, spec, pos)
+            elif off_mesh(walk, pos):
+                # Nothing to plan to: run at it again, the second run jumps again.
+                reached = _direct(ui, pos) or _direct(ui, pos)
             else:
                 reached = _direct(ui, pos) or ui._mg_move_to(
                     spec.plane, pos, threshold=1.45, allow_fly=False, speed='run', timeout=12.)

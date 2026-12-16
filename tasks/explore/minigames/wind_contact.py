@@ -167,3 +167,70 @@ def _upper_site(ui, spec, walk, start, p):
             return False
     path = mesh.route(p, start[:2], heights=(tracked, start[2]), radius=.1)
     return path.status == 'mesh' and path.points == [start[:2]] and not hasattr(path.points[0], 'kind')
+
+
+def _tent_scores(gray, centre):
+    """Best COMPLETE / PENDING scores within two pixels of a predicted radar tent."""
+    x, y = centre
+    crop = gray[y - 12:y + 13, x - 10:x + 11]
+    if crop.shape != (25, 21):
+        return None
+    return tuple(max(cv2.minMaxLoc(cv2.matchTemplate(crop, t.image_luma, cv2.TM_CCOEFF_NORMED))[1]
+                     for t in get_button(asset).templates)
+                 for asset in (MG_MARKER_COMPLETE, MG_MARKER_PENDING))
+
+
+def tick_beside_neighbour(image, fix):
+    """PL10113's radar tent overlaps 10194's, 6.78 m west: compare both tents against each other.
+
+    12-16 15:40, 18 m from the sign: 10113 COMPLETE .749 / PENDING .518, 10194 COMPLETE .522 / PENDING .681.
+    The overlap keeps both under marker.completed_marker's .79, so it read None.
+
+    Returns:
+        bool | None: True if 10113 shows the tick and 10194 does not, False if 10113 is clearly pending.
+    """
+    spec = minigame_spec(10113)
+    neighbour = _lower_tent(spec)
+    if (neighbour is None or getattr(image, 'shape', None) != (720, 1280, 3) or fix is None or not fix.local
+            or fix.plane != spec.plane or fix.position is None or not (fix.similarity >= .68 and fix.inlier >= .42)
+            or not 11.5 <= math.dist(fix.position, spec.pos[:2]) <= 35.):
+        return None
+    mp = load_map(spec.plane)
+    u, v = mp.world_to_image(*fix.position)
+
+    def centre(point):
+        x, y = mp.world_to_image(*point[:2])
+        return (round(MINIMAP_CENTER[0] + MINIMAP_CENTER_OFFSET[0] + x - u),
+                round(MINIMAP_CENTER[1] + MINIMAP_CENTER_OFFSET[1] + y - v))
+
+    gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    own, other = _tent_scores(gray, centre(spec.pos)) or (None,), _tent_scores(gray, centre(neighbour.pos))
+    if own[0] is None or other is None:
+        return None
+    (done, pending), (other_done, other_pending) = own, other
+    if max(done, pending) < .65 or max(other_done, other_pending) < .6:
+        return None
+    if done - pending >= .15 and other_pending - other_done >= .08:
+        return True
+    if pending - done >= .15:
+        return False
+    return None
+
+
+def read_lower_tick(ui):
+    """Two fresh local fixes with the same answer, from where she stands."""
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=4)):
+        if not _quiet(ui):
+            previous = None
+            continue
+        image = ui.device.image
+        fix = ui.minimap.update(image, rotation=False)
+        value = tick_beside_neighbour(image, fix)
+        if value is None:
+            previous = None
+            continue
+        if previous is not None and previous[0] is value and math.dist(previous[1], fix.position) <= .45:
+            return value
+        previous = value, fix.position
+    return None
