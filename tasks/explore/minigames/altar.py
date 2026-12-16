@@ -15,6 +15,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from module.base.button import get_button
 from module.base.lang import game_lang
 from module.base.words import has_word, variants
 from module.ocr.ocr import Ocr
@@ -146,8 +147,14 @@ def altar_board_plan(child):
 
 
 def _active(ui):
-    return (ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.76)
-            or ui.appear(MG_SUBMAP_RESTART, similarity=.78))
+    if ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.76) or ui.appear(MG_SUBMAP_RESTART, similarity=.78):
+        return True
+    # 08:08:07-13 (mg-altar7) PL10174: over the bright teal stairs the header scored .73 on every frame and the
+    # fire walk ended 'no challenge header'. Its white glyph still matched on all of them (and on no frame
+    # outside a challenge).
+    image = ui.device.image
+    return (getattr(image, 'shape', None) == (720, 1280, 3)
+            and bool(get_button(MG_SUBMAP_CHALLENGE_CHECK).match_template_white(image, similarity=.89, threshold=215)))
 
 
 def _goal_rows(rows, *, goals_known):
@@ -710,6 +717,26 @@ def _investigate(ui, spec, pos):
     return False
 
 
+def _investigate_round(ui, child, sign):
+    """
+    08:10 (mg-altar7) PL10216: from (247.72,-313.69), west of the sign, no 调查 came before or after facing it;
+    at 05:55 it came from (249.64,-314.96), east. Try the far side, then the two flanks, 1.2 m out.
+    """
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if fix.position is None:
+        return False
+    away = math.atan2(fix.position[0] - sign[0], fix.position[1] - sign[1])
+    for turn in (math.pi, math.pi / 2, -math.pi / 2):
+        angle = away + turn
+        stand = (sign[0] + 1.2 * math.sin(angle), sign[1] + 1.2 * math.cos(angle), sign[2])
+        logger.info(f'T14 pl={child.id}: trying the guard pillar from {stand[:2]}')
+        ui._mg_move_to(child.plane, stand, threshold=.5, allow_fly=False, timeout=8.)
+        ui._mg_face_nearby(sign)
+        if _investigate(ui, child, sign):
+            return True
+    return False
+
+
 def _guard_in_view(ui):
     """Turn the camera a quarter at a time; True as soon as an enemy bar shows."""
     from tasks.combat.enemy import enemy_bars
@@ -749,7 +776,7 @@ def _guard_child(ui, child, before, goals):
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if fix.position is not None:
             ui.camera_set(bearing(fix.position, sign), threshold=15, trials=2)
-        if not _investigate(ui, child, sign):
+        if not _investigate_round(ui, child, sign):
             # The guards may already be out (a retry after a lost fight): the fights below still apply.
             logger.info(f'T14 pl={child.id}: no 调查 at the guard pillar, looking for the guards')
     # 05:55 (mg-altar7) PL10216: the 调查 woke two Lv.13 厄卒 by the sign and a wolf; the fight at the first spot

@@ -354,7 +354,8 @@ def _read_build(ui, spec, base, seen):
         if image is not ui.device.image:
             return False
         texts = [(r.ocr_text or '').strip() for r in rows]
-        seen.extend(t for t in texts if t and not t.rstrip('m').isdigit())
+        # 08:14:03 (mg-altar7): a wild plate's 'Lv.8' counted as an offered row and the walk-in was skipped.
+        seen.extend(t for t in texts if '祖赞卡' in t or '宝箱' in t)
         if any(w in t for t in texts for w in ('拆除', '重置', '重新搭建')):
             return False
         builds = [r for r, t in zip(rows, texts) if t == '搭建祖赞卡之梯']
