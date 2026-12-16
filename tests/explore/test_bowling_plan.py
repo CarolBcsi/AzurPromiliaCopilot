@@ -235,7 +235,7 @@ def test_planned_turns_roll_three_times_along_the_plan(monkeypatch):
     monkeypatch.setattr(plan, 'aim_planned', aim)
     monkeypatch.setitem(plan.PROBE_ARROWS, 20203, False)
     rolls = []
-    monkeypatch.setattr(plan, 'charged_roll', lambda ui: rolls.append(1))
+    monkeypatch.setattr(plan, 'charged_roll', lambda ui, charge=None: rolls.append(charge))
     monkeypatch.setattr(bowling, 'finish_bowling', lambda ui, spec, total, knocked: ('finish', knocked))
     assert bowling._planned_turns(ui, spec, 6, lanes) == ('finish', 5)
     first, second = lanes[0][0], lanes[1][0]
@@ -255,7 +255,22 @@ def test_planned_turns_finish_the_round_when_a_view_never_settles(monkeypatch):
     monkeypatch.setattr(plan, 'aim_planned', lambda *a: next(aims))
     monkeypatch.setitem(plan.PROBE_ARROWS, 20203, False)
     rolls = []
-    monkeypatch.setattr(plan, 'charged_roll', lambda ui: rolls.append(1))
+    monkeypatch.setattr(plan, 'charged_roll', lambda ui, charge=None: rolls.append(charge))
     monkeypatch.setattr(bowling, 'finish_bowling', lambda ui, spec, total, knocked: 'finish')
     assert bowling._planned_turns(ui, spec, 6, [(205., 3, 3., 14.), (218., 3, 3., 14.)]) == 'finish'
     assert len(rolls) == 3
+
+
+def test_20095_rolls_at_its_own_low_charge(monkeypatch):
+    spec = minigame_spec(20095)
+    ui = MagicMock()
+    ui._bowling_yaw = 225.
+    aims = iter([(0, 225.5, 'a'), (0, 225.5, 'b'), (0, 225.5, 'c')])
+    lanes = []
+    monkeypatch.setattr(plan, 'aim_planned', lambda ui, yaw, lane, *a: lanes.append(lane) or next(aims))
+    rolls = []
+    monkeypatch.setattr(plan, 'charged_roll', lambda ui, charge=None: rolls.append(charge))
+    monkeypatch.setattr(bowling, 'finish_bowling', lambda ui, spec, total, knocked: 'finish')
+    assert bowling._planned_turns(ui, spec, 10, plan.spec_plan(spec)) == 'finish'
+    assert rolls == [plan.CHARGE_BY_BOARD[20095]] * 3
+    assert lanes == [plan.FIRST_LANE[20095]] * 3

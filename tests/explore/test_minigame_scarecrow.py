@@ -374,8 +374,8 @@ def test_scarecrow_stranger_reads_up_to_two_plates(monkeypatch, lang, texts, exp
 
 def test_scarecrow_returns_only_from_a_steady_reading(monkeypatch):
     ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 8)
-    away = (anchor[0] + 7., anchor[1])
-    path = {5: (anchor[0] + 7.9, anchor[1]), 6: away, 7: away}
+    away = (anchor[0] + 16., anchor[1])
+    path = {5: (anchor[0] + 16.9, anchor[1]), 6: away, 7: away}
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
         position=path.get(int(ui.now), anchor[:2]), similarity=.95, inlier=.8, camera=0., local=True,
         plane=spec.plane)
@@ -418,10 +418,10 @@ def test_scarecrow_plate_before_the_investigation_still_skips(monkeypatch):
     assert not ui.actions
 
 
-def test_scarecrow_hold_goes_back_at_once_past_the_limit_and_never_locks_on(monkeypatch):
+def test_scarecrow_hold_goes_back_at_once_past_the_limit_and_keeps_lock_on(monkeypatch):
     ui, spec, anchor = _defence(monkeypatch, ['prompt'] * 2 + ['quiet'] * 6)
     ui.minimap.update = lambda *a, **k: SimpleNamespace(
-        position=(anchor[0] + 10., anchor[1]) if ui.now == 5 else anchor[:2], similarity=.95, inlier=.8, camera=0.,
+        position=(anchor[0] + 19., anchor[1]) if ui.now == 5 else anchor[:2], similarity=.95, inlier=.8, camera=0.,
         local=True, plane=spec.plane)
     steps = []
     monkeypatch.setattr(scarecrow, '_return_step', lambda ui, fix, target, distance: steps.append((ui.now, target)))
@@ -435,7 +435,8 @@ def test_scarecrow_hold_goes_back_at_once_past_the_limit_and_never_locks_on(monk
     ui.control_step = control_step
     assert ui.solve_t23_defense_wave(spec) == FAILED
     assert steps == [(5., anchor)]
-    assert locks and all(locks)
+    # 20396 18:56: fliers hover 8-10 m from the post, the controller's lock-on is left to work on them
+    assert locks and not any(locks)
 
 
 def test_guard_plan_intercepts_each_lane_ahead_of_its_spawn_then_holds():
