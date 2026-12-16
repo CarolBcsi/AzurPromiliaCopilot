@@ -591,31 +591,6 @@ def _rear_variants(animal, rear):
             yield animal[0] + math.sin(a) * radius * scale, animal[1] + math.cos(a) * radius * scale
 
 
-def _gate_aim(animal, pen, gate, props=()):
-    """Push a Dulu into a fenced pen through its opening.
-
-    Outside the opening sector the aim is on a ring 6 m out (at least the Dulu's own range), at
-    most 60 degrees round from the Dulu towards the opening, so a push never runs it into the fence
-    on the far side. Inside it the push aims 1 m into the opening from the centre and the fence
-    pieces count as props (live 18:07:49 20004: from 77 degrees the lane to the centre passed the
-    long piece at 40 degrees by its end, the Dulu slid north and circled the pen for a minute).
-    """
-    if gate is None:
-        return None
-    centre, half, pieces = gate
-    current = bearing(pen, animal)
-    delta = angle_diff(centre, current)
-    if math.dist(animal[:2], pen[:2]) < 2.:
-        return None
-    if abs(delta) <= half - 30.:
-        a = math.radians(centre)
-        inner = pen[0] + math.sin(a), pen[1] + math.cos(a)
-        return _entry_aim(animal, inner, list(props) + list(pieces))
-    radius = max(6., min(math.dist(animal[:2], pen[:2]), 9.))
-    a = math.radians(current + max(-60., min(delta, 60.)))
-    return pen[0] + radius * math.sin(a), pen[1] + radius * math.cos(a)
-
-
 def _drive_target(here, animal, pen):
     """Aim for the line behind the animal before it flees. Running at its side bends the drive away."""
     dx, dz = animal[0] - pen[0], animal[1] - pen[1]
@@ -888,8 +863,7 @@ def _step(ui, here, dest, hop=False):
             break
 
 
-def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, rear_plan=None, meadow=None,
-               gate=None):
+def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, rear_plan=None, meadow=None):
     """Reacquire after each sidestep or push. Only the game counter can confirm arrival."""
     from tasks.explore.minigames.dulu_compass import meadow_reference
 
@@ -965,7 +939,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                     logger.warning('T26: the rear stays blocked after a jump')
                     return False
                 hop = True
-        aim = _gate_aim(animal, pen, gate, props) or _entry_aim(animal, pen, props)
+        aim = _entry_aim(animal, pen, props)
         rear = _lineup(here, animal, aim, tight=plain)
         if (rear and last is not None and not last_circle and reference is None and game_lang() == 'cn'
                 and spawn[:2] == (728.884, -78.418) and pen[:2] == (720.446, -110.24)):
@@ -1022,7 +996,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             if not centred or budget.reached():
                 return False if meadow else delivered()
             here, animal = ui.minimap.position, centred
-            aim = _gate_aim(animal, pen, gate, props) or _entry_aim(animal, pen, props)
+            aim = _entry_aim(animal, pen, props)
             rear = _lineup(here, animal, aim, tight=plain)
             if meadow:
                 # 11:17:04: the fallback arc would have ended only 2.82 m
