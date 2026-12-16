@@ -42,12 +42,20 @@ PROVOKE_TAG = 24
 CLOSE_STEPS = 4
 CLOSE_PULSE = .8
 CLOSE_READ = 5.
+# PL20297 12-16 18:24: the small 啵啵丁's tag stayed 14-16 px a few metres off and each run went past it and lost it.
+# Under SMALL_TAG px it is closed in on at walking pace in SMALL_PULSE s steps, up to SMALL_STEPS, and a lost tag is
+# looked for once more facing where it was. The bout still starts only on a confirmed tag
+SMALL_TAG = 18
+SMALL_PULSE = .5
+SMALL_STEPS = 8
 # Looks from another angle at a view whose tags were not read, before it ends the visit
 UNKNOWN_LOOKS = 2
 # Points around the guard spawn walked to when a full look finds no guard: the passive members patrol 6 m around it
 SEARCH = ((6., 0.), (0., 6.), (-6., 0.), (0., -6.))
 # Metres from the chest beyond which an answering bout first goes back to it
 FIGHT_FROM = 6.
+# Metres from this challenge's chest within which its row is pressed whatever the fix's exact distance
+ROW_FROM = 4.
 # Metres a patrol search point's floor may be from the spawn's height
 FLOOR_M = 1.5
 # Walks back to the camp after a bout that carried the character farther than CATCH_FROM, up to this far
@@ -303,7 +311,9 @@ def _close_in(ui, spec, reader, corridor, reading):
     Returns:
         Reading: The last reading, CONFIRMED to provoke, COMBAT if the guards fight
     """
-    for step in range(CLOSE_STEPS):
+    step = 0
+    while step < (SMALL_STEPS if max(tag[4] for tag in reading.guards) < SMALL_TAG else CLOSE_STEPS):
+        step += 1
         target = max(reading.guards, key=lambda tag: tag[4])
         if target[4] >= PROVOKE_TAG:
             break
@@ -311,12 +321,18 @@ def _close_in(ui, spec, reader, corridor, reading):
         if fix.camera is None:
             break
         heading = tag_bearing(fix.camera, target[2:])
+        small = target[4] < SMALL_TAG
         logger.info(f'T12 pl={spec.id}: closing in on {target[:2]} at {heading:.0f}°, tag {target[4]} px '
-                    f'({step + 1}/{CLOSE_STEPS})')
+                    f'({step}{", walking" if small else ""})')
         ui.joystick.camera = fix.camera
         with ui.joystick:
-            ui.joystick.hold(heading, CLOSE_PULSE, run=True)
+            ui.joystick.hold(heading, SMALL_PULSE if small else CLOSE_PULSE, run=not small)
         reading = read_guards(ui, reader, timeout=CLOSE_READ, corridor=corridor)
+        if reading.status != CONFIRMED and reading.status != COMBAT and small:
+            # Lost beside the character: face where it was and read again
+            logger.info(f'T12 pl={spec.id}: small tag lost, looking at {heading:.0f}° again')
+            ui.camera_set(heading, threshold=15, trials=2)
+            reading = read_guards(ui, reader, timeout=CLOSE_READ, corridor=corridor)
         if reading.status != CONFIRMED:
             break
     return reading
@@ -376,9 +392,11 @@ def _open_after(ui, spec, reward, bouts, deadline):
     logger.info(f'T12 pl={spec.id}: after {bouts} bouts no guard in view, at '
                 f'{None if here is None else round(math.dist(here, reward[:2]), 2)} m from the chest: {state}')
     # 12-16 18:33:07 PL20316: the chest row showed with the fix 1.91 m off and the visit was left. The row is the
-    # game's own word that the chest is in reach
+    # game's own word that the chest is in reach, taken only at this challenge's chest, never a neighbour's
+    if here is None or math.dist(here, reward[:2]) > ROW_FROM:
+        return None
     rows = ui.interact_rows(CHEST_INTERACTIONS)
-    if not rows and (here is None or math.dist(here, reward[:2]) > 1.8):
+    if not rows and math.dist(here, reward[:2]) > 1.8:
         return None
     if rows:
         if ui.interact_until_gone(CHEST_INTERACTIONS, wait=2., settle=.6):

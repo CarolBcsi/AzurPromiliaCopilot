@@ -344,14 +344,38 @@ def test_a_chase_down_to_another_layer_flies_back_to_the_chest(monkeypatch):
     assert [c.kwargs['allow_fly'] for c in ui._mg_move_to.call_args_list[:2]] == [False, True]
 
 
-@pytest.mark.parametrize('rows', [1, 0])
-def test_pl20316_a_chest_row_in_view_opens_it_whatever_the_fix_says(monkeypatch, rows):
+@pytest.mark.parametrize('rows,dist', [(1, 1.91), (0, 1.91), (1, 7.)])
+def test_pl20316_a_chest_row_at_this_chest_opens_it_whatever_the_fix_says(monkeypatch, rows, dist):
     # 12-16 18:33:07: '开启宝箱' showed with the settled fix 1.91 m off the chest, and the visit was left.
+    # A row 7 m off may be a neighbour's: never taken.
     camp = _camp(monkeypatch, pl=20316, chest=lambda bouts: ChestState(rows, 4, False))
     ui, spec, roster, reward, guard = camp
-    off = (reward[0] + 1.91, reward[1])
+    off = (reward[0] + dist, reward[1])
     ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
         position=off, camera=90., similarity=.95, inlier=.7, local=True, plane=spec.plane))
     result = camp_defeat._open_after(ui, spec, reward, 2, time.monotonic() + 60.)
-    assert result == (DONE if rows else None)
-    assert ui.interact_until_gone.called == bool(rows)
+    taken = rows and dist <= camp_defeat.ROW_FROM
+    assert result == (DONE if taken else None)
+    assert ui.interact_until_gone.called == bool(taken)
+
+
+def test_pl20297_a_small_tag_is_walked_to_and_reacquired_when_lost(monkeypatch):
+    # 12-16 18:24: the 啵啵丁's 14-16 px tag was lost after each run past it, no bout started.
+    small = Reading(CONFIRMED, ((500358, 48, 870, 265, 15),))
+    near = Reading(CONFIRMED, ((500358, 48, 650, 330, 26),))
+    camp = _camp(monkeypatch, pl=20297, readings=[small, Reading(EMPTY), small, near])
+    ui, spec, roster, reward, guard = camp
+    reading = camp_defeat._close_in(ui, spec, None, None, small)
+    assert reading is near
+    holds = ui.joystick.hold.call_args_list
+    assert [c.args[1] for c in holds] == [camp_defeat.SMALL_PULSE] * 3
+    assert all(c.kwargs['run'] is False for c in holds)
+    ui.camera_set.assert_called_once()
+
+
+def test_a_small_tag_lost_twice_starts_no_bout(monkeypatch):
+    small = Reading(CONFIRMED, ((500358, 48, 870, 265, 15),))
+    camp = _camp(monkeypatch, pl=20297, readings=[Reading(EMPTY), Reading(EMPTY)])
+    ui, spec, roster, reward, guard = camp
+    assert camp_defeat._close_in(ui, spec, None, None, small).status == EMPTY
+    ui.field_fight.assert_not_called()
