@@ -489,6 +489,8 @@ class KiboBoxInspector(UI):
         for _ in self.loop(timeout=(4, 8)):
             now = self.box_index()
             if now is not None and now != index:
+                # Twenty boxes are twenty clicks of one arrow, each one turned a box
+                self.device.click_record_remove(button)
                 return now
             if self.click_interval(button, interval=1.5):
                 continue
