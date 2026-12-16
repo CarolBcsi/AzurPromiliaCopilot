@@ -2175,6 +2175,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         walk = self.nav_walk(spec.plane) if not child and self._has_nav_context() else None
 
         def active():
+            if child:
+                # 19:24 (mg-altar8) PL10174: over the bright stairs the header template failed for seconds; the altar's
+                # own check also matches the header's white glyph and tolerates a few hidden frames.
+                from tasks.explore.minigames.altar import _active as altar_active
+
+                for _ in self.loop(skip_first=False, timeout=Timer(3., count=4)):
+                    if altar_active(self):
+                        return True
+                return False
             return (self.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.78)
                     or self.appear(MG_SUBMAP_RESTART, similarity=0.78)
                     or (spec.id == 10270 and fire_hud(self, spec)))

@@ -6,7 +6,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.base.lang import game_lang
-from tasks.explore.minigames.altar import _active, _quiet_entrance, fire_child_plan
+from tasks.explore.minigames.altar import _quiet_entrance, fire_child_plan
 from tasks.explore.minigames.cage_route import _floor, _samples
 
 
@@ -82,10 +82,9 @@ def _position(ui, plane):
         if getattr(frame, 'shape', None) != (720, 1280, 3) or not _quiet_entrance(ui):
             logger.info('T14 pl=10174: no quiet frame for the aisle position')
             return None
-        # A bright background hid the header for one frame on the way to bowl 6.
-        if not _active(ui):
-            last, reason = None, 'no challenge header'
-            continue
+        # A bright background hid the header for one frame on the way to bowl 6; 19:24:24 (mg-altar8) it stayed hidden
+        # over the stairs for the whole window and the visit ended. The header says nothing about where the hero
+        # stands: the settled fix decides, and the bowl's own 调查 read (and the counter) still check the challenge.
         fix = ui.minimap.update(frame, rotation=False)
         if (fix.plane != plane or not fix.local or fix.position is None or fix.similarity < .68 or fix.inlier < .42):
             logger.info(f'T14 pl=10174: weak minimap fix {fix.position} {fix.similarity:.2f}/{fix.inlier:.2f}')
