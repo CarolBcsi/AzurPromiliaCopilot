@@ -1,72 +1,29 @@
 import re
-import time
 
-import numpy as np
 from alasio.base.image.imfile import crop
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.page.asset import MENU_BACK
+
 from assets.kiboduel.asset import (
-    DUEL_AUTO_LOCKED, DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_PAUSE,
-    DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT)
+    DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FIRST, DUEL_GOTO_MAP, DUEL_MAP_CHECK,
+    DUEL_MAP_TIER, DUEL_MAP_WON, DUEL_PAUSE, DUEL_RESERVE, DUEL_RETRY, DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT,
+    DUEL_VICTORY, DUEL_VICTORY_EXIT)
 from module.base.button import ClickButton
 from module.device.control import insert_swipe
+from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Ocr
-from tasks.kiboduel.ai import BattleState, DuelCard, KiboDuelAI, SkillSlot, get_duel_stage
+from tasks.base.page import page_duel_center
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import WorldInteraction_34
 
-# Result banner area (DUEL DEFEAT / DUEL VICTORY)
-OCR_DUEL_RESULT = Ocr((430, 125, 850, 185), name='OCR_DUEL_RESULT')
 # Kibo box of the team editor: 4 columns of cards, the level "Lv.N" at the top of each card
 OCR_DUEL_BOX = Ocr((28, 95, 425, 610), name='OCR_DUEL_BOX')
 BOX_COLUMNS = (80, 177, 273, 370)
 BOX_ROW_TOP = 118
 BOX_ROW_PITCH = 129
 BOX_ROWS = 4
-
-# Battle HUD (1280x720, measured against collection/kiboduel/battle.webp):
-# Top-right auto-battle toggle (same spot as DUEL_AUTO_LOCKED when unlocked at region level III+)
-DUEL_AUTO_BUTTON = ClickButton((1182, 18, 1220, 56), name='DUEL_AUTO_BUTTON')
-# Player (blue, left) and enemy (red/orange, right) top HP bar strips
-DUEL_PLAYER_HP_AREA = (175, 36, 569, 49)
-DUEL_ENEMY_HP_AREA = (712, 36, 1108, 49)
-# Fan of up to 7 playable summon cards along the bottom arc (~100 px x-pitch)
-DUEL_HAND_SLOTS = (
-    ClickButton((315, 600, 365, 660), name='DUEL_HAND_0'),
-    ClickButton((415, 580, 465, 640), name='DUEL_HAND_1'),
-    ClickButton((515, 568, 565, 628), name='DUEL_HAND_2'),
-    ClickButton((615, 563, 665, 623), name='DUEL_HAND_3'),
-    ClickButton((713, 568, 763, 628), name='DUEL_HAND_4'),
-    ClickButton((813, 580, 863, 640), name='DUEL_HAND_5'),
-    ClickButton((913, 600, 963, 660), name='DUEL_HAND_6'),
-)
-# Provisional bottom-right duel skill buttons (pending live calibration when duel master skills unlock)
-DUEL_SKILL_SLOTS = (
-    ClickButton((1095, 575, 1155, 635), name='DUEL_SKILL_0'),
-    ClickButton((1180, 540, 1240, 600), name='DUEL_SKILL_1'),
-)
-
-
-def duel_hp_ratios(image):
-    """
-    Estimate (player_hp_ratio, enemy_hp_ratio) in [0.0, 1.0] from the top duel HP bars.
-    Player bar (left) fills bright blue; enemy bar (right) fills bright red/orange.
-    """
-    px1, py1, px2, py2 = DUEL_PLAYER_HP_AREA
-    p_strip = image[py1:py2, px1:px2].astype(np.int16)
-    p_blue = (p_strip[..., 2] > 170) & (p_strip[..., 2] - p_strip[..., 0] > 60)
-    p_cols = p_blue.mean(axis=0) > 0.35
-    player_ratio = float(p_cols.mean()) if p_cols.size else 1.0
-
-    ex1, ey1, ex2, ey2 = DUEL_ENEMY_HP_AREA
-    e_strip = image[ey1:ey2, ex1:ex2].astype(np.int16)
-    e_red = (e_strip[..., 0] > 180) & (e_strip[..., 0] - e_strip[..., 2] > 80)
-    e_cols = e_red.mean(axis=0) > 0.35
-    enemy_ratio = float(e_cols.mean()) if e_cols.size else 1.0
-
-    return round(player_ratio, 3), round(enemy_ratio, 3)
-
 
 def box_cell(x, y):
     """
@@ -94,11 +51,97 @@ def box_level_area(column, row):
     return x - 28, y - 10, x + 16, y + 10
 
 
+# The text of an interaction row, from the left of its box: 奇波对决·<name>
+OCR_DUEL_ROW = Ocr((640, 200, 1100, 600), name='OCR_DUEL_ROW')
+
+
+def duel_row_area(box):
+    x1, y1, x2, y2 = box
+    return x1, y1 - 4, x1 + 240, y2 + 4
+
+
+# Duel map (1280x720): the list of the duelists of a region level, a row every 60.5 px from y 113, the name under
+# the level; the region levels in the left column, a row every 66.7 px, the selected one is the orange star
+MAP_ROW_TOP = 113
+MAP_ROW_PITCH = 60.5
+MAP_ROWS = 9
+OCR_DUEL_MAP = Ocr((190, 110, 285, 670), name='OCR_DUEL_MAP')
+MAP_TIER_TOP = 142
+MAP_TIER_PITCH = 66.7
+
+
+def map_name_area(index):
+    y = round(MAP_ROW_TOP + MAP_ROW_PITCH * index)
+    return 195, y + 27, 278, y + 48
+
+
+def map_row_of(y):
+    """
+    Returns:
+        int: The row of the list a y belongs to (the check right of the level is 17 px under the row top)
+    """
+    return round((y - MAP_ROW_TOP - 17) / MAP_ROW_PITCH)
+
+
+# Battle (1280x720, measured on the live duels of 12-16):
+DECK_SIZE = 8
+FIELD_MAX = 3
+# 选择首发奇波: the 8 cards of the deck upright in a row, "Lv N" under each
+FIRST_CARD_X0 = 268
+FIRST_CARD_PITCH = 105.9
+OCR_DUEL_FIRST = Ocr((200, 600, 1080, 622), name='OCR_DUEL_FIRST')
+# Own bar: portraits of the kibo on the field from x 217 (67 px each), then the diamonds
+RESERVE_X0 = 217
+RESERVE_PORTRAIT = 67
+# Max channel inside a diamond: ~215 bright (card in hand), ~110 dim (kibo defeated)
+RESERVE_BRIGHT = 165
+# The hand: a fan centred at x 638, a card every 103 px; y 630 is inside every card of the arc
+HAND_X0 = 638
+HAND_PITCH = 103
+HAND_Y = 630
+# Where cards are dropped on the field, in turn when a drag did not take (the camera follows the character)
+SUMMON_POINTS = ((520, 390), (450, 430), (590, 360))
+
+
+def parse_level(text):
+    """
+    Args:
+        text (str): OCR of "Lv 20", "Ly20", "Lv.56"
+
+    Returns:
+        int: The level, 0 if none
+    """
+    res = re.search(r'(\d+)$', text.replace(' ', ''))
+    return int(res.group(1)) if res else 0
+
+
+def first_level_area(index):
+    x = round(FIRST_CARD_X0 + FIRST_CARD_PITCH * index)
+    return x - 26, 601, x + 26, 621
+
+
+def first_card_area(index):
+    x = round(FIRST_CARD_X0 + FIRST_CARD_PITCH * index)
+    return x - 30, 500, x + 30, 580
+
+
+def hand_card(index, count):
+    """
+    Returns:
+        tuple[int, int]: A point on a card of the hand
+    """
+    return round(HAND_X0 + (index - (count - 1) / 2) * HAND_PITCH), HAND_Y
+
+
 class KiboDuelUI(WorldInteract):
-    def duel_talk(self):
+    def duel_talk(self, name=None):
         """
         Start the conversation with the duelist standing next to the character: the row 奇波对决·<name>
         (world_interact 34) is tapped until the prep page shows (SRC combat_enter_from_map).
+        Duelists stand in pairs (燎焰 and 阿缇娜 1.5 m apart): with a name, only his row is tapped.
+
+        Args:
+            name (DuelStage | None): The duelist to talk to, None for any
 
         Returns:
             bool: If the prep page opened
@@ -108,15 +151,20 @@ class KiboDuelUI(WorldInteract):
             out: page_duel_prep
         """
         logger.hr('Duel talk', level=2)
+        names = names_of(name.cn) if name is not None else ()
         for _ in self.loop(timeout=30):
             if self.appear(DUEL_EDIT):
                 return True
             if not self.is_in_main():
                 # VS splash between the world and the prep page
                 continue
-            row = self.interact_row(WorldInteraction_34)
-            if row is not None and self.click_interval(row, interval=3):
-                logger.info(f'Duel interaction: {row}')
+            rows = self.interact_rows(WorldInteraction_34)
+            if names and rows:
+                crops = [crop(self.device.image, duel_row_area(row.box), copy=False) for row in rows]
+                texts = [normalize(text) for text, _ in OCR_DUEL_ROW.ocr_multi_lines(crops)]
+                rows = [row for row, text in zip(rows, texts) if any(n and n in text for n in names)]
+            if rows and self.click_interval(rows[0].button, interval=3):
+                logger.info(f'Duel interaction: {rows[0]}')
         logger.warning('No duelist to talk to here')
         return False
 
@@ -217,12 +265,12 @@ class KiboDuelUI(WorldInteract):
 
         Pages:
             in: the duel prep page
-            out: the duel, or the screen choosing the first kibo before it
+            out: the screen choosing the first kibo (DUEL_FIRST), or the duel
         """
         logger.hr('Duel start', level=2)
         filled = False
         for _ in self.loop(timeout=60):
-            if self.appear(DUEL_PAUSE):
+            if self.appear(DUEL_PAUSE) or self.appear(DUEL_FIRST):
                 return True
             if self.appear(DUEL_EDITOR_SAVE):
                 if filled or not self.duel_team_fill():
@@ -256,163 +304,247 @@ class KiboDuelUI(WorldInteract):
                 continue
         return False
 
-    def duel_result_status(self):
-        """
-        Inspect whether the duel has reached a result screen.
+    """
+    Battle
+    """
 
-        Returns:
-            str: `'defeat'`, `'victory'`, or `''` if still in battle / transition
+    def duel_result(self):
         """
+        Returns:
+            str: 'victory', 'defeat' or '' while the duel goes on
+        """
+        if self.appear(DUEL_VICTORY):
+            return 'victory'
         if self.appear(DUEL_DEFEAT):
-            return 'defeat'
-        if self.appear(DUEL_EXIT):
-            text = OCR_DUEL_RESULT.ocr_single_line(self.device.image).upper()
-            if 'VICTORY' in text or '胜利' in text:
-                return 'victory'
             return 'defeat'
         return ''
 
-    def duel_summon_card(self, card_button, target_point):
+    def duel_first_levels(self):
         """
-        Summon a kibo card from the battle hand onto `target_point` `(x, y)` on the battlefield.
-        Uses a quick swipe from the card centre to the lane drop point.
+        Returns:
+            list[int]: Levels of the 8 cards of the screen 选择首发奇波, in deck order, 0 if not read.
+                The hand of the duel keeps this order.
+
+        Pages:
+            in: DUEL_FIRST
         """
-        p1 = ((card_button.button[0] + card_button.button[2]) // 2,
-              (card_button.button[1] + card_button.button[3]) // 2)
-        p2 = (int(target_point[0]), int(target_point[1]))
-        logger.info(f'Duel summon: {card_button} -> {p2}')
+        crops = [crop(self.device.image, first_level_area(i), copy=False) for i in range(DECK_SIZE)]
+        return [parse_level(text) for text, _ in OCR_DUEL_FIRST.ocr_multi_lines(crops)]
+
+    def duel_reserve(self):
+        """
+        Read the own bar of the duel: a portrait per kibo on the field, then a diamond per card, bright for a card
+        in hand, dim for a defeated kibo.
+
+        Returns:
+            tuple[int, int] | None: (kibo on the field, cards in hand), None if the bar is covered
+                (a summon close-up, the BATTLE START banner)
+        """
+        diamonds = self.match_multi(DUEL_RESERVE, similarity=0.7, search=None)
+        if not diamonds:
+            return None
+        image = self.device.image
+        hand = 0
+        for button in diamonds:
+            x1, y1, x2, y2 = button.area
+            if image[y1 + 6:y2 - 6, x1 + 6:x2 - 6].max(axis=2).mean() > RESERVE_BRIGHT:
+                hand += 1
+        first = min(button.area[0] for button in diamonds)
+        field = round((first - RESERVE_X0) / RESERVE_PORTRAIT)
+        if not 0 <= field <= FIELD_MAX or field + len(diamonds) > DECK_SIZE:
+            return None
+        return field, hand
+
+    def duel_summon(self, index, count, target):
+        """
+        Drag a card of the hand onto the field: a quick press, a swipe to the field, release.
+        A card that can not be paid for goes back to the hand ("部署点数不足无法部署").
+
+        Args:
+            index (int): The card in the hand, from the left
+            count (int): Cards in the hand
+            target (tuple[int, int]): Where on the field
+        """
+        p1 = hand_card(index, count)
+        logger.info(f'Duel summon card {index + 1}/{count} -> {target}')
         builder = self.device.touch
         builder.down(*p1).commit().wait(120)
-        for point in insert_swipe(p0=p1, p3=p2, speed=24)[1:]:
+        for point in insert_swipe(p0=p1, p3=target, speed=24)[1:]:
             builder.move(*point).commit().wait(12)
-        builder.move(*p2).commit().wait(100)
+        builder.move(*target).commit().wait(100)
         builder.up().commit()
         builder.send()
 
-    def duel_battle_state(
-        self,
-        stage_id=None,
-        *,
-        elapsed_sec=0.0,
-        auto_enabled=False,
-        squad_avg_level=0.0,
-        cost=5.0,
-        deployed_count=0,
-        hand=None,
-        skills=None,
-    ):
+    def duel_play(self, timeout=360):
         """
-        Build a `BattleState` snapshot from the current battle frame for `KiboDuelAI`.
-        """
-        stage = get_duel_stage(stage_id) if stage_id else None
-        player_hp, enemy_hp = duel_hp_ratios(self.device.image)
-        auto_unlocked = not self.appear(DUEL_AUTO_LOCKED)
-        default_hand = hand
-        if default_hand is None:
-            default_hand = [
-                DuelCard(
-                    slot_index=idx,
-                    name=btn.name,
-                    level=int(squad_avg_level) if squad_avg_level > 0 else 1,
-                    cost=2,
-                    ready=True,
-                    button=btn,
-                )
-                for idx, btn in enumerate(DUEL_HAND_SLOTS)
-            ]
-        default_skills = skills
-        if default_skills is None:
-            default_skills = [
-                SkillSlot(skill_id=idx + 1, slot_index=idx, cooldown_sec=12.0, ready=True, button=btn)
-                for idx, btn in enumerate(DUEL_SKILL_SLOTS)
-            ]
-        return BattleState(
-            stage_id=int(stage_id or 0),
-            recommend_level=stage.recommend_level if stage is not None else 0,
-            squad_avg_level=float(squad_avg_level),
-            elapsed_sec=float(elapsed_sec),
-            player_hp_ratio=player_hp,
-            enemy_hp_ratio=enemy_hp,
-            cost=float(cost),
-            deployed_count=int(deployed_count),
-            max_deployed=stage.kibo_number if stage is not None else 3,
-            hand=list(default_hand),
-            skills=list(default_skills),
-            auto_unlocked=auto_unlocked,
-            auto_enabled=bool(auto_enabled),
-        )
-
-    def duel_battle(
-        self,
-        stage_id=None,
-        *,
-        ai=None,
-        smart_battle=False,
-        timeout=180,
-        squad_avg_level=0.0,
-    ):
-        """
-        Execute a KiboDuel match.
-
-        By default (`smart_battle=False`), delegates immediately to `duel_forfeit()` so
-        existing fast-forfeit daily/weekly completion behavior is preserved unchanged.
-
-        When `smart_battle=True`, runs `KiboDuelAI` to enable auto-battle (if unlocked),
-        cast skills off cooldown, summon advantage cards into tactical lanes, and cleanly
-        fall back to `duel_forfeit()` if enemy power far exceeds squad level or defeat
-        becomes unavoidable.
+        Play a duel to its end. The kibo fight by themselves and walk to the opponent's 星结之印; the player
+        summons them, at most 3 on the field: an empty field lowers the own duel score, so a card goes in as soon
+        as a place is free. The first kibo is the highest level card, then the highest level card left;
+        a card that can not be paid for yet is tried again, and when the field is empty the next card in line.
 
         Returns:
-            str: `'victory'`, `'defeat'`, or `'forfeit'`
+            str: 'victory', 'defeat', or '' if the duel did not end in time
+
+        Pages:
+            in: DUEL_FIRST, or the duel
+            out: DUEL_VICTORY or DUEL_DEFEAT
         """
-        if not smart_battle:
-            self.duel_forfeit()
-            return 'forfeit'
-
-        logger.hr('Duel smart battle', level=2)
-        stage = get_duel_stage(stage_id) if stage_id else None
-        engine = ai if ai is not None else KiboDuelAI(stage=stage)
-        auto_enabled = False
-        started_at = time.monotonic()
-
+        logger.hr('Duel play', level=2)
+        # Levels of the deck as read on 选择首发奇波, what DuelRecord compares decks by
+        self.duel_deck = []
+        # Levels of the cards in hand, in hand order (the deck's), None until read
+        hand = None
+        # Card last dragged, failed drags in a row
+        pending = None
+        tries = 0
+        summon = Timer(1.2)
+        last = None
         for _ in self.loop(timeout=timeout):
-            status = self.duel_result_status()
-            if status:
-                logger.attr('DuelResult', status)
-                return status
+            result = self.duel_result()
+            if result:
+                logger.attr('DuelResult', result)
+                return result
+            if self.appear(DUEL_FIRST):
+                if hand is None:
+                    levels = self.duel_first_levels()
+                    self.duel_deck = levels
+                    first = max(range(len(levels)), key=lambda i: (levels[i], -i))
+                    logger.info(f'Duel deck levels {levels}, first kibo: card {first + 1}')
+                    self.device.click(ClickButton(first_card_area(first), name=f'DUEL_FIRST_{first + 1}'))
+                    hand = levels[:first] + levels[first + 1:]
+                continue
             if not self.appear(DUEL_PAUSE):
                 continue
+            reserve = self.duel_reserve()
+            # Two equal reads in a row: a summon close-up or an effect can hide diamonds for a frame
+            if reserve is None or reserve != last:
+                last = reserve
+                continue
+            field, count = reserve
+            if hand is None:
+                # A duel resumed, its deck unknown
+                hand = [0] * count
+            if count < len(hand):
+                # The card dragged last went in
+                index = pending if pending is not None and pending < len(hand) else len(hand) - 1
+                hand = hand[:index] + hand[index + 1:]
+                hand = (hand + [0] * count)[:count]
+                pending = None
+                tries = 0
+            if field >= FIELD_MAX or not count or not summon.reached():
+                continue
+            order = sorted(range(count), key=lambda i: (-hand[i], i))
+            # An empty field costs score: after two failed drags of the best card, the next ones in line
+            pending = order[min(tries // 2, count - 1)] if field == 0 else order[0]
+            self.duel_summon(pending, count, SUMMON_POINTS[tries % len(SUMMON_POINTS)])
+            tries += 1
+            summon.reset()
+            last = None
+        logger.warning('Duel did not end in time')
+        return ''
 
-            now = time.monotonic()
-            state = self.duel_battle_state(
-                stage_id=stage_id,
-                elapsed_sec=now - started_at,
-                auto_enabled=auto_enabled,
-                squad_avg_level=squad_avg_level,
-            )
-            decision = engine.decide(state, now=now)
-            if decision.action == 'forfeit':
-                logger.info(f'Duel AI fallback forfeit: {decision.reason}')
-                self.duel_forfeit()
-                return 'forfeit'
-            if decision.action == 'enable_auto':
-                if self.click_interval(DUEL_AUTO_BUTTON, interval=3):
-                    auto_enabled = True
-                    logger.info('Duel AI enabled auto-battle')
-                continue
-            if decision.action == 'cast_skill' and decision.skill is not None:
-                btn = decision.skill.button
-                if btn is not None and self.click_interval(btn, interval=2):
-                    engine.mark_skill_used(decision.skill.skill_id, now=now)
-                    logger.info(f'Duel AI skill: {btn}')
-                continue
-            if decision.action == 'summon' and decision.card is not None and decision.target_point is not None:
-                btn = decision.card.button
-                if btn is not None and self.get_interval_timer(btn, interval=2).reached():
-                    self.duel_summon_card(btn, decision.target_point)
-                    self.interval_reset(btn, interval=2)
-                continue
+    def duel_exit(self):
+        """
+        Leave the result page back to the world.
 
-        logger.warning('Duel smart battle timed out, falling back to forfeit')
-        self.duel_forfeit()
-        return 'forfeit'
+        Pages:
+            in: DUEL_VICTORY or DUEL_DEFEAT
+            out: page_main
+        """
+        for _ in self.loop(timeout=60):
+            if self.is_in_main():
+                return True
+            if self.appear_then_click(DUEL_VICTORY_EXIT, interval=3):
+                continue
+            if self.appear_then_click(DUEL_EXIT, interval=3):
+                continue
+        return False
+
+    def duel_retry(self):
+        """
+        Start the same duel again from the defeat page, without walking back to the duelist.
+
+        Returns:
+            bool: If the next duel is on
+
+        Pages:
+            in: DUEL_DEFEAT
+            out: DUEL_FIRST or the duel
+        """
+        for _ in self.loop(timeout=60):
+            if self.appear(DUEL_FIRST) or self.appear(DUEL_PAUSE):
+                return True
+            if self.appear_then_click(DUEL_RETRY, interval=3):
+                continue
+        return False
+
+    """
+    Duel map
+    """
+
+    def duel_map_open(self):
+        """
+        Pages:
+            in: Any
+            out: page_duel_map, the next duelist to beat selected
+        """
+        self.ui_ensure(page_duel_center)
+        for _ in self.loop(timeout=30):
+            if self.appear(DUEL_MAP_CHECK):
+                return True
+            if self.appear_then_click(DUEL_GOTO_MAP, interval=3):
+                continue
+        return False
+
+    def duel_map_rows(self):
+        """
+        Returns:
+            tuple[int, list[tuple[str, bool]]]: Region level of the list (0 if not read), (name, beaten) per duelist
+
+        Pages:
+            in: page_duel_map
+        """
+        star = self.match_multi(DUEL_MAP_TIER, search=None)
+        tier = round(((star[0].area[1] + star[0].area[3]) / 2 - MAP_TIER_TOP) / MAP_TIER_PITCH) + 1 if star else 0
+        beaten = {map_row_of((b.area[1] + b.area[3]) / 2) for b in self.match_multi(DUEL_MAP_WON, search=None)}
+        crops = [crop(self.device.image, map_name_area(i), copy=False) for i in range(MAP_ROWS)]
+        names = [text for text, _ in OCR_DUEL_MAP.ocr_multi_lines(crops)]
+        if '' in names:
+            names = names[:names.index('')]
+        return tier, [(name, i in beaten) for i, name in enumerate(names)]
+
+    def duel_map_read(self):
+        """
+        duel_map_rows() read twice the same, the list slides in when the map opens.
+
+        Pages:
+            in: page_duel_map
+        """
+        last = None
+        for _ in self.loop(timeout=10):
+            read = self.duel_map_rows()
+            if read[1] and read == last:
+                logger.attr('DuelMap', f'level {read[0]}, {read[1]}')
+                return read
+            last = read
+        logger.warning('Duel map list not read')
+        return 0, []
+
+    def duel_map_leave(self):
+        """
+        The return arrow of the map shows only while no duelist is selected: the panel goes with the back key.
+
+        Pages:
+            in: page_duel_map
+            out: page_main
+        """
+        back = Timer(3)
+        for _ in self.loop(timeout=30):
+            if not self.appear(DUEL_MAP_CHECK):
+                break
+            if self.appear_then_click(MENU_BACK, interval=3):
+                continue
+            if back.reached():
+                self.device.key_back()
+                back.reset()
+        self.ui_goto_main()

@@ -97,6 +97,7 @@ class KiboBox(a.GroupBase):
 
 
 class KiboDuel(a.GroupBase):
+    Challenge: bool = True
     DailyTarget: e.Annotated[int, m.Meta(ge=0, le=5)] = 1
     WeeklyTarget: e.Annotated[int, m.Meta(ge=0, le=21)] = 3
 

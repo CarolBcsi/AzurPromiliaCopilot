@@ -29,6 +29,16 @@ DUEL_CARD_IN = Asset(
         ),
     )
 )
+# Title 奇波对决中心 (tabs 地区挑战 / 多人对决)
+DUEL_CENTER_CHECK = Asset(
+    path=_path_, name='DUEL_CENTER_CHECK',
+    template=lambda: (
+        Template(
+            area=(80, 27, 205, 51), color=(173, 171, 190)
+            # source='~c02_center.webp'
+        ),
+    )
+)
 # Title 奇波对决 of the duel prep page and of its team editor
 DUEL_CHECK = Asset(
     path=_path_, name='DUEL_CHECK',
@@ -100,6 +110,16 @@ DUEL_EXIT = Asset(
         ),
     )
 )
+# 选择首发奇波 under the cards before a duel, the first kibo is the one tapped (10 s countdown)
+DUEL_FIRST = Asset(
+    path=_path_, name='DUEL_FIRST',
+    template=lambda: (
+        Template(
+            area=(590, 661, 690, 680), color=(122, 123, 125)
+            # source='~b07_pre.webp'
+        ),
+    )
+)
 # 是否放弃对决？ of the dialog the pause button opens
 DUEL_FORFEIT_CHECK = Asset(
     path=_path_, name='DUEL_FORFEIT_CHECK',
@@ -129,6 +149,69 @@ DUEL_FORFEIT_CONFIRM = Asset(
         ),
     )
 )
+# Card 奇波对决中心 of the 委托 tab 星协集会
+DUEL_GOTO_CENTER = Asset(
+    path=_path_, name='DUEL_GOTO_CENTER',
+    template=lambda: (
+        Template(
+            area=(830, 142, 948, 162), color=(214, 217, 210)
+            # source='~c01_star.webp'
+        ),
+    )
+)
+# 推荐训练家 of the card of 地区挑战, opens the duel map with the next duelist to beat
+DUEL_GOTO_MAP = Asset(
+    path=_path_, name='DUEL_GOTO_MAP',
+    button=(700, 200, 1190, 590),
+    template=lambda: (
+        Template(
+            area=(1071, 565, 1189, 588), color=(173, 187, 213)
+            # source='~c02_center.webp'
+        ),
+    )
+)
+# Compass icon of the title 奇波对决 of the duel map
+DUEL_MAP_CHECK = Asset(
+    path=_path_, name='DUEL_MAP_CHECK',
+    template=lambda: (
+        Template(
+            area=(41, 24, 68, 50), color=(103, 130, 135)
+            # source='~c03_map.webp'
+        ),
+    )
+)
+# 传送 of the duelist panel of the duel map
+DUEL_MAP_TELEPORT = Asset(
+    path=_path_, name='DUEL_MAP_TELEPORT',
+    template=lambda: (
+        Template(
+            area=(1056, 646, 1094, 663), color=(128, 129, 131)
+            # source='~c03_map.webp'
+        ),
+    )
+)
+# The selected region level (orange star) of the left column of the duel map
+DUEL_MAP_TIER = Asset(
+    path=_path_, name='DUEL_MAP_TIER',
+    search=(20, 100, 90, 600),
+    template=lambda: (
+        Template(
+            area=(34, 122, 72, 162), color=(223, 172, 125)
+            # source='~c03_map.webp'
+        ),
+    )
+)
+# Green check right of the level of a duelist of the duel map list, the duelist is beaten
+DUEL_MAP_WON = Asset(
+    path=_path_, name='DUEL_MAP_WON',
+    search=(200, 105, 285, 420),
+    template=lambda: (
+        Template(
+            area=(252, 121, 276, 139), color=(188, 184, 165)
+            # source='~c03_map.webp'
+        ),
+    )
+)
 # Pause II at the top right of a duel, opens the dialog 放弃对决
 DUEL_PAUSE = Asset(
     path=_path_, name='DUEL_PAUSE',
@@ -138,6 +221,38 @@ DUEL_PAUSE = Asset(
         Template(
             area=(1236, 22, 1264, 52), color=(96, 83, 94)
             # source='~k11_battle_full.webp'
+        ),
+    )
+)
+# A bright diamond of the own bar of a duel, one per kibo card still in hand
+DUEL_RESERVE = Asset(
+    path=_path_, name='DUEL_RESERVE',
+    search=(190, 50, 600, 90),
+    template=lambda: (
+        Template(
+            area=(284, 58, 306, 80), color=(100, 137, 175)
+            # source='~b02_now.webp'
+        ),
+    )
+)
+# A dim diamond of the own bar of a duel, one per kibo defeated
+DUEL_RESERVE_DEAD = Asset(
+    path=_path_, name='DUEL_RESERVE_DEAD',
+    search=(190, 50, 600, 90),
+    template=lambda: (
+        Template(
+            area=(497, 58, 519, 80), color=(85, 96, 121)
+            # source='~b07_070.webp'
+        ),
+    )
+)
+# 重新挑战 of the defeat page, the same duel again without walking
+DUEL_RETRY = Asset(
+    path=_path_, name='DUEL_RETRY',
+    template=lambda: (
+        Template(
+            area=(818, 568, 882, 585), color=(189, 162, 84)
+            # source='~b05_result.webp'
         ),
     )
 )
@@ -180,6 +295,26 @@ DUEL_TEAM_SHORT = Asset(
         Template(
             lang='jp', area=(506, 670, 774, 694), color=(158, 181, 215)
             # source='~jp_duel_prep.webp'
+        ),
+    )
+)
+# DUEL VICTORY, the result page of a won duel
+DUEL_VICTORY = Asset(
+    path=_path_, name='DUEL_VICTORY',
+    template=lambda: (
+        Template(
+            area=(820, 55, 1125, 100), color=(130, 137, 125)
+            # source='~b08_now.webp'
+        ),
+    )
+)
+# 退出挑战 of the victory page, back to the world
+DUEL_VICTORY_EXIT = Asset(
+    path=_path_, name='DUEL_VICTORY_EXIT',
+    template=lambda: (
+        Template(
+            area=(1088, 660, 1146, 678), color=(109, 110, 112)
+            # source='~b08_now.webp'
         ),
     )
 )
