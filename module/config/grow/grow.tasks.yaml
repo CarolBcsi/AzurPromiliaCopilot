@@ -29,6 +29,13 @@ Planner:
     - PlannerCharacter3
     - PlannerCharacter4
 
+BagBox:
+  groups:
+    Scheduler: SchedulerEnableU04
+    BagBox:
+  displays:
+    - [ BagBox, Scheduler ]
+
 KiboPlanner:
   groups:
     Scheduler: SchedulerEnableU04

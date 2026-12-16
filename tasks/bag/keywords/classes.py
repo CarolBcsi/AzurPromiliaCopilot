@@ -14,8 +14,8 @@ USE_SELECT = 3
 @dataclass(repr=False, eq=False)
 class GiftBox(Keyword):
     """
-    An item the bag opens (gift_boxes: common_item of type 随机礼包 / 自选礼包 / 固定礼包 and the other items with a gift
-    list and a use), id and cn are the item's, e.g. 曦光回响礼盒
+    An item the bag opens (gift_boxes: common_item of type 随机礼包 / 自选礼包 / 固定礼包 and the other items with a
+    gift list and a use), id and cn are the item's, e.g. 曦光回响礼盒
     """
     instances: ClassVar = {}
 

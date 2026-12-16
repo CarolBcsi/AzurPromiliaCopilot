@@ -138,7 +138,7 @@ class Ledger:
                 break
         return got
 
-    def take(self, item, amount, owner, boxes, stack=()):
+    def take(self, item, amount, owner, boxes, craft=True, stack=()):
         """
         Take up to `amount` of `item`: the bag, then the boxes if `boxes`, then make it (星赐合成) from materials
         taken the same way.
@@ -152,11 +152,11 @@ class Ledger:
         if got >= amount or item[0] != 'common_item':
             return got
         recipe = RuneRecipe.find_or_none(item[1])
-        if recipe is None or not recipe.materials or item[1] in stack:
+        if not craft or recipe is None or not recipe.materials or item[1] in stack:
             return got
         while got < amount:
             trial = self.copy()
-            if not all(trial.take((t, i), n, owner, boxes, stack + (item[1],)) >= n
+            if not all(trial.take((t, i), n, owner, boxes, craft, stack + (item[1],)) >= n
                        for t, i, n in recipe.materials if n):
                 break
             trial.crafts[item] = trial.crafts.get(item, 0) + 1
@@ -169,7 +169,7 @@ class Ledger:
                 for (box, item), (count, amount, owners) in self.opens.items()]
 
 
-def serve(wants, stock, boxes):
+def serve(wants, stock, boxes, craft=True):
     """
     Serve the wants in their order: everyone from the bag first, then what is still short by making it from spare
     runes, then from select boxes (and making it from runes the boxes give when no box gives it).
@@ -178,6 +178,7 @@ def serve(wants, stock, boxes):
         wants (list[Want]): In the order they are served
         stock (dict[tuple, int]): Item -> amount owned (the select boxes left out)
         boxes (dict[GiftBox, int]): Select boxes -> count
+        craft (bool): Make runes from runes (星赐合成), False to take them from boxes only
 
     Returns:
         tuple[list[Choice], dict[tuple, int], dict[tuple, int]]: Boxes to open, runes to make (item -> count),
@@ -190,10 +191,10 @@ def serve(wants, stock, boxes):
         short.append(left)
     for index, want in enumerate(wants):
         if short[index] > 0:
-            short[index] -= ledger.take(want.item, short[index], want.owner, boxes=False)
+            short[index] -= ledger.take(want.item, short[index], want.owner, boxes=False, craft=craft)
     for index, want in enumerate(wants):
         if short[index] > 0:
-            short[index] -= ledger.take(want.item, short[index], want.owner, boxes=True)
+            short[index] -= ledger.take(want.item, short[index], want.owner, boxes=True, craft=craft)
     rest = {}
     for want, left in zip(wants, short):
         if left > 0:

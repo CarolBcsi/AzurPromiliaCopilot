@@ -37,6 +37,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.abyss.abyss import Abyss
         Abyss(config=self.config, device=self.device).run()
 
+    def BagBox(self):
+        from tasks.bag.bag import BagBox
+        BagBox(config=self.config, device=self.device).run()
+
     def BattlePass(self):
         from tasks.battle_pass.battle_pass import BattlePass
         BattlePass(config=self.config, device=self.device).run()

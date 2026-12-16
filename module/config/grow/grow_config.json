@@ -688,6 +688,60 @@
       }
     }
   },
+  "card-BagBox-BagBox": {
+    "_info": {"group": "BagBox", "arg": "_info", "card": "card-BagBox-BagBox"},
+    "BagBox": {
+      "Random": {
+        "task": "BagBox",
+        "group": "BagBox",
+        "arg": "Random",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Select": {
+        "task": "BagBox",
+        "group": "BagBox",
+        "arg": "Select",
+        "dt": "select",
+        "value": "plan",
+        "option": ["plan", "never"]
+      },
+      "NextTeam": {
+        "task": "BagBox",
+        "group": "BagBox",
+        "arg": "NextTeam",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RuneCraft": {
+        "task": "BagBox",
+        "group": "BagBox",
+        "arg": "RuneCraft",
+        "dt": "checkbox",
+        "value": true
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "BagBox",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "BagBox",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
   "card-KiboPlanner-KiboPlanner": {
     "_info": {"group": "KiboPlanner", "arg": "_info", "card": "card-KiboPlanner-KiboPlanner"},
     "KiboPlanner": {

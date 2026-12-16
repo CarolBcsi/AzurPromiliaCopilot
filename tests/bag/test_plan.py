@@ -118,3 +118,8 @@ def test_plan_stock_updates():
     assert stock[('common_item', 1520003)] == 23 and stock[rune(1532011)] == 2
     plan_crafted(stock, rune(1532004), 6)
     assert stock[rune(1531004)] == 1 and stock[rune(1532004)] == 6
+
+
+def test_no_craft_takes_boxes():
+    choices, crafts, rest = serve([Want(rune(1532001), 1, 'A star')], {rune(1531001): 13}, {HIGH: 5}, craft=False)
+    assert crafts == {} and [(c.item, c.count) for c in choices] == [(rune(1532001), 1)]
