@@ -726,11 +726,10 @@ def _enter(ui, spec, entrance, heading, target=None):
             return ready
         if goal != entrance:
             ui._mg_face_nearby(entrance)
-        # The rear view keeps this yaw. Without a plan the roll still needs its own visual check.
-        if target is not None:
-            ui.camera_set(target, threshold=2.5, trials=6)
-        else:
-            ui.camera_set(heading, threshold=8)
+        # The rear view keeps the yaw remembered below; the planned rolls turn from it. 20202 (12-15 17:54): turning
+        # to the lane before any row was seen hid the sign at 1.6 m and the entry failed twice; the old heading turn
+        # had found the row on 12-14 07:31.
+        ui.camera_set(heading, threshold=8)
         if not ui.is_in_main() or ui.is_field_combat() or ui.appear(POPUP_CONFIRM):
             return False
         fix = ui.minimap.update(ui.device.image, rotation=False)
@@ -756,6 +755,12 @@ def _enter(ui, spec, entrance, heading, target=None):
     return False
 
 
+def _real_minimap(ui):
+    from tasks.map.minimap.minimap import MinimapTracker
+
+    return isinstance(getattr(ui, 'minimap', None), MinimapTracker)
+
+
 def play_bowling(ui, spec):
     from tasks.explore.minigames.bowling_plan import cone_target, spec_plan
 
@@ -768,6 +773,12 @@ def play_bowling(ui, spec):
         return SKIP
     entrance = spec.object_world_pos(entrances[0])
     ui._mg_dismount()
+    # Diagnostic: 雾叶密林 counted only one of 12035 / 12036 after full rounds of both; the tent tick tells which
+    ticked = spec.id in (12035, 12036) and _real_minimap(ui)
+    if ticked:
+        from tasks.explore.minigames.marker import log_marker_tick
+
+        log_marker_tick(ui, spec, 'before', back=True)
     guarded = spec.id == 20009 and game_lang() == 'cn'
     if guarded:
         from tasks.explore.minigames.bowling_exit import clear_20009_round
@@ -782,6 +793,8 @@ def play_bowling(ui, spec):
         result = _play_turns(ui, spec, lanes, plan)
         if result == FAILED and not ui.is_in_main():
             _leave_bowling(ui, spec)
+        if ticked and ui.is_in_main():
+            log_marker_tick(ui, spec, 'after')
         return result
     finally:
         vars(ui).pop('_bowling_opening', None)
