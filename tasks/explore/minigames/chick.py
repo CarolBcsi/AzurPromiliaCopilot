@@ -43,8 +43,12 @@ def _seed_label(ui):
 
 
 def _active(ui):
+    # Live 13:16:47-13:17:12 20011: grass and sky behind the 挑战目标 heading kept it at .80 and
+    # the restart row at .75 for 25 s while label and flight matched; the start gave up with the
+    # course running. Read the heading's white text like the herd HUD does.
     return (_seed_label(ui) and ui.appear(CHICK_FLIGHT)
-            and (ui.appear(MG_SUBMAP_RESTART) or ui.appear(MG_SUBMAP_CHALLENGE_CHECK)))
+            and (ui.appear(MG_SUBMAP_RESTART) or ui.appear(MG_SUBMAP_CHALLENGE_CHECK)
+                 or ui.match_white(MG_SUBMAP_CHALLENGE_CHECK, similarity=.83, threshold=215)))
 
 
 def _parse_seeds(text, total):
