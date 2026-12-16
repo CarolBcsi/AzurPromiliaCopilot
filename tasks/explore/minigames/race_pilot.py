@@ -422,6 +422,9 @@ class Pilot:
     ORBIT_TIME = 8.
     LEAVE = 22.
     LEAVE_TIME = 4.
+    # Off the line to the seed by more than TURN_SLOW degrees within TURN_NEAR metres: turn slowly
+    TURN_SLOW = 35.
+    TURN_NEAR = 25.
     # How far past the seed's height a vertical escape goes, metres
     ESCAPE_HEIGHT = 5.
     # Longest release to slow down inside the turning circle, seconds
@@ -740,7 +743,12 @@ class Pilot:
         if self.escape is not None and now < self.escape[0]:
             aim = (aim + self.escape[2]) % 360
             run = False
-        if not run and speed > 4. and planar < speed * self.frame + 4.:
+        if speed > 4. and planar < self.TURN_NEAR and abs(error) > self.TURN_SLOW and not self.detour:
+            # PL10053 19:45:56-46:07: legs of 15-20 m and a mount that takes 2 s to come round at 9 m/s.
+            # Off the line by 53 degrees at 10 m it went by orb 2 at 5.4 m. Turn slowly, on a small circle.
+            self._steer(aim, run=False, radius=CREEP_RADIUS)
+            return 'turn'
+        if not run and speed > 4. and planar < speed * self.frame + 4. + self._next_turn_margin(seed, speed):
             # PL12061 and PL20116 01:29-01:37: on 1.0-1.6 s frames a full push passed the orb 3-6 m
             # aside and carried on 15-20 m before the next frame, round and round it for a minute.
             # Slow down where the seed would be reached within a frame.
@@ -753,6 +761,19 @@ class Pilot:
             return 'creep'
         self._steer(aim, run=run)
         return 'run' if run else 'walk'
+
+    def _next_turn_margin(self, seed, speed):
+        """
+        Extra slowing distance before a seed where the course turns hard to the next one, metres: a
+        sharp turn after the pickup is the next seed's wide pass. Straight on, keep the speed.
+        """
+        if self.index + 1 >= self.total or self.previous is None:
+            return 0.
+        after = self.seeds[self.index + 1]
+        turn = abs(angle_diff(bearing(seed, after), bearing(self.previous[1], seed)))
+        if turn < self.TURN_SLOW:
+            return 0.
+        return speed * min(1., (turn - self.TURN_SLOW) / 60.)
 
     def _waypoint(self, here, seed):
         """The next point of a planned way round an obstacle, else the seed."""

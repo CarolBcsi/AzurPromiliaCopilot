@@ -451,3 +451,16 @@ def test_pilot_flies_out_of_a_circle_round_the_seed(clock):
     # Out at LEAVE metres, or after LEAVE_TIME, it comes back in
     assert not pilot._leave_orbit(23., 19.)
     assert pilot.circling is None and pilot.leaving is None
+
+
+def test_pilot_slows_before_a_seed_only_where_the_course_turns_hard(clock):
+    # PL10053: orb 4 turns 56 degrees to orb 5, orb 8 runs straight on to orb 9
+    rider = Rider(clock, 10053)
+    pilot = Pilot(rider.ui, rider.course, Timer(50.).start(), rider)
+    seeds = rider.course.seeds
+    pilot.index, pilot.previous = 3, (0., seeds[2][:2])
+    assert pilot._next_turn_margin(seeds[3], 9.) > 2.
+    pilot.index, pilot.previous = 7, (0., seeds[6][:2])
+    assert pilot._next_turn_margin(seeds[7], 9.) == 0.
+    pilot.index = len(seeds) - 1
+    assert pilot._next_turn_margin(seeds[-1], 9.) == 0.
