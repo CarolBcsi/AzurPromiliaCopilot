@@ -822,6 +822,23 @@ def _guard_child(ui, child, before, goals):
     return DONE
 
 
+def _rings_round(ui, spec, pos):
+    """Read the rotary pillar from its far side and flanks, 1.3 m out (as the guard sign)."""
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if fix.position is None:
+        return False
+    away = math.atan2(fix.position[0] - pos[0], fix.position[1] - pos[1])
+    for turn in (math.pi, math.pi / 2, -math.pi / 2):
+        angle = away + turn
+        stand = (pos[0] + 1.3 * math.sin(angle), pos[1] + 1.3 * math.cos(angle), pos[2])
+        logger.info(f'T14 pl={spec.id}: trying the rotary pillar from {stand[:2]}')
+        ui._mg_move_to(spec.plane, stand, threshold=.5, allow_fly=False, timeout=8.)
+        ui._mg_face_nearby(pos)
+        if _open_rings(ui, spec, pos):
+            return True
+    return False
+
+
 def _rotary(ui, spec, pos, before, goals=()):
     """Without a live response to a turn, never continue through the remaining combinations."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
@@ -830,9 +847,9 @@ def _rotary(ui, spec, pos, before, goals=()):
         return FAILED
     # PL10210 08:15 (wave cl): the bespoke check wanted an outlined pillar and a lone row, but 灌木 sat under
     # 调查 and the outline was not found; the same generic investigation as PL10203 applies.
-    if not _open_rings(ui, spec, pos):
-        # 13:49:50 (mg-altar7) PL10217: after the first pillar locked, the second offered neither 调查 nor rings.
-        # Let the caller go on to the child's sign instead of giving the challenge up.
+    if not (_open_rings(ui, spec, pos) or _rings_round(ui, spec, pos)):
+        # 13:49:50 / 15:06 (mg-altar7) PL10217: after the first pillar locked, the second offered neither 调查 nor
+        # rings. Let the caller go on to the child's sign instead of giving the challenge up.
         return 'unopened'
     for layer in T14_PILLAR_HAMILTONIAN:
         if not _press(ui, pos, RINGS, layer=layer):
@@ -1064,18 +1081,17 @@ def altar(ui, spec: MinigameSpec):
                         or _investigate_round(ui, child, pillar))
             if not repaired or _count(ui, wait=5., goals=goals) not in (before + 1, None):
                 return FAILED
-        # All three repairs are verified even if the return leg from the last
-        # pillar fails. The reward chests are all within 11m of the parent.
-        # 12:09:34 (mg-altar7) PL12062: all three goals 1/1, the flight back dropped below the terrace and the
-        # challenge, still up, was abandoned; 13:39:04 PL10145 / 13:43 PL10201: at the parent pillar the only row
-        # was 获取, the challenge's own finish. Walk on foot if needed and tap it; only then is gold earned.
-        if not _walk(ui, spec, origin, 2.2):
-            ui._mg_move_to(spec.plane, origin, threshold=1.8, allow_fly=False, speed='walk', timeout=25.)
-        if _active(ui):
-            ui._mg_face_nearby(origin)
-            if not (_investigate(ui, spec, origin, '获取') or _investigate_round(ui, spec, origin, '获取')):
-                logger.warning(f'T14 pl={spec.id}: all three repaired, no 获取 at the parent pillar')
-                return FAILED
-            logger.info(f'T14 pl={spec.id}: 获取 at the parent pillar')
-        remember_gold(ui, spec)
+    # 12:09:34 (mg-altar7) PL12062: all three goals 1/1, the flight back dropped below the terrace and the
+    # challenge, still up, was abandoned; 13:39:04 PL10145 / 13:43 PL10201: at the parent pillar the only row
+    # was 获取, the challenge's own finish. 14:57 PL10145: a reopened challenge kept 3/3 and went straight to the
+    # chests. Walk on foot if needed and tap 获取 while the challenge is up; only then is gold earned.
+    if not _walk(ui, spec, origin, 2.2):
+        ui._mg_move_to(spec.plane, origin, threshold=1.8, allow_fly=False, speed='walk', timeout=25.)
+    if _active(ui):
+        ui._mg_face_nearby(origin)
+        if not (_investigate(ui, spec, origin, '获取') or _investigate_round(ui, spec, origin, '获取')):
+            logger.warning(f'T14 pl={spec.id}: all three repaired, no 获取 at the parent pillar')
+            return FAILED
+        logger.info(f'T14 pl={spec.id}: 获取 at the parent pillar')
+    remember_gold(ui, spec)
     return collect_result(ui, spec, gold=True)

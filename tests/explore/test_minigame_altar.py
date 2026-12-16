@@ -168,7 +168,10 @@ def test_t14_all_parent_layouts_need_a_real_gold_chest(monkeypatch):
         ui = _ui(spec)
         ui._mg_claim_all_rewards.return_value = FAILED
         monkeypatch.setattr(altar, '_count', lambda *a, **kw: 3)
+        # a reopened 3/3 challenge still taps the parent's 获取 first (14:57 mg-altar7)
+        monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('获取')])
         assert ui.solve_t14_altar(spec) == FAILED
+        assert ui.clicks == ['获取']
         ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
         assert len(parse_t14_child_ids(spec)) == 3
 

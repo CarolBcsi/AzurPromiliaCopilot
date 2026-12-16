@@ -147,8 +147,8 @@ def approach_altar_fire(ui, spec, node, here):
             if math.dist(start, _FIRST_START) <= .35:
                 break
         else:
-            logger.info(f'T14 pl=10174: first start not reached, at {start}')
-            return False
+            # 15:10:04: two walks stopped at (-568.07,-21.12) against the totem; the leg check below decides.
+            logger.info(f'T14 pl=10174: first start not reached, going on from {start}')
     legs = list(_aisle(start, totem, fires, prev, node.idx))
     logger.info(f'T14 pl=10174: inner aisle from {start} towards fire {node.idx}')
     for i, leg in enumerate(legs):
