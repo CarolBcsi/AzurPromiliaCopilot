@@ -179,10 +179,10 @@ def test_t14_parent_owns_the_only_reward_after_three_repairs(monkeypatch):
     ui = _ui(spec)
     ui.solve_t09_spirit_steps = MagicMock(return_value=DONE)
     monkeypatch.setattr(altar, '_count', lambda *a, **kw: len(ui.clicks))
-    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('修复石柱')])
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('修复石柱'), _row('获取', (805, 420))])
     assert ui.solve_t14_altar(spec) == DONE
-    # three child repairs, then the parent pillar's own (12:09 mg-altar7: all 1/1 and the challenge still up)
-    assert ui.clicks == ['修复石柱'] * 4 and ui.moves[0] == ui.moves[-1]
+    # three child repairs, then the parent pillar's 获取 (13:39 mg-altar7: all 1/1 and the challenge still up)
+    assert ui.clicks == ['修复石柱'] * 3 + ['获取'] and ui.moves[0] == ui.moves[-1]
     ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
 
 
@@ -196,7 +196,7 @@ def test_t14_unreadable_count_right_after_opening_starts_at_zero(monkeypatch):
     monkeypatch.setattr(altar, '_count', lambda *a, **kw: next(reads, len(ui.clicks) - 1))
     monkeypatch.setattr(altar, '_active', lambda _: bool(ui.clicks))
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr',
-                        lambda _: [_row('修复石柱')] if ui.clicks else [_row('开启')])
+                        lambda _: [_row('修复石柱'), _row('获取', (805, 420))] if ui.clicks else [_row('开启')])
     monkeypatch.setattr(altar, '_interact_at_pillar',
                         lambda ui_, spec_, pos, labels: ui.clicks.append(labels[0]) or True)
     assert ui.solve_t14_altar(spec) == DONE
@@ -221,8 +221,11 @@ def test_t14_no_blind_attacks_or_puzzle_casts_at_rotary_pillars(owner, child_id,
     ui = _ui(spec)
     child = child_playable_spec(spec, child_id)
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('上层'), _row('中层')])
-    assert altar._child(ui, child, 0) == FAILED
+    monkeypatch.setattr(altar, '_count', lambda *a, **k: 0)
+    # Neither pillar opens (two rings only): nothing is tapped; the caller's counter read and repair decide.
+    assert altar._child(ui, child, 0) == DONE
     assert not ui.clicks
+    ui.field_fight.assert_not_called()
 
 
 def _guard_ui(monkeypatch, spec, rows, counts, bars=()):

@@ -692,8 +692,8 @@ def _open_rings(ui, spec, pos):
     return False
 
 
-def _investigate(ui, spec, pos):
-    """Tap the sole 调查 row read twice at the same place beside `pos`. Other rows are never touched."""
+def _investigate(ui, spec, pos, word='调查'):
+    """Tap the sole `word` row (调查) read twice at the same place beside `pos`. Other rows are never touched."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
     previous = None
@@ -701,7 +701,7 @@ def _investigate(ui, spec, pos):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _active(ui):
             return False
         rows = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
-        looks = [r for r in rows if (r.ocr_text or '').strip() == '调查']
+        looks = [r for r in rows if (r.ocr_text or '').strip() == word]
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (len(looks) != 1 or fix.position is None or fix.similarity < .68 or fix.inlier < .42
                 or math.dist(fix.position, pos[:2]) > 2.8):
@@ -709,7 +709,7 @@ def _investigate(ui, spec, pos):
             continue
         row = looks[0]
         if previous is not None and math.dist(previous, row.center) <= 6.:
-            logger.info(f'T14 pl={spec.id}: investigating the guard pillar at {fix.position}')
+            logger.info(f'T14 pl={spec.id}: {word} at the pillar from {fix.position}')
             ui.device.click(row.button)
             ui._mg_settle(.85)
             return True
@@ -717,7 +717,7 @@ def _investigate(ui, spec, pos):
     return False
 
 
-def _investigate_round(ui, child, sign):
+def _investigate_round(ui, child, sign, word='调查'):
     """
     08:10 (mg-altar7) PL10216: from (247.72,-313.69), west of the sign, no 调查 came before or after facing it;
     at 05:55 it came from (249.64,-314.96), east. Try the far side, then the two flanks, 1.2 m out.
@@ -732,7 +732,7 @@ def _investigate_round(ui, child, sign):
         logger.info(f'T14 pl={child.id}: trying the guard pillar from {stand[:2]}')
         ui._mg_move_to(child.plane, stand, threshold=.5, allow_fly=False, timeout=8.)
         ui._mg_face_nearby(sign)
-        if _investigate(ui, child, sign):
+        if _investigate(ui, child, sign, word):
             return True
     return False
 
@@ -831,7 +831,9 @@ def _rotary(ui, spec, pos, before, goals=()):
     # PL10210 08:15 (wave cl): the bespoke check wanted an outlined pillar and a lone row, but 灌木 sat under
     # 调查 and the outline was not found; the same generic investigation as PL10203 applies.
     if not _open_rings(ui, spec, pos):
-        return FAILED
+        # 13:49:50 (mg-altar7) PL10217: after the first pillar locked, the second offered neither 调查 nor rings.
+        # Let the caller go on to the child's sign instead of giving the challenge up.
+        return 'unopened'
     for layer in T14_PILLAR_HAMILTONIAN:
         if not _press(ui, pos, RINGS, layer=layer):
             return FAILED
@@ -950,7 +952,7 @@ def _child(ui, child, before, goals=()):
         # nearer one leaves the counter unchanged, the other is turned through its own states.
         for obj in sorted(pillars, key=lambda p: math.hypot(p.dx, p.dz)):
             result = _rotary(ui, child, child.object_world_pos(obj), before, goals if game_lang() == 'cn' else ())
-            if result not in ('exhausted', 'locked'):
+            if result not in ('exhausted', 'locked', 'unopened'):
                 return result
             logger.info(f'T14 pl={child.id}: rotary pillar at {child.object_world_pos(obj)[:2]} {result}')
         if _count(ui, wait=1.5, goals=goals) == before + 1:
@@ -1064,17 +1066,16 @@ def altar(ui, spec: MinigameSpec):
                 return FAILED
         # All three repairs are verified even if the return leg from the last
         # pillar fails. The reward chests are all within 11m of the parent.
-        remember_gold(ui, spec)
-        # 12:09:34 (mg-altar7) PL12062: all three goals 1/1, the flight back dropped 1.8 m off below the terrace,
-        # the walk check refused and the challenge, still up, was abandoned. Walk on foot if needed, then the
-        # parent pillar's own repair (修复 or 调查) finishes it.
+        # 12:09:34 (mg-altar7) PL12062: all three goals 1/1, the flight back dropped below the terrace and the
+        # challenge, still up, was abandoned; 13:39:04 PL10145 / 13:43 PL10201: at the parent pillar the only row
+        # was 获取, the challenge's own finish. Walk on foot if needed and tap it; only then is gold earned.
         if not _walk(ui, spec, origin, 2.2):
             ui._mg_move_to(spec.plane, origin, threshold=1.8, allow_fly=False, speed='walk', timeout=25.)
         if _active(ui):
             ui._mg_face_nearby(origin)
-            if not (_interact_at_pillar(ui, spec, origin, REPAIR) or _investigate(ui, spec, origin)
-                    or _investigate_round(ui, spec, origin)):
-                logger.warning(f'T14 pl={spec.id}: all three repaired, no repair row at the parent pillar')
+            if not (_investigate(ui, spec, origin, '获取') or _investigate_round(ui, spec, origin, '获取')):
+                logger.warning(f'T14 pl={spec.id}: all three repaired, no 获取 at the parent pillar')
                 return FAILED
-            logger.info(f'T14 pl={spec.id}: parent pillar repaired')
+            logger.info(f'T14 pl={spec.id}: 获取 at the parent pillar')
+        remember_gold(ui, spec)
     return collect_result(ui, spec, gold=True)

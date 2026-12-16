@@ -442,6 +442,17 @@ def remember_gold(ui, spec):
         record.save()
 
 
+def forget_gold(ui, spec):
+    """A resumed T14 reward visit that opened nothing: the challenge never finished, replay it next time."""
+    record = getattr(ui, '_active_route_record', None)
+    if not isinstance(record, RouteRecord):
+        return
+    entry = record.entries.get(spec.to_route_target().key, {})
+    if entry.get('rewards', {}).pop('gold', None) is not None:
+        logger.info(f'T{spec.type:02d} pl={spec.id}: no reward at the parent, the earned flag is dropped')
+        record.save()
+
+
 def collect_result(ui, spec, *, gold, verified=True):
     """Keep the earned tier separate from the count of actual chest openings across visits."""
     record = getattr(ui, '_active_route_record', None)
