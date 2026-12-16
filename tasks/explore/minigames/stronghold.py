@@ -490,7 +490,16 @@ def _claim(ui, spec, target, groups):
                 # 12-15 19:04: the verified jump's steps ended 1.6 m short of its lip ('gap 1.623'), group cleared.
                 # The route's own link jump reached the nest at 03:37 and at 11:53 (that run then carried on off the
                 # branch): walk the route to the standing point at walking pace and let the claim check it
-                logger.info('T29 pl=11020: verified jump not taken, walking the route link to the nest')
+                logger.info('T29 pl=11020: verified jump not taken, taking the link to the nest')
+                link = getattr(ui, '_mg_nest_link', None)
+                if link is not None:
+                    # 12-16 09:26: a plain walk to the standing point plans no jump and stuck under the branch 2 m
+                    # short. Walk to the link's lip, take the link itself, then walk on to the standing point
+                    lip, bank, y = link
+                    ui._mg_move_to(spec.plane, (lip[0], lip[1], y), threshold=.5, speed='walk', allow_fly=False,
+                                   timeout=8.)
+                    if ui.is_in_main() and not _combat(ui):
+                        logger.info(f'T29 pl=11020: link {ui.nav_link("jump", lip, bank)}')
                 ui._mg_move_to(spec.plane, point, threshold=.65, speed='walk', allow_fly=False, timeout=15.)
                 if _position(ui, spec, target, obstacles) is not None:
                     crossed = 'arrive'

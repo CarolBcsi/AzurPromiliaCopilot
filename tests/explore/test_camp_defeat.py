@@ -152,9 +152,12 @@ def test_a_fight_before_any_bout_is_not_taken_for_the_guards(monkeypatch):
 
 def test_unknown_tags_take_two_walks_towards_the_spawn_then_leave(monkeypatch):
     # PL20313: 啵啵丁 garbled from 20 m; its spawn is 4.9 m from the chest.
-    camp = _camp(monkeypatch, pl=20313, readings=[Reading(UNKNOWN)] * 3)
+    looks = 1 + camp_defeat.CLOSER + camp_defeat.UNKNOWN_LOOKS
+    camp = _camp(monkeypatch, pl=20313, readings=[Reading(UNKNOWN)] * looks)
     assert _run(*camp) == SKIP
     assert camp[0]._mg_move_to.call_count == camp_defeat.CLOSER
+    # Then two more looks from another angle (PL10168 09:35: a tag behind the chest's chains read as 0v.21)
+    assert camp[0].joystick.camera_turn.call_count == camp_defeat.UNKNOWN_LOOKS
     camp[0].field_fight.assert_not_called()
 
 

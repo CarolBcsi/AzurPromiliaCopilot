@@ -42,6 +42,8 @@ PROVOKE_TAG = 24
 CLOSE_STEPS = 4
 CLOSE_PULSE = .8
 CLOSE_READ = 5.
+# Looks from another angle at a view whose tags were not read, before it ends the visit
+UNKNOWN_LOOKS = 2
 # Points around the guard spawn walked to when a full look finds no guard: the passive members patrol 6 m around it
 SEARCH = ((6., 0.), (0., 6.), (-6., 0.), (0., -6.))
 # Metres from the chest beyond which an answering bout first goes back to it
@@ -119,7 +121,7 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
         return FAILED
     logger.info(f'T12 pl={spec.id}: {roster.members} passive wild kibo guard the chest, defeating them; '
                 f'chest {chest_state(ui)}')
-    bouts = provoked = turns = closer = returns = searched = 0
+    bouts = provoked = turns = closer = returns = searched = unknowns = 0
     # PL20307 12-15 13:57: the deer were seen, then lost during the 35 s big-map look that followed. The scan comes
     # first now and covers SCAN_FRESH seconds of bouts; a stale one is renewed before the next provoke
     reason = special_near(ui, spec, guard)
@@ -209,6 +211,14 @@ def _defeat(ui, spec, roster, reward, guard, deadline, gate, corridor):
                 logger.info(f'T12 pl={spec.id}: tags not read as guards ({reading.status}), closer to the spawn '
                             f'({closer}/{CLOSER})')
                 ui._mg_move_to(spec.plane, guard, threshold=CLOSE_ENOUGH, speed='walk', allow_fly=False, timeout=10.)
+                continue
+            if unknowns < UNKNOWN_LOOKS:
+                # PL10168 12-16 09:35-09:36: the 柔风鹰's tag up in a tree, behind the chest's chains, read as 0v.21;
+                # an unread view is looked at again from another angle before it ends the visit
+                unknowns += 1
+                logger.info(f'T12 pl={spec.id}: tags not read as guards ({reading.status}), another look '
+                            f'({unknowns}/{UNKNOWN_LOOKS})')
+                ui.joystick.camera_turn(LOOK_STEP)
                 continue
             logger.warning(f'T12 pl={spec.id}: a tag in view is not a known guard ({reading.status}), no bout')
             return SKIP
