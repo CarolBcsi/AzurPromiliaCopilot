@@ -136,7 +136,7 @@ def test_verified_gold_outweighs_a_late_local_clock_only_for_this_run(monkeypatc
     ui.is_mounted = ui.is_flying = lambda: False
     ui.appear = lambda a: a == rewards.MG_RACE_CRYSTAL and bad == 'stale_icon'
     monkeypatch.setattr(race, '_start', lambda *_: True)
-    monkeypatch.setattr(race, '_wait_clock', lambda *_: True)
+    monkeypatch.setattr(race, '_wait_clock', lambda ui, spec, course: float(course.limit))
     monkeypatch.setattr(race, '_active', lambda _: False)
     monkeypatch.setattr(race, '_race', lambda *args: clock.tick(51.) or bad != 'partial')
     monkeypatch.setattr(rewards, 'game_lang', lambda: 'cn')
