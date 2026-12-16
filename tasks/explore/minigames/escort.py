@@ -1244,7 +1244,7 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
             if ui.appear(MG_HERD_SCORE_PANEL) and not _start_banner(image):
                 break
     result = _herd_round(ui, spec, points, animals, params, total)
-    if result == FAILED and ui.is_in_main() and escort_hud(ui):
+    if result == FAILED and _round_running(ui):
         # Live 18:30 (10104, T05): a round left to run out its clock counted on the
         # 探索度 panel (201 -> 202) even below 1★. Never abandon a running round.
         result = _herd_wait_out(ui, spec, float(params['gameDuration']))
@@ -1253,6 +1253,15 @@ def dulu_herding(ui: WorldMinigames, spec: MinigameSpec) -> str:
 
         log_marker_tick(ui, spec, 'after')
     return result
+
+
+def _round_running(ui):
+    """Any of a few fresh frames with the herd HUD. Live 13:22:11 12054: the round was running
+    but the first frame missed the heading, so it was abandoned and the wave restarted."""
+    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=4)):
+        if ui.is_in_main() and escort_hud(ui):
+            return True
+    return False
 
 
 def _real_minimap(ui):
