@@ -70,6 +70,10 @@ class ConfigGenerated(AlasioConfigBase):
     StaminaPotion: "combat.StaminaPotion"
     PotionUsedToday: "combat.PotionUsedToday"
 
+    # ----- MainQuestClear -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    MainQuestClear: "combat.MainQuestClear"
+
     # ----- Weekly -----
     # Scheduler: "combat.SchedulerWeekly"
     Weekly: "combat.Weekly"
@@ -144,6 +148,10 @@ class ConfigGenerated(AlasioConfigBase):
     ExploreRegion101003: "explore.ExploreRegion101003"
     ExploreRegion101004: "explore.ExploreRegion101004"
     ExploreRegion200000: "explore.ExploreRegion200000"
+
+    # ----- Oculus -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    Oculus: "explore.Oculus"
 
     # ----- ExploreReset -----
     ExploreReset: "explore.ExploreReset"

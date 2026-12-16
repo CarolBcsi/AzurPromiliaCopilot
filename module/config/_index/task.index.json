@@ -48,6 +48,13 @@
     },
     "config": {"task": ["Dungeon"], "group": []}
   },
+  "MainQuestClear": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "MainQuestClear"},
+      "MainQuestClear": {"file": "combat/combat_model.py", "cls": "MainQuestClear", "task": "MainQuestClear"}
+    },
+    "config": {"task": ["MainQuestClear"], "group": []}
+  },
   "Weekly": {
     "group": {
       "Scheduler": {"file": "combat/combat_model.py", "cls": "SchedulerWeekly", "task": "Weekly"},
@@ -162,6 +169,13 @@
       "ExploreRegion200000": {"file": "explore/explore_model.py", "cls": "ExploreRegion200000", "task": "WorldExplore"}
     },
     "config": {"task": ["WorldExplore"], "group": []}
+  },
+  "Oculus": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "Oculus"},
+      "Oculus": {"file": "explore/explore_model.py", "cls": "Oculus", "task": "Oculus"}
+    },
+    "config": {"task": ["Oculus"], "group": []}
   },
   "ExploreReset": {
     "group": {

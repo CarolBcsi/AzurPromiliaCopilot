@@ -36,9 +36,9 @@ Scheduler:
   scheduler_priority: |-
     RestartDevice > RestartGame
     > Redeem > Freebies > Home > HomeCook > HomeMill > HomeHatch > HomeProduce
-    > Planner > KiboPlanner > Grow > Weekly > Crisis > Dungeon > Abyss > WorldFight > KiboCatch > KiboBox > KiboCodex > Shop > SpecialExchange > KiboDuel
+    > Planner > KiboPlanner > Grow > Weekly > Crisis > Dungeon > Abyss > MainQuestClear > WorldFight > KiboCatch > KiboBox > KiboCodex > Shop > SpecialExchange > KiboDuel
     > DailyQuest > BattlePass > StoryQuest
-    > Explore > WorldExplore > Gather > Chest > ParticleFarm > Stroll
+    > Explore > WorldExplore > Oculus > Gather > Chest > ParticleFarm > Stroll
     > DataUpdate
 # Where the mod comes from and how its dependencies are installed
 Update:

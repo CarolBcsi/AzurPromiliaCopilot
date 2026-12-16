@@ -51,6 +51,12 @@ class Dungeon(a.GroupBase):
     WeeklyMainQuest: LITERAL_Dungeon_WeeklyMainQuest = '1-1'
 
 
+class MainQuestClear(a.GroupBase):
+    ThreeStars: bool = True
+    Stars: str = ''
+    Waits: str = ''
+
+
 LITERAL_StaminaPotion_Expiring = t.Literal['do_not_use', 'before_expire', 'when_short']
 LITERAL_StaminaPotion_Normal = t.Literal['do_not_use', 'when_short']
 

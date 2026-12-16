@@ -107,6 +107,13 @@
         "en-US": "Stamina Potions"
       }
     },
+    "card-MainQuestClear-MainQuestClear": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "主线委托通关",
+        "en-US": "Main Quest Clears"
+      }
+    },
     "card-Weekly-Weekly": {
       "scheduler": true,
       "i18n": {
@@ -270,6 +277,13 @@
       "i18n": {
         "zh-CN": "分区域探索进度",
         "en-US": "Per-Region Exploration Progress"
+      }
+    },
+    "card-Oculus-Oculus": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "织补星律",
+        "en-US": "Astraxiom Offering"
       }
     },
     "card-ExploreReset-ExploreReset": {

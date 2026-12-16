@@ -1,4 +1,4 @@
-from .classes import MainQuestChapter, MainQuestStage
+from .classes import MainQuestChapter, MainQuestStage, MainQuestStar
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
@@ -68,6 +68,11 @@ MainQuestStage_1 = MainQuestStage(
     dungeon_id=3590,
     unlock='2004#1',
     enemy_elements=(4, 5),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1531001, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1531002, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 1-2 寻生机
 MainQuestStage_2 = MainQuestStage(
@@ -84,6 +89,11 @@ MainQuestStage_2 = MainQuestStage(
     dungeon_id=3780,
     unlock='13044#1#1',
     enemy_elements=(1, 3, 6),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1531003, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1531004, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 1-3 涉万里
 MainQuestStage_3 = MainQuestStage(
@@ -100,6 +110,11 @@ MainQuestStage_3 = MainQuestStage(
     dungeon_id=3890,
     unlock='13044#2#1',
     enemy_elements=(3, 4),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1531005, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1531006, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 1-4 居陌谷
 MainQuestStage_4 = MainQuestStage(
@@ -116,6 +131,11 @@ MainQuestStage_4 = MainQuestStage(
     dungeon_id=31340,
     unlock='13044#3#1',
     enemy_elements=(9, 7, 2),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1531007, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1531008, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 1-5 衍子民
 MainQuestStage_5 = MainQuestStage(
@@ -132,6 +152,11 @@ MainQuestStage_5 = MainQuestStage(
     dungeon_id=3800,
     unlock='13044#4#1',
     enemy_elements=(2, 7, 6),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1531009, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1531001, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 1-6 御灾陨
 MainQuestStage_6 = MainQuestStage(
@@ -148,6 +173,11 @@ MainQuestStage_6 = MainQuestStage(
     dungeon_id=3900,
     unlock='13044#5#1',
     enemy_elements=(9,),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1531002, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1531003, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 1-7 惘百约
 MainQuestStage_7 = MainQuestStage(
@@ -164,6 +194,11 @@ MainQuestStage_7 = MainQuestStage(
     dungeon_id=3600,
     unlock='13044#6#1',
     enemy_elements=(7, 3, 1, 2),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1531004, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1531005, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 1-8 逢星临
 MainQuestStage_8 = MainQuestStage(
@@ -180,6 +215,11 @@ MainQuestStage_8 = MainQuestStage(
     dungeon_id=3690,
     unlock='13044#7#1',
     enemy_elements=(9, 2, 8),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1531006, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1531007, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 2-1 天地混沌
 MainQuestStage_9 = MainQuestStage(
@@ -196,6 +236,11 @@ MainQuestStage_9 = MainQuestStage(
     dungeon_id=31350,
     unlock='2004#16|13044#8#1',
     enemy_elements=(9, 4),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532001, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1532002, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 2-2 七灵初生
 MainQuestStage_10 = MainQuestStage(
@@ -212,6 +257,11 @@ MainQuestStage_10 = MainQuestStage(
     dungeon_id=31370,
     unlock='2004#16|13044#9#1',
     enemy_elements=(1, 3, 5),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532003, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1532004, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 2-3 世界以成
 MainQuestStage_11 = MainQuestStage(
@@ -228,6 +278,11 @@ MainQuestStage_11 = MainQuestStage(
     dungeon_id=3610,
     unlock='2004#16|13044#10#1',
     enemy_elements=(6, 8),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532005, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1532006, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 2-4 万灵懵懂
 MainQuestStage_12 = MainQuestStage(
@@ -244,6 +299,11 @@ MainQuestStage_12 = MainQuestStage(
     dungeon_id=3720,
     unlock='2004#16|13044#11#1',
     enemy_elements=(4, 3),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532007, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1532008, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 2-5 灾厄环伺
 MainQuestStage_13 = MainQuestStage(
@@ -260,6 +320,11 @@ MainQuestStage_13 = MainQuestStage(
     dungeon_id=3840,
     unlock='2004#16|13044#12#1',
     enemy_elements=(7, 2),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532009, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1532010, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 2-6 鏖战求生
 MainQuestStage_14 = MainQuestStage(
@@ -276,6 +341,11 @@ MainQuestStage_14 = MainQuestStage(
     dungeon_id=31280,
     unlock='2004#16|13044#13#1',
     enemy_elements=(1, 7),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532011, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1532012, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 2-7 铭继图腾
 MainQuestStage_15 = MainQuestStage(
@@ -292,6 +362,11 @@ MainQuestStage_15 = MainQuestStage(
     dungeon_id=3640,
     unlock='2004#16|13044#14#1',
     enemy_elements=(6, 9, 2),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532013, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1532014, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 3-1 银河星途
 MainQuestStage_16 = MainQuestStage(
@@ -308,6 +383,11 @@ MainQuestStage_16 = MainQuestStage(
     dungeon_id=3740,
     unlock='2004#16|13044#15#1',
     enemy_elements=(5, 9),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532007, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1533001, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 3-2 眸光所向
 MainQuestStage_17 = MainQuestStage(
@@ -324,6 +404,11 @@ MainQuestStage_17 = MainQuestStage(
     dungeon_id=3850,
     unlock='2004#16|13044#16#1',
     enemy_elements=(1, 3, 7),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532008, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1533002, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 3-3 无岸之桥
 MainQuestStage_18 = MainQuestStage(
@@ -340,6 +425,11 @@ MainQuestStage_18 = MainQuestStage(
     dungeon_id=31300,
     unlock='2004#16|13044#17#1',
     enemy_elements=(1, 3, 7),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532009, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1533003, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 3-4 前路茫茫
 MainQuestStage_19 = MainQuestStage(
@@ -356,6 +446,11 @@ MainQuestStage_19 = MainQuestStage(
     dungeon_id=31400,
     unlock='2004#16|13044#18#1',
     enemy_elements=(9,),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532010, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1533004, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 3-5 悠长回声
 MainQuestStage_20 = MainQuestStage(
@@ -372,6 +467,11 @@ MainQuestStage_20 = MainQuestStage(
     dungeon_id=31230,
     unlock='2004#16|13044#19#1',
     enemy_elements=(1, 4, 3),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532011, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1533005, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 3-6 诚祈庇护
 MainQuestStage_21 = MainQuestStage(
@@ -388,6 +488,11 @@ MainQuestStage_21 = MainQuestStage(
     dungeon_id=31260,
     unlock='2004#16|13044#20#1',
     enemy_elements=(3, 2),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532012, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1533006, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 3-7 狼神守望
 MainQuestStage_22 = MainQuestStage(
@@ -404,6 +509,11 @@ MainQuestStage_22 = MainQuestStage(
     dungeon_id=31320,
     unlock='2004#16|13044#21#1',
     enemy_elements=(3, 7, 8),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532013, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1533007, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 50),)),
+    ),
 )
 # 4-1 守新土
 MainQuestStage_23 = MainQuestStage(
@@ -420,6 +530,11 @@ MainQuestStage_23 = MainQuestStage(
     dungeon_id=31000,
     unlock='2004#30|13044#22#1',
     enemy_elements=(4, 3, 6),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532014, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1533008, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 60),)),
+    ),
 )
 # 4-2 祭己身
 MainQuestStage_24 = MainQuestStage(
@@ -436,6 +551,11 @@ MainQuestStage_24 = MainQuestStage(
     dungeon_id=3930,
     unlock='2004#30|13044#23#1',
     enemy_elements=(9,),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1532008, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1533009, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 60),)),
+    ),
 )
 # 4-3 镇狂灵
 MainQuestStage_25 = MainQuestStage(
@@ -452,6 +572,11 @@ MainQuestStage_25 = MainQuestStage(
     dungeon_id=31010,
     unlock='2004#30|13044#24#1',
     enemy_elements=(1, 7, 9),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1533001, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1534001, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 60),)),
+    ),
 )
 # 4-4 轮回世
 MainQuestStage_26 = MainQuestStage(
@@ -468,6 +593,11 @@ MainQuestStage_26 = MainQuestStage(
     dungeon_id=31470,
     unlock='2004#30|13044#25#1',
     enemy_elements=(9, 5, 2),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1533002, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1534002, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 60),)),
+    ),
 )
 # 4-5 重相逢
 MainQuestStage_27 = MainQuestStage(
@@ -484,6 +614,11 @@ MainQuestStage_27 = MainQuestStage(
     dungeon_id=31110,
     unlock='2004#30|13044#26#1',
     enemy_elements=(3, 1),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1533004, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1534003, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 60),)),
+    ),
 )
 # 4-6 杀机起
 MainQuestStage_28 = MainQuestStage(
@@ -500,6 +635,11 @@ MainQuestStage_28 = MainQuestStage(
     dungeon_id=31200,
     unlock='2004#30|13044#27#1',
     enemy_elements=(3, 1, 6),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1533005, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1534004, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 60),)),
+    ),
 )
 # 4-7 生意灭
 MainQuestStage_29 = MainQuestStage(
@@ -516,6 +656,11 @@ MainQuestStage_29 = MainQuestStage(
     dungeon_id=31030,
     unlock='2004#30|13044#28#1',
     enemy_elements=(0,),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1533006, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1534005, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 60),)),
+    ),
 )
 # 4-8 联异族
 MainQuestStage_30 = MainQuestStage(
@@ -532,6 +677,11 @@ MainQuestStage_30 = MainQuestStage(
     dungeon_id=31500,
     unlock='2004#30|13044#29#1',
     enemy_elements=(8, 1, 4, 3),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1533007, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1534006, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 60),)),
+    ),
 )
 # 4-9 合众心
 MainQuestStage_31 = MainQuestStage(
@@ -548,6 +698,11 @@ MainQuestStage_31 = MainQuestStage(
     dungeon_id=31240,
     unlock='2004#30|13044#30#1',
     enemy_elements=(2, 6, 3),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1533008, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1534007, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 60),)),
+    ),
 )
 # 4-10 除狂厄
 MainQuestStage_32 = MainQuestStage(
@@ -564,4 +719,9 @@ MainQuestStage_32 = MainQuestStage(
     dungeon_id=31510,
     unlock='2004#30|13044#31#1',
     enemy_elements=(9, 3, 8),
+    stars=(
+        MainQuestStar(condition='3006#99999', text='完成委托', reward=(('common_item', 1533009, 1),)),
+        MainQuestStar(condition='60010#0#1', text='未有角色处于倒地状态', reward=(('common_item', 1534008, 1),)),
+        MainQuestStar(condition='3006#90', text='90秒内完成挑战', reward=(('currency', 1, 60),)),
+    ),
 )
