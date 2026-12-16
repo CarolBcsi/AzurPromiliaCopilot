@@ -276,6 +276,9 @@ def _waterfall_guards(ui, spec, cage, engaged, timeout):
         # The dry approach reaches 14 m south of the cage. On its north
         # side the same distance is already in the gorge below the fall.
         if math.dist(fix.position, guard[:2]) > 14. or z > cage[1] + 7.5:
+            logger.info(f'T28 pl=20401: cage fight at {fix.position}: '
+                        f'{math.dist(fix.position, guard[:2]):.1f}m from the guards, past the gorge line '
+                        f'{z > cage[1] + 7.5}')
             raise _CageBoundary
         if enemy_bars(image):
             last = None
@@ -292,6 +295,7 @@ def _waterfall_guards(ui, spec, cage, engaged, timeout):
             # rescue at the cage itself. Only a lunge carrying on past the cage, towards the gorge, stops it.
             if (now - stamp <= 3.5 and prior_z < cage[1] + 1.5 <= z and z - prior_z >= .8
                     and abs(x - cage[0]) <= 3.):
+                logger.info(f'T28 pl=20401: cage fight lunge past the cage, {prior_z:.2f} -> {z:.2f}')
                 raise _CageBoundary
         last = now, z, frame
 

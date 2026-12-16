@@ -197,7 +197,9 @@ class _CagePursuit:
             return False
         here = fix.position
         if not bars:
-            return here[1] >= self.cage[1] - 4.25 and abs(here[0] - self.cage[0]) <= 3.
+            # 17:03:25 and 14:50:20: by the cage, a guard too hurt for a readable bar held the character for 2.5 s
+            # and ended the rescue at the cage itself. Only a walk on past the cage, towards the gorge, is held.
+            return here[1] >= self.cage[1] + 1.5 and abs(here[0] - self.cage[0]) <= 3.
         if any(b.y <= ENEMY_TOP_BAR_Y or b.h > FAR_BAR_HEIGHT or b.y >= 300 for b in bars):
             return False
         if fix.camera is None or not math.isfinite(fix.camera):
@@ -221,6 +223,7 @@ class _CagePursuit:
         stamp = self.now()
         if self.since is not None and stamp - self.since >= 2.5:
             # PL20401: a guard that keeps pulling towards the waterfall is left there.
+            logger.info(f'T28 pl={self.spec.id}: cage fight held towards the waterfall for 2.5 s')
             ui.control_release()
             raise _CageBoundary
         if not ui.is_in_main():

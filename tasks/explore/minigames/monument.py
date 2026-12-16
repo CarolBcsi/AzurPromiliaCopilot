@@ -953,13 +953,20 @@ class MonumentSquare:
         if not self._pose(first, START):
             logger.warning(f'T13 pl={self.spec.id}: no start prompt on the initial tablet')
             return FAILED
-        self.ui._mg_settle(0.8)
-        if not self.ui.is_in_main():
-            self.ui._mg_dismiss_intro(start_drawer=False)
-        for _ in self.ui.loop(skip_first=False, timeout=3.0):
-            if self.ui.is_in_main() and self._active():
+        for attempt in range(2):
+            self.ui._mg_settle(0.8)
+            if not self.ui.is_in_main():
+                self.ui._mg_dismiss_intro(start_drawer=False)
+            started = False
+            for _ in self.ui.loop(skip_first=False, timeout=3.0):
+                if self.ui.is_in_main() and self._active():
+                    started = True
+                    break
+            # 17:01:32 (PL20389): the tap on 开启玩法 was not taken (the row stayed, no challenge HUD).
+            # Tap the same start row once more; never a different one.
+            if started or attempt or not self._start_from_here():
                 break
-        else:
+        if not started:
             logger.warning(f'T13 pl={self.spec.id}: start was not acknowledged')
             return FAILED
         for i, step in enumerate(plan):
