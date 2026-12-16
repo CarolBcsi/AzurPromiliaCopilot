@@ -103,6 +103,8 @@ def test_island_from_another_node_takes_the_ordinary_flight(monkeypatch):
     stop = RouteStop(target.position, 'minigame', target=target)
     monkeypatch.setattr(runner, 'game_lang', lambda: 'cn')
     monkeypatch.setattr(wind_ledge, 'upper_flight', Mock(side_effect=AssertionError))
+    # Every 10191 arrival now checks for a landing under the island (f9bec204): here it landed on top.
+    monkeypatch.setattr(wind_ledge, '_under', lambda _ui: False)
     calls = []
 
     def walk(self, via, dest, threshold=None, height=None):

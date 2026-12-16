@@ -54,6 +54,15 @@ VIEW_ANGLE = 34.
 PLAYER_BOX = (585, 290, 700, 570)
 # Two holes read the same question mark when their matches are this close
 STILL = 15.
+# After the run, before the tap. The glyph scale of 46 readings from 1.3 to 9.6 m was about 7.6 / (d + 4).
+# Over 20 recordings, 160 px either side of where a hole projects: the 129 readings matched .80-.98, holes without
+# a reading half the time below .67. A run may blur the frame, so below .7 the question has gone.
+GLYPH_AT = 7.6
+# Sizes tried around that: the 129 readings matched at .74-1.5 times it (12056 07:02 1.70 at 2.7 m, 20505 07:24
+# .65 at 4.6 m). A frame read about half as many glyphs.
+SIZE_RANGE = (.7, 1.55)
+RECHECK_MIN = .7
+RECHECK_X = 160.
 
 
 def project_x(dist, angle, focal=FOCAL):
@@ -90,17 +99,36 @@ def behind_player(x, y):
     return left <= x <= right and top <= y <= bottom
 
 
-def _question_near(image, x0, y0, limit):
+def _sizes(dist):
+    """Glyph sizes to try for a hole `dist` metres away, None for all of them."""
+    glyphs = _glyphs()
+    if dist is None:
+        return glyphs
+    expected = GLYPH_AT / (dist + 4.)
+    lo, hi = SIZE_RANGE[0] * expected, SIZE_RANGE[1] * expected
+    chosen = tuple(g for g in glyphs if lo <= g[0] <= hi)
+    if chosen:
+        return chosen
+    nearest = min(GLYPH_SCALES, key=lambda scale: abs(scale - expected))
+    return tuple(g for g in glyphs if g[0] == nearest)
+
+
+def _question_near(image, x0, y0, limit, dist=None):
     """
     The question mark that would float over a mound at (x0, y0).
+
+    Args:
+        dist: Metres to the hole, to try only the glyph sizes it can show at; None for all
 
     Returns:
         tuple: (score, x, y, scale, golden) of its centre, or None outside the screen
     """
+    sizes = _sizes(dist)
+    small, large = min(g[0] for g in sizes), max(g[0] for g in sizes)
     dx, dy = MOUND_FROM_QUESTION
-    # Wide enough for the glyph at any of its sizes
-    left, right = x0 - 1.7 * dx - limit, x0 - .65 * dx + limit
-    top, bottom = y0 - 1.7 * dy - Y_NEAR, y0 - .65 * dy + Y_NEAR
+    # Wide enough for the glyph at any of the sizes tried
+    left, right = x0 - large * dx - limit, x0 - small * dx + limit
+    top, bottom = y0 - large * dy - Y_NEAR, y0 - small * dy + Y_NEAR
     pad = 30
     x1, y1 = max(0, int(left) - pad), max(0, int(top) - pad)
     x2, y2 = min(1280, int(right) + pad), min(720, int(bottom) + pad)
@@ -108,7 +136,7 @@ def _question_near(image, x0, y0, limit):
         return None
     channel = ink(image[y1:y2, x1:x2])
     best = None
-    for scale, glyph, strokes in _glyphs():
+    for scale, glyph, strokes in sizes:
         h, w = glyph.shape
         if channel.shape[0] < h or channel.shape[1] < w:
             continue
@@ -151,7 +179,7 @@ def visible_moles(image, here, camera, holes, floor=None):
         x0 = project_x(dist, angle)
         y0 = mound_y(dist, 0. if floor is None else hole[2] - floor)
         limit = X_NEAR if dist <= NEAR_METRES else X_FAR
-        question = _question_near(image, x0, y0, limit)
+        question = _question_near(image, x0, y0, limit, dist)
         if question is None or question[0] < QUESTION_MIN or not question[4]:
             continue
         _, qx, qy, scale, _ = question
@@ -168,6 +196,43 @@ def visible_moles(image, here, camera, holes, floor=None):
         if all(residual * 2. <= r for r in rivals):
             out.append((dist, hole, question, mx))
     return sorted(out)
+
+
+def question_left(image, here, camera, hole, floor=None):
+    """
+    Whether the hole a run went for still shows its question mark, read on the frame after the run.
+
+    Args:
+        image: RGB screenshot
+        here: (x, z) of the character
+        camera: Camera bearing, degrees
+        hole: (x, z, y) of the hole
+        floor: Ground height under the character, None for the level of the hole
+
+    Returns:
+        bool | None: True on a question mark there, False on none where one would show clear of the character,
+            None when it cannot tell: no frame, the hole off the view, or its question behind the character
+    """
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return None
+    dist = max(math.dist(here, hole[:2]), .5)
+    angle = angle_diff(bearing(here, hole), camera)
+    if dist > VIEW_METRES[1] or abs(angle) > 60.:
+        return None
+    x0 = project_x(dist, angle)
+    y0 = mound_y(dist, 0. if floor is None else hole[2] - floor)
+    question = _question_near(image, x0, y0, RECHECK_X, dist)
+    if question is not None and question[0] >= RECHECK_MIN:
+        return True
+    scale = GLYPH_AT / (dist + 4.)
+    qx, qy = x0 - MOUND_FROM_QUESTION[0] * scale, y0 - MOUND_FROM_QUESTION[1] * scale
+    if not (0 <= qx < 1280 and 0 <= qy < 720):
+        return None
+    left, top, right, bottom = PLAYER_BOX
+    reach = 40. * scale + 20.
+    if left - reach <= qx <= right + reach and top - reach <= qy <= bottom + reach:
+        return None
+    return False
 
 
 def screen_angle(x, dist):

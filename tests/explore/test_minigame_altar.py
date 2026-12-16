@@ -26,7 +26,8 @@ def _ui(spec):
     ui.device = SimpleNamespace(click=ui.clicks.append, image=None)
     ui.loop = lambda **kwargs: range(4)
     ui.is_in_main = lambda: True
-    ui.appear = lambda b, **kwargs: b == MG_SUBMAP_CHALLENGE_CHECK
+    # the challenge header leaves once the parent's 获取 has been tapped
+    ui.appear = lambda b, **kwargs: b == MG_SUBMAP_CHALLENGE_CHECK and '获取' not in ui.clicks
     ui.minimap = SimpleNamespace(position=spec.pos[:2])
     ui.minimap.update = lambda *a, **k: SimpleNamespace(position=ui.minimap.position, similarity=.93, inlier=.78)
     ui.is_field_combat = lambda: False
@@ -36,6 +37,10 @@ def _ui(spec):
     ui._mg_settle = lambda *a: None
     ui._mg_dismount = lambda: None
     ui._mg_claim_all_rewards = MagicMock(return_value=DONE)
+    ui._mg_face_nearby = MagicMock()
+    ui.camera_set = MagicMock()
+    ui.joystick = SimpleNamespace(camera_turn=MagicMock())
+    ui.device.screenshot = lambda: None
 
     def move(plane, pos, **kw):
         ui.moves.append(pos)
@@ -164,20 +169,42 @@ def test_t14_all_parent_layouts_need_a_real_gold_chest(monkeypatch):
         ui = _ui(spec)
         ui._mg_claim_all_rewards.return_value = FAILED
         monkeypatch.setattr(altar, '_count', lambda *a, **kw: 3)
+        # a reopened 3/3 challenge still taps the parent's 获取 first (14:57 mg-altar7)
+        monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('获取')])
         assert ui.solve_t14_altar(spec) == FAILED
+        assert ui.clicks == ['获取']
         ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
         assert len(parse_t14_child_ids(spec)) == 3
 
 
 def test_t14_parent_owns_the_only_reward_after_three_repairs(monkeypatch):
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
     spec = minigame_spec(10200)
     ui = _ui(spec)
     ui.solve_t09_spirit_steps = MagicMock(return_value=DONE)
     monkeypatch.setattr(altar, '_count', lambda *a, **kw: len(ui.clicks))
-    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('修复石柱')])
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('修复石柱'), _row('获取', (805, 420))])
     assert ui.solve_t14_altar(spec) == DONE
-    assert ui.clicks == ['修复石柱'] * 3 and ui.moves[0] == ui.moves[-1]
+    # three child repairs, then the parent pillar's 获取 (13:39 mg-altar7: all 1/1 and the challenge still up)
+    assert ui.clicks == ['修复石柱'] * 3 + ['获取'] and ui.moves[0] == ui.moves[-1]
     ui._mg_claim_all_rewards.assert_called_once_with(spec, require_chest=True)
+
+
+def test_t14_unreadable_count_right_after_opening_starts_at_zero(monkeypatch):
+    """05:53 / 05:59 (mg-altar7): 12062 and 10200 opened, then the goal rows were unreadable."""
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: [])
+    spec = minigame_spec(10200)
+    ui = _ui(spec)
+    ui.solve_t09_spirit_steps = MagicMock(return_value=DONE)
+    reads = iter([None])
+    monkeypatch.setattr(altar, '_count', lambda *a, **kw: next(reads, len(ui.clicks) - 1))
+    monkeypatch.setattr(altar, '_active', lambda _: bool(ui.clicks) and '获取' not in ui.clicks)
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr',
+                        lambda _: [_row('修复石柱'), _row('获取', (805, 420))] if ui.clicks else [_row('开启')])
+    monkeypatch.setattr(altar, '_interact_at_pillar',
+                        lambda ui_, spec_, pos, labels: ui.clicks.append(labels[0]) or True)
+    assert ui.solve_t14_altar(spec) == DONE
+    assert len(ui.clicks) == 5
 
 
 def test_t14_unconfirmed_repair_never_visits_second_child(monkeypatch):
@@ -198,14 +225,112 @@ def test_t14_no_blind_attacks_or_puzzle_casts_at_rotary_pillars(owner, child_id,
     ui = _ui(spec)
     child = child_playable_spec(spec, child_id)
     monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('上层'), _row('中层')])
-    assert altar._child(ui, child, 0) == FAILED
+    monkeypatch.setattr(altar, '_count', lambda *a, **k: 0)
+    # Neither pillar opens (two rings only): nothing is tapped; the caller's counter read and repair decide.
+    assert altar._child(ui, child, 0) == DONE
     assert not ui.clicks
+    ui.field_fight.assert_not_called()
 
 
-@pytest.mark.parametrize('result, expected', [('none', FAILED), ('timeout', FAILED), ('avoid', SKIP), ('shiny', SKIP)])
-def test_t14_guard_result_is_checked(result, expected):
-    spec = minigame_spec(10200)
+def _guard_ui(monkeypatch, spec, rows, counts, bars=()):
     ui = _ui(spec)
+    ui.joystick = SimpleNamespace(camera_turn=MagicMock())
+    ui.device.screenshot = lambda: None
+    counts, bars = iter(counts), iter(bars)
+    monkeypatch.setattr(altar, '_count', lambda *a, **k: next(counts, 0))
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows)
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda _: next(bars, []))
+    return ui
+
+
+def _spots(child):
+    sign = child.object_world_pos(child.objects_by_spawner(30100)[0])
+    return sign, sorted((child.object_world_pos(o) for o in child.objects_by_spawner(99010)),
+                        key=lambda g: math.dist(g[:2], sign[:2]))
+
+
+def test_t14_guard_child_investigates_once_then_fights_and_looks_round(monkeypatch):
+    """05:55 (mg-altar7) PL10216: 调查 woke the guards; fight there, look round, then walk to each spot."""
+    spec = minigame_spec(10194)
+    child = child_playable_spec(spec, 10216)
+    rows = [[_row('调查')]]
+    ui = _guard_ui(monkeypatch, spec, rows, [])
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows[0] if not ui.clicks else [])
+    assert altar._child(ui, child, 0) == DONE
+    assert ui.clicks == ['调查']
+    sign, spots = _spots(child)
+    # each empty-screen end goes back to the sign and its three sides before the next guard spot
+    assert [m for m in ui.moves if m in spots] == spots and ui.moves[0] == sign
+    assert ui.field_fight.call_count == 3
+    ui.field_fight.assert_called_with(timeout=90, provoke=True, shiny_action='abort')
+    assert ui.joystick.camera_turn.call_count == 12
+
+
+def test_t14_guard_child_fights_again_while_a_guard_is_in_view(monkeypatch):
+    spec = minigame_spec(10194)
+    child = child_playable_spec(spec, 10216)
+    ui = _guard_ui(monkeypatch, spec, [_row('调查')], [0, 0, 1], bars=[[], [1]])
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [] if ui.clicks else [_row('调查')])
+    assert altar._child(ui, child, 0) == DONE
+    assert ui.field_fight.call_count == 2
+    sign, spots = _spots(child)
+    assert ui.moves[0] == sign and ui.moves[-1] == spots[0]
+
+
+def test_t14_guard_child_wakes_reset_guards_again(monkeypatch):
+    """08:03-08:05 (mg-altar7) PL12064: after the fight the sign offered 调查 again; wake them again (<= 3)."""
+    spec = minigame_spec(12062)
+    child = child_playable_spec(spec, 12064)
+    ui = _guard_ui(monkeypatch, spec, [_row('调查')], [])
+    assert altar._child(ui, child, 1) == DONE
+    assert ui.clicks == ['调查'] * 4
+    assert ui.field_fight.call_count == 6
+
+
+def test_t14_guard_child_stops_once_the_counter_moves(monkeypatch):
+    spec = minigame_spec(10200)
+    ui = _guard_ui(monkeypatch, spec, [_row('调查')], [1, 2])
+    assert altar._child(ui, child_playable_spec(spec, 10208), 1) == DONE
+    assert ui.field_fight.call_count == 1
+
+
+@pytest.mark.parametrize('rows', [[], [_row('调查'), _row('调查', (805, 420))], [_row('采集')]])
+def test_t14_guard_child_taps_only_a_sole_investigation(monkeypatch, rows):
+    spec = minigame_spec(10202)
+    ui = _guard_ui(monkeypatch, spec, rows, [])
+    assert altar._child(ui, child_playable_spec(spec, 10213), 0) == DONE
+    assert not ui.clicks
+    assert ui.field_fight.call_count == 3
+
+
+@pytest.mark.parametrize('result, expected', [('avoid', SKIP), ('shiny', SKIP), ('retreat', FAILED),
+                                              ('timeout', FAILED)])
+def test_t14_guard_result_is_checked(monkeypatch, result, expected):
+    spec = minigame_spec(10200)
+    ui = _guard_ui(monkeypatch, spec, [_row('调查')], [])
     ui.field_fight.return_value = result
     assert altar._child(ui, child_playable_spec(spec, 10208), 1) == expected
-    ui.field_fight.assert_called_once_with(timeout=90, provoke=False, shiny_action='abort')
+    ui.field_fight.assert_called_once_with(timeout=90, provoke=True, shiny_action='abort')
+
+
+def test_t14_guard_child_leaves_for_a_special_kibo(monkeypatch):
+    spec = minigame_spec(10200)
+    ui = _guard_ui(monkeypatch, spec, [_row('调查')], [])
+    ui.field_special_kibo = lambda: 'special'
+    assert altar._child(ui, child_playable_spec(spec, 10208), 1) == SKIP
+    ui.field_fight.assert_not_called()
+
+
+
+
+def test_t14_locked_rotary_pillars_then_investigate_the_sign(monkeypatch):
+    """10:10 / 10:12 (mg-altar7) PL12065: both 列序 pillars locked with 0/1; 调查 the child's sign."""
+    spec = minigame_spec(12062)
+    child = child_playable_spec(spec, 12065)
+    ui = _ui(spec)
+    monkeypatch.setattr(altar, '_rotary', lambda *a, **k: 'locked')
+    monkeypatch.setattr(altar, '_count', lambda *a, **k: 2)
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('调查')])
+    assert altar._child(ui, child, 2) == DONE
+    assert ui.clicks == ['调查']
+    assert ui.moves[-1] == child.object_world_pos(child.objects_by_spawner(30100)[0])

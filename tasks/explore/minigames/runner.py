@@ -200,6 +200,12 @@ MINIGAME_FIGHT_TYPES = (3, 12, 13, 23, 28, 29)
 
 
 def minigame_has_fight(spec: Optional[MinigameSpec]) -> bool:
+    if spec is not None and spec.type == 14:
+        # A T14 altar with a 击败守卫怪物 child (two 99010 guard groups) fights; the combat squad goes in first.
+        from tasks.explore.minigames.solvers_extra import child_playable_spec, parse_t14_child_ids
+
+        children = (child_playable_spec(spec, cid) for cid in parse_t14_child_ids(spec))
+        return any(c is not None and c.objects_by_spawner(99010) for c in children)
     if spec is None or spec.type not in MINIGAME_FIGHT_TYPES:
         return False
     if spec.type == 13:
@@ -350,9 +356,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 return arrival
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 6 and target.ref == 10113
                 and game_lang() == 'cn' and threshold is None and height is None):
-            from tasks.explore.minigames.wind_contact import checked_by_node
+            from tasks.explore.minigames.wind_contact import checked_by_node, read_lower_tick
 
-            if checked_by_node(self, stop):
+            here = self.minimap.position
+            at_node = here is not None and math.dist(here, (293.54, -338.08)) <= 2.5
+            if checked_by_node(self, stop) or (at_node and read_lower_tick(self) is True):
                 # The check is visible at this leg's own teleport. The handler
                 # will need another pair here before recording a prior clear.
                 self._wind_node_review = stop, time.monotonic()
@@ -530,6 +538,13 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if arrival is not None:
                 return arrival
         result = super().route_walk(via, stop, threshold=threshold, height=height)
+        if (result == 'arrive' and getattr(target, 'kind', '') == 'minigame' and target.spawner == 6
+                and target.ref == 10191 and threshold is None and height is None and game_lang() == 'cn'):
+            # 12-16 15:39: the direct flight from the southern node dropped 0.6 m from the sign onto the
+            # grass 142 m below (13:09 the same flight reached the island). Fly again from open ground.
+            from tasks.explore.minigames.wind_ledge import land_on_island
+
+            return land_on_island(self, stop, super().route_walk)
         if (result == 'timeout' and threshold is None and height is None
                 and getattr(target, 'kind', '') == 'minigame' and target.spawner == 12 and target.ref == 20294):
             from tasks.explore.minigames.camps import retry_camp_approach
@@ -745,7 +760,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         from tasks.explore.minigames.tiles import _tile_reset_dialog
 
         tapped = confirmed = False
-        clear = 0
+        clear = seen = 0
         for _ in self.loop(skip_first=False, timeout=12.):
             if self.is_in_main():
                 link = self._mg_restart_link()
@@ -757,7 +772,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                         return True
                     continue
                 clear = 0
-                if not confirmed and self.click_interval(link, interval=2.5):
+                if confirmed:
+                    # 02:01:55 (PL20398, back at the cage): the HUD stayed after the confirmed 放弃挑战. A rescue
+                    # starts again by itself inside its trigger; this is a fresh start, not the abandoned run.
+                    seen += 1
+                    if seen >= 4:
+                        logger.info('WorldMinigames: 放弃挑战 confirmed, the challenge restarted at its trigger')
+                        return True
+                    continue
+                if self.click_interval(link, interval=2.5):
                     logger.info('WorldMinigames: unfinished challenge on screen, 重新挑战 -> 放弃挑战')
                     tapped = True
                 continue
@@ -1323,7 +1346,22 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             result = start_trail(self, spec, starters[0])
             if result is not True:
                 return result
-            return run_trail(self, spec, start, trail)
+            result = run_trail(self, spec, start, trail)
+            if result != 'fight':
+                return result
+            # Fight back only what attacks (provoke=False), never a kibo standing by; then read the sign again.
+            fight = self.field_fight(provoke=False, timeout=150, shiny_action='abort')
+            logger.info(f'T06 pl={spec.id}: fight at the sign: {fight}')
+            if fight != 'win':
+                return FAILED
+            self._mg_settle(1.)
+            if self.is_flying() or self.is_mounted():
+                self._mg_dismount()
+            result = start_trail(self, spec, starters[0])
+            if result is not True:
+                return result
+            result = run_trail(self, spec, start, trail)
+            return FAILED if result == 'fight' else result
         # Without a live tracker, keep the same ordered batch interface as the other trails.
         if hasattr(self.device, 'screenshot') or 'follower_set' in self.__dict__:
             self.follower_set(True)
@@ -2601,9 +2639,10 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             fire_review = False
 
             if spec.id == 10113 and wind_review is not None and wind_review[0] is stop:
-                from tasks.explore.minigames.wind_contact import checked_by_node
+                from tasks.explore.minigames.wind_contact import checked_by_node, read_lower_tick
 
-                if 0. <= time.monotonic() - wind_review[1] <= 6. and checked_by_node(self, stop):
+                if 0. <= time.monotonic() - wind_review[1] <= 6. and (
+                        checked_by_node(self, stop) or read_lower_tick(self) is True):
                     self._mg_checked_wind = spec.id
                     logger.info('T06 pl=10113: verified the prior completion tick from the lower bank')
                     res = DONE
@@ -2641,6 +2680,14 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 logger.info(f'T{spec.type:02d} pl={spec.id}: resuming earned three-star rewards')
                 self._mg_dismount()
                 res = collect_result(self, spec, gold=True)
+                if spec.type == 14 and res != DONE:
+                    # 13:36 (mg-altar7) PL12062: a flag set before the parent's 获取 (the challenge was then
+                    # abandoned) found no chest. Only such a stale flag is dropped and replayed; one recorded after
+                    # the finish keeps resuming at the reward site.
+                    from tasks.explore.minigames.rewards import forget_gold
+
+                    if forget_gold(self, spec):
+                        res = solver(spec)
             else:
                 res = solver(spec)
             # T04 checks transfer to the opposite gate. T21 checks the found banner twice,

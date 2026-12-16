@@ -43,8 +43,12 @@ def _seed_label(ui):
 
 
 def _active(ui):
+    # Live 13:16:47-13:17:12 20011: grass and sky behind the 挑战目标 heading kept it at .80 and
+    # the restart row at .75 for 25 s while label and flight matched; the start gave up with the
+    # course running. Read the heading's white text like the herd HUD does.
     return (_seed_label(ui) and ui.appear(CHICK_FLIGHT)
-            and (ui.appear(MG_SUBMAP_RESTART) or ui.appear(MG_SUBMAP_CHALLENGE_CHECK)))
+            and (ui.appear(MG_SUBMAP_RESTART) or ui.appear(MG_SUBMAP_CHALLENGE_CHECK)
+                 or ui.match_white(MG_SUBMAP_CHALLENGE_CHECK, similarity=.83, threshold=215)))
 
 
 def _parse_seeds(text, total):
@@ -329,8 +333,16 @@ def chick_seeds(ui, spec: MinigameSpec):
     if not _engage(ui, spec, spec.object_world_pos(npc[0])):
         return FAILED
     ui._mg_chick_course = spec.id
+    ui._mg_chick_best = 0
+    talked = getattr(ui.minimap, 'position', None)
     try:
-        if not _start(ui, len(seeds)):
+        started = _start(ui, len(seeds))
+        if started and talked is not None and getattr(ui.minimap, 'plane', None) == spec.plane:
+            # Live 00:31:39 20011: the ~30 s transformation dialogue outlasted the minimap's
+            # local search, the whole-plane search found nothing and the course ran out
+            # with no position. The chick appears where the player talked.
+            ui.minimap.reckon(talked, 6.)
+        if not started:
             logger.warning(f'T05 pl={spec.id}: missing transformation or confirmed seed counter 0/{len(seeds)}')
             result = FAILED
         else:
@@ -351,6 +363,15 @@ def chick_seeds(ui, spec: MinigameSpec):
             ui._mg_exit_unresolved = True
             if _wait_for_end(ui):
                 ui._mg_exit_unresolved = False
+        best = _best(ui)
+        if result == FAILED and best >= _tier(spec, 'tier1') and _course_over(ui):
+            # Live 08:45:34-38 20011: the counter read 20/25 (2★) as the clock hit 00:00, but the
+            # last pickup was not the target seed, so the solver failed and left the earned
+            # chest. Whatever the course gave counts: claim it.
+            logger.info(f'T05 pl={spec.id}: the course ended at {best}/{len(seeds)}, claiming the earned tier')
+            from tasks.explore.minigames.rewards import collect_result
+
+            result = collect_result(ui, spec, gold=best >= _tier(spec, 'tier3'))
         _marker_tick(ui, spec, 'after')
         return result
     finally:
@@ -369,6 +390,11 @@ def _real_minimap(ui):
     from tasks.map.minimap.minimap import MinimapTracker
 
     return isinstance(getattr(ui, 'minimap', None), MinimapTracker)
+
+
+def _best(ui):
+    best = getattr(ui, '_mg_chick_best', 0)
+    return best if isinstance(best, int) else 0
 
 
 def _tier(spec, name):
@@ -410,7 +436,13 @@ def _wait_for_end(ui):
     previous = None
     sample = Timer(3.)
     clear = 0
+    alive = Timer(20.).start()
     for _ in ui.loop(skip_first=False, timeout=165.):
+        # Live 10:51:13 20011: with the clock label unreadable no decrement cleared the stuck
+        # record and GameStuckError restarted the game mid-round. Standing still is the plan.
+        if alive.reached():
+            alive.reset()
+            ui.device.stuck_record_clear()
         if ui.appear(POPUP_CONFIRM):
             return False
         # A seed flew across the text on PL20010. In recovery only,
@@ -1019,6 +1051,12 @@ def _collect(ui, spec, seeds):
             from tasks.explore.minigames.chick_start import around_pair
 
             via = around_pair(ui, spec, fix.position, dest, height) or []
+        if (not collected and not via and spec.id == 20011 and game_lang() == 'cn'
+                and math.dist(fix.position, (83.13, 712.53)) <= 1.2 and math.dist(dest[:2], (85.68, 713.35)) < .1):
+            # Live 10:49:52-10:50:16 and 22:26: from (83.1, 712.5) the chick reached the first
+            # seed's column but never scored it (0/25). Both runs that scored it (19:34, 08:43)
+            # came up from the south through (83.9, 710.1).
+            via = [(83.6, 710.4)]
         if via:
             logger.info(f'T05 pl={spec.id}: bypassing transformation pair via {via}')
         ui._mg_chick_passed = ui._mg_chick_flew = None
@@ -1066,6 +1104,7 @@ def _collect(ui, spec, seeds):
 
             return collect_result(ui, spec, gold=collected >= _tier(spec, 'tier3'))
         if count is None or not 1 <= count - collected <= len(stack):
+            ui._mg_chick_best = max(_best(ui), collected, count or 0)
             logger.warning(f'T05 pl={spec.id}: no verified seed after {dest} at {collected}/{total}')
             return FAILED
         previous_frame = ui.device.image
@@ -1080,6 +1119,7 @@ def _collect(ui, spec, seeds):
         last_column = dest[:2]
         # A verified pickup is progress. Only flights without a new seed may add up to the guard.
         _forget_clicks(ui, 'CHICK_FLIGHT')
+        ui._mg_chick_best = max(_best(ui), count)
         logger.info(f'T05 pl={spec.id}: seeds {count}/{total}')
         if spec.id == 10105 and count == 16 and total == 19 and deferred and len(seeds) == 3:
             from tasks.explore.minigames.chick_course import return_to_last_stack

@@ -31,11 +31,14 @@ from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.combat.enemy import enemy_bars
+from tasks.combat.field import FIGHT_LOCKON, KIBO_GUARD_HUD
 from tasks.explore.minigames.cage_route import _floor
 from tasks.explore.minigames.camps import _close_plate
 from tasks.explore.minigames.cloud_readings import StableDigits
-from tasks.explore.minigames.mole_sight import screen_angle, visible_moles
-from tasks.explore.minigames.mole_stance import REACH, run_and_strike, run_pulse, stance_for
+from tasks.kibo.plate import kibo_plates
+from tasks.explore.minigames.mole_sight import question_left, screen_angle, visible_moles
+from tasks.explore.minigames.mole_stance import (
+    REACH, STOP_MAX, STOP_SHORT, run_and_strike, run_pulse, stance_for, strike_tap)
 from tasks.map.control.state import MOUNT_AREA
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
@@ -101,6 +104,21 @@ def _clock_sample(image, limit):
     minutes, seconds, hundredths = map(int, text.split(':'))
     left = minutes * 60 + seconds + hundredths / 100
     return left if 0 < left <= limit else None
+
+
+# Plates are searched in this band around the character during a round, the buttons right of it left out
+PLATE_BAND = (250, 90, 1030, 600)
+PLATE_EVERY = 2.
+PLATE_RECHECK = .6
+# A minimap fix holds this long while no input was sent
+FIX_HOLD = 1.
+
+
+def _plates_near(image):
+    """Kibo plates in the band around the character, none on the button cluster (FieldCombat.field_kibo_plates)."""
+    x1, y1, x2, y2 = KIBO_GUARD_HUD
+    return [plate for plate in kibo_plates(image, area=PLATE_BAND)
+            if not (x1 <= plate.icon[0] <= x2 and y1 <= plate.icon[1] <= y2)]
 
 
 def _protected(ui):
@@ -328,6 +346,9 @@ def wait_mole_end(ui, spec):
         return False
     finally:
         ui._mole_sign_read = None
+        if getattr(ui, '_mole_follower', False) and ui.is_in_main():
+            ui.follower_set(True)
+            ui._mole_follower = False
 
 
 def _wait_result(ui, spec):
@@ -405,6 +426,9 @@ class _Hold:
 
     # Close enough to the stance, and to its camera bearing. 12055 09:14 stopped 0.6 m off and lost a 2 m hole.
     PLACE = .45
+    # 20015 09:13: six walks ended 0.53 m from the stance, the camera stayed 166 deg off its bearing for the rest
+    # of the round and no hole came into view. Out of steps this close, keep the camera all the same.
+    CLOSE = 1.
     BEARING = 8.
     # 20016 and 20505 turned by 1.43 and 1.37 times the requested angle
     GAIN = 1.4
@@ -413,6 +437,8 @@ class _Hold:
     TURNS = 4
     # A released run coasts on for about this long (MotionModel.COAST_RUN 1.5 m at 4.25 m/s)
     COAST = .35
+    # A camera drag takes this long to come to rest
+    SETTLE = .6
 
     def __init__(self, stance):
         self.stance = stance
@@ -437,7 +463,7 @@ class _Hold:
         if time.monotonic() < self.coast:
             return True
         gap = math.dist(here, stance.point)
-        if gap > self.PLACE:
+        if gap > self.PLACE and (self.steps < self.STEPS or gap > self.CLOSE):
             if self.steps >= self.STEPS:
                 return False
             heading = bearing(here, stance.point) - camera - GotoController.CONE_OFFSET
@@ -450,7 +476,8 @@ class _Hold:
             self.turned = None
             self.coast = time.monotonic() + self.COAST
             return True
-        self.steps = 0
+        if gap <= self.PLACE:
+            self.steps = 0
         error = angle_diff(stance.camera, camera)
         if self.turned is not None:
             before, drag = self.turned
@@ -464,6 +491,9 @@ class _Hold:
         ui.joystick.camera_turn(drag)
         self.turns += 1
         self.turned = camera, drag
+        # 20505 07:11: the frame right after a drag still showed the camera turning (88 -> 61 -> 33 -> 60 -> 88
+        # over four drags), and the stance kept a camera 28 deg off for the whole round. Let it settle.
+        self.coast = time.monotonic() + self.SETTLE
         return True
 
     def away(self):
@@ -473,31 +503,119 @@ class _Hold:
         self.turned = None
 
 
+class _Reach:
+    """
+    How far short of a mole a run stops, learnt from this round's own strikes: fight runs may leave any character
+    in the lead, a whip scored from 3-4 m (20267 09:16), a spear thrust passed a mole 1.2 m to its side (20505
+    16:44). Distances are those of the look right before the tap.
+    """
+    # Two misses in a row with the question still seen at the tap bring the stop closer by this much
+    STEP = .4
+    LEAST = .4
+
+    def __init__(self):
+        self.stop = STOP_SHORT
+        self.misses = 0
+
+    def hit(self, gap):
+        self.misses = 0
+        if gap is not None and gap - .2 > self.stop:
+            self.stop = min(STOP_MAX, gap - .2)
+            return True
+        return False
+
+    def miss(self, gap, seen):
+        if not seen or gap is None:
+            return False
+        self.misses += 1
+        if self.misses >= 2 and self.stop > self.LEAST:
+            self.stop = max(self.LEAST, self.stop - self.STEP)
+            self.misses = 0
+            return True
+        return False
+
+
+class _Pace:
+    """
+    Where a frame of the running round goes, logged when it ends: the screenshot (from the end of one frame's
+    decision to the start of the next) and the reading (from the frame to its decision).
+    """
+
+    def __init__(self, spec):
+        self.spec = spec
+        self.capture = []
+        self.read = []
+
+    def frames(self, loop):
+        """`loop` with the time between the end of one frame and the start of the next recorded."""
+        end = None
+        for state in loop:
+            if end is not None:
+                self.capture.append(time.monotonic() - end)
+            yield state
+            end = time.monotonic()
+
+    def add(self, start):
+        self.read.append(time.monotonic() - start)
+
+    @staticmethod
+    def _summary(spent):
+        spent = sorted(spent)
+        n = len(spent)
+        return (f'median {spent[n // 2]:.2f}s, 90% {spent[min(n - 1, n * 9 // 10)]:.2f}s, max {spent[-1]:.2f}s, '
+                f'{sum(t > 1. for t in spent)} over 1 s')
+
+    def report(self):
+        if not self.read:
+            return
+        capture = self._summary(self.capture) if self.capture else '-'
+        logger.info(f'T24 pl={self.spec.id}: {len(self.read)} frames read in {self._summary(self.read)}; '
+                    f'screenshots {capture}')
+
+
 def _play(ui, spec, holes, stance=None):
     """The normal world menu disappears while the timed HUD owns the screen."""
+    pace = _Pace(spec)
+    try:
+        return _rounds(ui, spec, holes, stance, pace)
+    finally:
+        pace.report()
+
+
+def _rounds(ui, spec, holes, stance, pace):
+    """The round from its first frame to its result page."""
     params = spec.parsed_params()
     goal = int(params['tier3'])
     limit = int(params['challengeTime'])
+    tiers = [int(params[key]) for key in ('tier1', 'tier2', 'tier3') if params.get(key, '').isdigit()]
     score = 0
+    # When the result panel first showed
+    panel = None
     digits = _MoleScore()
     cone = _Cone()
     hold = _Hold(stance)
     walk = ui.nav_walk(spec.plane)
     mesh = getattr(walk, 'mesh', None)
     previous = None
-    # (time, hole) of the last strike, until the score moves or the mole has dug back in
+    # (time, hole, gap, seen) of the last strike, until the score moves or the mole has dug back in
     struck = None
     strikes = 0
+    reach = _Reach()
     # Since when a kibo plate, an enemy bar, a mount or a flight shows
     blocked = None
+    locked = None
+    releases = 0
     landing = None
     plate = False
     plates_due = 0.
+    # The last minimap fix and until when it holds, cleared by every input
+    held = None
+    fix_due = 0.
     next_sample = time.monotonic() + 4.
     clock = None
     end_frames = 0
     # The panel shows up to 10 s after the clock ends, the round started a few seconds before this
-    for _ in ui.loop(skip_first=False, timeout=limit + 20):
+    for _ in pace.frames(ui.loop(skip_first=False, timeout=limit + 20)):
         if ui.appear(POPUP_CONFIRM) or ui.appear(GET_REWARD) or ui.is_field_combat():
             return FAILED
         if not _round_hud(ui, spec):
@@ -512,8 +630,14 @@ def _play(ui, spec, holes, stance=None):
                 continue
             page = _complete_exit(ui.device.image)
             if page:
+                panel = panel or time.monotonic()
+                # 20016 09:12: the stars light one after another, two readings of 0 came before them at 6/8
+                if page[1] == 0 and time.monotonic() - panel < 3.:
+                    previous = None
+                    continue
                 if previous == ('complete', page):
                     button, stars = page
+                    stars = max(stars, sum(score >= tier for tier in tiers))
                     logger.info(f'T24 pl={spec.id}: round complete at {score}/{goal}, {stars}/3 stars '
                                 f'after {strikes} strikes')
                     ui._mole_exit_sent = spec.id
@@ -546,8 +670,12 @@ def _play(ui, spec, holes, stance=None):
             next_sample = now + 4.
             clock = _check_countdown(ui, limit, now, clock)
         image = ui.device.image
-        # The arrow is not needed here: 59 ms instead of 316 ms on the 12055 16:11 frames
-        fix = ui.minimap.update(image, rotation=False)
+        # The arrow is not needed here: 59 ms instead of 316 ms on the 12055 16:11 frames. Standing still between
+        # inputs, the place and the cone stay: keep the fix for up to a second (109 ms a read on 12056 frames).
+        if held is None or now >= fix_due:
+            held = ui.minimap.update(image, rotation=False)
+            fix_due = now + FIX_HOLD
+        fix = held
         if (fix.position is None or fix.similarity < .68 or fix.inlier < .42 or fix.camera is None
                 or not getattr(fix, 'local', True) or getattr(fix, 'plane', spec.plane) != spec.plane):
             continue
@@ -558,10 +686,12 @@ def _play(ui, spec, holes, stance=None):
             landing = None
         if ui.field_special_kibo() is not None or _close_plate(image):
             return SKIP
-        # The plate search took 262 ms a frame (12055 16:11, a frame every 0.5-0.8 s): look every 0.6 s
+        # The plate search took 262 ms a frame (12055 16:11), 123 ms on 12056 18:42 with a frame every 0.6-0.8 s.
+        # Look in the band around the character every 2 s, again after 0.6 s while one shows; a special kibo or a
+        # close ring still ends the round on sight.
         if now >= plates_due:
-            plate = bool(ui.field_kibo_plates())
-            plates_due = now + .6
+            plate = bool(_plates_near(image))
+            plates_due = now + (PLATE_RECHECK if plate else PLATE_EVERY)
         # PL12055 01:53: a firefly in the night forest matched the plate icon at .70-.72 for about a second and
         # ended the round. 16:11: two seconds after a strike, among slash effects and a red -2, an enemy, mount
         # or flight check fired once and ended a running round. Hold every input while one shows, end the round
@@ -576,11 +706,25 @@ def _play(ui, spec, holes, stance=None):
             continue
         blocked = None
         if _locked(ui):
-            # Our own strike may lock on to the mole it hit: wait that out, a lock at any other time is a stranger
+            # Our own strike may lock on to the mole it hit: wait that out. 20016 07:07: the golden quest marker
+            # (778m) drifted over the lock button for one frame and ended the round; hold, end on a lock that stays.
             if struck is not None and now - struck[0] < 2.5:
                 continue
-            logger.info(f'T24 pl={spec.id}: target lock without a strike, stopping')
-            return SKIP
+            locked = locked or now
+            if now - locked > 2.:
+                # 20015 11:41: the lock showed from before the reading on, no plate, enemy bar or kibo in view, and
+                # ended the round 3 s in. A tap on the lock button lets it go; one that stays after two ends it.
+                if releases < 2:
+                    logger.info(f'T24 pl={spec.id}: target lock for 2 s with nothing in view, releasing it')
+                    ui.field_tap(FIGHT_LOCKON)
+                    fix_due = 0.
+                    releases += 1
+                    locked = now
+                    continue
+                logger.info(f'T24 pl={spec.id}: target lock for 2 s without a strike, stopping')
+                return SKIP
+            continue
+        locked = None
         current, _, total = digits.current(image, now, score, goal, struck is not None)
         if total != goal or current > goal:
             # An unread counter says nothing about the moles: 12056 22:13 read it wrong for 35 s and never
@@ -592,6 +736,8 @@ def _play(ui, spec, holes, stance=None):
             if previous == ('score', current):
                 logger.info(f'T24 pl={spec.id}: score {score} -> {current}/{goal}')
                 ui.device.stuck_record_clear()
+                if struck is not None and current > score and reach.hit(struck[2]):
+                    logger.info(f'T24 pl={spec.id}: scored from {struck[2]:.1f}m, runs stop {reach.stop:.1f}m short')
                 score = current
                 previous = None
                 struck = None
@@ -606,6 +752,8 @@ def _play(ui, spec, holes, stance=None):
             if now - struck[0] < .8:
                 continue
             logger.info(f'T24 pl={spec.id}: no point for the strike at {struck[1][:2]}')
+            if reach.miss(struck[2], struck[3]):
+                logger.info(f'T24 pl={spec.id}: two misses on a seen question, runs stop {reach.stop:.1f}m short')
             struck = None
         camera = cone.update(fix.camera)
         if camera is None:
@@ -614,27 +762,69 @@ def _play(ui, spec, holes, stance=None):
         # 12055 10:05: a mole at 2.6 m showed its question from 10:05:03.6 to 10:05:05.7, the strike after a
         # second reading left at 10:05:05.2 and met MISS. Strike on the first reading of the nearest one in reach:
         # every reading over 13 recordings was a live mole, a decoy has no question mark.
-        near = [h for h in holes if math.dist(fix.position, h[:2]) <= REACH + .5]
-        moles = [m for m in visible_moles(image, fix.position, camera, near, floor) if m[0] <= REACH]
+        # 20267 07:10 and 09:17: a question over the hole 9 m off, in line with a near hole, was read for the near
+        # one while the far hole was left out of the reading; the run met the decoy at the near hole (-2). Every
+        # hole in view competes for a question mark, only then the ones out of reach are dropped.
+        moles = [m for m in visible_moles(image, fix.position, camera, holes, floor) if m[0] <= REACH]
+        pace.add(now)
         if moles:
-            # The reading of this frame took up to 0.5 s with the plate search on the host under load
-            if time.monotonic() - now > 1. or ui.field_special_kibo() is not None or ui.is_field_combat():
+            # A mole shows for 1-2 s: a reading older than 1 s is not run at. 12056 18:42:49-50 lost a mole 2.5 m
+            # off this way, the reading now tries only the glyph sizes a hole's distance allows (93 -> 57 ms).
+            late = time.monotonic() - now
+            if late > 1.:
+                logger.info(f'T24 pl={spec.id}: reading of {moles[0][1][:2]} dropped, the frame took {late:.1f}s')
+                continue
+            if ui.field_special_kibo() is not None or ui.is_field_combat():
                 continue
             dist, hole, _, column = moles[0]
             # Aim by where the mole stands on the screen: the minimap cone was 0-12 deg off from view to view
             heading = screen_angle(column, dist)
             logger.info(f'T24 pl={spec.id}: strike the mole at {hole[:2]}, {dist:.1f}m, {heading:+.0f}° '
                         f'(cone {angle_diff(bearing(fix.position, hole), camera):+.0f}°)')
-            run_and_strike(ui.device, heading, dist)
-            struck = time.monotonic(), hole
+            run_and_strike(ui.device, heading, dist, taps=0, stop=reach.stop)
             landing = hole
-            strikes += 1
             cone.reset()
             hold.away()
+            fix_due = 0.
+            gone, facing, gap, seen = _look_before_tap(ui, spec, hole, mesh)
+            if gone:
+                continue
+            strike_tap(ui.device, facing)
+            struck = time.monotonic(), hole, gap, seen
+            strikes += 1
             continue
         if time.monotonic() - now <= .55 and hold.step(ui, spec, fix.position, camera):
             cone.reset()
+            fix_due = 0.
     return FAILED
+
+
+def _look_before_tap(ui, spec, hole, mesh):
+    """
+    A look between the run and the tap.
+
+    20505 09:09 swung beside a decoy sapling and lost 2 points with the hit: no tap when the mole the run went for
+    has dug in. 16:44: three runs ended 1.2-1.3 m from the mole with it beside the character, the spear thrust
+    went straight on (MISS); the tap now faces the hole from where the run ended.
+
+    Returns:
+        tuple: (gone, heading, gap, seen): gone means no tap; heading is the joystick angle to the hole or None;
+            gap the metres to the hole or None; seen if its question mark was still read
+    """
+    image = ui.device.screenshot()
+    fix = ui.minimap.update(image, rotation=False)
+    if (fix.position is None or fix.camera is None or fix.similarity < .68 or fix.inlier < .42
+            or getattr(fix, 'plane', spec.plane) != spec.plane):
+        return False, None, None, False
+    floor = _floor(mesh, fix.position) if mesh is not None else None
+    verdict = question_left(image, fix.position, fix.camera, hole, floor)
+    if verdict is False:
+        logger.info(f'T24 pl={spec.id}: the question at {hole[:2]} has gone, no swing')
+        return True, None, None, False
+    gap = math.dist(fix.position, hole[:2])
+    if gap < .4:
+        return False, None, gap, verdict is True
+    return False, bearing(fix.position, hole) - fix.camera - GotoController.CONE_OFFSET, gap, verdict is True
 
 
 def _step_off_sign(ui, spec, sign, holes):
@@ -663,8 +853,6 @@ def _step_off_sign(ui, spec, sign, holes):
 
 def observe_mole(ui, spec):
     """Only start on a known entry. A world-space yellow patch cannot identify a live target."""
-    from tasks.explore.minigames.runner import find_safe_interact_row
-
     ui._mole_sign_read = ui._mole_exit_sent = None
     entries = spec.objects_by_spawner(6040761)
     holes = spec.objects_by_spawner(6040770)
@@ -678,6 +866,30 @@ def observe_mole(ui, spec):
         return SKIP
     if not ui._mg_move_to(spec.plane, sign, threshold=1.65, allow_fly=False, timeout=18.):
         return FAILED
+    # 12056 00:11-00:12: the follower kibo hovered right of the character over the near holes and hid their
+    # question marks. Put it away for the round, as the camp visits do.
+    follower = ui.follower_state() == 'out'
+    if follower:
+        ui.follower_set(False)
+    try:
+        return _read_and_play(ui, spec, sign, holes)
+    finally:
+        if follower:
+            _follower_back(ui, spec)
+
+
+def _follower_back(ui, spec):
+    """Bring the follower back in the world; a round still on leaves it to the wait after it."""
+    if ui.is_in_main() and not _round_hud(ui, spec):
+        ui.follower_set(True)
+        ui._mole_follower = False
+    else:
+        ui._mole_follower = True
+
+
+def _read_and_play(ui, spec, sign, holes):
+    from tasks.explore.minigames.runner import find_safe_interact_row
+
     positions = [spec.object_world_pos(o) for o in holes]
     stance = stance_for(spec.plane, tuple(sign), tuple(positions)) if ui._has_nav_context() else None
     if stance is None:
@@ -687,11 +899,23 @@ def observe_mole(ui, spec):
     previous = False
     quiet = time.monotonic()
     stepped = False
+    plate = None
     for _ in ui.loop(skip_first=False, timeout=9.):
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
             return FAILED
-        if _protected(ui):
+        if ui.field_special_kibo() is not None or _close_plate(ui.device.image):
             return SKIP
+        # 12-16 11:38 and 11:40: at 20505 and 12056 sparkles by blue crystals and the 阅读 row matched the plate
+        # icon at .71 on one frame each and the round was given up. Read nothing while a plate shows, give up on
+        # one that stays 2 s.
+        if ui.field_kibo_plates():
+            plate = plate or time.monotonic()
+            if time.monotonic() - plate > 2.:
+                logger.info(f'T24 pl={spec.id}: kibo plate at the board for 2 s, skipping')
+                return SKIP
+            previous = False
+            continue
+        plate = None
         row = find_safe_interact_row(ui.device.image, keywords=('阅读',))
         valid = bool(row and row[0] == '阅读' and _at_sign(ui, spec, sign))
         if previous and valid:

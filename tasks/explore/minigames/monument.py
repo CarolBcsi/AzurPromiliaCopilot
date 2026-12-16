@@ -142,7 +142,7 @@ def push_aligned(here, step):
     box = step['box_pos'][:2]
     direction = bearing(box, step['to_pos'])
     return (0.85 <= math.dist(here, box) <= 2.45
-            and abs(angle_diff(bearing(here, box), direction)) <= 32)
+            and abs(angle_diff(bearing(here, box), direction)) <= step.get('cone', 32))
 
 
 def approach_flank(here, step):
@@ -169,7 +169,7 @@ def approach_flank(here, step):
     return (sx + side * dz * scale, sz - side * dx * scale, y)
 
 
-def gap_stance(here, step, tablets):
+def gap_stance(here, step, tablets, raised=()):
     """Shift the stance away from a second tablet immediately behind the push."""
     box = step['box_pos']
     sx, sz, _ = step['stand_pos']
@@ -188,8 +188,24 @@ def gap_stance(here, step, tablets):
     for sign in (-1, 1):
         pose = x + 1.38 * ux - sign * .72 * uz, z + 1.38 * uz + sign * .72 * ux, y
         if all(math.dist(p[:2], pose[:2]) > 1.70 for p in others):
-            options.append(pose)
-    return min(options, key=lambda p: math.dist(here, p[:2]) if here else 0., default=None)
+            # 23:07:38: walking into the slot between the two stones from its blocked side stuck 1.2 m short.
+            # Prefer the side whose mouth is open, then the nearer one.
+            mouth = slot_mouth(step, pose)
+            closed = any(math.dist(p[:2], mouth[:2]) < 1.8 for p in [*others, *raised])
+            options.append(((closed, math.dist(here, pose[:2]) if here else 0.), pose))
+    return min(options)[1] if options else None
+
+
+def slot_mouth(step, pose):
+    """The open end of the slot between the two stones, 2.4 m out from its axis on the side of `pose`."""
+    x, z, y = step['box_pos']
+    sx, sz, _ = step['stand_pos']
+    length = math.hypot(sx - x, sz - z)
+    ux, uz = (sx - x) / length, (sz - z) / length
+    ax, az = x + 1.6 * ux, z + 1.6 * uz
+    px, pz = pose[0] - (x + 1.38 * ux), pose[1] - (z + 1.38 * uz)
+    side = math.hypot(px, pz) or 1.
+    return ax + 2.4 * px / side, az + 2.4 * pz / side, y
 
 
 def around(here, end, blockers, clearance=1.5):
@@ -476,7 +492,17 @@ class MonumentSquare:
             started = start_from_east(self, step)
             if started is not None:
                 return started
-        offset = gap_stance(ui.minimap.position, step, self.tablets)
+        offset = gap_stance(ui.minimap.position, step, self.tablets, self.raised)
+        if offset and actions == PUSH:
+            # 01:56:02: in the slot the 推动 row was on screen 0.22 m from the 28° pose, at 36° off the axis.
+            # The push snaps to the nearest axis (45° boundaries): accept 38° there.
+            step = {**step, 'cone': 38}
+        if offset and click and actions == PUSH:
+            # Enter the slot from its open mouth, straight along it, never across a stone's corner.
+            mouth = slot_mouth(step, offset)
+            logger.info(f'T13 pl={self.spec.id}: into the slot from its mouth {mouth[:2]}')
+            for via in (*around(ui.minimap.position, mouth, [*self.tablets, *self.raised]), mouth):
+                self._walk(via, threshold=.5)
         # If outside interaction range, close the gap along the same axis. Never walk onto the
         # centre of the tablet: that can put the player on the wrong side of it.
         for scale in ((1.0, .9) if offset else (1.0, .8, .7)):
@@ -485,6 +511,20 @@ class MonumentSquare:
                 arrived = self._walk(point, threshold=.25 if offset else .6)
                 if not arrived and not offset and actions == PUSH and click:
                     self._step_onto_board(step)
+                if not arrived and offset and actions == PUSH:
+                    # 05:36:44: the navigator gave up 1.1 m short of the slot pose at its mouth. Push on with the
+                    # stick along the slot; the stones keep the character in it.
+                    here = ui.minimap.position
+                    fix = ui.minimap.update(ui.device.image, rotation=False)
+                    gap = math.dist(here, point[:2]) if here is not None else 0.
+                    if .4 < gap < 2.5 and isinstance(getattr(fix, 'camera', None), (int, float)):
+                        # 07:47:47 (frames 06-08): the north-west mouth of the 20389 slot is on the grass below
+                        # the board lip and the stick alone did not climb it. Hop up into the slot; 09:47:38: a
+                        # 900 ms hop from 1.41 m went 0.73 m past the pose, so keep it shorter.
+                        logger.info(f'T13 pl={self.spec.id}: into the slot by stick from {here}, {gap:.2f}m')
+                        walk_pulse(ui.device, bearing(here, point) - (fix.camera + GotoController.CONE_OFFSET),
+                                   min(round(gap * 450), 650), hop=True)
+                        ui._mg_settle(.8)
             elif not ui.is_in_main():
                 return False
             elif scale == 0.7 or not self._step_closer(step):
@@ -701,6 +741,19 @@ class MonumentSquare:
             options.append(tuple(c + (t - c) * 1.7 / d for c, t in zip(point[:2], tile[:2])) + (point[2],))
         return min(options, key=lambda p: math.dist(here, p[:2]), default=None)
 
+    def _face(self, point):
+        """
+        Turn the character towards a switch with a tap of the stick. 01:58:20: back out of an overshoot, 2.02 m
+        from the lowered pillar but facing away from it, no 按压 for 6 s; 11:59:33 read it at 2.06 m facing it.
+        """
+        fix = self.ui.minimap.update(self.ui.device.image, rotation=False)
+        if (not isinstance(getattr(fix, 'position', None), tuple)
+                or not isinstance(getattr(fix, 'camera', None), (int, float))):
+            return
+        heading = bearing(fix.position, point) - (fix.camera + GotoController.CONE_OFFSET)
+        walk_pulse(self.ui.device, heading, 90)
+        self.ui._mg_settle(.5)
+
     def _toggle(self, point):
         # PL10173 opens the board while standing directly behind the tablet. Going
         # straight to the first pillar stalls against it, even with an automatic jump.
@@ -723,7 +776,23 @@ class MonumentSquare:
                     return False
         # PL20385 at (122.12,1224.23): the walk stopped 1.82 m short.
         # The orange top and the exact 按压 row remained visible.
-        arrived = west or (self._walk(stance, threshold=.5) if stance else self._walk(point, threshold=1.5))
+        if west:
+            arrived = True
+        elif stance:
+            # 23:09:33: the walk coasted 0.7 m past the stance onto the lowered pillar, 0.95 m from its centre,
+            # where no 按压 shows. Walk back out once; the way out coasts away from the pillar.
+            arrived = False
+            for _ in range(2):
+                walked = self._walk(stance, threshold=.5)
+                here = self.ui.minimap.position
+                gap = math.dist(here, point[:2]) if here is not None else None
+                if (gap is None or gap >= 1.05) and (walked or (gap is not None and gap <= 2.3)):
+                    arrived = True
+                    break
+            if arrived:
+                self._face(point)
+        else:
+            arrived = self._walk(point, threshold=1.5)
         if not arrived or west or self._check_ring(point):
             if not self._inspect_object(point, PRESS, before=before):
                 if self.spec.id == 20388 and before and game_lang() == 'cn':
@@ -749,11 +818,24 @@ class MonumentSquare:
         if not self._row(PRESS, click=True):
             return False
         self.ui._mg_settle(1.0)
-        if stance and self.ui.minimap.position is not None:
-            # PL20388 11:59:34: pressed from the side stance with the camera looking north, away from the pillar:
-            # the raised orange top came up below the view and no change was read. Turning before the press
-            # (14:06:10) lost the 按压 row at the same stance. Press first, then face the pillar to read it.
-            self.ui.camera_set(bearing(self.ui.minimap.position, point), threshold=20)
+        for turn in ((False, True) if stance else (False,)):
+            if turn and self.ui.minimap.position is not None:
+                # PL20388 11:59:34: the camera looked north, away from the pillar, and the raised orange top came
+                # up below the view. 07:49:48: turning at once lost a raise that was plainly at the character's
+                # feet. Read first; turn to the pillar only when no change was seen.
+                self.ui.camera_set(bearing(self.ui.minimap.position, point), threshold=20)
+            if self._read_switch(point, before, side_light, check_light):
+                return True
+        if self.spec.id == 20388 and not before and game_lang() == 'cn':
+            from tasks.explore.minigames.monument_fork import verify_west_lift
+
+            if verify_west_lift(self, point, pressed_image):
+                self.raised.add(point)
+                return True
+        return False
+
+    def _read_switch(self, point, before, side_light, check_light):
+        """Two readings of the changed switch colour within 4 s."""
         stable = 0
         for _ in self.ui.loop(skip_first=False, timeout=4.0):
             if not self.ui.is_in_main() or not self._active():
@@ -777,12 +859,6 @@ class MonumentSquare:
                     return True
             else:
                 stable = 0
-        if self.spec.id == 20388 and not before and game_lang() == 'cn':
-            from tasks.explore.minigames.monument_fork import verify_west_lift
-
-            if verify_west_lift(self, point, pressed_image):
-                self.raised.add(point)
-                return True
         return False
 
     def _check_slide(self, step):
@@ -870,9 +946,10 @@ class MonumentSquare:
             stance = self._side_stance(first['box_pos'])
             if stance is not None:
                 logger.info(f'T13 pl={self.spec.id}: guards beaten, walking to the start stance {stance[:2]}')
+                # 20:38:54: the corner walk stuck 0.5 m short of its via point and the run gave up there.
+                # Where each walk stops does not matter: the start read below checks the actual position.
                 for via in (*around(self.ui.minimap.position, stance, self.tablets), stance):
-                    if not self._walk(via, threshold=.5) and via is not stance:
-                        return FAILED
+                    self._walk(via, threshold=.5)
         if not self._pose(first, START):
             logger.warning(f'T13 pl={self.spec.id}: no start prompt on the initial tablet')
             return FAILED
@@ -909,6 +986,7 @@ class MonumentSquare:
             target = step['to_pos']
             if target[:2] not in self.goals and (i + 1 == len(plan) or plan[i + 1].get('box_pos') != target):
                 if not self._verify_landing(target, plan[i + 1:]):
-                    logger.warning(f'T13: no verified push prompt at predicted stop {target}')
-                    return FAILED
+                    # 05:33:16 (PL20389 step 3): the slide was released and confirmed, but the walk to its next
+                    # stance stuck 2.1 m short. The next push of that tablet checks its own aligned row; go on.
+                    logger.warning(f'T13: no verified push prompt at predicted stop {target}, continuing')
         return self._reward() if self.solved == len(self.goals) else FAILED

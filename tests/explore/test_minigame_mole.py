@@ -29,6 +29,8 @@ def _session(monkeypatch, pl=12055):
     ui.field_special_kibo = lambda: None
     ui.field_kibo_plates = lambda: []
     ui.appear = lambda b: False
+    ui.follower_state = lambda: 'away'
+    ui.follower_set = Mock(return_value=True)
     ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
         position=spec.pos[:2], similarity=.96, inlier=.67))
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **kw: ('阅读', 'sign'))
@@ -77,6 +79,22 @@ def test_t24_sign_requires_two_safe_matching_readings(monkeypatch, guard):
         ui._mg_move_to.return_value = False
     assert ui.solve_t24_pot_whack_wumi(spec) != DONE
     ui.device.click.assert_not_called()
+
+
+@pytest.mark.parametrize('frames, read', [((1,), True), ((1, 2, 3, 4), False)])
+def test_t24_a_passing_plate_at_the_board_holds_the_reading(monkeypatch, frames, read):
+    """12-16 11:38 / 11:40: sparkles matched the plate icon at .71 on one frame at the 20505 and 12056 boards."""
+    ui, spec = _session(monkeypatch)
+    # With a stance planned the board is read without turning to the field first: call 0 is the arrival check
+    ui._has_nav_context = lambda: True
+    monkeypatch.setattr(mole, 'stance_for', lambda *a: object())
+    calls = iter(range(100))
+    ui.field_kibo_plates = lambda: [object()] if next(calls) in frames else []
+    ui.solve_t24_pot_whack_wumi(spec)
+    if read:
+        ui.device.click.assert_called_once_with('sign')
+    else:
+        ui.device.click.assert_not_called()
 
 
 def test_t24_special_guard_rechecked_after_sign(monkeypatch):
@@ -151,6 +169,11 @@ def _playback(monkeypatch, scores, sights=None):
     monkeypatch.setattr(mole, 'visible_moles', lambda *a: [] if ui.sight is None else [
         (math.dist(fix.position, ui.sight[0][:2]), *ui.sight)])
     monkeypatch.setattr(mole, 'run_and_strike', Mock())
+    monkeypatch.setattr(mole, 'strike_tap', Mock())
+    ui.field_tap = Mock()
+    # The look after the run sees the question still there
+    ui.device.screenshot = lambda: ui.device.image
+    monkeypatch.setattr(mole, 'question_left', lambda *a: True)
     monkeypatch.setattr(mole, 'run_pulse', Mock())
     return ui, spec, [hole], fix
 
@@ -166,6 +189,54 @@ def test_strike_on_the_first_reading_and_again_after_a_miss(monkeypatch):
     assert dist == pytest.approx(4.) and heading == pytest.approx(mole.screen_angle(576, 4.)) and heading < -3.
     ui.field_attack.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
+
+
+def test_the_run_stops_for_a_look_and_taps_only_on_a_question_still_there(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 4)
+    verdicts = iter([False, None, True])
+    monkeypatch.setattr(mole, 'question_left', lambda *a: next(verdicts))
+    assert mole._play(ui, spec, holes) == FAILED
+    # Frame 0 runs and finds it gone, no tap; frame 1 cannot tell and taps; its 0.8 s wait takes frame 2
+    assert mole.run_and_strike.call_count == 3
+    assert all(c.kwargs == {'taps': 0, 'stop': mole.STOP_SHORT} for c in mole.run_and_strike.call_args_list)
+    assert mole.strike_tap.call_count == 2
+    # Each tap faces the hole from where the run ended: due north with the cone at 0 is 3 deg on the joystick
+    _, facing = mole.strike_tap.call_args.args
+    assert facing == pytest.approx(-mole.GotoController.CONE_OFFSET)
+
+
+def test_reach_is_learnt_from_the_round_strikes():
+    reach = mole._Reach()
+    assert reach.stop == mole.STOP_SHORT
+    # A whip lead scored from 3 m at the tap: the next runs stop up to 2 m short
+    assert reach.hit(1.6) and reach.stop == pytest.approx(1.4)
+    assert reach.hit(3.) and reach.stop == mole.STOP_MAX
+    assert not reach.hit(1.)
+    # Misses on a question still seen bring it closer two by two; unseen ones (late) say nothing
+    assert not reach.miss(1.9, False) and not reach.miss(None, True)
+    assert not reach.miss(1.9, True) and reach.miss(1.9, True) and reach.stop == pytest.approx(1.6)
+    for _ in range(10):
+        reach.miss(.5, True)
+    assert reach.stop == reach.LEAST
+
+
+def test_a_strike_scored_from_farther_lets_the_next_runs_stop_shorter(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0, 0, 1, 1, 1, 1])
+    ui.minimap.update = lambda *a, **k: fix
+    assert mole._play(ui, spec, holes) == FAILED
+    # The look before the first tap stood 4 m from the hole, the score moved: the next run stops 2 m short
+    stops = [c.kwargs['stop'] for c in mole.run_and_strike.call_args_list]
+    assert stops[0] == mole.STOP_SHORT and stops[-1] == mole.STOP_MAX
+
+
+def test_every_hole_competes_for_a_question_before_reach_is_applied(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 2, [None] * 2)
+    catalogue = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    seen = []
+    monkeypatch.setattr(mole, 'visible_moles', lambda image, here, camera, holes, floor: seen.append(holes) or [])
+    assert mole._play(ui, spec, catalogue) == FAILED
+    assert seen and all(h == catalogue for h in seen)
+    assert max(math.dist(fix.position, h[:2]) for h in catalogue) > mole_stance.REACH
 
 
 def test_cone_median_steadies_a_flipping_reading():
@@ -193,9 +264,9 @@ def test_strike_the_nearest_mole_in_reach(monkeypatch):
     assert dist == 3. and heading == pytest.approx(mole.screen_angle(776, 3.))
 
 
-@pytest.mark.parametrize('last, result, strikes', [(3, FAILED, 5), (11, SKIP, 1)])
+@pytest.mark.parametrize('last, result, strikes', [(3, FAILED, 5), (29, SKIP, 1)])
 def test_a_lock_right_after_our_strike_is_waited_out(monkeypatch, last, result, strikes):
-    ui, spec, holes, fix = _playback(monkeypatch, [0] * 12)
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 12 if last == 3 else [0] * 30)
     # A lock from frame 1, after the strike on frame 0: gone 1.35 s later, or still there after 2.7 s
     frame = iter(range(100))
     ui.is_field_locked_on = lambda: 1 <= ui.i <= last
@@ -246,6 +317,7 @@ def test_midgame_guards_prevent_a_strike(monkeypatch, bad):
         ui.field_special_kibo = lambda: ('shiny',)
     elif bad == 'plate':
         ui.field_kibo_plates = lambda: [object()]
+        monkeypatch.setattr(mole, '_plates_near', lambda image: [object()])
     elif bad == 'enemy':
         monkeypatch.setattr(mole, 'enemy_bars', lambda _: [object()])
     elif bad == 'lock':
@@ -267,7 +339,7 @@ def test_a_passing_plate_holds_inputs_a_staying_one_ends_the_round(monkeypatch, 
     """PL12055 01:53: a firefly read as a kibo plate for about a second."""
     ui, spec, holes, fix = _playback(monkeypatch, [0] * 10)
     frame = iter(range(100))
-    ui.field_kibo_plates = lambda: [object()] if ui.i <= last else []
+    monkeypatch.setattr(mole, '_plates_near', lambda image: [object()] if ui.i <= last else [])
 
     original = ui.loop
 
@@ -310,6 +382,38 @@ def test_an_unread_counter_keeps_the_score_and_the_strikes(monkeypatch):
     ui._mg_claim_all_rewards.assert_not_called()
 
 
+@pytest.mark.parametrize('last, result, strikes', [(1, FAILED, 4), (30, SKIP, 0)])
+def test_a_passing_lock_reading_holds_a_staying_one_ends_the_round(monkeypatch, last, result, strikes):
+    """20016 07:07: the golden quest marker drifted over the lock button for one frame. 20015 11:41: a lock that
+    stays is let go with the lock button twice before it ends the round."""
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 10 if last == 1 else [0] * 30)
+    frame = iter(range(100))
+    ui.is_field_locked_on = lambda: ui.i <= last
+
+    original = ui.loop
+
+    def loop(**kw):
+        for _ in original(**kw):
+            ui.i = next(frame)
+            yield None
+
+    ui.loop = loop
+    monkeypatch.setattr(mole, '_reticle_idle', lambda image: False)
+    assert mole._play(ui, spec, holes) == result
+    assert mole.run_and_strike.call_count == strikes
+    if result == SKIP:
+        assert [c.args for c in ui.field_tap.call_args_list] == [(mole.FIGHT_LOCKON,)] * 2
+
+
+def test_a_released_lock_lets_the_round_go_on(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 12)
+    ui.is_field_locked_on = lambda: not ui.field_tap.called
+    monkeypatch.setattr(mole, '_reticle_idle', lambda image: False)
+    assert mole._play(ui, spec, holes) == FAILED
+    ui.field_tap.assert_called_once_with(mole.FIGHT_LOCKON)
+    assert mole.run_and_strike.call_count > 0
+
+
 def test_hold_walks_to_the_stance_then_turns_the_camera(monkeypatch):
     ui, spec, holes, fix = _playback(monkeypatch, [0] * 7, [None] * 7)
     stance = mole_stance.Stance(point=(fix.position[0] + 3., fix.position[1]), camera=40., floor=0., watched=())
@@ -322,14 +426,26 @@ def test_hold_walks_to_the_stance_then_turns_the_camera(monkeypatch):
     ui.joystick.camera_turn.assert_not_called()
     mole.run_pulse.reset_mock()
     stance = mole_stance.Stance(point=fix.position, camera=40., floor=0., watched=())
-    ui, spec, holes, fix = _playback(monkeypatch, [0] * 3, [None] * 3)
-    turned = iter([0., 28., 39.])
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 5, [None] * 5)
+    # Each drag is left 0.6 s to settle (the next frame, at 20 deg, is mid-turn)
+    turned = iter([0., 20., 28., 28., 39.])
     ui.minimap.update = lambda *a, **k: SimpleNamespace(**{**vars(fix), 'camera': next(turned)})
     assert mole._play(ui, spec, holes, stance) == FAILED
     mole.run_pulse.assert_not_called()
     # 40 deg at the default gain 1.4, then 12 deg left at the measured gain 28 / 28.6
     first, second = (c.args[0] for c in ui.joystick.camera_turn.call_args_list)
     assert first == pytest.approx(40. / 1.4) and second == pytest.approx(12. / (28. / first), abs=.01)
+
+
+def test_hold_keeps_the_camera_when_the_walks_end_just_off_the_stance(monkeypatch):
+    """20015 09:13: six walks ended 0.53 m off, the camera never turned to the stance's 116 deg from 282."""
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 8, [None] * 8)
+    stance = mole_stance.Stance(point=(fix.position[0] + .53, fix.position[1]), camera=116., floor=0., watched=())
+    assert mole._play(ui, spec, holes, stance) == FAILED
+    assert mole.run_pulse.call_count == mole._Hold.STEPS
+    ui.joystick.camera_turn.assert_called()
+    # 116 deg to turn: the largest drag first
+    assert ui.joystick.camera_turn.call_args_list[0].args[0] == pytest.approx(45.)
 
 
 def test_a_mole_in_reach_comes_before_the_stance_walk(monkeypatch):
@@ -570,3 +686,75 @@ def test_no_reading_row_at_the_board_takes_one_step_towards_the_field(monkeypatc
     else:
         ui.device.click.assert_not_called()
         ui._mg_diag.assert_called_once_with(spec, 'no_read')
+
+
+@pytest.mark.parametrize('state', ['out', 'away', ''])
+def test_follower_put_away_for_the_round_and_back_after(monkeypatch, state):
+    """12056 00:11: the follower kibo hovered over the near holes and hid their question marks."""
+    ui, spec = _session(monkeypatch)
+    ui.follower_state = lambda: state
+    played = Mock(return_value=FAILED)
+    monkeypatch.setattr(mole, '_read_and_play', played)
+    assert mole.observe_mole(ui, spec) == FAILED
+    played.assert_called_once()
+    if state == 'out':
+        assert [c.args for c in ui.follower_set.call_args_list] == [(False,), (True,)]
+    else:
+        ui.follower_set.assert_not_called()
+
+
+def test_complete_panel_waits_for_its_stars_and_counts_the_score(monkeypatch):
+    """20016 09:12: 6/8 read 0/3 stars, the stars had not lit yet."""
+    from tasks.explore.minigames import rewards
+
+    ui, spec, holes, _ = _playback(monkeypatch, [])
+    page = _complete(0)
+    clock = SimpleNamespace(now=0.)
+    monkeypatch.setattr(mole, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    screens = ['game'] * 3 + ['panel'] * 10 + ['world'] * 3
+    clicked = []
+
+    def loop(**kw):
+        for i, screen in enumerate(screens):
+            clock.now = i * .45
+            ui.score = 6 if screen == 'game' else None
+            ui.device.image = page if screen == 'panel' else np.zeros((720, 1280, 3), np.uint8)
+            ui.screen = screen
+            yield None
+
+    ui.loop = loop
+    ui.score = 6
+    ui.is_in_main = lambda: ui.screen == 'world'
+    monkeypatch.setattr(mole, 'visible_moles', lambda *a: [])
+    ui.device.click = Mock(side_effect=lambda b: clicked.append(clock.now))
+    collect = Mock(return_value=DONE)
+    monkeypatch.setattr(rewards, 'collect_result', collect)
+    mole._play(ui, spec, holes)
+    # The panel came at 1.35 s; no exit before 3 s of it, then 6/10 counts as two stars (tiers 3, 6)
+    assert clicked and clicked[0] >= 1.35 + 3.
+    collect.assert_called_once_with(ui, spec, gold=False)
+
+
+def test_round_frames_search_plates_every_2_s_and_hold_the_fix_while_still(monkeypatch):
+    """12056 18:42: frames 0.6-0.8 s apart; plates took 123 ms and the minimap 109 ms of each."""
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 12, [None] * 12)
+    searched, updates = [], []
+    monkeypatch.setattr(mole, '_plates_near', lambda image: searched.append(1) or [])
+    ui.minimap.update = lambda *a, **k: updates.append(1) or fix
+    seen = []
+    monkeypatch.setattr(mole.logger, 'info', lambda text: seen.append(text))
+    assert mole._play(ui, spec, holes) == FAILED
+    # 12 frames 0.45 s apart over 4.95 s, no input: plates at 0, 2.25 and 4.5 s, the fix at 0, 1.35, 2.7, 4.05 s
+    assert len(searched) == 3
+    assert len(updates) == 4
+    assert any('12 frames read in median' in t and 'screenshots median' in t for t in seen)
+
+
+def test_an_input_drops_the_held_fix(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0] * 4)
+    updates = []
+    ui.minimap.update = lambda *a, **k: updates.append(1) or fix
+    assert mole._play(ui, spec, holes) == FAILED
+    # A strike on frame 0 (its look reads the minimap too), the next frame reads it again; frame 2 holds it
+    assert mole.run_and_strike.call_count == 2
+    assert len(updates) >= 5

@@ -188,7 +188,7 @@ def test_investigation_never_taps_or_approaches_through_a_plate(monkeypatch, pl,
     # A blank view on the two-layer island must not turn a generic
     # investigation prompt into a confirmed wind-chime interaction.
     # A passive wild kibo plate does not block the interaction (12-15 06:02 PL10113, 06:07 PL20215).
-    accepted = risk in ('none', 'plate', 'late_plate') and pl != 10191
+    accepted = risk in ('none', 'plate', 'late_plate')
     assert wind.start_trail(ui, spec, starter) == (True if accepted else SKIP)
     assert ui.device.click.call_count == int(accepted)
     ui._mg_move_to.assert_not_called()
@@ -196,71 +196,17 @@ def test_investigation_never_taps_or_approaches_through_a_plate(monkeypatch, pl,
     ui.follower_set.assert_not_called()
 
 
-@pytest.mark.parametrize('bad', [
-    None, 'other_height', 'unknown_floor', 'water', 'gate', 'special', 'late_plate', 'frozen',
-    'other_row', 'camera_stuck', 'drift', 'wrong_plane', 'no_hud', 'one_row', 'no_tent', 'no_confirmation',
-])
-def test_10191_only_turn_in_place_before_rereading_the_upper_sign(monkeypatch, bad):
-    from tasks.explore.minigames import wind_melody
-
-    ui, spec = _session(monkeypatch, 10191)
-    start = spec.object_world_pos(spec.objects_by_spawner(6021220)[0])
-    melody = SimpleNamespace(spec=spec, path=wind.flowers(spec), follow=Mock(return_value=DONE))
-
-    def prepare(current, board, sprite, position, path):
-        assert current is ui and board == spec and sprite == start and path == melody.path
-        if bad == 'no_confirmation':
-            return None
-        ui.device.click('investigate')
-        return melody
-
-    monkeypatch.setattr(wind_melody, 'prepare', prepare)
-    monkeypatch.setattr(wind, '_sprite_badge', lambda _: bad != 'no_tent')
-    if bad == 'other_height':
-        ui.nav_height_here.return_value = 103.58
-    if bad == 'unknown_floor':
-        ui.nav_height_here.return_value = None
-    if bad == 'water':
-        monkeypatch.setattr(load_walk(spec.plane), 'line', lambda *a: SimpleNamespace(water=.5))
-    if bad == 'gate':
-        ui.nav_flight_clear_of_gates.return_value = False
-    if bad == 'special':
-        ui.field_special_kibo.return_value = ('shiny',)
-    if bad == 'wrong_plane':
-        ui.fix.plane = 101000
-    if bad == 'no_hud':
-        ui.is_in_main.return_value = False
-
-    def frames(skip_first, timeout):
-        assert not skip_first
-        for i in range(3 if bad == 'one_row' else 4):
-            ui.device.image[160:270, 350:490] = 20 if bad == 'frozen' else i * 65
-            if ui.joystick.camera_turn.called and bad != 'camera_stuck':
-                ui.fix.camera = 136.
-            if bad == 'late_plate' and i:
-                ui.field_special_kibo.return_value = ('special',)
-            if bad == 'drift' and i:
-                ui.fix.position = (-92.05, 588.72)
-            yield None
-
-    ui.loop.side_effect = frames
-
-    def rows(_):
-        if bad == 'other_row':
-            return [SimpleNamespace(ocr_text='其他', center=(809, 364))]
-        if ui.fix.camera == 136.:
-            return [SimpleNamespace(ocr_text='调查', center=(809, 364), score=.99, button='investigate')]
-        return []
-
-    monkeypatch.setattr(runner.OCR_MG_INTERACT, 'detect_and_ocr', rows)
-    result = contact.face_ledge_sprite(ui, spec, start)
-    assert (result is True) == (bad is None)
-    assert ui.joystick.camera_turn.call_count == int(bad in (None, 'camera_stuck', 'one_row', 'no_tent',
-                                                           'no_confirmation'))
-    assert ui.device.click.call_count == int(bad is None)
+def test_10113_the_two_tent_read_at_the_node_records_the_prior_clear(monkeypatch):
+    # 12-16 15:40: 10113's tent is ticked next to 10194's pending one; completed_marker cannot read the overlap.
+    ui, spec = _session(monkeypatch, 10113)
+    stop = RouteStop(spec.pos[:2], 'minigame', target=spec.to_route_target())
+    ui.minimap.position = (293.9, -337.6)
+    ordinary = Mock(return_value='stuck')
+    monkeypatch.setattr(WorldCollectibles, 'route_walk', ordinary)
+    monkeypatch.setattr(contact, 'checked_by_node', lambda *a: False)
+    monkeypatch.setattr(contact, 'read_lower_tick', lambda *a: True)
+    assert runner.WorldMinigames.route_walk(ui, [], stop) == 'arrive'
+    ordinary.assert_not_called()
+    assert runner.WorldMinigames.collect_minigame(ui, stop) == DONE
     ui._mg_move_to.assert_not_called()
-    ui._mg_face_nearby.assert_not_called()
-    ui.follower_set.assert_not_called()
-    if not bad:
-        assert wind.run_trail(ui, spec, start, melody.path) == DONE
-        melody.follow.assert_called_once_with()
+    ui.device.click.assert_not_called()

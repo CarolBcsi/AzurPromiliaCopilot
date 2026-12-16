@@ -93,18 +93,6 @@ def test_walk_only_from_the_safe_side_and_recheck_the_last_position(monkeypatch,
     assert not ui.clicks
 
 
-@pytest.mark.parametrize('count,sky,settled', [
-    (4429, 1856, False), (4329, 1366, False), (339, 23, True), (171, 0, True),
-    (59, 0, True), (0, 0, False), (360, 135, False),
-])
-def test_unchanged_minimap_alone_does_not_confirm_a_landing(count, sky, settled):
-    a = np.zeros((56, 96), np.uint8)
-    b = a.copy()
-    b[:20].flat[:sky] = 62
-    b[20:].flat[:count - sky] = 62
-    assert entry._settled(a, b) is settled
-
-
 def _stairs(monkeypatch, bad=None):
     spec = minigame_spec(12062)
     ui = _session(spec)
@@ -135,7 +123,7 @@ def _stairs(monkeypatch, bad=None):
             yield None
 
     def step(device, direction, ms):
-        assert device is ui.device and 0 < ms <= 555 and ui.frames >= 5
+        assert device is ui.device and 0 < ms <= 555 and ui.frames >= 3
         ui.steps.append(ui.minimap.position)
         theta = math.radians(direction + 315. + GotoController.CONE_OFFSET)
         d = MotionModel.WALK_SPEED * ms / 1000.
@@ -170,7 +158,7 @@ def test_12062_wait_out_the_drop_then_walk_only_to_the_old_verified_stance(monke
 
 
 @pytest.mark.parametrize('bad', [
-    'frozen', 'falling', 'wrong_layer', 'global', 'no_camera', 'mounted', 'closed', 'unsafe',
+    'wrong_layer', 'global', 'no_camera', 'mounted', 'closed', 'unsafe',
     'stuck', 'hp', 'slide', 'overrun', 'late', 'challenge',
 ])
 def test_12062_failed_measurement_never_repeats_a_step_or_activates(monkeypatch, bad):

@@ -24,7 +24,7 @@ class Rider:
 
     def __init__(self, clock, pl, *, climb=6.5, dive=6.5, run=11., walk=4., turn=110., lag=.15,
                  frames=(.4,), pickup=1.6, seed=0, miss_first=False, eye=0., pitch=7.5, noise=.3,
-                 misread=0., held=False, wall=None, flip=None):
+                 misread=0., held=False, wall=None, flip=None, glide=0., wide=None, cone=0.):
         self.clock = clock
         self.course = race.Course.from_spec(minigame_spec(pl))
         self.climb, self.dive, self.run_speed, self.walk_speed = climb, dive, run, walk
@@ -33,7 +33,14 @@ class Rider:
         self.eye, self.pitch, self.noise, self.misread = eye, pitch, noise, misread
         # PL20134: a stick held from the countdown does nothing until it is pressed again
         self.held = held
-        # PL20116, PL12061: the cone read 180 degrees off from frame `flip` on
+        # PL12061 06:05:36-06:06:05: a released flying mount glides on at this speed, m/s
+        self.glide = glide
+        # PL20116 08:25:07-08:26:22: pushed more than 30 degrees off the view, the mount turned at
+        # this rate only, degrees per second, along the view it turned at once
+        self.wide = wide
+        # PL20039 08:19-08:20: the minimap cone read up to this far off the view, degrees, drifting
+        self.cone, self.cone_error = cone, 0.
+        # The cone read 180 degrees off for frames flip[0] to flip[1]
         self.flip = flip
         # PL10041: a tree canopy, (x, z, radius, top), that stops planar motion under its top
         self.wall = wall
@@ -70,7 +77,11 @@ class Rider:
         speed = self.run_speed if run else self.walk_speed
         if radius is not None:
             speed = self.walk_speed * radius / 40.
-        # The stick is pushed at a screen angle from the joystick's camera; the game turns it with its own
+        # The stick is pushed at a screen angle from the joystick's camera; the game turns it with its own.
+        # PL20116: a flying mount does not turn back against the view, it flies on.
+        screen = (angle - self.camera + 180.) % 360 - 180.
+        if abs(screen) > 120.:
+            return
         self.command = ((angle - self.camera + self.view - 3.) % 360, speed)
         self.point = angle
 
@@ -92,6 +103,12 @@ class Rider:
     def action_keepalive(self):
         pass
 
+    def camera_turn(self, degree):
+        # PL20039 08:19-08:20: a drag asked for 90 degrees turned the view by 93-167
+        self.view = (self.view + degree * 1.3 * self.random.uniform(.8, 1.2)) % 360
+        self.camera = (self.camera + degree) % 360
+        self.clock.tick(.3)
+
 
     def pulse(self, device, direction, seconds):
         self.pulses.append(direction * seconds)
@@ -107,13 +124,16 @@ class Rider:
             vx, vz = self.velocity
             speed = math.hypot(vx, vz)
             if command is None:
-                speed = max(0., speed - 9. * dt)
+                speed = max(min(speed, self.glide), speed - 9. * dt)
                 heading = math.atan2(vx, vz)
             else:
                 angle, target = command
                 heading = math.atan2(vx, vz) if speed > .3 else math.radians(angle)
                 error = (math.radians(angle) - heading + math.pi) % (2 * math.pi) - math.pi
-                limit = math.radians(self.turn * (2. if target <= self.walk_speed else 1.)) * dt
+                rate = self.turn * (2. if target <= self.walk_speed else 1.)
+                if self.wide is not None and abs((angle - self.view + 180.) % 360 - 180.) > 30.:
+                    rate = self.wide
+                limit = math.radians(rate) * dt
                 heading += max(-limit, min(limit, error))
                 speed += max(-9. * dt, min(6. * dt, target - speed))
             self.velocity = [speed * math.sin(heading), speed * math.cos(heading)]
@@ -146,8 +166,10 @@ class Rider:
     # Readings
     def fix(self, image, rotation=False):
         noise = self.random.uniform(-self.noise, self.noise), self.random.uniform(-self.noise, self.noise)
-        camera = self.view
-        if self.flip is not None and self.frame >= self.flip:
+        if self.cone:
+            self.cone_error = max(-self.cone, min(self.cone, self.cone_error + self.random.uniform(-8., 8.)))
+        camera = (self.view + self.cone_error) % 360
+        if self.flip is not None and self.flip[0] <= self.frame < self.flip[1]:
             camera = (camera + 180.) % 360
         if self.random.random() < self.misread:
             camera = (camera + self.random.choice((-1, 1)) * self.random.uniform(60, 110)) % 360
@@ -164,13 +186,15 @@ class Rider:
         dx, dz, dy = (s - e for s, e in zip(seed, eye))
         forward = dx * math.sin(yaw) + dz * math.cos(yaw)
         side = dx * math.cos(yaw) - dz * math.sin(yaw)
-        if forward > .5:
-            x = 640 + 623.5 * side / forward
-            below = math.atan2(-dy, forward) - math.radians(self.pitch)
-            y = 360 + 623.5 * math.tan(max(-1.4, min(1.4, below))) + self.random.uniform(-15, 15)
-        else:
-            # Behind the camera: on the side of the view
-            x, y = 640 + (1e4 if side > 0 else -1e4), 366 - dy * 10
+        # Pinhole through the pitched camera. Behind it the projection is mirrored, as the game's
+        # marker is: PL20118 put a seed behind the camera on the bottom edge, then on the top edge.
+        pitch = math.radians(self.pitch)
+        depth = forward * math.cos(pitch) - dy * math.sin(pitch)
+        if abs(depth) < .3:
+            depth = .3 if depth >= 0 else -.3
+        up = forward * math.sin(pitch) + dy * math.cos(pitch)
+        x = 640 + 623.5 * side / depth
+        y = 360 - 623.5 * up / depth + self.random.uniform(-15, 15)
         # Out of the view: on the edge ellipse towards the seed
         cx, cy, a, b = race_pilot.MARKER_EDGE
         radius = math.hypot((x - cx) / a, (y - cy) / b)
@@ -291,7 +315,7 @@ def test_pickups_fit_the_climb_and_dive_rates():
     assert abs(altitude.climb - 8.5) < 1. and abs(altitude.dive - 4.5) < 1.2
 
 
-@pytest.mark.parametrize('failure', ['combat', 'popup', 'lost', 'global', 'landed', 'no_hud'])
+@pytest.mark.parametrize('failure', ['combat', 'popup', 'no_hud'])
 def test_pilot_interrupt_releases_every_input_and_claims_nothing(fly, monkeypatch, failure):
     original = Rider.fix
 
@@ -301,13 +325,6 @@ def test_pilot_interrupt_releases_every_input_and_claims_nothing(fly, monkeypatc
             ui.is_field_combat = lambda: rider.frame > 3
         if failure == 'popup':
             ui.appear = lambda button, **kw: button is race.POPUP_CONFIRM and rider.frame > 3
-        if failure == 'lost':
-            ui.minimap.update = lambda *a, **k: SimpleNamespace(position=None, camera=None, local=False)
-        if failure == 'global':
-            ui.minimap.update = lambda *a, **k: SimpleNamespace(position=(1, 2), camera=3, local=False,
-                                                                similarity=.9, inlier=.8)
-        if failure == 'landed':
-            ui.is_flying = lambda: rider.frame < 3
         if failure == 'no_hud':
             ui._mg_is_challenge_hud = lambda: rider.frame < 3
 
@@ -317,6 +334,33 @@ def test_pilot_interrupt_releases_every_input_and_claims_nothing(fly, monkeypatc
     assert rider.count == 0
     assert rider.command is None and rider.lift == 0
     assert elapsed < 10.
+
+
+@pytest.mark.parametrize('failure', ['lost', 'global', 'landed'])
+def test_pilot_stays_in_the_round_until_the_clock_ends(fly, monkeypatch, failure):
+    # A round that runs its clock out can count on the exploration panel: never leave it early
+    from unittest.mock import MagicMock
+
+    original = Rider.fix
+    takeoff = MagicMock(return_value=False)
+
+    def patch(rider):
+        ui = rider.ui
+        ui.fly_takeoff = takeoff
+        if failure == 'lost':
+            ui.minimap.update = lambda *a, **k: SimpleNamespace(position=None, camera=None, local=False)
+        if failure == 'global':
+            ui.minimap.update = lambda *a, **k: SimpleNamespace(position=(1, 2), camera=3, local=False,
+                                                                similarity=.9, inlier=.8)
+        if failure == 'landed':
+            ui.is_flying = lambda: rider.frame < 3
+
+    monkeypatch.setattr(Rider, 'fix', lambda self, *a, **k: (patch(self), original(self, *a, **k))[1])
+    rider, result, elapsed = fly(20118)
+    assert not result
+    assert elapsed >= rider.course.limit
+    assert rider.command is None and rider.lift == 0
+    assert takeoff.called == (failure == 'landed')
 
 
 @pytest.mark.parametrize('pl,seed,above', [(10041, 4, 3.), (20039, 2, 4.), (12081, 3, 3.)])
@@ -330,10 +374,45 @@ def test_pilot_gets_over_a_canopy_on_the_way(fly, pl, seed, above):
     assert rider.count == len(rider.course.seeds)
 
 
+def test_pilot_climbs_over_a_log_a_planned_way_round_does_not_pass(fly, monkeypatch):
+    # PL10041 22:48-50: a way round was planned on every escape cycle and took the place of the
+    # vertical steps, so the climb over the log between orb 6 and 7 never came
+    course = race.Course.from_spec(minigame_spec(10041))
+    a, b = course.seeds[5], course.seeds[6]
+    wall = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 5., max(a[2], b[2]) + 3.)
+    monkeypatch.setattr(Pilot, '_plan_detour', lambda self, here, seed: True)
+    rider, result, _ = fly(10041, wall=wall)
+    assert result
+    assert rider.count == len(rider.course.seeds)
+
+
+@pytest.mark.parametrize('pl', ALL_COURSES)
+def test_pilot_collects_every_seed_on_a_mount_that_glides_when_released(fly, pl):
+    # PL12061 06:05:36-06:06:05: released by orb 1, the mount went on at 9 m/s for 30 s
+    rider, result, _ = fly(pl, glide=9., seed=pl)
+    assert result
+    assert rider.count == len(rider.course.seeds)
+
+
+@pytest.mark.parametrize('pl', ALL_COURSES)
+def test_pilot_collects_every_seed_on_a_mount_that_turns_slowly_off_the_view(fly, pl):
+    # PL20116 08:25:07-08:26:22: pushed 90 degrees off the view the mount circled orb 4 at 13-37 m
+    rider, result, _ = fly(pl, wide=26., seed=pl)
+    assert result
+    assert rider.count == len(rider.course.seeds)
+
+
+@pytest.mark.parametrize('pl', ALL_COURSES)
+def test_pilot_steers_by_the_marker_with_the_cone_off_the_view(fly, pl):
+    # PL20039 08:19-08:20: the cone read 4-42 degrees off the view the marker showed
+    rider, result, _ = fly(pl, cone=25., seed=pl)
+    assert result
+    assert rider.count == len(rider.course.seeds)
+
+
 @pytest.mark.parametrize('pl', [20116, 12061, 10107, 20041])
-def test_pilot_corrects_a_cone_read_the_wrong_way_round(fly, pl):
-    # From the 10th frame to the end the minimap cone says the camera looks the other way
-    rider, result, _ = fly(pl, flip=10)
+def test_pilot_ignores_a_cone_read_the_wrong_way_round_for_two_frames(fly, pl):
+    rider, result, _ = fly(pl, flip=(10, 12))
     assert result
     assert rider.count == len(rider.course.seeds)
 
@@ -344,3 +423,31 @@ def test_pilot_settles_on_the_seed_height_with_a_fast_unknown_climb(fly, pl):
     rider, result, _ = fly(pl, climb=12., dive=12.)
     assert result
     assert rider.count == len(rider.course.seeds)
+
+
+def test_marker_readings_learn_a_fast_climb():
+    # PL20118 17:23: a climb measured at about twice the assumed rate
+    altitude = Altitude(230.)
+    seed = (0., 10., 250.)
+    # 20 m under the seed: the marker on the top edge
+    altitude.measure(seed, 10., Marker(640, 132, 22), 10.)
+    start = altitude.height
+    altitude.move(1, 1.)
+    # 13 m up in that second, not 6.5: the seed is now 7 m above
+    altitude.measure(seed, 10., Marker(640, 180, 12), 10.)
+    assert altitude.height > start + 9. and altitude.climb > 8.
+
+
+def test_pilot_flies_out_of_a_circle_round_the_seed(clock):
+    # PL12061 12:51:01-12:52:13 and PL20116 12:47-12:49: round the seed at 6-12 m for minutes
+    rider = Rider(clock, 12061)
+    pilot = Pilot(rider.ui, rider.course, Timer(80.).start(), rider)
+    assert not any(pilot._leave_orbit(9., t) for t in (0., 3., 6.))
+    # Over the seed fixing the height is not circling
+    assert not pilot._leave_orbit(2., 7.)
+    assert not any(pilot._leave_orbit(9., t) for t in (8., 12., 16.))
+    assert pilot._leave_orbit(10., 17.)
+    assert pilot._leave_orbit(15., 18.)
+    # Out at LEAVE metres, or after LEAVE_TIME, it comes back in
+    assert not pilot._leave_orbit(23., 19.)
+    assert pilot.circling is None and pilot.leaving is None

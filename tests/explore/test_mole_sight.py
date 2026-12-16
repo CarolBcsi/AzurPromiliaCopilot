@@ -1,6 +1,7 @@
 """T24: a question mark with its mound is given to one hole or to none; a decoy sapling is never a mole."""
 import math
 
+import cv2
 import numpy as np
 import pytest
 
@@ -25,10 +26,12 @@ def _holes(polar, here=(0., 0.), camera=0., height=0.):
     return out
 
 
-def _night(*questions, leaves=False):
+def _night(*questions, leaves=False, scale=1.):
     """Dark ground with the recorded night question glyph centred at each (x, y)."""
     image = np.full((720, 1280, 3), (40, 48, 52), np.uint8)
     glyph = get_button(MG_MOLE_QUESTION).templates[0].image
+    if scale != 1.:
+        glyph = cv2.resize(glyph, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     if leaves:
         # The same shape in the dark green of PL12056's leaves
         glyph = (glyph.astype(np.float32) * (.33, .55, .45)).astype(np.uint8)
@@ -73,12 +76,15 @@ def test_two_moles_nearest_first():
 
 
 def test_far_hole_on_the_same_bearing_is_told_apart_by_its_ground_depth():
-    # D 9.6 m away on nearly the bearing of the left hole: its mounds stand 46 rows higher
-    holes = [('D', 9.6, -6.1), ('H', 4.86, -24.3)]
+    # D 9.6 m away towards the bearing of the left hole: its mounds stand 46 rows higher
+    holes = [('D', 9.6, -12.), ('H', 4.86, -24.3)]
     assert sight.mound_y(4.86) - sight.mound_y(9.6) > 45
     assert _read(_night((504, 332)), holes[:1]) == []
-    x, y = round(sight.project_x(9.6, -6.1)) + 24, round(sight.mound_y(9.6)) - 48
-    assert _read(_night((x, y)), holes) == [('D', (x, y))]
+    # At 9.6 m the glyph shows at about .65 of its recorded size (12056 18:42, H at 9 m)
+    x, y = round(sight.project_x(9.6, -12.) + 24 * .65), round(sight.mound_y(9.6) - 48 * .65)
+    assert _read(_night((x, y), scale=.65), holes) == [('D', (x, y))]
+    # A full-size glyph there is too large for a hole that far: not tried
+    assert sight._sizes(9.6)[-1][0] < 1. and sight._sizes(2.7)[-1][0] == 1.7
 
 
 def test_a_hole_above_the_floor_shows_higher():
@@ -118,3 +124,29 @@ def test_no_question_no_mole():
     image[280:300, 790:806] = (245, 196, 74)
     assert _read(image, AFTER) == []
     assert sight.visible_moles(None, (0., 0.), 0., list(_holes(AFTER))) == []
+
+
+def test_a_far_hole_in_line_keeps_its_question_from_the_near_one():
+    """20267 09:17 frame 90: the question of the 9 m hole read for the near one in line with it, a decoy stood there."""
+    holes = [('C', 4.6, 19.), ('E', 9.0, 8.)]
+    # A small far glyph, its mound at (722, 350): 0.85 of the near hole's band, 0.29 of the far one's
+    image = _night((738, 319), scale=.65)
+    # Alone, the near hole takes it; with the far one in the reading, the far one explains it better
+    assert [name for name, _ in _read(image, holes[:1])] == ['C']
+    assert [name for name, _ in _read(image, holes)] == ['E']
+
+
+def _left(image, dist, angle):
+    hole = next(iter(_holes([('T', dist, angle)])))
+    return sight.question_left(image, (0., 0.), 0., hole)
+
+
+def test_question_left_after_the_run():
+    x, y = round(sight.project_x(2., 30.)) + 24, round(sight.mound_y(2.)) - 48
+    assert _left(_night((x, y)), 2., 30.) is True
+    # Gone where it would show clear of the character: no swing
+    assert _left(_night(), 2., 30.) is False
+    # Straight ahead it floats behind the character, off the view or no frame: cannot tell, the tap goes
+    assert _left(_night(), 1., 2.) is None
+    assert _left(_night(), 2., 80.) is None
+    assert _left(None, 2., 30.) is None

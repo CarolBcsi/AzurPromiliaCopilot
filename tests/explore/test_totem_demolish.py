@@ -22,19 +22,32 @@ def _record(tmp_path, pid, status='done', **rewards):
     return record
 
 
+def _panel(tmp_path, plane, region, count):
+    ConfigFile('t', 'explore_panel', folder=str(tmp_path)).save({'version': 1, 'planes': {str(plane): {
+        'regions': {str(region): {'challenge': [count, 25]}}}}})
+
+
 @pytest.mark.parametrize('case', [
-    'ok', 'not_done', 'gold_flag', 'gold_round', 'checked_10220', 'jp', 'pillow', 'unknown_best',
+    'ok', 'unfinished', 'no_chest', 'route_chest', 'panel_dropped', 'panel_up', 'no_panel', 'gold_flag',
+    'gold_round', 'checked_10220', 'jp', 'pillow', 'unknown_best',
 ])
-def test_only_a_counted_below_gold_tower_may_come_down(tmp_path, monkeypatch, case):
+def test_only_a_finished_below_gold_tower_with_its_chests_may_come_down(tmp_path, monkeypatch, case):
+    """Coordinator 12-15: (a) best below gold, (b) round played to its end with chests opened, (c') the
+    region's panel count did not drop since that round ended."""
     pid = {'checked_10220': 10220, 'pillow': 20100, 'unknown_best': 10222}.get(case, 10224)
     monkeypatch.setattr(dem, 'game_lang', lambda: 'jp' if case == 'jp' else 'cn')
-    record = _record(tmp_path, pid, status='failed' if case == 'not_done' else 'done',
-                     **({'gold': True} if case == 'gold_flag' else {}))
-    ui = SimpleNamespace(_active_route_record=record)
     spec = minigame_spec(pid)
-    if case == 'gold_round':
-        dem.remember_stack(ui, spec, 11)
-    assert dem.may_demolish(ui, spec) is (case == 'ok')
+    record = _record(tmp_path, pid, status='failed',
+                     **({'gold': True} if case == 'gold_flag' else {'opened': 1} if case == 'route_chest' else {}))
+    ui = SimpleNamespace(_active_route_record=record)
+    if case != 'no_panel':
+        _panel(tmp_path, spec.plane, spec.region, 21)
+    if case not in ('unfinished', 'unknown_best'):
+        dem.remember_stack(ui, spec, 11 if case == 'gold_round' else 6,
+                           opened=0 if case in ('no_chest', 'route_chest') else 2)
+    if case in ('panel_dropped', 'panel_up'):
+        _panel(tmp_path, spec.plane, spec.region, 20 if case == 'panel_dropped' else 22)
+    assert dem.may_demolish(ui, spec) is (case in ('ok', 'route_chest', 'panel_up'))
 
 
 def test_chest_mark_is_cleared_by_a_new_round(tmp_path):

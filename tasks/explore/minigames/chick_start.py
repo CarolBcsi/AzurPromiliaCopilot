@@ -152,8 +152,16 @@ class CourseCamera:
         if self.locked is None or camera is None:
             return camera
         delta = angle_diff(camera, self.locked)
+        last = getattr(self, 'last', None)
         if abs(delta) <= self.TOLERANCE:
             self.locked = (self.locked + .25 * delta) % 360.
+            self.last = camera
+            return camera
+        if last is not None and abs(angle_diff(camera, last)) <= self.TOLERANCE:
+            # Live 06:53:30-35 20011: the camera really swung 56 -> 46 -> 32 -> 22 as the chick
+            # turned; each read stayed within 15 of the one before. A gradual turn moves the
+            # lock, a jump away from the last accepted read (10104: 218 -> 74) does not.
+            self.locked = self.last = camera
             return camera
         logger.info(f'T05 pl={self.spec_id}: camera read {camera:.0f}°, steering with the course camera '
                     f'{self.locked:.0f}°')

@@ -99,6 +99,11 @@ def _position(ui, plane):
     return None
 
 
+# The first aisle corner south of the totem (08:07:35 reached at (-567.35,-23.23)). Walks aimed at the old start
+# (-567.37,-21.15) beside the totem slid off it to the east (13:52, 16:24) into a blocked strip at x -566.7.
+_FIRST_START = (-567.4, -23.2)
+
+
 def approach_altar_fire(ui, spec, node, here):
     """Only approach. The runner must still identify the nearest bowl and read 调查 twice."""
     if spec.id != 10174 or game_lang() != 'cn' or not ui._has_nav_context():
@@ -126,7 +131,27 @@ def approach_altar_fire(ui, spec, node, here):
             or (prev and math.dist(start, _inside(fires, prev, 1.55)) > 1.2)):
         logger.info(f'T14 pl=10174: unconfirmed departure before fire {node.idx}')
         return False
+    # 10:20:14 (mg-altar7): from (-569.35,-21.15), 2 m west of the totem, the first leg south had no clear
+    # floor and the visit ended; 08:07:31 the leg from (-567.37,-21.15) to (-567.4,-23.2) walked. Go to that
+    # corner first (offline: clear from all four recorded starts), the aisle goes on from there.
     obstacles = [totem, *fires.values()]
+    if prev is None and math.dist(start, _FIRST_START) > .6:
+        height = _leg_height(ui, spec, walk, start, _FIRST_START, list(fires.values()))
+        if height is None:
+            logger.info(f'T14 pl=10174: no clear step from {start} to the first start')
+            return False
+        # 13:52:03: a .4 m walk stopped at (-566.7,-21.19), .67 m east, and the leg south from there stuck 1.2 m on.
+        for _ in range(2):
+            ui._mg_move_to(spec.plane, (*_FIRST_START, height), threshold=.25, speed='walk', allow_fly=False,
+                           timeout=8.)
+            start = _position(ui, spec.plane)
+            if start is None:
+                return False
+            if math.dist(start, _FIRST_START) <= .35:
+                break
+        else:
+            # 15:10:04: two walks stopped at (-568.07,-21.12) against the totem; the leg check below decides.
+            logger.info(f'T14 pl=10174: first start not reached, going on from {start}')
     legs = list(_aisle(start, totem, fires, prev, node.idx))
     logger.info(f'T14 pl=10174: inner aisle from {start} towards fire {node.idx}')
     for i, leg in enumerate(legs):
@@ -142,7 +167,10 @@ def approach_altar_fire(ui, spec, node, here):
             arrived = ui._mg_move_to(spec.plane, (*end, height), threshold=.45 if final else .7,
                                      speed='walk', allow_fly=False, timeout=9.)
             start = _position(ui, spec.plane)
-            if start is None or (not final and not arrived) or math.dist(start, end) > 1.1:
+            # 17:18:01 (mg-altar7): arrived .63 m from the third corner, then the settled fix ended the walk; a
+            # leg end is a corner, the next leg's own floor check keeps the path honest.
+            if start is None or (not final and not arrived) or math.dist(start, end) > 1.6:
+                logger.info(f'T14 pl=10174: leg to {end} ended at {start}')
                 return False
     target = fires[node.idx]
     gap = math.dist(start, target[:2])

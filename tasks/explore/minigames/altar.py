@@ -15,6 +15,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+from module.base.button import get_button
 from module.base.lang import game_lang
 from module.base.words import has_word, variants
 from module.ocr.ocr import Ocr
@@ -47,7 +48,9 @@ OCR_ALTAR_GOALS = Ocr((22, 246, 403, 376), name='OCR_ALTAR_GOALS')
 OCR_ALTAR_ROWS_CN = Ocr((15, 244, 258, 330), name='OCR_ALTAR_ROWS_CN')
 OCR_ALTAR_DISTANCE = Ocr((919, 194, 1058, 262), name='OCR_ALTAR_DISTANCE')
 OCR_ALTAR_GUARD_CN = GuardFraction((195, 280, 229, 294), name='OCR_ALTAR_GUARD_CN')
-REPAIR = ('修复', '修复石柱')
+# 21:02:22 (mg-altar7) PL12063: after all nine pads the child pillar offered 修复图腾 and the counter stayed
+# 0/1 until it is pressed; the exact list missed it and the visit gave the challenge up.
+REPAIR = ('修复', '修复石柱', '修复图腾')
 START_ALTAR = ('调查', '开启玩法', '开启挑战', '开启')
 RINGS = ('上层', '中层', '下层')
 # CN words. A plain repair is also an individual goal (e.g. PL10209).
@@ -144,8 +147,14 @@ def altar_board_plan(child):
 
 
 def _active(ui):
-    return (ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.76)
-            or ui.appear(MG_SUBMAP_RESTART, similarity=.78))
+    if ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.76) or ui.appear(MG_SUBMAP_RESTART, similarity=.78):
+        return True
+    # 08:08:07-13 (mg-altar7) PL10174: over the bright teal stairs the header scored .73 on every frame and the
+    # fire walk ended 'no challenge header'. Its white glyph still matched on all of them (and on no frame
+    # outside a challenge).
+    image = ui.device.image
+    return (getattr(image, 'shape', None) == (720, 1280, 3)
+            and bool(get_button(MG_SUBMAP_CHALLENGE_CHECK).match_template_white(image, similarity=.89, threshold=215)))
 
 
 def _goal_rows(rows, *, goals_known):
@@ -683,6 +692,153 @@ def _open_rings(ui, spec, pos):
     return False
 
 
+def _investigate(ui, spec, pos, word='调查'):
+    """Tap the sole `word` row (调查) read twice at the same place beside `pos`. Other rows are never touched."""
+    from tasks.explore.minigames.runner import OCR_MG_INTERACT
+
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(4., count=4)):
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat() or not _active(ui):
+            return False
+        rows = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
+        looks = [r for r in rows if (r.ocr_text or '').strip() == word]
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (len(looks) != 1 or fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(fix.position, pos[:2]) > 2.8):
+            previous = None
+            continue
+        row = looks[0]
+        if previous is not None and math.dist(previous, row.center) <= 6.:
+            logger.info(f'T14 pl={spec.id}: {word} at the pillar from {fix.position}')
+            ui.device.click(row.button)
+            ui._mg_settle(.85)
+            return True
+        previous = row.center
+    return False
+
+
+def _investigate_round(ui, child, sign, word='调查'):
+    """
+    08:10 (mg-altar7) PL10216: from (247.72,-313.69), west of the sign, no 调查 came before or after facing it;
+    at 05:55 it came from (249.64,-314.96), east. Try the far side, then the two flanks, 1.2 m out.
+    """
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if fix.position is None:
+        return False
+    away = math.atan2(fix.position[0] - sign[0], fix.position[1] - sign[1])
+    for turn in (math.pi, math.pi / 2, -math.pi / 2):
+        angle = away + turn
+        stand = (sign[0] + 1.2 * math.sin(angle), sign[1] + 1.2 * math.cos(angle), sign[2])
+        logger.info(f'T14 pl={child.id}: trying the guard pillar from {stand[:2]}')
+        ui._mg_move_to(child.plane, stand, threshold=.5, allow_fly=False, timeout=8.)
+        ui._mg_face_nearby(sign)
+        if _investigate(ui, child, sign, word):
+            return True
+    return False
+
+
+def _guard_in_view(ui):
+    """Turn the camera a quarter at a time; True as soon as an enemy bar shows."""
+    from tasks.combat.enemy import enemy_bars
+
+    for _ in range(4):
+        if enemy_bars(ui.device.image) or ui.is_field_combat():
+            return True
+        ui.joystick.camera_turn(90.)
+        ui._mg_settle(.5)
+        ui.device.screenshot()
+    return bool(enemy_bars(ui.device.image))
+
+
+def _guard_child(ui, child, before, goals):
+    """
+    击败守卫怪物 (PL10216 of 10194, PL10213 of 10202): the child is a sign pillar (spawner 30100) and two guard
+    groups (99010) a few metres off. 20:59-21:00 (mg-altar7): a flight landed 2.1 m from the 10216 sign and the
+    bespoke stance check (camera 263±10, 0.4 m of one measured spot) waited out its 9 s and gave the challenge
+    up. Walk to the sign, face it, 调查 it once, then go to each guard spot and fight what is there; the
+    caller then reads the parent counter and presses the pillar's repair row. Special kibo abort the fight
+    (field_fight); plain plates are not attacked.
+    """
+    from tasks.map.resource.resource import bearing
+
+    signs = child.objects_by_spawner(30100)
+    groups = [child.object_world_pos(o) for o in child.objects_by_spawner(99010)]
+    if len(signs) != 1:
+        return SKIP
+    sign = child.object_world_pos(signs[0])
+    # 23:32:34 (mg-altar7): the walk to 1.4 m stuck at 1.6 m against the pillar; reading from there is fine.
+    _walk(ui, child, sign, radius=1.4)
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if fix.position is None or math.dist(fix.position, sign[:2]) > 2.8:
+        return FAILED
+    ui._mg_face_nearby(sign)
+    if not _investigate(ui, child, sign):
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if fix.position is not None:
+            ui.camera_set(bearing(fix.position, sign), threshold=15, trials=2)
+        if not _investigate_round(ui, child, sign):
+            # The guards may already be out (a retry after a lost fight): the fights below still apply.
+            logger.info(f'T14 pl={child.id}: no 调查 at the guard pillar, looking for the guards')
+    # 05:55 (mg-altar7) PL10216: the 调查 woke two Lv.13 厄卒 by the sign and a wolf; the fight at the first spot
+    # ended 'win' on "nothing left on screen" while a guard stood behind the camera, the counter stayed 0/1, and
+    # the walk to the second spot (a ledge 3 m up) fell off the shelf. Fight where the guards come; when the
+    # screen is empty, look round in four quarter turns before walking to a spot.
+    spots = sorted(groups, key=lambda g: math.dist(g[:2], sign[:2]))
+    walks = wakes = 0
+    deadline = time.monotonic() + 240.
+    while time.monotonic() < deadline:
+        if _count(ui, wait=1.5, goals=goals) == before + 1:
+            return DONE
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
+            return FAILED
+        if ui.field_special_kibo() is not None:
+            return SKIP
+        result = ui.field_fight(timeout=90, provoke=True, shiny_action='abort')
+        logger.info(f'T14 pl={child.id}: guard fight {result}')
+        if result in ('shiny', 'shiny_starlink', 'avoid'):
+            return SKIP
+        if result not in ('win', 'none'):
+            return FAILED
+        if _guard_in_view(ui):
+            continue
+        # 10:07:59 (mg-altar7) PL12064: once the guards are down the sign offers 调查 again, and that tap is the
+        # repair (击败守卫怪物 1/1 at once). 10:15:50 PL10216: the walk back stopped on top of the sign slab and no
+        # row came; read from the sides as on arrival. Up to three times (a reset guard wakes again).
+        if wakes < 3:
+            _walk(ui, child, sign, radius=1.4)
+            ui._mg_face_nearby(sign)
+            if _investigate(ui, child, sign) or _investigate_round(ui, child, sign):
+                wakes += 1
+                logger.info(f'T14 pl={child.id}: 调查 at the guard pillar again ({wakes})')
+                continue
+        if walks >= len(spots):
+            break
+        spot = spots[walks]
+        walks += 1
+        logger.info(f'T14 pl={child.id}: no guard in view, walking to the guard spot {spot[:2]}')
+        ui._mg_move_to(child.plane, spot, threshold=3., allow_fly=False, timeout=12.)
+    # As on the pad board (修复图腾 after the ninth pad), the pillar's own repair row follows; the caller
+    # reads the counter and presses it.
+    return DONE
+
+
+def _rings_round(ui, spec, pos):
+    """Read the rotary pillar from its far side and flanks, 1.3 m out (as the guard sign)."""
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    if fix.position is None:
+        return False
+    away = math.atan2(fix.position[0] - pos[0], fix.position[1] - pos[1])
+    for turn in (math.pi, math.pi / 2, -math.pi / 2):
+        angle = away + turn
+        stand = (pos[0] + 1.3 * math.sin(angle), pos[1] + 1.3 * math.cos(angle), pos[2])
+        logger.info(f'T14 pl={spec.id}: trying the rotary pillar from {stand[:2]}')
+        ui._mg_move_to(spec.plane, stand, threshold=.5, allow_fly=False, timeout=8.)
+        ui._mg_face_nearby(pos)
+        if _open_rings(ui, spec, pos):
+            return True
+    return False
+
+
 def _rotary(ui, spec, pos, before, goals=()):
     """Without a live response to a turn, never continue through the remaining combinations."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
@@ -691,8 +847,10 @@ def _rotary(ui, spec, pos, before, goals=()):
         return FAILED
     # PL10210 08:15 (wave cl): the bespoke check wanted an outlined pillar and a lone row, but 灌木 sat under
     # 调查 and the outline was not found; the same generic investigation as PL10203 applies.
-    if not _open_rings(ui, spec, pos):
-        return FAILED
+    if not (_open_rings(ui, spec, pos) or _rings_round(ui, spec, pos)):
+        # 13:49:50 / 15:06 (mg-altar7) PL10217: after the first pillar locked, the second offered neither 调查 nor
+        # rings. Let the caller go on to the child's sign instead of giving the challenge up.
+        return 'unopened'
     for layer in T14_PILLAR_HAMILTONIAN:
         if not _press(ui, pos, RINGS, layer=layer):
             return FAILED
@@ -800,18 +958,7 @@ def _child(ui, child, before, goals=()):
     if child.objects_by_spawner(99010):
         if ui.field_special_kibo() is not None:
             return SKIP
-        if child.id == 10213 and game_lang() == 'cn':
-            from tasks.explore.minigames.altar_guard import guard_child
-
-            return guard_child(ui, child, before, goals)
-        if child.id == 10216 and game_lang() == 'cn':
-            from tasks.explore.minigames.altar_shelf import shelf_guard
-
-            return shelf_guard(ui, child, before, goals)
-        result = ui.field_fight(timeout=90, provoke=False, shiny_action='abort')
-        if result in ('shiny', 'shiny_starlink', 'avoid'):
-            return SKIP
-        return DONE if result == 'win' else FAILED
+        return _guard_child(ui, child, before, goals)
     # Both spawners use blueprint 300088 and altar_organ_03/06 (列序石柱).
     # Never attack them or cast an unrelated Kibo puzzle ability.
     pillars = child.objects_by_spawner(6021530, 6040900)
@@ -822,10 +969,21 @@ def _child(ui, child, before, goals=()):
         # nearer one leaves the counter unchanged, the other is turned through its own states.
         for obj in sorted(pillars, key=lambda p: math.hypot(p.dx, p.dz)):
             result = _rotary(ui, child, child.object_world_pos(obj), before, goals if game_lang() == 'cn' else ())
-            if result not in ('exhausted', 'locked'):
+            if result not in ('exhausted', 'locked', 'unopened'):
                 return result
             logger.info(f'T14 pl={child.id}: rotary pillar at {child.object_world_pos(obj)[:2]} {result}')
-        return DONE if _count(ui, wait=1.5, goals=goals) == before + 1 else FAILED
+        if _count(ui, wait=1.5, goals=goals) == before + 1:
+            return DONE
+        # 10:10 / 10:12 (mg-altar7) PL12065: both 列序 pillars locked after 19 turns each and the objective stayed
+        # 0/1. As the guard sign after its fight (调查 there was the repair), try the child's own sign.
+        signs = child.objects_by_spawner(30100)
+        if len(signs) == 1:
+            sign = child.object_world_pos(signs[0])
+            _walk(ui, child, sign, radius=1.4)
+            ui._mg_face_nearby(sign)
+            if _investigate(ui, child, sign) or _investigate_round(ui, child, sign):
+                logger.info(f'T14 pl={child.id}: 调查 at the sign after the rotary pillars locked')
+        return DONE
     return SKIP
 
 
@@ -848,7 +1006,9 @@ def altar(ui, spec: MinigameSpec):
         from tasks.explore.minigames.altar_entry import approach_main
 
         approach = approach_main(ui, spec, origin)
-    if approach is False or (approach is None and not _walk(ui, spec, origin, 2.2)):
+    # 23:33:43 (mg-altar7) PL10200: the measured approach stopped .82 m from its spot, 1.53 m from the pillar,
+    # and the visit ended there. A refused approach falls back to the ordinary walk and the prompt read.
+    if not approach and not _walk(ui, spec, origin, 2.2):
         return FAILED
     entered = not _active(ui)
     if entered:
@@ -866,56 +1026,111 @@ def altar(ui, spec: MinigameSpec):
     goals = repair_goals(spec)
     completed = set()
     count = _count(ui, goals=goals, completed=completed)
+    if count is None and entered:
+        # 05:53 / 05:59 (mg-altar7): 12062 and 10200 both opened, then the goal rows read once or with the
+        # tracked quest's distance on them ('…修复石柱07136'). A challenge this visit opened starts at 0/3.
+        logger.info(f'T14 pl={spec.id}: count unreadable right after opening, a fresh challenge is 0/3')
+        count = 0
     if count is None:
         logger.info(f'T14 pl={spec.id}: parent repair count unavailable')
         return FAILED
+    def repair(child, before):
+        """One child pillar from `before` to `before + 1`: DONE, or FAILED/SKIP."""
+        pillar = child.object_world_pos(child.objects_by_spawner(30100)[0])
+        logger.info(f'T14 pl={spec.id}: child {child.id} at {pillar}, {before}/3')
+        # 12:27:35 (mg-altar7) PL10212: the flight dropped onto an overhead roof (173.5 m vs 108.1 m) and the
+        # visit ended at 2/3. A second walk takes off from where the first one stopped.
+        if not (_walk(ui, child, pillar, 2.5) or _walk(ui, child, pillar, 2.5)):
+            return FAILED
+        # An unreadable counter (quest marker over it) is no evidence of a different count.
+        if _count(ui, goals=goals) not in (before, None):
+            return FAILED
+        # A bare pillar has no puzzle in the data. Use its own verified repair prompt.
+        # A 0/1 fire objective says nothing about the six individual
+        # toggles. On re-entry only an already available repair is safe.
+        resume_fire = (child.id == 10174 and spec.id == 10200 and game_lang() == 'cn'
+                       and ui._has_nav_context() and (not entered or before != 0))
+        if resume_fire:
+            logger.info('T14 pl=10200: fire state unknown on resume, checking only for repair')
+            if not _press(ui, pillar, REPAIR) or _count(ui, wait=5., goals=goals) != before + 1:
+                return FAILED
+            return DONE
+        if len(child.objects) > 1:
+            result = _child(ui, child, before, goals)
+            if result != DONE:
+                return SKIP if result == SKIP else FAILED
+            current = _count(ui, goals=goals)
+            if current == before + 1:
+                return DONE
+            if current not in (before, None):
+                return FAILED
+            if not _walk(ui, child, pillar, 2.5):
+                return FAILED
+        # The repair tap is the action; an unreadable counter after it is not a refusal (a wrong
+        # count still stops the visit).
+        # 12:20:32 / 12:27 (mg-altar7) PL10205, PL10212: the bare 修复石柱 child offered 调查, not 修复, and
+        # the visit gave up at 2/3. The guard and rotary signs repaired on 调查 too.
+        repaired = (_interact_at_pillar(ui, child, pillar, REPAIR) or _investigate(ui, child, pillar)
+                    or _investigate_round(ui, child, pillar))
+        if not repaired or _count(ui, wait=5., goals=goals) not in (before + 1, None):
+            return FAILED
+        return DONE
+
     if count in (1, 2) and len(completed) != count:
         # The game permits free choice of which pillar to repair. Never assume a partial
         # count means the first N children in asset order have been solved.
-        logger.info(f'T14 pl={spec.id}: {count}/3 repairs, child identities not confirmed')
-        return FAILED
-    if count < 3:
+        twins = [i for i, g in enumerate(goals) if Counter(goals)[g] > 1]
+        if not twins or not all(i in twins for i in range(3) if i not in completed):
+            logger.info(f'T14 pl={spec.id}: {count}/3 repairs, child identities not confirmed')
+            return FAILED
+        # 17:19:29 (mg-altar7) PL10194: 2/3 with two identically named 列序 goals, so the HUD cannot say which
+        # rotary child is left. Try the unconfirmed ones, the later first (sweeps run them in order); one that is
+        # already repaired leaves the counter as it was and the next is tried.
+        for child in reversed([c for i, c in enumerate(children) if i not in completed]):
+            now = _count(ui, goals=goals)
+            if now == 3:
+                break
+            before = count if now is None else now
+            result = repair(child, before)
+            if result == SKIP:
+                return SKIP
+            if result == DONE:
+                count = before + 1
+            else:
+                logger.info(f'T14 pl={spec.id}: child {child.id} gave no repair, trying the other twin')
+        if _count(ui, goals=goals) not in (3, None):
+            return FAILED
+    elif count < 3:
         pending = [child for index, child in enumerate(children) if index not in completed]
         for before, child in enumerate(pending, start=count):
-            pillar = child.object_world_pos(child.objects_by_spawner(30100)[0])
-            logger.info(f'T14 pl={spec.id}: child {child.id} at {pillar}, {before}/3')
-            arrival = None
-            if spec.id == 10202 and child.id == 10213 and before == 0 and game_lang() == 'cn':
-                from tasks.explore.minigames.altar_guard import approach_guard
-
-                arrival = approach_guard(ui, child, pillar)
-            if arrival is False or (arrival is None and not _walk(ui, child, pillar, 2.5)):
-                return FAILED
-            if _count(ui, goals=goals) != before:
-                return FAILED
-            # A bare pillar has no puzzle in the data. Use its own verified repair prompt.
-            # A 0/1 fire objective says nothing about the six individual
-            # toggles. On re-entry only an already available repair is safe.
-            resume_fire = (child.id == 10174 and spec.id == 10200 and game_lang() == 'cn'
-                           and ui._has_nav_context() and (not entered or before != 0))
-            if resume_fire:
-                logger.info('T14 pl=10200: fire state unknown on resume, checking only for repair')
-                if (not _press(ui, pillar, REPAIR)
-                        or _count(ui, wait=5., goals=goals) != before + 1):
-                    return FAILED
-                continue
-            if len(child.objects) > 1:
-                result = _child(ui, child, before, goals)
-                if result != DONE:
-                    return SKIP if result == SKIP else FAILED
-                current = _count(ui, goals=goals)
-                if current == before + 1:
-                    continue
-                if current != before:
-                    return FAILED
-                if not _walk(ui, child, pillar, 2.5):
-                    return FAILED
-            if (not _interact_at_pillar(ui, child, pillar, REPAIR)
-                    or _count(ui, wait=5., goals=goals) != before + 1):
-                return FAILED
-        # All three repairs are verified even if the return leg from the last
-        # pillar fails. The reward chests are all within 11m of the parent.
-        remember_gold(ui, spec)
-        if not _walk(ui, spec, origin, 2.2):
+            result = repair(child, before)
+            if result != DONE:
+                return result
+    # 12:09:34 (mg-altar7) PL12062: all three goals 1/1, the flight back dropped below the terrace and the
+    # challenge, still up, was abandoned; 13:39:04 PL10145 / 13:43 PL10201: at the parent pillar the only row
+    # was 获取, the challenge's own finish. 14:57 PL10145: a reopened challenge kept 3/3 and went straight to the
+    # chests. Walk on foot if needed and tap 获取 while the challenge is up; only then is gold earned.
+    if not _walk(ui, spec, origin, 2.2):
+        ui._mg_move_to(spec.plane, origin, threshold=1.8, allow_fly=False, speed='walk', timeout=25.)
+    if _active(ui):
+        ui._mg_face_nearby(origin)
+        if not (_investigate(ui, spec, origin, '获取') or _investigate_round(ui, spec, origin, '获取')):
+            logger.warning(f'T14 pl={spec.id}: all three repaired, no 获取 at the parent pillar')
             return FAILED
+        logger.info(f'T14 pl={spec.id}: 获取 at the parent pillar')
+        # 16:08:15 (mg-altar7) PL10145: the restoration beam played for seconds after 获取 with the header still up;
+        # the claim looked a second later, found no chest and the challenge was abandoned mid-animation. Wait for
+        # the header to leave (two reads) before the claim.
+        gone = 0
+        for _ in ui.loop(skip_first=True, timeout=Timer(25., count=10)):
+            if ui.is_in_main() and not ui.appear(POPUP_CONFIRM):
+                gone = gone + 1 if not _active(ui) else 0
+                if gone >= 2:
+                    break
+        else:
+            logger.warning(f'T14 pl={spec.id}: the challenge header stayed 25 s after 获取')
+            return FAILED
+        logger.info(f'T14 pl={spec.id}: challenge finished after 获取')
+        remember_gold(ui, spec, finished=True)
+    remember_gold(ui, spec)
     return collect_result(ui, spec, gold=True)

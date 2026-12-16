@@ -169,6 +169,10 @@ def _track(markers, position, camera, expected, *, seen=None, pen=None):
             nearest = sorted((math.dist(point, pen[:2]), point) for _, point in visible)
             if nearest[1][0] - nearest[0][0] >= 1.5:
                 return nearest[0][1], None
+            # Live 09:00:02-08 20004: two Dulu 2 m apart, 4.8 and 5.1 m from the last fix and
+            # 8.5 / 9.6 m from the pen; neither rule chose and the herd was lost. Both count:
+            # keep the one nearest the last fix, the most likely to be the one being pushed.
+            return visible[0][1], None
     if not visible and seen and 3 <= math.dist(position, expected[:2]) <= 12:
         # Wave 7b 20112 11:07:37-43: the herded Dulu walked in line with an 18 m one
         # and its marker went behind that disc. A farther marker on the bearing of
@@ -460,13 +464,52 @@ def _observe(ui, expected, reference=None, *, rear_spec=None, seen=None, pen=Non
     return None, None
 
 
-def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=None, pen=None):
+def _closer_look(ui, spec, expected):
+    """Step to 7 m from the last fix, only on two fresh, safe, local frames of the challenge plane."""
+    from tasks.combat.enemy import enemy_bars
+    from tasks.explore.minigames.camps import _close_plate, _protected
+
+    previous = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(2., count=3)):
+        image = ui.device.image
+        if (getattr(image, 'shape', ()) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                or ui.is_mounted() or ui.is_flying() or ui.is_field_combat() or ui.is_auto_fighting()
+                or ui.is_combo() or enemy_bars(image) or _protected(ui) or _close_plate(image)
+                or not escort_hud(ui)):
+            return False
+        fix = ui.minimap.update(image, rotation=False)
+        if (fix.plane != spec.plane or not fix.local or fix.position is None or fix.camera is None
+                or not (fix.similarity >= .68 and fix.inlier >= .42)):
+            return False
+        sample = image[60:600:8, 150:1100:8]
+        if previous is None or np.count_nonzero(cv2.absdiff(previous, sample).max(axis=2) > 20) < 8:
+            previous = sample.copy()
+            continue
+        here, gap = fix.position, math.dist(fix.position, expected[:2])
+        ui.map_camera = (fix.camera + GotoController.CONE_OFFSET) % 360
+        if gap > 7.5:
+            target = tuple(e + (h - e) * 7. / gap for e, h in zip(expected[:2], here))
+            logger.info(f'T26: no pair after the circle, step from {here} to {target} for a closer look')
+            _step(ui, here, target)
+        else:
+            ui.camera_set(bearing(here, expected), threshold=10, trials=0)
+        return True
+    return False
+
+
+def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=None, pen=None, closer=False):
     hint = None
     for attempt in range(4):
         if budget.reached():
             break
         if rear_spec:
             point, aim = _observe(ui, expected, reference, rear_spec=rear_spec)
+            if point is None and aim is None and closer and not attempt and _closer_look(ui, rear_spec, expected):
+                # Live 10:55:26-29 12054: after a circle round the second Dulu (10 m from
+                # the pen) the strict observation found no pair and the round was dropped.
+                # One step back towards the last fix on a safe fresh frame, then the same
+                # strict reading again.
+                point, aim = _observe(ui, expected, reference, rear_spec=rear_spec)
             if point is None and aim is None:
                 return None
         else:
@@ -495,6 +538,14 @@ def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=Non
             delta = angle_diff(target, ui.map_camera)
             if 65 <= abs(delta) < 150 and delta * angle_diff(aim, ui.map_camera) > 0:
                 aim = target
+        if hint is not None and ui.map_camera is not None:
+            # Live 17:01:32-38 20004: the edge arrow said left, the expected spot said right;
+            # the camera swung 350 -> 26 -> 351 and never saw the Dulu. Keep sweeping the
+            # way the previous turn went instead of undoing it.
+            before = angle_diff(hint, ui.map_camera)
+            now = angle_diff(aim, ui.map_camera)
+            if before * now < 0 and abs(now) > 15.:
+                aim = (hint + (36. if before > 0 else -36.)) % 360.
         logger.info(f'T26: looking for the moving Dulu at {aim:.0f}°')
         # camera_set runs trials+1 iterations. Two consecutive 25° commands on delayed
         # video moved the camera from 22° through the target to 313°. Allow one per reading.
@@ -503,7 +554,7 @@ def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=Non
     return None
 
 
-def _lineup(here, animal, pen):
+def _lineup(here, animal, pen, *, tight=False):
     """Return a point behind the animal, following an arc when a direct move crosses its flight zone."""
     dx, dz = animal[0] - pen[0], animal[1] - pen[1]
     length = max(math.hypot(dx, dz), .01)
@@ -512,14 +563,20 @@ def _lineup(here, animal, pen):
     behind = rx * ux + rz * uz
     # A 1.7 m miss at 4 m sends the animal 23 degrees off course. In
     # PL12039 it veered left across the entrance on the third push.
-    if behind > 1 and abs(rx * uz - rz * ux) <= min(1.7, max(.8, .20 * behind)):
+    # Live 06:35-06:36 20002: within 8-14 m of the pen the 9 m circles alternated with short
+    # drives for 40 s, the Dulu slid round the pen and was lost at 7.9 m. Near the pen, accept
+    # a looser line and circle tighter so the push gets made.
+    close = tight and length <= 12.
+    if behind > 1 and abs(rx * uz - rz * ux) <= (min(2.5, max(1., .30 * behind)) if close
+                                                   else min(1.7, max(.8, .20 * behind))):
         return None
     # The 5.5 m rear approach made 12039's first animal flee before the player lined up.
     # Stay about 9 m away and advance in at most 45 degree arcs until directly behind it.
     current = bearing(animal, here)
     delta = angle_diff(bearing(pen, animal), current)
     angle = math.radians(current + max(-45., min(delta, 45.)))
-    return animal[0] + math.sin(angle) * 9, animal[1] + math.cos(angle) * 9
+    radius = 6.5 if close else 9.
+    return animal[0] + math.sin(angle) * radius, animal[1] + math.cos(angle) * radius
 
 
 def _rear_variants(animal, rear):
@@ -819,6 +876,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
     north = None
     circled = None
     hop = hopped = False
+    plain = not (reference or rear_plan or meadow or north or compass)
     if spawn[:2] == (-8.39, -481.398) and pen[:2] == (2.153, -492.812) and reference is not None:
         from tasks.explore.minigames.dulu_gate import north_aim, north_opening, north_pen, safe_step
 
@@ -843,7 +901,8 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             if animal is False:
                 return False
         if meadow or rear_plan or north or compass:
-            animal = _reacquire(ui, expected, budget, reference, rear_spec=meadow or north or compass or rear_plan[0])
+            animal = _reacquire(ui, expected, budget, reference, rear_spec=meadow or north or compass or rear_plan[0],
+                                **({'closer': True} if last_circle else {}))
             if not animal or budget.reached():
                 return False
         elif animal is None:
@@ -881,7 +940,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                     return False
                 hop = True
         aim = _entry_aim(animal, pen, props)
-        rear = _lineup(here, animal, aim)
+        rear = _lineup(here, animal, aim, tight=plain)
         if (rear and last is not None and not last_circle and reference is None and game_lang() == 'cn'
                 and spawn[:2] == (728.884, -78.418) and pen[:2] == (720.446, -110.24)):
             from tasks.explore.minigames.dulu_ridge import east_review, recover_first
@@ -914,7 +973,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                 logger.info(f'T26 pl=12054: align the first push with the northern gap, stop at {opening}')
         if bend:
             aim = bend
-            rear = _lineup(here, animal, aim)
+            rear = _lineup(here, animal, aim, tight=plain)
         reversing = rear is not None and last_circle and math.dist(rear, last) < 2.0
         if (north or compass) and reversing:
             # The old midpoint pushed inside the flight zone from the side.
@@ -938,7 +997,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                 return False if meadow else delivered()
             here, animal = ui.minimap.position, centred
             aim = _entry_aim(animal, pen, props)
-            rear = _lineup(here, animal, aim)
+            rear = _lineup(here, animal, aim, tight=plain)
             if meadow:
                 # 11:17:04: the fallback arc would have ended only 2.82 m
                 # from the animal. Never drive it sideways on an uncertain line.
