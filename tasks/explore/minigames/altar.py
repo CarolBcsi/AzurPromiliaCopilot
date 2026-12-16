@@ -1165,6 +1165,12 @@ def _chests_gone(ui, spec):
     for _ in ui.loop(skip_first=False, timeout=Timer(3., count=3)):
         if not ui.is_in_main() or getattr(ui.device.image, 'shape', None) != (720, 1280, 3):
             return False
+        # Only a read from the cluster centre can say "none left" (a far read sees no row either).
+        fix = ui.minimap.update(ui.device.image, rotation=False)
+        if (fix.position is None or fix.similarity < .68 or fix.inlier < .42
+                or math.dist(fix.position, centre[:2]) > 1.5):
+            empty = 0
+            continue
         rows = OCR_MG_INTERACT.detect_and_ocr(ui.device.image)
         empty = 0 if any('宝箱' in (r.ocr_text or '') for r in rows) else empty + 1
         if empty >= 2:
