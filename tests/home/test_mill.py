@@ -96,8 +96,9 @@ class TestPlan:
         assert [(c.recipe.cn, n) for c, n in plan] == [('金麦面粉', 30)]
 
     def test_live_run(self):
-        # 12-17 live: 2200 satiety, the table should hold 1800: 400 flours, the four of the first cards
-        plan = mill_plan(self.cards, rows=4, target=100, keep=100, satiety=400)
+        # 12-17 live: 2200 satiety, the kibo eat 1200 until the next feed (feed target 1800 less its 600 production
+        # buffer): 1000 flours allowed, the four rows of 100 take the first cards
+        plan = mill_plan(self.cards, rows=4, target=100, keep=100, satiety=1000)
         assert [n for _, n in plan] == [100] * 4
 
     def test_crop_short(self):

@@ -11,7 +11,7 @@ What to grind, row by row:
 2. HomeMill.Filler: whatever crops are left over, the flour that gains the most coin first.
 A crop is ground only above what is kept of it: HomeMill.CropReserve, what the dish of HomeCook needs, and every crop
 something is short of (the needs file, read by the farm) is not ground at all. The satiety the rows burn stays above
-what the table should hold (HomeFeed.feed_target).
+what the kibo eat until the next feed (HomeFeed.feed_target without its production buffer).
 
 The rows go one after the other: the task is back when the last one is done, or at the pace of Home when nothing is
 left to grind (the farm brings the next crops, Home calls the mill after a harvest).
@@ -25,7 +25,7 @@ from alasio.logger import logger
 from module.ocr.keyword import normalize
 from tasks.base.page import page_home_building, page_home_cook, page_home_produce
 from tasks.home.building import HomeBuildingList
-from tasks.home.feed import HomeFeed
+from tasks.home.feed import PRODUCTION_SATIETY_BUFFER, HomeFeed
 from tasks.home.keywords import HomeBuilding, HomeCooking, HomeFood, HomeProduct, HomeSellPrice
 from tasks.home.needs import needs_file, needs_ref, needs_save
 from tasks.home.panel import DISH_QUALITIES, OCR_PANEL_NAME, PANEL_QUEUE, ProductionPanel
@@ -318,7 +318,9 @@ class HomeMill(ProductionPanel, HomeBuildingList, HomeFeed):
         keep = {c.crop: conf.CropReserve + cook.get(c.recipe.materials[0].items[0], 0) for c in cards}
         blocked = other_needs(self.config) & {c.crop for c in cards}
         current, total = self.hub_satiety
-        satiety = max(current - self.feed_target(), 0) if total else None
+        # the table keeps what the kibo eat until the next feed; the production buffer of the feed target is for
+        # the buildings, the mill among them
+        satiety = max(current - max(self.feed_target() - PRODUCTION_SATIETY_BUFFER, 0), 0) if total else None
         logger.attr('MillSatiety', satiety)
         plan = mill_plan(cards, rows, target, keep, blocked=blocked, satiety=satiety, filler=conf.Filler)
         # the targets left once these rows are done; crops short of a target go to the farm
