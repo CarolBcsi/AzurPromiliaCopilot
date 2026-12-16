@@ -1268,6 +1268,26 @@ def _round_running(ui):
     return False
 
 
+def _pen_opening(spec, pen):
+    """The bearing of a pen's opening, half its width and the fence pieces round it.
+
+    Only for pens fenced with 6040801/6040810 (of T26 only 20004): their few long pieces leave one wide
+    gap, and a push from the fenced side circles the pen (live 18:06-18:08 20004, 114 s).
+    """
+    from tasks.map.resource.resource import bearing
+
+    pieces = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040801, 6040810, 6040808)]
+    pieces = [p for p in pieces if 1. <= math.dist(p, pen[:2]) <= 4.5]
+    if not spec.objects_by_spawner(6040801) or len(pieces) < 3:
+        return None
+    angles = sorted(bearing(pen[:2], p) for p in pieces)
+    gaps = [((angles[(i + 1) % len(angles)] - a) % 360, a) for i, a in enumerate(angles)]
+    width, start = max(gaps)
+    if width < 120:
+        return None
+    return (start + width / 2) % 360, width / 2, pieces
+
+
 def _real_minimap(ui):
     from tasks.map.minimap.minimap import MinimapTracker
 
@@ -1307,6 +1327,10 @@ def _herd_round(ui, spec, points, animals, params, total):
     pen = points['trigger']
     props = [spec.object_world_pos(o)[:2] for o in spec.objects_by_spawner(6040750, 6021850)]
     obstacles = props + [a[:2] for a in animals]
+    # Live 18:06:36-18:08:30 20004: its pen is fenced by 6040801/6040810 pieces, not 6040750, every
+    # push aimed at the centre and the third Dulu circled the pen for 114 s, 1.7 m off on the fenced
+    # side. The fences only steer the push round to the south-east opening; the order stays.
+    gate = _pen_opening(spec, pen)
     budget = Timer(float(params['gameDuration'])).start()
     ordered = _herd_order(animals, pen, props)
     first = None
@@ -1371,6 +1395,8 @@ def _herd_round(ui, spec, points, animals, params, total):
         delivered = lambda goal=i + 1: _herd_advanced(ui, goal, total)
         use_reference = i == 1 and total == 3 and spec.id in (12054, 20115) and game_lang() == 'cn'
         options = {'rear_plan': (spec, early)} if early else {}
+        if gate is not None:
+            options['gate'] = gate
         if i == 0 and spec.id == 20111 and total == 3 and game_lang() == 'cn' and ui._has_nav_context():
             options['meadow'] = spec
         if not drive_dulu(ui, animal, pen, budget=budget, delivered=delivered, props=props,

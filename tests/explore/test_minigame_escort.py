@@ -781,7 +781,7 @@ def test_t26_night_counter_uses_large_score_when_slash_blends_into_grass(monkeyp
     assert escort._herd_count(ui, 5) is None
 
 
-def _mock_drive(ui, animal, pen, *, budget, delivered, props, reference=None):
+def _mock_drive(ui, animal, pen, *, budget, delivered, props, reference=None, gate=None):
     ui.moves.append(pen)
     ui.minimap.position = pen[:2]
     return delivered()
@@ -1683,3 +1683,29 @@ def test_t26_broken_plan_waits_for_the_clock_then_claims(monkeypatch):
     ui.loop = lambda **kw: range(10)
     assert escort._herd_wait_out(ui, spec, 180.) == FAILED
     assert claimed == [False]
+
+
+def test_t26_20004_pen_opening_faces_south_east_and_steers_round_the_fence():
+    from tasks.explore.minigames.dulu import _gate_aim
+    from tasks.map.resource.resource import angle_diff, bearing
+
+    spec = minigame_spec(20004)
+    pen = spec.object_world_pos(spec.objects_by_tag('trigger')[0])
+    centre, half, pieces = escort._pen_opening(spec, pen)
+    assert abs(angle_diff(centre, 134.5)) < 3 and 85 < half < 100 and len(pieces) == 4
+    for pl in (20113, 12054):
+        other = minigame_spec(pl)
+        assert escort._pen_opening(other, other.object_world_pos(other.objects_by_tag('trigger')[0])) is None
+    gate = centre, half, pieces
+    # Live 18:07:49: from the east the push ran into the piece at 40 degrees.
+    east = (420.79, 1126.16)
+    aim = _gate_aim(east, pen, gate)
+    assert math.dist(aim, pen[:2]) < 2.5 and bearing(pen[:2], aim) > 100
+    # Live 18:07:56: on the fenced north side, go round towards the opening, never over the fence.
+    north = (412.41, 1128.32)
+    aim = _gate_aim(north, pen, gate)
+    assert 6 <= math.dist(aim, pen[:2]) <= 9 and 0 < angle_diff(bearing(pen[:2], aim), bearing(pen[:2], north)) <= 61
+    west = (406.6, 1124.7)
+    assert angle_diff(bearing(pen[:2], _gate_aim(west, pen, gate)), bearing(pen[:2], west)) < 0
+    assert _gate_aim((412.53, 1122.6), pen, gate) is None
+    assert _gate_aim(east, pen, None) is None
