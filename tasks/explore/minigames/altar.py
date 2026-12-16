@@ -28,6 +28,7 @@ from tasks.explore.minigames.data import (
 )
 from tasks.explore.minigames.solvers_extra import (
     T14_PILLAR_HAMILTONIAN,
+    T14_PILLAR_HAMILTONIAN_4,
     child_playable_spec,
     parse_t14_child_ids,
 )
@@ -839,7 +840,7 @@ def _rings_round(ui, spec, pos):
     return False
 
 
-def _rotary(ui, spec, pos, before, goals=()):
+def _rotary(ui, spec, pos, before, goals=(), path=T14_PILLAR_HAMILTONIAN):
     """Without a live response to a turn, never continue through the remaining combinations."""
     from tasks.explore.minigames.runner import OCR_MG_INTERACT
 
@@ -851,7 +852,7 @@ def _rotary(ui, spec, pos, before, goals=()):
         # 13:49:50 / 15:06 (mg-altar7) PL10217: after the first pillar locked, the second offered neither 调查 nor
         # rings. Let the caller go on to the child's sign instead of giving the challenge up.
         return 'unopened'
-    for layer in T14_PILLAR_HAMILTONIAN:
+    for layer in path:
         if not _press(ui, pos, RINGS, layer=layer):
             return FAILED
         # Either the controls leave and come back, or (PL10210 10:47 wave 7b) they stay while the layer
@@ -968,7 +969,9 @@ def _child(ui, child, before, goals=()):
         # 12:43 (wave 9): the child has two rotary pillars of one 列序 objective. When every state of the
         # nearer one leaves the counter unchanged, the other is turned through its own states.
         for obj in sorted(pillars, key=lambda p: math.hypot(p.dx, p.dz)):
-            result = _rotary(ui, child, child.object_world_pos(obj), before, goals if game_lang() == 'cn' else ())
+            path = T14_PILLAR_HAMILTONIAN_4 if obj.spawner == 6040900 else T14_PILLAR_HAMILTONIAN
+            result = _rotary(ui, child, child.object_world_pos(obj), before, goals if game_lang() == 'cn' else (),
+                             path=path)
             if result not in ('exhausted', 'locked', 'unopened'):
                 return result
             logger.info(f'T14 pl={child.id}: rotary pillar at {child.object_world_pos(obj)[:2]} {result}')
