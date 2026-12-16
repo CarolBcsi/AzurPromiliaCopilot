@@ -127,6 +127,9 @@ def plan_stages(stars, waits, team_level, three_stars=True, margin=LEVEL_MARGIN)
 class MainQuestClear(MainQuest, CombatTeam):
     # The stage of the fight, its card is clicked again when a fight comes back to the chapter page
     main_quest_code = None
+    # Auto battle of Chp.IV walks long between its waves and the damage counter is not read meanwhile (live 12-17:
+    # 4-7 to 4-10 left as stalled after 120 s while auto battle was winning); the stages give 6 minutes
+    combat_stall = 300
 
     def main_quest_team_level(self):
         """
@@ -190,13 +193,17 @@ class MainQuestClear(MainQuest, CombatTeam):
         Remember the stars of the cards on screen
         """
         stars = parse_stars(self.config.MainQuestClear.Stars)
+        waits = parse_waits(self.config.MainQuestClear.Waits)
         changed = False
         for code, card in cards.items():
-            if card.locked or MainQuestStage.find_code(code) is None:
+            stage = MainQuestStage.find_code(code)
+            if card.locked or stage is None:
                 continue
             if stars.get(code) != card.stars:
                 stars[code] = card.stars
                 changed = True
+            if card.stars >= len(stage.stars) and waits.pop(code, None) is not None:
+                self.config.MainQuestClear.Waits = dump_stars(waits)
         if changed:
             self.config.MainQuestClear.Stars = dump_stars(stars)
 
@@ -283,8 +290,12 @@ class MainQuestClear(MainQuest, CombatTeam):
             self.main_quest_running = False
             self.main_quest_code = None
         self.main_quest_leave()
-        if self.combat_defeated:
+        if self.combat_defeated and not self.combat_cleared_by_hand:
             return 'lost'
+        if self.combat_defeated:
+            # Won by hand, the stars are earned; the run with auto battle for the free chest did not finish (live
+            # 12-17: 4-7, its auto battle dealt no damage for 120 s). The chest stays for a later run of the player
+            logger.warning(f'{stage.code} was cleared by hand, its run with auto battle did not finish')
         after = self.main_quest_card(stage)
         stars = after.stars if after is not None else card.stars
         logger.info(f'{stage.code}: {card.stars} -> {stars} stars')
