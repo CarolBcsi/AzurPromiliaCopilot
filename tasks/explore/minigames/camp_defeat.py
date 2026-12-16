@@ -375,9 +375,12 @@ def _open_after(ui, spec, reward, bouts, deadline):
     state = chest_state(ui)
     logger.info(f'T12 pl={spec.id}: after {bouts} bouts no guard in view, at '
                 f'{None if here is None else round(math.dist(here, reward[:2]), 2)} m from the chest: {state}')
-    if here is None or math.dist(here, reward[:2]) > 1.8:
+    # 12-16 18:33:07 PL20316: the chest row showed with the fix 1.91 m off and the visit was left. The row is the
+    # game's own word that the chest is in reach
+    rows = ui.interact_rows(CHEST_INTERACTIONS)
+    if not rows and (here is None or math.dist(here, reward[:2]) > 1.8):
         return None
-    if ui.interact_rows(CHEST_INTERACTIONS):
+    if rows:
         if ui.interact_until_gone(CHEST_INTERACTIONS, wait=2., settle=.6):
             logger.info(f'T12 pl={spec.id}: chest opened after {bouts} bouts')
             ui.chest_count += 1

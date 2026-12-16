@@ -368,10 +368,9 @@ def nest_jump_return(ui, spec, fix, target, point, obstacles, groups):
     logger.info(f'T29 pl=11020: approach nest via the jump from {lip} to {bank}')
     takeoff = _steps(ui, spec, walk, start, lip, False, deadline)
     if isinstance(takeoff, str):
-        # 12-15 19:04: the steps to the lip ended 1.6 m short ('gap'), before any jump: the claim may take the
-        # route's own link instead (stronghold._claim). Every other refusal stays a failure
+        # 12-15 19:04: the steps to the lip ended 1.6 m short ('gap'), before any jump: the claim takes the route's
+        # own link instead (stronghold._claim)
         if takeoff == FAILED:
-            ui._mg_nest_link = (lip, bank, y)
             return NO_JUMP
         return takeoff
     if not ui.nav_flight_clear_of_gates(spec.plane, takeoff.position, bank):

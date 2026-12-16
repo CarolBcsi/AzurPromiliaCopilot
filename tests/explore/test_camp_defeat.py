@@ -342,3 +342,16 @@ def test_a_chase_down_to_another_layer_flies_back_to_the_chest(monkeypatch):
         position=where['p'], camera=90., similarity=.95, inlier=.7, local=True, plane=spec.plane))
     assert _run(*camp) == DONE
     assert [c.kwargs['allow_fly'] for c in ui._mg_move_to.call_args_list[:2]] == [False, True]
+
+
+@pytest.mark.parametrize('rows', [1, 0])
+def test_pl20316_a_chest_row_in_view_opens_it_whatever_the_fix_says(monkeypatch, rows):
+    # 12-16 18:33:07: '开启宝箱' showed with the settled fix 1.91 m off the chest, and the visit was left.
+    camp = _camp(monkeypatch, pl=20316, chest=lambda bouts: ChestState(rows, 4, False))
+    ui, spec, roster, reward, guard = camp
+    off = (reward[0] + 1.91, reward[1])
+    ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
+        position=off, camera=90., similarity=.95, inlier=.7, local=True, plane=spec.plane))
+    result = camp_defeat._open_after(ui, spec, reward, 2, time.monotonic() + 60.)
+    assert result == (DONE if rows else None)
+    assert ui.interact_until_gone.called == bool(rows)
