@@ -3,7 +3,7 @@ from alasio.testing.screenshot import image
 from assets.codex.shop.asset import SHOP_BUY
 from assets.shop.world.asset import WORLD_SHOP_UNI
 from tasks.base.page import page_codex_shop, page_main, page_world_shop
-from tasks.shop.keywords import Shop_1000, Shop_1110, Shop_1211, Shop_1212, ShopGoods
+from tasks.shop.keywords import Shop_1000, Shop_1110, Shop_1211, Shop_1212, Shop_130200, ShopGoods
 from tasks.shop.special import SPECIAL_GRID, SPECIAL_PANEL
 from tasks.shop.world import WORLD_NPCS, WorldShop
 
@@ -48,6 +48,13 @@ class TestPage:
     def test_fruit(self, main: WorldShop):
         assert main.ui_get_current_page() == page_world_shop
         assert cards(main, Shop_1000) == [(1000001 + i, 5, 200) for i in range(5)]
+
+    @image('shop/world_books.webp')
+    def test_books(self, main: WorldShop):
+        # 伊冬书铺: three lore books, the first two names cut with ...
+        assert main.ui_get_current_page() == page_world_shop
+        assert main.world_shop_balance() == 1_000_000
+        assert (1302003, 1) in lefts(main, Shop_130200)
 
     @image('shop/world_traveller_forge_sold.webp')
     def test_traveller_sold(self, main: WorldShop):

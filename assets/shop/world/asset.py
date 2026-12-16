@@ -23,6 +23,10 @@ WORLD_SHOP_CHECK = Asset(
             frame=3, area=(240, 104, 352, 137), color=(107, 107, 102)
             # source='~VillageFruit_open.webp'
         ),
+        Template(
+            frame=4, area=(240, 104, 352, 137), color=(106, 121, 110)
+            # source='~books_open.webp'
+        ),
     )
 )
 # An NPC shop of the world, its X at the top right (MENU_CLOSE fails its colour over the scene behind)

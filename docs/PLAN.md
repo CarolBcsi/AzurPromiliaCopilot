@@ -62,6 +62,7 @@ APC 是一个标准的 Alasio Mod：打开任务开关后，从启动游戏开�
 | KiboCodex | 奇波图鉴：每周逐页读星临图志，记录已收集的奇波，供孵化、换蛋、星结使用 | ✓ 实机（92/215） |
 | Shop | 商店：资源交换（危机讨伐、日渡尘影）、星轨兑换（星辉重聚、星轨回归）、闪亮奇珍；抽卡券最先，闪亮奇珍紧随抽卡券后兑换每周 2,000 家园硬币免费「原初水滴」（秘虹晶与其他商城绝不买体力），ALAS 风格筛选（价值类别优先于周期，闪亮奇珍及同类商品先清永久限购再买周期材料）；闪亮奇珍每周最多 5 万硬币（抽卡券除外），留 2 万；复用整页 OCR、跳过非目标卡片与无效尾段提速 | ✓ 实机（12-03 五个商店各买一轮，余额与计划一致；12-04 无可买时空跑两次；12-05 优先级与 OCR/拖拽提速重构、补齐闪亮奇珍每周免费原初水滴） |
 | SpecialExchange | 特殊兑换：夏露露村村长，精致的贝壳按价值换（星赐礼盒 > 装备 > 回响 > 灵粹 > 蛋，图鉴缺少的蛋优先），每周一 | 步行、打开、面板 ✓ 实机（第一轮）；新规则待实机（默认关闭） |
+| WorldShop | 大世界商店：新芽山谷 / 弗利斯城镇商店、两位云游商人（百炼 / 杂货）、夏露露村水果摊、伊冬书铺，尤尼按价值买限购商品（星赐礼盒 > 奇波养成 > 灵粹 > 家园缺口材料 > 计划缺口经验 > 星结卡），保留养成 7 天所需尤尼，每天 | ✓ 实机 12-17（新芽 / 弗利斯两家城镇商店与两位云游商人实买 285,100 尤尼，复跑按记录跳过已售罄的店；书铺、水果摊打开 / 关闭；默认关闭） |
 
 任务优先级：`RestartDevice > RestartGame > Redeem > Freebies > Home > HomeCook > HomeHatch > HomeProduce > Planner > KiboPlanner > Grow > Weekly > Crisis > Dungeon > Abyss > WorldFight > KiboCatch > KiboCodex > Shop > SpecialExchange > KiboDuel > DailyQuest > BattlePass > StoryQuest > Explore > Gather > Chest > ParticleFarm > Stroll > DataUpdate`（工具 DeviceCheck 只从工具页启动）。
 产生任务进度的任务（战斗、家园）结束时会唤起 DailyQuest 与 BattlePass 领取。

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from functools import cached_property
 
 from alasio.base.scheduler.task_entry import alasio_task
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.shop.world.asset import WORLD_SHOP_CHECK, WORLD_SHOP_UNI
@@ -83,6 +84,8 @@ WORLD_NPCS = (
 APPROACH = 3.5
 APPROACH_TURNS = (0, 90, -90)
 APPROACH_STOP = 1.6
+# Walks up to an NPC whose shop did not open
+OPEN_TRIES = 3
 # The tabs of a shop group of two shops under the title, from the left: 百炼 and 杂货 of the 云游商店
 WORLD_TABS = (
     ClickButton((226, 132, 290, 156), name='WORLD_TAB_1'),
@@ -155,22 +158,32 @@ class WorldShopUI(ShopClerk, WorldInteract, World):
             in: Any
             out: the shop page, or page_main if the NPC was not reached
         """
-        row = self.world_shop_approach(npc)
-        if row is None:
-            logger.warning(f'World shop: no {npc.interaction.cn} row next to {npc}')
-            return False
-        # at once, the row goes away if the character drifts on
-        self.device.click(row)
-        for _ in self.loop(timeout=15):
-            if self.appear(WORLD_SHOP_CHECK):
-                self.shop_settle(SPECIAL_GRID)
-                return True
-            if not self.is_in_main():
-                self.ui_additional()
-                continue
-            row = self.world_shop_row(npc)
-            if row is not None:
-                self.click_interval(row, interval=3)
+        for _ in range(OPEN_TRIES):
+            row = self.world_shop_approach(npc)
+            if row is None:
+                break
+            # at once, the row goes away if the character drifts on. The tap walks the character up to the NPC
+            # first, the shop opens a few seconds after it (live: 4 s), the row is gone meanwhile
+            self.device.click(row)
+            self.interval_reset(row)
+            gone = Timer(6, count=12).start()
+            for _ in self.loop(timeout=15):
+                if self.appear(WORLD_SHOP_CHECK):
+                    self.shop_settle(SPECIAL_GRID)
+                    return True
+                if not self.is_in_main():
+                    gone.reset()
+                    self.ui_additional()
+                    continue
+                row = self.world_shop_row(npc)
+                if row is not None:
+                    gone.reset()
+                    self.click_interval(row, interval=3)
+                    continue
+                if gone.reached():
+                    # out of range again (live 弗利斯: the row went away after the tap, no shop), walk up again
+                    logger.info(f'World shop: the row of {npc} went away, approach again')
+                    break
         logger.warning(f'World shop: {npc} did not open its shop')
         return False
 
