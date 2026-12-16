@@ -288,8 +288,10 @@ def _waterfall_guards(ui, spec, cage, engaged, timeout):
             stamp, prior_z, prior_frame = last
             if frame == prior_frame:
                 return
-            if (now - stamp <= 3.5 and prior_z < cage[1] and z - prior_z >= .8
-                    and z >= cage[1] - 4.25 and abs(x - cage[0]) <= 3.):
+            # 14:50:20: the remaining guard stood by the cage, the fight stepped towards it and this ended the
+            # rescue at the cage itself. Only a lunge carrying on past the cage, towards the gorge, stops it.
+            if (now - stamp <= 3.5 and prior_z < cage[1] + 1.5 <= z and z - prior_z >= .8
+                    and abs(x - cage[0]) <= 3.):
                 raise _CageBoundary
         last = now, z, frame
 

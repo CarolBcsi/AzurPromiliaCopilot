@@ -54,12 +54,13 @@ def test_20401_stops_at_boundary_and_never_restarts_fight(waterfall, bad, return
 
     def fight(**kw):
         assert kw == {'timeout': 80 if returning else 140, 'provoke': not returning, 'shiny_action': 'abort'}
+        # 14:50:20: stepping towards the cage is the fight; only a lunge carrying on past it stops.
         if bad == 'chase':
-            ui.step((-120.89, 151.10))
-            ui.step((-120.11, 152.06))
+            ui.step((-120.89, 155.20))
+            ui.step((-120.11, 156.30))
         elif bad == 'sparse':
-            ui.step((-119.99, 145.23))
-            ui.step((-120.92, 150.44), dt=1.9)
+            ui.step((-119.99, 155.00))
+            ui.step((-120.92, 156.10), dt=1.9)
         elif bad == 'gorge':
             ui.step((-124.32, 162.07), guards=True)
         elif bad == 'distant':
@@ -154,12 +155,16 @@ def test_20401_observer_is_local_to_this_cn_encounter(waterfall, monkeypatch, ca
     assert ui.minimap.observer is old
 
 
-@pytest.mark.parametrize('bad', ['lost_hud', 'global'])
+@pytest.mark.parametrize('bad', ['lost_hud', 'global', 'approach'])
 def test_20401_cut_in_or_unconfident_fix_keeps_the_fight(waterfall, bad):
     ui, spec, cage = waterfall
 
     def fight(**kw):
-        if bad == 'lost_hud':
+        if bad == 'approach':
+            # 14:50:20: stepping towards a guard by the cage, south of it.
+            ui.step((-120.89, 151.10))
+            ui.step((-120.11, 152.06))
+        elif bad == 'lost_hud':
             ui.rescue = False
             ui.step(ui.here)
         else:
