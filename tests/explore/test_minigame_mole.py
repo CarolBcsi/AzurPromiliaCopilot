@@ -229,6 +229,19 @@ def test_a_strike_scored_from_farther_lets_the_next_runs_stop_shorter(monkeypatc
     assert stops[0] == mole.STOP_SHORT and stops[-1] == mole.STOP_MAX
 
 
+def test_a_lead_that_scores_from_farther_runs_at_farther_moles(monkeypatch):
+    ui, spec, holes, fix = _playback(monkeypatch, [0, 0, 1, 1, 1, 1])
+    catalogue = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]
+    far = (mole_stance.REACH + 1., catalogue[1], (700, 300), 680)
+    near = (4., holes[0], (600, 380), 576)
+    readings = iter([[near], [far], [far], [far]])
+    monkeypatch.setattr(mole, 'visible_moles', lambda *a: next(readings, []))
+    assert mole._play(ui, spec, catalogue) == FAILED
+    # The first strike scored from 4 m at the look: runs stop 2 m short, a mole 7.3 m off is in reach
+    dists = [c.args[2] for c in mole.run_and_strike.call_args_list]
+    assert dists[0] == 4. and dists[-1] == mole_stance.REACH + 1.
+
+
 def test_every_hole_competes_for_a_question_before_reach_is_applied(monkeypatch):
     ui, spec, holes, fix = _playback(monkeypatch, [0] * 2, [None] * 2)
     catalogue = [spec.object_world_pos(o) for o in spec.objects_by_tag('hole')]

@@ -765,7 +765,10 @@ def _rounds(ui, spec, holes, stance, pace):
         # 20267 07:10 and 09:17: a question over the hole 9 m off, in line with a near hole, was read for the near
         # one while the far hole was left out of the reading; the run met the decoy at the near hole (-2). Every
         # hole in view competes for a question mark, only then the ones out of reach are dropped.
-        moles = [m for m in visible_moles(image, fix.position, camera, holes, floor) if m[0] <= REACH]
+        # The run covers the same metres whatever the stop: a lead that scored from 2 m off reaches moles 7.5 m away
+        # (20:09 turn: 16 of 18 swings scored, 5-7 moles in reach a round; 12056's hole 9 m off showed 5 times)
+        moles = [m for m in visible_moles(image, fix.position, camera, holes, floor)
+                 if m[0] <= REACH - STOP_SHORT + reach.stop]
         pace.add(now)
         if moles:
             # A mole shows for 1-2 s: a reading older than 1 s is not run at. 12056 18:42:49-50 lost a mole 2.5 m
