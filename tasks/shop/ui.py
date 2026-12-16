@@ -306,6 +306,11 @@ class PanelGrid(ShopGrid):
     def limits(self, box, card):
         return [(card[0] + 8, box[1] + 104, card[2] - 8, box[1] + 134)]
 
+    def state(self, box, card):
+        # 售罄 and the time to the refresh over the picture of a card sold out until its refresh (the NPC shops of
+        # the world, live 2026-12-17); a permanent limit sold out leaves the grid
+        return card[0] + 8, box[1] + 40, card[2] - 8, box[1] + 100
+
     def price(self, box, card):
         return card[0] + 8, box[1] + 150, card[2] - 8, box[1] + 180
 

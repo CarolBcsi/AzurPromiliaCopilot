@@ -76,3 +76,24 @@ SpecialExchange:
     ShellReserve:
       value: 0
       range: 0~99999
+
+# The NPC shops of the world that sell for 尤尼 (tasks/shop/world.py): what to buy, in this order. Materials and
+# experience are bought only for a need of the homestead or the growth plan (tasks/shop/world_plan.py)
+WorldShop:
+  args:
+    Filter:
+      dt: filter-order
+      value: gacha
+      option: [ gacha ]
+    UniReserve:
+      value: 0
+      range: 0~99999999
+
+# 尤尼 spent in the world NPC shops today
+WorldShopSpent:
+  parent: DashboardAmount
+  dashboard_color: "#c9c9c9"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"

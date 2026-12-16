@@ -226,6 +226,11 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "shop.SchedulerSpecialExchange"
     SpecialExchange: "shop.SpecialExchange"
 
+    # ----- WorldShop -----
+    # Scheduler: "alasio.SchedulerU04"
+    WorldShop: "shop.WorldShop"
+    WorldShopSpent: "shop.WorldShopSpent"
+
     """
     ========== nav: story ==========
     """

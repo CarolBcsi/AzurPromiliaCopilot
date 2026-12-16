@@ -176,3 +176,7 @@ class TaskEntryGenerated(AlasioScheduler):
     def WorldFight(self):
         from tasks.combat.world_fight import WorldFight
         WorldFight(config=self.config, device=self.device).run()
+
+    def WorldShop(self):
+        from tasks.shop.world import WorldShop
+        WorldShop(config=self.config, device=self.device).run()

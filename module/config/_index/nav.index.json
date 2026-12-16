@@ -468,6 +468,13 @@
         "zh-CN": "特殊兑换",
         "en-US": "Special Exchange"
       }
+    },
+    "card-WorldShop-WorldShop": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "大世界商店",
+        "en-US": "World Shops"
+      }
     }
   },
   "story": {

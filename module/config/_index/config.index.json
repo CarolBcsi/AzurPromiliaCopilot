@@ -102,7 +102,7 @@
       "shop/shop_i18n.json"
     ],
     "config": {
-      "task": ["Shop", "SpecialExchange"],
+      "task": ["Shop", "SpecialExchange", "WorldShop"],
       "group": []
     }
   },

@@ -11,7 +11,7 @@ from alasio.logger import logger
 LANGS = ('zh-CN', 'en-US')
 ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI']
 # Groups of the shops with the class filter of tasks/shop/planner.py, and the names of the classes
-SHOP_FILTER_GROUPS = ('ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'SpecialExchange')
+SHOP_FILTER_GROUPS = ('ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'SpecialExchange', 'WorldShop')
 SHOP_FILTER_I18N = {
     'gacha': ('抽卡券（忆痕）', 'Gacha tickets'),
     'stamina': ('体力药水（原初水滴，仅闪亮奇珍）', 'Stamina potion (原初水滴, Shiny Shop only)'),
@@ -28,6 +28,7 @@ SHOP_FILTER_I18N = {
     'buildings': ('家园建筑（图腾）', 'Home buildings'),
     'books': ('书籍', 'Books'),
     'currency': ('尤尼', 'Uni'),
+    'home': ('家园材料（只买家园缺的：建材、月麻、食材）', 'Homestead materials (only what the homestead lacks)'),
 }
 
 
@@ -175,9 +176,10 @@ class Generator(IndexGenerator):
 
     @args_yaml_postprocess('shop')
     def shop_options(cls, data):
-        from tasks.shop.planner import FILTER_DEFAULT, FILTER_OPTIONS, SHINY_FILTER_DEFAULT
+        from tasks.shop.planner import FILTER_DEFAULT, FILTER_OPTIONS, SHINY_FILTER_DEFAULT, WORLD_FILTER_DEFAULT
+        defaults = {'ShopShiny': SHINY_FILTER_DEFAULT, 'WorldShop': WORLD_FILTER_DEFAULT}
         for group in SHOP_FILTER_GROUPS:
-            default = SHINY_FILTER_DEFAULT if group == 'ShopShiny' else FILTER_DEFAULT
+            default = defaults.get(group, FILTER_DEFAULT)
             data = deep_set(data, keys=f'{group}.args.Filter.option', value=list(FILTER_OPTIONS))
             data = deep_set(data, keys=f'{group}.args.Filter.value', value=default)
         return data
