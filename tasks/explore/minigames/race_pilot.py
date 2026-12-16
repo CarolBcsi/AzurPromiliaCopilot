@@ -417,6 +417,11 @@ class Pilot:
     VIEW_GAIN = 1.3
     # Largest push off the view the mount follows
     BANK = 110.
+    # Circling within ORBIT metres for ORBIT_TIME seconds: fly out to LEAVE metres, LEAVE_TIME at most
+    ORBIT = 14.
+    ORBIT_TIME = 8.
+    LEAVE = 22.
+    LEAVE_TIME = 4.
     # How far past the seed's height a vertical escape goes, metres
     ESCAPE_HEIGHT = 5.
     # Longest release to slow down inside the turning circle, seconds
@@ -456,6 +461,9 @@ class Pilot:
         self.last = None
         self.picked = None
         self.view = None
+        # Since when inside ORBIT of the seed, and since when flying out of it
+        self.circling = None
+        self.leaving = None
         # Frames since the counter was read
         self.unread = 0
 
@@ -480,6 +488,7 @@ class Pilot:
         self.escapes = []
         self.escape = None
         self.detour = []
+        self.circling = self.leaving = None
         return True
 
     def _counter_due(self, planar):
@@ -517,6 +526,32 @@ class Pilot:
         self.stick.release()
         self._set_vertical(0)
 
+    def _leave_orbit(self, planar, now):
+        """
+        PL12061 12:51:01-12:52:13: round orb 1 at 6-12 m for 70 s, every view turn onto it followed
+        by the mount's own circle, the orb on the left again a second later. Inside ORBIT metres for
+        ORBIT_TIME seconds, fly straight out to LEAVE metres, then come in from there along the view.
+
+        Returns:
+            bool: If leaving now
+        """
+        if self.leaving is not None:
+            if planar < self.LEAVE and now - self.leaving < self.LEAVE_TIME:
+                return True
+            self.leaving = self.circling = None
+            return False
+        if planar > self.ORBIT or planar < 4.:
+            # Out of it, or over the seed fixing the height
+            self.circling = None
+            return False
+        if self.circling is None:
+            self.circling = now
+        if now - self.circling > self.ORBIT_TIME:
+            logger.info(f'T02: circling seed {self.index + 1} for {now - self.circling:.0f}s, flying out')
+            self.leaving = now
+            return True
+        return False
+
     def _marker_camera(self, here, seed, marker, camera):
         """
         The view's yaw from where the seed's marker sits on screen, the camera CAMERA_BACK behind the
@@ -526,7 +561,10 @@ class Pilot:
         Returns:
             float | None: Yaw in degrees, None unless the marker is in view well in front
         """
-        if marker.edge is not None or marker.metres is None or math.dist(here, seed[:2]) < 2.5:
+        # Off the middle the game draws the marker on its edge ring before the seed leaves the view:
+        # PL20116 12:47-12:49 read x 1000-1050 for a seed further out and circled orb 2 for 3 minutes
+        if (marker.edge is not None or marker.metres is None or abs(marker.x - 640) > 300
+                or math.dist(here, seed[:2]) < 2.5):
             return None
         yaw = camera
         for _ in range(4):
@@ -914,8 +952,13 @@ class Pilot:
             rise = seed[2] - self.altitude.height
             steer = self._escape_rise(here, seed, rise, now)
             escaping = self.escape is not None and now < self.escape[0] and bool(self.escape[1])
-            turned = self._turn_view(here, seed, camera, now)
-            mode = self._steer_planar(here, seed, rise, now) + ('+view' if turned else '')
+            if self._leave_orbit(planar, now):
+                # Straight on along the view, out of the circle
+                self._steer(self.stick.camera, run=True)
+                mode = 'leave'
+            else:
+                turned = self._turn_view(here, seed, camera, now)
+                mode = self._steer_planar(here, seed, rise, now) + ('+view' if turned else '')
             self._steer_vertical(steer, hold=escaping, near=planar < self.NEAR)
             logger.info(f'T02 pilot {self.index}/{total} dt={dt:.2f} P={here} h={planar:.1f}m '
                         f'y={self.altitude.height:.1f} rise={rise:+.1f} '

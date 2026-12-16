@@ -436,3 +436,18 @@ def test_marker_readings_learn_a_fast_climb():
     # 13 m up in that second, not 6.5: the seed is now 7 m above
     altitude.measure(seed, 10., Marker(640, 180, 12), 10.)
     assert altitude.height > start + 9. and altitude.climb > 8.
+
+
+def test_pilot_flies_out_of_a_circle_round_the_seed(clock):
+    # PL12061 12:51:01-12:52:13 and PL20116 12:47-12:49: round the seed at 6-12 m for minutes
+    rider = Rider(clock, 12061)
+    pilot = Pilot(rider.ui, rider.course, Timer(80.).start(), rider)
+    assert not any(pilot._leave_orbit(9., t) for t in (0., 3., 6.))
+    # Over the seed fixing the height is not circling
+    assert not pilot._leave_orbit(2., 7.)
+    assert not any(pilot._leave_orbit(9., t) for t in (8., 12., 16.))
+    assert pilot._leave_orbit(10., 17.)
+    assert pilot._leave_orbit(15., 18.)
+    # Out at LEAVE metres, or after LEAVE_TIME, it comes back in
+    assert not pilot._leave_orbit(23., 19.)
+    assert pilot.circling is None and pilot.leaving is None
