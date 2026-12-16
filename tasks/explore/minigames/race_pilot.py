@@ -420,6 +420,8 @@ class Pilot:
     # Circling within ORBIT metres for ORBIT_TIME seconds: fly out to LEAVE metres, LEAVE_TIME at most
     ORBIT = 14.
     ORBIT_TIME = 8.
+    # Slower than this is not going round the seed, m/s
+    ORBIT_SPEED = 2.5
     LEAVE = 22.
     LEAVE_TIME = 4.
     # Off the line to the seed by more than TURN_SLOW degrees within TURN_NEAR metres: turn slowly
@@ -529,7 +531,7 @@ class Pilot:
         self.stick.release()
         self._set_vertical(0)
 
-    def _leave_orbit(self, planar, now):
+    def _leave_orbit(self, planar, now, speed=None):
         """
         PL12061 12:51:01-12:52:13: round orb 1 at 6-12 m for 70 s, every view turn onto it followed
         by the mount's own circle, the orb on the left again a second later. Inside ORBIT metres for
@@ -543,8 +545,10 @@ class Pilot:
                 return True
             self.leaving = self.circling = None
             return False
-        if planar > self.ORBIT or planar < 4.:
-            # Out of it, or over the seed fixing the height
+        if planar > self.ORBIT or planar < 4. or self.detour or (speed is not None and speed < self.ORBIT_SPEED):
+            # Out of it, over the seed fixing the height, or not going round it at all: PL10053
+            # 21:38:07-13 stood against a rock 9 m from orb 3, planned the way round, and this flew it
+            # out instead. Pressed against something is a stall, the escape and its way round take it.
             self.circling = None
             return False
         if self.circling is None:
@@ -781,20 +785,34 @@ class Pilot:
             self.detour.pop(0)
         return self.detour[0] if self.detour else seed[:2]
 
+    def _walk(self):
+        nav_walk = getattr(self.ui, 'nav_walk', None)
+        if not callable(nav_walk):
+            return None
+        try:
+            return nav_walk(getattr(self.ui.minimap, 'plane', None))
+        except Exception as e:
+            logger.warning(f'T02: no walk grid: {e}')
+            return None
+
+    def _line_blocked(self, here, seed):
+        """If the walk grid has an obstacle on the straight line to the seed"""
+        walk = self._walk()
+        if walk is None:
+            return False
+        try:
+            return bool(walk.line(here, seed[:2]).is_blocked)
+        except Exception as e:
+            logger.warning(f'T02: no grid line: {e}')
+            return False
+
     def _plan_detour(self, here, seed):
         """
         PL10041 17:31:48-32:41: stuck 50 s at the fallen trunk 12 m before orb 7. The walk grid has the
         way: along the water channel under the trunk, (-56.0,-361.2) and (-55.8,-359.7). Low seeds by
         an obstacle follow the planned ground or water way at the seed's height.
         """
-        nav_walk = getattr(self.ui, 'nav_walk', None)
-        if not callable(nav_walk):
-            return False
-        try:
-            walk = nav_walk(getattr(self.ui.minimap, 'plane', None))
-        except Exception as e:
-            logger.warning(f'T02: no walk grid for a detour: {e}')
-            return False
+        walk = self._walk()
         if walk is None:
             return False
         path = walk.plan(here, seed[:2])
@@ -826,6 +844,10 @@ class Pilot:
             # between orb 6 and 7 never came, 2 minutes against it.
             towards = 1 if rise >= 0 else -1
             self.escapes = [(0, 0.), 'detour', (towards, 0.), (-towards, 0.), (0, 70.), (0, -70.)]
+            if self._line_blocked(here, seed):
+                # The walk grid knows the obstacle: back off along its way round at once, not after
+                # pressing into it again (PL10053 21:38:07-10, a rock 9 m before orb 3)
+                self.escapes = ['detour', (0, 0.), *self.escapes[2:]]
         step = self.escapes.pop(0)
         if step == 'detour':
             if self._plan_detour(here, seed):
@@ -976,7 +998,7 @@ class Pilot:
             rise = seed[2] - self.altitude.height
             steer = self._escape_rise(here, seed, rise, now)
             escaping = self.escape is not None and now < self.escape[0] and bool(self.escape[1])
-            if self._leave_orbit(planar, now):
+            if self._leave_orbit(planar, now, math.hypot(*self.velocity)):
                 # Straight on along the view, out of the circle
                 self._steer(self.stick.camera, run=True)
                 mode = 'leave'
