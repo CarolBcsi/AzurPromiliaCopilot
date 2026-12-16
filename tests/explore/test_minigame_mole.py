@@ -34,6 +34,8 @@ def _session(monkeypatch, pl=12055):
     ui.minimap = SimpleNamespace(update=lambda *a, **k: SimpleNamespace(
         position=spec.pos[:2], similarity=.96, inlier=.67))
     monkeypatch.setattr(runner, 'find_safe_interact_row', lambda *a, **kw: ('阅读', 'sign'))
+    # The lead swap reads the HUD portraits: its own tests below
+    monkeypatch.setattr(mole, '_lead_swap', lambda ui, spec: None)
     return ui, spec
 
 
@@ -794,3 +796,24 @@ def test_a_round_keeps_the_best_score_of_its_stance():
     ui._mole_best = 1
     mole._remember_stance(ui, spec, record, planned)
     assert record.data == {'20015': {'476.7,628.6,116': 2}}
+
+
+def test_side_faces_tell_the_lead_and_the_swap_comes_back(monkeypatch):
+    """12-16: 兰香子 led with 末音 (slot 1) and 莉莉 (slot 3) at the side; 末音 leads the round, slot 2 after."""
+    spec = minigame_spec(20505)
+    ui = SimpleNamespace(device=SimpleNamespace(image=np.zeros((720, 1280, 3), np.uint8)),
+                         team_side_slots=lambda: [1, 3], team_active_slot=lambda sides: 2,
+                         team_active_set=Mock(return_value=True), is_in_main=lambda: True)
+    monkeypatch.setattr(mole, '_side_members', lambda image, roster: ['末音', None])
+    monkeypatch.setattr(mole, '_round_hud', lambda ui, spec: False)
+    assert mole._lead_swap(ui, spec) == 2
+    ui.team_active_set.assert_called_once_with(1)
+    mole._lead_back(ui, spec, 2)
+    assert ui.team_active_set.call_args.args == (2,)
+    # 末音 not at the side (it leads, or is not in the squad): nothing swapped, nothing to restore
+    ui.team_active_set.reset_mock()
+    monkeypatch.setattr(mole, '_side_members', lambda image, roster: ['兰香子', None])
+    assert mole._lead_swap(ui, spec) is None
+    mole._lead_back(ui, spec, None)
+    ui.team_active_set.assert_not_called()
+

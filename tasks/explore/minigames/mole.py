@@ -4,6 +4,7 @@ The reading is in mole_sight (question mark, the mound under it, the one hole th
 run to a mole in mole_stance. A decoy sapling has no question mark and costs 2 points: it is never a target.
 """
 import math
+from functools import lru_cache
 import re
 import time
 
@@ -355,6 +356,9 @@ def wait_mole_end(ui, spec):
         if getattr(ui, '_mole_follower', False) and ui.is_in_main():
             ui.follower_set(True)
             ui._mole_follower = False
+        if getattr(ui, '_mole_lead', None) is not None and ui.is_in_main():
+            ui.team_active_set(ui._mole_lead)
+            ui._mole_lead = None
 
 
 def _wait_result(ui, spec):
@@ -891,11 +895,104 @@ def observe_mole(ui, spec):
     follower = ui.follower_state() == 'out'
     if follower:
         ui.follower_set(False)
+    lead = _lead_swap(ui, spec)
     try:
         return _read_and_play(ui, spec, sign, holes)
     finally:
         if follower:
             _follower_back(ui, spec)
+        _lead_back(ui, spec, lead)
+
+
+# The lead played in a round: 末音's single sword against 兰香子's reaching ice shades, which met decoys beside
+# the mole (12056 22:19). The coordinator compares their decoy counts; None plays whoever leads.
+MOLE_LEAD = '末音'
+# The side portraits of the world HUD, top and bottom, read by their colours against the battle HUD portraits of
+# the owned characters in the kit table: on the 12-16 recordings the right member scored .62-.93 and led the next
+# by .1 or more, except 莉莉 and 枫糖 (both fair-haired, .02 apart): those read as nobody
+SIDE_FACES = ((1150, 175, 1210, 228), (1150, 245, 1210, 298))
+FACE_MIN, FACE_MARGIN = .6, .08
+
+
+def _face_hist(bgr, mask=None):
+    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+    hist = cv2.calcHist([hsv], [0, 1], mask, [18, 8], [0, 180, 0, 256])
+    cv2.normalize(hist, hist)
+    return hist
+
+
+@lru_cache(maxsize=1)
+def _faces():
+    from tasks.combat.keywords.classes import CharacterKit
+    import tasks.combat.keywords.kit  # noqa: F401
+
+    out = {}
+    for kit in CharacterKit.instances.values():
+        if not kit.portraits:
+            continue
+        icon = cv2.imread(kit.portraits[0][1], cv2.IMREAD_UNCHANGED)
+        if icon is None or icon.shape[2] != 4:
+            continue
+        # The head and shoulders, as the HUD shows them
+        icon = icon[:80]
+        out[kit.cn] = _face_hist(icon[:, :, :3], (icon[:, :, 3] > 128).astype(np.uint8))
+    return out
+
+
+def _side_members(image, roster=None):
+    """
+    Args:
+        roster: Names of the characters owned (TeamSet's team file), None for every kit
+
+    Returns:
+        list[str | None]: Names of the side members, top to bottom, None where no face stands out
+    """
+    faces = {name: face for name, face in _faces().items() if roster is None or name in roster}
+    out = []
+    for x1, y1, x2, y2 in SIDE_FACES:
+        hist = _face_hist(cv2.cvtColor(np.ascontiguousarray(image[y1:y2, x1:x2]), cv2.COLOR_RGB2BGR))
+        scores = sorted(((cv2.compareHist(hist, face, cv2.HISTCMP_CORREL), name)
+                         for name, face in faces.items()), reverse=True)
+        top = scores[0] if scores else (0., None)
+        second = scores[1][0] if len(scores) > 1 else 0.
+        out.append(top[1] if top[0] >= FACE_MIN and top[0] - second >= FACE_MARGIN else None)
+    return out
+
+
+def _lead_swap(ui, spec):
+    """
+    Put MOLE_LEAD on the field with its side portrait, no preset changed.
+
+    Returns:
+        int | None: The slot that led before, to go back to after the round, None if nothing was swapped
+    """
+    if MOLE_LEAD is None:
+        return None
+    sides = ui.team_side_slots()
+    name = getattr(getattr(ui, 'config', None), 'config_name', None)
+    team = ConfigFile(name, 'team').load() if isinstance(name, str) else {}
+    roster = [n for n, level in (team.get('roster') or {}).items() if level > 1] or None
+    names = _side_members(ui.device.image, roster)
+    active = ui.team_active_slot(sides)
+    logger.info(f'T24 pl={spec.id}: side members {names} in slots {sides}, slot {active} leads')
+    if MOLE_LEAD not in names or active is None:
+        return None
+    slot = sides[names.index(MOLE_LEAD)]
+    if slot is None or not ui.team_active_set(slot):
+        return None
+    logger.info(f'T24 pl={spec.id}: {MOLE_LEAD} (slot {slot}) leads the round instead of slot {active}')
+    return active
+
+
+def _lead_back(ui, spec, previous):
+    """The slot that led before the round, now or after the round's result."""
+    if previous is None:
+        return
+    if ui.is_in_main() and not _round_hud(ui, spec):
+        ui.team_active_set(previous)
+        ui._mole_lead = None
+    else:
+        ui._mole_lead = previous
 
 
 def _follower_back(ui, spec):
