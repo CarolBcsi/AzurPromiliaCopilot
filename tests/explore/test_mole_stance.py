@@ -161,7 +161,7 @@ def test_stance_watches_the_holes_a_learnt_reach_can_strike(monkeypatch, pl, lea
     spec = minigame_spec(pl)
     holes = [spec.object_world_pos(o) for o in spec.objects_by_spawner(6040770)]
     sign = spec.object_world_pos(spec.objects_by_spawner(6040761)[0])
-    stance.stance_for.cache_clear()
+    stance.stance_options.cache_clear()
     planned = stance.stance_for(spec.plane, tuple(sign), tuple(tuple(h) for h in holes))
     assert planned is not None and len(planned.watched) >= least
     near = stance.plan_stance(walk_module.load_walk(spec.plane), sign, holes)
@@ -169,3 +169,19 @@ def test_stance_watches_the_holes_a_learnt_reach_can_strike(monkeypatch, pl, lea
         # 20015 22:23: the 7.3 m plan with as many holes looked into crates, the 6 m one had scored
         assert planned == near
     assert all(math.dist(planned.point, h[:2]) <= stance.FAR_LEARNT for h in planned.watched)
+
+
+def test_the_stance_that_scored_best_live_is_played():
+    """20015 22:23: the 7.3 m stance looked into crates and scored 0, the 6 m one had scored 2."""
+    spec = minigame_spec(12056)
+    holes = tuple(tuple(spec.object_world_pos(o)) for o in spec.objects_by_spawner(6040770))
+    sign = tuple(spec.object_world_pos(spec.objects_by_spawner(6040761)[0]))
+    options = stance.stance_options(spec.plane, sign, holes)
+    assert len(options) == 2 and len(options[0].watched) > len(options[1].watched)
+    # The plan's preference first, untried or scoring alike
+    assert stance.stance_for(spec.plane, sign, holes) == options[0]
+    first, second = (stance.stance_key(o) for o in options)
+    assert stance.stance_for(spec.plane, sign, holes, {first: 3, second: 3}) == options[0]
+    # The other one once it has scored more
+    assert stance.stance_for(spec.plane, sign, holes, {first: 2, second: 4}) == options[1]
+    assert stance.stance_for(spec.plane, sign, holes, {second: 1}) == options[1]

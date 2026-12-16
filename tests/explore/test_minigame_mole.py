@@ -761,6 +761,7 @@ def test_round_frames_search_plates_every_2_s_and_hold_the_fix_while_still(monke
     assert len(searched) == 3
     assert len(updates) == 4
     assert any('12 frames read in median' in t and 'screenshots median' in t for t in seen)
+    assert any('swings 0 hit, 0 missed, 0 decoy; 0 runs found the question gone' in t for t in seen)
 
 
 def test_an_input_drops_the_held_fix(monkeypatch):
@@ -771,3 +772,25 @@ def test_an_input_drops_the_held_fix(monkeypatch):
     # A strike on frame 0 (its look reads the minimap too), the next frame reads it again; frame 2 holds it
     assert mole.run_and_strike.call_count == 2
     assert len(updates) >= 5
+
+
+def test_a_round_keeps_the_best_score_of_its_stance():
+    class _File:
+        data = {}
+
+        def load(self):
+            return self.data
+
+        def save(self, data):
+            self.data = data
+
+    record = _File()
+    spec = minigame_spec(20015)
+    planned = mole_stance.Stance(point=(476.73, 628.58), camera=116., floor=0., watched=())
+    ui = SimpleNamespace(_mole_best=2)
+    mole._remember_stance(ui, spec, record, planned)
+    assert record.data == {'20015': {'476.7,628.6,116': 2}}
+    # A lower round leaves the best; a decoy at the end does not lower it (the best is kept while playing)
+    ui._mole_best = 1
+    mole._remember_stance(ui, spec, record, planned)
+    assert record.data == {'20015': {'476.7,628.6,116': 2}}

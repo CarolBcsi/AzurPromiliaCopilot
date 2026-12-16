@@ -29,6 +29,7 @@ from assets.explore.mole.asset import (
 )
 from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
+from module.config.config_file import ConfigFile
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FIGHT_LOCKON, KIBO_GUARD_HUD
@@ -38,7 +39,7 @@ from tasks.explore.minigames.cloud_readings import StableDigits
 from tasks.kibo.plate import kibo_plates
 from tasks.explore.minigames.mole_sight import question_left, screen_angle, visible_moles
 from tasks.explore.minigames.mole_stance import (
-    REACH, STOP_MAX, STOP_SHORT, run_and_strike, run_pulse, stance_for, strike_tap)
+    REACH, STOP_MAX, STOP_SHORT, run_and_strike, run_pulse, stance_for, stance_key, strike_tap)
 from tasks.map.control.state import MOUNT_AREA
 from tasks.map.control.waypoint import GotoController
 from tasks.map.resource.resource import angle_diff, bearing
@@ -550,6 +551,8 @@ class _Pace:
         self.spec = spec
         self.capture = []
         self.read = []
+        # Swings that scored, met nothing, hit a decoy; runs that found the question gone
+        self.hits = self.misses = self.decoys = self.gone = 0
 
     def frames(self, loop):
         """`loop` with the time between the end of one frame and the start of the next recorded."""
@@ -576,6 +579,8 @@ class _Pace:
         capture = self._summary(self.capture) if self.capture else '-'
         logger.info(f'T24 pl={self.spec.id}: {len(self.read)} frames read in {self._summary(self.read)}; '
                     f'screenshots {capture}')
+        logger.info(f'T24 pl={self.spec.id}: swings {self.hits} hit, {self.misses} missed, {self.decoys} decoy; '
+                    f'{self.gone} runs found the question gone')
 
 
 def _play(ui, spec, holes, stance=None):
@@ -740,6 +745,11 @@ def _rounds(ui, spec, holes, stance, pace):
             # A decoy hit takes 2 points off. Two equal readings in a row move the score either way.
             if previous == ('score', current):
                 logger.info(f'T24 pl={spec.id}: score {score} -> {current}/{goal}')
+                ui._mole_best = max(getattr(ui, '_mole_best', 0), current)
+                if current > score:
+                    pace.hits += 1
+                else:
+                    pace.decoys += 1
                 ui.device.stuck_record_clear()
                 if struck is not None and current > score and reach.hit(struck[2]):
                     logger.info(f'T24 pl={spec.id}: scored from {struck[2]:.1f}m, runs stop {reach.stop:.1f}m short')
@@ -757,6 +767,7 @@ def _rounds(ui, spec, holes, stance, pace):
             if now - struck[0] < .8:
                 continue
             logger.info(f'T24 pl={spec.id}: no point for the strike at {struck[1][:2]}')
+            pace.misses += 1
             if reach.miss(struck[2], struck[3]):
                 logger.info(f'T24 pl={spec.id}: two misses on a seen question, runs stop {reach.stop:.1f}m short')
             struck = None
@@ -796,6 +807,7 @@ def _rounds(ui, spec, holes, stance, pace):
             fix_due = 0.
             gone, facing, gap, seen = _look_before_tap(ui, spec, hole, mesh)
             if gone:
+                pace.gone += 1
                 continue
             strike_tap(ui.device, facing)
             struck = time.monotonic(), hole, gap, seen
@@ -895,11 +907,33 @@ def _follower_back(ui, spec):
         ui._mole_follower = True
 
 
+def _stance_record(ui):
+    """config/<name>.mole_stance.json: the best score each stance reached, {"20015": {"476.7,628.6,116": 2}}"""
+    name = getattr(getattr(ui, 'config', None), 'config_name', None)
+    return ConfigFile(name, 'mole_stance') if isinstance(name, str) else None
+
+
+def _remember_stance(ui, spec, record, stance):
+    """Keep the best score a stance reached in a round, decoy losses at the end left out."""
+    best = getattr(ui, '_mole_best', 0)
+    if record is None or stance is None:
+        return
+    data = record.load()
+    scores = data.setdefault(str(spec.id), {})
+    key = stance_key(stance)
+    if best > scores.get(key, -1):
+        scores[key] = best
+        record.save(data)
+        logger.info(f'T24 pl={spec.id}: stance {key} reached {best}')
+
+
 def _read_and_play(ui, spec, sign, holes):
     from tasks.explore.minigames.runner import find_safe_interact_row
 
     positions = [spec.object_world_pos(o) for o in holes]
-    stance = stance_for(spec.plane, tuple(sign), tuple(positions)) if ui._has_nav_context() else None
+    record = _stance_record(ui)
+    scores = record.load().get(str(spec.id), {}) if record is not None else {}
+    stance = stance_for(spec.plane, tuple(sign), tuple(positions), scores) if ui._has_nav_context() else None
     if stance is None:
         stopped = _face_field(ui, sign, positions)
         if stopped:
@@ -969,8 +1003,10 @@ def _read_and_play(ui, spec, sign, holes):
         if frames >= 2 and _round_hud(ui, spec):
             # A mole shows its question for about 2 s: read every 0.1 s, not the default 0.3 s
             ui.device.screenshot_interval_set(.1)
+            ui._mole_best = 0
             try:
                 return _play(ui, spec, positions, stance)
             finally:
                 ui.device.screenshot_interval_set()
+                _remember_stance(ui, spec, record, stance)
     return SKIP if blocked else FAILED

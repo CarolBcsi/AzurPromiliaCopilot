@@ -169,16 +169,44 @@ def plan_stance(walk, start, holes, step=.5, reach=10., far=FAR):
 
 
 @lru_cache(maxsize=8)
-def stance_for(plane, start, holes):
-    """Plan once per challenge: the navmesh and the catalogue do not change during a round."""
+def stance_options(plane, start, holes):
+    """
+    The stances worth playing from, planned once per challenge (the navmesh and the catalogue do not change), the
+    one the plan prefers first: the 7.3 m plan where it watches more holes than the 6 m one.
+    """
     from tasks.map.route.walk import load_walk
 
     walk = load_walk(plane)
     near = plan_stance(walk, start, list(holes))
     longer = plan_stance(walk, start, list(holes), far=FAR_LEARNT)
-    if longer is not None and (near is None or len(longer.watched) > len(near.watched)):
-        return longer
-    return near
+    options = [s for s in (near, longer) if s is not None]
+    if near is not None and longer is not None:
+        if longer == near:
+            options = [near]
+        elif len(longer.watched) > len(near.watched):
+            options = [longer, near]
+    return tuple(options)
+
+
+def stance_key(stance):
+    return f'{stance.point[0]:.1f},{stance.point[1]:.1f},{stance.camera:.0f}'
+
+
+def stance_for(plane, start, holes, scores=None):
+    """
+    The stance to play from: the one that scored best live (`scores`: best score by stance_key), the plan's
+    preference until another one has scored more. 22:23 the 7.3 m stance at 20015 looked into crates the navmesh
+    does not have and scored 0 where the 6 m one had scored 2.
+    """
+    options = stance_options(plane, start, holes)
+    if not options:
+        return None
+    scores = scores or {}
+    best = options[0]
+    for option in options[1:]:
+        if scores.get(stance_key(option), -1) > scores.get(stance_key(best), -1):
+            best = option
+    return best
 
 
 def run_press(dist, stop=STOP_SHORT):
