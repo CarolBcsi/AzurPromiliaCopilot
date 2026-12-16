@@ -165,3 +165,22 @@ def test_20090_far_remaining_spawn_does_not_authorise_a_ridge_crossing(monkeypat
     assert ui._mg_move_to.call_count == 2
     ui.field_fight.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+
+@pytest.mark.parametrize('result', ['win', 'avoid'])
+def test_an_attacker_at_the_nest_after_all_groups_is_fought_then_claimed(monkeypatch, result):
+    # PL20091 12-16 20:31:53: 3/3, back at the nest an attacker engaged and the claim was left.
+    from tasks.explore.minigames import stronghold_edge
+
+    ui, spec, fix, _ = _scene(monkeypatch)
+    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
+    ui.loop.side_effect = lambda **kw: range(12)
+    claims = iter([FAILED, 'done'])
+    monkeypatch.setattr(stronghold, '_claim', Mock(side_effect=lambda *a: next(claims)))
+    monkeypatch.setattr(stronghold, '_combat', lambda ui: True)
+    bout = Mock(return_value=result)
+    monkeypatch.setattr(stronghold_edge, 'guard_bout', bout)
+    assert stronghold.clear_stronghold(ui, spec) == ('done' if result == 'win' else SKIP)
+    bout.assert_called_once()
+    assert stronghold._claim.call_count == (2 if result == 'win' else 1)

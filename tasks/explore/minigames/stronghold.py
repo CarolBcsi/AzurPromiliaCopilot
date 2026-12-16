@@ -37,6 +37,8 @@ PAUSE_FRAMES = 3
 # PL20092 12-16 16:31:54: the third 24 s bout ended at combo 471, 171k damage, the squad at full HP, and the old
 # three-bout bound left the visit. That many of them don't count toward that bound
 LIVE_BOUTS = 6
+# Bouts at the nest against an attacker that stops the claim once every group is cleared
+CLAIM_FIGHTS = 2
 OCR_STRONGHOLD_GROUPS = Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS')
 OCR_STRONGHOLD_TREASURE = Ocr((138, 279, 180, 305), name='OCR_STRONGHOLD_TREASURE')
 
@@ -485,7 +487,7 @@ def _claim(ui, spec, target, groups):
             return FAILED
     landing_check = None
     if spec.id == 11020 and game_lang() == 'cn':
-        from tasks.explore.minigames.stronghold_return import NO_JUMP, check_landing, nest_jump_return
+        from tasks.explore.minigames.stronghold_return import LANDING_M, NO_JUMP, check_landing, nest_jump_return
 
         crossed = nest_jump_return(ui, spec, fix, target, point, obstacles, groups)
         if crossed in (NO_JUMP, FAILED, None):
@@ -499,7 +501,9 @@ def _claim(ui, spec, target, groups):
                 # was refused on a fix 0.3 m off its start, as each earlier run on another of its checks. Take the
                 # arrival's own route, then the short step on the nest to the standing point
                 logger.info('T29 pl=11020: verified jump not taken, the route to the nest with its link jump')
-                ui._mg_move_to(spec.plane, point, threshold=1.5, speed='run', allow_fly=False, timeout=20.)
+                # 20:33:46: the link landed at (119.3, -358.4), 1.46 m from the standing point, and the run on to it
+                # left the nest again. Arrive on the landing (LANDING_M), only the short walk follows on the nest
+                ui._mg_move_to(spec.plane, point, threshold=LANDING_M, speed='run', allow_fly=False, timeout=20.)
                 if _position(ui, spec, target, obstacles) is None and ui.is_in_main() and not _combat(ui):
                     ui._mg_move_to(spec.plane, point, threshold=.5, speed='walk', allow_fly=False, timeout=6.)
                 if _position(ui, spec, target, obstacles) is not None:
@@ -906,6 +910,7 @@ def _clear_stronghold(ui, spec):
     high = -1
     bouts = 0
     live = 0
+    claims = 0
     reviewed = False
     local_review = False
     glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
@@ -1009,7 +1014,20 @@ def _clear_stronghold(ui, spec):
             if (spec.id == 20320 and game_lang() == 'cn'
                     and not _rock_reward_approach(ui, spec, target, deadline)):
                 return FAILED
-            return _claim(ui, spec, target, len(guards))
+            claimed = _claim(ui, spec, target, len(guards))
+            if claimed == FAILED and claims < CLAIM_FIGHTS and ui.is_in_main() and _combat(ui):
+                # PL20091 12-16 20:31:53: 3/3, back at the nest an attacker engaged and the claim was left. Fight
+                # it under the bout's own protections, then claim again
+                claims += 1
+                logger.info(f'T29 pl={spec.id}: all groups cleared, fighting an attacker at the nest before the claim')
+                result = guard_bout(ui, spec, timeout=30.)
+                if result in ('shiny', 'shiny_starlink', 'avoid'):
+                    return SKIP
+                if result not in ('win', 'none', 'timeout'):
+                    return FAILED
+                previous = None
+                continue
+            return claimed
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or fix.plane != spec.plane or not fix.local
                 or fix.similarity < .68 or fix.inlier < .42):
