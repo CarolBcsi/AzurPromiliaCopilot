@@ -1055,3 +1055,41 @@ def test_t02_clock_wait_stops_when_the_race_ends():
     ui._mg_is_challenge_hud.return_value = False
     spec = minigame_spec(10107)
     assert not WAIT_CLOCK(ui, spec, race.Course.from_spec(spec))
+
+
+def _sign_ui(*, fighting, special=None, squad=True):
+    ui = MagicMock()
+    ui.loop = lambda **kwargs: iter(range(4))
+    ui.is_in_main.return_value = True
+    ui.appear.return_value = False
+    ui._mg_is_challenge_hud.return_value = False
+    ui.field_special_kibo.return_value = special
+    ui.is_field_combat.return_value = fighting
+    ui.is_auto_fighting.return_value = False
+    ui.is_combo.return_value = False
+    ui._mg_combat_squad_enabled.return_value = squad
+    ui._mg_team_combat = False
+    ui._mg_team_ready.return_value = True
+    ui.field_fight.return_value = 'win'
+    return ui
+
+
+def test_t02_sign_fight_answers_enemies_with_the_combat_squad(monkeypatch):
+    # PL12061 19:37:59-38:04: enemies engaged by the sign and the walk to it timed out
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: [])
+    monkeypatch.setattr(race, '_active', lambda ui: False)
+    ui = _sign_ui(fighting=True)
+    assert race._sign_fight(ui, minigame_spec(12061))
+    ui._mg_team_set.return_value.team_combat.assert_called_once_with(True)
+    ui.field_fight.assert_called_once_with(timeout=90, provoke=False, shiny_action='abort')
+    assert ui._mg_team_combat is True
+
+
+@pytest.mark.parametrize('fighting,special', [(False, None), (True, 'special')])
+def test_t02_sign_fight_leaves_quiet_signs_and_special_kibo_alone(monkeypatch, fighting, special):
+    monkeypatch.setattr('tasks.combat.enemy.enemy_bars', lambda image: [])
+    monkeypatch.setattr(race, '_active', lambda ui: False)
+    ui = _sign_ui(fighting=fighting, special=special)
+    assert not race._sign_fight(ui, minigame_spec(12061))
+    ui.field_fight.assert_not_called()
+    ui._mg_team_set.assert_not_called()
