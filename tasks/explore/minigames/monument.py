@@ -506,8 +506,8 @@ class MonumentSquare:
         offset = gap_stance(ui.minimap.position, step, self.tablets, self.raised)
         if offset and actions == PUSH:
             # 01:56:02: in the slot the 推动 row was on screen 0.22 m from the 28° pose, at 36° off the axis.
-            # The push snaps to the nearest axis (45° boundaries): accept 38° there.
-            step = {**step, 'cone': 38}
+            # The push snaps to the nearest axis (45° boundaries): accept 42° there (21:03:28: 38.6° with the row up).
+            step = {**step, 'cone': 42}
         if offset and click and actions == PUSH:
             # Enter the slot from its open mouth, straight along it, never across a stone's corner.
             mouth = slot_mouth(step, offset)

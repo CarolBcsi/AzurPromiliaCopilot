@@ -230,8 +230,10 @@ class _CagePursuit:
             # 14:12:20 (frames 20399_141143_cl watch_5861387826/88473) and 14:09:18: an ultimate's full-screen
             # cut-in hides the HUD for a second. It is part of the fight, not a reason to leave it.
             return False
+        # 21:05:45 (frames 20398_210523_cl, a plain fight on foot): is_mounted read a skill effect as the saddle
+        # and ended the rescue. A fight is never on a mount; only a flight is a reason here.
         reason = ('deadline' if stamp >= self.deadline else 'popup' if ui.appear(POPUP_CONFIRM)
-                  else 'mounted' if ui.is_mounted() else 'flying' if ui.is_flying()
+                  else 'flying' if ui.is_flying()
                   else 'special kibo' if _protected(ui) else 'close wild kibo plate' if _close_plate(image) else None)
         if reason:
             logger.info(f'T28 pl={self.spec.id}: cage fight vetoed: {reason}')
