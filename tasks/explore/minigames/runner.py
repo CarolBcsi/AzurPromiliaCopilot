@@ -200,6 +200,12 @@ MINIGAME_FIGHT_TYPES = (3, 12, 13, 23, 28, 29)
 
 
 def minigame_has_fight(spec: Optional[MinigameSpec]) -> bool:
+    if spec is not None and spec.type == 14:
+        # A T14 altar with a 击败守卫怪物 child (two 99010 guard groups) fights; the combat squad goes in first.
+        from tasks.explore.minigames.solvers_extra import child_playable_spec, parse_t14_child_ids
+
+        children = (child_playable_spec(spec, cid) for cid in parse_t14_child_ids(spec))
+        return any(c is not None and c.objects_by_spawner(99010) for c in children)
     if spec is None or spec.type not in MINIGAME_FIGHT_TYPES:
         return False
     if spec.type == 13:

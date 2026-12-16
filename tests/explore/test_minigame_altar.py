@@ -245,11 +245,13 @@ def test_t14_guard_child_investigates_once_then_fights_and_looks_round(monkeypat
     """05:55 (mg-altar7) PL10216: 调查 woke the guards; fight there, look round, then walk to each spot."""
     spec = minigame_spec(10194)
     child = child_playable_spec(spec, 10216)
-    ui = _guard_ui(monkeypatch, spec, [_row('调查')], [])
+    rows = [[_row('调查')]]
+    ui = _guard_ui(monkeypatch, spec, rows, [])
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: rows[0] if not ui.clicks else [])
     assert altar._child(ui, child, 0) == DONE
     assert ui.clicks == ['调查']
     sign, spots = _spots(child)
-    assert ui.moves == [sign, *spots]
+    assert ui.moves == [sign, sign, spots[0], sign, spots[1], sign]
     assert ui.field_fight.call_count == 3
     ui.field_fight.assert_called_with(timeout=90, provoke=True, shiny_action='abort')
     assert ui.joystick.camera_turn.call_count == 12
@@ -259,10 +261,21 @@ def test_t14_guard_child_fights_again_while_a_guard_is_in_view(monkeypatch):
     spec = minigame_spec(10194)
     child = child_playable_spec(spec, 10216)
     ui = _guard_ui(monkeypatch, spec, [_row('调查')], [0, 0, 1], bars=[[], [1]])
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [] if ui.clicks else [_row('调查')])
     assert altar._child(ui, child, 0) == DONE
     assert ui.field_fight.call_count == 2
     sign, spots = _spots(child)
-    assert ui.moves == [sign, spots[0]]
+    assert ui.moves == [sign, sign, spots[0]]
+
+
+def test_t14_guard_child_wakes_reset_guards_again(monkeypatch):
+    """08:03-08:05 (mg-altar7) PL12064: after the fight the sign offered 调查 again; wake them again (<= 3)."""
+    spec = minigame_spec(12062)
+    child = child_playable_spec(spec, 12064)
+    ui = _guard_ui(monkeypatch, spec, [_row('调查')], [])
+    assert altar._child(ui, child, 1) == DONE
+    assert ui.clicks == ['调查'] * 4
+    assert ui.field_fight.call_count == 6
 
 
 def test_t14_guard_child_stops_once_the_counter_moves(monkeypatch):

@@ -784,8 +784,8 @@ def _guard_child(ui, child, before, goals):
     # the walk to the second spot (a ledge 3 m up) fell off the shelf. Fight where the guards come; when the
     # screen is empty, look round in four quarter turns before walking to a spot.
     spots = sorted(groups, key=lambda g: math.dist(g[:2], sign[:2]))
-    walks = 0
-    deadline = time.monotonic() + 180.
+    walks = wakes = 0
+    deadline = time.monotonic() + 240.
     while time.monotonic() < deadline:
         if _count(ui, wait=1.5, goals=goals) == before + 1:
             return DONE
@@ -801,6 +801,15 @@ def _guard_child(ui, child, before, goals):
             return FAILED
         if _guard_in_view(ui):
             continue
+        # 08:03-08:05 (mg-altar7) PL12064: the Lv.70 squad hurt a Lv.46 厄卒, the fight ended on an empty screen,
+        # and the sign offered 调查 again (the guards had reset). Wake them again, up to three times.
+        if wakes < 3:
+            _walk(ui, child, sign, radius=1.4)
+            ui._mg_face_nearby(sign)
+            if _investigate(ui, child, sign):
+                wakes += 1
+                logger.info(f'T14 pl={child.id}: the guards reset, investigating again ({wakes})')
+                continue
         if walks >= len(spots):
             break
         spot = spots[walks]
