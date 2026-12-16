@@ -22,9 +22,10 @@ from tasks.map.control.waypoint import MotionModel
 # A hole to watch from the stance: close enough to reach within the time left after the second sighting,
 # inside the view and with its question mark clear of the character
 NEAR, FAR = 1.8, 6.
-# A strike leaves after the first reading (a frame every ~0.5 s) and runs 4.25 m/s; the taps of a run to a mole
-# 6.5 m away land about 1.5 s after it shows, a 2 s mole farther off is gone (12055 10:05:40, 7.2 m: MISS)
-REACH = 5.5
+# A strike leaves after the first reading and runs 4.25 m/s with a dash; a 2 s mole 7.2 m off was gone
+# (12055 10:05:40, MISS). 20505 09:09: the stance watched two holes at 5.9 and 6.2 m, their moles showed four times
+# in 25 s and were never run at under the 5.5 m used then; the strikes from 4.5-5.3 m scored at 20267.
+REACH = 6.3
 # 12055 09:14 stood 0.6 m from the stance: the 2 m hole it watched moved from 31 to 43 deg off the camera, out of
 # view. Watch holes from 2.5 m on, where 0.45 m moves a hole by 10 deg at most.
 WATCH = 2.5
@@ -182,6 +183,7 @@ def run_and_strike(device, heading, dist, taps=1):
         device:
         heading: Screen angle of the joystick, degrees
         dist: Metres to the mole
+        taps: 0 to stop after the run, for a look before `strike_tap`
     """
     touch = TouchBuilder(device, contact=CONTACT_JOYSTICK)
     press = run_press(dist)
@@ -203,6 +205,14 @@ def run_and_strike(device, heading, dist, taps=1):
         touch.up(contact=0).commit().wait(160)
     touch.send()
     device.stuck_record_clear()
+
+
+def strike_tap(device):
+    """The normal attack, once."""
+    touch = TouchBuilder(device, contact=0)
+    touch.down(*FIGHT_ATTACK).commit().wait(40)
+    touch.up().commit().wait(160)
+    touch.send()
 
 
 def run_pulse(device, heading, dist):
