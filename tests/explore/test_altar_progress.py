@@ -188,7 +188,17 @@ def test_combined_rotary_count_does_not_identify_which_pillar_was_repaired(monke
     rows = [_row('完成列序石柱修复石柱1/2'), _row('击败守卫怪物修复石柱1/1')]
     assert altar.repair_progress(rows, altar.repair_goals(spec)) == (2, {0})
     monkeypatch.setattr(altar.OCR_ALTAR_GOALS, 'detect_and_ocr', lambda _: rows)
+    # 17:19 (mg-altar7): the twin 列序 children are tried, the later first; neither repairs here, so the visit fails
+    tried = []
+    def count(*a, completed=None, **k):
+        if completed is not None:
+            completed.add(0)
+        return 2
+
+    monkeypatch.setattr(altar, '_count', count)
+    monkeypatch.setattr(altar, '_child', lambda ui_, child, *a: tried.append(child.id) or FAILED)
     assert ui.solve_t14_altar(spec) == FAILED
+    assert tried == [10218, 10217]
     assert not ui.clicks
     ui.field_fight.assert_not_called()
     ui._mg_claim_all_rewards.assert_not_called()
@@ -228,14 +238,26 @@ def test_10194_does_not_merge_overlapping_or_conflicting_rows(monkeypatch, bad):
     assert altar.repair_progress(rows, goals) is None
 
 
-def test_10194_single_completed_rotary_row_never_authorises_a_blind_resume(monkeypatch):
+def test_10194_twin_rotary_rows_try_the_unconfirmed_child(monkeypatch):
     spec = minigame_spec(10194)
     ui = _ui(spec)
     monkeypatch.setattr(altar.OCR_ALTAR_GOALS, 'detect_and_ocr', lambda _: _rotary_rows(1, 0, 1))
-    assert ui.solve_t14_altar(spec) == FAILED
-    assert len(ui.moves) == 1 and not ui.clicks
+    # the twin that repairs ends at 3/3 and the parent's 获取 follows
+    counts = iter([2, 2, 2, 3, 3])
+
+    def count(*a, completed=None, **k):
+        if completed is not None:
+            completed.add(0)
+        return next(counts, 3)
+
+    monkeypatch.setattr(altar, '_count', count)
+    tried = []
+    monkeypatch.setattr(altar, '_child', lambda ui_, child, *a: tried.append(child.id) or DONE)
+    monkeypatch.setattr(OCR_MG_INTERACT, 'detect_and_ocr', lambda _: [_row('获取')])
+    assert ui.solve_t14_altar(spec) == DONE
+    assert tried == [10218]
+    assert ui.clicks == ['获取']
     ui.field_fight.assert_not_called()
-    ui._mg_claim_all_rewards.assert_not_called()
 
 
 def test_10194_rotary_checks_parent_progress_after_a_turn(monkeypatch):
