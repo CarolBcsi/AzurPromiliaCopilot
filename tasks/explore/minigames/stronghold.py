@@ -488,23 +488,20 @@ def _claim(ui, spec, target, groups):
         from tasks.explore.minigames.stronghold_return import NO_JUMP, check_landing, nest_jump_return
 
         crossed = nest_jump_return(ui, spec, fix, target, point, obstacles, groups)
-        if crossed == NO_JUMP:
+        if crossed in (NO_JUMP, FAILED, None):
             crossed = FAILED
-            if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not _combat(ui):
-                # 12-15 19:04: the verified jump's steps ended 1.6 m short of its lip ('gap 1.623'), group cleared.
-                # The route's own link jump reached the nest at 03:37 and at 11:53 (that run then carried on off the
-                # branch): walk the route to the standing point at walking pace and let the claim check it
-                logger.info('T29 pl=11020: verified jump not taken, taking the link to the nest')
-                link = getattr(ui, '_mg_nest_link', None)
-                if link is not None:
-                    # 12-16 09:26: a plain walk to the standing point plans no jump and stuck under the branch 2 m
-                    # short. Walk to the link's lip, take the link itself, then walk on to the standing point
-                    lip, bank, y = link
-                    ui._mg_move_to(spec.plane, (lip[0], lip[1], y), threshold=.5, speed='walk', allow_fly=False,
-                                   timeout=8.)
-                    if ui.is_in_main() and not _combat(ui):
-                        logger.info(f'T29 pl=11020: link {ui.nav_link("jump", lip, bank)}')
-                ui._mg_move_to(spec.plane, point, threshold=.65, speed='walk', allow_fly=False, timeout=15.)
+            here = ui.minimap.update(ui.device.image, rotation=False).position
+            # On the nest already (a landing beside the egg) the verified path's own step stands: no run off the branch
+            if (ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not _combat(ui)
+                    and here is not None and math.dist(here, point[:2]) > 3.):
+                # 12-16 18:21:26: from 16 m the run to the nest planned the route's link jump (2.2 m, +1.4 m) and
+                # landed at (118.6, -358.1) beside the egg; walking pace plans no jump. 18:22:12 the verified jump
+                # was refused on a fix 0.3 m off its start, as each earlier run on another of its checks. Take the
+                # arrival's own route, then the short step on the nest to the standing point
+                logger.info('T29 pl=11020: verified jump not taken, the route to the nest with its link jump')
+                ui._mg_move_to(spec.plane, point, threshold=1.5, speed='run', allow_fly=False, timeout=20.)
+                if _position(ui, spec, target, obstacles) is None and ui.is_in_main() and not _combat(ui):
+                    ui._mg_move_to(spec.plane, point, threshold=.5, speed='walk', allow_fly=False, timeout=6.)
                 if _position(ui, spec, target, obstacles) is not None:
                     crossed = 'arrive'
         if crossed in (FAILED, SKIP):
@@ -747,10 +744,18 @@ def _rock_reward_approach(ui, spec, target, deadline):
     return time.monotonic() < deadline
 
 
-def _fight_on(ui):
-    """A fresh screenshot still shows the fight: field combat or a combo with an enemy bar."""
+def _fight_on(ui, bars=True):
+    """
+    A fresh screenshot still shows the fight: field combat or a combo with an enemy bar.
+
+    Args:
+        bars (bool): Require an enemy bar too. Without, field combat, a combo or an enemy bar each is enough
+    """
     ui.device.screenshot()
-    return bool((ui.is_field_combat() or ui.is_combo()) and enemy_bars(ui.device.image))
+    engaged = ui.is_field_combat() or ui.is_combo()
+    if bars:
+        return bool(engaged and enemy_bars(ui.device.image))
+    return bool(engaged or enemy_bars(ui.device.image))
 
 
 def _local_guard(ui, spec, here, spawns):
@@ -1057,12 +1062,8 @@ def _clear_stronghold(ui, spec):
                 continue
             resumed = True
         if engaged or enemy_bars(ui.device.image):
-            if spec.id == 11025 and state == (0, 0) and game_lang() == 'cn':
-                from tasks.explore.minigames.stronghold_bank import upper_contact
-
-                contact = upper_contact(ui, spec, fix.position, state, deadline)
-                if contact != 'engaged':
-                    return contact
+            # PL11025 12-16 18:20:36: the group's Lv.47 bird attacked on the upper bank and the old bank recheck
+            # refused any fight. Both groups count defeats: the normal bout takes it, with its own protections
             # PL20322 temporarily reached 25.9m from all spawns on the way
             # to 2/3. PL20091 still read 0/3 at 44m and ended 111m from camp.
             nearest = min(math.dist(fix.position, p[:2]) for p in spawns)
@@ -1200,6 +1201,12 @@ def _clear_stronghold(ui, spec):
             from tasks.explore.minigames.stronghold_bank import observe_upper_guard
 
             outcome = observe_upper_guard(ui, spec, fix.position, guard, state, deadline)
+            if outcome == FAILED and spec.id == 11025 and _fight_on(ui, bars=False):
+                # 12-16 18:20:36: the bird engaged while the bank view was checked. Fight it in the bout above
+                logger.info('T29 pl=11025: the group engaged at the bank, taking the fight')
+                remaining.append(guard)
+                previous = None
+                continue
             if outcome == FAILED and spec.id == 11024 and provoked < PROVOKE_BOUTS:
                 # 12-15 01:00 / 02:22 / 03:02: the island birds hovered with full HP and never attacked
                 outcome = _provoke(ui, spec, guards, deadline)

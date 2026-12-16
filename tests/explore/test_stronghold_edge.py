@@ -180,16 +180,12 @@ def test_other_groups_and_jp_keep_the_original_budget(monkeypatch, pid):
 
 
 @pytest.mark.parametrize('pid,entry,late', [
-    (20091, (652.03, 1082.42), (675.98, 1058.35)),  # 9.52m from group 6030
-    (20091, (656., 1083.21), (683.49, 1063.2)),  # 3.05m from 6030 at 1/3
-    (20091, (654.31, 1083.3), (686.77, 1073.17)),
-    (20091, (653.5, 1084.28), (635.69, 1067.11)),  # 285.23m roof
     (20093, (885.8, 1117.25), (897.31, 1124.87)),  # fell to 186.56m
     (20093, (884.11, 1121.48), (900.73, 1128.86)),
     (20093, (888.42, 1119.73), (882.54, 1147.08)),
     (20093, (884.11, 1121.48), (883.24, 1145.52)),  # final off-mesh fix
 ])
-def test_20091_and_20093_stop_before_foreign_groups_and_loss_of_floor(monkeypatch, pid, entry, late):
+def test_20093_stops_before_foreign_groups_and_loss_of_floor(monkeypatch, pid, entry, late):
     ui, spec = _session(monkeypatch, entry, pid=pid)
     assert edge.upper_arrival(ui, spec)
     ui.device.has_cached_screenshot.return_value = True
@@ -281,22 +277,13 @@ def test_20091_uses_the_west_stand_only_for_the_original_west_guard(monkeypatch)
     ui.device.click.assert_not_called()
 
 
-def test_20091_far_pack_beyond_the_room_holds_instead_of_stopping(monkeypatch):
-    # 12-16 16:32:51: the Lv.60 pack was going down when its bars read far, 10 m out from the spawns, and the
-    # encounter was stopped. On the upper floor the hold stands still: no step after the pack, no stop.
+
+def test_20091_bouts_are_the_plain_fight(monkeypatch):
+    # 12-16 18:18:23: the pack was going down at full HP when the shelf watch stopped it ('guard left the upper
+    # shelf'). The visit only runs once the squad matches the guards: no shelf watch during the bout.
     ui, spec = _session(monkeypatch, (654.31, 1083.3), pid=20091)
-    assert edge.upper_arrival(ui, spec)
-    ui.device.has_cached_screenshot.return_value = True
-    ui.is_combo.return_value = True
-    held = []
-
-    def fight(**kw):
-        ui.current.position = (652., 1089.5)
-        held.append(ui._mg_camp_pursuit.hold(ui, [EnemyBar(857, 236, 56, 2)]))
-        return 'timeout'
-
-    ui.field_fight.side_effect = fight
+    seen = []
+    ui.field_fight.side_effect = lambda **kw: seen.append(ui._mg_camp_pursuit) or 'timeout'
     assert edge.guard_bout(ui, spec, 24.) == 'timeout'
-    assert held == [True]
-    ui.joystick_hold.assert_not_called()
-    ui.control_release.assert_called()
+    assert seen == [None]
+    ui.field_fight.assert_called_once_with(provoke=False, timeout=24., shiny_action='abort')

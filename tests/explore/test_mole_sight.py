@@ -76,12 +76,15 @@ def test_two_moles_nearest_first():
 
 
 def test_far_hole_on_the_same_bearing_is_told_apart_by_its_ground_depth():
-    # D 9.6 m away on nearly the bearing of the left hole: its mounds stand 46 rows higher
-    holes = [('D', 9.6, -6.1), ('H', 4.86, -24.3)]
+    # D 9.6 m away towards the bearing of the left hole: its mounds stand 46 rows higher
+    holes = [('D', 9.6, -12.), ('H', 4.86, -24.3)]
     assert sight.mound_y(4.86) - sight.mound_y(9.6) > 45
     assert _read(_night((504, 332)), holes[:1]) == []
-    x, y = round(sight.project_x(9.6, -6.1)) + 24, round(sight.mound_y(9.6)) - 48
-    assert _read(_night((x, y)), holes) == [('D', (x, y))]
+    # At 9.6 m the glyph shows at about .65 of its recorded size (12056 18:42, H at 9 m)
+    x, y = round(sight.project_x(9.6, -12.) + 24 * .65), round(sight.mound_y(9.6) - 48 * .65)
+    assert _read(_night((x, y), scale=.65), holes) == [('D', (x, y))]
+    # A full-size glyph there is too large for a hole that far: not tried
+    assert sight._sizes(9.6)[-1][0] < 1. and sight._sizes(2.7)[-1][0] == 1.7
 
 
 def test_a_hole_above_the_floor_shows_higher():
