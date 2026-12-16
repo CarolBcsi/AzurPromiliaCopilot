@@ -1,6 +1,6 @@
 from alasio.testing.screenshot import image
 
-from assets.oculus.asset import OCULUS_CHECK, OCULUS_CLOSE, OCULUS_SUBMIT
+from assets.oculus.asset import OCULUS_ALL_DONE, OCULUS_CHECK, OCULUS_CLOSE, OCULUS_SUBMIT
 from tasks.base.page import page_oculus
 from tasks.map.keywords import WorldInteraction_10031
 from tasks.oculus.oculus import Oculus, dump_handled, oculus_due, oculus_needed, parse_handled
@@ -14,6 +14,14 @@ class TestPanel:
         assert main.appear(OCULUS_CHECK)
         assert main.appear(OCULUS_SUBMIT)
         assert main.appear(OCULUS_CLOSE)
+        assert not main.appear(OCULUS_ALL_DONE)
+
+    @image('oculus/panel_done.webp')
+    def test_panel_done(self, main: Oculus):
+        # The same region after 全部提交 (live 12-17): seven levels ticked, 14 held over, nothing left to submit
+        assert main.ui_get_current_page() == page_oculus
+        assert not main.appear(OCULUS_SUBMIT)
+        assert main.appear(OCULUS_ALL_DONE)
 
     @image('oculus/node_row.webp')
     def test_node_row(self, main: Oculus):

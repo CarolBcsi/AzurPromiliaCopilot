@@ -14,10 +14,11 @@ spent but the 星律 themselves, so the task is default-on and cheap: a day with
 Follows tasks/shop/special.py (a world NPC: world_goto, then its interaction row opens a panel).
 """
 from alasio.base.scheduler.task_entry import alasio_task
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.oculus.asset import OCULUS_CHECK, OCULUS_CLOSE, OCULUS_SUBMIT
-from tasks.base.page import page_oculus
+from assets.oculus.asset import OCULUS_ALL_DONE, OCULUS_CHECK, OCULUS_CLOSE, OCULUS_SUBMIT
+from tasks.base.page import page_main, page_oculus
 from tasks.explore.collectibles import OCULUS_LEVEL_COSTS
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import MapPlane, Teleport, WorldInteraction_10031
@@ -116,8 +117,8 @@ class Oculus(WorldInteract, World):
             in: Any
             out: page_oculus, or page_main
         """
-        if self.ui_get_current_page() == page_oculus:
-            return True
+        # A panel left open may be the one of the other region
+        self.ui_ensure(page_main)
         for node in self.oculus_nodes(plane):
             logger.info(f'星律: to {node.cn}')
             # The node stands in a basin, a walk may stop short of NODE_ARRIVE and still be in range of its 6 m
@@ -141,25 +142,33 @@ class Oculus(WorldInteract, World):
 
     def oculus_submit(self, skip_first_screenshot=True):
         """
-        全部提交, and the rewards of the levels it reaches.
+        全部提交: the 星律 held fill the levels and each level reached pays at once (live 12-17: 弗利斯城邦 46 held,
+        the seven levels ticked, one 获得 for all of them, 14 left over and the button turned into
+        本区域星律已全部收集).
 
         Returns:
-            bool: If submitted
+            bool: If every level of the region is paid
 
         Pages:
             in: page_oculus
             out: page_oculus
         """
-        submitted = False
+        # The 获得 of the levels shows a moment after the button changed
+        settle = Timer(2, count=4)
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=30):
             if self.appear(OCULUS_CHECK) and not self.appear(OCULUS_SUBMIT):
-                break
+                settle.start()
+                if settle.reached():
+                    break
+            else:
+                settle.clear()
             if self.appear_then_click(OCULUS_SUBMIT, interval=3):
-                submitted = True
                 continue
             if self.handle_reward():
                 continue
-        return submitted
+        done = self.appear(OCULUS_ALL_DONE)
+        logger.attr('OculusAllPaid', done)
+        return done
 
     def oculus_close(self, skip_first_screenshot=True):
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=20):
@@ -174,7 +183,7 @@ class Oculus(WorldInteract, World):
     def oculus_region(self, plane):
         """
         Returns:
-            bool | None: If 星律 were submitted, None if no node of the region was reached
+            bool | None: If every level of the region is paid, None if no node of the region was reached
 
         Pages:
             in: Any
@@ -185,10 +194,10 @@ class Oculus(WorldInteract, World):
         opened = self.oculus_open(plane)
         if not opened:
             return opened
-        submitted = self.oculus_submit()
-        logger.info(f'星律 {name}: {"submitted" if submitted else "nothing to submit"}')
+        done = self.oculus_submit()
+        logger.info(f'星律 {name}: {"every level paid" if done else "submitted what was held"}')
         self.oculus_close()
-        return submitted
+        return done
 
     @alasio_task('Oculus')
     def run(self):
@@ -203,8 +212,11 @@ class Oculus(WorldInteract, World):
                         f'{oculus_needed(plane)} pay every level')
             if not oculus_due(plane, collected, handled):
                 continue
-            if self.oculus_region(plane) is None:
+            done = self.oculus_region(plane)
+            if done is None:
                 continue
             handled[plane] = collected if collected is not None else 0
+            if done:
+                handled[plane] = max(handled[plane], oculus_needed(plane))
             self.config.Oculus.Handled = dump_handled(handled)
         self.config.task_delay(server_update=True)

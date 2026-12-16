@@ -6,6 +6,16 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/oculus'
 
+# 本区域星律已全部收集 the grey button once every level of the region is paid
+OCULUS_ALL_DONE = Asset(
+    path=_path_, name='OCULUS_ALL_DONE',
+    template=lambda: (
+        Template(
+            area=(254, 512, 433, 531), color=(163, 163, 162)
+            # source='~oc_panel_after.webp'
+        ),
+    )
+)
 # 织补星律 the title of the offering panel a 星脉节点 opens
 OCULUS_CHECK = Asset(
     path=_path_, name='OCULUS_CHECK',
