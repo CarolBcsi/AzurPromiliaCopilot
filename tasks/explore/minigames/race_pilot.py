@@ -678,8 +678,11 @@ class Pilot:
         # The joystick books the degrees asked, the view turned by about VIEW_GAIN times them
         self.stick.camera = (self.stick.camera + degree * (self.VIEW_GAIN - 1.)) % 360
         self.view = now
-        # The turn's size is only rough: take the next cone reading as it comes
-        self.camera.camera, self.camera.pending = None, []
+        # Expect the view where the turn should have put it. PL10053 17:35:15-45: taking the next cone
+        # reading as it came, misread or flipped by 110-150 degrees, set off the next 90 degree turn,
+        # round and round 25-38 m from orb 4 for 30 s. A reading far off it needs AGREE frames.
+        self.camera.camera = (camera + degree * self.VIEW_GAIN) % 360
+        self.camera.pending = []
         self.stall = None
         return True
 
