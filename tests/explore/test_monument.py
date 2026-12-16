@@ -50,6 +50,7 @@ class Board:
         self.up = True
         monkeypatch.setattr(monument, 'pillar_up', lambda _: self.up)
         self.minimap = SimpleNamespace(position=self.spec.pos[:2], update=lambda *a, **k: self.minimap.result)
+        self.minimap.result = SimpleNamespace(position=self.spec.pos[:2], camera=None)
         self.device = SimpleNamespace(image=object(), click=self.click)
         self.turns = []
         self.joystick = SimpleNamespace(camera_turn=self.turns.append)

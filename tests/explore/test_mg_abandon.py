@@ -1,7 +1,6 @@
 """End a failed challenge through its own HUD: 重新挑战 -> the exact 放弃挑战 dialog -> no HUD."""
 from types import SimpleNamespace
 
-import pytest
 
 from module.base.button import ClickButton
 from tasks.explore.minigames import runner, tiles
@@ -49,13 +48,17 @@ def test_failed_rescue_is_given_up_through_the_exact_dialog(monkeypatch):
     assert ui.clicks == ['MG_RESTART_LINK', 'MG_BOWLING_LEAVE']
 
 
-@pytest.mark.parametrize('dialog_ok, hud_stays', [(False, False), (True, True)])
-def test_unknown_dialog_or_a_hud_that_stays_is_not_reported_as_ended(monkeypatch, dialog_ok, hud_stays):
-    ui = Ui(monkeypatch, dialog_ok=dialog_ok, hud_stays=hud_stays)
+def test_unknown_dialog_is_cancelled_not_confirmed(monkeypatch):
+    ui = Ui(monkeypatch, dialog_ok=False)
     assert not ui.mg_abandon_challenge()
-    if not dialog_ok:
-        # The unknown dialog our tap opened is cancelled, never confirmed.
-        assert 'MG_BOWLING_LEAVE' not in ui.clicks and ui.clicks[-1] == 'POPUP_CANCEL'
+    assert 'MG_BOWLING_LEAVE' not in ui.clicks and ui.clicks[-1] == 'POPUP_CANCEL'
+
+
+def test_a_rescue_that_restarts_at_its_trigger_counts_as_ended(monkeypatch):
+    # 02:01:55: back at the cage, the HUD came straight back after the confirmed 放弃挑战.
+    ui = Ui(monkeypatch, hud_stays=True)
+    assert ui.mg_abandon_challenge()
+    assert ui.clicks == ['MG_RESTART_LINK', 'MG_BOWLING_LEAVE']
 
 
 def test_no_hud_no_action(monkeypatch):

@@ -295,10 +295,12 @@ def test_20386_main_loop_rechecks_the_slide_and_retains_landing_validation(monke
     monkeypatch.setattr(east, 'push_second', probe)
     assert board.run(plan) == FAILED
     assert probe.call_count == int(case != 'first_failed')
-    assert board._pose.call_count == (3 if case == 'fallback' else 2)
+    # 05:33:16: an unverified landing no longer ends the plan; the remaining pushes check their own rows.
+    # The start and every push of the plan; the fallback probe adds one more pose.
+    expected = {'first_failed': 2, 'blocked': 2, 'pushed': len(plan), 'fallback': len(plan) + 1}
+    assert board._pose.call_count == expected[case]
     if case in ('pushed', 'fallback'):
-        board._check_slide.assert_called_with(plan[1])
-        board._verify_landing.assert_called_once_with(plan[1]['to_pos'], plan[2:])
+        board._verify_landing.assert_any_call(plan[1]['to_pos'], plan[2:])
     else:
         board._verify_landing.assert_not_called()
     board.ui.device.click.assert_not_called()
