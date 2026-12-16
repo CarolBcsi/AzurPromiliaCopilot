@@ -961,6 +961,15 @@ def chick_escort(ui: WorldMinigames, spec: MinigameSpec) -> str:
         # An open, empty cage without objectives: the delivery may have counted on an
         # earlier visit, with its gold chest still waiting at the slot (PL11004, PL11010).
         return DONE if claim_left_chest(ui, spec) else result
+    # 18:59:44 (PL20401): the guards had all fallen in the bank fight; at the cage the encounter locked on to
+    # nothing, lunged past the cage and stopped the rescue. A cage that already offers 打开 is opened first.
+    opened = (progress == (0, 0) and not engaged and not ui.is_field_combat() and not _guard_signal(ui)
+              and _open_cage(ui, points))
+    if opened:
+        progress = _escort_progress(ui, wait_s=8.0, wait_rescue=True)
+        if not progress or not progress[0]:
+            logger.warning(f'T28 pl={spec.id}: rescue unconfirmed after opening the cage')
+            return FAILED
     if progress == (0, 0):
         # PL20398 has just one group but several Lv66 guards still fighting
         # after 80 s. Use a single bounded encounter with FieldCombat's guards.

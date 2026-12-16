@@ -288,6 +288,7 @@ class MonumentSquare:
         previous = None
         last_camera = None
         corrections = 0
+        steps_in = 0
         before_turn = last_drag = None
         misses = 0
         shifted = False
@@ -317,6 +318,16 @@ class MonumentSquare:
                             return False
                         # Re-read position, camera and the unique prompt twice after release.
                         shifted = True
+                    elif (click and push.get('cone') and steps_in < 2 and fix.camera is not None
+                          and 1.6 < gap < 2.6):
+                        # 18:57:57 (PL20389): in the slot 2.0 m from the box but 1.0 m from the other tablet, 推动
+                        # on screen. Never push then: step towards the box until it is the nearer one.
+                        logger.info(f'T13 pl={self.spec.id}: in the slot nearer the other tablet at '
+                                    f'{fix.position}, stepping towards the box')
+                        walk_pulse(self.ui.device, bearing(fix.position, push['box_pos'])
+                                   - (fix.camera + GotoController.CONE_OFFSET), min(320, round((gap - 1.5) * 650)))
+                        self.ui._mg_settle(.6)
+                        steps_in += 1
                     previous = last_camera = None
                     continue
                 if shifted and (not fix.local or fix.plane != self.spec.plane
