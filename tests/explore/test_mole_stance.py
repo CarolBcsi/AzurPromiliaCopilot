@@ -43,7 +43,7 @@ def _device(monkeypatch):
     return SimpleNamespace(commands=[], stuck_record_clear=lambda: None)
 
 
-@pytest.mark.parametrize('dist, press', [(1.5, 0.), (2.5, 0.), (3.2, .33), (4.86, .37), (5.5, .52)])
+@pytest.mark.parametrize('dist, press', [(1.5, 0.), (2.5, .16), (3.2, .33), (4.86, .37), (5.5, .52)])
 def test_run_press_ends_short_of_the_mole(dist, press):
     # The release coasts 1.5 m on, a dash from 3.5 m on adds 1.5 m, the run ends 0.3 m before the mole
     assert stance.run_press(dist) == pytest.approx(press, abs=.01)

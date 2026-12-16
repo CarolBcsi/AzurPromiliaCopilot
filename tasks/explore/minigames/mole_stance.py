@@ -34,11 +34,15 @@ APART_X, APART_Y = 70., 35.
 # The run stops this far from the mole: the release coasts on, the normal attack lunges. 12055 22:09-22:10: the
 # strikes that ended 0.9 and 1.1 m from the hole scored, those at 1.6, 1.9 and 2.8 m did not; aim at the hole.
 STOP_SHORT = .3
-SLOW = 2.5
+# Below this a short walk faces and closes on the mole; 12056 07:02: walks to 2.4 m holes took 0.9 s and ended
+# 1.6 m short three times, so from 1.8 m on it runs
+SLOW = 1.8
 # 12055 19:21-19:22: five strikes at 5.5-6.3 m all came after the mole had dug in (MISS), the one at 4.5 m scored.
 # From 3.5 m on a dash opens the run (tex_icon_skill_dash, a burst the way the joystick points): race starts went
 # 3.6 m in 0.46 s with it. Count it as 1.5 m of the run (2 m left the strikes 0.6-0.9 m short).
 DASH_FROM = 3.5
+# The camera hangs about this far behind the character (the projection's +4 m)
+CAMERA_BACK = 4.
 DASH_GAIN = 1.5
 
 
@@ -133,6 +137,19 @@ def plan_stance(walk, start, holes, step=.5, reach=10.):
                 continue
             watched = tuple(tuple(holes[i]) for i in seen)
             if any(walk.line(here, h[:2]).is_blocked or walk.line(here, h[:2]).water for h in watched):
+                break
+            # 20015 07:04: crates stood behind the stance, the camera was pushed up and forward, the character
+            # showed mid-screen and no hole fell where the projection put it. Keep the camera's place clear.
+            # The walk grid did not have the crates, the navmesh had no floor under them 3-4 m behind.
+            rad = math.radians(camera)
+            clear = True
+            for back in range(1, int(CAMERA_BACK) + 1):
+                behind = (here[0] - back * math.sin(rad), here[1] - back * math.cos(rad))
+                ground = _floor(mesh, behind)
+                if ground is None or abs(ground - floor) > 1.5 or walk.line(here, behind).is_blocked:
+                    clear = False
+                    break
+            if not clear:
                 break
             return Stance(point=(round(here[0], 2), round(here[1], 2)), camera=camera, floor=floor, watched=watched)
     return None
