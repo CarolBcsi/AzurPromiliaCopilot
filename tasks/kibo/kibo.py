@@ -230,8 +230,13 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         if here is not None and any(s[0] == plane and math.dist(s[1], here) < WAY_SKIP_METRES for s in state['skip']):
             return False
         state['seen'] += 1
-        camera = self.minimap.camera if hasattr(self.minimap, 'camera') else None
-        logger.info(f'[KiboWay] {plane} {here} camera {camera}: {plates}')
+        result = getattr(self.minimap, 'result', None)
+        camera = getattr(result, 'camera', None)
+        state['bearing'] = None
+        if camera is not None:
+            plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
+            state['bearing'] = (camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
+        logger.info(f'[KiboWay] {plane} {here} camera {camera} bearing {state["bearing"]}: {plates}')
         if self.kibo_on_way != 'catch':
             # Observed: the walk goes on, the same kibo is not written again for a while
             self.kibo_way_skip_add()
@@ -255,6 +260,9 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         self.device.screenshot()
         if self.is_mounted():
             self.mount_set(False)
+        if state.get('bearing') is not None:
+            # Landing or stopping turned the view, look where the plate was
+            self.camera_set(state['bearing'], threshold=15)
         result = self.kibo_try_here(spot=None)
         logger.info(f'[KiboWay] try: {result}')
         return True
