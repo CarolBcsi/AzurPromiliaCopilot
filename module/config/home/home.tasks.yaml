@@ -7,6 +7,9 @@ Home:
     HomeBuild:
     HomeFeed:
     HomeLabour:
+    HomeRanch:
+    HomeTech:
+    HomeTotem:
     HomeForge:
     HomeOrder:
   displays:
@@ -16,6 +19,9 @@ Home:
     - HomeBuild
     - HomeFeed
     - HomeLabour
+    - HomeRanch
+    - HomeTech
+    - HomeTotem
     - HomeForge
     - HomeOrder
 

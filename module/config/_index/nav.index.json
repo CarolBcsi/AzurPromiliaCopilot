@@ -212,6 +212,24 @@
         "en-US": "Kibo labour"
       }
     },
+    "card-Home-HomeRanch": {
+      "i18n": {
+        "zh-CN": "奇波牧场",
+        "en-US": "Ranch"
+      }
+    },
+    "card-Home-HomeTech": {
+      "i18n": {
+        "zh-CN": "家园心得",
+        "en-US": "Homestead insights"
+      }
+    },
+    "card-Home-HomeTotem": {
+      "i18n": {
+        "zh-CN": "图腾柱",
+        "en-US": "Totems"
+      }
+    },
     "card-Home-HomeForge": {
       "i18n": {
         "zh-CN": "锻造铺",

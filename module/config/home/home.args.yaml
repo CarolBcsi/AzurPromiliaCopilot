@@ -80,6 +80,33 @@ HomeLabour:
       hide: true
       value: ""
 
+HomeRanch:
+  args:
+    Enable: true
+
+HomeTech:
+  args:
+    Enable: true
+    Day:
+      dt: input
+      hide: true
+      value: ""
+
+HomeTotem:
+  args:
+    Buy: true
+    Upgrade: false
+    CoinReserve:
+      value: 300000
+      range: 0~99999999
+    MaxCost:
+      value: 200000
+      range: 0~99999999
+    Day:
+      dt: input
+      hide: true
+      value: ""
+
 HomeForge:
   args:
     Enable: true

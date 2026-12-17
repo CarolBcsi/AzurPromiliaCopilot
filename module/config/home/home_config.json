@@ -160,6 +160,67 @@
       }
     }
   },
+  "card-Home-HomeRanch": {
+    "_info": {"group": "HomeRanch", "arg": "_info", "card": "card-Home-HomeRanch"},
+    "HomeRanch": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeRanch",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-Home-HomeTech": {
+    "_info": {"group": "HomeTech", "arg": "_info", "card": "card-Home-HomeTech"},
+    "HomeTech": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeTech",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-Home-HomeTotem": {
+    "_info": {"group": "HomeTotem", "arg": "_info", "card": "card-Home-HomeTotem"},
+    "HomeTotem": {
+      "Buy": {
+        "task": "Home",
+        "group": "HomeTotem",
+        "arg": "Buy",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Upgrade": {
+        "task": "Home",
+        "group": "HomeTotem",
+        "arg": "Upgrade",
+        "dt": "checkbox",
+        "value": false
+      },
+      "CoinReserve": {
+        "task": "Home",
+        "group": "HomeTotem",
+        "arg": "CoinReserve",
+        "dt": "input-int",
+        "value": 300000,
+        "ge": 0,
+        "le": 99999999
+      },
+      "MaxCost": {
+        "task": "Home",
+        "group": "HomeTotem",
+        "arg": "MaxCost",
+        "dt": "input-int",
+        "value": 200000,
+        "ge": 0,
+        "le": 99999999
+      }
+    }
+  },
   "card-Home-HomeForge": {
     "_info": {"group": "HomeForge", "arg": "_info", "card": "card-Home-HomeForge"},
     "HomeForge": {

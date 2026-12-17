@@ -869,6 +869,90 @@
       }
     }
   },
+  "HomeRanch": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波牧场",
+        "help": "牧场有空位时，按订单、养成规划和家园缺少的牧场产物（磨损部件、元素凝质、星质原液等），放入产出这些产物的空闲奇波；派驻中和编队中的奇波不会被选。牧场满了时，只把 APC 放入、产物已不再需要的奇波换成需要的。玩家自己放的奇波不动。"
+      },
+      "en-US": {
+        "name": "Ranch",
+        "help": "Fill the free ranch places with idle kibo that make the ranch goods the orders, the growth plan and the homestead are short of (worn parts, element essence, star fluid ...). Kibo in the labour pool or a squad are never taken. With the ranch full, only kibo APC put there whose goods are no longer wanted make way; the ones you placed stay."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    }
+  },
+  "HomeTech": {
+    "_info": {
+      "zh-CN": {
+        "name": "家园心得",
+        "help": "每天一次：有心得点时，点亮能学习的心得节点，点数不够时按规划先点开启配方和建筑、提高农场牧场和生产产量的节点。心得点没有别的用途。"
+      },
+      "en-US": {
+        "name": "Homestead insights",
+        "help": "Once a day: spend 心得 points on the nodes that can be learnt; when the points do not reach, the nodes that open recipes and buildings and raise the yield of the farm, the ranch and production go first. The points have no other use."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    }
+  },
+  "HomeTotem": {
+    "_info": {
+      "zh-CN": {
+        "name": "图腾柱",
+        "help": "在闪亮奇珍购买 10 座图腾柱（每座 5000 闪亮的硬币，买下即全队生效），由家园建造摆放。升级图腾需要打开「升级图腾」：只升当前养成队伍属性和活力的图腾，按每枚硬币的属性收益排序，保留硬币储备。"
+      },
+      "en-US": {
+        "name": "Totems",
+        "help": "Buy the 10 totems at Shiny Treasures (5000 coins each, the whole team gets their stat at once); Homestead build places them. Upgrading spends coins, turn on Upgrade: only the totems of the elements of the team Planner raises and the HP one, the best stat per coin first, keeping a coin reserve."
+      }
+    },
+    "Buy": {
+      "zh-CN": {
+        "name": "购买图腾柱",
+        "help": "保留闪亮奇珍的硬币储备和本周预算"
+      },
+      "en-US": {
+        "name": "Buy totems",
+        "help": "Keeps the coin reserve and the weekly budget of Shiny Treasures"
+      }
+    },
+    "Upgrade": {
+      "zh-CN": {
+        "name": "升级图腾",
+        "help": "需要开启家园建造（图腾放置后才能升级）"
+      },
+      "en-US": {
+        "name": "Upgrade totems",
+        "help": "Needs Homestead build on (a totem is upgraded once placed)"
+      }
+    },
+    "CoinReserve": {
+      "zh-CN": {
+        "name": "升级保留硬币",
+        "help": "升级后至少保留的闪亮的硬币，另加闪亮奇珍的储备和本周预算"
+      },
+      "en-US": {
+        "name": "Coins kept",
+        "help": "Coins that stay after an upgrade, on top of the reserve and weekly budget of Shiny Treasures"
+      }
+    },
+    "MaxCost": {
+      "zh-CN": {
+        "name": "单级最高花费",
+        "help": "超过这个价格的等级不升（第 3–8 级 16–20 万，第 9 级起 140 万以上）"
+      },
+      "en-US": {
+        "name": "Most coins a level",
+        "help": "Levels that cost more are left (levels 3-8 cost 160k-200k, from 9 on 1.4M and more)"
+      }
+    }
+  },
   "HomeForge": {
     "_info": {
       "zh-CN": {
