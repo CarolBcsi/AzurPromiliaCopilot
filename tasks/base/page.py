@@ -365,6 +365,22 @@ page_duel_editor.link(MENU_BACK, destination=page_duel_prep)
 # DUEL DEFEAT, after a duel given up or lost: 退出挑战 loads back into the world
 page_duel_result = Page(DUEL_DEFEAT)
 page_duel_result.link(DUEL_EXIT, destination=page_main)
+# DUEL VICTORY, after a won duel: its 退出挑战 sits bottom right
+from assets.kiboduel.asset import DUEL_VICTORY, DUEL_VICTORY_EXIT  # noqa: E402
+
+page_duel_victory = Page(DUEL_VICTORY)
+page_duel_victory.link(DUEL_VICTORY_EXIT, destination=page_main)
+# 奇波对决中心, the card of the 委托 tab 星协集会: 地区挑战 shows the next duelist to beat (推荐训练家)
+from assets.kiboduel.asset import DUEL_CENTER_CHECK, DUEL_GOTO_CENTER, DUEL_GOTO_MAP, DUEL_MAP_CHECK  # noqa: E402
+
+page_duel_center = Page(DUEL_CENTER_CHECK)
+page_duel_center.link(MENU_BACK, destination=page_commission_star)
+page_commission_star.link(DUEL_GOTO_CENTER, destination=page_duel_center)
+# The duel map: duelists of a region level, the panel of the one selected (传送). The return arrow shows only
+# while no duelist is selected, tasks/kiboduel closes the panel first
+page_duel_map = Page(DUEL_MAP_CHECK)
+page_duel_map.link(MENU_BACK, destination=page_duel_center)
+page_duel_center.link(DUEL_GOTO_MAP, destination=page_duel_map)
 
 """
 Settings (tasks/redeem): gift codes are entered from the tab 账户 of the settings

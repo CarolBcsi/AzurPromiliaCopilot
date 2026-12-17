@@ -57,6 +57,8 @@ KiboBox:
 
 KiboDuel:
   args:
+    Challenge:
+      value: true
     DailyTarget:
       value: 1
       range: 0~5
