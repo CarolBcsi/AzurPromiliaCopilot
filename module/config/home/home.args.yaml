@@ -133,3 +133,4 @@ HomeOrder:
     MaxSubmit:
       value: 15
       range: 0~15
+    Refresh: true

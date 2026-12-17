@@ -456,6 +456,26 @@
         "ge": 0
       }
     },
+    "HomeOrderWeek": {
+      "_info": {"group": "HomeOrderWeek", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#d6a64b"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "HomeOrderWeek",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "HomeOrderWeek",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
     "KiboCaughtToday": {
       "_info": {"group": "KiboCaughtToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#7bc96f"},
       "Time": {
