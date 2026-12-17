@@ -18,6 +18,7 @@ from tasks.shop.mall import LabelSwitch, label_luma
 # BlueStacks / softer renderers degrade 13-15px template matching on these labels,
 # so match via OCR + active gold pill luma.
 SHOP_TAB_FEATURED_BOX = (120, 668, 260, 696)
+SHOP_TAB_BUTTONS = {'新星优荐': SHOP_GOTO_FEATURED, '甄选星品': SHOP_GOTO_GIFT}
 
 
 class ShopTabSwitch(LabelSwitch):
@@ -25,7 +26,7 @@ class ShopTabSwitch(LabelSwitch):
         super().__init__(
             'ShopTab',
             area=(0, 660, 1280, 699),
-            labels=('新星优荐', '甄选星品'),
+            labels=tuple(SHOP_TAB_BUTTONS),
             aliases={'新星优荐': ('おすすめ', 'おススメ'), '甄选星品': ('厳選星品',)},
             dark=True,
             drag=DragList('SHOP_TAB_BAR', area=(150, 660, 1130, 699), direction='right'),
@@ -35,9 +36,9 @@ class ShopTabSwitch(LabelSwitch):
         state = super().get(main)
         if state != 'unknown':
             return state
-        # Fallback when the 1st tab label is occluded or missed by OCR while 甄选星品 is visible and unselected
+        # A scrolled bar can put the selected 甄选星品 over the usual 新星优荐 slot.
         labels = self.read(main)
-        if '甄选星品' in labels:
+        if '甄选星品' in labels and labels['甄选星品'][0][0] >= SHOP_TAB_FEATURED_BOX[2]:
             p5, p50, p95 = label_luma(main.device.image, SHOP_TAB_FEATURED_BOX)
             if p50 >= 130 and p50 > (p5 + p95) / 2:
                 return '新星优荐'
@@ -50,12 +51,8 @@ class ShopTabSwitch(LabelSwitch):
     def click(self, state, main):
         if super().click(state, main):
             return True
-        fallback = {
-            '新星优荐': SHOP_GOTO_FEATURED,
-            '甄选星品': SHOP_GOTO_GIFT,
-        }
-        btn = fallback.get(state)
-        if btn is not None and (main.appear(btn) or bool(self.read(main))):
+        btn = SHOP_TAB_BUTTONS.get(state)
+        if btn is not None and main.appear(btn):
             main.device.click(btn)
             return True
         return False
@@ -63,9 +60,9 @@ class ShopTabSwitch(LabelSwitch):
     def handle_swipe(self, state, main):
         if self.drag is None or state in self.read(main):
             return False
-        if self.read(main) or main.appear(SHOP_GOTO_FEATURED) or main.appear(SHOP_GOTO_GIFT):
+        if main.appear(SHOP_TAB_BUTTONS[state]):
             return False
-        # Bottom bar was scrolled right (e.g. after MALL_TAB visited 资源交换): scroll back to the left end
+        # Scroll back even when the second tab is still visible but the first is off screen.
         self.drag.drag(main, forward=False)
         return True
 
@@ -245,12 +242,28 @@ class ShopReward(UI):
         logger.hr('Shop free packs', level=2)
         self.ui_ensure(page_shop)
         # Wait for the curtain wipe that opens the shop, the bottom tabs show after it
-        for _ in self.loop(timeout=10):
+        for _ in self.loop(timeout=Timer(10)):
             if SHOP_TAB.appear(main=self) or self.appear(SHOP_GOTO_FEATURED) or self.appear(SHOP_GOTO_GIFT):
                 break
         claimed = 0
-        for tab in ('新星优荐', '甄选星品'):
-            SHOP_TAB.set(tab, main=self)
-            claimed += self.shop_claim_tab()
+        for tab in SHOP_TAB_BUTTONS:
+            logger.info(f'ShopTab set to {tab}')
+            attempts = 0
+            retry = Timer(2)
+            for _ in self.loop(timeout=Timer(25)):
+                if not self.appear(SHOP_CHECK):
+                    continue
+                current = SHOP_TAB.get(self)
+                logger.attr('ShopTab', current)
+                if current == tab:
+                    claimed += self.shop_claim_tab()
+                    break
+                if attempts >= 3 or not retry.reached():
+                    continue
+                if SHOP_TAB.click(tab, self) or SHOP_TAB.handle_swipe(tab, self):
+                    attempts += 1
+                    retry.reset()
+            else:
+                logger.warning(f'Shop tab {tab} did not open in time, skipping its packs')
         logger.attr('ShopClaimed', claimed)
         return claimed
