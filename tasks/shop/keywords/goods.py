@@ -2,8 +2,8 @@ from .classes import ShopGoods
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 萨满的手札·与灵同行
 ShopGoods_1301001 = ShopGoods(
@@ -549,11 +549,11 @@ ShopGoods_1301034 = ShopGoods(
     order=34,
     rarity=2,
 )
-# 冰鳞之蛋
+# 光滑的冰鳞之蛋
 ShopGoods_502017 = ShopGoods(
     id=502017,
     name='ShopGoods_502017',
-    cn='冰鳞之蛋',
+    cn='光滑的冰鳞之蛋',
     en='',
     jp='つやめく氷鱗のタマゴ',
     shop=502,
@@ -565,11 +565,11 @@ ShopGoods_502017 = ShopGoods(
     order=1,
     rarity=4,
 )
-# 闪耀的奇波蛋·火
+# 光滑的灼华之蛋
 ShopGoods_502002 = ShopGoods(
     id=502002,
     name='ShopGoods_502002',
-    cn='闪耀的奇波蛋·火',
+    cn='光滑的灼华之蛋',
     en='',
     jp='つやめく灼華のタマゴ',
     shop=502,
@@ -581,11 +581,11 @@ ShopGoods_502002 = ShopGoods(
     order=2,
     rarity=4,
 )
-# 奇特的奇波蛋·火
+# 光滑的炽炎之蛋
 ShopGoods_502003 = ShopGoods(
     id=502003,
     name='ShopGoods_502003',
-    cn='奇特的奇波蛋·火',
+    cn='光滑的炽炎之蛋',
     en='',
     jp='つやめく熾炎のタマゴ',
     shop=502,
@@ -597,11 +597,11 @@ ShopGoods_502003 = ShopGoods(
     order=3,
     rarity=4,
 )
-# 闪耀的奇波蛋·水
+# 光滑的宝蓝之蛋
 ShopGoods_502004 = ShopGoods(
     id=502004,
     name='ShopGoods_502004',
-    cn='闪耀的奇波蛋·水',
+    cn='光滑的宝蓝之蛋',
     en='',
     jp='つやめく宝藍のタマゴ',
     shop=502,
@@ -613,11 +613,11 @@ ShopGoods_502004 = ShopGoods(
     order=4,
     rarity=4,
 )
-# 闪耀的奇波蛋·冰
+# 光滑的绒雪之蛋
 ShopGoods_502005 = ShopGoods(
     id=502005,
     name='ShopGoods_502005',
-    cn='闪耀的奇波蛋·冰',
+    cn='光滑的绒雪之蛋',
     en='',
     jp='つやめく綿雪のタマゴ',
     shop=502,
@@ -629,11 +629,11 @@ ShopGoods_502005 = ShopGoods(
     order=5,
     rarity=4,
 )
-# 闪耀的奇波蛋·风
+# 光滑的风翼之蛋
 ShopGoods_502006 = ShopGoods(
     id=502006,
     name='ShopGoods_502006',
-    cn='闪耀的奇波蛋·风',
+    cn='光滑的风翼之蛋',
     en='',
     jp='つやめく風翼のタマゴ',
     shop=502,
@@ -645,11 +645,11 @@ ShopGoods_502006 = ShopGoods(
     order=6,
     rarity=4,
 )
-# 闪耀的奇波蛋·雷
+# 光滑的雷光之蛋
 ShopGoods_502007 = ShopGoods(
     id=502007,
     name='ShopGoods_502007',
-    cn='闪耀的奇波蛋·雷',
+    cn='光滑的雷光之蛋',
     en='',
     jp='つやめく雷光のタマゴ',
     shop=502,

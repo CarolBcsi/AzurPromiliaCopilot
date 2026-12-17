@@ -57,11 +57,12 @@ class TestPlan:
         from tasks.home.produce import plan_priority_needs
 
         # Extracted satiety field on HomeProduct matches game data
+        # (the 12-17 update set every one of these to 1; 青铜锭 2, 镜铁锭 3, 空铁锭 4 before)
         assert HomeProduct.find(309002).satiety == 1  # 月麻布
         assert HomeProduct.find(301002).satiety == 1  # 木炭
-        assert HomeProduct.find(304006).satiety == 2  # 青铜锭
-        assert HomeProduct.find(304003).satiety == 3  # 镜铁锭
-        assert HomeProduct.find(304005).satiety == 4  # 空铁锭
+        assert HomeProduct.find(304006).satiety == 1  # 青铜锭
+        assert HomeProduct.find(304003).satiety == 1  # 镜铁锭
+        assert HomeProduct.find(304005).satiety == 1  # 空铁锭
 
         # Multi-need order (烟花工坊大采购): BOTH 闪硝矿 (303008) and 苍火黄矿 (303005) are tracked
         fw = HomeOrder.find(1104045)

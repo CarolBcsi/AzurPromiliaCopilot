@@ -497,7 +497,7 @@
         "arg": "Character",
         "dt": "select",
         "value": "team1",
-        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
+        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_104001", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
       },
       "Level": {
         "task": "Planner",
@@ -547,7 +547,7 @@
         "arg": "Character",
         "dt": "select",
         "value": "team2",
-        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
+        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_104001", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
       },
       "Level": {
         "task": "Planner",
@@ -597,7 +597,7 @@
         "arg": "Character",
         "dt": "select",
         "value": "team3",
-        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
+        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_104001", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
       },
       "Level": {
         "task": "Planner",
@@ -647,7 +647,7 @@
         "arg": "Character",
         "dt": "select",
         "value": "none",
-        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
+        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_104001", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
       },
       "Level": {
         "task": "Planner",

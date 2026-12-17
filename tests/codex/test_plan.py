@@ -13,7 +13,7 @@ WOLF, BEAVER, CALF, FOX = (KiboEgg.find(e) for e in ('小雪狼蛋', '河狸仔�
 DAWN = KiboEgg.find('曦光之蛋')
 RANDOM = KiboEgg.find(20101001)  # 普通的恩赞奇波蛋
 FIRE = KiboEgg.find(30102001)  # 普通奇波蛋·火
-HINT = KiboEgg.find(40003001)  # 闪耀的奇波蛋·火, 似乎含有青华幼狐的气息
+HINT = KiboEgg.find(40003001)  # 灼华之蛋 (闪耀的奇波蛋·火 before 12-17), 有概率孵化出青华幼狐
 SPARROW = KiboEgg.find('火花雀蛋')
 
 

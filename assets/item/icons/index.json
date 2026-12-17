@@ -316,6 +316,36 @@
     177
    ]
   },
+  "UI/Icon/Item/tex_icon_item_activity_gift_001.png": {
+   "file": "2168217465113ca6.webp",
+   "items": [
+    "common_item:9000"
+   ],
+   "size": [
+    128,
+    99
+   ],
+   "source_sha256": "2168217465113ca65abb3d4ab7242a89a32bda4eb7a389ca4669986a962b1d37",
+   "source_size": [
+    233,
+    181
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_activity_gift_010.png": {
+   "file": "8180cdf3d625e24c.webp",
+   "items": [
+    "common_item:9001"
+   ],
+   "size": [
+    128,
+    120
+   ],
+   "source_sha256": "8180cdf3d625e24c7003123cf51aba35445d3d8d7cb8f3b7d0e69fb480750eb4",
+   "source_size": [
+    229,
+    214
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_antidotebottle.png": {
    "file": "4ded96b6a85b6e58.webp",
    "items": [
@@ -360,6 +390,21 @@
    "source_size": [
     190,
     202
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_battlepass_soulessencecard01.png": {
+   "file": "095856ddad5955c2.webp",
+   "items": [
+    "common_item:1520900"
+   ],
+   "size": [
+    103,
+    128
+   ],
+   "source_sha256": "095856ddad5955c2bd067d8cde84af0bfd7e0a2701335fb23ce7ef5d7ca1ceab",
+   "source_size": [
+    177,
+    219
    ]
   },
   "UI/Icon/Item/tex_icon_item_boarevolution.png": {
@@ -2075,6 +2120,36 @@
     210
    ]
   },
+  "UI/Icon/Item/tex_icon_item_equipbox_select_cangfengposhi001.png": {
+   "file": "320cd735acf83941.webp",
+   "items": [
+    "common_item:1600041"
+   ],
+   "size": [
+    122,
+    128
+   ],
+   "source_sha256": "320cd735acf83941e3db6e454f98c2ce6cf0d30393039da3fdf6c4ae3a1c9e07",
+   "source_size": [
+    223,
+    234
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_equipbox_select_changkongxiezou001.png": {
+   "file": "84cb1ebae4a4ea57.webp",
+   "items": [
+    "common_item:1600040"
+   ],
+   "size": [
+    118,
+    128
+   ],
+   "source_sha256": "84cb1ebae4a4ea5745f4a589062d6785de664ad74824513d30869fbc000611bd",
+   "source_size": [
+    204,
+    221
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_equipmentupgrade_0_1.png": {
    "file": "0ac78418b36d3a1d.webp",
    "items": [
@@ -2238,6 +2313,21 @@
    "source_size": [
     204,
     219
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_exchange_randmonbox_04.png": {
+   "file": "d13e49a8a05d7be3.webp",
+   "items": [
+    "common_item:1520101"
+   ],
+   "size": [
+    128,
+    115
+   ],
+   "source_sha256": "d13e49a8a05d7be30dc3cda5c2c63c54b37560a8d918fde0a16767da65242248",
+   "source_size": [
+    204,
+    184
    ]
   },
   "UI/Icon/Item/tex_icon_item_expitemhero01.png": {
@@ -4205,6 +4295,21 @@
     187
    ]
   },
+  "UI/Icon/Item/tex_icon_item_journey_soulessencecard01.png": {
+   "file": "27793103e8f44d1c.webp",
+   "items": [
+    "common_item:1520901"
+   ],
+   "size": [
+    128,
+    110
+   ],
+   "source_sha256": "27793103e8f44d1ce1c2264b73ddf4d42e11214456d344b152e7bc36d281d682",
+   "source_size": [
+    245,
+    210
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_kibocard01.png": {
    "file": "0c2f3c9b7f582b75.webp",
    "items": [
@@ -5587,6 +5692,21 @@
     203
    ]
   },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500639.png": {
+   "file": "9f714722ef0e07d3.webp",
+   "items": [
+    "common_item:2290009"
+   ],
+   "size": [
+    127,
+    128
+   ],
+   "source_sha256": "9f714722ef0e07d3e82059f3f961b4ace8b3948426d3b2328d8c81c0de4088db",
+   "source_size": [
+    211,
+    213
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_kiboecho_500713.png": {
    "file": "b743cc2ce1fd85ed.webp",
    "items": [
@@ -6618,6 +6738,21 @@
     220
    ]
   },
+  "UI/Icon/Item/tex_icon_item_randomhomematerials.png": {
+   "file": "e3cd4d52f7c1ad7e.webp",
+   "items": [
+    "common_item:9191"
+   ],
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "e3cd4d52f7c1ad7e3c45dc5c5a25daa207cddd50e29b42ebce2c3a430d666cd7",
+   "source_size": [
+    239,
+    235
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_regularticket.png": {
    "file": "3a67027c8419947a.webp",
    "items": [
@@ -6926,6 +7061,36 @@
    "source_size": [
     235,
     216
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_selected_srhero01.png": {
+   "file": "a9c725ef61418f20.webp",
+   "items": [
+    "common_item:1520902"
+   ],
+   "size": [
+    128,
+    102
+   ],
+   "source_sha256": "a9c725ef61418f206b41c5f5a1df2ff140c56e5610897d9b2b86b563ce831694",
+   "source_size": [
+    239,
+    191
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_selected_ssrhero01.png": {
+   "file": "7d570e266037428d.webp",
+   "items": [
+    "common_item:1520903"
+   ],
+   "size": [
+    128,
+    102
+   ],
+   "source_sha256": "7d570e266037428d4fd3dc6c8540eccd4c1ec42634ee6f8ca70a69dae4776fca",
+   "source_size": [
+    239,
+    191
    ]
   },
   "UI/Icon/Item/tex_icon_item_skin01.png": {
@@ -7573,6 +7738,22 @@
     188
    ]
   },
+  "UI/Icon/Item/tex_icon_item_universalbox02.png": {
+   "file": "6e7fb60f40714667.webp",
+   "items": [
+    "common_item:1520011",
+    "common_item:1520012"
+   ],
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "6e7fb60f407146674f518063b7d1cfa052ae9631a06d7fd755c5f5d40a98a232",
+   "source_size": [
+    203,
+    195
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_universalbox03.png": {
    "file": "dc14836a86c1649a.webp",
    "items": [
@@ -7591,6 +7772,21 @@
    "source_sha256": "dc14836a86c1649aedaeffde84ec88e5f790b9cf9401a753d92f616bb4c487af",
    "source_size": [
     237,
+    167
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_universalbox04.png": {
+   "file": "d0f1db252073f516.webp",
+   "items": [
+    "common_item:1520013"
+   ],
+   "size": [
+    128,
+    90
+   ],
+   "source_sha256": "d0f1db252073f51673031c87d2afac66071f07c7e2afa5a4b862a66a66e8f357",
+   "source_size": [
+    238,
     167
    ]
   },
@@ -7716,5 +7912,5 @@
   }
  },
  "size": 128,
- "source": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092\n# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915"
+ "source": "client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512\n# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083"
 }
