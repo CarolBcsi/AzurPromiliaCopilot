@@ -24,6 +24,8 @@ from tasks.home.place import PlaceMemory
 from tasks.home.produce import item_recipe
 
 WORKBENCH = 1000
+# The benches that craft buildings: 工作台, then 工作室
+BENCHES = (WORKBENCH, 2023)
 # HomeBuilding ids in the order they are crafted: 闪锡矿场 (a mine of a new ore), 磨坊 (flours), 孵化桩 (more eggs),
 # 共鸣石台 (starlink cards), the second 熔炉 and 纺车 (青铜锭 and 月麻布 of the forge and the orders), the other second
 # copies, 元素星楔 (more element particles kept), the dorm, the display, then progression/Lv30+ buildings in unlock
@@ -64,6 +66,31 @@ def building_recipe(building):
         if recipe.tab == '301' and recipe.building == building.id:
             return recipe
     return None
+
+
+def construct_benches(caps):
+    """
+    Split the buildings to craft by the bench that makes them: the 工作台 (production group 1) makes most, the 工作室
+    (group 20) also makes the Lv30 shops 熔炼铺 / 制革铺 / 纺织铺 / 料理铺 that the 工作台 does not.
+
+    Args:
+        caps (dict[int, int]): HomeBuilding id -> buildings the home level allows
+
+    Returns:
+        list[tuple[int, dict[int, int]]]: (bench HomeBuilding id, the part of `caps` crafted there), 工作台 first
+    """
+    out = []
+    left = dict(caps)
+    for bench in BENCHES:
+        group = HomeBuilding.find(bench).production_group
+        mine = {}
+        for building_id, cap in list(left.items()):
+            recipe = building_recipe(HomeBuilding.find(building_id))
+            if recipe is not None and group in (recipe.group or (1,)):
+                mine[building_id] = cap
+                left.pop(building_id)
+        out.append((bench, mine))
+    return out
 
 
 class HomeConstruct(ProductionPanel, HomeBuildingList):
@@ -143,10 +170,58 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
         logger.info(f'Craft {building.cn}')
         return self.panel_start()
 
+    def construct_at(self, bench, caps, reserve):
+        """
+        Craft at a bench (工作台 or 工作室, tab 生产) the buildings of `caps` it makes that the homestead lacks, one
+        of each, in the order of CONSTRUCT_ORDER.
+
+        Args:
+            bench (HomeBuilding):
+            caps (dict[int, int]): HomeBuilding id -> buildings the home level allows, of the ones the bench makes
+            reserve (int): Raw materials kept
+
+        Returns:
+            tuple[list[int], int]: HomeBuilding ids crafted, seconds until the queue of the bench is done
+
+        Pages:
+            in: page_home_building, the list at its top
+            out: page_home_building
+        """
+        tile = self.building_find(bench)
+        if tile is None:
+            return [], 0
+        for _ in self.loop(skip_first=False, timeout=20):
+            if self.ui_page_appear(page_home_produce):
+                break
+            self.click_interval(tile, interval=3)
+        self.wait_until_stable(PANEL_QUEUE)
+        self.panel_collect()
+        PanelTabs(len(bench.tabs)).set(bench.tabs.index('301'), main=self)
+        crafted = []
+        cards = self.construct_cards(caps)
+        logger.attr('Buildings', {HomeBuilding.find(b).cn: f'{cards[b][0]}/{caps[b]}' for b in cards})
+        for building_id in CONSTRUCT_ORDER:
+            if building_id not in cards:
+                continue
+            owned, card = cards[building_id]
+            if owned >= caps[building_id]:
+                continue
+            if self.construct_one(HomeBuilding.find(building_id), card, reserve):
+                crafted.append(building_id)
+                # the tab puts the cards still to build first: a craft moves the cards, read them again
+                cards = self.construct_cards(caps)
+            if not self.panel_idle_rows():
+                break
+        busy = self.panel_busy_seconds() if crafted else 0
+        self.ui_goto(page_home_building)
+        return crafted, busy
+
     def construct(self):
         """
-        Craft at the 工作台 the buildings the home level allows and the homestead lacks, one of each a run, in the
-        order of CONSTRUCT_ORDER. The buildings crafted before are placed first (PlaceMemory.waiting).
+        Craft the buildings the home level allows and the homestead lacks, one of each a run, in the order of
+        CONSTRUCT_ORDER: at the 工作台, then at the 工作室 the ones only it makes (熔炼铺, 制革铺, 纺织铺, 料理铺, the
+        buildings of the chains of the big orders). The buildings crafted before are placed first
+        (PlaceMemory.waiting).
 
         Returns:
             int: Buildings crafted
@@ -164,45 +239,29 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
             return 0
         caps = {b: level.cap(b) for b in CONSTRUCT_ORDER if level.cap(b)}
         logger.hr('Construct', level=1)
-        workbench = HomeBuilding.find(WORKBENCH)
         self.building_list_enter()
         # what the queue made earlier goes to the 快捷栏
         self.building_collect()
-        tile = self.building_find(workbench)
-        if tile is None:
-            return 0
-        for _ in self.loop(skip_first=False, timeout=20):
-            if self.ui_page_appear(page_home_produce):
-                break
-            self.click_interval(tile, interval=3)
-        self.wait_until_stable(PANEL_QUEUE)
-        self.panel_collect()
-        PanelTabs(len(workbench.tabs)).set(workbench.tabs.index('301'), main=self)
-        crafted = []
         self.construct_make = {}
         self.construct_reserve = {}
         # the raw materials production keeps
         reserve = self.config.cross_get('HomeProduce', 'HomeProduce', 'MaterialReserve', default=100)
-        cards = self.construct_cards(caps)
-        logger.attr('Buildings', {HomeBuilding.find(b).cn: f'{cards[b][0]}/{caps[b]}' for b in cards})
-        for building_id in CONSTRUCT_ORDER:
-            if building_id not in cards:
+        crafted = []
+        busy = 0
+        layout = self.building_layout()
+        for index, (bench_id, group) in enumerate(construct_benches(caps)):
+            # a bench whose buildings are all placed is not opened
+            if all(len(layout.slots_of(b)) >= cap for b, cap in group.items()):
                 continue
-            owned, card = cards[building_id]
-            if owned >= caps[building_id]:
-                continue
-            if self.construct_one(HomeBuilding.find(building_id), card, reserve):
-                crafted.append(building_id)
-                # the tab puts the cards still to build first: a craft moves the cards, read them again
-                cards = self.construct_cards(caps)
-            if not self.panel_idle_rows():
-                break
+            if index:
+                self.building_list_enter()
+            made, seconds = self.construct_at(HomeBuilding.find(bench_id), group, reserve)
+            crafted += made
+            busy = max(busy, seconds)
         if crafted:
-            # HomeBuild places them once the 工作台 is done and they are in the 快捷栏
+            # HomeBuild places them once the bench is done and they are in the 快捷栏
             memory.waiting, memory.crafted = len(crafted), crafted
-            memory.ready = time.time() + self.panel_busy_seconds()
+            memory.ready = time.time() + busy
             memory.save()
         logger.attr('Crafted', [HomeBuilding.find(b).cn for b in crafted])
-        self.ui_goto(page_home_building)
         return len(crafted)
-

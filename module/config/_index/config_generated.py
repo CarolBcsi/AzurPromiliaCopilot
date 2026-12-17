@@ -180,7 +180,7 @@ class ConfigGenerated(AlasioConfigBase):
     ========== nav: kibo ==========
     """
     # ----- KiboCatch -----
-    # Scheduler: "alasio.SchedulerU04"
+    # Scheduler: "alasio.SchedulerEnableU04"
     KiboCatch: "kibo.KiboCatch"
 
     # ----- KiboDuel -----
@@ -299,6 +299,7 @@ class ConfigGenerated(AlasioConfigBase):
     HomeWorkers: "dashboard.HomeWorkers"
     HomeSeedSpend: "dashboard.HomeSeedSpend"
     HomeForgedWeek: "dashboard.HomeForgedWeek"
+    HomeOrderWeek: "dashboard.HomeOrderWeek"
     KiboCaughtToday: "dashboard.KiboCaughtToday"
     KiboCaughtWeek: "dashboard.KiboCaughtWeek"
     KiboDuelToday: "dashboard.KiboDuelToday"

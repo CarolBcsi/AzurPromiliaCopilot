@@ -164,3 +164,4 @@ class HomeProduce(a.GroupBase):
 class HomeOrder(a.GroupBase):
     Enable: bool = True
     MaxSubmit: e.Annotated[int, m.Meta(ge=0, le=15)] = 15
+    Refresh: bool = True

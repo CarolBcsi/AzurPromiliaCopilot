@@ -43,10 +43,10 @@ class TestPresetDefinitions:
         assert set(CASUAL_TASKS) == {
             'DataUpdate', 'Freebies', 'DailyQuest', 'BattlePass', 'Shop',
             'Home', 'HomeCook', 'HomeMill', 'HomeHatch', 'HomeProduce', 'Dungeon', 'Weekly', 'Crisis',
-            'Planner', 'KiboPlanner', 'BagBox', 'KiboCodex', 'KiboDuel', 'Chest', 'MainQuestClear', 'Oculus',
+            'Planner', 'KiboPlanner', 'BagBox', 'KiboCodex', 'KiboDuel', 'KiboCatch', 'Chest', 'MainQuestClear', 'Oculus',
         }
         assert set(FULL_AUTO_TASKS) == set(CASUAL_TASKS) | {'Explore', 'WorldExplore', 'Gather'}
-        assert set(SHINY_HUNTER_TASKS) == set(FULL_AUTO_TASKS) | {'Stroll', 'KiboCatch', 'WorldFight'}
+        assert set(SHINY_HUNTER_TASKS) == set(FULL_AUTO_TASKS) | {'Stroll', 'WorldFight'}
 
 
 class TestApplyPreset:
@@ -86,7 +86,7 @@ class TestApplyPreset:
         assert diff1
         for task in CASUAL_TASKS:
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is True
-        for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll', 'KiboCatch', 'WorldFight'):
+        for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll', 'WorldFight'):
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False
         assert cfg.cross_get('Chest', 'Chest', 'DailyOnly') is True
 
@@ -99,7 +99,7 @@ class TestApplyPreset:
         diff = apply_preset(cfg, 'full_auto')
         for task in FULL_AUTO_TASKS:
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is True
-        for task in ('Stroll', 'KiboCatch', 'WorldFight'):
+        for task in ('Stroll', 'WorldFight'):
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False
         assert 'Explore.Scheduler.Enable' in diff
         assert 'Gather.Scheduler.Enable' in diff
@@ -123,7 +123,7 @@ class TestApplyPreset:
         cfg = Config('template', task='Dungeon')
         apply_preset(cfg, 'shiny_hunter')
         diff = apply_preset(cfg, 'casual')
-        for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll', 'KiboCatch', 'WorldFight'):
+        for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll', 'WorldFight'):
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False
             assert diff[f'{task}.Scheduler.Enable'] == {'old': True, 'new': False}
         assert cfg.cross_get('Chest', 'Scheduler', 'Enable') is True

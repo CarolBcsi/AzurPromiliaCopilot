@@ -152,13 +152,18 @@ class HomeProduceTask(HomeProduce):
     @alasio_task('HomeProduce')
     def run(self):
         """
-        Make in the production buildings what the orders of the board and the forge miss; back when the first batch
-        is done, the next run takes it and makes the next step of the chain.
+        Submit the orders the last batches completed, make in the production buildings what the soonest orders of the
+        board and the forge miss; back when the first batch is done, the next run takes it and makes the next step of
+        the chain.
         """
         self.home_needs = Counter()
+        # the goods the last batches made complete orders: submit them before the board is read
+        submitted = 0
+        if self.config.cross_get('Home', 'HomeOrder', 'Enable', default=True):
+            submitted = self.order_submit_all()
         finish = self.produce()
         self.home_needs_save('orders')
-        if self.produce_made:
+        if self.produce_made or submitted:
             # a production counts for the daily quests
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)

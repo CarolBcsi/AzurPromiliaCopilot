@@ -126,6 +126,7 @@
       "HomeWorkers": {"file": "dashboard/dashboard_model.py", "cls": "HomeWorkers", "task": "Dashboard"},
       "HomeSeedSpend": {"file": "dashboard/dashboard_model.py", "cls": "HomeSeedSpend", "task": "Dashboard"},
       "HomeForgedWeek": {"file": "dashboard/dashboard_model.py", "cls": "HomeForgedWeek", "task": "Dashboard"},
+      "HomeOrderWeek": {"file": "dashboard/dashboard_model.py", "cls": "HomeOrderWeek", "task": "Dashboard"},
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
       "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"},
       "KiboDuelToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelToday", "task": "Dashboard"},
@@ -314,7 +315,7 @@
   },
   "KiboCatch": {
     "group": {
-      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "KiboCatch"},
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "KiboCatch"},
       "KiboCatch": {"file": "kibo/kibo_model.py", "cls": "KiboCatch", "task": "KiboCatch"}
     },
     "config": {"task": ["KiboCatch"], "group": []}
@@ -462,6 +463,7 @@
       "HomeWorkers": {"file": "dashboard/dashboard_model.py", "cls": "HomeWorkers", "task": "Dashboard"},
       "HomeSeedSpend": {"file": "dashboard/dashboard_model.py", "cls": "HomeSeedSpend", "task": "Dashboard"},
       "HomeForgedWeek": {"file": "dashboard/dashboard_model.py", "cls": "HomeForgedWeek", "task": "Dashboard"},
+      "HomeOrderWeek": {"file": "dashboard/dashboard_model.py", "cls": "HomeOrderWeek", "task": "Dashboard"},
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
       "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"},
       "KiboDuelToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelToday", "task": "Dashboard"},

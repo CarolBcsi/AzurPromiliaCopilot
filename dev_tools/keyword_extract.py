@@ -891,7 +891,8 @@ class Generator:
             kwargs.update(building=group_of[level], level=level, tab=row['tab'],
                           materials=self.use(_refs(row['materials'])),
                           choices=tuple(c for c in choices if c), time=row['time_seconds'] or 0,
-                          limit=_int(row.get('queue_limit')), satiety=row['satiety_cost'] or 0)
+                          limit=_int(row.get('queue_limit')), satiety=row['satiety_cost'] or 0,
+                          group=tuple(_int(g) for g in str(row.get('group') or '').split('|') if _int(g)))
             kwargs.update(_unlock_fields(row.get('unlock'), technologies))
             recipe.add('HomeBuildingRecipe', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(recipe)

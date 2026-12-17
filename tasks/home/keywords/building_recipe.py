@@ -20,6 +20,7 @@ HomeBuildingRecipe_710000 = HomeBuildingRecipe(
     time=10,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='2004#1',
     player_level=1,
 )
@@ -38,6 +39,7 @@ HomeBuildingRecipe_710001 = HomeBuildingRecipe(
     time=5,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='12045#106010#192',
 )
 # 熔炉
@@ -55,6 +57,7 @@ HomeBuildingRecipe_710010 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11010#1',
     technology=1101001,
 )
@@ -73,6 +76,7 @@ HomeBuildingRecipe_710013 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11020#1',
     technology=1102001,
 )
@@ -91,6 +95,7 @@ HomeBuildingRecipe_710014 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='11012#33020#1',
     technology=3302001,
 )
@@ -109,6 +114,7 @@ HomeBuildingRecipe_710015 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11015#1',
     technology=1101501,
 )
@@ -127,6 +133,7 @@ HomeBuildingRecipe_710017 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='11012#33010#1',
     technology=3301001,
 )
@@ -145,6 +152,7 @@ HomeBuildingRecipe_710018 = HomeBuildingRecipe(
     time=5,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='12045#106010#191',
 )
 # 共鸣石台
@@ -162,6 +170,7 @@ HomeBuildingRecipe_710019 = HomeBuildingRecipe(
     time=5,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='12045#106010#179',
 )
 # 孵化桩
@@ -179,6 +188,7 @@ HomeBuildingRecipe_710020 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -197,6 +207,7 @@ HomeBuildingRecipe_710026 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -215,6 +226,7 @@ HomeBuildingRecipe_710028 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(),
     unlock='',
 )
 # 耕作小屋
@@ -232,6 +244,7 @@ HomeBuildingRecipe_710029 = HomeBuildingRecipe(
     time=5,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -250,6 +263,7 @@ HomeBuildingRecipe_710030 = HomeBuildingRecipe(
     time=120,
     limit=1,
     satiety=20,
+    group=(1, 20),
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -268,6 +282,7 @@ HomeBuildingRecipe_710031 = HomeBuildingRecipe(
     time=120,
     limit=1,
     satiety=20,
+    group=(1, 20),
     unlock='11012#11020#1',
     technology=1102001,
 )
@@ -286,6 +301,7 @@ HomeBuildingRecipe_710036 = HomeBuildingRecipe(
     time=120,
     limit=1,
     satiety=20,
+    group=(20,),
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -304,6 +320,7 @@ HomeBuildingRecipe_710037 = HomeBuildingRecipe(
     time=120,
     limit=1,
     satiety=20,
+    group=(20,),
     unlock='11012#33030#1',
     technology=3303001,
 )
@@ -322,6 +339,7 @@ HomeBuildingRecipe_710038 = HomeBuildingRecipe(
     time=120,
     limit=1,
     satiety=20,
+    group=(20,),
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -340,6 +358,7 @@ HomeBuildingRecipe_710039 = HomeBuildingRecipe(
     time=120,
     limit=1,
     satiety=20,
+    group=(20,),
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -358,6 +377,7 @@ HomeBuildingRecipe_710040 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='12045#402001#2',
 )
 # 元素星楔
@@ -375,6 +395,7 @@ HomeBuildingRecipe_710041 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='11012#33020#1',
     technology=3302001,
 )
@@ -393,6 +414,7 @@ HomeBuildingRecipe_710042 = HomeBuildingRecipe(
     time=5,
     limit=1,
     satiety=20,
+    group=(1, 20),
     unlock='2004#1',
     player_level=1,
 )
@@ -411,6 +433,7 @@ HomeBuildingRecipe_710043 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=20,
+    group=(1, 20),
     unlock='11012#11005#1',
     technology=1100501,
 )
@@ -429,6 +452,7 @@ HomeBuildingRecipe_710044 = HomeBuildingRecipe(
     time=5,
     limit=1,
     satiety=20,
+    group=(1, 20),
     unlock='2004#1',
     player_level=1,
 )
@@ -447,6 +471,7 @@ HomeBuildingRecipe_710045 = HomeBuildingRecipe(
     time=30,
     limit=1,
     satiety=20,
+    group=(1, 20),
     unlock='11012#33010#1',
     technology=3301001,
 )
@@ -465,6 +490,7 @@ HomeBuildingRecipe_710046 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=20,
+    group=(1, 20),
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -483,6 +509,7 @@ HomeBuildingRecipe_710047 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11020#1',
     technology=1102001,
 )
@@ -501,6 +528,7 @@ HomeBuildingRecipe_710048 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(20,),
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -519,6 +547,7 @@ HomeBuildingRecipe_710049 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(20,),
     unlock='11012#11045#1',
     technology=1104501,
 )
@@ -537,6 +566,7 @@ HomeBuildingRecipe_720001 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11005#1',
     technology=1100501,
 )
@@ -555,6 +585,7 @@ HomeBuildingRecipe_720002 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11010#1',
     technology=1101001,
 )
@@ -573,6 +604,7 @@ HomeBuildingRecipe_720003 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11015#1',
     technology=1101501,
 )
@@ -591,6 +623,7 @@ HomeBuildingRecipe_720004 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11020#1',
     technology=1102001,
 )
@@ -609,6 +642,7 @@ HomeBuildingRecipe_720005 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11025#1',
     technology=1102501,
 )
@@ -627,6 +661,7 @@ HomeBuildingRecipe_720007 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='61001#10#3',
 )
 # 「储备粮」
@@ -644,6 +679,7 @@ HomeBuildingRecipe_720008 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -662,6 +698,7 @@ HomeBuildingRecipe_720009 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11035#1',
     technology=1103501,
 )
@@ -680,6 +717,7 @@ HomeBuildingRecipe_720010 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11035#1',
     technology=1103501,
 )
@@ -698,6 +736,7 @@ HomeBuildingRecipe_720011 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11040#1',
     technology=1104001,
 )
@@ -716,6 +755,7 @@ HomeBuildingRecipe_720012 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='61001#11#3',
 )
 # 「紫丁花」盆栽
@@ -733,6 +773,7 @@ HomeBuildingRecipe_720013 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11025#1',
     technology=1102501,
 )
@@ -751,6 +792,7 @@ HomeBuildingRecipe_720014 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11040#1',
     technology=1104001,
 )
@@ -769,6 +811,7 @@ HomeBuildingRecipe_720015 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11040#1',
     technology=1104001,
 )
@@ -787,6 +830,7 @@ HomeBuildingRecipe_720016 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11040#1',
     technology=1104001,
 )
@@ -805,6 +849,7 @@ HomeBuildingRecipe_720017 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11045#1',
     technology=1104501,
 )
@@ -823,6 +868,7 @@ HomeBuildingRecipe_720018 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='11012#11045#1',
     technology=1104501,
 )
@@ -841,6 +887,7 @@ HomeBuildingRecipe_720019 = HomeBuildingRecipe(
     time=60,
     limit=5,
     satiety=10,
+    group=(1, 20),
     unlock='61001#12#3',
 )
 # 夏露露风宿舍
@@ -858,6 +905,7 @@ HomeBuildingRecipe_720021 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -876,6 +924,7 @@ HomeBuildingRecipe_720023 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(20,),
     unlock='11012#22035#1',
     technology=2203501,
 )
@@ -894,6 +943,7 @@ HomeBuildingRecipe_720024 = HomeBuildingRecipe(
     time=60,
     limit=1,
     satiety=10,
+    group=(1, 20),
     unlock='11012#33020#1',
     technology=3302001,
 )
