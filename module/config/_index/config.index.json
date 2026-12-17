@@ -22,7 +22,7 @@
     ],
     "config": {
       "task": ["MainQuestClear", "Weekly", "Crisis", "WorldFight", "ParticleFarm"],
-      "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "MainQuestWeek"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"], ["Abyss", "Abyss"], ["Abyss", "AbyssStars"], ["Abyss", "Scheduler"], ["WorldExplore", "MountFeed"], ["Dashboard", "ParticleOverall"]]
+      "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "MainQuestWeek"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"], ["Training", "Scheduler"], ["Abyss", "Abyss"], ["Abyss", "AbyssStars"], ["Abyss", "Scheduler"], ["WorldExplore", "MountFeed"], ["Dashboard", "ParticleOverall"]]
     }
   },
   "dashboard": {

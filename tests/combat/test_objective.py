@@ -1,0 +1,92 @@
+from alasio.testing.screenshot import image
+
+from assets.combat.objective.asset import OBJECTIVE_CHECK
+from tasks.combat.marker_walk import dungeon_marker
+from tasks.combat.objective import match_objective, objective_action, read_objective
+from tasks.training.training import Training
+
+
+class TestObjectiveLine:
+    @image('combat/objective_switch.webp')
+    def test_switch_step(self, main: Training):
+        # 入门训练 入场技/留场技, its first step (live 12-17)
+        assert main.match_white(OBJECTIVE_CHECK)
+        objective = read_objective(main.device.image)
+        assert (objective.done, objective.total) == (0, 1)
+        assert objective.keyword is not None and objective.keyword.key == 'dungeon_show_86'
+        assert objective_action(objective.text).move == 'switch'
+
+    @image('combat/objective_walk.webp')
+    def test_walk_step(self, main: Training):
+        # A text of the newer client, not in the words table yet: classified by its words
+        objective = read_objective(main.device.image)
+        assert objective.keyword is None
+        assert objective_action(objective.text).move == 'walk'
+        marker = dungeon_marker(main.device.image)
+        # Out of view on the left (the chevron beside it), held on the ellipse
+        assert marker is not None and marker.distance == 19
+        assert marker.side == 'left' and marker.bearing < -45
+
+    @image('combat/marker_held.webp')
+    def test_marker_held(self, main: Training):
+        # Out of view on the right, held on the ellipse with a chevron
+        marker = dungeon_marker(main.device.image)
+        assert marker is not None and marker.distance == 8
+        assert marker.side == 'right' and marker.bearing > 45
+
+
+class TestObjectiveWords:
+    def test_lessons_of_battle_training(self):
+        cases = {
+            '切换角色，施放留场型星携技 0/1': ('switch', None),
+            '切换至西芙莉雅，并施放入场型星携技 0/1': ('switch', '西芙莉雅'),
+            '施放米蒂的星决技，获得3枚雷印记 0/1': ('ultimate', None),
+            '敌人攻击时，在恰当的时机进行闪避，触发完美闪避 0/1': ('react', 'dodge'),
+            '敌人攻击时，在恰当的时机进行防御，触发完美招架 0/1': ('react', 'parry'),
+            '攻击角斗蜥，削弱架势槽至第2个合击点，再次触发星结合击 0/1': ('kibo', None),
+            '普攻第四/五段后，长按攻击键施放重击第三型 0/1': ('heavy', 4),
+            '施放普攻第三段后，长按攻击键，蓄力段数达到三段后施放 0/1': ('charge', 3),
+            '连按攻击键，直至施放完普攻最后一段 0/1': ('chain', None),
+        }
+        for text, (move, arg) in cases.items():
+            action = objective_action(text)
+            assert (action.move, action.arg) == (move, arg), text
+            assert match_objective(text) is not None, text
+
+    def test_plain_fight(self):
+        assert objective_action('击败敌人波次 0/2') is None
+        assert objective_action('试试让雷属性的米蒂攻击冰属性的霜刃狼 0/1') is None
+
+
+class TestTechniques:
+    @image('combat/joint_button.webp')
+    def test_joint_button(self, main: Training):
+        from assets.combat.objective.asset import FIGHT_JOINT
+        assert main.appear(FIGHT_JOINT)
+
+    @image('combat/row_next_stage.webp')
+    def test_row_next_stage(self, main: Training):
+        from assets.combat.objective.asset import INTERACT_DUNGEON_ROW
+        assert main.appear(INTERACT_DUNGEON_ROW)
+
+    @image('combat/row_end_lesson.webp')
+    def test_row_end_lesson(self, main: Training):
+        from assets.combat.objective.asset import INTERACT_DUNGEON_ROW
+        assert main.appear(INTERACT_DUNGEON_ROW)
+
+    def test_lunge(self):
+        import cv2
+
+        from tasks.combat.technique import CombatTechnique
+
+        def load_image(file):
+            return cv2.cvtColor(cv2.imread(file), cv2.COLOR_BGR2RGB)
+
+        class Device:
+            image = None
+
+        tech = CombatTechnique()
+        tech.device = Device()
+        for name, lunge in (('lunge_before', False), ('lunge', True)):
+            tech.device.image = load_image(f'collection/combat/{name}.webp')
+            assert tech.tech_lunge() is lunge, name

@@ -1,0 +1,211 @@
+"""
+入门训练 (委托 > 地区委托, the card at the bottom left): lessons in three tabs, 战斗训练 (5), 角色训练 (one a character)
+and 奇波对决训练 (kibo duels, tasks/kiboduel). A lesson is a dungeon with a trial team (TrainingLesson.team) whose
+挑战目标 line asks for one move after the other (切换角色，施放入场型星携技 0/1, 再次切换…, 使用传送阵，继续前进 ...,
+live 12-17); finishing a lesson is its star, the stars of a tab fill its chest (the counter 0/1 at the bottom left,
+dungeon_entrust_reward type 3: 5 秘虹晶 a star in 战斗训练, 10 in 角色训练).
+
+Stage 1 plays 战斗训练. Each lesson is fought by ObjectiveFight (tasks/combat/objective.py): the move its step asks
+for, the walk to the blue marker, the fight of Combat where a step asks for none. Team strength does not matter (a
+trial team); a lesson whose step does not move for LESSON_STALL seconds is left and waits for a new version of the
+solver (Training.Fails), the run goes on with the next one.
+"""
+from alasio.base.scheduler.task_entry import alasio_task
+from alasio.logger import logger
+
+from assets.combat.finish.asset import DEFEAT_CHECK
+from assets.training.asset import TRAINING_CARD_CLEAR, TRAINING_START, TRAINING_TAB_BATTLE, TRAINING_TAB_HERO
+from module.base.button import ClickButton, get_button
+from module.ocr.keyword import normalize
+from module.ocr.ocr import Ocr
+from tasks.abyss.abyss import gold_pixels
+from tasks.base.page import page_training
+from tasks.combat.combat import Combat
+from tasks.combat.objective import ObjectiveFight
+from tasks.training.keywords import TrainingLesson
+
+# Tabs at the bottom of the page
+TAB_BUTTONS = {
+    1: ClickButton((600, 664, 682, 692), name='TRAINING_TAB_BATTLE_CLICK'),
+    2: ClickButton((305, 664, 388, 692), name='TRAINING_TAB_HERO_CLICK'),
+}
+TAB_CHECKS = {1: TRAINING_TAB_BATTLE, 2: TRAINING_TAB_HERO}
+# The names under the lesson cards of 战斗训练 (they slide in, x moves by ~15 px)
+OCR_LESSON_NAMES = Ocr((225, 462, 1080, 512), name='OCR_LESSON_NAMES')
+# A card from its name: the art above it is the button
+CARD_DY = -160
+# The CLEAR ribbon of a finished lesson at the bottom of its card: right of the name's centre, at a fixed height
+# (live 12-17: 入场技/留场技 cleared, the ribbon at (319, 530), its name's first line at (297, 475))
+CLEAR_SEARCH_X = (-45, 70)
+CLEAR_SEARCH_Y = (505, 560)
+# The chest of the tab and its counter (stars / stars of its next level, 0/1)
+TRAINING_CHEST = ClickButton((28, 538, 100, 606), name='TRAINING_CHEST')
+CHEST_READY_GOLD = 800
+# Seconds without a new step before a lesson is left
+LESSON_STALL = 180
+
+
+class TrainingFight(ObjectiveFight, Combat):
+    # No chest, no auto battle: every lesson is by hand
+    combat_leave_at_chest = False
+    combat_auto_exists = False
+    combat_manual_reason = '入门训练: a lesson is fought by hand, step by step'
+    combat_stall = LESSON_STALL
+
+    def is_combat_ready(self):
+        return self.appear(TRAINING_START) or self.ui_page_appear(page_training)
+
+    def handle_combat_ready(self, interval=5):
+        return self.appear_then_click(TRAINING_START, interval=interval)
+
+    def handle_combat_popup(self):
+        # The guide cards of the lesson's moves (角色训练·源千代·其二), paged to 关闭
+        if self.handle_guide_card():
+            return True
+        # 结束教程 at the end asks 确定退出副本? (live 12-17), the lesson is finished by then
+        if self.objective is not None and '完成教程' in self.objective.text and self.handle_popup_confirm():
+            logger.info('Lesson finished, leave it')
+            return True
+        return False
+
+    def combat_execute_end(self):
+        """
+        Returns:
+            bool | None: True back on the page of 入门训练 (the lesson finished), False on CHALLENGE FAILED
+        """
+        if self.appear(DEFEAT_CHECK):
+            return False
+        if self.ui_page_appear(page_training):
+            return True
+        return None
+
+    def objective_update(self):
+        before = self.objective
+        objective = super().objective_update()
+        if objective is not None and not objective.same(before):
+            # A step done is progress, damage or not (a walk, a switch deal none)
+            self.combat_progress_reset()
+        return objective
+
+
+class Training(TrainingFight):
+    def training_tab_set(self, group, skip_first_screenshot=True):
+        """
+        Pages:
+            in: page_training
+        """
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=20):
+            if self.appear(TAB_CHECKS[group]):
+                return True
+            self.click_interval(TAB_BUTTONS[group], interval=2)
+        return False
+
+    def training_cards(self, group):
+        """
+        Returns:
+            dict[TrainingLesson, ClickButton]: The lesson cards of the tab on screen, `.cleared` set on each: the
+                CLEAR ribbon of a finished lesson
+        """
+        candidates = [lesson for lesson in TrainingLesson.instances.values() if lesson.group == group]
+        out = {}
+        # A long name takes two lines on its card (入场技 / ·/留场技·): a line that is a part of one name is that card,
+        # its first line is the one kept
+        for result in sorted(OCR_LESSON_NAMES.detect_and_ocr(self.device.image), key=lambda r: r.box[1]):
+            text = normalize(result.ocr_text)
+            if len(text) < 2:
+                continue
+            for lesson in candidates:
+                if lesson in out or text not in normalize(lesson.cn):
+                    continue
+                x1, y1, x2, y2 = result.box
+                cx, cy = (x1 + x2) // 2, (y1 + y2) // 2 + CARD_DY
+                button = ClickButton((cx - 30, cy - 30, cx + 30, cy + 30), name=f'TRAINING_CARD_{lesson.id}')
+                search = (cx + CLEAR_SEARCH_X[0], CLEAR_SEARCH_Y[0], cx + CLEAR_SEARCH_X[1], CLEAR_SEARCH_Y[1])
+                button.cleared = bool(get_button(TRAINING_CARD_CLEAR).match(self.device.image, search=search))
+                out[lesson] = button
+                break
+        return out
+
+    def training_chest_ready(self):
+        """
+        Returns:
+            bool: If the chest of the tab glows gold: its counter is full (3/3), a claim waits (0 gold pixels on a
+                chest not ready, ~1950 on a ready one, live 12-17; the counter's slash is read as a 1, 3/3 -> 313)
+        """
+        return gold_pixels(self.device.image, TRAINING_CHEST.area) >= CHEST_READY_GOLD
+
+    def training_chest(self):
+        """
+        Claim the chest of the tab while it glows: each claim moves its counter to the next level (1/1 -> 1/2).
+
+        Returns:
+            int: Chests claimed
+
+        Pages:
+            in: page_training, a tab
+        """
+        claimed = 0
+        for _ in self.loop(timeout=30):
+            if self.handle_reward():
+                continue
+            if self.training_chest_ready():
+                if self.click_interval(TRAINING_CHEST, interval=3):
+                    claimed += 1
+                continue
+            break
+        logger.attr('TrainingChest', claimed)
+        return claimed
+
+    def training_lesson(self, lesson, button):
+        """
+        Returns:
+            bool | None: If the lesson was finished, None if its page did not open (tried again next run)
+
+        Pages:
+            in: page_training, its tab
+            out: page_training
+        """
+        logger.hr(f'入门训练 {lesson.cn}', level=1)
+        for _ in self.loop(timeout=20):
+            if self.appear(TRAINING_START):
+                break
+            if self.handle_reward():
+                continue
+            if self.ui_page_appear(page_training):
+                self.click_interval(button, interval=3)
+        else:
+            logger.warning(f'{lesson.cn}: its page did not open')
+            return None
+        self.objective_reset()
+        self.combat(cost=0, limit=1)
+        self.ui_ensure(page_training)
+        if self.combat_defeated:
+            logger.warning(f'{lesson.cn} was not finished')
+            return False
+        return True
+
+    @alasio_task('Training')
+    def run(self):
+        self.combat_leftover()
+        self.ui_ensure(page_training)
+        group = 1
+        self.training_tab_set(group)
+        self.training_chest()
+        fails = set(self.config.Training.Fails.split(';')) - {''}
+        for lesson in sorted((x for x in TrainingLesson.instances.values() if x.group == group),
+                             key=lambda x: x.sort):
+            if str(lesson.id) in fails:
+                continue
+            self.device.screenshot()
+            cards = self.training_cards(group)
+            if lesson not in cards:
+                logger.warning(f'{lesson.cn}: no card on the page')
+                continue
+            if cards[lesson].cleared:
+                continue
+            if self.training_lesson(lesson, cards[lesson]) is False:
+                fails.add(str(lesson.id))
+                self.config.Training.Fails = ';'.join(sorted(fails))
+            self.training_tab_set(group)
+            self.training_chest()
+        self.config.task_delay(server_update=True)

@@ -26,6 +26,14 @@ KIBO_PLANES = (100000, 200000, 101000)
 KIBO_RADIUS = 80.
 # Placements this close to the middle placement of a spot belong to the spot, metres
 SPOT_LINK = 20.
+# Hours before a kibo stands again where one was caught. Production 12-07..16: after a catch the 菜鸡 / 加杜 spots of
+# 缘岩山地 stayed empty through the next 04:00 and were full again 24-32 h later
+RESPAWN_HOURS = 24
+# Chance of a kibo at a spot never visited (production 12-07..16: kibo in sight at 21 % of 348 spot visits), and at
+# a spot with a catch or only a lock in the old log that has no visits written
+SPOT_PRIOR = 0.3
+SPOT_PRIOR_KNOWN = 0.6
+SPOT_PRIOR_SEEN = 0.45
 
 
 def target_species(target):
@@ -142,10 +150,11 @@ def kibo_spots(plane, teleports, species=None, radius=KIBO_RADIUS, log=None):
         if landing_distance(spot, teleports) <= radius:
             spots.append(spot)
 
+    now = time.time()
+
     def key(spot):
-        caught = log.caught(spot) if log is not None else 0
-        seen = log.seen(spot) if log is not None else 0
-        return -caught, -seen, -spot.item_id, landing_distance(spot, teleports)
+        value = log.value(spot, now=now) if log is not None else SPOT_PRIOR
+        return -value, -spot.item_id, landing_distance(spot, teleports)
 
     spots.sort(key=key)
     return spots
@@ -166,7 +175,8 @@ def species_options(planes=KIBO_PLANES):
 
 class KiboSpotLog:
     """
-    Where kibo were caught: config/<config name>.kibo.json, spot key -> number caught and seen, when last.
+    Where kibo were found: config/<config name>.kibo.json, spot key -> visits, visits with a kibo there (sighted),
+    kibo locked on (seen) and caught, when last.
 
         log = KiboSpotLog.for_config(self.config)
         log.add(spot)
@@ -211,9 +221,47 @@ class KiboSpotLog:
         """
         entry = self.spots.setdefault(spot.key, {'caught': 0, 'seen': 0, 'position': list(spot.position)})
         entry['seen'] = entry.get('seen', 0) + 1
+        entry['time'] = int(time.time() if now is None else now)
         if caught:
             entry['caught'] = entry.get('caught', 0) + 1
-        entry['time'] = int(time.time() if now is None else now)
+            entry['caught_time'] = entry['time']
+
+    def visit(self, spot, sighted, now=None):
+        """
+        A look at a spot, kibo there or not.
+
+        Args:
+            spot (RouteTarget):
+            sighted (bool): If a kibo was there (a name plate in sight, a lock, a catch)
+        """
+        now = int(time.time() if now is None else now)
+        entry = self.spots.setdefault(spot.key, {'caught': 0, 'seen': 0, 'position': list(spot.position)})
+        entry['visits'] = entry.get('visits', 0) + 1
+        if sighted:
+            entry['sighted'] = entry.get('sighted', 0) + 1
+            entry['sight_time'] = now
+        entry['visit_time'] = now
+
+    def value(self, spot, now=None):
+        """
+        Returns:
+            float: The chance of a kibo at a spot now: kibo were there on this share of the visits (an empty spot
+                drops after a few visits, one that has kibo on most days stays first), far lower for RESPAWN_HOURS
+                after a catch there
+        """
+        now = time.time() if now is None else now
+        entry = self.spots.get(spot.key)
+        if entry is None:
+            return SPOT_PRIOR
+        visits = entry.get('visits', 0)
+        if visits:
+            value = (entry.get('sighted', 0) + .5) / (visits + 1.5)
+        else:
+            value = SPOT_PRIOR_KNOWN if entry.get('caught') else (SPOT_PRIOR_SEEN if entry.get('seen') else SPOT_PRIOR)
+        caught_time = entry.get('caught_time', 0)
+        if caught_time and now - caught_time < RESPAWN_HOURS * 3600:
+            value *= .25
+        return value
 
     def save(self):
         self.file.save({'spots': dict(sorted(self.spots.items()))})

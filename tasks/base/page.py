@@ -207,15 +207,15 @@ page_combat_chest = Page(CHEST_CHECK)
 page_combat_chest.link(CHEST_DECLINE, destination=page_combat_result)
 
 """
-入门训练, the training card at the bottom left of 地区委托: tasks/kiboduel plays its duel lessons. Its return arrow
-is not MENU_BACK.
+入门训练 (tasks/training), the training card at the bottom left of 地区委托; its return arrow is not MENU_BACK.
 """
-from assets.training.asset import TRAINING_BACK, TRAINING_CHECK, TRAINING_GOTO  # noqa: E402
+from assets.training.asset import TRAINING_BACK, TRAINING_CHECK  # noqa: E402
+from module.base.button import ClickButton  # noqa: E402
 
+COMMISSION_GOTO_TRAINING = ClickButton((78, 520, 160, 605), name='COMMISSION_GOTO_TRAINING')
 page_training = Page(TRAINING_CHECK)
 page_training.link(TRAINING_BACK, destination=page_commission)
-# tasks/kiboduel plays the duel lessons of its tab 奇波对决训练
-page_commission.link(TRAINING_GOTO, destination=page_training)
+page_commission.link(COMMISSION_GOTO_TRAINING, destination=page_training)
 
 """
 Bag (tasks/data_update, tasks/combat/potion)
@@ -310,6 +310,24 @@ page_home_rare_shop.link(RARE_SHOP_BACK, destination=page_home)
 page_home_labour = Page(LABOUR_CHECK)
 page_home.link(HOME_GOTO_LABOUR, destination=page_home_labour)
 page_home_labour.link(MENU_BACK, destination=page_home)
+# 奇波牧场 and its 牧场管理: the kibo on the ranch (tasks/home/ranch.py)
+from assets.home.ranch.asset import HOME_GOTO_RANCH, RANCH_CHECK, RANCH_GOTO_MANAGE, RANCH_MANAGE_CHECK  # noqa: E402
+
+page_home_ranch = Page(RANCH_CHECK)
+page_home.link(HOME_GOTO_RANCH, destination=page_home_ranch)
+page_home_ranch.link(MENU_CLOSE, destination=page_home)
+page_home_ranch_manage = Page(RANCH_MANAGE_CHECK)
+page_home_ranch.link(RANCH_GOTO_MANAGE, destination=page_home_ranch_manage)
+page_home_ranch_manage.link(MENU_BACK, destination=page_home_ranch)
+# 家园心得 of the main menu, its three trees (tasks/home/tech.py)
+from assets.home.tech.asset import MENU_GOTO_TECH, TECH_CHECK, TECH_CLOSE, TECH_GOTO_TREE_1, TECH_TREE_CHECK  # noqa: E402
+
+page_home_tech = Page(TECH_CHECK)
+page_menu.link(MENU_GOTO_TECH, destination=page_home_tech)
+page_home_tech.link(TECH_CLOSE, destination=page_menu)
+page_home_tech_tree = Page(TECH_TREE_CHECK)
+page_home_tech.link(TECH_GOTO_TREE_1, destination=page_home_tech_tree)
+page_home_tech_tree.link(MENU_BACK, destination=page_home_tech)
 
 """
 Big map (tasks/map/bigmap): 冒险地图, opened by tapping the minimap, on the map the player is on.

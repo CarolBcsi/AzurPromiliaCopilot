@@ -1,0 +1,30 @@
+from alasio.assets.template import Asset, Template
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.button_extract ```
+
+_path_ = 'assets/home/totem'
+
+# Totem dialog: 取消
+TOTEM_CANCEL = Asset(
+    path=_path_, name='TOTEM_CANCEL',
+    button=(652, 524, 850, 562),
+    template=lambda: (
+        Template(
+            area=(738, 532, 776, 554), color=(115, 115, 117)
+            # source='~162005_totem_upgrade.webp'
+        ),
+    )
+)
+# Totem dialog: 升级
+TOTEM_UPGRADE = Asset(
+    path=_path_, name='TOTEM_UPGRADE',
+    button=(870, 524, 1118, 562),
+    template=lambda: (
+        Template(
+            area=(1058, 532, 1102, 554), color=(120, 120, 122)
+            # source='~162005_totem_upgrade.webp'
+        ),
+    )
+)

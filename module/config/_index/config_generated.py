@@ -74,6 +74,10 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerEnableU04"
     MainQuestClear: "combat.MainQuestClear"
 
+    # ----- Training -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    Training: "combat.Training"
+
     # ----- Weekly -----
     # Scheduler: "combat.SchedulerWeekly"
     Weekly: "combat.Weekly"
@@ -111,6 +115,9 @@ class ConfigGenerated(AlasioConfigBase):
     HomeBuild: "home.HomeBuild"
     HomeFeed: "home.HomeFeed"
     HomeLabour: "home.HomeLabour"
+    HomeRanch: "home.HomeRanch"
+    HomeTech: "home.HomeTech"
+    HomeTotem: "home.HomeTotem"
     HomeForge: "home.HomeForge"
     HomeOrder: "home.HomeOrder"
 
@@ -176,7 +183,7 @@ class ConfigGenerated(AlasioConfigBase):
     ========== nav: kibo ==========
     """
     # ----- KiboCatch -----
-    # Scheduler: "alasio.SchedulerU04"
+    # Scheduler: "alasio.SchedulerEnableU04"
     KiboCatch: "kibo.KiboCatch"
 
     # ----- KiboDuel -----
@@ -295,6 +302,7 @@ class ConfigGenerated(AlasioConfigBase):
     HomeWorkers: "dashboard.HomeWorkers"
     HomeSeedSpend: "dashboard.HomeSeedSpend"
     HomeForgedWeek: "dashboard.HomeForgedWeek"
+    HomeOrderWeek: "dashboard.HomeOrderWeek"
     KiboCaughtToday: "dashboard.KiboCaughtToday"
     KiboCaughtWeek: "dashboard.KiboCaughtWeek"
     KiboDuelToday: "dashboard.KiboDuelToday"

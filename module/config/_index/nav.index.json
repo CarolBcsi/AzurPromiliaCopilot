@@ -114,6 +114,13 @@
         "en-US": "Main Quest Clears"
       }
     },
+    "card-Training-Training": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "入门训练",
+        "en-US": "Training"
+      }
+    },
     "card-Weekly-Weekly": {
       "scheduler": true,
       "i18n": {
@@ -210,6 +217,24 @@
       "i18n": {
         "zh-CN": "劳作管理",
         "en-US": "Kibo labour"
+      }
+    },
+    "card-Home-HomeRanch": {
+      "i18n": {
+        "zh-CN": "奇波牧场",
+        "en-US": "Ranch"
+      }
+    },
+    "card-Home-HomeTech": {
+      "i18n": {
+        "zh-CN": "家园心得",
+        "en-US": "Homestead insights"
+      }
+    },
+    "card-Home-HomeTotem": {
+      "i18n": {
+        "zh-CN": "图腾柱",
+        "en-US": "Totems"
       }
     },
     "card-Home-HomeForge": {

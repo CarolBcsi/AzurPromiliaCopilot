@@ -88,10 +88,13 @@ AIM_SETTLE = 500
 # camera turns ~4 px of scene per px
 AIM_NUDGE = ((4, 0), (8, 0), (4, 0), (0, 0), (-4, 0), (-8, 0), (-4, 0), (0, 0), (0, 4), (0, 8), (0, 4), (0, 0))
 AIM_NUDGE_WAIT = 120
-# The release while the finger moves (AimHold.release_moving, not used by starlink_aim since a held lock is released
+# The release while the finger moves (AimHold.release_moving, wild throws after AimHold.jitter(); bosses are released
 # still): 16 moves of 4 px back and forth, a quarter of a second
 AIM_RELEASE_STEPS = 16
 AIM_RELEASE_STEP = 4
+# Moves of AimHold.jitter() before a wild throw, ~1 s: live 12-17 the selected kibo hung 80-150 px off a still
+# crosshair, the card flew past and the kibo woke and fought (card used up)
+AIM_ADSORB_STEPS = 60
 # Finger px between two probes of the selection, and how far from where it was found its edge is looked for
 AIM_STEP = 6
 AIM_REACH = 72
@@ -194,6 +197,19 @@ class AimHold:
             sign = 1 if i % 2 == 0 else 0
             self.builder.move(x + dx * sign, y + dy * sign).commit().wait(16)
         self.builder.up().commit()
+        self._send()
+
+    def jitter(self, steps=AIM_ADSORB_STEPS, step=AIM_RELEASE_STEP):
+        """
+        Small moves back and forth where the finger is, one per frame of the game: input for the aim assist
+        (准心吸附 pulls the crosshair onto a kibo within ~127 px only while the finger moves), the camera stays.
+        """
+        x, y = self.point
+        for i in range(steps):
+            dx = step if i % 4 == 0 else (-step if i % 4 == 2 else 0)
+            dy = step if i % 4 == 1 else (-step if i % 4 == 3 else 0)
+            self.builder.move(x + dx, y + dy).commit().wait(16)
+        self.builder.move(x, y).commit()
         self._send()
 
     def cancel(self):
@@ -956,6 +972,7 @@ class KiboCatchUI(UI):
         use_plates=True,
         move_wait=0,
         min_rate=0.,
+        adsorb=False,
     ):
         """
         Hold the throw button and release on a held lock (the rate of a kibo showing on a still camera), in this
@@ -970,6 +987,7 @@ class KiboCatchUI(UI):
             offset (tuple): Screen px from the body point under a plate, see AIM_PATTERN
             use_plates (bool): False for plate-less targets (WorldBoss / elites / behaviorType=2 kibos)
             move_wait (int): ms pause per sweep step (e.g. 40 for aerial sweeps)
+            adsorb (bool): Give the aim assist ~1 s of small finger moves on the lock and release moving
             min_rate (float): If > 0 and locked rate is `0 < rate < min_rate`, cancel without throwing and set
                 `self.aim_low_rate = True` so the caller can step up to a stronger non-boss card
 
@@ -1013,6 +1031,9 @@ class KiboCatchUI(UI):
                         hold.move(found_offset, wait=AIM_SETTLE)
                     if self.aim_lock_still(hold):
                         self.aim_how = 'sweep'
+            if self.aim_how and adsorb:
+                hold.jitter()
+                self.device.screenshot()
             if self.aim_how:
                 self.aim_rate = self.starlink_rate()
                 has_bonus = bool(hasattr(self, 'device') and self.appear(LOCK_BONUS))
@@ -1034,7 +1055,9 @@ class KiboCatchUI(UI):
                     )
                     self.aim_how = ''
         finally:
-            if thrown:
+            if thrown and adsorb:
+                hold.release_moving()
+            elif thrown:
                 hold.release()
             else:
                 hold.cancel()
@@ -1389,6 +1412,7 @@ class KiboCatchUI(UI):
                 'sweep': aim_sweep_iter,
                 'offset': offset,
                 'use_plates': aim_use_plates,
+                'adsorb': not boss,
             }
             if sweep is not None and not boss:
                 aim_kwargs['move_wait'] = 40

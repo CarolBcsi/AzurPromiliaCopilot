@@ -35,9 +35,11 @@ CASUAL_TASKS: Tuple[str, ...] = (
     'BagBox',
     'KiboCodex',
     'KiboDuel',
+    'KiboCatch',
     'Chest',
     'MainQuestClear',
     'Oculus',
+    'Training',
 )
 
 FULL_AUTO_EXTRA_TASKS: Tuple[str, ...] = (
@@ -48,7 +50,6 @@ FULL_AUTO_EXTRA_TASKS: Tuple[str, ...] = (
 
 SHINY_HUNTER_EXTRA_TASKS: Tuple[str, ...] = (
     'Stroll',
-    'KiboCatch',
     'WorldFight',
 )
 
@@ -136,7 +137,7 @@ PRESETS: Dict[str, PresetSpec] = {
     'casual': PresetSpec(
         key='casual',
         name='佛系清日常',
-        description='自动清理每日与每周基础日常：领福利、清日常与游记、逛商店、家园收菜做饭孵蛋与生产订单材料、清体力委托、周本、危机讨伐、奇波对决，'
+        description='自动清理每日与每周基础日常：领福利、清日常与游记、逛商店、家园收菜做饭孵蛋与生产订单材料、清体力委托、周本、危机讨伐、奇波对决、每天星结几只野生奇波（凑满游记周常星结20只），'
                     '每天开一轮刷新的野外宝箱（周常开启10个野外随机宝箱），轻松省心。' + GROW_HINT,
         enable_tasks=CASUAL_TASKS,
         disable_tasks=FULL_AUTO_EXTRA_TASKS + SHINY_HUNTER_EXTRA_TASKS,
@@ -158,7 +159,7 @@ PRESETS: Dict[str, PresetSpec] = {
     'shiny_hunter': PresetSpec(
         key='shiny_hunter',
         name='通宵刷闪与刷奇波',
-        description='在全自动长草的基础上开启全图巡游、自动抓奇波与大世界精英清剿，'
+        description='在全自动长草的基础上开启全图巡游与大世界精英清剿，'
                     '并强制开启异色/星彩首领避让保护，避免误杀闪光。' + GROW_HINT,
         enable_tasks=SHINY_HUNTER_TASKS,
         disable_tasks=(),

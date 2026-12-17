@@ -43,11 +43,21 @@
     "WeeklyTarget": {
       "zh-CN": {
         "name": "每周星结数量",
-        "help": "每周至少星结几只，周一 04:00 重置。默认 20：游记周常「星结20只奇波」（周常任务「星结10只奇波」也在其中）。本周还差的数量会在一次运行里补上"
+        "help": "每周至少星结几只，周一 04:00 重置。默认 20：游记周常「星结20只奇波」（周常任务「星结10只奇波」也在其中）。按本周剩余天数平摊到每天（周一约 3 只），每次运行最长见「每次运行时长」"
       },
       "en-US": {
         "name": "Weekly Target",
-        "help": "Kibo to catch every week, resets on Monday 04:00. 20 by default: the battle pass weekly \"Star-link 20 kibo\" (the weekly quest of 10 is part of it). What the week still needs is caught in one run"
+        "help": "Kibo to catch every week, resets on Monday 04:00. 20 by default: the battle pass weekly \"Star-link 20 kibo\" (the weekly quest of 10 is part of it). Spread over the days left in the week (about 3 on a Monday), each run as long as Minutes per Run"
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "每次运行时长（分钟）",
+        "help": "图鉴补漏一次最多找多少分钟，到时就停下让其他任务用设备，没抓够的 4 小时后再来；按点位记录的有无奇波优先去常有奇波的点"
+      },
+      "en-US": {
+        "name": "Minutes per Run",
+        "help": "How long one run of the codex hunt looks for kibo; then the device goes back to the other tasks and the hunt comes back 4 hours later. Spots where kibo were found before come first"
       }
     },
     "Species": {

@@ -317,6 +317,8 @@ class HomeBuildingRecipe(Keyword):
     # HomeTechnology id of an unlock '11012#<type>#<level>', 星识等级 of an unlock '2004#<level>', else 0
     technology: int = 0
     player_level: int = 0
+    # Production groups of the buildings that make it: 1 the 工作台, 20 the 工作室 (熔炼铺 / 制革铺 are made only there)
+    group: Tuple[int, ...] = ()
 
 
 @dataclass(repr=False, eq=False)

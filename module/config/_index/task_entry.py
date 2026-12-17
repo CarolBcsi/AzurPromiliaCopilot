@@ -181,6 +181,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.tool.team import TeamSet
         TeamSet(config=self.config, device=self.device).run()
 
+    def Training(self):
+        from tasks.training.training import Training
+        Training(config=self.config, device=self.device).run()
+
     def Weekly(self):
         from tasks.weekly.weekly import Weekly
         Weekly(config=self.config, device=self.device).run()

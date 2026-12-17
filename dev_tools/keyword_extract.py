@@ -600,7 +600,30 @@ class Generator:
             kwargs.update(element=row['element'] or 0, held=_cn(row, 'held'), spent=_cn(row, 'spent'),
                           color=row['color'] or '')
             element.add('ElementMark', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        self.finish('combat', [kit, *modules, special, element])
+        objective = self.module('combat', 'objective', ['DungeonObjective'])
+        # Texts of the words table are keyed by their title: the id is its CRC-32, the name the title
+        for row in sorted(self.optional('dungeon_objectives'), key=lambda r: _int(r['id'].rsplit('_', 1)[-1])):
+            key = row['id']
+            ident = zlib.crc32(key.encode('utf-8')) & 0x7FFFFFFF
+            objective.add('DungeonObjective', f'DungeonObjective_{key}', id=ident, name=f'DungeonObjective_{key}',
+                          **self.data.texts(row), key=key)
+        self.finish('combat', [kit, *modules, special, element, objective])
+
+    def gen_training(self):
+        """入门训练: the lessons of its three tabs"""
+        rows = self.optional('training_lessons')
+        if not rows:
+            return
+        module = self.module('training', 'lesson', ['TrainingLesson'])
+        for row in sorted(rows, key=lambda r: (r['group'], r['sort'], _int(r['id']))):
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'TrainingLesson', ident)
+            kwargs.update(group=row['group'], kind=row['kind'], dungeon_id=_int(row['dungeon_id']), sort=row['sort'],
+                          team=tuple(_int(v) for v in row['team']), hero=_int(row['hero']), sex=row['sex'] or 0,
+                          unlock=row['unlock'] or '')
+            module.add('TrainingLesson', kwargs['name'], comment=f'{_cn(row, "group_name")}: {kwargs["cn"]}',
+                       **kwargs)
+        self.finish('training', [module])
 
     def gen_daily(self):
         module = self.module('daily', 'activity', ['ActivityQuest'])
@@ -868,7 +891,8 @@ class Generator:
             kwargs.update(building=group_of[level], level=level, tab=row['tab'],
                           materials=self.use(_refs(row['materials'])),
                           choices=tuple(c for c in choices if c), time=row['time_seconds'] or 0,
-                          limit=_int(row.get('queue_limit')), satiety=row['satiety_cost'] or 0)
+                          limit=_int(row.get('queue_limit')), satiety=row['satiety_cost'] or 0,
+                          group=tuple(_int(g) for g in str(row.get('group') or '').split('|') if _int(g)))
             kwargs.update(_unlock_fields(row.get('unlock'), technologies))
             recipe.add('HomeBuildingRecipe', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(recipe)
@@ -1757,6 +1781,7 @@ class Generator:
         self.gen_weekly()
         self.gen_abyss()
         self.gen_combat()
+        self.gen_training()
         self.gen_daily()
         self.gen_battle_pass()
         self.gen_home()
