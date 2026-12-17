@@ -1,6 +1,9 @@
 import re
 from collections import Counter
 
+import cv2
+import numpy as np
+
 from alasio.base.image.imfile import crop
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -74,6 +77,23 @@ OCR_DUEL_MAP = Ocr((190, 110, 285, 670), name='OCR_DUEL_MAP')
 def map_name_area(index):
     y = round(MAP_ROW_TOP + MAP_ROW_PITCH * index)
     return 195, y + 27, 278, y + 48
+
+
+def map_row_area(index):
+    y = round(MAP_ROW_TOP + MAP_ROW_PITCH * index)
+    return 125, y + 8, 275, y + 50
+
+
+# Where the map shows the glow of a selected duelist (left of the panel, right of the list), the max channel
+# difference and the pixels it takes
+MAP_GLOW_AREA = (290, 60, 860, 640)
+MAP_GLOW_DIFF = 60
+MAP_GLOW_PIXELS = 30
+# Mean max channel change of a still map between two frames (birds and clouds move on it)
+MAP_STILL = 2
+# Seconds after a tap on a row before the map is watched for stillness
+MAP_SETTLE = 1.2
+GLOW_RING = cv2.circle(np.zeros((91, 91), np.float32), (45, 45), 37, 1, 6)
 
 
 def map_row_of(y):
@@ -161,7 +181,9 @@ class KiboDuelUI(WorldInteract):
             if self.appear(DUEL_EDIT):
                 return True
             if not self.is_in_main():
-                # VS splash between the world and the prep page
+                # A few duelists speak first (卡露缇, AUTO / SKIP), then the VS splash before the prep page
+                if self.handle_story_skip():
+                    continue
                 wait.reset()
                 continue
             if wait.reached():
@@ -623,3 +645,58 @@ class KiboDuelUI(WorldInteract):
                 self.device.key_back()
                 back.reset()
         return False
+
+    def duel_map_locate(self, index):
+        """
+        Where a duelist of the list stands, from the duel map itself: a tap on his row selects him (the map pans
+        to him, a white glow rings his icon), a second tap lets him go without panning. The glow is what changed
+        between the two frames, its centre is his icon; the map localised like the big map (same texture and
+        scale) turns it into world (x, z). The data puts a few duelists in a layer of the map (阿拿 of 夏露露村
+        stands 8 m from any of his placements), the map shows where he is.
+
+        Args:
+            index (int): Row of the duelist in the list
+
+        Returns:
+            tuple[float, float] | None: World (x, z)
+
+        Pages:
+            in: page_duel_map
+            out: page_duel_map, no duelist selected
+        """
+        row = ClickButton(map_row_area(index), name=f'DUEL_MAP_ROW_{index + 1}')
+        shots = []
+        for _ in range(2):
+            self.device.click(row)
+            # The pan and the glow settle: a moment for them to start, then two frames alike
+            settle = Timer(MAP_SETTLE).start()
+            last = None
+            for _ in self.loop(timeout=6):
+                if not settle.reached():
+                    continue
+                image = self.device.image.astype(np.int16)
+                if last is not None and np.abs(image - last).max(axis=2).mean() < MAP_STILL:
+                    break
+                last = image
+            view = self.bigmap_locate(labels=False)
+            if view is None:
+                return None
+            shots.append((self.device.image.astype(np.int16).sum(axis=2), view))
+        (selected, view), (released, other) = shots
+        # The selection may pan the map: the released frame moved onto the selected one
+        dx = round(view.origin[0] - other.origin[0])
+        dy = round(view.origin[1] - other.origin[1])
+        released = np.roll(released, (dy, dx), axis=(0, 1))
+        x1, y1, x2, y2 = MAP_GLOW_AREA
+        # The duelist's glow brightens the selected frame; the player's arrow glows (yellow) when nobody is
+        # selected, the other way round. The ring of the glow, 37 px round his icon, is where most of it is
+        gain = ((selected - released)[y1:y2, x1:x2] > MAP_GLOW_DIFF).astype(np.float32)
+        score = cv2.filter2D(gain, -1, GLOW_RING)
+        y, x = np.unravel_index(score.argmax(), score.shape)
+        if score[y, x] < MAP_GLOW_PIXELS:
+            logger.warning('Duel map: no glow of the selected duelist')
+            return None
+        x, y = float(x + x1), float(y + y1)
+        position = view.world(x, y)
+        logger.attr('DuelMapLocate', f'row {index + 1} at ({x:.0f}, {y:.0f}) -> ({position[0]:.1f}, {position[1]:.1f})')
+        return position

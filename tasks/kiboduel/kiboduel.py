@@ -7,10 +7,9 @@ from alasio.logger import logger
 from assets.kiboduel.asset import DUEL_DEFEAT, DUEL_FORFEIT_CHECK, DUEL_PAUSE, DUEL_VICTORY
 from tasks.base.page import page_duel_editor, page_duel_prep
 from tasks.kiboduel.duel import KiboDuelUI
-from tasks.kiboduel.keywords import DuelStage, DuelStage_1001
-from tasks.kiboduel.plan import choose_stage
+from tasks.kiboduel.keywords import DuelStage_1001
+from tasks.kiboduel.plan import choose_stage, stage_of
 from tasks.kiboduel.record import DuelRecord
-from tasks.map.keywords import MapMarkerType_5, MapPlane
 from tasks.map.world.world import World
 
 # 燎焰, a duelist of 新芽山谷 a short walk from the landing 狼嚎平原·星脉节点: his first challenge (kibo_duel 1001)
@@ -29,10 +28,9 @@ def ring(radius):
 
 TALK_SPOTS = ((-1.2, -1.2), (1.2, 1.2)) + ring(2.5)
 WANDER_SPOTS = ring(4.5)
-# Duel markers of the big map: one within this many metres of another duelist's place is him, a duelist
-# looked for is this close to his place in the data at most
-OTHER_DUELIST = 4.
-LOCATE_RANGE = 200.
+# Where the duel map shows a duelist is trusted when it is this close to one of his places in the data
+# (阿拿 stands 12 m from his nearest one; a misread glow lands far off)
+LOCATE_RANGE = 30.
 # Challenges at most in one run, each is a walk and a duel of up to 5 minutes
 CHALLENGES_PER_RUN = 8
 
@@ -92,12 +90,13 @@ class KiboDuel(KiboDuelUI, World):
         self.duel_exit()
         return True
 
-    def duel_reach(self, stage):
+    def duel_reach(self, stage, located=None):
         """
         Walk to a duelist and open his prep page.
 
         Args:
             stage (DuelStage):
+            located (tuple[float, float]): Where the duel map shows him, tried before his places in the data
 
         Returns:
             bool: If the prep page is open
@@ -108,53 +107,24 @@ class KiboDuel(KiboDuelUI, World):
         """
         if self.ui_page_appear(page_duel_prep) or self.ui_page_appear(page_duel_editor):
             return True
-        places = list(stage.positions)
-        located = False
-        while places:
-            x, z = places.pop(0)
-            for dx, dz in TALK_SPOTS + (WANDER_SPOTS if stage.wanders else ()):
+        places = [(p, stage.wanders) for p in stage.positions]
+        if located is not None and min(math.dist(located, p) for p in stage.positions) < LOCATE_RANGE:
+            # Read off the map a few metres off at times (the player's glow next to his): the wide ring too
+            places.insert(0, (located, True))
+        for (x, z), wide in places:
+            missed = 0
+            for dx, dz in TALK_SPOTS + (WANDER_SPOTS if wide else ()):
+                # A spot in a wall or on a ledge is not reached, the next one may be
                 if not self.world_goto(stage.plane, (x + dx, z + dz), threshold=0.6):
-                    logger.warning(f'Duelist {stage.cn} not reached')
-                    return False
+                    missed += 1
+                    if missed >= 3:
+                        logger.warning(f'Duelist {stage.cn}: no spot reached around ({x}, {z})')
+                        break
+                    continue
                 if self.duel_talk(stage, timeout=5):
                     return True
-            if not places and not located:
-                # Not where the data puts him (阿拿 of 夏露露村 is placed in a layer of the village only)
-                located = True
-                place = self.duel_locate(stage)
-                if place is not None:
-                    places.append(place)
         logger.warning(f'Duelist {stage.cn} not found')
         return False
-
-    def duel_locate(self, stage):
-        """
-        Where the big map shows a duelist: the duel markers (奇波对决) around his place in the data, without the
-        ones standing where other duelists of the map are, the nearest.
-
-        Args:
-            stage (DuelStage):
-
-        Returns:
-            tuple[float, float] | None: World (x, z)
-
-        Pages:
-            in: Any
-            out: page_main
-        """
-        logger.hr(f'Duel locate {stage.cn}', level=2)
-        found = None
-        if self.bigmap_plane_set(MapPlane.find(stage.plane)) and self.bigmap_goto(stage.position) is not None:
-            others = [p for s in DuelStage.instances.values()
-                      if s.plane == stage.plane and s.spawner != stage.spawner for p in s.positions]
-            markers = [m.position for m in self.bigmap_markers(kinds=[MapMarkerType_5]) if m.position is not None]
-            markers = [m for m in markers if all(math.dist(m, p) > OTHER_DUELIST for p in others)
-                       and math.dist(m, stage.position) < LOCATE_RANGE]
-            logger.info(f'Duel markers near {stage.cn}: {markers}')
-            if markers:
-                found = min(markers, key=lambda m: math.dist(m, stage.position))
-        self.ui_goto_main()
-        return found
 
     def duel_once(self):
         """
@@ -176,7 +146,7 @@ class KiboDuel(KiboDuelUI, World):
         self.duel_exit()
         return True
 
-    def duel_challenge(self, stage, record):
+    def duel_challenge(self, stage, record, located=None):
         """
         Duel a duelist to win: on a defeat the same duel again right away from the defeat page, until the stage
         is parked (DuelRecord: lost twice with this deck).
@@ -184,6 +154,7 @@ class KiboDuel(KiboDuelUI, World):
         Args:
             stage (DuelStage):
             record (DuelRecord):
+            located (tuple[float, float]): Where the duel map shows him
 
         Returns:
             tuple[str, int]: 'victory', 'defeat' or 'failed' (not reached, not started), and the duels taken part in
@@ -193,7 +164,11 @@ class KiboDuel(KiboDuelUI, World):
             out: page_main
         """
         logger.hr(f'Duel challenge {stage.cn} {stage.difficulty} Lv.{stage.recommend_level}', level=1)
-        if not self.duel_reach(stage) or not self.duel_start():
+        if not self.duel_reach(stage, located):
+            record.absent(stage)
+            self.ui_goto_main()
+            return 'failed', 0
+        if not self.duel_start():
             self.ui_goto_main()
             return 'failed', 0
         joined = 0
@@ -235,11 +210,15 @@ class KiboDuel(KiboDuelUI, World):
             if self.duel_map_panel_close():
                 self.duel_region_claim()
             stage = choose_stage(rows, tier, record, skip=skip)
+            located = None
+            if stage is not None:
+                index = [stage_of(name, tier) for name, _ in rows].index(stage)
+                located = self.duel_map_locate(index)
             self.duel_map_leave()
             if stage is None:
                 logger.info('No duel challenge left to win now')
                 break
-            result, count = self.duel_challenge(stage, record)
+            result, count = self.duel_challenge(stage, record, located)
             joined += count
             if result == 'failed':
                 skip.add(stage.id)

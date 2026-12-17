@@ -18,6 +18,8 @@ from module.config.config_file import ConfigFile
 LOSSES_PARK = 2
 # A parked stage is tried again after this many seconds anyway
 PARK_SECONDS = 7 * 86400
+# Deck power recorded for a duelist not found
+ABSENT_POWER = 10 ** 6
 
 
 class DuelRecord:
@@ -71,6 +73,16 @@ class DuelRecord:
         # A stronger deck starts counting again
         losses = losses + 1 if power <= old else 1
         self.losses[stage] = [losses, power, int(now)]
+        self.save()
+
+    def absent(self, stage, now=None):
+        """
+        The duelist was not found where the data and the big map put him: parked for a week
+        """
+        stage = getattr(stage, 'id', stage)
+        now = time.time() if now is None else now
+        # A deck stronger than this never comes: the week decides
+        self.losses[stage] = [LOSSES_PARK, ABSENT_POWER, int(now)]
         self.save()
 
     def won(self, stage):
