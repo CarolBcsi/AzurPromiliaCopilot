@@ -16,6 +16,7 @@ from alasio.logger import logger
 from assets.combat.finish.asset import DEFEAT_CHECK
 from assets.training.asset import TRAINING_START, TRAINING_TAB_BATTLE, TRAINING_TAB_HERO
 from module.base.button import ClickButton
+from module.ocr.keyword import normalize
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.page import page_training
 from tasks.combat.combat import Combat
@@ -96,11 +97,19 @@ class Training(TrainingFight):
         """
         candidates = [lesson for lesson in TrainingLesson.instances.values() if lesson.group == group]
         out = {}
-        for result in OCR_LESSON_NAMES.matched_ocr(self.device.image, TrainingLesson, candidates=candidates):
-            x1, y1, x2, y2 = result.box
-            cx, cy = (x1 + x2) // 2, (y1 + y2) // 2 + CARD_DY
-            out[result.matched_keyword] = ClickButton((cx - 30, cy - 30, cx + 30, cy + 30),
-                                                      name=f'TRAINING_CARD_{result.matched_keyword.id}')
+        # A long name takes two lines on its card (入场技 / ·/留场技·): a line that is a part of one name is that card,
+        # its first line is the one kept
+        for result in sorted(OCR_LESSON_NAMES.detect_and_ocr(self.device.image), key=lambda r: r.box[1]):
+            text = normalize(result.ocr_text)
+            if len(text) < 2:
+                continue
+            for lesson in candidates:
+                if lesson in out or text not in normalize(lesson.cn):
+                    continue
+                x1, y1, x2, y2 = result.box
+                cx, cy = (x1 + x2) // 2, (y1 + y2) // 2 + CARD_DY
+                out[lesson] = ClickButton((cx - 30, cy - 30, cx + 30, cy + 30), name=f'TRAINING_CARD_{lesson.id}')
+                break
         return out
 
     def training_chest(self):
