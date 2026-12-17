@@ -11,7 +11,8 @@ worked the way a player works it:
   limits of the world shops, the farm, gathering, or the pace its count grew on the board, which is all the ranch
   goods 磨损部件 / 星质原液 / 元素凝质 have);
 - only the FOCUS soonest orders get production and the needs file (farm, shops, gathering), so a giant order
-  (21 古力炉, 23 彩窗装饰) never takes the materials, the queues or the shopping of the small ones;
+  (21 古力炉, 23 彩窗装饰) never takes the materials, the queues or the shopping of the small ones; a spare slot
+  goes to an order whose materials were never read, so its buildings are visited and the next plan knows;
 - an order that can not be submitted within HORIZON days (ranch goods nobody makes, a chain through a building the
   homestead can not have) is hopeless: the free refreshes of the board (总刷新次数) replace it, the worst first.
 
@@ -221,9 +222,16 @@ def plan_orders(demands, stock, rates, absent=(), constructible=(), reserve=0, l
     for demand in sorted(open_, key=alone):
         raw, make, blocked, seconds = order_chain(*demand, pool=pool, absent=absent, reserve=reserve)
         days, unknown = order_days(raw, blocked, seconds, rates, constructible)
+        # a material never read (the cards of its building not seen yet) may well be in stock
+        unknown |= any(key not in stock for key in raw)
         ranked.append(OrderAssess(*demand, days=days, raw=raw, make=make, blocked=blocked, unknown=unknown))
-    ranked.sort(key=lambda a: (a.days, -order_reward(a.order)))
-    chosen = [a for a in ranked if a.days <= horizon and (levels is None or a.order.level in levels)][:focus]
+    # orders not judged yet: the fewest raw materials first
+    ranked.sort(key=lambda a: (a.days, sum(a.raw.values()) if a.unknown else 0, -order_reward(a.order)))
+    allowed = [a for a in ranked if levels is None or a.order.level in levels]
+    chosen = [a for a in allowed if a.days <= horizon][:focus]
+    # spare slots go to the orders whose materials were never read: making for them reads the cards of their
+    # buildings, the next plan knows the stock
+    chosen += [a for a in allowed if a.days > horizon and a.unknown][:focus - len(chosen)]
     # an order waiting for the pace of its material is judged once the board has been read long enough
     hopeless = sorted((a for a in ranked if a.days > horizon and not a.unknown),
                       key=lambda a: (-a.days, order_reward(a.order)))

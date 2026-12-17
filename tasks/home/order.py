@@ -245,6 +245,9 @@ class HomeOrder(HomeUI):
         if moved > ORDER_ROW - 10:
             moved = 0
         logger.attr('OrderDragged', moved)
+        if moved:
+            # a drag that moved the board is no stuck click; a traversal drags up and down a dozen times
+            self.device.click_record_clear()
         return moved
 
     def order_top(self):
@@ -419,32 +422,20 @@ class HomeOrder(HomeUI):
         icon = icons[0]
         left = self.order_refresh_left()
         logger.info(f'Refresh order at {icon.area}, {left} refreshes left')
+        # no confirm, no cost but the counter (live 2026-12-17: 6 -> 5, the card flips to another order at once); one
+        # tap only, a second would spend another refresh
+        self.device.click(icon)
         timeout = Timer(6, count=12).start()
-        for _ in self.loop(skip_first=False):
+        for _ in self.loop():
+            if 0 <= self.order_refresh_left() < left:
+                break
             if timeout.reached():
                 logger.warning('Order refresh timeout')
                 return False
-            if self.handle_order_refresh_confirm():
-                continue
-            if not self.on_page(page_home_order):
-                continue
-            now = self.order_refresh_left()
-            if 0 <= now < left:
-                logger.info(f'Order refreshed, {now} refreshes left')
-                self.wait_until_stable(ClickButton(ORDER_VIEW, name='ORDER_VIEW'))
-                self.device.click_record_clear()
-                return True
-            self.click_interval(icon, interval=3)
-        return False
-
-    def handle_order_refresh_confirm(self):
-        """
-        The confirm of a refresh, if the game asks.
-
-        Returns:
-            bool: If clicked
-        """
-        return False
+        self.wait_until_stable(ClickButton(ORDER_VIEW, name='ORDER_VIEW'))
+        self.device.click_record_clear()
+        logger.info(f'Order refreshed, {left - 1} refreshes left')
+        return True
 
     def order_refresh(self, hopeless, limit):
         """

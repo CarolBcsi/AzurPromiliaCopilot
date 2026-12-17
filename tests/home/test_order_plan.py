@@ -133,3 +133,21 @@ class TestRecord:
         finally:
             plan.ConfigFile = old
         assert again.amounts() == {item(302017): 0}
+
+
+class TestUnread:
+    def test_material_not_read(self):
+        # the cards of the buildings not read yet: a chain short of a raw material is not judged hopeless
+        rates = source_rates(raw_keys(BOARD), Pace())
+        stock = {k: v for k, v in STOCK.items() if k != item(301000)}
+        plan = plan_orders(BOARD, stock, rates, absent=ABSENT, constructible=ABSENT, reserve=100)
+        assert '古力炉大量委托' in names(plan.ranked)
+        assert '古力炉大量委托' not in names(plan.hopeless)
+
+    def test_focus_reads(self):
+        # nothing of the chains read: the two judged orders, then the unread ones with the fewest raw materials
+        rates = source_rates(raw_keys(BOARD), Pace())
+        plan = plan_orders(BOARD, {}, rates, absent=ABSENT, constructible=ABSENT, reserve=100)
+        assert names(plan.focus) == ['月麻布大量供应', '磨损部件大批收购', '古力炉大量委托', '高级皮革工艺品']
+        # 古力炉 (1890 尘石) and 高级皮革工艺品 (1575 破损的兽皮) are not judged: their buildings get read
+        assert plan.focus[3].days > 7 and plan.focus[3].unknown

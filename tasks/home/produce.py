@@ -295,7 +295,7 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         from tasks.home.keywords import HomeLevel
         from tasks.home.order_plan import plan_orders, raw_keys, source_rates
         home_level = int(self.config.cross_get('Dashboard', 'HomeLevel', 'Value', default=0) or 0)
-        level = HomeLevel.instances.get(f'HomeLevel_{home_level}') if home_level else None
+        level = HomeLevel.find_or_none(f'HomeLevel_{home_level}')
         constructible = {b for b in CONSTRUCT_ORDER if level is not None and level.cap(b)}
         rates = source_rates(
             raw_keys(board), record,
