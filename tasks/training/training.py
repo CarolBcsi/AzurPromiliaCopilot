@@ -18,7 +18,7 @@ from alasio.logger import logger
 
 from assets.combat.finish.asset import DEFEAT_CHECK
 from assets.training.asset import (
-    TRAINING_CARD_CLEAR, TRAINING_GO, TRAINING_START, TRAINING_TAB_BATTLE, TRAINING_TAB_HERO)
+    TRAINING_CARD_CLEAR, TRAINING_GO, TRAINING_HERO_CLEAR, TRAINING_START, TRAINING_TAB_BATTLE, TRAINING_TAB_HERO)
 from module.base.button import ClickButton, get_button
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
@@ -40,6 +40,9 @@ OCR_LESSON_NAMES = Ocr((225, 462, 1080, 512), name='OCR_LESSON_NAMES')
 # 角色训练: tall character cards in a row on the right, six at a time, the name low on each (staggered, y 424-486),
 # the selected one opens with 前往训练 below them (live 12-16 / 12-17)
 OCR_HERO_NAMES = Ocr((690, 418, 1275, 492), name='OCR_HERO_NAMES')
+# The CLEAR ribbon of a finished lesson under its name (live 12-18: 涂山小玉, name centre (886, 473), ribbon
+# (897, 497))
+HERO_CLEAR_SEARCH = (-30, 5, 60, 55)
 # A name read alike enough
 HERO_NAME_RATIO = 0.66
 HERO_CARD_LIST = DragList('HERO_CARD_LIST', area=(700, 70, 1270, 540), direction='right')
@@ -180,7 +183,11 @@ class Training(TrainingFight):
             if lesson is None or lesson in out:
                 continue
             button = ClickButton(result.box, name=f'TRAINING_CARD_{lesson.id}')
-            button.cleared = False
+            x1, y1, x2, y2 = result.box
+            cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+            dx1, dy1, dx2, dy2 = HERO_CLEAR_SEARCH
+            button.cleared = bool(get_button(TRAINING_HERO_CLEAR).match(
+                self.device.image, search=(cx + dx1, cy + dy1, cx + dx2, cy + dy2)))
             out[lesson] = button
         return out
 

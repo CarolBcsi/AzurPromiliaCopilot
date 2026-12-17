@@ -56,6 +56,17 @@ TRAINING_GO = Asset(
         ),
     )
 )
+# The CLEAR ribbon under the name of a 角色训练 card, the lesson finished
+TRAINING_HERO_CLEAR = Asset(
+    path=_path_, name='TRAINING_HERO_CLEAR',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(877, 487, 917, 508), color=(220, 179, 131)
+            # source='~h_after.webp'
+        ),
+    )
+)
 # 开始行动, the start of a lesson on its trial team page
 TRAINING_START = Asset(
     path=_path_, name='TRAINING_START',

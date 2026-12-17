@@ -157,7 +157,8 @@ def objective_action(text):
         return ObjectiveAction('kibo')
     if '蓄力' in text:
         return ObjectiveAction('charge', 3 if '普攻第三段' in text else 0)
-    if '重击' in text:
+    if '重击' in text or text.endswith('长按') or '长按攻击键施放' in text:
+        # A line wrapped after 长按 (普攻最后一段、星鸣技、星决技后，长按 / 攻击键，施放特殊重击, live 12-18)
         return ObjectiveAction('heavy', _after(text))
     if '星决技' in text and '星鸣技' not in text:
         return ObjectiveAction('ultimate')
