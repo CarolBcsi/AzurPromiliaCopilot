@@ -941,17 +941,17 @@
     "_info": {
       "zh-CN": {
         "name": "生产订单材料",
-        "help": "读取订单看板缺少的材料，在建筑管理的生产建筑里用库存材料制作，做好的材料在之后的运行中收取并提交订单。只用库存，不购买；矿石、果实等原料只能靠采集。库存里的加工品（尘石砖、软木板等）也会用于订单，留着升级建筑的话请不要开启。"
+        "help": "读取订单看板缺少的材料，在建筑管理的生产建筑里用库存材料制作，做好的材料在之后的运行中收取并提交订单。缺的原料写进需求，由农场、野外商店和采集补；牧场产物（磨损部件等）靠牧场。库存里的加工品（尘石砖、软木板等）也会用于订单，留着升级建筑的话请不要开启。"
       },
       "en-US": {
         "name": "Make order goods",
-        "help": "Read what the orders of the board miss and make it in the production buildings from the materials in stock; later runs take the goods and submit the orders. Nothing is bought; raw materials such as ores and fruit only come from gathering. Processed goods in stock (尘石砖, 软木板 ...) are used for the orders too, leave this off if you keep them for buildings."
+        "help": "Read what the orders of the board miss and make it in the production buildings from the materials in stock; later runs take the goods and submit the orders. The raw materials short go to the needs of the farm, the world shops and gathering; ranch goods (磨损部件 ...) come from the ranch. Processed goods in stock (尘石砖, 软木板 ...) are used for the orders too, leave this off if you keep them for buildings."
       }
     },
     "Orders": {
       "zh-CN": {
         "name": "为哪些订单生产",
-        "help": "按顺序为这些等级的订单制作材料，高级订单报酬最多。",
+        "help": "只为这些等级的订单制作材料。先做最快能交的几个订单（每周交易站任务按订单数计），一样快时按这里的顺序，高级订单报酬最多。",
         "option_i18n": {
           "high": "高级订单",
           "middle": "中级订单",
@@ -960,7 +960,7 @@
       },
       "en-US": {
         "name": "Orders to make goods for",
-        "help": "Goods are made for orders of these ranks, in this order; senior orders pay the most.",
+        "help": "Goods are made only for orders of these ranks. The orders done soonest come first (the weekly quests count orders), equal ones in this order; senior orders pay the most.",
         "option_i18n": {
           "high": "Senior orders",
           "middle": "Intermediate orders",
@@ -1105,11 +1105,11 @@
     "_info": {
       "zh-CN": {
         "name": "订单看板",
-        "help": "提交材料已经足够的订单，不会购买缺少的材料。"
+        "help": "提交材料已经足够的订单，从看板顶部翻到底。每周的交易站任务要 5 笔（周活跃）和 8 个（战令）：生产订单材料先做最快能交的几个订单，一周内做不完的订单用免费刷新次数换掉。不花秘虹晶。"
       },
       "en-US": {
         "name": "Order board",
-        "help": "Submit the orders whose materials you already have. Missing materials are never bought."
+        "help": "Submit the orders whose materials are there, from the top of the board to its end. The weekly quests ask 5 (weekly activity) and 8 (battle pass) orders: Make order goods works for the few orders done soonest, and the orders that can not be done within a week are replaced with the free refreshes. No premium currency."
       }
     },
     "Enable": {
@@ -1124,6 +1124,16 @@
       "en-US": {
         "name": "Max orders per run",
         "help": "At most this many orders per run, 0 to skip"
+      }
+    },
+    "Refresh": {
+      "zh-CN": {
+        "name": "刷新做不完的订单",
+        "help": "用看板的免费刷新次数（总刷新次数）替换一周内做不完的订单（缺牧场产物、缺建不了的建筑），最难的先换，不花秘虹晶。看板满 15 个时不会来新订单"
+      },
+      "en-US": {
+        "name": "Refresh hopeless orders",
+        "help": "Spend the free refreshes of the board (总刷新次数) on the orders that can not be done within a week (ranch goods nobody makes, a building the homestead can not have), the worst first; no premium currency. A full board of 15 gets no new orders"
       }
     }
   }

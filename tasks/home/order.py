@@ -1,9 +1,10 @@
 import re
+from collections import Counter
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.home.order.asset import ORDER_MATERIAL, ORDER_SUBMIT
+from assets.home.order.asset import ORDER_MATERIAL, ORDER_REFRESH, ORDER_SUBMIT
 from module.base.button import ClickButton
 from module.base.lang import game_lang
 from module.ocr.ocr import Digit, DigitCounter, Ocr
@@ -16,15 +17,23 @@ from tasks.home.ocr import NeedCounter
 OCR_ORDER_COIN = Digit((1075, 24, 1173, 53), name='OCR_ORDER_COIN')
 # "订单上限: 8/15", the number of orders on the board
 OCR_ORDER_COUNT = DigitCounter((757, 62, 900, 86), name='OCR_ORDER_COUNT')
+# "总刷新次数: 6" at the bottom right, the free refreshes of the cards left
+OCR_ORDER_REFRESH = Digit((1212, 668, 1270, 692), name='OCR_ORDER_REFRESH')
 # The part of the board where a whole card is visible, a submit button outside it is on a clipped card
 ORDER_VIEW = (420, 100, 1250, 612)
 # Pitch of the cards on the board, in rows and columns; the label 提交材料 of the first card at the top
 ORDER_ROW = 330
 ORDER_COLUMN = 202
 ORDER_FIRST = (502, 266)
+# Drags from the top of the board to its end: 15 cards are 4 rows, a drag moves the board 75 to 255 px
+ORDER_DRAGS = 8
+# The refresh icon of a card from its label 提交材料
+ORDER_REFRESH_OFFSET = (92, -114)
 # Tier pill above the card title -> HomeOrder.level
 ORDER_TIERS = {'普通': 1, '中级': 2, '高级': 3}
 REGEX_ORDER_REWARD = re.compile(r'[Xx×]\s*(\d+)')
+# Orders a week the battle pass asks (完成8个家园交易站订单), the weekly activity asks 5
+ORDER_WEEKLY = 8
 
 
 def order_candidates(title):
@@ -236,7 +245,18 @@ class HomeOrder(HomeUI):
         if moved > ORDER_ROW - 10:
             moved = 0
         logger.attr('OrderDragged', moved)
+        if moved:
+            # a drag that moved the board is no stuck click; a traversal drags up and down a dozen times
+            self.device.click_record_clear()
         return moved
+
+    def order_top(self):
+        """
+        Drag the board back to its top; submitting orders leaves it where it was dragged to.
+        """
+        for _ in range(ORDER_DRAGS):
+            if not self.order_drag(down=False):
+                break
 
     def order_demands(self):
         """
@@ -249,13 +269,10 @@ class HomeOrder(HomeUI):
             in: page_home_order
             out: page_home_order, at the end
         """
-        # submitting orders leaves the board where it was dragged to
-        for _ in range(8):
-            if not self.order_drag(down=False):
-                break
+        self.order_top()
         cards = {}
         offset = 0
-        for _ in range(8):
+        for _ in range(ORDER_DRAGS):
             for x, y, order, have, need in self.order_cards():
                 cell = (round((y + offset - ORDER_FIRST[1]) / ORDER_ROW), round((x - ORDER_FIRST[0]) / ORDER_COLUMN))
                 cards[cell] = (order, have, need)
@@ -334,21 +351,27 @@ class HomeOrder(HomeUI):
 
     def order_submit_all(self):
         """
-        Submit every order whose materials are already there, up to HomeOrder.MaxSubmit.
+        Submit every order whose materials are already there, up to HomeOrder.MaxSubmit, from the top of the board to
+        its end (a ready card in the last row needs every drag).
+
+        Returns:
+            int: Orders submitted
 
         Pages:
             in: Any
             out: page_home_order
         """
         logger.hr('Home order', level=1)
-        limit = self.config.HomeOrder.MaxSubmit
+        # HomeProduce submits too, the setting is of Home
+        limit = self.config.cross_get('Home', 'HomeOrder', 'MaxSubmit', default=15)
         self.ui_ensure(page_home_order)
         self.get_order_coin()
         current, _, total = OCR_ORDER_COUNT.ocr_single_line(self.device.image)
         logger.attr('OrderCount', f'{current}/{total}')
+        self.order_top()
 
         submitted = 0
-        scrolls = 0
+        drags = 0
         for _ in self.loop(skip_first=False):
             if submitted >= limit:
                 logger.info(f'Reached the submit limit {limit}')
@@ -361,9 +384,100 @@ class HomeOrder(HomeUI):
                     submitted += 1
                 continue
             # nothing to submit in this view, look further down
-            if scrolls >= 3 or not self.order_drag():
+            if drags >= ORDER_DRAGS or not self.order_drag():
                 break
-            scrolls += 1
+            drags += 1
 
         logger.attr('OrderSubmitted', submitted)
+        if submitted:
+            record = self.config.HomeOrderWeek
+            record.update()
+            record.set(record.Value + submitted)
+            logger.attr('OrderWeek', f'{record.Value}/{ORDER_WEEKLY}')
         return submitted
+
+    def order_refresh_left(self):
+        """
+        Returns:
+            int: Free refreshes of the cards left, 总刷新次数
+        """
+        return OCR_ORDER_REFRESH.ocr_single_line(self.device.image)
+
+    def order_refresh_one(self, x, y):
+        """
+        Refresh the card whose label 提交材料 is at (x, y): another order replaces it, one of 总刷新次数 is spent.
+
+        Returns:
+            bool: If the card changed and a refresh was spent
+
+        Pages:
+            in: page_home_order
+            out: page_home_order
+        """
+        dx, dy = ORDER_REFRESH_OFFSET
+        icons = self.match_multi(ORDER_REFRESH, search=(x + dx - 25, y + dy - 25, x + dx + 25, y + dy + 25))
+        if not icons:
+            logger.warning(f'No refresh icon on the card at {(x, y)}')
+            return False
+        icon = icons[0]
+        left = self.order_refresh_left()
+        logger.info(f'Refresh order at {icon.area}, {left} refreshes left')
+        # no confirm, no cost but the counter (live 2026-12-17: 6 -> 5, the card flips to another order at once); one
+        # tap only, a second would spend another refresh
+        self.device.click(icon)
+        timeout = Timer(6, count=12).start()
+        for _ in self.loop():
+            if 0 <= self.order_refresh_left() < left:
+                break
+            if timeout.reached():
+                logger.warning('Order refresh timeout')
+                return False
+        self.wait_until_stable(ClickButton(ORDER_VIEW, name='ORDER_VIEW'))
+        self.device.click_record_clear()
+        logger.info(f'Order refreshed, {left - 1} refreshes left')
+        return True
+
+    def order_refresh(self, hopeless, limit):
+        """
+        Refresh the cards of the hopeless orders, worst first, with the free refreshes.
+
+        Args:
+            hopeless (list[OrderAssess]): OrderPlan.hopeless
+            limit (int): Refreshes to spend at most
+
+        Returns:
+            int: Cards refreshed
+
+        Pages:
+            in: page_home_order
+            out: page_home_order
+        """
+        from tasks.home.order_plan import order_sig
+        left = self.order_refresh_left()
+        logger.attr('OrderRefreshLeft', left)
+        budget = min(left, limit)
+        if budget <= 0 or not hopeless:
+            return 0
+        want = Counter(order_sig(a.order) for a in hopeless[:budget])
+        logger.info(f'Refresh {sum(want.values())} hopeless orders: {[str(a) for a in hopeless[:budget]]}')
+        self.order_top()
+        refreshed = 0
+        for _ in range(ORDER_DRAGS + 1):
+            again = True
+            while again and refreshed < budget:
+                again = False
+                for x, y, order, have, need in self.order_cards():
+                    sig = order_sig(order)
+                    if want[sig] <= 0 or y + ORDER_REFRESH_OFFSET[1] - 13 < ORDER_VIEW[1]:
+                        continue
+                    if not self.order_refresh_one(x, y):
+                        return refreshed
+                    want[sig] -= 1
+                    refreshed += 1
+                    # the new card is in its place, read the view again
+                    again = True
+                    break
+            if refreshed >= budget or not +want or not self.order_drag():
+                break
+        logger.attr('OrderRefreshed', refreshed)
+        return refreshed

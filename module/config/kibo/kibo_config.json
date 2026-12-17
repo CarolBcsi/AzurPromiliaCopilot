@@ -164,6 +164,13 @@
   "card-KiboDuel-KiboDuel": {
     "_info": {"group": "KiboDuel", "arg": "_info", "card": "card-KiboDuel-KiboDuel"},
     "KiboDuel": {
+      "Challenge": {
+        "task": "KiboDuel",
+        "group": "KiboDuel",
+        "arg": "Challenge",
+        "dt": "checkbox",
+        "value": true
+      },
       "DailyTarget": {
         "task": "KiboDuel",
         "group": "KiboDuel",
