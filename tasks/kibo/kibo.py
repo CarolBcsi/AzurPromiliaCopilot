@@ -1,5 +1,6 @@
 """
-KiboCatch: the daily 星结1只奇波 and the weekly 星结10只 / battle pass 星结20只, by catching wild kibo in the open world.
+KiboCatch: the daily 星结1只奇波 and the weekly 星结10只 / battle pass 星结20只, by catching wild kibo in the open
+world.
 
 Where: the game data has no spawn table for wild kibo (the scene placements carry no respawn rule or condition, the
 server decides what stands where), and most placements are empty on most days (production 12-07..16: a kibo in
