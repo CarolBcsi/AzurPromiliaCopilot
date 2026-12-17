@@ -2,8 +2,8 @@ from .classes import Teleport
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 日渡尘影·日渡塔遗迹 / tower
 Teleport_100101 = Teleport(
@@ -495,7 +495,7 @@ Teleport_1010006 = Teleport(
     name='Teleport_1010006',
     cn='护林员之家·简易节点',
     en='',
-    jp='森番の家・簡易ノード',
+    jp='森の番人の家・簡易ノード',
     kind='simple_node',
     plane_id=101000,
     region_id=101002,

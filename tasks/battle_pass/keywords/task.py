@@ -2,8 +2,8 @@ from .classes import BattlePassTask
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 登录游戏
 BattlePassTask_1001101 = BattlePassTask(
@@ -290,6 +290,32 @@ BattlePassTask_1001307 = BattlePassTask(
     exp=2500,
     jump=40006,
     condition='80003|60001|5',
+)
+# 在活动「刃鸣！狩猎盛典！」中达成所有结局
+BattlePassTask_1001308 = BattlePassTask(
+    id=1001308,
+    name='BattlePassTask_1001308',
+    cn='在活动「刃鸣！狩猎盛典！」中达成所有结局',
+    en='',
+    jp='イベント「刃鳴散る！狩猟の祭典」ですべてのエンディングを達成する',
+    tab='season',
+    target=5,
+    exp=2500,
+    jump=40007,
+    condition='80003|60002|5',
+)
+# 在活动「祖灵战歌」中通过「激奏之章」
+BattlePassTask_1001309 = BattlePassTask(
+    id=1001309,
+    name='BattlePassTask_1001309',
+    cn='在活动「祖灵战歌」中通过「激奏之章」',
+    en='',
+    jp='イベント「御霊の戦歌」で「激奏の章」をクリアする',
+    tab='season',
+    target=1,
+    exp=2000,
+    jump=40005,
+    condition='81000|10110|0|1',
 )
 # 在活动「奇波侦察队」中，完成25次侦察任务
 BattlePassTask_1001310 = BattlePassTask(

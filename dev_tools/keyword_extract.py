@@ -29,6 +29,10 @@ MAP_ICON_DIR = 'assets/map/icons'
 COMBAT_ICON_DIR = 'assets/combat/icons'
 # Homestead building pixel-art sprites for 建筑管理 matching, lossless WebP at source resolution
 HOME_ICON_DIR = 'assets/home/icons'
+# Keyword modules written by another generator than this one: tasks/home/keywords/saddle_recipe.py (HomeSaddleRecipe)
+# was made from the tables (products, mount_saddle, mount) by HomeProduce's saddle crafting (9cd82849); the
+# projection has no saddle dataset yet. Their package __init__ keeps importing them.
+KEPT_MODULES = {'home': ('saddle_recipe',)}
 TELEPORT_KINDS = {2: 'star_node', 44: 'simple_node', 201: 'tower', 16: 'gate'}
 # Columns of assets/map/<plane>/objects.json, `ref` depends on the category, see OBJECT_REFS
 OBJECT_COLUMNS = ('x', 'z', 'y', 'id', 'spawner', 'region', 'ref')
@@ -76,6 +80,7 @@ EGG_HATCH_TEXTS = (
     (re.compile(r'必定孵化获得(.+?)。'), True),  # 恒光的星云伊欧蛋
     (re.compile(r'必定在六次孵化(?:之内)?获得(.+?)。'), False),  # 冰鳞之蛋: at the latest in the sixth hatch
     (re.compile(r'似乎含有(.+?)的气息'), False),  # 闪耀的奇波蛋·火: a hint, the element decides
+    (re.compile(r'有概率孵化出(.+?)。'), False),  # the same hint since the 12-17 update (灼华之蛋)
 )
 
 
@@ -139,8 +144,9 @@ class Data:
                  'raw_streaming_package')
         text = f'client {self.manifest["client_version"]}, resources ' + '.'.join(resources[k] for k in order)
         for extra in self.manifest.get('extra_texts') or []:
+            # A client read without its APK (the JP Android one) has no static package
             text += (f'\n# Data: {"/".join(extra["locales"])} texts from client {extra["client_version"]}, resources '
-                     + '.'.join(extra['resource_versions'][k] for k in order))
+                     + '.'.join(extra['resource_versions'][k] for k in order if k in extra['resource_versions']))
         return text
 
     def texts(self, record, field='name'):
@@ -311,6 +317,8 @@ class Generator:
                 '# ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```',
                 'from .classes import *']
         init += [f'from .{name} import *' for name in names]
+        # Modules of the package that are not made here keep their import (the generated __init__ dropped them)
+        init += [f'from .{name} import *' for name in KEPT_MODULES.get(feature, ()) if name not in names]
         self.files[f'tasks/{feature}/keywords/__init__.py'] = '\n'.join(init) + '\n'
 
     def optional(self, name):

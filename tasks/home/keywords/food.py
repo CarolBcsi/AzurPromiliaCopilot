@@ -2,8 +2,8 @@ from .classes import HomeFood
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 红果
 HomeFood_306000 = HomeFood(
@@ -1513,7 +1513,7 @@ HomeFood_9002901 = HomeFood(
     en='',
     jp='普通のポポクッキー（小）',
     food_type=1,
-    pet_satiety=25,
+    pet_satiety=50,
 )
 # 优质小份波波饼
 HomeFood_9002902 = HomeFood(
@@ -1523,7 +1523,7 @@ HomeFood_9002902 = HomeFood(
     en='',
     jp='上質なポポクッキー（小）',
     food_type=1,
-    pet_satiety=38,
+    pet_satiety=75,
 )
 # 卓越小份波波饼
 HomeFood_9002903 = HomeFood(
@@ -1533,7 +1533,7 @@ HomeFood_9002903 = HomeFood(
     en='',
     jp='極上のポポクッキー（小）',
     food_type=1,
-    pet_satiety=50,
+    pet_satiety=100,
 )
 # 完美小份波波饼
 HomeFood_9002904 = HomeFood(
@@ -1543,7 +1543,7 @@ HomeFood_9002904 = HomeFood(
     en='',
     jp='逸品のポポクッキー（小）',
     food_type=1,
-    pet_satiety=63,
+    pet_satiety=100,
 )
 # 臻品小份波波饼
 HomeFood_9002905 = HomeFood(
@@ -1553,7 +1553,7 @@ HomeFood_9002905 = HomeFood(
     en='',
     jp='至高のポポクッキー（小）',
     food_type=1,
-    pet_satiety=75,
+    pet_satiety=100,
 )
 # 普通清爽沙拉
 HomeFood_9003001 = HomeFood(

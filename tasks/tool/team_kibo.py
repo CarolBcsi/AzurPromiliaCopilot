@@ -1,6 +1,8 @@
 """
 Kibo for a squad, chosen from the game data like the squad itself: a kibo brings a mark of each of its elements,
 so a squad wants the kibo whose elements are the marks its damage dealer spends and nobody in the squad makes.
+A squad whose damage dealer spends no mark (源千代 makes 暗印记 and spends none) wants more of the marks it makes:
+a held mark has its own effect (held 暗印记 raise the whole team's damage, common_annotation 9).
 """
 from __future__ import annotations
 
@@ -33,9 +35,10 @@ def species_table() -> Dict[str, dict]:
 def squad_needs(names: Sequence[str]) -> Dict[str, Set[str]]:
     """
     Returns:
-        dict: 'spent' the marks its damage dealers spend, 'missing' the part nobody in the squad makes
+        dict: 'spent' the marks its damage dealers spend, 'missing' the part nobody in the squad makes, 'held' the
+            marks its damage dealers make when none of them spends a mark (more of them to hold), else empty
     """
-    spent, made = set(), set()
+    spent, made, dealt = set(), set(), set()
     for n in names:
         kit = CharacterKit.find_or_none(n)
         if kit is None:
@@ -44,7 +47,8 @@ def squad_needs(names: Sequence[str]) -> Dict[str, Set[str]]:
         made |= p.makes
         if p.is_damage:
             spent |= p.spends
-    return {'spent': spent, 'missing': spent - made}
+            dealt |= p.makes
+    return {'spent': spent, 'missing': spent - made, 'held': set() if spent else dealt}
 
 
 def kibo_score(kibo: str, member: str, squad: Sequence[str]) -> float:
@@ -54,7 +58,8 @@ def kibo_score(kibo: str, member: str, squad: Sequence[str]) -> float:
         return -1.0
     needs = squad_needs(squad)
     marks = info['marks']
-    score = 4.0 * len(marks & needs['missing']) + 1.5 * len(marks & needs['spent'])
+    score = (4.0 * len(marks & needs['missing']) + 1.5 * len(marks & needs['spent'])
+             + 2.0 * len(marks & needs['held']))
     kit = CharacterKit.find_or_none(member)
     if kit is not None:
         # A kibo of the member's own element makes its own marks stronger only a little

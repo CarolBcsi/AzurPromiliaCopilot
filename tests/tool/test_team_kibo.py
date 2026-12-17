@@ -48,3 +48,15 @@ def test_kibo_labels_resolve_to_species():
     assert resolve_kibo_name('森彩灵碟') == '森彩灵蝶'
     assert resolve_kibo_name('家园中') == ''
     assert resolve_kibo_name('') == ''
+
+
+def test_a_damage_dealer_that_spends_no_mark_wants_more_of_its_own():
+    # 源千代 makes 暗印记 and spends none: a held 暗印记 raises the team's damage, a dark kibo adds to them
+    squad = ('源千代', '兰香子', '星临者')
+    needs = squad_needs(squad)
+    assert needs['spent'] == set() and needs['held'] == {'dark'}
+    assert kibo_score('夜蝠', '源千代', squad) > kibo_score('驮驮龙', '源千代', squad)
+    assignment = kibo_assign(squad, OWNED + ['夜蝠', '笑面蝠', '影蝠'])
+    assert {assignment[n] for n in squad} == {'夜蝠', '笑面蝠', '影蝠'}
+    # A squad with a mark spender keeps wanting the missing marks only
+    assert squad_needs(('末音', '兰香子', '莉莉'))['held'] == set()
