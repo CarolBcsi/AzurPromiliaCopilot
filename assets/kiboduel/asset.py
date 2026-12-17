@@ -170,6 +170,49 @@ DUEL_GOTO_MAP = Asset(
         ),
     )
 )
+# Head of the white arrow of the guide over the card to drag
+DUEL_GUIDE_ARROW = Asset(
+    path=_path_, name='DUEL_GUIDE_ARROW',
+    search=(240, 400, 1060, 520),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(393, 445, 414, 464), color=(202, 176, 159)
+            # source='~g17_b5.webp'
+        ),
+    )
+)
+# 请拖拽奇波至部署区域进行奇波部署, the guide of a duel lesson asking to drag the card its arrow points at
+DUEL_GUIDE_DRAG = Asset(
+    path=_path_, name='DUEL_GUIDE_DRAG',
+    template=lambda: (
+        Template(
+            area=(478, 166, 798, 190), color=(155, 178, 212)
+            # source='~g17_b5.webp'
+        ),
+    )
+)
+# 点击选择首发奇波, the guide of a duel lesson pointing at 选择首发奇波
+DUEL_GUIDE_FIRST = Asset(
+    path=_path_, name='DUEL_GUIDE_FIRST',
+    template=lambda: (
+        Template(
+            area=(576, 566, 704, 586), color=(209, 217, 228)
+            # source='~g17_o06.webp'
+        ),
+    )
+)
+# Blue chevron at the bottom right of a guide bubble of a duel lesson (入门训练), a press goes on
+DUEL_GUIDE_NEXT = Asset(
+    path=_path_, name='DUEL_GUIDE_NEXT',
+    search=(400, 250, 1100, 480),
+    template=lambda: (
+        Template(
+            area=(744, 366, 784, 394), color=(233, 233, 235)
+            # source='~g17_l1_mid.webp'
+        ),
+    )
+)
 # Title 奇波对决 with its compass icon of the duel map (the map shows through it, luma only; the big map has the same icon with 冒险地图)
 DUEL_MAP_CHECK = Asset(
     path=_path_, name='DUEL_MAP_CHECK',
@@ -321,6 +364,10 @@ DUEL_VICTORY = Asset(
             area=(820, 55, 1125, 100), color=(130, 137, 125)
             # source='~b08_now.webp'
         ),
+        Template(
+            frame=2, area=(820, 55, 1125, 100), color=(166, 135, 91)
+            # source='~g17_l1_done.webp'
+        ),
     )
 )
 # 退出挑战 of the victory page, back to the world
@@ -330,6 +377,87 @@ DUEL_VICTORY_EXIT = Asset(
         Template(
             area=(1088, 660, 1146, 678), color=(109, 110, 112)
             # source='~b08_now.webp'
+        ),
+        Template(
+            frame=2, area=(994, 660, 1052, 678), color=(135, 134, 137)
+            # source='~g17_l1_done.webp'
+        ),
+    )
+)
+# The lit bar of the chest of 入门训练 (1/1 in gold), its reward can be claimed
+LESSON_CHEST = Asset(
+    path=_path_, name='LESSON_CHEST',
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(100, 566, 160, 590), color=(236, 213, 162)
+            # source='~g17_tab_after.webp'
+        ),
+    )
+)
+# Red dot right of the name of a duel lesson not cleared
+LESSON_DOT = Asset(
+    path=_path_, name='LESSON_DOT',
+    search=(180, 455, 1140, 500),
+    match=Template.match_template_color,
+    template=lambda: (
+        Template(
+            area=(355, 470, 370, 485), color=(232, 164, 159)
+            # source='~g17_duel_tab.webp'
+        ),
+    )
+)
+# 属性克制, name of the second duel lesson
+LESSON_ELEMENT = Asset(
+    path=_path_, name='LESSON_ELEMENT',
+    search=(180, 470, 1120, 520),
+    template=lambda: (
+        Template(
+            area=(426, 487, 487, 503), color=(186, 181, 173)
+            # source='~g17_duel_tab.webp'
+        ),
+    )
+)
+# 入场技, name of the third duel lesson
+LESSON_ENTRY = Asset(
+    path=_path_, name='LESSON_ENTRY',
+    search=(180, 470, 1120, 520),
+    template=lambda: (
+        Template(
+            area=(575, 487, 622, 503), color=(196, 192, 185)
+            # source='~g17_duel_tab.webp'
+        ),
+    )
+)
+# 星脉共鸣, name of the fourth duel lesson
+LESSON_RESONANCE = Asset(
+    path=_path_, name='LESSON_RESONANCE',
+    search=(180, 470, 1120, 520),
+    template=lambda: (
+        Template(
+            area=(711, 487, 774, 503), color=(189, 184, 178)
+            # source='~g17_duel_tab.webp'
+        ),
+    )
+)
+# 奇波定位, name of the first duel lesson of 入门训练
+LESSON_ROLE = Asset(
+    path=_path_, name='LESSON_ROLE',
+    search=(180, 470, 1120, 520),
+    template=lambda: (
+        Template(
+            area=(283, 487, 344, 503), color=(190, 186, 179)
+            # source='~g17_duel_tab.webp'
+        ),
+    )
+)
+# 奇波对决训练, the tab of 入门训练 with the 4 duel lessons
+LESSON_TAB = Asset(
+    path=_path_, name='LESSON_TAB',
+    template=lambda: (
+        Template(
+            area=(876, 669, 992, 689), color=(189, 189, 181)
+            # source='~g17_train.webp'
         ),
     )
 )

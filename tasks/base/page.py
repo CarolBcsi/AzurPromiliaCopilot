@@ -207,13 +207,15 @@ page_combat_chest = Page(CHEST_CHECK)
 page_combat_chest.link(CHEST_DECLINE, destination=page_combat_result)
 
 """
-入门训练 (extras), the training card at the bottom left of 地区委托. No task goes there, it is in the graph
-so that a game left on it can be left: its return arrow is not MENU_BACK.
+入门训练, the training card at the bottom left of 地区委托: tasks/kiboduel plays its duel lessons. Its return arrow
+is not MENU_BACK.
 """
-from assets.training.asset import TRAINING_BACK, TRAINING_CHECK  # noqa: E402
+from assets.training.asset import TRAINING_BACK, TRAINING_CHECK, TRAINING_GOTO  # noqa: E402
 
 page_training = Page(TRAINING_CHECK)
 page_training.link(TRAINING_BACK, destination=page_commission)
+# tasks/kiboduel plays the duel lessons of its tab 奇波对决训练
+page_commission.link(TRAINING_GOTO, destination=page_training)
 
 """
 Bag (tasks/data_update, tasks/combat/potion)

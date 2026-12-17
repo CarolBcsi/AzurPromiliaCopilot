@@ -45,6 +45,8 @@ class DuelStage(Keyword):
     positions: Tuple[Tuple[float, float], ...]
     # He strolls about his place (尼多 around his boat): look for him around it
     wanders: bool
+    # Height (y) of `position`: 赫露娅 stands on a bridge 161.8 m up, the ground under it is no way to her
+    height: float
     # A trial lineup (试用对决阵容) comes with the stage, own kibo fill its empty slots
     trial: bool
     # First win loot

@@ -33,3 +33,14 @@ TRAINING_CHECK = Asset(
         ),
     )
 )
+# 入门训练, the card at the bottom left of 地区委托
+TRAINING_GOTO = Asset(
+    path=_path_, name='TRAINING_GOTO',
+    button=(60, 510, 180, 615),
+    template=lambda: (
+        Template(
+            area=(86, 586, 158, 603), color=(200, 202, 197)
+            # source='~g17_comm2.webp'
+        ),
+    )
+)

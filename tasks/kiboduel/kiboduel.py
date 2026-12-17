@@ -4,7 +4,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import getnow
 from alasio.logger import logger
 
-from assets.kiboduel.asset import DUEL_DEFEAT, DUEL_FORFEIT_CHECK, DUEL_PAUSE, DUEL_VICTORY
+from assets.kiboduel.asset import DUEL_DEFEAT, DUEL_EDIT, DUEL_FORFEIT_CHECK, DUEL_PAUSE, DUEL_VICTORY
 from tasks.base.page import page_duel_editor, page_duel_prep
 from tasks.kiboduel.duel import KiboDuelUI
 from tasks.kiboduel.keywords import DuelStage_1001
@@ -31,6 +31,9 @@ WANDER_SPOTS = ring(4.5)
 # Where the duel map shows a duelist is trusted when it is this close to one of his places in the data
 # (阿拿 stands 12 m from his nearest one; a misread glow lands far off)
 LOCATE_RANGE = 30.
+# Tries of a duel lesson in one run, seconds a lesson may take (its guide holds the duel for minutes)
+LESSON_TRIES = 2
+LESSON_TIMEOUT = 600
 # Challenges at most in one run, each is a walk and a duel of up to 5 minutes
 CHALLENGES_PER_RUN = 8
 
@@ -115,13 +118,13 @@ class KiboDuel(KiboDuelUI, World):
             missed = 0
             for dx, dz in TALK_SPOTS + (WANDER_SPOTS if wide else ()):
                 # A spot in a wall or on a ledge is not reached, the next one may be
-                if not self.world_goto(stage.plane, (x + dx, z + dz), threshold=0.6):
+                if not self.world_goto(stage.plane, (x + dx, z + dz), threshold=0.6, height=stage.height):
                     missed += 1
                     if missed >= 3:
                         logger.warning(f'Duelist {stage.cn}: no spot reached around ({x}, {z})')
                         break
                     continue
-                if self.duel_talk(stage, timeout=5):
+                if self.duel_talk(stage, timeout=5, chase=wide and (dx, dz) == TALK_SPOTS[0]):
                     return True
         logger.warning(f'Duelist {stage.cn} not found')
         return False
@@ -209,6 +212,8 @@ class KiboDuel(KiboDuelUI, World):
             tier, rows = self.duel_map_read()
             if self.duel_map_panel_close():
                 self.duel_region_claim()
+            elif not self.duel_map_open():
+                break
             stage = choose_stage(rows, tier, record, skip=skip)
             located = None
             if stage is not None:
@@ -224,6 +229,48 @@ class KiboDuel(KiboDuelUI, World):
                 skip.add(stage.id)
         return joined
 
+    def duel_lessons(self, record):
+        """
+        Play the 4 duel lessons of 入门训练 (奇波对决训练): the guide takes the duel through its first minute, then it
+        is a duel against a weak opponent with a full trial deck. A lesson is tried twice a run at most; the chest
+        of the tab is claimed after (5 秘虹晶 a lesson). Once every lesson is cleared and claimed it is noted and
+        never looked at again.
+
+        Args:
+            record (DuelRecord):
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        logger.hr('Duel lessons', level=1)
+        tries = {}
+        while 1:
+            if not self.lesson_tab():
+                logger.warning('Duel lessons not found')
+                break
+            todo = [card for card in self.lesson_todo() if tries.get(card.name, 0) < LESSON_TRIES]
+            if not todo:
+                self.lesson_claim()
+                if not self.lesson_todo():
+                    logger.info('Duel lessons all cleared')
+                    record.lessons_done()
+                break
+            card = todo[0]
+            tries[card.name] = tries.get(card.name, 0) + 1
+            logger.info(f'Duel lesson {card.name}, try {tries[card.name]}')
+            for _ in self.loop(timeout=20):
+                if self.appear(DUEL_EDIT):
+                    break
+                if self.click_interval(card, interval=3):
+                    continue
+            if not self.duel_start():
+                break
+            result = self.duel_play(timeout=LESSON_TIMEOUT, lesson=True)
+            logger.attr('DuelLesson', f'{card.name}: {result}')
+            self.duel_exit()
+        self.ui_goto_main()
+
     @alasio_task('KiboDuel')
     def run(self):
         done = 0
@@ -231,6 +278,9 @@ class KiboDuel(KiboDuelUI, World):
             done += 1
             self.duel_joined()
         if self.config.KiboDuel.Challenge:
+            record = DuelRecord.for_config(self.config)
+            if not record.lessons:
+                self.duel_lessons(record)
             done += self.duel_challenges()
         need = self.duel_need()
         forfeits = 0

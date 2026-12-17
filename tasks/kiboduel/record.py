@@ -34,13 +34,16 @@ class DuelRecord:
         self.losses = {int(k): list(v) for k, v in data.get('losses', {}).items()}
         # Sum of the levels of the last duel deck read
         self.power = int(data.get('power', 0))
+        # The 4 duel lessons of 入门训练 are cleared and their chest claimed: they are not looked at again
+        self.lessons = bool(data.get('lessons', False))
 
     @classmethod
     def for_config(cls, config):
         return cls(ConfigFile(config, 'duel'))
 
     def save(self):
-        self.file.save({'losses': {str(k): v for k, v in self.losses.items()}, 'power': self.power})
+        self.file.save({'losses': {str(k): v for k, v in self.losses.items()}, 'power': self.power,
+                        'lessons': self.lessons})
 
     def parked(self, stage, now=None):
         """
@@ -83,6 +86,10 @@ class DuelRecord:
         now = time.time() if now is None else now
         # A deck stronger than this never comes: the week decides
         self.losses[stage] = [LOSSES_PARK, ABSENT_POWER, int(now)]
+        self.save()
+
+    def lessons_done(self):
+        self.lessons = True
         self.save()
 
     def won(self, stage):
