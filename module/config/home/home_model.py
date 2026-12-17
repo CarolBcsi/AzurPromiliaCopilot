@@ -40,11 +40,10 @@ LITERAL_HomeCook_Recipe = t.Literal[
     'HomeCooking_1011', 'HomeCooking_1012', 'HomeCooking_1013', 'HomeCooking_1014', 'HomeCooking_1015',
     'HomeCooking_1016', 'HomeCooking_1017', 'HomeCooking_1018', 'HomeCooking_1019', 'HomeCooking_1020',
     'HomeCooking_1021', 'HomeCooking_1022', 'HomeCooking_1023', 'HomeCooking_1024', 'HomeCooking_1025',
-    'HomeCooking_1026', 'HomeCooking_1027', 'HomeCooking_1028', 'HomeCooking_1029', 'HomeCooking_1030',
-    'HomeCooking_1031', 'HomeCooking_1032', 'HomeCooking_1033', 'HomeCooking_1034', 'HomeCooking_1035',
-    'HomeCooking_1037', 'HomeCooking_1038', 'HomeCooking_1039', 'HomeCooking_1041', 'HomeCooking_1043',
-    'HomeCooking_1044', 'HomeCooking_1045', 'HomeCooking_1046', 'HomeCooking_1048', 'HomeCooking_1049',
-    'HomeCooking_1051', 'HomeCooking_1054', 'HomeCooking_1055', 'HomeCooking_1062', 'HomeCooking_1063',
+    'HomeCooking_1026', 'HomeCooking_1027', 'HomeCooking_1034', 'HomeCooking_1035', 'HomeCooking_1037',
+    'HomeCooking_1038', 'HomeCooking_1039', 'HomeCooking_1041', 'HomeCooking_1043', 'HomeCooking_1044',
+    'HomeCooking_1045', 'HomeCooking_1046', 'HomeCooking_1048', 'HomeCooking_1049', 'HomeCooking_1051',
+    'HomeCooking_1054', 'HomeCooking_1055', 'HomeCooking_1062', 'HomeCooking_1063',
 ]
 
 
@@ -131,6 +130,12 @@ class HomeLabour(a.GroupBase):
 class HomeForge(a.GroupBase):
     Enable: bool = True
     WeeklyTarget: e.Annotated[int, m.Meta(ge=0, le=20)] = 5
+
+
+class HomeMill(a.GroupBase):
+    TargetStock: e.Annotated[int, m.Meta(ge=0, le=9999)] = 100
+    CropReserve: e.Annotated[int, m.Meta(ge=0, le=99999)] = 100
+    Filler: bool = True
 
 
 LITERAL_HomeProduce_Orders = t.Literal['high', 'middle', 'normal']

@@ -79,6 +79,8 @@ class Combat(FieldCombat, CombatStamina):
     combat_cleared_by_hand = False
     # Why a fight is taken by hand when its HUD shows no auto toggle
     combat_manual_reason = 'No auto battle on this stage, it was never cleared: fight by hand'
+    # Seconds without damage read before a fight is left as stalled
+    combat_stall = FIGHT_STALL
     # False for stages known to have no auto battle: the fight by hand starts at once, without 3 s looking for the
     # toggle (日渡尘影)
     combat_auto_exists = None
@@ -279,7 +281,7 @@ class Combat(FieldCombat, CombatStamina):
                     self.device.stuck_record_clear()
                     stuck_timer.reset()
                 stalled = self.combat_progress_update()
-                if stalled > FIGHT_STALL:
+                if stalled > self.combat_stall:
                     logger.warning(f'No damage dealt for {int(stalled)}s, the fight does not progress, leave it')
                     self.combat_leave()
                     win = False

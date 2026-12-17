@@ -1028,5 +1028,17 @@
         "help": "Minutes one run may take at most."
       }
     }
+  },
+  "Oculus": {
+    "_info": {
+      "zh-CN": {
+        "name": "织补星律",
+        "help": "把捡到的星律交到所在地区的星脉节点，领取星律等级奖励（新芽山谷 10 级、弗利斯城邦 7 级，每级 25 秘虹晶和尤尼）。只在探索度面板上的星律比上次交的时候多了才会去，只消耗星律"
+      },
+      "en-US": {
+        "name": "Astraxiom Offering",
+        "help": "Submits the Astraxiom picked up in the world at a star vein node of their region and collects the level rewards (10 levels in Sprout Valley, 7 in Fris, 25 crystals and coins each). Goes only when the exploration panel shows more Astraxiom than at the last offering; spends nothing but the Astraxiom"
+      }
+    }
   }
 }

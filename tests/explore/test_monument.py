@@ -138,7 +138,7 @@ def test_monument_without_a_destination_does_not_start(monkeypatch):
 
 
 @pytest.mark.parametrize('failure, clicks', [
-    ('unknown', 0), ('stuck', 0), ('inactive', 1), ('ignored_press', 2), ('ignored', 3),
+    ('unknown', 0), ('stuck', 0), ('inactive', 2), ('ignored_press', 2), ('ignored', 3),
     ('sideways', 3), ('counter_still_zero', 5), ('missing_chest', 5),
 ])
 def test_monument_aborts_on_unconfirmed_step(monkeypatch, failure, clicks):

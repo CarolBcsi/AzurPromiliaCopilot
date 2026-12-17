@@ -1,6 +1,6 @@
 Dungeon:
   groups:
-    Scheduler: SchedulerU04
+    Scheduler: SchedulerEnableU04
     Dungeon:
     DungeonRunsToday:
     DungeonLossesToday:
@@ -15,6 +15,13 @@ Dungeon:
         MainQuestWeek ]
     - [ StaminaPotion, PotionUsedToday ]
 
+MainQuestClear:
+  groups:
+    Scheduler: SchedulerEnableU04
+    MainQuestClear:
+  displays:
+    - [ MainQuestClear, Scheduler ]
+
 Weekly:
   groups:
     Scheduler: SchedulerWeekly
@@ -24,7 +31,7 @@ Weekly:
 
 Crisis:
   groups:
-    Scheduler: SchedulerU04
+    Scheduler: SchedulerEnableU04
     Crisis:
     CrisisRunsToday:
   displays:

@@ -45,7 +45,8 @@
           "gifts": "好感礼物",
           "buildings": "家园建筑（图腾）",
           "books": "书籍",
-          "currency": "尤尼"
+          "currency": "尤尼",
+          "home": "家园材料（只买家园缺的：建材、月麻、食材）"
         }
       },
       "en-US": {
@@ -66,7 +67,8 @@
           "gifts": "Affection gifts",
           "buildings": "Home buildings",
           "books": "Books",
-          "currency": "Uni"
+          "currency": "Uni",
+          "home": "Homestead materials (only what the homestead lacks)"
         }
       }
     }
@@ -105,7 +107,8 @@
           "gifts": "好感礼物",
           "buildings": "家园建筑（图腾）",
           "books": "书籍",
-          "currency": "尤尼"
+          "currency": "尤尼",
+          "home": "家园材料（只买家园缺的：建材、月麻、食材）"
         }
       },
       "en-US": {
@@ -126,7 +129,8 @@
           "gifts": "Affection gifts",
           "buildings": "Home buildings",
           "books": "Books",
-          "currency": "Uni"
+          "currency": "Uni",
+          "home": "Homestead materials (only what the homestead lacks)"
         }
       }
     }
@@ -165,7 +169,8 @@
           "gifts": "好感礼物",
           "buildings": "家园建筑（图腾）",
           "books": "书籍",
-          "currency": "尤尼"
+          "currency": "尤尼",
+          "home": "家园材料（只买家园缺的：建材、月麻、食材）"
         }
       },
       "en-US": {
@@ -186,7 +191,8 @@
           "gifts": "Affection gifts",
           "buildings": "Home buildings",
           "books": "Books",
-          "currency": "Uni"
+          "currency": "Uni",
+          "home": "Homestead materials (only what the homestead lacks)"
         }
       }
     }
@@ -225,7 +231,8 @@
           "gifts": "好感礼物",
           "buildings": "家园建筑（图腾）",
           "books": "书籍",
-          "currency": "尤尼"
+          "currency": "尤尼",
+          "home": "家园材料（只买家园缺的：建材、月麻、食材）"
         }
       },
       "en-US": {
@@ -246,7 +253,8 @@
           "gifts": "Affection gifts",
           "buildings": "Home buildings",
           "books": "Books",
-          "currency": "Uni"
+          "currency": "Uni",
+          "home": "Homestead materials (only what the homestead lacks)"
         }
       }
     },
@@ -313,7 +321,8 @@
           "gifts": "好感礼物",
           "buildings": "家园建筑（图腾）",
           "books": "书籍",
-          "currency": "尤尼"
+          "currency": "尤尼",
+          "home": "家园材料（只买家园缺的：建材、月麻、食材）"
         }
       },
       "en-US": {
@@ -334,7 +343,8 @@
           "gifts": "Affection gifts",
           "buildings": "Home buildings",
           "books": "Books",
-          "currency": "Uni"
+          "currency": "Uni",
+          "home": "Homestead materials (only what the homestead lacks)"
         }
       }
     },
@@ -347,6 +357,80 @@
         "name": "Shells to keep",
         "help": "Leave at least this many 精致的贝壳 after trading"
       }
+    }
+  },
+  "WorldShop": {
+    "_info": {
+      "zh-CN": {
+        "name": "大世界商店",
+        "help": "每天去新芽山谷、弗利斯的城镇商店和云游商人（缇缇），以及夏露露村的水果摊、弗利斯的伊冬书铺，用尤尼买每日 / 每周 / 永久限购的商品：星赐礼盒、奇波养成（源脉果、回响）、灵粹，家园缺的建材和月麻（锻造要用的月麻布），养成计划缺的经验，星结卡。尤尼也是养成要花的，所以先留下养成保留尤尼和养成计划 7 天内要花的尤尼，只去有东西要买的商店"
+      },
+      "en-US": {
+        "name": "World Shops",
+        "help": "Every day, visit the town shops and the travelling merchant (缇缇) of 新芽山谷 and 弗利斯, the fruit stall of 夏露露村 and the 伊冬 bookshop, and buy their daily / weekly / permanent limited goods for 尤尼: 星赐 boxes, kibo growth (源脉果, 回响), 灵粹, the building materials and 月麻 the homestead lacks (月麻布 for the forge), the experience the growth plan lacks, star bond cards. 尤尼 is also spent by growth: the growth reserve and the 尤尼 the growth plan spends within 7 days are kept, and only shops with something to buy are visited"
+      }
+    },
+    "Filter": {
+      "zh-CN": {
+        "name": "购买类别",
+        "help": "按顺序购买这些类别的限购商品，不在列表里的类别不买。家园材料只买家园缺的数量，经验只买养成计划缺的数量。从不花秘虹晶，不买不限购的商品。默认不买百炼页的紫色饰品（每件 30000 尤尼）和书籍，需要的话加上「装备」「书籍」",
+        "option_i18n": {
+          "gacha": "抽卡券（忆痕）",
+          "stamina": "体力药水（原初水滴，仅闪亮奇珍）",
+          "permanent": "永久限购（已选类别）",
+          "runes": "灵子与星赐",
+          "gear": "装备与装备材料",
+          "kibo": "奇波养成（潜能、源脉、因子、回响）",
+          "materials": "灵粹",
+          "exp": "经验（星脉结晶、星语果）",
+          "cards": "星结卡",
+          "eggs": "奇波蛋（图鉴缺少的优先）",
+          "evolution": "奇波进化道具",
+          "gifts": "好感礼物",
+          "buildings": "家园建筑（图腾）",
+          "books": "书籍",
+          "currency": "尤尼",
+          "home": "家园材料（只买家园缺的：建材、月麻、食材）"
+        }
+      },
+      "en-US": {
+        "name": "What to buy",
+        "help": "Limited goods of these classes are bought in this order; classes not listed are not bought. Homestead materials only up to what the homestead lacks, experience only up to what the growth plan lacks. Never 秘虹晶, never goods without a limit. The purple accessories of the 百炼 tab (30000 尤尼 each) and the books are left out by default, add Equipment / Books to buy them",
+        "option_i18n": {
+          "gacha": "Gacha tickets",
+          "stamina": "Stamina potion (原初水滴, Shiny Shop only)",
+          "permanent": "Permanent limits (enabled classes)",
+          "runes": "Runes and 星赐",
+          "gear": "Equipment",
+          "kibo": "Kibo growth",
+          "materials": "Spirit essences",
+          "exp": "Experience",
+          "cards": "Star bond cards",
+          "eggs": "Kibo eggs (codex gaps first)",
+          "evolution": "Kibo evolution items",
+          "gifts": "Affection gifts",
+          "buildings": "Home buildings",
+          "books": "Books",
+          "currency": "Uni",
+          "home": "Homestead materials (only what the homestead lacks)"
+        }
+      }
+    },
+    "UniReserve": {
+      "zh-CN": {
+        "name": "额外保留尤尼",
+        "help": "除了养成的「保留尤尼」和养成计划 7 天内要花的尤尼之外，再保留这么多尤尼不花"
+      },
+      "en-US": {
+        "name": "Extra 尤尼 kept",
+        "help": "尤尼 kept on top of the growth reserve and the 尤尼 the growth plan spends within 7 days"
+      }
+    }
+  },
+  "WorldShopSpent": {
+    "_info": {
+      "zh-CN": {"name": "大世界商店今日花费", "help": ""},
+      "en-US": {"name": "World shops spent today", "help": ""}
     }
   }
 }

@@ -15,7 +15,7 @@ from alasio.logger import logger
 
 from module.base.base import ModuleBase
 from module.config.config import Config
-from module.config.presets import PRESETS, apply_preset
+from module.config.presets import GROW_HINT, PRESETS, apply_preset
 
 # Player-facing Chinese names aligned with module/config/_index/nav.index.json
 TASK_ZH_NAMES: Dict[str, str] = {
@@ -123,6 +123,9 @@ def apply_and_log_preset(config: Any, profile: str, dry_run: bool = False) -> Di
                     f'  * {_task_label(task)} | {key}: '
                     f'{_format_value(entry["old"])} -> {_format_value(entry["new"])}'
                 )
+
+    logger.hr('可选开启 / Opt-in', level=2)
+    logger.info(GROW_HINT)
 
     logger.hr('安全边界 / Safety', level=2)
     logger.info('未改动设备连接、云游戏账号凭证、推送通知、兑换码或任何消耗货币/抽卡/自选礼盒相关设置。')

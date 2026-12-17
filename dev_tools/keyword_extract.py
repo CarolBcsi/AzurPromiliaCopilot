@@ -65,9 +65,11 @@ def _ref(entry):
 # Shop groups of the 栗栗花商店 (shop.groupId), their goods become HomeShopGoods
 HOME_SHOP_GROUPS = (20000, 20001)
 # Shops that sell for a soft currency and refresh their limits, their goods become ShopGoods: 特殊兑换, 危机讨伐 and
-# 日渡尘影 (商城 > 资源交换), the 家园商店 tabs of 闪亮奇珍, 星轨兑换 (商城), 星光商店 (an event)
+# 日渡尘影 (商城 > 资源交换), the 家园商店 tabs of 闪亮奇珍, 星轨兑换 (商城), 星光商店 (an event), and the NPC
+# shops of the world that sell for 尤尼 (tasks/shop/world.py): 城镇商店 of 新芽山谷 / 弗利斯, the 百炼 and 杂货
+# tabs of the two 云游商店, 水果商店 of 夏露露村, 伊冬书铺
 SHOP_PLAN_SHOPS = (130100, 502, 504, 200021, 200022, 200023, 200024, 200025, 200026, 401, 402, 403,
-                   100101, 100102, 100103)
+                   100101, 100102, 100103, 1110, 1120, 1212, 1211, 1222, 1221, 1000, 130200)
 # Texts of pet_egg that name the species it hatches, '、' between several: (pattern, the egg always hatches one)
 EGG_HATCH_TEXTS = (
     (re.compile(r'可以孵化出(.+?)的蛋'), True),  # 小雪狼蛋; 曦光之蛋 lists six
@@ -375,7 +377,7 @@ class Generator:
             )
             module.add('DailyDungeon', kwargs['name'], comment=f'{kwargs["cn"]} / {_cn(top, "tab_name")}', **kwargs)
         # 主线委托: chapters and stages
-        quest = self.module('dungeon', 'main_quest', ['MainQuestChapter', 'MainQuestStage'])
+        quest = self.module('dungeon', 'main_quest', ['MainQuestChapter', 'MainQuestStage', 'MainQuestStar'])
         for row in sorted(self.data.load('main_quest_chapters'), key=lambda r: (r['sort'], _int(r['id']))):
             kwargs = self.kw(row, 'MainQuestChapter', _int(row['id']))
             kwargs.update(label=(row['label'] or {}).get('zh-CN', ''), sort=row['sort'],
@@ -387,6 +389,11 @@ class Generator:
                           stamina=_int(row['cost'][0]['amount']), dungeon_id=_int(row['dungeon_id']),
                           unlock=row['unlock'] or '')
             self.with_elements(kwargs, self.stage_elements(row['dungeon_id']))
+            rewards = row.get('star_rewards') or []
+            kwargs['stars'] = tuple(
+                _Call('MainQuestStar', dict(condition=task['condition'], text=_cn(task, 'text'),
+                                            reward=self.use(_refs(rewards[n] if n < len(rewards) else ()))))
+                for n, task in enumerate(row.get('star_tasks') or ()))
             quest.add('MainQuestStage', kwargs['name'], comment=f'{row["code"]} {kwargs["cn"]}', **kwargs)
         self.finish('dungeon', [tab_module, module, quest])
 
@@ -1554,6 +1561,19 @@ class Generator:
             gear.add('GearQuality', kwargs['name'], comment=kwargs['cn'], **kwargs)
         return [talent, gear]
 
+    def gen_bag(self):
+        """The boxes the bag opens (tasks/bag): their item type, use type, bag tab and what each gives"""
+        module = self.module('bag', 'box', ['GiftBox'])
+        for row in sorted(self.optional('gift_boxes'), key=lambda r: _int(r['id'])):
+            ident = _int(row['id'])
+            contents = tuple(_ref(e) for e in row['contents'] if e.get('parsed', True))
+            self.use(contents + (('common_item', ident, None),))
+            kwargs = self.kw(row, 'GiftBox', ident)
+            kwargs.update(type=row['type'] or 0, use_type=row['use_type'] or 0, bag=row['bag'] or 0,
+                          sub_tab=row['sub_tab'] or 0, contents=contents)
+            module.add('GiftBox', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('bag', [module])
+
     def gen_doors(self):
         """Doors between scenes (scene_doors) and the points quests and doors move the player to (scene_points)"""
         planes = {_int(r['id']): r for r in self.data.load('world_planes')}
@@ -1747,6 +1767,7 @@ class Generator:
         self.gen_codex()
         self.gen_shop()
         self.gen_grow()
+        self.gen_bag()
         self.gen_story()
         self.gen_items()
         index = {'source': self.data.version, 'icons': dict(sorted(self.map_icon_index.items()))}

@@ -15,6 +15,10 @@
     "zh-CN": "日常委托",
     "en-US": "Daily Commissions"
   },
+  "MainQuestClear": {
+    "zh-CN": "主线委托通关",
+    "en-US": "Main Quest Clears"
+  },
   "Weekly": {
     "zh-CN": "往厄残影",
     "en-US": "Weekly Remnant"
@@ -38,6 +42,10 @@
   "WorldExplore": {
     "zh-CN": "大世界探索收集",
     "en-US": "Open-World Exploration"
+  },
+  "Oculus": {
+    "zh-CN": "织补星律",
+    "en-US": "Astraxiom Offering"
   },
   "ExploreReset": {
     "zh-CN": "探索校对与地区重置",
@@ -63,6 +71,10 @@
     "zh-CN": "养成规划",
     "en-US": "Growth Plan"
   },
+  "BagBox": {
+    "zh-CN": "开礼盒",
+    "en-US": "Open Boxes"
+  },
   "KiboPlanner": {
     "zh-CN": "奇波规划",
     "en-US": "Kibo Plan"
@@ -78,6 +90,10 @@
   "HomeHatch": {
     "zh-CN": "孵化桩",
     "en-US": "Hatchery"
+  },
+  "HomeMill": {
+    "zh-CN": "磨坊",
+    "en-US": "Mill"
   },
   "HomeProduce": {
     "zh-CN": "生产订单材料",
@@ -122,6 +138,10 @@
   "SpecialExchange": {
     "zh-CN": "特殊兑换",
     "en-US": "Special Exchange"
+  },
+  "WorldShop": {
+    "zh-CN": "大世界商店",
+    "en-US": "World Shops"
   },
   "StoryQuest": {
     "zh-CN": "推进主线",

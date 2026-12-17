@@ -107,6 +107,13 @@
         "en-US": "Stamina Potions"
       }
     },
+    "card-MainQuestClear-MainQuestClear": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "主线委托通关",
+        "en-US": "Main Quest Clears"
+      }
+    },
     "card-Weekly-Weekly": {
       "scheduler": true,
       "i18n": {
@@ -231,6 +238,13 @@
         "en-US": "Hatchery"
       }
     },
+    "card-HomeMill-HomeMill": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "磨坊",
+        "en-US": "Mill"
+      }
+    },
     "card-HomeProduce-HomeProduce": {
       "scheduler": true,
       "i18n": {
@@ -263,6 +277,13 @@
       "i18n": {
         "zh-CN": "分区域探索进度",
         "en-US": "Per-Region Exploration Progress"
+      }
+    },
+    "card-Oculus-Oculus": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "织补星律",
+        "en-US": "Astraxiom Offering"
       }
     },
     "card-ExploreReset-ExploreReset": {
@@ -386,6 +407,13 @@
         "en-US": "Custom Character 4"
       }
     },
+    "card-BagBox-BagBox": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "开礼盒",
+        "en-US": "Open Boxes"
+      }
+    },
     "card-KiboPlanner-KiboPlanner": {
       "scheduler": true,
       "i18n": {
@@ -467,6 +495,13 @@
       "i18n": {
         "zh-CN": "特殊兑换",
         "en-US": "Special Exchange"
+      }
+    },
+    "card-WorldShop-WorldShop": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "大世界商店",
+        "en-US": "World Shops"
       }
     }
   },

@@ -489,3 +489,21 @@ page_quest.link(MENU_CLOSE, destination=page_main)
 page_time = Page(TIME_CHECK)
 page_menu.link(MENU_GOTO_TIME, destination=page_time)
 page_time.link(TIME_CANCEL, destination=page_menu)
+
+"""
+星律 offering (tasks/oculus): 织补星律, the panel the interaction of a 星脉节点 opens in the world;
+its X goes back to the world.
+"""
+from assets.oculus.asset import OCULUS_CHECK, OCULUS_CLOSE  # noqa: E402
+
+page_oculus = Page(OCULUS_CHECK)
+page_oculus.link(OCULUS_CLOSE, destination=page_main)
+
+"""
+World shops (tasks/shop/world.py): the NPC shops of the world that sell for 尤尼, opened from an interaction row.
+Its X shows the scene behind it, MENU_CLOSE does not match it (live 2026-12-17: colour difference 29).
+"""
+from assets.shop.world.asset import WORLD_SHOP_CHECK, WORLD_SHOP_CLOSE  # noqa: E402
+
+page_world_shop = Page(WORLD_SHOP_CHECK)
+page_world_shop.link(WORLD_SHOP_CLOSE, destination=page_main)

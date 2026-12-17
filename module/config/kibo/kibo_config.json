@@ -24,7 +24,7 @@
         "group": "KiboCatch",
         "arg": "WeeklyTarget",
         "dt": "input-int",
-        "value": 10,
+        "value": 20,
         "ge": 0,
         "le": 100
       },
@@ -241,7 +241,7 @@
         "dt": "input-int",
         "value": 1,
         "ge": 1,
-        "le": 10
+        "le": 20
       }
     },
     "Scheduler": {

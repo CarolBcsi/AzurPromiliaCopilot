@@ -37,6 +37,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.abyss.abyss import Abyss
         Abyss(config=self.config, device=self.device).run()
 
+    def BagBox(self):
+        from tasks.bag.bag import BagBox
+        BagBox(config=self.config, device=self.device).run()
+
     def BattlePass(self):
         from tasks.battle_pass.battle_pass import BattlePass
         BattlePass(config=self.config, device=self.device).run()
@@ -105,6 +109,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.home.home import HomeHatchTask
         HomeHatchTask(config=self.config, device=self.device).run()
 
+    def HomeMill(self):
+        from tasks.home.home import HomeMillTask
+        HomeMillTask(config=self.config, device=self.device).run()
+
     def HomeProduce(self):
         from tasks.home.home import HomeProduceTask
         HomeProduceTask(config=self.config, device=self.device).run()
@@ -128,6 +136,14 @@ class TaskEntryGenerated(AlasioScheduler):
     def KiboPlanner(self):
         from tasks.kibo_planner.kibo_planner import KiboPlanner
         KiboPlanner(config=self.config, device=self.device).run()
+
+    def MainQuestClear(self):
+        from tasks.dungeon.main_quest_clear import MainQuestClear
+        MainQuestClear(config=self.config, device=self.device).run()
+
+    def Oculus(self):
+        from tasks.oculus.oculus import Oculus
+        Oculus(config=self.config, device=self.device).run()
 
     def ParticleFarm(self):
         from tasks.particle.farm import ParticleFarm
@@ -176,3 +192,7 @@ class TaskEntryGenerated(AlasioScheduler):
     def WorldFight(self):
         from tasks.combat.world_fight import WorldFight
         WorldFight(config=self.config, device=self.device).run()
+
+    def WorldShop(self):
+        from tasks.shop.world import WorldShop
+        WorldShop(config=self.config, device=self.device).run()

@@ -89,13 +89,16 @@ class TestKiboMissing:
         # The expiry check of a record needs the server time of a real config
         for group in (main.config.KiboCaughtToday, main.config.KiboCaughtWeek):
             monkeypatch.setattr(type(group), 'update', lambda self: None)
-        # Nothing caught yet: the weekly 10 is what is missing
-        assert main.kibo_missing() == 10
-        main.config.KiboCaughtWeek.set(9)
+        # Nothing caught yet: the battle pass weekly 星结20只 is what is missing
+        assert main.kibo_missing() == 20
+        main.config.KiboCaughtWeek.set(19)
         main.config.KiboCaughtToday.set(1)
         assert main.kibo_missing() == 1
-        main.config.KiboCaughtWeek.set(10)
+        main.config.KiboCaughtWeek.set(20)
         assert main.kibo_missing() == 0
+        # A day without a catch still needs the daily one once the week is done
+        main.config.KiboCaughtToday.set(0)
+        assert main.kibo_missing() == 1
 
     def test_species(self):
         main = StubKibo()

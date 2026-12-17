@@ -1,12 +1,16 @@
 import re
+from dataclasses import dataclass
 
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_BACK
 from assets.combat.prepare.asset import SETUP_CHECK
+from assets.dungeon.page.asset import MAIN_QUEST_CARD_LOCK
+from module.base.button import ClickButton, get_button
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
+from tasks.abyss.abyss import gold_pixels
 from tasks.base.page import page_main_quest
 from tasks.combat.combat import Combat
 from tasks.dungeon.keywords import MainQuestChapter, MainQuestStage
@@ -18,6 +22,54 @@ OCR_MAIN_QUEST_STAGES = (430, 190, 1240, 250)
 # the chapter, moves nothing (live 12-03 23:38)
 MAIN_QUEST_CARD_LIST = DragList('MAIN_QUEST_CARD_LIST', area=(650, 150, 1240, 540), direction='right')
 STAGE_CODE = re.compile(r'(\d)-(\d{1,2})')
+# A card from the centre of its code: the three stars 42 px below it 25 px apart (gold once earned, a pale outline
+# before), the padlock of a stage not unlocked yet ~110 px below it, under the name (live 12-16)
+CARD_STAR_DY = 42
+CARD_STAR_PITCH = 25
+CARD_STAR_HALF = 11
+# Gold pixels of an earned star: 85-150 on the 22x22 box, 0 on a pale one
+CARD_STAR_GOLD = 30
+CARD_LOCK_SEARCH = (-32, 85, 32, 140)
+
+
+@dataclass
+class MainQuestCard:
+    # '3-1'
+    code: str
+    # Area of the code on screen
+    area: tuple
+    # Stars earned, 0 to 3
+    stars: int
+    # The stage is not unlocked yet
+    locked: bool
+
+    @property
+    def button(self):
+        return ClickButton(self.area, name=f'MAIN_QUEST_CARD_{self.code}')
+
+    @property
+    def cleared(self):
+        return self.stars > 0
+
+
+def card_stars(image, center):
+    """
+    Args:
+        image (np.ndarray): Screenshot, RGB
+        center (tuple[int, int]): Centre of the code on the card
+
+    Returns:
+        int: Gold stars under the code
+    """
+    x, y = center
+    y += CARD_STAR_DY
+    stars = 0
+    for n in (-1, 0, 1):
+        sx = x + n * CARD_STAR_PITCH
+        area = (sx - CARD_STAR_HALF, y - CARD_STAR_HALF, sx + CARD_STAR_HALF, y + CARD_STAR_HALF)
+        if gold_pixels(image, area) >= CARD_STAR_GOLD:
+            stars += 1
+    return stars
 
 
 class MainQuest(Combat):
@@ -46,6 +98,26 @@ class MainQuest(Combat):
             if match:
                 stages[f'{match.group(1)}-{match.group(2)}'] = result
         return stages
+
+    def main_quest_cards(self):
+        """
+        Returns:
+            dict[str, MainQuestCard]: Stage cards on screen by their code, with their stars and lock
+
+        Pages:
+            in: page_main_quest
+        """
+        lock = get_button(MAIN_QUEST_CARD_LOCK)
+        cards = {}
+        for code, result in self.main_quest_stages().items():
+            x1, y1, x2, y2 = result.box
+            center = ((x1 + x2) // 2, (y1 + y2) // 2)
+            dx1, dy1, dx2, dy2 = CARD_LOCK_SEARCH
+            search = (center[0] + dx1, center[1] + dy1, center[0] + dx2, center[1] + dy2)
+            locked = bool(lock.match(self.device.image, search=search))
+            cards[code] = MainQuestCard(code=code, area=result.box, stars=card_stars(self.device.image, center),
+                                        locked=locked)
+        return cards
 
     def main_quest_chapter_set(self, chapter, skip_first_screenshot=True):
         """

@@ -21,6 +21,16 @@ class Grow(a.GroupBase):
     UniReserve: e.Annotated[int, m.Meta(ge=0, le=99999999)] = 100000
 
 
+LITERAL_BagBox_Select = t.Literal['plan', 'never']
+
+
+class BagBox(a.GroupBase):
+    Random: bool = True
+    Select: LITERAL_BagBox_Select = 'never'
+    NextTeam: bool = True
+    RuneCraft: bool = True
+
+
 LITERAL_Planner_Mode = t.Literal['auto', 'custom']
 
 

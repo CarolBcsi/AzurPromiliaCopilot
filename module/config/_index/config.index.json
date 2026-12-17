@@ -21,7 +21,7 @@
       "explore/explore_i18n.json"
     ],
     "config": {
-      "task": ["Weekly", "Crisis", "WorldFight", "ParticleFarm"],
+      "task": ["MainQuestClear", "Weekly", "Crisis", "WorldFight", "ParticleFarm"],
       "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "MainQuestWeek"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"], ["Abyss", "Abyss"], ["Abyss", "AbyssStars"], ["Abyss", "Scheduler"], ["WorldExplore", "MountFeed"], ["Dashboard", "ParticleOverall"]]
     }
   },
@@ -45,7 +45,7 @@
     ],
     "config": {
       "task": ["WorldExplore", "ExploreReset", "Gather", "Explore"],
-      "group": [["Chest", "Chest"], ["Chest", "ExploreCurrentScan"], ["Chest", "Scheduler"]]
+      "group": [["Oculus", "Scheduler"], ["Chest", "Chest"], ["Chest", "ExploreCurrentScan"], ["Chest", "Scheduler"]]
     }
   },
   "grow": {
@@ -56,7 +56,7 @@
       "grow/grow_i18n.json"
     ],
     "config": {
-      "task": ["Grow", "Planner", "KiboPlanner"],
+      "task": ["Grow", "Planner", "BagBox", "KiboPlanner"],
       "group": []
     }
   },
@@ -67,7 +67,7 @@
       "home/home_i18n.json"
     ],
     "config": {
-      "task": ["Home", "HomeCook", "HomeHatch", "HomeProduce"],
+      "task": ["Home", "HomeCook", "HomeHatch", "HomeMill", "HomeProduce"],
       "group": []
     }
   },
@@ -102,7 +102,7 @@
       "shop/shop_i18n.json"
     ],
     "config": {
-      "task": ["Shop", "SpecialExchange"],
+      "task": ["Shop", "SpecialExchange", "WorldShop"],
       "group": []
     }
   },

@@ -46,6 +46,24 @@ Dungeon:
       # option list is generated from tasks/dungeon/main_quest.py, see module/config/gen.py
       option: [ none, 1-1 ]
 
+# 主线委托 first clears and three stars (tasks/dungeon/main_quest_clear.py): free, the first chest claim costs nothing
+# and a run for a missing star leaves the chest
+MainQuestClear:
+  args:
+    # Also fight cleared stages again for their missing stars
+    ThreeStars: true
+    # State, not shown: stars last read on each card, "1-1:3;1-2:3"
+    Stars:
+      dt: input
+      hide: true
+      value: ""
+    # State, not shown: stages that lost or missed stars and the team level then, "3-4:62"; fought again once the
+    # team level grew
+    Waits:
+      dt: input
+      hide: true
+      value: ""
+
 StaminaPotion:
   args:
     Expiring:
@@ -121,8 +139,9 @@ DungeonWeekMaterial:
       dt: static-hide
       value: "weekday1-04:00"
 
+# Default on: 往厄残影 spends stamina only (its weekly reward claims), Dungeon keeps stamina for one
 SchedulerWeekly:
-  parent: [ Future1weekMixin, Scheduler ]
+  parent: [ Future1weekMixin, SchedulerEnable ]
   args:
     ServerUpdate:
       dt: static-hide

@@ -121,6 +121,10 @@ class KiboCodex(a.DashboardDynamicTotal):
     pass
 
 
+class KiboBoxFill(a.DashboardDynamicTotal):
+    pass
+
+
 class KiboShell(a.DashboardAmount):
     pass
 

@@ -27,6 +27,22 @@ Grow:
       value: 100000
       range: 0~99999999
 
+# 开礼盒: the boxes of the bag. Random and fixed boxes are opened; a select box (自选) is opened only for an item a plan
+# is short of, and that item is picked (tasks/bag/plan.py)
+BagBox:
+  args:
+    # 随机礼包 / 固定礼包 / 未开封的记忆: open all of them
+    Random: true
+    # 自选礼包: plan: one box per item the plans lack (current team, next team, kibo plan); never: keep them all.
+    # never by default: a pick is irreversible, so each player opts in
+    Select:
+      value: never
+      option: [ plan, never ]
+    # Also read the squads TeamSet planned that the Planner does not raise, they come after the current team
+    NextTeam: true
+    # 星赐合成: make the runes the plans lack from runes nobody needs, before any box is opened for them
+    RuneCraft: true
+
 # 养成规划: what the planned characters still need to reach their targets, read from the account each day and
 # counted from the game data; the daily commissions farm it (Dungeon.Stage auto)
 Planner:
