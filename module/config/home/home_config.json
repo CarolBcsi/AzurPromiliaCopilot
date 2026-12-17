@@ -199,6 +199,13 @@
         "value": 15,
         "ge": 0,
         "le": 15
+      },
+      "Refresh": {
+        "task": "Home",
+        "group": "HomeOrder",
+        "arg": "Refresh",
+        "dt": "checkbox",
+        "value": true
       }
     }
   },

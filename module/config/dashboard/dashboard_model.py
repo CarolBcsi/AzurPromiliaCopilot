@@ -101,6 +101,10 @@ class HomeForgedWeek(a.DashboardAmount):
     ServerUpdate: LITERAL_WeeklyActivity_ServerUpdate = 'weekday1-04:00'
 
 
+class HomeOrderWeek(a.DashboardAmount):
+    ServerUpdate: LITERAL_WeeklyActivity_ServerUpdate = 'weekday1-04:00'
+
+
 class KiboCaughtToday(a.DashboardAmount):
     ServerUpdate: LITERAL_DailyActivity_ServerUpdate = '04:00'
 

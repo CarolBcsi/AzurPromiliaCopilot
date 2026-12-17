@@ -291,6 +291,7 @@ class ConfigGenerated(AlasioConfigBase):
     HomeWorkers: "dashboard.HomeWorkers"
     HomeSeedSpend: "dashboard.HomeSeedSpend"
     HomeForgedWeek: "dashboard.HomeForgedWeek"
+    HomeOrderWeek: "dashboard.HomeOrderWeek"
     KiboCaughtToday: "dashboard.KiboCaughtToday"
     KiboCaughtWeek: "dashboard.KiboCaughtWeek"
     KiboDuelToday: "dashboard.KiboDuelToday"

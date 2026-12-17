@@ -164,39 +164,6 @@ def iter_order_needs(order, owned=None, amount=None):
         yield key, have_i, amt_i
 
 
-def order_production_cost(order, owned=None, amount=None):
-    """
-    Estimate `(total_satiety_cost, total_seconds)` to craft the remaining missing items of an order
-    (including upstream craftable intermediates).
-    """
-    missing = defaultdict(int)
-    for key, have_i, amt_i in iter_order_needs(order, owned, amount):
-        short = max(amt_i - have_i, 0)
-        if short > 0:
-            missing[key] += short
-    make, _ = production_needs(missing)
-    total_satiety = 0
-    total_seconds = 0
-    for key, qty in make.items():
-        recipe = item_recipe(key)
-        if recipe is None or qty <= 0:
-            continue
-        total_satiety += qty * (recipe.satiety or 1)
-        total_seconds += qty * recipe.time
-    return total_satiety, total_seconds
-
-
-def order_sort_key(demand, ranks):
-    """
-    Order production priority: configured tier rank, higher coin reward first,
-    then lower total satiety cost and shorter total craft seconds within the same tier & reward.
-    """
-    order, owned, amount = demand
-    reward = order.reward[0][2] if order.reward else 0
-    satiety, seconds = order_production_cost(order, owned, amount)
-    return (ranks.index(order.level), -reward, satiety, seconds)
-
-
 def plan_priority_needs(demands, make_loaded, reserve_loaded):
     """
     Combine Priority 1 needs (HomeOrder + HomeForge + HomeConstruct) without double-counting
@@ -309,6 +276,40 @@ def merge_building_entries(p1, card_plan, unavailable_buildings=(), reserve_fn=N
 class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
     # Products started by the last produce()
     produce_made = 0
+
+    def order_plan(self, board, record, layout, ranks, reserve):
+        """
+        Rank the orders of the board by the days until they can be submitted (tasks/home/order_plan.py).
+
+        Args:
+            board (list): HomeOrder.order_demands()
+            record (OrderRecord):
+            layout (BuildingLayoutRecord):
+            ranks (list[int]): Order levels production works for, HomeProduce.Orders
+            reserve (int): HomeProduce.MaterialReserve
+
+        Returns:
+            OrderPlan:
+        """
+        from tasks.home.construct import CONSTRUCT_ORDER
+        from tasks.home.keywords import HomeLevel
+        from tasks.home.order_plan import plan_orders, raw_keys, source_rates
+        home_level = int(self.config.cross_get('Dashboard', 'HomeLevel', 'Value', default=0) or 0)
+        level = HomeLevel.instances.get(f'HomeLevel_{home_level}') if home_level else None
+        constructible = {b for b in CONSTRUCT_ORDER if level is not None and level.cap(b)}
+        rates = source_rates(
+            raw_keys(board), record,
+            shop=bool(self.config.cross_get('WorldShop', 'Scheduler', 'Enable', default=False)),
+            farm=bool(self.config.cross_get('Home', 'Scheduler', 'Enable', default=False)),
+            gather=bool(self.config.cross_get('Gather', 'Scheduler', 'Enable', default=False)),
+        )
+        plan = plan_orders(board, record.amounts(), rates, absent=set(layout.absent),
+                           constructible=constructible, reserve=reserve, levels=ranks)
+        logger.attr('OrderPlan', [str(a) for a in plan.ranked])
+        logger.attr('OrderFocus', [str(a) for a in plan.focus])
+        if plan.hopeless:
+            logger.attr('OrderHopeless', [str(a) for a in plan.hopeless])
+        return plan
 
     def produce_select(self, building, recipe):
         """
@@ -715,9 +716,18 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         self.produce_made = 0
         levels = {'high': 3, 'middle': 2, 'normal': 1}
         ranks = [levels[o] for o in conf.Orders if o in levels]
+        from tasks.home.order_plan import OrderRecord, board_stock
         self.ui_ensure(page_home_order)
-        demands = sorted((d for d in self.order_demands() if d[0].level in ranks),
-                         key=lambda d: order_sort_key(d, ranks))
+        layout = self.building_layout()
+        record = OrderRecord(self.config)
+        board = self.order_demands()
+        plan = self.order_plan(board, record, layout, ranks, conf.MaterialReserve)
+        if plan.hopeless and self.config.cross_get('Home', 'HomeOrder', 'Refresh', default=True):
+            if self.order_refresh(plan.hopeless, limit=len(plan.hopeless)):
+                board = self.order_demands()
+                plan = self.order_plan(board, record, layout, ranks, conf.MaterialReserve)
+        # only the soonest orders get production, a giant order does not take the materials of the small ones
+        demands = [a.demand for a in plan.focus]
 
         p1 = plan_priority_needs(
             demands,
@@ -737,7 +747,6 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         home_level = int(self.config.cross_get('Dashboard', 'HomeLevel', 'Value', default=0) or 0)
         specs = card_tier_specs(self.config)
         card_record = CardStockRecord.for_config(self.config)
-        layout = self.building_layout()
         list_ready = False
         cards_visited = False
 
@@ -867,5 +876,10 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         logger.attr('OrderShort', {f'{t}:{i}': n for (t, i), n in sorted(short.items())})
         if self.home_needs is not None:
             self.home_needs.update(short)
+        # what the next plan starts from: the cards read, what the rows make, the counts of the board
+        seen = {k: max(n, 0) + queued.get(k, 0) for k, n in stock.items()}
+        seen.update(board_stock(board))
+        record.update(seen)
+        record.save()
         logger.attr('ProduceFinish', finish)
         return finish
