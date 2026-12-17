@@ -71,8 +71,8 @@ class TrainingFight(ObjectiveFight, Combat):
     def objective_update(self):
         before = self.objective
         objective = super().objective_update()
-        if objective is not None and (before is None or (objective.text, objective.done)
-                                      != (before.text, before.done)):
+        if objective is not None and (before is None or (normalize(objective.text), objective.done)
+                                      != (normalize(before.text), before.done)):
             # A step done is progress, damage or not (a walk, a switch deal none)
             self.combat_progress_reset()
         return objective

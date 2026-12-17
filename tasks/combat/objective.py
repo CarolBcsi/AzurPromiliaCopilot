@@ -176,8 +176,8 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         if not self.match_white(OBJECTIVE_CHECK):
             return self.objective
         objective = read_objective(self.device.image)
-        if objective is not None and (self.objective is None or objective.text != self.objective.text
-                                      or objective.done != self.objective.done):
+        if objective is not None and (self.objective is None or normalize(objective.text)
+                                      != normalize(self.objective.text) or objective.done != self.objective.done):
             logger.attr('Objective', objective)
             self._objective_moves = {}
         if objective is not None:
@@ -229,7 +229,7 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         if not self._objective_due(move):
             return ''
         if move == 'switch':
-            self.tech_switch(0)
+            self.tech_switch()
         elif move == 'skill':
             self.tech_skill()
         elif move == 'ultimate':

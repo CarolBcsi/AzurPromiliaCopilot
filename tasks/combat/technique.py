@@ -75,14 +75,24 @@ class CombatTechnique:
         self.control_release()
         self.control_tap(FIGHT_KIBO)
 
-    def tech_switch(self, index=0):
+    _tech_switch_tries = 0
+
+    def tech_switch(self, index=None):
         """
         Put a side member on the field (its entry 星携技 fires, the one leaving fires its exit one)
 
         Args:
-            index (int): 0 the upper side portrait, 1 the lower
+            index (int): 0 the upper side portrait, 1 the lower; None for a portrait that is there (a team of two
+                has its one side member in the lower place, live 12-17), the two in turn if none is read
         """
         from tasks.combat.team import SIDE_PORTRAITS
+        if index is None:
+            sides = [i for i, slot in enumerate(self.team_side_slots()) if slot is not None]
+            if sides:
+                index = sides[self._tech_switch_tries % len(sides)]
+            else:
+                index = self._tech_switch_tries % len(SIDE_PORTRAITS)
+            self._tech_switch_tries += 1
         self.control_release()
         self.control_tap(SIDE_PORTRAITS[index])
 
