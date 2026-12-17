@@ -77,6 +77,7 @@ class KiboCatch(a.GroupBase):
     Mode: LITERAL_KiboCatch_Mode = 'codex'
     DailyTarget: e.Annotated[int, m.Meta(ge=0, le=30)] = 1
     WeeklyTarget: e.Annotated[int, m.Meta(ge=0, le=100)] = 20
+    TimeLimit: e.Annotated[int, m.Meta(ge=5, le=120)] = 20
     Species: LITERAL_KiboCatch_Species = 'any'
     Card: LITERAL_KiboCatch_Card = 'cheapest'
     CardReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 5

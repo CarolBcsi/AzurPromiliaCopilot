@@ -10,6 +10,10 @@ KiboCatch:
     WeeklyTarget:
       value: 20
       range: 0~100
+    # Minutes of one run of the codex hunt: the week's catches come from several runs a day, other tasks keep the device
+    TimeLimit:
+      value: 20
+      range: 5~120
     Species:
       value: any
       # option list is generated from tasks/kibo/keywords, see module/config/gen.py

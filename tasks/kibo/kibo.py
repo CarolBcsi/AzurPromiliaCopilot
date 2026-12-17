@@ -25,7 +25,7 @@ from tasks.kibo.plate import has_label, kibo_plates, kibo_plates_fast
 from tasks.kibo.hunt import missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.stock import CardStockRecord
-from tasks.kibo.target import KIBO_PLANES, KIBO_RADIUS, KiboSpotLog, kibo_spots, target_species
+from tasks.kibo.target import KIBO_PLANES, SPOT_PRIOR, KiboSpotLog, kibo_spots, target_species
 from tasks.map.route.planner import plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import RouteTarget
@@ -53,8 +53,8 @@ KIBO_FACE_SECONDS = 0.15
 KIBO_FAR_Y = 250
 # Focal length of the camera in px (FOV 60 degrees over 720 px, PetCatchCameraConfig): screen x -> bearing
 FOCAL_PX = 623.5
-# Hours before the next try when the kibo near the teleports ran out
-RETRY_HOURS = 6
+# Hours before the next try when the run's time is up or the kibo near the teleports ran out
+RETRY_HOURS = 4
 # A spot of a species the codex lacks weighs this many kibo in the order of the legs
 MISSING_WEIGHT = 2
 # Seconds between two looks for kibo plates on the frames of a walk (the navigator screenshots every ~0.3 s)
@@ -89,12 +89,14 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
     kibo_follower_was_out = None
     kibo_log: KiboSpotLog = None
     _kibo_card_min_by_plane = None
-    # Kibo met on the way: 'catch' stops the walk and catches, 'observe' only writes them in the log, '' off
+    # Kibo met on the way: 'catch' stops the walk and catches, 'observe' only writes them in the log, '' off.
+    # kibo_hunt() turns it to 'catch' while it runs, the farm modes walk to their own targets
     kibo_on_way = ''
     # time.time() after which no new spot is started, None for no limit
     kibo_hunt_deadline = None
-    # Spots farther than this from every landing point are left out, metres
-    kibo_radius = KIBO_RADIUS
+    # Spots farther than this from every landing point are left out, metres. 200 (not target.KIBO_RADIUS 80): the
+    # navigator flies the legs, the visit log ranks the spots, and the 80 m ring held few spots with kibo
+    kibo_radius = 200.
 
     def kibo_missing(self):
         """
@@ -136,7 +138,7 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             missing = {s.id for s in missing_species(CodexRecord.for_config(self.config))}
 
         def value(leg):
-            kibo = sum(max(log.caught(t) if log is not None else 0, 1) * (MISSING_WEIGHT if t.ref in missing else 1)
+            kibo = sum((log.value(t) if log is not None else SPOT_PRIOR) * (MISSING_WEIGHT if t.ref in missing else 1)
                        for t in leg.targets)
             seconds = leg.length / 6 + TELEPORT_SECONDS + len(leg.targets) * SPOT_SECONDS
             return kibo / seconds
@@ -222,6 +224,9 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             return False
         state['last'] = now
         image = self.device.image
+        if self.is_flying():
+            # From the air the kibo is far below, gone from view by the time she has landed (live 12-17: 3 of 3)
+            return False
         plates = [p for p in kibo_plates_fast(image) if has_label(image, p)]
         if not plates:
             return False
@@ -446,6 +451,7 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         plane = getattr(spot, 'plane', 0) if spot is not None else 0
         self.kibo_follower_away()
         caught = 0
+        self.kibo_seen = False
         plateless = kibo is not None and kibo.id in PLATELESS_SPECIES
         min_by_plane = self._kibo_card_min_by_plane if isinstance(self._kibo_card_min_by_plane, dict) else {}
         min_idx = min_by_plane.get(plane, 0) if (plane == 101000 and self.config.KiboCatch.Card == 'cheapest') else 0
@@ -457,58 +463,65 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                 if isinstance(self._kibo_card_min_by_plane, dict):
                     self._kibo_card_min_by_plane[plane] = min_idx
 
-        aggro_swept = False
-        for attempt in range(SPOT_TRIES):
-            bearing = self.kibo_look() if not plateless else None
-            if bearing is None:
-                has_aggro = not plateless and not aggro_swept and self._kibo_spot_has_aggro_bar()
-                if (attempt == 0 and plateless) or has_aggro:
-                    if has_aggro:
-                        aggro_swept = True
-                    result = self._kibo_catch_plateless(min_idx=min_idx)
-                    _remember_plane_card()
+        sighted = False
+        try:
+            aggro_swept = False
+            for attempt in range(SPOT_TRIES):
+                bearing = self.kibo_look() if not plateless else None
+                sighted = sighted or bearing is not None
+                if bearing is None:
+                    has_aggro = not plateless and not aggro_swept and self._kibo_spot_has_aggro_bar()
+                    if (attempt == 0 and plateless) or has_aggro:
+                        if has_aggro:
+                            aggro_swept = True
+                        result = self._kibo_catch_plateless(min_idx=min_idx)
+                        _remember_plane_card()
+                    else:
+                        break
                 else:
+                    plate_y = self.kibo_sighted['plate_y']
+                    steps = self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y, plate_y=plate_y)
+                    self.kibo_sighted['runs'] = steps
+                    extra = {'card_min_index': min_idx} if min_idx > 0 else {}
+                    if self._kibo_spot_has_aggro_bar():
+                        if hasattr(self, 'field_tap'):
+                            self.field_tap(FIGHT_LOCKON)
+                        extra['sweep'] = wild_fly_sweep
+                        extra['use_plates'] = False
+                    result = self.catch(
+                        card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve, **extra
+                    )
+                    _remember_plane_card()
+                if result == 'caught':
+                    caught += 1
+                    self.kibo_caught_add(spot)
+                    if self.kibo_caught >= self.kibo_need:
+                        # The route stops here, the stop is not counted by route_run
+                        if not on_way and spot is not None:
+                            self.kibo_record.done(spot)
+                        raise KiboHuntOver(f'Caught {self.kibo_caught} kibo')
+                    if caught >= SPOT_CATCHES:
+                        break
+                    continue
+                if result == 'no_card':
+                    self.kibo_no_card = True
+                    raise KiboHuntOver('No 星结卡 left above the reserve')
+                if result == 'card_unreadable':
+                    self.kibo_card_unreadable = True
+                    raise KiboHuntOver('Star-link card selection unconfirmed')
+                if result == 'box_full':
+                    self.kibo_box_full = True
+                    logger.warning('奇波小屋已满，停止星结（不会自动放生）')
+                    raise KiboHuntOver('奇波小屋已满')
+                if self.kibo_seen:
+                    self.kibo_seen_add(spot)
+                if result == 'refused':
+                    # Star-link does not open here, e.g. in a fight
                     break
-            else:
-                plate_y = self.kibo_sighted['plate_y']
-                steps = self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y, plate_y=plate_y)
-                self.kibo_sighted['runs'] = steps
-                extra = {'card_min_index': min_idx} if min_idx > 0 else {}
-                if self._kibo_spot_has_aggro_bar():
-                    if hasattr(self, 'field_tap'):
-                        self.field_tap(FIGHT_LOCKON)
-                    extra['sweep'] = wild_fly_sweep
-                    extra['use_plates'] = False
-                result = self.catch(
-                    card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve, **extra
-                )
-                _remember_plane_card()
-            if result == 'caught':
-                caught += 1
-                self.kibo_caught_add(spot)
-                if self.kibo_caught >= self.kibo_need:
-                    # The route stops here, the stop is not counted by route_run
-                    if not on_way and spot is not None:
-                        self.kibo_record.done(spot)
-                    raise KiboHuntOver(f'Caught {self.kibo_caught} kibo')
-                if caught >= SPOT_CATCHES:
-                    break
-                continue
-            if result == 'no_card':
-                self.kibo_no_card = True
-                raise KiboHuntOver('No 星结卡 left above the reserve')
-            if result == 'card_unreadable':
-                self.kibo_card_unreadable = True
-                raise KiboHuntOver('Star-link card selection unconfirmed')
-            if result == 'box_full':
-                self.kibo_box_full = True
-                logger.warning('奇波小屋已满，停止星结（不会自动放生）')
-                raise KiboHuntOver('奇波小屋已满')
-            if self.kibo_seen:
-                self.kibo_seen_add(spot)
-            if result == 'refused':
-                # Star-link does not open here, e.g. in a fight
-                break
+        finally:
+            if self.kibo_log is not None and spot is not None:
+                self.kibo_log.visit(spot, sighted or caught > 0 or self.kibo_seen)
+                self.kibo_log.save()
         return caught
 
     def kibo_hunt(self, need, record=None):
@@ -537,6 +550,8 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         self.kibo_record = record
         self.kibo_follower_was_out = None
         self._kibo_card_min_by_plane = {}
+        on_way = self.kibo_on_way
+        self.kibo_on_way = on_way or 'catch'
         try:
             for plan in self.kibo_plans(record, need):
                 run = self.route_run(plan, self.kibo_stop, record=record, deadline=self.kibo_hunt_deadline)
@@ -551,6 +566,8 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             record.save()
         else:
             logger.warning(f'Kibo left to catch: {need - self.kibo_caught}, none left near the teleports for now')
+        finally:
+            self.kibo_on_way = on_way
         if self.kibo_follower_was_out:
             # The follower as the player had it
             self.ui_goto_main()
@@ -646,5 +663,6 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             return
 
         self.ui_goto_main()
+        self.kibo_hunt_deadline = time.time() + self.config.KiboCatch.TimeLimit * 60
         caught = self.kibo_hunt(need)
         self._kibo_post_run(caught, need)

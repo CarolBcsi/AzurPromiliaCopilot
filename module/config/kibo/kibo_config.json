@@ -28,6 +28,15 @@
         "ge": 0,
         "le": 100
       },
+      "TimeLimit": {
+        "task": "KiboCatch",
+        "group": "KiboCatch",
+        "arg": "TimeLimit",
+        "dt": "input-int",
+        "value": 20,
+        "ge": 5,
+        "le": 120
+      },
       "Species": {
         "task": "KiboCatch",
         "group": "KiboCatch",

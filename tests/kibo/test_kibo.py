@@ -112,9 +112,8 @@ class TestKiboPlans:
         main = StubKibo()
         plans = main.kibo_plans(record_at(tmp_path), need=1)
         assert plans
-        # 新芽山谷 first, the open ground of 狼嚎平原 first there
+        # 新芽山谷 first, then the legs with the most likely kibo per second (no visit log yet: placements' spots alike)
         assert [plan.plane for plan in plans] == [100000, 200000, 101000]
-        assert plans[0].legs[0].teleport == Teleport.find(WOLF_NODE)
         for plan in plans:
             values = [len(leg.targets) / (leg.length / 6 + 20 + len(leg.targets) * 60) for leg in plan.legs]
             assert values == sorted(values, reverse=True)
@@ -381,3 +380,60 @@ class TestKiboCodexOrder:
             pass
         assert aggro_taps == ['FIGHT_LOCKON']
         assert aggro_catches[0]['sweep'] is wild_fly_sweep and aggro_catches[0]['use_plates'] is False
+
+
+class TestKiboOnWay:
+    def stub(self, tmp_path, results):
+        main = StubKibo(results=results)
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
+        main.kibo_record = record_at(tmp_path)
+        main.kibo_need = 5
+        main.minimap.plane = 100000
+        main.minimap.position = (-212., -592.)
+        main.is_mounted = lambda: False
+        main.is_flying = lambda: False
+        main.field_special_kibo = lambda: None
+        image = main.device.image
+        main.device.screenshot = lambda: image
+        return main
+
+    def test_catch_on_the_way(self, tmp_path, monkeypatch):
+        from tasks.kibo import kibo as module
+        from tasks.kibo.plate import KiboPlate
+        main = self.stub(tmp_path, results=['caught'])
+        monkeypatch.setattr(module, 'kibo_plates_fast', lambda image: [KiboPlate(icon=(700, 300), similarity=.8)])
+        monkeypatch.setattr(module, 'has_label', lambda image, plate: True)
+        main.kibo_on_way = 'catch'
+        assert main.is_kibo_on_way()
+        assert main.handle_kibo_on_way()
+        assert main.kibo_caught == 1
+        # Written down where she stood, a visit with a kibo
+        log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
+        entry = log.spots['100000:-212,-592']
+        assert entry['caught'] == 1 and entry['visits'] == 1 and entry['sighted'] == 1
+        # The same place is left alone for a while after a try
+        main._kibo_way_state['last'] = 0
+        assert not main.is_kibo_on_way()
+
+    def test_observe_and_air(self, tmp_path, monkeypatch):
+        from tasks.kibo import kibo as module
+        from tasks.kibo.plate import KiboPlate
+        main = self.stub(tmp_path, results=[])
+        monkeypatch.setattr(module, 'kibo_plates_fast', lambda image: [KiboPlate(icon=(700, 300), similarity=.8)])
+        monkeypatch.setattr(module, 'has_label', lambda image, plate: True)
+        main.kibo_on_way = 'observe'
+        assert not main.is_kibo_on_way()
+        assert main._kibo_way_state['seen'] == 1
+        main.kibo_on_way = 'catch'
+        main.minimap.position = (100., 100.)
+        main._kibo_way_state['last'] = 0
+        main.is_flying = lambda: True
+        assert not main.is_kibo_on_way()
+
+    def test_only_while_hunting(self, tmp_path):
+        main = StubKibo()
+        assert main.kibo_on_way == ''
+        assert all(check.__name__ != 'is_kibo_on_way' for check, _ in main.world_hud_interrupts())
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
+        main.kibo_hunt(need=0, record=record_at(tmp_path))
+        assert main.kibo_on_way == ''
