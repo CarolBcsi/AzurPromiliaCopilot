@@ -9,6 +9,7 @@ turns around and sweeps again. Spots where kibo were caught are written down and
 route record keeps a visited spot out until the 04:00 refresh, a spot without kibo is tried again later.
 """
 import math
+import time
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
@@ -20,13 +21,14 @@ from tasks.combat.field import FIGHT_LOCKON, FieldCombat, FieldWorldGuard
 from tasks.home.cards import needs_card_crafting
 from tasks.kibo.catch import CROSSHAIR, KiboCatchUI, wild_fly_sweep
 from tasks.kibo.farm import KiboFarmMixin, PLATELESS_SPECIES, load_planner_catch_queue
-from tasks.kibo.plate import kibo_plates
+from tasks.kibo.plate import has_label, kibo_plates, kibo_plates_fast
 from tasks.kibo.hunt import missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.stock import CardStockRecord
-from tasks.kibo.target import KIBO_PLANES, KiboSpotLog, kibo_spots, target_species
+from tasks.kibo.target import KIBO_PLANES, KIBO_RADIUS, KiboSpotLog, kibo_spots, target_species
 from tasks.map.route.planner import plan_route
 from tasks.map.route.record import RouteRecord
+from tasks.map.route.target import RouteTarget
 from tasks.map.world.world import DONE, FAILED, World
 
 # A leg walks at most this far from its landing point
@@ -55,6 +57,12 @@ FOCAL_PX = 623.5
 RETRY_HOURS = 6
 # A spot of a species the codex lacks weighs this many kibo in the order of the legs
 MISSING_WEIGHT = 2
+# Seconds between two looks for kibo plates on the frames of a walk (the navigator screenshots every ~0.3 s)
+WAY_LOOK = 0.6
+# A kibo met on the way that was not caught: plates seen within this many metres of where the character stood are
+# left alone for WAY_FORGET seconds (it got away, or it is out of reach)
+WAY_SKIP_METRES = 30.
+WAY_FORGET = 900
 
 
 class KiboHuntOver(Exception):
@@ -81,6 +89,12 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
     kibo_follower_was_out = None
     kibo_log: KiboSpotLog = None
     _kibo_card_min_by_plane = None
+    # Kibo met on the way: 'catch' stops the walk and catches, 'observe' only writes them in the log, '' off
+    kibo_on_way = ''
+    # time.time() after which no new spot is started, None for no limit
+    kibo_hunt_deadline = None
+    # Spots farther than this from every landing point are left out, metres
+    kibo_radius = KIBO_RADIUS
 
     def kibo_missing(self):
         """
@@ -130,7 +144,7 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         plans = []
         for plane in KIBO_PLANES:
             teleports = self.world_teleports(plane)
-            spots = kibo_spots(plane, teleports, species=species, log=log)
+            spots = kibo_spots(plane, teleports, species=species, radius=self.kibo_radius, log=log)
             if missing:
                 spots.sort(key=lambda t: t.ref not in missing)
             spots = record.filter(spots)
@@ -149,13 +163,13 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         with self.config.batch_set():
             self.config.KiboCaughtToday.add()
             self.config.KiboCaughtWeek.add()
-        if self.kibo_log is not None:
+        if self.kibo_log is not None and spot is not None:
             self.kibo_log.add(spot)
             self.kibo_log.save()
 
     def kibo_seen_add(self, spot):
         # A kibo locked on and not caught: it lives here, the spot is worth another look
-        if self.kibo_log is not None:
+        if self.kibo_log is not None and spot is not None:
             self.kibo_log.add(spot, caught=False)
             self.kibo_log.save()
 
@@ -175,6 +189,75 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             self.kibo_follower_was_out = state == 'out'
         if state == 'out':
             self.follower_set(False)
+
+    def world_hud_interrupts(self):
+        interrupts = super().world_hud_interrupts()
+        if self.kibo_on_way:
+            interrupts = interrupts + [(self.is_kibo_on_way, self.handle_kibo_on_way)]
+        return interrupts
+
+    @property
+    def _kibo_way_state(self):
+        state = self.__dict__.get('_kibo_way')
+        if state is None:
+            state = self.__dict__['_kibo_way'] = {'last': 0., 'skip': [], 'plates': [], 'seen': 0, 'tries': 0}
+        return state
+
+    def kibo_way_skip_add(self):
+        state = self._kibo_way_state
+        here = self.minimap.position
+        if here is not None:
+            state['skip'].append((self.minimap.plane, here, time.time()))
+
+    def is_kibo_on_way(self):
+        """
+        A kibo name plate on a frame of the walk, not near a place where one got away lately.
+
+        Returns:
+            bool:
+        """
+        state = self._kibo_way_state
+        now = time.time()
+        if now - state['last'] < WAY_LOOK:
+            return False
+        state['last'] = now
+        image = self.device.image
+        plates = [p for p in kibo_plates_fast(image) if has_label(image, p)]
+        if not plates:
+            return False
+        plane, here = self.minimap.plane, self.minimap.position
+        state['skip'] = [s for s in state['skip'] if now - s[2] < WAY_FORGET]
+        if here is not None and any(s[0] == plane and math.dist(s[1], here) < WAY_SKIP_METRES for s in state['skip']):
+            return False
+        state['seen'] += 1
+        camera = self.minimap.camera if hasattr(self.minimap, 'camera') else None
+        logger.info(f'[KiboWay] {plane} {here} camera {camera}: {plates}')
+        if self.kibo_on_way != 'catch':
+            # Observed: the walk goes on, the same kibo is not written again for a while
+            self.kibo_way_skip_add()
+            return False
+        state['plates'] = plates
+        return True
+
+    def handle_kibo_on_way(self):
+        """
+        A kibo seen on the way: catch it where the walk stopped, then the walk goes on.
+
+        Returns:
+            bool: True, handled
+        """
+        state = self._kibo_way_state
+        state['tries'] += 1
+        self.kibo_way_skip_add()
+        if self.field_special_kibo() is not None:
+            logger.warning('Kibo on the way next to a special kibo, leaving it')
+            return True
+        self.device.screenshot()
+        if self.is_mounted():
+            self.mount_set(False)
+        result = self.kibo_try_here(spot=None)
+        logger.info(f'[KiboWay] try: {result}')
+        return True
 
     def kibo_look(self):
         """
@@ -320,8 +403,39 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         """
         spot = stop.target
         kibo = target_species(spot) if spot is not None else None
-        plane = getattr(spot, 'plane', 0) if spot is not None else 0
         logger.hr(f'Kibo spot {kibo.cn if kibo else stop}', level=2)
+        caught = self.kibo_try_here(spot)
+        return DONE if caught else FAILED
+
+    def kibo_here_target(self):
+        """
+        Returns:
+            RouteTarget | None: Where the character stands as a target of the spot log, for a kibo met on the way
+        """
+        plane, here = self.minimap.plane, self.minimap.position
+        if not plane or here is None:
+            return None
+        return RouteTarget(position=(round(here[0], 1), round(here[1], 1)), kind='kibo', object_id=0, spawner=0,
+                           plane=plane)
+
+    def kibo_try_here(self, spot):
+        """
+        Catch the kibo around where the character stands, up to SPOT_TRIES tries.
+
+        Args:
+            spot (RouteTarget | None): The spot of the route, None for a kibo met on the way
+
+        Returns:
+            int: Kibo caught here
+
+        Raises:
+            KiboHuntOver: When enough kibo are caught, or no card is left above the reserve
+        """
+        kibo = target_species(spot) if spot is not None else None
+        on_way = spot is None
+        if on_way:
+            spot = self.kibo_here_target()
+        plane = getattr(spot, 'plane', 0) if spot is not None else 0
         self.kibo_follower_away()
         caught = 0
         plateless = kibo is not None and kibo.id in PLATELESS_SPECIES
@@ -366,7 +480,8 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                 self.kibo_caught_add(spot)
                 if self.kibo_caught >= self.kibo_need:
                     # The route stops here, the stop is not counted by route_run
-                    self.kibo_record.done(spot)
+                    if not on_way and spot is not None:
+                        self.kibo_record.done(spot)
                     raise KiboHuntOver(f'Caught {self.kibo_caught} kibo')
                 if caught >= SPOT_CATCHES:
                     break
@@ -386,7 +501,7 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             if result == 'refused':
                 # Star-link does not open here, e.g. in a fight
                 break
-        return DONE if caught else FAILED
+        return caught
 
     def kibo_hunt(self, need, record=None):
         """
@@ -416,7 +531,10 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         self._kibo_card_min_by_plane = {}
         try:
             for plan in self.kibo_plans(record, need):
-                run = self.route_run(plan, self.kibo_stop, record=record)
+                run = self.route_run(plan, self.kibo_stop, record=record, deadline=self.kibo_hunt_deadline)
+                if run.aborted == 'time':
+                    logger.info('Kibo hunt: time is up')
+                    break
                 if run.aborted == 'failures':
                     logger.warning('Too many kibo missed in a row, stop for now')
                     break
