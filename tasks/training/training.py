@@ -8,8 +8,10 @@ dungeon_entrust_reward type 3: 5 秘虹晶 a star in 战斗训练, 10 in 角色�
 Stage 1 plays 战斗训练. Each lesson is fought by ObjectiveFight (tasks/combat/objective.py): the move its step asks
 for, the walk to the blue marker, the fight of Combat where a step asks for none. Team strength does not matter (a
 trial team); a lesson whose step does not move for LESSON_STALL seconds is left and waits for a new version of the
-solver (Training.Fails), the run goes on with the next one.
+solver (Training.Fails, a week), the run goes on with the next one.
 """
+from datetime import date
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
@@ -18,7 +20,7 @@ from assets.training.asset import TRAINING_CARD_CLEAR, TRAINING_START, TRAINING_
 from module.base.button import ClickButton, get_button
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
-from tasks.abyss.abyss import gold_pixels
+from tasks.abyss.abyss import game_day, gold_pixels
 from tasks.base.page import page_training
 from tasks.combat.combat import Combat
 from tasks.combat.objective import ObjectiveFight
@@ -43,6 +45,41 @@ TRAINING_CHEST = ClickButton((28, 538, 100, 606), name='TRAINING_CHEST')
 CHEST_READY_GOLD = 800
 # Seconds without a new step before a lesson is left
 LESSON_STALL = 180
+# Days a lesson that was not finished waits before it is tried again
+FAIL_DAYS = 7
+
+
+def parse_fails(text):
+    """
+    Args:
+        text (str): Training.Fails, "204:2026-12-17": lessons not finished and the game day of the try
+
+    Returns:
+        dict[int, str]:
+    """
+    out = {}
+    for item in str(text or '').split(';'):
+        ident, _, day = item.partition(':')
+        if ident.isdigit():
+            out[int(ident)] = day
+    return out
+
+
+def dump_fails(fails):
+    return ';'.join(f'{ident}:{day}' for ident, day in sorted(fails.items()))
+
+
+def fail_waits(day, today):
+    """
+    Returns:
+        bool: If a lesson that was not finished on `day` waits still: a week, for a newer version of the moves
+    """
+    if not day:
+        return False
+    try:
+        return (date.fromisoformat(today) - date.fromisoformat(day)).days < FAIL_DAYS
+    except ValueError:
+        return False
 
 
 class TrainingFight(ObjectiveFight, Combat):
@@ -191,10 +228,12 @@ class Training(TrainingFight):
         group = 1
         self.training_tab_set(group)
         self.training_chest()
-        fails = set(self.config.Training.Fails.split(';')) - {''}
+        fails = parse_fails(self.config.Training.Fails)
+        today = game_day()
         for lesson in sorted((x for x in TrainingLesson.instances.values() if x.group == group),
                              key=lambda x: x.sort):
-            if str(lesson.id) in fails:
+            if fail_waits(fails.get(lesson.id), today):
+                logger.info(f'{lesson.cn} was not finished on {fails[lesson.id]}, it waits a week')
                 continue
             self.device.screenshot()
             cards = self.training_cards(group)
@@ -202,10 +241,12 @@ class Training(TrainingFight):
                 logger.warning(f'{lesson.cn}: no card on the page')
                 continue
             if cards[lesson].cleared:
+                if fails.pop(lesson.id, None) is not None:
+                    self.config.Training.Fails = dump_fails(fails)
                 continue
             if self.training_lesson(lesson, cards[lesson]) is False:
-                fails.add(str(lesson.id))
-                self.config.Training.Fails = ';'.join(sorted(fails))
+                fails[lesson.id] = today
+                self.config.Training.Fails = dump_fails(fails)
             self.training_tab_set(group)
             self.training_chest()
         self.config.task_delay(server_update=True)

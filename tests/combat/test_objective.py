@@ -90,3 +90,17 @@ class TestTechniques:
         for name, lunge in (('lunge_before', False), ('lunge', True)):
             tech.device.image = load_image(f'collection/combat/{name}.webp')
             assert tech.tech_lunge() is lunge, name
+
+
+class TestWindUp:
+    def test_stages(self):
+        import cv2
+
+        from tasks.combat.technique import wind_up
+
+        # 闪避反制's wolf, live 12-17: a large ring, a small one ~0.25 s before the cross, the cross (the red flash)
+        for name, stage in (('windup_far', 'far'), ('windup_ring', 'ring'), ('windup_cross', 'cross'),
+                            ('lunge_before', '')):
+            image = cv2.cvtColor(cv2.imread(f'collection/combat/{name}.webp'), cv2.COLOR_BGR2RGB)
+            assert wind_up(image) == stage, name
+            assert wind_up(image, color='gold') in ('', 'far'), name
