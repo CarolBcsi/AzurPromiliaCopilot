@@ -89,7 +89,7 @@ class CombatTechnique:
         if not self.appear(FIGHT_JOINT):
             return False
         self.control_release()
-        self.control_tap(get_button(FIGHT_JOINT).button)
+        self.control_tap(get_button(FIGHT_JOINT))
         logger.info('星结合击')
         return True
 
