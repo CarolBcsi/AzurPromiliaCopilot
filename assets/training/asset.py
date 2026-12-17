@@ -44,6 +44,18 @@ TRAINING_CHECK = Asset(
         ),
     )
 )
+# 前往训练, the button under the character cards of 角色训练 that opens the selected lesson
+TRAINING_GO = Asset(
+    path=_path_, name='TRAINING_GO',
+    button=(745, 558, 1215, 598),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(937, 563, 1016, 582), color=(156, 152, 148)
+            # source='~t_open.webp'
+        ),
+    )
+)
 # 开始行动, the start of a lesson on its trial team page
 TRAINING_START = Asset(
     path=_path_, name='TRAINING_START',
