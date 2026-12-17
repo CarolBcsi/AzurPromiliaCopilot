@@ -81,8 +81,7 @@ class TrainingFight(ObjectiveFight, Combat):
     def objective_update(self):
         before = self.objective
         objective = super().objective_update()
-        if objective is not None and (before is None or (normalize(objective.text), objective.done)
-                                      != (normalize(before.text), before.done)):
+        if objective is not None and not objective.same(before):
             # A step done is progress, damage or not (a walk, a switch deal none)
             self.combat_progress_reset()
         return objective
@@ -152,7 +151,7 @@ class Training(TrainingFight):
     def training_lesson(self, lesson, button):
         """
         Returns:
-            bool: If the lesson was finished
+            bool | None: If the lesson was finished, None if its page did not open (tried again next run)
 
         Pages:
             in: page_training, its tab
@@ -162,11 +161,13 @@ class Training(TrainingFight):
         for _ in self.loop(timeout=20):
             if self.appear(TRAINING_START):
                 break
+            if self.handle_reward():
+                continue
             if self.ui_page_appear(page_training):
                 self.click_interval(button, interval=3)
         else:
             logger.warning(f'{lesson.cn}: its page did not open')
-            return False
+            return None
         self.objective_reset()
         self.combat(cost=0, limit=1)
         self.ui_ensure(page_training)
@@ -194,7 +195,7 @@ class Training(TrainingFight):
                 continue
             if cards[lesson].cleared:
                 continue
-            if not self.training_lesson(lesson, cards[lesson]):
+            if self.training_lesson(lesson, cards[lesson]) is False:
                 fails.add(str(lesson.id))
                 self.config.Training.Fails = ';'.join(sorted(fails))
             self.training_tab_set(group)

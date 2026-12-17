@@ -30,6 +30,8 @@ from tasks.combat.technique import CombatTechnique
 OCR_OBJECTIVE = Ocr((24, 108, 640, 134), name='OCR_OBJECTIVE')
 # A look reads the line at most this often, the steps last seconds
 OBJECTIVE_READ_EVERY = 1.0
+# The first characters of a line that name its step
+STEP_CHARS = 10
 PROGRESS = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
 # Seconds between two tries of a move that the game may not take at once (a switch has a cooldown, 切换角色冷却中)
 MOVE_EVERY = {
@@ -40,6 +42,9 @@ MOVE_EVERY = {
     'charge': 4.5,
     'chain': 3.0,
     'kibo': 2.0,
+    # A dodge / parry without a flash read: every second, the enemy swings every 2-3 s
+    'react_dodge': 1.0,
+    'react_parry': 1.0,
 }
 
 
@@ -50,6 +55,20 @@ class Objective:
     done: int = 0
     total: int = 0
     keyword: DungeonObjective = None
+
+    @property
+    def step(self):
+        """
+        Returns:
+            str: What tells one step from another: its words row, else its first words (a long line is read with the
+                label of an enemy behind it now and then, 闪避,触Lv.20, live 12-17)
+        """
+        if self.keyword is not None:
+            return self.keyword.key
+        return normalize(self.text)[:STEP_CHARS]
+
+    def same(self, other):
+        return other is not None and self.step == other.step and (self.done, self.total) == (other.done, other.total)
 
     def __str__(self):
         key = self.keyword.key if self.keyword is not None else '-'
@@ -176,8 +195,7 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         if not self.match_white(OBJECTIVE_CHECK):
             return self.objective
         objective = read_objective(self.device.image)
-        if objective is not None and (self.objective is None or normalize(objective.text)
-                                      != normalize(self.objective.text) or objective.done != self.objective.done):
+        if objective is not None and not objective.same(self.objective):
             logger.attr('Objective', objective)
             self._objective_moves = {}
         if objective is not None:
@@ -215,6 +233,9 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             return f'walk:{self.marker_walk_step()}'
         if move == 'react':
             done = self.tech_react(action.arg)
+            if not done and self._objective_due(f'react_{action.arg}'):
+                # No flash read: the move in time with the enemy's swings, often enough that one lands right
+                done = self.tech_react_now(action.arg)
             if done == 'counter' and '反击' in objective.text:
                 # 触发完美招架后，按攻击键进行反击: the attack right after the parry
                 self.tech_chain(taps=3)

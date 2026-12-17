@@ -118,3 +118,15 @@ class CombatTechnique:
         self.control_tap(FIGHT_COUNTER)
         logger.info(f'Telegraph {telegraph}: parry')
         return 'counter'
+
+    def tech_react_now(self, mode):
+        """
+        The dodge or the counter now, without a telegraph read: a lesson's enemy swings in a rhythm, a move every
+        second lands one in its window
+
+        Args:
+            mode (str): 'dodge' / 'parry'
+        """
+        self.control_release()
+        self.control_tap(FIGHT_EVADE if mode == 'dodge' else FIGHT_COUNTER)
+        return 'evade' if mode == 'dodge' else 'counter'
