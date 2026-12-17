@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 from alasio.logger import logger
 
-from assets.combat.objective.asset import INTERACT_NEXT_STAGE
+from assets.combat.objective.asset import INTERACT_DUNGEON_ROW
 from tasks.story.marker import (
     HELD_AXES, HELD_CENTRE, HELD_TOP, MARKER_EXCLUDE, MarkerIcon, QuestMarker, marker_distance)
 
@@ -120,14 +120,15 @@ class MarkerWalk:
 
         Returns:
             str: 'walk' if steering at a marker, 'near' / 'arrive' stepping at it within NEAR / `arrive`, 'interact' if
-                its row 下一阶段 was tapped, 'lost' if none is on screen (a step ahead where it was last)
+                its interaction row was tapped, 'lost' if none is on screen (a step ahead where it was last)
         """
         joystick = self.joystick
-        if self.appear(INTERACT_NEXT_STAGE):
-            # In range of the 传送阵's middle: its row 下一阶段 takes her on (live 12-17, standing in it does nothing)
+        if self.appear(INTERACT_DUNGEON_ROW):
+            # In range of the place: its row takes her on, 下一阶段 at a 传送阵, 结束教程 at the end of a lesson
+            # (live 12-17: standing in it does nothing)
             joystick.release()
-            if self.appear_then_click(INTERACT_NEXT_STAGE, interval=2):
-                logger.info('Dungeon marker: 下一阶段')
+            if self.appear_then_click(INTERACT_DUNGEON_ROW, interval=2):
+                logger.info('Dungeon marker: its interaction row')
             return 'interact'
         marker = dungeon_marker(self.device.image)
         if marker is None:

@@ -6,14 +6,15 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/combat/objective'
 
-# 下一阶段, the interaction row of a dungeon's 传送阵 (入门训练), in range of its middle
-INTERACT_NEXT_STAGE = Asset(
-    path=_path_, name='INTERACT_NEXT_STAGE',
-    search=(730, 110, 1010, 620),
-    button=(745, 348, 980, 381),
+# The icon of a dungeon's interaction row (下一阶段 of a 传送阵, 结束教程 at the end of a lesson)
+INTERACT_DUNGEON_ROW = Asset(
+    path=_path_, name='INTERACT_DUNGEON_ROW',
+    search=(730, 110, 790, 620),
+    button=(746, 348, 980, 381),
+    match=Template.match_template_luma,
     template=lambda: (
         Template(
-            area=(792, 356, 858, 375), color=(196, 204, 205)
+            area=(746, 356, 768, 378), color=(173, 186, 207)
             # source='~micro_0.webp'
         ),
     )
