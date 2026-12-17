@@ -384,26 +384,29 @@ DUEL_VICTORY_EXIT = Asset(
         ),
     )
 )
-# The lit bar of the chest of 入门训练 (1/1 in gold), its reward can be claimed
+# The chest of 入门训练 glowing gold, its reward can be claimed
 LESSON_CHEST = Asset(
     path=_path_, name='LESSON_CHEST',
     match=Template.match_template_color,
     template=lambda: (
         Template(
-            area=(100, 566, 160, 590), color=(236, 213, 162)
+            area=(34, 546, 92, 600), color=(237, 217, 168)
+            # source='~g17_final_tab.webp'
+        ),
+        Template(
+            frame=2, area=(34, 546, 92, 600), color=(237, 217, 168)
             # source='~g17_tab_after.webp'
         ),
     )
 )
-# Red dot right of the name of a duel lesson not cleared
-LESSON_DOT = Asset(
-    path=_path_, name='LESSON_DOT',
-    search=(180, 455, 1140, 500),
-    match=Template.match_template_color,
+# CLEAR badge under the name of a duel lesson cleared
+LESSON_CLEAR = Asset(
+    path=_path_, name='LESSON_CLEAR',
+    search=(180, 505, 1120, 565),
     template=lambda: (
         Template(
-            area=(355, 470, 370, 485), color=(232, 164, 159)
-            # source='~g17_duel_tab.webp'
+            area=(296, 520, 340, 545), color=(239, 210, 161)
+            # source='~g17_final_tab.webp'
         ),
     )
 )

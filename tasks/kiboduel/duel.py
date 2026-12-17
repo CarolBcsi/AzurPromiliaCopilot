@@ -11,12 +11,13 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MENU_BACK
 from assets.kibo.catch.asset import GET_PET_CHECK, GET_PET_CLOSE
+from assets.training.asset import TRAINING_CHECK
 
 from assets.kiboduel.asset import (
     DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FIRST, DUEL_GOTO_MAP, DUEL_GUIDE_ARROW,
     DUEL_GUIDE_DRAG, DUEL_GUIDE_FIRST, DUEL_GUIDE_NEXT, DUEL_MAP_CHECK,
     DUEL_MAP_WON, DUEL_PAUSE, DUEL_REGION_CHECK, DUEL_REGION_CLAIM, DUEL_REGION_DOT, DUEL_RESERVE, DUEL_RETRY,
-    DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT, DUEL_VICTORY, DUEL_VICTORY_EXIT, LESSON_CHEST, LESSON_DOT,
+    DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT, DUEL_VICTORY, DUEL_VICTORY_EXIT, LESSON_CHEST, LESSON_CLEAR,
     LESSON_ELEMENT, LESSON_ENTRY, LESSON_RESONANCE, LESSON_ROLE, LESSON_TAB)
 from module.base.button import ClickButton, get_button
 from module.device.control import insert_swipe
@@ -120,9 +121,14 @@ GUIDE_ARROW_OFFSET = 20
 GUIDE_INTERVAL = 1.2
 
 
-# The duel lessons in their order, and where the red dot of one not cleared sits right of its name (px)
+# The duel lessons in their order, and where the CLEAR badge of one cleared sits right of the left of its name (px)
 LESSONS = (LESSON_ROLE, LESSON_ELEMENT, LESSON_ENTRY, LESSON_RESONANCE)
-LESSON_DOT_OFFSET = 72
+LESSON_CLEAR_OFFSET = 25
+LESSON_READS = 3
+# Seconds the tab shows before its dots are trusted
+LESSON_SETTLE = 2
+# Seconds the chest is watched for its glow
+LESSON_CHEST_WAIT = 4
 
 
 # Battle (1280x720, measured on the live duels of 12-16):
@@ -535,14 +541,15 @@ class KiboDuelUI(WorldInteract):
 
     def duel_exit(self):
         """
-        Leave the result page back to the world.
+        Leave the result page back to the world, or to 入门训练 after a lesson.
 
         Pages:
             in: DUEL_VICTORY or DUEL_DEFEAT
-            out: page_main
+            out: page_main or page_training
         """
         for _ in self.loop(timeout=60):
-            if self.is_in_main():
+            # A lesson goes back to 入门训练
+            if self.is_in_main() or self.appear(TRAINING_CHECK):
                 return True
             if self.appear_then_click(DUEL_VICTORY_EXIT, interval=3):
                 continue
@@ -836,22 +843,41 @@ class KiboDuelUI(WorldInteract):
     def lesson_todo(self):
         """
         Returns:
-            list[ClickButton]: The cards of the duel lessons not cleared yet, a red dot right of their name
+            list[ClickButton]: The cards of the duel lessons not cleared yet: no CLEAR badge under their name.
+                Not the red dot right of the name: it goes once a lesson was opened, cleared or not (live 12-17)
 
         Pages:
             in: page_training, tab 奇波对决训练
         """
-        dots = [b.area[0] for b in self.match_multi(LESSON_DOT, search=None)]
+        badges = [b.area[0] for b in self.match_multi(LESSON_CLEAR, search=None)]
         cards = []
         for asset in LESSONS:
             names = self.match_multi(asset, search=None)
             if not names:
                 continue
             x1, y1, x2, y2 = names[0].area
-            if any(abs(x - x1 - LESSON_DOT_OFFSET) <= 10 for x in dots):
-                x = (x1 + x2) // 2
-                cards.append(ClickButton((x - 30, 250, x + 30, 400), name=f'{asset.name}_CARD'))
+            if any(abs(x - x1 - LESSON_CLEAR_OFFSET) <= 15 for x in badges):
+                continue
+            x = (x1 + x2) // 2
+            cards.append(ClickButton((x - 30, 250, x + 30, 400), name=f'{asset.name}_CARD'))
         return cards
+
+    def lesson_read(self):
+        """
+        lesson_todo() read until three reads agree, after the tab settled: the cards slide in
+
+        Pages:
+            in: page_training, tab 奇波对决训练
+        """
+        reads = []
+        settle = Timer(LESSON_SETTLE).start()
+        for _ in self.loop(timeout=10):
+            reads.append([card.name for card in self.lesson_todo()])
+            if not settle.reached():
+                continue
+            if len(reads) >= LESSON_READS and all(r == reads[-1] for r in reads[-LESSON_READS:]):
+                break
+        return self.lesson_todo()
 
     def lesson_claim(self):
         """
@@ -860,10 +886,17 @@ class KiboDuelUI(WorldInteract):
         Pages:
             in: page_training, tab 奇波对决训练
         """
-        for _ in self.loop(timeout=20):
+        # Its glow pulses: a chest not seen lit for a few seconds has nothing to claim
+        idle = Timer(LESSON_CHEST_WAIT, count=6).start()
+        for _ in self.loop(timeout=30):
             if self.handle_reward():
+                idle.reset()
                 continue
             if self.appear_then_click(LESSON_CHEST, interval=3):
+                idle.reset()
                 continue
-            if self.appear(LESSONS[0]) and not self.appear(LESSON_CHEST):
+            if not self.appear(LESSONS[0]):
+                idle.reset()
+                continue
+            if idle.reached():
                 break

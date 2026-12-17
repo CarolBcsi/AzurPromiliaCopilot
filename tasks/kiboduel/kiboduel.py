@@ -31,7 +31,7 @@ WANDER_SPOTS = ring(4.5)
 # Where the duel map shows a duelist is trusted when it is this close to one of his places in the data
 # (阿拿 stands 12 m from his nearest one; a misread glow lands far off)
 LOCATE_RANGE = 30.
-# Tries of a duel lesson in one run, seconds a lesson may take (its guide holds the duel for minutes)
+# Starts of a duel lesson in all, seconds a lesson may take (its guide holds the duel for minutes)
 LESSON_TRIES = 2
 LESSON_TIMEOUT = 600
 # Challenges at most in one run, each is a walk and a duel of up to 5 minutes
@@ -233,8 +233,9 @@ class KiboDuel(KiboDuelUI, World):
         """
         Play the 4 duel lessons of 入门训练 (奇波对决训练): the guide takes the duel through its first minute, then it
         is a duel against a weak opponent with a full trial deck. A lesson is tried twice a run at most; the chest
-        of the tab is claimed after (5 秘虹晶 a lesson). Once every lesson is cleared and claimed it is noted and
-        never looked at again.
+        of the tab is claimed after (5 秘虹晶 a lesson). A lesson is started twice in all (counted across runs: one
+        crashed the cloud game at the same step each time); once every lesson is cleared and claimed it is noted
+        and the tab never looked at again.
 
         Args:
             record (DuelRecord):
@@ -244,21 +245,25 @@ class KiboDuel(KiboDuelUI, World):
             out: page_main
         """
         logger.hr('Duel lessons', level=1)
-        tries = {}
         while 1:
             if not self.lesson_tab():
                 logger.warning('Duel lessons not found')
                 break
-            todo = [card for card in self.lesson_todo() if tries.get(card.name, 0) < LESSON_TRIES]
+            left = self.lesson_read()
+            todo = [card for card in left if record.lesson_tries.get(card.name, 0) < LESSON_TRIES]
             if not todo:
                 self.lesson_claim()
-                if not self.lesson_todo():
+                if not left:
                     logger.info('Duel lessons all cleared')
                     record.lessons_done()
+                else:
+                    logger.info(f'Duel lessons left, tried {LESSON_TRIES} times: {[c.name for c in left]}')
                 break
             card = todo[0]
-            tries[card.name] = tries.get(card.name, 0) + 1
-            logger.info(f'Duel lesson {card.name}, try {tries[card.name]}')
+            record.lesson_start(card.name)
+            logger.info(f'Duel lesson {card.name}, try {record.lesson_tries[card.name]}')
+            # Each lesson is minutes of one page
+            self.device.stuck_record_clear()
             for _ in self.loop(timeout=20):
                 if self.appear(DUEL_EDIT):
                     break

@@ -9,7 +9,7 @@ from tasks.kiboduel.kiboduel import KiboDuel
 class TestLessonTab:
     @image('kiboduel/lesson_tab_todo.webp')
     def test_todo(self, main: KiboDuel):
-        # 奇波对决训练 with the 4 lessons not cleared, each with its red dot
+        # 奇波对决训练 with the 4 lessons not cleared, no CLEAR badge
         assert main.ui_get_current_page() == page_training
         assert [card.name for card in main.lesson_todo()] == [
             'LESSON_ROLE_CARD', 'LESSON_ELEMENT_CARD', 'LESSON_ENTRY_CARD', 'LESSON_RESONANCE_CARD']
@@ -17,7 +17,7 @@ class TestLessonTab:
 
     @image('kiboduel/lesson_tab_chest.webp')
     def test_chest(self, main: KiboDuel):
-        # 奇波定位 cleared (CLEAR, no dot; the cards shifted left), its chest lit 1/1
+        # 奇波定位 cleared (CLEAR; the cards shifted left), its chest lit 1/1
         assert [card.name for card in main.lesson_todo()] == [
             'LESSON_ELEMENT_CARD', 'LESSON_ENTRY_CARD', 'LESSON_RESONANCE_CARD']
         assert main.appear(LESSON_CHEST)
@@ -50,3 +50,10 @@ class TestLessonGuide:
         assert main.appear(DUEL_VICTORY)
         assert main.appear(DUEL_VICTORY_EXIT)
         assert main.duel_result() == 'victory'
+
+
+@image('kiboduel/lesson_tab_two.webp')
+def test_lesson_opened_not_cleared(main: KiboDuel):
+    # 属性克制 and 星脉共鸣 were opened (no red dot) but are not cleared: still to do; 2 chests to claim
+    assert [card.name for card in main.lesson_todo()] == ['LESSON_ELEMENT_CARD', 'LESSON_RESONANCE_CARD']
+    assert main.appear(LESSON_CHEST)

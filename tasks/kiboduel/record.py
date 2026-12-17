@@ -36,6 +36,9 @@ class DuelRecord:
         self.power = int(data.get('power', 0))
         # The 4 duel lessons of 入门训练 are cleared and their chest claimed: they are not looked at again
         self.lessons = bool(data.get('lessons', False))
+        # Duel lesson card name -> times started, counted before each start: a lesson that crashes the game
+        # (属性克制 lost the cloud stream at the same drag three times, 12-17) is not started again and again
+        self.lesson_tries = {str(k): int(v) for k, v in data.get('lesson_tries', {}).items()}
 
     @classmethod
     def for_config(cls, config):
@@ -43,7 +46,7 @@ class DuelRecord:
 
     def save(self):
         self.file.save({'losses': {str(k): v for k, v in self.losses.items()}, 'power': self.power,
-                        'lessons': self.lessons})
+                        'lessons': self.lessons, 'lesson_tries': self.lesson_tries})
 
     def parked(self, stage, now=None):
         """
@@ -86,6 +89,10 @@ class DuelRecord:
         now = time.time() if now is None else now
         # A deck stronger than this never comes: the week decides
         self.losses[stage] = [LOSSES_PARK, ABSENT_POWER, int(now)]
+        self.save()
+
+    def lesson_start(self, name):
+        self.lesson_tries[name] = self.lesson_tries.get(name, 0) + 1
         self.save()
 
     def lessons_done(self):
