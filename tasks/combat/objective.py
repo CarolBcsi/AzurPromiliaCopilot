@@ -35,6 +35,16 @@ OBJECTIVE_READ_REACT = 6.0
 # The first characters of a line that name its step
 STEP_CHARS = 10
 PROGRESS = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
+# Holds and taps of the moves of 角色训练 (live 12-18): a guard held past its 3 s, a held attack released at its flash,
+# a third attack held, a whole attack chain, the taps of a follow-up in its timing
+HOLD_GUARD = 3600
+HOLD_FLASH = 1600
+HOLD_KEEP = 2500
+CHAIN_FULL = 9
+FOLLOWUP_TAPS = 5
+FOLLOWUP_GAP = 550
+# The second line of a goal that wraps (the link 重新观看引导 below it at y ~163)
+OCR_OBJECTIVE_NEXT = Ocr((24, 133, 640, 155), name='OCR_OBJECTIVE_NEXT')
 # Seconds between two tries of a move that the game may not take at once (a switch has a cooldown, 切换角色冷却中)
 MOVE_EVERY = {
     'switch': 3.5,
@@ -85,6 +95,12 @@ class ObjectiveAction:
     move: str
     # heavy / charge: attacks first; switch: the member's name; react: 'dodge' / 'parry'
     arg: object = None
+    # heavy / charge: ms the attack is held, 0 for the move's own; chain: taps
+    hold: int = 0
+    # The skill first, its effect is what the move needs (施放星鸣技或星决技获得「蓄电」效果。「蓄电」效果期间，…)
+    skill_first: bool = False
+    # chain: ms between taps, 0 for the move's own (a follow-up in its timing: 看准时机点按攻击键)
+    gap: int = 0
 
 
 def match_objective(text):
@@ -109,6 +125,11 @@ def read_objective(image):
     text = OCR_OBJECTIVE.ocr_single_line(image).strip()
     if not text:
         return None
+    if not PROGRESS.search(text):
+        # A long goal wraps, its progress on the second line (敌人攻击时，在恰当的时机进行闪避，触 / 发完美闪避 0/1)
+        more = OCR_OBJECTIVE_NEXT.ocr_single_line(image).strip()
+        if more and '重新观看' not in more:
+            text = text + more
     progress = PROGRESS.search(text)
     done, total = (int(progress.group(1)), int(progress.group(2))) if progress else (0, 0)
     bare = PROGRESS.sub('', text).strip()
@@ -136,7 +157,7 @@ def objective_action(text):
     The move a step asks for, from its words.
 
     Args:
-        text (str): The goal line
+        text (str): The goal line, both of its lines when it wraps
 
     Returns:
         ObjectiveAction | None: None for a step fought as any fight (defeat the enemies, marks, bursts)
@@ -151,21 +172,35 @@ def objective_action(text):
         return ObjectiveAction('switch', name)
     if '闪避' in text:
         return ObjectiveAction('react', 'dodge')
+    if '防御姿态' in text and '持续' in text:
+        # 长按攻击键进入防御姿态，持续3秒或者被攻击后，松开攻击键，发动反击 (卡塔露, live 12-18)
+        return ObjectiveAction('charge', 0, hold=HOLD_GUARD)
     if '招架' in text or '精准防御' in text or '防御姿态' in text:
         return ObjectiveAction('react', 'parry')
     if '星结合击' in text or '合击' in text or '架势槽' in text:
         return ObjectiveAction('kibo')
+    skill_first = bool(re.search(r'^(?:施放|使用|释放)?星鸣技(?:或星决技)?(?:后|获得|，)', text)) and (
+        '重击' in text or '蓄力' in text or '长按' in text or '连按' in text)
     if '蓄力' in text:
-        return ObjectiveAction('charge', 3 if '普攻第三段' in text else 0)
-    if '重击' in text or text.endswith('长按') or '长按攻击键施放' in text:
+        return ObjectiveAction('charge', 3 if '普攻第三段' in text else 0, skill_first=skill_first)
+    if '闪光后松开' in text:
+        # 长按攻击键至闪光后松开 (佩佩): the release at the flash of a held attack
+        return ObjectiveAction('charge', 0, hold=HOLD_FLASH, skill_first=skill_first)
+    if '普攻第三段时' in text and '长按' in text:
+        # 施放普攻第三段时，长按攻击键并保持 (艾妮丝): the third attack held
+        return ObjectiveAction('heavy', 2, hold=HOLD_KEEP, skill_first=skill_first)
+    if '重击' in text or text.endswith('长按') or '长按攻击键' in text:
         # A line wrapped after 长按 (普攻最后一段、星鸣技、星决技后，长按 / 攻击键，施放特殊重击, live 12-18)
-        return ObjectiveAction('heavy', _after(text))
+        return ObjectiveAction('heavy', _after(text), skill_first=skill_first)
+    if '追击' in text:
+        # 施放追击第一段后，继续看准时机点按攻击键 (法兰塔): taps in the follow-up's own timing
+        return ObjectiveAction('chain', hold=FOLLOWUP_TAPS, gap=FOLLOWUP_GAP, skill_first='星鸣技' in text)
     if '星决技' in text and '星鸣技' not in text:
         return ObjectiveAction('ultimate')
     if '星鸣技' in text and '星决技' not in text:
         return ObjectiveAction('skill')
-    if '连按' in text or '普攻连段' in text or '普攻最后一段' in text:
-        return ObjectiveAction('chain')
+    if '连按' in text or '普攻连段' in text or '普攻最后一段' in text or '完整的' in text:
+        return ObjectiveAction('chain', hold=CHAIN_FULL)
     return None
 
 
@@ -265,6 +300,8 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             return ''
         if not self._objective_due(move):
             return ''
+        if action.skill_first:
+            self.tech_skill()
         if move == 'switch':
             self.tech_switch()
         elif move == 'skill':
@@ -272,11 +309,17 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         elif move == 'ultimate':
             self.tech_ultimate()
         elif move == 'heavy':
-            self.tech_heavy(after=action.arg or 0)
+            if action.hold:
+                self.tech_heavy(after=action.arg or 0, hold_ms=action.hold)
+            else:
+                self.tech_heavy(after=action.arg or 0)
         elif move == 'charge':
-            self.tech_charge(after=action.arg or 0)
+            if action.hold:
+                self.tech_charge(after=action.arg or 0, hold_ms=action.hold)
+            else:
+                self.tech_charge(after=action.arg or 0)
         elif move == 'chain':
-            self.tech_chain()
+            self.tech_chain(taps=action.hold or 6, gap_ms=action.gap or None)
         logger.info(f'Objective move: {move}{"" if action.arg is None else f" {action.arg}"}')
         return move
 

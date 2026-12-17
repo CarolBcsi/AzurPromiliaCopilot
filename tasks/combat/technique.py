@@ -93,18 +93,21 @@ def wind_up(image, color='red', area=RING_AREA):
 class CombatTechnique:
     """Mixin of a fight by hand (tasks/combat/controller.py: control_tap, control_release, control_detect_telegraph)"""
 
-    def _tech_attack_taps(self, builder, taps):
+    def _tech_attack_taps(self, builder, taps, gap_ms=None):
         x, y = FIGHT_ATTACK
         for _ in range(taps):
             builder.down(x, y).commit().wait(TAP_DOWN_MS)
-            builder.up().commit().wait(CHAIN_GAP_MS)
+            builder.up().commit().wait(gap_ms or CHAIN_GAP_MS)
         return builder
 
-    def tech_chain(self, taps=6):
-        """Attack taps in a row: the whole attack chain (连按攻击键，直至施放完普攻最后一段)"""
+    def tech_chain(self, taps=6, gap_ms=None):
+        """
+        Attack taps in a row: the whole attack chain (连按攻击键，直至施放完普攻最后一段), or a follow-up's taps in its
+        own timing (`gap_ms`)
+        """
         self.control_release()
         builder = TouchBuilder(self.device, contact=CONTACT_ATTACK)
-        self._tech_attack_taps(builder, taps).send()
+        self._tech_attack_taps(builder, taps, gap_ms=gap_ms).send()
 
     def tech_heavy(self, after=0, hold_ms=HEAVY_HOLD_MS):
         """
