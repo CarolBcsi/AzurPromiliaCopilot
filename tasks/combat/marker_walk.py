@@ -16,8 +16,8 @@ import numpy as np
 from alasio.logger import logger
 
 from assets.combat.objective.asset import INTERACT_NEXT_STAGE
-
-from tasks.story.marker import HELD_AXES, HELD_CENTRE, HELD_TOP, MARKER_EXCLUDE, MarkerIcon, QuestMarker, marker_distance
+from tasks.story.marker import (
+    HELD_AXES, HELD_CENTRE, HELD_TOP, MARKER_EXCLUDE, MarkerIcon, QuestMarker, marker_distance)
 
 # The marker's icon: QuestType 2 (长路余音), the blue trefoil
 DUNGEON_MARKER_TYPE = 2
