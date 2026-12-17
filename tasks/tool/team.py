@@ -309,9 +309,14 @@ class TeamSet(World):
         from pathlib import Path
 
         from alasio.base.image.imfile import image_save
+
         folder = Path('/root/apc-captures/team_probe')
-        if folder.is_dir():
-            image_save(str(folder / f'run_{tag}.png'), self.device.image)
+        # Even checking for this optional directory can fail for a non-root user.
+        try:
+            if folder.is_dir():
+                image_save(str(folder / f'run_{tag}.png'), self.device.image)
+        except OSError as e:
+            logger.debug(f'TeamSet: skipped diagnostic frame {tag}: {e}')
 
     # Reading
     def team_toggle_names(self, on: bool):
