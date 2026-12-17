@@ -57,6 +57,11 @@ class MainQuestClear(a.GroupBase):
     Waits: str = ''
 
 
+class Training(a.GroupBase):
+    Done: str = ''
+    Fails: str = ''
+
+
 LITERAL_StaminaPotion_Expiring = t.Literal['do_not_use', 'before_expire', 'when_short']
 LITERAL_StaminaPotion_Normal = t.Literal['do_not_use', 'when_short']
 

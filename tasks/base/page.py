@@ -207,13 +207,15 @@ page_combat_chest = Page(CHEST_CHECK)
 page_combat_chest.link(CHEST_DECLINE, destination=page_combat_result)
 
 """
-入门训练 (extras), the training card at the bottom left of 地区委托. No task goes there, it is in the graph
-so that a game left on it can be left: its return arrow is not MENU_BACK.
+入门训练 (tasks/training), the training card at the bottom left of 地区委托; its return arrow is not MENU_BACK.
 """
 from assets.training.asset import TRAINING_BACK, TRAINING_CHECK  # noqa: E402
+from module.base.button import ClickButton  # noqa: E402
 
+COMMISSION_GOTO_TRAINING = ClickButton((78, 520, 160, 605), name='COMMISSION_GOTO_TRAINING')
 page_training = Page(TRAINING_CHECK)
 page_training.link(TRAINING_BACK, destination=page_commission)
+page_commission.link(COMMISSION_GOTO_TRAINING, destination=page_training)
 
 """
 Bag (tasks/data_update, tasks/combat/potion)

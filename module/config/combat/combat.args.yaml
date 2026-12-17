@@ -64,6 +64,20 @@ MainQuestClear:
       hide: true
       value: ""
 
+# 入门训练 lessons (tasks/training/training.py): trial teams, nothing spent
+Training:
+  args:
+    # State, not shown: lessons finished, "201;202"
+    Done:
+      dt: input
+      hide: true
+      value: ""
+    # State, not shown: lessons left without their steps done, tried again by a newer version
+    Fails:
+      dt: input
+      hide: true
+      value: ""
+
 StaminaPotion:
   args:
     Expiring:

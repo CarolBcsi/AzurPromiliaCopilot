@@ -55,6 +55,13 @@
     },
     "config": {"task": ["MainQuestClear"], "group": []}
   },
+  "Training": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "Training"},
+      "Training": {"file": "combat/combat_model.py", "cls": "Training", "task": "Training"}
+    },
+    "config": {"task": ["Training"], "group": []}
+  },
   "Weekly": {
     "group": {
       "Scheduler": {"file": "combat/combat_model.py", "cls": "SchedulerWeekly", "task": "Weekly"},

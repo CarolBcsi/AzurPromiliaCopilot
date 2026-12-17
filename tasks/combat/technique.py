@@ -1,0 +1,110 @@
+"""
+Combat techniques a fight by hand can call by name, each one input pattern of the game: switch a member in (入场型 /
+留场型 星携技), the skill (星鸣技), the ultimate (星决技), the kibo, an attack chain, a heavy attack after attack N, a
+charged heavy attack (蓄力三段), a dodge or a parry at the enemy's telegraph and the counter after it.
+
+They are the moves 入门训练 asks for one at a time (tasks/combat/objective.py reads which), and what a fight of the
+field or of a commission does better with: a parry instead of a hit taken, a charge on a stunned enemy.
+
+    self.tech_heavy(after=2)      # attack, attack, then hold for the heavy attack of type 2
+    self.tech_charge()            # hold the attack until the third charge stage, release
+    self.tech_react('parry')      # at a telegraph: the counter button, else nothing
+
+Inputs are one MaaTouch batch each (the waits run on the device, no sleep here), on the attack's own contact.
+"""
+from alasio.logger import logger
+
+from tasks.combat.controller import CONTACT_ATTACK, TAP_DOWN_MS
+from tasks.combat.field import FIGHT_ATTACK, FIGHT_COUNTER, FIGHT_EVADE, FIGHT_KIBO, FIGHT_SKILL, FIGHT_ULTIMATE
+from module.device.control import TouchBuilder
+
+# Between two taps of an attack chain: the next hit is taken once the swing before it lands
+CHAIN_GAP_MS = 300
+# Hold of a heavy attack (重击): longer than a tap, shorter than a charge stage
+HEAVY_HOLD_MS = 900
+# Hold to the third charge stage (蓄力段数达到三段, ~1 s a stage)
+CHARGE_HOLD_MS = 3300
+
+
+class CombatTechnique:
+    """Mixin of a fight by hand (tasks/combat/controller.py: control_tap, control_release, control_detect_telegraph)"""
+
+    def _tech_attack_taps(self, builder, taps):
+        x, y = FIGHT_ATTACK
+        for _ in range(taps):
+            builder.down(x, y).commit().wait(TAP_DOWN_MS)
+            builder.up().commit().wait(CHAIN_GAP_MS)
+        return builder
+
+    def tech_chain(self, taps=6):
+        """Attack taps in a row: the whole attack chain (连按攻击键，直至施放完普攻最后一段)"""
+        self.control_release()
+        builder = TouchBuilder(self.device, contact=CONTACT_ATTACK)
+        self._tech_attack_taps(builder, taps).send()
+
+    def tech_heavy(self, after=0, hold_ms=HEAVY_HOLD_MS):
+        """
+        A heavy attack (重击), after `after` attacks of the chain (重击第二型 after attack 2, 第三型 after attack 4)
+
+        Args:
+            after (int): Attacks first
+            hold_ms (int): Hold of the attack button
+        """
+        self.control_release()
+        x, y = FIGHT_ATTACK
+        builder = TouchBuilder(self.device, contact=CONTACT_ATTACK)
+        self._tech_attack_taps(builder, after)
+        builder.down(x, y).commit().wait(hold_ms)
+        builder.up().commit()
+        builder.send()
+
+    def tech_charge(self, after=0, hold_ms=CHARGE_HOLD_MS):
+        """A heavy attack held to its third charge stage (蓄力段数达到三段后施放)"""
+        self.tech_heavy(after=after, hold_ms=hold_ms)
+
+    def tech_skill(self):
+        self.control_release()
+        self.control_tap(FIGHT_SKILL)
+
+    def tech_ultimate(self):
+        self.control_release()
+        self.control_tap(FIGHT_ULTIMATE)
+
+    def tech_kibo(self):
+        """The kibo button: its special, or 星结合击 when the stagger gauge reaches a joint point"""
+        self.control_release()
+        self.control_tap(FIGHT_KIBO)
+
+    def tech_switch(self, index=0):
+        """
+        Put a side member on the field (its entry 星携技 fires, the one leaving fires its exit one)
+
+        Args:
+            index (int): 0 the upper side portrait, 1 the lower
+        """
+        from tasks.combat.team import SIDE_PORTRAITS
+        self.control_release()
+        self.control_tap(SIDE_PORTRAITS[index])
+
+    def tech_react(self, mode='any'):
+        """
+        At an attack telegraph of the enemy: the dodge (red flash, or `mode` 'dodge'), the counter / parry (gold flash,
+        or `mode` 'parry'). Nothing without a telegraph on this frame.
+
+        Args:
+            mode (str): 'any' the button of the flash's colour, 'dodge' always the dodge, 'parry' always the counter
+
+        Returns:
+            str: 'evade', 'counter' or '' if nothing was done
+        """
+        telegraph = self.control_detect_telegraph()
+        if telegraph not in ('red', 'gold'):
+            return ''
+        self.control_release()
+        if mode == 'dodge' or (mode == 'any' and telegraph == 'red'):
+            self.control_tap(FIGHT_EVADE)
+            logger.info(f'Telegraph {telegraph}: dodge')
+            return 'evade'
+        self.control_tap(FIGHT_COUNTER)
+        logger.info(f'Telegraph {telegraph}: parry')
+        return 'counter'

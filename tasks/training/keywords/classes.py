@@ -7,8 +7,9 @@ from module.ocr.keyword import Keyword
 @dataclass(repr=False, eq=False)
 class TrainingLesson(Keyword):
     """
-    A lesson of 入门训练 (train_task), e.g. 入场技/留场技 of 战斗训练, 阿比 of 角色训练. A lesson is a dungeon with a trial
-    team; finishing it is its one star, the stars of a tab fill the tab's chests (dungeon_entrust_reward type 3)
+    A lesson of 入门训练 (train_task), e.g. 入场技/留场技 of 战斗训练, 阿比 of 角色训练. A lesson is a dungeon with
+    a trial team; finishing it is its one star, the stars of a tab fill the tab's chests
+    (dungeon_entrust_reward type 3)
     """
     instances: ClassVar = {}
 

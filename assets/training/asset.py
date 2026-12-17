@@ -33,3 +33,34 @@ TRAINING_CHECK = Asset(
         ),
     )
 )
+# 开始行动, the start of a lesson on its trial team page
+TRAINING_START = Asset(
+    path=_path_, name='TRAINING_START',
+    button=(790, 653, 1040, 686),
+    template=lambda: (
+        Template(
+            area=(882, 660, 946, 678), color=(208, 179, 93)
+            # source='~t_l1.webp'
+        ),
+    )
+)
+# 战斗训练 tab selected (the yellow brush behind it)
+TRAINING_TAB_BATTLE = Asset(
+    path=_path_, name='TRAINING_TAB_BATTLE',
+    template=lambda: (
+        Template(
+            area=(596, 662, 686, 694), color=(219, 200, 166)
+            # source='~t_tab2.webp'
+        ),
+    )
+)
+# 角色训练 tab selected (the yellow brush behind it)
+TRAINING_TAB_HERO = Asset(
+    path=_path_, name='TRAINING_TAB_HERO',
+    template=lambda: (
+        Template(
+            area=(296, 662, 392, 694), color=(218, 201, 169)
+            # source='~t_open.webp'
+        ),
+    )
+)
