@@ -34,3 +34,13 @@ class TestLessons:
         battle = sorted((x for x in TrainingLesson.instances.values() if x.group == 1), key=lambda x: x.sort)
         assert [x.cn for x in battle] == ['入场技/留场技', '元素克制', '印记超限', '闪避反制', '星结合击']
         assert TrainingLesson.find(201).team == (1107001, 1199003)
+
+
+class TestTrainingCleared:
+    @image('training/battle_cleared_chest.webp')
+    def test_cleared_and_chest(self, main: Training):
+        # Live 12-17: three lessons cleared (CLEAR ribbons), the chest glowing at 3/3
+        cards = main.training_cards(1)
+        assert {lesson.id: card.cleared for lesson, card in cards.items()} == {
+            201: True, 202: True, 203: True, 204: False, 205: False}
+        assert main.training_chest_ready()

@@ -233,7 +233,7 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             return f'walk:{self.marker_walk_step()}'
         if move == 'react':
             done = self.tech_react(action.arg)
-            if not done and self._objective_due(f'react_{action.arg}'):
+            if not done and action.arg == 'parry' and self._objective_due('react_parry'):
                 # No flash read: the move in time with the enemy's swings, often enough that one lands right
                 done = self.tech_react_now(action.arg)
             if done == 'counter' and '反击' in objective.text:

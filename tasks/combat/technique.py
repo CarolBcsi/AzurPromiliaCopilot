@@ -12,6 +12,7 @@ field or of a commission does better with: a parry instead of a hit taken, a cha
 
 Inputs are one MaaTouch batch each (the waits run on the device, no sleep here), on the attack's own contact.
 """
+import cv2
 from alasio.logger import logger
 
 from assets.combat.objective.asset import FIGHT_JOINT
@@ -27,6 +28,21 @@ CHAIN_GAP_MS = 300
 HEAVY_HOLD_MS = 900
 # Hold to the third charge stage (蓄力段数达到三段, ~1 s a stage)
 CHARGE_HOLD_MS = 3300
+# The middle of the view where an enemy's lunge blurs the scene (radial blur of a dash, live 12-17: 闪避反制's wolf,
+# sharpness 370 against 800-1050 around it)
+LUNGE_AREA = (300, 150, 980, 600)
+# A frame this much less sharp than the frames before it is a lunge on its way
+LUNGE_SHARPNESS = 0.55
+
+
+def sharpness(image, area=LUNGE_AREA):
+    """
+    Returns:
+        float: Variance of the Laplacian of the area, low on a blurred frame
+    """
+    x1, y1, x2, y2 = area
+    gray = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY)
+    return float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
 
 class CombatTechnique:
@@ -126,10 +142,12 @@ class CombatTechnique:
             str: 'evade', 'counter' or '' if nothing was done
         """
         telegraph = self.control_detect_telegraph()
-        if telegraph not in ('red', 'gold'):
+        if telegraph not in ('red', 'gold') and self.tech_lunge():
+            telegraph = 'lunge'
+        if telegraph not in ('red', 'gold', 'lunge'):
             return ''
         self.control_release()
-        if mode == 'dodge' or (mode == 'any' and telegraph == 'red'):
+        if mode == 'dodge' or (mode == 'any' and telegraph in ('red', 'lunge')):
             self.control_tap(FIGHT_EVADE)
             logger.info(f'Telegraph {telegraph}: dodge')
             return 'evade'
@@ -148,3 +166,24 @@ class CombatTechnique:
         self.control_release()
         self.control_tap(FIGHT_EVADE if mode == 'dodge' else FIGHT_COUNTER)
         return 'evade' if mode == 'dodge' else 'counter'
+
+    _tech_sharpness = None
+
+    def tech_lunge(self):
+        """
+        An enemy lunging at her: the view blurs at once (a dash's radial blur, no flash of colour), a frame much less
+        sharp than the ones before it
+
+        Returns:
+            bool:
+        """
+        now = sharpness(self.device.image)
+        before = self._tech_sharpness
+        if before is None:
+            self._tech_sharpness = now
+            return False
+        if now < before * LUNGE_SHARPNESS:
+            # The blur is not the measure of the frames to come
+            return True
+        self._tech_sharpness = before * 0.7 + now * 0.3
+        return False

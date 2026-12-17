@@ -56,3 +56,37 @@ class TestObjectiveWords:
     def test_plain_fight(self):
         assert objective_action('击败敌人波次 0/2') is None
         assert objective_action('试试让雷属性的米蒂攻击冰属性的霜刃狼 0/1') is None
+
+
+class TestTechniques:
+    @image('combat/joint_button.webp')
+    def test_joint_button(self, main: Training):
+        from assets.combat.objective.asset import FIGHT_JOINT
+        assert main.appear(FIGHT_JOINT)
+
+    @image('combat/row_next_stage.webp')
+    def test_row_next_stage(self, main: Training):
+        from assets.combat.objective.asset import INTERACT_DUNGEON_ROW
+        assert main.appear(INTERACT_DUNGEON_ROW)
+
+    @image('combat/row_end_lesson.webp')
+    def test_row_end_lesson(self, main: Training):
+        from assets.combat.objective.asset import INTERACT_DUNGEON_ROW
+        assert main.appear(INTERACT_DUNGEON_ROW)
+
+    def test_lunge(self):
+        import cv2
+
+        from tasks.combat.technique import CombatTechnique
+
+        def load_image(file):
+            return cv2.cvtColor(cv2.imread(file), cv2.COLOR_BGR2RGB)
+
+        class Device:
+            image = None
+
+        tech = CombatTechnique()
+        tech.device = Device()
+        for name, lunge in (('lunge_before', False), ('lunge', True)):
+            tech.device.image = load_image(f'collection/combat/{name}.webp')
+            assert tech.tech_lunge() is lunge, name
