@@ -6,6 +6,18 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/combat/objective'
 
+# 星结合击, the kibo's joint attack button above the skills once the stance gauge reaches a joint point
+FIGHT_JOINT = Asset(
+    path=_path_, name='FIGHT_JOINT',
+    search=(840, 330, 920, 410),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(864, 354, 896, 386), color=(214, 192, 152)
+            # source='~jc_4.webp'
+        ),
+    )
+)
 # The icon of a dungeon's interaction row (下一阶段 of a 传送阵, 结束教程 at the end of a lesson)
 INTERACT_DUNGEON_ROW = Asset(
     path=_path_, name='INTERACT_DUNGEON_ROW',

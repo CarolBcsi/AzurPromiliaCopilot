@@ -17,7 +17,8 @@ from assets.combat.finish.asset import DEFEAT_CHECK
 from assets.training.asset import TRAINING_CARD_CLEAR, TRAINING_START, TRAINING_TAB_BATTLE, TRAINING_TAB_HERO
 from module.base.button import ClickButton, get_button
 from module.ocr.keyword import normalize
-from module.ocr.ocr import DigitCounter, Ocr
+from module.ocr.ocr import Ocr
+from tasks.abyss.abyss import gold_pixels
 from tasks.base.page import page_training
 from tasks.combat.combat import Combat
 from tasks.combat.objective import ObjectiveFight
@@ -38,8 +39,8 @@ CARD_DY = -160
 CLEAR_SEARCH_X = (-45, 70)
 CLEAR_SEARCH_Y = (505, 560)
 # The chest of the tab and its counter (stars / stars of its next level, 0/1)
-TRAINING_CHEST = ClickButton((38, 548, 90, 596), name='TRAINING_CHEST')
-OCR_CHEST_COUNTER = DigitCounter((90, 556, 150, 582), name='OCR_TRAINING_CHEST')
+TRAINING_CHEST = ClickButton((28, 538, 100, 606), name='TRAINING_CHEST')
+CHEST_READY_GOLD = 800
 # Seconds without a new step before a lesson is left
 LESSON_STALL = 180
 
@@ -125,9 +126,17 @@ class Training(TrainingFight):
                 break
         return out
 
+    def training_chest_ready(self):
+        """
+        Returns:
+            bool: If the chest of the tab glows gold: its counter is full (3/3), a claim waits (0 gold pixels on a
+                chest not ready, ~1950 on a ready one, live 12-17; the counter's slash is read as a 1, 3/3 -> 313)
+        """
+        return gold_pixels(self.device.image, TRAINING_CHEST.area) >= CHEST_READY_GOLD
+
     def training_chest(self):
         """
-        Claim the chest of the tab while its counter is full.
+        Claim the chest of the tab while it glows: each claim moves its counter to the next level (1/1 -> 1/2).
 
         Returns:
             int: Chests claimed
@@ -139,8 +148,7 @@ class Training(TrainingFight):
         for _ in self.loop(timeout=30):
             if self.handle_reward():
                 continue
-            done, _, total = OCR_CHEST_COUNTER.ocr_single_line(self.device.image)
-            if total and done >= total:
+            if self.training_chest_ready():
                 if self.click_interval(TRAINING_CHEST, interval=3):
                     claimed += 1
                 continue

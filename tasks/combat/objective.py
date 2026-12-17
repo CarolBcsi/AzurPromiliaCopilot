@@ -149,7 +149,7 @@ def objective_action(text):
         return ObjectiveAction('react', 'dodge')
     if '招架' in text or '精准防御' in text or '防御姿态' in text:
         return ObjectiveAction('react', 'parry')
-    if '星结合击' in text:
+    if '星结合击' in text or '合击' in text or '架势槽' in text:
         return ObjectiveAction('kibo')
     if '蓄力' in text:
         return ObjectiveAction('charge', 3 if '普攻第三段' in text else 0)
@@ -241,9 +241,9 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
                 self.tech_chain(taps=3)
             return done or ''
         if move == 'kibo':
-            if self.is_kibo_ready() and self._objective_due('kibo'):
-                self.tech_kibo()
-                return 'kibo'
+            # Attacks fill the stance gauge to the joint point, then the joint button shows
+            if self._objective_due('kibo') and self.tech_joint():
+                return 'joint'
             return ''
         if move == 'ultimate' and not self.is_ultimate_ready():
             return ''

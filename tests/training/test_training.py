@@ -3,7 +3,7 @@ from alasio.testing.screenshot import image
 from assets.training.asset import TRAINING_START, TRAINING_TAB_BATTLE, TRAINING_TAB_HERO
 from tasks.base.page import page_training
 from tasks.training.keywords import TrainingLesson
-from tasks.training.training import OCR_CHEST_COUNTER, Training
+from tasks.training.training import Training
 
 
 class TestTrainingPage:
@@ -16,7 +16,7 @@ class TestTrainingPage:
         # The card of 入场技/留场技 is the first, its art above its name
         x1, y1, x2, y2 = cards[TrainingLesson.find(201)].area
         assert x1 < 340 and y1 < 360
-        assert OCR_CHEST_COUNTER.ocr_single_line(main.device.image) == (0, 1, 1)
+        assert not main.training_chest_ready()
 
     @image('training/hero_tab.webp')
     def test_hero_tab(self, main: Training):

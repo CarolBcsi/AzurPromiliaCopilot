@@ -14,6 +14,9 @@ Inputs are one MaaTouch batch each (the waits run on the device, no sleep here),
 """
 from alasio.logger import logger
 
+from assets.combat.objective.asset import FIGHT_JOINT
+from module.base.button import get_button
+
 from tasks.combat.controller import CONTACT_ATTACK, TAP_DOWN_MS
 from tasks.combat.field import FIGHT_ATTACK, FIGHT_COUNTER, FIGHT_EVADE, FIGHT_KIBO, FIGHT_SKILL, FIGHT_ULTIMATE
 from module.device.control import TouchBuilder
@@ -71,9 +74,24 @@ class CombatTechnique:
         self.control_tap(FIGHT_ULTIMATE)
 
     def tech_kibo(self):
-        """The kibo button: its special, or 星结合击 when the stagger gauge reaches a joint point"""
+        """The kibo button: its special"""
         self.control_release()
         self.control_tap(FIGHT_KIBO)
+
+    def tech_joint(self):
+        """
+        星结合击: the joint attack button the kibo shows above the skills once the enemy's stance gauge reaches a joint
+        point (攻击角斗蜥，将架势槽削弱至第1个合击点，与奇波一起触发星结合击, live 12-17)
+
+        Returns:
+            bool: If it was there and tapped
+        """
+        if not self.appear(FIGHT_JOINT):
+            return False
+        self.control_release()
+        self.control_tap(get_button(FIGHT_JOINT).button)
+        logger.info('星结合击')
+        return True
 
     _tech_switch_tries = 0
 
