@@ -6,8 +6,9 @@ KiboCatch:
     DailyTarget:
       value: 1
       range: 0~30
+    # 20 = the battle pass weekly 星结20只 (the weekly quest 星结10只 is inside it)
     WeeklyTarget:
-      value: 10
+      value: 20
       range: 0~100
     Species:
       value: any
@@ -47,7 +48,12 @@ KiboBox:
       range: 1~5
     BoxPages:
       value: 1
-      range: 1~10
+      range: 1~20
+    # State, not shown: the day every box of a full 奇波小屋 was last looked through, e.g. "2026-12-16"
+    FullAudit:
+      dt: input
+      hide: true
+      value: ""
 
 KiboDuel:
   args:

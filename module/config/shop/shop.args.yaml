@@ -61,7 +61,7 @@ ShopShinySpent:
 
 # Weekly, Monday 04:00 server time: the reset of the weekly limits of 特殊兑换
 SchedulerSpecialExchange:
-  parent: Scheduler
+  parent: SchedulerEnable
   args:
     ServerUpdate:
       dt: static-hide

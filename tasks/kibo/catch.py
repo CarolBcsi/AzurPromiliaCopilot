@@ -105,8 +105,11 @@ AIM_SAME = 120
 AIM_PATTERN = [(0, 0), (0, 14), (0, 28), (-14, 14), (14, 14), (0, -14), (-24, 28), (24, 28)]
 # Retry offsets for hovering/flying plate-less kibos (`use_plates=False`): probe up & sideways, not strictly down
 AIM_PATTERN_FLY = [(0, 0), (0, -12), (-12, -8), (12, -8), (0, 12)]
-# Minimum catch rate (%) before `card='cheapest'` steps up to a stronger non-boss card (white/green/blue only)
-WILD_MIN_RATE = 25.0
+# Minimum catch rate (%) before `card='cheapest'` steps up to a stronger non-boss card (white/green/blue only).
+# A throw that fails wakes the kibo: it fights or runs and is rarely in reach for a second card (live 12-17: a Lv.22
+# kibo asleep, white 7.8 %, green 52.2 % missed, then it fought and left; production 12-10..16: 10 kibo escaped at
+# 40-87 %). Finding a kibo costs minutes, a blue card a little home production: step up below 60 %
+WILD_MIN_RATE = 60.0
 # Non-boss card colour tiers eligible for automatic cheapest-mode step-up (NEVER purple/gold/chromatic).
 # Up to 5 slots exist (`white` + 2 `green` + 2 `blue`), requiring up to 4 upgrades from slot 0 to slot 4.
 NON_BOSS_FAMILIES = ('white', 'green', 'blue')
@@ -673,7 +676,7 @@ class KiboCatchUI(UI):
                 continue
             want = self.card_choose(slots, card=card, reserve=reserve, min_index=min_index)
             if clicked_want is not None and (
-                want is None or (want.index, want.family, want.count) != clicked_want
+                want is None or (want.index, want.family) != clicked_want
             ):
                 continue
             if want is None:
@@ -718,7 +721,9 @@ class KiboCatchUI(UI):
             if self.get_interval_timer(want.button, interval=2).reached():
                 self.device.click(want.button)
                 self.interval_reset(want.button, interval=2)
-                clicked_want = (want.index, want.family, want.count)
+                # The slot, not its count: a count misread in the frame of the click (7 read as 17 on the white
+                # card, live 12-17) waited for that count until the selection timed out and ended the hunt
+                clicked_want = (want.index, want.family)
         raise _CardSelectionUnconfirmed
 
     def starlink_card_count(self):

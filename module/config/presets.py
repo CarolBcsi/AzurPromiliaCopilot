@@ -14,6 +14,8 @@ from alasio.logger import logger
 
 _MISSING = object()
 
+# Every task that is on in a fresh config is in the casual preset too, so no preset turns a default off.
+# Chest runs here in its daily mode only (the respawning field chests: the weekly 开启10个野外随机宝箱)
 CASUAL_TASKS: Tuple[str, ...] = (
     'DataUpdate',
     'Freebies',
@@ -22,7 +24,9 @@ CASUAL_TASKS: Tuple[str, ...] = (
     'Shop',
     'Home',
     'HomeCook',
+    'HomeMill',
     'HomeHatch',
+    'HomeProduce',
     'Dungeon',
     'Weekly',
     'Crisis',
@@ -30,13 +34,14 @@ CASUAL_TASKS: Tuple[str, ...] = (
     'KiboPlanner',
     'KiboCodex',
     'KiboDuel',
+    'Chest',
+    'MainQuestClear',
+    'Oculus',
 )
 
 FULL_AUTO_EXTRA_TASKS: Tuple[str, ...] = (
-    'HomeProduce',
     'Explore',
     'WorldExplore',
-    'Chest',
     'Gather',
 )
 
@@ -121,30 +126,43 @@ class PresetSpec:
     options: Tuple[Tuple[str, str, str, Any], ...] = ()
 
 
+# Not in any preset: Grow spends experience materials and 尤尼, the owner's rule keeps it opt-in. Its daily
+# level-ups are 60 of the 100 daily activity points, the presets tell the player where to switch it on
+GROW_HINT = ('养成默认关闭：每天各升一次角色 / 灵子 / 奇波等级可拿 60 点日常活跃（3 项各 20），'
+             '会消耗经验材料与尤尼，需要时在「养成与规划 → 养成」开启。')
+
 PRESETS: Dict[str, PresetSpec] = {
     'casual': PresetSpec(
         key='casual',
         name='佛系清日常',
-        description='自动清理每日与每周基础日常：领福利、清日常与游记、逛商店、家园收菜做饭孵蛋、清体力委托、周本、危境及奇波对决，轻松省心。',
+        description='自动清理每日与每周基础日常：领福利、清日常与游记、逛商店、家园收菜做饭孵蛋与生产订单材料、清体力委托、周本、危机讨伐、奇波对决，'
+                    '每天开一轮刷新的野外宝箱（周常开启10个野外随机宝箱），轻松省心。' + GROW_HINT,
         enable_tasks=CASUAL_TASKS,
         disable_tasks=FULL_AUTO_EXTRA_TASKS + SHINY_HUNTER_EXTRA_TASKS,
-        options=(),
+        options=(
+            ('Chest', 'Chest', 'DailyOnly', True),
+        ),
     ),
     'full_auto': PresetSpec(
         key='full_auto',
         name='全自动长草',
-        description='在佛系清日常的基础上开启家园合成、大世界探索、开宝箱与自动采集，适合长时间托管持续囤积资源。',
+        description='在佛系清日常的基础上开启大世界探索、激活传送点、全部野外宝箱与自动采集，'
+                    '适合长时间托管持续囤积资源。' + GROW_HINT,
         enable_tasks=FULL_AUTO_TASKS,
         disable_tasks=SHINY_HUNTER_EXTRA_TASKS,
-        options=(),
+        options=(
+            ('Chest', 'Chest', 'DailyOnly', False),
+        ),
     ),
     'shiny_hunter': PresetSpec(
         key='shiny_hunter',
         name='通宵刷闪与刷奇波',
-        description='在全自动长草的基础上开启全图巡游、自动抓奇波与大世界精英清剿，并强制开启异色/星彩首领避让保护，避免误杀闪光。',
+        description='在全自动长草的基础上开启全图巡游、自动抓奇波与大世界精英清剿，'
+                    '并强制开启异色/星彩首领避让保护，避免误杀闪光。' + GROW_HINT,
         enable_tasks=SHINY_HUNTER_TASKS,
         disable_tasks=(),
         options=(
+            ('Chest', 'Chest', 'DailyOnly', False),
             ('KiboCatch', 'KiboCatch', 'ShinyBossAction', 'abort'),
             ('WorldFight', 'WorldFight', 'ShinyBossAction', 'abort'),
         ),

@@ -43,11 +43,11 @@
     "WeeklyTarget": {
       "zh-CN": {
         "name": "每周星结数量",
-        "help": "每周至少星结几只，周一 04:00 重置。本周还差的数量会在一次运行里补上"
+        "help": "每周至少星结几只，周一 04:00 重置。默认 20：游记周常「星结20只奇波」（周常任务「星结10只奇波」也在其中）。本周还差的数量会在一次运行里补上"
       },
       "en-US": {
         "name": "Weekly Target",
-        "help": "Kibo to catch every week, resets on Monday 04:00. What the week still needs is caught in one run"
+        "help": "Kibo to catch every week, resets on Monday 04:00. 20 by default: the battle pass weekly \"Star-link 20 kibo\" (the weekly quest of 10 is part of it). What the week still needs is caught in one run"
       }
     },
     "Species": {
@@ -725,11 +725,11 @@
     "_info": {
       "zh-CN": {
         "name": "奇波小屋整理",
-        "help": "自动巡检奇波小屋，对异色、星彩、珍迹、皇冠、金词条、满资质等稀有奇波自动加锁保护；可选放生多余普通奇波（默认仅保护加锁不放生）。"
+        "help": "每天清点全部奇波小屋（20 个，每个 30 格）写到仪表盘，并对异色、星彩、珍迹、皇冠、金词条、满资质等稀有奇波自动加锁保护；小屋满了时每周把所有小屋都检查一遍。星结奇波遇到「奇波小屋已满」时会自动开启本任务。可选放生多余普通奇波（默认关闭，关闭时不进入放生界面）。"
       },
       "en-US": {
         "name": "Kibo Box Organizer",
-        "help": "Inspects Kibo boxes and automatically locks precious kibos (shiny, starlight, rare, crown, gold genes, max aptitude). Optional safe release of excess duplicates (off by default)."
+        "help": "Counts every kibo box (20 boxes of 30 slots) for the dashboard each day and locks precious kibo (shiny, starlight, rare, crown, gold genes, max aptitude); when the boxes are full, all boxes are checked once a week. Kibo Catching switches this task on when it meets \"kibo box full\". Optional release of excess duplicates (off by default; when off, the release screen is never opened)."
       }
     },
     "AutoLockPrecious": {
@@ -745,11 +745,11 @@
     "AutoRelease": {
       "zh-CN": {
         "name": "自动放生多余普通奇波",
-        "help": "默认关闭（仅演练记录）。开启后仅放生超出每物种保留数、且通过三重安全核验（无锁/无稀有词条/非出战/非家园/非特殊）的普通重复奇波。"
+        "help": "默认关闭：只清点和加锁，不进入放生界面。开启后仅放生超出每物种保留数、且通过三重安全核验（无锁/无稀有词条/非出战/非家园/非特殊）的普通重复奇波。"
       },
       "en-US": {
         "name": "Auto-Release Excess Common Kibos",
-        "help": "Off by default (dry-run audit only). When enabled, releases excess plain duplicates only after triple safety checks."
+        "help": "Off by default: count and lock only, the release screen is never opened. When enabled, releases excess plain duplicates only after triple safety checks."
       }
     },
     "KeepPurpleGenes": {
@@ -775,11 +775,11 @@
     "BoxPages": {
       "zh-CN": {
         "name": "巡检箱数",
-        "help": "从第 1 箱起依次巡检的奇波小屋箱页数量。"
+        "help": "每天从第 1 个小屋起依次检查加锁的小屋数量（清点数量总是看全部小屋）。"
       },
       "en-US": {
         "name": "Box Pages to Scan",
-        "help": "Number of Kibo Box pages scanned starting from Box 01."
+        "help": "Boxes checked for precious kibo each day from Box 01 (the count always covers every box)."
       }
     }
   },
