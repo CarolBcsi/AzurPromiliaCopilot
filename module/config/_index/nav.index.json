@@ -114,6 +114,13 @@
         "en-US": "Main Quest Clears"
       }
     },
+    "card-Training-Training": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "入门训练",
+        "en-US": "Training"
+      }
+    },
     "card-Weekly-Weekly": {
       "scheduler": true,
       "i18n": {

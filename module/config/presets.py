@@ -39,6 +39,7 @@ CASUAL_TASKS: Tuple[str, ...] = (
     'Chest',
     'MainQuestClear',
     'Oculus',
+    'Training',
 )
 
 FULL_AUTO_EXTRA_TASKS: Tuple[str, ...] = (

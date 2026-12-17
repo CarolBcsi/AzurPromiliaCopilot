@@ -405,6 +405,18 @@
       }
     }
   },
+  "Training": {
+    "_info": {
+      "zh-CN": {
+        "name": "入门训练",
+        "help": "打委托里的入门训练（目前是战斗训练 5 课）：按每课「挑战目标」的提示切人、放技能、闪避招架、走到传送阵，领每页的星星宝箱（秘虹晶）。用试用角色，不消耗任何东西；一课卡住了就跳过，留给以后的版本"
+      },
+      "en-US": {
+        "name": "Training",
+        "help": "Plays the Training lessons of Commissions (for now the 5 combat lessons): does what each step's goal line asks (switch, skills, dodge or parry, walk to the teleport circle) and claims the star chests of the tab (crystals). Trial teams, nothing spent; a lesson that gets stuck is skipped and left for a later version"
+      }
+    }
+  },
   "StaminaPotion": {
     "_info": {
       "zh-CN": {

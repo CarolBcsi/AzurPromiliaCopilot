@@ -331,6 +331,29 @@
       }
     }
   },
+  "card-Training-Training": {
+    "_info": {"group": "Training", "arg": "_info", "card": "card-Training-Training"},
+    "Scheduler": {
+      "Enable": {
+        "task": "Training",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Training",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
   "card-Weekly-Weekly": {
     "_info": {"group": "Weekly", "arg": "_info", "card": "card-Weekly-Weekly"},
     "Weekly": {

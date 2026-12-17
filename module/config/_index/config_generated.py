@@ -74,6 +74,10 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerEnableU04"
     MainQuestClear: "combat.MainQuestClear"
 
+    # ----- Training -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    Training: "combat.Training"
+
     # ----- Weekly -----
     # Scheduler: "combat.SchedulerWeekly"
     Weekly: "combat.Weekly"
