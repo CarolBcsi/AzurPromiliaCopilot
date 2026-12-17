@@ -1,15 +1,19 @@
 """
-KiboCatch: the daily 星结1只奇波 and the weekly 星结10只奇波, by catching wild kibo in the open world.
+KiboCatch: the daily 星结1只奇波 and the weekly 星结10只 / battle pass 星结20只, by catching wild kibo in the open world.
 
-The game data tells where kibo live, not which kibo stands where today, so the hunt visits habitat spots: the
-placements of the data grouped into spots near the landing points (tasks/kibo/target.py). The route planner
-orders the spots in legs (tasks/map/route), the world navigator runs them (tasks/map/world). At a spot the
-player stands in its middle, enters star-link mode and sweeps the camera for kibo (tasks/kibo/catch.py), then
-turns around and sweeps again. Spots where kibo were caught are written down and come first next time; the
-route record keeps a visited spot out until the 04:00 refresh, a spot without kibo is tried again later.
+Where: the game data has no spawn table for wild kibo (the scene placements carry no respawn rule or condition, the
+server decides what stands where), and most placements are empty on most days (production 12-07..16: a kibo in
+sight at 21 % of 348 spot visits; 夏露露村, the densest data, 4 of 49). So the spots are the data's placements grouped
+within 200 m of the landings (tasks/kibo/target.py), ranked by APC's own visit log: the share of visits that found
+a kibo, a day off after a catch there (KiboSpotLog.value). The route planner orders them in legs, the navigator runs
+them; a kibo plate seen on the way while on foot stops the walk and is caught there (is_kibo_on_way).
+
+When: the week's target is spread over the days left (week_days_left), a run lasts at most TimeLimit minutes and
+comes back 4 hours later when the day's share is not caught yet.
 """
 import math
 import time
+from datetime import datetime, timedelta
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
@@ -27,7 +31,7 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import KIBO_PLANES, SPOT_PRIOR, KiboSpotLog, kibo_spots, target_species
 from tasks.map.route.planner import plan_route
-from tasks.map.route.record import RouteRecord
+from tasks.map.route.record import DAILY_RESET_HOUR, SERVER_TZ, RouteRecord
 from tasks.map.route.target import RouteTarget
 from tasks.map.world.world import DONE, FAILED, World
 
@@ -63,6 +67,15 @@ WAY_LOOK = 0.6
 # left alone for WAY_FORGET seconds (it got away, or it is out of reach)
 WAY_SKIP_METRES = 30.
 WAY_FORGET = 900
+
+
+def week_days_left(now=None):
+    """
+    Returns:
+        int: Server days left in the week, today included: 7 on Monday after 04:00, 1 on Sunday (until Monday 04:00)
+    """
+    moment = datetime.fromtimestamp(time.time() if now is None else now, SERVER_TZ) - timedelta(hours=DAILY_RESET_HOUR)
+    return 7 - moment.weekday()
 
 
 class KiboHuntOver(Exception):
@@ -107,8 +120,12 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         self.config.KiboCaughtWeek.update()
         today = self.config.KiboCaughtToday.Value
         week = self.config.KiboCaughtWeek.Value
-        need = max(self.config.KiboCatch.DailyTarget - today, self.config.KiboCatch.WeeklyTarget - week, 0)
-        logger.attr('KiboCaught', f'today {today}, week {week}, need {need}')
+        weekly = self.config.KiboCatch.WeeklyTarget
+        # The week's catches spread over the days left: a few each day instead of hours on one day
+        days = week_days_left()
+        share = -(-max(weekly - (week - today), 0) // days) - today
+        need = max(self.config.KiboCatch.DailyTarget - today, min(share, weekly - week), 0)
+        logger.attr('KiboCaught', f'today {today}, week {week}, {days} days left, need {need}')
         return need
 
     def kibo_species(self):
@@ -449,6 +466,10 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         if on_way:
             spot = self.kibo_here_target()
         plane = getattr(spot, 'plane', 0) if spot is not None else 0
+        if self.field_special_kibo() is not None:
+            # The owner's rule: a 异色 / 星彩 / 珍迹 kibo is never caught or attacked, its 40 m are left alone
+            logger.warning('A special kibo is known near this spot, leaving it')
+            return 0
         self.kibo_follower_away()
         caught = 0
         self.kibo_seen = False
@@ -565,7 +586,8 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             logger.info(f'Kibo hunt over: {e}')
             record.save()
         else:
-            logger.warning(f'Kibo left to catch: {need - self.kibo_caught}, none left near the teleports for now')
+            if self.kibo_caught < need:
+                logger.warning(f'Kibo left to catch: {need - self.kibo_caught}, try again later')
         finally:
             self.kibo_on_way = on_way
         if self.kibo_follower_was_out:

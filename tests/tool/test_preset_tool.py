@@ -75,7 +75,7 @@ class TestPresetApplyTool:
         assert '已正式生效' in output
         for task in CASUAL_TASKS:
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is True
-        for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll', 'KiboCatch', 'WorldFight'):
+        for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll', 'WorldFight'):
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False
 
         # Re-running the same profile produces 0 changes and logs an up-to-date message
@@ -95,7 +95,7 @@ class TestPresetApplyTool:
         }
         for task in FULL_AUTO_TASKS:
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is True
-        for task in ('Stroll', 'KiboCatch', 'WorldFight'):
+        for task in ('Stroll', 'WorldFight'):
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False
 
         # Upgrade to shiny_hunter with relaxed shiny actions -> forces strict abort
@@ -119,7 +119,7 @@ class TestPresetApplyTool:
             diff_down = PresetApply(config=cfg).run()
         down_output = capture.concat()
         assert '关闭任务' in down_output
-        for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll', 'KiboCatch', 'WorldFight'):
+        for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll', 'WorldFight'):
             assert diff_down[f'{task}.Scheduler.Enable'] == {'old': True, 'new': False}
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False
 
@@ -186,7 +186,7 @@ class TestPresetApplyTool:
         reloaded = Config(isolated_config)
         for task in FULL_AUTO_TASKS:
             assert reloaded.cross_get(task, 'Scheduler', 'Enable') is True
-        for task in ('Stroll', 'KiboCatch', 'WorldFight'):
+        for task in ('Stroll', 'WorldFight'):
             assert reloaded.cross_get(task, 'Scheduler', 'Enable') is False
 
 

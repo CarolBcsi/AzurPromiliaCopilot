@@ -43,11 +43,11 @@
     "WeeklyTarget": {
       "zh-CN": {
         "name": "每周星结数量",
-        "help": "每周至少星结几只，周一 04:00 重置。默认 20：游记周常「星结20只奇波」（周常任务「星结10只奇波」也在其中）。还差的数量分几次运行补上（每次最长见「每次运行时长」）"
+        "help": "每周至少星结几只，周一 04:00 重置。默认 20：游记周常「星结20只奇波」（周常任务「星结10只奇波」也在其中）。按本周剩余天数平摊到每天（周一约 3 只），每次运行最长见「每次运行时长」"
       },
       "en-US": {
         "name": "Weekly Target",
-        "help": "Kibo to catch every week, resets on Monday 04:00. 20 by default: the battle pass weekly \"Star-link 20 kibo\" (the weekly quest of 10 is part of it). What the week still needs is caught over several runs (each as long as Minutes per Run)"
+        "help": "Kibo to catch every week, resets on Monday 04:00. 20 by default: the battle pass weekly \"Star-link 20 kibo\" (the weekly quest of 10 is part of it). Spread over the days left in the week (about 3 on a Monday), each run as long as Minutes per Run"
       }
     },
     "TimeLimit": {

@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import numpy as np
 from alasio.testing.screenshot_device import ScreenshotDevice
 
@@ -6,7 +8,7 @@ from module.config.config_file import ConfigFile
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.target import KiboSpotLog
 from tasks.map.keywords import Teleport
-from tasks.map.route.record import RouteRecord
+from tasks.map.route.record import SERVER_TZ, RouteRecord
 
 WOLF_NODE = '狼嚎平原·星脉节点'
 
@@ -89,7 +91,9 @@ class TestKiboMissing:
         # The expiry check of a record needs the server time of a real config
         for group in (main.config.KiboCaughtToday, main.config.KiboCaughtWeek):
             monkeypatch.setattr(type(group), 'update', lambda self: None)
-        # Nothing caught yet: the battle pass weekly 星结20只 is what is missing
+        from tasks.kibo import kibo as module
+        # Nothing caught yet, on the last day of the week: the battle pass weekly 星结20只 is what is missing
+        monkeypatch.setattr(module, 'week_days_left', lambda now=None: 1)
         assert main.kibo_missing() == 20
         main.config.KiboCaughtWeek.set(19)
         main.config.KiboCaughtToday.set(1)
@@ -99,6 +103,27 @@ class TestKiboMissing:
         # A day without a catch still needs the daily one once the week is done
         main.config.KiboCaughtToday.set(0)
         assert main.kibo_missing() == 1
+
+    def test_week_spread(self, monkeypatch):
+        from tasks.kibo import kibo as module
+        days_left = module.week_days_left
+        # 2026-12-21 is a Monday: a new week from 04:00
+        assert days_left(datetime(2026, 12, 21, 5, tzinfo=SERVER_TZ).timestamp()) == 7
+        assert days_left(datetime(2026, 12, 21, 3, tzinfo=SERVER_TZ).timestamp()) == 1
+        main = StubKibo()
+        for group in (main.config.KiboCaughtToday, main.config.KiboCaughtWeek):
+            monkeypatch.setattr(type(group), 'update', lambda self: None)
+        # Monday: 20 over 7 days, 3 today
+        monkeypatch.setattr(module, 'week_days_left', lambda now=None: 7)
+        assert main.kibo_missing() == 3
+        main.config.KiboCaughtToday.set(3)
+        main.config.KiboCaughtWeek.set(3)
+        assert main.kibo_missing() == 0
+        # Thursday with 5 caught before today: 15 over 4 days, 4 today
+        monkeypatch.setattr(module, 'week_days_left', lambda now=None: 4)
+        main.config.KiboCaughtToday.set(0)
+        main.config.KiboCaughtWeek.set(5)
+        assert main.kibo_missing() == 4
 
     def test_species(self):
         main = StubKibo()
