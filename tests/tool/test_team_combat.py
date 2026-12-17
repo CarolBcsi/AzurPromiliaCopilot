@@ -211,3 +211,10 @@ def test_team_combat_stops_when_the_team_page_is_refused(tmp_path, monkeypatch):
     team.ui.team_goto = lambda: False
     assert not team.ui.team_combat(True)
     assert team.steps == ['land'] and not (team.state.get('combat') or {}).get('restore')
+
+
+def test_squad_four_is_tapped_on_its_title_row():
+    # The cards of squad 4 sit on the list's bottom edge, a tap there leaves the squad on show (12-18 live)
+    from tasks.tool.team import PRESET_TAP_Y, PRESET_Y
+    assert len(PRESET_TAP_Y) == len(PRESET_Y) == 4
+    assert PRESET_TAP_Y[:3] == PRESET_Y[:3] and PRESET_TAP_Y[3] < PRESET_Y[3] - 40

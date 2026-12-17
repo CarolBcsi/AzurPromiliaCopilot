@@ -60,6 +60,9 @@ SLOT_X = (443, 643, 843)
 SLOT_Y = 150
 # Presets of the squad list, top to bottom
 PRESET_Y = (190, 342, 494, 646)
+# Where a squad of the list is tapped: the cards of row 4 sit on the list's bottom edge and a tap there does not
+# switch (12-18 live, squad 2 stayed on show), its title row 第四小队 does
+PRESET_TAP_Y = (190, 342, 494, 598)
 PRESET_X = 280
 # The scene on the right of the list, a tap there closes it
 LIST_BLANK = ClickButton((880, 340, 920, 380), name='TEAM_LIST_BLANK')
@@ -520,8 +523,8 @@ class TeamSet(World):
         """
         if not self.team_squad_list_open():
             return False
-        y = PRESET_Y[min(max(index, 1), len(PRESET_Y)) - 1]
-        preset = ClickButton((PRESET_X - 200, y - 20, PRESET_X + 200, y + 20), name=f'PRESET_{index}')
+        y = PRESET_TAP_Y[min(max(index, 1), len(PRESET_TAP_Y)) - 1]
+        preset = ClickButton((PRESET_X - 200, y - 8, PRESET_X + 200, y + 8), name=f'PRESET_{index}')
         self.device.click(preset)
         self.team_settle(1.0)
         # Another squad closes the list by itself, the squad that is shown already leaves it open, and the list
