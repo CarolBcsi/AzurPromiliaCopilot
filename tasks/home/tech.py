@@ -18,8 +18,8 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.home.tech.asset import TECH_GOTO_TREE_1, TECH_GOTO_TREE_2, TECH_GOTO_TREE_3, TECH_LEARN
-from module.base.button import ClickButton
+from assets.home.tech.asset import TECH_GOTO_TREE_1, TECH_GOTO_TREE_2, TECH_GOTO_TREE_3, TECH_LEARN, TECH_PANEL
+from module.base.button import ClickButton, get_button
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_home_tech, page_home_tech_tree
@@ -29,21 +29,23 @@ from tasks.home.keywords import HomeTechnology
 
 # The tree: everything right of the tabs and the card
 TECH_AREA = (232, 60, 1230, 680)
-OCR_TECH_NAMES = Ocr(TECH_AREA, name='OCR_TECH_NAMES')
 TECH_DRAG = DragList('TECH_TREE', TECH_AREA, direction='right', drag_vector=(0.55, 0.65))
 # 心得点 on the card at the bottom left
-OCR_TECH_POINTS = Digit((160, 579, 210, 600), name='OCR_TECH_POINTS')
-# The panel of a node: its name
-OCR_TECH_PANEL = Ocr((655, 305, 860, 332), name='OCR_TECH_PANEL')
+OCR_TECH_POINTS = Digit((150, 578, 212, 601), name='OCR_TECH_POINTS')
 # Tabs of the tree page, the red dot at the top right of each
 TECH_TABS = {1: ClickButton((140, 85, 215, 130), name='TECH_TAB_1'),
              2: ClickButton((140, 160, 215, 205), name='TECH_TAB_2'),
              3: ClickButton((140, 232, 215, 277), name='TECH_TAB_3')}
-TECH_TAB_DOTS = {1: (186, 90, 200, 104), 2: (186, 163, 200, 177), 3: (186, 236, 200, 250)}
+TECH_TAB_DOTS = {1: (178, 84, 212, 112), 2: (178, 155, 212, 183), 3: (178, 229, 212, 257)}
+# Points above which every learnable node is learnt at once, without ranking them first (live 12-17: at most 11
+# nodes were learnable at once over the three trees)
+PLENTY = 12
+ALL = 'all'
+TECH_TAB_NAMES = {1: '工业', 2: '农牧', 3: '冒险'}
+# The name of the tree over its picture, at its start
+OCR_TECH_TREE_NAME = Ocr((545, 78, 665, 108), name='OCR_TECH_TREE_NAME')
 # Cards of the 家园心得 page by tree
 TECH_CARDS = {1: TECH_GOTO_TREE_1, 2: TECH_GOTO_TREE_2, 3: TECH_GOTO_TREE_3}
-# A red dot of a node: the badge at the top right of its picture, the name about this far below it
-DOT_TO_NAME = (-30, 80)
 
 
 def red_dots(image, area):
@@ -55,11 +57,14 @@ def red_dots(image, area):
     x1, y1, x2, y2 = area
     crop = image[y1:y2, x1:x2].astype(np.int16)
     r, g, b = crop[:, :, 0], crop[:, :, 1], crop[:, :, 2]
-    mask = ((r > 190) & (g < 110) & (b < 110)).astype(np.uint8)
+    # the badge is (217, 110, 111) inside, lighter at its rim; the red apple of 野果鉴别 is darker (g < 80)
+    mask = ((r > 170) & (r - g > 70) & (r - b > 70) & (g > 80) & (abs(g - b) < 25)).astype(np.uint8)
     count, _, stats, centroids = cv2.connectedComponentsWithStats(mask)
     out = []
     for i in range(1, count):
-        if 20 <= stats[i, cv2.CC_STAT_AREA] <= 300:
+        # a round badge about 10 px wide, filled (the apple's reflection is as large but spread over 19 px)
+        w, h = stats[i, cv2.CC_STAT_WIDTH], stats[i, cv2.CC_STAT_HEIGHT]
+        if 20 <= stats[i, cv2.CC_STAT_AREA] <= 300 and w <= 14 and h <= 14:
             cx, cy = centroids[i]
             out.append((int(cx) + x1, int(cy) + y1))
     return out
@@ -101,57 +106,62 @@ class HomeTech(HomeUI):
                 if self.ui_page_appear(page_home_tech_tree):
                     break
                 self.appear_then_click(TECH_CARDS[tab], interval=3)
-        else:
-            self.click_interval(TECH_TABS[tab], interval=2)
-        TECH_DRAG.drag_to_start(self)
+        name = TECH_TAB_NAMES[tab]
+        for _ in range(3):
+            TECH_DRAG.drag_to_start(self)
+            # at its start a tree shows its name over its picture
+            if name in OCR_TECH_TREE_NAME.ocr_single_line(self.device.image):
+                return
+            self.device.click(TECH_TABS[tab])
+            self.interval_reset(TECH_TABS[tab])
+        logger.warning(f'The tree of {name} did not show')
 
-    def tech_learnable(self):
+    def tech_dots(self):
         """
         Returns:
-            list[tuple[HomeTechnology, ClickButton]]: The nodes in view with a red dot, the button of their picture
+            list[ClickButton]: The nodes in view with a red dot (learnable), a tap inside each: the badge sits at the
+                right end of a small node (the pill of 采矿减耗I) and at the top right of a big one (作坊丰产I)
         """
-        image = self.device.image
-        dots = red_dots(image, TECH_AREA)
-        if not dots:
-            return []
-        names = OCR_TECH_NAMES.matched_ocr(image, HomeTechnology)
         out = []
-        for x, y in dots:
-            want = (x + DOT_TO_NAME[0], y + DOT_TO_NAME[1])
-            near = [r for r in names
-                    if abs((r.box[0] + r.box[2]) / 2 - want[0]) < 70 and -40 < (r.box[1] - want[1]) < 60]
-            if not near:
-                continue
-            result = min(near, key=lambda r: abs((r.box[0] + r.box[2]) / 2 - want[0]))
-            cx = (result.box[0] + result.box[2]) // 2
-            button = ClickButton((cx - 25, result.box[1] - 70, cx + 25, result.box[1] - 20),
-                                 name=f'TECH_{result.matched_keyword.id}')
-            out.append((result.matched_keyword, button))
+        for x, y in red_dots(self.device.image, TECH_AREA):
+            out.append(ClickButton((x - 65, y + 9, x - 55, y + 19), name=f'TECH_NODE_{x}_{y}'))
         return out
 
-    def tech_learn_node(self, tech, button):
+    def tech_open(self, button):
         """
-        Open the panel of a node and learn it.
+        Open the panel of a node.
+
+        Returns:
+            HomeTechnology | None: The node of the panel, None if no 学习 shows (learnt, or not a node)
+
+        Pages:
+            in: page_home_tech_tree
+            out: page_home_tech_tree, the panel open if it shows 学习
+        """
+        for _ in self.loop(timeout=5):
+            if self.appear(TECH_LEARN):
+                break
+            self.click_interval(button, interval=2)
+        else:
+            self.tech_panel_close()
+            return None
+        # the name stands at the top left of the panel, 150 px left of 学习 and 325 px above it
+        x, y = get_button(TECH_LEARN).area[:2]
+        ocr = Ocr((x - 165, y - 342, x + 50, y - 310), name='OCR_TECH_PANEL')
+        results = ocr.matched_ocr(self.device.image, HomeTechnology)
+        return results[0].matched_keyword if results else None
+
+    def tech_learn_node(self, tech):
+        """
+        Learn the node whose panel is open.
 
         Returns:
             bool: If learnt
 
         Pages:
-            in: page_home_tech_tree
+            in: page_home_tech_tree, the panel of `tech` open
             out: page_home_tech_tree, the panel closed
         """
-        for _ in self.loop(timeout=6):
-            if self.appear(TECH_LEARN):
-                break
-            self.click_interval(button, interval=2)
-        else:
-            logger.warning(f'The panel of {tech.cn} did not open')
-            return False
-        title = OCR_TECH_PANEL.ocr_single_line(self.device.image)
-        if tech.cn not in title.replace(' ', ''):
-            logger.warning(f'The panel shows {title}, not {tech.cn}')
-            self.tech_panel_close()
-            return False
         points = self.tech_points()
         logger.info(f'Learn {tech.cn} ({points} 心得点)')
         learnt = False
@@ -184,19 +194,20 @@ class HomeTech(HomeUI):
             self.click_interval(blank, interval=2)
 
     def tech_panel_open(self):
-        return bool(OCR_TECH_PANEL.ocr_single_line(self.device.image).strip())
+        # 能力 over the name of the panel, on either side of the node
+        return self.appear(TECH_PANEL)
 
     def tech_walk(self, learn=()):
         """
         Walk the trees with a red dot from their start to their end.
 
         Args:
-            learn (Iterable[str]): Names of the nodes to learn on the way
+            learn (Iterable[str] | str): Names of the nodes to learn on the way, ALL for every one
 
         Returns:
             tuple[list[HomeTechnology], int]: Nodes seen learnable, nodes learnt
         """
-        learn = set(learn)
+        learn = learn if learn is ALL else set(learn)
         seen = []
         learnt = 0
         for tab in (1, 2, 3):
@@ -204,12 +215,16 @@ class HomeTech(HomeUI):
             if not self.tech_tab_dot(tab):
                 continue
             for _ in range(10):
-                for tech, button in self.tech_learnable():
-                    if tech in seen:
+                for button in self.tech_dots():
+                    tech = self.tech_open(button)
+                    if tech is None:
                         continue
-                    seen.append(tech)
-                    if tech.cn in learn and self.tech_learn_node(tech, button):
+                    if tech not in seen:
+                        seen.append(tech)
+                    if (learn is ALL or tech.cn in learn) and self.tech_learn_node(tech):
                         learnt += 1
+                        continue
+                    self.tech_panel_close()
                 if not TECH_DRAG.drag(self):
                     break
         return seen, learnt
@@ -230,17 +245,23 @@ class HomeTech(HomeUI):
         rank = tech_rank(known_player_level(self.config), self.config.HomeLevel.Value)
         total = 0
         for _ in range(6):
+            # read once the tree stands still, not while the page slides in
+            self.tech_tab(1)
             points = self.tech_points()
             logger.attr('TechPoints', points)
             if points <= 0:
                 break
-            seen, _ = self.tech_walk()
-            if not seen:
-                break
-            chosen = sorted(seen, key=lambda t: rank.get(t.cn, 999))[:points]
+            if points > PLENTY:
+                # more points than a tree has learnable nodes at once: the order does not matter, learn on the way
+                seen, learnt = self.tech_walk(learn=ALL)
+            else:
+                seen, _ = self.tech_walk()
+                if not seen:
+                    break
+                chosen = sorted(seen, key=lambda t: rank.get(t.cn, 999))[:points]
+                logger.attr('TechChosen', [t.cn for t in chosen])
+                _, learnt = self.tech_walk(learn=[t.cn for t in chosen])
             logger.attr('TechLearnable', [t.cn for t in seen])
-            logger.attr('TechChosen', [t.cn for t in chosen])
-            _, learnt = self.tech_walk(learn=[t.cn for t in chosen])
             total += learnt
             if not learnt:
                 break

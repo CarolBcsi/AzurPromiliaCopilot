@@ -60,7 +60,7 @@ BOXES = 20
 TOP_ROWS = 5
 BOTTOM_ROWS = 3
 # Top of the last row of a box dragged to its end (live 2026-12-17)
-BOTTOM_TOP = 507
+BOTTOM_TOP = 510
 RANCH_BOX_NEXT = ClickButton((405, 345, 432, 378), name='RANCH_BOX_NEXT')
 OCR_RANCH_BOX = Ocr((60, 655, 260, 690), name='OCR_RANCH_BOX')
 # 牧场管理手册 12/30
@@ -407,6 +407,8 @@ class HomeRanch(HomeUI):
         before = self.ranch_box()
         for _ in self.loop(timeout=10):
             if self.ranch_box() != before:
+                # a look through the 20 boxes taps it 20 times on purpose, see DragList.drag()
+                self.device.click_record_remove('RANCH_BOX_NEXT')
                 break
             self.click_interval(RANCH_BOX_NEXT, interval=2)
         self.wait_until_stable(ClickButton(LABOUR_GRID, name='RANCH_GRID'))
@@ -575,21 +577,33 @@ class HomeRanch(HomeUI):
         box = 0
         for kibo in plan.remove:
             box = self.ranch_goto(kibo, box)
-            if self.ranch_tap(kibo, -1) and kibo.species in record.mine:
+            if self.ranch_tap(kibo, -1):
                 record.mine.remove(kibo.species)
+                ranch.remove(kibo)
             RANCH_GRID_DRAG.drag_to_start(self)
-        for kibo in plan.add:
+        # one at a time, planned again after each: a kibo that can not go (a squad asks to confirm, the card shows
+        # another species) leaves its place to the next best one
+        for _ in range(total):
+            used = self.ranch_pool()[0]
+            plan = plan_ranch(wants, ranch, candidates, free=total - used)
+            if not plan.add:
+                break
+            kibo = plan.add[0]
+            candidates.remove(kibo)
             box = self.ranch_goto(kibo, box)
             if self.ranch_tap(kibo, 1):
                 species = self.ranch_card()
-                if species is not None and species.id != kibo.species \
-                        and kibo_value(species.id, wants) <= 0:
+                if species is not None and species.id != kibo.species and kibo_value(species.id, wants) <= 0:
                     # not the kibo the sprite said, and nothing wanted of it
                     logger.info(f'The card says {species.cn}, not {kibo.name}: take it off')
                     self.ranch_tap(kibo, -1)
                 else:
+                    if species is not None:
+                        kibo.species = species.id
+                    logger.info(f'On the ranch: {kibo.name}')
                     added += 1
-                    record.mine.append(species.id if species is not None else kibo.species)
+                    ranch.append(kibo)
+                    record.mine.append(kibo.species)
             RANCH_GRID_DRAG.drag_to_start(self)
         record.save(wants)
         logger.attr('RanchAdded', added)

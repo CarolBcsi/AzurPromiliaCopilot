@@ -30,6 +30,7 @@ from module.ocr.ocr import Digit, Ocr
 from tasks.home.advanced_planner import plan_totem_upgrades
 from tasks.home.place import PlaceMemory
 from tasks.home.scene import SCENE_PLANE, HomeBuild
+from tasks.map.interact import WorldInteract
 from tasks.map.keywords import WorldInteraction_5008
 from tasks.shop.keywords import Shop_200026
 from tasks.shop.planner import goods_class
@@ -148,7 +149,7 @@ class TotemRecord:
                         'complete': self.complete, 'searched': [list(s) for s in self.searched]})
 
 
-class HomeTotem(ShinyShop, HomeBuild):
+class HomeTotem(ShinyShop, HomeBuild, WorldInteract):
     def shop_reserve(self):
         """
         Returns:

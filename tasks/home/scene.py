@@ -402,6 +402,8 @@ class HomeScene(World, HomeUI):
 # picture. A cell emptied by a placement stays empty, the others do not move up
 SHORTCUT_X = (442, 521, 600, 679, 758, 837)
 SHORTCUT_STRIP_DARK = 100
+# Pages of the 快捷栏, the dots under it
+SHORTCUT_PAGES = 5
 
 
 def shortcut_cell(index):
@@ -545,6 +547,27 @@ class HomeBuild(HomeScene, HomeBuildingList):
             in: the homestead scene, in a building area
         """
         return sum(self.build_shortcut_cells().values())
+
+    def build_shortcut_pages(self):
+        """
+        Look through the pages of the 快捷栏 (dots under it, swiped sideways) for one that holds something: a page
+        emptied by placements stays where it is (live 12-17: 9 totems bought, the last 3 and a building on page 2).
+
+        Returns:
+            dict[int, int]: Cells of the first page that holds something, {} if every page is empty
+
+        Pages:
+            in: the homestead scene, in a building area
+        """
+        cells = self.build_shortcut_cells()
+        for _ in range(SHORTCUT_PAGES - 1):
+            if cells:
+                return cells
+            self.device.drag((800, 640), (450, 640), name='SHORTCUT_PAGE')
+            self.device.click_record_remove('SHORTCUT_PAGE')
+            self.wait_until_stable(ClickButton((400, 600, 880, 680), name='SHORTCUT'), timeout=Timer(1.5, count=4))
+            cells = self.build_shortcut_cells()
+        return cells
 
     def build_shortcut_cells(self):
         """
@@ -702,7 +725,7 @@ class HomeBuild(HomeScene, HomeBuildingList):
             if not self.build_goto(spot):
                 continue
             # the 快捷栏 itself tells what waits: buildings crafted, totems bought, anything left there by hand
-            cells = self.build_shortcut_cells()
+            cells = self.build_shortcut_pages()
             if not cells:
                 empty = True
                 break
@@ -726,7 +749,7 @@ class HomeBuild(HomeScene, HomeBuildingList):
             if fit:
                 # still in the area: the bar shows if more waits
                 self.device.screenshot()
-                if not self.build_shortcut_cells():
+                if not self.build_shortcut_pages():
                     empty = True
                     break
         if empty and memory.waiting > 0:

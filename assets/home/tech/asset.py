@@ -73,13 +73,25 @@ TECH_GOTO_TREE_3 = Asset(
         ),
     )
 )
-# 心得 node panel: 学习
+# 心得 node panel: 学习, the panel opens right or left of its node
 TECH_LEARN = Asset(
     path=_path_, name='TECH_LEARN',
+    search=(380, 500, 960, 690),
     button=(660, 640, 910, 673),
     template=lambda: (
         Template(
             area=(810, 645, 850, 668), color=(223, 191, 99)
+            # source='~160634_node_panel.webp'
+        ),
+    )
+)
+# 心得 node panel: -能力- over its name, right or left of the node
+TECH_PANEL = Asset(
+    path=_path_, name='TECH_PANEL',
+    search=(380, 140, 960, 330),
+    template=lambda: (
+        Template(
+            area=(655, 294, 694, 305), color=(229, 217, 201)
             # source='~160634_node_panel.webp'
         ),
     )
