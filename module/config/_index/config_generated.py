@@ -213,6 +213,10 @@ class ConfigGenerated(AlasioConfigBase):
     PlanCharacter3: "grow.PlanCharacter3"
     PlanCharacter4: "grow.PlanCharacter4"
 
+    # ----- BagBox -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    BagBox: "grow.BagBox"
+
     # ----- KiboPlanner -----
     # Scheduler: "alasio.SchedulerEnableU04"
     KiboPlanner: "grow.KiboPlanner"

@@ -32,6 +32,7 @@ CASUAL_TASKS: Tuple[str, ...] = (
     'Crisis',
     'Planner',
     'KiboPlanner',
+    'BagBox',
     'KiboCodex',
     'KiboDuel',
     'Chest',
