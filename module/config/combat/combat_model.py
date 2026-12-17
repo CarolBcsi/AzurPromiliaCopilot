@@ -58,7 +58,6 @@ class MainQuestClear(a.GroupBase):
 
 
 class Training(a.GroupBase):
-    Done: str = ''
     Fails: str = ''
 
 

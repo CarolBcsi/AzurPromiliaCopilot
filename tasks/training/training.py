@@ -14,8 +14,8 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from assets.combat.finish.asset import DEFEAT_CHECK
-from assets.training.asset import TRAINING_START, TRAINING_TAB_BATTLE, TRAINING_TAB_HERO
-from module.base.button import ClickButton
+from assets.training.asset import TRAINING_CARD_CLEAR, TRAINING_START, TRAINING_TAB_BATTLE, TRAINING_TAB_HERO
+from module.base.button import ClickButton, get_button
 from module.ocr.keyword import normalize
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.page import page_training
@@ -33,6 +33,10 @@ TAB_CHECKS = {1: TRAINING_TAB_BATTLE, 2: TRAINING_TAB_HERO}
 OCR_LESSON_NAMES = Ocr((225, 462, 1080, 512), name='OCR_LESSON_NAMES')
 # A card from its name: the art above it is the button
 CARD_DY = -160
+# The CLEAR ribbon of a finished lesson at the bottom of its card: right of the name's centre, at a fixed height
+# (live 12-17: 入场技/留场技 cleared, the ribbon at (319, 530), its name's first line at (297, 475))
+CLEAR_SEARCH_X = (-45, 70)
+CLEAR_SEARCH_Y = (505, 560)
 # The chest of the tab and its counter (stars / stars of its next level, 0/1)
 TRAINING_CHEST = ClickButton((38, 548, 90, 596), name='TRAINING_CHEST')
 OCR_CHEST_COUNTER = DigitCounter((90, 556, 150, 582), name='OCR_TRAINING_CHEST')
@@ -55,7 +59,13 @@ class TrainingFight(ObjectiveFight, Combat):
 
     def handle_combat_popup(self):
         # The guide cards of the lesson's moves (角色训练·源千代·其二), paged to 关闭
-        return self.handle_guide_card()
+        if self.handle_guide_card():
+            return True
+        # 结束教程 at the end asks 确定退出副本? (live 12-17), the lesson is finished by then
+        if self.objective is not None and '完成教程' in self.objective.text and self.handle_popup_confirm():
+            logger.info('Lesson finished, leave it')
+            return True
+        return False
 
     def combat_execute_end(self):
         """
@@ -93,7 +103,8 @@ class Training(TrainingFight):
     def training_cards(self, group):
         """
         Returns:
-            dict[TrainingLesson, ClickButton]: The lesson cards of the tab on screen
+            dict[TrainingLesson, ClickButton]: The lesson cards of the tab on screen, `.cleared` set on each: the
+                CLEAR ribbon of a finished lesson
         """
         candidates = [lesson for lesson in TrainingLesson.instances.values() if lesson.group == group]
         out = {}
@@ -108,7 +119,10 @@ class Training(TrainingFight):
                     continue
                 x1, y1, x2, y2 = result.box
                 cx, cy = (x1 + x2) // 2, (y1 + y2) // 2 + CARD_DY
-                out[lesson] = ClickButton((cx - 30, cy - 30, cx + 30, cy + 30), name=f'TRAINING_CARD_{lesson.id}')
+                button = ClickButton((cx - 30, cy - 30, cx + 30, cy + 30), name=f'TRAINING_CARD_{lesson.id}')
+                search = (cx + CLEAR_SEARCH_X[0], CLEAR_SEARCH_Y[0], cx + CLEAR_SEARCH_X[1], CLEAR_SEARCH_Y[1])
+                button.cleared = bool(get_button(TRAINING_CARD_CLEAR).match(self.device.image, search=search))
+                out[lesson] = button
                 break
         return out
 
@@ -169,20 +183,18 @@ class Training(TrainingFight):
         self.training_tab_set(group)
         self.training_chest()
         fails = set(self.config.Training.Fails.split(';')) - {''}
-        done = set(self.config.Training.Done.split(';')) - {''}
         for lesson in sorted((x for x in TrainingLesson.instances.values() if x.group == group),
                              key=lambda x: x.sort):
-            if str(lesson.id) in done or str(lesson.id) in fails:
+            if str(lesson.id) in fails:
                 continue
             self.device.screenshot()
             cards = self.training_cards(group)
             if lesson not in cards:
                 logger.warning(f'{lesson.cn}: no card on the page')
                 continue
-            if self.training_lesson(lesson, cards[lesson]):
-                done.add(str(lesson.id))
-                self.config.Training.Done = ';'.join(sorted(done))
-            else:
+            if cards[lesson].cleared:
+                continue
+            if not self.training_lesson(lesson, cards[lesson]):
                 fails.add(str(lesson.id))
                 self.config.Training.Fails = ';'.join(sorted(fails))
             self.training_tab_set(group)

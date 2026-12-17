@@ -18,6 +18,17 @@ TRAINING_BACK = Asset(
         ),
     )
 )
+# The CLEAR ribbon at the bottom of a lesson card, the lesson finished
+TRAINING_CARD_CLEAR = Asset(
+    path=_path_, name='TRAINING_CARD_CLEAR',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(298, 519, 340, 541), color=(239, 210, 161)
+            # source='~clear_page.webp'
+        ),
+    )
+)
 # Title 入门训练 of the training page (委托 > 地区委托 > 入门训练)
 TRAINING_CHECK = Asset(
     path=_path_, name='TRAINING_CHECK',
