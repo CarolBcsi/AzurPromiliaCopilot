@@ -30,6 +30,8 @@ from tasks.combat.technique import CombatTechnique
 OCR_OBJECTIVE = Ocr((24, 108, 640, 134), name='OCR_OBJECTIVE')
 # A look reads the line at most this often, the steps last seconds
 OBJECTIVE_READ_EVERY = 1.0
+# ... and while a dodge / parry step waits for the enemy's wind-up
+OBJECTIVE_READ_REACT = 6.0
 # The first characters of a line that name its step
 STEP_CHARS = 10
 PROGRESS = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
@@ -45,6 +47,8 @@ MOVE_EVERY = {
     # A dodge / parry without a flash read: every second, the enemy swings every 2-3 s
     'react_dodge': 1.0,
     'react_parry': 1.0,
+    # A hit to draw an enemy that does not come at her, while she waits for its swing to dodge
+    'engage': 8.0,
 }
 
 
@@ -189,7 +193,13 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             Objective | None: The step now
         """
         now = time.time()
-        if now - self._objective_read_at < OBJECTIVE_READ_EVERY:
+        every = OBJECTIVE_READ_EVERY
+        if self.objective is not None:
+            action = objective_action(self.objective.text)
+            if action is not None and action.move == 'react':
+                # Waiting for a wind-up: a read of the line takes 0.3-1 s, the ring shows for ~0.5 s
+                every = OBJECTIVE_READ_REACT
+        if now - self._objective_read_at < every:
             return self.objective
         self._objective_read_at = now
         if not self.match_white(OBJECTIVE_CHECK):
@@ -233,13 +243,18 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             return f'walk:{self.marker_walk_step()}'
         if move == 'react':
             done = self.tech_react(action.arg)
-            if not done and action.arg == 'parry' and self._objective_due('react_parry'):
-                # No flash read: the move in time with the enemy's swings, often enough that one lands right
-                done = self.tech_react_now(action.arg)
-            if done == 'counter' and '反击' in objective.text:
-                # 触发完美招架后，按攻击键进行反击: the attack right after the parry
-                self.tech_chain(taps=3)
-            return done or ''
+            if done and '反击' in objective.text:
+                # 触发完美闪避后，按攻击键进行极限反击 / 触发完美招架后，按攻击键进行反击: the attack right after
+                self.tech_chain(taps=2)
+            if action.arg in ('dodge', 'parry'):
+                # Wait for the enemy's swing without keeping on hitting it: an enemy that is hit does not wind up
+                # (live 12-17, 闪避反制's wolf lunged every 7 s at a character standing still, once in 4 min at one
+                # attacking), one that was never hit does not come (once in 3 min): a hit now and then to keep it
+                # coming
+                if not done and self._objective_due('engage'):
+                    self.tech_chain(taps=1)
+                    return 'engage'
+                return done or 'wait'
         if move == 'kibo':
             # Attacks fill the stance gauge to the joint point, then the joint button shows
             if self._objective_due('kibo') and self.tech_joint():

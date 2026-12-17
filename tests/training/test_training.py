@@ -44,3 +44,13 @@ class TestTrainingCleared:
         assert {lesson.id: card.cleared for lesson, card in cards.items()} == {
             201: True, 202: True, 203: True, 204: False, 205: False}
         assert main.training_chest_ready()
+
+
+class TestFails:
+    def test_week(self):
+        from tasks.training.training import dump_fails, fail_waits, parse_fails
+        fails = parse_fails('204:2026-12-17;bad;205:')
+        assert fails == {204: '2026-12-17', 205: ''}
+        assert fail_waits(fails[204], '2026-12-20') and not fail_waits(fails[204], '2026-12-24')
+        assert not fail_waits(fails[205], '2026-12-20')
+        assert dump_fails({205: '2026-12-18', 204: '2026-12-17'}) == '204:2026-12-17;205:2026-12-18'

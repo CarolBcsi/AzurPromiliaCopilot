@@ -12,6 +12,8 @@ field or of a commission does better with: a parry instead of a hit taken, a cha
 
 Inputs are one MaaTouch batch each (the waits run on the device, no sleep here), on the attack's own contact.
 """
+import time
+
 import cv2
 from alasio.logger import logger
 
@@ -33,6 +35,19 @@ CHARGE_HOLD_MS = 3300
 LUNGE_AREA = (300, 150, 980, 600)
 # A frame this much less sharp than the frames before it is a lunge on its way
 LUNGE_SHARPNESS = 0.55
+# The wind-up of an enemy's lunge (live 12-17, 闪避反制's wolf, every ~7 s): an orange ring round it shrinks onto it
+# (box 600 -> 340 -> 220 px wide over ~0.5 s), then an orange cross flashes over it (lines across the arena, box
+# ~700 x 450), then it lunges 0.2 s later. The cross is the moment to dodge; a small ring is ~0.25 s before it
+RING_AREA = (150, 100, 1000, 620)
+RING_PIXELS = 1500
+RING_SMALL = 330
+CROSS_WIDTH = 600
+CROSS_HEIGHT = 350
+# A small ring: the dodge at once (live 12-17: sent at once it was a 完美闪避, 220 ms later it was late; the frame is
+# already behind the game by the time it is read)
+RING_LEAD_MS = 0
+# One wind-up, one dodge
+RING_REST = 2.
 
 
 def sharpness(image, area=LUNGE_AREA):
@@ -43,6 +58,36 @@ def sharpness(image, area=LUNGE_AREA):
     x1, y1, x2, y2 = area
     gray = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY)
     return float(cv2.Laplacian(gray, cv2.CV_64F).var())
+
+
+# Hues (OpenCV, 0-180) of a wind-up: the red flash of an attack to dodge (闪避, an orange-red ring and cross), the gold
+# one of an attack to parry (招架)
+WIND_UP_HUES = {'red': (3, 18), 'gold': (19, 35)}
+
+
+def wind_up(image, color='red', area=RING_AREA):
+    """
+    Args:
+        image (np.ndarray): Screenshot, RGB
+        color (str): 'red' for an attack to dodge, 'gold' for one to parry
+
+    Returns:
+        str: 'cross' when the cross of the attack flashes (move now), 'ring' when its ring is small (the cross is
+            ~0.25 s away), 'far' for a large ring, '' for none
+    """
+    x1, y1, x2, y2 = area
+    low, high = WIND_UP_HUES[color]
+    hsv = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2HSV)
+    h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    mask = ((h >= low) & (h <= high) & (s >= 140) & (v >= 200)).astype('uint8')
+    if int(mask.sum()) < RING_PIXELS:
+        return ''
+    _, _, width, height = cv2.boundingRect(mask)
+    if width >= CROSS_WIDTH and height >= CROSS_HEIGHT:
+        return 'cross'
+    if width <= RING_SMALL:
+        return 'ring'
+    return 'far'
 
 
 class CombatTechnique:
@@ -142,12 +187,11 @@ class CombatTechnique:
             str: 'evade', 'counter' or '' if nothing was done
         """
         telegraph = self.control_detect_telegraph()
-        if telegraph not in ('red', 'gold') and self.tech_lunge():
-            telegraph = 'lunge'
-        if telegraph not in ('red', 'gold', 'lunge'):
-            return ''
+        if telegraph not in ('red', 'gold'):
+            # A wind-up ring / cross: the move is sent at its own time (tech_ring_due)
+            return self.tech_ring_due(mode)
         self.control_release()
-        if mode == 'dodge' or (mode == 'any' and telegraph in ('red', 'lunge')):
+        if mode == 'dodge' or (mode == 'any' and telegraph == 'red'):
             self.control_tap(FIGHT_EVADE)
             logger.info(f'Telegraph {telegraph}: dodge')
             return 'evade'
@@ -187,3 +231,40 @@ class CombatTechnique:
             return True
         self._tech_sharpness = before * 0.7 + now * 0.3
         return False
+
+    _tech_ring_at = None
+
+    def tech_ring_due(self, mode='dodge'):
+        """
+        Dodge (or parry) an enemy's attack by its wind-up (wind_up): at its cross, at its small ring (live 12-17: a
+        dodge sent at once on a small ring was a 完美闪避, one 220 ms later was late)
+
+        Args:
+            mode (str): 'dodge' at a red wind-up, 'parry' at a gold one, 'any' either
+
+        Returns:
+            str: 'evade' / 'counter' if sent, '' if not
+        """
+        now = time.time()
+        if self._tech_ring_at is not None and now - self._tech_ring_at < RING_REST:
+            return ''
+        for color, button, done in (('red', FIGHT_EVADE, 'evade'), ('gold', FIGHT_COUNTER, 'counter')):
+            if (mode == 'dodge' and color == 'gold') or (mode == 'parry' and color == 'red'):
+                continue
+            stage = wind_up(self.device.image, color=color)
+            if stage not in ('cross', 'ring'):
+                continue
+            self._tech_ring_at = now
+            lead = 0 if stage == 'cross' else RING_LEAD_MS
+            logger.info(f'Wind-up {color} {stage}: {done} in {lead} ms')
+            self.control_release()
+            x1, y1, x2, y2 = button.button
+            x, y = (x1 + x2) // 2, (y1 + y2) // 2
+            builder = TouchBuilder(self.device, contact=CONTACT_ATTACK)
+            if lead:
+                builder.wait(lead)
+            builder.down(x, y).commit().wait(TAP_DOWN_MS)
+            builder.up().commit()
+            builder.send()
+            return done
+        return ''
