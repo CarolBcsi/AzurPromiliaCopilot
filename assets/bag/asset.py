@@ -69,10 +69,10 @@ COMPOSE_CONFIRM = Asset(
         ),
     )
 )
-# 星赐合成, the first way to get a rune on the item panel of the bag
+# 星赐合成, the first way to get a rune on the item panel of the bag, lower or higher with the length of the text
 RUNE_COMPOSE_SOURCE = Asset(
     path=_path_, name='RUNE_COMPOSE_SOURCE',
-    search=(960, 460, 1050, 570),
+    search=(950, 400, 1060, 610),
     button=(942, 467, 1228, 495),
     template=lambda: (
         Template(

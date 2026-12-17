@@ -48,6 +48,13 @@ class TestBagGrid:
         assert Item.find_ocr(B.OCR_BAG_DETAIL_TITLE.ocr_single_line(image)) == Item.find(1532004)
 
 
+    @image('bag/t05_hui_panel.webp')
+    def test_compose_source_higher(self, main: BagBox):
+        # A shorter text moves the ways to get it up
+        assert main.appear(RUNE_COMPOSE_SOURCE)
+        assert Item.find_ocr(B.OCR_BAG_DETAIL_TITLE.ocr_single_line(main.device.image)) == Item.find(1532001)
+
+
 class TestBoxExchange:
     @image('bag/s03_high_open_b.webp')
     def test_options(self, main: BagBox):

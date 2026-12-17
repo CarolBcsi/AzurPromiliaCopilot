@@ -21,6 +21,7 @@ from assets.combat.potion.asset import USE_CHECK, USE_CLOSE
 from module.base.button import ClickButton
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, DigitCounter, Ocr
+from module.ui.draggable_list import DragList
 from tasks.combat.potion import OCR_USE_NAME, OCR_USE_QUANTITY
 from tasks.grow.keywords import RuneRecipe
 from tasks.item.icon import SCALE_BAG, ItemIcon
@@ -55,12 +56,13 @@ SUB_TAB_MATERIAL = 32
 OCR_BOX_TITLE = Ocr((440, 138, 760, 172), name='OCR_BOX_TITLE')
 OCR_BOX_TITLE_AREA = ClickButton((440, 138, 760, 172), name='OCR_BOX_TITLE_AREA')
 OCR_BOX_OPTIONS = Ocr((585, 222, 1135, 512), name='OCR_BOX_OPTIONS')
-OPTION_LIST = ClickButton((470, 222, 1140, 512), name='OPTION_LIST')
+# Dragged in the gap between the two columns, half a view at a time: a card is fully in view for 186 px of the way, a
+# longer drag could carry a row past it
+OPTION_LIST = DragList('BOX_OPTIONS', area=(470, 222, 1140, 512), direction='down', drag_vector=(0.45, 0.55),
+                       drag_area=(798, 240, 812, 500))
 # A name is taken when its card is fully in view: the card is 35 px above and 69 px below the name's centre
 OPTION_TOP = 222 + 35
 OPTION_BOTTOM = 512 - 69
-OPTION_SWIPE = ((805, 480), (805, 260))
-OPTION_SWIPES = 6
 OCR_BOX_QUANTITY = Digit((700, 540, 910, 566), name='OCR_BOX_QUANTITY')
 OCR_BOX_PICKED = DigitCounter((1100, 162, 1168, 190), name='OCR_BOX_PICKED')
 BOX_PLUS = ClickButton((979, 541, 1003, 565), name='BOX_PLUS')
@@ -346,6 +348,7 @@ class BagBox(Planner):
             in: Any
             out: the page the box opens
         """
+        self.box_dialog_close()
         self.ui_ensure(page_bag)
         BAG_SUB_TAB.set('material' if box.sub_tab == SUB_TAB_MATERIAL else 'special', main=self)
         if box.sub_tab == SUB_TAB_MATERIAL:
@@ -366,6 +369,17 @@ class BagBox(Planner):
                 continue
         logger.warning(f'{box.cn} did not open')
         return ''
+
+    def box_dialog_close(self):
+        """Close 礼包兑换 or the use dialog left open by a run cut short"""
+        for _ in self.loop(timeout=15):
+            if self.appear(BOX_EXCHANGE_CHECK):
+                self.appear_then_click(BOX_EXCHANGE_CLOSE, interval=2)
+                continue
+            if self.appear(USE_CHECK):
+                self.appear_then_click(USE_CLOSE, interval=2)
+                continue
+            break
 
     def icon_cell(self, box):
         """
@@ -390,10 +404,10 @@ class BagBox(Planner):
 
     def option_find(self, choice):
         """
-        Scroll the options of 礼包兑换 to the one of the choice.
+        Drag the options of 礼包兑换 to the one of the choice.
 
         Returns:
-            ClickButton | None: Its name, fully in view
+            ClickButton | None: Its name, its card fully in view
 
         Pages:
             in: BOX_EXCHANGE_CHECK
@@ -401,17 +415,22 @@ class BagBox(Planner):
         target = content_keyword(choice.item)
         candidates = [k for k in (content_keyword(c[:2]) for c in choice.box.contents) if k is not None]
         classes = list({type(k) for k in candidates})
-        for direction in (1, -1):
-            for _ in range(OPTION_SWIPES):
-                self.wait_until_stable(OPTION_LIST)
-                for result in OCR_BOX_OPTIONS.matched_ocr(self.device.image, classes, candidates=candidates):
-                    y = (result.box[1] + result.box[3]) // 2
-                    if result.matched_keyword == target and OPTION_TOP <= y <= OPTION_BOTTOM:
-                        return result.button
-                start, end = OPTION_SWIPE if direction > 0 else OPTION_SWIPE[::-1]
-                self.device.swipe(start, end)
-        logger.warning(f'Option {target} not found')
-        return None
+
+        def find():
+            for result in OCR_BOX_OPTIONS.matched_ocr(self.device.image, classes, candidates=candidates):
+                y = (result.box[1] + result.box[3]) // 2
+                if result.matched_keyword == target and OPTION_TOP <= y <= OPTION_BOTTOM:
+                    return result.button
+            return None
+
+        self.wait_until_stable(OPTION_LIST.button)
+        button = OPTION_LIST.insight(self, find)
+        if button is None:
+            # Opened elsewhere than at the top
+            button = OPTION_LIST.insight(self, find, forward=False)
+        if button is None:
+            logger.warning(f'Option {target} not found')
+        return button
 
     def box_select(self, choice):
         """
@@ -603,6 +622,7 @@ class BagBox(Planner):
             if self.appear_then_click(RUNE_COMPOSE_SOURCE, interval=3):
                 continue
         else:
+            logger.warning(f'星赐合成 of {item_text(item)} did not open')
             return 0
         self.wait_until_stable(OCR_COMPOSE_TITLE_AREA)
         recipe = RuneRecipe.find(item[1])
@@ -673,17 +693,19 @@ class BagBox(Planner):
         logger.attr('BoxOpen', opens or 'nothing')
         logger.attr('RuneCraft', makes or 'nothing')
 
-        self.ui_ensure(page_bag)
+        # The plan's stock follows each box and each rune at once: a run cut short and run again does not open the
+        # same boxes twice
         for choice in choices:
             opened = self.box_open(choice)
             if opened and plan is not None:
+                choice.amount = choice.amount * opened // choice.count
                 choice.count = opened
                 plan_opened(plan.stock, choice)
+                plan_save(self.config, plan)
         for item, count in crafts.items():
             made = self.rune_craft(item, count)
             if made and plan is not None:
                 plan_crafted(plan.stock, item, made)
-        if plan is not None:
-            plan_save(self.config, plan)
+                plan_save(self.config, plan)
         self.ui_goto_main()
         self.config.task_delay(server_update=True)
