@@ -30,6 +30,8 @@ from tasks.combat.technique import CombatTechnique
 OCR_OBJECTIVE = Ocr((24, 108, 640, 134), name='OCR_OBJECTIVE')
 # A look reads the line at most this often, the steps last seconds
 OBJECTIVE_READ_EVERY = 1.0
+# ... and while a dodge / parry step waits for the enemy's wind-up
+OBJECTIVE_READ_REACT = 6.0
 # The first characters of a line that name its step
 STEP_CHARS = 10
 PROGRESS = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
@@ -191,7 +193,13 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             Objective | None: The step now
         """
         now = time.time()
-        if now - self._objective_read_at < OBJECTIVE_READ_EVERY:
+        every = OBJECTIVE_READ_EVERY
+        if self.objective is not None:
+            action = objective_action(self.objective.text)
+            if action is not None and action.move == 'react':
+                # Waiting for a wind-up: a read of the line takes 0.3-1 s, the ring shows for ~0.5 s
+                every = OBJECTIVE_READ_REACT
+        if now - self._objective_read_at < every:
             return self.objective
         self._objective_read_at = now
         if not self.match_white(OBJECTIVE_CHECK):
