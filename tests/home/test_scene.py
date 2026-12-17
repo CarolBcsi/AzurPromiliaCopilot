@@ -149,6 +149,7 @@ class TestBuildSkip:
         home.scene_enter = lambda: entered.append(True)
         home.scene_leave = lambda: None
         home.build_fields = lambda count: 0
+        home.build_buildings = lambda: 0
         home.build()
         assert entered and not memory.full
 

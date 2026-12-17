@@ -14,11 +14,14 @@ from tasks.home.farm import HomeFarm
 from tasks.home.feed import HomeFeed
 from tasks.home.forge import HomeForge
 from tasks.home.hatch import HomeHatch
-from tasks.home.labour import HomeLabour
+from tasks.home.labour import HomeLabour, labour_day
 from tasks.home.mill import HomeMill
 from tasks.home.order import HomeOrder
 from tasks.home.produce import HomeProduce
+from tasks.home.ranch import HomeRanch
 from tasks.home.scene import HomeExpand
+from tasks.home.tech import HomeTech
+from tasks.home.totem import HomeTotem
 
 # A batch ends a little later than its timer
 CHORE_MARGIN = timedelta(minutes=2)
@@ -40,11 +43,13 @@ def chore_delay(config, finish):
         config.task_delay(minute=home_hours(config) * 60, server_update=True)
 
 
-class Home(HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeForge, HomeConstruct, HomeOrder):
+class Home(HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeRanch, HomeForge, HomeConstruct, HomeOrder,
+           HomeTech, HomeTotem):
     @alasio_task('Home')
     def run(self):
         """
-        One trip to the homestead hub: collect, labour, buildings and fields, farm, feed, forge, orders.
+        One trip to the homestead hub: collect, labour, ranch, 心得 and totems, buildings and fields, farm, feed, forge,
+        orders.
         The cooking pot, the hatchery and the production for the orders are tasks of their own (HomeCook, HomeHatch,
         HomeProduce), each back when its batches are done.
         """
@@ -58,11 +63,23 @@ class Home(HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeForge, H
         # free places at once, a full pool once a day for better kibo
         if self.config.HomeLabour.Enable and (self.hub_chips.get('workers', 0) > 0 or self.labour_upgrade_due()):
             self.labour()
+        if self.config.HomeRanch.Enable:
+            self.ranch()
+        # once a game day: the 心得点 of new levels, the totems still on sale
+        today = labour_day()
+        if self.config.HomeTech.Enable and self.config.HomeTech.Day != today:
+            self.tech()
+            self.config.HomeTech.Day = today
+        if self.config.HomeTotem.Buy and self.config.HomeTotem.Day != today:
+            self.totem_buy()
         if self.config.HomeBuild.Enable:
-            # 家园扩建 opens new ground, then the buildings and the fields go on it
+            # 家园扩建 opens new ground, then the buildings and the fields go on it, the totems found and raised
             self.expand()
             self.build()
+            if self.config.HomeTotem.Day != today:
+                self.totem_scene()
             self.construct()
+        self.config.HomeTotem.Day = today
         if self.config.HomeFarm.Enable:
             self.farm()
         if self.config.HomeFeed.Enable and self.feed() > 0:

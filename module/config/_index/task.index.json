@@ -280,6 +280,9 @@
       "HomeBuild": {"file": "home/home_model.py", "cls": "HomeBuild", "task": "Home"},
       "HomeFeed": {"file": "home/home_model.py", "cls": "HomeFeed", "task": "Home"},
       "HomeLabour": {"file": "home/home_model.py", "cls": "HomeLabour", "task": "Home"},
+      "HomeRanch": {"file": "home/home_model.py", "cls": "HomeRanch", "task": "Home"},
+      "HomeTech": {"file": "home/home_model.py", "cls": "HomeTech", "task": "Home"},
+      "HomeTotem": {"file": "home/home_model.py", "cls": "HomeTotem", "task": "Home"},
       "HomeForge": {"file": "home/home_model.py", "cls": "HomeForge", "task": "Home"},
       "HomeOrder": {"file": "home/home_model.py", "cls": "HomeOrder", "task": "Home"}
     },

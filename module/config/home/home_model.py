@@ -127,6 +127,23 @@ class HomeLabour(a.GroupBase):
     UpgradeDay: str = ''
 
 
+class HomeRanch(a.GroupBase):
+    Enable: bool = True
+
+
+class HomeTech(a.GroupBase):
+    Enable: bool = True
+    Day: str = ''
+
+
+class HomeTotem(a.GroupBase):
+    Buy: bool = True
+    Upgrade: bool = False
+    CoinReserve: e.Annotated[int, m.Meta(ge=0, le=99999999)] = 300000
+    MaxCost: e.Annotated[int, m.Meta(ge=0, le=99999999)] = 200000
+    Day: str = ''
+
+
 class HomeForge(a.GroupBase):
     Enable: bool = True
     WeeklyTarget: e.Annotated[int, m.Meta(ge=0, le=20)] = 5
