@@ -46,21 +46,21 @@ class TestPresetApplyTool:
         cfg = Config('template', task='PresetApply')
         cfg.PresetApply.Profile = 'casual'
         cfg.PresetApply.DryRun = True
-        assert cfg.cross_get('Dungeon', 'Scheduler', 'Enable') is False
+        assert cfg.cross_get('Chest', 'Scheduler', 'Enable') is False
 
         with logger.mock_capture_writer() as capture:
             diff = PresetApply(config=cfg).run()
 
         output = capture.concat()
-        assert 'Dungeon.Scheduler.Enable' in diff
-        assert diff['Dungeon.Scheduler.Enable'] == {'old': False, 'new': True}
+        assert diff['Chest.Scheduler.Enable'] == {'old': False, 'new': True}
         # Config must remain completely untouched in DryRun mode
-        assert cfg.cross_get('Dungeon', 'Scheduler', 'Enable') is False
-        assert cfg.cross_get('Weekly', 'Scheduler', 'Enable') is False
-        # Tool card log must show Chinese summary, preview notice, diff keys, and safety reminder
+        assert cfg.cross_get('Chest', 'Scheduler', 'Enable') is False
+        assert cfg.cross_get('Chest', 'Chest', 'DailyOnly') is False
+        # Tool card log must show Chinese summary, preview notice, diff keys, the Grow hint and safety reminder
         assert '佛系清日常' in output
         assert '仅预览' in output
-        assert 'Dungeon.Scheduler.Enable' in output
+        assert 'Chest.Scheduler.Enable' in output
+        assert '养成默认关闭' in output
         assert '未改动设备连接' in output
 
     def test_live_apply_profiles_and_idempotent_rerun(self):
@@ -75,9 +75,7 @@ class TestPresetApplyTool:
         assert '已正式生效' in output
         for task in CASUAL_TASKS:
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is True
-        for task in (
-            'HomeProduce', 'Explore', 'WorldExplore', 'Chest', 'Gather', 'Stroll', 'KiboCatch', 'WorldFight'
-        ):
+        for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll', 'KiboCatch', 'WorldFight'):
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False
 
         # Re-running the same profile produces 0 changes and logs an up-to-date message
@@ -90,11 +88,10 @@ class TestPresetApplyTool:
         cfg.PresetApply.Profile = 'full_auto'
         diff_full = PresetApply(config=cfg).run()
         assert set(diff_full.keys()) == {
-            'HomeProduce.Scheduler.Enable',
             'Explore.Scheduler.Enable',
             'WorldExplore.Scheduler.Enable',
-            'Chest.Scheduler.Enable',
             'Gather.Scheduler.Enable',
+            'Chest.Chest.DailyOnly',
         }
         for task in FULL_AUTO_TASKS:
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is True
@@ -122,9 +119,7 @@ class TestPresetApplyTool:
             diff_down = PresetApply(config=cfg).run()
         down_output = capture.concat()
         assert '关闭任务' in down_output
-        for task in (
-            'HomeProduce', 'Explore', 'WorldExplore', 'Chest', 'Gather', 'Stroll', 'KiboCatch', 'WorldFight'
-        ):
+        for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll', 'KiboCatch', 'WorldFight'):
             assert diff_down[f'{task}.Scheduler.Enable'] == {'old': True, 'new': False}
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False
 

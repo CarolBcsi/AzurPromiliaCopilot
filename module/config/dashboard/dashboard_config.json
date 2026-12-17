@@ -585,6 +585,35 @@
         "ge": 0
       }
     },
+    "KiboBoxFill": {
+      "_info": {"group": "KiboBoxFill", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#c79bd8"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "KiboBoxFill",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "KiboBoxFill",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "KiboBoxFill",
+        "arg": "Total",
+        "i18ngroup": "DashboardDynamicTotal",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
     "KiboShell": {
       "_info": {"group": "KiboShell", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#f2a7c3"},
       "Time": {

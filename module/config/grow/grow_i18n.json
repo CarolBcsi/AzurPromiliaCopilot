@@ -111,6 +111,66 @@
       }
     }
   },
+  "BagBox": {
+    "_info": {
+      "zh-CN": {
+        "name": "开礼盒",
+        "help": "每天打开背包里的礼盒：随机礼包、固定礼包直接全部打开；自选礼盒（星赐启辉礼盒、首领星赐秘礼、清光灵粹礼盒、曦光回响礼盒、恒光之蛋·自选、源金果）只按养成规划打开——当前编队缺什么选什么，其次是下一队、奇波规划。背包里已有的、能用多余星赐合成的不开盒。没有规划需要的自选礼盒一直留着（旅伴邀约、装备自选箱从不打开）。在养成规划之后运行"
+      },
+      "en-US": {
+        "name": "Open Boxes",
+        "help": "Opens the boxes in the bag every day: random and fixed boxes all at once; select boxes (星赐启辉礼盒, 首领星赐秘礼, 清光灵粹礼盒, 曦光回响礼盒, 恒光之蛋·自选, 源金果) only by the growth plan: what the current team lacks is picked, then the next team, then the kibo plan. Nothing is opened for what the bag already has or what spare runes can make. Select boxes no plan needs stay closed (character invitations and gear select boxes are never opened). Runs after the growth plan"
+      }
+    },
+    "Random": {
+      "zh-CN": {
+        "name": "打开随机/固定礼包",
+        "help": "随机礼包、固定礼包、未开封的记忆：全部打开"
+      },
+      "en-US": {
+        "name": "Open Random / Fixed Boxes",
+        "help": "Random boxes, fixed boxes and the unopened memories: open all of them"
+      }
+    },
+    "Select": {
+      "zh-CN": {
+        "name": "自选礼盒",
+        "help": "按规划：每缺一件就开一个，选缺的那件；不打开：全部留着",
+        "option_i18n": {
+          "plan": "按规划",
+          "never": "不打开"
+        }
+      },
+      "en-US": {
+        "name": "Select Boxes",
+        "help": "By plan: one box per item the plans lack, that item is picked. Never: keep them all",
+        "option_i18n": {
+          "plan": "By plan",
+          "never": "Never"
+        }
+      }
+    },
+    "NextTeam": {
+      "zh-CN": {
+        "name": "也算下一队",
+        "help": "编队设置规划的其他小队里、养成规划没有培养的角色，排在当前编队之后（会读取他们的星赐和装备）"
+      },
+      "en-US": {
+        "name": "Include the Next Team",
+        "help": "The members of the other squads planned by Team Setup that the growth plan does not raise come after the current team (their 星赐 and gear are read)"
+      }
+    },
+    "RuneCraft": {
+      "zh-CN": {
+        "name": "星赐合成",
+        "help": "用没人需要的低阶星赐合成规划缺的星赐，比开盒优先"
+      },
+      "en-US": {
+        "name": "星赐 Synthesis",
+        "help": "Make the runes the plans lack from lower runes nobody needs, before opening a box for them"
+      }
+    }
+  },
   "Planner": {
     "_info": {
       "zh-CN": {

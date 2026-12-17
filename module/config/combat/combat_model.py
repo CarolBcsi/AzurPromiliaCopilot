@@ -103,7 +103,7 @@ class DungeonWeekMaterial(a.DashboardAmount):
     ServerUpdate: LITERAL_DungeonWeekWeapon_ServerUpdate = 'weekday1-04:00'
 
 
-class SchedulerWeekly(a.Future1weekMixin, a.Scheduler):
+class SchedulerWeekly(a.Future1weekMixin, a.SchedulerEnable):
     ServerUpdate: LITERAL_DungeonWeekWeapon_ServerUpdate = 'weekday1-04:00'
 
 

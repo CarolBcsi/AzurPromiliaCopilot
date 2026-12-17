@@ -70,8 +70,10 @@ class LabourTagOcr(Ocr):
 
 # 耕作小屋, a tab of its own beside the building list
 FARM_HOUSE = 2017
-# Zero-requirement / instant-recipe stations (工作台, 磨坊): excluded from mandatory staffing demand so kibos
-# are not wasted burning satiety on stations that do not need a worker
+# Stations that produce without a kibo (products.isNeedPet false) and gain nothing worth a place of the pool from one
+# (工作台, 磨坊): not counted in the demand. A kibo only shortens the time (home_labor_efficiency.TimeReduct); the mill
+# is not limited by time (a full queue of 4 x 100 flours is done in 7-20 min, HomeMill comes back hours later, crops and
+# satiety limit it), and the game sends a spare 手工 kibo of the pool there by itself (自由派驻, 49% seen live)
 SKIP_LABOUR_BUILDINGS = frozenset({1000, 2014})
 _LABOUR_PRIORITY_RANK = {labor: idx for idx, labor in enumerate(UPGRADE_ORDER)}
 

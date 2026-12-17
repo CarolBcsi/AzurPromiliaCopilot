@@ -1,6 +1,6 @@
 Dungeon:
   groups:
-    Scheduler: SchedulerU04
+    Scheduler: SchedulerEnableU04
     Dungeon:
     DungeonRunsToday:
     DungeonLossesToday:
@@ -31,7 +31,7 @@ Weekly:
 
 Crisis:
   groups:
-    Scheduler: SchedulerU04
+    Scheduler: SchedulerEnableU04
     Crisis:
     CrisisRunsToday:
   displays:

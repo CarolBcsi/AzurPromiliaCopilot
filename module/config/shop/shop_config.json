@@ -192,8 +192,9 @@
         "group": "Scheduler",
         "arg": "Enable",
         "cls": "SchedulerSpecialExchange",
+        "i18ngroup": "SchedulerEnable",
         "dt": "enable",
-        "value": false,
+        "value": true,
         "option": ["true", "false"]
       },
       "NextRun": {

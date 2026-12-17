@@ -1,0 +1,304 @@
+"""
+What the bag boxes become (开礼盒): the decision from the game data and the plans, no device here.
+
+A player opens the random and fixed boxes as they come, and keeps a select box (自选礼盒) until they know what they
+want from it: the choice is final. So here:
+- 随机礼包 / 固定礼包 (and the 未开封的记忆): opened, all of them.
+- 自选礼包 (星赐启辉礼盒, 首领星赐秘礼, 清光灵粹礼盒, 曦光回响礼盒, 恒光之蛋·自选, 源金果 ...): one box per unit that a
+  plan is short of, the content picked is that item. The wants come in this order:
+  1. the growth plan of the current team (Planner, config/<config>.planner.json, its needs in its order),
+  2. the next team (the squads TeamSet planned whose members the Planner does not raise), read by the task,
+  3. the kibo plan (KiboPlanner, config/<config>.kibo_planner.json): the items its goals lack (回响 of the build),
+     the eggs it ranks (恒光之蛋·自选), the DNA fruits of its goals (源金果).
+  A want is met from what the bag holds first, then by making it from runes nobody needs (星赐合成, RuneRecipe),
+  then from a box; nothing is opened for an item the bag holds or can make from spare runes. A box no plan wants
+  anything of stays closed: 旅伴邀约 (a character), the gear 自选箱, the 特别记忆礼盒 of BattlePass, and the rune
+  boxes beyond the plans keep their value for later characters.
+- No box of the client grows with the account (the contents are fixed rows of giftBagReward and the drop table, no
+  level scaling), so nothing is kept back for that.
+"""
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Tuple
+
+from tasks.bag.keywords import GiftBox
+from tasks.grow.keywords import RuneRecipe
+from tasks.item.keywords import Item
+from tasks.planner.model import item_text
+
+# Content tables of select boxes whose choice the plans never ask for: left for the player
+CHOICE_TABLES = ('common_item', 'pet_egg')
+
+
+@dataclass
+class Want:
+    """An amount of an item a plan is short of"""
+    item: tuple
+    amount: int
+    # Who wants it, for the log: '兰香子 star', 'kibo 拱拱'
+    owner: str
+
+
+@dataclass
+class Choice:
+    """Boxes to open"""
+    box: GiftBox
+    count: int
+    # (table, id) to pick in a select box, None for the others
+    item: Optional[tuple] = None
+    # Amount of the item the boxes give
+    amount: int = 0
+    # Wants it serves
+    owners: List[str] = field(default_factory=list)
+
+    @property
+    def text(self):
+        if self.item is None:
+            return f'{self.box.cn} x{self.count}'
+        return f'{self.box.cn} x{self.count} -> {item_text(self.item)} x{self.amount} for {", ".join(self.owners)}'
+
+
+def box_value(box):
+    """Quality of a box, the lowest one is opened first when several give the same item"""
+    item = Item.find_or_none(box.id)
+    return item.quality if item is not None else 0
+
+
+def offers(boxes):
+    """
+    Args:
+        boxes (dict[GiftBox, int]): Select boxes in the bag
+
+    Returns:
+        dict[tuple, list[tuple[GiftBox, int]]]: Item -> (box, amount one box gives), the cheapest box first
+    """
+    out = {}
+    for box in sorted(boxes, key=lambda b: (box_value(b), b.id)):
+        if box.kind != 'select' or boxes[box] <= 0:
+            continue
+        for table, ident, amount in box.contents:
+            if table in CHOICE_TABLES:
+                out.setdefault((table, ident), []).append((box, amount or 1))
+    return out
+
+
+class Ledger:
+    """What the bag holds while the wants are served: items, boxes, and what was decided"""
+
+    def __init__(self, stock, boxes):
+        """
+        Args:
+            stock (dict[tuple, int]): Item -> amount owned, the boxes left out
+            boxes (dict[GiftBox, int]): Select boxes -> count
+        """
+        self.left = {k: v for k, v in stock.items() if v > 0}
+        # 星赐合成 is reached from the item panel of the rune in the bag: only a rune the bag shows can be made
+        self.visible = set(self.left)
+        self.boxes = {b: n for b, n in boxes.items() if n > 0}
+        self.offers = offers(self.boxes)
+        # (box, item) -> [count, amount, owners]
+        self.opens: Dict[tuple, list] = {}
+        # Item -> runes made, in the order they are made (materials first)
+        self.crafts: Dict[tuple, int] = {}
+
+    def copy(self):
+        new = Ledger.__new__(Ledger)
+        new.left = dict(self.left)
+        new.visible = self.visible
+        new.boxes = dict(self.boxes)
+        new.offers = self.offers
+        new.opens = {k: list(v[:2]) + [list(v[2])] for k, v in self.opens.items()}
+        new.crafts = dict(self.crafts)
+        return new
+
+    def update(self, other):
+        self.left, self.boxes, self.opens, self.crafts = other.left, other.boxes, other.opens, other.crafts
+
+    def direct(self, item, amount):
+        used = min(self.left.get(item, 0), amount)
+        if used:
+            self.left[item] -= used
+        return used
+
+    def from_boxes(self, item, amount, owner):
+        got = 0
+        for box, each in self.offers.get(item, ()):
+            have = self.boxes.get(box, 0)
+            if have <= 0:
+                continue
+            count = min(have, -(-(amount - got) // each))
+            self.boxes[box] = have - count
+            gained = count * each
+            row = self.opens.setdefault((box, item), [0, 0, []])
+            row[0] += count
+            row[1] += gained
+            if owner not in row[2]:
+                row[2].append(owner)
+            if got + gained > amount:
+                self.left[item] = self.left.get(item, 0) + got + gained - amount
+                return amount
+            got += gained
+            if got >= amount:
+                break
+        return got
+
+    def take(self, item, amount, owner, boxes, craft=True, stack=()):
+        """
+        Take up to `amount` of `item`: the bag, then the boxes if `boxes`, then make it (星赐合成) from materials
+        taken the same way.
+
+        Returns:
+            int: Amount taken
+        """
+        got = self.direct(item, amount)
+        if got < amount and boxes:
+            got += self.from_boxes(item, amount - got, owner)
+        if got >= amount or item[0] != 'common_item':
+            return got
+        recipe = RuneRecipe.find_or_none(item[1])
+        if not craft or recipe is None or not recipe.materials or item[1] in stack or (
+                item not in self.visible and item not in self.crafts):
+            return got
+        while got < amount:
+            trial = self.copy()
+            if not all(trial.take((t, i), n, owner, boxes, craft, stack + (item[1],)) >= n
+                       for t, i, n in recipe.materials if n):
+                break
+            trial.crafts[item] = trial.crafts.get(item, 0) + 1
+            self.update(trial)
+            got += 1
+        return got
+
+    def choices(self):
+        return [Choice(box=box, count=count, item=item, amount=amount, owners=owners)
+                for (box, item), (count, amount, owners) in self.opens.items()]
+
+
+def serve(wants, stock, boxes, craft=True):
+    """
+    Serve the wants in their order: everyone from the bag first, then what is still short by making it from spare
+    runes, then from select boxes (and making it from runes the boxes give when no box gives it).
+
+    Args:
+        wants (list[Want]): In the order they are served
+        stock (dict[tuple, int]): Item -> amount owned (the select boxes left out)
+        boxes (dict[GiftBox, int]): Select boxes -> count
+        craft (bool): Make runes from runes (星赐合成), False to take them from boxes only
+
+    Returns:
+        tuple[list[Choice], dict[tuple, int], dict[tuple, int]]: Boxes to open, runes to make (item -> count),
+            what each want is still short of (item -> amount)
+    """
+    ledger = Ledger(stock, boxes)
+    short = []
+    for want in wants:
+        left = want.amount - ledger.direct(want.item, want.amount)
+        short.append(left)
+    for index, want in enumerate(wants):
+        if short[index] > 0:
+            short[index] -= ledger.take(want.item, short[index], want.owner, boxes=False, craft=craft)
+    for index, want in enumerate(wants):
+        if short[index] > 0:
+            short[index] -= ledger.take(want.item, short[index], want.owner, boxes=True, craft=craft)
+    rest = {}
+    for want, left in zip(wants, short):
+        if left > 0:
+            rest[want.item] = rest.get(want.item, 0) + left
+    return ledger.choices(), ledger.crafts, rest
+
+
+def plan_wants(plan, owner_suffix=''):
+    """
+    Args:
+        plan (Plan): The growth plan
+
+    Returns:
+        list[Want]: Its needs in their order
+    """
+    return [Want(item=need.item, amount=need.amount, owner=f'{need.owner} {need.part}{owner_suffix}')
+            for need in plan.needs if need.amount > 0]
+
+
+def kibo_wants(kplan, select_eggs=()):
+    """
+    What the kibo plan lacks that a select box can give.
+
+    Args:
+        kplan (KiboPlan):
+        select_eggs (iterable[int]): The eggs of 恒光之蛋·自选
+
+    Returns:
+        list[Want]: The goals in their order: their items still short, the DNA fruit of their factors; then the
+            eggs the plan ranks, the highest first
+    """
+    from tasks.kibo.keywords import KiboDna
+    short = {row.item: row.short for row in kplan.rows if row.short > 0}
+    wants = []
+    for goal in kplan.goals:
+        if goal.remaining <= 0:
+            continue
+        for item in goal.needs:
+            amount = min(short.get(item, 0), goal.needs[item])
+            if amount > 0:
+                short[item] -= amount
+                wants.append(Want(item=item, amount=amount, owner=f'kibo {goal.species_name}'))
+        for dna_id in goal.dna_ids:
+            dna = KiboDna.instances.get(dna_id)
+            if dna is not None and dna.fruit_item:
+                wants.append(Want(item=('common_item', dna.fruit_item), amount=goal.remaining,
+                                  owner=f'kibo {goal.species_name} {dna.cn}'))
+    eggs = set(select_eggs)
+    for egg, bonus in sorted(kplan.egg_priority.items(), key=lambda kv: -kv[1]):
+        if egg in eggs and bonus > 0:
+            wants.append(Want(item=('pet_egg', egg), amount=1, owner='kibo egg'))
+    return wants
+
+
+def open_all(boxes):
+    """
+    Args:
+        boxes (dict[GiftBox, int]): Boxes in the bag
+
+    Returns:
+        list[Choice]: The random and fixed ones, all of them
+    """
+    return [Choice(box=box, count=count) for box, count in boxes.items()
+            if box.kind in ('random', 'fixed') and count > 0]
+
+
+def plan_stock(stock) -> Dict[tuple, int]:
+    """The stock of a plan without the boxes in it (the Planner counts the 星赐 boxes as stock)"""
+    return {item: n for item, n in stock.items() if not (item[0] == 'common_item' and item[1] in GiftBox.instances)}
+
+
+def plan_opened(stock, choice: Choice):
+    """Count opened boxes in a plan's stock: the boxes gone, the items there"""
+    key = ('common_item', choice.box.id)
+    if key in stock:
+        stock[key] = max(stock[key] - choice.count, 0)
+    if choice.item is not None:
+        stock[choice.item] = stock.get(choice.item, 0) + choice.amount
+
+
+def plan_crafted(stock, item, count):
+    """Count made runes in a plan's stock: the materials gone, the runes there"""
+    recipe = RuneRecipe.find_or_none(item[1])
+    if recipe is None:
+        return
+    for table, ident, amount in recipe.materials:
+        key = (table, ident)
+        stock[key] = max(stock.get(key, 0) - amount * count, 0)
+    stock[item] = stock.get(item, 0) + count
+
+
+def stock_boxes(stock) -> Dict[GiftBox, int]:
+    """The boxes a plan's stock counts"""
+    out = {}
+    for (table, ident), n in stock.items():
+        box = GiftBox.instances.get(ident) if table == 'common_item' else None
+        if box is not None and n > 0:
+            out[box] = n
+    return out
+
+
+def describe(choices: List[Choice], crafts: Dict[tuple, int]) -> Tuple[List[str], List[str]]:
+    return [c.text for c in choices], [f'{item_text(i)} x{n}' for i, n in crafts.items()]

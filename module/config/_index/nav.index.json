@@ -407,6 +407,13 @@
         "en-US": "Custom Character 4"
       }
     },
+    "card-BagBox-BagBox": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "开礼盒",
+        "en-US": "Open Boxes"
+      }
+    },
     "card-KiboPlanner-KiboPlanner": {
       "scheduler": true,
       "i18n": {

@@ -42,7 +42,7 @@ HomeMill:
 
 HomeProduce:
   groups:
-    Scheduler: SchedulerU04
+    Scheduler: SchedulerEnableU04
     HomeProduce:
   displays:
     - [ HomeProduce, Scheduler ]
