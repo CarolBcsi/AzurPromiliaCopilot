@@ -344,11 +344,12 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         self._field_switch.reset()
         return True
 
-    def field_leave_combat(self, seconds=40, clear_frames=3):
+    def field_leave_combat(self, seconds=40, clear_frames=3, *, check_challenge=False):
         """
         Out of a fight of the field before any menu: menus do not open in combat (交战状态下无法进行该操作, live
         12-18 after 编队; 12-15 MENU_GOTO_TEAM tapped until GameTooManyClickError). Run back until no enemy bar, no
-        auto battle and no combo counter for `clear_frames` screenshots.
+        auto battle and no combo counter for `clear_frames` screenshots. After a blocked menu entry, also
+        check for an active world challenge: the enemies can all be behind the camera.
 
         Returns:
             bool: If out of the fight
@@ -358,8 +359,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             out: page_main
         """
         from assets.combat.finish.asset import DEFEAT_CHECK, DEFEAT_REVIVE
+        from assets.explore.asset import MG_SUBMAP_CHALLENGE_CHECK, MG_SUBMAP_RESTART
+        from module.base.button import get_button
         from tasks.combat import enemy
-        clear = 0
+        clear = retreats = 0
         timeout = Timer(seconds).start()
         for _ in self.loop(skip_first=False):
             if timeout.reached():
@@ -375,10 +378,25 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     continue
                 clear = 0
                 continue
-            if enemy.enemy_bars(self.device.image) or self.is_auto_fighting() or self.is_combo():
+            fighting = enemy.enemy_bars(self.device.image) or self.is_auto_fighting() or self.is_combo()
+            # The restart link is lower when a second objective is present. Never press it.
+            challenge = (check_challenge and self.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.75)
+                         and get_button(MG_SUBMAP_RESTART).match_template(
+                             self.device.image, search=(16, 282, 140, 372), similarity=0.70))
+            if fighting or challenge:
                 clear = 0
                 self.control_release()
-                self.field_retreat()
+                # Backing into a cliff can keep the fight going indefinitely. Try a new heading
+                # after two runs, giving each one enough time to get clear of a pursuing enemy.
+                if retreats < 2 and fighting:
+                    self.field_retreat()
+                elif retreats < 2:
+                    self.joystick_hold(dx=0, dy=-JOYSTICK_RADIUS, duration=FIELD_RETREAT_RUN)
+                else:
+                    directions = ((1, 0), (0, -1), (-1, 0))
+                    dx, dy = directions[(retreats // 2 - 1) % len(directions)]
+                    self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=dy * JOYSTICK_RADIUS, duration=FIELD_RETREAT_RUN)
+                retreats += 1
                 continue
             clear += 1
             if clear >= clear_frames:
