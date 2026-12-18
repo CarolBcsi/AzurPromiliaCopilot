@@ -92,7 +92,7 @@ def card_quantity(x):
 class AffinityRecord:
     """
     config/<config>.affinity.json: what the last runs read, for the plans of the next ones
-        heroes: {hero id: {"exp": affinity, "day": game day it was read}}
+        heroes: {hero id: {"exp": affinity, "day": game day it was read, "left": gifts it still takes that day}}
         stock: {gift id: count}, the cards of the last gift panel
         day / given / refused: gifts given on that game day, all characters, and if the game refused one
         full: game day of the last pass over the whole roster
@@ -148,7 +148,12 @@ class AffinityRecord:
         return 0 if self.refused else None
 
     def states(self):
-        return {hero: HeroState(hero, exp=int(row.get('exp', -1))) for hero, row in self.heroes.items()}
+        out = {}
+        for hero, row in self.heroes.items():
+            # gifts it takes today, read on its panel today
+            slots = int(row.get('left', GIFTS_PER_CHARACTER)) if row.get('day') == self.day else GIFTS_PER_CHARACTER
+            out[hero] = HeroState(hero, exp=int(row.get('exp', -1)), slots=slots)
+        return out
 
 
 class Affinity(ShinyShop, PlannerScan):
@@ -465,7 +470,7 @@ class Affinity(ShinyShop, PlannerScan):
                 logger.warning(f'{hero.cn}: affinity +{after - before}, the data says +{expected}')
         if after >= 0:
             state.exp = after
-            record.heroes[state.hero] = {'exp': after, 'day': record.day}
+            record.heroes[state.hero] = {'exp': after, 'day': record.day, 'left': max(state.slots, 0)}
         self.affinity_exit()
         return given
 
