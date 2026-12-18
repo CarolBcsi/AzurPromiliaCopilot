@@ -157,6 +157,29 @@ def kibo_taken(state: dict, slot: int) -> List[str]:
             for k in (squad or {}).values() if k]
 
 
+def abyss_second_team(config_name: str, now=None) -> List[str]:
+    """
+    The second team of 日渡尘影's two (TeamSet.team_two) while 汐变圜影 is open to the account: Abyss entered it
+    (team file combat.abyss.tide) and a rotation runs now. [] otherwise.
+    """
+    from tasks.abyss.keywords import AbyssRotation
+    abyss = (team_file(config_name).load().get('combat') or {}).get('abyss') or {}
+    names = abyss.get('names') or []
+    if not abyss.get('tide') or len(names) < 2 or AbyssRotation.current(now) is None:
+        return []
+    return [n for n in names[1] if n]
+
+
+def abyss_tide_open(config_name: str, rotation: int) -> None:
+    """Remember that 汐变圜影 opened to the account (its rotation id), for the Planner's focus on the second team"""
+    f = team_file(config_name)
+    state = f.load()
+    abyss = state.setdefault('combat', {}).setdefault('abyss', {})
+    if abyss.get('tide') != rotation:
+        abyss['tide'] = rotation
+        f.save(state)
+
+
 def resolve_kibo_name(text: str) -> str:
     """The kibo species a name label reads as: exact or one wrong character, '' for none (家园中, a blank)."""
     text = (text or '').strip()
@@ -879,7 +902,7 @@ class TeamSet(World):
                 second = list((state.get('combat') or {}).get('names') or [])
                 if not set(second) & set(names):
                     result = (first, slot, names, second)
-                    state.setdefault('combat', {})['abyss'] = {'first': first, 'names': [names, second]}
+                    state.setdefault('combat', {}).setdefault('abyss', {}).update(first=first, names=[names, second])
         if result is None:
             logger.warning(f'No two teams without a common member (active squad {active}, combat preset {slot})')
         state['time'] = int(time.time())

@@ -1702,6 +1702,10 @@ class Abyss(AbyssUI):
                 'mode': mode.id, 'entered': False, 'stars': None,
                 'cleared_last': False, 'skipped_floors': [], 'reason': 'locked',
             }
+        if mode.rotating:
+            from tasks.tool.team import abyss_tide_open
+            rotation = mode.rotation(now)
+            abyss_tide_open(self.config.config_name, rotation.id if rotation is not None else 0)
         if mode.teams >= 2 and self.config.Abyss.Teams == 'auto' and self.abyss_pair is None:
             # Open: the two teams are planned on 编队, then back to the mode
             self.abyss_pair_plan()
