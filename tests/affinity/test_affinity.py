@@ -145,3 +145,57 @@ class TestRoster:
     def test_pengpeng(self, main: Affinity):
         # The name font of 芃芃 reads '梵凡' / '梵芃': she was taken for the avatar and skipped (12-18 live)
         assert main.character_name() == '芃芃'
+
+
+class TestJapanese:
+    """JP client (Yostar 1.0.0): 贈りもの, 贈りものだよ！, 今日プレゼントできる回数: 10/10, the same layout"""
+
+    @staticmethod
+    def jp():
+        from module.base.lang import set_game_lang
+        set_game_lang('jp')
+
+    @staticmethod
+    def cn():
+        from module.base.lang import set_game_lang
+        set_game_lang('cn')
+
+    @image('affinity/page_jp.webp')
+    def test_page(self, main: Affinity):
+        try:
+            self.jp()
+            assert main.match_white(AFFINITY_CHECK)
+            assert main.appear(GIFT_OPTION)
+            assert not main.is_gift_panel()
+            # メーツァ Lv7
+            assert exp_of(main) == 33003
+        finally:
+            self.cn()
+
+    @image('affinity/page_jp.webp')
+    def test_page_not_in_cn_mode(self, main: Affinity):
+        self.cn()
+        assert not main.match_white(AFFINITY_CHECK)
+        assert not main.appear(GIFT_OPTION)
+
+    @image('affinity/gift_panel_jp.webp')
+    def test_panel(self, main: Affinity):
+        try:
+            self.jp()
+            assert main.appear(GIFT_PANEL_CHECK)
+            assert main.is_gift_panel()
+            assert left_of(main) == (10, 0, 10)
+            assert cards_of(main) == [('皮革手帐本', 4, True), ('满盛果篮', 23, False), ('红宝虫手帕', 20, False)]
+        finally:
+            self.cn()
+
+    @image('affinity/gift_counter_jp.webp')
+    def test_quantity_bar(self, main: Affinity):
+        try:
+            self.jp()
+            assert main.appear(GIFT_CONFIRM)
+            card = main.gift_cards_read()[0]
+            letter, _, _ = card_quantity(card.x)
+            assert letter.ocr_single_line(main.device.image) == 1
+        finally:
+            self.cn()

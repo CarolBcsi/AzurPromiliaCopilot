@@ -50,7 +50,7 @@ AFFINITY_BADGE_GIFT = ClickButton((135, 425, 210, 490), name='AFFINITY_BADGE_GIF
 # 赠礼: the affinity under the badge and where the next level starts, "12862/16500"
 OCR_AFFINITY_EXP = DigitCounter((118, 488, 228, 507), name='OCR_AFFINITY_EXP')
 # Gift panel: 今日可赠送礼物次数: 7/10
-OCR_GIFTS_LEFT = DigitCounter((1175, 42, 1228, 64), name='OCR_GIFTS_LEFT')
+OCR_GIFTS_LEFT = DigitCounter((1163, 42, 1228, 64), name='OCR_GIFTS_LEFT')
 # Gift panel: the cards, centred in a row, 120 px apart; the icon of the gift is the centre of its card
 GIFT_STRIP = (30, 555, 1250, 660)
 # Screen pixels per source pixel of a gift icon on a card (measured 0.35-0.36)

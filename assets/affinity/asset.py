@@ -19,6 +19,10 @@ AFFINITY_CHECK = Asset(
             frame=2, area=(38, 30, 122, 58), color=(178, 135, 121)
             # source='~172553_a14_row0_aff.webp'
         ),
+        Template(
+            lang='jp', area=(38, 30, 162, 58), search=(20, 15, 182, 73), color=(160, 190, 208)
+            # source='~affinity_2_gift_page.webp'
+        ),
     )
 )
 # Red dot on the affinity level badge, level rewards to claim (tap the badge)
@@ -72,6 +76,10 @@ GIFT_OPTION = Asset(
             area=(840, 374, 975, 398), color=(189, 197, 207)
             # source='~172353_a02_affinity.webp'
         ),
+        Template(
+            lang='jp', area=(840, 374, 988, 398), search=(820, 354, 1008, 418), color=(201, 212, 221)
+            # source='~affinity_2_gift_page.webp'
+        ),
     )
 )
 # 今日可赠送礼物次数, the gift panel is open
@@ -90,6 +98,10 @@ GIFT_PANEL_CHECK = Asset(
         Template(
             frame=3, area=(1030, 44, 1172, 62), color=(215, 203, 178)
             # source='~182452_b01_panel.webp'
+        ),
+        Template(
+            lang='jp', area=(973, 44, 1160, 62), search=(940, 34, 1190, 72), color=(141, 182, 186)
+            # source='~affinity_3_gift_panel.webp'
         ),
     )
 )
