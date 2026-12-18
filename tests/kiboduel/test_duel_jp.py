@@ -85,3 +85,10 @@ class TestDuelJP:
         # キボのロール and 登場スキル CLEAR (the badge 15 px right of where a CN name puts it): 属性相性 and 星脈共鳴 left
         names = [card.name for card in main.lesson_todo()]
         assert names == ['LESSON_ELEMENT_CARD', 'LESSON_RESONANCE_CARD']
+
+    @image('kiboduel/jp_duel_victory_challenge.webp')
+    def test_victory_challenge(self, main: KiboDuel):
+        # DUEL VICTORY of 芽吹の谷 I: 再挑戦 / 挑戦を終了 in a smaller font than a lesson's
+        from assets.kiboduel.asset import DUEL_VICTORY, DUEL_VICTORY_EXIT
+        assert main.appear(DUEL_VICTORY)
+        assert jp_only(main, DUEL_VICTORY_EXIT)

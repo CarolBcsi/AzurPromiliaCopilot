@@ -434,6 +434,10 @@ DUEL_VICTORY_EXIT = Asset(
             lang='jp', area=(972, 658, 1072, 678), color=(137, 136, 137)
             # source='~jp_duel_victory.webp'
         ),
+        Template(
+            lang='jp', frame=2, area=(1079, 657, 1155, 676), color=(106, 107, 109)
+            # source='~jp_duel_victory2.webp'
+        ),
     )
 )
 # The chest of 入门训练 glowing gold, its reward can be claimed
