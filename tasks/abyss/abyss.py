@@ -1346,15 +1346,48 @@ class AbyssUI(Combat):
 
     # (first preset, second preset) of the two teams TeamSet planned for this run, None before
     abyss_pair = None
-    # The planned pair was put on a stage in this run
-    abyss_pair_applied = False
+    # Members of the two planned teams, in the order of abyss_pair
+    abyss_pair_names = ((), ())
+    # The order of abyss_pair put on the stages in this run: (preset of room 1, preset of room 2), None before
+    abyss_pair_applied = None
+
+    def abyss_pair_order(self, stage):
+        """
+        Which planned team takes which room: the one with more members of the elements the room recommends goes in
+        (abbys rooms' recommended elements). Live 12-18 with the squad of 源千代 in room 1 and 涂山小玉 · 末音 · 莉莉
+        (two wind) in room 2: 恒溯 II (room 2 recommends thunder, 末音) 3 stars in 2:18, I / III / V (room 1
+        recommends wind) 2 / 1 / 1 stars.
+
+        Returns:
+            tuple[int, int]: Presets of room 1 and room 2
+        """
+        from tasks.combat.keywords import CharacterKit
+        first, second = self.abyss_pair
+
+        def fits(names, room):
+            kits = [CharacterKit.find_or_none(name) for name in names]
+            return sum(1 for kit in kits if kit is not None and kit.element in room.elements)
+
+        rooms = stage.rooms[:2]
+        if len(rooms) < 2:
+            return first, second
+        names1, names2 = self.abyss_pair_names
+        keep = fits(names1, rooms[0]) + fits(names2, rooms[1])
+        swap = fits(names2, rooms[0]) + fits(names1, rooms[1])
+        current = self.abyss_pair_applied or (first, second)
+        if swap > keep:
+            return second, first
+        if keep > swap:
+            return first, second
+        return current
 
     def abyss_teams_fill_auto(self, stage, skip_first_screenshot=True):
         """
         The two teams of a stage of two teams, from the presets TeamSet planned (TeamSet.team_two: the active squad
-        and the combat preset with nobody in common). The first stage of a run sets both (the squads grow and change,
-        a team carried over from another stage may share members with the planned one); later stages of the run keep
-        what they carry, unless a team is empty.
+        and the combat preset with nobody in common), each in the room whose recommended elements it has. The first
+        stage of a run sets both (the squads grow and change, a team carried over from another stage may share
+        members with the planned one); later stages keep what they carry while the order of the rooms stays the
+        same and no team is empty.
 
         Returns:
             bool: If both teams have members
@@ -1367,16 +1400,18 @@ class AbyssUI(Combat):
             self.device.screenshot()
         empty = [self.abyss_team_empty_count(team_index=i, teams=stage.teams) for i in (1, 2)]
         logger.attr('AbyssTeamsEmpty', empty)
-        if max(empty) < 3 and self.abyss_pair_applied:
-            logger.info(f'{stage.cn}: both teams set, kept')
-            return True
         if self.abyss_pair is None:
             logger.warning('No two teams planned, the stage is left')
             return False
-        for team_index, preset in enumerate(self.abyss_pair, start=1):
+        order = self.abyss_pair_order(stage)
+        logger.attr('AbyssRooms', f'room 1 preset {order[0]:02d}, room 2 preset {order[1]:02d}')
+        if max(empty) < 3 and self.abyss_pair_applied == order:
+            logger.info(f'{stage.cn}: both teams set, kept')
+            return True
+        for team_index, preset in enumerate(order, start=1):
             if not self.abyss_team_fill(preset=preset, team_index=team_index, teams=stage.teams, force=True):
                 return False
-        self.abyss_pair_applied = True
+        self.abyss_pair_applied = order
         return True
 
     def abyss_pair_plan(self):
@@ -1397,6 +1432,7 @@ class AbyssUI(Combat):
         first, second, names1, names2 = pair
         logger.info(f'Two teams: preset {first:02d} {" · ".join(names1)}, preset {second:02d} {" · ".join(names2)}')
         self.abyss_pair = (first, second)
+        self.abyss_pair_names = (tuple(names1), tuple(names2))
         return True
 
     def abyss_buff_choose(self, stage, room_index=0, team_elements=(), click=False):

@@ -198,29 +198,38 @@ class TestDualTeamSetup:
     def test_auto_teams_set_both_while_one_is_empty(self, monkeypatch):
         abyss = self._make_abyss()
         abyss.config.Abyss.Teams = 'auto'
-        stage2 = AbyssStage.find(20001)
         calls = []
         monkeypatch.setattr(abyss, 'abyss_team_fill',
                             lambda preset, team_index=1, teams=1, force=False, **kw: calls.append(
                                 (preset, team_index, force)) or True)
-        # Team 1 carried over from another stage, team 2 empty: both set from the planned pair
         empty = {1: 0, 2: 3}
         monkeypatch.setattr(abyss, 'abyss_team_empty_count', lambda team_index=1, teams=1: empty[team_index])
+        # 恒溯 II: room 1 recommends earth / water, room 2 thunder (末音)
+        stage2 = AbyssStage.find(20002)
         abyss.abyss_pair = None
         assert abyss.abyss_teams_fill(stage2) is False
         assert calls == []
         abyss.abyss_pair = (4, 3)
+        abyss.abyss_pair_names = (('源千代', '兰香子', '星临者'), ('末音', '涂山小玉', '莉莉'))
         assert abyss.abyss_teams_fill(stage2) is True
         assert calls == [(4, 1, True), (3, 2, True)]
-        # Both set, the pair already applied in this run: kept
+        # Both set in this order already: kept
         calls.clear()
         empty[2] = 0
         assert abyss.abyss_teams_fill(stage2) is True
         assert calls == []
+        # 恒溯 III: room 1 recommends wind, the wind team goes there
+        stage3 = AbyssStage.find(20003)
+        assert abyss.abyss_teams_fill(stage3) is True
+        assert calls == [(3, 1, True), (4, 2, True)]
+        # 恒溯 IV (light | water): neither team fits better, the teams on the stage stay
+        calls.clear()
+        assert abyss.abyss_teams_fill(AbyssStage.find(20004)) is True
+        assert calls == []
         # A new run sets both on its first stage, even when both have members
-        abyss.abyss_pair_applied = False
-        assert abyss.abyss_teams_fill(stage2) is True
-        assert calls == [(4, 1, True), (3, 2, True)]
+        abyss.abyss_pair_applied = None
+        assert abyss.abyss_teams_fill(stage3) is True
+        assert calls == [(3, 1, True), (4, 2, True)]
 
     def test_dual_team_fills_preset_and_second_preset_only_when_empty(self, monkeypatch):
         abyss = self._make_abyss()
