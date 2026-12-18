@@ -223,6 +223,7 @@ class MainQuestClear(MainQuest, CombatTeam):
         before = None
         # The card as read on the screenshot before: stars light up one by one after a fight, read until two agree
         last = None
+        stuck = 0
         for _ in self.loop(timeout=40):
             cards = self.main_quest_cards()
             card = cards.get(stage.code)
@@ -239,7 +240,13 @@ class MainQuestClear(MainQuest, CombatTeam):
             if not shown:
                 continue
             if before is not None and set(cards) == before:
-                break
+                # A drag that did not take (JP 12-19: the list stood at 3-1..3-3 after a forward drag) is tried
+                # once more before the end of the list is assumed
+                stuck += 1
+                if stuck >= 2:
+                    break
+            else:
+                stuck = 0
             before = set(cards)
             MAIN_QUEST_CARD_LIST.drag(self, forward=stage.sort > max(shown))
         logger.warning(f'Main quest card {stage.code} not found')
