@@ -1,0 +1,91 @@
+from alasio.assets.template import Asset, Template
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.button_extract ```
+
+_path_ = 'assets/affinity'
+
+# 赠礼, the affinity page of a character (its title)
+AFFINITY_CHECK = Asset(
+    path=_path_, name='AFFINITY_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(38, 30, 122, 58), color=(116, 139, 132)
+            # source='~172353_a02_affinity.webp'
+        ),
+        Template(
+            frame=2, area=(38, 30, 122, 58), color=(178, 135, 121)
+            # source='~172553_a14_row0_aff.webp'
+        ),
+    )
+)
+# Red dot on the affinity level badge, level rewards to claim (tap the badge)
+AFFINITY_REWARD = Asset(
+    path=_path_, name='AFFINITY_REWARD',
+    search=(185, 410, 230, 455),
+    template=lambda: (
+        Template(
+            area=(199, 425, 214, 441), color=(185, 128, 129)
+            # source='~172353_a02_affinity.webp'
+        ),
+    )
+)
+# 牵绊 panel of the affinity levels (its left arrow), opened by the badge
+BOND_CHECK = Asset(
+    path=_path_, name='BOND_CHECK',
+    template=lambda: (
+        Template(
+            area=(78, 318, 118, 350), color=(66, 90, 75)
+            # source='~172413_a04_after_claim.webp'
+        ),
+    )
+)
+# Blue tick of the quantity bar above a selected gift card, gives the gifts
+GIFT_CONFIRM = Asset(
+    path=_path_, name='GIFT_CONFIRM',
+    search=(300, 500, 1280, 556),
+    template=lambda: (
+        Template(
+            area=(724, 512, 758, 544), color=(30, 159, 237)
+            # source='~173934_a49_max.webp'
+        ),
+        Template(
+            frame=2, area=(663, 512, 697, 544), color=(37, 162, 240)
+            # source='~173738_a43_card_left.webp'
+        ),
+    )
+)
+# Heart at the top left of a gift card, the character likes the gift
+GIFT_HEART = Asset(
+    path=_path_, name='GIFT_HEART',
+    search=(40, 555, 1240, 595),
+    template=lambda: (
+        Template(
+            area=(522, 566, 539, 583), color=(192, 165, 164)
+            # source='~173827_a45_lan_gift.webp'
+        ),
+    )
+)
+# 送你份礼物！, opens the gift panel
+GIFT_OPTION = Asset(
+    path=_path_, name='GIFT_OPTION',
+    template=lambda: (
+        Template(
+            area=(840, 374, 975, 398), color=(189, 197, 207)
+            # source='~172353_a02_affinity.webp'
+        ),
+    )
+)
+# 今日可赠送礼物次数, the gift panel is open
+GIFT_PANEL_CHECK = Asset(
+    path=_path_, name='GIFT_PANEL_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1030, 44, 1172, 62), color=(107, 148, 181)
+            # source='~173827_a45_lan_gift.webp'
+        ),
+    )
+)

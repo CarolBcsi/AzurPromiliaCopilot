@@ -285,6 +285,14 @@
     },
     "config": {"task": ["KiboPlanner"], "group": []}
   },
+  "Affinity": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "Affinity"},
+      "Affinity": {"file": "grow/grow_model.py", "cls": "Affinity", "task": "Affinity"},
+      "AffinitySpent": {"file": "grow/grow_model.py", "cls": "AffinitySpent", "task": "Affinity"}
+    },
+    "config": {"task": ["Affinity"], "group": []}
+  },
   "Home": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "Home"},

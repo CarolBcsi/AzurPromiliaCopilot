@@ -287,3 +287,16 @@ class KiboPlannerSlot5(a.GroupBase):
     TargetPotential: e.Annotated[int, m.Meta(ge=0, le=9)] = 5
     TargetDna: t.Tuple[LITERAL_KiboPlannerSlot1_TargetDna, ...] = ()
     RouteSource: LITERAL_KiboPlannerSlot1_RouteSource = 'auto'
+
+
+class Affinity(a.GroupBase):
+    Buy: bool = True
+    WeeklySpend: e.Annotated[int, m.Meta(ge=0, le=9999999)] = 80000
+    CoinReserve: e.Annotated[int, m.Meta(ge=0, le=99999999)] = 100000
+
+
+LITERAL_AffinitySpent_ServerUpdate = t.Literal['weekday1-04:00']
+
+
+class AffinitySpent(a.DashboardAmount):
+    ServerUpdate: LITERAL_AffinitySpent_ServerUpdate = 'weekday1-04:00'
