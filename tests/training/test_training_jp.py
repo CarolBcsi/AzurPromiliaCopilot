@@ -34,3 +34,10 @@ class TestTrainingJP:
         # キボファイト: キボのロール, 属性相性, 登場スキル, 星脈共鳴
         assert jp_only(main, LESSON_ROLE, LESSON_ELEMENT, LESSON_ENTRY, LESSON_RESONANCE)
         assert not main.appear(TRAINING_TAB_HERO) and not main.appear(TRAINING_TAB_BATTLE)
+
+    @image('training/jp_lesson_page.webp')
+    def test_lesson_page(self, main: Training):
+        # 登場スキル／持続スキル with its trial team, 行動開始
+        from assets.training.asset import TRAINING_START
+        assert jp_only(main, TRAINING_START)
+        assert main.is_combat_ready()

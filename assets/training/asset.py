@@ -88,6 +88,10 @@ TRAINING_START = Asset(
             area=(882, 660, 946, 678), color=(208, 179, 93)
             # source='~t_l1.webp'
         ),
+        Template(
+            lang='jp', area=(881, 660, 944, 678), color=(194, 166, 86)
+            # source='~jp_training_lesson.webp'
+        ),
     )
 )
 # 战斗训练 tab selected (the yellow brush behind it)
