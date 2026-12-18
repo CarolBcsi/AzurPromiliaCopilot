@@ -119,7 +119,9 @@ STATE_MARGIN = 0.5
 SKILL_HOLD_WINDOW = 1.2
 # Off the field a member charges at about this share a second: 塑流 VI 12-04, its ring when it left and when it came
 # back, median of the returns not yet full 3.8 %/s (a full ring in ~26 s). That ring was the kibo's (the ultimate and
-# kibo buttons were swapped until 12-19); the record keeps both rings (ult_fill, kibo_fill) to measure the ultimate's
+# kibo buttons were swapped until 12-19); the record keeps both rings (ult_fill, kibo_fill) to measure the ultimate's.
+# Live 12-19 银光闪闪 I: with no enemy left the ultimate ring of the one on the field stayed at 0.12 for 30 s (no
+# charge without hits)
 BENCH_CHARGE = 0.035
 # A member predicted full this long off the field comes in for its ultimate
 BENCH_FULL = 2.
