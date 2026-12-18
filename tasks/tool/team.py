@@ -818,6 +818,9 @@ class TeamSet(World):
             return False
         kibo = combat.get('kibo') if (same and sorted(combat.get('names') or []) == sorted(names)
                                       and list(combat.get('prefer') or []) == list(prefer)) else None
+        if kibo and prefer and not set(kibo.values()) & set(prefer):
+            # 12-19: none of the preferred kibo was at hand when the preset was set; one may have been caught since
+            kibo = None
         changed = not same
         if not kibo and self.config.cross_get('TeamSet', 'TeamSet', 'Kibo', True):
             kibo = self.team_kibo_assign(names, taken=kibo_taken(state, slot), prefer=prefer)
