@@ -160,8 +160,9 @@ def test_11021_progress_preserves_original_counts_and_checks(monkeypatch, cliff,
     if reason == 'missing_tick':
         ui.device.image[254:273, 35:53] = 0
     result = stronghold.progress(ui, 1) if reason == 'no_spec' else stronghold._objectives(ui, spec, 1)
-    assert result == ((1, 0) if reason in ('raw_full', 'good') else None)
-    assert reader.call_count == int(reason in ('good', 'unreadable', 'treasure_conflict'))
+    # PL20094 12-19 06:47: without the heading the counts still read
+    assert result == ((1, 0) if reason in ('raw_full', 'good', 'no_title') else None)
+    assert reader.call_count == int(reason in ('good', 'unreadable', 'treasure_conflict', 'no_title'))
 
 
 @pytest.mark.parametrize('event', ['clear', 'no_reward', 'single', 'egg', 'wrong_layer', 'wild', 'other_action'])

@@ -824,7 +824,8 @@ def test_pl20322_sunlit_rock_only_replaces_the_heading_match(monkeypatch, bad):
     found = {'missing_treasure': '', 'wrong_treasure': '0/2'}
     monkeypatch.setattr(stronghold.OCR_STRONGHOLD_GROUPS, 'ocr_single_line', lambda _: groups.get(bad, '013'))
     monkeypatch.setattr(stronghold.OCR_STRONGHOLD_TREASURE, 'ocr_single_line', lambda _: found.get(bad, '0/1'))
-    assert stronghold.progress(ui, 3) == ((0, 0) if bad is None else None)
+    # PL20094 12-19 06:47: the heading is not required, the label, both counts and the ticks are
+    assert stronghold.progress(ui, 3) == ((0, 0) if bad in (None, 'heading', 'other_language') else None)
 
 
 def _rock_scene(monkeypatch):

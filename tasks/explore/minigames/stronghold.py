@@ -9,7 +9,7 @@ import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.explore.asset import MG_STRONGHOLD_TREASURE, MG_SUBMAP_CHALLENGE_CHECK
+from assets.explore.asset import MG_STRONGHOLD_TREASURE, MG_SUBMAP_CHALLENGE_CHECK  # noqa: F401, the bank and tests
 from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
@@ -61,13 +61,9 @@ def _checked(image, y):
 
 
 def progress(ui, groups, spec=None, raw=None):
-    # PL20322: six consecutive views against a sunlit rock scored
-    # .699–.746 in luma, while the white title glyphs stayed above .92.
-    # Only the heading uses this fallback. The treasure label, both
-    # objective counts and the corresponding completion ticks must agree.
-    if not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75) and not (
-            game_lang() == 'cn' and ui.match_white(MG_SUBMAP_CHALLENGE_CHECK, threshold=215, similarity=.90)):
-        return None
+    # PL20322: the white heading against a sunlit rock scored .699–.746; PL20094 12-19 06:47 against snow it matched
+    # on 1 of 15 frames while the treasure label and both counts read on every one. The heading is not required:
+    # the treasure label, both objective counts in their n/total form and the completion ticks must agree.
     if not ui.appear(MG_STRONGHOLD_TREASURE):
         return None
     image = ui.device.image
@@ -497,17 +493,16 @@ def _claim(ui, spec, target, groups):
         if crossed in (NO_JUMP, FAILED, None):
             crossed = FAILED
             here = ui.minimap.update(ui.device.image, rotation=False).position
-            # On the nest already (a landing beside the egg) the verified path's own step stands: no run off the branch
-            if (ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not _combat(ui)
-                    and here is not None and math.dist(here, point[:2]) > 3.):
-                # 12-16 18:21:26: from 16 m the run to the nest planned the route's link jump (2.2 m, +1.4 m) and
-                # landed at (118.6, -358.1) beside the egg; walking pace plans no jump. 18:22:12 the verified jump
-                # was refused on a fix 0.3 m off its start, as each earlier run on another of its checks. Take the
-                # arrival's own route, then the short step on the nest to the standing point
-                logger.info('T29 pl=11020: verified jump not taken, the route to the nest with its link jump')
-                # 20:33:46: the link landed at (119.3, -358.4), 1.46 m from the standing point, and the run on to it
-                # left the nest again. Arrive on the landing (LANDING_M), only the short walk follows on the nest
-                ui._mg_move_to(spec.plane, point, threshold=LANDING_M, speed='run', allow_fly=False, timeout=20.)
+            if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not _combat(ui) and here is not None:
+                if math.dist(here, point[:2]) > 3.:
+                    # 12-16 18:21:26: from 16 m the run to the nest planned the route's link jump (2.2 m, +1.4 m) and
+                    # landed at (118.6, -358.1) beside the egg; walking pace plans no jump. 18:22:12 the verified jump
+                    # was refused on a fix 0.3 m off its start. Take the arrival's own route; 20:33:46 the run on to
+                    # the standing point left the nest again, so it arrives on the landing (LANDING_M)
+                    logger.info('T29 pl=11020: verified jump not taken, the route to the nest with its link jump')
+                    ui._mg_move_to(spec.plane, point, threshold=LANDING_M, speed='run', allow_fly=False, timeout=20.)
+                # 12-19 06:44:15: the verified crossing was judged failed with the character on the nest at
+                # (119.49, -358.86), 0.75 m from the treasure. On the nest only the short walk to the standing point
                 if _position(ui, spec, target, obstacles) is None and ui.is_in_main() and not _combat(ui):
                     ui._mg_move_to(spec.plane, point, threshold=.5, speed='walk', allow_fly=False, timeout=6.)
                 if _position(ui, spec, target, obstacles) is not None:
@@ -1006,7 +1001,7 @@ def _clear_stronghold(ui, spec):
             elif not gate.confirmed:
                 # The heading and the treasure row are templates: a wing over the counter (PL11020 05:06, 0/1 read
                 # as 01/1) does not hide that the objective runs
-                gate.hud(ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75) and ui.appear(MG_STRONGHOLD_TREASURE))
+                gate.hud(ui.appear(MG_STRONGHOLD_TREASURE))
             verdict = gate.verdict(ui) if gate.confirmed or fighting else 'clear'
             paused = paused + 1 if verdict == 'pause' else 0
             if verdict == 'stop' or paused >= PAUSE_FRAMES:

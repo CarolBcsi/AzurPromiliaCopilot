@@ -238,13 +238,11 @@ def test_11020_short_bounded_steps_once_over_the_gap_then_the_real_claim(monkeyp
         # plans the route's own link jump, lands on the nest
         assert moves == [(ret.LANDING_M, 'run')]
     elif bad == 'egg':
-        # 12-15 21:53:19: a landing beside the egg is a landing; one short walk on the nest to the standing point
-        ui._mg_move_to.assert_called_once()
-        assert ui._mg_move_to.call_args.kwargs == {'threshold': .5, 'speed': 'walk', 'allow_fly': False,
-                                                   'timeout': 6.}
+        # 12-15 21:53:19: a landing beside the egg is a landing; short walks on the nest to the standing point only
+        assert moves == [(.5, 'walk'), (.5, 'walk')]
     elif moves:
-        # 12-16 18:22:12: any other refusal of the verified jump outside a fight takes that route, then the short step
-        # on the nest; nothing else moves
-        assert moves == [(ret.LANDING_M, 'run'), (.5, 'walk')]
+        # 12-16 18:22:12: any other refusal of the verified jump outside a fight takes that route from off the nest,
+        # 12-19 06:44:15 on the nest only the short step; nothing else moves
+        assert moves in ([(ret.LANDING_M, 'run'), (.5, 'walk')], [(.5, 'walk')])
     ui._goto_fly.assert_not_called()
     ui.field_fight.assert_not_called()
