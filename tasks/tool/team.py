@@ -884,6 +884,10 @@ class TeamSet(World):
             logger.warning(f'No two teams without a common member (active squad {active}, combat preset {slot})')
         state['time'] = int(time.time())
         team_file(self.config.config_name).save(state)
+        # 编队 left with a squad on show that is not the active one asks 当前队伍预设尚未启用，您要直接退出吗？
+        # (live 12-18): the active squad is shown again first
+        if active:
+            self.team_squad_select(active)
         self.ui_goto_main()
         return result
 
