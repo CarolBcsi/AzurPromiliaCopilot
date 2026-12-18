@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import numpy as np
 from alasio.testing.screenshot_device import ScreenshotDevice
 
@@ -6,7 +8,7 @@ from module.config.config_file import ConfigFile
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.target import KiboSpotLog
 from tasks.map.keywords import Teleport
-from tasks.map.route.record import RouteRecord
+from tasks.map.route.record import SERVER_TZ, RouteRecord
 
 WOLF_NODE = '狼嚎平原·星脉节点'
 
@@ -89,13 +91,39 @@ class TestKiboMissing:
         # The expiry check of a record needs the server time of a real config
         for group in (main.config.KiboCaughtToday, main.config.KiboCaughtWeek):
             monkeypatch.setattr(type(group), 'update', lambda self: None)
-        # Nothing caught yet: the weekly 10 is what is missing
-        assert main.kibo_missing() == 10
-        main.config.KiboCaughtWeek.set(9)
+        from tasks.kibo import kibo as module
+        # Nothing caught yet, on the last day of the week: the battle pass weekly 星结20只 is what is missing
+        monkeypatch.setattr(module, 'week_days_left', lambda now=None: 1)
+        assert main.kibo_missing() == 20
+        main.config.KiboCaughtWeek.set(19)
         main.config.KiboCaughtToday.set(1)
         assert main.kibo_missing() == 1
-        main.config.KiboCaughtWeek.set(10)
+        main.config.KiboCaughtWeek.set(20)
         assert main.kibo_missing() == 0
+        # A day without a catch still needs the daily one once the week is done
+        main.config.KiboCaughtToday.set(0)
+        assert main.kibo_missing() == 1
+
+    def test_week_spread(self, monkeypatch):
+        from tasks.kibo import kibo as module
+        days_left = module.week_days_left
+        # 2026-12-21 is a Monday: a new week from 04:00
+        assert days_left(datetime(2026, 12, 21, 5, tzinfo=SERVER_TZ).timestamp()) == 7
+        assert days_left(datetime(2026, 12, 21, 3, tzinfo=SERVER_TZ).timestamp()) == 1
+        main = StubKibo()
+        for group in (main.config.KiboCaughtToday, main.config.KiboCaughtWeek):
+            monkeypatch.setattr(type(group), 'update', lambda self: None)
+        # Monday: 20 over 7 days, 3 today
+        monkeypatch.setattr(module, 'week_days_left', lambda now=None: 7)
+        assert main.kibo_missing() == 3
+        main.config.KiboCaughtToday.set(3)
+        main.config.KiboCaughtWeek.set(3)
+        assert main.kibo_missing() == 0
+        # Thursday with 5 caught before today: 15 over 4 days, 4 today
+        monkeypatch.setattr(module, 'week_days_left', lambda now=None: 4)
+        main.config.KiboCaughtToday.set(0)
+        main.config.KiboCaughtWeek.set(5)
+        assert main.kibo_missing() == 4
 
     def test_species(self):
         main = StubKibo()
@@ -109,9 +137,8 @@ class TestKiboPlans:
         main = StubKibo()
         plans = main.kibo_plans(record_at(tmp_path), need=1)
         assert plans
-        # 新芽山谷 first, the open ground of 狼嚎平原 first there
+        # 新芽山谷 first, then the legs with the most likely kibo per second (no visit log yet: placements' spots alike)
         assert [plan.plane for plan in plans] == [100000, 200000, 101000]
-        assert plans[0].legs[0].teleport == Teleport.find(WOLF_NODE)
         for plan in plans:
             values = [len(leg.targets) / (leg.length / 6 + 20 + len(leg.targets) * 60) for leg in plan.legs]
             assert values == sorted(values, reverse=True)
@@ -378,3 +405,60 @@ class TestKiboCodexOrder:
             pass
         assert aggro_taps == ['FIGHT_LOCKON']
         assert aggro_catches[0]['sweep'] is wild_fly_sweep and aggro_catches[0]['use_plates'] is False
+
+
+class TestKiboOnWay:
+    def stub(self, tmp_path, results):
+        main = StubKibo(results=results)
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
+        main.kibo_record = record_at(tmp_path)
+        main.kibo_need = 5
+        main.minimap.plane = 100000
+        main.minimap.position = (-212., -592.)
+        main.is_mounted = lambda: False
+        main.is_flying = lambda: False
+        main.field_special_kibo = lambda: None
+        image = main.device.image
+        main.device.screenshot = lambda: image
+        return main
+
+    def test_catch_on_the_way(self, tmp_path, monkeypatch):
+        from tasks.kibo import kibo as module
+        from tasks.kibo.plate import KiboPlate
+        main = self.stub(tmp_path, results=['caught'])
+        monkeypatch.setattr(module, 'kibo_plates_fast', lambda image: [KiboPlate(icon=(700, 300), similarity=.8)])
+        monkeypatch.setattr(module, 'has_label', lambda image, plate: True)
+        main.kibo_on_way = 'catch'
+        assert main.is_kibo_on_way()
+        assert main.handle_kibo_on_way()
+        assert main.kibo_caught == 1
+        # Written down where she stood, a visit with a kibo
+        log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
+        entry = log.spots['100000:-212,-592']
+        assert entry['caught'] == 1 and entry['visits'] == 1 and entry['sighted'] == 1
+        # The same place is left alone for a while after a try
+        main._kibo_way_state['last'] = 0
+        assert not main.is_kibo_on_way()
+
+    def test_observe_and_air(self, tmp_path, monkeypatch):
+        from tasks.kibo import kibo as module
+        from tasks.kibo.plate import KiboPlate
+        main = self.stub(tmp_path, results=[])
+        monkeypatch.setattr(module, 'kibo_plates_fast', lambda image: [KiboPlate(icon=(700, 300), similarity=.8)])
+        monkeypatch.setattr(module, 'has_label', lambda image, plate: True)
+        main.kibo_on_way = 'observe'
+        assert not main.is_kibo_on_way()
+        assert main._kibo_way_state['seen'] == 1
+        main.kibo_on_way = 'catch'
+        main.minimap.position = (100., 100.)
+        main._kibo_way_state['last'] = 0
+        main.is_flying = lambda: True
+        assert not main.is_kibo_on_way()
+
+    def test_only_while_hunting(self, tmp_path):
+        main = StubKibo()
+        assert main.kibo_on_way == ''
+        assert all(check.__name__ != 'is_kibo_on_way' for check, _ in main.world_hud_interrupts())
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
+        main.kibo_hunt(need=0, record=record_at(tmp_path))
+        assert main.kibo_on_way == ''

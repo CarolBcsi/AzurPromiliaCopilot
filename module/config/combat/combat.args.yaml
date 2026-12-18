@@ -46,6 +46,50 @@ Dungeon:
       # option list is generated from tasks/dungeon/main_quest.py, see module/config/gen.py
       option: [ none, 1-1 ]
 
+# 主线委托 first clears and three stars (tasks/dungeon/main_quest_clear.py): free, the first chest claim costs nothing
+# and a run for a missing star leaves the chest
+MainQuestClear:
+  args:
+    # Also fight cleared stages again for their missing stars
+    ThreeStars: true
+    # State, not shown: stars last read on each card, "1-1:3;1-2:3"
+    Stars:
+      dt: input
+      hide: true
+      value: ""
+    # State, not shown: stages that lost or missed stars and the team level then, "3-4:62"; fought again once the
+    # team level grew
+    Waits:
+      dt: input
+      hide: true
+      value: ""
+
+# 入门训练 lessons (tasks/training/training.py): trial teams, nothing spent
+Training:
+  args:
+    # State, not shown: lessons left without their steps done and the day, "204:2026-12-17"; tried again a week later
+    Fails:
+      dt: input
+      hide: true
+      value: ""
+
+# 群星的试炼 (tasks/trial/trial.py): the trials that open the map levels; finishing one raises the map by itself
+WorldTrial:
+  args:
+    # The level 新芽山谷 is put at after a trial: the one it had before, or a level chosen (II at least after ·一)
+    Level100000:
+      value: before
+      option: [ before, I, II, III, IV, V, VI, VII ]
+    # The same for 弗利斯城邦, which starts at II
+    Level101000:
+      value: before
+      option: [ before, II, III, IV, V, VI, VII ]
+    # State, not shown: the trials done, 2 = ·一 and ·二
+    Done:
+      hide: true
+      value: 0
+      range: 0~9
+
 StaminaPotion:
   args:
     Expiring:
@@ -121,8 +165,9 @@ DungeonWeekMaterial:
       dt: static-hide
       value: "weekday1-04:00"
 
+# Default on: 往厄残影 spends stamina only (its weekly reward claims), Dungeon keeps stamina for one
 SchedulerWeekly:
-  parent: [ Future1weekMixin, Scheduler ]
+  parent: [ Future1weekMixin, SchedulerEnable ]
   args:
     ServerUpdate:
       dt: static-hide
@@ -159,6 +204,12 @@ CrisisRunsToday:
 # 日渡尘影: the stages of a mode one after another, a stage lost ends the day
 Abyss:
   args:
+    # The two teams of 恒溯圜影 and 汐变圜影: auto = the active squad (read only) and the combat preset planned by
+    # TeamSet as the strongest trio without its members, as preset until TeamSet has planned the squads;
+    # preset = Preset and SecondPreset
+    Teams:
+      value: auto
+      option: [ auto, preset ]
     # The row of 预设编队 that fills the team of a stage while it is empty, a team set on a stage is kept
     Preset:
       value: 1

@@ -20,7 +20,7 @@ def load_objects(plane):
 def test_counts():
     assert len(WorldBoss.instances) == 27
     assert (len(GatherCategory.instances), len(GatherItem.instances), len(CollectionBuilding.instances)) == (5, 48, 36)
-    assert (len(KiboSpecies.instances), len(KiboEgg.instances), len(KiboLabour.instances)) == (258, 94, 9)
+    assert (len(KiboSpecies.instances), len(KiboEgg.instances), len(KiboLabour.instances)) == (259, 94, 9)
 
 
 def test_gather_items():

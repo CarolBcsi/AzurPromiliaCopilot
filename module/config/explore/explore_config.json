@@ -677,6 +677,29 @@
       }
     }
   },
+  "card-Oculus-Oculus": {
+    "_info": {"group": "Oculus", "arg": "_info", "card": "card-Oculus-Oculus"},
+    "Scheduler": {
+      "Enable": {
+        "task": "Oculus",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Oculus",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
   "card-ExploreReset-ExploreReset": {
     "_info": {"group": "ExploreReset", "arg": "_info", "card": "card-ExploreReset-ExploreReset", "tool": "ExploreReset"},
     "ExploreReset": {

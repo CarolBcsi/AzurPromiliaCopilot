@@ -122,12 +122,13 @@ class TestFeedTarget:
         home.config.Home.RunInterval = 12
         # int(22 x 6.25 x 12 x 1.5) + 600 = 2475 + 600 = 3075
         assert home.feed_target() == 3075
-        # two runs of feeding in 普通小份波波饼 of 25, the HomeCook task reads the interval of the Home task
+        # two runs of feeding in 普通小份波波饼 of 50 (25 before the 12-17 update), the HomeCook task reads the interval
+        # of the Home task
         from tasks.home.home import HomeCookTask
         cook = HomeCookTask.__new__(HomeCookTask)
         cook.config = home.config
         cook.hub_chips = home.hub_chips
-        assert cook.cook_target(HomeCooking.find(1051)) == 246
+        assert cook.cook_target(HomeCooking.find(1051)) == 123
         # 0 workers (level unknown): stays at the floor 1000 without adding production buffer
         home.config.HomeLevel.Value = 0
         assert home.feed_target() == 1000

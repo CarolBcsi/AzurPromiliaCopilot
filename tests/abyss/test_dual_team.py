@@ -81,7 +81,7 @@ class DualTeamStubAbyss(Abyss):
         self.combat_enemies = stages[index].rooms[0].enemy_elements
         return True
 
-    def abyss_team_fill(self, preset, skip_first_screenshot=True, team_index=1, teams=1):
+    def abyss_team_fill(self, preset, skip_first_screenshot=True, team_index=1, teams=1, force=False):
         self.team_fills.append((self._active_mode, self._active_index, team_index, teams, preset))
         return True
 
@@ -127,6 +127,7 @@ def _prepare_stub(stub, monkeypatch):
     stub.config.Abyss.Misses = ''
     stub.config.Abyss.Preset = 1
     stub.config.Abyss.SecondPreset = 2
+    stub.config.Abyss.Teams = "preset"
     stub.config.GrowTeamLevel.Value = 60
     return stub
 
@@ -184,6 +185,7 @@ class TestDualTeamSetup:
         )
         abyss.config.Abyss.Preset = 1
         abyss.config.Abyss.SecondPreset = 2
+        abyss.config.Abyss.Teams = "preset"
         abyss.device.screenshot = lambda: abyss.device.image
         return abyss
 
@@ -192,6 +194,83 @@ class TestDualTeamSetup:
         assert abyss.abyss_team_slots_area(1, teams=1) == TEAM_SLOTS
         assert abyss.abyss_team_slots_area(1, teams=2) == TEAM_SLOTS_DUAL[0]
         assert abyss.abyss_team_slots_area(2, teams=2) == TEAM_SLOTS_DUAL[1]
+
+    def test_auto_teams_set_both_while_one_is_empty(self, monkeypatch):
+        abyss = self._make_abyss()
+        abyss.config.Abyss.Teams = 'auto'
+        calls = []
+        monkeypatch.setattr(abyss, 'abyss_team_fill',
+                            lambda preset, team_index=1, teams=1, force=False, **kw: calls.append(
+                                (preset, team_index, force)) or True)
+        empty = {1: 0, 2: 3}
+        monkeypatch.setattr(abyss, 'abyss_team_empty_count', lambda team_index=1, teams=1: empty[team_index])
+        # 恒溯 II: room 1 recommends earth / water, room 2 thunder (末音)
+        stage2 = AbyssStage.find(20002)
+        abyss.abyss_pair = (4, 3)
+        abyss.abyss_pair_names = (('源千代', '兰香子', '星临者'), ('末音', '涂山小玉', '莉莉'))
+        assert abyss.abyss_teams_fill(stage2) is True
+        assert calls == [(4, 1, True), (3, 2, True)]
+        # Both set in this order already: kept
+        calls.clear()
+        empty[2] = 0
+        assert abyss.abyss_teams_fill(stage2) is True
+        assert calls == []
+        # 恒溯 III: room 1 recommends wind, the wind team goes there
+        stage3 = AbyssStage.find(20003)
+        assert abyss.abyss_teams_fill(stage3) is True
+        assert calls == [(3, 1, True), (4, 2, True)]
+        # 恒溯 IV (light | water): neither team fits better, the teams on the stage stay
+        calls.clear()
+        assert abyss.abyss_teams_fill(AbyssStage.find(20004)) is True
+        assert calls == []
+        # A new run sets both on its first stage, even when both have members
+        abyss.abyss_pair_applied = None
+        assert abyss.abyss_teams_fill(stage3) is True
+        assert calls == [(3, 1, True), (4, 2, True)]
+
+    def test_auto_without_a_plan_goes_as_presets(self, monkeypatch):
+        # Teams=auto on an account where TeamSet never planned the squads: the teams of the stage, empty ones from
+        # Abyss.Preset / Abyss.SecondPreset, nothing forced
+        abyss = self._make_abyss()
+        abyss.config.Abyss.Teams = 'auto'
+        abyss.abyss_pair = None
+        empty = {1: 3, 2: 3}
+        calls = []
+
+        def fill(preset, team_index=1, teams=1, force=False, **kw):
+            if empty[team_index] == 3 or force:
+                calls.append((preset, team_index, force))
+                empty[team_index] = 0
+            return True
+
+        monkeypatch.setattr(abyss, 'abyss_team_fill', fill)
+        monkeypatch.setattr(abyss, 'abyss_team_empty_count', lambda team_index=1, teams=1: empty[team_index])
+        stage2 = AbyssStage.find(20002)
+        assert abyss.abyss_teams_fill(stage2) is True
+        assert calls == [(1, 1, False), (2, 2, False)]
+        # Team 1 set by the player, team 2 empty: only team 2
+        calls.clear()
+        empty.update({1: 1, 2: 3})
+        assert abyss.abyss_teams_fill(stage2) is True
+        assert calls == [(2, 2, False)]
+        # Both full: kept
+        calls.clear()
+        empty.update({1: 0, 2: 0})
+        assert abyss.abyss_teams_fill(stage2) is True
+        assert calls == []
+        assert abyss.abyss_pair_applied is None
+
+    def test_auto_plans_two_teams_only_after_teamset(self, monkeypatch):
+        from tasks.tool import team as team_module
+        abyss = self._make_abyss()
+        planned = {'planned': []}
+        monkeypatch.setattr(team_module, 'team_file', lambda name: MagicMock(load=lambda: planned))
+        assert abyss.abyss_pair_wanted() is False
+        planned['planned'] = [['涂山小玉', '米砂', '枫糖'], ['末音', '兰香子', '莉莉']]
+        assert abyss.abyss_pair_wanted() is True
+        # A preview of TeamSet (DryRun) saves no squads, the combat preset is not APC's yet
+        monkeypatch.setattr(abyss.config, 'cross_get', lambda task, group, arg, default=None: arg == 'DryRun')
+        assert abyss.abyss_pair_wanted() is False
 
     def test_dual_team_fills_preset_and_second_preset_only_when_empty(self, monkeypatch):
         abyss = self._make_abyss()
@@ -428,6 +507,45 @@ class TestMultiModeAndRoomTransition:
         assert stub.fights == [(2, 7, 3), (3, 5, 3), (3, 6, 3), (3, 7, 3)]
         # Mode 1 dashboard AbyssStars remains 21 (never overwritten to 0 by Mode 2/3)
         assert stub.config.AbyssStars.Value == 21
+
+    @staticmethod
+    def _auto_run(monkeypatch, planned):
+        from tasks.tool import team as team_module
+        stub = _prepare_stub(
+            DualTeamStubAbyss(
+                mode_stars={1: [3] * 7, 2: [3, 3, 3, 3, 3, 3, 0]},
+                mode_results={2: {7: 3}},
+                now=OFF_SEASON_NOW,
+            ),
+            monkeypatch,
+        )
+        stub.config.Abyss.Teams = 'auto'
+        monkeypatch.setattr(team_module, 'team_planned', lambda name: planned)
+        plans = []
+
+        def plan():
+            plans.append(1)
+            stub.abyss_pair = (4, 3)
+            stub.abyss_pair_names = (('源千代', '兰香子', '星临者'), ('末音', '涂山小玉', '莉莉'))
+            return True
+
+        monkeypatch.setattr(stub, 'abyss_pair_plan', plan)
+        monkeypatch.setattr(stub, 'abyss_team_empty_count', lambda team_index=1, teams=1: 3)
+        stub.run()
+        return stub, plans
+
+    def test_run_auto_without_teamset_fights_with_presets(self, monkeypatch):
+        stub, plans = self._auto_run(monkeypatch, planned=False)
+        assert plans == []
+        assert stub.fights == [(2, 7, 3)]
+        assert stub.team_fills == [(2, 7, 1, 2, 1), (2, 7, 2, 2, 2)]
+
+    def test_run_auto_with_teamset_plans_two_teams(self, monkeypatch):
+        stub, plans = self._auto_run(monkeypatch, planned=True)
+        assert plans == [1]
+        assert stub.fights == [(2, 7, 3)]
+        # 恒溯 VII: room 1 recommends wind, the wind team (preset 03) goes there
+        assert [fill[-1] for fill in stub.team_fills] == [3, 4]
 
     def test_run_stops_after_mode1_when_stage_7_not_cleared(self, monkeypatch):
         stub = _prepare_stub(

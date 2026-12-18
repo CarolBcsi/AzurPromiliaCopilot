@@ -232,16 +232,19 @@ def test_11020_short_bounded_steps_once_over_the_gap_then_the_real_claim(monkeyp
     if bad in ('lower', 'gate', 'wall', 'drop', 'weak', 'stale', 'one', 'hurt', 'bar', 'active'):
         ret.walk_pulse.assert_not_called()
         ui.nav_link.assert_not_called()
+    moves = [(c.kwargs['threshold'], c.kwargs['speed']) for c in ui._mg_move_to.call_args_list]
     if bad == 'bad_step':
-        # 12-15 19:04 / 12-16 09:26: steps that never reach the lip: walk to the lip, take the link, walk to the point
-        assert [c.kwargs['threshold'] for c in ui._mg_move_to.call_args_list] == [.5, .65]
-        assert tuple(ui._mg_move_to.call_args_list[0].args[1][:2]) == tuple(LIP[:2])
+        # 12-15 19:04 / 12-16 18:21: steps that never reach the lip: the route to the nest at running pace, which
+        # plans the route's own link jump, lands on the nest
+        assert moves == [(ret.LANDING_M, 'run')]
     elif bad == 'egg':
         # 12-15 21:53:19: a landing beside the egg is a landing; one short walk on the nest to the standing point
         ui._mg_move_to.assert_called_once()
         assert ui._mg_move_to.call_args.kwargs == {'threshold': .5, 'speed': 'walk', 'allow_fly': False,
                                                    'timeout': 6.}
-    else:
-        ui._mg_move_to.assert_not_called()
+    elif moves:
+        # 12-16 18:22:12: any other refusal of the verified jump outside a fight takes that route, then the short step
+        # on the nest; nothing else moves
+        assert moves == [(ret.LANDING_M, 'run'), (.5, 'walk')]
     ui._goto_fly.assert_not_called()
     ui.field_fight.assert_not_called()

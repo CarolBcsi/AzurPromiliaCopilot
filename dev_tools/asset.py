@@ -154,6 +154,10 @@ def add_asset(folder_path, name, source, area, search=None, button=None, similar
     asset = folder._validate_asset(asset)
     for t in asset.templates:
         if not folder._template_generate(t):
+            # A template whose screenshot is not on this machine (resources are never committed) stays as it is
+            if t is not template and (folder.root / t.file).exists():
+                logger.warning(f'No resource {t.source}, template {t.file} kept')
+                continue
             raise RuntimeError(f'Failed to generate template of {name} from {t.source}')
     assets[asset.name] = asset
     folder.asset_codegen()

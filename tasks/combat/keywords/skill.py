@@ -2,8 +2,8 @@ from .classes import CombatSkill, SkillLevel
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 鸢回影
 CombatSkill_10100301 = CombatSkill(
@@ -2516,8 +2516,9 @@ CombatSkill_10101021 = CombatSkill(
                 '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方后，可消耗1枚<'
                 'img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤'
                 '害。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。每击命中敌方，获得4点「缘结值」'
-                '。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌'
-                '方时，至多获得40点「缘结值」。可派生普攻第三段。'
+                '。长按攻击键，可派生特殊重击；若拥有「与君结缘」效果，则派生强化特殊重击。\n\n【完美招架】格挡敌方本次'
+                '攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方时，至多获得40点「缘结值」。'
+                '可派生普攻第三段。'
             ),
         ),
         (
@@ -2526,8 +2527,9 @@ CombatSkill_10101021 = CombatSkill(
                 '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方后，可消耗1枚<'
                 'img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤'
                 '害。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。每击命中敌方，获得4点「缘结值」'
-                '。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌'
-                '方时，至多获得40点「缘结值」。可派生普攻第三段。'
+                '。长按攻击键，可派生特殊重击；若拥有「与君结缘」效果，则派生强化特殊重击。\n\n【完美招架】格挡敌方本次'
+                '攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方时，至多获得40点「缘结值」。'
+                '可派生普攻第三段。'
             ),
         ),
         (
@@ -2536,8 +2538,9 @@ CombatSkill_10101021 = CombatSkill(
                 '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方后，可消耗1枚<'
                 'img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤'
                 '害。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。每击命中敌方，获得4点「缘结值」'
-                '。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌'
-                '方时，至多获得40点「缘结值」。可派生普攻第三段。'
+                '。长按攻击键，可派生特殊重击；若拥有「与君结缘」效果，则派生强化特殊重击。\n\n【完美招架】格挡敌方本次'
+                '攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方时，至多获得40点「缘结值」。'
+                '可派生普攻第三段。'
             ),
         ),
         (
@@ -2546,8 +2549,9 @@ CombatSkill_10101021 = CombatSkill(
                 '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方后，可消耗1枚<'
                 'img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤'
                 '害。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。每击命中敌方，获得4点「缘结值」'
-                '。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌'
-                '方时，至多获得40点「缘结值」。可派生普攻第三段。'
+                '。长按攻击键，可派生特殊重击；若拥有「与君结缘」效果，则派生强化特殊重击。\n\n【完美招架】格挡敌方本次'
+                '攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方时，至多获得40点「缘结值」。'
+                '可派生普攻第三段。'
             ),
         ),
         (
@@ -2556,8 +2560,9 @@ CombatSkill_10101021 = CombatSkill(
                 '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方后，可消耗1枚<'
                 'img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤'
                 '害。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。每击命中敌方，获得4点「缘结值」'
-                '。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌'
-                '方时，至多获得40点「缘结值」。可派生普攻第三段。'
+                '。长按攻击键，可派生特殊重击；若拥有「与君结缘」效果，则派生强化特殊重击。\n\n【完美招架】格挡敌方本次'
+                '攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方时，至多获得40点「缘结值」。'
+                '可派生普攻第三段。'
             ),
         ),
     ),
@@ -2892,13 +2897,13 @@ CombatSkill_10101412 = CombatSkill(
             (
                 '【星鸣技】召唤木棺初始型，造成{0}攻击力的<color=#69c0bd>冰属性伤害</color>，施放时获得1枚<img name="te'
                 'x_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>冰印记</color></link>，木棺在场18秒。每3秒攻击'
-                '附近敌方。\n自身施放普攻第四段、星携技、星鸣技后，木棺提升1级；施放星决技后，木棺提升2级。\n木棺初始型'
-                '：每3秒召唤3道魄影攻击附近敌方；造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第二型：每3秒'
-                '召唤6道魄影攻击附近敌方；造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第三型：每3秒召唤3道'
-                '魂影，造成{3}攻击力的<color=#7d5bbc>暗属性伤害</color> ，伴随冲击攻击敌方，造成{4}攻击力的<color=#69c0'
-                'bd>冰属性伤害</color> 。每两次施放冲击，获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><c'
-                'olor=#69c0bd>冰印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{5}攻击力的<'
-                'color=#69c0bd>冰属性伤害</color>。'
+                '附近敌方。\n自身施放普攻第四段、星携技、星鸣技后，木棺提升1级；施放星决技后，木棺提升2级。木棺至多提升'
+                '为木棺第三型。\n木棺初始型：每3秒召唤3道魄影攻击附近敌方；造成{1}攻击力的<color=#7d5bbc>暗属性伤害</co'
+                'lor>；\n木棺第二型：每3秒召唤6道魄影攻击附近敌方；造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n'
+                '木棺第三型：每3秒召唤3道魂影，造成{3}攻击力的<color=#7d5bbc>暗属性伤害</color> ，伴随冲击攻击敌方，造'
+                '成{4}攻击力的<color=#69c0bd>冰属性伤害</color> 。每两次施放冲击，获得1枚<img name="tex_icon_skilldesc_'
+                'ice" /><link=explain#6><color=#69c0bd>冰印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【'
+                '星结合击】造成{5}攻击力的<color=#69c0bd>冰属性伤害</color>。'
             ),
         ),
         (
@@ -2906,13 +2911,13 @@ CombatSkill_10101412 = CombatSkill(
             (
                 '【星鸣技】召唤木棺初始型，造成{0}攻击力的<color=#69c0bd>冰属性伤害</color>，施放时获得1枚<img name="te'
                 'x_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>冰印记</color></link>，木棺在场18秒。每3秒攻击'
-                '附近敌方。\n自身施放普攻第四段、星携技、星鸣技后，木棺提升1级；施放星决技后，木棺提升2级。\n木棺初始型'
-                '：每3秒召唤3道魄影攻击附近敌方；造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第二型：每3秒'
-                '召唤6道魄影攻击附近敌方；造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第三型：每3秒召唤3道'
-                '魂影，造成{3}攻击力的<color=#7d5bbc>暗属性伤害</color> ，伴随冲击攻击敌方，造成{4}攻击力的<color=#69c0'
-                'bd>冰属性伤害</color> 。每两次施放冲击，获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><c'
-                'olor=#69c0bd>冰印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{5}攻击力的<'
-                'color=#69c0bd>冰属性伤害</color>。'
+                '附近敌方。\n自身施放普攻第四段、星携技、星鸣技后，木棺提升1级；施放星决技后，木棺提升2级。木棺至多提升'
+                '为木棺第三型。\n木棺初始型：每3秒召唤3道魄影攻击附近敌方；造成{1}攻击力的<color=#7d5bbc>暗属性伤害</co'
+                'lor>；\n木棺第二型：每3秒召唤6道魄影攻击附近敌方；造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n'
+                '木棺第三型：每3秒召唤3道魂影，造成{3}攻击力的<color=#7d5bbc>暗属性伤害</color> ，伴随冲击攻击敌方，造'
+                '成{4}攻击力的<color=#69c0bd>冰属性伤害</color> 。每两次施放冲击，获得1枚<img name="tex_icon_skilldesc_'
+                'ice" /><link=explain#6><color=#69c0bd>冰印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【'
+                '星结合击】造成{5}攻击力的<color=#69c0bd>冰属性伤害</color>。'
             ),
         ),
         (
@@ -2920,13 +2925,13 @@ CombatSkill_10101412 = CombatSkill(
             (
                 '【星鸣技】召唤木棺初始型，造成{0}攻击力的<color=#69c0bd>冰属性伤害</color>，施放时获得1枚<img name="te'
                 'x_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>冰印记</color></link>，木棺在场18秒。每3秒攻击'
-                '附近敌方。\n自身施放普攻第四段、星携技、星鸣技后，木棺提升1级；施放星决技后，木棺提升2级。\n木棺初始型'
-                '：每3秒召唤3道魄影攻击附近敌方；造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第二型：每3秒'
-                '召唤6道魄影攻击附近敌方；造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第三型：每3秒召唤3道'
-                '魂影，造成{3}攻击力的<color=#7d5bbc>暗属性伤害</color> ，伴随冲击攻击敌方，造成{4}攻击力的<color=#69c0'
-                'bd>冰属性伤害</color> 。每两次施放冲击，获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><c'
-                'olor=#69c0bd>冰印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{5}攻击力的<'
-                'color=#69c0bd>冰属性伤害</color>。'
+                '附近敌方。\n自身施放普攻第四段、星携技、星鸣技后，木棺提升1级；施放星决技后，木棺提升2级。木棺至多提升'
+                '为木棺第三型。\n木棺初始型：每3秒召唤3道魄影攻击附近敌方；造成{1}攻击力的<color=#7d5bbc>暗属性伤害</co'
+                'lor>；\n木棺第二型：每3秒召唤6道魄影攻击附近敌方；造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n'
+                '木棺第三型：每3秒召唤3道魂影，造成{3}攻击力的<color=#7d5bbc>暗属性伤害</color> ，伴随冲击攻击敌方，造'
+                '成{4}攻击力的<color=#69c0bd>冰属性伤害</color> 。每两次施放冲击，获得1枚<img name="tex_icon_skilldesc_'
+                'ice" /><link=explain#6><color=#69c0bd>冰印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【'
+                '星结合击】造成{5}攻击力的<color=#69c0bd>冰属性伤害</color>。'
             ),
         ),
         (
@@ -2934,13 +2939,13 @@ CombatSkill_10101412 = CombatSkill(
             (
                 '【星鸣技】召唤木棺初始型，造成{0}攻击力的<color=#69c0bd>冰属性伤害</color>，施放时获得1枚<img name="te'
                 'x_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>冰印记</color></link>，木棺在场18秒。每3秒攻击'
-                '附近敌方。\n自身施放普攻第四段、星携技、星鸣技后，木棺提升1级；施放星决技后，木棺提升2级。\n木棺初始型'
-                '：每3秒召唤3道魄影攻击附近敌方；造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第二型：每3秒'
-                '召唤6道魄影攻击附近敌方；造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第三型：每3秒召唤3道'
-                '魂影，造成{3}攻击力的<color=#7d5bbc>暗属性伤害</color> ，伴随冲击攻击敌方，造成{4}攻击力的<color=#69c0'
-                'bd>冰属性伤害</color> 。每两次施放冲击，获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><c'
-                'olor=#69c0bd>冰印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{5}攻击力的<'
-                'color=#69c0bd>冰属性伤害</color>。'
+                '附近敌方。\n自身施放普攻第四段、星携技、星鸣技后，木棺提升1级；施放星决技后，木棺提升2级。木棺至多提升'
+                '为木棺第三型。\n木棺初始型：每3秒召唤3道魄影攻击附近敌方；造成{1}攻击力的<color=#7d5bbc>暗属性伤害</co'
+                'lor>；\n木棺第二型：每3秒召唤6道魄影攻击附近敌方；造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n'
+                '木棺第三型：每3秒召唤3道魂影，造成{3}攻击力的<color=#7d5bbc>暗属性伤害</color> ，伴随冲击攻击敌方，造'
+                '成{4}攻击力的<color=#69c0bd>冰属性伤害</color> 。每两次施放冲击，获得1枚<img name="tex_icon_skilldesc_'
+                'ice" /><link=explain#6><color=#69c0bd>冰印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【'
+                '星结合击】造成{5}攻击力的<color=#69c0bd>冰属性伤害</color>。'
             ),
         ),
     ),
@@ -2987,37 +2992,37 @@ CombatSkill_10101413 = CombatSkill(
         (
             1,
             (
-                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n施放星决技后，木棺提升2级，并造成{'
-                '1}攻击力的<color=#69c0bd>冰属性伤害</color>。如场上已有木棺，则改为使木棺提升2级。\n施放星决技后，获得'
-                '2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，全队伤'
-                '害提高{2}，持续24秒。'
+                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n施放星决技后，若场上没有木棺，直接'
+                '召唤木棺第二型，并造成{1}攻击力的<color=#69c0bd>冰属性伤害</color>。若场上已有木棺，则改为将木棺提升木'
+                '棺第三型。\n施放星决技后，获得2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>'
+                '暗印记</color></link>，全队伤害提高{2}，持续24秒。'
             ),
         ),
         (
             4,
             (
-                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n施放星决技后，木棺提升2级，并造成{'
-                '1}攻击力的<color=#69c0bd>冰属性伤害</color>。如场上已有木棺，则改为使木棺提升2级。\n施放星决技后，获得'
-                '2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，全队伤'
-                '害提高{2}，持续24秒。'
+                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n施放星决技后，若场上没有木棺，直接'
+                '召唤木棺第二型，并造成{1}攻击力的<color=#69c0bd>冰属性伤害</color>。若场上已有木棺，则改为将木棺提升木'
+                '棺第三型。\n施放星决技后，获得2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>'
+                '暗印记</color></link>，全队伤害提高{2}，持续24秒。'
             ),
         ),
         (
             9,
             (
-                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n施放星决技后，木棺提升2级，并造成{'
-                '1}攻击力的<color=#69c0bd>冰属性伤害</color>。如场上已有木棺，则改为使木棺提升2级。\n施放星决技后，获得'
-                '2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，全队伤'
-                '害提高{2}，持续24秒。'
+                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n施放星决技后，若场上没有木棺，直接'
+                '召唤木棺第二型，并造成{1}攻击力的<color=#69c0bd>冰属性伤害</color>。若场上已有木棺，则改为将木棺提升木'
+                '棺第三型。\n施放星决技后，获得2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>'
+                '暗印记</color></link>，全队伤害提高{2}，持续24秒。'
             ),
         ),
         (
             12,
             (
-                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n施放星决技后，木棺提升2级，并造成{'
-                '1}攻击力的<color=#69c0bd>冰属性伤害</color>。如场上已有木棺，则改为使木棺提升2级。\n施放星决技后，获得'
-                '2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，全队伤'
-                '害提高{2}，持续24秒。'
+                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n施放星决技后，若场上没有木棺，直接'
+                '召唤木棺第二型，并造成{1}攻击力的<color=#69c0bd>冰属性伤害</color>。若场上已有木棺，则改为将木棺提升木'
+                '棺第三型。\n施放星决技后，获得2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>'
+                '暗印记</color></link>，全队伤害提高{2}，持续24秒。'
             ),
         ),
     ),
@@ -4661,6 +4666,706 @@ CombatSkill_10300248 = CombatSkill(
     parent=0,
     icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
     icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 乱刀·断界
+CombatSkill_10400101 = CombatSkill(
+    id=10400101,
+    name='CombatSkill_10400101',
+    cn='乱刀·断界',
+    en='',
+    jp='乱刀・断界',
+    skill_type=1,
+    display_type=0,
+    element=9,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_104001_00.png',
+    icon_file='assets/combat/icons/b23d1382dea05bfd.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='591%|90%|90%|265%|56%|100%|120%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='650%|99%|99%|292%|62%|110%|132%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='709%|108%|108%|318%|67%|120%|144%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='768%|117%|117%|345%|73%|130%|156%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='827%|126%|126%|371%|78%|140%|168%', text_level=4),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='887%|135%|135%|398%|84%|150%|180%', text_level=4),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='946%|144%|144%|424%|90%|160%|192%', text_level=8),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='1005%|153%|153%|451%|95%|170%|204%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='1064%|162%|162%|477%|101%|180%|216%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='1123%|171%|171%|504%|106%|190%|228%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='1182%|180%|180%|530%|112%|200%|240%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='1241%|189%|189%|557%|118%|210%|252%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【普攻】至多五段多段攻击，造成至多{0}攻击力的多段<color=#7d5bbc>暗属性伤害</color>。\n普攻第三段时，至'
+                '多可连按4次攻击键，可消耗4层「业火」，令「鬼手」协同攻击。\n普攻第四段时，可消耗1层「业火」，令「鬼手'
+                '」协同攻击。\n普攻第五段时，可消耗1层「业火」，令「鬼手」协同攻击。\n普攻「鬼手」协同攻击可造成{1}攻击'
+                '力的<color=#7d5bbc>暗属性伤害</color>。 \n施放普攻第五段后，下一次重击蓄力所需时间减少。 \n普攻第五段'
+                '时，切换主控角色时不打断该技能施放。\n\n【重击】原地蓄力攻击，至多可二段蓄力。\n蓄力段数达到一段时，至'
+                '多造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n蓄力段数达到二段时，至多造成{3}攻击力的<color=#7'
+                'd5bbc>暗属性伤害</color>。命中敌方后获得3层「业火」，可叠加6层。\n施放普攻第五段后、星鸣技命中敌方后或'
+                '星决技命中敌方后，重击蓄力所需时间减少，且蓄力期间自身韧性效果提升，受到的伤害减少80%，切换主控角色时'
+                '不打断该技能施放。\n\n【闪击】造成{4}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n\n【跃击】造成{5}攻'
+                '击力的<color=#7d5bbc>暗属性伤害</color>。极限反击后的派生跃击过程中，源千代进入无敌状态。可消耗1层「业'
+                '火」，令「鬼手」协同攻击，造成{6}攻击力的<color=#7d5bbc>暗属性伤害</color>。'
+            ),
+        ),
+        (
+            2,
+            (
+                '【普攻】至多五段多段攻击，造成至多{0}攻击力的多段<color=#7d5bbc>暗属性伤害</color>。\n普攻第三段时，至'
+                '多可连按4次攻击键，可消耗4层「业火」，令「鬼手」协同攻击。\n普攻第四段时，可消耗1层「业火」，令「鬼手'
+                '」协同攻击。\n普攻第五段时，可消耗1层「业火」，令「鬼手」协同攻击。\n普攻「鬼手」协同攻击可造成{1}攻击'
+                '力的<color=#7d5bbc>暗属性伤害</color>。 \n施放普攻第五段后，下一次重击蓄力所需时间减少。 \n普攻第五段'
+                '时，切换主控角色时不打断该技能施放。\n\n【重击】原地蓄力攻击，至多可二段蓄力。\n蓄力段数达到一段时，至'
+                '多造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n蓄力段数达到二段时，至多造成{3}攻击力的<color=#7'
+                'd5bbc>暗属性伤害</color>。命中敌方后获得3层「业火」，可叠加6层。\n施放普攻第五段后、星鸣技命中敌方后或'
+                '星决技命中敌方后，重击蓄力所需时间减少，且蓄力期间自身韧性效果提升，受到的伤害减少80%，切换主控角色时'
+                '不打断该技能施放。\n\n【闪击】造成{4}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n\n【跃击】造成{5}攻'
+                '击力的<color=#7d5bbc>暗属性伤害</color>。极限反击后的派生跃击过程中，源千代进入无敌状态。可消耗1层「业'
+                '火」，令「鬼手」协同攻击，造成{6}攻击力的<color=#7d5bbc>暗属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【普攻】至多五段多段攻击，造成至多{0}攻击力的多段<color=#7d5bbc>暗属性伤害</color>。\n普攻第三段时，至'
+                '多可连按4次攻击键，可消耗4层「业火」，令「鬼手」协同攻击。\n普攻第四段时，可消耗1层「业火」，令「鬼手'
+                '」协同攻击。\n普攻第五段时，可消耗1层「业火」，令「鬼手」协同攻击。\n普攻「鬼手」协同攻击可造成{1}攻击'
+                '力的<color=#7d5bbc>暗属性伤害</color>。 \n施放普攻第五段后，下一次重击蓄力所需时间减少。 \n普攻第五段'
+                '时，切换主控角色时不打断该技能施放。\n\n【重击】原地蓄力攻击，至多可二段蓄力。\n蓄力段数达到一段时，至'
+                '多造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n蓄力段数达到二段时，至多造成{3}攻击力的<color=#7'
+                'd5bbc>暗属性伤害</color>。命中敌方后获得3层「业火」，可叠加6层。\n施放普攻第五段后、星鸣技命中敌方后或'
+                '星决技命中敌方后，重击蓄力所需时间减少，且蓄力期间自身韧性效果提升，受到的伤害减少80%，切换主控角色时'
+                '不打断该技能施放。\n\n【闪击】造成{4}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n\n【跃击】造成{5}攻'
+                '击力的<color=#7d5bbc>暗属性伤害</color>。极限反击后的派生跃击过程中，源千代进入无敌状态。可消耗1层「业'
+                '火」，令「鬼手」协同攻击，造成{6}攻击力的<color=#7d5bbc>暗属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【普攻】至多五段多段攻击，造成至多{0}攻击力的多段<color=#7d5bbc>暗属性伤害</color>。\n普攻第三段时，至'
+                '多可连按4次攻击键，可消耗4层「业火」，令「鬼手」协同攻击。\n普攻第四段时，可消耗1层「业火」，令「鬼手'
+                '」协同攻击。\n普攻第五段时，可消耗1层「业火」，令「鬼手」协同攻击。\n普攻「鬼手」协同攻击可造成{1}攻击'
+                '力的<color=#7d5bbc>暗属性伤害</color>。 \n施放普攻第五段后，下一次重击蓄力所需时间减少。 \n普攻第五段'
+                '时，切换主控角色时不打断该技能施放。\n\n【重击】原地蓄力攻击，至多可二段蓄力。\n蓄力段数达到一段时，至'
+                '多造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n蓄力段数达到二段时，至多造成{3}攻击力的<color=#7'
+                'd5bbc>暗属性伤害</color>。命中敌方后获得3层「业火」，可叠加6层。\n施放普攻第五段后、星鸣技命中敌方后或'
+                '星决技命中敌方后，重击蓄力所需时间减少，且蓄力期间自身韧性效果提升，受到的伤害减少80%，切换主控角色时'
+                '不打断该技能施放。\n\n【闪击】造成{4}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n\n【跃击】造成{5}攻'
+                '击力的<color=#7d5bbc>暗属性伤害</color>。极限反击后的派生跃击过程中，源千代进入无敌状态。可消耗1层「业'
+                '火」，令「鬼手」协同攻击，造成{6}攻击力的<color=#7d5bbc>暗属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【普攻】至多五段多段攻击，造成至多{0}攻击力的多段<color=#7d5bbc>暗属性伤害</color>。\n普攻第三段时，至'
+                '多可连按4次攻击键，可消耗4层「业火」，令「鬼手」协同攻击。\n普攻第四段时，可消耗1层「业火」，令「鬼手'
+                '」协同攻击。\n普攻第五段时，可消耗1层「业火」，令「鬼手」协同攻击。\n普攻「鬼手」协同攻击可造成{1}攻击'
+                '力的<color=#7d5bbc>暗属性伤害</color>。 \n施放普攻第五段后，下一次重击蓄力所需时间减少。 \n普攻第五段'
+                '时，切换主控角色时不打断该技能施放。\n\n【重击】原地蓄力攻击，至多可二段蓄力。\n蓄力段数达到一段时，至'
+                '多造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n蓄力段数达到二段时，至多造成{3}攻击力的<color=#7'
+                'd5bbc>暗属性伤害</color>。命中敌方后获得3层「业火」，可叠加6层。\n施放普攻第五段后、星鸣技命中敌方后或'
+                '星决技命中敌方后，重击蓄力所需时间减少，且蓄力期间自身韧性效果提升，受到的伤害减少80%，切换主控角色时'
+                '不打断该技能施放。\n\n【闪击】造成{4}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n\n【跃击】造成{5}攻'
+                '击力的<color=#7d5bbc>暗属性伤害</color>。极限反击后的派生跃击过程中，源千代进入无敌状态。可消耗1层「业'
+                '火」，令「鬼手」协同攻击，造成{6}攻击力的<color=#7d5bbc>暗属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【普攻】至多五段多段攻击，造成至多{0}攻击力的多段<color=#7d5bbc>暗属性伤害</color>。\n普攻第三段时，至'
+                '多可连按4次攻击键，可消耗4层「业火」，令「鬼手」协同攻击。\n普攻第四段时，可消耗1层「业火」，令「鬼手'
+                '」协同攻击。\n普攻第五段时，可消耗1层「业火」，令「鬼手」协同攻击。\n普攻「鬼手」协同攻击可造成{1}攻击'
+                '力的<color=#7d5bbc>暗属性伤害</color>。 \n施放普攻第五段后，下一次重击蓄力所需时间减少。 \n普攻第五段'
+                '时，切换主控角色时不打断该技能施放。\n\n【重击】原地蓄力攻击，至多可二段蓄力。\n蓄力段数达到一段时，至'
+                '多造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n蓄力段数达到二段时，至多造成{3}攻击力的<color=#7'
+                'd5bbc>暗属性伤害</color>。命中敌方后获得3层「业火」，可叠加6层。\n施放普攻第五段后、星鸣技命中敌方后或'
+                '星决技命中敌方后，重击蓄力所需时间减少，且蓄力期间自身韧性效果提升，受到的伤害减少80%，切换主控角色时'
+                '不打断该技能施放。\n\n【闪击】造成{4}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n\n【跃击】造成{5}攻'
+                '击力的<color=#7d5bbc>暗属性伤害</color>。极限反击后的派生跃击过程中，源千代进入无敌状态。可消耗1层「业'
+                '火」，令「鬼手」协同攻击，造成{6}攻击力的<color=#7d5bbc>暗属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多五段多段攻击，造成至多{0}攻击力的多段<color=#7d5bbc>暗属性伤害</color>。\n普攻第三段时，至'
+                '多可连按4次攻击键，可消耗4层「业火」，令「鬼手」协同攻击。\n普攻第四段时，可消耗1层「业火」，令「鬼手'
+                '」协同攻击。\n普攻第五段时，可消耗1层「业火」，令「鬼手」协同攻击。\n普攻「鬼手」协同攻击可造成{1}攻击'
+                '力的<color=#7d5bbc>暗属性伤害</color>。 \n施放普攻第五段后，下一次重击蓄力所需时间减少。 \n普攻第五段'
+                '时，切换主控角色时不打断该技能施放。\n\n【重击】原地蓄力攻击，至多可二段蓄力。\n蓄力段数达到一段时，至'
+                '多造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n蓄力段数达到二段时，至多造成{3}攻击力的<color=#7'
+                'd5bbc>暗属性伤害</color>。命中敌方后获得3层「业火」，可叠加6层。\n施放普攻第五段后、星鸣技命中敌方后或'
+                '星决技命中敌方后，重击蓄力所需时间减少，且蓄力期间自身韧性效果提升，受到的伤害减少80%，切换主控角色时'
+                '不打断该技能施放。\n\n【闪击】造成{4}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n\n【跃击】造成{5}攻'
+                '击力的<color=#7d5bbc>暗属性伤害</color>。极限反击后的派生跃击过程中，源千代进入无敌状态。可消耗1层「业'
+                '火」，令「鬼手」协同攻击，造成{6}攻击力的<color=#7d5bbc>暗属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 牙突
+CombatSkill_10400110 = CombatSkill(
+    id=10400110,
+    name='CombatSkill_10400110',
+    cn='牙突',
+    en='',
+    jp='牙突',
+    skill_type=1,
+    display_type=1,
+    element=9,
+    parent=10400101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_104001_00.png',
+    icon_file='assets/combat/icons/b23d1382dea05bfd.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=7000, sp_cost=0, value='100%', text_level=0),),
+    descriptions=(),
+)
+# Skill6 -【下落攻击】
+CombatSkill_10400111 = CombatSkill(
+    id=10400111,
+    name='CombatSkill_10400111',
+    cn='Skill6 -【下落攻击】',
+    en='',
+    jp='Skill6 -【落下攻撃】',
+    skill_type=1,
+    display_type=4,
+    element=9,
+    parent=10400101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_104001_00.png',
+    icon_file='assets/combat/icons/b23d1382dea05bfd.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 百斩·一瞬
+CombatSkill_10400112 = CombatSkill(
+    id=10400112,
+    name='CombatSkill_10400112',
+    cn='百斩·一瞬',
+    en='',
+    jp='刹那百連斬',
+    skill_type=1,
+    display_type=1,
+    element=9,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_104001_03.png',
+    icon_file='assets/combat/icons/262312a8bcdfb6e0.webp',
+    cool_down=10000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=10000, sp_cost=0, value='370%|40%', text_level=4),
+        SkillLevel(level=2, cool_down=10000, sp_cost=0, value='407%|44%', text_level=4),
+        SkillLevel(level=3, cool_down=10000, sp_cost=0, value='444%|48%', text_level=4),
+        SkillLevel(level=4, cool_down=10000, sp_cost=0, value='481%|52%', text_level=4),
+        SkillLevel(level=5, cool_down=10000, sp_cost=0, value='518%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=10000, sp_cost=0, value='555%|60%', text_level=6),
+        SkillLevel(level=7, cool_down=10000, sp_cost=0, value='592%|64%', text_level=6),
+        SkillLevel(level=8, cool_down=10000, sp_cost=0, value='629%|68%', text_level=9),
+        SkillLevel(level=9, cool_down=10000, sp_cost=0, value='666%|72%', text_level=9),
+        SkillLevel(level=10, cool_down=10000, sp_cost=0, value='703%|76%', text_level=10),
+        SkillLevel(level=11, cool_down=10000, sp_cost=0, value='740%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=10000, sp_cost=0, value='777%|84%', text_level=11),
+    ),
+    descriptions=(
+        (
+            4,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方后，获得3层「业火」，至多可'
+                '叠加6层。获得1枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></l'
+                'ink>。\n星鸣技命中敌方后，下一次重击蓄力所需时间减少。\n切换主控角色时不打断该技能施放。\n\n【星结合击'
+                '】造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方后，获得3层「业火」，至多可'
+                '叠加6层。获得1枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></l'
+                'ink>。\n星鸣技命中敌方后，下一次重击蓄力所需时间减少。\n切换主控角色时不打断该技能施放。\n\n【星结合击'
+                '】造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方后，获得3层「业火」，至多可'
+                '叠加6层。获得1枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></l'
+                'ink>。\n星鸣技命中敌方后，下一次重击蓄力所需时间减少。\n切换主控角色时不打断该技能施放。\n\n【星结合击'
+                '】造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方后，获得3层「业火」，至多可'
+                '叠加6层。获得1枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></l'
+                'ink>。\n星鸣技命中敌方后，下一次重击蓄力所需时间减少。\n切换主控角色时不打断该技能施放。\n\n【星结合击'
+                '】造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方后，获得3层「业火」，至多可'
+                '叠加6层。获得1枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></l'
+                'ink>。\n星鸣技命中敌方后，下一次重击蓄力所需时间减少。\n切换主控角色时不打断该技能施放。\n\n【星结合击'
+                '】造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方后，获得3层「业火」，至多可'
+                '叠加6层。获得1枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></l'
+                'ink>。\n星鸣技命中敌方后，下一次重击蓄力所需时间减少。\n切换主控角色时不打断该技能施放。\n\n【星结合击'
+                '】造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 拔刀·胧影
+CombatSkill_10400113 = CombatSkill(
+    id=10400113,
+    name='CombatSkill_10400113',
+    cn='拔刀·胧影',
+    en='',
+    jp='朧影抜刀',
+    skill_type=1,
+    display_type=2,
+    element=9,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_104001_01.png',
+    icon_file='assets/combat/icons/49c617b27431a9fe.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='1200%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='1320%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='1440%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='1560%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='1680%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='1800%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='1920%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='2040%', text_level=6),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='2160%', text_level=11),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='2280%', text_level=11),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='2400%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='2520%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方后，获得4层「业火」，至多可'
+                '叠加6层。获得2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></l'
+                'ink>。\n星决技命中敌方后，下一次重击蓄力所需时间减少。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方后，获得4层「业火」，至多可'
+                '叠加6层。获得2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></l'
+                'ink>。\n星决技命中敌方后，下一次重击蓄力所需时间减少。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方后，获得4层「业火」，至多可'
+                '叠加6层。获得2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></l'
+                'ink>。\n星决技命中敌方后，下一次重击蓄力所需时间减少。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方后，获得4层「业火」，至多可'
+                '叠加6层。获得2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></l'
+                'ink>。\n星决技命中敌方后，下一次重击蓄力所需时间减少。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方后，获得4层「业火」，至多可'
+                '叠加6层。获得2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></l'
+                'ink>。\n星决技命中敌方后，下一次重击蓄力所需时间减少。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10400114 = CombatSkill(
+    id=10400114,
+    name='CombatSkill_10400114',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=9,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10400115 = CombatSkill(
+    id=10400115,
+    name='CombatSkill_10400115',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=9,
+    parent=10400101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_104001_00.png',
+    icon_file='assets/combat/icons/b23d1382dea05bfd.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 指挥宠物动作
+CombatSkill_10400116 = CombatSkill(
+    id=10400116,
+    name='CombatSkill_10400116',
+    cn='指挥宠物动作',
+    en='',
+    jp='キボの行動指揮',
+    skill_type=1,
+    display_type=0,
+    element=9,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_104001_00.png',
+    icon_file='assets/combat/icons/b23d1382dea05bfd.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 流刀·化影
+CombatSkill_10400121 = CombatSkill(
+    id=10400121,
+    name='CombatSkill_10400121',
+    cn='流刀·化影',
+    en='',
+    jp='流刀・化影',
+    skill_type=1,
+    display_type=5,
+    element=9,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_104001_07.png',
+    icon_file='assets/combat/icons/4fec7b9b05d71013.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='22',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='100%|180%|72%', text_level=3),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='110%|198%|79%', text_level=3),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='120%|216%|86%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='130%|234%|94%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='140%|252%|101%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='150%|270%|108%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='160%|288%|115%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='170%|306%|122%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='180%|324%|130%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='190%|342%|137%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='200%|360%|144%', text_level=9),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='210%|378%|151%', text_level=9),
+    ),
+    descriptions=(
+        (
+            3,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方时获得2层「业'
+                '火」。\n\n【极限反击】造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>。跳起时按攻击键，可施放派生跃击'
+                '。派生跃击过程中，自身进入无敌状态。\n\n【完美招架】格挡敌方本次攻击，并可反击。造成{2}攻击力的<color='
+                '#7d5bbc>暗属性伤害</color>。命中敌方后，获得2层「业火」，可叠加6层。此时施放普攻，视为从普攻第三段开始'
+                '。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方时获得2层「业'
+                '火」。\n\n【极限反击】造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>。跳起时按攻击键，可施放派生跃击'
+                '。派生跃击过程中，自身进入无敌状态。\n\n【完美招架】格挡敌方本次攻击，并可反击。造成{2}攻击力的<color='
+                '#7d5bbc>暗属性伤害</color>。命中敌方后，获得2层「业火」，可叠加6层。此时施放普攻，视为从普攻第三段开始'
+                '。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方时获得2层「业'
+                '火」。\n\n【极限反击】造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>。跳起时按攻击键，可施放派生跃击'
+                '。派生跃击过程中，自身进入无敌状态。\n\n【完美招架】格挡敌方本次攻击，并可反击。造成{2}攻击力的<color='
+                '#7d5bbc>暗属性伤害</color>。命中敌方后，获得2层「业火」，可叠加6层。此时施放普攻，视为从普攻第三段开始'
+                '。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方时获得2层「业'
+                '火」。\n\n【极限反击】造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>。跳起时按攻击键，可施放派生跃击'
+                '。派生跃击过程中，自身进入无敌状态。\n\n【完美招架】格挡敌方本次攻击，并可反击。造成{2}攻击力的<color='
+                '#7d5bbc>暗属性伤害</color>。命中敌方后，获得2层「业火」，可叠加6层。此时施放普攻，视为从普攻第三段开始'
+                '。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方时获得2层「业'
+                '火」。\n\n【极限反击】造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>。跳起时按攻击键，可施放派生跃击'
+                '。派生跃击过程中，自身进入无敌状态。\n\n【完美招架】格挡敌方本次攻击，并可反击。造成{2}攻击力的<color='
+                '#7d5bbc>暗属性伤害</color>。命中敌方后，获得2层「业火」，可叠加6层。此时施放普攻，视为从普攻第三段开始'
+                '。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。命中敌方时获得2层「业'
+                '火」。\n\n【极限反击】造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>。跳起时按攻击键，可施放派生跃击'
+                '。派生跃击过程中，自身进入无敌状态。\n\n【完美招架】格挡敌方本次攻击，并可反击。造成{2}攻击力的<color='
+                '#7d5bbc>暗属性伤害</color>。命中敌方后，获得2层「业火」，可叠加6层。此时施放普攻，视为从普攻第三段开始'
+                '。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10400124 = CombatSkill(
+    id=10400124,
+    name='CombatSkill_10400124',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=9,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10400125 = CombatSkill(
+    id=10400125,
+    name='CombatSkill_10400125',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=9,
+    parent=10400121,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_104001_00.png',
+    icon_file='assets/combat/icons/b23d1382dea05bfd.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10400126 = CombatSkill(
+    id=10400126,
+    name='CombatSkill_10400126',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=9,
+    parent=10400112,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_00.png',
+    icon_file='assets/combat/icons/0ad451a066c6edd2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10400127 = CombatSkill(
+    id=10400127,
+    name='CombatSkill_10400127',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=9,
+    parent=10400121,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_perfectparry.png',
+    icon_file='assets/combat/icons/fe2c157fb1bcfb42.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='19',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 备用技能
+CombatSkill_10400148 = CombatSkill(
+    id=10400148,
+    name='CombatSkill_10400148',
+    cn='备用技能',
+    en='',
+    jp='予備スキル',
+    skill_type=1,
+    display_type=0,
+    element=9,
+    parent=10400101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_104001_00.png',
+    icon_file='assets/combat/icons/b23d1382dea05bfd.webp',
     cool_down=0,
     cool_down_count=0,
     cool_down_count_default=0,
@@ -9821,7 +10526,7 @@ CombatSkill_10900113 = CombatSkill(
                 '【星决技】对敌方造成{0}攻击力的多段<color=#6f75d4>雷属性伤害</color>，可消耗至多2枚<img name="tex_icon'
                 '_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与至多2枚<img name="tex_icon'
                 '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，至多触发2次超限伤害，每次消耗'
-                '单属性的全部印记，造成该属性的超限伤害。施放星决技后，立刻刷新星鸣技冷却时间。'
+                '单属性的全部印记，造成该属性的超限伤害。施放星决技后，立刻刷新星鸣技和星携技冷却时间。'
             ),
         ),
         (
@@ -9830,7 +10535,7 @@ CombatSkill_10900113 = CombatSkill(
                 '【星决技】对敌方造成{0}攻击力的多段<color=#6f75d4>雷属性伤害</color>，可消耗至多2枚<img name="tex_icon'
                 '_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与至多2枚<img name="tex_icon'
                 '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，至多触发2次超限伤害，每次消耗'
-                '单属性的全部印记，造成该属性的超限伤害。施放星决技后，立刻刷新星鸣技冷却时间。'
+                '单属性的全部印记，造成该属性的超限伤害。施放星决技后，立刻刷新星鸣技和星携技冷却时间。'
             ),
         ),
         (
@@ -9839,7 +10544,7 @@ CombatSkill_10900113 = CombatSkill(
                 '【星决技】对敌方造成{0}攻击力的多段<color=#6f75d4>雷属性伤害</color>，可消耗至多2枚<img name="tex_icon'
                 '_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与至多2枚<img name="tex_icon'
                 '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，至多触发2次超限伤害，每次消耗'
-                '单属性的全部印记，造成该属性的超限伤害。施放星决技后，立刻刷新星鸣技冷却时间。'
+                '单属性的全部印记，造成该属性的超限伤害。施放星决技后，立刻刷新星鸣技和星携技冷却时间。'
             ),
         ),
         (
@@ -9848,7 +10553,7 @@ CombatSkill_10900113 = CombatSkill(
                 '【星决技】对敌方造成{0}攻击力的多段<color=#6f75d4>雷属性伤害</color>，可消耗至多2枚<img name="tex_icon'
                 '_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与至多2枚<img name="tex_icon'
                 '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，至多触发2次超限伤害，每次消耗'
-                '单属性的全部印记，造成该属性的超限伤害。施放星决技后，立刻刷新星鸣技冷却时间。'
+                '单属性的全部印记，造成该属性的超限伤害。施放星决技后，立刻刷新星鸣技和星携技冷却时间。'
             ),
         ),
     ),
@@ -9959,78 +10664,68 @@ CombatSkill_10900121 = CombatSkill(
     logic_type=0,
     tag='22',
     levels=(
-        SkillLevel(level=1, cool_down=0, sp_cost=0, value='180%|126%|69%|70%', text_level=1),
-        SkillLevel(level=2, cool_down=0, sp_cost=0, value='198%|139%|76%|77%', text_level=1),
-        SkillLevel(level=3, cool_down=0, sp_cost=0, value='216%|151%|83%|84%', text_level=1),
-        SkillLevel(level=4, cool_down=0, sp_cost=0, value='234%|164%|90%|91%', text_level=1),
-        SkillLevel(level=5, cool_down=0, sp_cost=0, value='252%|176%|97%|98%', text_level=7),
-        SkillLevel(level=6, cool_down=0, sp_cost=0, value='270%|189%|104%|105%', text_level=7),
-        SkillLevel(level=7, cool_down=0, sp_cost=0, value='288%|202%|110%|112%', text_level=7),
-        SkillLevel(level=8, cool_down=0, sp_cost=0, value='306%|214%|117%|119%', text_level=8),
-        SkillLevel(level=9, cool_down=0, sp_cost=0, value='324%|227%|124%|126%', text_level=8),
-        SkillLevel(level=10, cool_down=0, sp_cost=0, value='342%|239%|131%|133%', text_level=10),
-        SkillLevel(level=11, cool_down=0, sp_cost=0, value='360%|252%|138%|140%', text_level=11),
-        SkillLevel(level=12, cool_down=0, sp_cost=0, value='378%|265%|145%|147%', text_level=11),
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='180%|69%|70%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='198%|76%|77%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='216%|83%|84%', text_level=1),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='234%|90%|91%', text_level=1),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='252%|97%|98%', text_level=7),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='270%|104%|105%', text_level=7),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='288%|110%|112%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='306%|117%|119%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='324%|124%|126%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='342%|131%|133%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='360%|138%|140%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='378%|145%|147%', text_level=11),
     ),
     descriptions=(
         (
             1,
             (
-                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后普攻，可派生追'
-                '击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命中敌方后，可消耗1'
-                '枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次'
-                '超限伤害。\n追击后可派生普攻第四段。\n\n【极限反击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，'
-                '并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{3}攻击力的<color=#6f75d4'
-                '>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /'
-                '><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后按攻击键，可派'
+                '生星鸣技追击。\n追击后可派生普攻第四段。\n\n【极限反击】造成{1}攻击力的<color=#6f75d4>雷属性伤害</colo'
+                'r>，并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#6f'
+                '75d4>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunde'
+                'r" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
             ),
         ),
         (
             7,
             (
-                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后普攻，可派生追'
-                '击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命中敌方后，可消耗1'
-                '枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次'
-                '超限伤害。\n追击后可派生普攻第四段。\n\n【极限反击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，'
-                '并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{3}攻击力的<color=#6f75d4'
-                '>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /'
-                '><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后按攻击键，可派'
+                '生星鸣技追击。\n追击后可派生普攻第四段。\n\n【极限反击】造成{1}攻击力的<color=#6f75d4>雷属性伤害</colo'
+                'r>，并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#6f'
+                '75d4>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunde'
+                'r" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
             ),
         ),
         (
             8,
             (
-                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后普攻，可派生追'
-                '击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命中敌方后，可消耗1'
-                '枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次'
-                '超限伤害。\n追击后可派生普攻第四段。\n\n【极限反击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，'
-                '并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{3}攻击力的<color=#6f75d4'
-                '>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /'
-                '><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后按攻击键，可派'
+                '生星鸣技追击。\n追击后可派生普攻第四段。\n\n【极限反击】造成{1}攻击力的<color=#6f75d4>雷属性伤害</colo'
+                'r>，并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#6f'
+                '75d4>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunde'
+                'r" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
             ),
         ),
         (
             10,
             (
-                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后普攻，可派生追'
-                '击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命中敌方后，可消耗1'
-                '枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次'
-                '超限伤害。\n追击后可派生普攻第四段。\n\n【极限反击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，'
-                '并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{3}攻击力的<color=#6f75d4'
-                '>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /'
-                '><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后按攻击键，可派'
+                '生星鸣技追击。\n追击后可派生普攻第四段。\n\n【极限反击】造成{1}攻击力的<color=#6f75d4>雷属性伤害</colo'
+                'r>，并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#6f'
+                '75d4>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunde'
+                'r" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
             ),
         ),
         (
             11,
             (
-                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后普攻，可派生追'
-                '击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命中敌方后，可消耗1'
-                '枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次'
-                '超限伤害。\n追击后可派生普攻第四段。\n\n【极限反击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，'
-                '并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{3}攻击力的<color=#6f75d4'
-                '>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /'
-                '><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后按攻击键，可派'
+                '生星鸣技追击。\n追击后可派生普攻第四段。\n\n【极限反击】造成{1}攻击力的<color=#6f75d4>雷属性伤害</colo'
+                'r>，并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#6f'
+                '75d4>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunde'
+                'r" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
             ),
         ),
     ),
@@ -10195,18 +10890,18 @@ CombatSkill_10900201 = CombatSkill(
     logic_type=0,
     tag='1',
     levels=(
-        SkillLevel(level=1, cool_down=0, sp_cost=0, value='441%|50%|50%|350%|300%|51%|60%', text_level=5),
-        SkillLevel(level=2, cool_down=0, sp_cost=0, value='485%|55%|55%|385%|330%|56.1%|66%', text_level=5),
-        SkillLevel(level=3, cool_down=0, sp_cost=0, value='529%|60%|60%|420%|360%|61.2%|72%', text_level=5),
-        SkillLevel(level=4, cool_down=0, sp_cost=0, value='573%|65%|65%|455%|390%|66.3%|78%', text_level=5),
-        SkillLevel(level=5, cool_down=0, sp_cost=0, value='617%|70%|70%|490%|420%|71.4%|84%', text_level=5),
-        SkillLevel(level=6, cool_down=0, sp_cost=0, value='662%|75%|75%|525%|450%|76.5%|90%', text_level=5),
-        SkillLevel(level=7, cool_down=0, sp_cost=0, value='706%|80%|80%|560%|480%|81.6%|96%', text_level=5),
-        SkillLevel(level=8, cool_down=0, sp_cost=0, value='750%|85%|85%|595%|510%|86.7%|102%', text_level=9),
-        SkillLevel(level=9, cool_down=0, sp_cost=0, value='794%|90%|90%|630%|540%|91.8%|108%', text_level=9),
-        SkillLevel(level=10, cool_down=0, sp_cost=0, value='838%|95%|95%|665%|570%|96.9%|114%', text_level=10),
-        SkillLevel(level=11, cool_down=0, sp_cost=0, value='882%|100%|100%|700%|600%|102%|120%', text_level=10),
-        SkillLevel(level=12, cool_down=0, sp_cost=0, value='926%|105%|105%|735%|630%|107.1%|126%', text_level=10),
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='441%|50%|50%|350%|100%|300%|51%|60%', text_level=5),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='485%|55%|55%|385%|110%|330%|56.1%|66%', text_level=5),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='529%|60%|60%|420%|120%|360%|61.2%|72%', text_level=5),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='573%|65%|65%|455%|130%|390%|66.3%|78%', text_level=5),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='617%|70%|70%|490%|140%|420%|71.4%|84%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='662%|75%|75%|525%|150%|450%|76.5%|90%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='706%|80%|80%|560%|160%|480%|81.6%|96%', text_level=5),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='750%|85%|85%|595%|170%|510%|86.7%|102%', text_level=9),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='794%|90%|90%|630%|180%|540%|91.8%|108%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='838%|95%|95%|665%|190%|570%|96.9%|114%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='882%|100%|100%|700%|200%|600%|102%|120%', text_level=10),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='926%|105%|105%|735%|210%|630%|107.1%|126%', text_level=10),
     ),
     descriptions=(
         (
@@ -10217,11 +10912,12 @@ CombatSkill_10900201 = CombatSkill(
                 '#2><color=#02a0e9>水印记</color></link>。\n拥有「勇毅」效果时，自身韧性效果提升。\n\n【重击】蓄力后全'
                 '力突刺，对敌方造成{1}攻击力的<color=#cfb55d>光属性伤害</color>。\n蓄力冲刺结束，造成{2}攻击力的<color='
                 '#cfb55d>光属性伤害</color>。\n拥有「勇毅」效果时，满蓄力突刺改为重击第二型，投枪造成{3}攻击力的<color='
-                '#cfb55d>光属性伤害</color>，并移除「勇毅」效果。\n施放星鸣技或星决技后8秒内，拥有2枚<img name="tex_ico'
-                'n_skilldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skil'
-                'ldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>时，投枪伤害提高{4}。技能结束后施放'
-                '普攻，可直接施放普攻第五段。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{5}攻击力的<color=#02a0e'
-                '9>水属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#cfb55d>光属性伤害</color>。'
+                '#cfb55d>光属性伤害</color>，并移除「勇毅」效果。\n拥有2枚<img name="tex_icon_skilldesc_water" /><link='
+                'explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skilldesc_light" /><link=explai'
+                'n#8><color=#cfb55d>光印记</color></link>时，投枪伤害提高{4}；若同时处于施放星鸣技或星决技后的8秒内，该'
+                '投枪伤害提高效果改为{5}。\n投枪施放后一段时间内按攻击键，可直接施放普攻第五段。\n切换主控角色时不打断'
+                '该技能施放。\n\n【闪击】造成{6}攻击力的<color=#02a0e9>水属性伤害</color>。\n\n【跃击】造成{7}攻击力的<'
+                'color=#cfb55d>光属性伤害</color>。'
             ),
         ),
         (
@@ -10232,11 +10928,12 @@ CombatSkill_10900201 = CombatSkill(
                 '#2><color=#02a0e9>水印记</color></link>。\n拥有「勇毅」效果时，自身韧性效果提升。\n\n【重击】蓄力后全'
                 '力突刺，对敌方造成{1}攻击力的<color=#cfb55d>光属性伤害</color>。\n蓄力冲刺结束，造成{2}攻击力的<color='
                 '#cfb55d>光属性伤害</color>。\n拥有「勇毅」效果时，满蓄力突刺改为重击第二型，投枪造成{3}攻击力的<color='
-                '#cfb55d>光属性伤害</color>，并移除「勇毅」效果。\n施放星鸣技或星决技后8秒内，拥有2枚<img name="tex_ico'
-                'n_skilldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skil'
-                'ldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>时，投枪伤害提高{4}。技能结束后施放'
-                '普攻，可直接施放普攻第五段。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{5}攻击力的<color=#02a0e'
-                '9>水属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#cfb55d>光属性伤害</color>。'
+                '#cfb55d>光属性伤害</color>，并移除「勇毅」效果。\n拥有2枚<img name="tex_icon_skilldesc_water" /><link='
+                'explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skilldesc_light" /><link=explai'
+                'n#8><color=#cfb55d>光印记</color></link>时，投枪伤害提高{4}；若同时处于施放星鸣技或星决技后的8秒内，该'
+                '投枪伤害提高效果改为{5}。\n投枪施放后一段时间内按攻击键，可直接施放普攻第五段。\n切换主控角色时不打断'
+                '该技能施放。\n\n【闪击】造成{6}攻击力的<color=#02a0e9>水属性伤害</color>。\n\n【跃击】造成{7}攻击力的<'
+                'color=#cfb55d>光属性伤害</color>。'
             ),
         ),
         (
@@ -10247,11 +10944,12 @@ CombatSkill_10900201 = CombatSkill(
                 '#2><color=#02a0e9>水印记</color></link>。\n拥有「勇毅」效果时，自身韧性效果提升。\n\n【重击】蓄力后全'
                 '力突刺，对敌方造成{1}攻击力的<color=#cfb55d>光属性伤害</color>。\n蓄力冲刺结束，造成{2}攻击力的<color='
                 '#cfb55d>光属性伤害</color>。\n拥有「勇毅」效果时，满蓄力突刺改为重击第二型，投枪造成{3}攻击力的<color='
-                '#cfb55d>光属性伤害</color>，并移除「勇毅」效果。\n施放星鸣技或星决技后8秒内，拥有2枚<img name="tex_ico'
-                'n_skilldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skil'
-                'ldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>时，投枪伤害提高{4}。技能结束后施放'
-                '普攻，可直接施放普攻第五段。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{5}攻击力的<color=#02a0e'
-                '9>水属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#cfb55d>光属性伤害</color>。'
+                '#cfb55d>光属性伤害</color>，并移除「勇毅」效果。\n拥有2枚<img name="tex_icon_skilldesc_water" /><link='
+                'explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skilldesc_light" /><link=explai'
+                'n#8><color=#cfb55d>光印记</color></link>时，投枪伤害提高{4}；若同时处于施放星鸣技或星决技后的8秒内，该'
+                '投枪伤害提高效果改为{5}。\n投枪施放后一段时间内按攻击键，可直接施放普攻第五段。\n切换主控角色时不打断'
+                '该技能施放。\n\n【闪击】造成{6}攻击力的<color=#02a0e9>水属性伤害</color>。\n\n【跃击】造成{7}攻击力的<'
+                'color=#cfb55d>光属性伤害</color>。'
             ),
         ),
     ),
@@ -10417,17 +11115,17 @@ CombatSkill_10900213 = CombatSkill(
     tag='4',
     levels=(
         SkillLevel(level=1, cool_down=0, sp_cost=100, value='1540%|657%', text_level=4),
-        SkillLevel(level=2, cool_down=0, sp_cost=100, value='1588%|707%', text_level=4),
-        SkillLevel(level=3, cool_down=0, sp_cost=100, value='1733%|772%', text_level=4),
-        SkillLevel(level=4, cool_down=0, sp_cost=100, value='1877%|836%', text_level=4),
-        SkillLevel(level=5, cool_down=0, sp_cost=100, value='2022%|900%', text_level=5),
-        SkillLevel(level=6, cool_down=0, sp_cost=100, value='2166%|965%', text_level=6),
-        SkillLevel(level=7, cool_down=0, sp_cost=100, value='2310%|1029%', text_level=6),
-        SkillLevel(level=8, cool_down=0, sp_cost=100, value='2455%|1093%', text_level=8),
-        SkillLevel(level=9, cool_down=0, sp_cost=100, value='2599%|1157%', text_level=8),
-        SkillLevel(level=10, cool_down=0, sp_cost=100, value='2744%|1222%', text_level=8),
-        SkillLevel(level=11, cool_down=0, sp_cost=100, value='2888%|1286%', text_level=8),
-        SkillLevel(level=12, cool_down=0, sp_cost=100, value='3032%|1350%', text_level=8),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='1694%|723%', text_level=4),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='1848%|788%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='2002%|854%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='2156%|920%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='2310%|986%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='2464%|1051%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='2618%|1117%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='2772%|1183%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='2926%|1248%', text_level=8),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='3080%|1314%', text_level=8),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='3234%|1380%', text_level=8),
     ),
     descriptions=(
         (
@@ -11290,64 +11988,64 @@ CombatSkill_11100121 = CombatSkill(
         (
             1,
             (
-                '【星携技】入场时触发。\n发起追击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n命中敌方后，在恰'
-                '当的时机按攻击键，可触发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性'
-                '伤害</color>。\n\n【完美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，'
-                '在恰当的时机按攻击键，可触发追击，至多可连续触发3次。'
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n在恰当的时机按攻击键，可触'
+                '发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【完'
+                '美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，在恰当的时机按攻击键，'
+                '可触发追击，至多可连续触发3次。'
             ),
         ),
         (
             5,
             (
-                '【星携技】入场时触发。\n发起追击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n命中敌方后，在恰'
-                '当的时机按攻击键，可触发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性'
-                '伤害</color>。\n\n【完美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，'
-                '在恰当的时机按攻击键，可触发追击，至多可连续触发3次。'
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n在恰当的时机按攻击键，可触'
+                '发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【完'
+                '美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，在恰当的时机按攻击键，'
+                '可触发追击，至多可连续触发3次。'
             ),
         ),
         (
             6,
             (
-                '【星携技】入场时触发。\n发起追击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n命中敌方后，在恰'
-                '当的时机按攻击键，可触发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性'
-                '伤害</color>。\n\n【完美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，'
-                '在恰当的时机按攻击键，可触发追击，至多可连续触发3次。'
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n在恰当的时机按攻击键，可触'
+                '发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【完'
+                '美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，在恰当的时机按攻击键，'
+                '可触发追击，至多可连续触发3次。'
             ),
         ),
         (
             7,
             (
-                '【星携技】入场时触发。\n发起追击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n命中敌方后，在恰'
-                '当的时机按攻击键，可触发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性'
-                '伤害</color>。\n\n【完美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，'
-                '在恰当的时机按攻击键，可触发追击，至多可连续触发3次。'
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n在恰当的时机按攻击键，可触'
+                '发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【完'
+                '美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，在恰当的时机按攻击键，'
+                '可触发追击，至多可连续触发3次。'
             ),
         ),
         (
             8,
             (
-                '【星携技】入场时触发。\n发起追击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n命中敌方后，在恰'
-                '当的时机按攻击键，可触发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性'
-                '伤害</color>。\n\n【完美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，'
-                '在恰当的时机按攻击键，可触发追击，至多可连续触发3次。'
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n在恰当的时机按攻击键，可触'
+                '发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【完'
+                '美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，在恰当的时机按攻击键，'
+                '可触发追击，至多可连续触发3次。'
             ),
         ),
         (
             9,
             (
-                '【星携技】入场时触发。\n发起追击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n命中敌方后，在恰'
-                '当的时机按攻击键，可触发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性'
-                '伤害</color>。\n\n【完美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，'
-                '在恰当的时机按攻击键，可触发追击，至多可连续触发3次。'
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n在恰当的时机按攻击键，可触'
+                '发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【完'
+                '美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，在恰当的时机按攻击键，'
+                '可触发追击，至多可连续触发3次。'
             ),
         ),
         (
             12,
             (
-                '【星携技】入场时触发。\n发起追击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n命中敌方后，在恰'
-                '当的时机按攻击键，可触发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性'
-                '伤害</color>。\n\n【完美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，'
-                '在恰当的时机按攻击键，可触发追击，至多可连续触发3次。'
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n在恰当的时机按攻击键，可触'
+                '发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【完'
+                '美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，在恰当的时机按攻击键，'
+                '可触发追击，至多可连续触发3次。'
             ),
         ),
     ),

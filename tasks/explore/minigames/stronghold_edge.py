@@ -364,12 +364,6 @@ class _Edge:
         # extra movement and reserve room for the release and coast.
         if all(ENEMY_TOP_BAR_Y < b.y < 300 and b.h <= FAR_BAR_HEIGHT for b in bars):
             if not room:
-                if self.pid == 20091:
-                    # 12-16 16:32:51: the Lv.60 pack was going down under the Lv.70 squad when its bars read far
-                    # 10 m out from the spawns, and the encounter was stopped. The pack attacks: stand and let it
-                    # come instead of stepping after it. _check above still keeps the fight on the upper floor
-                    ui.control_release()
-                    return True
                 raise PursuitStopped('insufficient room for the next displacement')
             if fix.camera is None or not math.isfinite(fix.camera):
                 raise PursuitStopped('unknown pursuit heading')
@@ -464,6 +458,12 @@ def guard_bout(ui, spec, timeout, provoke=False):
         finally:
             ui._mg_camp_pursuit = None
     if spec.id not in SITES or game_lang() != 'cn':
+        return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
+    if spec.id == 20091 and not provoke:
+        # 12-16 16:32:51 and 18:18:23: the Lv.60 pack was going down under the squad at full HP when the shelf
+        # watch stopped the encounter ('insufficient room', 'guard left the upper shelf'). Those limits came from a
+        # weaker squad's lost fights; the visit only runs once the squad matches the guards (stronghold._team_short).
+        # The plain fight, with the stronghold loop's spawn distance, range and plate checks between bouts
         return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
     walk = _walk(ui, spec)
     if walk is None or getattr(ui, '_mg_camp_pursuit', None) is not None:

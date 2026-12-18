@@ -383,6 +383,110 @@
       }
     }
   },
+  "MainQuestClear": {
+    "_info": {
+      "zh-CN": {
+        "name": "主线委托通关",
+        "help": "打主线委托还没通关的关卡和没拿满的星星：每关首次领奖不耗原初之流，每颗星首次给奖励（第三颗星 50~60 秘虹晶）。从最早没通关的一关打起，队伍等级比推荐等级低太多的关先放着；输了或没拿到新星星的关，等队伍等级涨了再打。不消耗体力"
+      },
+      "en-US": {
+        "name": "Main Quest Clears",
+        "help": "Clears the main quest commission stages not cleared yet and the stars still missing: the first chest of a stage is free and each star pays once (the third one 50-60 crystals). Starts with the earliest stage not cleared; a stage far above the team level waits, and a stage lost or won without a new star waits until the team level grows. Spends no stamina"
+      }
+    },
+    "ThreeStars": {
+      "zh-CN": {
+        "name": "补星",
+        "help": "已通关但没拿满三星的关也再打一次（不领宝箱，不耗体力）"
+      },
+      "en-US": {
+        "name": "Missing stars",
+        "help": "Also fight cleared stages again for the stars they miss (the chest is left, no stamina)"
+      }
+    }
+  },
+  "Training": {
+    "_info": {
+      "zh-CN": {
+        "name": "入门训练",
+        "help": "打委托里的入门训练（目前是战斗训练 5 课）：按每课「挑战目标」的提示切人、放技能、闪避招架、走到传送阵，领每页的星星宝箱（秘虹晶）。用试用角色，不消耗任何东西；一课卡住了就跳过，留给以后的版本"
+      },
+      "en-US": {
+        "name": "Training",
+        "help": "Plays the Training lessons of Commissions (for now the 5 combat lessons): does what each step's goal line asks (switch, skills, dodge or parry, walk to the teleport circle) and claims the star chests of the tab (crystals). Trial teams, nothing spent; a lesson that gets stuck is skipped and left for a later version"
+      }
+    }
+  },
+  "WorldTrial": {
+    "_info": {
+      "zh-CN": {
+        "name": "群星的试炼",
+        "help": "星识等级到了就去打群星的试炼（长路余音支线，·一 25 级、·二 50 级、·三 60 级、·四 70 级、·五 75 级），解锁更高的地图等级。打完试炼游戏会自动把地图调高一级，这里按下面的设置调回去。试炼不消耗体力"
+      },
+      "en-US": {
+        "name": "Trial of the Stars",
+        "help": "Plays 群星的试炼 (side quests at 星识 25 / 50 / 60 / 70 / 75) once your level allows, which unlocks higher map levels. Finishing a trial raises the map level by itself; the map is then put at the level set below. Trials cost no stamina"
+      }
+    },
+    "Level100000": {
+      "zh-CN": {
+        "name": "新芽山谷地图等级",
+        "help": "试炼打完后新芽山谷放在哪一级。等级越高野外敌人越强（首领也更强），奇波资质和掉落更好，II 级起多 12 种奇波",
+        "option_i18n": {
+          "before": "保持试炼前的等级",
+          "I": "I 初之星溯（敌人 Lv.1-50）",
+          "II": "II 启之星泉（Lv.35-70）",
+          "III": "III 跃之星涌（Lv.50-80）",
+          "IV": "IV 莹之星洄（Lv.60-90）",
+          "V": "V 灵之星流（Lv.68-98）",
+          "VI": "VI 幽之星洋（Lv.74-100）",
+          "VII": "VII 恒之星渊（Lv.79-100）"
+        }
+      },
+      "en-US": {
+        "name": "新芽山谷 map level",
+        "help": "The level 新芽山谷 is put at after a trial. Higher levels mean stronger wild enemies and bosses, better kibo aptitude and drops; 12 more kibo species from II on",
+        "option_i18n": {
+          "before": "Keep the level it had",
+          "I": "I (enemies Lv.1-50)",
+          "II": "II (Lv.35-70)",
+          "III": "III (Lv.50-80)",
+          "IV": "IV (Lv.60-90)",
+          "V": "V (Lv.68-98)",
+          "VI": "VI (Lv.74-100)",
+          "VII": "VII (Lv.79-100)"
+        }
+      }
+    },
+    "Level101000": {
+      "zh-CN": {
+        "name": "弗利斯城邦地图等级",
+        "help": "试炼打完后弗利斯城邦放在哪一级（最低是 II）",
+        "option_i18n": {
+          "before": "保持试炼前的等级",
+          "II": "II 启之星泉（敌人 Lv.45-70）",
+          "III": "III 跃之星涌（Lv.60-80）",
+          "IV": "IV 莹之星洄（Lv.70-90）",
+          "V": "V 灵之星流（Lv.78-98）",
+          "VI": "VI 幽之星洋（Lv.82-100）",
+          "VII": "VII 恒之星渊（Lv.86-100）"
+        }
+      },
+      "en-US": {
+        "name": "弗利斯城邦 map level",
+        "help": "The level 弗利斯城邦 is put at after a trial (its lowest is II)",
+        "option_i18n": {
+          "before": "Keep the level it had",
+          "II": "II (enemies Lv.45-70)",
+          "III": "III (Lv.60-80)",
+          "IV": "IV (Lv.70-90)",
+          "V": "V (Lv.78-98)",
+          "VI": "VI (Lv.82-100)",
+          "VII": "VII (Lv.86-100)"
+        }
+      }
+    }
+  },
   "StaminaPotion": {
     "_info": {
       "zh-CN": {
@@ -769,11 +873,29 @@
     "_info": {
       "zh-CN": {
         "name": "日渡尘影",
-        "help": "在星协集会的日渡尘影逐关挑战塑流圜影：日渡尘影没有自动战斗（通关过的关卡也没有），APC 手动打；输一关当天就不再挑战，第二天再试。每天再打一次没拿满三星的最低关卡。同一关两次没有收获（输了，或重打没多拿星）就等队伍里等级最低的成员升级，或两天后再试。领取首通奖励和星数奖励（奖励馈赠）。日渡尘影不消耗体力，不花秘虹晶、不买次数；恒溯圜影和汐变圜影需要两支队伍，暂不挑战"
+        "help": "在星协集会的日渡尘影逐关挑战塑流圜影、恒溯圜影和汐变圜影：日渡尘影没有自动战斗（通关过的关卡也没有），APC 手动打，看到敌人起手的红圈时完美闪避，奇波合击键亮起时星结合击；输一关当天就不再挑战，第二天再试。每天再打一次没拿满三星的最低关卡。同一关两次没有收获（输了，或重打没多拿星）就等队伍里等级最低的成员升级，或两天后再试。领取首通奖励和星数奖励（奖励馈赠）。恒溯圜影和汐变圜影要两支没有重复成员的队伍。日渡尘影不消耗体力，不花秘虹晶、不买次数"
       },
       "en-US": {
         "name": "Sunset Echoes (日渡尘影)",
-        "help": "Clear the stages of 塑流圜影 in 日渡尘影 (星协集会) one after another. 日渡尘影 has no auto battle, not even on a cleared stage, so APC fights by hand; a lost stage ends the day and is tried again the next day. Once a day the lowest stage short of three stars is fought again. A stage that gained nothing twice in a row (lost, or won again without a new star) waits until the weakest member of the team gains a level, or for two days. Claims the first-clear rewards and the star milestones (奖励馈赠). 日渡尘影 costs no stamina, never spends 秘虹晶 or buys attempts; 恒溯圜影 and 汐变圜影 take two teams and are not played yet"
+        "help": "Clear the stages of 塑流圜影, 恒溯圜影 and 汐变圜影 in 日渡尘影 (星协集会) one after another. 日渡尘影 has no auto battle, not even on a cleared stage, so APC fights by hand, with a perfect dodge at an enemy's red wind-up ring and the kibo's joint attack (星结合击) when its button shows; a lost stage ends the day and is tried again the next day. Once a day the lowest stage short of three stars is fought again. A stage that gained nothing twice in a row (lost, or won again without a new star) waits until the weakest member of the team gains a level, or for two days. Claims the first-clear rewards and the star milestones (奖励馈赠). 恒溯圜影 and 汐变圜影 take two teams with no member in common. 日渡尘影 costs no stamina, never spends 秘虹晶 or buys attempts"
+      }
+    },
+    "Teams": {
+      "zh-CN": {
+        "name": "双队编队",
+        "help": "恒溯圜影和汐变圜影要两支没有重复成员的队伍。自动：第一队用当前启用的编队（只读取，不修改），第二队由编队工具在战斗编队（成长编队之后的那一个）里配出不含第一队成员的最强三人；每次运行在第一个双队关卡把两队都按这个方案重新设置（队伍成长或换人后不会留着旧的弱队），从不改动成长编队。编队工具还没跑过（或只预览）时，自动和「预设编队」一样。预设编队：用下面两个预设编队，只填空着的队伍，手动配好的队伍保留",
+        "option_i18n": {
+          "auto": "自动",
+          "preset": "预设编队"
+        }
+      },
+      "en-US": {
+        "name": "Two Teams",
+        "help": "恒溯圜影 and 汐变圜影 take two teams with no member in common. Auto: team 1 is the active squad (only read, never edited), team 2 is the combat preset (the one after the growth squads), set by TeamSet to the strongest trio without team 1's members; each run sets both teams of its first two-team stage to this plan, so an old weaker team never sticks; the growth squads are never edited. Until TeamSet has run (or while it only previews), Auto goes as Presets. Presets: the two presets below fill empty teams only, teams set by hand are kept",
+        "option_i18n": {
+          "auto": "Auto",
+          "preset": "Presets"
+        }
       }
     },
     "Preset": {
@@ -801,7 +923,7 @@
     "SecondPreset": {
       "zh-CN": {
         "name": "第二队预设编队",
-        "help": "恒溯圜影和汐变圜影的关卡需要两支队伍，第二支用这个预设编队",
+        "help": "双队编队选「预设编队」时（或自动模式下编队工具还没跑过时），恒溯圜影和汐变圜影的第二支队伍用这个预设编队",
         "option_i18n": {
           "1": "01",
           "2": "02",
@@ -811,7 +933,7 @@
       },
       "en-US": {
         "name": "Second Preset Team",
-        "help": "Stages of 恒溯圜影 and 汐变圜影 take two teams, the second comes from this preset",
+        "help": "With Two Teams on Presets (or on Auto before TeamSet has run), the second team of 恒溯圜影 and 汐变圜影 comes from this preset",
         "option_i18n": {
           "1": "01",
           "2": "02",

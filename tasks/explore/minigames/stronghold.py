@@ -37,6 +37,8 @@ PAUSE_FRAMES = 3
 # PL20092 12-16 16:31:54: the third 24 s bout ended at combo 471, 171k damage, the squad at full HP, and the old
 # three-bout bound left the visit. That many of them don't count toward that bound
 LIVE_BOUTS = 6
+# Bouts at the nest against an attacker that stops the claim once every group is cleared
+CLAIM_FIGHTS = 2
 OCR_STRONGHOLD_GROUPS = Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS')
 OCR_STRONGHOLD_TREASURE = Ocr((138, 279, 180, 305), name='OCR_STRONGHOLD_TREASURE')
 
@@ -485,26 +487,25 @@ def _claim(ui, spec, target, groups):
             return FAILED
     landing_check = None
     if spec.id == 11020 and game_lang() == 'cn':
-        from tasks.explore.minigames.stronghold_return import NO_JUMP, check_landing, nest_jump_return
+        from tasks.explore.minigames.stronghold_return import LANDING_M, NO_JUMP, check_landing, nest_jump_return
 
         crossed = nest_jump_return(ui, spec, fix, target, point, obstacles, groups)
-        if crossed == NO_JUMP:
+        if crossed in (NO_JUMP, FAILED, None):
             crossed = FAILED
-            if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not _combat(ui):
-                # 12-15 19:04: the verified jump's steps ended 1.6 m short of its lip ('gap 1.623'), group cleared.
-                # The route's own link jump reached the nest at 03:37 and at 11:53 (that run then carried on off the
-                # branch): walk the route to the standing point at walking pace and let the claim check it
-                logger.info('T29 pl=11020: verified jump not taken, taking the link to the nest')
-                link = getattr(ui, '_mg_nest_link', None)
-                if link is not None:
-                    # 12-16 09:26: a plain walk to the standing point plans no jump and stuck under the branch 2 m
-                    # short. Walk to the link's lip, take the link itself, then walk on to the standing point
-                    lip, bank, y = link
-                    ui._mg_move_to(spec.plane, (lip[0], lip[1], y), threshold=.5, speed='walk', allow_fly=False,
-                                   timeout=8.)
-                    if ui.is_in_main() and not _combat(ui):
-                        logger.info(f'T29 pl=11020: link {ui.nav_link("jump", lip, bank)}')
-                ui._mg_move_to(spec.plane, point, threshold=.65, speed='walk', allow_fly=False, timeout=15.)
+            here = ui.minimap.update(ui.device.image, rotation=False).position
+            # On the nest already (a landing beside the egg) the verified path's own step stands: no run off the branch
+            if (ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not _combat(ui)
+                    and here is not None and math.dist(here, point[:2]) > 3.):
+                # 12-16 18:21:26: from 16 m the run to the nest planned the route's link jump (2.2 m, +1.4 m) and
+                # landed at (118.6, -358.1) beside the egg; walking pace plans no jump. 18:22:12 the verified jump
+                # was refused on a fix 0.3 m off its start, as each earlier run on another of its checks. Take the
+                # arrival's own route, then the short step on the nest to the standing point
+                logger.info('T29 pl=11020: verified jump not taken, the route to the nest with its link jump')
+                # 20:33:46: the link landed at (119.3, -358.4), 1.46 m from the standing point, and the run on to it
+                # left the nest again. Arrive on the landing (LANDING_M), only the short walk follows on the nest
+                ui._mg_move_to(spec.plane, point, threshold=LANDING_M, speed='run', allow_fly=False, timeout=20.)
+                if _position(ui, spec, target, obstacles) is None and ui.is_in_main() and not _combat(ui):
+                    ui._mg_move_to(spec.plane, point, threshold=.5, speed='walk', allow_fly=False, timeout=6.)
                 if _position(ui, spec, target, obstacles) is not None:
                     crossed = 'arrive'
         if crossed in (FAILED, SKIP):
@@ -747,10 +748,77 @@ def _rock_reward_approach(ui, spec, target, deadline):
     return time.monotonic() < deadline
 
 
-def _fight_on(ui):
-    """A fresh screenshot still shows the fight: field combat or a combo with an enemy bar."""
+def _log_missing_hud(ui, spec):
+    """
+    PL11025 12-16 20:29: no challenge HUD on the bank where it read 0/2 at 18:20, the visit before failed and was
+    left by teleport. Log how long ago this challenge's last visit ended, to tell a cooldown from another cause.
+    """
+    from tasks.map.route.record import RouteRecord
+
+    record = getattr(ui, '_active_route_record', None)
+    entry = None
+    if isinstance(record, RouteRecord):
+        entry = record.entries.get(spec.to_route_target().key)
+    if entry and entry.get('time'):
+        minutes = (time.time() - entry['time']) / 60
+        logger.warning(f'T29 pl={spec.id}: no challenge HUD, route record: last visit {entry.get("status")} '
+                       f'{minutes:.0f} min ago ({entry.get("fails", 0)} fails in a row)')
+    else:
+        logger.warning(f'T29 pl={spec.id}: no challenge HUD, no earlier visit on record')
+
+
+def peek_bigmap(ui, spec):
+    """
+    No challenge HUD: look at the challenge's marker on the big map and open its card, where a challenge on cooldown
+    or reset may show a timer or another icon. Records both views when the run records frames (ui.capture), logs
+    the card's title. Taps only the marker, closes the map whatever opened.
+
+    Pages:
+        in: page_main
+        out: page_main
+    """
+    from assets.map.bigmap.asset import BIGMAP_DETAIL_CHECK, BIGMAP_MARK_CHECK
+    from module.base.button import ClickButton
+    from tasks.map.bigmap.bigmap import BigmapUnavailable
+
+    capture = getattr(ui, 'capture', None)
+    here = ui.minimap.position
+    try:
+        if not ui.bigmap_plane_set(spec.plane):
+            return
+        prior = ui.bigmap_view_at(spec.plane, here) if here is not None else None
+        point = ui.bigmap_goto(spec.pos[:2], prior=prior, allow_zoom_out=False)
+        if not isinstance(point, tuple):
+            logger.info(f'T29 pl={spec.id}: the big map did not bring the challenge into view')
+            return
+        if callable(capture):
+            capture(f'bigmap_marker_{spec.id}')
+        x, y = (int(round(v)) for v in point)
+        ui.device.click(ClickButton((x - 2, y - 2, x + 3, y + 3), name='BIGMAP_CHALLENGE'))
+        for _ in ui.loop(timeout=3.):
+            if ui.appear(BIGMAP_DETAIL_CHECK) or ui.appear(BIGMAP_MARK_CHECK):
+                break
+        if callable(capture):
+            capture(f'bigmap_detail_{spec.id}')
+        logger.info(f'T29 pl={spec.id}: big map card at the challenge: {ui.bigmap_title()!r}')
+    except BigmapUnavailable as exc:
+        logger.info(f'T29 pl={spec.id}: no big map here, {exc}')
+    finally:
+        ui.ui_goto_main()
+
+
+def _fight_on(ui, bars=True):
+    """
+    A fresh screenshot still shows the fight: field combat or a combo with an enemy bar.
+
+    Args:
+        bars (bool): Require an enemy bar too. Without, field combat, a combo or an enemy bar each is enough
+    """
     ui.device.screenshot()
-    return bool((ui.is_field_combat() or ui.is_combo()) and enemy_bars(ui.device.image))
+    engaged = ui.is_field_combat() or ui.is_combo()
+    if bars:
+        return bool(engaged and enemy_bars(ui.device.image))
+    return bool(engaged or enemy_bars(ui.device.image))
 
 
 def _local_guard(ui, spec, here, spawns):
@@ -901,6 +969,7 @@ def _clear_stronghold(ui, spec):
     high = -1
     bouts = 0
     live = 0
+    claims = 0
     reviewed = False
     local_review = False
     glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
@@ -985,6 +1054,8 @@ def _clear_stronghold(ui, spec):
                 first_miss = None
                 continue
             if missed >= 6:
+                _log_missing_hud(ui, spec)
+                peek_bigmap(ui, spec)
                 return FAILED
             continue
         missed = 0
@@ -1004,7 +1075,20 @@ def _clear_stronghold(ui, spec):
             if (spec.id == 20320 and game_lang() == 'cn'
                     and not _rock_reward_approach(ui, spec, target, deadline)):
                 return FAILED
-            return _claim(ui, spec, target, len(guards))
+            claimed = _claim(ui, spec, target, len(guards))
+            if claimed == FAILED and claims < CLAIM_FIGHTS and ui.is_in_main() and _combat(ui):
+                # PL20091 12-16 20:31:53: 3/3, back at the nest an attacker engaged and the claim was left. Fight
+                # it under the bout's own protections, then claim again
+                claims += 1
+                logger.info(f'T29 pl={spec.id}: all groups cleared, fighting an attacker at the nest before the claim')
+                result = guard_bout(ui, spec, timeout=30.)
+                if result in ('shiny', 'shiny_starlink', 'avoid'):
+                    return SKIP
+                if result not in ('win', 'none', 'timeout'):
+                    return FAILED
+                previous = None
+                continue
+            return claimed
         fix = ui.minimap.update(ui.device.image, rotation=False)
         if (fix.position is None or fix.plane != spec.plane or not fix.local
                 or fix.similarity < .68 or fix.inlier < .42):
@@ -1057,12 +1141,8 @@ def _clear_stronghold(ui, spec):
                 continue
             resumed = True
         if engaged or enemy_bars(ui.device.image):
-            if spec.id == 11025 and state == (0, 0) and game_lang() == 'cn':
-                from tasks.explore.minigames.stronghold_bank import upper_contact
-
-                contact = upper_contact(ui, spec, fix.position, state, deadline)
-                if contact != 'engaged':
-                    return contact
+            # PL11025 12-16 18:20:36: the group's Lv.47 bird attacked on the upper bank and the old bank recheck
+            # refused any fight. Both groups count defeats: the normal bout takes it, with its own protections
             # PL20322 temporarily reached 25.9m from all spawns on the way
             # to 2/3. PL20091 still read 0/3 at 44m and ended 111m from camp.
             nearest = min(math.dist(fix.position, p[:2]) for p in spawns)
@@ -1200,6 +1280,12 @@ def _clear_stronghold(ui, spec):
             from tasks.explore.minigames.stronghold_bank import observe_upper_guard
 
             outcome = observe_upper_guard(ui, spec, fix.position, guard, state, deadline)
+            if outcome == FAILED and spec.id == 11025 and _fight_on(ui, bars=False):
+                # 12-16 18:20:36: the bird engaged while the bank view was checked. Fight it in the bout above
+                logger.info('T29 pl=11025: the group engaged at the bank, taking the fight')
+                remaining.append(guard)
+                previous = None
+                continue
             if outcome == FAILED and spec.id == 11024 and provoked < PROVOKE_BOUTS:
                 # 12-15 01:00 / 02:22 / 03:02: the island birds hovered with full HP and never attacked
                 outcome = _provoke(ui, spec, guards, deadline)

@@ -43,19 +43,21 @@ def _device(monkeypatch):
     return SimpleNamespace(commands=[], stuck_record_clear=lambda: None)
 
 
-@pytest.mark.parametrize('dist, press', [(1.5, 0.), (2.5, 0.), (3.2, .05), (4.86, .09), (5.5, .24), (6.3, .42)])
+@pytest.mark.parametrize('dist, press', [(1.5, 0.), (2.5, .05), (3.2, .21), (4.86, .25), (5.5, .40), (6.3, .59)])
 def test_run_press_ends_short_of_the_mole(dist, press):
-    # The release coasts 1.5 m on, a dash from 3.5 m on adds 1.5 m, the run ends 1.5 m before the mole
+    # The release coasts 1.5 m on, a dash from 3.5 m on adds 1.5 m, the run ends 0.8 m before the mole
     assert stance.run_press(dist) == pytest.approx(press, abs=.01)
+    # A lead that scored from farther stops up to 2 m short
+    assert stance.run_press(dist, stance.STOP_MAX) <= stance.run_press(dist)
 
 
 def test_a_far_mole_is_one_run_then_the_attack(monkeypatch):
     device = _device(monkeypatch)
     stance.run_and_strike(device, 90., 4.86)
     moves = [c for c in device.commands if c[0] == 'move']
-    # Pushed to the run radius to the right, a dash, held for 0.085 s, released before the attack tap
+    # Pushed to the run radius to the right, a dash, held for 0.25 s, released before the attack tap
     assert moves[-1][2:] == (200 + 85, 533)
-    assert ('wait', 85) in device.commands
+    assert ('wait', 249) in device.commands
     taps = [c for c in device.commands if c[0] == 'down' and c[1] == 0]
     assert taps[0][2:] == (1030, 662)
     attack = taps[1:]
@@ -71,8 +73,8 @@ def test_a_close_mole_is_a_short_walking_turn_then_the_attack(monkeypatch):
     moves = [c for c in device.commands if c[0] == 'move']
     # Below the run radius: the character turns and steps, it does not run past
     assert moves == [('move', 1, 200, 490)]
-    # The shortest step: 1.5 m is within the 1.5 m the attack is left to reach
-    assert ('wait', 120) in device.commands
+    # (1.5 - 0.8 - 0.45 coast) / 1.3 m/s, the shortest step
+    assert ('wait', 192) in device.commands
     assert sum(c[0] == 'down' and c[1] == 0 for c in device.commands) == 1
 
 
@@ -84,6 +86,11 @@ def test_a_run_without_taps_leaves_the_attack_to_strike_tap(monkeypatch):
     device.commands.clear()
     stance.strike_tap(device)
     assert device.commands == [('down', 0, 1023, 530), ('wait', 40), ('up', 0), ('wait', 160), ('send',)]
+    device.commands.clear()
+    # Facing the hole: the joystick held to the right while the attack lands
+    stance.strike_tap(device, 90.)
+    assert device.commands[:4] == [('down', 1, 200, 533), ('wait', 20), ('move', 1, 242, 533), ('wait', 60)]
+    assert device.commands[4] == ('down', 0, 1023, 530) and device.commands[-2:] == [('up', 1), ('send',)]
 
 
 def test_run_pulse_walks_the_last_metres(monkeypatch):

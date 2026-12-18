@@ -29,6 +29,20 @@ Planner:
     - PlannerCharacter3
     - PlannerCharacter4
 
+BagBox:
+  groups:
+    Scheduler: SchedulerEnableU04
+    BagBox:
+  displays:
+    - [ BagBox, Scheduler ]
+
+KiboGrow:
+  groups:
+    Scheduler: SchedulerU04
+    KiboGrow:
+  displays:
+    - [ KiboGrow, Scheduler ]
+
 KiboPlanner:
   groups:
     Scheduler: SchedulerEnableU04
@@ -45,3 +59,11 @@ KiboPlanner:
     - KiboPlannerSlot3
     - KiboPlannerSlot4
     - KiboPlannerSlot5
+
+Affinity:
+  groups:
+    Scheduler: SchedulerEnableU04
+    Affinity:
+    AffinitySpent:
+  displays:
+    - [ Affinity, Scheduler, AffinitySpent ]

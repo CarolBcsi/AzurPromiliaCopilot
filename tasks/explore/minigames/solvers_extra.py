@@ -40,6 +40,26 @@ _S9 = (2, 2, 1, 2, 2, 1, 2, 2)
 T14_PILLAR_HAMILTONIAN: tuple[int, ...] = _S9 + (0,) + _S9 + (0,) + _S9
 
 
+def _modular_gray(states: int, layers: int = 3) -> tuple[int, ...]:
+    """Layers to press, one +1 turn each, visiting every combination of `states` positions per layer once."""
+    def code(c):
+        d = [(c // states ** i) % states for i in range(layers)] + [0]
+        return [(d[i] - d[i + 1]) % states for i in range(layers)]
+
+    presses = []
+    for c in range(1, states ** layers):
+        presses.append(next(i for i, (a, b) in enumerate(zip(code(c), code(c - 1))) if a != b))
+    # Layer 0 of the code is the fastest digit; keep the ring order of the 3-state path (下层 turns most).
+    return tuple(2 - i for i in presses)
+
+
+# 12-16 19:10-19:15 PL10218: both 6040900 pillars ran the whole 27-state path and neither solved (the 6021530
+# pillars of 10203/10210/10217/12065 all solved within it). Their blueprint (300088, ast_level_pet_puzzle_forestfield_
+# organ) takes the turn angle per instance (Rvalue, server-synced), so a ring can have four positions. The 63 turns
+# below visit all 4^3 press combinations, which also cover every 3- and 2-position combination.
+T14_PILLAR_HAMILTONIAN_4: tuple[int, ...] = _modular_gray(4)
+
+
 def parse_t14_child_ids(spec: MinigameSpec) -> list[int]:
     """Return ordered child `PlayableId01..03` IDs for a `T14 辉印祭坛` spec."""
     params = spec.parsed_params()

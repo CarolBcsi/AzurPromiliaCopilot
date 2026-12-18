@@ -51,6 +51,26 @@ class Dungeon(a.GroupBase):
     WeeklyMainQuest: LITERAL_Dungeon_WeeklyMainQuest = '1-1'
 
 
+class MainQuestClear(a.GroupBase):
+    ThreeStars: bool = True
+    Stars: str = ''
+    Waits: str = ''
+
+
+class Training(a.GroupBase):
+    Fails: str = ''
+
+
+LITERAL_WorldTrial_Level100000 = t.Literal['before', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII']
+LITERAL_WorldTrial_Level101000 = t.Literal['before', 'II', 'III', 'IV', 'V', 'VI', 'VII']
+
+
+class WorldTrial(a.GroupBase):
+    Level100000: LITERAL_WorldTrial_Level100000 = 'before'
+    Level101000: LITERAL_WorldTrial_Level101000 = 'before'
+    Done: e.Annotated[int, m.Meta(ge=0, le=9)] = 0
+
+
 LITERAL_StaminaPotion_Expiring = t.Literal['do_not_use', 'before_expire', 'when_short']
 LITERAL_StaminaPotion_Normal = t.Literal['do_not_use', 'when_short']
 
@@ -97,7 +117,7 @@ class DungeonWeekMaterial(a.DashboardAmount):
     ServerUpdate: LITERAL_DungeonWeekWeapon_ServerUpdate = 'weekday1-04:00'
 
 
-class SchedulerWeekly(a.Future1weekMixin, a.Scheduler):
+class SchedulerWeekly(a.Future1weekMixin, a.SchedulerEnable):
     ServerUpdate: LITERAL_DungeonWeekWeapon_ServerUpdate = 'weekday1-04:00'
 
 
@@ -134,10 +154,12 @@ class CrisisRunsToday(a.DashboardAmount):
     ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
 
 
+LITERAL_Abyss_Teams = t.Literal['auto', 'preset']
 LITERAL_Abyss_Preset = t.Literal[1, 2, 3, 4]
 
 
 class Abyss(a.GroupBase):
+    Teams: LITERAL_Abyss_Teams = 'auto'
     Preset: LITERAL_Abyss_Preset = 1
     SecondPreset: LITERAL_Abyss_Preset = 2
     Misses: str = ''

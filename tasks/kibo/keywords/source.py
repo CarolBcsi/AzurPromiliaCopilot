@@ -2,8 +2,8 @@ from .classes import KiboSource
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 小芽狐
 KiboSource_500258 = KiboSource(
@@ -5969,6 +5969,29 @@ KiboSource_500321 = KiboSource(
     hint_plane=0,
     hint_region=0,
     refresh='0#998048|1#0|2#666|3#0|4#1000|5#286',
+)
+# 薄金鬼
+KiboSource_500639 = KiboSource(
+    id=500639,
+    name='KiboSource_500639',
+    cn='薄金鬼',
+    en='',
+    jp='薄金鬼',
+    codex=159,
+    codex_suffix='A',
+    rarity=5,
+    catchable=False,
+    wild=(),
+    fights=(),
+    bosses=(),
+    eggs=(),
+    egg_shops=(),
+    egg_wild=(),
+    habitat=(),
+    hint='暂未发现该奇波，去探索一下吧',
+    hint_plane=0,
+    hint_region=0,
+    refresh='',
 )
 # 铁球蜥
 KiboSource_500040 = KiboSource(

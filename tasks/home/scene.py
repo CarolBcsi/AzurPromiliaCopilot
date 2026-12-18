@@ -31,14 +31,15 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.home.scene.asset import (
-    BUILD_CHECK, BUILD_CONFIRM, EXPAND_SUBMIT, FARM_GUIDE_CLOSE, FARM_MODE_ENTER, FARM_MODE_EXIT, FARM_SNAP_OFF,
-    FARM_SNAP_ON, FIELD_HOE_ON, RARE_BUY, RARE_COIN, SCENE_CHECK, SEED_SHOP_CHECK, SHORTCUT_BAR)
+    BUILD_CHECK, BUILD_CONFIRM, BUILD_ROTATE, EXPAND_SUBMIT, FARM_GUIDE_CLOSE, FARM_MODE_ENTER, FARM_MODE_EXIT,
+    FARM_SNAP_OFF, FARM_SNAP_ON, FIELD_HOE_ON, RARE_BUY, RARE_COIN, SCENE_CHECK, SEED_SHOP_CHECK, SHORTCUT_BAR)
 from module.base.button import ClickButton
 from module.base.number import AMOUNT, scale
 from module.base.words import has_word
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home, page_home_rare_shop, page_main
 from tasks.home.base import HomeUI
+from tasks.home.building import HomeBuildingList
 from tasks.home.ground import free_block, ground_cells
 from tasks.home.place import (
     FIELD_SIZE, PlaceMemory, area_holds, footprint_high, footprint_low, place_areas, place_order, place_search,
@@ -78,6 +79,13 @@ class HomeScene(World, HomeUI):
 
     def is_in_scene(self):
         return self.is_in_main() and self.appear(SCENE_CHECK)
+
+    def is_build_mode(self):
+        """
+        Returns:
+            bool: If 建造模式 is open: its title, faint over a bright sky, or the white rotate button by the ✓
+        """
+        return self.appear(BUILD_CHECK) or self.match_white(BUILD_ROTATE)
 
     """
     No fights in the homestead, no big map until its texture is in the assets
@@ -200,7 +208,7 @@ class HomeScene(World, HomeUI):
             if self.appear(SEED_SHOP_CHECK) and self.appear_then_click(MENU_CLOSE, interval=3):
                 continue
             # 建造模式 left open: its X puts the building back into its cell
-            if self.appear(BUILD_CHECK):
+            if self.is_build_mode():
                 self.click_interval(BUILD_CANCEL, interval=3)
                 continue
         self.minimap.plane = None
@@ -393,6 +401,9 @@ class HomeScene(World, HomeUI):
 # The cells of the 快捷栏, shown in the building areas only (SHORTCUT_BAR), the count of the building in each under its
 # picture. A cell emptied by a placement stays empty, the others do not move up
 SHORTCUT_X = (442, 521, 600, 679, 758, 837)
+SHORTCUT_STRIP_DARK = 100
+# Pages of the 快捷栏, the dots under it
+SHORTCUT_PAGES = 5
 
 
 def shortcut_cell(index):
@@ -403,13 +414,15 @@ def shortcut_cell(index):
 # 建造模式: its X, the status line (建筑重合 / 离开建设区域 / 超出放置区域 while it does not fit)
 BUILD_CANCEL = ClickButton((980, 380, 1026, 426), name='BUILD_CANCEL')
 OCR_BUILD_STATUS = Ocr((360, 82, 930, 108), name='OCR_BUILD_STATUS')
+# Seconds after which an empty 快捷栏 is looked at again while crafted buildings are missing
+BENCH_RECHECK = 3600
 # Metres from a spot that count as standing on it: a 2x4 building in a quarter of a cell has 0.2-0.5 m each side
 PLACE_THRESHOLD = 1.2
 # Metres the ghost is walked to free ground in view (right and ahead together), steps of about one metre
 NUDGE_REACH = 4
 
 
-class HomeBuild(HomeScene):
+class HomeBuild(HomeScene, HomeBuildingList):
     # What the placements found, read by build()
     place_memory: PlaceMemory = None
 
@@ -478,11 +491,15 @@ class HomeBuild(HomeScene):
         if plots > 0 and not fields:
             logger.info(f'{plots} fields to place, every spot is full')
         placed = made = 0
+        if buildings:
+            # what the benches made goes to the 快捷栏 once collected
+            self.building_list_enter()
+            self.building_collect()
         if buildings or fields:
             logger.hr('Build homestead', level=1)
             self.scene_enter()
-            if buildings:
-                placed = self.build_buildings()
+            # in the scene anyway: what the bar holds goes down first
+            placed = self.build_buildings()
             if fields:
                 made = self.build_fields(plots)
             self.scene_leave()
@@ -531,16 +548,41 @@ class HomeBuild(HomeScene):
         """
         return sum(self.build_shortcut_cells().values())
 
+    def build_shortcut_pages(self):
+        """
+        Look through the pages of the 快捷栏 (dots under it, swiped sideways) for one that holds something: a page
+        emptied by placements stays where it is (live 12-17: 9 totems bought, the last 3 and a building on page 2).
+
+        Returns:
+            dict[int, int]: Cells of the first page that holds something, {} if every page is empty
+
+        Pages:
+            in: the homestead scene, in a building area
+        """
+        cells = self.build_shortcut_cells()
+        for _ in range(SHORTCUT_PAGES - 1):
+            if cells:
+                return cells
+            self.device.drag((800, 640), (450, 640), name='SHORTCUT_PAGE')
+            self.device.click_record_remove('SHORTCUT_PAGE')
+            self.wait_until_stable(ClickButton((400, 600, 880, 680), name='SHORTCUT'), timeout=Timer(1.5, count=4))
+            cells = self.build_shortcut_cells()
+        return cells
+
     def build_shortcut_cells(self):
         """
         Returns:
             dict[int, int]: Cell index -> buildings in it, of the cells that hold some
         """
         out = {}
+        image = self.device.image
         for index, x in enumerate(SHORTCUT_X):
-            count = Digit((x - 32, 656, x + 32, 680), name='OCR_SHORTCUT_COUNT').ocr_single_line(self.device.image)
-            if count > 0:
-                out[index] = count
+            # a cell that holds a building has the dark strip of its count, an empty cell is see-through (live: the
+            # strip 68-73 bright, an empty cell 133-210 and its noise was read as a count)
+            if image[664:676, x - 30:x + 30].mean() > SHORTCUT_STRIP_DARK:
+                continue
+            count = Digit((x - 32, 656, x + 32, 680), name='OCR_SHORTCUT_COUNT').ocr_single_line(image)
+            out[index] = max(count, 1)
         return out
 
     def build_confirm(self):
@@ -557,7 +599,7 @@ class HomeBuild(HomeScene):
         clicked = False
         nofit = Timer(1, count=3)
         for _ in self.loop(skip_first=False, timeout=10):
-            if clicked and not self.appear(BUILD_CHECK):
+            if clicked and not self.is_build_mode():
                 logger.info('Building placed')
                 return True
             if self.appear_then_click(BUILD_CONFIRM, interval=2):
@@ -633,7 +675,7 @@ class HomeBuild(HomeScene):
         """
         slot = shortcut_cell(cell)
         for _ in self.loop(skip_first=False, timeout=6):
-            if self.appear(BUILD_CHECK):
+            if self.is_build_mode():
                 break
             self.click_interval(slot, interval=2)
         else:
@@ -657,13 +699,14 @@ class HomeBuild(HomeScene):
             out: the homestead scene, the building back in its cell
         """
         for _ in self.loop(skip_first=False, timeout=6):
-            if not self.appear(BUILD_CHECK):
+            if not self.is_build_mode():
                 return
             self.click_interval(BUILD_CANCEL, interval=2)
 
     def build_buildings(self):
         """
-        Place the buildings crafted at the 工作台 that wait in the 快捷栏, each at the first spot where its ghost fits.
+        Place what the 快捷栏 holds (the buildings crafted at the 工作台 and the 工作室, the totems bought), each at the
+        first spot where its ghost fits, until the bar is empty.
 
         Returns:
             int: Buildings placed
@@ -677,15 +720,14 @@ class HomeBuild(HomeScene):
         # skipped if the smallest did not fit there and remembered full for the largest
         low, high = footprint_low(memory.sizes()), footprint_high(memory.sizes())
         placed = 0
+        empty = False
         for spot in self.build_search(high, skip=low):
-            if memory.waiting <= 0:
-                break
             if not self.build_goto(spot):
                 continue
-            cells = self.build_shortcut_cells()
+            # the 快捷栏 itself tells what waits: buildings crafted, totems bought, anything left there by hand
+            cells = self.build_shortcut_pages()
             if not cells:
-                logger.warning('Nothing waits in the 快捷栏')
-                memory.waiting = 0
+                empty = True
                 break
             fit = self.build_try(min(cells), spot=spot, size=high)
             if fit is None:
@@ -704,6 +746,25 @@ class HomeBuild(HomeScene):
                 memory.mark(spot, high)
             # what was found stays if the run stops on the way
             memory.save()
+            if fit:
+                # still in the area: the bar shows if more waits
+                self.device.screenshot()
+                if not self.build_shortcut_pages():
+                    empty = True
+                    break
+        if empty and memory.waiting > 0:
+            # crafted ones still in the queue of the bench, or taken out of it later: looked for again after the
+            # next collect, given up the second time the bar is found empty (placed by hand)
+            memory.misses += 1
+            if memory.misses >= 2:
+                logger.info(f'The 快捷栏 is empty again, {memory.waiting} crafted are not coming')
+                memory.waiting = 0
+            else:
+                logger.info(f'The 快捷栏 is empty, {memory.waiting} crafted are not out of the bench yet')
+                memory.ready = time.time() + BENCH_RECHECK
+        elif placed:
+            memory.misses = 0
+        memory.waiting = max(memory.waiting, 0)
         logger.attr('BuildingsPlaced', f'{placed}, {max(memory.waiting, 0)} wait')
         return placed
 

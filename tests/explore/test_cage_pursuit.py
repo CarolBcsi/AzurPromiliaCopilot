@@ -293,7 +293,7 @@ def test_004740_ambiguous_second_counter_discards_both_reads_before_rechecking(m
 
 
 @pytest.mark.parametrize('pl,point,yaw,bars', [
-    (20401, (-120.89, 151.10), 0., []),
+    (20401, (-120.89, 156.10), 0., []),  # past the cage (17:03:25: beside it is the fight)
     (20401, (-121.78, 157.36), 0., FAR),
 ])
 def test_guard_holds_no_more_than_the_existing_encounter_budget(monkeypatch, pl, point, yaw, bars):

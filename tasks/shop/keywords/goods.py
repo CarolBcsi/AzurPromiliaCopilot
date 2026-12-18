@@ -2,8 +2,8 @@ from .classes import ShopGoods
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 萨满的手札·与灵同行
 ShopGoods_1301001 = ShopGoods(
@@ -549,11 +549,11 @@ ShopGoods_1301034 = ShopGoods(
     order=34,
     rarity=2,
 )
-# 冰鳞之蛋
+# 光滑的冰鳞之蛋
 ShopGoods_502017 = ShopGoods(
     id=502017,
     name='ShopGoods_502017',
-    cn='冰鳞之蛋',
+    cn='光滑的冰鳞之蛋',
     en='',
     jp='つやめく氷鱗のタマゴ',
     shop=502,
@@ -565,11 +565,11 @@ ShopGoods_502017 = ShopGoods(
     order=1,
     rarity=4,
 )
-# 闪耀的奇波蛋·火
+# 光滑的灼华之蛋
 ShopGoods_502002 = ShopGoods(
     id=502002,
     name='ShopGoods_502002',
-    cn='闪耀的奇波蛋·火',
+    cn='光滑的灼华之蛋',
     en='',
     jp='つやめく灼華のタマゴ',
     shop=502,
@@ -581,11 +581,11 @@ ShopGoods_502002 = ShopGoods(
     order=2,
     rarity=4,
 )
-# 奇特的奇波蛋·火
+# 光滑的炽炎之蛋
 ShopGoods_502003 = ShopGoods(
     id=502003,
     name='ShopGoods_502003',
-    cn='奇特的奇波蛋·火',
+    cn='光滑的炽炎之蛋',
     en='',
     jp='つやめく熾炎のタマゴ',
     shop=502,
@@ -597,11 +597,11 @@ ShopGoods_502003 = ShopGoods(
     order=3,
     rarity=4,
 )
-# 闪耀的奇波蛋·水
+# 光滑的宝蓝之蛋
 ShopGoods_502004 = ShopGoods(
     id=502004,
     name='ShopGoods_502004',
-    cn='闪耀的奇波蛋·水',
+    cn='光滑的宝蓝之蛋',
     en='',
     jp='つやめく宝藍のタマゴ',
     shop=502,
@@ -613,11 +613,11 @@ ShopGoods_502004 = ShopGoods(
     order=4,
     rarity=4,
 )
-# 闪耀的奇波蛋·冰
+# 光滑的绒雪之蛋
 ShopGoods_502005 = ShopGoods(
     id=502005,
     name='ShopGoods_502005',
-    cn='闪耀的奇波蛋·冰',
+    cn='光滑的绒雪之蛋',
     en='',
     jp='つやめく綿雪のタマゴ',
     shop=502,
@@ -629,11 +629,11 @@ ShopGoods_502005 = ShopGoods(
     order=5,
     rarity=4,
 )
-# 闪耀的奇波蛋·风
+# 光滑的风翼之蛋
 ShopGoods_502006 = ShopGoods(
     id=502006,
     name='ShopGoods_502006',
-    cn='闪耀的奇波蛋·风',
+    cn='光滑的风翼之蛋',
     en='',
     jp='つやめく風翼のタマゴ',
     shop=502,
@@ -645,11 +645,11 @@ ShopGoods_502006 = ShopGoods(
     order=6,
     rarity=4,
 )
-# 闪耀的奇波蛋·雷
+# 光滑的雷光之蛋
 ShopGoods_502007 = ShopGoods(
     id=502007,
     name='ShopGoods_502007',
-    cn='闪耀的奇波蛋·雷',
+    cn='光滑的雷光之蛋',
     en='',
     jp='つやめく雷光のタマゴ',
     shop=502,
@@ -4020,4 +4020,868 @@ ShopGoods_1001715 = ShopGoods(
     player_level=0,
     order=15,
     rarity=2,
+)
+# 星结指导手册
+ShopGoods_1110001 = ShopGoods(
+    id=1110001,
+    name='ShopGoods_1110001',
+    cn='星结指导手册',
+    en='',
+    jp='星絆（スターリンク）の手引き',
+    shop=1110,
+    item=('library_readings', 10009, 1),
+    cost=('currency', 2, 5000),
+    limit=1,
+    refresh=(1, ''),
+    player_level=0,
+    order=1,
+    rarity=4,
+)
+# 敦赫雷行记
+ShopGoods_1110002 = ShopGoods(
+    id=1110002,
+    name='ShopGoods_1110002',
+    cn='敦赫雷行记',
+    en='',
+    jp='ダンハレイ紀行',
+    shop=1110,
+    item=('library_readings', 10018, 1),
+    cost=('currency', 2, 5000),
+    limit=1,
+    refresh=(1, ''),
+    player_level=0,
+    order=2,
+    rarity=4,
+)
+# 萦光的灵粹
+ShopGoods_1110003 = ShopGoods(
+    id=1110003,
+    name='ShopGoods_1110003',
+    cn='萦光的灵粹',
+    en='',
+    jp='燐光の霊精',
+    shop=1110,
+    item=('common_item', 1600034, 1),
+    cost=('currency', 2, 15000),
+    limit=2,
+    refresh=(1, ''),
+    player_level=0,
+    order=3,
+    rarity=3,
+)
+# 特级星赐启辉礼盒
+ShopGoods_1110004 = ShopGoods(
+    id=1110004,
+    name='ShopGoods_1110004',
+    cn='特级星赐启辉礼盒',
+    en='',
+    jp='星祝ボックス・特級',
+    shop=1110,
+    item=('common_item', 1520004, 1),
+    cost=('currency', 2, 25000),
+    limit=2,
+    refresh=(1, ''),
+    player_level=0,
+    order=4,
+    rarity=3,
+)
+# 珍贵的星结卡
+ShopGoods_1110005 = ShopGoods(
+    id=1110005,
+    name='ShopGoods_1110005',
+    cn='珍贵的星结卡',
+    en='',
+    jp='希少なステラカード',
+    shop=1110,
+    item=('common_item', 1000003, 1),
+    cost=('currency', 2, 400),
+    limit=10,
+    refresh=(1, ''),
+    player_level=0,
+    order=5,
+    rarity=2,
+)
+# 细碎的星结之辉
+ShopGoods_1110006 = ShopGoods(
+    id=1110006,
+    name='ShopGoods_1110006',
+    cn='细碎的星结之辉',
+    en='',
+    jp='砕けた星輝鉱',
+    shop=1110,
+    item=('common_item', 312001, 1),
+    cost=('currency', 2, 30),
+    limit=20,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=6,
+    rarity=0,
+)
+# 纤维
+ShopGoods_1110007 = ShopGoods(
+    id=1110007,
+    name='ShopGoods_1110007',
+    cn='纤维',
+    en='',
+    jp='繊維',
+    shop=1110,
+    item=('common_item', 317001, 1),
+    cost=('currency', 2, 20),
+    limit=35,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=7,
+    rarity=0,
+)
+# 白糖
+ShopGoods_1110008 = ShopGoods(
+    id=1110008,
+    name='ShopGoods_1110008',
+    cn='白糖',
+    en='',
+    jp='砂糖',
+    shop=1110,
+    item=('common_item', 360004, 1),
+    cost=('currency', 2, 20),
+    limit=15,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=8,
+    rarity=0,
+)
+# 蜜汁
+ShopGoods_1110009 = ShopGoods(
+    id=1110009,
+    name='ShopGoods_1110009',
+    cn='蜜汁',
+    en='',
+    jp='ハチミツ',
+    shop=1110,
+    item=('common_item', 360005, 1),
+    cost=('currency', 2, 20),
+    limit=15,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=9,
+    rarity=0,
+)
+# 软木
+ShopGoods_1110010 = ShopGoods(
+    id=1110010,
+    name='ShopGoods_1110010',
+    cn='软木',
+    en='',
+    jp='軟らかい木',
+    shop=1110,
+    item=('common_item', 300000, 1),
+    cost=('currency', 2, 20),
+    limit=35,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=10,
+    rarity=0,
+)
+# 尘石
+ShopGoods_1110011 = ShopGoods(
+    id=1110011,
+    name='ShopGoods_1110011',
+    cn='尘石',
+    en='',
+    jp='片塵石',
+    shop=1110,
+    item=('common_item', 301000, 1),
+    cost=('currency', 2, 20),
+    limit=35,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=11,
+    rarity=0,
+)
+# 风铜矿
+ShopGoods_1110012 = ShopGoods(
+    id=1110012,
+    name='ShopGoods_1110012',
+    cn='风铜矿',
+    en='',
+    jp='風銅鉱',
+    shop=1110,
+    item=('common_item', 303000, 1),
+    cost=('currency', 2, 40),
+    limit=55,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=12,
+    rarity=0,
+)
+# 丝绒的回响
+ShopGoods_1120001 = ShopGoods(
+    id=1120001,
+    name='ShopGoods_1120001',
+    cn='丝绒的回响',
+    en='',
+    jp='ベルベットの共鳴',
+    shop=1120,
+    item=('common_item', 2290017, 1),
+    cost=('currency', 2, 2000),
+    limit=1,
+    refresh=(5, '1'),
+    player_level=0,
+    order=1,
+    rarity=3,
+)
+# 萦光的灵粹
+ShopGoods_1120002 = ShopGoods(
+    id=1120002,
+    name='ShopGoods_1120002',
+    cn='萦光的灵粹',
+    en='',
+    jp='燐光の霊精',
+    shop=1120,
+    item=('common_item', 1600034, 1),
+    cost=('currency', 2, 15000),
+    limit=3,
+    refresh=(1, ''),
+    player_level=0,
+    order=2,
+    rarity=3,
+)
+# 特级星赐启辉礼盒
+ShopGoods_1120003 = ShopGoods(
+    id=1120003,
+    name='ShopGoods_1120003',
+    cn='特级星赐启辉礼盒',
+    en='',
+    jp='星祝ボックス・特級',
+    shop=1120,
+    item=('common_item', 1520004, 1),
+    cost=('currency', 2, 25000),
+    limit=3,
+    refresh=(1, ''),
+    player_level=0,
+    order=3,
+    rarity=3,
+)
+# 闪耀的星结卡
+ShopGoods_1120004 = ShopGoods(
+    id=1120004,
+    name='ShopGoods_1120004',
+    cn='闪耀的星结卡',
+    en='',
+    jp='閃耀のステラカード',
+    shop=1120,
+    item=('common_item', 1000004, 1),
+    cost=('currency', 2, 1500),
+    limit=10,
+    refresh=(1, ''),
+    player_level=0,
+    order=4,
+    rarity=3,
+)
+# 出众的星结卡
+ShopGoods_1120005 = ShopGoods(
+    id=1120005,
+    name='ShopGoods_1120005',
+    cn='出众的星结卡',
+    en='',
+    jp='上質なステラカード',
+    shop=1120,
+    item=('common_item', 1000008, 1),
+    cost=('currency', 2, 1000),
+    limit=20,
+    refresh=(1, ''),
+    player_level=0,
+    order=5,
+    rarity=2,
+)
+# 细碎的星结之辉
+ShopGoods_1120006 = ShopGoods(
+    id=1120006,
+    name='ShopGoods_1120006',
+    cn='细碎的星结之辉',
+    en='',
+    jp='砕けた星輝鉱',
+    shop=1120,
+    item=('common_item', 312001, 1),
+    cost=('currency', 2, 30),
+    limit=30,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=6,
+    rarity=0,
+)
+# 纤维
+ShopGoods_1120007 = ShopGoods(
+    id=1120007,
+    name='ShopGoods_1120007',
+    cn='纤维',
+    en='',
+    jp='繊維',
+    shop=1120,
+    item=('common_item', 317001, 1),
+    cost=('currency', 2, 20),
+    limit=50,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=7,
+    rarity=0,
+)
+# 白糖
+ShopGoods_1120008 = ShopGoods(
+    id=1120008,
+    name='ShopGoods_1120008',
+    cn='白糖',
+    en='',
+    jp='砂糖',
+    shop=1120,
+    item=('common_item', 360004, 1),
+    cost=('currency', 2, 20),
+    limit=15,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=8,
+    rarity=0,
+)
+# 蜜汁
+ShopGoods_1120009 = ShopGoods(
+    id=1120009,
+    name='ShopGoods_1120009',
+    cn='蜜汁',
+    en='',
+    jp='ハチミツ',
+    shop=1120,
+    item=('common_item', 360005, 1),
+    cost=('currency', 2, 20),
+    limit=15,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=9,
+    rarity=0,
+)
+# 硬木
+ShopGoods_1120010 = ShopGoods(
+    id=1120010,
+    name='ShopGoods_1120010',
+    cn='硬木',
+    en='',
+    jp='硬い木',
+    shop=1120,
+    item=('common_item', 300001, 1),
+    cost=('currency', 2, 60),
+    limit=20,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=10,
+    rarity=0,
+)
+# 坚岩
+ShopGoods_1120011 = ShopGoods(
+    id=1120011,
+    name='ShopGoods_1120011',
+    cn='坚岩',
+    en='',
+    jp='堅岩石',
+    shop=1120,
+    item=('common_item', 301001, 1),
+    cost=('currency', 2, 60),
+    limit=10,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=11,
+    rarity=0,
+)
+# 镜铁矿
+ShopGoods_1120012 = ShopGoods(
+    id=1120012,
+    name='ShopGoods_1120012',
+    cn='镜铁矿',
+    en='',
+    jp='鏡鉄鉱',
+    shop=1120,
+    item=('common_item', 303004, 1),
+    cost=('currency', 2, 80),
+    limit=20,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=12,
+    rarity=0,
+)
+# 破晓序曲
+ShopGoods_1212001 = ShopGoods(
+    id=1212001,
+    name='ShopGoods_1212001',
+    cn='破晓序曲',
+    en='',
+    jp='夜明けの序曲',
+    shop=1212,
+    item=('accessory_customed', 13709113, 1),
+    cost=('currency', 2, 30000),
+    limit=1,
+    refresh=(1, ''),
+    player_level=0,
+    order=1,
+    rarity=3,
+)
+# 夜幕终曲
+ShopGoods_1212002 = ShopGoods(
+    id=1212002,
+    name='ShopGoods_1212002',
+    cn='夜幕终曲',
+    en='',
+    jp='夕暮れの終曲',
+    shop=1212,
+    item=('accessory_customed', 13710113, 1),
+    cost=('currency', 2, 30000),
+    limit=1,
+    refresh=(1, ''),
+    player_level=0,
+    order=2,
+    rarity=3,
+)
+# 断空印记
+ShopGoods_1212003 = ShopGoods(
+    id=1212003,
+    name='ShopGoods_1212003',
+    cn='断空印记',
+    en='',
+    jp='雷棘の髪飾り',
+    shop=1212,
+    item=('accessory_customed', 13711113, 1),
+    cost=('currency', 2, 30000),
+    limit=1,
+    refresh=(1, ''),
+    player_level=0,
+    order=3,
+    rarity=3,
+)
+# 鸣霆余烬
+ShopGoods_1212004 = ShopGoods(
+    id=1212004,
+    name='ShopGoods_1212004',
+    cn='鸣霆余烬',
+    en='',
+    jp='雷鳴の残り火',
+    shop=1212,
+    item=('accessory_customed', 13712113, 1),
+    cost=('currency', 2, 30000),
+    limit=1,
+    refresh=(1, ''),
+    player_level=0,
+    order=4,
+    rarity=3,
+)
+# 青涩的源脉果
+ShopGoods_1212005 = ShopGoods(
+    id=1212005,
+    name='ShopGoods_1212005',
+    cn='青涩的源脉果',
+    en='',
+    jp='未熟な源脈の実',
+    shop=1212,
+    item=('common_item', 1720001, 1),
+    cost=('currency', 2, 10000),
+    limit=1,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=5,
+    rarity=1,
+)
+# 清莹的星脉结晶
+ShopGoods_1212006 = ShopGoods(
+    id=1212006,
+    name='ShopGoods_1212006',
+    cn='清莹的星脉结晶',
+    en='',
+    jp='綺麗な星脈結晶',
+    shop=1212,
+    item=('common_item', 400001, 1),
+    cost=('currency', 2, 1500),
+    limit=5,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=6,
+    rarity=1,
+)
+# 微甜星语果
+ShopGoods_1212007 = ShopGoods(
+    id=1212007,
+    name='ShopGoods_1212007',
+    cn='微甜星语果',
+    en='',
+    jp='すこし甘い星満の果実',
+    shop=1212,
+    item=('common_item', 402001, 1),
+    cost=('currency', 2, 1500),
+    limit=5,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=7,
+    rarity=1,
+)
+# 粗糙皮革
+ShopGoods_1211001 = ShopGoods(
+    id=1211001,
+    name='ShopGoods_1211001',
+    cn='粗糙皮革',
+    en='',
+    jp='荒い革',
+    shop=1211,
+    item=('common_item', 313001, 1),
+    cost=('currency', 2, 60),
+    limit=6,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=1,
+    rarity=1,
+)
+# 新鲜的兽肉
+ShopGoods_1211002 = ShopGoods(
+    id=1211002,
+    name='ShopGoods_1211002',
+    cn='新鲜的兽肉',
+    en='',
+    jp='新鮮な獣肉',
+    shop=1211,
+    item=('common_item', 308000, 1),
+    cost=('currency', 2, 100),
+    limit=1,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=2,
+    rarity=0,
+)
+# 新鲜的禽肉
+ShopGoods_1211003 = ShopGoods(
+    id=1211003,
+    name='ShopGoods_1211003',
+    cn='新鲜的禽肉',
+    en='',
+    jp='新鮮な鳥肉',
+    shop=1211,
+    item=('common_item', 308003, 1),
+    cost=('currency', 2, 100),
+    limit=1,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=3,
+    rarity=0,
+)
+# 月麻
+ShopGoods_1211004 = ShopGoods(
+    id=1211004,
+    name='ShopGoods_1211004',
+    cn='月麻',
+    en='',
+    jp='月光麻',
+    shop=1211,
+    item=('common_item', 305901, 1),
+    cost=('currency', 2, 20),
+    limit=35,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=4,
+    rarity=0,
+)
+# 先驱之旗
+ShopGoods_1222001 = ShopGoods(
+    id=1222001,
+    name='ShopGoods_1222001',
+    cn='先驱之旗',
+    en='',
+    jp='先駆けの旗',
+    shop=1222,
+    item=('accessory_customed', 13713113, 1),
+    cost=('currency', 2, 30000),
+    limit=1,
+    refresh=(1, ''),
+    player_level=0,
+    order=1,
+    rarity=3,
+)
+# 决战之心
+ShopGoods_1222002 = ShopGoods(
+    id=1222002,
+    name='ShopGoods_1222002',
+    cn='决战之心',
+    en='',
+    jp='決戦に挑む意志',
+    shop=1222,
+    item=('accessory_customed', 13714113, 1),
+    cost=('currency', 2, 30000),
+    limit=1,
+    refresh=(1, ''),
+    player_level=0,
+    order=2,
+    rarity=3,
+)
+# 朝雾蒸
+ShopGoods_1222003 = ShopGoods(
+    id=1222003,
+    name='ShopGoods_1222003',
+    cn='朝雾蒸',
+    en='',
+    jp='立ちのぼる朝霧',
+    shop=1222,
+    item=('accessory_customed', 13715113, 1),
+    cost=('currency', 2, 30000),
+    limit=1,
+    refresh=(1, ''),
+    player_level=0,
+    order=3,
+    rarity=3,
+)
+# 云霞涌
+ShopGoods_1222004 = ShopGoods(
+    id=1222004,
+    name='ShopGoods_1222004',
+    cn='云霞涌',
+    en='',
+    jp='沸き立つ雲霞',
+    shop=1222,
+    item=('accessory_customed', 13716113, 1),
+    cost=('currency', 2, 30000),
+    limit=1,
+    refresh=(1, ''),
+    player_level=0,
+    order=4,
+    rarity=3,
+)
+# 成熟的源脉果
+ShopGoods_1222005 = ShopGoods(
+    id=1222005,
+    name='ShopGoods_1222005',
+    cn='成熟的源脉果',
+    en='',
+    jp='熟した源脈の実',
+    shop=1222,
+    item=('common_item', 1720002, 1),
+    cost=('currency', 2, 10000),
+    limit=1,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=5,
+    rarity=2,
+)
+# 纯澈的星脉结晶
+ShopGoods_1222006 = ShopGoods(
+    id=1222006,
+    name='ShopGoods_1222006',
+    cn='纯澈的星脉结晶',
+    en='',
+    jp='清澄な星脈結晶',
+    shop=1222,
+    item=('common_item', 400002, 1),
+    cost=('currency', 2, 6500),
+    limit=2,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=6,
+    rarity=2,
+)
+# 清甜星语果
+ShopGoods_1222007 = ShopGoods(
+    id=1222007,
+    name='ShopGoods_1222007',
+    cn='清甜星语果',
+    en='',
+    jp='爽やかな星満の果実',
+    shop=1222,
+    item=('common_item', 402002, 1),
+    cost=('currency', 2, 5500),
+    limit=2,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=7,
+    rarity=2,
+)
+# 精鞣皮革
+ShopGoods_1221001 = ShopGoods(
+    id=1221001,
+    name='ShopGoods_1221001',
+    cn='精鞣皮革',
+    en='',
+    jp='なめし革',
+    shop=1221,
+    item=('common_item', 313002, 1),
+    cost=('currency', 2, 200),
+    limit=4,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=1,
+    rarity=2,
+)
+# 新鲜的兽肉
+ShopGoods_1221002 = ShopGoods(
+    id=1221002,
+    name='ShopGoods_1221002',
+    cn='新鲜的兽肉',
+    en='',
+    jp='新鮮な獣肉',
+    shop=1221,
+    item=('common_item', 308000, 1),
+    cost=('currency', 2, 100),
+    limit=1,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=2,
+    rarity=0,
+)
+# 新鲜的禽肉
+ShopGoods_1221003 = ShopGoods(
+    id=1221003,
+    name='ShopGoods_1221003',
+    cn='新鲜的禽肉',
+    en='',
+    jp='新鮮な鳥肉',
+    shop=1221,
+    item=('common_item', 308003, 1),
+    cost=('currency', 2, 100),
+    limit=1,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=3,
+    rarity=0,
+)
+# 云棉
+ShopGoods_1221004 = ShopGoods(
+    id=1221004,
+    name='ShopGoods_1221004',
+    cn='云棉',
+    en='',
+    jp='クモノワタ',
+    shop=1221,
+    item=('common_item', 305902, 1),
+    cost=('currency', 2, 80),
+    limit=35,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=4,
+    rarity=0,
+)
+# 红果
+ShopGoods_1000001 = ShopGoods(
+    id=1000001,
+    name='ShopGoods_1000001',
+    cn='红果',
+    en='',
+    jp='エイプル',
+    shop=1000,
+    item=('common_item', 306000, 1),
+    cost=('currency', 2, 200),
+    limit=5,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=1,
+    rarity=0,
+)
+# 清月果
+ShopGoods_1000002 = ShopGoods(
+    id=1000002,
+    name='ShopGoods_1000002',
+    cn='清月果',
+    en='',
+    jp='ムーンベリー',
+    shop=1000,
+    item=('common_item', 306001, 1),
+    cost=('currency', 2, 200),
+    limit=5,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=2,
+    rarity=0,
+)
+# 苦阳果
+ShopGoods_1000003 = ShopGoods(
+    id=1000003,
+    name='ShopGoods_1000003',
+    cn='苦阳果',
+    en='',
+    jp='ユースベリー',
+    shop=1000,
+    item=('common_item', 306002, 1),
+    cost=('currency', 2, 200),
+    limit=5,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=3,
+    rarity=0,
+)
+# 桃荔子
+ShopGoods_1000004 = ShopGoods(
+    id=1000004,
+    name='ShopGoods_1000004',
+    cn='桃荔子',
+    en='',
+    jp='リッチモモ',
+    shop=1000,
+    item=('common_item', 306003, 1),
+    cost=('currency', 2, 200),
+    limit=5,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=4,
+    rarity=0,
+)
+# 汁石
+ShopGoods_1000005 = ShopGoods(
+    id=1000005,
+    name='ShopGoods_1000005',
+    cn='汁石',
+    en='',
+    jp='チシキ',
+    shop=1000,
+    item=('common_item', 306004, 1),
+    cost=('currency', 2, 200),
+    limit=5,
+    refresh=(4, '40000'),
+    player_level=0,
+    order=5,
+    rarity=0,
+)
+# 在无名的冰川上默祈
+ShopGoods_1302001 = ShopGoods(
+    id=1302001,
+    name='ShopGoods_1302001',
+    cn='在无名的冰川上默祈',
+    en='',
+    jp='名もなき氷河にて黙祷する',
+    shop=130200,
+    item=('library_readings', 20029, 1),
+    cost=('currency', 2, 5000),
+    limit=1,
+    refresh=(1, ''),
+    player_level=0,
+    order=1,
+    rarity=3,
+)
+# 昨日的眼泪与未来的荆棘
+ShopGoods_1302002 = ShopGoods(
+    id=1302002,
+    name='ShopGoods_1302002',
+    cn='昨日的眼泪与未来的荆棘',
+    en='',
+    jp='昨日の涙と明日の茨',
+    shop=130200,
+    item=('library_readings', 20031, 1),
+    cost=('currency', 2, 5000),
+    limit=1,
+    refresh=(1, ''),
+    player_level=0,
+    order=2,
+    rarity=3,
+)
+# 圣域王者
+ShopGoods_1302003 = ShopGoods(
+    id=1302003,
+    name='ShopGoods_1302003',
+    cn='圣域王者',
+    en='',
+    jp='聖域の王者',
+    shop=130200,
+    item=('library_readings', 20035, 1),
+    cost=('currency', 2, 5000),
+    limit=1,
+    refresh=(1, ''),
+    player_level=0,
+    order=3,
+    rarity=3,
 )

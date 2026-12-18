@@ -174,12 +174,6 @@
           "HomeCooking_1025": "秋日田园派",
           "HomeCooking_1026": "圆滚滚南瓜包",
           "HomeCooking_1027": "双色派派糖",
-          "HomeCooking_1028": "金麦面粉",
-          "HomeCooking_1029": "新月薯泥",
-          "HomeCooking_1030": "狼椒粉",
-          "HomeCooking_1031": "红茄酱",
-          "HomeCooking_1032": "玉米粉",
-          "HomeCooking_1033": "派派粉",
           "HomeCooking_1034": "友爱团子",
           "HomeCooking_1035": "幸运甜糕",
           "HomeCooking_1037": "璐璐卡营养餐",
@@ -230,12 +224,6 @@
           "HomeCooking_1025": "秋日田园派",
           "HomeCooking_1026": "圆滚滚南瓜包",
           "HomeCooking_1027": "双色派派糖",
-          "HomeCooking_1028": "金麦面粉",
-          "HomeCooking_1029": "新月薯泥",
-          "HomeCooking_1030": "狼椒粉",
-          "HomeCooking_1031": "红茄酱",
-          "HomeCooking_1032": "玉米粉",
-          "HomeCooking_1033": "派派粉",
           "HomeCooking_1034": "友爱团子",
           "HomeCooking_1035": "幸运甜糕",
           "HomeCooking_1037": "璐璐卡营养餐",
@@ -430,11 +418,11 @@
           "HomeFood_9002703": "卓越蛋烧满味 (+100)",
           "HomeFood_9002704": "完美蛋烧满味 (+100)",
           "HomeFood_9002705": "臻品蛋烧满味 (+100)",
-          "HomeFood_9002901": "普通小份波波饼 (+25)",
-          "HomeFood_9002902": "优质小份波波饼 (+38)",
-          "HomeFood_9002903": "卓越小份波波饼 (+50)",
-          "HomeFood_9002904": "完美小份波波饼 (+63)",
-          "HomeFood_9002905": "臻品小份波波饼 (+75)",
+          "HomeFood_9002901": "普通小份波波饼 (+50)",
+          "HomeFood_9002902": "优质小份波波饼 (+75)",
+          "HomeFood_9002903": "卓越小份波波饼 (+100)",
+          "HomeFood_9002904": "完美小份波波饼 (+100)",
+          "HomeFood_9002905": "臻品小份波波饼 (+100)",
           "HomeFood_9003001": "普通清爽沙拉 (+31)",
           "HomeFood_9003002": "优质清爽沙拉 (+39)",
           "HomeFood_9003003": "卓越清爽沙拉 (+46)",
@@ -689,11 +677,11 @@
           "HomeFood_9002703": "卓越蛋烧满味 (+100)",
           "HomeFood_9002704": "完美蛋烧满味 (+100)",
           "HomeFood_9002705": "臻品蛋烧满味 (+100)",
-          "HomeFood_9002901": "普通小份波波饼 (+25)",
-          "HomeFood_9002902": "优质小份波波饼 (+38)",
-          "HomeFood_9002903": "卓越小份波波饼 (+50)",
-          "HomeFood_9002904": "完美小份波波饼 (+63)",
-          "HomeFood_9002905": "臻品小份波波饼 (+75)",
+          "HomeFood_9002901": "普通小份波波饼 (+50)",
+          "HomeFood_9002902": "优质小份波波饼 (+75)",
+          "HomeFood_9002903": "卓越小份波波饼 (+100)",
+          "HomeFood_9002904": "完美小份波波饼 (+100)",
+          "HomeFood_9002905": "臻品小份波波饼 (+100)",
           "HomeFood_9003001": "普通清爽沙拉 (+31)",
           "HomeFood_9003002": "优质清爽沙拉 (+39)",
           "HomeFood_9003003": "卓越清爽沙拉 (+46)",
@@ -881,6 +869,90 @@
       }
     }
   },
+  "HomeRanch": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波牧场",
+        "help": "牧场有空位时，按订单、养成规划和家园缺少的牧场产物（磨损部件、元素凝质、星质原液等），放入产出这些产物的空闲奇波；派驻中和编队中的奇波不会被选。牧场满了时，只把 APC 放入、产物已不再需要的奇波换成需要的。玩家自己放的奇波不动。"
+      },
+      "en-US": {
+        "name": "Ranch",
+        "help": "Fill the free ranch places with idle kibo that make the ranch goods the orders, the growth plan and the homestead are short of (worn parts, element essence, star fluid ...). Kibo in the labour pool or a squad are never taken. With the ranch full, only kibo APC put there whose goods are no longer wanted make way; the ones you placed stay."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    }
+  },
+  "HomeTech": {
+    "_info": {
+      "zh-CN": {
+        "name": "家园心得",
+        "help": "每天一次：有心得点时，点亮能学习的心得节点，点数不够时按规划先点开启配方和建筑、提高农场牧场和生产产量的节点。心得点没有别的用途。"
+      },
+      "en-US": {
+        "name": "Homestead insights",
+        "help": "Once a day: spend 心得 points on the nodes that can be learnt; when the points do not reach, the nodes that open recipes and buildings and raise the yield of the farm, the ranch and production go first. The points have no other use."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    }
+  },
+  "HomeTotem": {
+    "_info": {
+      "zh-CN": {
+        "name": "图腾柱",
+        "help": "在闪亮奇珍购买 10 座图腾柱（每座 5000 闪亮的硬币，买下即全队生效），由家园建造摆放。升级图腾需要打开「升级图腾」：只升当前养成队伍属性和活力的图腾，按每枚硬币的属性收益排序，保留硬币储备。"
+      },
+      "en-US": {
+        "name": "Totems",
+        "help": "Buy the 10 totems at Shiny Treasures (5000 coins each, the whole team gets their stat at once); Homestead build places them. Upgrading spends coins, turn on Upgrade: only the totems of the elements of the team Planner raises and the HP one, the best stat per coin first, keeping a coin reserve."
+      }
+    },
+    "Buy": {
+      "zh-CN": {
+        "name": "购买图腾柱",
+        "help": "保留闪亮奇珍的硬币储备和本周预算"
+      },
+      "en-US": {
+        "name": "Buy totems",
+        "help": "Keeps the coin reserve and the weekly budget of Shiny Treasures"
+      }
+    },
+    "Upgrade": {
+      "zh-CN": {
+        "name": "升级图腾",
+        "help": "需要开启家园建造（图腾放置后才能升级）"
+      },
+      "en-US": {
+        "name": "Upgrade totems",
+        "help": "Needs Homestead build on (a totem is upgraded once placed)"
+      }
+    },
+    "CoinReserve": {
+      "zh-CN": {
+        "name": "升级保留硬币",
+        "help": "升级后至少保留的闪亮的硬币，另加闪亮奇珍的储备和本周预算"
+      },
+      "en-US": {
+        "name": "Coins kept",
+        "help": "Coins that stay after an upgrade, on top of the reserve and weekly budget of Shiny Treasures"
+      }
+    },
+    "MaxCost": {
+      "zh-CN": {
+        "name": "单级最高花费",
+        "help": "超过这个价格的等级不升（第 3–8 级 16–20 万，第 9 级起 140 万以上）"
+      },
+      "en-US": {
+        "name": "Most coins a level",
+        "help": "Levels that cost more are left (levels 3-8 cost 160k-200k, from 9 on 1.4M and more)"
+      }
+    }
+  },
   "HomeForge": {
     "_info": {
       "zh-CN": {
@@ -907,21 +979,63 @@
       }
     }
   },
+  "HomeMill": {
+    "_info": {
+      "zh-CN": {
+        "name": "磨坊",
+        "help": "领取磨好的面粉，把作物磨成料理要用的面粉和粉料（金麦面粉、狼椒粉、红茄酱、玉米粉、新月薯泥、派派粉），用尘石磨盐，队列磨完时再回来。"
+      },
+      "en-US": {
+        "name": "Mill",
+        "help": "Collect the ground flour and grind crops into the flours and powders the dishes need (金麦面粉, 狼椒粉, 红茄酱, 玉米粉, 新月薯泥, 派派粉) and 尘石 into 盐; back when the queue is done."
+      }
+    },
+    "TargetStock": {
+      "zh-CN": {
+        "name": "每种面粉库存",
+        "help": "每种面粉（每个品质）和盐至少磨到这么多；烹饪锅选的料理要用面粉或盐时按它需要的磨"
+      },
+      "en-US": {
+        "name": "Flour stock",
+        "help": "Grind every flour (each quality) and 盐 up to this many; more when the dish of the cooking pot needs it"
+      }
+    },
+    "CropReserve": {
+      "zh-CN": {
+        "name": "作物保留",
+        "help": "每种作物（每个品质）至少留这么多不磨；农场或其他任务缺的作物一律不磨"
+      },
+      "en-US": {
+        "name": "Crops kept",
+        "help": "Keep at least this many of every crop (each quality); crops the farm or other tasks are short of are never ground"
+      }
+    },
+    "Filler": {
+      "zh-CN": {
+        "name": "磨掉多余作物",
+        "help": "库存够了以后，把保留以外多余的作物也磨成面粉（面粉售价是作物的 1.5 倍），让磨坊不闲着"
+      },
+      "en-US": {
+        "name": "Grind spare crops",
+        "help": "Once the stock is reached, grind the crops above the reserve too (a flour sells for 1.5 times its crops), so the mill never idles"
+      }
+    }
+  },
   "HomeProduce": {
     "_info": {
       "zh-CN": {
         "name": "生产订单材料",
-        "help": "读取订单看板缺少的材料，在建筑管理的生产建筑里用库存材料制作，做好的材料在之后的运行中收取并提交订单。只用库存，不购买；矿石、果实等原料只能靠采集。库存里的加工品（尘石砖、软木板等）也会用于订单，留着升级建筑的话请不要开启。"
+        "help": "读取订单看板缺少的材料，在建筑管理的生产建筑里用库存材料制作，做好的材料在之后的运行中收取并提交订单。缺的原料写进需求，由农场、野外商店和采集补；牧场产物（磨损部件等）靠牧场。库存里的加工品（尘石砖、软木板等）也会用于订单，留着升级建筑的话请不要开启。"
       },
       "en-US": {
         "name": "Make order goods",
-        "help": "Read what the orders of the board miss and make it in the production buildings from the materials in stock; later runs take the goods and submit the orders. Nothing is bought; raw materials such as ores and fruit only come from gathering. Processed goods in stock (尘石砖, 软木板 ...) are used for the orders too, leave this off if you keep them for buildings."
+        "help": "Read what the orders of the board miss and make it in the production buildings from the materials in stock; later runs take the goods and submit the orders. The raw materials short go to the needs of the farm, the world shops and gathering; ranch goods (磨损部件 ...) come from the ranch. Processed goods in stock (尘石砖, 软木板 ...) are used for the orders too, leave this off if you keep them for buildings."
       }
     },
     "Orders": {
       "zh-CN": {
         "name": "为哪些订单生产",
-        "help": "按顺序为这些等级的订单制作材料，高级订单报酬最多。",
+        "help": "只为这些等级的订单制作材料。先做最快能交的几个订单（每周交易站任务按订单数计），一样快时按这里的顺序，高级订单报酬最多。",
         "option_i18n": {
           "high": "高级订单",
           "middle": "中级订单",
@@ -930,7 +1044,7 @@
       },
       "en-US": {
         "name": "Orders to make goods for",
-        "help": "Goods are made for orders of these ranks, in this order; senior orders pay the most.",
+        "help": "Goods are made only for orders of these ranks. The orders done soonest come first (the weekly quests count orders), equal ones in this order; senior orders pay the most.",
         "option_i18n": {
           "high": "Senior orders",
           "middle": "Intermediate orders",
@@ -1075,11 +1189,11 @@
     "_info": {
       "zh-CN": {
         "name": "订单看板",
-        "help": "提交材料已经足够的订单，不会购买缺少的材料。"
+        "help": "提交材料已经足够的订单，从看板顶部翻到底。每周的交易站任务要 5 笔（周活跃）和 8 个（战令）：生产订单材料先做最快能交的几个订单，一周内做不完的订单用免费刷新次数换掉。不花秘虹晶。"
       },
       "en-US": {
         "name": "Order board",
-        "help": "Submit the orders whose materials you already have. Missing materials are never bought."
+        "help": "Submit the orders whose materials are there, from the top of the board to its end. The weekly quests ask 5 (weekly activity) and 8 (battle pass) orders: Make order goods works for the few orders done soonest, and the orders that can not be done within a week are replaced with the free refreshes. No premium currency."
       }
     },
     "Enable": {
@@ -1094,6 +1208,16 @@
       "en-US": {
         "name": "Max orders per run",
         "help": "At most this many orders per run, 0 to skip"
+      }
+    },
+    "Refresh": {
+      "zh-CN": {
+        "name": "刷新做不完的订单",
+        "help": "用看板的免费刷新次数（总刷新次数）替换一周内做不完的订单（缺牧场产物、缺建不了的建筑），最难的先换，不花秘虹晶。看板满 15 个时不会来新订单"
+      },
+      "en-US": {
+        "name": "Refresh hopeless orders",
+        "help": "Spend the free refreshes of the board (总刷新次数) on the orders that can not be done within a week (ranch goods nobody makes, a building the homestead can not have), the worst first; no premium currency. A full board of 15 gets no new orders"
       }
     }
   }

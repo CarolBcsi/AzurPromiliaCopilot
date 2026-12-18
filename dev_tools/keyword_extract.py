@@ -29,6 +29,10 @@ MAP_ICON_DIR = 'assets/map/icons'
 COMBAT_ICON_DIR = 'assets/combat/icons'
 # Homestead building pixel-art sprites for 建筑管理 matching, lossless WebP at source resolution
 HOME_ICON_DIR = 'assets/home/icons'
+# Keyword modules written by another generator than this one: tasks/home/keywords/saddle_recipe.py (HomeSaddleRecipe)
+# was made from the tables (products, mount_saddle, mount) by HomeProduce's saddle crafting (9cd82849); the
+# projection has no saddle dataset yet. Their package __init__ keeps importing them.
+KEPT_MODULES = {'home': ('saddle_recipe',)}
 TELEPORT_KINDS = {2: 'star_node', 44: 'simple_node', 201: 'tower', 16: 'gate'}
 # Columns of assets/map/<plane>/objects.json, `ref` depends on the category, see OBJECT_REFS
 OBJECT_COLUMNS = ('x', 'z', 'y', 'id', 'spawner', 'region', 'ref')
@@ -65,15 +69,18 @@ def _ref(entry):
 # Shop groups of the 栗栗花商店 (shop.groupId), their goods become HomeShopGoods
 HOME_SHOP_GROUPS = (20000, 20001)
 # Shops that sell for a soft currency and refresh their limits, their goods become ShopGoods: 特殊兑换, 危机讨伐 and
-# 日渡尘影 (商城 > 资源交换), the 家园商店 tabs of 闪亮奇珍, 星轨兑换 (商城), 星光商店 (an event)
+# 日渡尘影 (商城 > 资源交换), the 家园商店 tabs of 闪亮奇珍, 星轨兑换 (商城), 星光商店 (an event), and the NPC
+# shops of the world that sell for 尤尼 (tasks/shop/world.py): 城镇商店 of 新芽山谷 / 弗利斯, the 百炼 and 杂货
+# tabs of the two 云游商店, 水果商店 of 夏露露村, 伊冬书铺
 SHOP_PLAN_SHOPS = (130100, 502, 504, 200021, 200022, 200023, 200024, 200025, 200026, 401, 402, 403,
-                   100101, 100102, 100103)
+                   100101, 100102, 100103, 1110, 1120, 1212, 1211, 1222, 1221, 1000, 130200)
 # Texts of pet_egg that name the species it hatches, '、' between several: (pattern, the egg always hatches one)
 EGG_HATCH_TEXTS = (
     (re.compile(r'可以孵化出(.+?)的蛋'), True),  # 小雪狼蛋; 曦光之蛋 lists six
     (re.compile(r'必定孵化获得(.+?)。'), True),  # 恒光的星云伊欧蛋
     (re.compile(r'必定在六次孵化(?:之内)?获得(.+?)。'), False),  # 冰鳞之蛋: at the latest in the sixth hatch
     (re.compile(r'似乎含有(.+?)的气息'), False),  # 闪耀的奇波蛋·火: a hint, the element decides
+    (re.compile(r'有概率孵化出(.+?)。'), False),  # the same hint since the 12-17 update (灼华之蛋)
 )
 
 
@@ -137,8 +144,9 @@ class Data:
                  'raw_streaming_package')
         text = f'client {self.manifest["client_version"]}, resources ' + '.'.join(resources[k] for k in order)
         for extra in self.manifest.get('extra_texts') or []:
+            # A client read without its APK (the JP Android one) has no static package
             text += (f'\n# Data: {"/".join(extra["locales"])} texts from client {extra["client_version"]}, resources '
-                     + '.'.join(extra['resource_versions'][k] for k in order))
+                     + '.'.join(extra['resource_versions'][k] for k in order if k in extra['resource_versions']))
         return text
 
     def texts(self, record, field='name'):
@@ -309,6 +317,8 @@ class Generator:
                 '# ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```',
                 'from .classes import *']
         init += [f'from .{name} import *' for name in names]
+        # Modules of the package that are not made here keep their import (the generated __init__ dropped them)
+        init += [f'from .{name} import *' for name in KEPT_MODULES.get(feature, ()) if name not in names]
         self.files[f'tasks/{feature}/keywords/__init__.py'] = '\n'.join(init) + '\n'
 
     def optional(self, name):
@@ -375,7 +385,7 @@ class Generator:
             )
             module.add('DailyDungeon', kwargs['name'], comment=f'{kwargs["cn"]} / {_cn(top, "tab_name")}', **kwargs)
         # 主线委托: chapters and stages
-        quest = self.module('dungeon', 'main_quest', ['MainQuestChapter', 'MainQuestStage'])
+        quest = self.module('dungeon', 'main_quest', ['MainQuestChapter', 'MainQuestStage', 'MainQuestStar'])
         for row in sorted(self.data.load('main_quest_chapters'), key=lambda r: (r['sort'], _int(r['id']))):
             kwargs = self.kw(row, 'MainQuestChapter', _int(row['id']))
             kwargs.update(label=(row['label'] or {}).get('zh-CN', ''), sort=row['sort'],
@@ -387,6 +397,11 @@ class Generator:
                           stamina=_int(row['cost'][0]['amount']), dungeon_id=_int(row['dungeon_id']),
                           unlock=row['unlock'] or '')
             self.with_elements(kwargs, self.stage_elements(row['dungeon_id']))
+            rewards = row.get('star_rewards') or []
+            kwargs['stars'] = tuple(
+                _Call('MainQuestStar', dict(condition=task['condition'], text=_cn(task, 'text'),
+                                            reward=self.use(_refs(rewards[n] if n < len(rewards) else ()))))
+                for n, task in enumerate(row.get('star_tasks') or ()))
             quest.add('MainQuestStage', kwargs['name'], comment=f'{row["code"]} {kwargs["cn"]}', **kwargs)
         self.finish('dungeon', [tab_module, module, quest])
 
@@ -593,7 +608,35 @@ class Generator:
             kwargs.update(element=row['element'] or 0, held=_cn(row, 'held'), spent=_cn(row, 'spent'),
                           color=row['color'] or '')
             element.add('ElementMark', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        self.finish('combat', [kit, *modules, special, element])
+        objective = self.module('combat', 'objective', ['DungeonObjective'])
+        # Texts of the words table are keyed by their title: the id is its CRC-32, the name the title
+        for row in sorted(self.optional('dungeon_objectives'), key=lambda r: _int(r['id'].rsplit('_', 1)[-1])):
+            key = row['id']
+            ident = zlib.crc32(key.encode('utf-8')) & 0x7FFFFFFF
+            texts = self.data.texts(row)
+            if not texts['jp']:
+                # The words rows of the two clients do not share row ids, the projection joins no JP text to them;
+                # words_jp.json pairs the texts of the two words tables by their title
+                texts['jp'] = words_jp().get(texts['cn'], [''])[0]
+            objective.add('DungeonObjective', f'DungeonObjective_{key}', id=ident, name=f'DungeonObjective_{key}',
+                          **texts, key=key)
+        self.finish('combat', [kit, *modules, special, element, objective])
+
+    def gen_training(self):
+        """入门训练: the lessons of its three tabs"""
+        rows = self.optional('training_lessons')
+        if not rows:
+            return
+        module = self.module('training', 'lesson', ['TrainingLesson'])
+        for row in sorted(rows, key=lambda r: (r['group'], r['sort'], _int(r['id']))):
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'TrainingLesson', ident)
+            kwargs.update(group=row['group'], kind=row['kind'], dungeon_id=_int(row['dungeon_id']), sort=row['sort'],
+                          team=tuple(_int(v) for v in row['team']), hero=_int(row['hero']), sex=row['sex'] or 0,
+                          unlock=row['unlock'] or '')
+            module.add('TrainingLesson', kwargs['name'], comment=f'{_cn(row, "group_name")}: {kwargs["cn"]}',
+                       **kwargs)
+        self.finish('training', [module])
 
     def gen_daily(self):
         module = self.module('daily', 'activity', ['ActivityQuest'])
@@ -861,7 +904,8 @@ class Generator:
             kwargs.update(building=group_of[level], level=level, tab=row['tab'],
                           materials=self.use(_refs(row['materials'])),
                           choices=tuple(c for c in choices if c), time=row['time_seconds'] or 0,
-                          limit=_int(row.get('queue_limit')), satiety=row['satiety_cost'] or 0)
+                          limit=_int(row.get('queue_limit')), satiety=row['satiety_cost'] or 0,
+                          group=tuple(_int(g) for g in str(row.get('group') or '').split('|') if _int(g)))
             kwargs.update(_unlock_fields(row.get('unlock'), technologies))
             recipe.add('HomeBuildingRecipe', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(recipe)
@@ -1554,6 +1598,19 @@ class Generator:
             gear.add('GearQuality', kwargs['name'], comment=kwargs['cn'], **kwargs)
         return [talent, gear]
 
+    def gen_bag(self):
+        """The boxes the bag opens (tasks/bag): their item type, use type, bag tab and what each gives"""
+        module = self.module('bag', 'box', ['GiftBox'])
+        for row in sorted(self.optional('gift_boxes'), key=lambda r: _int(r['id'])):
+            ident = _int(row['id'])
+            contents = tuple(_ref(e) for e in row['contents'] if e.get('parsed', True))
+            self.use(contents + (('common_item', ident, None),))
+            kwargs = self.kw(row, 'GiftBox', ident)
+            kwargs.update(type=row['type'] or 0, use_type=row['use_type'] or 0, bag=row['bag'] or 0,
+                          sub_tab=row['sub_tab'] or 0, contents=contents)
+            module.add('GiftBox', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('bag', [module])
+
     def gen_doors(self):
         """Doors between scenes (scene_doors) and the points quests and doors move the player to (scene_points)"""
         planes = {_int(r['id']): r for r in self.data.load('world_planes')}
@@ -1737,6 +1794,7 @@ class Generator:
         self.gen_weekly()
         self.gen_abyss()
         self.gen_combat()
+        self.gen_training()
         self.gen_daily()
         self.gen_battle_pass()
         self.gen_home()
@@ -1747,6 +1805,7 @@ class Generator:
         self.gen_codex()
         self.gen_shop()
         self.gen_grow()
+        self.gen_bag()
         self.gen_story()
         self.gen_items()
         index = {'source': self.data.version, 'icons': dict(sorted(self.map_icon_index.items()))}
@@ -1789,6 +1848,20 @@ def write(files, root=ROOT, check=False):
                 if not check:
                     os.remove(os.path.join(root, path))
     return changed
+
+
+_WORDS_JP = {}
+
+
+def words_jp():
+    """
+    Returns:
+        dict[str, list[str]]: CN text -> JP texts of the game's words (module/base/words_jp.json)
+    """
+    if not _WORDS_JP:
+        with open(os.path.join(ROOT, 'module/base/words_jp.json'), encoding='utf-8') as f:
+            _WORDS_JP.update(json.load(f))
+    return _WORDS_JP
 
 
 def main(argv=None):
