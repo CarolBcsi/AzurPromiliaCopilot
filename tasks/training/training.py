@@ -301,11 +301,19 @@ class Training(TrainingFight):
         before = None
         forward = True
         turns = 0
+        # The card as read on the screenshot before: a row still sliding after a drag hides the ribbon (cleared
+        # lessons were played again, live 12-18), the card counts once two reads agree
+        last = None
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=60):
             cards = self.training_hero_cards()
             if lesson in cards:
+                card = cards[lesson]
+                if last is None or last.cleared != card.cleared or abs(last.area[0] - card.area[0]) > 4:
+                    last = card
+                    continue
                 self.device.click_record_clear()
-                return cards[lesson]
+                return card
+            last = None
             if not cards:
                 continue
             if before is not None and set(cards) == before:
