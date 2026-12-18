@@ -621,8 +621,8 @@ APC 是一个标准的 Alasio Mod：打开任务开关后，从启动游戏开�
 
 - 目的：玩家看不懂右侧日志，不知道 APC 正在做什么。概览页日志上方加一张卡片：任务名（任务队列的显示名）、已运行时长、当前步骤（面包屑：一级 > 二级 > 三级）、这个任务最近的一条警告、接下来的 3 个任务（等待中的带时间）；日志面板加「步骤」筛选，只显示任务开始 / 结束、步骤（按级缩进、显示名称）和警告 / 错误。
 - 步骤就是 `logger.hr()` 已经写的分节标题（1、2 级是原样的 `=====` / `-----` 行，3 级是两边带点的 info 行），不另写日志。卡片按行跟着日志流读，客户端只留 500 行，长任务的步骤滚出去后仍然保留；后端 `LogCache` 记住当前任务的开始行和每级最新的步骤行，新打开的页面先拿到它们（替掉最旧的缓存行，仍是 500 行），中途打开也能看到步骤。
-- 名称跟随界面语言（zh-CN / en-US，国服和日服玩家都用这两种界面语言）：`module/base/steps.py` 的 `STEPS`（标题 → 中文、英文，`{}` 是 f-string 的值）和 `VALUES`（页面、收取篮等值的名称），`python -m module.config.gen` 写成 `module/config/_index/step.index.json`，Alasio 补丁 `deploy/patches/0022-frontend-now-running-card.patch` 的 `StepI18n` 话题按界面语言发给前端；标题大小写不敏感（日志里是大写），没有名称的标题按日志原样显示。`tests/base/test_steps.py` 扫描全部 `logger.hr()` 标题，缺名称就失败。
-- 补丁 0022 自带测试：`tests/backend/topic/test_log.py`（保留行）、`tests/backend/topic/test_step_i18n.py`（按语言取名称）、前端 vitest `nowRunning.test.ts`、`NowRunningDisplay.svelte.test.ts`、`LogDisplay.svelte.test.ts`（步骤筛选）。
+- 名称跟随界面语言（zh-CN / en-US，国服和日服玩家都用这两种界面语言）：`module/base/steps.py` 的 `STEPS`（标题 → 中文、英文，`{}` 是 f-string 的值）和 `VALUES`（页面、收取篮等值的名称），`python -m module.config.gen` 写成 `module/config/_index/step.index.json`，Alasio 补丁 `deploy/patches/0024-frontend-now-running-card.patch`（排在 PR #56 的 0022 日志虚拟化、0023 跟随修复之后，「步骤」筛选是虚拟列表的又一个筛选） 的 `StepI18n` 话题按界面语言发给前端；标题大小写不敏感（日志里是大写），没有名称的标题按日志原样显示。`tests/base/test_steps.py` 扫描全部 `logger.hr()` 标题，缺名称就失败。
+- 补丁 0024 自带测试：`tests/backend/topic/test_log.py`（保留行）、`tests/backend/topic/test_step_i18n.py`（按语言取名称）、前端 vitest `nowRunning.test.ts`、`NowRunningDisplay.svelte.test.ts`、`LogDisplay.svelte.test.ts`（步骤筛选，含满 500 行时虚拟窗口跟随最新步骤）。
 
 ## 里程碑
 

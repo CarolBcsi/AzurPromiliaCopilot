@@ -1,13 +1,18 @@
 Now running card on the overview, step names, Steps log filter (APC issue #52)
 
+Applies on top of 0022-frontend-window-overview-logs and 0023-frontend-keep-log-following (APC PR #56):
+the Steps filter is one more filter of the virtualized log list.
+
 Players could not tell what the scheduler is doing from the log panel. The overview gets a
 "now running" card above the log: the task (its display name), the time since it started, its
 current steps as a breadcrumb, its latest warning, and the next tasks of the queue.
 
 - The steps are the section rules logger.hr() already writes (level 1 and 2: raw "=====" /
-  "-----" lines, level 3: an info line between dots); no new log lines. The card follows the
-  log stream line by line (nowRunning.ts NowRunningTracker), so the steps of a long task stay
-  after the client trimmed their lines from its 500.
+  "-----" lines, level 3: an info line between dots); no new log lines. A task starts and ends
+  with the lines of the scheduler ("Scheduler: Start task `X`") or of a tool run once
+  ("Start task once: config, X" / "End task `X`, success=..."). The card follows the log stream
+  line by line (nowRunning.ts NowRunningTracker), so the steps of a long task stay after the
+  client trimmed their lines from its 500.
 - LogCache keeps the start of the running task and its latest rule of each level (_pinned) and
   gives them first to a new subscriber whose snapshot no longer holds them, in place of the
   oldest cached lines (still 500), so a page opened mid-task shows its steps too.
@@ -17,20 +22,11 @@ current steps as a breadcrumb, its latest warning, and the next tasks of the que
   TaskQueueI18n. Titles match whatever their case (the log writes them in upper case); a title
   the mod does not name is shown as written.
 - The log panel gets a "Steps" filter: task start / end, the named steps indented by level,
-  warnings and errors.
+  warnings and errors. Its lines are one object per log line, so the window of the virtualized
+  list keeps its anchor while the log grows.
 
 Applied by deploy/build_alasio.py on top of the pinned commit.
 ---
-diff --git a/ExampleMod/log/2026-12-18_pytest.txt b/ExampleMod/log/2026-12-18_pytest.txt
-new file mode 100644
-index 0000000..a0c89cf
---- /dev/null
-+++ b/ExampleMod/log/2026-12-18_pytest.txt
-@@ -0,0 +1,4 @@
-+2026-12-18 22:08:46.142 | WARNING | _TestTotal.set(200) is out of range 0~100, cap value to 100
-+2026-12-18 22:08:47.484 | INFO | Init config=":memory:" as mod="example_mod"
-+2026-12-18 22:13:37.111 | WARNING | _TestTotal.set(200) is out of range 0~100, cap value to 100
-+2026-12-18 22:13:38.746 | INFO | Init config=":memory:" as mod="example_mod"
 diff --git a/alasio/backend/topic/log.py b/alasio/backend/topic/log.py
 index 60dfc7a..304dab6 100644
 --- a/alasio/backend/topic/log.py
@@ -446,11 +442,11 @@ index d73210d..424b112 100644
 -<LogDisplay data={logClient.data} class={className} />
 +<LogDisplay data={logClient.data} {taskName} {stepName} class={className} />
 diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
-index a8bb52b..58f20a6 100644
+index 764d375..c20f6e3 100644
 --- a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
 +++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
-@@ -12,19 +12,28 @@
-   import { fullTime } from "$lib/use/clock.svelte";
+@@ -14,19 +14,28 @@
+   import { screen } from "$lib/use/screen.svelte";
    import { cn } from "$lib/utils";
    import LogData from "./LogData.svelte";
 +  import { isStepFilterLine, stepOf, taskEnd, taskStart } from "./nowRunning";
@@ -480,7 +476,7 @@ index a8bb52b..58f20a6 100644
    let searchQuery = $state("");
    let showSearch = $state(false);
    let wrapRaw = $state(false);
-@@ -41,7 +50,39 @@
+@@ -45,7 +54,39 @@
    const warnCount = $derived(allLogs.filter((item) => item.l === "WARNING").length);
    const errorCount = $derived(allLogs.filter((item) => item.l === "ERROR" || item.l === "CRITICAL").length);
  
@@ -520,7 +516,7 @@ index a8bb52b..58f20a6 100644
      return allLogs.filter((item) => {
        if (levelFilter === "warn" && item.l !== "WARNING" && item.l !== "ERROR" && item.l !== "CRITICAL") {
          return false;
-@@ -205,6 +246,17 @@
+@@ -258,6 +299,17 @@
          >
            {t.Overview.LogFilterAll()}
          </button>
@@ -539,7 +535,7 @@ index a8bb52b..58f20a6 100644
            type="button"
            data-slot="log-filter-warn"
 diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
-index 50f52db..c8525cc 100644
+index 266919d..5ef955e 100644
 --- a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
 +++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
 @@ -23,7 +23,9 @@
@@ -552,8 +548,8 @@ index 50f52db..c8525cc 100644
  import type { LogDataProps } from "./types";
  
  /**
-@@ -430,3 +432,52 @@ describe("TestLogFilteringAndWrap", () => {
-     expect(content().querySelector("pre")?.classList.contains("whitespace-pre-wrap")).toBe(true);
+@@ -634,3 +636,81 @@ describe("TestLogWindow", () => {
+     expect(list.textContent).not.toContain("line 499.0");
    });
  });
 +
@@ -603,6 +599,35 @@ index 50f52db..c8525cc 100644
 +    target.querySelector<HTMLButtonElement>('[data-slot="log-filter-all"]')!.click();
 +    await flushEffects();
 +    expect(rows().join("\n")).toContain("Click (322, 440) @ HOME_COLLECT");
++  });
++
++  it("mounts a window of the steps of a full buffer and follows the newest step", async () => {
++    // 500 lines, a step every 5 lines: 100 steps, more than the window holds
++    const data = $state<LogDataProps[]>(
++      Array.from({ length: 500 }, (_, i) =>
++        i % 5 === 0 ? hr(i, `Step ${i / 5}`, 2) : { t: i, l: "INFO", m: `line ${i}` },
++      ),
++    );
++    const target = document.createElement("div");
++    document.body.appendChild(target);
++    mounted.push(mount(LogDisplay, { target, props: { data } }));
++    fakeLayout(target, { height: CARD_HEIGHT, lines: 500 });
++    await settle();
++    target.querySelector<HTMLButtonElement>('[data-slot="log-filter-steps"]')!.click();
++    await settle();
++
++    const list = target.querySelector<HTMLElement>('[data-slot="log-content"]')!;
++    expect(list.children.length).toBeLessThan(64);
++    expect(list.lastElementChild?.getAttribute("aria-setsize")).toBe("100");
++    expect(list.textContent).toContain("› STEP 99");
++    expect(list.textContent).not.toContain("› STEP 0\n");
++
++    // the buffer rolls over: the newest step is mounted, the window stays bounded
++    data.shift();
++    data.push(hr(500, "Step 100", 2));
++    await settle();
++    expect(list.textContent).toContain("› STEP 100");
++    expect(list.children.length).toBeLessThan(64);
 +  });
 +});
 diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/NowRunning.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/NowRunning.svelte
