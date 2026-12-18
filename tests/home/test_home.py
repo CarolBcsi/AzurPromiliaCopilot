@@ -69,6 +69,19 @@ class TestPage:
             assert not main.ui_page_appear(page)
         assert main.handle_home_popup()
 
+    @image('home/hub_particle_cap.webp')
+    def test_particle_cap(self, main: Home):
+        # 上限已满 over the hub after the basket (issue #54, the reporter's frame): 确认 collects the rest
+        assert not main.ui_page_appear(page_home)
+        assert main.handle_particle_cap()
+        assert [c.name for c in main.device.clicks] == ['POPUP_CONFIRM']
+
+    @image('home/labour_dialog_riding.webp')
+    def test_particle_cap_other_dialog(self, main: Home):
+        # any other 提示 is left alone
+        assert not main.handle_particle_cap()
+        assert not main.device.clicks
+
     @image('home/upgrade.webp')
     def test_upgrade(self, main: Home):
         assert not main.ui_page_appear(page_home)
