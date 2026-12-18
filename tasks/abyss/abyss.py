@@ -1707,8 +1707,10 @@ class Abyss(AbyssUI):
             rotation = mode.rotation(now)
             abyss_tide_open(self.config.config_name, rotation.id if rotation is not None else 0)
         if mode.teams >= 2 and self.config.Abyss.Teams == 'auto' and self.abyss_pair is None:
-            # Open: the two teams are planned on 编队, then back to the mode
+            # Open: the two teams are planned on 编队, then back to the mode. Back on the field an enemy may have
+            # come: the menu does not open in combat (交战状态下无法进行该操作, live 12-18)
             self.abyss_pair_plan()
+            self.field_leave_combat()
             self.ui_ensure(page_abyss)
             if not self.abyss_mode_enter(mode):
                 return {
@@ -1805,6 +1807,9 @@ class Abyss(AbyssUI):
     def run(self):
         # A fight left on screen is finished first: look at the screen now, not at a frame of before the task
         self.combat_leftover(skip_first_screenshot=False)
+        if self.is_in_main():
+            # The menu does not open in a fight of the field
+            self.field_leave_combat()
         for mode in self.abyss_modes_to_run():
             self.config.AbyssLossesToday.update()
             if self.config.AbyssLossesToday.Value > 0:

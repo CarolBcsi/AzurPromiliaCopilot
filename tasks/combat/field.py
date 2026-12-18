@@ -343,6 +343,47 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         self._field_switch.reset()
         return True
 
+    def field_leave_combat(self, seconds=40, clear_frames=3):
+        """
+        Out of a fight of the field before any menu: menus do not open in combat (交战状态下无法进行该操作, live
+        12-18 after 编队; 12-15 MENU_GOTO_TEAM tapped until GameTooManyClickError). Run back until no enemy bar, no
+        auto battle and no combo counter for `clear_frames` screenshots.
+
+        Returns:
+            bool: If out of the fight
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        from assets.combat.finish.asset import DEFEAT_CHECK, DEFEAT_REVIVE
+        from tasks.combat import enemy
+        clear = 0
+        timeout = Timer(seconds).start()
+        for _ in self.loop(skip_first=False):
+            if timeout.reached():
+                logger.warning(f'Still in a fight after {seconds} s')
+                return False
+            if self.appear(DEFEAT_CHECK) and self.appear(DEFEAT_REVIVE):
+                self.handle_world_revive()
+                self.ui_goto_main()
+                clear = 0
+                continue
+            if not self.is_in_main():
+                if self.ui_additional():
+                    continue
+                clear = 0
+                continue
+            if enemy.enemy_bars(self.device.image) or self.is_auto_fighting() or self.is_combo():
+                clear = 0
+                self.control_release()
+                self.field_retreat()
+                continue
+            clear += 1
+            if clear >= clear_frames:
+                return True
+        return False
+
     def field_retreat(self):
         """
         Run back, away from what the camera looks at: the enemy locked on
