@@ -1,5 +1,5 @@
 diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
-index a8bb52b..238e022 100644
+index a8bb52b..f09eff8 100644
 --- a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
 +++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
 @@ -1,15 +1,17 @@
@@ -28,22 +28,22 @@ index a8bb52b..238e022 100644
 -  let autoFollow = $state(true);
 +  let content: HTMLDivElement | null = $state(null);
    let copied = $state(false);
-
+ 
    const EDGE_GAP = 10;
    let fitted = false;
    let programmaticScroll = false;
-
+ 
 -  const allLogs = $derived(logData ?? []);
 +  // Keep draining the WebSocket in the background without updating an invisible
 +  // accessibility tree. A visible tab picks up the current buffer in one go.
 +  const allLogs = $derived(screen.isHidden ? untrack(() => logData?.slice() ?? []) : (logData ?? []));
    const normalizedQuery = $derived(searchQuery.trim().toLowerCase());
-
+ 
    const warnCount = $derived(allLogs.filter((item) => item.l === "WARNING").length);
 @@ -63,6 +67,23 @@
    const isEmpty = $derived(allLogs.length === 0);
    const isFilteredEmpty = $derived(!isEmpty && filteredLogs.length === 0);
-
+ 
 +  // Evicting the first of 500 mounted rows on every append is expensive in
 +  // Windows Electron's accessibility tree. Only render a viewport plus a few
 +  // rows on each side. Keep filtering and copying against the complete buffer.
@@ -84,7 +84,7 @@ index a8bb52b..238e022 100644
 @@ -99,31 +121,15 @@
      fitted = true;
    }
-
+ 
 -  let scrollRAF: number | null = null;
 -  function scrollToBottom(force = false) {
 -    scrollRAF = null;
@@ -118,7 +118,7 @@ index a8bb52b..238e022 100644
 +    });
 +    return () => cancelAnimationFrame(frame);
    });
-
+ 
    $effect(() => {
 @@ -135,7 +141,7 @@
      }
@@ -129,10 +129,10 @@ index a8bb52b..238e022 100644
          scrollToEnd(view);
        }
      });
-@@ -144,13 +150,55 @@
+@@ -144,13 +150,65 @@
      return () => observer.disconnect();
    });
-
+ 
 +  function followLatest() {
 +    historyStart = null;
 +    if (logContainer) scrollToEnd(logContainer);
@@ -141,14 +141,24 @@ index a8bb52b..238e022 100644
 +  // Spacers estimate one line per unmounted entry. When a window moves,
 +  // preserve the position of a shared row even if new rows wrap or include
 +  // tracebacks. No per-row measurements are needed while following the tail.
++  // The rows of the last render: when the first row of the window rolls out
++  // of the 500 cached entries, the rest of the window is still in the list.
++  let shownRows: LogDataProps[] = [];
++  $effect(() => {
++    shownRows = rows;
++  });
++
 +  $effect.pre(() => {
 +    const view = logContainer;
 +    const list = content;
 +    if (!view || !list || !historyStart || screen.isHidden) return;
 +    if (!filteredLogs.includes(historyStart)) {
-+      // A filter, reconnect or reset can replace the whole window. Do not
-+      // leave the viewport looking at spacer padding from the previous list.
-+      historyStart = view.scrollTop <= OVERSCAN * pitch ? (filteredLogs[0] ?? null) : null;
++      // The head of a full buffer rolled over while reading the oldest entries:
++      // keep reading from the new first entry. A filter, reconnect or reset
++      // replaces the whole window: do not leave the viewport looking at spacer
++      // padding from the previous list.
++      const rolledOver = shownRows.some((row) => filteredLogs.includes(row));
++      historyStart = rolledOver || view.scrollTop <= OVERSCAN * pitch ? (filteredLogs[0] ?? null) : null;
 +      return;
 +    }
 +    if (view.scrollTop === 0) return;
@@ -188,7 +198,7 @@ index a8bb52b..238e022 100644
      };
      view.addEventListener("scroll", handleScroll, { passive: true });
      return () => view.removeEventListener("scroll", handleScroll);
-@@ -321,9 +369,19 @@
+@@ -321,9 +379,19 @@
        aria-hidden="true"
        class="pointer-events-none invisible absolute top-0 left-0 font-mono text-xs leading-[1.125rem]">|</pre>
      <ScrollArea class="h-full w-full" orientation="both" bind:viewportRef={logContainer}>
@@ -211,8 +221,8 @@ index a8bb52b..238e022 100644
          {/each}
        </div>
      </ScrollArea>
-@@ -340,7 +398,7 @@
-
+@@ -340,7 +408,7 @@
+ 
      {#if !autoFollow}
        <Button
 -        onclick={() => scrollToBottom(true)}
@@ -220,7 +230,7 @@ index a8bb52b..238e022 100644
          class="absolute right-4 bottom-3 z-10 h-7 gap-1 rounded-full bg-popover/95 px-2.5 text-xs text-primary shadow-md backdrop-blur-sm"
          size="sm"
          variant="outline"
-@@ -350,7 +408,7 @@
+@@ -350,7 +418,7 @@
        </Button>
      {:else}
        <Button
@@ -230,10 +240,10 @@ index a8bb52b..238e022 100644
          size="icon-sm"
          variant="outline"
 diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
-index 50f52db..7f3c809 100644
+index 50f52db..09dc89c 100644
 --- a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
 +++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
-@@ -430,3 +430,119 @@ describe("TestLogFilteringAndWrap", () => {
+@@ -430,3 +430,141 @@ describe("TestLogFilteringAndWrap", () => {
      expect(content().querySelector("pre")?.classList.contains("whitespace-pre-wrap")).toBe(true);
    });
  });
@@ -289,6 +299,28 @@ index 50f52db..7f3c809 100644
 +    expect(list.textContent).toContain("new arrival");
 +    expect(viewport(target).scrollTop).toBe(viewport(target).scrollHeight - viewport(target).clientHeight);
 +  });
++
++  it("keeps reading the oldest entries while the head of a full buffer rolls over", async () => {
++    // Review of PR #56: scrolled to ~10 lines below the top of a full buffer, the
++    // entry the window starts at rolls out after a few appends; that is not a
++    // reconnect, the view must stay where the user reads.
++    const { target, data } = await history();
++    const list = content(target);
++    const view = viewport(target);
++    await scroll(target, 0);
++    await scroll(target, 10 * PITCH);
++    expect(list.textContent).toContain("line 10.0");
++    for (let i = 0; i < 12; i++) {
++      data.shift();
++      data.push({ t: 500 + i, l: "INFO", m: `arrival ${i}` });
++      await settle();
++      expect(list.textContent).not.toContain("arrival");
++      expect(view.scrollTop).toBeLessThan(view.scrollHeight - view.clientHeight - 24);
++    }
++    // the oldest entries left are still on screen
++    expect(list.textContent).toContain("line 12.0");
++    // twelve rounds of layout: room for a loaded machine
++  }, 30_000);
 +
 +  it("does not leave an empty viewport when a reconnect replaces the history", async () => {
 +    const { target, data } = await history();
