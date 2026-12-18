@@ -22,6 +22,19 @@ OCR_MAIN_QUEST_STAGES = (430, 190, 1240, 250)
 # the chapter, moves nothing (live 12-03 23:38)
 MAIN_QUEST_CARD_LIST = DragList('MAIN_QUEST_CARD_LIST', area=(650, 150, 1240, 540), direction='right')
 STAGE_CODE = re.compile(r'(\d)-(\d{1,2})')
+# x between two stage cards
+CARD_PITCH = 155
+
+
+@dataclass
+class OcrBox:
+    """A code read in a slot, what main_quest_cards() takes of an OcrResult"""
+    ocr_text: str
+    box: tuple
+
+    @property
+    def button(self):
+        return ClickButton(self.box, name=f'MAIN_QUEST_{self.ocr_text}')
 # A card from the centre of its code: the three stars 42 px below it 25 px apart (gold once earned, a pale outline
 # before), the padlock of a stage not unlocked yet ~110 px below it, under the name (live 12-16)
 CARD_STAR_DY = 42
@@ -97,6 +110,17 @@ class MainQuest(Combat):
             match = STAGE_CODE.fullmatch(result.ocr_text.replace(' ', ''))
             if match:
                 stages[f'{match.group(1)}-{match.group(2)}'] = result
+        # A code the detection misses (JP 12-19: 3-7 at the right under its chapter's ornament) is read in the slot
+        # where the next card stands, one pitch right of the last one found
+        if stages and len(stages) < 3:
+            x1, y1, x2, y2 = max((r.box for r in stages.values()), key=lambda box: box[0])
+            box = (x1 + CARD_PITCH - 10, y1 - 4, x2 + CARD_PITCH + 10, y2 + 4)
+            if box[2] <= OCR_MAIN_QUEST_STAGES[2]:
+                result = Ocr(box, name='MainQuestStageNext').ocr_single_line(self.device.image)
+                match = STAGE_CODE.fullmatch(result.replace(' ', ''))
+                code = f'{match.group(1)}-{match.group(2)}' if match else None
+                if code and code not in stages:
+                    stages[code] = OcrBox(result, (x1 + CARD_PITCH, y1, x2 + CARD_PITCH, y2))
         return stages
 
     def main_quest_cards(self):
