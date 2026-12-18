@@ -48,9 +48,10 @@ def cook_wheat_shortage(wheat_owned, target, wheat_per=4, cooked=0):
 def cook_recipes():
     """
     Returns:
-        list[HomeCooking]: Recipes of the cooking pot that have materials
+        list[HomeCooking]: Recipes of the cooking pot that have materials, not the flours of the mill (mill.py)
     """
-    return [r for r in HomeCooking.all() if r.materials and r.time > 0]
+    from tasks.home.mill import is_mill_recipe
+    return [r for r in HomeCooking.all() if r.materials and r.time > 0 and not is_mill_recipe(r)]
 
 
 class HomeCook(ProductionPanel, HomeBuildingList, HomeFeed):

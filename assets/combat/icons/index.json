@@ -120,6 +120,36 @@
     "CharacterKit_103002"
    ]
   },
+  "UI/Icon/HeroM/tex_icon_hero_m_104001.png": {
+   "file": "5409710069ceac9e.webp",
+   "size": [
+    128,
+    117
+   ],
+   "source_sha256": "5409710069ceac9e28f0d77213afe0b136fdc19fbccf51f2fed1601278ea6d5e",
+   "source_size": [
+    285,
+    261
+   ],
+   "used_by": [
+    "CharacterKit_104001"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_104001_p1.png": {
+   "file": "ace2ccf3659981e5.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "ace2ccf3659981e54cfd3d558970f118b3e642df135b22cc9818b23472869c30",
+   "source_size": [
+    311,
+    303
+   ],
+   "used_by": [
+    "CharacterKit_104001"
+   ]
+  },
   "UI/Icon/HeroM/tex_icon_hero_m_107001.png": {
    "file": "7ca27c851025bc3f.webp",
    "size": [
@@ -280,6 +310,21 @@
    "source_size": [
     276,
     265
+   ],
+   "used_by": [
+    "CharacterKit_109002"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_109002_p1.png": {
+   "file": "7969cb752ad51407.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "7969cb752ad514074b1a246c39bf3eca818cdc61d9640b258cc0b73930eadb44",
+   "source_size": [
+    311,
+    303
    ],
    "used_by": [
     "CharacterKit_109002"
@@ -1937,6 +1982,22 @@
     "KiboSpecial_500640"
    ]
   },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500639_01_battle.png": {
+   "file": "24d3ed61c2b4a559.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "24d3ed61c2b4a559576a6e934a9b83ae3db781629b9f8923eab1dcd68ec11bc9",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50063901",
+    "KiboSpecial_500639"
+   ]
+  },
   "UI/Icon/SkillIcon/tex_icon_petskill_500715_01_battle.png": {
    "file": "6f7886923b89f2fc.webp",
    "size": [
@@ -2721,6 +2782,72 @@
     "CombatSkill_10300221"
    ]
   },
+  "UI/Icon/SkillIcon/tex_icon_skill_104001_00.png": {
+   "file": "b23d1382dea05bfd.webp",
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "b23d1382dea05bfd3bf4808838215862416db0ccfa9937b0268ff8700225d627",
+   "source_size": [
+    132,
+    127
+   ],
+   "used_by": [
+    "CombatSkill_10400101",
+    "CombatSkill_10400110",
+    "CombatSkill_10400111",
+    "CombatSkill_10400115",
+    "CombatSkill_10400116",
+    "CombatSkill_10400125",
+    "CombatSkill_10400148"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_104001_01.png": {
+   "file": "49c617b27431a9fe.webp",
+   "size": [
+    122,
+    122
+   ],
+   "source_sha256": "49c617b27431a9fe2ad4b3e4aa5505b04309f6833bf90530f35dd3bc99c2faae",
+   "source_size": [
+    122,
+    122
+   ],
+   "used_by": [
+    "CombatSkill_10400113"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_104001_03.png": {
+   "file": "262312a8bcdfb6e0.webp",
+   "size": [
+    128,
+    120
+   ],
+   "source_sha256": "262312a8bcdfb6e08bfc62d4b1f12fc34610cb446216147dee0cf2d37ae169c1",
+   "source_size": [
+    128,
+    120
+   ],
+   "used_by": [
+    "CombatSkill_10400112"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_104001_07.png": {
+   "file": "4fec7b9b05d71013.webp",
+   "size": [
+    128,
+    117
+   ],
+   "source_sha256": "4fec7b9b05d71013fb1d36fcc9ec5834e2d3a9262900a6ded572651ede9a76b1",
+   "source_size": [
+    132,
+    121
+   ],
+   "used_by": [
+    "CombatSkill_10400121"
+   ]
+  },
   "UI/Icon/SkillIcon/tex_icon_skill_107001_00.png": {
    "file": "6bbf7b68a3b26c4a.webp",
    "size": [
@@ -3182,6 +3309,7 @@
     "CombatSkill_10101026",
     "CombatSkill_10101426",
     "CombatSkill_10200126",
+    "CombatSkill_10400126",
     "CombatSkill_10700326",
     "CombatSkill_10800226",
     "CombatSkill_10800326",
@@ -3695,6 +3823,8 @@
     "CombatSkill_10300214",
     "CombatSkill_10300224",
     "CombatSkill_10300225",
+    "CombatSkill_10400114",
+    "CombatSkill_10400124",
     "CombatSkill_10700114",
     "CombatSkill_10700124",
     "CombatSkill_10700125",
@@ -3782,6 +3912,7 @@
    "used_by": [
     "CombatSkill_10100727",
     "CombatSkill_10101027",
+    "CombatSkill_10400127",
     "CombatSkill_10700327",
     "CombatSkill_10900127",
     "CombatSkill_11100127",
@@ -3988,6 +4119,7 @@
     "CombatSkill_50060904",
     "CombatSkill_50061004",
     "CombatSkill_50061104",
+    "CombatSkill_50063904",
     "CombatSkill_50071303",
     "CombatSkill_50071403",
     "CombatSkill_50071503",
@@ -4019,5 +4151,5 @@
    ]
   }
  },
- "source": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092\n# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915"
+ "source": "client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512\n# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083"
 }

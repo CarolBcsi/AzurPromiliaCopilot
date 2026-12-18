@@ -1,3 +1,4 @@
+import pytest
 from alasio.testing.screenshot import image
 
 from assets.home.farm.asset import SEED_STAR
@@ -101,6 +102,9 @@ class TestSeed:
 
 
 class TestFood:
+    # The capture shows 普通小份波波饼 at +25, the 12-17 update doubled it to +50: the stack is told by its satiety
+    # label, so this frame matches no food of the data any more. Needs a new capture.
+    @pytest.mark.xfail(reason='capture predates the 12-17 food satiety change', strict=True)
     @image('home/food.webp')
     def test_food(self, main: Home):
         food, button = main.find_food([BISCUIT_2, BISCUIT])

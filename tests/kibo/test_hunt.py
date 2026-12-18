@@ -74,7 +74,7 @@ def test_plan_from_keywords():
     # every codex species, nothing collected, nothing locked; a straight walker keeps it quick
     plan = hunt_plan(collected=(), walker=straight)
     species = {t.species for t in plan}
-    assert len(KiboSource.instances) == 215 and species == set(KiboSource.instances)
+    assert len(KiboSource.instances) == 216 and species == set(KiboSource.instances)
     walkable = [t for t in plan if t.kind in ('wild', 'fight', 'boss', 'egg_wild')]
     assert walkable and walkable == sorted(walkable, key=lambda t: t.minutes)
     assert all(t.plane in (100000, 200000, 101000) and t.teleport for t in walkable)

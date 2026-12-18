@@ -497,7 +497,7 @@
         "arg": "Character",
         "dt": "select",
         "value": "team1",
-        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
+        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_104001", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
       },
       "Level": {
         "task": "Planner",
@@ -547,7 +547,7 @@
         "arg": "Character",
         "dt": "select",
         "value": "team2",
-        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
+        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_104001", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
       },
       "Level": {
         "task": "Planner",
@@ -597,7 +597,7 @@
         "arg": "Character",
         "dt": "select",
         "value": "team3",
-        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
+        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_104001", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
       },
       "Level": {
         "task": "Planner",
@@ -647,7 +647,7 @@
         "arg": "Character",
         "dt": "select",
         "value": "none",
-        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
+        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_104001", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
       },
       "Level": {
         "task": "Planner",
@@ -685,6 +685,130 @@
         "arg": "Kibo",
         "dt": "checkbox",
         "value": true
+      }
+    }
+  },
+  "card-BagBox-BagBox": {
+    "_info": {"group": "BagBox", "arg": "_info", "card": "card-BagBox-BagBox"},
+    "BagBox": {
+      "Random": {
+        "task": "BagBox",
+        "group": "BagBox",
+        "arg": "Random",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Select": {
+        "task": "BagBox",
+        "group": "BagBox",
+        "arg": "Select",
+        "dt": "select",
+        "value": "never",
+        "option": ["plan", "never"]
+      },
+      "NextTeam": {
+        "task": "BagBox",
+        "group": "BagBox",
+        "arg": "NextTeam",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RuneCraft": {
+        "task": "BagBox",
+        "group": "BagBox",
+        "arg": "RuneCraft",
+        "dt": "checkbox",
+        "value": true
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "BagBox",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "BagBox",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-KiboGrow-KiboGrow": {
+    "_info": {"group": "KiboGrow", "arg": "_info", "card": "card-KiboGrow-KiboGrow"},
+    "KiboGrow": {
+      "Evolve": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "Evolve",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Vein": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "Vein",
+        "dt": "checkbox",
+        "value": true
+      },
+      "FactorFruit": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "FactorFruit",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Mutation": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "Mutation",
+        "dt": "checkbox",
+        "value": true
+      },
+      "UniReserve": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "UniReserve",
+        "dt": "input-int",
+        "value": 200000,
+        "ge": 0,
+        "le": 99999999
+      },
+      "MutationBudget": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "MutationBudget",
+        "dt": "input-int",
+        "value": 10,
+        "ge": 0,
+        "le": 100
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "KiboGrow",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "KiboGrow",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
       }
     }
   },
@@ -1169,6 +1293,76 @@
         "dt": "select",
         "value": "auto",
         "option": ["auto", "boss_only", "wild_only", "egg_only", "all"]
+      }
+    }
+  },
+  "card-Affinity-Affinity": {
+    "_info": {"group": "Affinity", "arg": "_info", "card": "card-Affinity-Affinity"},
+    "Affinity": {
+      "Buy": {
+        "task": "Affinity",
+        "group": "Affinity",
+        "arg": "Buy",
+        "dt": "checkbox",
+        "value": true
+      },
+      "WeeklySpend": {
+        "task": "Affinity",
+        "group": "Affinity",
+        "arg": "WeeklySpend",
+        "dt": "input-int",
+        "value": 80000,
+        "ge": 0,
+        "le": 9999999
+      },
+      "CoinReserve": {
+        "task": "Affinity",
+        "group": "Affinity",
+        "arg": "CoinReserve",
+        "dt": "input-int",
+        "value": 100000,
+        "ge": 0,
+        "le": 99999999
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Affinity",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Affinity",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "AffinitySpent": {
+      "_info": {"group": "AffinitySpent", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#f29bb8"},
+      "Time": {
+        "task": "Affinity",
+        "group": "AffinitySpent",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Affinity",
+        "group": "AffinitySpent",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
       }
     }
   }

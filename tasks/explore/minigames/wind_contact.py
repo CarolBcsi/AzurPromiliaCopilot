@@ -218,19 +218,30 @@ def tick_beside_neighbour(image, fix):
 
 
 def read_lower_tick(ui):
-    """Two fresh local fixes with the same answer, from where she stands."""
+    """Two fresh local fixes with the same answer, from where she stands.
+
+    12-16 19:51: read right after the teleport landing, it gave nothing in 3 s (no frame kept); allow 6 s and
+    keep the last frame of a failed read.
+    """
     previous = None
-    for _ in ui.loop(skip_first=False, timeout=Timer(3., count=4)):
-        if not _quiet(ui):
+    seen = None
+    for _ in ui.loop(skip_first=False, timeout=Timer(6., count=8)):
+        image = ui.device.image
+        if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+                or ui.is_field_combat()):
             previous = None
             continue
-        image = ui.device.image
         fix = ui.minimap.update(image, rotation=False)
         value = tick_beside_neighbour(image, fix)
+        seen = fix
         if value is None:
             previous = None
             continue
         if previous is not None and previous[0] is value and math.dist(previous[1], fix.position) <= .45:
             return value
         previous = value, fix.position
+    logger.info(f'T06 pl=10113: no two-tent read, last fix {getattr(seen, "position", None)} '
+                f'local={getattr(seen, "local", None)} sim={getattr(seen, "similarity", None)}')
+    if hasattr(ui, '_mg_diag'):
+        ui._mg_diag(minigame_spec(10113), 'two_tents')
     return None

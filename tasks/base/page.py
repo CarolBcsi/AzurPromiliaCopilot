@@ -207,13 +207,15 @@ page_combat_chest = Page(CHEST_CHECK)
 page_combat_chest.link(CHEST_DECLINE, destination=page_combat_result)
 
 """
-入门训练 (extras), the training card at the bottom left of 地区委托. No task goes there, it is in the graph
-so that a game left on it can be left: its return arrow is not MENU_BACK.
+入门训练 (tasks/training), the training card at the bottom left of 地区委托; its return arrow is not MENU_BACK.
 """
 from assets.training.asset import TRAINING_BACK, TRAINING_CHECK  # noqa: E402
+from module.base.button import ClickButton  # noqa: E402
 
+COMMISSION_GOTO_TRAINING = ClickButton((78, 520, 160, 605), name='COMMISSION_GOTO_TRAINING')
 page_training = Page(TRAINING_CHECK)
 page_training.link(TRAINING_BACK, destination=page_commission)
+page_commission.link(COMMISSION_GOTO_TRAINING, destination=page_training)
 
 """
 Bag (tasks/data_update, tasks/combat/potion)
@@ -308,6 +310,24 @@ page_home_rare_shop.link(RARE_SHOP_BACK, destination=page_home)
 page_home_labour = Page(LABOUR_CHECK)
 page_home.link(HOME_GOTO_LABOUR, destination=page_home_labour)
 page_home_labour.link(MENU_BACK, destination=page_home)
+# 奇波牧场 and its 牧场管理: the kibo on the ranch (tasks/home/ranch.py)
+from assets.home.ranch.asset import HOME_GOTO_RANCH, RANCH_CHECK, RANCH_GOTO_MANAGE, RANCH_MANAGE_CHECK  # noqa: E402
+
+page_home_ranch = Page(RANCH_CHECK)
+page_home.link(HOME_GOTO_RANCH, destination=page_home_ranch)
+page_home_ranch.link(MENU_CLOSE, destination=page_home)
+page_home_ranch_manage = Page(RANCH_MANAGE_CHECK)
+page_home_ranch.link(RANCH_GOTO_MANAGE, destination=page_home_ranch_manage)
+page_home_ranch_manage.link(MENU_BACK, destination=page_home_ranch)
+# 家园心得 of the main menu, its three trees (tasks/home/tech.py)
+from assets.home.tech.asset import MENU_GOTO_TECH, TECH_CHECK, TECH_CLOSE, TECH_GOTO_TREE_1, TECH_TREE_CHECK  # noqa: E402
+
+page_home_tech = Page(TECH_CHECK)
+page_menu.link(MENU_GOTO_TECH, destination=page_home_tech)
+page_home_tech.link(TECH_CLOSE, destination=page_menu)
+page_home_tech_tree = Page(TECH_TREE_CHECK)
+page_home_tech.link(TECH_GOTO_TREE_1, destination=page_home_tech_tree)
+page_home_tech_tree.link(MENU_BACK, destination=page_home_tech)
 
 """
 Big map (tasks/map/bigmap): 冒险地图, opened by tapping the minimap, on the map the player is on.
@@ -365,6 +385,22 @@ page_duel_editor.link(MENU_BACK, destination=page_duel_prep)
 # DUEL DEFEAT, after a duel given up or lost: 退出挑战 loads back into the world
 page_duel_result = Page(DUEL_DEFEAT)
 page_duel_result.link(DUEL_EXIT, destination=page_main)
+# DUEL VICTORY, after a won duel: its 退出挑战 sits bottom right
+from assets.kiboduel.asset import DUEL_VICTORY, DUEL_VICTORY_EXIT  # noqa: E402
+
+page_duel_victory = Page(DUEL_VICTORY)
+page_duel_victory.link(DUEL_VICTORY_EXIT, destination=page_main)
+# 奇波对决中心, the card of the 委托 tab 星协集会: 地区挑战 shows the next duelist to beat (推荐训练家)
+from assets.kiboduel.asset import DUEL_CENTER_CHECK, DUEL_GOTO_CENTER, DUEL_GOTO_MAP, DUEL_MAP_CHECK  # noqa: E402
+
+page_duel_center = Page(DUEL_CENTER_CHECK)
+page_duel_center.link(MENU_BACK, destination=page_commission_star)
+page_commission_star.link(DUEL_GOTO_CENTER, destination=page_duel_center)
+# The duel map: duelists of a region level, the panel of the one selected (传送). The return arrow shows only
+# while no duelist is selected, tasks/kiboduel closes the panel first
+page_duel_map = Page(DUEL_MAP_CHECK)
+page_duel_map.link(MENU_BACK, destination=page_duel_center)
+page_duel_center.link(DUEL_GOTO_MAP, destination=page_duel_map)
 
 """
 Settings (tasks/redeem): gift codes are entered from the tab 账户 of the settings
@@ -473,3 +509,21 @@ page_quest.link(MENU_CLOSE, destination=page_main)
 page_time = Page(TIME_CHECK)
 page_menu.link(MENU_GOTO_TIME, destination=page_time)
 page_time.link(TIME_CANCEL, destination=page_menu)
+
+"""
+星律 offering (tasks/oculus): 织补星律, the panel the interaction of a 星脉节点 opens in the world;
+its X goes back to the world.
+"""
+from assets.oculus.asset import OCULUS_CHECK, OCULUS_CLOSE  # noqa: E402
+
+page_oculus = Page(OCULUS_CHECK)
+page_oculus.link(OCULUS_CLOSE, destination=page_main)
+
+"""
+World shops (tasks/shop/world.py): the NPC shops of the world that sell for 尤尼, opened from an interaction row.
+Its X shows the scene behind it, MENU_CLOSE does not match it (live 2026-12-17: colour difference 29).
+"""
+from assets.shop.world.asset import WORLD_SHOP_CHECK, WORLD_SHOP_CLOSE  # noqa: E402
+
+page_world_shop = Page(WORLD_SHOP_CHECK)
+page_world_shop.link(WORLD_SHOP_CLOSE, destination=page_main)

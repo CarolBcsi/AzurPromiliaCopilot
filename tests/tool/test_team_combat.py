@@ -211,3 +211,26 @@ def test_team_combat_stops_when_the_team_page_is_refused(tmp_path, monkeypatch):
     team.ui.team_goto = lambda: False
     assert not team.ui.team_combat(True)
     assert team.steps == ['land'] and not (team.state.get('combat') or {}).get('restore')
+
+
+def test_squad_four_is_tapped_on_its_title_row():
+    # The cards of squad 4 sit on the list's bottom edge, a tap there leaves the squad on show (12-18 live)
+    from tasks.tool.team import PRESET_TAP_Y, PRESET_Y
+    assert len(PRESET_TAP_Y) == len(PRESET_Y) == 4
+    assert PRESET_TAP_Y[:3] == PRESET_Y[:3] and PRESET_TAP_Y[3] < PRESET_Y[3] - 40
+
+
+def test_abyss_second_team_while_the_tide_mode_is_open(tmp_path, monkeypatch):
+    from datetime import datetime
+    from tasks.tool.team import abyss_second_team, abyss_tide_open
+    file = ConfigFile('test', 'team', folder=str(tmp_path))
+    monkeypatch.setattr(team_module, 'team_file', lambda _name: file)
+    file.save({'combat': {'names': ['末音', '涂山小玉', '莉莉'], 'abyss': {
+        'first': 4, 'names': [['源千代', '兰香子', '星临者'], ['末音', '涂山小玉', '莉莉']]}}})
+    now = datetime(2026, 12, 18, 12, 0)
+    # 恒溯 VII not cleared yet: 汐变 never entered, no focus
+    assert abyss_second_team('test', now=now) == []
+    abyss_tide_open('test', 1)
+    assert abyss_second_team('test', now=now) == ['末音', '涂山小玉', '莉莉']
+    # The combat preset's own names are kept
+    assert file.load()['combat']['names'] == ['末音', '涂山小玉', '莉莉']

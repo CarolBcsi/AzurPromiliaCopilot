@@ -59,7 +59,9 @@ class Planner(PlannerStock, PlannerScan):
         conf = self.config.Planner
         if conf.Mode == 'auto':
             states = auto_order(self.planner_team())
-            return states, [Targets(next_cap=conf.NextCap) for _ in states]
+            targets = [Targets(next_cap=conf.NextCap) for _ in states]
+            self.planner_abyss_focus(states, targets)
+            return states, targets
         team = None
         names = {}
         seen = set()
@@ -99,7 +101,31 @@ class Planner(PlannerStock, PlannerScan):
             states.append(state)
             targets.append(Targets(level=slot.Level, soul=slot.Soul, gear=slot.Gear, star=slot.Star,
                                    kibo=slot.Kibo, next_cap=conf.NextCap and not slot.Level))
+        self.planner_abyss_focus(states, targets)
         return states, targets
+
+    def planner_abyss_focus(self, states, targets):
+        """
+        While 汐变圜影 is open to the account (a rotation running, 恒溯圜影 VII cleared), the second team of its two
+        (tasks/tool/team.py abyss_second_team) is raised after the characters planned: its stars come back every
+        rotation, and its weaker team decides them. Added in place, after what the plan already serves.
+
+        Pages:
+            in: page_character
+            out: page_character
+        """
+        from tasks.tool.team import abyss_second_team
+        seen = {state.name for state in states}
+        for name in abyss_second_team(self.config.config_name):
+            if name in seen:
+                continue
+            state, _ = self.planner_find_character(name, {}, reset_scroll=True)
+            if state is None or state.name in seen:
+                continue
+            logger.info(f'汐变圜影 open: {name} of its second team planned')
+            seen.add(state.name)
+            states.append(state)
+            targets.append(Targets(next_cap=self.config.Planner.NextCap))
 
     def planner_dashboard(self, values):
         """

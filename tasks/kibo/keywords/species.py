@@ -2,8 +2,8 @@ from .classes import Habitat, KiboEgg, KiboSpecies, KiboWork
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 兰香子
 KiboSpecies_198003 = KiboSpecies(
@@ -10604,6 +10604,57 @@ KiboSpecies_500638 = KiboSpecies(
     water_speed=0,
     feed_speed=0,
 )
+# 薄金鬼
+KiboSpecies_500639 = KiboSpecies(
+    id=500639,
+    name='KiboSpecies_500639',
+    cn='薄金鬼',
+    en='',
+    jp='薄金鬼',
+    element=(9, 1),
+    rarity=5,
+    catchable=False,
+    catch_hp=10000,
+    catch_modulus=15000,
+    icon='UI/Icon/Pet/tex_icon_pet_500639.png',
+    habitat=(),
+    labour=(KiboWork(labour=11, score=(40, 40), score_upper=(75, 85)), KiboWork(labour=4, score=(20, 20))),
+    size=2,
+    wild=(),
+    enemies=(),
+    talents=((300501, 1, 3), (300502, 1, 3), (200501, 1, 3), (200504, 1, 3), (800801, 1, 3), (800803, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
+    pet_group=90159,
+    pet_group_name='狱鬼面系',
+    starsoul_id=3000,
+    starsoul_item=2290009,
+    innate_dna=(532071, 532072, 532073, 532080, 532081, 532082),
+    special_dna=(533809, 533817, 533823, 533824, 533825),
+    attr_recommend=(1,),
+    dna_recommend=(
+        533022,
+        533023,
+        533024,
+        533043,
+        533044,
+        533045,
+        533010,
+        533011,
+        533012,
+        533034,
+        533035,
+        533036,
+        533082,
+        533083,
+        533084,
+        533085,
+        533086,
+        533087,
+    ),
+    is_mutation=True,
+)
 # 涂山小玉
 KiboSpecies_500640 = KiboSpecies(
     id=500640,
@@ -13349,11 +13400,11 @@ KiboEgg_30202009 = KiboEgg(
     hatch_seconds=18000,
     world_item=550028,
 )
-# 闪耀的奇波蛋·火
+# 灼华之蛋
 KiboEgg_40003001 = KiboEgg(
     id=40003001,
     name='KiboEgg_40003001',
-    cn='闪耀的奇波蛋·火',
+    cn='灼华之蛋',
     en='',
     jp='灼華のタマゴ',
     rarity=4,
@@ -13363,11 +13414,11 @@ KiboEgg_40003001 = KiboEgg(
     hatch_seconds=18000,
     world_item=550012,
 )
-# 奇特的奇波蛋·火
+# 炽炎之蛋
 KiboEgg_40003002 = KiboEgg(
     id=40003002,
     name='KiboEgg_40003002',
-    cn='奇特的奇波蛋·火',
+    cn='炽炎之蛋',
     en='',
     jp='熾炎のタマゴ',
     rarity=4,
@@ -13377,11 +13428,11 @@ KiboEgg_40003002 = KiboEgg(
     hatch_seconds=18000,
     world_item=550013,
 )
-# 闪耀的奇波蛋·水
+# 宝蓝之蛋
 KiboEgg_40003003 = KiboEgg(
     id=40003003,
     name='KiboEgg_40003003',
-    cn='闪耀的奇波蛋·水',
+    cn='宝蓝之蛋',
     en='',
     jp='宝藍のタマゴ',
     rarity=4,
@@ -13391,11 +13442,11 @@ KiboEgg_40003003 = KiboEgg(
     hatch_seconds=18000,
     world_item=550014,
 )
-# 闪耀的奇波蛋·冰
+# 绒雪之蛋
 KiboEgg_40003004 = KiboEgg(
     id=40003004,
     name='KiboEgg_40003004',
-    cn='闪耀的奇波蛋·冰',
+    cn='绒雪之蛋',
     en='',
     jp='綿雪のタマゴ',
     rarity=4,
@@ -13405,11 +13456,11 @@ KiboEgg_40003004 = KiboEgg(
     hatch_seconds=18000,
     world_item=550015,
 )
-# 闪耀的奇波蛋·风
+# 风翼之蛋
 KiboEgg_40003005 = KiboEgg(
     id=40003005,
     name='KiboEgg_40003005',
-    cn='闪耀的奇波蛋·风',
+    cn='风翼之蛋',
     en='',
     jp='風翼のタマゴ',
     rarity=4,
@@ -13419,11 +13470,11 @@ KiboEgg_40003005 = KiboEgg(
     hatch_seconds=18000,
     world_item=550016,
 )
-# 闪耀的奇波蛋·雷
+# 雷光之蛋
 KiboEgg_40003006 = KiboEgg(
     id=40003006,
     name='KiboEgg_40003006',
-    cn='闪耀的奇波蛋·雷',
+    cn='雷光之蛋',
     en='',
     jp='雷光のタマゴ',
     rarity=4,
@@ -13433,11 +13484,11 @@ KiboEgg_40003006 = KiboEgg(
     hatch_seconds=18000,
     world_item=550017,
 )
-# 闪耀的奇波蛋·火
+# 光滑的灼华之蛋
 KiboEgg_40003007 = KiboEgg(
     id=40003007,
     name='KiboEgg_40003007',
-    cn='闪耀的奇波蛋·火',
+    cn='光滑的灼华之蛋',
     en='',
     jp='つやめく灼華のタマゴ',
     rarity=4,
@@ -13447,11 +13498,11 @@ KiboEgg_40003007 = KiboEgg(
     hatch_seconds=18000,
     world_item=550029,
 )
-# 奇特的奇波蛋·火
+# 光滑的炽炎之蛋
 KiboEgg_40003008 = KiboEgg(
     id=40003008,
     name='KiboEgg_40003008',
-    cn='奇特的奇波蛋·火',
+    cn='光滑的炽炎之蛋',
     en='',
     jp='つやめく熾炎のタマゴ',
     rarity=4,
@@ -13461,11 +13512,11 @@ KiboEgg_40003008 = KiboEgg(
     hatch_seconds=18000,
     world_item=550030,
 )
-# 闪耀的奇波蛋·水
+# 光滑的宝蓝之蛋
 KiboEgg_40003009 = KiboEgg(
     id=40003009,
     name='KiboEgg_40003009',
-    cn='闪耀的奇波蛋·水',
+    cn='光滑的宝蓝之蛋',
     en='',
     jp='つやめく宝藍のタマゴ',
     rarity=4,
@@ -13475,11 +13526,11 @@ KiboEgg_40003009 = KiboEgg(
     hatch_seconds=18000,
     world_item=550031,
 )
-# 闪耀的奇波蛋·冰
+# 光滑的绒雪之蛋
 KiboEgg_40003010 = KiboEgg(
     id=40003010,
     name='KiboEgg_40003010',
-    cn='闪耀的奇波蛋·冰',
+    cn='光滑的绒雪之蛋',
     en='',
     jp='つやめく綿雪のタマゴ',
     rarity=4,
@@ -13489,11 +13540,11 @@ KiboEgg_40003010 = KiboEgg(
     hatch_seconds=18000,
     world_item=550032,
 )
-# 闪耀的奇波蛋·风
+# 光滑的风翼之蛋
 KiboEgg_40003011 = KiboEgg(
     id=40003011,
     name='KiboEgg_40003011',
-    cn='闪耀的奇波蛋·风',
+    cn='光滑的风翼之蛋',
     en='',
     jp='つやめく風翼のタマゴ',
     rarity=4,
@@ -13503,11 +13554,11 @@ KiboEgg_40003011 = KiboEgg(
     hatch_seconds=18000,
     world_item=550033,
 )
-# 闪耀的奇波蛋·雷
+# 光滑的雷光之蛋
 KiboEgg_40003012 = KiboEgg(
     id=40003012,
     name='KiboEgg_40003012',
-    cn='闪耀的奇波蛋·雷',
+    cn='光滑的雷光之蛋',
     en='',
     jp='つやめく雷光のタマゴ',
     rarity=4,
@@ -13699,11 +13750,11 @@ KiboEgg_50001201 = KiboEgg(
     hatch_seconds=18000,
     world_item=510002,
 )
-# 冰鳞之蛋
+# 光滑的冰鳞之蛋
 KiboEgg_50003001 = KiboEgg(
     id=50003001,
     name='KiboEgg_50003001',
-    cn='冰鳞之蛋',
+    cn='光滑的冰鳞之蛋',
     en='',
     jp='つやめく氷鱗のタマゴ',
     rarity=4,

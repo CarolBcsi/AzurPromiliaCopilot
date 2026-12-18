@@ -236,7 +236,7 @@ def test_11020_short_bounded_steps_once_over_the_gap_then_the_real_claim(monkeyp
     if bad == 'bad_step':
         # 12-15 19:04 / 12-16 18:21: steps that never reach the lip: the route to the nest at running pace, which
         # plans the route's own link jump, lands on the nest
-        assert moves == [(1.5, 'run')]
+        assert moves == [(ret.LANDING_M, 'run')]
     elif bad == 'egg':
         # 12-15 21:53:19: a landing beside the egg is a landing; one short walk on the nest to the standing point
         ui._mg_move_to.assert_called_once()
@@ -245,6 +245,6 @@ def test_11020_short_bounded_steps_once_over_the_gap_then_the_real_claim(monkeyp
     elif moves:
         # 12-16 18:22:12: any other refusal of the verified jump outside a fight takes that route, then the short step
         # on the nest; nothing else moves
-        assert moves == [(1.5, 'run'), (.5, 'walk')]
+        assert moves == [(ret.LANDING_M, 'run'), (.5, 'walk')]
     ui._goto_fly.assert_not_called()
     ui.field_fight.assert_not_called()

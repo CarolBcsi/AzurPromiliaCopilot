@@ -6,7 +6,7 @@ class TestProfiles:
     def test_every_character(self):
         # Every playable character of the data gets a kit profile, none is written by hand
         profiles = [character_profile(kit.id) for kit in CharacterKit.instances.values()]
-        assert len(profiles) == 23
+        assert len(profiles) == 24
         assert all(p.supported == 'kit' and p.skill_cd > 0 for p in profiles)
 
     def test_two_charges_and_follow_ups(self):

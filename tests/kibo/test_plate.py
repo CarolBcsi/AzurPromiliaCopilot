@@ -53,3 +53,31 @@ def test_a_plate_needs_its_level_box_left_of_the_icon():
     # 「Lv.14」: light strokes in a dark box
     sky[189:198, 852:880:3] = 230
     assert has_label(sky, plate)
+
+
+class TestPlateFast:
+    """kibo_plates_fast() finds what kibo_plates() finds, at a fraction of the time (walk frames)"""
+
+    @image('kibo/plate_starlink_night.webp')
+    def test_starlink_night(self, main: KiboCatchUI):
+        self.same(main.device.image)
+
+    @image('kibo/plate_world_night.webp')
+    def test_world_night(self, main: KiboCatchUI):
+        self.same(main.device.image)
+
+    @image('kibo/plate_world_day.webp')
+    def test_world_day(self, main: KiboCatchUI):
+        self.same(main.device.image)
+
+    @image('kibo/plate_none.webp')
+    def test_none(self, main: KiboCatchUI):
+        from tasks.kibo.plate import kibo_plates_fast
+        assert kibo_plates_fast(main.device.image) == []
+
+    @staticmethod
+    def same(frame):
+        from tasks.kibo.plate import kibo_plates_fast
+        fast = kibo_plates_fast(frame)
+        for plate in kibo_plates(frame):
+            assert any(near(p, *plate.icon, tolerance=2) for p in fast)

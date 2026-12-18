@@ -8,6 +8,9 @@ def test_limit_lines_in_jp():
     assert parse_limit('毎月購入制限：2/2') == ('monthly', 2)
     assert parse_limit('本日の購入制限：4') == ('daily', 4)
     assert parse_limit('通算購入制限：2') == ('permanent', 2)
+    # the cards of 闪亮奇珍 count down what is left this week (JP 12-18)
+    assert parse_limit('今週残り:20') == ('weekly', 20)
+    assert parse_limit('週残り:10') == ('weekly', 10)
     # the CN lines are read as before
     assert parse_limit('本周限购:1/1') == ('weekly', 1)
 

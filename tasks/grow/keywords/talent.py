@@ -2,8 +2,8 @@ from .classes import RuneBox, RuneRecipe, TalentRank, TalentRune
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 寒悠悠 1
 TalentRank_1 = TalentRank(
@@ -1258,6 +1258,186 @@ TalentRank_300 = TalentRank(
     en='',
     jp='ルビーナ',
     hero=103002,
+    rank=12,
+    runes=(67, 75, 76, 76, 76),
+    cost=(),
+    level=100,
+    condition='2009|2',
+    attributes='',
+)
+# 源千代 1
+TalentRank_85 = TalentRank(
+    id=85,
+    name='TalentRank_85',
+    cn='源千代',
+    en='',
+    jp='源千代',
+    hero=104001,
+    rank=1,
+    runes=(1, 2, 4, 5, 15),
+    cost=(('currency', 2, 4000),),
+    level=1,
+    condition='2009|2',
+    attributes='1#8|3#2|5#40',
+)
+# 源千代 2
+TalentRank_86 = TalentRank(
+    id=86,
+    name='TalentRank_86',
+    cn='源千代',
+    en='',
+    jp='源千代',
+    hero=104001,
+    rank=2,
+    runes=(9, 10, 14, 15, 16),
+    cost=(('currency', 2, 6000),),
+    level=1,
+    condition='2009|2',
+    attributes='1#8|3#2|5#40',
+)
+# 源千代 3
+TalentRank_87 = TalentRank(
+    id=87,
+    name='TalentRank_87',
+    cn='源千代',
+    en='',
+    jp='源千代',
+    hero=104001,
+    rank=3,
+    runes=(10, 12, 15, 16, 23),
+    cost=(('currency', 2, 8000),),
+    level=1,
+    condition='2009|2',
+    attributes='1#8|3#2|5#40',
+)
+# 源千代 4
+TalentRank_88 = TalentRank(
+    id=88,
+    name='TalentRank_88',
+    cn='源千代',
+    en='',
+    jp='源千代',
+    hero=104001,
+    rank=4,
+    runes=(9, 12, 35, 33, 38),
+    cost=(('currency', 2, 10000),),
+    level=1,
+    condition='2009|2',
+    attributes='1#8|3#2|5#40',
+)
+# 源千代 5
+TalentRank_89 = TalentRank(
+    id=89,
+    name='TalentRank_89',
+    cn='源千代',
+    en='',
+    jp='源千代',
+    hero=104001,
+    rank=5,
+    runes=(25, 26, 31, 35, 39),
+    cost=(('currency', 2, 15000),),
+    level=60,
+    condition='2009|2',
+    attributes='1#8|3#2|5#40',
+)
+# 源千代 6
+TalentRank_90 = TalentRank(
+    id=90,
+    name='TalentRank_90',
+    cn='源千代',
+    en='',
+    jp='源千代',
+    hero=104001,
+    rank=6,
+    runes=(28, 26, 33, 52, 54),
+    cost=(('currency', 2, 20000), ('common_item', 1505004, 1)),
+    level=70,
+    condition='2009|2',
+    attributes='1#8|3#2|5#40',
+)
+# 源千代 7
+TalentRank_91 = TalentRank(
+    id=91,
+    name='TalentRank_91',
+    cn='源千代',
+    en='',
+    jp='源千代',
+    hero=104001,
+    rank=7,
+    runes=(46, 52, 51, 56, 55),
+    cost=(('currency', 2, 30000), ('common_item', 1505004, 2)),
+    level=80,
+    condition='2009|2',
+    attributes='1#8|3#2|5#40',
+)
+# 源千代 8
+TalentRank_92 = TalentRank(
+    id=92,
+    name='TalentRank_92',
+    cn='源千代',
+    en='',
+    jp='源千代',
+    hero=104001,
+    rank=8,
+    runes=(49, 52, 51, 65, 69),
+    cost=(('currency', 2, 40000), ('common_item', 1505004, 3)),
+    level=90,
+    condition='2009|2',
+    attributes='1#16|3#4|5#80',
+)
+# 源千代 9
+TalentRank_93 = TalentRank(
+    id=93,
+    name='TalentRank_93',
+    cn='源千代',
+    en='',
+    jp='源千代',
+    hero=104001,
+    rank=9,
+    runes=(62, 65, 66, 67, 70),
+    cost=(('currency', 2, 50000), ('common_item', 1505004, 4)),
+    level=100,
+    condition='2009|2',
+    attributes='1#16|3#4|5#80',
+)
+# 源千代 10
+TalentRank_94 = TalentRank(
+    id=94,
+    name='TalentRank_94',
+    cn='源千代',
+    en='',
+    jp='源千代',
+    hero=104001,
+    rank=10,
+    runes=(63, 66, 69, 75, 76),
+    cost=(('currency', 2, 50000), ('common_item', 1505004, 6)),
+    level=100,
+    condition='2009|2',
+    attributes='1#16|3#4|5#80',
+)
+# 源千代 11
+TalentRank_95 = TalentRank(
+    id=95,
+    name='TalentRank_95',
+    cn='源千代',
+    en='',
+    jp='源千代',
+    hero=104001,
+    rank=11,
+    runes=(63, 65, 70, 76, 76),
+    cost=(('currency', 2, 50000), ('common_item', 1505004, 8)),
+    level=100,
+    condition='2009|2',
+    attributes='1#16|3#4|5#80',
+)
+# 源千代 12
+TalentRank_96 = TalentRank(
+    id=96,
+    name='TalentRank_96',
+    cn='源千代',
+    en='',
+    jp='源千代',
+    hero=104001,
     rank=12,
     runes=(67, 75, 76, 76, 76),
     cost=(),

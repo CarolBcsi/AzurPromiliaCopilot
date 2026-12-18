@@ -104,6 +104,18 @@ def test_confirmed_reserve_still_returns_no_card_and_excludes_chromatic():
     ui.device.click.assert_not_called()
 
 
+def test_count_misread_in_the_click_frame_still_confirms_the_slot():
+    # Live 12-17 01:49: the white card read 17 in the frame of the click, 7 after; waiting for 17 timed out
+    clicked = _slots(('white', 17, False), ('green', 92, True), ('green', 37, False), ('blue', 39, False),
+                     ('blue', 220, False))
+    selected = _slots(('white', 7, True), ('green', 92, False), ('green', 37, False), ('blue', 39, False),
+                      ('blue', 220, False))
+    ui = _Column([clicked, selected, selected, selected])
+    slot = ui.starlink_card_set(card='cheapest', reserve=5)
+    assert (slot.index, slot.family, slot.count) == (0, 'white', 7)
+    ui.device.click.assert_called_once_with('card_0')
+
+
 @pytest.mark.parametrize('count', [None, 0])
 def test_selection_lost_after_a_throw_stops_without_another_attempt(count):
     ui = _StubCatchUI(aim_rate=42., card_counts=(7, count))

@@ -32,6 +32,7 @@ from assets.kibo.catch.asset import (
     CATCH_NOTICE, GET_PET_CHECK, GET_PET_CLOSE, LOCK_BONUS, STARLINK_CHECK, STARLINK_ENTER, STARLINK_EXIT,
     STARLINK_SUCCESS)
 from module.base.button import ClickButton, get_button
+from module.base.words import has_any_word
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.ui import UI
@@ -88,10 +89,13 @@ AIM_SETTLE = 500
 # camera turns ~4 px of scene per px
 AIM_NUDGE = ((4, 0), (8, 0), (4, 0), (0, 0), (-4, 0), (-8, 0), (-4, 0), (0, 0), (0, 4), (0, 8), (0, 4), (0, 0))
 AIM_NUDGE_WAIT = 120
-# The release while the finger moves (AimHold.release_moving, not used by starlink_aim since a held lock is released
+# The release while the finger moves (AimHold.release_moving, wild throws after AimHold.jitter(); bosses are released
 # still): 16 moves of 4 px back and forth, a quarter of a second
 AIM_RELEASE_STEPS = 16
 AIM_RELEASE_STEP = 4
+# Moves of AimHold.jitter() before a wild throw, ~1 s: live 12-17 the selected kibo hung 80-150 px off a still
+# crosshair, the card flew past and the kibo woke and fought (card used up)
+AIM_ADSORB_STEPS = 60
 # Finger px between two probes of the selection, and how far from where it was found its edge is looked for
 AIM_STEP = 6
 AIM_REACH = 72
@@ -105,8 +109,11 @@ AIM_SAME = 120
 AIM_PATTERN = [(0, 0), (0, 14), (0, 28), (-14, 14), (14, 14), (0, -14), (-24, 28), (24, 28)]
 # Retry offsets for hovering/flying plate-less kibos (`use_plates=False`): probe up & sideways, not strictly down
 AIM_PATTERN_FLY = [(0, 0), (0, -12), (-12, -8), (12, -8), (0, 12)]
-# Minimum catch rate (%) before `card='cheapest'` steps up to a stronger non-boss card (white/green/blue only)
-WILD_MIN_RATE = 25.0
+# Minimum catch rate (%) before `card='cheapest'` steps up to a stronger non-boss card (white/green/blue only).
+# A throw that fails wakes the kibo: it fights or runs and is rarely in reach for a second card (live 12-17: a Lv.22
+# kibo asleep, white 7.8 %, green 52.2 % missed, then it fought and left; production 12-10..16: 10 kibo escaped at
+# 40-87 %). Finding a kibo costs minutes, a blue card a little home production: step up below 60 %
+WILD_MIN_RATE = 60.0
 # Non-boss card colour tiers eligible for automatic cheapest-mode step-up (NEVER purple/gold/chromatic).
 # Up to 5 slots exist (`white` + 2 `green` + 2 `blue`), requiring up to 4 upgrades from slot 0 to slot 4.
 NON_BOSS_FAMILIES = ('white', 'green', 'blue')
@@ -191,6 +198,19 @@ class AimHold:
             sign = 1 if i % 2 == 0 else 0
             self.builder.move(x + dx * sign, y + dy * sign).commit().wait(16)
         self.builder.up().commit()
+        self._send()
+
+    def jitter(self, steps=AIM_ADSORB_STEPS, step=AIM_RELEASE_STEP):
+        """
+        Small moves back and forth where the finger is, one per frame of the game: input for the aim assist
+        (准心吸附 pulls the crosshair onto a kibo within ~127 px only while the finger moves), the camera stays.
+        """
+        x, y = self.point
+        for i in range(steps):
+            dx = step if i % 4 == 0 else (-step if i % 4 == 2 else 0)
+            dy = step if i % 4 == 1 else (-step if i % 4 == 3 else 0)
+            self.builder.move(x + dx, y + dy).commit().wait(16)
+        self.builder.move(x, y).commit()
         self._send()
 
     def cancel(self):
@@ -673,7 +693,7 @@ class KiboCatchUI(UI):
                 continue
             want = self.card_choose(slots, card=card, reserve=reserve, min_index=min_index)
             if clicked_want is not None and (
-                want is None or (want.index, want.family, want.count) != clicked_want
+                want is None or (want.index, want.family) != clicked_want
             ):
                 continue
             if want is None:
@@ -718,7 +738,9 @@ class KiboCatchUI(UI):
             if self.get_interval_timer(want.button, interval=2).reached():
                 self.device.click(want.button)
                 self.interval_reset(want.button, interval=2)
-                clicked_want = (want.index, want.family, want.count)
+                # The slot, not its count: a count misread in the frame of the click (7 read as 17 on the white
+                # card, live 12-17) waited for that count until the selection timed out and ended the hunt
+                clicked_want = (want.index, want.family)
         raise _CardSelectionUnconfirmed
 
     def starlink_card_count(self):
@@ -951,6 +973,7 @@ class KiboCatchUI(UI):
         use_plates=True,
         move_wait=0,
         min_rate=0.,
+        adsorb=False,
     ):
         """
         Hold the throw button and release on a held lock (the rate of a kibo showing on a still camera), in this
@@ -965,6 +988,7 @@ class KiboCatchUI(UI):
             offset (tuple): Screen px from the body point under a plate, see AIM_PATTERN
             use_plates (bool): False for plate-less targets (WorldBoss / elites / behaviorType=2 kibos)
             move_wait (int): ms pause per sweep step (e.g. 40 for aerial sweeps)
+            adsorb (bool): Give the aim assist ~1 s of small finger moves on the lock and release moving
             min_rate (float): If > 0 and locked rate is `0 < rate < min_rate`, cancel without throwing and set
                 `self.aim_low_rate = True` so the caller can step up to a stronger non-boss card
 
@@ -1008,6 +1032,9 @@ class KiboCatchUI(UI):
                         hold.move(found_offset, wait=AIM_SETTLE)
                     if self.aim_lock_still(hold):
                         self.aim_how = 'sweep'
+            if self.aim_how and adsorb:
+                hold.jitter()
+                self.device.screenshot()
             if self.aim_how:
                 self.aim_rate = self.starlink_rate()
                 has_bonus = bool(hasattr(self, 'device') and self.appear(LOCK_BONUS))
@@ -1029,7 +1056,9 @@ class KiboCatchUI(UI):
                     )
                     self.aim_how = ''
         finally:
-            if thrown:
+            if thrown and adsorb:
+                hold.release_moving()
+            elif thrown:
                 hold.release()
             else:
                 hold.cancel()
@@ -1117,7 +1146,7 @@ class KiboCatchUI(UI):
             return False
         results = Ocr(OCR_STARLINK_TOAST_AREA, name='OCR_STARLINK_TOAST').detect_and_ocr(image)
         text = ''.join(r.ocr_text.replace(' ', '') for r in results)
-        if any(token in text for token in BOX_FULL_KEYWORDS):
+        if has_any_word(text, *BOX_FULL_KEYWORDS):
             logger.warning(f'奇波小屋已满，停止星结（不会自动放生）: {text}')
             return True
         return False
@@ -1384,6 +1413,7 @@ class KiboCatchUI(UI):
                 'sweep': aim_sweep_iter,
                 'offset': offset,
                 'use_plates': aim_use_plates,
+                'adsorb': not boss,
             }
             if sweep is not None and not boss:
                 aim_kwargs['move_wait'] = 40

@@ -76,7 +76,9 @@ LITERAL_KiboCatch_ShinyBossAction = t.Literal['abort', 'starlink_only']
 class KiboCatch(a.GroupBase):
     Mode: LITERAL_KiboCatch_Mode = 'codex'
     DailyTarget: e.Annotated[int, m.Meta(ge=0, le=30)] = 1
-    WeeklyTarget: e.Annotated[int, m.Meta(ge=0, le=100)] = 10
+    WeeklyTarget: e.Annotated[int, m.Meta(ge=0, le=100)] = 20
+    TimeLimit: e.Annotated[int, m.Meta(ge=5, le=120)] = 20
+    CodexHunt: bool = False
     Species: LITERAL_KiboCatch_Species = 'any'
     Card: LITERAL_KiboCatch_Card = 'cheapest'
     CardReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 5
@@ -93,12 +95,22 @@ class KiboBox(a.GroupBase):
     AutoRelease: bool = False
     KeepPurpleGenes: bool = True
     ReservePerSpecies: e.Annotated[int, m.Meta(ge=1, le=5)] = 1
-    BoxPages: e.Annotated[int, m.Meta(ge=1, le=10)] = 1
+    BoxPages: e.Annotated[int, m.Meta(ge=1, le=20)] = 1
+    FullAudit: str = ''
 
 
 class KiboDuel(a.GroupBase):
+    Challenge: bool = True
     DailyTarget: e.Annotated[int, m.Meta(ge=0, le=5)] = 1
     WeeklyTarget: e.Annotated[int, m.Meta(ge=0, le=21)] = 3
+
+
+LITERAL_KiboSkill_Preset = t.Literal[5, 6, 7, 8, 9, 10]
+
+
+class KiboSkill(a.GroupBase):
+    Preset: LITERAL_KiboSkill_Preset = 10
+    TimeLimit: e.Annotated[int, m.Meta(ge=5, le=120)] = 20
 
 
 LITERAL_SchedulerCodex_ServerUpdate = t.Literal['weekday1-04:00']

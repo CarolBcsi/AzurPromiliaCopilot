@@ -19,7 +19,8 @@ def test_sparse_profile_exports_defaults_and_roundtrips_as_json():
     rows, skipped = import_document(json.loads(json.dumps(doc, allow_nan=False)))
     assert skipped == 0
     assert rows['DataUpdate', 'Scheduler'] == {'Enable': True}
-    assert rows['Dungeon', 'Scheduler'] == {'Enable': False}
+    assert rows['Dungeon', 'Scheduler'] == {'Enable': True}
+    assert rows['Chest', 'Scheduler'] == {'Enable': False}
     assert rows['Dungeon', 'StaminaPotion']['ExpireHours'] == 24
     assert rows['Home', 'HomeBuild'] == {'Enable': False}
     assert rows['Planner', 'PlannerCharacter4']['Character'] == 'none'

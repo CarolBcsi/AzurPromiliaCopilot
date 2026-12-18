@@ -6,9 +6,17 @@ KiboCatch:
     DailyTarget:
       value: 1
       range: 0~30
+    # 20 = the battle pass weekly 星结20只 (the weekly quest 星结10只 is inside it)
     WeeklyTarget:
-      value: 10
+      value: 20
       range: 0~100
+    # Minutes of one run of the codex hunt: the week's catches come from several runs a day, other tasks keep the device
+    TimeLimit:
+      value: 20
+      range: 5~120
+    # Codex mode: while the codex lacks a species that 新芽山谷 only has from map level II on, the hunt puts the map at
+    # II and back afterwards (stronger wild enemies there, Lv.35-70). Needs 群星的试炼·一 done
+    CodexHunt: false
     Species:
       value: any
       # option list is generated from tasks/kibo/keywords, see module/config/gen.py
@@ -47,16 +55,34 @@ KiboBox:
       range: 1~5
     BoxPages:
       value: 1
-      range: 1~10
+      range: 1~20
+    # State, not shown: the day every box of a full 奇波小屋 was last looked through, e.g. "2026-12-16"
+    FullAudit:
+      dt: input
+      hide: true
+      value: ""
 
 KiboDuel:
   args:
+    Challenge:
+      value: true
     DailyTarget:
       value: 1
       range: 0~5
     WeeklyTarget:
       value: 3
       range: 0~21
+
+KiboSkill:
+  args:
+    # Squad preset the casting kibo go on, made active for the casts only. 1-4 are the player's and TeamSet's
+    Preset:
+      value: 10
+      option: [ 5, 6, 7, 8, 9, 10 ]
+    # Minutes a day
+    TimeLimit:
+      value: 20
+      range: 5~120
 
 # Weekly, Monday 04:00 server time
 SchedulerCodex:

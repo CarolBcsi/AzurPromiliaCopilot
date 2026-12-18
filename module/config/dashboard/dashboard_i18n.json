@@ -173,6 +173,18 @@
       }
     }
   },
+  "HomeOrderWeek": {
+    "_info": {
+      "zh-CN": {
+        "name": "本周提交订单",
+        "help": "本周在订单看板提交的订单，周活跃要 5 笔、战令要 8 个，周一 04:00 重置"
+      },
+      "en-US": {
+        "name": "Orders this week",
+        "help": "Orders submitted at the order board this week; the weekly activity asks 5 and the battle pass 8. Resets Monday 04:00"
+      }
+    }
+  },
   "KiboCaughtToday": {
     "_info": {
       "zh-CN": {
@@ -218,6 +230,18 @@
       "en-US": {
         "name": "Kibo Codex",
         "help": "Kibo in the codex (星临图志) of all its cards, read every week and updated when a new kibo hatches"
+      }
+    }
+  },
+  "KiboBoxFill": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波小屋",
+        "help": "奇波小屋里的奇波 / 全部格子（20 个小屋，每个 30 格），奇波小屋任务清点；满了星结和孵化会停下，APC 不会自动放生，请手动整理"
+      },
+      "en-US": {
+        "name": "Kibo Box",
+        "help": "Kibo in the kibo boxes (奇波小屋) of all slots (20 boxes of 30), counted by the Kibo Box task; when full, catching and hatching stop and APC never releases kibo, make room by hand"
       }
     }
   },
