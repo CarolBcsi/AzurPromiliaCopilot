@@ -101,6 +101,11 @@ class TestObjectiveWords:
         finally:
             set_game_lang('cn')
 
+    def test_jp_line_not_in_the_table(self):
+        # 転送ポイントを使って先へ進む of the JP client (live 12-19, read with ボ / で for ポ / て at times)
+        for text in ('転送ポイントを使って先へ進む', '転送ボイントを使って先へ進む', '転送ポイントを使で先へ進む'):
+            assert objective_action(text).move == 'walk', text
+
     def test_plain_fight(self):
         assert objective_action('击败敌人波次 0/2') is None
         assert objective_action('试试让雷属性的米蒂攻击冰属性的霜刃狼 0/1') is None

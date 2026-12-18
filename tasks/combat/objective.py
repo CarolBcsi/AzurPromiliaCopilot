@@ -21,7 +21,7 @@ from alasio.logger import logger
 
 from assets.combat.objective.asset import OBJECTIVE_CHECK
 from module.base.lang import game_lang
-from module.base.words import has_word
+from module.base.words import has_any_word, has_word
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.combat.keywords import DungeonObjective
@@ -186,7 +186,8 @@ def objective_action(text):
     """
     if not text:
         return None
-    if any(word in text for word in ('传送阵', '继续前进', '前往', '到达', '进入指定位置')):
+    # A line of a newer client is not in the words table: its words in either language (転送ポイントを使って先へ進む)
+    if has_any_word(text, '传送阵', '继续前进', '前往', '到达', '进入指定位置'):
         return ObjectiveAction('walk')
     if '切换' in text and ('星携技' in text or '入场' in text or '留场' in text or '切换至' in text):
         found = re.search(r'切换(?:至)?([一-龥]{2,4}?)[，,并]', text)
