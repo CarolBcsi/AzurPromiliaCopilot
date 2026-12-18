@@ -1,6 +1,7 @@
 from alasio.testing.screenshot import image
 
 from assets.kibo_skill.asset import CODEX_DETAIL_CHECK
+from assets.team.asset import KIBO_PICK_CHECK
 from module.config.config_file import ConfigFile
 from tasks.combat.field import ring_fill
 from tasks.kibo_skill.plan import SkillProgress, SkillRecord, band_rate, choose, goals, parse_counter
@@ -170,3 +171,18 @@ class TestPreset:
     def test_rows_top(self, main: KiboSkill):
         # the level labels of the cards (Lv.70) are no rows
         assert sorted(main.skill_preset_rows()) == [1, 2, 3, 4]
+
+
+class TestKiboList:
+    @image('kibo_skill/kibo_list_slot1_empty.webp')
+    def test_slot_empty(self, main: KiboSkill):
+        # a second tap on the kibo of a slot took it off (live 12-19)
+        assert main.appear(KIBO_PICK_CHECK)
+        assert [main.skill_kibo_slot_empty(slot) for slot in (1, 2, 3)] == [True, True, False]
+
+    @image('kibo_skill/kibo_list_house10.webp')
+    def test_house_with_two_digits(self, main: KiboSkill):
+        # the template of 奇波小屋 has no number, 奇波小屋10号 is the kibo list too
+        assert main.appear(KIBO_PICK_CHECK)
+        assert main.team_kibo_page() == 10
+        assert [main.skill_kibo_slot_empty(slot) for slot in (1, 2, 3)] == [True, True, False]

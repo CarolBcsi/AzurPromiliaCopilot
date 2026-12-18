@@ -42,14 +42,16 @@ BADGE_3 = Asset(
         ),
     )
 )
-# 奇波小屋 label of the kibo list of 快捷编队 (the number after it changes)
+# 奇波小屋 of the kibo list, without its number (houses 10-20 have two digits)
 KIBO_PICK_CHECK = Asset(
     path=_path_, name='KIBO_PICK_CHECK',
+    search=(590, 280, 700, 330),
+    similarity=0.8,
     match=Template.match_template_luma,
     template=lambda: (
         Template(
-            area=(610, 293, 672, 312), color=(140, 141, 140)
-            # source='~q3_kibo_tap.webp'
+            area=(610, 299, 658, 316), color=(138, 140, 139)
+            # source='~024310_k3open.webp'
         ),
         Template(
             lang='jp', area=(613, 293, 678, 311), color=(130, 130, 128)

@@ -21,9 +21,9 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from assets.combat.finish.asset import CHEST_CHECK
-from assets.kibo_skill.asset import CODEX_DETAIL_CHECK
+from assets.kibo_skill.asset import CODEX_DETAIL_CHECK, KIBO_SLOT_EMPTY
 from assets.team.asset import SQUAD_LIST_CHECK
-from module.base.button import ClickButton
+from module.base.button import ClickButton, get_button
 from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.abyss.abyss import game_day
@@ -37,8 +37,8 @@ from tasks.dungeon.keywords import DailyDungeon
 from tasks.freebies.codex import CodexReward
 from tasks.kibo_skill.plan import SLOTS, SkillProgress, SkillRecord, choose, goals, parse_counter
 from tasks.tool.team import (
-    KIBO_CARD_CLOSE, KIBO_CELL_DX, KIBO_CELL_X0, KIBO_CELL_Y, KIBO_ICON_X, KIBO_ICON_Y,
-    KIBO_NEXT, LIST_BLANK, OCR_KIBO_CELLS, PRESET_X, SLOT_X, SLOT_Y, Card, TeamSet, team_file)
+    KIBO_CARD_CLOSE, KIBO_CELL_DX, KIBO_CELL_X0, KIBO_CELL_Y, KIBO_ICON_X, KIBO_NEXT, LIST_BLANK, OCR_KIBO_CELLS,
+    PRESET_X, SLOT_X, SLOT_Y, Card, TeamSet, team_file)
 
 # The kibo skill of the member on the field and the ring of its charge, full when it can be cast
 KIBO_SKILL = ClickButton((958, 389, 982, 413), name='KIBO_SKILL')
@@ -381,29 +381,45 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexUI):
         logger.info(f'[KiboSkill] {len(found)} species at hand in {houses} houses')
         return found
 
+    def skill_kibo_slot_empty(self, slot):
+        """
+        Returns:
+            bool: If squad slot `slot` has no kibo (the rabbit with a plus beside the member)
+
+        Pages:
+            in: 快捷编队, no stats card open
+        """
+        ix = KIBO_ICON_X[slot - 1]
+        return get_button(KIBO_SLOT_EMPTY).match(self.device.image, search=(ix - 45, 125, ix + 45, 235)).match
+
     def skill_kibo_set(self, slot, spot):
         """
-        Put the kibo at `spot` (house, row, col) on squad slot `slot`.
+        Put the kibo at `spot` (house, row, col) on squad slot `slot`. A tap on the kibo the slot has takes it off
+        (live 12-19, a second batch with the same species left the slots empty): an empty slot after the tap gets the
+        tap again.
+
+        Returns:
+            bool: If the slot holds a kibo
 
         Pages:
             in: 快捷编队
         """
-        if not self.team_kibo_open(slot) or not self.team_kibo_goto(spot[0]):
-            return False
         _, row, col = spot
         cell = ClickButton((KIBO_CELL_X0 + col * KIBO_CELL_DX - 35, KIBO_CELL_Y[row] - 55,
                             KIBO_CELL_X0 + col * KIBO_CELL_DX + 35, KIBO_CELL_Y[row] - 5), name=f'TEAM_KIBO_{slot}')
-        ix = KIBO_ICON_X[slot - 1]
-        before = self.device.image[KIBO_ICON_Y - 30:KIBO_ICON_Y + 30, ix - 30:ix + 30].copy()
-        self.device.click(cell)
-        self.team_settle(1.2)
-        after = self.device.image[KIBO_ICON_Y - 30:KIBO_ICON_Y + 30, ix - 30:ix + 30]
-        changed = float(np.abs(before.astype(np.int16) - after.astype(np.int16)).mean())
-        # its stats card covers the other slots until a tap on the scenery
-        self.device.click(KIBO_CARD_CLOSE)
-        self.team_settle(0.8)
-        logger.info(f'Slot {slot}: kibo of house {spot[0]} ({row}, {col}), icon change {changed:.1f}')
-        return True
+        for _ in range(2):
+            if not self.team_kibo_open(slot) or not self.team_kibo_goto(spot[0]):
+                return False
+            self.device.click(cell)
+            self.team_settle(1.2)
+            # its stats card covers the other slots until a tap on the scenery
+            self.device.click(KIBO_CARD_CLOSE)
+            self.team_settle(0.8)
+            if not self.skill_kibo_slot_empty(slot):
+                logger.info(f'Slot {slot}: kibo of house {spot[0]} ({row}, {col})')
+                return True
+            logger.info(f'Slot {slot}: the tap took its kibo off, again')
+        return False
 
     def skill_team_open(self, preset):
         """

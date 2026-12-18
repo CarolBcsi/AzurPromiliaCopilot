@@ -19,3 +19,15 @@ CODEX_DETAIL_CHECK = Asset(
         ),
     )
 )
+# The empty kibo place beside a member of 快捷编队, a rabbit with a plus
+KIBO_SLOT_EMPTY = Asset(
+    path=_path_, name='KIBO_SLOT_EMPTY',
+    search=(470, 155, 950, 220),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(492, 172, 520, 200), color=(185, 191, 196)
+            # source='~024258_k1b.webp'
+        ),
+    )
+)
