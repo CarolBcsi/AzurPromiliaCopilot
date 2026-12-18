@@ -259,6 +259,13 @@
     },
     "config": {"task": ["BagBox"], "group": []}
   },
+  "KiboGrow": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "KiboGrow"},
+      "KiboGrow": {"file": "grow/grow_model.py", "cls": "KiboGrow", "task": "KiboGrow"}
+    },
+    "config": {"task": ["KiboGrow"], "group": []}
+  },
   "KiboPlanner": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "KiboPlanner"},

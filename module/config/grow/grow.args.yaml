@@ -196,6 +196,22 @@ PlanCharacter4:
       range: x>=0
 
 # 奇波捕捉养成规划: reads local cached plans/codex/labour/cards/teleports, builds unified Kibo catch & growth bill
+# Growing the battle kibo KiboPlanner names: spends 尤尼 and growth items, so the task is off until enabled
+KiboGrow:
+  args:
+    Evolve: true
+    Vein: true
+    FactorFruit: true
+    Mutation: true
+    # 尤尼 kept: 源脉 stops before a press could take the account below it
+    UniReserve:
+      value: 200000
+      range: 0~99999999
+    # 因子突变 rolls a run may use on one kibo
+    MutationBudget:
+      value: 10
+      range: 0~100
+
 KiboPlanner:
   args:
     Mode:

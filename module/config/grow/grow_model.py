@@ -123,6 +123,15 @@ class PlanCharacter4(a.DashboardPlanner):
     Total: a.T_INT_GE0 = 0
 
 
+class KiboGrow(a.GroupBase):
+    Evolve: bool = True
+    Vein: bool = True
+    FactorFruit: bool = True
+    Mutation: bool = True
+    UniReserve: e.Annotated[int, m.Meta(ge=0, le=99999999)] = 200000
+    MutationBudget: e.Annotated[int, m.Meta(ge=0, le=100)] = 10
+
+
 class KiboPlanner(a.GroupBase):
     Mode: LITERAL_Planner_Mode = 'auto'
     MaxCodexGoals: e.Annotated[int, m.Meta(ge=0, le=20)] = 5

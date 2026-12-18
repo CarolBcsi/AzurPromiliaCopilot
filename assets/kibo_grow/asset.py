@@ -1,0 +1,116 @@
+from alasio.assets.template import Asset, Template
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.button_extract ```
+
+_path_ = 'assets/kibo_grow'
+
+# The dialog 奇波成长 (奇波成长不可逆转，确认要继续吗?) of an evolution
+EVOLVE_CHECK = Asset(
+    path=_path_, name='EVOLVE_CHECK',
+    template=lambda: (
+        Template(
+            area=(304, 265, 367, 286), color=(186, 190, 191)
+            # source='~151407_g23_badge.webp'
+        ),
+    )
+)
+# 奇波喂食 fruits, the label 因子果实 (it moves down with the other sections)
+FACTOR_FRUIT = Asset(
+    path=_path_, name='FACTOR_FRUIT',
+    search=(32, 100, 131, 700),
+    template=lambda: (
+        Template(
+            area=(52, 363, 111, 380), color=(189, 192, 200)
+            # source='~151913_g35_bat_fruits.webp'
+        ),
+    )
+)
+# Item tip, the label 拥有数量 above the owned count
+ITEM_TIP = Asset(
+    path=_path_, name='ITEM_TIP',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(165, 195, 216, 209), color=(67, 69, 75)
+            # source='~152327_g50_coin_tip.webp'
+        ),
+    )
+)
+# 奇波小屋, 因子突变 of the selected kibo, with its charges (x2) left of it
+MUTATION_BUTTON = Asset(
+    path=_path_, name='MUTATION_BUTTON',
+    button=(862, 648, 1075, 688),
+    template=lambda: (
+        Template(
+            area=(970, 657, 1043, 678), color=(112, 113, 116)
+            # source='~152120_g43_bat_box.webp'
+        ),
+    )
+)
+# 因子突变 result, a factor added (NEW), closed by a tap on the blank
+MUTATION_RESULT = Asset(
+    path=_path_, name='MUTATION_RESULT',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(586, 164, 695, 192), color=(133, 139, 143)
+            # source='~152134_g44_mut.webp'
+        ),
+    )
+)
+# 源脉, 源脉蜕变 (the last node, into the next stage)
+VEIN_BREAK = Asset(
+    path=_path_, name='VEIN_BREAK',
+    button=(834, 608, 1186, 652),
+    template=lambda: (
+        Template(
+            area=(968, 618, 1053, 641), color=(123, 126, 127)
+            # source='~152238_g48_infuse_a.webp'
+        ),
+    )
+)
+# 源脉, 注能 (the next node of the stage)
+VEIN_INFUSE = Asset(
+    path=_path_, name='VEIN_INFUSE',
+    button=(834, 608, 1186, 652),
+    template=lambda: (
+        Template(
+            area=(989, 618, 1033, 641), color=(118, 120, 122)
+            # source='~151834_g34_bat_ym.webp'
+        ),
+    )
+)
+# 源脉, 前往升级 (the kibo level is below the next stage)
+VEIN_LEVEL = Asset(
+    path=_path_, name='VEIN_LEVEL',
+    template=lambda: (
+        Template(
+            area=(972, 618, 1058, 642), color=(116, 116, 118)
+            # source='~150943_g06_yuanmai.webp'
+        ),
+    )
+)
+# 源脉, the label 蜕变阶段 above the stage
+VEIN_STAGE = Asset(
+    path=_path_, name='VEIN_STAGE',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(975, 80, 1023, 95), color=(163, 172, 198)
+            # source='~151834_g34_bat_ym.webp'
+        ),
+    )
+)
+# 奇波喂食, the tab 源脉 selected
+VEIN_TAB_ON = Asset(
+    path=_path_, name='VEIN_TAB_ON',
+    button=(630, 16, 836, 50),
+    template=lambda: (
+        Template(
+            area=(716, 24, 751, 43), color=(179, 185, 187)
+            # source='~151834_g34_bat_ym.webp'
+        ),
+    )
+)

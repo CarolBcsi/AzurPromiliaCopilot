@@ -36,6 +36,13 @@ BagBox:
   displays:
     - [ BagBox, Scheduler ]
 
+KiboGrow:
+  groups:
+    Scheduler: SchedulerEnableU04
+    KiboGrow:
+  displays:
+    - [ KiboGrow, Scheduler ]
+
 KiboPlanner:
   groups:
     Scheduler: SchedulerEnableU04

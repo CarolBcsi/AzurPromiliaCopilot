@@ -90,6 +90,29 @@ def _check_route_warnings(species_name: str, routes: Tuple[KiboRoute, ...], warn
         warnings.append(f'{species_name}: 路线所在区域传送点尚未激活')
 
 
+def _team_kibo(config, names: List[str]) -> Dict[str, int]:
+    """
+    Kibo species of the team's characters, from the squads TeamSet recorded (`config/<name>.team.json`,
+    kibo[slot] = {character: kibo name}). The squad holding exactly these characters wins, else the one sharing most.
+
+    Returns:
+        dict[str, int]: Character name -> KiboSpecies id, {} if no squad is recorded
+    """
+    squads = (ConfigFile(config, 'team').load().get('kibo') or {}) if names else {}
+    best, best_score = {}, 0
+    for slot in sorted(squads, key=str):
+        squad = squads[slot] or {}
+        score = len(set(squad) & set(names)) + (len(names) if set(squad) == set(names) else 0)
+        if score > best_score:
+            best, best_score = squad, score
+    out = {}
+    for name, kibo in best.items():
+        species = next((s for s in sorted(KiboSpecies.instances.values(), key=lambda s: s.id) if s.cn == kibo), None)
+        if name in names and species is not None:
+            out[name] = species.id
+    return out
+
+
 def _pillar1_combat_goals(
     planner_data,
     codex: CodexRecord,
@@ -98,14 +121,16 @@ def _pillar1_combat_goals(
     train_attempts: int,
     target_potential: int,
     warnings: List[str],
+    team_kibo: Optional[Dict[str, int]] = None,
 ) -> List[KiboGoal]:
     goals: List[KiboGoal] = []
     seen_targets = set()
+    team_kibo = team_kibo or {}
 
     for idx, state in enumerate(planner_data.characters):
         if not state.kibo:
             continue
-        kibo_species = int(getattr(state, 'kibo_species', 0) or 0)
+        kibo_species = int(getattr(state, 'kibo_species', 0) or 0) or team_kibo.get(state.name, 0)
         if not kibo_species and state.kibo in KiboSpecies.instances:
             kibo_species = int(state.kibo)
         kibo_level = int(state.kibo) if (0 < int(state.kibo) < 1000 and state.kibo not in KiboSpecies.instances) else 1
@@ -398,6 +423,7 @@ def synthesize_plan(
             train_attempts=train_attempts,
             target_potential=target_potential,
             warnings=warnings,
+            team_kibo=_team_kibo(config, [c.name for c in planner_data.characters if c.name]),
         )
         seen = {g.species_id for g in goals}
         codex_goals = _pillar2_codex_goals(

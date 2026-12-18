@@ -883,6 +883,78 @@
       "en-US": {"name": "Target level", "help": ""}
     }
   },
+  "KiboGrow": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波养成执行",
+        "help": "按「奇波捕捉养成规划」的方案，在游戏里给当前出战小队的奇波进化、源脉注能、喂因子果、因子突变。会花尤尼和养成道具，默认关闭。等级由「养成」的出战奇波负责，潜能训练会放生陪练奇波，永不执行。"
+      },
+      "en-US": {
+        "name": "Kibo growth",
+        "help": "Grows the battle kibo of the active squad as the Kibo Planner plans: evolution, 源脉 (star soul), factor fruits and factor mutation. Spends 尤尼 and growth items, so it is off by default. Levels are left to Grow; potential training releases its partner kibo and is never done."
+      }
+    },
+    "Evolve": {
+      "zh-CN": {
+        "name": "进化",
+        "help": "进化到方案里的最终形态，等级够了才进化，进化不可逆。"
+      },
+      "en-US": {
+        "name": "Evolve",
+        "help": "Evolve towards the final form in the plan once the level allows. Evolution cannot be undone."
+      }
+    },
+    "Vein": {
+      "zh-CN": {
+        "name": "源脉",
+        "help": "给源脉注能、源脉蜕变，直到方案的阶段；尤尼不够保留量就停。"
+      },
+      "en-US": {
+        "name": "源脉 (star soul)",
+        "help": "Infuse 源脉 nodes up to the plan, stopping before 尤尼 would fall below the reserve."
+      }
+    },
+    "FactorFruit": {
+      "zh-CN": {
+        "name": "因子果实",
+        "help": "只喂方案要的或游戏推荐的因子，奇波还有空位、没有同类更好的因子时才喂，不替换已有因子。"
+      },
+      "en-US": {
+        "name": "Factor fruits",
+        "help": "Feed only factors the plan asks for or the game recommends, into a free slot, when the kibo has no equal or better factor of that kind. Never replaces a factor."
+      }
+    },
+    "Mutation": {
+      "zh-CN": {
+        "name": "因子突变",
+        "help": "用掉奇波的突变次数，拿到目标因子或用完本次上限就停。"
+      },
+      "en-US": {
+        "name": "Factor mutation",
+        "help": "Use the kibo's mutation charges; stops once the target factor is there or the run's limit is used."
+      }
+    },
+    "UniReserve": {
+      "zh-CN": {
+        "name": "保留尤尼",
+        "help": "源脉不会把尤尼花到这个数以下。"
+      },
+      "en-US": {
+        "name": "尤尼 kept",
+        "help": "源脉 never takes 尤尼 below this."
+      }
+    },
+    "MutationBudget": {
+      "zh-CN": {
+        "name": "每次突变上限",
+        "help": "每只奇波每次运行最多突变几次。"
+      },
+      "en-US": {
+        "name": "Mutations per run",
+        "help": "At most this many mutations per kibo in one run."
+      }
+    }
+  },
   "KiboPlanner": {
     "_info": {
       "zh-CN": {

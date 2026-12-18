@@ -133,6 +133,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.kiboduel.kiboduel import KiboDuel
         KiboDuel(config=self.config, device=self.device).run()
 
+    def KiboGrow(self):
+        from tasks.kibo_grow.grow import KiboGrow
+        KiboGrow(config=self.config, device=self.device).run()
+
     def KiboPlanner(self):
         from tasks.kibo_planner.kibo_planner import KiboPlanner
         KiboPlanner(config=self.config, device=self.device).run()

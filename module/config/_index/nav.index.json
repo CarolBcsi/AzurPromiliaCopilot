@@ -439,6 +439,13 @@
         "en-US": "Open Boxes"
       }
     },
+    "card-KiboGrow-KiboGrow": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "奇波养成执行",
+        "en-US": "Kibo growth"
+      }
+    },
     "card-KiboPlanner-KiboPlanner": {
       "scheduler": true,
       "i18n": {

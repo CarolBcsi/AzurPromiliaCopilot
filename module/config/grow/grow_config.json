@@ -742,6 +742,77 @@
       }
     }
   },
+  "card-KiboGrow-KiboGrow": {
+    "_info": {"group": "KiboGrow", "arg": "_info", "card": "card-KiboGrow-KiboGrow"},
+    "KiboGrow": {
+      "Evolve": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "Evolve",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Vein": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "Vein",
+        "dt": "checkbox",
+        "value": true
+      },
+      "FactorFruit": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "FactorFruit",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Mutation": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "Mutation",
+        "dt": "checkbox",
+        "value": true
+      },
+      "UniReserve": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "UniReserve",
+        "dt": "input-int",
+        "value": 200000,
+        "ge": 0,
+        "le": 99999999
+      },
+      "MutationBudget": {
+        "task": "KiboGrow",
+        "group": "KiboGrow",
+        "arg": "MutationBudget",
+        "dt": "input-int",
+        "value": 10,
+        "ge": 0,
+        "le": 100
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "KiboGrow",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "KiboGrow",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
   "card-KiboPlanner-KiboPlanner": {
     "_info": {"group": "KiboPlanner", "arg": "_info", "card": "card-KiboPlanner-KiboPlanner"},
     "KiboPlanner": {

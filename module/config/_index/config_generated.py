@@ -224,6 +224,10 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerEnableU04"
     BagBox: "grow.BagBox"
 
+    # ----- KiboGrow -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    KiboGrow: "grow.KiboGrow"
+
     # ----- KiboPlanner -----
     # Scheduler: "alasio.SchedulerEnableU04"
     KiboPlanner: "grow.KiboPlanner"
