@@ -56,7 +56,7 @@
       "grow/grow_i18n.json"
     ],
     "config": {
-      "task": ["Grow", "Planner", "BagBox", "KiboGrow", "KiboPlanner"],
+      "task": ["Grow", "Planner", "BagBox", "KiboGrow", "KiboPlanner", "Affinity"],
       "group": []
     }
   },

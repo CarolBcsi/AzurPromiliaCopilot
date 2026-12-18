@@ -59,3 +59,11 @@ KiboPlanner:
     - KiboPlannerSlot3
     - KiboPlannerSlot4
     - KiboPlannerSlot5
+
+Affinity:
+  groups:
+    Scheduler: SchedulerEnableU04
+    Affinity:
+    AffinitySpent:
+  displays:
+    - [ Affinity, Scheduler, AffinitySpent ]
