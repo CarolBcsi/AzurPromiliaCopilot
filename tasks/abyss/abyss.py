@@ -32,6 +32,8 @@ from tasks.combat.controller import parse_clock
 
 # Name labels of the modes on the mode page, they float a little with the 3D ring
 OCR_ABYSS_MODES = (60, 240, 1200, 560)
+# From the top left of a mode's label (its pill, or its big title once brought forward): a point on its tablet
+MODE_TABLET = (-60, -110)
 # The toast of a locked mode above the ring, 需要通关上一难度才能解锁 (AbyssText notice_ui_abyys_3)
 OCR_ABYSS_TOAST = (440, 100, 840, 145)
 # A mode label that moved less than this between two reads: the ring of the page stands still. It turns in when the
@@ -887,6 +889,7 @@ class AbyssUI(Combat):
         # Center of the mode's label on the last read, it is clicked once two reads agree
         last = None
         clicked = False
+        clicks = 0
         misses = 0
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=40):
             if self.appear(ABYSS_STAGES_CHECK):
@@ -916,7 +919,14 @@ class AbyssUI(Combat):
                 center = ((x1 + x2) // 2, (y1 + y2) // 2)
                 if last is not None and abs(center[0] - last[0]) <= LABEL_STILL \
                         and abs(center[1] - last[1]) <= LABEL_STILL:
-                    self.device.click(label.button)
+                    if clicks % 2:
+                        # A tap that only brought the mode forward (its big title and gold numeral, live 12-18:
+                        # five taps on the title of 恒溯 opened nothing): its tablet over the title opens it
+                        x, y = x1 + MODE_TABLET[0], y1 + MODE_TABLET[1]
+                        self.device.click(ClickButton((x - 15, y - 15, x + 15, y + 15), name=f'ABYSS_TABLET_{mode.id}'))
+                    else:
+                        self.device.click(label.button)
+                    clicks += 1
                     click_timer.reset()
                     clicked = True
                     last = None
