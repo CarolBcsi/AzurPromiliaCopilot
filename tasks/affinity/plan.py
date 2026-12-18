@@ -19,7 +19,7 @@ import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from tasks.affinity.keywords import AFFINITY_STEPS, GIFTS_PER_CHARACTER, GIFTS_PER_DAY, AffinityGift, AffinityHero
+from tasks.affinity.keywords import AFFINITY_STEPS, GIFTS_PER_CHARACTER, AffinityGift, AffinityHero
 from tasks.shop.keywords import ShopGoods
 
 # Affinity a level starts at: 0, 1000, 3000 ... 72000 (level 10)
@@ -76,6 +76,15 @@ def game_day(now=None):
     return (now - timedelta(hours=4)).date().isoformat()
 
 
+def game_week(now=None):
+    """
+    Returns:
+        str: Monday of the game week, 'YYYY-MM-DD', the weekly limits of 闪亮奇珍 refresh on Monday 04:00
+    """
+    day = datetime.fromisoformat(game_day(now)).date()
+    return (day - timedelta(days=day.weekday())).isoformat()
+
+
 @dataclass
 class HeroState:
     """A character of the account as far as Affinity knows it"""
@@ -114,18 +123,21 @@ def liked_gifts(hero):
     return found.liked
 
 
-def plan_gifts(stock, heroes, day_left=GIFTS_PER_DAY):
+def plan_gifts(stock, heroes, day_left=None):
     """
     Args:
         stock (dict[int, int]): Gift id -> how many the bag has
         heroes (list[HeroState]): The characters of the account
-        day_left (int): Gifts of all characters still allowed today
+        day_left (int | None): Gifts of all characters still allowed today, None for no cap. The game has none
+            that shows: HERO_FAVORABILITY_ALL_GIFT_NUM is 20, 22 gifts to 5 characters were taken on 12-18
 
     Returns:
         dict[int, list[tuple[AffinityGift, int]]]: Hero id -> (gift, how many) in the order to give, only the
             characters that get something
     """
     stock = dict(stock)
+    if day_left is None:
+        day_left = GIFTS_PER_CHARACTER * max(len(heroes), 1)
     out = {}
     for state in sorted(heroes, key=HeroState.order):
         if day_left <= 0:
@@ -160,11 +172,13 @@ def gift_goods(gift):
     return None
 
 
-def plan_buy(heroes, stock):
+def plan_buy(heroes, stock, bought=None):
     """
     Args:
         heroes (list[HeroState]): The characters of the account
         stock (dict[int, int]): Gift id -> how many the bag has
+        bought (dict[int, int] | None): Goods id -> how many were bought this week, goods at their weekly limit are
+            left out (no walk through the shop for them)
 
     Returns:
         tuple[list[ShopGoods], dict[tuple, int]]: Goods in the order to buy them, and for each gift ('common_item', id)
@@ -174,7 +188,7 @@ def plan_buy(heroes, stock):
     caps = {}
     for gift in AffinityGift.instances.values():
         goods = gift_goods(gift)
-        if goods is None:
+        if goods is None or (bought or {}).get(goods.id, 0) >= goods.limit > 0:
             continue
         fans = [h for h in heroes if h.hero in gift.heroes and h.need > 0]
         if not fans:

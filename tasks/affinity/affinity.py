@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from alasio.base.scheduler.task_entry import alasio_task
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.affinity.asset import (
@@ -31,8 +32,8 @@ from assets.grow.character.asset import CHARACTER_CHECK
 from module.base.button import ClickButton
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, DigitCounter
-from tasks.affinity.keywords import GIFTS_PER_DAY, AffinityGift, AffinityHero
-from tasks.affinity.plan import HeroState, badge_exp, game_day, level_of, plan_buy, plan_gifts
+from tasks.affinity.keywords import GIFTS_PER_CHARACTER, AffinityGift, AffinityHero
+from tasks.affinity.plan import HeroState, badge_exp, game_day, game_week, level_of, plan_buy, plan_gifts
 from tasks.base.page import page_main
 from tasks.combat.keywords import CharacterKit
 from tasks.item.icon import ItemIcon, item_find
@@ -93,8 +94,9 @@ class AffinityRecord:
     config/<config>.affinity.json: what the last runs read, for the plans of the next ones
         heroes: {hero id: {"exp": affinity, "day": game day it was read}}
         stock: {gift id: count}, the cards of the last gift panel
-        day / given: gifts given on that game day, all characters
+        day / given / refused: gifts given on that game day, all characters, and if the game refused one
         full: game day of the last pass over the whole roster
+        week / bought: {goods id: count} bought at 闪亮奇珍 in that game week
     """
 
     def __init__(self, config):
@@ -105,10 +107,18 @@ class AffinityRecord:
         self.day = data.get('day', '')
         self.given = int(data.get('given', 0))
         self.full = data.get('full', '')
+        # The game refused a gift today with room in the count of the character
+        self.refused = bool(data.get('refused', False))
+        self.week = data.get('week', '')
+        self.bought = {int(k): int(v) for k, v in data.get('bought', {}).items()}
+        if self.week != game_week():
+            self.week = game_week()
+            self.bought = {}
         today = game_day()
         if self.day != today:
             self.day = today
             self.given = 0
+            self.refused = False
 
     def save(self):
         self.file.save({
@@ -117,6 +127,9 @@ class AffinityRecord:
             'day': self.day,
             'given': self.given,
             'full': self.full,
+            'refused': self.refused,
+            'week': self.week,
+            'bought': {str(k): v for k, v in sorted(self.bought.items())},
         })
 
     def full_due(self):
@@ -126,6 +139,13 @@ class AffinityRecord:
             return (date.fromisoformat(self.day) - date.fromisoformat(self.full)).days >= FULL_PASS_DAYS
         except ValueError:
             return True
+
+    def day_left(self):
+        """
+        Returns:
+            int | None: Gifts still allowed today, None while the game took every gift today
+        """
+        return 0 if self.refused else None
 
     def states(self):
         return {hero: HeroState(hero, exp=int(row.get('exp', -1))) for hero, row in self.heroes.items()}
@@ -210,6 +230,21 @@ class Affinity(ShinyShop, PlannerScan):
         logger.attr('GiftCards', ', '.join(str(c) for c in cards) or 'none')
         return cards
 
+    def is_gift_panel(self):
+        """
+        Returns:
+            bool: The gift panel is open (its label 今日可赠送礼物次数; over a bright scene its count n/10)
+
+        Pages:
+            in: 赠礼
+        """
+        if self.appear(GIFT_PANEL_CHECK):
+            return True
+        if self.match_white(AFFINITY_CHECK) and not self.appear(GIFT_OPTION):
+            _, _, total = OCR_GIFTS_LEFT.ocr_single_line(self.device.image)
+            return total == GIFTS_PER_CHARACTER
+        return False
+
     def affinity_enter(self):
         """
         Pages:
@@ -217,7 +252,7 @@ class Affinity(ShinyShop, PlannerScan):
             out: 赠礼
         """
         for _ in self.loop(timeout=15):
-            if self.appear(AFFINITY_CHECK):
+            if self.match_white(AFFINITY_CHECK):
                 break
             if self.appear(CHARACTER_CHECK):
                 self.click_interval(AFFINITY_BADGE, interval=3)
@@ -260,7 +295,7 @@ class Affinity(ShinyShop, PlannerScan):
                 opened = True
                 self.appear_then_click(MENU_CLOSE, interval=2)
                 continue
-            if self.appear(AFFINITY_CHECK):
+            if self.match_white(AFFINITY_CHECK):
                 if opened:
                     break
                 self.click_interval(AFFINITY_BADGE_GIFT, interval=3)
@@ -274,7 +309,7 @@ class Affinity(ShinyShop, PlannerScan):
             out: gift panel
         """
         for _ in self.loop(timeout=15):
-            if self.appear(GIFT_PANEL_CHECK):
+            if self.is_gift_panel():
                 break
             if self.appear_then_click(GIFT_OPTION, interval=3):
                 continue
@@ -288,7 +323,7 @@ class Affinity(ShinyShop, PlannerScan):
         for _ in self.loop(timeout=15):
             if self.appear(GIFT_OPTION):
                 break
-            if self.appear(GIFT_PANEL_CHECK) and self.appear_then_click(MENU_BACK, interval=2):
+            if self.is_gift_panel() and self.appear_then_click(MENU_BACK, interval=2):
                 continue
 
     def gift_give(self, card, count):
@@ -300,7 +335,8 @@ class Affinity(ShinyShop, PlannerScan):
             count (int):
 
         Returns:
-            int: Gifts taken, by the count of the day before and after
+            int: Gifts taken, by the count of the day before and after; -1 if nothing was tried (the bar did not
+                show, the quantity could not be set) or the count is unreadable
 
         Pages:
             in: gift panel
@@ -308,13 +344,14 @@ class Affinity(ShinyShop, PlannerScan):
         """
         before = self.gift_slots_read()
         logger.info(f'Give {card.gift.cn} x{count}, {before} left today')
+        # A tap again closes the bar: wait for it to fade in
         for _ in self.loop(timeout=10):
             if self.appear(GIFT_CONFIRM):
                 break
-            self.click_interval(card.button, interval=2)
+            self.click_interval(card.button, interval=4)
         else:
             logger.warning(f'{card.gift.cn}: its quantity bar did not show')
-            return 0
+            return -1
         letter, plus, minus = card_quantity(card.x)
         self.ui_ensure_index(count, letter=letter, next_button=plus, prev_button=minus)
         quantity = -1
@@ -331,27 +368,40 @@ class Affinity(ShinyShop, PlannerScan):
                 if not self.appear(GIFT_CONFIRM):
                     break
                 self.click_interval(card.button, interval=2)
-            return 0
+            return -1
 
-        # ✓: the panel goes, a voice line plays, the panel comes back with the count of the day lowered
+        # ✓: the count of the day goes down at once, then the panel goes while she speaks and comes back
+        # (12-18 live: read right after the tap, the next read caught the hidden panel)
+        lowered = False
+        hidden = False
+        back = Timer(3, count=6)
         for _ in self.loop(timeout=30):
-            if self.appear(GIFT_PANEL_CHECK):
+            if self.is_gift_panel():
                 # before the tap, or a tap not taken
-                if self.appear_then_click(GIFT_CONFIRM, interval=3):
+                if not lowered and self.appear_then_click(GIFT_CONFIRM, interval=3):
                     continue
-                left, _, _ = OCR_GIFTS_LEFT.ocr_single_line(self.device.image)
-                if left == before - quantity:
-                    break
+                left, _, total = OCR_GIFTS_LEFT.ocr_single_line(self.device.image)
+                if total and left == before - quantity:
+                    if not lowered:
+                        lowered = True
+                        back.start()
+                    # the line was spoken, or a gift without one
+                    if hidden or back.reached():
+                        break
                 continue
             if self.handle_reward():
                 continue
+            hidden = True
         else:
             logger.warning(f'{card.gift.cn}: the count of the day did not go down by {quantity}')
+        if lowered:
+            return quantity
         after = self.gift_slots_read()
-        taken = before - after if before >= 0 and after >= 0 else 0
-        if taken != quantity:
-            logger.warning(f'{card.gift.cn}: gave {quantity}, the count of the day went {before} -> {after}')
-        return max(taken, 0)
+        if before < 0 or after < 0:
+            logger.warning(f'{card.gift.cn}: gave {quantity}, the count of the day unreadable ({before} -> {after})')
+            return -1
+        logger.warning(f'{card.gift.cn}: gave {quantity}, the count of the day went {before} -> {after}')
+        return max(before - after, 0)
 
     def affinity_visit(self, state, plan_fn, record):
         """
@@ -392,11 +442,17 @@ class Affinity(ShinyShop, PlannerScan):
                 logger.warning(f'{gift.cn}: {hero.cn} likes it in the data, its card has no heart, give nothing')
                 continue
             taken = self.gift_give(card, min(count, card.count))
-            if taken:
-                given[gift] = given.get(gift, 0) + taken
-                record.given += taken
-                state.slots -= taken
-                record.stock[gift.id] = max(record.stock.get(gift.id, 0) - taken, 0)
+            if taken < 0:
+                continue
+            if taken == 0:
+                # the game took none while the count of the day had room: no more gifts today
+                logger.warning(f'{hero.cn} took no {gift.cn}, stop giving today')
+                record.refused = True
+                break
+            given[gift] = given.get(gift, 0) + taken
+            record.given += taken
+            state.slots -= taken
+            record.stock[gift.id] = max(record.stock.get(gift.id, 0) - taken, 0)
         after = self.affinity_exp_read() if given else before
         self.gift_panel_close()
         self.affinity_claim()
@@ -438,7 +494,7 @@ class Affinity(ShinyShop, PlannerScan):
         logger.attr('AffinityFullPass', full)
 
         def plan():
-            return plan_gifts(record.stock, list(states.values()), GIFTS_PER_DAY - record.given)
+            return plan_gifts(record.stock, list(states.values()), record.day_left())
 
         self.character_enter()
         ROSTER_LIST.drag_to_start(self)
@@ -506,7 +562,7 @@ class Affinity(ShinyShop, PlannerScan):
         week = self.config.AffinitySpent
         week.update()
         budget = max(conf.WeeklySpend - week.Value, 0)
-        goods, caps = plan_buy(list(record.states().values()), record.stock)
+        goods, caps = plan_buy(list(record.states().values()), record.stock, record.bought)
         logger.attr('GiftWanted', ', '.join(f'{g.cn} x{caps[("common_item", g.item[1])]}' for g in goods) or 'none')
         if not goods or budget <= 0:
             logger.info(f'Nothing to buy, {budget} of {conf.WeeklySpend} left this week')
@@ -525,6 +581,7 @@ class Affinity(ShinyShop, PlannerScan):
         if cost:
             week.add(cost)
         for g, n in bought:
+            record.bought[g.id] = record.bought.get(g.id, 0) + n
             record.stock[g.item[1]] = record.stock.get(g.item[1], 0) + n * max(int(g.item[2] or 1), 1)
         logger.attr('GiftBought', plan_text(bought))
         return bought

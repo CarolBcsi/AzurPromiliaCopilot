@@ -23,7 +23,7 @@ class TestAffinityPage:
     @image('affinity/page_reward_dot.webp')
     def test_reward_dot(self, main: Affinity):
         # 兰香子 with the rewards of levels 2 and 4 waiting
-        assert main.appear(AFFINITY_CHECK)
+        assert main.match_white(AFFINITY_CHECK)
         assert main.appear(AFFINITY_REWARD)
         assert main.appear(GIFT_OPTION)
         assert main.appear(MENU_BACK)
@@ -33,7 +33,7 @@ class TestAffinityPage:
     @image('affinity/page_plain.webp')
     def test_plain(self, main: Affinity):
         # 源千代, another background
-        assert main.appear(AFFINITY_CHECK)
+        assert main.match_white(AFFINITY_CHECK)
         assert not main.appear(AFFINITY_REWARD)
         assert main.appear(GIFT_OPTION)
         assert exp_of(main) == 1050
@@ -42,12 +42,12 @@ class TestAffinityPage:
     def test_bond_panel(self, main: Affinity):
         assert main.appear(BOND_CHECK)
         assert main.appear(MENU_CLOSE)
-        assert not main.appear(AFFINITY_CHECK)
+        assert not main.match_white(AFFINITY_CHECK)
 
     @image('affinity/gift_line.webp')
     def test_voice_line(self, main: Affinity):
         # After ✓: the panel is hidden while she speaks, the badge shows the new affinity
-        assert main.appear(AFFINITY_CHECK)
+        assert main.match_white(AFFINITY_CHECK)
         assert not main.appear(GIFT_PANEL_CHECK)
         assert not main.appear(GIFT_OPTION)
         assert exp_of(main) == 12982
@@ -107,3 +107,41 @@ class TestQuantityBar:
         card = main.gift_cards_read()[0]
         letter, _, _ = card_quantity(card.x)
         assert letter.ocr_single_line(main.device.image) == 7
+
+    @image('affinity/gift_counter_skirt.webp')
+    def test_tick_over_bright_background(self, main: Affinity):
+        # 源千代 with four gifts: the tick of the bar is over her belt, its translucent rim changes colour
+        # (12-18 live: the bar was not seen and the card tapped again, the gift not given)
+        assert main.appear(GIFT_CONFIRM)
+        cards = main.gift_cards_read()
+        assert [(c.gift.cn, c.count, c.liked) for c in cards] == [
+            ('手捧花束', 19, True), ('苗鸡玩偶', 15, False), ('满盛果篮', 20, False), ('红宝虫手帕', 19, False)]
+        letter, _, _ = card_quantity(cards[0].x)
+        assert letter.ocr_single_line(main.device.image) == 1
+        assert OCR_GIFTS_LEFT.ocr_single_line(main.device.image) == (9, 1, 10)
+
+
+class TestBrightScene:
+    @image('affinity/gift_panel_bright.webp')
+    def test_panel(self, main: Affinity):
+        # 米蒂: the label over a bright scene (12-18 live: the panel was not seen, the gift not given)
+        assert main.match_white(AFFINITY_CHECK)
+        assert main.is_gift_panel()
+        assert left_of(main) == (10, 0, 10)
+        assert cards_of(main) == [('苗鸡玩偶', 5, True), ('满盛果篮', 10, False), ('红宝虫手帕', 10, False)]
+        assert exp_of(main) == 0
+
+    @image('affinity/page_reward_dot.webp')
+    def test_not_panel(self, main: Affinity):
+        assert not main.is_gift_panel()
+
+    @image('affinity/gift_line.webp')
+    def test_not_panel_line(self, main: Affinity):
+        assert not main.is_gift_panel()
+
+
+class TestRoster:
+    @image('affinity/character_pengpeng.webp')
+    def test_pengpeng(self, main: Affinity):
+        # The name font of 芃芃 reads '梵凡' / '梵芃': she was taken for the avatar and skipped (12-18 live)
+        assert main.character_name() == '芃芃'

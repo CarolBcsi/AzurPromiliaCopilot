@@ -8,7 +8,7 @@ from .classes import AffinityGift, AffinityHero
 AFFINITY_STEPS = (1000, 2000, 3000, 4500, 6000, 7500, 9000, 10500, 12500, 16000)
 # Gifts a character takes a day (game HERO_FAVORABILITY_GIFT_NUM)
 GIFTS_PER_CHARACTER = 10
-# Gifts of all characters a day (game HERO_FAVORABILITY_ALL_GIFT_NUM)
+# game HERO_FAVORABILITY_ALL_GIFT_NUM, no cap of the gifts of a day (12-18: 22 gifts taken)
 GIFTS_PER_DAY = 20
 
 # 苗鸡玩偶

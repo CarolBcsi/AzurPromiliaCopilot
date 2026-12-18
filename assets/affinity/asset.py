@@ -42,18 +42,14 @@ BOND_CHECK = Asset(
         ),
     )
 )
-# Blue tick of the quantity bar above a selected gift card, gives the gifts
+# Blue tick of the quantity bar above a selected gift card (inside its circle, the rim is translucent), gives the gifts
 GIFT_CONFIRM = Asset(
     path=_path_, name='GIFT_CONFIRM',
     search=(300, 500, 1280, 556),
     template=lambda: (
         Template(
-            area=(724, 512, 758, 544), color=(30, 159, 237)
+            area=(731, 518, 751, 538), color=(47, 171, 245)
             # source='~173934_a49_max.webp'
-        ),
-        Template(
-            frame=2, area=(663, 512, 697, 544), color=(37, 162, 240)
-            # source='~173738_a43_card_left.webp'
         ),
     )
 )
@@ -86,6 +82,14 @@ GIFT_PANEL_CHECK = Asset(
         Template(
             area=(1030, 44, 1172, 62), color=(107, 148, 181)
             # source='~173827_a45_lan_gift.webp'
+        ),
+        Template(
+            frame=2, area=(1023, 44, 1165, 62), color=(141, 150, 134)
+            # source='~185028_c02_midi_panel.webp'
+        ),
+        Template(
+            frame=3, area=(1030, 44, 1172, 62), color=(215, 203, 178)
+            # source='~182452_b01_panel.webp'
         ),
     )
 )

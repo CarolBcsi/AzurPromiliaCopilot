@@ -125,7 +125,7 @@ def generate(folder):
         f'AFFINITY_STEPS = {steps!r}\n'
         f'# Gifts a character takes a day (game HERO_FAVORABILITY_GIFT_NUM)\n'
         f'GIFTS_PER_CHARACTER = {int(game["HERO_FAVORABILITY_GIFT_NUM"])}\n'
-        f'# Gifts of all characters a day (game HERO_FAVORABILITY_ALL_GIFT_NUM)\n'
+        f'# game HERO_FAVORABILITY_ALL_GIFT_NUM, no cap of the gifts of a day (12-18: 22 gifts taken)\n'
         f'GIFTS_PER_DAY = {int(game["HERO_FAVORABILITY_ALL_GIFT_NUM"])}\n')
     return content, len(gifts['rows']), len(levels)
 

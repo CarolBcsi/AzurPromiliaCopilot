@@ -2,7 +2,7 @@ from datetime import datetime
 
 from tasks.affinity.keywords import AFFINITY_STEPS, AffinityGift, AffinityHero
 from tasks.affinity.plan import (
-    LEVEL_START, MAX_AFFINITY, HeroState, badge_exp, game_day, gift_goods, level_of, plan_buy, plan_gifts)
+    LEVEL_START, MAX_AFFINITY, HeroState, badge_exp, game_day, game_week, gift_goods, level_of, plan_buy, plan_gifts)
 
 CHIYO, LAN, YUYU, TELALA = 104001, 101014, 101003, 108001
 DOLL, BASKET, FLOWERS, HANKY, TEA, CANDLE = 110001, 110002, 110003, 110004, 110007, 110008
@@ -59,6 +59,10 @@ class TestBadge:
     def test_game_day(self):
         assert game_day(datetime(2026, 12, 18, 3, 59)) == '2026-12-17'
         assert game_day(datetime(2026, 12, 18, 4, 0)) == '2026-12-18'
+        assert game_week(datetime(2026, 12, 18, 18, 0)) == '2026-12-14'
+        # Monday before 04:00 is still the week before
+        assert game_week(datetime(2026, 12, 21, 3, 0)) == '2026-12-14'
+        assert game_week(datetime(2026, 12, 21, 4, 0)) == '2026-12-21'
 
 
 class TestPlanGifts:
@@ -113,3 +117,9 @@ class TestPlanBuy:
     def test_nothing_at_top_level(self):
         goods, caps = plan_buy([HeroState(CHIYO, exp=MAX_AFFINITY, team=1)], {})
         assert goods == [] and caps == {}
+
+    def test_sold_out_this_week(self):
+        heroes = [HeroState(CHIYO, exp=1170, team=1)]
+        goods, _ = plan_buy(heroes, {}, bought={2060203: 20, 2060303: 3})
+        # 手捧花束 at its weekly 20, 特制花草茶 still has 12 of 15
+        assert [g.cn for g in goods] == ['特制花草茶', '桌上游戏组合']
