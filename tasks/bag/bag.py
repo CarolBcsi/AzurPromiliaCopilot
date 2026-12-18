@@ -485,10 +485,14 @@ class BagBox(Planner):
                 continue
         return quantity
 
-    def box_random_exchange(self, choice):
+    def box_random_exchange(self, choice, count):
         """
         A random box that opens on 礼包兑换 (JP 12-18: 未開封の貴重な記憶 on パック交換, 以下の報酬の中からランダムで
         1つ獲得, no option to pick): the quantity, then 兑换.
+
+        Args:
+            choice (Choice):
+            count (int): Boxes to open, the exchange takes 10 at most (JP 12-18)
 
         Returns:
             int: Boxes opened
@@ -503,15 +507,21 @@ class BagBox(Planner):
             logger.warning(f'礼包兑换 of {title!r}, not {choice.box.cn}')
             self.box_select_close()
             return 0
+        maxed = False
         for _ in self.loop(timeout=10):
-            if OCR_BOX_QUANTITY.ocr_single_line(self.device.image) >= choice.count:
+            quantity = OCR_BOX_QUANTITY.ocr_single_line(self.device.image)
+            # MAX stops at the most an exchange takes
+            if quantity >= count or (maxed and quantity > 1):
                 break
-            self.click_interval(BOX_MAX, interval=2)
-        self.ui_ensure_index(choice.count, letter=OCR_BOX_QUANTITY, next_button=BOX_PLUS, prev_button=BOX_MINUS,
-                             skip_first_screenshot=True)
+            if self.click_interval(BOX_MAX, interval=2):
+                maxed = True
         quantity = OCR_BOX_QUANTITY.ocr_single_line(self.device.image)
-        if not 0 < quantity <= choice.count:
-            logger.warning(f'Quantity {quantity} of {choice.count}, open nothing')
+        if quantity > count:
+            self.ui_ensure_index(count, letter=OCR_BOX_QUANTITY, next_button=BOX_PLUS, prev_button=BOX_MINUS,
+                                 skip_first_screenshot=True)
+            quantity = OCR_BOX_QUANTITY.ocr_single_line(self.device.image)
+        if not 0 < quantity <= count:
+            logger.warning(f'Quantity {quantity} of {count}, open nothing')
             self.box_select_close()
             return 0
         logger.info(f'Open {choice.box.cn} x{quantity} on 礼包兑换')
@@ -597,7 +607,13 @@ class BagBox(Planner):
         if state == 'select':
             if choice.item is None:
                 if choice.box.kind == 'random':
-                    return self.box_random_exchange(choice)
+                    # at most 10 an exchange: entered again for the rest
+                    opened = 0
+                    while 1:
+                        done = self.box_random_exchange(choice, choice.count - opened)
+                        opened += done
+                        if not done or opened >= choice.count or self.box_enter(choice.box) != 'select':
+                            return opened
                 self.box_select_close()
                 return 0
             return self.box_select(choice)
