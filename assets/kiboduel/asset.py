@@ -192,6 +192,10 @@ DUEL_GUIDE_ARROW = Asset(
             area=(393, 445, 414, 464), color=(202, 176, 159)
             # source='~g17_b5.webp'
         ),
+        Template(
+            frame=2, area=(454, 424, 475, 443), color=(214, 186, 165)
+            # source='~jp_duel_guide_drag.webp'
+        ),
     )
 )
 # 请拖拽奇波至部署区域进行奇波部署, the guide of a duel lesson asking to drag the card its arrow points at
@@ -201,6 +205,10 @@ DUEL_GUIDE_DRAG = Asset(
         Template(
             area=(478, 166, 798, 190), color=(155, 178, 212)
             # source='~g17_b5.webp'
+        ),
+        Template(
+            lang='jp', area=(407, 165, 864, 189), color=(135, 153, 180)
+            # source='~jp_duel_guide_drag.webp'
         ),
     )
 )

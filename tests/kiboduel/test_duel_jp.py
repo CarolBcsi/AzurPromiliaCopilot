@@ -49,3 +49,11 @@ class TestDuelJP:
         from assets.kiboduel.asset import DUEL_VICTORY, DUEL_VICTORY_EXIT
         assert main.appear(DUEL_VICTORY)
         assert jp_only(main, DUEL_VICTORY_EXIT)
+
+    @image('kiboduel/jp_duel_guide_drag.webp')
+    def test_guide_drag(self, main: KiboDuel):
+        # キボをドラッグして配置エリアに配置してください, the arrow over カメレウス
+        from assets.kiboduel.asset import DUEL_GUIDE_ARROW, DUEL_GUIDE_DRAG
+        assert jp_only(main, DUEL_GUIDE_DRAG)
+        arrows = main.match_multi(DUEL_GUIDE_ARROW, search=None)
+        assert arrows and abs(arrows[0].area[0] - 454) < 10
