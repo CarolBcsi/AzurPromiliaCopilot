@@ -32,6 +32,7 @@ from assets.kibo.catch.asset import (
     CATCH_NOTICE, GET_PET_CHECK, GET_PET_CLOSE, LOCK_BONUS, STARLINK_CHECK, STARLINK_ENTER, STARLINK_EXIT,
     STARLINK_SUCCESS)
 from module.base.button import ClickButton, get_button
+from module.base.words import has_any_word
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.ui import UI
@@ -1145,7 +1146,7 @@ class KiboCatchUI(UI):
             return False
         results = Ocr(OCR_STARLINK_TOAST_AREA, name='OCR_STARLINK_TOAST').detect_and_ocr(image)
         text = ''.join(r.ocr_text.replace(' ', '') for r in results)
-        if any(token in text for token in BOX_FULL_KEYWORDS):
+        if has_any_word(text, *BOX_FULL_KEYWORDS):
             logger.warning(f'奇波小屋已满，停止星结（不会自动放生）: {text}')
             return True
         return False

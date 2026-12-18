@@ -283,3 +283,11 @@ if __name__ == '__main__':
     entry = ModEntry.create(__file__, uppath=3)
     logger.info(f'ModEntry: {entry.data}')
     Generator(entry).generate()
+    # names of the task steps for the 当前运行 card of the GUI
+    from alasio.ext import env
+    from alasio.git.stage.gitadd import GitAdd
+    from module.base.steps import INDEX_FILE, write_step_index
+    if write_step_index():
+        logger.info(f'Write file {INDEX_FILE}')
+        with GitAdd(env.PROJECT_ROOT) as gitadd:
+            gitadd.stage_add(str(INDEX_FILE))

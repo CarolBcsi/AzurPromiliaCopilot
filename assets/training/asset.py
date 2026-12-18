@@ -54,6 +54,10 @@ TRAINING_GO = Asset(
             area=(937, 563, 1016, 582), color=(156, 152, 148)
             # source='~t_open.webp'
         ),
+        Template(
+            lang='jp', area=(945, 564, 1008, 585), color=(148, 143, 138)
+            # source='~jp_training_hero.webp'
+        ),
     )
 )
 # The CLEAR ribbon under the name of a 角色训练 card, the lesson finished
@@ -94,6 +98,10 @@ TRAINING_TAB_BATTLE = Asset(
             area=(596, 662, 686, 694), color=(219, 200, 166)
             # source='~t_tab2.webp'
         ),
+        Template(
+            lang='jp', area=(596, 686, 676, 712), color=(247, 231, 191)
+            # source='~jp_training_battle.webp'
+        ),
     )
 )
 # 角色训练 tab selected (the yellow brush behind it)
@@ -103,6 +111,10 @@ TRAINING_TAB_HERO = Asset(
         Template(
             area=(296, 662, 392, 694), color=(218, 201, 169)
             # source='~t_open.webp'
+        ),
+        Template(
+            lang='jp', area=(270, 686, 350, 712), color=(248, 239, 210)
+            # source='~jp_training_hero.webp'
         ),
     )
 )

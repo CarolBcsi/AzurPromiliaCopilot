@@ -76,6 +76,9 @@ MAP_ROW_TOP = 113
 MAP_ROW_PITCH = 60.5
 MAP_ROWS = 9
 OCR_DUEL_MAP = Ocr((190, 110, 285, 670), name='OCR_DUEL_MAP')
+# A spot of the map right of the duelist list (9 rows reach y 657): a tap there closes the panel of the duelist
+# selected (JP 12-18)
+DUEL_MAP_BLANK = ClickButton((300, 655, 330, 685), name='DUEL_MAP_BLANK')
 
 
 def map_name_area(index):
@@ -628,6 +631,14 @@ class KiboDuelUI(WorldInteract):
         logger.warning('Duel map list not read')
         return 0, []
 
+    def duel_map_deselect(self):
+        """
+        One try to close the panel of the duelist selected: the back key (CN), a tap on the map beside the list
+        (JP 1.0.0 ignores the back key on the duel map, a tap on the map closes the panel)
+        """
+        self.device.key_back()
+        self.device.click(DUEL_MAP_BLANK)
+
     def duel_map_leave(self):
         """
         The return arrow of the map shows only while no duelist is selected: the panel goes with the back key.
@@ -643,7 +654,7 @@ class KiboDuelUI(WorldInteract):
             if not self.appear(DUEL_REGION_CHECK) and self.appear_then_click(MENU_BACK, interval=3):
                 continue
             if back.reached():
-                self.device.key_back()
+                self.duel_map_deselect()
                 back.reset()
         self.ui_goto_main()
 
@@ -712,7 +723,7 @@ class KiboDuelUI(WorldInteract):
             if self.appear(MENU_BACK) and not self.appear(DUEL_REGION_CHECK):
                 return True
             if back.reached():
-                self.device.key_back()
+                self.duel_map_deselect()
                 back.reset()
         return False
 

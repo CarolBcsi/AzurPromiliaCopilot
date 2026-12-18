@@ -20,6 +20,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
+from module.base.lang import game_lang
 from tasks.kibo.keywords import KiboDna, KiboSpecies, KiboStarSoul
 from tasks.kibo_planner import catalog
 from tasks.kibo_planner.grow_executor import default_gold_genes
@@ -91,8 +92,9 @@ def species_by_name(text: str) -> Optional[KiboSpecies]:
     if not text:
         return None
     by_name = {}
+    lang = game_lang()
     for s in sorted(KiboSpecies.instances.values(), key=lambda s: s.id):
-        by_name.setdefault(s.cn, s)
+        by_name.setdefault(s.text(lang), s)
     if text in by_name:
         return by_name[text]
     near = [n for n in by_name if len(n) == len(text) and sum(a != b for a, b in zip(text, n)) <= 1]
@@ -189,6 +191,11 @@ Factors
 FACTOR_QUOTE = re.compile(r'[「『\[](.+?)[」』\]]')
 
 
+def dna_text(dna, lang):
+    """The name of a factor in a language, its dot as · (勇敢・普通 of the JP client too)"""
+    return dna.text(lang).replace('・', '·')
+
+
 def dna_by_name(text: str) -> Optional[KiboDna]:
     """A factor as the game writes it (好胜·优良, 伺机而动), OCR dots normalised."""
     text = (text or '').strip().replace(' ', '')
@@ -196,12 +203,14 @@ def dna_by_name(text: str) -> Optional[KiboDna]:
         text = text.replace(dot, '·')
     if not text:
         return None
+    lang = game_lang()
     for dna in KiboDna.instances.values():
-        if dna.cn == text:
+        if dna_text(dna, lang) == text:
             return dna
     # The dot of 机敏·普通 read as nothing
     for dna in KiboDna.instances.values():
-        if '·' in dna.cn and dna.cn.replace('·', '') == text:
+        name = dna_text(dna, lang)
+        if '·' in name and name.replace('·', '') == text:
             return dna
     return None
 
