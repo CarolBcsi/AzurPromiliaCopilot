@@ -1342,12 +1342,15 @@ class AbyssUI(Combat):
 
     # (first preset, second preset) of the two teams TeamSet planned for this run, None before
     abyss_pair = None
+    # The planned pair was put on a stage in this run
+    abyss_pair_applied = False
 
     def abyss_teams_fill_auto(self, stage, skip_first_screenshot=True):
         """
         The two teams of a stage of two teams, from the presets TeamSet planned (TeamSet.team_two: the active squad
-        and the combat preset with nobody in common). Teams already set are kept; while one of them is empty both
-        are set again, a team carried over from another stage may share members with the planned one.
+        and the combat preset with nobody in common). The first stage of a run sets both (the squads grow and change,
+        a team carried over from another stage may share members with the planned one); later stages of the run keep
+        what they carry, unless a team is empty.
 
         Returns:
             bool: If both teams have members
@@ -1360,7 +1363,7 @@ class AbyssUI(Combat):
             self.device.screenshot()
         empty = [self.abyss_team_empty_count(team_index=i, teams=stage.teams) for i in (1, 2)]
         logger.attr('AbyssTeamsEmpty', empty)
-        if max(empty) < 3:
+        if max(empty) < 3 and self.abyss_pair_applied:
             logger.info(f'{stage.cn}: both teams set, kept')
             return True
         if self.abyss_pair is None:
@@ -1369,6 +1372,7 @@ class AbyssUI(Combat):
         for team_index, preset in enumerate(self.abyss_pair, start=1):
             if not self.abyss_team_fill(preset=preset, team_index=team_index, teams=stage.teams, force=True):
                 return False
+        self.abyss_pair_applied = True
         return True
 
     def abyss_pair_plan(self):

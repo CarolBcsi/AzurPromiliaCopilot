@@ -212,11 +212,15 @@ class TestDualTeamSetup:
         abyss.abyss_pair = (4, 3)
         assert abyss.abyss_teams_fill(stage2) is True
         assert calls == [(4, 1, True), (3, 2, True)]
-        # Both set: kept
+        # Both set, the pair already applied in this run: kept
         calls.clear()
         empty[2] = 0
         assert abyss.abyss_teams_fill(stage2) is True
         assert calls == []
+        # A new run sets both on its first stage, even when both have members
+        abyss.abyss_pair_applied = False
+        assert abyss.abyss_teams_fill(stage2) is True
+        assert calls == [(4, 1, True), (3, 2, True)]
 
     def test_dual_team_fills_preset_and_second_preset_only_when_empty(self, monkeypatch):
         abyss = self._make_abyss()
