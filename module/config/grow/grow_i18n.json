@@ -6134,5 +6134,59 @@
         }
       }
     }
+  },
+  "Affinity": {
+    "_info": {
+      "zh-CN": {
+        "name": "角色好感",
+        "help": "每天把背包里的礼物送给喜欢它的角色（每人每天 10 个）：当前队伍优先，其余角色好感低的优先（下一级奖励最便宜）；好感等级奖励（尤尼、星脉结晶）自动领取。不喜欢的礼物不送，留给喜欢它的角色。"
+      },
+      "en-US": {
+        "name": "Character Affinity",
+        "help": "Gives the gifts of the bag every day to the characters who like them (10 a character a day): the current team first, then the lowest affinity (the cheapest next reward). Claims the affinity level rewards (Uni, crystals). A gift is never given to a character who does not like it."
+      }
+    },
+    "Buy": {
+      "zh-CN": {
+        "name": "购买礼物",
+        "help": "在闪亮奇珍-礼物用闪亮的硬币买角色喜欢的礼物，每点好感最便宜的先买（1000 硬币的礼物），只买还没满级的已有角色喜欢的。不花秘虹晶。"
+      },
+      "en-US": {
+        "name": "Buy gifts",
+        "help": "Buys the gifts the characters like at Shiny Treasures - Gifts with Shiny Coins, the least coins per affinity point first (the 1000-coin gifts), only for owned characters below level 10. Never spends premium currency."
+      }
+    },
+    "WeeklySpend": {
+      "zh-CN": {
+        "name": "每周礼物预算",
+        "help": "每周最多花在礼物上的闪亮的硬币。80000 = 四种 1000 硬币的礼物各 20 个。"
+      },
+      "en-US": {
+        "name": "Weekly gift budget",
+        "help": "Shiny Coins spent on gifts a week at most. 80000 buys 20 of each of the four 1000-coin gifts."
+      }
+    },
+    "CoinReserve": {
+      "zh-CN": {
+        "name": "保留硬币",
+        "help": "买礼物后至少保留的闪亮的硬币，另外还保留闪亮奇珍自己的保留量和本周剩余预算。"
+      },
+      "en-US": {
+        "name": "Coin reserve",
+        "help": "Shiny Coins kept after buying gifts, on top of what Shiny Treasures keeps (its reserve and the rest of its weekly budget)."
+      }
+    }
+  },
+  "AffinitySpent": {
+    "_info": {
+      "zh-CN": {
+        "name": "本周礼物花费",
+        "help": "本周买礼物花掉的闪亮的硬币"
+      },
+      "en-US": {
+        "name": "Gift coins this week",
+        "help": "Shiny Coins spent on gifts this week"
+      }
+    }
   }
 }

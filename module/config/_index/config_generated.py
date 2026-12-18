@@ -241,6 +241,11 @@ class ConfigGenerated(AlasioConfigBase):
     KiboPlannerSlot4: "grow.KiboPlannerSlot4"
     KiboPlannerSlot5: "grow.KiboPlannerSlot5"
 
+    # ----- Affinity -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    Affinity: "grow.Affinity"
+    AffinitySpent: "grow.AffinitySpent"
+
     """
     ========== nav: shop ==========
     """

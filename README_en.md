@@ -44,6 +44,7 @@ APC starts the game, restarts it after the 04:00 reset to claim the monthly card
 - **Growth planner**: works out what your characters still need and how many days of farming that is; Daily Commissions picks stages by it (read-only, spends nothing).
 - **Gift boxes**: random and fixed packs are opened; selector boxes stay closed by default, set them to "by plan" and they pick what your teams need.
 - **Growth**: one level-up a day for the activity task, and raises the team to the level cap; spends materials and currency, off by default.
+- **Affinity**: claims affinity rewards daily and gives each character the gifts they like, buying more with shiny coins when needed.
 
 **Kibo**
 

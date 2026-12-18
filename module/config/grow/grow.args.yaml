@@ -385,3 +385,27 @@ KiboPlannerSlot5:
     RouteSource:
       value: auto
       option: [ auto, boss_only, wild_only, egg_only, all ]
+
+# ----- Affinity (tasks/affinity) -----
+# 角色好感: the gifts of the bag to the characters who like them (the team first, then the lowest affinity), the level
+# rewards claimed; gifts bought at 闪亮奇珍 - 礼物 with 闪亮的硬币, the cheapest affinity first
+Affinity:
+  args:
+    Buy: true
+    # 闪亮的硬币 spent on gifts a week at most: 80000 buys the four cheap gifts (1000 each, 20 a week of each)
+    WeeklySpend:
+      value: 80000
+      range: 0~9999999
+    # Kept on top of what 闪亮奇珍 keeps for itself (ShopShiny.CoinReserve and the rest of its weekly budget)
+    CoinReserve:
+      value: 100000
+      range: 0~99999999
+
+# 闪亮的硬币 spent on gifts this week, at most Affinity.WeeklySpend
+AffinitySpent:
+  parent: DashboardAmount
+  dashboard_color: "#f29bb8"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"

@@ -489,6 +489,13 @@
         "zh-CN": "自定义奇波 5",
         "en-US": "Custom Kibo 5"
       }
+    },
+    "card-Affinity-Affinity": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "角色好感",
+        "en-US": "Character Affinity"
+      }
     }
   },
   "shop": {
