@@ -1,6 +1,6 @@
 Now running card on the overview, step names, Steps log filter (APC issue #52)
 
-Applies on top of 0022-frontend-window-overview-logs and 0023-frontend-keep-log-following (APC PR #56):
+Applies on top of 0022-frontend-window-overview-logs and 0023-frontend-keep-log-following (by helenananaa, APC PR #56):
 the Steps filter is one more filter of the virtualized log list.
 
 Players could not tell what the scheduler is doing from the log panel. The overview gets a
@@ -442,7 +442,7 @@ index d73210d..424b112 100644
 -<LogDisplay data={logClient.data} class={className} />
 +<LogDisplay data={logClient.data} {taskName} {stepName} class={className} />
 diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
-index 764d375..c20f6e3 100644
+index 0981342..31b8ad4 100644
 --- a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
 +++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
 @@ -14,19 +14,28 @@
@@ -516,7 +516,7 @@ index 764d375..c20f6e3 100644
      return allLogs.filter((item) => {
        if (levelFilter === "warn" && item.l !== "WARNING" && item.l !== "ERROR" && item.l !== "CRITICAL") {
          return false;
-@@ -258,6 +299,17 @@
+@@ -268,6 +309,17 @@
          >
            {t.Overview.LogFilterAll()}
          </button>
@@ -535,7 +535,7 @@ index 764d375..c20f6e3 100644
            type="button"
            data-slot="log-filter-warn"
 diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
-index 266919d..5ef955e 100644
+index fc24c40..88305cc 100644
 --- a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
 +++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
 @@ -23,7 +23,9 @@
@@ -548,7 +548,7 @@ index 266919d..5ef955e 100644
  import type { LogDataProps } from "./types";
  
  /**
-@@ -634,3 +636,81 @@ describe("TestLogWindow", () => {
+@@ -656,3 +658,81 @@ describe("TestLogWindow", () => {
      expect(list.textContent).not.toContain("line 499.0");
    });
  });
