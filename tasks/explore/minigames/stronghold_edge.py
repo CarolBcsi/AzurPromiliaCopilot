@@ -428,6 +428,29 @@ class _NestGuard:
         return False
 
 
+def plain_bout(ui, spec, timeout, provoke=False):
+    """
+    The plain field fight of a stronghold bout. A special kibo near ends it at once, not after FieldCombat's steps
+    away (runner.field_special_kibo while _mg_provoked).
+
+    Returns:
+        str: field_fight's result, 'avoid' on a special kibo
+    """
+    from tasks.explore.minigames.camp_boundary import PursuitStopped
+
+    previous = getattr(ui, '_mg_provoked', False)
+    ui._mg_provoked = True
+    try:
+        return ui.field_fight(provoke=provoke, timeout=timeout, shiny_action='abort')
+    except PursuitStopped as exc:
+        ui.control_release()
+        ui.device.screenshot_interval_set()
+        logger.info(f'T29 pl={spec.id}: stopping the bout, {exc}')
+        return exc.result
+    finally:
+        ui._mg_provoked = previous
+
+
 def guard_bout(ui, spec, timeout, provoke=False):
     """
     Leave other sites unchanged. The normal field controller retains all of its own protections.
@@ -464,7 +487,7 @@ def guard_bout(ui, spec, timeout, provoke=False):
         # watch stopped the encounter ('insufficient room', 'guard left the upper shelf'). Those limits came from a
         # weaker squad's lost fights; the visit only runs once the squad matches the guards (stronghold._team_short).
         # The plain fight, with the stronghold loop's spawn distance, range and plate checks between bouts
-        return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
+        return plain_bout(ui, spec, timeout)
     walk = _walk(ui, spec)
     if walk is None or getattr(ui, '_mg_camp_pursuit', None) is not None:
         return FAILED

@@ -27,3 +27,21 @@ def test_other_sites_and_no_time_do_not_fight():
     assert bank.island_bout(ui, minigame_spec(11025), 24.) == FAILED
     assert bank.island_bout(ui, minigame_spec(11024), 0.) == FAILED
     ui.field_fight.assert_not_called()
+
+
+def test_a_special_kibo_ends_the_bout_at_once():
+    # The plain bout runs under _mg_provoked: runner.field_special_kibo raises at the first sight of a special kibo.
+    from tasks.explore.minigames.camp_boundary import PursuitStopped
+
+    ui = Mock()
+    ui._mg_provoked = False
+    seen = []
+
+    def fight(**kwargs):
+        seen.append(ui._mg_provoked)
+        raise PursuitStopped('special kibo near the provoked bout', 'avoid')
+
+    ui.field_fight.side_effect = fight
+    assert bank.island_bout(ui, minigame_spec(11024), 24., provoke=True) == 'avoid'
+    assert seen == [True] and ui._mg_provoked is False
+    ui.control_release.assert_called()

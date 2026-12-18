@@ -175,14 +175,14 @@ def island_bout(ui, spec, timeout, provoke=False):
     Args:
         provoke (bool): Lock on to and attack the hovering guards to start the bout (stronghold_provoke.py)
     """
+    from tasks.explore.minigames.stronghold_edge import plain_bout
+
     if spec.id != 11024 or not timeout > 0.:
         return FAILED
-    if provoke:
-        return ui.field_fight(provoke=True, timeout=timeout, shiny_action='abort')
     # A stale combo must not start FieldCombat's idle search after 8 s
-    if not (ui.is_field_combat() or ui.is_combo()):
+    if not provoke and not (ui.is_field_combat() or ui.is_combo()):
         timeout = min(timeout, FIELD_ENGAGE - 1.)
-    return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
+    return plain_bout(ui, spec, timeout, provoke=provoke)
 
 
 def _blurred_treasure(ui, image):
