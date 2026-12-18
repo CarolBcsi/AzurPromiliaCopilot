@@ -24,6 +24,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.combat.finish.asset import DEFEAT_CHECK
 from assets.story.quest.asset import QUEST_TRACK_TARGET
 from assets.trial.asset import TRIAL_AUTO_EXIT
+from module.base.lang import game_lang
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
@@ -167,7 +168,7 @@ class WorldTrial(TrialFight, World, MapLevel, WorldInteract, GrowCharacter):
         logger.hr(f'Track {quest.cn}', level=2)
         self.ui_ensure(page_quest)
         QUEST_TAB.set('side', main=self)
-        name = normalize(quest.cn)
+        name = normalize(quest.text(game_lang()))
 
         def find():
             for result in OCR_SIDE_QUESTS.detect_and_ocr(self.device.image):

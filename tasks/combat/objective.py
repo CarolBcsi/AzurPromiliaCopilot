@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from alasio.logger import logger
 
 from assets.combat.objective.asset import OBJECTIVE_CHECK
+from module.base.lang import game_lang
+from module.base.words import has_word
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.combat.keywords import DungeonObjective
@@ -35,6 +37,8 @@ OBJECTIVE_READ_REACT = 6.0
 # The first characters of a line that name its step
 STEP_CHARS = 10
 PROGRESS = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
+# The number fields of a words row, {1}/{2} or {3}
+FIELDS = re.compile(r'\{\d+\}\s*[/／]\s*\{\d+\}|\{\d+\}')
 # Holds and taps of the moves of 角色训练 (live 12-18): a guard held past its 3 s, a held attack released at its flash,
 # a third attack held, a whole attack chain, the taps of a follow-up in its timing
 HOLD_GUARD = 3600
@@ -83,6 +87,17 @@ class Objective:
             return self.keyword.key
         return normalize(self.text)[:STEP_CHARS]
 
+    @property
+    def words(self):
+        """
+        Returns:
+            str: The CN words of the step, what objective_action reads: a line of the JP client reads as the CN text
+                of its words row, a CN line (or one the table does not have) as read
+        """
+        if self.keyword is not None and game_lang() != 'cn':
+            return FIELDS.sub('', self.keyword.cn).strip()
+        return self.text
+
     def same(self, other):
         # The count of the total is not compared: an enemy's Lv.20 read into it gives 0/120 (live 12-18)
         return other is not None and self.step == other.step and self.done == other.done
@@ -112,12 +127,16 @@ def match_objective(text):
         DungeonObjective | None: The words row of a line, None for a text the table does not have
     """
     flat = normalize(text)
+    lang = game_lang()
+    found = []
     for keyword in DungeonObjective.instances.values():
         if not keyword.cn:
             continue
-        if keyword.pattern('cn').search(text) or keyword.pattern('cn').search(flat):
-            return keyword
-    return None
+        pattern = keyword.pattern(lang)
+        if pattern.search(text) or pattern.search(flat):
+            found.append(keyword)
+    # A short row inside a longer line (击败当前敌人) gives way to the row of the whole line
+    return max(found, key=lambda k: len(k.text(lang)), default=None)
 
 
 def read_objective(image):
@@ -131,7 +150,7 @@ def read_objective(image):
     if not PROGRESS.search(text):
         # A long goal wraps, its progress on the second line (敌人攻击时，在恰当的时机进行闪避，触 / 发完美闪避 0/1)
         more = OCR_OBJECTIVE_NEXT.ocr_single_line(image).strip()
-        if more and '重新观看' not in more:
+        if more and not has_word(more, '重新观看'):
             text = text + more
     progress = PROGRESS.search(text)
     done, total = (int(progress.group(1)), int(progress.group(2))) if progress else (0, 0)
@@ -247,7 +266,7 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         now = time.time()
         every = OBJECTIVE_READ_EVERY
         if self.objective is not None:
-            action = objective_action(self.objective.text)
+            action = objective_action(self.objective.words)
             if action is not None and action.move == 'react':
                 # Waiting for a wind-up: a read of the line takes 0.3-1 s, the ring shows for ~0.5 s
                 every = OBJECTIVE_READ_REACT
@@ -282,7 +301,7 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
             str: The move done, '' if the step asks for none (the caller fights)
         """
         objective = self.objective_update()
-        action = objective_action(objective.text) if objective is not None else None
+        action = objective_action(objective.words) if objective is not None else None
         if action is None or action.move != 'walk':
             if self._objective_walking:
                 self.marker_walk_release()
@@ -304,7 +323,7 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
                 done = self.tech_react_window(action.arg)
             else:
                 done = self.tech_react(action.arg)
-            if done and '反击' in objective.text:
+            if done and '反击' in objective.words:
                 # 触发完美闪避后，按攻击键进行极限反击 / 触发完美招架后，按攻击键进行反击: the attack right after
                 self.tech_chain(taps=2)
             if action.arg in ('dodge', 'parry'):

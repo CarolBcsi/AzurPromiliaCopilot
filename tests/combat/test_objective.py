@@ -53,6 +53,38 @@ class TestObjectiveWords:
             assert (action.move, action.arg) == (move, arg), text
             assert match_objective(text) is not None, text
 
+    def test_jp_lines_read_as_their_cn_row(self):
+        # A line of the JP client is matched to its words row in JP and classified by the row's CN words
+        from module.base.lang import set_game_lang
+        from tasks.combat.keywords import DungeonObjective
+        from tasks.combat.objective import FIELDS, Objective
+        set_game_lang('jp')
+        try:
+            checked = 0
+            for keyword in DungeonObjective.instances.values():
+                if not keyword.jp or keyword.jp == keyword.cn or '{0}/{1}' not in keyword.jp:
+                    continue
+                line = keyword.jp.replace('{0}/{1}', '0/1')
+                if FIELDS.search(line):
+                    continue
+                found = match_objective(line)
+                assert found is not None, line
+                objective = Objective(text=line, keyword=found)
+                cn = objective_action(keyword.cn.replace('{0}/{1}', '0/1'))
+                jp = objective_action(objective.words)
+                assert (cn and (cn.move, cn.arg)) == (jp and (jp.move, jp.arg)), line
+                checked += 1
+            assert checked >= 20
+            # 切换角色，施放入场型星携技 on the JP client (dungeon_show_86)
+            found = match_objective('キャラクターを切り替え、星閃スキル・登場を発動する 0/1')
+            assert found is not None and found.key == 'dungeon_show_86'
+            assert objective_action(Objective(text='', keyword=found).words).move == 'switch'
+            # In the CN client the line is read as it is
+            set_game_lang('cn')
+            assert match_objective('キャラクターを切り替え、星閃スキル・登場を発動する 0/1') is None
+        finally:
+            set_game_lang('cn')
+
     def test_plain_fight(self):
         assert objective_action('击败敌人波次 0/2') is None
         assert objective_action('试试让雷属性的米蒂攻击冰属性的霜刃狼 0/1') is None

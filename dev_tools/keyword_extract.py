@@ -613,8 +613,13 @@ class Generator:
         for row in sorted(self.optional('dungeon_objectives'), key=lambda r: _int(r['id'].rsplit('_', 1)[-1])):
             key = row['id']
             ident = zlib.crc32(key.encode('utf-8')) & 0x7FFFFFFF
+            texts = self.data.texts(row)
+            if not texts['jp']:
+                # The words rows of the two clients do not share row ids, the projection joins no JP text to them;
+                # words_jp.json pairs the texts of the two words tables by their title
+                texts['jp'] = words_jp().get(texts['cn'], [''])[0]
             objective.add('DungeonObjective', f'DungeonObjective_{key}', id=ident, name=f'DungeonObjective_{key}',
-                          **self.data.texts(row), key=key)
+                          **texts, key=key)
         self.finish('combat', [kit, *modules, special, element, objective])
 
     def gen_training(self):
@@ -1843,6 +1848,20 @@ def write(files, root=ROOT, check=False):
                 if not check:
                     os.remove(os.path.join(root, path))
     return changed
+
+
+_WORDS_JP = {}
+
+
+def words_jp():
+    """
+    Returns:
+        dict[str, list[str]]: CN text -> JP texts of the game's words (module/base/words_jp.json)
+    """
+    if not _WORDS_JP:
+        with open(os.path.join(ROOT, 'module/base/words_jp.json'), encoding='utf-8') as f:
+            _WORDS_JP.update(json.load(f))
+    return _WORDS_JP
 
 
 def main(argv=None):

@@ -21,6 +21,7 @@ from assets.combat.finish.asset import DEFEAT_CHECK
 from assets.training.asset import (
     TRAINING_CARD_CLEAR, TRAINING_GO, TRAINING_HERO_CLEAR, TRAINING_START, TRAINING_TAB_BATTLE, TRAINING_TAB_HERO)
 from module.base.button import ClickButton, get_button
+from module.base.lang import game_lang
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
@@ -82,7 +83,7 @@ def match_hero_name(text, candidates):
         return None
     best, best_ratio = None, 0.
     for lesson in candidates:
-        ratio = SequenceMatcher(None, text, normalize(lesson.cn)).ratio()
+        ratio = SequenceMatcher(None, text, normalize(lesson.text(game_lang()))).ratio()
         if ratio > best_ratio:
             best, best_ratio = lesson, ratio
     return best if best_ratio >= HERO_NAME_RATIO else None
@@ -139,7 +140,7 @@ class TrainingFight(ObjectiveFight, Combat):
         if self.handle_guide_card():
             return True
         # 结束教程 at the end asks 确定退出副本? (live 12-17), the lesson is finished by then
-        if self.objective is not None and '完成教程' in self.objective.text and self.handle_popup_confirm():
+        if self.objective is not None and '完成教程' in self.objective.words and self.handle_popup_confirm():
             logger.info('Lesson finished, leave it')
             return True
         return False
@@ -219,7 +220,7 @@ class Training(TrainingFight):
             if len(text) < 2:
                 continue
             for lesson in candidates:
-                if lesson in out or text not in normalize(lesson.cn):
+                if lesson in out or text not in normalize(lesson.text(game_lang())):
                     continue
                 x1, y1, x2, y2 = result.box
                 cx, cy = (x1 + x2) // 2, (y1 + y2) // 2 + CARD_DY
