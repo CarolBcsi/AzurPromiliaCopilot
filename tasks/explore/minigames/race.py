@@ -398,6 +398,52 @@ def _stalled_sign(ui, spec, course):
     return None
 
 
+def _sign_layers(ui, spec, course):
+    """
+    Walk-mesh heights under the sign, lowest first, when the sign stands on the upper of two layers
+    at least 8 m apart. Else None.
+    """
+    nav_walk = getattr(ui, 'nav_walk', None)
+    if not callable(nav_walk):
+        return None
+    walk = nav_walk(spec.plane)
+    mesh = getattr(walk, 'mesh', None)
+    if mesh is None:
+        return None
+    point = course.entrance[:2]
+    heights = sorted(float(mesh.height(t, point)) for t in mesh.candidates(point, radius=2.0)
+                     if mesh.contains(t, point))
+    if len(heights) < 2 or abs(heights[-1] - course.entrance[2]) > 1.5 or heights[-1] - heights[0] < 8.:
+        return None
+    return heights
+
+
+def _climb_to_sign(ui, spec, course):
+    """
+    PL10117 05:47:51-48:10: the sign stands on a ledge at 234.6 m over a 188 m floor. The route stop is
+    on the floor, the short flight to the sign "drop-landed" at once without climbing, and the rider
+    stood under the ledge with no row. Earlier visits met the row up on the ledge. With no row and the
+    sign over a lower layer, take off, climb past the ledge and fly onto the sign from above.
+
+    Returns:
+        bool: If the rider was put back at the sign from above
+    """
+    if spec.forbid_fly or getattr(ui, '_mg_sign_climbed', None) == spec.id:
+        return False
+    heights = _sign_layers(ui, spec, course)
+    if heights is None:
+        return False
+    ui._mg_sign_climbed = spec.id
+    climb = heights[-1] - heights[0] + 4.
+    logger.info(f'T02 pl={spec.id}: no row, the sign is on the {heights[-1]:.1f} m layer over {heights[0]:.1f} m, '
+                f'climbing {climb:.0f} m onto it')
+    if not ui.fly_takeoff(climb_s=climb / 6.5):
+        return False
+    ui._goto_fly(Waypoint(course.entrance[:2], threshold=1.2, height=course.entrance[2], precise=True), end=True)
+    ui._mg_dismount()
+    return ui._mg_move_to(spec.plane, course.entrance, threshold=1.15, speed='walk', allow_fly=False, timeout=7.)
+
+
 def _sign_fight(ui, spec):
     """
     PL12061 19:37:59-38:04: ordinary enemies engaged by the sign, the walk to it kept running from them
@@ -454,6 +500,10 @@ def _start(ui, spec, course):
                 if not retry:
                     return False
                 trigger = '坐骑挑战'
+            elif _climb_to_sign(ui, spec, course):
+                ui._mg_face_nearby(course.entrance)
+                if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat():
+                    trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.5)
             else:
                 # PL10039: the only visible row was a shrub at 1.76 m. Recheck
                 # from the sign itself before leaving, without any camera drags.
@@ -891,6 +941,7 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     pending = pending_finish(ui, spec)
     if pending:
         return resume_finish(ui, spec, pending)
+    ui._mg_sign_climbed = None
     started = _start(ui, spec, course)
     if not started and _sign_fight(ui, spec):
         started = _start(ui, spec, course)

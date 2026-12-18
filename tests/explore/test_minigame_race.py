@@ -1110,3 +1110,15 @@ def test_t02_drawer_medals_with_the_tick_of_a_won_tier():
     only_silver[331 - 20:331 + 40, 790:880] = crop[331 - 20 - 270:331 + 40 - 270]
     assert not race._medal(only_silver, MG_DRAWER_GOLD)
     assert not race._medal(np.full((720, 1280, 3), 235, np.uint8), MG_DRAWER_SILVER)
+
+
+def test_t02_sign_over_a_lower_layer_is_climbed_to():
+    # PL10117 05:47:51-48:10: the sign is on a 234.6 m ledge over the 188 m floor where the rider landed
+    from tasks.map.route.walk import load_walk
+
+    ui = SimpleNamespace(nav_walk=load_walk)
+    spec = minigame_spec(10117)
+    heights = race._sign_layers(ui, spec, race.Course.from_spec(spec))
+    assert heights is not None and heights[0] < 190. and abs(heights[-1] - 234.6) < .5
+    spec = minigame_spec(20039)
+    assert race._sign_layers(ui, spec, race.Course.from_spec(spec)) is None
