@@ -40,6 +40,7 @@ PROGRESS = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
 HOLD_GUARD = 3600
 HOLD_FLASH = 1600
 HOLD_KEEP = 2500
+HOLD_THROW = 1800
 CHAIN_FULL = 9
 FOLLOWUP_TAPS = 5
 FOLLOWUP_GAP = 550
@@ -53,6 +54,7 @@ MOVE_EVERY = {
     'heavy': 2.5,
     'charge': 4.5,
     'chain': 3.0,
+    'move_chain': 3.5,
     'kibo': 2.0,
     # A dodge / parry without a flash read: every second, the enemy swings every 2-3 s
     'react_dodge': 1.0,
@@ -171,6 +173,12 @@ def objective_action(text):
         found = re.search(r'切换(?:至)?([一-龥]{2,4}?)[，,并]', text)
         name = found.group(1) if found and found.group(1) not in ('角色',) else None
         return ObjectiveAction('switch', name)
+    if '被敌方命中' in text:
+        # 「意志」效果存在期间，被敌方命中，自动触发1次精准防御 (莉莉): stand in the enemy's way, it hits her
+        return ObjectiveAction('take_hit')
+    if '方向键' in text and '攻击' in text:
+        # 按住任意方向键并连按攻击键，施放普攻连段中的移动射击 (西芙莉雅): walking and attacking at once
+        return ObjectiveAction('move_chain', hold=CHAIN_FULL)
     if '闪避' in text:
         return ObjectiveAction('react', 'dodge')
     if '防御姿态' in text and '持续' in text:
@@ -190,6 +198,9 @@ def objective_action(text):
     if '普攻第三段时' in text and '长按' in text:
         # 施放普攻第三段时，长按攻击键并保持 (艾妮丝): the third attack held
         return ObjectiveAction('heavy', 2, hold=HOLD_KEEP, skill_first=skill_first)
+    if '投枪' in text:
+        # 已获得「勇毅」效果时，长按攻击键触发1次投枪攻击 (夏儿): a long hold
+        return ObjectiveAction('heavy', 0, hold=HOLD_THROW)
     if '重击' in text or text.endswith('长按') or '长按攻击键' in text:
         # A line wrapped after 长按 (普攻最后一段、星鸣技、星决技后，长按 / 攻击键，施放特殊重击, live 12-18)
         return ObjectiveAction('heavy', _after(text), skill_first=skill_first)
@@ -202,6 +213,10 @@ def objective_action(text):
         return ObjectiveAction('skill')
     if '连按' in text or '普攻连段' in text or '普攻最后一段' in text or '完整的' in text:
         return ObjectiveAction('chain', hold=CHAIN_FULL)
+    found = re.search(r'普攻第([一二三四五六])段', text)
+    if found:
+        # 获得火印记后，施放普攻第五段，消耗火印记 (忒拉拉): the chain to that attack
+        return ObjectiveAction('chain', hold=CN_DIGITS[found.group(1)])
     return None
 
 
@@ -278,6 +293,12 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
         if move == 'walk':
             self._objective_walking = True
             return f'walk:{self.marker_walk_step()}'
+        if move == 'take_hit':
+            # Close to the enemy, no move of her own but a hit now and then to keep it at her
+            if self._objective_due('engage'):
+                self.tech_chain(taps=1)
+                return 'engage'
+            return 'wait'
         if move == 'react':
             done = self.tech_react(action.arg)
             if done and '反击' in objective.text:
@@ -321,6 +342,8 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
                 self.tech_charge(after=action.arg or 0)
         elif move == 'chain':
             self.tech_chain(taps=action.hold or 6, gap_ms=action.gap or None)
+        elif move == 'move_chain':
+            self.tech_move_chain(taps=action.hold or 6)
         logger.info(f'Objective move: {move}{"" if action.arg is None else f" {action.arg}"}')
         return move
 

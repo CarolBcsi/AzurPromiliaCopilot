@@ -271,3 +271,16 @@ class CombatTechnique:
             builder.send()
             return done
         return ''
+
+    def tech_move_chain(self, taps=6, bearing=90.):
+        """
+        Attack taps while walking: the joystick held to a side the whole chain long (按住任意方向键并连按攻击键，施放
+        普攻连段中的移动射击, 西芙莉雅's moving shots)
+        """
+        joystick = self.joystick
+        joystick.camera = 0.
+        joystick.steer(bearing, run=False)
+        try:
+            self.tech_chain(taps=taps)
+        finally:
+            joystick.release()
