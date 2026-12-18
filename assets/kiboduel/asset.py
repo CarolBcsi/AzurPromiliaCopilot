@@ -439,6 +439,10 @@ LESSON_ELEMENT = Asset(
             area=(426, 487, 487, 503), color=(186, 181, 173)
             # source='~g17_duel_tab.webp'
         ),
+        Template(
+            lang='jp', area=(426, 485, 484, 501), color=(200, 186, 178)
+            # source='~jp_training_kibo.webp'
+        ),
     )
 )
 # 入场技, name of the third duel lesson
@@ -449,6 +453,10 @@ LESSON_ENTRY = Asset(
         Template(
             area=(575, 487, 622, 503), color=(196, 192, 185)
             # source='~g17_duel_tab.webp'
+        ),
+        Template(
+            lang='jp', area=(562, 485, 630, 502), color=(209, 199, 191)
+            # source='~jp_training_kibo.webp'
         ),
     )
 )
@@ -461,6 +469,10 @@ LESSON_RESONANCE = Asset(
             area=(711, 487, 774, 503), color=(189, 184, 178)
             # source='~g17_duel_tab.webp'
         ),
+        Template(
+            lang='jp', area=(712, 485, 768, 501), color=(196, 183, 174)
+            # source='~jp_training_kibo.webp'
+        ),
     )
 )
 # 奇波定位, name of the first duel lesson of 入门训练
@@ -472,6 +484,10 @@ LESSON_ROLE = Asset(
             area=(283, 487, 344, 503), color=(190, 186, 179)
             # source='~g17_duel_tab.webp'
         ),
+        Template(
+            lang='jp', area=(270, 485, 350, 501), color=(218, 210, 201)
+            # source='~jp_training_kibo.webp'
+        ),
     )
 )
 # 奇波对决训练, the tab of 入门训练 with the 4 duel lessons
@@ -481,6 +497,10 @@ LESSON_TAB = Asset(
         Template(
             area=(876, 669, 992, 689), color=(189, 189, 181)
             # source='~g17_train.webp'
+        ),
+        Template(
+            lang='jp', area=(872, 666, 992, 689), color=(217, 217, 210)
+            # source='~jp_training_hero.webp'
         ),
     )
 )

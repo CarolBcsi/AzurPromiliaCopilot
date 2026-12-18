@@ -69,6 +69,21 @@ LESSON_MAX = 600
 FAIL_DAYS = 7
 
 
+# Kanji the OCR reads for the katakana they look like, on the JP client (回避力ウン for 回避カウンター, live 12-18)
+KANA_LOOKALIKE = str.maketrans({'力': 'カ', '夕': 'タ', '口': 'ロ', '工': 'エ', '二': 'ニ', '八': 'ハ', '卜': 'ト'})
+
+
+def lesson_text(text):
+    """
+    Returns:
+        str: A name read off a card, normalized, look-alike kanji made katakana on the JP client
+    """
+    text = normalize(text)
+    if game_lang() == 'jp':
+        text = text.translate(KANA_LOOKALIKE)
+    return text
+
+
 def match_hero_name(text, candidates):
     """
     Args:
@@ -78,7 +93,7 @@ def match_hero_name(text, candidates):
     Returns:
         TrainingLesson | None: The lesson of the most alike name, at least 2/3 of it alike
     """
-    text = normalize(text)
+    text = lesson_text(text)
     if len(text) < 2:
         return None
     best, best_ratio = None, 0.
@@ -216,7 +231,7 @@ class Training(TrainingFight):
         # A long name takes two lines on its card (入场技 / ·/留场技·): a line that is a part of one name is that card,
         # its first line is the one kept
         for result in sorted(OCR_LESSON_NAMES.detect_and_ocr(self.device.image), key=lambda r: r.box[1]):
-            text = normalize(result.ocr_text)
+            text = lesson_text(result.ocr_text)
             if len(text) < 2:
                 continue
             for lesson in candidates:
