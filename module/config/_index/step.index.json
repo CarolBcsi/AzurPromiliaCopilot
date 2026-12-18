@@ -480,6 +480,18 @@
       "zh-CN": "星赐合成 {} ×{}",
       "en-US": "星赐 synthesis {} x{}"
     },
+    "Affinity pass": {
+      "zh-CN": "角色好感：送礼",
+      "en-US": "Affinity: give gifts"
+    },
+    "Affinity {}": {
+      "zh-CN": "角色好感：{}",
+      "en-US": "Affinity: {}"
+    },
+    "Affinity buy": {
+      "zh-CN": "角色好感：在闪亮奇珍买礼物",
+      "en-US": "Affinity: buy gifts at 闪亮奇珍"
+    },
     "Growth plan": {
       "zh-CN": "养成规划",
       "en-US": "Growth plan"

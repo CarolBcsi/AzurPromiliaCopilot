@@ -145,6 +145,9 @@ STEPS = {
     'Open {}': ('打开 {}', 'Open {}'),
     '星赐合成 {} x{}': ('星赐合成 {} ×{}', '星赐 synthesis {} x{}'),
     # growth
+    'Affinity pass': ('角色好感：送礼', 'Affinity: give gifts'),
+    'Affinity {}': ('角色好感：{}', 'Affinity: {}'),
+    'Affinity buy': ('角色好感：在闪亮奇珍买礼物', 'Affinity: buy gifts at 闪亮奇珍'),
     'Growth plan': ('养成规划', 'Growth plan'),
     'Grow spent': ('养成消耗', 'Growth spending'),
     'Team level': ('养成队伍：等级', 'Growth team: levels'),
