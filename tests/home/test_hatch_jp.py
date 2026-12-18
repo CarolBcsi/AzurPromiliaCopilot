@@ -51,6 +51,19 @@ class TestHatchJP:
         assert main.handle_hatch_popup()
         assert str(main.device.clicks[-1]) == 'POPUP_ADJUST'
 
+    @image('home/jp_hatch_cards.webp')
+    def test_card_chooser(self, main: HomeHatchTask):
+        # 使用するステラカードを選択 with 特殊なステラカード selected: its name is longer than the read (JP 12-18,
+        # the tile was tapped over and over)
+        from assets.home.hatch.asset import HATCH_CARDS_CHECK, HATCH_CARDS_USE
+        from module.ocr.keyword import normalize
+        from tasks.home.hatch import OCR_CARD_NAME
+        from tasks.kibo.card import CARDS
+        assert main.appear(HATCH_CARDS_CHECK) and main.appear(HATCH_CARDS_USE)
+        name = normalize(OCR_CARD_NAME.ocr_single_line(main.device.image))
+        assert normalize(CARDS[1].jp)[:5] in name
+        assert normalize(CARDS[0].jp)[:5] not in name
+
 
 def test_cut_egg_labels_name_every_language():
     # the grid cuts a long name to five characters (普通のキボ…), the JP label is every egg that starts with it
