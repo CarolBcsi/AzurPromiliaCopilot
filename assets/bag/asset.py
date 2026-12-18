@@ -15,6 +15,10 @@ BAG_BOX_OPEN = Asset(
             area=(1060, 620, 1114, 646), color=(76, 78, 80)
             # source='~s07_after.webp'
         ),
+        Template(
+            lang='jp', area=(1066, 622, 1105, 644), color=(97, 98, 100)
+            # source='~jp_bag_box_open.webp'
+        ),
     )
 )
 # 礼包兑换, the title of the choice page of a select box
@@ -24,6 +28,10 @@ BOX_EXCHANGE_CHECK = Asset(
         Template(
             area=(100, 124, 182, 150), color=(90, 91, 97)
             # source='~s03_high_open_b.webp'
+        ),
+        Template(
+            lang='jp', area=(103, 128, 198, 147), color=(100, 101, 105)
+            # source='~jp_bag_exchange.webp'
         ),
     )
 )
@@ -45,6 +53,10 @@ BOX_EXCHANGE_CONFIRM = Asset(
         Template(
             area=(1000, 627, 1086, 654), color=(111, 111, 114)
             # source='~s04_pick_wuyue.webp'
+        ),
+        Template(
+            lang='jp', area=(1021, 629, 1064, 649), color=(141, 141, 143)
+            # source='~jp_bag_exchange.webp'
         ),
     )
 )
