@@ -1093,3 +1093,20 @@ def test_t02_sign_fight_leaves_quiet_signs_and_special_kibo_alone(monkeypatch, f
     assert not race._sign_fight(ui, minigame_spec(12061))
     ui.field_fight.assert_not_called()
     ui._mg_team_set.assert_not_called()
+
+
+def test_t02_drawer_medals_with_the_tick_of_a_won_tier():
+    # PL10041 05:41:39-42:14: silver and bronze won, the ticked silver chest failed the full template
+    import cv2
+    import numpy as np
+    from assets.explore.asset import MG_DRAWER_GOLD, MG_DRAWER_SILVER
+
+    crop = cv2.cvtColor(cv2.imread('collection/explore/race/drawer_medals_ticked.webp'), cv2.COLOR_BGR2RGB)
+    image = np.full((720, 1280, 3), 235, np.uint8)
+    image[270:420, 790:880] = crop
+    assert race._medal(image, MG_DRAWER_GOLD) and race._medal(image, MG_DRAWER_SILVER)
+    # Gold and silver are told apart by colour: the silver medal alone is no gold one
+    only_silver = np.full((720, 1280, 3), 235, np.uint8)
+    only_silver[331 - 20:331 + 40, 790:880] = crop[331 - 20 - 270:331 + 40 - 270]
+    assert not race._medal(only_silver, MG_DRAWER_GOLD)
+    assert not race._medal(np.full((720, 1280, 3), 235, np.uint8), MG_DRAWER_SILVER)

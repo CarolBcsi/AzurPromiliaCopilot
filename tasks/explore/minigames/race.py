@@ -294,10 +294,37 @@ def _intercept(previous, here, target, interval):
     return (direct + max(-20., min(20., angle_diff(aim, direct)))) % 360.
 
 
+def _medal(image, button):
+    """
+    A drawer medal, also with the green tick of a tier already won. PL10041 05:41:39-42:14 (silver and
+    bronze won): the tick over the silver chest's lower right corner took the full template to .79, its
+    best match the gold chest above, and the drawer was never started. The left 60% of the chest stays
+    clear of the tick (.93); its mean colour tells silver from gold.
+    """
+    if getattr(image, 'shape', None) != (720, 1280, 3):
+        return False
+    x1, y1, x2, y2 = get_button(button).search
+    area = image[y1:y2, x1:x2]
+    for template in get_button(button).templates:
+        tpl = getattr(template, 'image', None)
+        if tpl is None or tpl.shape[0] > area.shape[0] or tpl.shape[1] > area.shape[1]:
+            continue
+        left = np.ascontiguousarray(tpl[:, :int(tpl.shape[1] * .6)])
+        result = cv2.matchTemplate(area, left, cv2.TM_CCOEFF_NORMED)
+        _, score, _, (x, y) = cv2.minMaxLoc(result)
+        if score < .88:
+            continue
+        patch = area[y:y + left.shape[0], x:x + left.shape[1]]
+        if np.abs(patch.reshape(-1, 3).mean(axis=0) - left.reshape(-1, 3).mean(axis=0)).max() <= 25:
+            return True
+    return False
+
+
 def _drawer(ui, course):
     if not ui.appear(MG_DRAWER_START):
         return False
-    if ui.appear(MG_DRAWER_GOLD) and ui.appear(MG_DRAWER_SILVER):
+    if ((ui.appear(MG_DRAWER_GOLD) or _medal(ui.device.image, MG_DRAWER_GOLD))
+            and (ui.appear(MG_DRAWER_SILVER) or _medal(ui.device.image, MG_DRAWER_SILVER))):
         return True
     # PL10077 and PL12061: five paragraphs of flight instructions
     # move both medals down 124px. The Start button stays in place.
@@ -463,6 +490,10 @@ def _start(ui, spec, course):
     started = False
     anchored = False
     first_gap = math.dist(course.start[:2], course.seeds[0][:2])
+    # PL20018 05:54:08: the click landed as a second row (苦阳果) slid in under 坐骑挑战, and the world stayed.
+    # Still in the world with no race HUD a few seconds after the click: find the row and click it again.
+    retrigger = Timer(4.)
+    retries = 0
     # 10039 showed a 12 s fly-through of the race *after* 开始, followed by 3-2-1.
     # Keep the race clock separate from the preview and check the seed total on two frames.
     for _ in ui.loop(skip_first=False, timeout=Timer(35.0)):
@@ -482,6 +513,15 @@ def _start(ui, spec, course):
             previous = score
             continue
         previous = None
+        if on_map and not started and not _active(ui):
+            if not retrigger.started():
+                retrigger.start()
+            elif retrigger.reached() and retries < 2 and not ui.is_field_combat():
+                retries += 1
+                logger.info(f'T02 pl={spec.id}: still in the world after the sign, finding its row again')
+                ui._mg_trigger_prompt(spec, keywords=('坐骑挑战', '开启挑战', '挑战开始', '开始挑战'), wait_s=2.)
+                retrigger.reset()
+            continue
         if on_map or ui.handle_guide_card(interval=1.0) or started:
             continue
         if _drawer(ui, course):
