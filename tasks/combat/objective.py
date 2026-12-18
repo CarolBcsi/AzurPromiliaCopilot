@@ -189,49 +189,49 @@ def objective_action(text):
     # A line of a newer client is not in the words table: its words in either language (転送ポイントを使って先へ進む)
     if has_any_word(text, '传送阵', '继续前进', '前往', '到达', '进入指定位置'):
         return ObjectiveAction('walk')
-    if '切换' in text and ('星携技' in text or '入场' in text or '留场' in text or '切换至' in text):
+    if has_word(text, '切换') and has_any_word(text, '星携技', '入场', '留场', '切换至'):
         found = re.search(r'切换(?:至)?([一-龥]{2,4}?)[，,并]', text)
         name = found.group(1) if found and found.group(1) not in ('角色',) else None
         return ObjectiveAction('switch', name)
-    if '被敌方命中' in text:
+    if has_word(text, '被敌方命中'):
         # 「意志」效果存在期间，被敌方命中，自动触发1次精准防御 (莉莉): stand in the enemy's way, it hits her
         return ObjectiveAction('take_hit')
-    if '方向键' in text and '攻击' in text:
+    if has_word(text, '方向键') and has_word(text, '攻击'):
         # 按住任意方向键并连按攻击键，施放普攻连段中的移动射击 (西芙莉雅): walking and attacking at once
         return ObjectiveAction('move_chain', hold=CHAIN_FULL)
-    if '闪避' in text:
+    if has_word(text, '闪避'):
         return ObjectiveAction('react', 'dodge')
-    if '防御姿态' in text and '持续' in text:
+    if has_word(text, '防御姿态') and has_word(text, '持续'):
         # 长按攻击键进入防御姿态，持续3秒或者被攻击后，松开攻击键，发动反击 (卡塔露, live 12-18)
         return ObjectiveAction('charge', 0, hold=HOLD_GUARD)
-    if '招架' in text or '精准防御' in text or '防御姿态' in text:
+    if has_word(text, '招架') or has_word(text, '精准防御') or has_word(text, '防御姿态'):
         return ObjectiveAction('react', 'parry')
-    if '星结合击' in text or '合击' in text or '架势槽' in text:
+    if has_word(text, '星结合击') or has_word(text, '合击') or has_word(text, '架势槽'):
         return ObjectiveAction('kibo')
     skill_first = bool(re.search(r'^(?:施放|使用|释放)?星鸣技(?:或星决技)?(?:后|获得|，)', text)) and (
-        '重击' in text or '蓄力' in text or '长按' in text or '连按' in text)
-    if '蓄力' in text:
-        return ObjectiveAction('charge', 3 if '普攻第三段' in text else 0, skill_first=skill_first)
-    if '闪光后松开' in text:
+        has_word(text, '重击') or has_word(text, '蓄力') or has_word(text, '长按') or has_word(text, '连按'))
+    if has_word(text, '蓄力'):
+        return ObjectiveAction('charge', 3 if has_word(text, '普攻第三段') else 0, skill_first=skill_first)
+    if has_word(text, '闪光后松开'):
         # 长按攻击键至闪光后松开 (佩佩): the release at the flash of a held attack
         return ObjectiveAction('charge', 0, hold=HOLD_FLASH, skill_first=skill_first)
-    if '普攻第三段时' in text and '长按' in text:
+    if has_word(text, '普攻第三段时') and has_word(text, '长按'):
         # 施放普攻第三段时，长按攻击键并保持 (艾妮丝): the third attack held
         return ObjectiveAction('heavy', 2, hold=HOLD_KEEP, skill_first=skill_first)
-    if '投枪' in text:
+    if has_word(text, '投枪'):
         # 已获得「勇毅」效果时，长按攻击键触发1次投枪攻击 (夏儿): a long hold
         return ObjectiveAction('heavy', 0, hold=HOLD_THROW)
-    if '重击' in text or text.endswith('长按') or '长按攻击键' in text:
+    if has_word(text, '重击') or text.endswith('长按') or has_word(text, '长按攻击键'):
         # A line wrapped after 长按 (普攻最后一段、星鸣技、星决技后，长按 / 攻击键，施放特殊重击, live 12-18)
         return ObjectiveAction('heavy', _after(text), skill_first=skill_first)
-    if '追击' in text:
+    if has_word(text, '追击'):
         # 施放追击第一段后，继续看准时机点按攻击键 (法兰塔): taps in the follow-up's own timing
-        return ObjectiveAction('chain', hold=FOLLOWUP_TAPS, gap=FOLLOWUP_GAP, skill_first='星鸣技' in text)
-    if '星决技' in text and '星鸣技' not in text:
+        return ObjectiveAction('chain', hold=FOLLOWUP_TAPS, gap=FOLLOWUP_GAP, skill_first=has_word(text, '星鸣技'))
+    if has_word(text, '星决技') and not has_word(text, '星鸣技'):
         return ObjectiveAction('ultimate')
-    if '星鸣技' in text and '星决技' not in text:
+    if has_word(text, '星鸣技') and not has_word(text, '星决技'):
         return ObjectiveAction('skill')
-    if '连按' in text or '普攻连段' in text or '普攻最后一段' in text or '完整的' in text:
+    if has_any_word(text, '连按', '普攻连段', '普攻最后一段', '完整的'):
         return ObjectiveAction('chain', hold=CHAIN_FULL)
     found = re.search(r'普攻第([一二三四五六])段', text)
     if found:
