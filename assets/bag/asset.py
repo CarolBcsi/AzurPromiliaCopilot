@@ -68,6 +68,10 @@ COMPOSE_CHECK = Asset(
             area=(355, 548, 413, 566), color=(107, 118, 140)
             # source='~s15_compose_hui.webp'
         ),
+        Template(
+            lang='jp', area=(349, 549, 420, 566), color=(117, 109, 153)
+            # source='~jp_rune_compose.webp'
+        ),
     )
 )
 # 合成 of 星赐合成
@@ -78,6 +82,10 @@ COMPOSE_CONFIRM = Asset(
         Template(
             area=(378, 630, 420, 653), color=(117, 118, 120)
             # source='~s15_compose_hui.webp'
+        ),
+        Template(
+            lang='jp', area=(377, 630, 421, 653), color=(123, 124, 126)
+            # source='~jp_rune_compose.webp'
         ),
     )
 )
@@ -90,6 +98,10 @@ RUNE_COMPOSE_SOURCE = Asset(
         Template(
             area=(972, 472, 1032, 490), color=(175, 177, 180)
             # source='~s14_rune_hui_panel.webp'
+        ),
+        Template(
+            lang='jp', area=(972, 511, 1046, 528), color=(172, 174, 176)
+            # source='~jp_rune_panel.webp'
         ),
     )
 )
