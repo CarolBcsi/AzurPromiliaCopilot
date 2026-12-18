@@ -235,6 +235,10 @@ DUEL_GUIDE_NEXT = Asset(
             area=(744, 366, 784, 394), color=(233, 233, 235)
             # source='~g17_l1_mid.webp'
         ),
+        Template(
+            frame=2, area=(760, 372, 781, 390), color=(224, 230, 233)
+            # source='~jp_duel_guide_next.webp'
+        ),
     )
 )
 # キボ入れ替えを押してください, the guide of a duel lesson pointing at the kibo on the field to replace (JP 12-18; its CN text not seen yet)

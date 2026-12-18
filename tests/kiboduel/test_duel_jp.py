@@ -66,3 +66,9 @@ class TestDuelJP:
         assert jp_only(main, DUEL_GUIDE_REPLACE)
         x1, _, x2, _ = get_button(DUEL_GUIDE_REPLACE).button
         assert abs((x1 + x2) // 2 - 490) < 20
+
+    @image('kiboduel/jp_duel_guide_next.webp')
+    def test_guide_next(self, main: KiboDuel):
+        # a bubble of テララ (入れ替えを使って…), its chevron closer to the text than on CN
+        from assets.kiboduel.asset import DUEL_GUIDE_NEXT
+        assert main.appear(DUEL_GUIDE_NEXT)
