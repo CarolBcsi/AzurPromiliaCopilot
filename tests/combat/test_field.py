@@ -12,15 +12,36 @@ from tests.sim import SimDevice
 class TestFieldHud:
     @image('combat/team_s1_start.webp')
     def test_kibo_ready(self, main: FieldCombat):
-        # World HUD, the ring around the kibo skill is full
+        # World HUD, both rings full: the kibo skill above the character skill, the ultimate left of the attack
         assert main.is_kibo_ready()
+        assert main.is_ultimate_ready()
 
     @image('combat/team_t00.webp')
+    def test_ultimate_charging(self, main: FieldCombat):
+        # The ultimate (the protagonist's compass glyph) a quarter lit, still charging; the kibo (its leaf mask) full
+        assert 0.1 < main.control_ultimate_fill() < 0.5
+        assert not main.is_ultimate_ready()
+        assert ring_fill(main.device.image, KIBO_RING_CENTER, KIBO_RING_RADIUS) > 0.9
+        assert main.is_kibo_ready()
+
+    @image('combat/joint_button.webp')
     def test_kibo_charging(self, main: FieldCombat):
-        # A quarter of the ring lit, still charging
-        fill = ring_fill(main.device.image, KIBO_RING_CENTER, KIBO_RING_RADIUS)
-        assert 0.1 < fill < 0.5
+        # 星结合击 lesson: the kibo ring three quarters lit, the ultimate full
+        assert 0.5 < main.control_kibo_fill() < 0.9
         assert not main.is_kibo_ready()
+        assert main.is_ultimate_ready()
+
+    @image('combat/lunge.webp')
+    def test_no_kibo(self, main: FieldCombat):
+        # A 训练 lesson fights without kibo: nothing above the skill, the ultimate ring (left of the attack) full
+        assert main.control_kibo_fill() < 0.1
+        assert main.is_ultimate_ready()
+
+    @image('abyss/jp_fight_hud.webp')
+    def test_jp_layout(self, main: FieldCombat):
+        # JP: the same cluster, 涂山小玉's fan ultimate left of the attack, the butterfly kibo above the skill
+        assert main.is_ultimate_ready()
+        assert main.is_kibo_ready()
 
     @image('combat/team_s1_start.webp')
     def test_world_idle(self, main: FieldCombat):
@@ -540,3 +561,16 @@ class TestMultiBarBossCatch:
         assert main._control_disable_hp_lock is False
 
 
+
+
+def test_buttons_on_their_rings():
+    # Each tap lands in the middle of the ring that is read for it
+    from tasks.combat.controller import ULTIMATE_RING
+    from tasks.combat.field import FIGHT_KIBO, FIGHT_ULTIMATE
+
+    def middle(button):
+        x1, y1, x2, y2 = button.button
+        return (x1 + x2) // 2, (y1 + y2) // 2
+
+    assert middle(FIGHT_ULTIMATE) == (902, 583) and ULTIMATE_RING[0] == (901, 583)
+    assert middle(FIGHT_KIBO) == (970, 401) and KIBO_RING_CENTER == (970, 401)

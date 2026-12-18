@@ -26,15 +26,19 @@ from tasks.stroll.census import special_kibo_near
 # The skill cluster, the same on the world HUD and the dungeon HUD
 FIGHT_ATTACK = (1023, 530)
 FIGHT_SKILL = ClickButton((885, 456, 909, 480), name='FIGHT_SKILL')
-FIGHT_ULTIMATE = ClickButton((958, 389, 982, 413), name='FIGHT_ULTIMATE')
-FIGHT_KIBO = ClickButton((890, 571, 914, 595), name='FIGHT_KIBO')
+# The character's ultimate (星决技) is the round button left of the attack, the kibo's skill the one above the skill
+# (CN and JP alike; a team in a stage without kibo, 训练 lessons, has no button up there). Read from the icons (the
+# ultimate carries the character's own glyph, the kibo button the kibo's) and live 12-18: a tap at the lower one gave
+# 源千代's 星决技 cut-in, taps at the upper one are the kibo casts the codex counts
+FIGHT_ULTIMATE = ClickButton((890, 571, 914, 595), name='FIGHT_ULTIMATE')
+FIGHT_KIBO = ClickButton((958, 389, 982, 413), name='FIGHT_KIBO')
 FIGHT_LOCKON = ClickButton((819, 519, 843, 543), name='FIGHT_LOCKON')
 # Evade / dash boot button directly below attack (center ~1026, 662; matches DASH_BUTTON in joystick.py)
 FIGHT_EVADE = ClickButton((1010, 646, 1042, 678), name='FIGHT_EVADE')
 # Counter / parry shield button directly right of attack (center ~1160, 526; 反制)
 FIGHT_COUNTER = ClickButton((1144, 510, 1176, 542), name='FIGHT_COUNTER')
-# The ring around the kibo skill fills up while it charges
-KIBO_RING_CENTER = (901, 583)
+# The ring around the kibo skill fills up while it charges (hits charge it; full on entering a daily stage)
+KIBO_RING_CENTER = (970, 401)
 KIBO_RING_RADIUS = 36
 # Seconds between two taps of the character skill and the ultimate, a tap on cooldown does nothing
 SKILL_INTERVAL = 4
@@ -150,9 +154,6 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         """
         self.device.click(button)
         self.device.click_record_remove(button)
-
-    def is_kibo_ready(self):
-        return ring_fill(self.device.image, KIBO_RING_CENTER, KIBO_RING_RADIUS) > 0.9
 
     def is_field_locked_on(self, image=None):
         """True when FIGHT_LOCKON shows the active golden target-lock ring onto a living enemy."""
