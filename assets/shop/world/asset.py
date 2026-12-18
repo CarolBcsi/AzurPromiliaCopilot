@@ -27,6 +27,10 @@ WORLD_SHOP_CHECK = Asset(
             frame=4, area=(240, 104, 352, 137), color=(106, 121, 110)
             # source='~books_open.webp'
         ),
+        Template(
+            lang='jp', area=(214, 85, 368, 112), color=(122, 121, 120)
+            # source='~jp_world_shop_traveller.webp'
+        ),
     )
 )
 # An NPC shop of the world, its X at the top right (MENU_CLOSE fails its colour over the scene behind)

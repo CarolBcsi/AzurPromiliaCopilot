@@ -84,6 +84,8 @@ WORLD_NPCS = (
 APPROACH = 3.5
 APPROACH_TURNS = (0, 90, -90)
 APPROACH_STOP = 1.6
+# Seconds the row is looked for after each walk of the approach
+APPROACH_WATCH = 2.5
 # Walks up to an NPC whose shop did not open
 OPEN_TRIES = 3
 # The tabs of a shop group of two shops under the title, from the left: 百炼 and 杂货 of the 云游商店
@@ -144,10 +146,30 @@ class WorldShopUI(ShopClerk, WorldInteract, World):
             start = (x + APPROACH * math.cos(angle), z + APPROACH * math.sin(angle))
             logger.info(f'World shop: approach {npc} from ({start[0]:.1f}, {start[1]:.1f}), {length:.1f} m away now')
             self.world_goto(npc.plane, start, threshold=1., allow_teleport=False)
+            row = self.world_shop_watch(npc)
+            if row is not None:
+                return row
             # stop short of the NPC, still facing it: walking on passes it and turns away (live)
             self.world_goto(npc.plane, npc.position, threshold=APPROACH_STOP, allow_teleport=False)
+            row = self.world_shop_watch(npc)
+            if row is not None:
+                return row
         self.device.screenshot()
         return self.world_shop_row(npc)
+
+    def world_shop_watch(self, npc, seconds=APPROACH_WATCH):
+        """
+        The row of the shop for a few seconds after a walk: it may come a moment after the character stopped, or show
+        only while she still turns (JP 12-19: 街のショップ listed on the way, gone on the one look after the stop)
+
+        Returns:
+            ClickButton | None:
+        """
+        for _ in self.loop(timeout=seconds):
+            row = self.world_shop_row(npc)
+            if row is not None:
+                return row
+        return None
 
     def world_shop_open(self, npc):
         """
