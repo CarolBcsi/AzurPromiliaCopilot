@@ -20,6 +20,7 @@ from alasio.logger import logger
 
 from assets.home.tech.asset import TECH_GOTO_TREE_1, TECH_GOTO_TREE_2, TECH_GOTO_TREE_3, TECH_LEARN, TECH_PANEL
 from module.base.button import ClickButton, get_button
+from module.base.words import has_word
 from module.ocr.ocr import Digit, Ocr
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_home_tech, page_home_tech_tree
@@ -110,7 +111,7 @@ class HomeTech(HomeUI):
         for _ in range(3):
             TECH_DRAG.drag_to_start(self)
             # at its start a tree shows its name over its picture
-            if name in OCR_TECH_TREE_NAME.ocr_single_line(self.device.image):
+            if has_word(OCR_TECH_TREE_NAME.ocr_single_line(self.device.image), name):
                 return
             self.device.click(TECH_TABS[tab])
             self.interval_reset(TECH_TABS[tab])
