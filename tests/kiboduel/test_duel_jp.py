@@ -35,3 +35,17 @@ class TestDuelJP:
         # DUEL DEFEAT, 挑戦を終了 / 再挑戦
         assert main.appear(DUEL_DEFEAT)
         assert jp_only(main, DUEL_RETRY)
+
+    @image('kiboduel/jp_duel_guide_first.webp')
+    def test_guide_first(self, main: KiboDuel):
+        # a duel lesson: 先発キボを選択を押してください over 先発キボを選択
+        from assets.kiboduel.asset import DUEL_GUIDE_FIRST
+        assert jp_only(main, DUEL_GUIDE_FIRST)
+        assert main.appear(DUEL_FIRST)
+
+    @image('kiboduel/jp_duel_victory.webp')
+    def test_victory(self, main: KiboDuel):
+        # DUEL VICTORY of a lesson, 挑戦を終了
+        from assets.kiboduel.asset import DUEL_VICTORY, DUEL_VICTORY_EXIT
+        assert main.appear(DUEL_VICTORY)
+        assert jp_only(main, DUEL_VICTORY_EXIT)

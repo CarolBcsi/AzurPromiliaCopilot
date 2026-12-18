@@ -397,6 +397,7 @@ DUEL_VICTORY = Asset(
 # 退出挑战 of the victory page, back to the world
 DUEL_VICTORY_EXIT = Asset(
     path=_path_, name='DUEL_VICTORY_EXIT',
+    search=(900, 640, 1220, 700),
     template=lambda: (
         Template(
             area=(1088, 660, 1146, 678), color=(109, 110, 112)
@@ -405,6 +406,10 @@ DUEL_VICTORY_EXIT = Asset(
         Template(
             frame=2, area=(994, 660, 1052, 678), color=(135, 134, 137)
             # source='~g17_l1_done.webp'
+        ),
+        Template(
+            lang='jp', area=(972, 658, 1072, 678), color=(137, 136, 137)
+            # source='~jp_duel_victory.webp'
         ),
     )
 )
