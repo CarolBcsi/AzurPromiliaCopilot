@@ -423,7 +423,7 @@ def _climb_to_sign(ui, spec, course):
     PL10117 05:47:51-48:10: the sign stands on a ledge at 234.6 m over a 188 m floor. The route stop is
     on the floor, the short flight to the sign "drop-landed" at once without climbing, and the rider
     stood under the ledge with no row. Earlier visits met the row up on the ledge. With no row and the
-    sign over a lower layer, take off, climb past the ledge and fly onto the sign from above.
+    sign over a lower layer, take off, climb past the ledge, stop over the sign and come down on it.
 
     Returns:
         bool: If the rider was put back at the sign from above
@@ -439,7 +439,12 @@ def _climb_to_sign(ui, spec, course):
                 f'climbing {climb:.0f} m onto it')
     if not ui.fly_takeoff(climb_s=climb / 6.5):
         return False
-    ui._goto_fly(Waypoint(course.entrance[:2], threshold=1.2, height=course.entrance[2], precise=True), end=True)
+    # 07:01:12: flying in to land, the flight orbited the sign at 3.3 m, dropped to foot and fell off the
+    # ledge (6.9 m out) to the floor again. Stop over it while still in the air, then come down onto it
+    # circling over the sign.
+    ui._goto_fly(Waypoint(course.entrance[:2], threshold=3.5, height=course.entrance[2] + 6., precise=True),
+                 end=False)
+    ui.fly_land(dismount=True, quick=True, drop_height=12., target_pos=course.entrance[:2])
     ui._mg_dismount()
     return ui._mg_move_to(spec.plane, course.entrance, threshold=1.15, speed='walk', allow_fly=False, timeout=7.)
 
