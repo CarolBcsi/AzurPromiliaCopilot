@@ -56,4 +56,5 @@ What each task does in detail, its defaults and its safety rules. For the short 
 
   </details>
 
+- **Now running**: a card above the log of the overview shows the running task, how long it has run, its current steps (level 1 > 2 > 3, named in the GUI language), its latest warning and the next 3 tasks; the Steps filter of the log shows only task starts / ends, steps and warnings / errors. A page opened mid-task shows the current steps too.
 - **Web, desktop and Docker**: the Alasio GUI (with searchable long dropdowns & trait filter-order pickers, full expandable task-queue modal & filters, redesigned dashboard cards with progress bars & relative times, log level filtering/search/wrap, mobile overview polish, and built-in feature request, bug report & contributor links), desktop packages for Windows / macOS / Linux (arm64 boards included), standalone web mode, or **one-command Docker Compose deployment** (`ghcr.io/x-zero-l/azurpromiliacopilot` multi-arch `linux/amd64` + `linux/arm64` images built automatically by GitHub Actions with headless Chromium + ADB built in).

@@ -1,0 +1,1082 @@
+{
+  "steps": {
+    "App start": {
+      "zh-CN": "启动游戏",
+      "en-US": "Start the game"
+    },
+    "App stop": {
+      "zh-CN": "关闭游戏",
+      "en-US": "Stop the game"
+    },
+    "App restart": {
+      "zh-CN": "重启游戏",
+      "en-US": "Restart the game"
+    },
+    "App login": {
+      "zh-CN": "登录游戏",
+      "en-US": "Log in"
+    },
+    "CloudWeb app start": {
+      "zh-CN": "启动云游戏",
+      "en-US": "Start the cloud game"
+    },
+    "Bilibili Cloud start": {
+      "zh-CN": "启动 B 站云游戏",
+      "en-US": "Start the Bilibili cloud game"
+    },
+    "Cloud login": {
+      "zh-CN": "云游戏登录",
+      "en-US": "Cloud game login"
+    },
+    "MaaTouch init": {
+      "zh-CN": "初始化触控",
+      "en-US": "Set up touch control"
+    },
+    "UI ensure": {
+      "zh-CN": "确认当前界面",
+      "en-US": "Check the current page"
+    },
+    "UI ensure index": {
+      "zh-CN": "确认当前界面",
+      "en-US": "Check the current page"
+    },
+    "UI goto {}": {
+      "zh-CN": "前往 {}",
+      "en-US": "Go to {}"
+    },
+    "UI input number": {
+      "zh-CN": "输入数量",
+      "en-US": "Enter a number"
+    },
+    "Sign-in": {
+      "zh-CN": "签到",
+      "en-US": "Sign-in"
+    },
+    "Mail": {
+      "zh-CN": "领取邮件",
+      "en-US": "Claim mail"
+    },
+    "Achievement": {
+      "zh-CN": "领取成就奖励",
+      "en-US": "Claim achievements"
+    },
+    "Event rewards": {
+      "zh-CN": "领取活动奖励",
+      "en-US": "Claim event rewards"
+    },
+    "Journey record": {
+      "zh-CN": "领取旅程记录奖励",
+      "en-US": "Claim journey record"
+    },
+    "Kibo codex": {
+      "zh-CN": "领取奇波图鉴奖励",
+      "en-US": "Claim kibo codex rewards"
+    },
+    "Kibo survey": {
+      "zh-CN": "奇波调查",
+      "en-US": "Kibo survey"
+    },
+    "Pami post": {
+      "zh-CN": "查看帕米邮局",
+      "en-US": "Check Pami's post"
+    },
+    "Shop free packs": {
+      "zh-CN": "商店：领取免费礼包",
+      "en-US": "Shop: free packs"
+    },
+    "Activity {}": {
+      "zh-CN": "活跃度：{}",
+      "en-US": "Activity: {}"
+    },
+    "Activity sweep {}": {
+      "zh-CN": "活跃度：扫荡 {}",
+      "en-US": "Activity: sweep {}"
+    },
+    "Battle pass tasks": {
+      "zh-CN": "游记：领取任务经验",
+      "en-US": "Battle pass: task exp"
+    },
+    "Battle pass rewards": {
+      "zh-CN": "游记：领取奖励",
+      "en-US": "Battle pass: rewards"
+    },
+    "Battle pass progress {}": {
+      "zh-CN": "游记：进度 {}",
+      "en-US": "Battle pass: progress {}"
+    },
+    "Battle pass 灵子": {
+      "zh-CN": "游记：选择灵子",
+      "en-US": "Battle pass: pick a 灵子"
+    },
+    "Battle pass 灵子 box in the bag": {
+      "zh-CN": "游记：打开背包里的灵子箱",
+      "en-US": "Battle pass: open the 灵子 box"
+    },
+    "Redeem {}": {
+      "zh-CN": "兑换码 {}",
+      "en-US": "Redeem code {}"
+    },
+    "Redeem enter": {
+      "zh-CN": "兑换码：打开",
+      "en-US": "Redeem: open"
+    },
+    "Redeem input": {
+      "zh-CN": "兑换码：输入",
+      "en-US": "Redeem: enter code"
+    },
+    "Redeem submit": {
+      "zh-CN": "兑换码：提交",
+      "en-US": "Redeem: submit"
+    },
+    "Combat": {
+      "zh-CN": "战斗",
+      "en-US": "Combat"
+    },
+    "Combat prepare": {
+      "zh-CN": "战斗：准备",
+      "en-US": "Combat: prepare"
+    },
+    "Combat execute": {
+      "zh-CN": "战斗：自动战斗中",
+      "en-US": "Combat: auto battle"
+    },
+    "Combat finish": {
+      "zh-CN": "战斗：结算",
+      "en-US": "Combat: results"
+    },
+    "Combat leave": {
+      "zh-CN": "战斗：离开",
+      "en-US": "Combat: leave"
+    },
+    "Combat defeat exit": {
+      "zh-CN": "战斗：战败退出",
+      "en-US": "Combat: leave after defeat"
+    },
+    "Combat leftover": {
+      "zh-CN": "战斗：处理上次没打完的战斗",
+      "en-US": "Combat: finish the last fight"
+    },
+    "Combat squad": {
+      "zh-CN": "换上战斗编队",
+      "en-US": "Switch to the combat squad"
+    },
+    "Combat squad, back": {
+      "zh-CN": "换回原来的编队",
+      "en-US": "Switch back to the previous squad"
+    },
+    "Field fight": {
+      "zh-CN": "野外战斗",
+      "en-US": "Field fight"
+    },
+    "World fight at {}": {
+      "zh-CN": "大世界战斗：{}",
+      "en-US": "World fight: {}"
+    },
+    "Stamina potion": {
+      "zh-CN": "使用体力药",
+      "en-US": "Use a stamina potion"
+    },
+    "Team active set": {
+      "zh-CN": "切换出战队伍",
+      "en-US": "Switch the active team"
+    },
+    "Dungeon stage set": {
+      "zh-CN": "日常委托：选择关卡",
+      "en-US": "Commission: pick the stage"
+    },
+    "Dungeon double drop {}": {
+      "zh-CN": "日常委托：双倍掉落 {}",
+      "en-US": "Commission: double drops {}"
+    },
+    "Dungeon weekly {}": {
+      "zh-CN": "日常委托：周常次数 {}",
+      "en-US": "Commission: weekly runs {}"
+    },
+    "Main quest {}": {
+      "zh-CN": "主线关卡 {}",
+      "en-US": "Main quest stage {}"
+    },
+    "Main quest {} {}": {
+      "zh-CN": "主线关卡 {} {}",
+      "en-US": "Main quest stage {} {}"
+    },
+    "Crisis tier set": {
+      "zh-CN": "危机讨伐：选择难度",
+      "en-US": "Crisis: pick the tier"
+    },
+    "Crisis stage set": {
+      "zh-CN": "危机讨伐：选择关卡",
+      "en-US": "Crisis: pick the stage"
+    },
+    "Abyss mode {}": {
+      "zh-CN": "日渡尘影：{}",
+      "en-US": "Abyss: {}"
+    },
+    "Abyss stage {}{}": {
+      "zh-CN": "日渡尘影：{}{}",
+      "en-US": "Abyss: {}{}"
+    },
+    "Abyss team {} from preset {}": {
+      "zh-CN": "日渡尘影：第 {} 队用预设 {}",
+      "en-US": "Abyss: team {} from preset {}"
+    },
+    "Abyss fight": {
+      "zh-CN": "日渡尘影：战斗",
+      "en-US": "Abyss: fight"
+    },
+    "Abyss rewards": {
+      "zh-CN": "日渡尘影：领取星级奖励",
+      "en-US": "Abyss: star rewards"
+    },
+    "Abyss defeat exit": {
+      "zh-CN": "日渡尘影：战败退出",
+      "en-US": "Abyss: leave after defeat"
+    },
+    "Abyss leftover": {
+      "zh-CN": "日渡尘影：处理上次没打完的关卡",
+      "en-US": "Abyss: finish the last stage"
+    },
+    "Abyss resumed stage": {
+      "zh-CN": "日渡尘影：继续上次的关卡",
+      "en-US": "Abyss: resume the stage"
+    },
+    "{} Lv.{} ({} team)": {
+      "zh-CN": "日渡尘影：{} Lv.{}（{} 队）",
+      "en-US": "Abyss: {} Lv.{} ({} team)"
+    },
+    "{} Lv.{} ({} teams)": {
+      "zh-CN": "日渡尘影：{} Lv.{}（{} 队）",
+      "en-US": "Abyss: {} Lv.{} ({} teams)"
+    },
+    "Trial {}": {
+      "zh-CN": "群星的试炼：{}",
+      "en-US": "Star trial: {}"
+    },
+    "Trial enter": {
+      "zh-CN": "群星的试炼：进入",
+      "en-US": "Star trial: enter"
+    },
+    "Trial leave": {
+      "zh-CN": "群星的试炼：离开",
+      "en-US": "Star trial: leave"
+    },
+    "Trial leftover": {
+      "zh-CN": "群星的试炼：处理上次没打完的",
+      "en-US": "Star trial: finish the last one"
+    },
+    "Track {}": {
+      "zh-CN": "追踪任务：{}",
+      "en-US": "Track quest: {}"
+    },
+    "Duel lessons": {
+      "zh-CN": "奇波对决：教学",
+      "en-US": "Kibo duel: lessons"
+    },
+    "Duel challenge {} {} Lv.{}": {
+      "zh-CN": "奇波对决：挑战 {} {} Lv.{}",
+      "en-US": "Kibo duel: challenge {} {} Lv.{}"
+    },
+    "Duel leftover": {
+      "zh-CN": "奇波对决：处理上次没下完的对局",
+      "en-US": "Kibo duel: finish the last game"
+    },
+    "Duel talk": {
+      "zh-CN": "奇波对决：对话",
+      "en-US": "Kibo duel: talk"
+    },
+    "Duel team": {
+      "zh-CN": "奇波对决：编队",
+      "en-US": "Kibo duel: team"
+    },
+    "Duel start": {
+      "zh-CN": "奇波对决：开始",
+      "en-US": "Kibo duel: start"
+    },
+    "Duel play": {
+      "zh-CN": "奇波对决：对局中",
+      "en-US": "Kibo duel: playing"
+    },
+    "Duel forfeit": {
+      "zh-CN": "奇波对决：认输",
+      "en-US": "Kibo duel: forfeit"
+    },
+    "Duel region claim": {
+      "zh-CN": "奇波对决：领取地区奖励",
+      "en-US": "Kibo duel: region rewards"
+    },
+    "Home collect": {
+      "zh-CN": "家园：一键收取",
+      "en-US": "Homestead: collect all"
+    },
+    "Collect {}": {
+      "zh-CN": "收取 {}",
+      "en-US": "Collect {}"
+    },
+    "Home farm": {
+      "zh-CN": "家园：农田",
+      "en-US": "Homestead: farm"
+    },
+    "Farm collect": {
+      "zh-CN": "农田：收获",
+      "en-US": "Farm: harvest"
+    },
+    "Farm plant": {
+      "zh-CN": "农田：播种",
+      "en-US": "Farm: plant"
+    },
+    "Home feed": {
+      "zh-CN": "家园：投喂",
+      "en-US": "Homestead: feed"
+    },
+    "Home cook": {
+      "zh-CN": "家园：烹饪锅",
+      "en-US": "Homestead: cooking pot"
+    },
+    "Home mill": {
+      "zh-CN": "家园：磨坊",
+      "en-US": "Homestead: mill"
+    },
+    "Home hatch": {
+      "zh-CN": "家园：孵化桩",
+      "en-US": "Homestead: hatchery"
+    },
+    "Hatch collect": {
+      "zh-CN": "孵化桩：收取奇波",
+      "en-US": "Hatchery: collect kibo"
+    },
+    "Hatch incubate": {
+      "zh-CN": "孵化桩：放入奇波蛋",
+      "en-US": "Hatchery: incubate eggs"
+    },
+    "Home labour": {
+      "zh-CN": "家园：劳作派驻",
+      "en-US": "Homestead: assign workers"
+    },
+    "Home ranch": {
+      "zh-CN": "家园：牧场",
+      "en-US": "Homestead: ranch"
+    },
+    "Home forge": {
+      "zh-CN": "家园：锻造铺",
+      "en-US": "Homestead: forge"
+    },
+    "Home order": {
+      "zh-CN": "家园：订单",
+      "en-US": "Homestead: orders"
+    },
+    "Home produce": {
+      "zh-CN": "家园：生产订单材料",
+      "en-US": "Homestead: produce order materials"
+    },
+    "Produce {}": {
+      "zh-CN": "生产：{}",
+      "en-US": "Produce: {}"
+    },
+    "Building collect": {
+      "zh-CN": "建筑管理：收取",
+      "en-US": "Buildings: collect"
+    },
+    "Home tech": {
+      "zh-CN": "家园：心得",
+      "en-US": "Homestead: insights"
+    },
+    "Construct": {
+      "zh-CN": "家园：放置建筑",
+      "en-US": "Homestead: place buildings"
+    },
+    "Build homestead": {
+      "zh-CN": "家园：建造",
+      "en-US": "Homestead: build"
+    },
+    "Scene enter": {
+      "zh-CN": "进入家园场景",
+      "en-US": "Enter the homestead scene"
+    },
+    "Scene leave": {
+      "zh-CN": "离开家园场景",
+      "en-US": "Leave the homestead scene"
+    },
+    "Expand: permit": {
+      "zh-CN": "家园扩建：购买许可",
+      "en-US": "Expansion: buy a permit"
+    },
+    "Expand: hand in": {
+      "zh-CN": "家园扩建：上交许可",
+      "en-US": "Expansion: hand in the permit"
+    },
+    "Seed shop": {
+      "zh-CN": "栗栗花小铺：买种子",
+      "en-US": "Seed shop: buy seeds"
+    },
+    "Seed shop open": {
+      "zh-CN": "打开栗栗花小铺",
+      "en-US": "Open the seed shop"
+    },
+    "Totem buy": {
+      "zh-CN": "图腾柱：购买",
+      "en-US": "Totems: buy"
+    },
+    "Totem search": {
+      "zh-CN": "图腾柱：查找",
+      "en-US": "Totems: find"
+    },
+    "Totem upgrade {} Lv{}": {
+      "zh-CN": "图腾柱：升级 {} 到 Lv{}",
+      "en-US": "Totems: upgrade {} to Lv{}"
+    },
+    "Shop {}": {
+      "zh-CN": "商店：{}",
+      "en-US": "Shop: {}"
+    },
+    "Shop 闪亮奇珍": {
+      "zh-CN": "商店：闪亮奇珍",
+      "en-US": "Shop: 闪亮奇珍"
+    },
+    "Shop scan {}": {
+      "zh-CN": "商店：查看货架",
+      "en-US": "Shop: read the shelf"
+    },
+    "Buy {}({}) x{}": {
+      "zh-CN": "购买 {}（{}）×{}",
+      "en-US": "Buy {} ({}) x{}"
+    },
+    "Special exchange": {
+      "zh-CN": "特殊兑换",
+      "en-US": "Special exchange"
+    },
+    "Special exchange: to the village chief": {
+      "zh-CN": "特殊兑换：前往村长处",
+      "en-US": "Special exchange: go to the village chief"
+    },
+    "World shops": {
+      "zh-CN": "野外商店",
+      "en-US": "Field shops"
+    },
+    "World shop: {}": {
+      "zh-CN": "野外商店：{}",
+      "en-US": "Field shop: {}"
+    },
+    "World shop: to {}": {
+      "zh-CN": "野外商店：前往 {}",
+      "en-US": "Field shop: go to {}"
+    },
+    "Bag boxes": {
+      "zh-CN": "背包：打开自选箱",
+      "en-US": "Bag: open boxes"
+    },
+    "Bag plan": {
+      "zh-CN": "背包：规划",
+      "en-US": "Bag: plan"
+    },
+    "Next team": {
+      "zh-CN": "背包：下一支队伍",
+      "en-US": "Bag: next team"
+    },
+    "Open {}": {
+      "zh-CN": "打开 {}",
+      "en-US": "Open {}"
+    },
+    "星赐合成 {} x{}": {
+      "zh-CN": "星赐合成 {} ×{}",
+      "en-US": "星赐 synthesis {} x{}"
+    },
+    "Affinity pass": {
+      "zh-CN": "角色好感：送礼",
+      "en-US": "Affinity: give gifts"
+    },
+    "Affinity {}": {
+      "zh-CN": "角色好感：{}",
+      "en-US": "Affinity: {}"
+    },
+    "Affinity buy": {
+      "zh-CN": "角色好感：在闪亮奇珍买礼物",
+      "en-US": "Affinity: buy gifts at 闪亮奇珍"
+    },
+    "Growth plan": {
+      "zh-CN": "养成规划",
+      "en-US": "Growth plan"
+    },
+    "Grow spent": {
+      "zh-CN": "养成消耗",
+      "en-US": "Growth spending"
+    },
+    "Team level": {
+      "zh-CN": "养成队伍：等级",
+      "en-US": "Growth team: levels"
+    },
+    "Team kibo": {
+      "zh-CN": "养成队伍：奇波",
+      "en-US": "Growth team: kibo"
+    },
+    "Team gear": {
+      "zh-CN": "养成队伍：装备",
+      "en-US": "Growth team: gear"
+    },
+    "Team 灵子": {
+      "zh-CN": "养成队伍：灵子",
+      "en-US": "Growth team: 灵子"
+    },
+    "Team 星赐": {
+      "zh-CN": "养成队伍：星赐",
+      "en-US": "Growth team: 星赐"
+    },
+    "Daily character level-up": {
+      "zh-CN": "每日养成：角色升级",
+      "en-US": "Daily growth: character level-up"
+    },
+    "Daily kibo level-up": {
+      "zh-CN": "每日养成：奇波升级",
+      "en-US": "Daily growth: kibo level-up"
+    },
+    "Daily 灵子 level-up": {
+      "zh-CN": "每日养成：灵子升级",
+      "en-US": "Daily growth: 灵子 level-up"
+    },
+    "Gear enhance: character {}, slot {}": {
+      "zh-CN": "装备强化：{}，第 {} 件",
+      "en-US": "Gear enhance: {}, slot {}"
+    },
+    "星赐 one-key: character {}": {
+      "zh-CN": "星赐一键装配：{}",
+      "en-US": "星赐 one-key: {}"
+    },
+    "Kibo planner": {
+      "zh-CN": "奇波规划",
+      "en-US": "Kibo planner"
+    },
+    "{}: {} Lv{} -> {}": {
+      "zh-CN": "奇波养成 {}：{} Lv{} → {}",
+      "en-US": "Kibo growth {}: {} Lv{} -> {}"
+    },
+    "Evolve {} -> {}": {
+      "zh-CN": "奇波进阶：{} → {}",
+      "en-US": "Kibo evolve: {} -> {}"
+    },
+    "Team setup": {
+      "zh-CN": "编队设置",
+      "en-US": "Team setup"
+    },
+    "Two teams": {
+      "zh-CN": "编队设置：两支队伍",
+      "en-US": "Team setup: two teams"
+    },
+    "Route run": {
+      "zh-CN": "按路线跑图",
+      "en-US": "Run the route"
+    },
+    "Leg {}, {} targets": {
+      "zh-CN": "路段：{}，{} 个目标",
+      "en-US": "Leg: {}, {} targets"
+    },
+    "World goto {} ({}, {})": {
+      "zh-CN": "前往 {}（{}，{}）",
+      "en-US": "Go to {} ({}, {})"
+    },
+    "World leave indoors": {
+      "zh-CN": "离开室内",
+      "en-US": "Leave the building"
+    },
+    "Goto": {
+      "zh-CN": "走向目标",
+      "en-US": "Walk to the target"
+    },
+    "Goto Fly": {
+      "zh-CN": "飞向目标",
+      "en-US": "Fly to the target"
+    },
+    "Teleport {}": {
+      "zh-CN": "传送到 {}",
+      "en-US": "Teleport to {}"
+    },
+    "Teleport track {}": {
+      "zh-CN": "大地图：追踪 {}",
+      "en-US": "Big map: track {}"
+    },
+    "Teleport untrack {}": {
+      "zh-CN": "大地图：取消追踪 {}",
+      "en-US": "Big map: untrack {}"
+    },
+    "Teleport check {}": {
+      "zh-CN": "检查传送点 {}",
+      "en-US": "Check the waypoint {}"
+    },
+    "Bigmap scan {}": {
+      "zh-CN": "大地图：扫描 {}",
+      "en-US": "Big map: scan {}"
+    },
+    "Mount snack bag replenish": {
+      "zh-CN": "补充坐骑零食袋",
+      "en-US": "Refill the mount snack bag"
+    },
+    "Explore {}": {
+      "zh-CN": "探索：{}",
+      "en-US": "Explore: {}"
+    },
+    "Explore Challenges T{} (score {})": {
+      "zh-CN": "探索挑战 T{}（得分 {}）",
+      "en-US": "Exploration challenges T{} (score {})"
+    },
+    "Minigame T{} pl={} (3★={})": {
+      "zh-CN": "小游戏 T{}（地图 {}，三星 {}）",
+      "en-US": "Minigame T{} (map {}, 3 stars {})"
+    },
+    "Unlock energy door {} for {}": {
+      "zh-CN": "解锁能量门 {}（{}）",
+      "en-US": "Unlock energy door {} ({})"
+    },
+    "Kibo catch": {
+      "zh-CN": "捕捉奇波",
+      "en-US": "Catch kibo"
+    },
+    "Kibo spot {}": {
+      "zh-CN": "奇波点位：{}",
+      "en-US": "Kibo spot: {}"
+    },
+    "Kibo farm: {} ({}, family={}, target={})": {
+      "zh-CN": "刷奇波：{}（{}，家族 {}，目标 {}）",
+      "en-US": "Kibo farm: {} ({}, family {}, target {})"
+    },
+    "Kibo codex read": {
+      "zh-CN": "读取奇波图鉴",
+      "en-US": "Read the kibo codex"
+    },
+    "Particle read": {
+      "zh-CN": "读取元素微粒",
+      "en-US": "Read element particles"
+    },
+    "Particle camp {} at {}": {
+      "zh-CN": "元素微粒营地：{}（{}）",
+      "en-US": "Particle camp: {} ({})"
+    },
+    "Stroll {}": {
+      "zh-CN": "逛街：{}",
+      "en-US": "Stroll: {}"
+    },
+    "Stroll {} leg {}/{}": {
+      "zh-CN": "逛街：{} 第 {}/{} 段",
+      "en-US": "Stroll: {} leg {}/{}"
+    },
+    "Stroll report {}": {
+      "zh-CN": "逛街：{} 结果",
+      "en-US": "Stroll: {} report"
+    },
+    "Story run": {
+      "zh-CN": "主线剧情",
+      "en-US": "Main story"
+    },
+    "Story target": {
+      "zh-CN": "剧情：找目标",
+      "en-US": "Story: find the target"
+    },
+    "Story step {}": {
+      "zh-CN": "剧情步骤：{}",
+      "en-US": "Story step: {}"
+    },
+    "Story act {}": {
+      "zh-CN": "剧情动作：{}",
+      "en-US": "Story action: {}"
+    },
+    "Story enter {}": {
+      "zh-CN": "剧情：进入 {}",
+      "en-US": "Story: enter {}"
+    },
+    "Story walk to the marker": {
+      "zh-CN": "剧情：走向标记",
+      "en-US": "Story: walk to the marker"
+    },
+    "Story cook {} x{}": {
+      "zh-CN": "剧情：烹饪 {} ×{}",
+      "en-US": "Story: cook {} x{}"
+    },
+    "Quest journal": {
+      "zh-CN": "查看任务日志",
+      "en-US": "Read the quest journal"
+    },
+    "Game time set {}:00": {
+      "zh-CN": "调整游戏时间到 {}:00",
+      "en-US": "Set the game time to {}:00"
+    },
+    "Device check": {
+      "zh-CN": "设备检查",
+      "en-US": "Device check"
+    },
+    "Device": {
+      "zh-CN": "设备",
+      "en-US": "Device"
+    },
+    "Display": {
+      "zh-CN": "显示",
+      "en-US": "Display"
+    },
+    "Game": {
+      "zh-CN": "游戏",
+      "en-US": "Game"
+    },
+    "Screenshot": {
+      "zh-CN": "截图",
+      "en-US": "Screenshot"
+    },
+    "Page": {
+      "zh-CN": "界面",
+      "en-US": "Page"
+    },
+    "Result": {
+      "zh-CN": "检查结果",
+      "en-US": "Result"
+    },
+    "Game settings calibration": {
+      "zh-CN": "游戏设置一键校准",
+      "en-US": "Game settings calibration"
+    },
+    "Calibrate game settings": {
+      "zh-CN": "校准游戏设置",
+      "en-US": "Calibrate the game settings"
+    },
+    "一键方案配置 / Onboarding Preset": {
+      "zh-CN": "一键方案配置",
+      "en-US": "Onboarding preset"
+    },
+    "变更摘要 / Summary": {
+      "zh-CN": "一键方案配置：变更摘要",
+      "en-US": "Onboarding preset: summary"
+    },
+    "可选开启 / Opt-in": {
+      "zh-CN": "一键方案配置：可选开启",
+      "en-US": "Onboarding preset: opt-in"
+    },
+    "安全边界 / Safety": {
+      "zh-CN": "一键方案配置：安全边界",
+      "en-US": "Onboarding preset: safety"
+    },
+    "入门训练 {}": {
+      "zh-CN": "入门训练 {}",
+      "en-US": "Training: {}"
+    },
+    "星律 {}": {
+      "zh-CN": "星律 {}",
+      "en-US": "Oculus: {}"
+    },
+    "大世界探索校对与地区重置": {
+      "zh-CN": "大世界探索校对与地区重置",
+      "en-US": "Exploration check and region reset"
+    },
+    "全图 10 子区域探索度与待扫明细": {
+      "zh-CN": "全图 10 子区域探索度与待扫明细",
+      "en-US": "Exploration of the 10 sub-regions"
+    },
+    "校对与重置结果汇总": {
+      "zh-CN": "校对与重置结果汇总",
+      "en-US": "Check and reset summary"
+    },
+    "执行预设地区重置 ({})": {
+      "zh-CN": "执行预设地区重置（{}）",
+      "en-US": "Preset region reset ({})"
+    }
+  },
+  "values": {
+    "daily": {
+      "zh-CN": "日常",
+      "en-US": "daily"
+    },
+    "weekly": {
+      "zh-CN": "周常",
+      "en-US": "weekly"
+    },
+    "HOME_COLLECT": {
+      "zh-CN": "家园收获篮",
+      "en-US": "homestead basket"
+    },
+    "HOME_COLLECT_RANCH": {
+      "zh-CN": "牧场收获篮",
+      "en-US": "ranch basket"
+    },
+    "page_main": {
+      "zh-CN": "大世界",
+      "en-US": "main"
+    },
+    "page_menu": {
+      "zh-CN": "菜单",
+      "en-US": "menu"
+    },
+    "page_activity": {
+      "zh-CN": "活跃度",
+      "en-US": "activity"
+    },
+    "page_battle_pass": {
+      "zh-CN": "游记",
+      "en-US": "battle pass"
+    },
+    "page_mail": {
+      "zh-CN": "邮件",
+      "en-US": "mail"
+    },
+    "page_event": {
+      "zh-CN": "活动",
+      "en-US": "event"
+    },
+    "page_commission": {
+      "zh-CN": "委托",
+      "en-US": "commission"
+    },
+    "page_commission_star": {
+      "zh-CN": "星级委托",
+      "en-US": "commission star"
+    },
+    "page_dungeon_daily": {
+      "zh-CN": "日常委托",
+      "en-US": "dungeon daily"
+    },
+    "page_weekly_remnant": {
+      "zh-CN": "往厄残影",
+      "en-US": "weekly remnant"
+    },
+    "page_crisis": {
+      "zh-CN": "危机讨伐",
+      "en-US": "crisis"
+    },
+    "page_main_quest": {
+      "zh-CN": "主线关卡",
+      "en-US": "main quest"
+    },
+    "page_abyss": {
+      "zh-CN": "日渡尘影",
+      "en-US": "abyss"
+    },
+    "page_abyss_stages": {
+      "zh-CN": "日渡尘影关卡",
+      "en-US": "abyss stages"
+    },
+    "page_abyss_prepare": {
+      "zh-CN": "日渡尘影出战准备",
+      "en-US": "abyss prepare"
+    },
+    "page_abyss_rewards": {
+      "zh-CN": "日渡尘影星级奖励",
+      "en-US": "abyss rewards"
+    },
+    "page_combat_result": {
+      "zh-CN": "战斗结算",
+      "en-US": "combat result"
+    },
+    "page_main_quest_result": {
+      "zh-CN": "主线关卡结算",
+      "en-US": "main quest result"
+    },
+    "page_combat_chest": {
+      "zh-CN": "战斗宝箱",
+      "en-US": "combat chest"
+    },
+    "page_training": {
+      "zh-CN": "入门训练",
+      "en-US": "training"
+    },
+    "page_bag": {
+      "zh-CN": "背包",
+      "en-US": "bag"
+    },
+    "page_journey": {
+      "zh-CN": "旅程记录",
+      "en-US": "journey"
+    },
+    "page_shop": {
+      "zh-CN": "商店",
+      "en-US": "shop"
+    },
+    "page_codex": {
+      "zh-CN": "图鉴",
+      "en-US": "codex"
+    },
+    "page_achievement": {
+      "zh-CN": "成就",
+      "en-US": "achievement"
+    },
+    "page_home": {
+      "zh-CN": "家园",
+      "en-US": "home"
+    },
+    "page_home_order": {
+      "zh-CN": "家园订单",
+      "en-US": "home order"
+    },
+    "page_home_food": {
+      "zh-CN": "奇波餐桌",
+      "en-US": "home food"
+    },
+    "page_home_farm": {
+      "zh-CN": "农田",
+      "en-US": "home farm"
+    },
+    "page_home_seed": {
+      "zh-CN": "种子",
+      "en-US": "home seed"
+    },
+    "page_home_building": {
+      "zh-CN": "建筑管理",
+      "en-US": "home building"
+    },
+    "page_home_cook": {
+      "zh-CN": "烹饪锅",
+      "en-US": "home cook"
+    },
+    "page_home_hatch": {
+      "zh-CN": "孵化桩",
+      "en-US": "home hatch"
+    },
+    "page_home_produce": {
+      "zh-CN": "生产建筑",
+      "en-US": "home produce"
+    },
+    "page_home_forge": {
+      "zh-CN": "锻造铺",
+      "en-US": "home forge"
+    },
+    "page_home_rare_shop": {
+      "zh-CN": "闪亮奇珍",
+      "en-US": "home rare shop"
+    },
+    "page_home_labour": {
+      "zh-CN": "劳作管理",
+      "en-US": "home labour"
+    },
+    "page_home_ranch": {
+      "zh-CN": "牧场",
+      "en-US": "home ranch"
+    },
+    "page_home_ranch_manage": {
+      "zh-CN": "牧场管理",
+      "en-US": "home ranch manage"
+    },
+    "page_home_tech": {
+      "zh-CN": "家园心得",
+      "en-US": "home tech"
+    },
+    "page_home_tech_tree": {
+      "zh-CN": "心得树",
+      "en-US": "home tech tree"
+    },
+    "page_bigmap": {
+      "zh-CN": "大地图",
+      "en-US": "bigmap"
+    },
+    "page_bigmap_detail": {
+      "zh-CN": "大地图详情",
+      "en-US": "bigmap detail"
+    },
+    "page_bigmap_mark": {
+      "zh-CN": "大地图标记",
+      "en-US": "bigmap mark"
+    },
+    "page_worldmap": {
+      "zh-CN": "世界地图",
+      "en-US": "worldmap"
+    },
+    "page_starlink": {
+      "zh-CN": "星结卡",
+      "en-US": "starlink"
+    },
+    "page_get_pet": {
+      "zh-CN": "获得奇波",
+      "en-US": "get pet"
+    },
+    "page_duel_prep": {
+      "zh-CN": "奇波对决准备",
+      "en-US": "duel prep"
+    },
+    "page_duel_editor": {
+      "zh-CN": "奇波对决编队",
+      "en-US": "duel editor"
+    },
+    "page_duel_result": {
+      "zh-CN": "奇波对决结算",
+      "en-US": "duel result"
+    },
+    "page_duel_victory": {
+      "zh-CN": "奇波对决胜利",
+      "en-US": "duel victory"
+    },
+    "page_duel_center": {
+      "zh-CN": "奇波对决中心",
+      "en-US": "duel center"
+    },
+    "page_duel_map": {
+      "zh-CN": "奇波对决地图",
+      "en-US": "duel map"
+    },
+    "page_settings": {
+      "zh-CN": "设置",
+      "en-US": "settings"
+    },
+    "page_codex_shop": {
+      "zh-CN": "图鉴商店",
+      "en-US": "codex shop"
+    },
+    "page_hatch_cards": {
+      "zh-CN": "星结卡选择",
+      "en-US": "hatch cards"
+    },
+    "page_character": {
+      "zh-CN": "角色",
+      "en-US": "character"
+    },
+    "page_level": {
+      "zh-CN": "角色升级",
+      "en-US": "level"
+    },
+    "page_soul_replace": {
+      "zh-CN": "灵子替换",
+      "en-US": "soul replace"
+    },
+    "page_soul_picker": {
+      "zh-CN": "灵子选择",
+      "en-US": "soul picker"
+    },
+    "page_soul": {
+      "zh-CN": "灵子",
+      "en-US": "soul"
+    },
+    "page_gear_enhance": {
+      "zh-CN": "装备强化",
+      "en-US": "gear enhance"
+    },
+    "page_star_confirm": {
+      "zh-CN": "星赐确认",
+      "en-US": "star confirm"
+    },
+    "page_star_result": {
+      "zh-CN": "星赐结果",
+      "en-US": "star result"
+    },
+    "page_kibo": {
+      "zh-CN": "奇波",
+      "en-US": "kibo"
+    },
+    "page_feed_refund": {
+      "zh-CN": "喂食返还",
+      "en-US": "feed refund"
+    },
+    "page_feed": {
+      "zh-CN": "奇波喂食",
+      "en-US": "feed"
+    },
+    "page_team": {
+      "zh-CN": "编队",
+      "en-US": "team"
+    },
+    "page_quest": {
+      "zh-CN": "任务",
+      "en-US": "quest"
+    },
+    "page_time": {
+      "zh-CN": "游戏时间",
+      "en-US": "time"
+    },
+    "page_oculus": {
+      "zh-CN": "星律",
+      "en-US": "oculus"
+    },
+    "page_world_shop": {
+      "zh-CN": "野外商店",
+      "en-US": "world shop"
+    }
+  }
+}

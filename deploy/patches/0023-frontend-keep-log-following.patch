@@ -1,0 +1,149 @@
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
+index 238e022..764d375 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
+@@ -35,7 +35,7 @@
+
+   const EDGE_GAP = 10;
+   let fitted = false;
+-  let programmaticScroll = false;
++  let followedTop = 0;
+
+   // Keep draining the WebSocket in the background without updating an invisible
+   // accessibility tree. A visible tab picks up the current buffer in one go.
+@@ -85,12 +85,9 @@
+   const after = $derived((filteredLogs.length - start - rows.length) * pitch);
+
+   function scrollToEnd(view: HTMLDivElement) {
+-    programmaticScroll = true;
+     view.scrollTop = Number.MAX_SAFE_INTEGER;
+     view.scrollLeft = 0;
+-    requestAnimationFrame(() => {
+-      programmaticScroll = false;
+-    });
++    followedTop = view.scrollTop;
+   }
+
+   function fitLines() {
+@@ -185,13 +182,21 @@
+     const view = logContainer;
+     if (!view) return;
+     const handleScroll = () => {
+-      if (programmaticScroll || !fitted || !pitch || screen.isHidden) return;
++      if (!fitted || !pitch || screen.isHidden) return;
+       const distance = view.scrollHeight - view.scrollTop - view.clientHeight;
+       if (distance <= 24) {
+         if (!autoFollow) followLatest();
+         return;
+       }
+
++      // A multiline row leaving the window can shrink the scroll range.
++      // On growth Chromium may restore a *larger* offset before our next
++      // frame. Only upward movement away from the last tail pauses follow.
++      if (autoFollow && view.scrollTop >= followedTop) {
++        scrollToEnd(view);
++        return;
++      }
++
+       // Advance in small batches; a scrollbar jump can skip an entire window.
+       const up = (before - view.scrollTop) / pitch;
+       const down = (after - distance) / pitch;
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
+index 7f3c809..266919d 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
+@@ -464,6 +464,94 @@ describe("TestLogWindow", () => {
+     expect(measurements).toBe(firstFit);
+   });
+
++  it("keeps following when a multiline rollover restores an older scroll offset before the next frame", async () => {
++    const { target, data, layout } = await history();
++    const view = viewport(target);
++    const list = content(target);
++    const index = data.length - list.children.length;
++    data[index] = { ...data[index], e: "stack\n".repeat(8) };
++    layout.lines += 8;
++    await settle();
++    const oldBottom = view.scrollTop;
++
++    data.shift();
++    data.push({ t: 500, l: "INFO", m: "short" });
++    layout.lines -= 8;
++    await settle();
++    expect(view.scrollTop).toBeLessThan(oldBottom);
++
++    data.shift();
++    data.push({ t: 501, l: "ERROR", m: "long", e: "stack\n".repeat(12) });
++    layout.lines += 12;
++    await flushEffects();
++    // Chromium can restore the pre-shrink offset and emit scroll before rAF.
++    view.scrollTop = oldBottom;
++    expect(view.scrollHeight - view.clientHeight - view.scrollTop).toBeGreaterThan(24);
++    view.dispatchEvent(new Event("scroll"));
++    await settle();
++
++    data.shift();
++    data.push({ t: 502, l: "INFO", m: "after rollover" });
++    await settle();
++    expect(list.textContent).toContain("after rollover");
++    expect(view.scrollTop).toBe(view.scrollHeight - view.clientHeight);
++  });
++
++  it("honours an upward scroll while a follow frame is pending", async () => {
++    const { target, data, layout } = await history();
++    data.shift();
++    data.push({ t: 500, l: "ERROR", m: "long", e: "stack\n".repeat(12) });
++    layout.lines += 12;
++    await flushEffects();
++    await scroll(target, 230 * PITCH);
++    data.shift();
++    data.push({ t: 501, l: "INFO", m: "new while reading" });
++    await settle();
++    expect(content(target).textContent).toContain("line 230.0");
++    expect(content(target).textContent).not.toContain("new while reading");
++    await scroll(target, Number.MAX_SAFE_INTEGER);
++    await settle();
++    expect(content(target).textContent).toContain("new while reading");
++  });
++
++  it("lets the user scroll back immediately after jumping to the newest entry", async () => {
++    const { target, data } = await history();
++    await scroll(target, 0);
++    card(target).querySelector("button")!.click();
++    await flushEffects();
++
++    // A real scroll can arrive before the next animation frame.
++    await scroll(target, 200 * PITCH);
++    data.shift();
++    data.push({ t: 500, l: "INFO", m: "arrived after jump" });
++    await settle();
++    expect(content(target).textContent).toContain("line 200.0");
++    expect(content(target).textContent).not.toContain("arrived after jump");
++  });
++
++  it("stays at the tail when a hidden log grows and the viewport is resized", async () => {
++    const { target, data, layout } = await history();
++    const view = viewport(target);
++    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
++    document.dispatchEvent(new Event("visibilitychange"));
++    await flushEffects();
++    data.shift();
++    data.push({ t: 500, l: "ERROR", m: "while hidden", e: "stack\n".repeat(12) });
++    layout.lines += 12;
++    layout.height -= 4 * PITCH;
++    ResizeObserverStub.trigger();
++    await settle();
++    expect(content(target).textContent).not.toContain("while hidden");
++
++    hidden.mockReturnValue(false);
++    document.dispatchEvent(new Event("visibilitychange"));
++    await flushEffects();
++    view.dispatchEvent(new Event("scroll"));
++    await settle();
++    expect(content(target).textContent).toContain("while hidden");
++    expect(view.scrollTop).toBe(view.scrollHeight - view.clientHeight);
++  });
++
+   it("supports scrollbar jumps, reading history during appends and returning to live logs", async () => {
+     const { target, data } = await history();
+     const list = content(target);
