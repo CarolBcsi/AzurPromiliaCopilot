@@ -40,5 +40,9 @@ OBJECTIVE_CHECK = Asset(
             area=(27, 86, 96, 103), color=(116, 121, 116)
             # source='~w_1.webp'
         ),
+        Template(
+            lang='jp', area=(27, 86, 96, 103), color=(139, 144, 138)
+            # source='~jp_objective_switch.webp'
+        ),
     )
 )

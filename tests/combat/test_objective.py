@@ -85,6 +85,22 @@ class TestObjectiveWords:
         finally:
             set_game_lang('cn')
 
+    def test_jp_switch_step_on_screen(self):
+        # 挑戦目標 キャラクターを切り替え、星閃スキル・登場を発動する 0/1 (JP 12-19), the move of its CN row
+        import cv2
+
+        from module.base.lang import set_game_lang
+        from module.base.button import get_button
+        set_game_lang('jp')
+        try:
+            frame = cv2.cvtColor(cv2.imread('collection/combat/jp_objective_switch.webp'), cv2.COLOR_BGR2RGB)
+            assert get_button(OBJECTIVE_CHECK).templates[-1].lang == 'jp'
+            objective = read_objective(frame)
+            assert objective.keyword.key == 'dungeon_show_86' and (objective.done, objective.total) == (0, 1)
+            assert objective_action(objective.words).move == 'switch'
+        finally:
+            set_game_lang('cn')
+
     def test_plain_fight(self):
         assert objective_action('击败敌人波次 0/2') is None
         assert objective_action('试试让雷属性的米蒂攻击冰属性的霜刃狼 0/1') is None
@@ -146,3 +162,14 @@ class TestWindUp:
         for name in ('windup_fire_fur', 'windup_fire_fur2', 'windup_fire_burst'):
             image = cv2.cvtColor(cv2.imread(f'collection/combat/{name}.webp'), cv2.COLOR_BGR2RGB)
             assert wind_up(image) in ('', 'far'), name
+
+
+class TestObjectiveJP:
+    @image('combat/jp_objective_switch.webp')
+    def test_check(self, main: Training):
+        from module.base.lang import set_game_lang
+        set_game_lang('jp')
+        try:
+            assert main.match_white(OBJECTIVE_CHECK)
+        finally:
+            set_game_lang('cn')
