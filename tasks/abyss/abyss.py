@@ -442,6 +442,12 @@ def card_numeral(text, mode):
     return None
 
 
+# The gold of an earned star: saturation 40-70 on the cloud stream (its colours come washed out, since 12-07 no star
+# of I-VI was read), 80+ on the phone; the gray-blue scenery around it has saturation ~20
+GOLD_SATURATION = 32
+GOLD_VALUE = 170
+
+
 def gold_pixels(image, area):
     """
     Pixels of the gold of an earned star or of a first-clear box ready to claim
@@ -456,7 +462,7 @@ def gold_pixels(image, area):
     x1, y1, x2, y2 = area
     hsv = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2HSV)
     h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
-    return int(((h >= 12) & (h <= 35) & (s >= 80) & (v >= 150)).sum())
+    return int(((h >= 12) & (h <= 35) & (s >= GOLD_SATURATION) & (v >= GOLD_VALUE)).sum())
 
 
 def dark_pixels(image, area):
@@ -1035,7 +1041,8 @@ class AbyssUI(Combat):
         x1, x2 = max(x1, 0), min(x2, self.device.image.shape[1])
         crop = self.device.image[y1:y2, x1:x2]
         hsv = cv2.cvtColor(crop, cv2.COLOR_RGB2HSV)
-        gold = (hsv[..., 0] >= 12) & (hsv[..., 0] <= 35) & (hsv[..., 1] >= 80) & (hsv[..., 2] >= 150)
+        gold = ((hsv[..., 0] >= 12) & (hsv[..., 0] <= 35) & (hsv[..., 1] >= GOLD_SATURATION)
+                & (hsv[..., 2] >= GOLD_VALUE))
         dark = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY) <= 80
         # A column of a star has two of its pixels at least, a stray one is no star
         columns = (gold | dark).sum(axis=0) >= 2
