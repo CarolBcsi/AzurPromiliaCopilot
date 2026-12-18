@@ -998,9 +998,13 @@ class AbyssUI(Combat):
             return {}
         origins.sort()
         origin = origins[len(origins) // 2]
-        if origins[-1] - origins[0] > CARD_SPACING // 4:
+        # A numeral misread by one (JP glyphs at the edge of the list: -881, -383, -383, -380, -136 live 12-19)
+        # places one card a spacing off: the labels that agree with the median place the cards, if they are most
+        agree = [o for o in origins if abs(o - origin) <= CARD_SPACING // 4]
+        if len(agree) * 2 <= len(origins) or (len(origins) > 1 and len(agree) < 2):
             logger.warning(f'Card labels do not agree: {origins}')
             return {}
+        origin = agree[len(agree) // 2]
         width = self.device.image.shape[1]
         cards = {}
         for result, _ in labels:
