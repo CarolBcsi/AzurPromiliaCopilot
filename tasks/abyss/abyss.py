@@ -527,6 +527,9 @@ class AbyssUI(Combat):
     combat_leave_at_chest = False
     combat_manual_reason = '日渡尘影 has no auto battle, not even on a cleared stage: fight by hand'
     combat_auto_exists = False
+    # Stars are time goals: a 完美闪避 at a wind-up keeps the member on the attack, 星结合击 bursts a broken stance
+    control_wind_up = True
+    control_joint = True
     # Current stage / room / season clock context for dual-team stages and Mode 3 rotations
     _abyss_stage = None
     _abyss_room_index = 0
@@ -1220,7 +1223,7 @@ class AbyssUI(Combat):
         self.device.click(button)
         return True
 
-    def abyss_team_fill(self, preset, skip_first_screenshot=True, team_index=1, teams=1):
+    def abyss_team_fill(self, preset, skip_first_screenshot=True, team_index=1, teams=1, force=False):
         """
         A stage has a team of its own, empty until a player sets it, then kept for the next stages. An empty one is
         filled from a preset of the player (预设编队): no preset, member, kibo or gear is edited, and a team set
@@ -1230,6 +1233,7 @@ class AbyssUI(Combat):
             preset (int): 1 to 4, the row of 预设编队
             team_index (int): 1 for single-team or Half 1; 2 for Half 2 in dual-team modes
             teams (int): Number of teams required by the stage (1 or 2)
+            force (bool): Apply the preset to a team that has members too
 
         Returns:
             bool: If the team slot has a team
@@ -1241,7 +1245,7 @@ class AbyssUI(Combat):
         if not skip_first_screenshot:
             self.device.screenshot()
         empty = self.abyss_team_empty_count(team_index=team_index, teams=teams)
-        if empty < 3:
+        if empty < 3 and not force:
             logger.info(f'The stage team {team_index} has its team ({3 - empty} of 3 members)')
             return True
         if teams >= 2:
@@ -1273,7 +1277,7 @@ class AbyssUI(Combat):
                 continue
             if self.appear(ABYSS_START):
                 empty = self.abyss_team_empty_count(team_index=team_index, teams=teams)
-                if empty < 3:
+                if empty < 3 and (applied or not force):
                     logger.info(f'Team {team_index} filled from preset {preset:02d} ({3 - empty} of 3 members)')
                     return True
                 if applied:
@@ -1312,6 +1316,8 @@ class AbyssUI(Combat):
         second = self.config.Abyss.SecondPreset if second_preset is None else second_preset
         if stage.teams <= 1:
             return self.abyss_team_fill(preset=first, skip_first_screenshot=skip_first_screenshot)
+        if self.config.Abyss.Teams == 'auto' and preset is None and second_preset is None:
+            return self.abyss_teams_fill_auto(stage, skip_first_screenshot=skip_first_screenshot)
 
         if first == second:
             logger.warning(f'{stage.cn}: Abyss.Preset ({first}) == Abyss.SecondPreset ({second}); '
@@ -1329,6 +1335,57 @@ class AbyssUI(Combat):
             if not ok:
                 logger.warning(f'{stage.cn}: failed to prepare team {team_idx} (preset {team_preset:02d})')
                 return False
+        return True
+
+    # (first preset, second preset) of the two teams TeamSet planned for this run, None before
+    abyss_pair = None
+
+    def abyss_teams_fill_auto(self, stage, skip_first_screenshot=True):
+        """
+        The two teams of a stage of two teams, from the presets TeamSet planned (TeamSet.team_two: the active squad
+        and the combat preset with nobody in common). Teams already set are kept; while one of them is empty both
+        are set again, a team carried over from another stage may share members with the planned one.
+
+        Returns:
+            bool: If both teams have members
+
+        Pages:
+            in: page_abyss_prepare
+            out: page_abyss_prepare
+        """
+        if not skip_first_screenshot:
+            self.device.screenshot()
+        empty = [self.abyss_team_empty_count(team_index=i, teams=stage.teams) for i in (1, 2)]
+        logger.attr('AbyssTeamsEmpty', empty)
+        if max(empty) < 3:
+            logger.info(f'{stage.cn}: both teams set, kept')
+            return True
+        if self.abyss_pair is None:
+            logger.warning('No two teams planned, the stage is left')
+            return False
+        for team_index, preset in enumerate(self.abyss_pair, start=1):
+            if not self.abyss_team_fill(preset=preset, team_index=team_index, teams=stage.teams, force=True):
+                return False
+        return True
+
+    def abyss_pair_plan(self):
+        """
+        Plan the two teams once a run, on 编队 (TeamSet.team_two).
+
+        Returns:
+            bool: If two presets were planned
+
+        Pages:
+            in: any
+            out: page_main
+        """
+        from tasks.tool.team import TeamSet
+        pair = TeamSet(config=self.config, device=self.device).team_two()
+        if pair is None:
+            return False
+        first, second, names1, names2 = pair
+        logger.info(f'Two teams: preset {first:02d} {" · ".join(names1)}, preset {second:02d} {" · ".join(names2)}')
+        self.abyss_pair = (first, second)
         return True
 
     def abyss_buff_choose(self, stage, room_index=0, team_elements=(), click=False):
@@ -1598,6 +1655,15 @@ class Abyss(AbyssUI):
                 'mode': mode.id, 'entered': False, 'stars': None,
                 'cleared_last': False, 'skipped_floors': [], 'reason': 'locked',
             }
+        if mode.teams >= 2 and self.config.Abyss.Teams == 'auto' and self.abyss_pair is None:
+            # Open: the two teams are planned on 编队, then back to the mode
+            self.abyss_pair_plan()
+            self.ui_ensure(page_abyss)
+            if not self.abyss_mode_enter(mode):
+                return {
+                    'mode': mode.id, 'entered': False, 'stars': None,
+                    'cleared_last': False, 'skipped_floors': [], 'reason': 'locked',
+                }
         self.abyss_boxes_claim(mode)
         retried = False
         # A stage won and its stars before the fight, what it gained shows on the next read of the list

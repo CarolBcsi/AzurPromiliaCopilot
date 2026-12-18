@@ -127,6 +127,7 @@ def _prepare_stub(stub, monkeypatch):
     stub.config.Abyss.Misses = ''
     stub.config.Abyss.Preset = 1
     stub.config.Abyss.SecondPreset = 2
+    stub.config.Abyss.Teams = "preset"
     stub.config.GrowTeamLevel.Value = 60
     return stub
 
@@ -184,6 +185,7 @@ class TestDualTeamSetup:
         )
         abyss.config.Abyss.Preset = 1
         abyss.config.Abyss.SecondPreset = 2
+        abyss.config.Abyss.Teams = "preset"
         abyss.device.screenshot = lambda: abyss.device.image
         return abyss
 
@@ -192,6 +194,29 @@ class TestDualTeamSetup:
         assert abyss.abyss_team_slots_area(1, teams=1) == TEAM_SLOTS
         assert abyss.abyss_team_slots_area(1, teams=2) == TEAM_SLOTS_DUAL[0]
         assert abyss.abyss_team_slots_area(2, teams=2) == TEAM_SLOTS_DUAL[1]
+
+    def test_auto_teams_set_both_while_one_is_empty(self, monkeypatch):
+        abyss = self._make_abyss()
+        abyss.config.Abyss.Teams = 'auto'
+        stage2 = AbyssStage.find(20001)
+        calls = []
+        monkeypatch.setattr(abyss, 'abyss_team_fill',
+                            lambda preset, team_index=1, teams=1, force=False, **kw: calls.append(
+                                (preset, team_index, force)) or True)
+        # Team 1 carried over from another stage, team 2 empty: both set from the planned pair
+        empty = {1: 0, 2: 3}
+        monkeypatch.setattr(abyss, 'abyss_team_empty_count', lambda team_index=1, teams=1: empty[team_index])
+        abyss.abyss_pair = None
+        assert abyss.abyss_teams_fill(stage2) is False
+        assert calls == []
+        abyss.abyss_pair = (4, 3)
+        assert abyss.abyss_teams_fill(stage2) is True
+        assert calls == [(4, 1, True), (3, 2, True)]
+        # Both set: kept
+        calls.clear()
+        empty[2] = 0
+        assert abyss.abyss_teams_fill(stage2) is True
+        assert calls == []
 
     def test_dual_team_fills_preset_and_second_preset_only_when_empty(self, monkeypatch):
         abyss = self._make_abyss()

@@ -144,10 +144,12 @@ class CrisisRunsToday(a.DashboardAmount):
     ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
 
 
+LITERAL_Abyss_Teams = t.Literal['auto', 'preset']
 LITERAL_Abyss_Preset = t.Literal[1, 2, 3, 4]
 
 
 class Abyss(a.GroupBase):
+    Teams: LITERAL_Abyss_Teams = 'auto'
     Preset: LITERAL_Abyss_Preset = 1
     SecondPreset: LITERAL_Abyss_Preset = 2
     Misses: str = ''

@@ -34,6 +34,8 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.combat.objective.asset import FIGHT_JOINT
+from module.base.button import get_button
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, Ocr
 from tasks.combat.identity import TeamLearner, skill_icons
@@ -548,6 +550,12 @@ class CombatController:
     control_record_ocr = False
     # Optional declarative YAML/JSON rotation profile (None keeps the default kit/generic controller 100% unchanged)
     control_rotation = None
+    # True to dodge an enemy's attack at its wind-up ring / cross (technique.wind_up, a 完美闪避 when sent at once,
+    # live 12-17) and to tap 星结合击 when the kibo's joint button shows (the stance gauge at a joint point). Off by
+    # default, a task whose fights are timed turns them on (日渡尘影)
+    control_wind_up = False
+    control_joint = False
+    _control_wind_up_at = 0.
     _control_rotation_runner = None
     _control_pending = None
     _control_rest = None
@@ -1640,6 +1648,29 @@ class CombatController:
     One look, one input
     """
 
+    def _control_wind_up(self, now):
+        """
+        An enemy's attack to dodge by its wind-up: its red ring small on the enemy or its cross flashing, the dodge at
+        once (tasks/combat/technique.py wind_up). One dodge a wind-up.
+
+        Returns:
+            bool: If the dodge was sent
+        """
+        from tasks.combat.technique import RING_REST, wind_up
+        if now - self._control_wind_up_at < RING_REST:
+            return False
+        stage = wind_up(self.device.image, color='red')
+        if stage not in ('cross', 'ring'):
+            return False
+        from tasks.combat.field import FIGHT_EVADE
+        self._control_wind_up_at = now
+        self._control_evade_until = now + TELEGRAPH_EVADE_COOLDOWN
+        self._control_last_evade_at = now
+        logger.info(f'Wind-up {stage}: dodge')
+        self.control_release()
+        self.control_tap(FIGHT_EVADE)
+        return True
+
     def control_step(self, bars, approach=False, throttle=False, no_burst=False):
         """
         One look of the fight by hand and the one input it calls for.
@@ -1760,6 +1791,13 @@ class CombatController:
             action = self._control_exec_rotation(
                 step, member, reading, hp, ultimate, kibo, skill, suppress_burst, hp_locked, now,
             )
+        elif self.control_wind_up and not throttle and self._control_wind_up(now):
+            action = 'evade'
+        elif self.control_joint and not throttle and self.appear(FIGHT_JOINT):
+            # 星结合击: the kibo joins in, a burst on the broken stance
+            self.control_release()
+            self.control_tap(get_button(FIGHT_JOINT))
+            action = 'joint'
         elif (telegraph == 'red' or want_boss_evade) and now >= self._control_evade_until:
             # Red telegraph flash or boss reactive/i-frame dodge: trigger limit evade (极限闪避)
             self.control_release()

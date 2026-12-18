@@ -467,6 +467,14 @@
   "card-Abyss-Abyss": {
     "_info": {"group": "Abyss", "arg": "_info", "card": "card-Abyss-Abyss"},
     "Abyss": {
+      "Teams": {
+        "task": "Abyss",
+        "group": "Abyss",
+        "arg": "Teams",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "preset"]
+      },
       "Preset": {
         "task": "Abyss",
         "group": "Abyss",

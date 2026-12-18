@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
@@ -733,11 +733,14 @@ class TeamSet(World):
                 self.team_state_save({'combat': {**combat, 'restore': 0}})
 
     # Combat preset
-    def team_combat_fill(self, slot: int, state: dict) -> bool:
+    def team_combat_fill(self, slot: int, state: dict, exclude: Sequence[str] = ()) -> bool:
         """
         Put the strongest trio of the roster in squad `slot`, planned again on every call from the levels on the
         cards, with kibo by the same mark scoring as the growth squads. A squad that already holds the trio is
         left as it is (and its kibo too, once set).
+
+        Args:
+            exclude: Characters kept out besides TeamSet.Exclude (the other team of a stage of two teams)
 
         Returns:
             bool: If the squad holds the trio
@@ -754,7 +757,7 @@ class TeamSet(World):
         roster = {('星临者' if c.name == AVATAR else c.name): c.level for c in cards if c.name}
         current = {c.slot: ('星临者' if c.name == AVATAR else c.name) for c in cards if c.slot}
         current = tuple(current[i] for i in sorted(current))
-        exclude = parse_names(self.config.cross_get('TeamSet', 'TeamSet', 'Exclude', ''))
+        exclude = parse_names(self.config.cross_get('TeamSet', 'TeamSet', 'Exclude', '')) + list(exclude)
         names = combat_squad(roster, exclude=exclude)
         logger.info(f'[Roster] {roster}')
         logger.attr('CombatSquad', f'{" · ".join(names)} (squad {slot} holds {" · ".join(current) or "nobody"})')
@@ -843,6 +846,46 @@ class TeamSet(World):
         file.save(state)
         self.ui_goto_main()
         return ok
+
+    def team_two(self) -> Optional[Tuple[int, int, List[str], List[str]]]:
+        """
+        Two teams with no member in common, for the stages of 日渡尘影 that take two (恒溯圜影 / 汐变圜影): the
+        active squad as it is (the player's main team, only read), and the combat preset planned again as the
+        strongest trio without its members. The growth squads are never written.
+
+        Returns:
+            (first preset, second preset, first names, second names), None if the squads could not be read
+
+        Pages:
+            in: any
+            out: page_main
+        """
+        logger.hr('Two teams', level=2)
+        if not self.team_land() or not self.team_goto():
+            return None
+        state = team_file(self.config.config_name).load()
+        slot = combat_slot(self.config.cross_get('TeamSet', 'TeamSet', 'Squads', 2))
+        active = self.team_squad_active()
+        # The combat preset switched in for a world fight: the squad it goes back to is the main team
+        first = int((state.get('combat') or {}).get('restore') or 0) if active == slot else active
+        result = None
+        if first and first != slot and self.team_squad_select(first) and self.team_quick_open():
+            cards = self.team_read_all()
+            members = {c.slot: ('星临者' if c.name == AVATAR else c.name) for c in cards if c.slot}
+            names = [members[i] for i in sorted(members)]
+            self.team_quick_close()
+            logger.attr('FirstTeam', f'squad {first}: {" · ".join(names)}')
+            if names and self.team_combat_fill(slot, state, exclude=names):
+                second = list((state.get('combat') or {}).get('names') or [])
+                if not set(second) & set(names):
+                    result = (first, slot, names, second)
+                    state.setdefault('combat', {})['abyss'] = {'first': first, 'names': [names, second]}
+        if result is None:
+            logger.warning(f'No two teams without a common member (active squad {active}, combat preset {slot})')
+        state['time'] = int(time.time())
+        team_file(self.config.config_name).save(state)
+        self.ui_goto_main()
+        return result
 
     @alasio_task('TeamSet')
     def run(self):

@@ -187,6 +187,11 @@ CrisisRunsToday:
 # 日渡尘影: the stages of a mode one after another, a stage lost ends the day
 Abyss:
   args:
+    # The two teams of 恒溯圜影 and 汐变圜影: auto = the active squad (read only) and the combat preset planned by
+    # TeamSet as the strongest trio without its members; preset = Preset and SecondPreset
+    Teams:
+      value: auto
+      option: [ auto, preset ]
     # The row of 预设编队 that fills the team of a stage while it is empty, a team set on a stage is kept
     Preset:
       value: 1
