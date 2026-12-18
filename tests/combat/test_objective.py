@@ -182,5 +182,6 @@ class TestObjectiveJP:
 
 def test_jp_lines_not_in_the_table_by_their_words():
     # newer JP lines the words table does not have (live 12-19)
-    assert objective_action('キャラクターを切り替え、星閃スキル・登場と星閃スキル・持続を同時に発動する').move == 'switch'
+    line = 'キャラクターを切り替え、星閃スキル・登場と星閃スキル・持続を同時に発動する'
+    assert objective_action(line).move == 'switch'
     assert objective_action('エネミーが攻撃する時、タイミングを合わせて回避し、ジャスト回避を発動する').arg == 'dodge'

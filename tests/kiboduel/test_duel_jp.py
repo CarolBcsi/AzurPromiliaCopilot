@@ -82,7 +82,8 @@ class TestDuelJP:
 
     @image('kiboduel/jp_lesson_tab_two.webp')
     def test_lesson_todo(self, main: KiboDuel):
-        # キボのロール and 登場スキル CLEAR (the badge 15 px right of where a CN name puts it): 属性相性 and 星脈共鳴 left
+        # キボのロール and 登場スキル CLEAR (the badge 15 px right of where a CN name puts it):
+        # 属性相性 and 星脈共鳴 left
         names = [card.name for card in main.lesson_todo()]
         assert names == ['LESSON_ELEMENT_CARD', 'LESSON_RESONANCE_CARD']
 
