@@ -1,6 +1,8 @@
 import re
 from dataclasses import dataclass
 
+import cv2
+
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_BACK
@@ -10,7 +12,6 @@ from module.base.button import ClickButton, get_button
 from module.ocr.keyword import names_of, normalize
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
-from tasks.abyss.abyss import gold_pixels
 from tasks.base.page import page_main_quest
 from tasks.combat.combat import Combat
 from tasks.dungeon.keywords import MainQuestChapter, MainQuestStage
@@ -52,6 +53,18 @@ class MainQuestCard:
         return self.stars > 0
 
 
+def saturated_gold(image, area):
+    """
+    Returns:
+        int: Pixels of a saturated gold: an earned star, a chest ready (tasks/abyss/abyss.py gold_pixels counts the
+            washed-out gold of the cloud stream too since 12-18, the pale page and the empty stars of these pages)
+    """
+    x1, y1, x2, y2 = area
+    hsv = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2HSV)
+    h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    return int(((h >= 12) & (h <= 35) & (s >= 80) & (v >= 150)).sum())
+
+
 def card_stars(image, center):
     """
     Args:
@@ -67,7 +80,7 @@ def card_stars(image, center):
     for n in (-1, 0, 1):
         sx = x + n * CARD_STAR_PITCH
         area = (sx - CARD_STAR_HALF, y - CARD_STAR_HALF, sx + CARD_STAR_HALF, y + CARD_STAR_HALF)
-        if gold_pixels(image, area) >= CARD_STAR_GOLD:
+        if saturated_gold(image, area) >= CARD_STAR_GOLD:
             stars += 1
     return stars
 

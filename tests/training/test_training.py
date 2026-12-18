@@ -54,3 +54,23 @@ class TestFails:
         assert fail_waits(fails[204], '2026-12-20') and not fail_waits(fails[204], '2026-12-24')
         assert not fail_waits(fails[205], '2026-12-20')
         assert dump_fails({205: '2026-12-18', 204: '2026-12-17'}) == '204:2026-12-17;205:2026-12-18'
+
+
+class TestHeroTab:
+    @image('training/hero_cleared.webp')
+    def test_cleared_cards(self, main: Training):
+        # Live 12-18 after the third sweep: CLEAR under 米蒂 / 芃芃 / 寒悠悠, not under the three left
+        cards = {lesson.cn: card.cleared for lesson, card in main.training_hero_cards().items()}
+        assert cards == {'米蒂': True, '忒拉拉': False, '西芙莉雅': False, '莉莉': False, '芃芃': True, '寒悠悠': True}
+
+    @image('training/hero_first_clear.webp')
+    def test_first_clear(self, main: Training):
+        cards = {lesson.cn: card.cleared for lesson, card in main.training_hero_cards().items()}
+        assert cards['涂山小玉'] and not cards['卡塔露']
+        assert main.training_chest_ready()
+
+    def test_alike_names(self):
+        from tasks.training.training import match_hero_name
+        candidates = [x for x in TrainingLesson.instances.values() if x.group == 2]
+        assert match_hero_name('源干代', candidates).cn == '源千代'
+        assert match_hero_name('3709首', candidates) is None

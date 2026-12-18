@@ -24,10 +24,11 @@ from module.base.button import ClickButton, get_button
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
-from tasks.abyss.abyss import game_day, gold_pixels
+from tasks.abyss.abyss import game_day
 from tasks.base.page import page_training
 from tasks.combat.combat import Combat
 from tasks.combat.objective import ObjectiveFight
+from tasks.dungeon.main_quest import saturated_gold
 from tasks.training.keywords import TrainingLesson
 
 # Tabs at the bottom of the page
@@ -234,7 +235,7 @@ class Training(TrainingFight):
             bool: If the chest of the tab glows gold: its counter is full (3/3), a claim waits (0 gold pixels on a
                 chest not ready, ~1950 on a ready one, live 12-17; the counter's slash is read as a 1, 3/3 -> 313)
         """
-        return gold_pixels(self.device.image, TRAINING_CHEST.area) >= CHEST_READY_GOLD
+        return saturated_gold(self.device.image, TRAINING_CHEST.area) >= CHEST_READY_GOLD
 
     def training_chest(self):
         """
