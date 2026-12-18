@@ -448,13 +448,15 @@ GOLD_SATURATION = 32
 GOLD_VALUE = 170
 
 
-def gold_pixels(image, area):
+def gold_pixels(image, area, saturation=80, value=150):
     """
     Pixels of the gold of an earned star or of a first-clear box ready to claim
 
     Args:
         image (np.ndarray): Screenshot, RGB
         area (tuple[int, int, int, int]):
+        saturation (int): Lowest saturation of the gold (the abyss passes GOLD_SATURATION for the cloud stream)
+        value (int): Lowest value of the gold
 
     Returns:
         int:
@@ -462,7 +464,7 @@ def gold_pixels(image, area):
     x1, y1, x2, y2 = area
     hsv = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2HSV)
     h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
-    return int(((h >= 12) & (h <= 35) & (s >= GOLD_SATURATION) & (v >= GOLD_VALUE)).sum())
+    return int(((h >= 12) & (h <= 35) & (s >= saturation) & (v >= value)).sum())
 
 
 def dark_pixels(image, area):
@@ -1073,7 +1075,8 @@ class AbyssUI(Combat):
         x, y = label[0] + CARD_BOX[0], label[1] + CARD_BOX[1]
         if x + 18 > self.device.image.shape[1]:
             return False
-        return gold_pixels(self.device.image, (x - 18, y - 18, x + 18, y + 18)) >= BOX_PIXELS
+        area = (x - 18, y - 18, x + 18, y + 18)
+        return gold_pixels(self.device.image, area, GOLD_SATURATION, GOLD_VALUE) >= BOX_PIXELS
 
     def abyss_cards_all(self, mode, skip_first_screenshot=True):
         """
