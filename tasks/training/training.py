@@ -10,6 +10,7 @@ for, the walk to the blue marker, the fight of Combat where a step asks for none
 trial team); a lesson whose step does not move for LESSON_STALL seconds is left and waits for a new version of the
 solver (Training.Fails, a week), the run goes on with the next one.
 """
+import time
 from datetime import date
 from difflib import SequenceMatcher
 
@@ -59,6 +60,8 @@ CHEST_READY_GOLD = 800
 TRAINING_GROUPS = (1, 2)
 # Seconds without a new step before a lesson is left
 LESSON_STALL = 180
+# A lesson that goes on longer than this is left at its next stall
+LESSON_MAX = 600
 # Days a lesson that was not finished waits before it is tried again
 FAIL_DAYS = 7
 
@@ -150,12 +153,20 @@ class TrainingFight(ObjectiveFight, Combat):
             return True
         return None
 
+    _lesson_start = None
+
+    def objective_reset(self):
+        super().objective_reset()
+        self._lesson_start = time.time()
+
     def objective_update(self):
         before = self.objective
         objective = super().objective_update()
         if objective is not None and not objective.same(before):
-            # A step done is progress, damage or not (a walk, a switch deal none)
-            self.combat_progress_reset()
+            # A step done is progress, damage or not (a walk, a switch deal none); a lesson is done in 2-5 min, one
+            # still going after LESSON_MAX is not getting through (夏儿's 投枪 for 1.5 h, live 12-18)
+            if self._lesson_start is None or time.time() - self._lesson_start < LESSON_MAX:
+                self.combat_progress_reset()
         return objective
 
 

@@ -82,7 +82,8 @@ class Objective:
         return normalize(self.text)[:STEP_CHARS]
 
     def same(self, other):
-        return other is not None and self.step == other.step and (self.done, self.total) == (other.done, other.total)
+        # The count of the total is not compared: an enemy's Lv.20 read into it gives 0/120 (live 12-18)
+        return other is not None and self.step == other.step and self.done == other.done
 
     def __str__(self):
         key = self.keyword.key if self.keyword is not None else '-'
