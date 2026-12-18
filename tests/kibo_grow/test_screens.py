@@ -23,6 +23,11 @@ class TestFeed:
         assert [d.cn for d in main.factors_parse()] == [
             '开朗·优良', '斗士·普通', '敏锐·普通', '顽强·普通', '茁壮·优良', '执著·优良']
 
+    @image('kibo_grow/factors_3.webp')
+    def test_factors_3(self, main: KiboGrow):
+        # 2 rows: the popup sits lower, its rows are not those of 3 or 4 rows
+        assert [d.cn for d in main.factors_parse()] == ['愉快·优良', '坚毅·普通', '斗士·普通']
+
     @image('kibo_grow/factors_8.webp')
     def test_factors_8(self, main: KiboGrow):
         assert main.appear(FACTOR_DETAIL) and main.appear(FACTOR_FULL)

@@ -16,10 +16,10 @@ EVOLVE_CHECK = Asset(
         ),
     )
 )
-# 奇波喂食, the popup 因子详情 (it grows upwards with the factors, 6 below 8)
+# 奇波喂食, the popup 因子详情; it grows upwards with the factors, title y 248 for 8 factors, 551 for 1-2
 FACTOR_DETAIL = Asset(
     path=_path_, name='FACTOR_DETAIL',
-    search=(383, 220, 482, 380),
+    search=(383, 220, 482, 580),
     template=lambda: (
         Template(
             area=(403, 341, 462, 360), color=(133, 134, 134)

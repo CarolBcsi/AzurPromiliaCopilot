@@ -199,6 +199,10 @@ def dna_by_name(text: str) -> Optional[KiboDna]:
     for dna in KiboDna.instances.values():
         if dna.cn == text:
             return dna
+    # The dot of 机敏·普通 read as nothing
+    for dna in KiboDna.instances.values():
+        if '·' in dna.cn and dna.cn.replace('·', '') == text:
+            return dna
     return None
 
 

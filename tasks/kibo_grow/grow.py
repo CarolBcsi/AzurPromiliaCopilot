@@ -44,14 +44,12 @@ from .plan import (
 OCR_FEED_NAME = Ocr((898, 104, 1030, 136), name='OCR_FEED_NAME')
 OCR_FEED_SCORE = Digit((942, 142, 1002, 164), name='OCR_FEED_SCORE')
 EVOLVE_BADGE = ClickButton((1212, 158, 1246, 194), name='EVOLVE_BADGE')
-# 奇波喂食: the factor chips under the radar open 因子详情, every factor in 2 columns. The popup grows upwards (its
-# last row stays at y 603, 4 rows for 8 factors); the chips themselves show 3 rows and the 星识 notice of a capped kibo
-# covers the third, so the popup is what is read.
+# 奇波喂食: the factor chips under the radar open 因子详情, every factor in 2 columns. The popup moves with its rows
+# (title y 248 / 349 / 436 for 4 / 3 / 2 rows), each row's names 52 + 101 * row below the title. The chips themselves
+# show 3 rows and the 星识 notice of a capped kibo covers the third, so the popup is what is read.
 FACTOR_LIST = ClickButton((790, 532, 1000, 558), name='FACTOR_LIST')
 FACTOR_DETAIL_CLOSE = ClickButton((960, 190, 1060, 250), name='FACTOR_DETAIL_CLOSE')
-FACTOR_NAMES = tuple(
-    Ocr((x, y - 11, x + 192, y + 11), name='OCR_FACTOR_NAME')
-    for y in (300, 401, 502, 603) for x in (230, 465))
+FACTOR_COLUMNS = (230, 465)
 # 奇波喂食 fruits: the cards of 因子果实 below their label, 2 per row
 FACTOR_CARD_X = (40, 315)
 FACTOR_CARD_PITCH = 125
@@ -62,7 +60,7 @@ VEIN_TAB = ClickButton((640, 18, 830, 48), name='VEIN_TAB')
 OCR_VEIN_STAGE = DigitCounter((1022, 79, 1052, 96), name='OCR_VEIN_STAGE')
 OCR_VEIN_ATK = Digit((1000, 414, 1080, 440), name='OCR_VEIN_ATK')
 VEIN_MATERIALS = tuple(ClickButton((x - 30, 552, x + 30, 592), name=f'VEIN_MATERIAL_{i}')
-                       for i, x in enumerate((1012, 979, 1045, 946, 1078)))
+                       for i, x in enumerate((1012, 1045, 979, 1078, 946)))
 # Item tip: 拥有数量 and its title (尤尼)
 OCR_TIP_COUNT = Digit((164, 207, 320, 229), name='OCR_TIP_COUNT')
 OCR_TIP_NAME = Ocr((524, 212, 760, 246), name='OCR_TIP_NAME')
@@ -152,12 +150,21 @@ class KiboGrow(GrowKibo):
         Returns:
             list[KiboDna]: The factors of 因子详情 on the current screenshot
         """
+        titles = self.match_multi(FACTOR_DETAIL, search=None)
+        if not titles:
+            return []
+        title = (titles[0].area[1] + titles[0].area[3]) // 2
         image = self.device.image
         out = []
-        for ocr in FACTOR_NAMES:
-            dna = dna_by_name(cjk(ocr.ocr_single_line(image)))
-            if dna is not None and dna not in out:
-                out.append(dna)
+        for row in range(4):
+            y = title + 52 + 101 * row
+            if y > 660:
+                break
+            for x in FACTOR_COLUMNS:
+                ocr = Ocr((x, y - 11, x + 192, y + 11), name='OCR_FACTOR_NAME')
+                dna = dna_by_name(cjk(ocr.ocr_single_line(image)))
+                if dna is not None and dna not in out:
+                    out.append(dna)
         return out
 
     def factors_read(self):
@@ -330,7 +337,8 @@ class KiboGrow(GrowKibo):
         """
         count = None
         opened = False
-        for _ in self.loop(timeout=10):
+        # A tap between two icons opens nothing
+        for _ in self.loop(timeout=4):
             if self.appear(ITEM_TIP):
                 image = self.device.image
                 if not opened:
@@ -411,13 +419,16 @@ class KiboGrow(GrowKibo):
             need = vein_unlock_level(track, stage + 1)
             log.add(f'源脉 阶段{stage}: ' + (f'需奇波等级 {need}' if button == 'level' else '无可注能'))
             return 0
-        budget = VeinBudget(uni=self.uni_read(), reserve=self.config.KiboGrow.UniReserve)
+        uni = self.uni_read()
+        budget = VeinBudget(uni=uni, reserve=self.config.KiboGrow.UniReserve)
         done = 0
         for _ in range(30):
             if stage > stop_stage or (stage == stop_stage and button == 'break' and not stop_break):
                 logger.info('源脉 at the plan')
                 break
             if button not in ('infuse', 'break'):
+                if button == 'level':
+                    log.add(f'源脉 阶段{stage}: 需奇波等级 {vein_unlock_level(track, stage + 1)}')
                 break
             cost = vein_cost(track, stage)
             if not budget.allows(cost):
@@ -425,22 +436,20 @@ class KiboGrow(GrowKibo):
                 break
             what = '注能' if button == 'infuse' else '源脉蜕变'
             self.device.click(VEIN_INFUSE if button == 'infuse' else VEIN_BREAK)
-            changed = False
-            timer = Timer(4, count=6).start()
-            for _ in self.loop(timeout=15):
-                now = self.vein_state()
-                if now[0] and (now[0], now[1], now[2]) != (stage, button, atk) and now[2]:
-                    changed = True
-                    break
-                if timer.reached():
-                    break
-            if not changed:
+            self.screen_settle(2)
+            stage_after, button, atk = self.vein_stable()
+            # The 尤尼 a press took, read again from the tip: nothing taken is a press the game refused
+            # (源脉果 or 回响 short), the 尤尼 itself is the record of what the press cost
+            now = self.uni_read() if button in ('infuse', 'break', 'level') else 0
+            if now and now >= uni:
                 log.add(f'源脉 阶段{stage} {what} 未生效 (源脉果 / 回响 不足)')
                 break
-            budget.pay(cost)
+            spent = uni - now if now else cost
+            uni = now or uni - cost
+            budget.pay(spent)
             done += 1
-            log.add(f'源脉 阶段{stage} {what} (尤尼 至多 {cost})')
-            stage, button, atk = self.vein_stable()
+            log.add(f'源脉 阶段{stage} {what} (尤尼 {spent})')
+            stage = stage_after
         return done
 
     """
@@ -533,10 +542,11 @@ class KiboGrow(GrowKibo):
                     result = (None, dna_by_name(cjk(OCR_MUTATION_FACTOR.ocr_single_line(self.device.image))))
                 self.click_interval(POPUP_BLANK, interval=2)
                 continue
-            if self.appear(KIBO_CHECK) and self.appear(MUTATION_BUTTON):
+            if self.appear(KIBO_CHECK):
+                # The button is gone with the last charge
                 if result is not None:
                     break
-                self.click_interval(MUTATION_BUTTON, interval=4)
+                self.appear_then_click(MUTATION_BUTTON, interval=4)
         return result
 
     def mutate(self, target: GrowTarget, species, factors, log: GrowLog):

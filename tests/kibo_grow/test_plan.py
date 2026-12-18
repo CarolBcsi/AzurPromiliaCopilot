@@ -102,6 +102,8 @@ class TestFactors:
     def test_names(self):
         assert dna_by_name('好胜.优良').id == 533011
         assert dna_by_name('伺机而动').id == 536019
+        # The dot lost by OCR, live 12-18 on a 因子突变 result
+        assert dna_by_name('机敏普通').cn == '机敏·普通'
         assert fruit_dna('使奇波获得因子「好胜·优良」。').id == 533011
 
     def test_fruit_wanted(self):
