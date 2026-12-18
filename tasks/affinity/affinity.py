@@ -31,10 +31,12 @@ from assets.base.page.asset import MENU_BACK, MENU_CLOSE
 from assets.grow.character.asset import CHARACTER_CHECK
 from module.base.button import ClickButton
 from module.config.config_file import ConfigFile
-from module.ocr.ocr import Digit, DigitCounter
+from module.base.words import has_word
+from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.affinity.keywords import GIFTS_PER_CHARACTER, AffinityGift, AffinityHero
 from tasks.affinity.plan import HeroState, badge_exp, game_day, game_week, level_of, plan_buy, plan_gifts
 from tasks.base.page import page_main
+from tasks.combat.field import FieldCombat
 from tasks.combat.keywords import CharacterKit
 from tasks.item.icon import ItemIcon, item_find
 from tasks.item.keywords import Item
@@ -51,6 +53,8 @@ AFFINITY_BADGE_GIFT = ClickButton((135, 425, 210, 490), name='AFFINITY_BADGE_GIF
 OCR_AFFINITY_EXP = DigitCounter((118, 488, 228, 507), name='OCR_AFFINITY_EXP')
 # Gift panel: 今日可赠送礼物次数: 7/10
 OCR_GIFTS_LEFT = DigitCounter((1163, 42, 1228, 64), name='OCR_GIFTS_LEFT')
+# 角色: the toast of a badge tapped in combat, 战斗中无法赠送礼物 / 戦闘中はプレゼントを贈れません。(12-18 JP live)
+OCR_COMBAT_TOAST = Ocr((300, 108, 980, 140), name='OCR_COMBAT_TOAST')
 # Gift panel: the cards, centred in a row, 120 px apart; the icon of the gift is the centre of its card
 GIFT_STRIP = (30, 555, 1250, 660)
 # Screen pixels per source pixel of a gift icon on a card (measured 0.35-0.36)
@@ -156,7 +160,11 @@ class AffinityRecord:
         return out
 
 
-class Affinity(ShinyShop, PlannerScan):
+class AffinityInCombat(Exception):
+    """战斗中无法赠送礼物: the toast of a badge tapped while the team fights in the field behind the menu"""
+
+
+class Affinity(ShinyShop, PlannerScan, FieldCombat):
     """
     Gift panel
     """
@@ -252,16 +260,31 @@ class Affinity(ShinyShop, PlannerScan):
 
     def affinity_enter(self):
         """
+        Returns:
+            bool: If 赠礼 opened
+
+        Raises:
+            AffinityInCombat: The game refused it, the team is in a fight of the field
+
         Pages:
             in: page_character, 详情, a character selected
             out: 赠礼
         """
+        clicked = 0
         for _ in self.loop(timeout=15):
             if self.match_white(AFFINITY_CHECK):
-                break
+                return True
             if self.appear(CHARACTER_CHECK):
-                self.click_interval(AFFINITY_BADGE, interval=3)
+                # the toast only after a tap that did not open it, a read of one line
+                if clicked and has_word(OCR_COMBAT_TOAST.ocr_single_line(self.device.image), '无法赠送礼物'):
+                    raise AffinityInCombat
+                if clicked >= 3:
+                    continue
+                if self.click_interval(AFFINITY_BADGE, interval=3):
+                    clicked += 1
                 continue
+        logger.warning('赠礼 did not open')
+        return False
 
     def affinity_exit(self):
         """
@@ -427,7 +450,8 @@ class Affinity(ShinyShop, PlannerScan):
         """
         hero = AffinityHero.instances[state.hero]
         logger.hr(f'Affinity {hero.cn}', level=2)
-        self.affinity_enter()
+        if not self.affinity_enter():
+            return {}
         self.affinity_claim()
         before = self.affinity_exp_read()
         self.gift_panel_open()
@@ -479,13 +503,25 @@ class Affinity(ShinyShop, PlannerScan):
     Roster
     """
 
-    def affinity_pass(self, record):
+    def affinity_leave_combat(self):
+        """
+        Menus refuse what a fight of the field behind them forbids (战斗中无法赠送礼物, 12-18 JP live): out of it first.
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        self.ui_ensure(page_main)
+        return self.field_leave_combat()
+
+    def affinity_pass(self, record, retry=True):
         """
         Go down the roster of 角色, visit the characters the plan gives to, the ones not seen yet and, once a week,
         every one.
 
         Args:
             record (AffinityRecord):
+            retry (bool): Out of a fight and once more if the game refuses gifts in combat
 
         Returns:
             dict[int, dict[AffinityGift, int]]: Hero id -> given
@@ -524,7 +560,17 @@ class Affinity(ShinyShop, PlannerScan):
                     state.team = len(seen)
                 planned = plan()
                 if state.team or state.hero in planned or state.exp < 0 or full:
-                    given = self.affinity_visit(state, plan, record)
+                    try:
+                        given = self.affinity_visit(state, plan, record)
+                    except AffinityInCombat:
+                        logger.warning('No gifts in combat, out of the fight')
+                        if not retry:
+                            return out
+                        self.affinity_leave_combat()
+                        again = self.affinity_pass(record, retry=False)
+                        for hero_id, row in again.items():
+                            out.setdefault(hero_id, {}).update(row)
+                        return out
                     visited.add(hero.id)
                     if given:
                         out[hero.id] = given
@@ -595,6 +641,7 @@ class Affinity(ShinyShop, PlannerScan):
     @alasio_task('Affinity')
     def run(self):
         record = AffinityRecord(self.config)
+        self.affinity_leave_combat()
         buy = self.config.Affinity.Buy
         # The first run knows no character to buy for
         bought = self.affinity_buy(record) if buy and record.heroes else None

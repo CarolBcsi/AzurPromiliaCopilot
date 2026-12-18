@@ -226,3 +226,77 @@ class TestJapanese:
             assert letter.ocr_single_line(main.device.image) == 1
         finally:
             self.cn()
+
+
+class TestCombatToast:
+    """12-18 JP live: the team fought in the field behind the menu, the badge was refused with a toast"""
+
+    @image('affinity/jp_combat_toast.webp')
+    def test_toast_read(self, main: Affinity):
+        from module.base.words import has_word
+        from tasks.affinity.affinity import OCR_COMBAT_TOAST
+        assert has_word(OCR_COMBAT_TOAST.ocr_single_line(main.device.image), '无法赠送礼物')
+
+    @image('affinity/page_reward_dot.webp')
+    def test_no_toast(self, main: Affinity):
+        from module.base.words import has_word
+        from tasks.affinity.affinity import OCR_COMBAT_TOAST
+        assert not has_word(OCR_COMBAT_TOAST.ocr_single_line(main.device.image), '无法赠送礼物')
+
+    @image('affinity/jp_combat_toast.webp')
+    def test_enter_raises(self, main: Affinity, monkeypatch):
+        import pytest
+        from tasks.affinity.affinity import AffinityInCombat
+        image = main.device.image
+        monkeypatch.setattr(main.device, 'screenshot', lambda: image)
+        try:
+            TestJapanese.jp()
+            with pytest.raises(AffinityInCombat):
+                main.affinity_enter()
+            # one tap on the badge, then the toast: no loop on it
+            assert [str(c) for c in main.device.clicks] == ['AFFINITY_BADGE']
+        finally:
+            TestJapanese.cn()
+
+    def test_pass_leaves_combat_once(self, monkeypatch):
+        from tasks.affinity import affinity as mod
+        from tasks.affinity.plan import HeroState
+
+        main = mod.Affinity.__new__(mod.Affinity)
+        calls = {'leave': 0, 'visit': 0}
+
+        class Record:
+            day = full = '2026-12-18'
+            stock = {}
+            given = 0
+            heroes = {}
+
+            def full_due(self):
+                return False
+
+            def states(self):
+                return {}
+
+            def day_left(self):
+                return None
+
+        def visit(state, plan, record):
+            calls['visit'] += 1
+            raise mod.AffinityInCombat
+
+        def leave():
+            calls['leave'] += 1
+
+        monkeypatch.setattr(main, 'character_enter', lambda: None, raising=False)
+        monkeypatch.setattr(mod.ROSTER_LIST, 'drag_to_start', lambda m: None)
+        monkeypatch.setattr(mod.ROSTER_LIST, 'drag', lambda m: False)
+        monkeypatch.setattr(main, 'roster_team_rows', lambda: [0], raising=False)
+        monkeypatch.setattr(mod, 'find_roster_ys', lambda image: [138])
+        monkeypatch.setattr(main, 'character_detail_at', lambda y: (70, 0, '源千代', 1, 1), raising=False)
+        monkeypatch.setattr(main, 'affinity_visit', visit, raising=False)
+        monkeypatch.setattr(main, 'affinity_leave_combat', leave, raising=False)
+        main.device = type('D', (), {'image': None})()
+        assert main.affinity_pass(Record()) == {}
+        # out of the fight once, tried again once, then the pass gives up
+        assert calls == {'leave': 1, 'visit': 2}
+        assert HeroState(104001).slots == 10
