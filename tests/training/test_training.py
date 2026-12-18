@@ -80,7 +80,9 @@ class TestHeroClearColours:
     @image('training/hero_cleared_beige.webp')
     def test_beige_and_red(self, main: Training):
         cards = {lesson.cn: card.cleared for lesson, card in main.training_hero_cards().items()}
-        assert cards == {'源千代': True, '诺诺': True, '卡塔露': True, '涂山小玉': True, '姬瑟贝露': True, '法兰塔': True}
+        assert cards == {
+            '源千代': True, '诺诺': True, '卡塔露': True, '涂山小玉': True, '姬瑟贝露': True, '法兰塔': True,
+        }
 
     @image('training/hero_cleared_yellow.webp')
     def test_yellow(self, main: Training):
