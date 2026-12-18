@@ -142,3 +142,17 @@ class TestFactors:
 
 def test_targets_type():
     assert isinstance(target(), GrowTarget)
+
+
+def test_panel_changed():
+    import cv2
+    from tasks.kibo_grow.grow import VEIN_PANEL, panel_changed
+
+    def crop(name):
+        x1, y1, x2, y2 = VEIN_PANEL
+        image = cv2.imread(f'collection/kibo_grow/{name}.webp')
+        return image[y1:y2, x1:x2]
+
+    # vein_infuse is stage I before a 注能, vein_break the same kibo after it
+    assert panel_changed(crop('vein_infuse'), crop('vein_break'))
+    assert not panel_changed(crop('vein_break'), crop('vein_break'))

@@ -14,6 +14,8 @@ Follows Grow (tasks/grow/grow.py): one state loop per screen, the plan decides i
 """
 import re
 
+import numpy as np
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -33,6 +35,7 @@ from tasks.base.page import page_kibo
 from tasks.grow.character import POPUP_BLANK
 from tasks.grow.kibo import KIBO_SPRITE, OCR_FEED_LEVEL, GrowKibo
 from tasks.kibo_planner.model import kibo_plan_load
+from tasks.planner.model import UNI
 
 from .plan import (
     FACTOR_SLOTS, GrowLog, GrowTarget, MutationStop, VeinBudget, dna_by_name, factor_fruit_wanted, fruit_dna,
@@ -61,6 +64,8 @@ OCR_VEIN_STAGE = DigitCounter((1022, 79, 1052, 96), name='OCR_VEIN_STAGE')
 OCR_VEIN_ATK = Digit((1000, 414, 1080, 440), name='OCR_VEIN_ATK')
 VEIN_MATERIALS = tuple(ClickButton((x - 30, 552, x + 30, 592), name=f'VEIN_MATERIAL_{i}')
                        for i, x in enumerate((1012, 1045, 979, 1078, 946)))
+# 源脉: the panel of what the next press gives (stats of a 注能, skills of a 源脉蜕变)
+VEIN_PANEL = (790, 405, 1240, 545)
 # Item tip: 拥有数量 and its title (尤尼)
 OCR_TIP_COUNT = Digit((164, 207, 320, 229), name='OCR_TIP_COUNT')
 OCR_TIP_NAME = Ocr((524, 212, 760, 246), name='OCR_TIP_NAME')
@@ -91,6 +96,17 @@ def cjk(text):
         if dot != '一':
             text = (text or '').replace(dot, '·')
     return ''.join(c for c in (text or '') if '一' <= c <= '鿿' or c == '·')
+
+
+def panel_changed(before, after, pixels=100):
+    """
+    If two crops of the same panel differ: more than `pixels` pixels changed strongly. Live 12-18: a 注能 changing
+    the stats' digits 271, a 源脉蜕变 489, the glow of the same panel 20, a still one 0.
+    """
+    if before is None or after is None or before.shape != after.shape:
+        return False
+    diff = np.abs(before.astype(np.int16) - after.astype(np.int16)).max(axis=2)
+    return int((diff > 60).sum()) > pixels
 
 
 def leading_number(text):
@@ -214,13 +230,16 @@ class KiboGrow(GrowKibo):
         self.character_enter()
         self.character_select(row)
         box = 0
+        # The box label fades in with 编队; without it after a while the kibo is still grown, only not mutated
+        box_wait = Timer(3, count=5)
         for _ in self.loop(timeout=30):
             if self.appear(FEED_CHECK):
                 break
             if self.appear(TEAM_CHECK):
                 if not box:
                     box = leading_number(OCR_TEAM_BOX.ocr_single_line(self.device.image))
-                if box and self.is_kibo_detail():
+                    box_wait.start()
+                if (box or box_wait.reached()) and self.is_kibo_detail():
                     if self.get_interval_timer(KIBO_DETAIL, interval=3).reached():
                         self.device.click(KIBO_DETAIL)
                         self.interval_reset(KIBO_DETAIL, interval=3)
@@ -367,6 +386,10 @@ class KiboGrow(GrowKibo):
                 return count
         return 0
 
+    def vein_panel(self):
+        x1, y1, x2, y2 = VEIN_PANEL
+        return self.device.image[y1:y2, x1:x2].copy()
+
     def vein_state(self):
         """
         Returns:
@@ -419,7 +442,12 @@ class KiboGrow(GrowKibo):
             need = vein_unlock_level(track, stage + 1)
             log.add(f'源脉 阶段{stage}: ' + (f'需奇波等级 {need}' if button == 'level' else '无可注能'))
             return 0
-        uni = self.uni_read()
+        # 尤尼 from the tip of the material (a 注能 node shows it; the skills of a 源脉蜕变 cover the materials),
+        # else the stock Planner read last
+        uni = self.uni_read() if button == 'infuse' else 0
+        if not uni and self.plan is not None:
+            uni = int(self.plan.stock.get(UNI, 0))
+            logger.attr('Uni', f'{uni} (planner stock)')
         budget = VeinBudget(uni=uni, reserve=self.config.KiboGrow.UniReserve)
         done = 0
         for _ in range(30):
@@ -435,21 +463,23 @@ class KiboGrow(GrowKibo):
                 log.add(f'源脉 停在阶段{stage}: 尤尼 {budget.uni - budget.spent} 留 {budget.reserve}')
                 break
             what = '注能' if button == 'infuse' else '源脉蜕变'
+            before = self.vein_panel()
             self.device.click(VEIN_INFUSE if button == 'infuse' else VEIN_BREAK)
-            self.screen_settle(2)
-            stage_after, button, atk = self.vein_stable()
-            # The 尤尼 a press took, read again from the tip: nothing taken is a press the game refused
-            # (源脉果 or 回响 short), the 尤尼 itself is the record of what the press cost
-            now = self.uni_read() if button in ('infuse', 'break', 'level') else 0
-            if now and now >= uni:
+            # A press taken changes the panel (the stats a node adds, the skills of a stage, the next stage); one
+            # the game refuses (源脉果, 回响 short) leaves it and shows a toast above
+            changed = False
+            for _ in self.loop(timeout=6):
+                if panel_changed(before, self.vein_panel()):
+                    changed = True
+                    break
+            if not changed:
                 log.add(f'源脉 阶段{stage} {what} 未生效 (源脉果 / 回响 不足)')
                 break
-            spent = uni - now if now else cost
-            uni = now or uni - cost
-            budget.pay(spent)
+            self.screen_settle(1.5)
+            budget.pay(cost)
             done += 1
-            log.add(f'源脉 阶段{stage} {what} (尤尼 {spent})')
-            stage = stage_after
+            log.add(f'源脉 阶段{stage} {what} (尤尼至多 {cost})')
+            stage, button, atk = self.vein_stable()
         return done
 
     """
