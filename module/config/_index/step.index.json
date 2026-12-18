@@ -689,28 +689,28 @@
       "en-US": "Device check"
     },
     "Device": {
-      "zh-CN": "设备检查：设备",
-      "en-US": "Device check: device"
+      "zh-CN": "设备",
+      "en-US": "Device"
     },
     "Display": {
-      "zh-CN": "设备检查：显示",
-      "en-US": "Device check: display"
+      "zh-CN": "显示",
+      "en-US": "Display"
     },
     "Game": {
-      "zh-CN": "设备检查：游戏",
-      "en-US": "Device check: game"
+      "zh-CN": "游戏",
+      "en-US": "Game"
     },
     "Screenshot": {
-      "zh-CN": "设备检查：截图",
-      "en-US": "Device check: screenshot"
+      "zh-CN": "截图",
+      "en-US": "Screenshot"
     },
     "Page": {
-      "zh-CN": "设备检查：界面",
-      "en-US": "Device check: page"
+      "zh-CN": "界面",
+      "en-US": "Page"
     },
     "Result": {
-      "zh-CN": "设备检查：结果",
-      "en-US": "Device check: result"
+      "zh-CN": "检查结果",
+      "en-US": "Result"
     },
     "Game settings calibration": {
       "zh-CN": "游戏设置一键校准",
