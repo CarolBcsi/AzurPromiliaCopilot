@@ -14,6 +14,7 @@ comes back 4 hours later when the day's share is not caught yet.
 """
 import math
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from alasio.base.scheduler.task_entry import alasio_task
@@ -35,6 +36,7 @@ from tasks.map.route.planner import plan_route
 from tasks.map.route.record import DAILY_RESET_HOUR, SERVER_TZ, RouteRecord
 from tasks.map.route.target import RouteTarget
 from tasks.map.world.world import DONE, FAILED, World
+from tasks.trial.level import MapLevel, map_level_species
 
 # A leg walks at most this far from its landing point
 LEG_LENGTH = 300.
@@ -68,6 +70,8 @@ WAY_LOOK = 0.6
 # left alone for WAY_FORGET seconds (it got away, or it is out of reach)
 WAY_SKIP_METRES = 30.
 WAY_FORGET = 900
+# CodexHunt: the map and the level that adds species to it
+CODEX_HUNT_LEVEL = (100000, 2)
 
 
 def week_days_left(now=None):
@@ -84,7 +88,7 @@ class KiboHuntOver(Exception):
     pass
 
 
-class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, World, KiboCatchUI):
+class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, World, MapLevel, KiboCatchUI):
     # Stand in the middle of a spot, star-link reaches 26 m around; blocked on the way this close is close enough
     STOP_THRESHOLD = 5.
     STOP_BLOCKED = 12.
@@ -177,6 +181,32 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                 plans.append(plan)
         logger.info(f'Kibo plans: {[(p.plane, p.legs[:3]) for p in plans]}')
         return plans
+
+    @contextmanager
+    def kibo_codex_level(self):
+        """
+        CodexHunt: 新芽山谷 at map level II for a hunt while the codex lacks a species the map only has from II on
+        (12 species, world_difficulty_city addPet), the level it had afterwards, also on an error (MapLevel.
+        map_level_hold; the restart after a crash puts it back too).
+
+        Pages:
+            in: Any
+            out: page_bigmap when the level was changed and put back
+        """
+        if self.config.KiboCatch.CodexHunt is not True or self.kibo_species() is not None:
+            yield
+            return
+        plane, level = CODEX_HUNT_LEVEL
+        missing = {s.id for s in missing_species(CodexRecord.for_config(self.config))}
+        wanted = missing & map_level_species(plane, level)
+        if not wanted:
+            logger.info('CodexHunt: the codex has every species of the higher map level')
+            yield
+            return
+        logger.info(f'CodexHunt: {sorted(KiboSpecies.find(s).cn for s in wanted)} live from map level II on')
+        with self.map_level_hold(plane, level):
+            self.ui_goto_main()
+            yield
 
     def kibo_caught_add(self, spot):
         self.kibo_caught += 1
@@ -623,6 +653,8 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
     @alasio_task('KiboCatch')
     def run(self):
         self.kibo_card_unreadable = False
+        # A map a crashed run left at a level of its own
+        self.map_level_restore()
         mode = getattr(self.config.KiboCatch, 'Mode', 'codex')
 
         if mode == 'planner':
@@ -687,5 +719,6 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
 
         self.ui_goto_main()
         self.kibo_hunt_deadline = time.time() + self.config.KiboCatch.TimeLimit * 60
-        caught = self.kibo_hunt(need)
+        with self.kibo_codex_level():
+            caught = self.kibo_hunt(need)
         self._kibo_post_run(caught, need)

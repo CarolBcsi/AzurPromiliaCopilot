@@ -73,6 +73,23 @@ Training:
       hide: true
       value: ""
 
+# 群星的试炼 (tasks/trial/trial.py): the trials that open the map levels; finishing one raises the map by itself
+WorldTrial:
+  args:
+    # The level 新芽山谷 is put at after a trial: the one it had before, or a level chosen (II at least after ·一)
+    Level100000:
+      value: before
+      option: [ before, I, II, III, IV, V, VI, VII ]
+    # The same for 弗利斯城邦, which starts at II
+    Level101000:
+      value: before
+      option: [ before, II, III, IV, V, VI, VII ]
+    # State, not shown: the trials done, 2 = ·一 and ·二
+    Done:
+      hide: true
+      value: 0
+      range: 0~9
+
 StaminaPotion:
   args:
     Expiring:

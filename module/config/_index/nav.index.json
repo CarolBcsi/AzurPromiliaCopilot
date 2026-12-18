@@ -121,6 +121,13 @@
         "en-US": "Training"
       }
     },
+    "card-WorldTrial-WorldTrial": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "群星的试炼",
+        "en-US": "Trial of the Stars"
+      }
+    },
     "card-Weekly-Weekly": {
       "scheduler": true,
       "i18n": {

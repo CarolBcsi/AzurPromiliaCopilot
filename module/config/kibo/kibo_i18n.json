@@ -60,6 +60,16 @@
         "help": "How long one run of the codex hunt looks for kibo; then the device goes back to the other tasks and the hunt comes back 4 hours later. Spots where kibo were found before come first"
       }
     },
+    "CodexHunt": {
+      "zh-CN": {
+        "name": "为图鉴提高地图等级",
+        "help": "图鉴模式下，如果还缺新芽山谷 II 级才出现的奇波（汐灵偶、岚灵偶等 12 种），抓奇波时把新芽山谷临时调到 II 级，抓完（包括出错时）调回原来的等级。II 级野外敌人 Lv.35-70。需要先完成群星的试炼·一"
+      },
+      "en-US": {
+        "name": "Raise the map level for the codex",
+        "help": "Codex mode: while the codex lacks a species 新芽山谷 only has from map level II on (12 species such as 汐灵偶), the hunt puts 新芽山谷 at II and back to its level afterwards, also after an error. Wild enemies there are Lv.35-70. Needs 群星的试炼·一 done"
+      }
+    },
     "Species": {
       "zh-CN": {
         "name": "奇波种类",

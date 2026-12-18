@@ -417,6 +417,76 @@
       }
     }
   },
+  "WorldTrial": {
+    "_info": {
+      "zh-CN": {
+        "name": "群星的试炼",
+        "help": "星识等级到了就去打群星的试炼（长路余音支线，·一 25 级、·二 50 级、·三 60 级、·四 70 级、·五 75 级），解锁更高的地图等级。打完试炼游戏会自动把地图调高一级，这里按下面的设置调回去。试炼不消耗体力"
+      },
+      "en-US": {
+        "name": "Trial of the Stars",
+        "help": "Plays 群星的试炼 (side quests at 星识 25 / 50 / 60 / 70 / 75) once your level allows, which unlocks higher map levels. Finishing a trial raises the map level by itself; the map is then put at the level set below. Trials cost no stamina"
+      }
+    },
+    "Level100000": {
+      "zh-CN": {
+        "name": "新芽山谷地图等级",
+        "help": "试炼打完后新芽山谷放在哪一级。等级越高野外敌人越强（首领也更强），奇波资质和掉落更好，II 级起多 12 种奇波",
+        "option_i18n": {
+          "before": "保持试炼前的等级",
+          "I": "I 初之星溯（敌人 Lv.1-50）",
+          "II": "II 启之星泉（Lv.35-70）",
+          "III": "III 跃之星涌（Lv.50-80）",
+          "IV": "IV 莹之星洄（Lv.60-90）",
+          "V": "V 灵之星流（Lv.68-98）",
+          "VI": "VI 幽之星洋（Lv.74-100）",
+          "VII": "VII 恒之星渊（Lv.79-100）"
+        }
+      },
+      "en-US": {
+        "name": "新芽山谷 map level",
+        "help": "The level 新芽山谷 is put at after a trial. Higher levels mean stronger wild enemies and bosses, better kibo aptitude and drops; 12 more kibo species from II on",
+        "option_i18n": {
+          "before": "Keep the level it had",
+          "I": "I (enemies Lv.1-50)",
+          "II": "II (Lv.35-70)",
+          "III": "III (Lv.50-80)",
+          "IV": "IV (Lv.60-90)",
+          "V": "V (Lv.68-98)",
+          "VI": "VI (Lv.74-100)",
+          "VII": "VII (Lv.79-100)"
+        }
+      }
+    },
+    "Level101000": {
+      "zh-CN": {
+        "name": "弗利斯城邦地图等级",
+        "help": "试炼打完后弗利斯城邦放在哪一级（最低是 II）",
+        "option_i18n": {
+          "before": "保持试炼前的等级",
+          "II": "II 启之星泉（敌人 Lv.45-70）",
+          "III": "III 跃之星涌（Lv.60-80）",
+          "IV": "IV 莹之星洄（Lv.70-90）",
+          "V": "V 灵之星流（Lv.78-98）",
+          "VI": "VI 幽之星洋（Lv.82-100）",
+          "VII": "VII 恒之星渊（Lv.86-100）"
+        }
+      },
+      "en-US": {
+        "name": "弗利斯城邦 map level",
+        "help": "The level 弗利斯城邦 is put at after a trial (its lowest is II)",
+        "option_i18n": {
+          "before": "Keep the level it had",
+          "II": "II (enemies Lv.45-70)",
+          "III": "III (Lv.60-80)",
+          "IV": "IV (Lv.70-90)",
+          "V": "V (Lv.78-98)",
+          "VI": "VI (Lv.82-100)",
+          "VII": "VII (Lv.86-100)"
+        }
+      }
+    }
+  },
   "StaminaPotion": {
     "_info": {
       "zh-CN": {

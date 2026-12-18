@@ -61,6 +61,16 @@ class Training(a.GroupBase):
     Fails: str = ''
 
 
+LITERAL_WorldTrial_Level100000 = t.Literal['before', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII']
+LITERAL_WorldTrial_Level101000 = t.Literal['before', 'II', 'III', 'IV', 'V', 'VI', 'VII']
+
+
+class WorldTrial(a.GroupBase):
+    Level100000: LITERAL_WorldTrial_Level100000 = 'before'
+    Level101000: LITERAL_WorldTrial_Level101000 = 'before'
+    Done: e.Annotated[int, m.Meta(ge=0, le=9)] = 0
+
+
 LITERAL_StaminaPotion_Expiring = t.Literal['do_not_use', 'before_expire', 'when_short']
 LITERAL_StaminaPotion_Normal = t.Literal['do_not_use', 'when_short']
 
