@@ -29,6 +29,11 @@ from tasks.grow.soul import EQUIP_TAB, SOUL_SLOT
 from tasks.planner.model import AVATAR, CharacterState, GearState, SoulState, StarState
 
 
+# Characters of the name font OCR reads as others: 芃芃 reads '梵凡' / '梵芃' (12-18 live, cloud_web); no other name
+# has 梵 or 凡
+OCR_NAME_REPLACE = (('梵', '芃'), ('凡', '芃'))
+
+
 def match_non_avatar_kit(text: str):
     """
     Match `OCR_CHAR_NAME` text on `page_character` (`详情`) to a non-protagonist `CharacterKit`,
@@ -38,6 +43,8 @@ def match_non_avatar_kit(text: str):
     cleaned = to_halfwidth(text or '').strip()
     if not cleaned:
         return None
+    for wrong, right in OCR_NAME_REPLACE:
+        cleaned = cleaned.replace(wrong, right)
     kit = CharacterKit.find_or_none(cleaned)
     if kit is not None:
         return None if kit.cn == AVATAR else kit
