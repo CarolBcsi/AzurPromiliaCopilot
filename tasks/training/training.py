@@ -10,16 +10,20 @@ for, the walk to the blue marker, the fight of Combat where a step asks for none
 trial team); a lesson whose step does not move for LESSON_STALL seconds is left and waits for a new version of the
 solver (Training.Fails, a week), the run goes on with the next one.
 """
+import time
 from datetime import date
+from difflib import SequenceMatcher
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from assets.combat.finish.asset import DEFEAT_CHECK
-from assets.training.asset import TRAINING_CARD_CLEAR, TRAINING_START, TRAINING_TAB_BATTLE, TRAINING_TAB_HERO
+from assets.training.asset import (
+    TRAINING_CARD_CLEAR, TRAINING_GO, TRAINING_HERO_CLEAR, TRAINING_START, TRAINING_TAB_BATTLE, TRAINING_TAB_HERO)
 from module.base.button import ClickButton, get_button
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
+from module.ui.draggable_list import DragList
 from tasks.abyss.abyss import game_day, gold_pixels
 from tasks.base.page import page_training
 from tasks.combat.combat import Combat
@@ -34,6 +38,17 @@ TAB_BUTTONS = {
 TAB_CHECKS = {1: TRAINING_TAB_BATTLE, 2: TRAINING_TAB_HERO}
 # The names under the lesson cards of 战斗训练 (they slide in, x moves by ~15 px)
 OCR_LESSON_NAMES = Ocr((225, 462, 1080, 512), name='OCR_LESSON_NAMES')
+# 角色训练: tall character cards in a row on the right, six at a time, the name low on each (staggered, y 424-486),
+# the selected one opens with 前往训练 below them (live 12-16 / 12-17)
+OCR_HERO_NAMES = Ocr((690, 418, 1275, 492), name='OCR_HERO_NAMES')
+# The CLEAR ribbon of a finished lesson under its name (live 12-18: 涂山小玉, name centre (886, 473), ribbon
+# (897, 497))
+HERO_CLEAR_SEARCH = (-30, 5, 60, 55)
+# A card whose name ends right of this is cut by the edge of the screen
+HERO_CARD_EDGE = 1245
+# A name read alike enough
+HERO_NAME_RATIO = 0.66
+HERO_CARD_LIST = DragList('HERO_CARD_LIST', area=(700, 70, 1270, 540), direction='right')
 # A card from its name: the art above it is the button
 CARD_DY = -160
 # The CLEAR ribbon of a finished lesson at the bottom of its card: right of the name's centre, at a fixed height
@@ -43,10 +58,34 @@ CLEAR_SEARCH_Y = (505, 560)
 # The chest of the tab and its counter (stars / stars of its next level, 0/1)
 TRAINING_CHEST = ClickButton((28, 538, 100, 606), name='TRAINING_CHEST')
 CHEST_READY_GOLD = 800
+# Tabs played: 1 战斗训练, 2 角色训练 (3 奇波对决训练 is the kibo duel's, tasks/kiboduel)
+TRAINING_GROUPS = (1, 2)
 # Seconds without a new step before a lesson is left
 LESSON_STALL = 180
+# A lesson that goes on longer than this is left at its next stall
+LESSON_MAX = 600
 # Days a lesson that was not finished waits before it is tried again
 FAIL_DAYS = 7
+
+
+def match_hero_name(text, candidates):
+    """
+    Args:
+        text (str): A name read under a character card, 源干代 for 源千代 (live 12-17, the thin 千)
+        candidates (list[TrainingLesson]):
+
+    Returns:
+        TrainingLesson | None: The lesson of the most alike name, at least 2/3 of it alike
+    """
+    text = normalize(text)
+    if len(text) < 2:
+        return None
+    best, best_ratio = None, 0.
+    for lesson in candidates:
+        ratio = SequenceMatcher(None, text, normalize(lesson.cn)).ratio()
+        if ratio > best_ratio:
+            best, best_ratio = lesson, ratio
+    return best if best_ratio >= HERO_NAME_RATIO else None
 
 
 def parse_fails(text):
@@ -116,12 +155,20 @@ class TrainingFight(ObjectiveFight, Combat):
             return True
         return None
 
+    _lesson_start = None
+
+    def objective_reset(self):
+        super().objective_reset()
+        self._lesson_start = time.time()
+
     def objective_update(self):
         before = self.objective
         objective = super().objective_update()
         if objective is not None and not objective.same(before):
-            # A step done is progress, damage or not (a walk, a switch deal none)
-            self.combat_progress_reset()
+            # A step done is progress, damage or not (a walk, a switch deal none); a lesson is done in 2-5 min, one
+            # still going after LESSON_MAX is not getting through (夏儿's 投枪 for 1.5 h, live 12-18)
+            if self._lesson_start is None or time.time() - self._lesson_start < LESSON_MAX:
+                self.combat_progress_reset()
         return objective
 
 
@@ -136,6 +183,26 @@ class Training(TrainingFight):
                 return True
             self.click_interval(TAB_BUTTONS[group], interval=2)
         return False
+
+    def training_hero_cards(self):
+        """
+        Returns:
+            dict[TrainingLesson, ClickButton]: The character cards of 角色训练 on screen, the name is the button
+        """
+        candidates = [lesson for lesson in TrainingLesson.instances.values() if lesson.group == 2]
+        out = {}
+        for result in OCR_HERO_NAMES.detect_and_ocr(self.device.image):
+            lesson = match_hero_name(result.ocr_text, candidates)
+            if lesson is None or lesson in out:
+                continue
+            button = ClickButton(result.box, name=f'TRAINING_CARD_{lesson.id}')
+            x1, y1, x2, y2 = result.box
+            cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+            dx1, dy1, dx2, dy2 = HERO_CLEAR_SEARCH
+            button.cleared = bool(get_button(TRAINING_HERO_CLEAR).match(
+                self.device.image, search=(cx + dx1, cy + dy1, cx + dx2, cy + dy2)))
+            out[lesson] = button
+        return out
 
     def training_cards(self, group):
         """
@@ -203,13 +270,18 @@ class Training(TrainingFight):
             out: page_training
         """
         logger.hr(f'入门训练 {lesson.cn}', level=1)
+        selected = False
         for _ in self.loop(timeout=20):
             if self.appear(TRAINING_START):
                 break
             if self.handle_reward():
                 continue
             if self.ui_page_appear(page_training):
-                self.click_interval(button, interval=3)
+                # 角色训练: the card selects its lesson, 前往训练 opens it; a card of 战斗训练 opens it at once
+                if lesson.group == 2 and selected and self.appear_then_click(TRAINING_GO, interval=3):
+                    continue
+                if self.click_interval(button, interval=3):
+                    selected = True
         else:
             logger.warning(f'{lesson.cn}: its page did not open')
             return None
@@ -221,32 +293,89 @@ class Training(TrainingFight):
             return False
         return True
 
-    @alasio_task('Training')
-    def run(self):
-        self.combat_leftover()
-        self.ui_ensure(page_training)
-        group = 1
+    def training_hero_find(self, lesson, skip_first_screenshot=True):
+        """
+        Bring the card of a 角色训练 lesson on screen: the row scrolls sideways, forward to its end, then back
+
+        Returns:
+            ClickButton | None: The card, None if it is not in the row (a lesson of the other avatar)
+        """
+        before = None
+        forward = True
+        turns = 0
+        # The card as read on the screenshot before: a row still sliding after a drag hides the ribbon (cleared
+        # lessons were played again, live 12-18), the card counts once two reads agree
+        last = None
+        edge_drags = 0
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=60):
+            cards = self.training_hero_cards()
+            if lesson in cards and cards[lesson].area[2] > HERO_CARD_EDGE and edge_drags < 2:
+                # Cut by the right edge: its ribbon may be out of view (枫糖, name ending at 1253, read as not
+                # cleared, live 12-18); the last card of the row stays there
+                last = None
+                edge_drags += 1
+                HERO_CARD_LIST.drag(self, forward=True)
+                continue
+            if lesson in cards:
+                card = cards[lesson]
+                if last is None or last.cleared != card.cleared or abs(last.area[0] - card.area[0]) > 4:
+                    last = card
+                    continue
+                self.device.click_record_clear()
+                return card
+            last = None
+            if not cards:
+                continue
+            if before is not None and set(cards) == before:
+                # The end of the row this way
+                turns += 1
+                if turns >= 2:
+                    break
+                forward = not forward
+            before = set(cards)
+            HERO_CARD_LIST.drag(self, forward=forward)
+        self.device.click_record_clear()
+        return None
+
+    def training_group(self, group, fails, today):
+        """
+        Play the lessons of a tab that are not cleared, the tab's chest claimed after each
+
+        Pages:
+            in: page_training
+            out: page_training
+        """
         self.training_tab_set(group)
         self.training_chest()
-        fails = parse_fails(self.config.Training.Fails)
-        today = game_day()
         for lesson in sorted((x for x in TrainingLesson.instances.values() if x.group == group),
                              key=lambda x: x.sort):
             if fail_waits(fails.get(lesson.id), today):
                 logger.info(f'{lesson.cn} was not finished on {fails[lesson.id]}, it waits a week')
                 continue
             self.device.screenshot()
-            cards = self.training_cards(group)
-            if lesson not in cards:
-                logger.warning(f'{lesson.cn}: no card on the page')
+            if group == 2:
+                card = self.training_hero_find(lesson)
+            else:
+                card = self.training_cards(group).get(lesson)
+            if card is None:
+                logger.info(f'{lesson.cn}: no card on the page')
                 continue
-            if cards[lesson].cleared:
+            if card.cleared:
                 if fails.pop(lesson.id, None) is not None:
                     self.config.Training.Fails = dump_fails(fails)
                 continue
-            if self.training_lesson(lesson, cards[lesson]) is False:
+            if self.training_lesson(lesson, card) is False:
                 fails[lesson.id] = today
                 self.config.Training.Fails = dump_fails(fails)
             self.training_tab_set(group)
             self.training_chest()
+
+    @alasio_task('Training')
+    def run(self):
+        self.combat_leftover()
+        self.ui_ensure(page_training)
+        fails = parse_fails(self.config.Training.Fails)
+        today = game_day()
+        for group in TRAINING_GROUPS:
+            self.training_group(group, fails, today)
         self.config.task_delay(server_update=True)

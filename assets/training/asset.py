@@ -44,6 +44,37 @@ TRAINING_CHECK = Asset(
         ),
     )
 )
+# 前往训练, the button under the character cards of 角色训练 that opens the selected lesson
+TRAINING_GO = Asset(
+    path=_path_, name='TRAINING_GO',
+    button=(745, 558, 1215, 598),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(937, 563, 1016, 582), color=(156, 152, 148)
+            # source='~t_open.webp'
+        ),
+    )
+)
+# The CLEAR ribbon under the name of a 角色训练 card, the lesson finished
+TRAINING_HERO_CLEAR = Asset(
+    path=_path_, name='TRAINING_HERO_CLEAR',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(877, 487, 917, 508), color=(220, 179, 131)
+            # source='~h_after.webp'
+        ),
+        Template(
+            frame=2, area=(864, 451, 904, 472), color=(233, 198, 135)
+            # source='~row_323.webp'
+        ),
+        Template(
+            frame=3, area=(924, 449, 964, 470), color=(214, 187, 142)
+            # source='~row_310.webp'
+        ),
+    )
+)
 # 开始行动, the start of a lesson on its trial team page
 TRAINING_START = Asset(
     path=_path_, name='TRAINING_START',
