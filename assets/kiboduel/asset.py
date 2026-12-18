@@ -212,6 +212,10 @@ DUEL_GUIDE_FIRST = Asset(
             area=(576, 566, 704, 586), color=(209, 217, 228)
             # source='~g17_o06.webp'
         ),
+        Template(
+            lang='jp', area=(527, 546, 752, 566), color=(190, 199, 209)
+            # source='~jp_duel_guide_first.webp'
+        ),
     )
 )
 # Blue chevron at the bottom right of a guide bubble of a duel lesson (入门训练), a press goes on
