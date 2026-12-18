@@ -1433,10 +1433,10 @@ class AbyssUI(Combat):
 
         Pages:
             in: any
-            out: page_main
+            out: page_team, or page_main if the squads were not read
         """
         from tasks.tool.team import TeamSet
-        pair = TeamSet(config=self.config, device=self.device).team_two()
+        pair = TeamSet(config=self.config, device=self.device).team_two(end_main=False)
         if pair is None:
             return False
         first, second, names1, names2 = pair
@@ -1717,10 +1717,10 @@ class Abyss(AbyssUI):
             rotation = mode.rotation(now)
             abyss_tide_open(self.config.config_name, rotation.id if rotation is not None else 0)
         if mode.teams >= 2 and self.config.Abyss.Teams == 'auto' and self.abyss_pair is None:
-            # Open: the two teams are planned on 编队, then back to the mode. Back on the field an enemy may have
-            # come: the menu does not open in combat (交战状态下无法进行该操作, live 12-18)
+            # Open: the two teams are planned on 编队, then back to the mode through the menu, not the field: an
+            # enemy that comes near there starts a fight and the menu does not open in it (交战状态下无法进行该操作,
+            # live 12-18)
             self.abyss_pair_plan()
-            self.field_leave_combat()
             self.ui_ensure(page_abyss)
             if not self.abyss_mode_enter(mode):
                 return {

@@ -870,18 +870,22 @@ class TeamSet(World):
         self.ui_goto_main()
         return ok
 
-    def team_two(self) -> Optional[Tuple[int, int, List[str], List[str]]]:
+    def team_two(self, end_main: bool = True) -> Optional[Tuple[int, int, List[str], List[str]]]:
         """
         Two teams with no member in common, for the stages of 日渡尘影 that take two (恒溯圜影 / 汐变圜影): the
         active squad as it is (the player's main team, only read), and the combat preset planned again as the
         strongest trio without its members. The growth squads are never written.
+
+        Args:
+            end_main: False to stay on 编队 (the caller goes on through the menu: back on the field an enemy that
+                comes near starts a fight and menus refuse to open in it)
 
         Returns:
             (first preset, second preset, first names, second names), None if the squads could not be read
 
         Pages:
             in: any
-            out: page_main
+            out: page_main, page_team if not end_main
         """
         logger.hr('Two teams', level=2)
         if not self.team_land() or not self.team_goto():
@@ -911,7 +915,8 @@ class TeamSet(World):
         # (live 12-18): the active squad is shown again first
         if active:
             self.team_squad_select(active)
-        self.ui_goto_main()
+        if end_main:
+            self.ui_goto_main()
         return result
 
     @alasio_task('TeamSet')
