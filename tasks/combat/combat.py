@@ -228,7 +228,7 @@ class Combat(FieldCombat, CombatStamina):
         """
         Pages:
             in: dungeon HUD, or loading into it
-            out: chest popup (victory) or the CHALLENGE FAILED page
+            out: chest popup or BATTLE RESULTS (victory), or the CHALLENGE FAILED page
 
         Returns:
             bool | str: True on victory, False on defeat, 'cleared' when a stage fought by hand was won and left
@@ -364,13 +364,16 @@ class Combat(FieldCombat, CombatStamina):
     def combat_execute_end(self):
         """
         Returns:
-            bool | None: True on the page of a won fight (the chest popup), False on the page of a lost one,
+            bool | None: True on the chest popup or the result page, False on the page of a lost fight,
                 None while the fight goes on
         """
         if self.appear(CHEST_CHECK):
             return True
         if self.appear(DEFEAT_CHECK):
             return False
+        # The game can go straight to BATTLE RESULTS without showing the chest.
+        if self.appear(RESULT_AGAIN) and self.appear(RESULT_BACK):
+            return True
         return None
 
     """
@@ -524,7 +527,15 @@ class Combat(FieldCombat, CombatStamina):
             # BATTLE RESULTS
             if self.appear(RESULT_AGAIN):
                 if again is None:
-                    again = self._combat_can_again()
+                    if claim is None:
+                        # No chest decision: the cost and claim count are unknown. A leftover is already counted.
+                        if not self.combat_limit or self.combat_done < self.combat_limit:
+                            self.combat_done += 1
+                        self.combat_resource = None
+                        logger.info('Result without a chest popup, return to the catalog')
+                        again = False
+                    else:
+                        again = self._combat_can_again()
                 if again:
                     if self.appear_then_click(RESULT_AGAIN, interval=3):
                         return False
