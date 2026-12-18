@@ -29,6 +29,7 @@ from assets.kibo_grow.asset import (
     EVOLVE_CHECK, FACTOR_DETAIL, FACTOR_FRUIT, FACTOR_NEW, ITEM_TIP, MUTATION_APPLY, MUTATION_BUTTON, MUTATION_KEEP,
     MUTATION_REPLACE, MUTATION_RESULT, VEIN_BREAK, VEIN_INFUSE, VEIN_LEVEL, VEIN_STAGE, VEIN_TAB_ON)
 from module.base.button import ClickButton
+from module.base.words import has_any_word, variants
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_kibo
@@ -91,11 +92,11 @@ OCR_POPUP_TEXT = Ocr((300, 338, 980, 374), name='OCR_POPUP_TEXT')
 
 
 def cjk(text):
-    """Text of a label without the icons OCR reads around it: CJK and the dot of 好胜·优良."""
+    """Text of a label without the icons OCR reads around it: CJK, the kana of a JP name and the dot of 好胜·优良."""
     for dot in '.・-—一':
         if dot != '一':
             text = (text or '').replace(dot, '·')
-    return ''.join(c for c in (text or '') if '一' <= c <= '鿿' or c == '·')
+    return ''.join(c for c in (text or '') if '一' <= c <= '鿿' or '぀' <= c <= 'ヿ' or c == '·')
 
 
 def panel_changed(before, after, pixels=100):
@@ -363,7 +364,7 @@ class KiboGrow(GrowKibo):
                 if not opened:
                     opened = True
                     title = cjk(OCR_TIP_NAME.ocr_single_line(image))
-                    if title == name:
+                    if title in variants(name):
                         count = OCR_TIP_COUNT.ocr_single_line(image)
                 self.click_interval(TIP_CLOSE, interval=2)
                 continue
@@ -532,7 +533,7 @@ class KiboGrow(GrowKibo):
             bool: If confirmed
         """
         text = OCR_POPUP_TEXT.ocr_single_line(self.device.image)
-        if any(word in text for word in words):
+        if has_any_word(text, *words):
             return self.handle_popup_confirm(interval=3)
         logger.warning(f'Unexpected dialog: {text}')
         self.handle_popup_cancel(interval=3)
