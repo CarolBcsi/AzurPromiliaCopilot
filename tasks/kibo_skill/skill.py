@@ -52,12 +52,14 @@ CAST_READY_WAIT = 4
 CAST_DONE_WAIT = 3
 # Squad list: the numbers 01-10 at the left of its rows, the title row of a squad is tapped
 OCR_PRESET_ROWS = Ocr((40, 95, 110, 690), name='OCR_PRESET_ROWS')
+# Cards of the codex, still once they stopped sliding in
+CODEX_CARDS = ClickButton((60, 140, 1220, 580), name='CODEX_CARDS')
 # Codex detail page: the label NO.x, 下一等级(a/b), the a/N under the skill task (the first card of 生态记录, one line
 # of text or two), the check over AXP of a finished task
 OCR_DETAIL_LABEL = Ocr((30, 100, 135, 140), name='OCR_CODEX_DETAIL_LABEL')
 OCR_SURVEY_EXP = Ocr((975, 122, 1100, 146), name='OCR_CODEX_SURVEY_EXP')
-OCR_SKILL_COUNTER_ONE = Ocr((965, 305, 1120, 325), name='OCR_CODEX_SKILL_COUNTER')
-OCR_SKILL_COUNTER_TWO = Ocr((965, 314, 1120, 334), name='OCR_CODEX_SKILL_COUNTER_2')
+OCR_SKILL_COUNTER_ONE = Ocr((965, 305, 1060, 325), name='OCR_CODEX_SKILL_COUNTER')
+OCR_SKILL_COUNTER_TWO = Ocr((965, 316, 1060, 340), name='OCR_CODEX_SKILL_COUNTER_2')
 SKILL_TEXT_TOP = (966, 280, 1100, 287)
 SKILL_CHECK_AREA = (864, 292, 906, 318)
 
@@ -102,7 +104,11 @@ def species_by_name():
 
 def resolve_species(text, table):
     """A kibo name of the kibo list: exact, or one wrong character of a name as long"""
-    text = (text or '').strip()
+    text = (text or '').strip().lstrip('「『[(（')
+    # a 星彩 kibo carries the colour before its name (JP 星彩のクロディーメ, live 12-19)
+    for prefix in ('星彩の', '星彩'):
+        if text.startswith(prefix) and text[len(prefix):] in table:
+            text = text[len(prefix):]
     if not text:
         return None
     if text in table:
@@ -145,11 +151,14 @@ class KiboSkill(Dungeon, TeamSet, CodexReward, KiboCodexUI):
             self.skill_codex_close_detail()
         else:
             self.ui_ensure(page_codex)
+        # the cards slide in
+        self.wait_until_stable(CODEX_CARDS)
         first = self.codex_label(0)
         if first is None or first.order > entry.order:
             # the codex opens on its first page
             self.ui_goto(page_menu)
             self.ui_goto(page_codex)
+            self.wait_until_stable(CODEX_CARDS)
             first = self.codex_label(0)
         for _ in range(len(CodexEntry.instances) // CARDS_PER_PAGE + 2):
             if first is None:

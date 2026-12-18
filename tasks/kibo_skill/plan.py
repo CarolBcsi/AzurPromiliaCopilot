@@ -101,7 +101,8 @@ class SkillProgress:
 
 def parse_counter(text):
     """
-    a/N under the text of the skill task. OCR reads the slash as a 1 now and then ('013' for 0/3, '213' for 2/3).
+    a/N under the text of the skill task. OCR reads the slash as a 1 now and then ('013' for 0/3, '213' for 2/3), on the
+    JP client as a 7 ('073').
 
     Returns:
         tuple[int, int] | None: (casts, tier), None if no counter of a skill tier is in the text
@@ -113,12 +114,13 @@ def parse_counter(text):
         if a.isdigit() and b.isdigit() and int(b) in SKILL_TIERS and int(a) <= int(b):
             return int(a), int(b)
         return None
-    for tier in sorted(SKILL_TIERS, key=lambda t: -len(str(t))):
-        tail = f'1{tier}'
-        if text.endswith(tail) and len(text) > len(tail):
-            a = text[:-len(tail)]
-            if int(a) <= tier:
-                return int(a), tier
+    for slash in '17':
+        for tier in sorted(SKILL_TIERS, key=lambda t: -len(str(t))):
+            tail = f'{slash}{tier}'
+            if text.endswith(tail) and len(text) > len(tail):
+                a = text[:-len(tail)]
+                if int(a) <= tier:
+                    return int(a), tier
     return None
 
 

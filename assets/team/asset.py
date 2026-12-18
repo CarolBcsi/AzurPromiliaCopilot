@@ -51,6 +51,10 @@ KIBO_PICK_CHECK = Asset(
             area=(610, 293, 672, 312), color=(140, 141, 140)
             # source='~q3_kibo_tap.webp'
         ),
+        Template(
+            lang='jp', area=(613, 293, 678, 311), color=(130, 130, 128)
+            # source='~kiboskill_4b_slot_kibo_list.webp'
+        ),
     )
 )
 # 显示名字 switch off
@@ -84,27 +88,41 @@ QUICK_TEAM_BUTTON = Asset(
             area=(1075, 643, 1175, 667), color=(92, 94, 96)
             # source='~team_page.webp'
         ),
+        Template(
+            lang='jp', area=(1067, 641, 1181, 667), color=(89, 91, 93)
+            # source='~kiboskill_3f_active_preset_one_button.webp'
+        ),
     )
 )
 # 快速编队 of a squad that is not the active one (the active squad has it alone at the right)
 QUICK_TEAM_BUTTON_2 = Asset(
     path=_path_, name='QUICK_TEAM_BUTTON_2',
+    search=(814, 620, 970, 687),
     button=(786, 634, 1000, 674),
     template=lambda: (
         Template(
             area=(856, 643, 930, 667), color=(108, 108, 111)
             # source='~p1_preset2.webp'
         ),
+        Template(
+            lang='jp', area=(834, 640, 950, 667), color=(87, 88, 90)
+            # source='~kiboskill_3e_inactive_preset_two_buttons.webp'
+        ),
     )
 )
 # 快捷编队 title
 QUICK_TEAM_CHECK = Asset(
     path=_path_, name='QUICK_TEAM_CHECK',
+    search=(56, 4, 228, 76),
     match=Template.match_template_luma,
     template=lambda: (
         Template(
             area=(78, 28, 162, 52), color=(160, 168, 172)
             # source='~t3_quick_team.webp'
+        ),
+        Template(
+            lang='jp', area=(76, 24, 208, 56), color=(153, 152, 139)
+            # source='~kiboskill_4a_quick_edit.webp'
         ),
     )
 )
@@ -129,16 +147,25 @@ QUICK_TEAM_CONFIRM = Asset(
             area=(1062, 668, 1148, 692), color=(96, 97, 100)
             # source='~t3_quick_team.webp'
         ),
+        Template(
+            lang='jp', area=(1056, 666, 1153, 691), color=(109, 111, 112)
+            # source='~kiboskill_4a_quick_edit.webp'
+        ),
     )
 )
 # 启用编队, only a squad that is not the active one has it
 SQUAD_ACTIVATE = Asset(
     path=_path_, name='SQUAD_ACTIVATE',
+    search=(1046, 621, 1201, 687),
     button=(1018, 634, 1232, 674),
     template=lambda: (
         Template(
             area=(1090, 643, 1160, 667), color=(206, 177, 92)
             # source='~p1_preset2.webp'
+        ),
+        Template(
+            lang='jp', area=(1066, 641, 1181, 667), color=(207, 178, 92)
+            # source='~kiboskill_3e_inactive_preset_two_buttons.webp'
         ),
     )
 )
@@ -156,11 +183,16 @@ SQUAD_LIST_BUTTON = Asset(
 # 预设编队 label of the squad list
 SQUAD_LIST_CHECK = Asset(
     path=_path_, name='SQUAD_LIST_CHECK',
+    search=(10, 70, 152, 131),
     match=Template.match_template_luma,
     template=lambda: (
         Template(
             area=(32, 92, 90, 110), color=(198, 202, 204)
             # source='~t1_squad_list.webp'
+        ),
+        Template(
+            lang='jp', area=(30, 90, 132, 111), color=(219, 216, 204)
+            # source='~kiboskill_3b_preset_list_01_04.webp'
         ),
     )
 )

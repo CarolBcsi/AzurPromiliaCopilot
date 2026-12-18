@@ -37,6 +37,8 @@ class TestCounter:
         assert parse_counter('213') == (2, 3)
         assert parse_counter('013') == (0, 3)
         assert parse_counter('7110') == (7, 10)
+        # the JP client, 0/3 as 073
+        assert parse_counter('073') == (0, 3)
 
     def test_not_a_counter(self):
         # the text of a finished chain, 累计释放…技能50次 without a counter

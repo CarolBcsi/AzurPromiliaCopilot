@@ -72,6 +72,10 @@ CODEX_REWARD = Asset(
             area=(1198, 658, 1266, 677), color=(151, 143, 126)
             # source='~tuzhi.webp'
         ),
+        Template(
+            lang='jp', area=(1188, 653, 1272, 681), color=(132, 125, 112)
+            # source='~kiboskill_2_codex_cards.webp'
+        ),
     )
 )
 # Events page: the header 活动 at the top left
