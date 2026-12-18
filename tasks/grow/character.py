@@ -68,6 +68,19 @@ def leading_number(text):
     return int(digits) if digits else 0
 
 
+def kibo_badge_level(text):
+    """
+    Level of a kibo from its badge, '31小夜蝠' -> 31. A Lv.1 badge's thin 1 reads as a letter ('y笑般若', 12-18 live)
+    or not at all: a badge with a kibo's name and no number is level 1, a badge without a kibo is 0.
+    """
+    level = leading_number(text)
+    if level:
+        return level
+    from tasks.kibo.keywords import KiboSpecies
+    names = {s.cn for s in KiboSpecies.instances.values() if s.cn}
+    return 1 if any(name in text for name in names) else 0
+
+
 @dataclass
 class Panel:
     """What a level-up panel shows"""
@@ -260,7 +273,7 @@ class GrowCharacter(UI):
         Pages:
             in: page_character, tab 详情
         """
-        level = leading_number(OCR_KIBO_BADGE.ocr_single_line(self.device.image))
+        level = kibo_badge_level(OCR_KIBO_BADGE.ocr_single_line(self.device.image))
         logger.attr('KiboOfCharacter', level)
         return level
 

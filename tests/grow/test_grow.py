@@ -433,3 +433,13 @@ class TestLivePopups:
         monkeypatch.setattr(gear_mod.Ocr, 'ocr_single_line', lambda _self, _img: next(vals))
         ok, cost, uni = main.gear_enhance_affordable(uni_reserve=100_000)
         assert ok is False and cost == 500 and uni == 1_000_000
+
+
+def test_kibo_badge_level():
+    from tasks.grow.character import kibo_badge_level
+    assert kibo_badge_level('31小夜蝠') == 31
+    # the 1 of a Lv.1 badge reads as a letter or not at all (12-18 live: 'y笑般若')
+    assert kibo_badge_level('y笑般若') == 1
+    assert kibo_badge_level('笑般若') == 1
+    assert kibo_badge_level('') == 0
+    assert kibo_badge_level('M') == 0
