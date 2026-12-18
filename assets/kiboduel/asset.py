@@ -122,6 +122,10 @@ DUEL_FIRST = Asset(
             area=(590, 661, 690, 680), color=(122, 123, 125)
             # source='~b07_pre.webp'
         ),
+        Template(
+            lang='jp', area=(583, 661, 696, 680), color=(123, 125, 126)
+            # source='~jp_duel_first.webp'
+        ),
     )
 )
 # 是否放弃对决？ of the dialog the pause button opens
@@ -323,6 +327,10 @@ DUEL_RETRY = Asset(
         Template(
             area=(818, 568, 882, 585), color=(189, 162, 84)
             # source='~b05_result.webp'
+        ),
+        Template(
+            lang='jp', area=(824, 567, 875, 585), color=(184, 157, 80)
+            # source='~jp_duel_defeat.webp'
         ),
     )
 )
