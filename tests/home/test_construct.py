@@ -26,6 +26,19 @@ class TestConstruct:
         assert levels == sorted(levels)
         assert levels[0] == 15 and levels[1] == 20 and levels[-1] == 45
 
+    def test_benches(self):
+        # 熔炼铺 / 制革铺 / 纺织铺 / 料理铺 and the mines of 镜铁 and 空铁 are made only at the 工作室 (production group
+        # 20): the chains of 镜铁锭, 坚岩砖, 空铁锭 and 精鞣皮革 of the big orders need them
+        from tasks.home.construct import construct_benches
+        level = HomeLevel.find('HomeLevel_59')
+        caps = {b: level.cap(b) for b in CONSTRUCT_ORDER if level.cap(b)}
+        benches = dict(construct_benches(caps))
+        assert set(benches) == {1000, 2023}
+        assert {2020, 2021, 2022, 2027, 13012, 13013} == set(benches[2023])
+        # the 工作室 itself is crafted at the 工作台
+        assert 2023 in benches[1000] and 2004 in benches[1000]
+        assert set(benches[1000]) | set(benches[2023]) == set(caps)
+
     @image('home/bench_buildings.webp')
     def test_cards(self, main: Home):
         # the 生产 tab of the 工作台 at home level 38

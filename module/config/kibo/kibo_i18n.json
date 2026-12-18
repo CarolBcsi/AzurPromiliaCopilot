@@ -43,11 +43,31 @@
     "WeeklyTarget": {
       "zh-CN": {
         "name": "每周星结数量",
-        "help": "每周至少星结几只，周一 04:00 重置。本周还差的数量会在一次运行里补上"
+        "help": "每周至少星结几只，周一 04:00 重置。默认 20：游记周常「星结20只奇波」（周常任务「星结10只奇波」也在其中）。按本周剩余天数平摊到每天（周一约 3 只），每次运行最长见「每次运行时长」"
       },
       "en-US": {
         "name": "Weekly Target",
-        "help": "Kibo to catch every week, resets on Monday 04:00. What the week still needs is caught in one run"
+        "help": "Kibo to catch every week, resets on Monday 04:00. 20 by default: the battle pass weekly \"Star-link 20 kibo\" (the weekly quest of 10 is part of it). Spread over the days left in the week (about 3 on a Monday), each run as long as Minutes per Run"
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "每次运行时长（分钟）",
+        "help": "图鉴补漏一次最多找多少分钟，到时就停下让其他任务用设备，没抓够的 4 小时后再来；按点位记录的有无奇波优先去常有奇波的点"
+      },
+      "en-US": {
+        "name": "Minutes per Run",
+        "help": "How long one run of the codex hunt looks for kibo; then the device goes back to the other tasks and the hunt comes back 4 hours later. Spots where kibo were found before come first"
+      }
+    },
+    "CodexHunt": {
+      "zh-CN": {
+        "name": "为图鉴提高地图等级",
+        "help": "图鉴模式下，如果还缺新芽山谷 II 级才出现的奇波（汐灵偶、岚灵偶等 12 种），抓奇波时把新芽山谷临时调到 II 级，抓完（包括出错时）调回原来的等级。II 级野外敌人 Lv.35-70。需要先完成群星的试炼·一"
+      },
+      "en-US": {
+        "name": "Raise the map level for the codex",
+        "help": "Codex mode: while the codex lacks a species 新芽山谷 only has from map level II on (12 species such as 汐灵偶), the hunt puts 新芽山谷 at II and back to its level afterwards, also after an error. Wild enemies there are Lv.35-70. Needs 群星的试炼·一 done"
       }
     },
     "Species": {
@@ -725,11 +745,11 @@
     "_info": {
       "zh-CN": {
         "name": "奇波小屋整理",
-        "help": "自动巡检奇波小屋，对异色、星彩、珍迹、皇冠、金词条、满资质等稀有奇波自动加锁保护；可选放生多余普通奇波（默认仅保护加锁不放生）。"
+        "help": "每天清点全部奇波小屋（20 个，每个 30 格）写到仪表盘，并对异色、星彩、珍迹、皇冠、金词条、满资质等稀有奇波自动加锁保护；小屋满了时每周把所有小屋都检查一遍。星结奇波遇到「奇波小屋已满」时会自动开启本任务。可选放生多余普通奇波（默认关闭，关闭时不进入放生界面）。"
       },
       "en-US": {
         "name": "Kibo Box Organizer",
-        "help": "Inspects Kibo boxes and automatically locks precious kibos (shiny, starlight, rare, crown, gold genes, max aptitude). Optional safe release of excess duplicates (off by default)."
+        "help": "Counts every kibo box (20 boxes of 30 slots) for the dashboard each day and locks precious kibo (shiny, starlight, rare, crown, gold genes, max aptitude); when the boxes are full, all boxes are checked once a week. Kibo Catching switches this task on when it meets \"kibo box full\". Optional release of excess duplicates (off by default; when off, the release screen is never opened)."
       }
     },
     "AutoLockPrecious": {
@@ -745,11 +765,11 @@
     "AutoRelease": {
       "zh-CN": {
         "name": "自动放生多余普通奇波",
-        "help": "默认关闭（仅演练记录）。开启后仅放生超出每物种保留数、且通过三重安全核验（无锁/无稀有词条/非出战/非家园/非特殊）的普通重复奇波。"
+        "help": "默认关闭：只清点和加锁，不进入放生界面。开启后仅放生超出每物种保留数、且通过三重安全核验（无锁/无稀有词条/非出战/非家园/非特殊）的普通重复奇波。"
       },
       "en-US": {
         "name": "Auto-Release Excess Common Kibos",
-        "help": "Off by default (dry-run audit only). When enabled, releases excess plain duplicates only after triple safety checks."
+        "help": "Off by default: count and lock only, the release screen is never opened. When enabled, releases excess plain duplicates only after triple safety checks."
       }
     },
     "KeepPurpleGenes": {
@@ -775,11 +795,11 @@
     "BoxPages": {
       "zh-CN": {
         "name": "巡检箱数",
-        "help": "从第 1 箱起依次巡检的奇波小屋箱页数量。"
+        "help": "每天从第 1 个小屋起依次检查加锁的小屋数量（清点数量总是看全部小屋）。"
       },
       "en-US": {
         "name": "Box Pages to Scan",
-        "help": "Number of Kibo Box pages scanned starting from Box 01."
+        "help": "Boxes checked for precious kibo each day from Box 01 (the count always covers every box)."
       }
     }
   },
@@ -787,11 +807,21 @@
     "_info": {
       "zh-CN": {
         "name": "奇波对决",
-        "help": "为活跃度和游记的奇波对决任务参与对决：传送到新芽山谷的对决者「燎焰」，开始对决后立即放弃（放弃也算参与）。对决阵容不足 8 只时，用奇波小屋里等级最高的奇波补满，只改对决阵容。不消耗体力或道具"
+        "help": "挑战各地区的奇波对决者并打赢：按推荐等级从易到难，首胜奖励奇波经验、道具和地区对决经验，地区等级提升后可领取等级奖励（含秘虹晶）。出场先派等级最高的奇波，场上空位随时补上。同一对决者用同样阵容输两次就先跳过，阵容变强或一周后再试。没有可挑战的对决者时，为活跃度和游记的奇波对决任务去「燎焰」处开始对决后立即放弃（放弃也算参与）。对决阵容不足 8 只时用奇波小屋里等级最高的奇波补满，只改对决阵容。不消耗体力或道具"
       },
       "en-US": {
         "name": "Kibo Duel",
-        "help": "Takes part in kibo duels for the activity and battle-pass duel quests: goes to the duelist 燎焰 in 新芽山谷, starts a duel and gives it up at once (a given up duel counts as taking part). When the duel team has fewer than 8 kibo, it is filled with the highest level kibo of the box, only the duel team changes. Costs no stamina and no items"
+        "help": "Challenges the kibo duelists of the regions to win: the easiest first by recommended level; a first win gives kibo exp, items and region duel exp, and a higher region level unlocks its level reward (with 秘虹晶). The highest level kibo goes first, a free place on the field is filled at once. A duelist lost to twice with the same deck is skipped until the deck is stronger or a week has passed. When no duelist is left to beat, takes part in duels for the activity and battle-pass duel quests at 燎焰 and gives them up at once (a given up duel counts). A duel team short of 8 kibo is filled with the highest level kibo of the box, only the duel team changes. Costs no stamina and no items"
+      }
+    },
+    "Challenge": {
+      "zh-CN": {
+        "name": "挑战对决者",
+        "help": "开启后先挑战还没打赢的地区对决者，再用放弃对决补足每日/每周次数；关闭则只放弃对决拿参与次数"
+      },
+      "en-US": {
+        "name": "Challenge duelists",
+        "help": "On: first duels the region duelists not beaten yet to win, then gives duels up for the daily / weekly counts. Off: only gives duels up for the counts"
       }
     },
     "DailyTarget": {
@@ -812,6 +842,54 @@
       "en-US": {
         "name": "Duels a week",
         "help": "The weekly activity quest and the battle-pass weekly task 参与3次任意模式的奇波对决 need 3. Normally one duel a day, more on a day when the days left in the week would not be enough"
+      }
+    }
+  },
+  "KiboSkill": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波技能调查",
+        "help": "完成星临图志里各奇波的「累计释放主动战斗技能 3/10/15/25/50 次」调查任务（每个 10 点调查经验，调查等级奖励尤尼和源脉果），最后领取调查奖励。在日常委托「银光闪闪 I」里施放：进入关卡时每只奇波都已充能，各成员各放一次技能后从门退出，不领取宝箱，不消耗体力，也不碰深渊。先做最省次数的任务（第一档 3 次就有 10 点经验），奇波放在下面选的空编队里，只在施放时启用，结束后换回原来启用的编队；同一只奇波可以同时在多个编队里，你的编队不会变"
+      },
+      "en-US": {
+        "name": "Kibo skill survey",
+        "help": "Clears the 星临图志 survey tasks 'cast the kibo's active battle skill 3/10/15/25/50 times' of each kibo (10 survey exp each, the survey levels pay 尤尼 and 源脉果), then claims 调查奖励. Casts in the daily commission 银光闪闪 I: every kibo is charged when the stage starts, each member casts once and the door leaves it, the chest is never claimed, no stamina is spent and the abyss is not touched. The cheapest tasks go first (the first one is 3 casts for 10 exp). The kibo go on the empty preset chosen below, active only during the casts; the squad active before is made active again at the end. A kibo can be on several presets at once, your squads do not change"
+      }
+    },
+    "Preset": {
+      "zh-CN": {
+        "name": "使用的编队",
+        "help": "放施法奇波的编队，选一个你不用的空编队（1-4 号是你和编队配置用的）；空编队会自动填入等级最高的三名角色",
+        "option_i18n": {
+          "5": "第五小队",
+          "6": "第六小队",
+          "7": "第七小队",
+          "8": "第八小队",
+          "9": "第九小队",
+          "10": "第十小队"
+        }
+      },
+      "en-US": {
+        "name": "Preset",
+        "help": "The squad preset the casting kibo go on: pick an empty one you do not use (1-4 are yours and TeamSet's). An empty preset gets the three highest level characters",
+        "option_i18n": {
+          "5": "Squad 5",
+          "6": "Squad 6",
+          "7": "Squad 7",
+          "8": "Squad 8",
+          "9": "Squad 9",
+          "10": "Squad 10"
+        }
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "每日时长（分钟）",
+        "help": "每天最多花在施放、读图鉴和换奇波上的时间，一次进出关卡约 30-50 秒、3 次施放"
+      },
+      "en-US": {
+        "name": "Minutes a day",
+        "help": "Time a day for the casts, the codex reads and the kibo changes; one stage visit is about 30-50 s for 3 casts"
       }
     }
   },

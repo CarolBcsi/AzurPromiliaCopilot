@@ -5,8 +5,8 @@ APC 的关卡名、任务名、道具名、地图与传送点、图标模板来�
 ## 数据来源
 
 - 数据来自 [AzurPromiliaData](https://github.com/X-Zero-L/AzurPromiliaData)：从官方客户端解出的配置表和文本，`apc/` 目录是 APC 用的整理数据（关卡、任务、道具、配方、道具图标，以及大世界的地图、区域、标记点、摆放物、采集物、首领、奇波和地图贴图）。解包工具不公开。
-- 国服客户端 1.0.1（资源 3292500）只有简体中文。`jp` 来自官方日服 PC 客户端（1.0.2，资源 3075915）：两区 2264 张表结构相同，APC 用到的表行 ID 全部对齐，日语按“表结构相同 + 行 ID 相同”合并，不按位置猜。`cn` 始终以国服为准。两区都没有英文，`en` 为空字符串（`text('en-US')` 回落到中文）。
-- 生成物头部写明数据版本，例如 `# Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500`（static.default.raw_base.raw_nostreaming.raw_streaming）。
+- 国服客户端 1.0.1（资源 35102512，2026-12-17 源千代版本）只有简体中文。`jp` 来自官方日服 Android 客户端（1.0.0，资源 3510736 / 35107083）：两区 2265 张表结构相同，APC 用到的表行 ID 全部对齐，日语按“表结构相同 + 行 ID 相同”合并，不按位置猜。`cn` 始终以国服为准。两区都没有英文，`en` 为空字符串（`text('en-US')` 回落到中文）。
+- 生成物头部写明数据版本，例如 `# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512`（static.default.raw_base.raw_nostreaming.raw_streaming）；日文另起一行，没有 APK 的客户端没有 static。
 - 已与实机截图文字逐字核对：日常委托 3/3、危机讨伐 8/8、往厄残影 1/1、日/周活跃 20/20（目标值、积分一致）、游记任务 8/8（经验一致）、生产建筑 3/3、订单标题 11/11。
 
 ## 游戏更新后重新生成
@@ -22,6 +22,8 @@ python -m module.config.gen                               # 配置选项由关�
 ```
 
 生成器只改有变化的文件，并删除不再引用的图标；表结构变了的话先看 diff 再提交。
+
+`--data` 必须是一次完整生成的投影（数据仓库 `apc/`，或带全部导出参数 `--icons --map-textures --nav-meshes --colliders --quest-graphs --gate-shapes --extra-texts <日服表>` 的一次 `project-current`）：少了哪类导出，生成器就会把对应的图标、模板当作已删除。不由本生成器生成的关键字模块（`tasks/home/keywords/saddle_recipe.py`）列在 `KEPT_MODULES`，包的 `__init__` 继续导入它。
 
 ## 生成的模块
 

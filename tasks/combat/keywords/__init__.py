@@ -6,3 +6,4 @@ from .skill import *
 from .kibo_skill import *
 from .kibo import *
 from .element import *
+from .objective import *

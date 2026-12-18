@@ -2,8 +2,8 @@ from .classes import KiboSpecial
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 兰香子
 KiboSpecial_198003 = KiboSpecial(
@@ -2668,6 +2668,19 @@ KiboSpecial_500637 = KiboSpecial(
     joint=(50026403,),
     button_icon='UI/Icon/SkillIcon/tex_icon_petskill_500026_02_battle.png',
     button_icon_file='assets/combat/icons/c4791c4b94a33660.webp',
+    joint_icon='UI/Icon/SkillIcon/tex_icon_skill_petbreakatk_battle.png',
+)
+# 薄金鬼
+KiboSpecial_500639 = KiboSpecial(
+    id=500639,
+    name='KiboSpecial_500639',
+    cn='薄金鬼',
+    en='',
+    jp='薄金鬼',
+    signature=(50063901,),
+    joint=(50063904,),
+    button_icon='UI/Icon/SkillIcon/tex_icon_petskill_500639_01_battle.png',
+    button_icon_file='assets/combat/icons/24d3ed61c2b4a559.webp',
     joint_icon='UI/Icon/SkillIcon/tex_icon_skill_petbreakatk_battle.png',
 )
 # 涂山小玉

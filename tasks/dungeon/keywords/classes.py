@@ -54,6 +54,16 @@ class DailyDungeon(Keyword):
         return DailyDungeonTab.find(self.tab)
 
 
+class MainQuestStar(NamedTuple):
+    """A star of a 主线委托 stage: the challenge of its dungeon and what the star gives the first time"""
+    # '3006#99999' clear the stage, '60010#0#1' nobody down, '3006#<s>' clear within <s> seconds
+    condition: str
+    # Text of the setup page, e.g. '90秒内完成挑战'
+    text: str
+    # ((table, id, amount), ...), e.g. (('currency', 1, 50),) for 50 秘虹晶
+    reward: Tuple[tuple, ...] = ()
+
+
 @dataclass(repr=False, eq=False)
 class MainQuestChapter(Keyword):
     """A chapter of 主线委托 (dungeon_entrust_group), named by its tab, e.g. 萨满手札"""
@@ -85,6 +95,8 @@ class MainQuestStage(Keyword):
     unlock: str = ''
     # Elements of the stage's enemies (Element ids), the boss first, see DailyStage.enemy_elements
     enemy_elements: Tuple[int, ...] = ()
+    # The three stars of the setup page in its order, each its challenge and first-time reward
+    stars: Tuple[MainQuestStar, ...] = ()
 
     @classmethod
     def find_code(cls, code):

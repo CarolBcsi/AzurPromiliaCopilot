@@ -1,0 +1,1589 @@
+Now running card on the overview, step names, Steps log filter (APC issue #52)
+
+Applies on top of 0022-frontend-window-overview-logs and 0023-frontend-keep-log-following (by helenananaa, APC PR #56):
+the Steps filter is one more filter of the virtualized log list.
+
+Players could not tell what the scheduler is doing from the log panel. The overview gets a
+"now running" card above the log: the task (its display name), the time since it started, its
+current steps as a breadcrumb, its latest warning, and the next tasks of the queue.
+
+- The steps are the section rules logger.hr() already writes (level 1 and 2: raw "=====" /
+  "-----" lines, level 3: an info line between dots); no new log lines. A task starts and ends
+  with the lines of the scheduler ("Scheduler: Start task `X`") or of a tool run once
+  ("Start task once: config, X" / "End task `X`, success=..."). The card follows the log stream
+  line by line (nowRunning.ts NowRunningTracker), so the steps of a long task stay after the
+  client trimmed their lines from its 500.
+- LogCache keeps the start of the running task and its latest rule of each level (_pinned) and
+  gives them first to a new subscriber whose snapshot no longer holds them, in place of the
+  oldest cached lines (still 500), so a page opened mid-task shows its steps too.
+- Step names in the GUI language: a mod may write module/config/_index/step.index.json
+  ({'steps': {title: {lang: name}}, 'values': {value: {lang: name}}}, `{}` where an f-string
+  puts a value); ModLoader.get_step_i18n picks the language, topic StepI18n serves it like
+  TaskQueueI18n. Titles match whatever their case (the log writes them in upper case); a title
+  the mod does not name is shown as written.
+- The log panel gets a "Steps" filter: task start / end, the named steps indented by level,
+  warnings and errors. Its lines are one object per log line, so the window of the virtualized
+  list keeps its anchor while the log grows.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/alasio/backend/topic/log.py b/alasio/backend/topic/log.py
+index 60dfc7a..304dab6 100644
+--- a/alasio/backend/topic/log.py
++++ b/alasio/backend/topic/log.py
+@@ -1,3 +1,4 @@
++import re
+ from collections import deque
+ from typing import Optional
+ 
+@@ -16,6 +17,35 @@
+ LOG_ENCODER = msgspec.json.Encoder()
+ 
+ 
++# Start and end of a task of the scheduler, or of a tool run once
++TASK_LINES = ('Scheduler: Start task `', 'Scheduler: End task `', 'Start task once: ', 'End task `')
++# Section rules of logger.hr(), the steps of a task: hr1 and hr2 are raw lines "===== TITLE =====" and
++# "----- TITLE -----", hr3 is an info line "..... TITLE .....", at least 5 marks on each side
++STEP_RULES = (
++    (1, True, re.compile(r'^={5,} (.+) ={5,}$', re.S)),
++    (2, True, re.compile(r'^-{5,} (.+) -{5,}$', re.S)),
++    (3, False, re.compile(r'^\.{5,} (.+) \.{5,}$', re.S)),
++)
++
++
++def step_level(data):
++    """
++    Args:
++        data (dict): A log line, {'t': ..., 'l': ..., 'm': ..., 'r': ...}
++
++    Returns:
++        int: 1 to 3 for the section rule of logger.hr() of that level, 0 for any other line
++    """
++    message = data.get('m')
++    if not isinstance(message, str):
++        return 0
++    raw = bool(data.get('r'))
++    for level, is_raw, rule in STEP_RULES:
++        if raw == is_raw and rule.match(message):
++            return level
++    return 0
++
++
+ class LogCache(metaclass=SingletonNamed):
+     """
+     高性能日志流管理器：用于将阻塞式子进程 Pipe (Thread) 无缝桥接到异步 WebSocket (Trio)。
+@@ -74,6 +104,12 @@ def __init__(self, config_name):
+         # 3. 订阅者集合：存储 log topic
+         self._subscribers: "set[BaseTopic]" = set()
+ 
++        # 4. Lines the "now running" card of the overview reads: the start (or end) of the running task and its
++        # latest section rule of each level (logger.hr level 1 to 3, see STEP_RULES). A busy task scrolls them out of the 500 cached
++        # lines within a minute or two, so they are kept here and given to a new subscriber first.
++        # Replaced as a whole on the producer thread, read as a whole by subscribe().
++        self._pinned: "list[ResponseEvent]" = []
++
+     def on_event(self, event: ConfigEvent):
+         """
+         [子线程 / 生产者]
+@@ -104,6 +140,26 @@ def on_event(self, event: ConfigEvent):
+         # 2. 推入历史缓存 (Cache)
+         # deque.append 在 CPython 中是线程安全的原子操作
+         self._cache.append(response)
++        self._pin(response)
++
++    def _pin(self, response: ResponseEvent):
++        """
++        [子线程 / 生产者]
++        Keep the start of the running task and its latest step of each level, see self._pinned
++        """
++        data = response.v
++        if not isinstance(data, dict):
++            return
++        message = data.get('m')
++        if not data.get('r') and isinstance(message, str) \
++                and message.startswith(TASK_LINES):
++            self._pinned = [response]
++            return
++        level = step_level(data)
++        if level:
++            pinned = [p for p in self._pinned if step_level(p.v) < level]
++            pinned.append(response)
++            self._pinned = pinned
+ 
+     def _sync_to_trio(self):
+         """
+@@ -156,6 +212,9 @@ async def subscribe(self, topic: BaseTopic) -> bytes:
+         # 即使子线程在疯狂写入，list() 复制是瞬间完成的。
+         # 关键读顺序：先 Cache，后 Inbox。
+         # 配合子线程的“先 Inbox 后 Cache”，确保了我们覆盖了所有时间线。
++        # The pinned lines are read first: a line pinned before this read is already in the cache, so a pinned
++        # line missing from the snapshot below has scrolled out of it, and is never sent twice
++        pinned = self._pinned
+         snapshot = list(self._cache)  # 历史
+         pending_copy = list(self._inbox)  # 已经在路上但还没分发的实时消息
+ 
+@@ -191,6 +250,16 @@ async def subscribe(self, topic: BaseTopic) -> bytes:
+                     snapshot = snapshot[:cut_index]
+                     break
+ 
++        # Lines of the running task that scrolled out of the cache come first, older than the rest; the oldest
++        # cached lines make room for them, the frontend shows 500 lines
++        # (a pinned line still in the cache or on its way in the inbox is not added)
++        cached = {id(e) for e in snapshot}
++        cached.update(id(e) for e in pending_copy)
++        pinned = [e for e in pinned if id(e) not in cached]
++        if pinned:
++            keep = max(self._cache.maxlen - len(pinned), 0)
++            snapshot = pinned + snapshot[-keep:] if keep else pinned
++
+         # --- 原子操作区间 结束 ---
+ 
+         # 4. 生成快照
+diff --git a/alasio/backend/topic/que.py b/alasio/backend/topic/que.py
+index 386e98f..af5c419 100644
+--- a/alasio/backend/topic/que.py
++++ b/alasio/backend/topic/que.py
+@@ -703,3 +703,40 @@ async def get_source(self):
+         source = TaskQueueI18nSource.get(mod_name, lang)
+         await source.reinit()
+         return source
++
++
++class StepI18nSource(KeyedSource, DiskCache):
++    """
++    One-shot disk-cache source of StepI18n: key (mod_name, lang), like TaskQueueI18nSource.
++    """
++    TOPIC_NAME = 'StepI18n'
++
++    def __init__(self, mod_name, lang):
++        super().__init__()
++        self.mod_name = mod_name
++        self.lang = lang
++
++    def on_init(self):
++        """
++        Returns:
++            dict[str, dict[str, str]]: {'steps': {title: name}, 'values': {value: name}}
++        """
++        return MOD_LOADER.get_step_i18n(self.mod_name, self.lang)
++
++
++class StepI18n(BaseTopic):
++    """
++    Names of the task steps (titles of logger.hr) in the GUI language, for the "now running" card
++    """
++    TOPIC_NAME = 'StepI18n'
++
++    async def get_source(self):
++        state = ConnState(self.conn_id, self.server)
++        mod_name = await state.mod_name
++        lang = await state.content_lang
++        if not mod_name or not lang:
++            return None
++        await self.wait_mod_ready(mod_name)
++        source = StepI18nSource.get(mod_name, lang)
++        await source.reinit()
++        return source
+diff --git a/alasio/backend/ws/topic.py b/alasio/backend/ws/topic.py
+index 6cca1b6..4ed2d18 100644
+--- a/alasio/backend/ws/topic.py
++++ b/alasio/backend/ws/topic.py
+@@ -7,7 +7,7 @@
+ from alasio.backend.topic.log import Log
+ from alasio.backend.topic.mod import ModHistory, ModList
+ from alasio.backend.topic.preview import Preview
+-from alasio.backend.topic.que import TaskQueue, TaskQueueI18n, TaskRunning
++from alasio.backend.topic.que import StepI18n, TaskQueue, TaskQueueI18n, TaskRunning
+ from alasio.backend.topic.restart import Restart
+ from alasio.backend.topic.scan import ConfigScan
+ from alasio.backend.topic.state import ConnState
+@@ -49,6 +49,7 @@ class WebsocketServer(WebsocketTopicServer):
+         TaskQueue,
+         TaskQueueI18n,
+         TaskRunning,
++        StepI18n,
+         Dashboard,
+         GoldenTestTree,
+         GoldenTestFile,
+diff --git a/alasio/config/entry/loader.py b/alasio/config/entry/loader.py
+index d13e25c..040801b 100644
+--- a/alasio/config/entry/loader.py
++++ b/alasio/config/entry/loader.py
+@@ -392,5 +392,33 @@ def get_queue_i18n(self, mod_name, lang):
+         data = mod.queue_index_data()
+         return {task: i18n.get(lang, task) for task, i18n in deep_iter_depth1(data)}
+ 
++    def get_step_i18n(self, mod_name, lang):
++        """
++        Get the names of the task steps in one language, for the "now running" card of the overview.
++
++        Args:
++            mod_name (str):
++            lang (str): GUI language to read, taken as is
++
++        Returns:
++            dict[str, dict[str, str]]:
++                {'steps': {title: name}, 'values': {value: name}}, a title or value itself when the
++                language has no name for it
++        """
++        try:
++            mod = self.dict_mod[mod_name]
++        except KeyError:
++            logger.warning(f'No such mod: "{mod_name}"')
++            return {'steps': {}, 'values': {}}
++        data = mod.step_index_data()
++        out = {}
++        for table in ('steps', 'values'):
++            rows = data.get(table) if isinstance(data, dict) else None
++            if not isinstance(rows, dict):
++                rows = {}
++            out[table] = {key: names.get(lang, key) if isinstance(names, dict) else key
++                          for key, names in rows.items()}
++        return out
++
+ 
+ MOD_LOADER = ModLoader(env.PROJECT_ROOT)
+diff --git a/alasio/config/entry/mod_base.py b/alasio/config/entry/mod_base.py
+index ad2d9fa..3f3f0e8 100644
+--- a/alasio/config/entry/mod_base.py
++++ b/alasio/config/entry/mod_base.py
+@@ -97,6 +97,21 @@ def queue_index_data(self):
+         decoder = DECODER_CACHE.MODEL_DICT_DEPTH2_ANY
+         return MOD_JSON_CACHE.get(file, decoder=decoder)
+ 
++    def step_index_data(self):
++        """
++        Names of the steps of the tasks, the titles of logger.hr(), for the "now running" card of the overview.
++        A file the mod writes itself, optional.
++
++        Returns:
++            dict[str, dict[str, dict[str, str]]]:
++                {'steps': {title: {lang: name}}, 'values': {value: {lang: name}}}, empty without the file;
++                a title holds `{}` where a value goes
++        """
++        file = self.path_config.joinpath('_index/step.index.json')
++        if not os.path.exists(file):
++            return {}
++        return MOD_JSON_CACHE.get(file)
++
+     def config_index_data(self) -> MODEL_CONFIG_INDEX:
+         """
+         """
+diff --git a/frontend/src/i18n/Overview.json b/frontend/src/i18n/Overview.json
+index 562aa88..158b87a 100644
+--- a/frontend/src/i18n/Overview.json
++++ b/frontend/src/i18n/Overview.json
+@@ -41,6 +41,20 @@
+     "zh-TW": "排程未啟用",
+     "es-ES": "Deshabilitado"
+   },
++  "LogTaskStart": {
++    "en-US": "Start: {task}",
++    "zh-CN": "开始：{task}",
++    "ja-JP": "開始：{task}",
++    "zh-TW": "開始：{task}",
++    "es-ES": "Inicio: {task}"
++  },
++  "LogTaskEnd": {
++    "en-US": "End: {task}",
++    "zh-CN": "结束：{task}",
++    "ja-JP": "終了：{task}",
++    "zh-TW": "結束：{task}",
++    "es-ES": "Fin: {task}"
++  },
+   "LogsCopied": {
+     "en-US": "Logs copied to clipboard",
+     "zh-CN": "已复制当前日志",
+@@ -62,6 +76,13 @@
+     "zh-TW": "全部",
+     "es-ES": "Todo"
+   },
++  "LogFilterSteps": {
++    "en-US": "Steps",
++    "zh-CN": "步骤",
++    "ja-JP": "ステップ",
++    "zh-TW": "步驟",
++    "es-ES": "Pasos"
++  },
+   "LogFilterWarn": {
+     "en-US": "Warn+",
+     "zh-CN": "警告+",
+@@ -118,6 +139,48 @@
+     "zh-TW": "回到底部",
+     "es-ES": "Último"
+   },
++  "NowRunningWaiting": {
++    "en-US": "Waiting for the next task",
++    "zh-CN": "等待下一个任务",
++    "ja-JP": "次のタスクを待機中",
++    "zh-TW": "等待下一個任務",
++    "es-ES": "Esperando la siguiente tarea"
++  },
++  "NowRunningIdle": {
++    "en-US": "Not running",
++    "zh-CN": "未运行",
++    "ja-JP": "停止中",
++    "zh-TW": "未執行",
++    "es-ES": "Detenido"
++  },
++  "NowRunningTitle": {
++    "en-US": "Now running",
++    "zh-CN": "当前运行",
++    "ja-JP": "実行中",
++    "zh-TW": "目前執行",
++    "es-ES": "En curso"
++  },
++  "NowRunningElapsed": {
++    "en-US": "Running for",
++    "zh-CN": "已运行",
++    "ja-JP": "実行時間",
++    "zh-TW": "已執行",
++    "es-ES": "En curso desde hace"
++  },
++  "NowRunningStarting": {
++    "en-US": "Starting...",
++    "zh-CN": "正在开始…",
++    "ja-JP": "開始中…",
++    "zh-TW": "正在開始…",
++    "es-ES": "Iniciando..."
++  },
++  "NowRunningNext": {
++    "en-US": "Up next",
++    "zh-CN": "接下来",
++    "ja-JP": "次",
++    "zh-TW": "接下來",
++    "es-ES": "A continuación"
++  },
+   "PreviewRealtime": {
+     "en-US": "Realtime",
+     "zh-CN": "实时",
+diff --git a/frontend/src/lib/test-utils/hr-lines.ts b/frontend/src/lib/test-utils/hr-lines.ts
+new file mode 100644
+index 0000000..816dac8
+--- /dev/null
++++ b/frontend/src/lib/test-utils/hr-lines.ts
+@@ -0,0 +1,19 @@
++/**
++ * Log lines as the Alasio logger writes them for logger.hr(title, level), for the
++ * tests of the "now running" card: level 1 and 2 are raw rules of "=" and "-",
++ * level 3 an info line between dots, the title in upper case.
++ */
++import type { LogDataProps } from "../../routes/(private)/config/[config_name]/overview/types";
++
++function center(text: string, width: number, mark: string) {
++  const total = Math.max(width, text.length + 10);
++  const left = Math.floor((total - text.length) / 2);
++  return mark.repeat(left) + text + mark.repeat(total - text.length - left);
++}
++
++export function hr(t: number, title: string, level: number): LogDataProps {
++  const text = ` ${title.toUpperCase()} `;
++  if (level === 1) return { t, l: "INFO", m: center(text, 100, "="), r: 1 };
++  if (level === 2) return { t, l: "INFO", m: center(text, 100, "-"), r: 1 };
++  return { t, l: "INFO", m: center(text, 40, ".") };
++}
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/+page.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/+page.svelte
+index acc97ec..90704d6 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/+page.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/+page.svelte
+@@ -3,6 +3,7 @@
+   import { cn } from "$lib/utils";
+   import Dashboard from "./Dashboard.svelte";
+   import Log from "./Log.svelte";
++  import NowRunning from "./NowRunning.svelte";
+   import OverviewQueueBar from "./OverviewQueueBar.svelte";
+   import Preview from "./Preview.svelte";
+ 
+@@ -89,9 +90,18 @@
+       {/if}
+     </div>
+ 
+-    <!-- Log -->
+-    <div class={cn("min-h-0 min-w-0", isNarrowMobile ? "h-80 shrink-0" : "flex-1")}>
+-      <Log class="h-full w-full" />
++    <!-- Now running (task, its steps, what comes next) above the log -->
++    <div
++      class={cn(
++        "flex min-h-0 min-w-0 flex-col",
++        isNarrowMobile ? "shrink-0" : "flex-1",
++        isCompact ? "gap-2.5" : "gap-4",
++      )}
++    >
++      <NowRunning {config_name} class="shrink-0" />
++      <div class={cn("min-h-0 min-w-0", isNarrowMobile ? "h-80 shrink-0" : "flex-1")}>
++        <Log class="h-full w-full" />
++      </div>
+     </div>
+ 
+     <!-- Mobile quick status & queue bar (rendered at top visually on < md via order-first) -->
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/Log.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/Log.svelte
+index d73210d..424b112 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/Log.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/Log.svelte
+@@ -1,6 +1,8 @@
+ <script lang="ts">
++  import type { TaskQueueI18n } from "$lib/components/scheduler";
+   import { useTopic } from "$lib/ws";
+   import LogDisplay from "./LogDisplay.svelte";
++  import { createStepNamer, type StepI18n } from "./nowRunning";
+   import type { LogDataProps } from "./types";
+ 
+   type Props = {
+@@ -9,6 +11,10 @@
+   let { class: className }: Props = $props();
+ 
+   const logClient = useTopic<LogDataProps[]>("Log");
++  const taskQueueI18nClient = useTopic<TaskQueueI18n>("TaskQueueI18n");
++  const taskName = (task: string) => taskQueueI18nClient.data?.[task] || task;
++  const stepI18nClient = useTopic<StepI18n>("StepI18n");
++  const stepName = $derived(createStepNamer(stepI18nClient.data));
+ </script>
+ 
+-<LogDisplay data={logClient.data} class={className} />
++<LogDisplay data={logClient.data} {taskName} {stepName} class={className} />
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
+index 0981342..31b8ad4 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
+@@ -14,19 +14,28 @@
+   import { screen } from "$lib/use/screen.svelte";
+   import { cn } from "$lib/utils";
+   import LogData from "./LogData.svelte";
++  import { isStepFilterLine, stepOf, taskEnd, taskStart } from "./nowRunning";
+   import type { LogDataProps } from "./types";
+ 
+   type Props = {
+     data?: LogDataProps[];
++    // display names of a task and of a step title, for the 步骤 filter
++    taskName?: (task: string) => string;
++    stepName?: (title: string) => string;
+     class?: string;
+   };
+-  let { data: logData, class: className }: Props = $props();
++  let {
++    data: logData,
++    taskName = (task) => task,
++    stepName = (title) => title,
++    class: className,
++  }: Props = $props();
+   let logCard: HTMLDivElement | null = $state(null);
+   let logContainer: HTMLDivElement | null = $state(null);
+   let lineProbe: HTMLPreElement | null = $state(null);
+   let isInitial = $state(true);
+ 
+-  let levelFilter = $state<"all" | "warn" | "error">("all");
++  let levelFilter = $state<"all" | "steps" | "warn" | "error">("all");
+   let searchQuery = $state("");
+   let showSearch = $state(false);
+   let wrapRaw = $state(false);
+@@ -45,7 +54,39 @@
+   const warnCount = $derived(allLogs.filter((item) => item.l === "WARNING").length);
+   const errorCount = $derived(allLogs.filter((item) => item.l === "ERROR" || item.l === "CRITICAL").length);
+ 
++  // The 步骤 filter shows a line as a step of the task, named and indented by its level; one object per
++  // line and per set of names, so the rows keep their identity while the log grows
++  const stepLines = $derived.by(() => {
++    void [stepName, taskName];
++    return new WeakMap<LogDataProps, LogDataProps>();
++  });
++  function stepLine(item: LogDataProps): LogDataProps {
++    const cached = stepLines.get(item);
++    if (cached) return cached;
++    let message = item.m;
++    const step = stepOf(item);
++    const started = taskStart(item);
++    const ended = taskEnd(item);
++    if (step) {
++      message = `${"    ".repeat(step.level - 1)}${step.level === 1 ? "■" : "›"} ${stepName(step.title)}`;
++    } else if (started !== null) {
++      message = `▶ ${t.Overview.LogTaskStart({ task: taskName(started) })}`;
++    } else if (ended !== null) {
++      message = `■ ${t.Overview.LogTaskEnd({ task: taskName(ended) })}`;
++    }
++    // shown as an info line: the rules of level 1 and 2 are raw lines
++    const line = message === item.m ? item : { ...item, m: message, r: undefined };
++    stepLines.set(item, line);
++    return line;
++  }
++
+   const filteredLogs = $derived.by(() => {
++    if (levelFilter === "steps") {
++      return allLogs
++        .filter((item) => isStepFilterLine(item))
++        .map(stepLine)
++        .filter((item) => !normalizedQuery || item.m.toLowerCase().includes(normalizedQuery));
++    }
+     return allLogs.filter((item) => {
+       if (levelFilter === "warn" && item.l !== "WARNING" && item.l !== "ERROR" && item.l !== "CRITICAL") {
+         return false;
+@@ -268,6 +309,17 @@
+         >
+           {t.Overview.LogFilterAll()}
+         </button>
++        <button
++          type="button"
++          data-slot="log-filter-steps"
++          onclick={() => (levelFilter = "steps")}
++          class={cn(
++            "cursor-pointer rounded px-1.5 py-0.5 font-medium transition-colors",
++            levelFilter === "steps" ? "bg-card text-primary shadow-xs" : "text-muted-foreground hover:text-foreground",
++          )}
++        >
++          {t.Overview.LogFilterSteps()}
++        </button>
+         <button
+           type="button"
+           data-slot="log-filter-warn"
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
+index fc24c40..88305cc 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
+@@ -23,7 +23,9 @@
+ import { mount, unmount } from "svelte";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { flushEffects } from "$lib/test-utils/flush-effects";
++import { hr } from "$lib/test-utils/hr-lines";
+ import LogDisplay from "./LogDisplay.svelte";
++import { createStepNamer } from "./nowRunning";
+ import type { LogDataProps } from "./types";
+ 
+ /**
+@@ -656,3 +658,81 @@ describe("TestLogWindow", () => {
+     expect(list.textContent).not.toContain("line 499.0");
+   });
+ });
++
++describe("TestLogStepsFilter", () => {
++  it("shows the task starts, the named steps by level and the warnings only", async () => {
++    const data = $state<LogDataProps[]>([
++      { t: 1000, l: "INFO", m: "Scheduler: Start task `Home`" },
++      hr(1001, "Home collect", 1),
++      { t: 1001, l: "INFO", m: "HOME COLLECT" },
++      { t: 1003, l: "INFO", m: "Click (322, 440) @ HOME_COLLECT" },
++      hr(1004, "Collect HOME_COLLECT", 2),
++      { t: 1005, l: "WARNING", m: "Some element particles are at their hold limit" },
++      { t: 1006, l: "INFO", m: "|      HOME      |", r: 1 },
++    ]);
++    const target = document.createElement("div");
++    document.body.appendChild(target);
++    const taskName = (task: string) => (task === "Home" ? "家园" : task);
++    const stepName = createStepNamer({
++      steps: { "Home collect": "家园：一键收取", "Collect {}": "收取 {}" },
++      values: { HOME_COLLECT: "家园收获篮" },
++    });
++    mounted.push(mount(LogDisplay, { target, props: { data, taskName, stepName } }));
++    fakeLayout(target, { height: CARD_HEIGHT, lines: 7 });
++    await settle();
++
++    target.querySelector<HTMLButtonElement>('[data-slot="log-filter-steps"]')!.click();
++    await flushEffects();
++    const rows = () =>
++      [...target.querySelector('[data-slot="log-content"]')!.querySelectorAll("pre")].map((pre) => pre.textContent!);
++    const text = rows().join("\n");
++    expect(text).toContain("家园");
++    expect(text).not.toContain("Scheduler: Start task");
++    expect(text).toContain("■ 家园：一键收取");
++    // a level 2 step is indented under its level 1
++    expect(text).toContain("    › 收取 家园收获篮");
++    expect(text).toContain("hold limit");
++    expect(text).not.toContain("HOME_COLLECT");
++    expect(text).not.toContain("=====");
++    expect(rows()).toHaveLength(4);
++
++    // a new step shows up as it arrives
++    data.push(hr(1007, "UI goto page_home", 3));
++    await settle();
++    expect(rows()).toHaveLength(5);
++    expect(rows().join("\n")).toContain("        › UI GOTO PAGE_HOME");
++
++    target.querySelector<HTMLButtonElement>('[data-slot="log-filter-all"]')!.click();
++    await flushEffects();
++    expect(rows().join("\n")).toContain("Click (322, 440) @ HOME_COLLECT");
++  });
++
++  it("mounts a window of the steps of a full buffer and follows the newest step", async () => {
++    // 500 lines, a step every 5 lines: 100 steps, more than the window holds
++    const data = $state<LogDataProps[]>(
++      Array.from({ length: 500 }, (_, i) =>
++        i % 5 === 0 ? hr(i, `Step ${i / 5}`, 2) : { t: i, l: "INFO", m: `line ${i}` },
++      ),
++    );
++    const target = document.createElement("div");
++    document.body.appendChild(target);
++    mounted.push(mount(LogDisplay, { target, props: { data } }));
++    fakeLayout(target, { height: CARD_HEIGHT, lines: 500 });
++    await settle();
++    target.querySelector<HTMLButtonElement>('[data-slot="log-filter-steps"]')!.click();
++    await settle();
++
++    const list = target.querySelector<HTMLElement>('[data-slot="log-content"]')!;
++    expect(list.children.length).toBeLessThan(64);
++    expect(list.lastElementChild?.getAttribute("aria-setsize")).toBe("100");
++    expect(list.textContent).toContain("› STEP 99");
++    expect(list.textContent).not.toContain("› STEP 0\n");
++
++    // the buffer rolls over: the newest step is mounted, the window stays bounded
++    data.shift();
++    data.push(hr(500, "Step 100", 2));
++    await settle();
++    expect(list.textContent).toContain("› STEP 100");
++    expect(list.children.length).toBeLessThan(64);
++  });
++});
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/NowRunning.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/NowRunning.svelte
+new file mode 100644
+index 0000000..d695307
+--- /dev/null
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/NowRunning.svelte
+@@ -0,0 +1,37 @@
++<script lang="ts">
++  import type { WORKER_STATE } from "$lib/components/aside/types";
++  import type { TaskQueueData, TaskQueueI18n, TaskRunningData } from "$lib/components/scheduler";
++  import { useTopic } from "$lib/ws";
++  import NowRunningDisplay from "./NowRunningDisplay.svelte";
++  import { type StepI18n, createStepNamer } from "./nowRunning";
++  import type { LogDataProps } from "./types";
++
++  type Props = {
++    config_name: string;
++    class?: string;
++  };
++  let { config_name, class: className }: Props = $props();
++
++  const workerClient = useTopic<Record<string, WORKER_STATE> | undefined>("Worker");
++  const taskQueueClient = useTopic<TaskQueueData>("TaskQueue");
++  const taskQueueI18nClient = useTopic<TaskQueueI18n>("TaskQueueI18n");
++  const taskRunningClient = useTopic<TaskRunningData>("TaskRunning");
++  // shared with the log panel: one subscription, one copy of the lines
++  const logClient = useTopic<LogDataProps[]>("Log");
++  const stepI18nClient = useTopic<StepI18n>("StepI18n");
++
++  const workerState = $derived(workerClient.data?.[config_name] || "idle");
++  const taskName = (task: string) => taskQueueI18nClient.data?.[task] || task;
++  const stepName = $derived(createStepNamer(stepI18nClient.data));
++</script>
++
++<NowRunningDisplay
++  {workerState}
++  taskRunning={taskRunningClient.data ?? null}
++  {taskName}
++  {stepName}
++  pending={taskQueueClient.data?.pending ?? []}
++  waiting={taskQueueClient.data?.waiting ?? []}
++  logs={logClient.data ?? []}
++  class={className}
++/>
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/NowRunningDisplay.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/NowRunningDisplay.svelte
+new file mode 100644
+index 0000000..130b390
+--- /dev/null
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/NowRunningDisplay.svelte
+@@ -0,0 +1,159 @@
++<script lang="ts">
++  import ChevronRight from "@lucide/svelte/icons/chevron-right";
++  import CircleDotDashed from "@lucide/svelte/icons/circle-dot-dashed";
++  import Hourglass from "@lucide/svelte/icons/hourglass";
++  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
++  import type { WORKER_STATE } from "$lib/components/aside/types";
++  import type { TaskItem } from "$lib/components/scheduler";
++  import NextRun from "$lib/components/scheduler/NextRun.svelte";
++  import { t } from "$lib/i18n";
++  import { shortTime } from "$lib/use/clock.svelte";
++  import { cn } from "$lib/utils";
++  import { NowRunningTracker, formatElapsed } from "./nowRunning";
++  import type { LogDataProps } from "./types";
++
++  type Props = {
++    workerState: WORKER_STATE;
++    // name of the running task, null when none
++    taskRunning: string | null;
++    // display name of a task
++    taskName?: (task: string) => string;
++    // display name of a step title, see createStepNamer
++    stepName?: (title: string) => string;
++    pending?: TaskItem[];
++    waiting?: TaskItem[];
++    logs?: LogDataProps[];
++    class?: string;
++  };
++  let {
++    workerState,
++    taskRunning,
++    taskName = (task) => task,
++    stepName = (title) => title,
++    pending = [],
++    waiting = [],
++    logs = [],
++    class: className,
++  }: Props = $props();
++
++  const NEXT_COUNT = 3;
++
++  const tracker = new NowRunningTracker();
++  let now = $state(tracker.state);
++  $effect(() => {
++    now = tracker.update(logs);
++  });
++
++  const isRunning = $derived(
++    Boolean(taskRunning) && (workerState === "running" || workerState === "scheduler-stopping"),
++  );
++  const isWaiting = $derived(workerState === "scheduler-waiting");
++  // steps of another task (the log of a task that has ended) are not shown
++  const steps = $derived(isRunning && (now.task === null || now.task === taskRunning) ? now.steps : []);
++  const warning = $derived(isRunning && now.task === taskRunning ? now.warning : null);
++  const start = $derived(isRunning && now.task === taskRunning ? now.start : null);
++
++  let clock = $state(Date.now());
++  $effect(() => {
++    if (start === null) return;
++    clock = Date.now();
++    const timer = setInterval(() => {
++      clock = Date.now();
++    }, 1000);
++    return () => clearInterval(timer);
++  });
++  const elapsed = $derived(start === null ? "" : formatElapsed(clock / 1000 - start));
++
++  const title = $derived.by(() => {
++    if (isRunning && taskRunning) return taskName(taskRunning);
++    if (isWaiting) return t.Overview.NowRunningWaiting();
++    return t.Overview.NowRunningIdle();
++  });
++
++  const next = $derived.by(() => {
++    if (!isRunning && !isWaiting) return [];
++    const rows = [
++      ...pending.filter((task) => task.TaskName !== taskRunning).map((task) => ({ task, waiting: false })),
++      ...waiting.map((task) => ({ task, waiting: true })),
++    ];
++    return rows.slice(0, NEXT_COUNT);
++  });
++</script>
++
++<div
++  data-slot="now-running"
++  class={cn("neushadow flex min-w-0 flex-col gap-1.5 rounded-lg bg-card px-3 py-2", className)}
++>
++  <div class="flex min-w-0 items-center gap-2">
++    <CircleDotDashed
++      class={cn("h-4 w-4 shrink-0", isRunning ? "animate-spin text-primary" : "text-muted-foreground")}
++      strokeWidth="2"
++    />
++    <span class="shrink-0 text-xs font-semibold text-foreground">{t.Overview.NowRunningTitle()}</span>
++    <span
++      data-slot="now-running-task"
++      class={cn("min-w-0 truncate text-sm font-semibold", isRunning ? "text-primary" : "text-muted-foreground")}
++      {title}
++    >
++      {title}
++    </span>
++    {#if elapsed}
++      <span data-slot="now-running-elapsed" class="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums">
++        {t.Overview.NowRunningElapsed()} <span data-slot="now-running-elapsed-time">{elapsed}</span>
++      </span>
++    {/if}
++  </div>
++
++  {#if isRunning}
++    <ol data-slot="now-running-steps" class="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 text-xs">
++      {#each steps as step, i (`${step.level}-${step.t}-${step.title}`)}
++        {#if i > 0}
++          <ChevronRight class="h-3 w-3 shrink-0 text-muted-foreground/60" />
++        {/if}
++        <li
++          class={cn(
++            "max-w-full truncate",
++            i === steps.length - 1 ? "font-medium text-foreground" : "text-muted-foreground",
++          )}
++          title={stepName(step.title)}
++        >
++          {stepName(step.title)}
++        </li>
++      {:else}
++        <li class="text-muted-foreground italic">{t.Overview.NowRunningStarting()}</li>
++      {/each}
++    </ol>
++  {/if}
++
++  {#if warning}
++    <div
++      data-slot="now-running-warning"
++      class="flex min-w-0 items-center gap-1 text-[11px] text-amber-700 dark:text-amber-300"
++      title={warning.m}
++    >
++      <TriangleAlert class="h-3 w-3 shrink-0" />
++      <span class="shrink-0 tabular-nums">{shortTime(warning.t * 1000)}</span>
++      <span class="min-w-0 truncate">{warning.m}</span>
++    </div>
++  {/if}
++
++  {#if next.length > 0}
++    <div
++      data-slot="now-running-next"
++      class="flex min-w-0 flex-wrap items-center gap-1 text-[11px] text-muted-foreground"
++    >
++      <span class="shrink-0">{t.Overview.NowRunningNext()}</span>
++      {#each next as row (row.task.TaskName)}
++        <span class="flex min-w-0 items-center gap-1 rounded-full border border-border/70 bg-muted/45 px-2 py-0.25">
++          {#if row.waiting}
++            <Hourglass class="h-3 w-3 shrink-0 text-muted-foreground/70" />
++          {/if}
++          <span class="truncate text-foreground/85">{taskName(row.task.TaskName)}</span>
++          {#if row.waiting}
++            <NextRun timestamp={row.task.NextRun} class="shrink-0" />
++          {/if}
++        </span>
++      {/each}
++    </div>
++  {/if}
++</div>
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/NowRunningDisplay.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/NowRunningDisplay.svelte.test.ts
+new file mode 100644
+index 0000000..35c7ed3
+--- /dev/null
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/NowRunningDisplay.svelte.test.ts
+@@ -0,0 +1,139 @@
++/**
++ * Tests for the "now running" card of the overview (NowRunningDisplay.svelte).
++ *
++ * While a task runs the card names it with its display name, shows its steps as
++ * a breadcrumb (the latest one stands out), the time since it started, its latest
++ * warning and the next tasks of the queue. Between tasks it says it waits and
++ * lists what comes next; a stopped scheduler shows "not running" and nothing else.
++ */
++import { type ComponentProps, mount, unmount } from "svelte";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import { flushEffects } from "$lib/test-utils/flush-effects";
++import { hr } from "$lib/test-utils/hr-lines";
++import NowRunningDisplay from "./NowRunningDisplay.svelte";
++import { createStepNamer } from "./nowRunning";
++import type { LogDataProps } from "./types";
++
++let mounted: any[] = [];
++
++const NAMES: Record<string, string> = { Home: "家园", Shop: "商店", Weekly: "往厄残影", Crisis: "危机讨伐" };
++const taskName = (task: string) => NAMES[task] ?? task;
++const stepName = createStepNamer({
++  steps: { "Home collect": "家园：一键收取", "Collect {}": "收取 {}" },
++  values: { HOME_COLLECT: "家园收获篮", HOME_COLLECT_RANCH: "牧场收获篮" },
++});
++
++function slot(target: HTMLElement, name: string) {
++  return target.querySelector<HTMLElement>(`[data-slot="${name}"]`);
++}
++
++type CardProps = ComponentProps<typeof NowRunningDisplay>;
++
++async function mountCard(props: Omit<CardProps, "taskName" | "stepName">) {
++  const target = document.createElement("div");
++  document.body.appendChild(target);
++  const state = $state<CardProps>({ taskName, stepName, ...props });
++  mounted.push(mount(NowRunningDisplay, { target, props: state }));
++  await flushEffects();
++  return { target, state };
++}
++
++beforeEach(() => {
++  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
++  vi.setSystemTime(new Date(130_000));
++});
++
++afterEach(() => {
++  for (const component of mounted) unmount(component);
++  mounted = [];
++  document.body.innerHTML = "";
++  vi.useRealTimers();
++});
++
++const RUNNING_LOGS: LogDataProps[] = [
++  { t: 100, l: "INFO", m: "Scheduler: Start task `Home`" },
++  hr(101, "Home collect", 1),
++  hr(102, "Collect HOME_COLLECT", 2),
++  { t: 103, l: "WARNING", m: "Some element particles are at their hold limit, collect the rest" },
++];
++
++describe("TestNowRunningDisplay", () => {
++  it("shows the running task, its steps, the time and what comes next", async () => {
++    const { target } = await mountCard({
++      workerState: "running",
++      taskRunning: "Home",
++      pending: [
++        { TaskName: "Home", NextRun: 0 },
++        { TaskName: "Shop", NextRun: 0 },
++        { TaskName: "Planner", NextRun: 0 },
++      ],
++      waiting: [
++        { TaskName: "Weekly", NextRun: 200 },
++        { TaskName: "Crisis", NextRun: 300 },
++      ],
++      logs: RUNNING_LOGS,
++    });
++    expect(slot(target, "now-running-task")!.textContent!.trim()).toBe("家园");
++    const steps = [...slot(target, "now-running-steps")!.querySelectorAll("li")].map((li) => li.textContent!.trim());
++    expect(steps).toEqual(["家园：一键收取", "收取 家园收获篮"]);
++    expect(slot(target, "now-running-steps")!.querySelectorAll("li")[1].classList.contains("font-medium")).toBe(true);
++    // started at 100 s, now 130 s
++    expect(slot(target, "now-running-elapsed-time")!.textContent).toBe("0:30");
++    expect(slot(target, "now-running-warning")!.textContent).toContain("hold limit");
++    // the running task is not listed again, three at most
++    const next = slot(target, "now-running-next")!.textContent!;
++    expect(next).toContain("商店");
++    expect(next).toContain("Planner");
++    expect(next).toContain("往厄残影");
++    expect(next).not.toContain("家园");
++    expect(next).not.toContain("危机讨伐");
++  });
++
++  it("ticks the time and follows new steps", async () => {
++    const { target, state } = await mountCard({ workerState: "running", taskRunning: "Home", logs: RUNNING_LOGS });
++    vi.advanceTimersByTime(65_000);
++    await flushEffects();
++    expect(slot(target, "now-running-elapsed-time")!.textContent).toBe("1:35");
++
++    state.logs = [...RUNNING_LOGS, hr(104, "Collect HOME_COLLECT_RANCH", 2)];
++    await flushEffects();
++    const steps = [...slot(target, "now-running-steps")!.querySelectorAll("li")].map((li) => li.textContent!.trim());
++    expect(steps).toEqual(["家园：一键收取", "收取 牧场收获篮"]);
++  });
++
++  it("says the task is starting before its first step", async () => {
++    const { target } = await mountCard({
++      workerState: "running",
++      taskRunning: "Home",
++      logs: [{ t: 100, l: "INFO", m: "Scheduler: Start task `Home`" }],
++    });
++    expect(slot(target, "now-running-steps")!.querySelectorAll("li")).toHaveLength(1);
++    expect(slot(target, "now-running-steps")!.querySelector("li")!.classList.contains("italic")).toBe(true);
++  });
++
++  it("waits between tasks and lists the next ones", async () => {
++    const { target } = await mountCard({
++      workerState: "scheduler-waiting",
++      taskRunning: null,
++      waiting: [{ TaskName: "Weekly", NextRun: 200 }],
++      logs: [...RUNNING_LOGS, { t: 110, l: "INFO", m: "Scheduler: End task `Home`" }],
++    });
++    expect(slot(target, "now-running-task")!.textContent).not.toContain("家园");
++    expect(slot(target, "now-running-steps")).toBeNull();
++    expect(slot(target, "now-running-elapsed")).toBeNull();
++    expect(slot(target, "now-running-warning")).toBeNull();
++    expect(slot(target, "now-running-next")!.textContent).toContain("往厄残影");
++  });
++
++  it("shows nothing but its state when the scheduler is stopped", async () => {
++    const { target } = await mountCard({
++      workerState: "idle",
++      taskRunning: null,
++      pending: [{ TaskName: "Shop", NextRun: 0 }],
++      logs: RUNNING_LOGS,
++    });
++    expect(slot(target, "now-running-steps")).toBeNull();
++    expect(slot(target, "now-running-next")).toBeNull();
++    expect(slot(target, "now-running-warning")).toBeNull();
++  });
++});
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/nowRunning.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/nowRunning.test.ts
+new file mode 100644
+index 0000000..a69e4e9
+--- /dev/null
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/nowRunning.test.ts
+@@ -0,0 +1,177 @@
++/**
++ * Tests for what the "now running" card reads from the log stream (nowRunning.ts).
++ *
++ * The steps are the section rules of logger.hr() as the log writes them. The
++ * client keeps the last 500 log lines; the tracker reads each line once, so the
++ * steps of a long task survive after their lines are trimmed away, and a list
++ * that is not a continuation of the last one (a reconnect, another config) is
++ * read from the start. The mod names the steps in the GUI language.
++ */
++import { describe, expect, it } from "vitest";
++import { createStepNamer, formatElapsed, isStepFilterLine, NowRunningTracker, stepOf } from "./nowRunning";
++import { hr } from "$lib/test-utils/hr-lines";
++import type { LogDataProps } from "./types";
++
++function line(t: number, m: string, l = "INFO"): LogDataProps {
++  return { t, l, m };
++}
++
++describe("TestNowRunningTracker", () => {
++  it("follows the task and the latest step of each level", () => {
++    const tracker = new NowRunningTracker();
++    const logs = [
++      line(1, "Scheduler: Start task `Home`"),
++      hr(2, "Home collect", 1),
++      line(2, "HOME COLLECT"),
++      hr(3, "Collect HOME_COLLECT", 2),
++      line(3, "COLLECT HOME_COLLECT"),
++      hr(4, "UI goto page_home", 3),
++      line(5, "Click (322, 440) @ HOME_COLLECT"),
++    ];
++    const state = tracker.update(logs);
++    expect(state.task).toBe("Home");
++    expect(state.start).toBe(1);
++    expect(state.steps.map((s) => s.title)).toEqual(["HOME COLLECT", "COLLECT HOME_COLLECT", "UI GOTO PAGE_HOME"]);
++    expect(state.warning).toBeNull();
++
++    // a new level 2 step replaces level 2 and drops level 3
++    logs.push(hr(7, "Collect HOME_COLLECT_RANCH", 2));
++    expect(tracker.update(logs).steps.map((s) => [s.level, s.title])).toEqual([
++      [1, "HOME COLLECT"],
++      [2, "COLLECT HOME_COLLECT_RANCH"],
++    ]);
++  });
++
++  it("keeps the steps after their lines are trimmed away", () => {
++    const tracker = new NowRunningTracker();
++    let logs = [line(1, "Scheduler: Start task `Explore`"), hr(2, "Explore 新芽山谷", 2)];
++    tracker.update(logs);
++    // 600 more lines arrive in batches of 20, the client keeps the last 500
++    for (let i = 0; i < 600; i++) {
++      logs = [...logs, line(10 + i, `[Fly] Minimap ${i}`)].slice(-500);
++      if (i % 20 === 19) tracker.update(logs);
++    }
++    expect(logs[0].m).toBe("[Fly] Minimap 100");
++    const state = tracker.update(logs);
++    expect(state.task).toBe("Explore");
++    expect(state.steps.map((s) => s.title)).toEqual(["EXPLORE 新芽山谷"]);
++  });
++
++  it("returns the same state when nothing new arrived", () => {
++    const tracker = new NowRunningTracker();
++    const logs = [line(1, "Scheduler: Start task `Home`")];
++    const first = tracker.update(logs);
++    expect(tracker.update(logs)).toBe(first);
++  });
++
++  it("clears the task at its end and at a new start", () => {
++    const tracker = new NowRunningTracker();
++    const logs = [line(1, "Scheduler: Start task `Home`"), hr(2, "Home collect", 1)];
++    tracker.update(logs);
++    logs.push(line(3, "Scheduler: End task `Home`"));
++    expect(tracker.update(logs)).toEqual({ task: null, start: null, steps: [], warning: null });
++    logs.push(line(4, "Scheduler: Start task `Shop`"));
++    expect(tracker.update(logs)).toMatchObject({ task: "Shop", start: 4, steps: [] });
++  });
++
++  it("follows a tool run once", () => {
++    const tracker = new NowRunningTracker();
++    const logs = [line(1, "Start task once: apc, DeviceCheck"), hr(2, "Device check", 1)];
++    expect(tracker.update(logs)).toMatchObject({ task: "DeviceCheck", start: 1 });
++    logs.push(line(3, "End task `DeviceCheck`, success=True"));
++    expect(tracker.update(logs)).toEqual({ task: null, start: null, steps: [], warning: null });
++  });
++
++  it("keeps the latest warning of the task", () => {
++    const tracker = new NowRunningTracker();
++    const logs = [
++      line(1, "Scheduler: Start task `Home`"),
++      line(2, "Some element particles are at their hold limit, collect the rest", "WARNING"),
++      line(3, "Collected"),
++    ];
++    expect(tracker.update(logs).warning?.m).toContain("hold limit");
++    logs.push(line(4, "Scheduler: Start task `Shop`"));
++    expect(tracker.update(logs).warning).toBeNull();
++  });
++
++  it("reads a list that does not continue the last one from the start", () => {
++    const tracker = new NowRunningTracker();
++    tracker.update([line(1, "Scheduler: Start task `Home`"), hr(2, "Home collect", 1)]);
++    // reconnect: a new snapshot, other objects
++    const state = tracker.update([line(5, "Scheduler: Start task `Shop`"), hr(6, "Shop 杂货铺", 2)]);
++    expect(state.task).toBe("Shop");
++    expect(state.steps.map((s) => s.title)).toEqual(["SHOP 杂货铺"]);
++    // an emptied list (another config without logs)
++    expect(tracker.update([])).toEqual({ task: null, start: null, steps: [], warning: null });
++  });
++
++  it("reads the rules of logger.hr only", () => {
++    expect(stepOf(hr(0, "Home", 1))).toMatchObject({ level: 1, title: "HOME" });
++    expect(stepOf(hr(0, "Evolve A -> B", 2))).toMatchObject({ level: 2, title: "EVOLVE A -> B" });
++    expect(stepOf(hr(0, "UI ensure", 3))).toMatchObject({ level: 3, title: "UI ENSURE" });
++    // the box of the task (hr0), a rule that is not raw, a few dots
++    expect(stepOf({ t: 0, l: "INFO", m: `+${"=".repeat(98)}+`, r: 1 })).toBeNull();
++    expect(stepOf({ t: 0, l: "INFO", m: `|${" HOME ".padStart(52).padEnd(98)}|`, r: 1 })).toBeNull();
++    expect(stepOf(line(0, "===== HOME ====="))).toBeNull();
++    expect(stepOf(line(0, "... not a rule ..."))).toBeNull();
++  });
++});
++
++describe("TestStepNamer", () => {
++  const name = createStepNamer({
++    steps: {
++      "Home collect": "家园：一键收取",
++      "Collect {}": "收取 {}",
++      "UI goto {}": "前往 {}",
++      "Stroll {}": "逛街：{}",
++      "Stroll {} leg {}/{}": "逛街：{} 第 {}/{} 段",
++      "Shop scan {}": "商店：查看货架",
++      "{} Lv.{} ({} teams)": "日渡尘影：{} Lv.{}（{} 队）",
++    },
++    values: { HOME_COLLECT: "家园收获篮", page_home: "家园" },
++  });
++
++  it("names the upper case titles of the log", () => {
++    expect(name("HOME COLLECT")).toBe("家园：一键收取");
++    expect(name("COLLECT HOME_COLLECT")).toBe("收取 家园收获篮");
++    expect(name("UI GOTO PAGE_HOME")).toBe("前往 家园");
++    // a value without a name, a game name in Chinese
++    expect(name("UI GOTO PAGE_SOMETHING")).toBe("前往 PAGE_SOMETHING");
++    expect(name("塑流圜影 LV.70 (2 TEAMS)")).toBe("日渡尘影：塑流圜影 Lv.70（2 队）");
++  });
++
++  it("prefers the most literal title and drops values the name leaves out", () => {
++    expect(name("STROLL 新芽山谷 LEG 3/12")).toBe("逛街：新芽山谷 第 3/12 段");
++    expect(name("STROLL 新芽山谷")).toBe("逛街：新芽山谷");
++    expect(name("SHOP SCAN MALL_GRID")).toBe("商店：查看货架");
++  });
++
++  it("keeps a title the mod does not name, and works without names", () => {
++    expect(name("SOMETHING NEW")).toBe("SOMETHING NEW");
++    expect(createStepNamer(undefined)("HOME COLLECT")).toBe("HOME COLLECT");
++  });
++});
++
++describe("TestStepFilter", () => {
++  it("keeps task starts and ends, steps, warnings and errors", () => {
++    expect(isStepFilterLine(line(0, "Scheduler: Start task `Home`"))).toBe(true);
++    expect(isStepFilterLine(line(0, "Scheduler: End task `Home`"))).toBe(true);
++    expect(isStepFilterLine(line(0, "Start task once: apc, DeviceCheck"))).toBe(true);
++    expect(isStepFilterLine(line(0, "End task `DeviceCheck`, success=False"))).toBe(true);
++    expect(isStepFilterLine(hr(0, "UI goto page_home", 3))).toBe(true);
++    expect(isStepFilterLine(hr(0, "Home collect", 1))).toBe(true);
++    expect(isStepFilterLine(line(0, "Wait too long", "WARNING"))).toBe(true);
++    expect(isStepFilterLine(line(0, "GameStuckError", "ERROR"))).toBe(true);
++    expect(isStepFilterLine(line(0, "HOME COLLECT"))).toBe(false);
++    expect(isStepFilterLine(line(0, "Click (322, 440) @ HOME_COLLECT"))).toBe(false);
++  });
++});
++
++describe("TestFormatElapsed", () => {
++  it("formats minutes and hours", () => {
++    expect(formatElapsed(9)).toBe("0:09");
++    expect(formatElapsed(309.7)).toBe("5:09");
++    expect(formatElapsed(3909)).toBe("1:05:09");
++    expect(formatElapsed(-3)).toBe("0:00");
++  });
++});
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/nowRunning.ts b/frontend/src/routes/(private)/config/[config_name]/overview/nowRunning.ts
+new file mode 100644
+index 0000000..0513ef4
+--- /dev/null
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/nowRunning.ts
+@@ -0,0 +1,215 @@
++import type { LogDataProps } from "./types";
++
++/**
++ * What the "now running" card reads from the log stream.
++ *
++ * The steps of a task are the section rules of logger.hr(): level 1 and 2 are
++ * raw lines "===== TITLE =====" and "----- TITLE -----", level 3 is an info line
++ * "..... TITLE .....", the title in upper case. The scheduler logs
++ * "Scheduler: Start task `Name`" and "Scheduler: End task `Name`", a tool run
++ * "Start task once: config, Name" and "End task `Name`, success=True". The card shows
++ * the latest step of each level under the running task, like a breadcrumb, named
++ * in the GUI language by the StepI18n topic of the mod (createStepNamer).
++ */
++
++export type Step = {
++  level: number;
++  // title as the log writes it, upper case
++  title: string;
++  // timestamp in seconds
++  t: number;
++};
++
++export type NowRunning = {
++  // task name of the last start line, null when it has ended or none was seen
++  task: string | null;
++  // timestamp in seconds of the start line
++  start: number | null;
++  // latest step of each level, shallow to deep
++  steps: Step[];
++  // latest warning or error of the running task
++  warning: LogDataProps | null;
++};
++
++// a task of the scheduler, or a tool run once
++const START = /^(?:Scheduler: Start task `(.+)`|Start task once: [^,]*, (.+))$/;
++const END = /^(?:Scheduler: End task `(.+)`|End task `(.+)`, success=\w+)$/;
++// [level, raw line, rule]: at least 5 marks on each side of the title
++const RULES: [number, boolean, RegExp][] = [
++  [1, true, /^={5,} ([\s\S]+) ={5,}$/],
++  [2, true, /^-{5,} ([\s\S]+) -{5,}$/],
++  [3, false, /^\.{5,} ([\s\S]+) \.{5,}$/],
++];
++
++export function taskStart(item: LogDataProps): string | null {
++  if (item.r) return null;
++  const match = START.exec(item.m);
++  return match ? (match[1] ?? match[2]) : null;
++}
++
++export function taskEnd(item: LogDataProps): string | null {
++  if (item.r) return null;
++  const match = END.exec(item.m);
++  return match ? (match[1] ?? match[2]) : null;
++}
++
++export function stepOf(item: LogDataProps): Step | null {
++  const raw = Boolean(item.r);
++  for (const [level, isRaw, rule] of RULES) {
++    if (raw !== isRaw) continue;
++    const match = rule.exec(item.m);
++    if (match) return { level, title: match[1], t: item.t };
++  }
++  return null;
++}
++
++function isProblem(item: LogDataProps) {
++  return item.l === "WARNING" || item.l === "ERROR" || item.l === "CRITICAL";
++}
++
++/**
++ * Lines of the 步骤 filter of the log panel: task start and end, steps, warnings and errors
++ */
++export function isStepFilterLine(item: LogDataProps): boolean {
++  return isProblem(item) || stepOf(item) !== null || taskStart(item) !== null || taskEnd(item) !== null;
++}
++
++function empty(): NowRunning {
++  return { task: null, start: null, steps: [], warning: null };
++}
++
++/**
++ * Follows the log stream line by line. The client keeps the last 500 lines only,
++ * a busy task scrolls its steps out of them within minutes, so the state is kept
++ * here and only the new lines are read on each update.
++ */
++export class NowRunningTracker {
++  #state: NowRunning = empty();
++  #last: LogDataProps | null = null;
++
++  get state(): NowRunning {
++    return this.#state;
++  }
++
++  /**
++   * @param logs the whole log list of the topic, oldest first
++   * @returns a new state object if anything changed, the same one otherwise
++   */
++  update(logs: LogDataProps[]): NowRunning {
++    let from = 0;
++    if (this.#last !== null) {
++      // the list is appended to and trimmed at the front, the last line read is still in it;
++      // a list without it is a new one (reconnect, another config): read it from the start
++      const index = logs.lastIndexOf(this.#last);
++      if (index >= 0) {
++        from = index + 1;
++      } else {
++        this.#state = empty();
++      }
++    }
++    if (from >= logs.length) {
++      if (logs.length === 0) {
++        this.#last = null;
++        if (this.#state.task !== null || this.#state.steps.length) this.#state = empty();
++      }
++      return this.#state;
++    }
++    let state = { ...this.#state, steps: [...this.#state.steps] };
++    for (let i = from; i < logs.length; i++) {
++      state = read(state, logs[i]);
++    }
++    this.#last = logs[logs.length - 1];
++    this.#state = state;
++    return state;
++  }
++}
++
++function read(state: NowRunning, item: LogDataProps): NowRunning {
++  const started = taskStart(item);
++  if (started !== null) {
++    return { task: started, start: item.t, steps: [], warning: null };
++  }
++  if (taskEnd(item) !== null) {
++    return empty();
++  }
++  const step = stepOf(item);
++  if (step !== null) {
++    state.steps = [...state.steps.filter((s) => s.level < step.level), step];
++    return state;
++  }
++  if (isProblem(item)) {
++    state.warning = item;
++  }
++  return state;
++}
++
++/**
++ * "1:05:09" / "5:09" / "0:09" since the task started
++ */
++export function formatElapsed(seconds: number): string {
++  const total = Math.max(0, Math.floor(seconds));
++  const h = Math.floor(total / 3600);
++  const m = Math.floor((total % 3600) / 60);
++  const s = total % 60;
++  const ss = String(s).padStart(2, "0");
++  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${ss}`;
++  return `${m}:${ss}`;
++}
++
++/**
++ * Names of the steps of a mod in the GUI language, the StepI18n topic:
++ * `steps` maps a title as the code writes it (`{}` where a value goes) to its
++ * name, `values` the values that have a name (a page, a button)
++ */
++export type StepI18n = {
++  steps?: Record<string, string>;
++  values?: Record<string, string>;
++};
++
++function escapeRegExp(text: string) {
++  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
++}
++
++/**
++ * The name of a step title of the log; the log writes titles in upper case, so
++ * titles and values match whatever their case. A title the mod does not name is
++ * returned as it is.
++ */
++export function createStepNamer(data?: StepI18n | null): (title: string) => string {
++  const exact = new Map<string, string>();
++  const patterns: { rule: RegExp; name: string; literal: number }[] = [];
++  for (const [key, name] of Object.entries(data?.steps ?? {})) {
++    const upper = key.toUpperCase();
++    if (!upper.includes("{}")) {
++      exact.set(upper, name);
++      continue;
++    }
++    const parts = upper.split("{}");
++    patterns.push({
++      rule: new RegExp(`^${parts.map(escapeRegExp).join("([\\s\\S]+?)")}$`),
++      name,
++      literal: parts.join("").length,
++    });
++  }
++  // the most literal title first: "STROLL {} LEG {}/{}" before "STROLL {}"
++  patterns.sort((a, b) => b.literal - a.literal);
++  const values = new Map<string, string>();
++  for (const [key, name] of Object.entries(data?.values ?? {})) values.set(key.toUpperCase(), name);
++
++  return (title: string) => {
++    const upper = title.toUpperCase();
++    const name = exact.get(upper);
++    if (name !== undefined) return name;
++    for (const { rule, name } of patterns) {
++      const match = rule.exec(upper);
++      if (!match) continue;
++      let index = 0;
++      return name.replace(/\{\}/g, () => {
++        index += 1;
++        const value = match[index] ?? "";
++        return values.get(value) ?? value;
++      });
++    }
++    return title;
++  };
++}
+diff --git a/tests/backend/topic/test_log.py b/tests/backend/topic/test_log.py
+index 336a7bd..f9caf29 100644
+--- a/tests/backend/topic/test_log.py
++++ b/tests/backend/topic/test_log.py
+@@ -18,7 +18,7 @@
+ import trio
+ 
+ from alasio.backend.reactive.event import ResponseEvent
+-from alasio.backend.topic.log import LOG_ENCODER, LogCache
++from alasio.backend.topic.log import LOG_ENCODER, LogCache, step_level
+ from alasio.backend.worker.event import ConfigEvent
+ from alasio.logger import logger
+ 
+@@ -408,3 +408,94 @@ def test_log_encoder_encodes_batch(self):
+         data = LOG_ENCODER.encode(events)
+         decoded = msgspec.json.decode(data)
+         assert [entry['t'] for entry in decoded] == ['Log', 'Log']
++
++
++
++def make_line(n, message, level='INFO', raw=False):
++    v = {'t': float(n), 'l': level, 'm': message}
++    if raw:
++        v['r'] = 1
++    return ConfigEvent(t='Log', v=v)
++
++
++def hr1(n, title):
++    return make_line(n, f' {title} '.center(100, '='), raw=True)
++
++
++def hr2(n, title):
++    return make_line(n, f' {title} '.center(100, '-'), raw=True)
++
++
++def hr3(n, title):
++    return make_line(n, f' {title} '.center(40, '.'))
++
++
++class TestLogCachePinned:
++    """
++    The start of the running task and its latest section rule of each level survive the 500 cached lines,
++    for the "now running" card of the overview
++    """
++
++    @pytest.mark.trio
++    async def test_steps_scrolled_out_come_first(self):
++        cache = await LogCache.get_instance('test_config')
++        cache.on_event(make_line(1, 'Scheduler: Start task `Home`'))
++        cache.on_event(hr1(2, 'HOME COLLECT'))
++        cache.on_event(make_line(2, 'HOME COLLECT'))
++        cache.on_event(hr2(3, 'COLLECT HOME_COLLECT'))
++        cache.on_event(hr3(4, 'UI GOTO PAGE_HOME'))
++        # a deeper step replaced by a shallower one
++        cache.on_event(hr2(5, 'COLLECT HOME_COLLECT_RANCH'))
++        for n in range(600):
++            cache.on_event(make_event(100 + n))
++        event = decode_full(await cache.subscribe(MockTopic()))
++        messages = [v['m'].strip('=- ') for v in event.v]
++        assert messages[:3] == ['Scheduler: Start task `Home`', 'HOME COLLECT', 'COLLECT HOME_COLLECT_RANCH']
++        # still 500 lines, the oldest cached ones made room
++        assert len(messages) == 500
++        assert messages[3] == 'message 203'
++        assert messages[-1] == 'message 699'
++
++    @pytest.mark.trio
++    async def test_cached_steps_are_not_repeated(self):
++        cache = await LogCache.get_instance('test_config')
++        cache.on_event(make_line(1, 'Scheduler: Start task `Home`'))
++        cache.on_event(hr1(2, 'HOME COLLECT'))
++        cache.on_event(make_event(3))
++        event = decode_full(await cache.subscribe(MockTopic()))
++        assert len(event.v) == 3
++        assert event.v[2]['m'] == 'message 3'
++
++    @pytest.mark.trio
++    async def test_a_new_task_drops_the_steps(self):
++        cache = await LogCache.get_instance('test_config')
++        cache.on_event(make_line(1, 'Scheduler: Start task `Home`'))
++        cache.on_event(hr1(2, 'HOME COLLECT'))
++        cache.on_event(make_line(3, 'Scheduler: End task `Home`'))
++        for n in range(600):
++            cache.on_event(make_event(100 + n))
++        event = decode_full(await cache.subscribe(MockTopic()))
++        assert event.v[0]['m'] == 'Scheduler: End task `Home`'
++        assert event.v[1]['m'] == 'message 201'
++
++    @pytest.mark.trio
++    async def test_a_tool_run_is_a_task(self):
++        cache = await LogCache.get_instance('test_config')
++        cache.on_event(make_line(1, 'Start task once: apc, DeviceCheck'))
++        cache.on_event(hr1(2, 'DEVICE CHECK'))
++        for n in range(600):
++            cache.on_event(make_event(100 + n))
++        event = decode_full(await cache.subscribe(MockTopic()))
++        assert event.v[0]['m'] == 'Start task once: apc, DeviceCheck'
++        assert event.v[1]['m'].strip('= ') == 'DEVICE CHECK'
++
++    def test_step_level(self):
++        assert step_level(hr1(0, 'HOME').v) == 1
++        assert step_level(hr2(0, 'EVOLVE A -> B').v) == 2
++        assert step_level(hr3(0, 'UI ENSURE').v) == 3
++        # the box of logger.hr0 (the task), an hr1 rule that is not raw, plain lines
++        assert step_level(make_line(0, '+' + '=' * 98 + '+', raw=True).v) == 0
++        assert step_level(make_line(0, '|' + ' HOME '.center(98) + '|', raw=True).v) == 0
++        assert step_level(make_line(0, ' HOME '.center(100, '=')).v) == 0
++        assert step_level(make_line(0, '... not a rule ...').v) == 0
++        assert step_level(make_line(0, 'Click (1, 2) @ X').v) == 0
+diff --git a/tests/backend/topic/test_step_i18n.py b/tests/backend/topic/test_step_i18n.py
+new file mode 100644
+index 0000000..e765fe9
+--- /dev/null
++++ b/tests/backend/topic/test_step_i18n.py
+@@ -0,0 +1,86 @@
++"""
++Tests for the names of the task steps (StepI18nSource, ModLoader.get_step_i18n).
++
++A mod may write module/config/_index/step.index.json: the titles of logger.hr() of its tasks and the values that
++go into them, each with a name per language. The "now running" card of the overview shows the steps by these
++names. The loader picks one language; a title without a name in it is named by itself, a mod without the file
++names nothing.
++"""
++import json
++
++import pytest
++
++from alasio.backend.topic.que import StepI18nSource
++from alasio.config.entry.loader import MOD_LOADER, ModLoader
++from alasio.config.entry.model import JSON_PACK_CACHE, MOD_JSON_CACHE
++from alasio.ext import env
++from alasio.ext.path import PathStr
++from alasio.testing.filesystem import fs  # noqa: F401
++from tests.config.entry.test_gui_lang import write_mod
++
++STEPS = {
++    'steps': {
++        'Home collect': {'zh-CN': '家园：一键收取', 'en-US': 'Homestead: collect all'},
++        'UI goto {}': {'zh-CN': '前往 {}'},
++    },
++    'values': {
++        'page_home': {'zh-CN': '家园', 'en-US': 'home'},
++    },
++}
++
++
++@pytest.fixture(autouse=True)
++def clean_caches():
++    JSON_PACK_CACHE.gc()
++    MOD_JSON_CACHE.gc(-1)
++    yield
++    JSON_PACK_CACHE.gc()
++    MOD_JSON_CACHE.gc(-1)
++    StepI18nSource.singleton_clear()
++
++
++@pytest.fixture
++def project(fs, monkeypatch):
++    root = PathStr.new(fs.root_dir.path).joinpath('project')
++    fs.create_dir(root)
++    monkeypatch.setattr(env, 'PROJECT_ROOT', root)
++    return root
++
++
++class TestLoader:
++    def test_picks_the_language(self, fs, project):
++        mod_root = write_mod(fs, project, 'mod_a', 'a', ('zh-CN', 'en-US'))
++        fs.create_file(mod_root.joinpath('module/config/_index/step.index.json'), contents=json.dumps(STEPS))
++        loader = ModLoader(project, mod_folders=('mod_a',))
++        assert loader.get_step_i18n('a', 'zh-CN') == {
++            'steps': {'Home collect': '家园：一键收取', 'UI goto {}': '前往 {}'},
++            'values': {'page_home': '家园'},
++        }
++        # no en-US name: named by itself
++        assert loader.get_step_i18n('a', 'en-US') == {
++            'steps': {'Home collect': 'Homestead: collect all', 'UI goto {}': 'UI goto {}'},
++            'values': {'page_home': 'home'},
++        }
++
++    def test_a_mod_without_the_file_names_nothing(self, fs, project):
++        write_mod(fs, project, 'mod_a', 'a', ('zh-CN', 'en-US'))
++        loader = ModLoader(project, mod_folders=('mod_a',))
++        assert loader.get_step_i18n('a', 'zh-CN') == {'steps': {}, 'values': {}}
++
++    def test_an_unknown_mod_names_nothing(self, fs, project):
++        loader = ModLoader(project, mod_folders=())
++        assert loader.get_step_i18n('ghost', 'zh-CN') == {'steps': {}, 'values': {}}
++
++
++class TestSource:
++    def test_delegates_to_the_loader(self, monkeypatch):
++        calls = []
++        answer = {'steps': {'Home collect': '家园：一键收取'}, 'values': {}}
++
++        def fake(mod_name, lang):
++            calls.append((mod_name, lang))
++            return answer
++
++        monkeypatch.setattr(MOD_LOADER, 'get_step_i18n', fake)
++        assert StepI18nSource('test_mod', 'zh-CN').on_init() is answer
++        assert calls == [('test_mod', 'zh-CN')]

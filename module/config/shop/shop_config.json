@@ -58,7 +58,7 @@
         "arg": "Filter",
         "dt": "filter-order",
         "value": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs"],
-        "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency"],
+        "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency", "home"],
         "layout": "vert"
       }
     }
@@ -79,7 +79,7 @@
         "arg": "Filter",
         "dt": "filter-order",
         "value": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs"],
-        "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency"],
+        "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency", "home"],
         "layout": "vert"
       }
     }
@@ -100,7 +100,7 @@
         "arg": "Filter",
         "dt": "filter-order",
         "value": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs"],
-        "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency"],
+        "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency", "home"],
         "layout": "vert"
       }
     }
@@ -121,7 +121,7 @@
         "arg": "Filter",
         "dt": "filter-order",
         "value": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "eggs", "cards"],
-        "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency"],
+        "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency", "home"],
         "layout": "vert"
       },
       "WeeklySpend": {
@@ -173,7 +173,7 @@
         "arg": "Filter",
         "dt": "filter-order",
         "value": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs"],
-        "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency"],
+        "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency", "home"],
         "layout": "vert"
       },
       "ShellReserve": {
@@ -192,8 +192,9 @@
         "group": "Scheduler",
         "arg": "Enable",
         "cls": "SchedulerSpecialExchange",
+        "i18ngroup": "SchedulerEnable",
         "dt": "enable",
-        "value": false,
+        "value": true,
         "option": ["true", "false"]
       },
       "NextRun": {
@@ -203,6 +204,68 @@
         "cls": "SchedulerSpecialExchange",
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-WorldShop-WorldShop": {
+    "_info": {"group": "WorldShop", "arg": "_info", "card": "card-WorldShop-WorldShop"},
+    "WorldShop": {
+      "Filter": {
+        "task": "WorldShop",
+        "group": "WorldShop",
+        "arg": "Filter",
+        "dt": "filter-order",
+        "value": ["gacha", "runes", "kibo", "materials", "home", "exp", "cards"],
+        "option": ["gacha", "stamina", "permanent", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency", "home"],
+        "layout": "vert"
+      },
+      "UniReserve": {
+        "task": "WorldShop",
+        "group": "WorldShop",
+        "arg": "UniReserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 99999999
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "WorldShop",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "WorldShop",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "WorldShopSpent": {
+      "_info": {"group": "WorldShopSpent", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#c9c9c9"},
+      "Time": {
+        "task": "WorldShop",
+        "group": "WorldShopSpent",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "WorldShop",
+        "group": "WorldShopSpent",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
       }
     }
   }

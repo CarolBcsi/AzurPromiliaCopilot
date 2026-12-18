@@ -246,3 +246,12 @@ Explore:
     TimeLimit:
       value: 30
       range: 5~240
+
+# 星律 offering at a 星脉节点 (tasks/oculus/oculus.py): only the 星律 themselves are spent
+Oculus:
+  args:
+    # State, not shown: the 星律 collected on each map at its last visit, "100000:59;101000:46"
+    Handled:
+      dt: input
+      hide: true
+      value: ""

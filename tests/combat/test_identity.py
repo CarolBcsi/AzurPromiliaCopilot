@@ -34,7 +34,7 @@ class TestIdentify:
         assert hero == 199001 and score >= 0.45
 
     def test_every_character_has_an_icon(self):
-        assert len(skill_icons().templates) == 23
+        assert len(skill_icons().templates) == 24
 
 
 class TestTeamLearner:

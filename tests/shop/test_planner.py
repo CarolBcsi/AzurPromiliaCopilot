@@ -34,7 +34,7 @@ class TestClasses:
         assert cls['织造图谱'] == 'gear' and cls['未竟的征途'] == 'gear'
         assert cls['潜能训练补给*100'] == 'kibo' and cls['恒光之蛋·自选'] == 'kibo' and cls['小雪狼的回响'] == 'kibo'
         assert cls['萦光的灵粹'] == 'materials' and cls['纯澈的星脉结晶'] == 'exp'
-        assert cls['小雪狼蛋'] == 'eggs' and cls['闪耀的奇波蛋·火'] == 'eggs'
+        assert cls['小雪狼蛋'] == 'eggs' and cls['光滑的灼华之蛋'] == 'eggs'
         assert cls['惊雷锐冠'] == 'evolution' and cls['苗鸡玩偶'] == 'gifts' and cls['炽烈图腾'] == 'buildings'
         # 原初水滴 in 闪亮奇珍 (shop 200022, free home coins currency:103) is allowed as 'stamina'
         assert cls['原初水滴'] == 'stamina'

@@ -32,6 +32,8 @@ from tasks.combat.controller import parse_clock
 
 # Name labels of the modes on the mode page, they float a little with the 3D ring
 OCR_ABYSS_MODES = (60, 240, 1200, 560)
+# From the top left of a mode's label (its pill, or its big title once brought forward): a point on its tablet
+MODE_TABLET = (-60, -110)
 # The toast of a locked mode above the ring, 需要通关上一难度才能解锁 (AbyssText notice_ui_abyys_3)
 OCR_ABYSS_TOAST = (440, 100, 840, 145)
 # A mode label that moved less than this between two reads: the ring of the page stands still. It turns in when the
@@ -442,13 +444,21 @@ def card_numeral(text, mode):
     return None
 
 
-def gold_pixels(image, area):
+# The gold of an earned star: saturation 40-70 on the cloud stream (its colours come washed out, since 12-07 no star
+# of I-VI was read), 80+ on the phone; the gray-blue scenery around it has saturation ~20
+GOLD_SATURATION = 32
+GOLD_VALUE = 170
+
+
+def gold_pixels(image, area, saturation=80, value=150):
     """
     Pixels of the gold of an earned star or of a first-clear box ready to claim
 
     Args:
         image (np.ndarray): Screenshot, RGB
         area (tuple[int, int, int, int]):
+        saturation (int): Lowest saturation of the gold (the abyss passes GOLD_SATURATION for the cloud stream)
+        value (int): Lowest value of the gold
 
     Returns:
         int:
@@ -456,7 +466,7 @@ def gold_pixels(image, area):
     x1, y1, x2, y2 = area
     hsv = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2HSV)
     h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
-    return int(((h >= 12) & (h <= 35) & (s >= 80) & (v >= 150)).sum())
+    return int(((h >= 12) & (h <= 35) & (s >= saturation) & (v >= value)).sum())
 
 
 def dark_pixels(image, area):
@@ -521,6 +531,9 @@ class AbyssUI(Combat):
     combat_leave_at_chest = False
     combat_manual_reason = '日渡尘影 has no auto battle, not even on a cleared stage: fight by hand'
     combat_auto_exists = False
+    # Stars are time goals: a 完美闪避 at a wind-up keeps the member on the attack, 星结合击 bursts a broken stance
+    control_wind_up = True
+    control_joint = True
     # Current stage / room / season clock context for dual-team stages and Mode 3 rotations
     _abyss_stage = None
     _abyss_room_index = 0
@@ -628,6 +641,10 @@ class AbyssUI(Combat):
         # BATTLE RESULTS with TRIAL COMPLETED, the stars of the goals reached and 返回 / 下一关. The art of the member
         # on the field is behind the pale gold letters, only their shape is compared
         if self.match_white(ABYSS_RESULT_WON, threshold=200):
+            return True
+        # On the cloud stream the pale gold letters come washed out (ABYSS_RESULT_WON 0.72 live 12-18, stuck after
+        # VII): its 返回 is on BATTLE RESULTS alone, the page of a lost stage has 退出挑战 / 重新挑战
+        if self.appear(ABYSS_RESULT_BACK) and not self.appear(ABYSS_DEFEAT):
             return True
         # DUEL DEFEAT: the timer ran out or the team fell, 退出挑战 / 重新挑战
         if self.appear(ABYSS_DEFEAT) and self.appear(DEFEAT_EXIT):
@@ -872,6 +889,7 @@ class AbyssUI(Combat):
         # Center of the mode's label on the last read, it is clicked once two reads agree
         last = None
         clicked = False
+        clicks = 0
         misses = 0
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=40):
             if self.appear(ABYSS_STAGES_CHECK):
@@ -901,7 +919,14 @@ class AbyssUI(Combat):
                 center = ((x1 + x2) // 2, (y1 + y2) // 2)
                 if last is not None and abs(center[0] - last[0]) <= LABEL_STILL \
                         and abs(center[1] - last[1]) <= LABEL_STILL:
-                    self.device.click(label.button)
+                    if clicks % 2:
+                        # A tap that only brought the mode forward (its big title and gold numeral, live 12-18:
+                        # five taps on the title of 恒溯 opened nothing): its tablet over the title opens it
+                        x, y = x1 + MODE_TABLET[0], y1 + MODE_TABLET[1]
+                        self.device.click(ClickButton((x - 15, y - 15, x + 15, y + 15), name=f'ABYSS_TABLET_{mode.id}'))
+                    else:
+                        self.device.click(label.button)
+                    clicks += 1
                     click_timer.reset()
                     clicked = True
                     last = None
@@ -973,9 +998,13 @@ class AbyssUI(Combat):
             return {}
         origins.sort()
         origin = origins[len(origins) // 2]
-        if origins[-1] - origins[0] > CARD_SPACING // 4:
+        # A numeral misread by one (JP glyphs at the edge of the list: -881, -383, -383, -380, -136 live 12-19)
+        # places one card a spacing off: the labels that agree with the median place the cards, if they are most
+        agree = [o for o in origins if abs(o - origin) <= CARD_SPACING // 4]
+        if len(agree) * 2 <= len(origins) or (len(origins) > 1 and len(agree) < 2):
             logger.warning(f'Card labels do not agree: {origins}')
             return {}
+        origin = agree[len(agree) // 2]
         width = self.device.image.shape[1]
         cards = {}
         for result, _ in labels:
@@ -1035,7 +1064,8 @@ class AbyssUI(Combat):
         x1, x2 = max(x1, 0), min(x2, self.device.image.shape[1])
         crop = self.device.image[y1:y2, x1:x2]
         hsv = cv2.cvtColor(crop, cv2.COLOR_RGB2HSV)
-        gold = (hsv[..., 0] >= 12) & (hsv[..., 0] <= 35) & (hsv[..., 1] >= 80) & (hsv[..., 2] >= 150)
+        gold = ((hsv[..., 0] >= 12) & (hsv[..., 0] <= 35) & (hsv[..., 1] >= GOLD_SATURATION)
+                & (hsv[..., 2] >= GOLD_VALUE))
         dark = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY) <= 80
         # A column of a star has two of its pixels at least, a stray one is no star
         columns = (gold | dark).sum(axis=0) >= 2
@@ -1066,7 +1096,8 @@ class AbyssUI(Combat):
         x, y = label[0] + CARD_BOX[0], label[1] + CARD_BOX[1]
         if x + 18 > self.device.image.shape[1]:
             return False
-        return gold_pixels(self.device.image, (x - 18, y - 18, x + 18, y + 18)) >= BOX_PIXELS
+        area = (x - 18, y - 18, x + 18, y + 18)
+        return gold_pixels(self.device.image, area, GOLD_SATURATION, GOLD_VALUE) >= BOX_PIXELS
 
     def abyss_cards_all(self, mode, skip_first_screenshot=True):
         """
@@ -1213,7 +1244,7 @@ class AbyssUI(Combat):
         self.device.click(button)
         return True
 
-    def abyss_team_fill(self, preset, skip_first_screenshot=True, team_index=1, teams=1):
+    def abyss_team_fill(self, preset, skip_first_screenshot=True, team_index=1, teams=1, force=False):
         """
         A stage has a team of its own, empty until a player sets it, then kept for the next stages. An empty one is
         filled from a preset of the player (预设编队): no preset, member, kibo or gear is edited, and a team set
@@ -1223,6 +1254,7 @@ class AbyssUI(Combat):
             preset (int): 1 to 4, the row of 预设编队
             team_index (int): 1 for single-team or Half 1; 2 for Half 2 in dual-team modes
             teams (int): Number of teams required by the stage (1 or 2)
+            force (bool): Apply the preset to a team that has members too
 
         Returns:
             bool: If the team slot has a team
@@ -1234,7 +1266,7 @@ class AbyssUI(Combat):
         if not skip_first_screenshot:
             self.device.screenshot()
         empty = self.abyss_team_empty_count(team_index=team_index, teams=teams)
-        if empty < 3:
+        if empty < 3 and not force:
             logger.info(f'The stage team {team_index} has its team ({3 - empty} of 3 members)')
             return True
         if teams >= 2:
@@ -1266,7 +1298,7 @@ class AbyssUI(Combat):
                 continue
             if self.appear(ABYSS_START):
                 empty = self.abyss_team_empty_count(team_index=team_index, teams=teams)
-                if empty < 3:
+                if empty < 3 and (applied or not force):
                     logger.info(f'Team {team_index} filled from preset {preset:02d} ({3 - empty} of 3 members)')
                     return True
                 if applied:
@@ -1305,6 +1337,12 @@ class AbyssUI(Combat):
         second = self.config.Abyss.SecondPreset if second_preset is None else second_preset
         if stage.teams <= 1:
             return self.abyss_team_fill(preset=first, skip_first_screenshot=skip_first_screenshot)
+        if self.config.Abyss.Teams == 'auto' and preset is None and second_preset is None:
+            if self.abyss_pair is not None:
+                return self.abyss_teams_fill_auto(stage, skip_first_screenshot=skip_first_screenshot)
+            # No plan of TeamSet (编队配置 never ran, or no two teams without a common member): as Teams=preset
+            logger.info(f'{stage.cn}: no two teams planned, the teams of the stage or presets {first:02d} / '
+                        f'{second:02d}')
 
         if first == second:
             logger.warning(f'{stage.cn}: Abyss.Preset ({first}) == Abyss.SecondPreset ({second}); '
@@ -1322,6 +1360,110 @@ class AbyssUI(Combat):
             if not ok:
                 logger.warning(f'{stage.cn}: failed to prepare team {team_idx} (preset {team_preset:02d})')
                 return False
+        return True
+
+    # (first preset, second preset) of the two teams TeamSet planned for this run, None before
+    abyss_pair = None
+    # Members of the two planned teams, in the order of abyss_pair
+    abyss_pair_names = ((), ())
+    # The order of abyss_pair put on the stages in this run: (preset of room 1, preset of room 2), None before
+    abyss_pair_applied = None
+
+    def abyss_pair_order(self, stage):
+        """
+        Which planned team takes which room: the one with more members of the elements the room recommends goes in
+        (abbys rooms' recommended elements). Live 12-18 with the squad of 源千代 in room 1 and 涂山小玉 · 末音 · 莉莉
+        (two wind) in room 2: 恒溯 II (room 2 recommends thunder, 末音) 3 stars in 2:18, I / III / V (room 1
+        recommends wind) 2 / 1 / 1 stars.
+
+        Returns:
+            tuple[int, int]: Presets of room 1 and room 2
+        """
+        from tasks.combat.keywords import CharacterKit
+        first, second = self.abyss_pair
+
+        def fits(names, room):
+            kits = [CharacterKit.find_or_none(name) for name in names]
+            return sum(1 for kit in kits if kit is not None and kit.element in room.elements)
+
+        rooms = stage.rooms[:2]
+        if len(rooms) < 2:
+            return first, second
+        names1, names2 = self.abyss_pair_names
+        keep = fits(names1, rooms[0]) + fits(names2, rooms[1])
+        swap = fits(names2, rooms[0]) + fits(names1, rooms[1])
+        current = self.abyss_pair_applied or (first, second)
+        if swap > keep:
+            return second, first
+        if keep > swap:
+            return first, second
+        return current
+
+    def abyss_teams_fill_auto(self, stage, skip_first_screenshot=True):
+        """
+        The two teams of a stage of two teams, from the presets TeamSet planned (TeamSet.team_two: the active squad
+        and the combat preset with nobody in common), each in the room whose recommended elements it has. The first
+        stage of a run sets both (the squads grow and change, a team carried over from another stage may share
+        members with the planned one); later stages keep what they carry while the order of the rooms stays the
+        same and no team is empty.
+
+        Returns:
+            bool: If both teams have members
+
+        Pages:
+            in: page_abyss_prepare
+            out: page_abyss_prepare
+        """
+        if not skip_first_screenshot:
+            self.device.screenshot()
+        empty = [self.abyss_team_empty_count(team_index=i, teams=stage.teams) for i in (1, 2)]
+        logger.attr('AbyssTeamsEmpty', empty)
+        order = self.abyss_pair_order(stage)
+        logger.attr('AbyssRooms', f'room 1 preset {order[0]:02d}, room 2 preset {order[1]:02d}')
+        if max(empty) < 3 and self.abyss_pair_applied == order:
+            logger.info(f'{stage.cn}: both teams set, kept')
+            return True
+        for team_index, preset in enumerate(order, start=1):
+            if not self.abyss_team_fill(preset=preset, team_index=team_index, teams=stage.teams, force=True):
+                return False
+        self.abyss_pair_applied = order
+        return True
+
+    def abyss_pair_wanted(self):
+        """
+        Teams=auto plans the two teams only on an account where TeamSet planned the squads: the plan sets the combat
+        preset, a squad of the player's own until 编队配置 runs (or while it only previews). Without it the stages of
+        two teams go as with Teams=preset.
+
+        Returns:
+            bool: If the two teams are planned on 编队
+        """
+        from tasks.tool.team import team_planned
+        if team_planned(self.config.config_name) and not self.config.cross_get('TeamSet', 'TeamSet', 'DryRun', False):
+            return True
+        logger.info('TeamSet has not planned the squads, two teams from the stages or Abyss.Preset / '
+                    'Abyss.SecondPreset')
+        return False
+
+    def abyss_pair_plan(self):
+        """
+        Plan the two teams once a run, on 编队 (TeamSet.team_two).
+
+        Returns:
+            bool: If two presets were planned
+
+        Pages:
+            in: any
+            out: page_team, or page_main if the squads were not read
+        """
+        from tasks.tool.team import TeamSet
+        pair = TeamSet(config=self.config, device=self.device).team_two(end_main=False)
+        if pair is None:
+            return False
+        first, second, names1, names2 = pair
+        logger.info(f'Two teams: preset {first:02d} {" · ".join(names1)}, preset {second:02d} {" · ".join(names2)}')
+        self.abyss_pair = (first, second)
+        self.abyss_pair_names = (tuple(names1), tuple(names2))
         return True
 
     def abyss_buff_choose(self, stage, room_index=0, team_elements=(), click=False):
@@ -1591,6 +1733,22 @@ class Abyss(AbyssUI):
                 'mode': mode.id, 'entered': False, 'stars': None,
                 'cleared_last': False, 'skipped_floors': [], 'reason': 'locked',
             }
+        if mode.rotating:
+            from tasks.tool.team import abyss_tide_open
+            rotation = mode.rotation(now)
+            abyss_tide_open(self.config.config_name, rotation.id if rotation is not None else 0)
+        if mode.teams >= 2 and self.config.Abyss.Teams == 'auto' and self.abyss_pair is None \
+                and self.abyss_pair_wanted():
+            # Open: the two teams are planned on 编队, then back to the mode through the menu, not the field: an
+            # enemy that comes near there starts a fight and the menu does not open in it (交战状态下无法进行该操作,
+            # live 12-18)
+            self.abyss_pair_plan()
+            self.ui_ensure(page_abyss)
+            if not self.abyss_mode_enter(mode):
+                return {
+                    'mode': mode.id, 'entered': False, 'stars': None,
+                    'cleared_last': False, 'skipped_floors': [], 'reason': 'locked',
+                }
         self.abyss_boxes_claim(mode)
         retried = False
         # A stage won and its stars before the fight, what it gained shows on the next read of the list
@@ -1681,6 +1839,9 @@ class Abyss(AbyssUI):
     def run(self):
         # A fight left on screen is finished first: look at the screen now, not at a frame of before the task
         self.combat_leftover(skip_first_screenshot=False)
+        if self.is_in_main():
+            # The menu does not open in a fight of the field
+            self.field_leave_combat()
         for mode in self.abyss_modes_to_run():
             self.config.AbyssLossesToday.update()
             if self.config.AbyssLossesToday.Value > 0:

@@ -457,43 +457,12 @@ class ParticleFarm(FieldWorldGuard, FieldCombat, World, ParticleUI):
     def particle_leave_combat(self):
         """
         Out of the fight before any menu: a retreat at low HP leaves the camp's kibo on the character, and 编队
-        does not open in combat (live 12-15 21:46: MENU_GOTO_TEAM tapped until GameTooManyClickError). Run back
-        until no enemy bar, no auto battle and no combo counter for CLEAR_FRAMES screenshots.
+        does not open in combat (live 12-15 21:46: MENU_GOTO_TEAM tapped until GameTooManyClickError).
 
         Returns:
             bool: If out of the fight
-
-        Pages:
-            in: page_main
-            out: page_main
         """
-        from assets.combat.finish.asset import DEFEAT_CHECK, DEFEAT_REVIVE
-        from tasks.combat.enemy import enemy_bars
-        clear = 0
-        timeout = Timer(LEAVE_SECONDS).start()
-        for _ in self.loop(skip_first=False):
-            if timeout.reached():
-                logger.warning(f'Still in a fight after {LEAVE_SECONDS} s')
-                return False
-            if self.appear(DEFEAT_CHECK) and self.appear(DEFEAT_REVIVE):
-                self.handle_world_revive()
-                self.ui_goto_main()
-                clear = 0
-                continue
-            if not self.is_in_main():
-                if self.ui_additional():
-                    continue
-                clear = 0
-                continue
-            if enemy_bars(self.device.image) or self.is_auto_fighting() or self.is_combo():
-                clear = 0
-                self.control_release()
-                self.field_retreat()
-                continue
-            clear += 1
-            if clear >= CLEAR_FRAMES:
-                return True
-        return False
+        return self.field_leave_combat(seconds=LEAVE_SECONDS, clear_frames=CLEAR_FRAMES)
 
     def particle_squad(self, enable):
         """

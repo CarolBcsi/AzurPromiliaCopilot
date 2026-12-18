@@ -132,3 +132,17 @@ class TestAbyssJP:
             assert main.device.clicks == []
         finally:
             set_game_lang('cn')
+
+
+class TestAbyssCardsJP:
+    @image('abyss/jp_stages_suliu_end.webp')
+    def test_cards_with_a_glyph_misread(self, main: Abyss):
+        # 創流の円環 III-VII, all three stars: a glyph at the edge read one off (origins -881, -383, -383, -380, -136,
+        # JP 12-19) does not throw the cards away
+        set_game_lang('jp')
+        try:
+            cards = main.abyss_cards(AbyssMode.find(1))
+            assert set(cards) == {3, 4, 5, 6, 7}
+            assert all(card.stars == 3 for card in cards.values())
+        finally:
+            set_game_lang('cn')

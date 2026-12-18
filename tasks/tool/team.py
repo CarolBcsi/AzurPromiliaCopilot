@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
@@ -60,6 +60,9 @@ SLOT_X = (443, 643, 843)
 SLOT_Y = 150
 # Presets of the squad list, top to bottom
 PRESET_Y = (190, 342, 494, 646)
+# Where a squad of the list is tapped: the cards of row 4 sit on the list's bottom edge and a tap there does not
+# switch (12-18 live, squad 2 stayed on show), its title row 第四小队 does
+PRESET_TAP_Y = (190, 342, 494, 598)
 PRESET_X = 280
 # The scene on the right of the list, a tap there closes it
 LIST_BLANK = ClickButton((880, 340, 920, 380), name='TEAM_LIST_BLANK')
@@ -152,6 +155,34 @@ def kibo_taken(state: dict, slot: int) -> List[str]:
     """Kibo the other squads hold (one entry per kibo), kept away from the combat preset so it takes none of theirs."""
     return [k for index, squad in (state.get('kibo') or {}).items() if str(index) != str(slot)
             for k in (squad or {}).values() if k]
+
+
+def team_planned(config_name: str) -> bool:
+    """If TeamSet (编队配置) planned the squads on this config, its squads and combat preset are APC's to set."""
+    return bool(team_file(config_name).load().get('planned'))
+
+
+def abyss_second_team(config_name: str, now=None) -> List[str]:
+    """
+    The second team of 日渡尘影's two (TeamSet.team_two) while 汐变圜影 is open to the account: Abyss entered it
+    (team file combat.abyss.tide) and a rotation runs now. [] otherwise.
+    """
+    from tasks.abyss.keywords import AbyssRotation
+    abyss = (team_file(config_name).load().get('combat') or {}).get('abyss') or {}
+    names = abyss.get('names') or []
+    if not abyss.get('tide') or len(names) < 2 or AbyssRotation.current(now) is None:
+        return []
+    return [n for n in names[1] if n]
+
+
+def abyss_tide_open(config_name: str, rotation: int) -> None:
+    """Remember that 汐变圜影 opened to the account (its rotation id), for the Planner's focus on the second team"""
+    f = team_file(config_name)
+    state = f.load()
+    abyss = state.setdefault('combat', {}).setdefault('abyss', {})
+    if abyss.get('tide') != rotation:
+        abyss['tide'] = rotation
+        f.save(state)
 
 
 def resolve_kibo_name(text: str) -> str:
@@ -309,9 +340,14 @@ class TeamSet(World):
         from pathlib import Path
 
         from alasio.base.image.imfile import image_save
+
         folder = Path('/root/apc-captures/team_probe')
-        if folder.is_dir():
-            image_save(str(folder / f'run_{tag}.png'), self.device.image)
+        # Even checking for this optional directory can fail for a non-root user.
+        try:
+            if folder.is_dir():
+                image_save(str(folder / f'run_{tag}.png'), self.device.image)
+        except OSError as e:
+            logger.debug(f'TeamSet: skipped diagnostic frame {tag}: {e}')
 
     # Reading
     def team_toggle_names(self, on: bool):
@@ -520,8 +556,8 @@ class TeamSet(World):
         """
         if not self.team_squad_list_open():
             return False
-        y = PRESET_Y[min(max(index, 1), len(PRESET_Y)) - 1]
-        preset = ClickButton((PRESET_X - 200, y - 20, PRESET_X + 200, y + 20), name=f'PRESET_{index}')
+        y = PRESET_TAP_Y[min(max(index, 1), len(PRESET_TAP_Y)) - 1]
+        preset = ClickButton((PRESET_X - 200, y - 8, PRESET_X + 200, y + 8), name=f'PRESET_{index}')
         self.device.click(preset)
         self.team_settle(1.0)
         # Another squad closes the list by itself, the squad that is shown already leaves it open, and the list
@@ -738,7 +774,8 @@ class TeamSet(World):
                 self.team_state_save({'combat': {**combat, 'restore': 0}})
 
     # Combat preset
-    def team_combat_fill(self, slot: int, state: dict, prefer: Sequence[str] = ()) -> bool:
+    def team_combat_fill(self, slot: int, state: dict, exclude: Sequence[str] = (),
+                         prefer: Sequence[str] = ()) -> bool:
         """
         Put the strongest trio of the roster in squad `slot`, planned again on every call from the levels on the
         cards, with kibo by the same mark scoring as the growth squads. A squad that already holds the trio is
@@ -747,6 +784,7 @@ class TeamSet(World):
         Args:
             slot: the combat preset
             state: the team file
+            exclude: Characters kept out besides TeamSet.Exclude (the other team of a stage of two teams)
             prefer: kibo species taken first (tasks/tool/team_kibo.py TAUNT_KIBO for the guard challenges)
 
         Returns:
@@ -764,7 +802,7 @@ class TeamSet(World):
         roster = {('星临者' if c.name == AVATAR else c.name): c.level for c in cards if c.name}
         current = {c.slot: ('星临者' if c.name == AVATAR else c.name) for c in cards if c.slot}
         current = tuple(current[i] for i in sorted(current))
-        exclude = parse_names(self.config.cross_get('TeamSet', 'TeamSet', 'Exclude', ''))
+        exclude = parse_names(self.config.cross_get('TeamSet', 'TeamSet', 'Exclude', '')) + list(exclude)
         names = combat_squad(roster, exclude=exclude)
         logger.info(f'[Roster] {roster}')
         logger.attr('CombatSquad', f'{" · ".join(names)} (squad {slot} holds {" · ".join(current) or "nobody"})')
@@ -855,6 +893,55 @@ class TeamSet(World):
         file.save(state)
         self.ui_goto_main()
         return ok
+
+    def team_two(self, end_main: bool = True) -> Optional[Tuple[int, int, List[str], List[str]]]:
+        """
+        Two teams with no member in common, for the stages of 日渡尘影 that take two (恒溯圜影 / 汐变圜影): the
+        active squad as it is (the player's main team, only read), and the combat preset planned again as the
+        strongest trio without its members. The growth squads are never written.
+
+        Args:
+            end_main: False to stay on 编队 (the caller goes on through the menu: back on the field an enemy that
+                comes near starts a fight and menus refuse to open in it)
+
+        Returns:
+            (first preset, second preset, first names, second names), None if the squads could not be read
+
+        Pages:
+            in: any
+            out: page_main, page_team if not end_main
+        """
+        logger.hr('Two teams', level=2)
+        if not self.team_land() or not self.team_goto():
+            return None
+        state = team_file(self.config.config_name).load()
+        slot = combat_slot(self.config.cross_get('TeamSet', 'TeamSet', 'Squads', 2))
+        active = self.team_squad_active()
+        # The combat preset switched in for a world fight: the squad it goes back to is the main team
+        first = int((state.get('combat') or {}).get('restore') or 0) if active == slot else active
+        result = None
+        if first and first != slot and self.team_squad_select(first) and self.team_quick_open():
+            cards = self.team_read_all()
+            members = {c.slot: ('星临者' if c.name == AVATAR else c.name) for c in cards if c.slot}
+            names = [members[i] for i in sorted(members)]
+            self.team_quick_close()
+            logger.attr('FirstTeam', f'squad {first}: {" · ".join(names)}')
+            if names and self.team_combat_fill(slot, state, exclude=names):
+                second = list((state.get('combat') or {}).get('names') or [])
+                if not set(second) & set(names):
+                    result = (first, slot, names, second)
+                    state.setdefault('combat', {}).setdefault('abyss', {}).update(first=first, names=[names, second])
+        if result is None:
+            logger.warning(f'No two teams without a common member (active squad {active}, combat preset {slot})')
+        state['time'] = int(time.time())
+        team_file(self.config.config_name).save(state)
+        # 编队 left with a squad on show that is not the active one asks 当前队伍预设尚未启用，您要直接退出吗？
+        # (live 12-18): the active squad is shown again first
+        if active:
+            self.team_squad_select(active)
+        if end_main:
+            self.ui_goto_main()
+        return result
 
     @alasio_task('TeamSet')
     def run(self):

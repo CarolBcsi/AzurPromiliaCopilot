@@ -1,4 +1,4 @@
-"""Tests for the 70 Side Quests (长路余音) graph and step classifier."""
+"""Tests for the 75 Side Quests (长路余音) graph and step classifier."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -17,12 +17,13 @@ from tasks.story.story import StoryQuest
 from tasks.story.tracker import QuestState
 
 
-def test_all_70_side_quests_indexed_and_topologically_ordered():
+def test_all_75_side_quests_indexed_and_topologically_ordered():
     graph = get_side_quest_graph()
-    assert len(graph) == 70
+    # 70, and 5 more since the 12-17 update (源千代·胧夜狩刀姬 and others)
+    assert len(graph) == 75
 
     topo = graph.topological_order()
-    assert len(topo) == 70
+    assert len(topo) == 75
 
     seen: set[int] = set()
     for info in topo:
@@ -100,7 +101,7 @@ def test_safe_and_blocked_side_quests_partition_and_rewards():
     safe = graph.safe_auto_quests()
     blocked = graph.blocked_quests()
 
-    assert len(safe) + len(blocked) == 70
+    assert len(safe) + len(blocked) == 75
     assert len(safe) >= 15
     assert all(q.auto_completable and not q.blockers for q in safe)
     assert all(not q.auto_completable and q.blockers for q in blocked)

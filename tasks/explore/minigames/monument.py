@@ -288,6 +288,7 @@ class MonumentSquare:
         previous = None
         last_camera = None
         corrections = 0
+        steps_in = 0
         before_turn = last_drag = None
         misses = 0
         shifted = False
@@ -317,6 +318,16 @@ class MonumentSquare:
                             return False
                         # Re-read position, camera and the unique prompt twice after release.
                         shifted = True
+                    elif (click and push.get('cone') and steps_in < 2 and fix.camera is not None
+                          and 1.6 < gap < 2.6):
+                        # 18:57:57 (PL20389): in the slot 2.0 m from the box but 1.0 m from the other tablet, 推动
+                        # on screen. Never push then: step towards the box until it is the nearer one.
+                        logger.info(f'T13 pl={self.spec.id}: in the slot nearer the other tablet at '
+                                    f'{fix.position}, stepping towards the box')
+                        walk_pulse(self.ui.device, bearing(fix.position, push['box_pos'])
+                                   - (fix.camera + GotoController.CONE_OFFSET), min(320, round((gap - 1.5) * 650)))
+                        self.ui._mg_settle(.6)
+                        steps_in += 1
                     previous = last_camera = None
                     continue
                 if shifted and (not fix.local or fix.plane != self.spec.plane
@@ -495,8 +506,8 @@ class MonumentSquare:
         offset = gap_stance(ui.minimap.position, step, self.tablets, self.raised)
         if offset and actions == PUSH:
             # 01:56:02: in the slot the 推动 row was on screen 0.22 m from the 28° pose, at 36° off the axis.
-            # The push snaps to the nearest axis (45° boundaries): accept 38° there.
-            step = {**step, 'cone': 38}
+            # The push snaps to the nearest axis (45° boundaries): accept 42° there (21:03:28: 38.6° with the row up).
+            step = {**step, 'cone': 42}
         if offset and click and actions == PUSH:
             # Enter the slot from its open mouth, straight along it, never across a stone's corner.
             mouth = slot_mouth(step, offset)
@@ -519,11 +530,11 @@ class MonumentSquare:
                     gap = math.dist(here, point[:2]) if here is not None else 0.
                     if .4 < gap < 2.5 and isinstance(getattr(fix, 'camera', None), (int, float)):
                         # 07:47:47 (frames 06-08): the north-west mouth of the 20389 slot is on the grass below
-                        # the board lip and the stick alone did not climb it. Hop up into the slot; 09:47:38: a
-                        # 900 ms hop from 1.41 m went 0.73 m past the pose, so keep it shorter.
+                        # the board lip and the stick alone did not climb it. Hop up into the slot. Hops of 900, 650
+                        # and 450 ms (09:47, 11:53, 14:43) all carried 2-3 m across it: the jump carries on its own.
                         logger.info(f'T13 pl={self.spec.id}: into the slot by stick from {here}, {gap:.2f}m')
                         walk_pulse(ui.device, bearing(here, point) - (fix.camera + GotoController.CONE_OFFSET),
-                                   min(round(gap * 450), 650), hop=True)
+                                   150, hop=True)
                         ui._mg_settle(.8)
             elif not ui.is_in_main():
                 return False
@@ -953,13 +964,20 @@ class MonumentSquare:
         if not self._pose(first, START):
             logger.warning(f'T13 pl={self.spec.id}: no start prompt on the initial tablet')
             return FAILED
-        self.ui._mg_settle(0.8)
-        if not self.ui.is_in_main():
-            self.ui._mg_dismiss_intro(start_drawer=False)
-        for _ in self.ui.loop(skip_first=False, timeout=3.0):
-            if self.ui.is_in_main() and self._active():
+        for attempt in range(2):
+            self.ui._mg_settle(0.8)
+            if not self.ui.is_in_main():
+                self.ui._mg_dismiss_intro(start_drawer=False)
+            started = False
+            for _ in self.ui.loop(skip_first=False, timeout=3.0):
+                if self.ui.is_in_main() and self._active():
+                    started = True
+                    break
+            # 17:01:32 (PL20389): the tap on 开启玩法 was not taken (the row stayed, no challenge HUD).
+            # Tap the same start row once more; never a different one.
+            if started or attempt or not self._start_from_here():
                 break
-        else:
+        if not started:
             logger.warning(f'T13 pl={self.spec.id}: start was not acknowledged')
             return FAILED
         for i, step in enumerate(plan):

@@ -2,8 +2,8 @@ from .classes import Quest
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 见习骑士的邂逅
 Quest_102010 = Quest(
@@ -3020,6 +3020,27 @@ Quest_231002 = Quest(
     parent=0,
     parent_step=0,
 )
+# 斩尽妖影
+Quest_302019 = Quest(
+    id=302019,
+    name='Quest_302019',
+    cn='斩尽妖影',
+    en='',
+    jp='妖影斬り',
+    type=11,
+    tab=2,
+    prev=(),
+    level=0,
+    condition='',
+    trigger='',
+    auto_accept=False,
+    exp=0,
+    rewards=(),
+    steps=(30201901,),
+    dungeon=10081,
+    parent=330001,
+    parent_step=33000109,
+)
 # 洋馆诡影
 Quest_322006 = Quest(
     id=322006,
@@ -3252,6 +3273,27 @@ Quest_323002 = Quest(
     parent=323001,
     parent_step=32300113,
 )
+# 斩尽妖影
+Quest_330001 = Quest(
+    id=330001,
+    name='Quest_330001',
+    cn='斩尽妖影',
+    en='',
+    jp='妖影斬り',
+    type=2,
+    tab=2,
+    prev=(),
+    level=0,
+    condition='',
+    trigger='',
+    auto_accept=False,
+    exp=500,
+    rewards=(('currency', 10, 500), ('common_item', 501002, 1), ('currency', 2, 1500), ('common_item', 400002, 1)),
+    steps=(33000110, 33000101, 33000102, 33000103, 33000109, 33000104, 33000105, 33000106, 33000107, 33000108),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
+)
 # 花之舞
 Quest_330002 = Quest(
     id=330002,
@@ -3284,6 +3326,27 @@ Quest_330002 = Quest(
         33000213,
         33000214,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
+)
+# 修行之道·一
+Quest_340001 = Quest(
+    id=340001,
+    name='Quest_340001',
+    cn='修行之道·一',
+    en='',
+    jp='修行の道・1',
+    type=2,
+    tab=2,
+    prev=(),
+    level=0,
+    condition='',
+    trigger='',
+    auto_accept=False,
+    exp=300,
+    rewards=(('currency', 10, 300), ('currency', 1, 25), ('currency', 2, 1000), ('common_item', 400002, 1)),
+    steps=(34000101, 34000102, 34000103, 34000104, 34000105, 34000106, 34000107, 34000108, 34000109, 34000110),
     dungeon=0,
     parent=0,
     parent_step=0,
@@ -3360,6 +3423,48 @@ Quest_340006 = Quest(
         34000609,
         34000610,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
+)
+# 修行之道·二
+Quest_340010 = Quest(
+    id=340010,
+    name='Quest_340010',
+    cn='修行之道·二',
+    en='',
+    jp='修行の道・2',
+    type=2,
+    tab=2,
+    prev=(),
+    level=0,
+    condition='',
+    trigger='',
+    auto_accept=False,
+    exp=300,
+    rewards=(('currency', 10, 300), ('currency', 1, 25), ('currency', 2, 1000), ('common_item', 400002, 1)),
+    steps=(34001001, 34001002, 34001004, 34001005, 34001006),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
+)
+# 修行之道·三
+Quest_340011 = Quest(
+    id=340011,
+    name='Quest_340011',
+    cn='修行之道·三',
+    en='',
+    jp='修行の道・3',
+    type=2,
+    tab=2,
+    prev=(),
+    level=0,
+    condition='',
+    trigger='',
+    auto_accept=False,
+    exp=300,
+    rewards=(('currency', 10, 300), ('currency', 2, 1000), ('common_item', 400002, 1)),
+    steps=(34001101, 34001102, 34001103, 34001104),
     dungeon=0,
     parent=0,
     parent_step=0,
@@ -3738,6 +3843,27 @@ Quest_400206 = Quest(
     exp=0,
     rewards=(),
     steps=(),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
+)
+# 栗栗花的大计划
+Quest_401002 = Quest(
+    id=401002,
+    name='Quest_401002',
+    cn='栗栗花的大计划',
+    en='',
+    jp='リリカの大作戦',
+    type=4,
+    tab=4,
+    prev=(),
+    level=0,
+    condition='',
+    trigger='',
+    auto_accept=False,
+    exp=0,
+    rewards=(),
+    steps=(40100201,),
     dungeon=0,
     parent=0,
     parent_step=0,
@@ -4314,6 +4440,75 @@ Quest_500031 = Quest(
     parent=106027,
     parent_step=17372,
 )
+# 胧夜狩刀姬
+Quest_600001 = Quest(
+    id=600001,
+    name='Quest_600001',
+    cn='胧夜狩刀姬',
+    en='',
+    jp='朧月夜の刀狩り',
+    type=2,
+    tab=10,
+    prev=(102035,),
+    level=0,
+    condition='2007#102035',
+    trigger='',
+    auto_accept=True,
+    exp=2000,
+    rewards=(
+        ('currency', 10, 2000),
+        ('currency', 1, 100),
+        ('currency', 2, 3500),
+        ('common_item', 400002, 2),
+        ('common_item', 1520004, 1),
+    ),
+    steps=(
+        60000101,
+        60000103,
+        60000104,
+        60000105,
+        60000106,
+        60000107,
+        60000108,
+        60000132,
+        60000109,
+        60000110,
+        60000111,
+        60000112,
+        60000113,
+        60000114,
+        60000115,
+        60000116,
+        60000118,
+        60000135,
+        60000137,
+        60000139,
+        60000119,
+        60000138,
+        60000136,
+        60000140,
+        60000141,
+        60000120,
+        60000121,
+        60000122,
+        60000123,
+        60000124,
+        60000133,
+        60000125,
+        60000126,
+        60000142,
+        60000127,
+        60000134,
+        60000128,
+        60000129,
+        60000130,
+        60000131,
+        60000102,
+    ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
+)
 # 千丝系桃缘
 Quest_600003 = Quest(
     id=600003,
@@ -4340,6 +4535,27 @@ Quest_600003 = Quest(
     dungeon=0,
     parent=0,
     parent_step=0,
+)
+# 胧夜狩刀姬
+Quest_600004 = Quest(
+    id=600004,
+    name='Quest_600004',
+    cn='胧夜狩刀姬',
+    en='',
+    jp='朧月夜の刀狩り',
+    type=11,
+    tab=10,
+    prev=(),
+    level=0,
+    condition='',
+    trigger='',
+    auto_accept=False,
+    exp=0,
+    rewards=(),
+    steps=(60000401,),
+    dungeon=10083,
+    parent=600001,
+    parent_step=60000129,
 )
 # 传承意志
 Quest_806005 = Quest(
@@ -4404,6 +4620,48 @@ Quest_806007 = Quest(
     parent=0,
     parent_step=0,
 )
+# 开幕，狩猎盛典！
+Quest_900001 = Quest(
+    id=900001,
+    name='Quest_900001',
+    cn='开幕，狩猎盛典！',
+    en='',
+    jp='開幕、狩猟の祭典！',
+    type=4,
+    tab=4,
+    prev=(),
+    level=0,
+    condition='',
+    trigger='',
+    auto_accept=False,
+    exp=0,
+    rewards=(),
+    steps=(90000101,),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
+)
+# 开幕，狩猎盛典！
+Quest_900002 = Quest(
+    id=900002,
+    name='Quest_900002',
+    cn='开幕，狩猎盛典！',
+    en='',
+    jp='開幕、狩猟の祭典！',
+    type=11,
+    tab=4,
+    prev=(),
+    level=0,
+    condition='',
+    trigger='',
+    auto_accept=False,
+    exp=0,
+    rewards=(),
+    steps=(90000201, 90000202),
+    dungeon=10082,
+    parent=900001,
+    parent_step=0,
+)
 # 村民的心愿
 Quest_996001 = Quest(
     id=996001,
@@ -4450,4 +4708,25 @@ Quest_9994200 = Quest(
     dungeon=0,
     parent=0,
     parent_step=0,
+)
+# 修行之道·二
+Quest_100003500 = Quest(
+    id=100003500,
+    name='Quest_100003500',
+    cn='修行之道·二',
+    en='',
+    jp='修行の道・2',
+    type=11,
+    tab=2,
+    prev=(),
+    level=0,
+    condition='',
+    trigger='',
+    auto_accept=False,
+    exp=0,
+    rewards=(),
+    steps=(10000350001, 10000350002, 10000350003),
+    dungeon=10087,
+    parent=340010,
+    parent_step=34001002,
 )

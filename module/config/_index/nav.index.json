@@ -107,6 +107,27 @@
         "en-US": "Stamina Potions"
       }
     },
+    "card-MainQuestClear-MainQuestClear": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "主线委托通关",
+        "en-US": "Main Quest Clears"
+      }
+    },
+    "card-Training-Training": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "入门训练",
+        "en-US": "Training"
+      }
+    },
+    "card-WorldTrial-WorldTrial": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "群星的试炼",
+        "en-US": "Trial of the Stars"
+      }
+    },
     "card-Weekly-Weekly": {
       "scheduler": true,
       "i18n": {
@@ -205,6 +226,24 @@
         "en-US": "Kibo labour"
       }
     },
+    "card-Home-HomeRanch": {
+      "i18n": {
+        "zh-CN": "奇波牧场",
+        "en-US": "Ranch"
+      }
+    },
+    "card-Home-HomeTech": {
+      "i18n": {
+        "zh-CN": "家园心得",
+        "en-US": "Homestead insights"
+      }
+    },
+    "card-Home-HomeTotem": {
+      "i18n": {
+        "zh-CN": "图腾柱",
+        "en-US": "Totems"
+      }
+    },
     "card-Home-HomeForge": {
       "i18n": {
         "zh-CN": "锻造铺",
@@ -229,6 +268,13 @@
       "i18n": {
         "zh-CN": "孵化桩",
         "en-US": "Hatchery"
+      }
+    },
+    "card-HomeMill-HomeMill": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "磨坊",
+        "en-US": "Mill"
       }
     },
     "card-HomeProduce-HomeProduce": {
@@ -263,6 +309,13 @@
       "i18n": {
         "zh-CN": "分区域探索进度",
         "en-US": "Per-Region Exploration Progress"
+      }
+    },
+    "card-Oculus-Oculus": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "织补星律",
+        "en-US": "Astraxiom Offering"
       }
     },
     "card-ExploreReset-ExploreReset": {
@@ -333,6 +386,13 @@
         "zh-CN": "奇波图鉴",
         "en-US": "Kibo Codex"
       }
+    },
+    "card-KiboSkill-KiboSkill": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "奇波技能调查",
+        "en-US": "Kibo skill survey"
+      }
     }
   },
   "grow": {
@@ -386,6 +446,20 @@
         "en-US": "Custom Character 4"
       }
     },
+    "card-BagBox-BagBox": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "开礼盒",
+        "en-US": "Open Boxes"
+      }
+    },
+    "card-KiboGrow-KiboGrow": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "奇波养成执行",
+        "en-US": "Kibo growth"
+      }
+    },
     "card-KiboPlanner-KiboPlanner": {
       "scheduler": true,
       "i18n": {
@@ -421,6 +495,13 @@
       "i18n": {
         "zh-CN": "自定义奇波 5",
         "en-US": "Custom Kibo 5"
+      }
+    },
+    "card-Affinity-Affinity": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "角色好感",
+        "en-US": "Character Affinity"
       }
     }
   },
@@ -467,6 +548,13 @@
       "i18n": {
         "zh-CN": "特殊兑换",
         "en-US": "Special Exchange"
+      }
+    },
+    "card-WorldShop-WorldShop": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "大世界商店",
+        "en-US": "World Shops"
       }
     }
   },

@@ -2,8 +2,8 @@ from .classes import CodexEntry
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # NO.1 小芽狐
 CodexEntry_500258 = CodexEntry(
@@ -2228,6 +2228,19 @@ CodexEntry_500321 = CodexEntry(
     order=170,
     special=False,
 )
+# NO.159A 薄金鬼
+CodexEntry_500639 = CodexEntry(
+    id=500639,
+    name='CodexEntry_500639',
+    cn='薄金鬼',
+    en='',
+    jp='薄金鬼',
+    number=159,
+    suffix='A',
+    species=500639,
+    order=171,
+    special=True,
+)
 # NO.160 铁球蜥
 CodexEntry_500040 = CodexEntry(
     id=500040,
@@ -2238,7 +2251,7 @@ CodexEntry_500040 = CodexEntry(
     number=160,
     suffix='',
     species=500040,
-    order=171,
+    order=172,
     special=False,
 )
 # NO.161 三角蜥
@@ -2251,7 +2264,7 @@ CodexEntry_500041 = CodexEntry(
     number=161,
     suffix='',
     species=500041,
-    order=172,
+    order=173,
     special=False,
 )
 # NO.162 角斗蜥
@@ -2264,7 +2277,7 @@ CodexEntry_500042 = CodexEntry(
     number=162,
     suffix='',
     species=500042,
-    order=173,
+    order=174,
     special=False,
 )
 # NO.163 雷咚咚
@@ -2277,7 +2290,7 @@ CodexEntry_500576 = CodexEntry(
     number=163,
     suffix='',
     species=500576,
-    order=174,
+    order=175,
     special=False,
 )
 # NO.164 雷冠牦
@@ -2290,7 +2303,7 @@ CodexEntry_500082 = CodexEntry(
     number=164,
     suffix='',
     species=500082,
-    order=175,
+    order=176,
     special=False,
 )
 # NO.165A 洛伊莱
@@ -2303,7 +2316,7 @@ CodexEntry_500309 = CodexEntry(
     number=165,
     suffix='A',
     species=500309,
-    order=176,
+    order=177,
     special=True,
 )
 # NO.166 幼雷爪翼
@@ -2316,7 +2329,7 @@ CodexEntry_500167 = CodexEntry(
     number=166,
     suffix='',
     species=500167,
-    order=177,
+    order=178,
     special=False,
 )
 # NO.166A 阿兹莱霆
@@ -2329,7 +2342,7 @@ CodexEntry_500490 = CodexEntry(
     number=166,
     suffix='A',
     species=500490,
-    order=178,
+    order=179,
     special=True,
 )
 # NO.167 霆羽兽
@@ -2342,7 +2355,7 @@ CodexEntry_500168 = CodexEntry(
     number=167,
     suffix='',
     species=500168,
-    order=179,
+    order=180,
     special=False,
 )
 # NO.168 小浮蝶
@@ -2355,7 +2368,7 @@ CodexEntry_500043 = CodexEntry(
     number=168,
     suffix='',
     species=500043,
-    order=180,
+    order=181,
     special=False,
 )
 # NO.169 浮蝶
@@ -2368,7 +2381,7 @@ CodexEntry_500044 = CodexEntry(
     number=169,
     suffix='',
     species=500044,
-    order=181,
+    order=182,
     special=False,
 )
 # NO.170 幻蝶
@@ -2381,7 +2394,7 @@ CodexEntry_500045 = CodexEntry(
     number=170,
     suffix='',
     species=500045,
-    order=182,
+    order=183,
     special=False,
 )
 # NO.171 森彩灵蝶
@@ -2394,7 +2407,7 @@ CodexEntry_500185 = CodexEntry(
     number=171,
     suffix='',
     species=500185,
-    order=183,
+    order=184,
     special=False,
 )
 # NO.172 小夜蝠
@@ -2407,7 +2420,7 @@ CodexEntry_500573 = CodexEntry(
     number=172,
     suffix='',
     species=500573,
-    order=184,
+    order=185,
     special=False,
 )
 # NO.173 夜蝠
@@ -2420,7 +2433,7 @@ CodexEntry_500574 = CodexEntry(
     number=173,
     suffix='',
     species=500574,
-    order=185,
+    order=186,
     special=False,
 )
 # NO.174 影蝠
@@ -2433,7 +2446,7 @@ CodexEntry_500575 = CodexEntry(
     number=174,
     suffix='',
     species=500575,
-    order=186,
+    order=187,
     special=False,
 )
 # NO.175 怯影之翼
@@ -2446,7 +2459,7 @@ CodexEntry_500360 = CodexEntry(
     number=175,
     suffix='',
     species=500360,
-    order=187,
+    order=188,
     special=False,
 )
 # NO.176 导电螳
@@ -2459,7 +2472,7 @@ CodexEntry_500069 = CodexEntry(
     number=176,
     suffix='',
     species=500069,
-    order=188,
+    order=189,
     special=False,
 )
 # NO.177 电锯螳
@@ -2472,7 +2485,7 @@ CodexEntry_500070 = CodexEntry(
     number=177,
     suffix='',
     species=500070,
-    order=189,
+    order=190,
     special=False,
 )
 # NO.178 雪球
@@ -2485,7 +2498,7 @@ CodexEntry_500079 = CodexEntry(
     number=178,
     suffix='',
     species=500079,
-    order=190,
+    order=191,
     special=False,
 )
 # NO.179 绒耳
@@ -2498,7 +2511,7 @@ CodexEntry_500080 = CodexEntry(
     number=179,
     suffix='',
     species=500080,
-    order=191,
+    order=192,
     special=False,
 )
 # NO.180 碎冰兔
@@ -2511,7 +2524,7 @@ CodexEntry_500081 = CodexEntry(
     number=180,
     suffix='',
     species=500081,
-    order=192,
+    order=193,
     special=False,
 )
 # NO.181 青华幼狐
@@ -2524,7 +2537,7 @@ CodexEntry_500609 = CodexEntry(
     number=181,
     suffix='',
     species=500609,
-    order=193,
+    order=194,
     special=False,
 )
 # NO.182 绮华灵狐
@@ -2537,7 +2550,7 @@ CodexEntry_500610 = CodexEntry(
     number=182,
     suffix='',
     species=500610,
-    order=194,
+    order=195,
     special=False,
 )
 # NO.183 梦华九尾
@@ -2550,7 +2563,7 @@ CodexEntry_500611 = CodexEntry(
     number=183,
     suffix='',
     species=500611,
-    order=195,
+    order=196,
     special=False,
 )
 # NO.184 鹰嘴兽
@@ -2563,7 +2576,7 @@ CodexEntry_500054 = CodexEntry(
     number=184,
     suffix='',
     species=500054,
-    order=196,
+    order=197,
     special=False,
 )
 # NO.184A 雪绒花
@@ -2576,7 +2589,7 @@ CodexEntry_500544 = CodexEntry(
     number=184,
     suffix='A',
     species=500544,
-    order=197,
+    order=198,
     special=True,
 )
 # NO.185 小狮鹫
@@ -2589,7 +2602,7 @@ CodexEntry_500055 = CodexEntry(
     number=185,
     suffix='',
     species=500055,
-    order=198,
+    order=199,
     special=False,
 )
 # NO.186 风翼狮鹫
@@ -2602,7 +2615,7 @@ CodexEntry_500056 = CodexEntry(
     number=186,
     suffix='',
     species=500056,
-    order=199,
+    order=200,
     special=False,
 )
 # NO.187 库库
@@ -2615,7 +2628,7 @@ CodexEntry_500304 = CodexEntry(
     number=187,
     suffix='',
     species=500304,
-    order=200,
+    order=201,
     special=False,
 )
 # NO.188 库库尔
@@ -2628,7 +2641,7 @@ CodexEntry_500305 = CodexEntry(
     number=188,
     suffix='',
     species=500305,
-    order=201,
+    order=202,
     special=False,
 )
 # NO.189 库库尔克
@@ -2641,7 +2654,7 @@ CodexEntry_500306 = CodexEntry(
     number=189,
     suffix='',
     species=500306,
-    order=202,
+    order=203,
     special=False,
 )
 # NO.190 宝蓝雏龙
@@ -2654,7 +2667,7 @@ CodexEntry_500110 = CodexEntry(
     number=190,
     suffix='',
     species=500110,
-    order=203,
+    order=204,
     special=False,
 )
 # NO.191 碧空幼龙
@@ -2667,7 +2680,7 @@ CodexEntry_500111 = CodexEntry(
     number=191,
     suffix='',
     species=500111,
-    order=204,
+    order=205,
     special=False,
 )
 # NO.192 碧羽灵龙
@@ -2680,7 +2693,7 @@ CodexEntry_500026 = CodexEntry(
     number=192,
     suffix='',
     species=500026,
-    order=205,
+    order=206,
     special=False,
 )
 # NO.193 炽龙仔
@@ -2693,7 +2706,7 @@ CodexEntry_500764 = CodexEntry(
     number=193,
     suffix='',
     species=500764,
-    order=206,
+    order=207,
     special=False,
 )
 # NO.194 炽煌龙
@@ -2706,7 +2719,7 @@ CodexEntry_500765 = CodexEntry(
     number=194,
     suffix='',
     species=500765,
-    order=207,
+    order=208,
     special=False,
 )
 # NO.195 燎焰炽龙
@@ -2719,7 +2732,7 @@ CodexEntry_500766 = CodexEntry(
     number=195,
     suffix='',
     species=500766,
-    order=208,
+    order=209,
     special=False,
 )
 # NO.196 柯瑞夏
@@ -2732,7 +2745,7 @@ CodexEntry_500537 = CodexEntry(
     number=196,
     suffix='',
     species=500537,
-    order=209,
+    order=210,
     special=False,
 )
 # NO.197 阿玛尔蒂亚
@@ -2745,7 +2758,7 @@ CodexEntry_500364 = CodexEntry(
     number=197,
     suffix='',
     species=500364,
-    order=210,
+    order=211,
     special=False,
 )
 # NO.198 玉鳞玄龙
@@ -2758,7 +2771,7 @@ CodexEntry_500871 = CodexEntry(
     number=198,
     suffix='',
     species=500871,
-    order=211,
+    order=212,
     special=False,
 )
 # NO.199 星云伊欧
@@ -2771,7 +2784,7 @@ CodexEntry_500220 = CodexEntry(
     number=199,
     suffix='',
     species=500220,
-    order=212,
+    order=213,
     special=False,
 )
 # NO.200 绒心布里尼
@@ -2784,7 +2797,7 @@ CodexEntry_500313 = CodexEntry(
     number=200,
     suffix='',
     species=500313,
-    order=213,
+    order=214,
     special=False,
 )
 # NO.200A 丝绒
@@ -2797,6 +2810,6 @@ CodexEntry_500755 = CodexEntry(
     number=200,
     suffix='A',
     species=500755,
-    order=214,
+    order=215,
     special=True,
 )

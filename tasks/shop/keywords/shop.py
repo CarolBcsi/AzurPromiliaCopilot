@@ -2,8 +2,8 @@ from .classes import Shop
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 特殊兑换
 Shop_130100 = Shop(
@@ -168,5 +168,93 @@ Shop_100103 = Shop(
     jp='第3段階',
     currency=('currency', 10011),
     group=1001,
+    mall=False,
+)
+# 城镇商店-新芽山谷
+Shop_1110 = Shop(
+    id=1110,
+    name='Shop_1110',
+    cn='城镇商店-新芽山谷',
+    en='',
+    jp='街のショップ-芽吹の谷',
+    currency=('currency', 2),
+    group=11010,
+    mall=False,
+)
+# 城镇商店-弗利斯
+Shop_1120 = Shop(
+    id=1120,
+    name='Shop_1120',
+    cn='城镇商店-弗利斯',
+    en='',
+    jp='街のショップ-フリス',
+    currency=('currency', 2),
+    group=11020,
+    mall=False,
+)
+# 云游商店-新芽山谷-百炼
+Shop_1212 = Shop(
+    id=1212,
+    name='Shop_1212',
+    cn='云游商店-新芽山谷-百炼',
+    en='',
+    jp='行商ショップ-芽吹の谷-鍛錬',
+    currency=('currency', 2),
+    group=12010,
+    mall=False,
+)
+# 云游商店-新芽山谷-杂物
+Shop_1211 = Shop(
+    id=1211,
+    name='Shop_1211',
+    cn='云游商店-新芽山谷-杂物',
+    en='',
+    jp='行商ショップ-芽吹の谷-雑貨',
+    currency=('currency', 2),
+    group=12010,
+    mall=False,
+)
+# 云游商店-弗利斯-百炼
+Shop_1222 = Shop(
+    id=1222,
+    name='Shop_1222',
+    cn='云游商店-弗利斯-百炼',
+    en='',
+    jp='行商ショップ-フリス-鍛錬',
+    currency=('currency', 2),
+    group=12020,
+    mall=False,
+)
+# 云游商店-弗利斯-杂物
+Shop_1221 = Shop(
+    id=1221,
+    name='Shop_1221',
+    cn='云游商店-弗利斯-杂物',
+    en='',
+    jp='行商ショップ-フリス-雑貨',
+    currency=('currency', 2),
+    group=12020,
+    mall=False,
+)
+# 水果商店-夏露露村
+Shop_1000 = Shop(
+    id=1000,
+    name='Shop_1000',
+    cn='水果商店-夏露露村',
+    en='',
+    jp='果物ショップ-シャルル村',
+    currency=('currency', 2),
+    group=11011,
+    mall=False,
+)
+# 伊冬书铺
+Shop_130200 = Shop(
+    id=130200,
+    name='Shop_130200',
+    cn='伊冬书铺',
+    en='',
+    jp='イトーン書房',
+    currency=('currency', 2),
+    group=13020,
     mall=False,
 )

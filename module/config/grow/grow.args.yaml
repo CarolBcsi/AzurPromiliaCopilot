@@ -27,6 +27,22 @@ Grow:
       value: 100000
       range: 0~99999999
 
+# 开礼盒: the boxes of the bag. Random and fixed boxes are opened; a select box (自选) is opened only for an item a plan
+# is short of, and that item is picked (tasks/bag/plan.py)
+BagBox:
+  args:
+    # 随机礼包 / 固定礼包 / 未开封的记忆: open all of them
+    Random: true
+    # 自选礼包: plan: one box per item the plans lack (current team, next team, kibo plan); never: keep them all.
+    # never by default: a pick is irreversible, so each player opts in
+    Select:
+      value: never
+      option: [ plan, never ]
+    # Also read the squads TeamSet planned that the Planner does not raise, they come after the current team
+    NextTeam: true
+    # 星赐合成: make the runes the plans lack from runes nobody needs, before any box is opened for them
+    RuneCraft: true
+
 # 养成规划: what the planned characters still need to reach their targets, read from the account each day and
 # counted from the game data; the daily commissions farm it (Dungeon.Stage auto)
 Planner:
@@ -180,6 +196,22 @@ PlanCharacter4:
       range: x>=0
 
 # 奇波捕捉养成规划: reads local cached plans/codex/labour/cards/teleports, builds unified Kibo catch & growth bill
+# Growing the battle kibo KiboPlanner names: spends 尤尼 and growth items, so the task is off until enabled
+KiboGrow:
+  args:
+    Evolve: true
+    Vein: true
+    FactorFruit: true
+    Mutation: true
+    # 尤尼 kept: 源脉 stops before a press could take the account below it
+    UniReserve:
+      value: 200000
+      range: 0~99999999
+    # 因子突变 rolls a run may use on one kibo
+    MutationBudget:
+      value: 10
+      range: 0~100
+
 KiboPlanner:
   args:
     Mode:
@@ -353,3 +385,27 @@ KiboPlannerSlot5:
     RouteSource:
       value: auto
       option: [ auto, boss_only, wild_only, egg_only, all ]
+
+# ----- Affinity (tasks/affinity) -----
+# 角色好感: the gifts of the bag to the characters who like them (the team first, then the lowest affinity), the level
+# rewards claimed; gifts bought at 闪亮奇珍 - 礼物 with 闪亮的硬币, the cheapest affinity first
+Affinity:
+  args:
+    Buy: true
+    # 闪亮的硬币 spent on gifts a week at most: 80000 buys the four cheap gifts (1000 each, 20 a week of each)
+    WeeklySpend:
+      value: 80000
+      range: 0~9999999
+    # Kept on top of what 闪亮奇珍 keeps for itself (ShopShiny.CoinReserve and the rest of its weekly budget)
+    CoinReserve:
+      value: 100000
+      range: 0~99999999
+
+# 闪亮的硬币 spent on gifts this week, at most Affinity.WeeklySpend
+AffinitySpent:
+  parent: DashboardAmount
+  dashboard_color: "#f29bb8"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"

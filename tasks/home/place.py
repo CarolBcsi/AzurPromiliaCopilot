@@ -232,7 +232,8 @@ class PlaceMemory:
          "last": [-26.1, 19.6],                     # the spot that took the last one, the next search starts there
          "waiting": 2,                              # buildings crafted at the 工作台 still to place
          "crafted": [8001, 13010],                  # HomeBuilding ids of them, for their footprints
-         "ready": 1764756000}                       # when the 工作台 is done with them, epoch seconds
+         "ready": 1764756000,                       # when the 工作台 is done with them, epoch seconds
+         "misses": 0}                               # runs that found the 快捷栏 empty while some still waited
     """
 
     def __init__(self, config, folder=None):
@@ -251,6 +252,7 @@ class PlaceMemory:
         self.waiting = int(data.get('waiting', 0))
         self.crafted = [int(b) for b in data.get('crafted', [])]
         self.ready = float(data.get('ready', 0))
+        self.misses = int(data.get('misses', 0))
 
     def check(self, key):
         """
@@ -322,7 +324,7 @@ class PlaceMemory:
         if key is not None:
             self.key = list(key)
         if self.waiting <= 0:
-            self.waiting, self.crafted, self.ready = 0, [], 0
+            self.waiting, self.crafted, self.ready, self.misses = 0, [], 0, 0
         if not self.saved:
             return
         self.file.save({
@@ -333,4 +335,5 @@ class PlaceMemory:
             'waiting': self.waiting,
             'crafted': self.crafted,
             'ready': int(self.ready),
+            'misses': self.misses,
         })

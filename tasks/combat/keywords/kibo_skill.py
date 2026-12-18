@@ -2,8 +2,8 @@ from .classes import CombatSkill, SkillLevel
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 迅风刃
 CombatSkill_50000102 = CombatSkill(
@@ -14789,6 +14789,101 @@ CombatSkill_50061104 = CombatSkill(
         SkillLevel(level=5, cool_down=0, sp_cost=0, value='652.9%|%|%|%|%|%|%', text_level=1),
     ),
     descriptions=((1, '攻击敌方，对敌方架势槽造成大量伤害。'),),
+)
+# 狱火连斩
+CombatSkill_50063901 = CombatSkill(
+    id=50063901,
+    name='CombatSkill_50063901',
+    cn='狱火连斩',
+    en='',
+    jp='獄炎連斬',
+    skill_type=1,
+    display_type=0,
+    element=9,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_petskill_500639_01_battle.png',
+    icon_file='assets/combat/icons/24d3ed61c2b4a559.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='14',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='397.5%|485.6%|4%|%|%|%|%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='476.6%|582.7%|4%|%|%|%|%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='595.9%|728.4%|4%|%|%|%|%', text_level=2),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='714.9%|874%|4%|%|%|%|%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='794.5%|971.1%|4%|%|%|%|%', text_level=5),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '斩击敌方，造成<color=#7d5bbc>暗属性伤害</color>，赋予敌方「束缚」效果，并提高敌方受到的伤害。\n「束缚'
+                '」：使持有者无法移动。'
+            ),
+        ),
+        (
+            2,
+            (
+                '斩击敌方，造成<color=#7d5bbc>暗属性伤害</color>，赋予敌方「束缚」效果，并提高敌方受到的伤害。\n「束缚'
+                '」：使持有者无法移动。'
+            ),
+        ),
+        (
+            4,
+            (
+                '斩击敌方，造成<color=#7d5bbc>暗属性伤害</color>，赋予敌方「束缚」效果，并提高敌方受到的伤害。\n「束缚'
+                '」：使持有者无法移动。'
+            ),
+        ),
+        (
+            5,
+            (
+                '斩击敌方，造成<color=#7d5bbc>暗属性伤害</color>，赋予敌方「束缚」效果，并提高敌方受到的伤害。\n「束缚'
+                '」：使持有者无法移动。'
+            ),
+        ),
+    ),
+)
+# 薄金爪
+CombatSkill_50063904 = CombatSkill(
+    id=50063904,
+    name='CombatSkill_50063904',
+    cn='薄金爪',
+    en='',
+    jp='薄金鬼の爪',
+    skill_type=1,
+    display_type=0,
+    element=9,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_petbreakatk_battle.png',
+    icon_file='assets/combat/icons/77805b53bacd8893.webp',
+    cool_down=5000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='15',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='251.1%|%|%|%|%|%|%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='351.6%|%|%|%|%|%|%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='452%|%|%|%|%|%|%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='552.5%|%|%|%|%|%|%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='652.9%|%|%|%|%|%|%', text_level=3),
+    ),
+    descriptions=((2, '攻击敌方，对敌方架势槽造成大量伤害。'), (3, '攻击敌方，对敌方架势槽造成大量伤害。')),
 )
 # 蓝宝旋转
 CombatSkill_50071301 = CombatSkill(

@@ -24,9 +24,25 @@
         "group": "KiboCatch",
         "arg": "WeeklyTarget",
         "dt": "input-int",
-        "value": 10,
+        "value": 20,
         "ge": 0,
         "le": 100
+      },
+      "TimeLimit": {
+        "task": "KiboCatch",
+        "group": "KiboCatch",
+        "arg": "TimeLimit",
+        "dt": "input-int",
+        "value": 20,
+        "ge": 5,
+        "le": 120
+      },
+      "CodexHunt": {
+        "task": "KiboCatch",
+        "group": "KiboCatch",
+        "arg": "CodexHunt",
+        "dt": "checkbox",
+        "value": false
       },
       "Species": {
         "task": "KiboCatch",
@@ -108,16 +124,17 @@
         "task": "KiboCatch",
         "group": "Scheduler",
         "arg": "Enable",
-        "cls": "SchedulerU04",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
         "dt": "enable",
-        "value": false,
+        "value": true,
         "option": ["true", "false"]
       },
       "NextRun": {
         "task": "KiboCatch",
         "group": "Scheduler",
         "arg": "NextRun",
-        "cls": "SchedulerU04",
+        "cls": "SchedulerEnableU04",
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
@@ -154,6 +171,13 @@
   "card-KiboDuel-KiboDuel": {
     "_info": {"group": "KiboDuel", "arg": "_info", "card": "card-KiboDuel-KiboDuel"},
     "KiboDuel": {
+      "Challenge": {
+        "task": "KiboDuel",
+        "group": "KiboDuel",
+        "arg": "Challenge",
+        "dt": "checkbox",
+        "value": true
+      },
       "DailyTarget": {
         "task": "KiboDuel",
         "group": "KiboDuel",
@@ -234,7 +258,7 @@
         "dt": "input-int",
         "value": 1,
         "ge": 1,
-        "le": 10
+        "le": 20
       }
     },
     "Scheduler": {
@@ -275,6 +299,47 @@
         "group": "Scheduler",
         "arg": "NextRun",
         "cls": "SchedulerCodex",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-KiboSkill-KiboSkill": {
+    "_info": {"group": "KiboSkill", "arg": "_info", "card": "card-KiboSkill-KiboSkill"},
+    "KiboSkill": {
+      "Preset": {
+        "task": "KiboSkill",
+        "group": "KiboSkill",
+        "arg": "Preset",
+        "dt": "select",
+        "value": 10,
+        "option": [5, 6, 7, 8, 9, 10]
+      },
+      "TimeLimit": {
+        "task": "KiboSkill",
+        "group": "KiboSkill",
+        "arg": "TimeLimit",
+        "dt": "input-int",
+        "value": 20,
+        "ge": 5,
+        "le": 120
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "KiboSkill",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "KiboSkill",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }

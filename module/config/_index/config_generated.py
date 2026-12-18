@@ -59,7 +59,7 @@ class ConfigGenerated(AlasioConfigBase):
     ========== nav: combat ==========
     """
     # ----- Dungeon -----
-    # Scheduler: "alasio.SchedulerU04"
+    # Scheduler: "alasio.SchedulerEnableU04"
     Dungeon: "combat.Dungeon"
     DungeonRunsToday: "combat.DungeonRunsToday"
     DungeonLossesToday: "combat.DungeonLossesToday"
@@ -70,12 +70,24 @@ class ConfigGenerated(AlasioConfigBase):
     StaminaPotion: "combat.StaminaPotion"
     PotionUsedToday: "combat.PotionUsedToday"
 
+    # ----- MainQuestClear -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    MainQuestClear: "combat.MainQuestClear"
+
+    # ----- Training -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    Training: "combat.Training"
+
+    # ----- WorldTrial -----
+    # Scheduler: "alasio.SchedulerU04"
+    WorldTrial: "combat.WorldTrial"
+
     # ----- Weekly -----
     # Scheduler: "combat.SchedulerWeekly"
     Weekly: "combat.Weekly"
 
     # ----- Crisis -----
-    # Scheduler: "alasio.SchedulerU04"
+    # Scheduler: "alasio.SchedulerEnableU04"
     Crisis: "combat.Crisis"
     CrisisRunsToday: "combat.CrisisRunsToday"
 
@@ -107,6 +119,9 @@ class ConfigGenerated(AlasioConfigBase):
     HomeBuild: "home.HomeBuild"
     HomeFeed: "home.HomeFeed"
     HomeLabour: "home.HomeLabour"
+    HomeRanch: "home.HomeRanch"
+    HomeTech: "home.HomeTech"
+    HomeTotem: "home.HomeTotem"
     HomeForge: "home.HomeForge"
     HomeOrder: "home.HomeOrder"
 
@@ -118,8 +133,12 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerEnableU04"
     HomeHatch: "home.HomeHatch"
 
+    # ----- HomeMill -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    HomeMill: "home.HomeMill"
+
     # ----- HomeProduce -----
-    # Scheduler: "alasio.SchedulerU04"
+    # Scheduler: "alasio.SchedulerEnableU04"
     HomeProduce: "home.HomeProduce"
 
     """
@@ -140,6 +159,10 @@ class ConfigGenerated(AlasioConfigBase):
     ExploreRegion101003: "explore.ExploreRegion101003"
     ExploreRegion101004: "explore.ExploreRegion101004"
     ExploreRegion200000: "explore.ExploreRegion200000"
+
+    # ----- Oculus -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    Oculus: "explore.Oculus"
 
     # ----- ExploreReset -----
     ExploreReset: "explore.ExploreReset"
@@ -164,7 +187,7 @@ class ConfigGenerated(AlasioConfigBase):
     ========== nav: kibo ==========
     """
     # ----- KiboCatch -----
-    # Scheduler: "alasio.SchedulerU04"
+    # Scheduler: "alasio.SchedulerEnableU04"
     KiboCatch: "kibo.KiboCatch"
 
     # ----- KiboDuel -----
@@ -177,6 +200,10 @@ class ConfigGenerated(AlasioConfigBase):
 
     # ----- KiboCodex -----
     # Scheduler: "kibo.SchedulerCodex"
+
+    # ----- KiboSkill -----
+    # Scheduler: "alasio.SchedulerU04"
+    KiboSkill: "kibo.KiboSkill"
 
     """
     ========== nav: grow ==========
@@ -201,6 +228,14 @@ class ConfigGenerated(AlasioConfigBase):
     PlanCharacter3: "grow.PlanCharacter3"
     PlanCharacter4: "grow.PlanCharacter4"
 
+    # ----- BagBox -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    BagBox: "grow.BagBox"
+
+    # ----- KiboGrow -----
+    # Scheduler: "alasio.SchedulerU04"
+    KiboGrow: "grow.KiboGrow"
+
     # ----- KiboPlanner -----
     # Scheduler: "alasio.SchedulerEnableU04"
     KiboPlanner: "grow.KiboPlanner"
@@ -209,6 +244,11 @@ class ConfigGenerated(AlasioConfigBase):
     KiboPlannerSlot3: "grow.KiboPlannerSlot3"
     KiboPlannerSlot4: "grow.KiboPlannerSlot4"
     KiboPlannerSlot5: "grow.KiboPlannerSlot5"
+
+    # ----- Affinity -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    Affinity: "grow.Affinity"
+    AffinitySpent: "grow.AffinitySpent"
 
     """
     ========== nav: shop ==========
@@ -225,6 +265,11 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- SpecialExchange -----
     # Scheduler: "shop.SchedulerSpecialExchange"
     SpecialExchange: "shop.SpecialExchange"
+
+    # ----- WorldShop -----
+    # Scheduler: "alasio.SchedulerU04"
+    WorldShop: "shop.WorldShop"
+    WorldShopSpent: "shop.WorldShopSpent"
 
     """
     ========== nav: story ==========
@@ -274,11 +319,13 @@ class ConfigGenerated(AlasioConfigBase):
     HomeWorkers: "dashboard.HomeWorkers"
     HomeSeedSpend: "dashboard.HomeSeedSpend"
     HomeForgedWeek: "dashboard.HomeForgedWeek"
+    HomeOrderWeek: "dashboard.HomeOrderWeek"
     KiboCaughtToday: "dashboard.KiboCaughtToday"
     KiboCaughtWeek: "dashboard.KiboCaughtWeek"
     KiboDuelToday: "dashboard.KiboDuelToday"
     KiboDuelWeek: "dashboard.KiboDuelWeek"
     KiboCodex: "dashboard.KiboCodex"
+    KiboBoxFill: "dashboard.KiboBoxFill"
     KiboShell: "dashboard.KiboShell"
     KiboEggWeek: "dashboard.KiboEggWeek"
     GrowTeamLevel: "dashboard.GrowTeamLevel"

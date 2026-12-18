@@ -79,3 +79,23 @@ class TestSpeciesOptions:
         assert all(s.catchable for s in options)
         assert KiboSpecies.find('迅狼') in options
         assert [s.id for s in options] == sorted(s.id for s in options)
+
+
+class TestSpotValue:
+    def test_visits(self, tmp_path):
+        from tasks.kibo.target import RESPAWN_HOURS, SPOT_PRIOR
+        spots = kibo_spots(100000, landing_teleports(100000))
+        empty, full, fresh = spots[0], spots[1], spots[2]
+        log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
+        assert log.value(fresh) == SPOT_PRIOR
+        for _ in range(3):
+            log.visit(empty, sighted=False, now=100)
+            log.visit(full, sighted=True, now=100)
+        # Three empty looks drop a spot under one never visited, kibo on every look keep it first
+        assert log.value(empty) < SPOT_PRIOR < log.value(full)
+        order = [s.key for s in kibo_spots(100000, landing_teleports(100000), log=log)]
+        assert order[0] == full.key and order.index(empty.key) > order.index(fresh.key)
+        # A catch empties the spot for a day
+        log.add(full, now=1000)
+        assert log.value(full, now=1000 + 3600) < SPOT_PRIOR
+        assert log.value(full, now=1000 + RESPAWN_HOURS * 3600 + 1) > SPOT_PRIOR

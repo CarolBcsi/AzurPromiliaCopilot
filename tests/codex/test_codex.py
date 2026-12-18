@@ -17,7 +17,8 @@ class TestEntries:
         assert [e.label for e in CodexEntry.ordered()[:14]] == [
             'NO.1', 'NO.2', 'NO.3', 'NO.4', 'NO.5', 'NO.6', 'NO.7', 'NO.8', 'NO.9', 'NO.10', 'NO.11A', 'NO.12',
             'NO.12A', 'NO.13']
-        assert len(CodexEntry.instances) == 215
+        # 216 since the 12-17 update (NO.159A 薄金鬼)
+        assert len(CodexEntry.instances) == 216
         assert CodexEntry.ordered()[-1].label == 'NO.200A'
 
     def test_label(self):

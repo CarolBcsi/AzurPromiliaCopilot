@@ -337,7 +337,9 @@ class Button:
         templates = func if type(func) is tuple else func()
         langs = asset_lang()
         self.templates = [TemplateState(asset, t) for t in templates if t.lang in langs]
-        if not self.templates:
+        # An asset of one server only (a dialog the other server was not seen to show, LOGIN_DOWNLOAD_FAILED is JP)
+        # never matches on the other server, quietly
+        if not self.templates and not templates:
             logger.warning(f'Asset {asset} has no template')
         self.interval = asset.interval
         self._result = None

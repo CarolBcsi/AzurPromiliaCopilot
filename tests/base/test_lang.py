@@ -85,3 +85,15 @@ def test_every_template_fits_its_search_area():
         assert not bad, bad
     finally:
         set_game_lang('cn')
+
+
+def test_asset_of_one_server_is_quiet_on_the_other():
+    # LOGIN_DOWNLOAD_FAILED has a JP template only: on CN it never matches and logs no "has no template"
+    import numpy as np
+
+    from assets.login.asset import LOGIN_DOWNLOAD_FAILED
+    from module.base.button import get_button
+    set_game_lang('cn')
+    button = get_button(LOGIN_DOWNLOAD_FAILED)
+    assert button.templates == []
+    assert not button.match(np.zeros((720, 1280, 3), np.uint8))
