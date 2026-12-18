@@ -270,7 +270,8 @@ class Affinity(ShinyShop, PlannerScan):
             out: page_character
         """
         for _ in self.loop(timeout=20):
-            if self.appear(CHARACTER_CHECK):
+            # 赠礼 has the title icon of 角色 (on JP the check of 角色 was that icon, 12-18 live)
+            if self.appear(CHARACTER_CHECK) and not self.match_white(AFFINITY_CHECK):
                 break
             if self.appear(BOND_CHECK) and self.appear_then_click(MENU_CLOSE, interval=2):
                 continue
