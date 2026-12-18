@@ -28,12 +28,13 @@ from alasio.logger import logger
 from assets.combat.prepare.asset import SETUP_CHECK
 from module.base.words import has_word
 from module.ocr.ocr import Ocr
+from tasks.abyss.abyss import gold_pixels
 from tasks.base.page import page_main, page_main_quest
 from tasks.combat.squad_record import squad_levels
 from tasks.combat.stamina import OCR_CHEST_COST
 from tasks.combat.team import CombatTeam
 from tasks.dungeon.keywords import MainQuestStage
-from tasks.dungeon.main_quest import MAIN_QUEST_CARD_LIST, MainQuest, saturated_gold
+from tasks.dungeon.main_quest import MAIN_QUEST_CARD_LIST, MainQuest
 
 # A stage this many levels above the team waits until the team grows (the first clears of 3-1 and the stages after
 # it were won far above their level; Lv.44 by Lv.70 took 15 s by hand)
@@ -149,7 +150,7 @@ class MainQuestClear(MainQuest, CombatTeam):
         Pages:
             in: setup page of a stage
         """
-        return [saturated_gold(self.device.image, area) >= SETUP_STAR_GOLD for area in SETUP_STARS]
+        return [gold_pixels(self.device.image, area) >= SETUP_STAR_GOLD for area in SETUP_STARS]
 
     """
     Hooks of Combat
