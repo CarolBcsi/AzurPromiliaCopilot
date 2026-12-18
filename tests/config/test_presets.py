@@ -42,28 +42,44 @@ class TestPresetDefinitions:
     def test_exact_task_memberships(self):
         assert set(CASUAL_TASKS) == {
             'DataUpdate', 'Freebies', 'DailyQuest', 'BattlePass', 'Shop',
-            'Home', 'HomeCook', 'HomeHatch', 'Dungeon', 'Weekly', 'Crisis',
-            'Planner', 'KiboPlanner', 'KiboCodex', 'KiboDuel',
+            'Home', 'HomeCook', 'HomeMill', 'HomeHatch', 'HomeProduce', 'Dungeon', 'Weekly', 'Crisis',
+            'Planner', 'KiboPlanner', 'BagBox', 'Affinity', 'KiboCodex', 'KiboDuel', 'KiboCatch', 'Chest',
+            'MainQuestClear', 'Oculus', 'Training',
         }
-        assert set(FULL_AUTO_TASKS) == set(CASUAL_TASKS) | {
-            'HomeProduce', 'Explore', 'WorldExplore', 'Chest', 'Gather'
-        }
-        assert set(SHINY_HUNTER_TASKS) == set(FULL_AUTO_TASKS) | {'Stroll', 'KiboCatch', 'WorldFight'}
+        assert set(FULL_AUTO_TASKS) == set(CASUAL_TASKS) | {'Explore', 'WorldExplore', 'Gather'}
+        assert set(SHINY_HUNTER_TASKS) == set(FULL_AUTO_TASKS) | {'Stroll', 'WorldFight'}
 
 
 class TestApplyPreset:
     def test_dry_run_computes_diff_without_mutating_config(self):
         cfg = Config('template', task='Dungeon')
-        before_dungeon = cfg.cross_get('Dungeon', 'Scheduler', 'Enable')
-        assert before_dungeon is False
+        assert cfg.cross_get('Chest', 'Scheduler', 'Enable') is False
 
         diff = apply_preset(cfg, 'casual', dry_run=True)
-        assert 'Dungeon.Scheduler.Enable' in diff
-        assert diff['Dungeon.Scheduler.Enable'] == {'old': False, 'new': True}
-        assert 'Weekly.Scheduler.Enable' in diff
-        assert 'Crisis.Scheduler.Enable' in diff
+        assert diff['Chest.Scheduler.Enable'] == {'old': False, 'new': True}
+        assert diff['Chest.Chest.DailyOnly'] == {'old': False, 'new': True}
         # Config must be untouched after dry_run
-        assert cfg.cross_get('Dungeon', 'Scheduler', 'Enable') is False
+        assert cfg.cross_get('Chest', 'Scheduler', 'Enable') is False
+        assert cfg.cross_get('Chest', 'Chest', 'DailyOnly') is False
+
+    def test_fresh_config_defaults_agree_with_casual(self):
+        # Every task on in a fresh config is in the casual preset: applying it never turns a default off, and a
+        # fresh config already runs the daily combat chain (Dungeon / Weekly / Crisis)
+        from module.config.presets import FORBIDDEN_TASKS
+        with open('module/config/_index/task.index.json', encoding='utf-8') as f:
+            task_index = json.load(f)
+        cfg = Config('template', task='Dungeon')
+        for task in ('Dungeon', 'Weekly', 'Crisis', 'HomeProduce', 'SpecialExchange'):
+            assert cfg.cross_get(task, 'Scheduler', 'Enable') is True, task
+        enabled = {
+            task for task, ref in task_index.items()
+            if 'Scheduler' in ref['group'] and cfg.cross_get(task, 'Scheduler', 'Enable') is True
+        }
+        assert enabled - FORBIDDEN_TASKS <= set(CASUAL_TASKS)
+        assert apply_preset(cfg, 'casual', dry_run=True) == {
+            'Chest.Scheduler.Enable': {'old': False, 'new': True},
+            'Chest.Chest.DailyOnly': {'old': False, 'new': True},
+        }
 
     def test_apply_casual_is_idempotent(self):
         cfg = Config('template', task='Dungeon')
@@ -71,8 +87,9 @@ class TestApplyPreset:
         assert diff1
         for task in CASUAL_TASKS:
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is True
-        for task in ('HomeProduce', 'Explore', 'Chest', 'Gather', 'Stroll', 'KiboCatch', 'WorldFight'):
+        for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll', 'WorldFight'):
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False
+        assert cfg.cross_get('Chest', 'Chest', 'DailyOnly') is True
 
         # Re-applying returns empty diff
         diff2 = apply_preset(cfg, 'casual', dry_run=False)
@@ -83,10 +100,11 @@ class TestApplyPreset:
         diff = apply_preset(cfg, 'full_auto')
         for task in FULL_AUTO_TASKS:
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is True
-        for task in ('Stroll', 'KiboCatch', 'WorldFight'):
+        for task in ('Stroll', 'WorldFight'):
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False
         assert 'Explore.Scheduler.Enable' in diff
         assert 'Gather.Scheduler.Enable' in diff
+        assert cfg.cross_get('Chest', 'Chest', 'DailyOnly') is False
 
     def test_apply_shiny_hunter_enforces_strict_shiny_protection(self):
         cfg = Config('template', task='Dungeon')
@@ -106,9 +124,11 @@ class TestApplyPreset:
         cfg = Config('template', task='Dungeon')
         apply_preset(cfg, 'shiny_hunter')
         diff = apply_preset(cfg, 'casual')
-        for task in ('HomeProduce', 'Explore', 'Chest', 'Gather', 'Stroll', 'KiboCatch', 'WorldFight'):
+        for task in ('Explore', 'WorldExplore', 'Gather', 'Stroll', 'WorldFight'):
             assert cfg.cross_get(task, 'Scheduler', 'Enable') is False
             assert diff[f'{task}.Scheduler.Enable'] == {'old': True, 'new': False}
+        assert cfg.cross_get('Chest', 'Scheduler', 'Enable') is True
+        assert diff['Chest.Chest.DailyOnly'] == {'old': False, 'new': True}
 
     def test_never_touches_sensitive_or_spending_fields(self):
         cfg = Config('template', task='Dungeon')

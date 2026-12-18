@@ -22,11 +22,13 @@ Dashboard:
     HomeWorkers:
     HomeSeedSpend:
     HomeForgedWeek:
+    HomeOrderWeek:
     KiboCaughtToday:
     KiboCaughtWeek:
     KiboDuelToday:
     KiboDuelWeek:
     KiboCodex:
+    KiboBoxFill:
     KiboShell:
     KiboEggWeek:
     GrowTeamLevel:

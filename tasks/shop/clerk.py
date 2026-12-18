@@ -98,7 +98,9 @@ class ShopClerk(ShopUI):
                 continue
             if self.handle_reward():
                 continue
-            self.click_interval(card.button, interval=2)
+            # A dialog slow to fade in takes a second tap on its item picture, which opens the item's detail over it
+            # (JP 12-18, load 13: 2 s after the tap the 闪亮奇珍 dialog was still coming)
+            self.click_interval(card.button, interval=3.5)
         logger.warning(f'{dialog.name}: the dialog of {goods.cn} did not open')
         return False
 

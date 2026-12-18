@@ -187,20 +187,45 @@ def walk_waterfall_entry(ui, via, stop, route_walk):
             return 'stuck'
         ui._mg_dismount()
         here = walk_bank_steps(ui, target, walk)
-    if fought and here in ('stuck', 'timeout') and ui.is_in_main() and ui.field_special_kibo() is None:
-        # 23:20:04: after the won bank fight the hand-pulsed bank steps stopped 'stuck' at (-123.46, 146.23),
-        # 7.8 m short of the trigger on the same bank. Finish with the navigator at walking speed.
+    if here in ('stuck', 'timeout') and _bank_finish_ok(ui, target, walk, bank_y, trigger, fought):
+        # 23:20:04 (after a won bank fight) and 21:06:36 (no fight): the hand-pulsed bank steps stopped 'stuck'
+        # 7-8 m short of the trigger on the same bank, one of their many reading checks refusing a frame.
+        # Finish with the navigator at walking speed from a confident fix on the bank.
         position = ui.minimap.position
-        if position is not None and math.dist(position, trigger) <= 12. and _bank_layer(walk.mesh, position, bank_y):
+        if position is not None:
             logger.info(f'T28 pl=20401: bank steps {here} at {position}, walking to the trigger')
             ui._mg_move_to(target.plane, (*trigger, bank_y), speed='walk', threshold=1.5, allow_fly=False,
                            timeout=15.)
             here = ui.minimap.position or here
     if isinstance(here, str):
         return here
-    if math.dist(here, stop.position) <= ui.route_threshold(stop) and math.dist(here, trigger) <= 3.6:
+    # 11:58:51: the navigator finish arrived 1.15 m from the trigger but 4.4 m from the stop point, and the leg
+    # ended 'stuck'. The rescue starts at the trigger: being there is the arrival.
+    if math.dist(here, trigger) <= 3.6 and (fought or math.dist(here, stop.position) <= ui.route_threshold(stop)):
         return 'arrive'
     return 'stuck'
+
+
+def _bank_finish_ok(ui, target, walk, bank_y, trigger, fought):
+    """Real dangers only: a popup, flight, a special kibo or a close wild kibo, an unknown or far position."""
+    if getattr(getattr(ui, 'device', None), 'image', None) is None:
+        return False
+    if (not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_flying() or ui.field_special_kibo() is not None
+            or _close_plate(ui.device.image)):
+        return False
+    fix = ui.minimap.update(ui.device.image, rotation=False)
+    here = getattr(fix, 'position', None)
+    if (here is None or not getattr(fix, 'local', False) or fix.plane != target.plane
+            or not (fix.similarity >= .68 and fix.inlier >= .42) or ui.nav_gate_at(target.plane, here)
+            or not ui.nav_flight_clear_of_gates(target.plane, here, trigger) or ui.field_kibo_plates()
+            or here[1] >= target.position[1]):
+        return False
+    tracked = ui.nav_height_here(here)
+    if tracked is None or abs(tracked - bank_y) > 3.:
+        return False
+    if not fought and (ui.is_mounted() or getattr(ui, 'is_world_dead', lambda: False)()):
+        return False
+    return math.dist(here, trigger) <= 12. and _bank_layer(walk.mesh, here, bank_y)
 
 
 def _bank_layer(mesh, point, bank_y):

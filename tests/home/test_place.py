@@ -311,12 +311,23 @@ class TestPlaceBuildings:
         assert spot in place_spots(place_areas(layout['expansion']), (7, 7))
 
     def test_empty_bar(self, clock, tmp_path, layout):
-        # placed by hand meanwhile: nothing waits any more, nothing is tried
+        # the bar is empty: the crafted one may still be in the queue of the bench (live 12-17: the 4th building of the
+        # 工作室 came out after the run), looked for again later, given up the second time (placed by hand)
         device, memory, main = self.run(clock, tmp_path, layout, {})
         memory.waiting, memory.crafted = 1, [8001]
         assert main.build_buildings() == 0
-        assert memory.waiting == 0
+        assert memory.waiting == 1 and memory.misses == 1
+        assert memory.ready > 0
         assert device.clicks == []
+        assert main.build_buildings() == 0
+        assert memory.waiting == 0
+
+    def test_bar_without_waiting(self, clock, tmp_path, layout):
+        # a building in the 快捷栏 that no run counted (the 4th of the 工作室, a totem bought): placed all the same
+        device, memory, main = self.run(clock, tmp_path, layout, {0: [8001, 1]})
+        memory.waiting, memory.crafted = 0, []
+        assert main.build_buildings() == 1
+        assert memory.waiting == 0
 
     def test_unreachable(self, clock, tmp_path, layout):
         # the spot nearest the spawn is never reached: remembered, the next one tried

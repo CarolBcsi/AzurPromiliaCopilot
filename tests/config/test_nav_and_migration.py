@@ -39,6 +39,7 @@ def test_ten_domain_nav_structure_and_order():
         'card-WorldExplore-WorldExplore',
         'card-WorldExplore-MountFeed',
         'card-WorldExplore-ExploreRegionOverview',
+        'card-Oculus-Oculus',
         'card-ExploreReset-ExploreReset',
         'card-Chest-Chest',
         'card-Gather-Gather',

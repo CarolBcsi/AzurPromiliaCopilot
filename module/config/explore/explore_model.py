@@ -156,3 +156,7 @@ class Gather(a.GroupBase):
 class Explore(a.GroupBase):
     Planes: t.Tuple[LITERAL_Gather_Planes, ...] = ('MapPlane_100000', 'MapPlane_101000')
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
+
+
+class Oculus(a.GroupBase):
+    Handled: str = ''

@@ -1,5 +1,7 @@
 import os
 
+import pytest
+
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
@@ -73,6 +75,9 @@ class TestGrid:
             (502015, 1, 12, False), (502009, 8, 120, False), (502011, 24, 25, False), (502013, 40, 2, False),
             (502001, 20, 16, False), (502010, 24, 50, False), (502012, 40, 10, False), (502014, -1, 16, False)]
 
+    # The capture is from before the 12-17 update, which renamed the eggs of this shop (冰鳞之蛋 -> 光滑的冰鳞之蛋,
+    # 闪耀的奇波蛋·火 -> 光滑的灼华之蛋 ...): the names on it are no goods of the data any more. Needs a new capture.
+    @pytest.mark.xfail(reason='capture predates the 12-17 egg renames', strict=True)
     @image('shop/mall_crisis_scrolled.webp')
     def test_crisis_scrolled(self, main: MallShop):
         found = cards(main, Shop_502)

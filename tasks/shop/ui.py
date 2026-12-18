@@ -42,12 +42,14 @@ _STATE_BRIGHT_P95 = 225.0
 
 
 # The texts of the cards in JP, said in CN: the rest of this module reads CN. Every JP form of a limit line is there
-# (the words table of the game), 売り切れ for a sold out card is the usual JP word and could not be seen yet
+# (the words table of the game, and 今週残り:20 of the 闪亮奇珍 cards, JP 12-18), 売り切れ for a sold out card
+# is the usual JP word and could not be seen yet
 _SHOP_JP = (
     ('購入制限（通算）', '永久限购'), ('通算購入制限', '永久限购'), ('累計購入制限', '永久限购'),
     ('本日の購入制限', '本日限购'), ('今日の購入制限', '本日限购'), ('今週の購入制限', '本周限购'),
     ('毎週購入制限', '本周限购'), ('今月の購入制限', '本月限购'), ('毎月購入制限', '本月限购'),
-    ('今期の購入制限', '本期限购'), ('購入制限', '限购'), ('無料', '免费'), ('解放', '解锁'),
+    ('今期の購入制限', '本期限购'), ('今週残り', '本周限购'), ('週残り', '本周限购'), ('本日残り', '本日限购'),
+    ('今日残り', '本日限购'), ('今月残り', '本月限购'), ('購入制限', '限购'), ('無料', '免费'), ('解放', '解锁'),
     ('売り切れ', '售罄'), ('完売', '售罄'), ('売切', '售罄'), ('品切れ', '售罄'),
 )
 
@@ -305,6 +307,11 @@ class PanelGrid(ShopGrid):
 
     def limits(self, box, card):
         return [(card[0] + 8, box[1] + 104, card[2] - 8, box[1] + 134)]
+
+    def state(self, box, card):
+        # 售罄 and the time to the refresh over the picture of a card sold out until its refresh (the NPC shops of
+        # the world, live 2026-12-17); a permanent limit sold out leaves the grid
+        return card[0] + 8, box[1] + 40, card[2] - 8, box[1] + 100
 
     def price(self, box, card):
         return card[0] + 8, box[1] + 150, card[2] - 8, box[1] + 180

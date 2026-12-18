@@ -49,6 +49,10 @@ GUIDE_CARD_CHECK = Asset(
             area=(502, 673, 783, 692), color=(105, 121, 133)
             # source='~l4_03_card_last.webp'
         ),
+        Template(
+            lang='jp', area=(443, 673, 841, 690), search=(431, 661, 853, 702), color=(114, 109, 100)
+            # source='~jp_guide_card_last.webp'
+        ),
     )
 )
 # 关闭 of a guide card, shown on its last page
@@ -61,6 +65,10 @@ GUIDE_CARD_CLOSE = Asset(
         Template(
             area=(622, 619, 659, 641), color=(96, 102, 102)
             # source='~l4_03_card_last.webp'
+        ),
+        Template(
+            lang='jp', area=(613, 623, 667, 643), color=(102, 108, 108)
+            # source='~jp_guide_card_last.webp'
         ),
     )
 )

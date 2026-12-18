@@ -735,15 +735,29 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         from module.base.button import get_button
 
         image = getattr(self.device, 'image', None)
+        # 21:03 (frames 20389_205904_cl/33, 20398_210523_cl/02): bright scenery behind the HUD read the heading at
+        # .79 and the link at .59, and the failed challenges were left running. The link's exact place (x 27,
+        # y 292 or 320) is what identifies it; the scores only need to clear the scenery.
         if getattr(image, 'shape', None) != (720, 1280, 3) or not any(
-                t.match_template(image, search=t.search, similarity=0.80)
+                t.match_template(image, search=t.search, similarity=0.70)
                 for t in get_button(MG_SUBMAP_CHALLENGE_CHECK).templates):
             return None
         for template in get_button(MG_SUBMAP_RESTART).templates:
-            match = template.match_template(image, search=(16, 282, 140, 372), similarity=0.60)
-            if match and 25 <= match.area[0] <= 29:
+            match = template.match_template(image, search=(16, 282, 140, 372), similarity=0.50)
+            if match and 25 <= match.area[0] <= 29 and min(abs(match.area[1] - y) for y in (292, 320)) <= 3:
                 return ClickButton(match.area, name='MG_RESTART_LINK')
         return None
+
+    def _mg_hud_left(self) -> bool:
+        """The challenge HUD on any of a few fresh frames (one frame can miss it under a skill effect)."""
+        if self.is_in_main() and self._mg_restart_link() is not None:
+            return True
+        if not hasattr(self.device, 'screenshot'):
+            return False
+        for _ in self.loop(skip_first=True, timeout=Timer(1.5, count=3)):
+            if self.is_in_main() and self._mg_restart_link() is not None:
+                return True
+        return False
 
     def mg_abandon_challenge(self) -> bool:
         """
@@ -2175,6 +2189,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         walk = self.nav_walk(spec.plane) if not child and self._has_nav_context() else None
 
         def active():
+            if child:
+                # 19:24 (mg-altar8) PL10174: over the bright stairs the header template failed for seconds; the altar's
+                # own check also matches the header's white glyph and tolerates a few hidden frames.
+                from tasks.explore.minigames.altar import _active as altar_active
+
+                for _ in self.loop(skip_first=False, timeout=Timer(3., count=4)):
+                    if altar_active(self):
+                        return True
+                return False
             return (self.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=0.78)
                     or self.appear(MG_SUBMAP_RESTART, similarity=0.78)
                     or (spec.id == 10270 and fire_hud(self, spec)))
@@ -2688,6 +2711,11 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
                     if forget_gold(self, spec):
                         res = solver(spec)
+                    else:
+                        from tasks.explore.minigames.altar import _chests_gone
+
+                        if _chests_gone(self, spec):
+                            res = DONE
             else:
                 res = solver(spec)
             # T04 checks transfer to the opposite gate. T21 checks the found banner twice,
@@ -2752,8 +2780,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
             if (res != DONE and spec.type not in (2, 24, 29) and race_exit is None
                     and getattr(self, '_mg_exit_unresolved', False) is not True):
                 try:
-                    if (self.is_in_main() and self._mg_restart_link() is not None
-                            and not self.mg_abandon_challenge()):
+                    if (self.is_in_main() and self._mg_hud_left() and not self.mg_abandon_challenge()):
                         self._mg_exit_unresolved = True
                 except (GameTooManyClickError, GameStuckError):
                     if hasattr(self.device, 'click_record_clear'):

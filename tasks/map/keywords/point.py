@@ -2,8 +2,8 @@ from .classes import ScenePoint
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 狼嚎平原入口
 ScenePoint_10001 = ScenePoint(
@@ -1192,6 +1192,32 @@ ScenePoint_101021 = ScenePoint(
     yaw=270.57,
     type=2,
 )
+ScenePoint_101022 = ScenePoint(
+    id=101022,
+    name='ScenePoint_101022',
+    cn='',
+    en='',
+    jp='',
+    scene=101,
+    plane_id=101000,
+    position=(188.91, 85.07),
+    height=202.397,
+    yaw=121.37,
+    type=2,
+)
+ScenePoint_101023 = ScenePoint(
+    id=101023,
+    name='ScenePoint_101023',
+    cn='',
+    en='',
+    jp='',
+    scene=101,
+    plane_id=101000,
+    position=(-63.81, 497.26),
+    height=239.376,
+    yaw=51.44,
+    type=2,
+)
 ScenePoint_101025 = ScenePoint(
     id=101025,
     name='ScenePoint_101025',
@@ -1203,6 +1229,19 @@ ScenePoint_101025 = ScenePoint(
     position=(295.249, 788.701),
     height=241.267,
     yaw=269.97,
+    type=2,
+)
+ScenePoint_101030 = ScenePoint(
+    id=101030,
+    name='ScenePoint_101030',
+    cn='',
+    en='',
+    jp='',
+    scene=101,
+    plane_id=101000,
+    position=(-136.46, 660.98),
+    height=237.069,
+    yaw=225.12,
     type=2,
 )
 ScenePoint_101031 = ScenePoint(
@@ -1685,6 +1724,32 @@ ScenePoint_623401 = ScenePoint(
     position=(427.87, 24.87),
     height=98.139,
     yaw=253,
+    type=1,
+)
+ScenePoint_624201 = ScenePoint(
+    id=624201,
+    name='ScenePoint_624201',
+    cn='',
+    en='',
+    jp='',
+    scene=6242,
+    plane_id=0,
+    position=(229.375, 817.47),
+    height=246.627,
+    yaw=112.48,
+    type=1,
+)
+ScenePoint_624401 = ScenePoint(
+    id=624401,
+    name='ScenePoint_624401',
+    cn='',
+    en='',
+    jp='',
+    scene=6244,
+    plane_id=0,
+    position=(176.24, 85.9),
+    height=204.561,
+    yaw=127.91,
     type=1,
 )
 ScenePoint_625001 = ScenePoint(
@@ -2182,6 +2247,32 @@ ScenePoint_1013927 = ScenePoint(
     yaw=68.33,
     type=2,
 )
+ScenePoint_1013930 = ScenePoint(
+    id=1013930,
+    name='ScenePoint_1013930',
+    cn='',
+    en='',
+    jp='',
+    scene=101,
+    plane_id=101000,
+    position=(-133.66, 678.27),
+    height=236.541,
+    yaw=145.09,
+    type=2,
+)
+ScenePoint_1013931 = ScenePoint(
+    id=1013931,
+    name='ScenePoint_1013931',
+    cn='',
+    en='',
+    jp='',
+    scene=101,
+    plane_id=101000,
+    position=(180.887, 97.341),
+    height=203.753,
+    yaw=241.95,
+    type=2,
+)
 ScenePoint_1013942 = ScenePoint(
     id=1013942,
     name='ScenePoint_1013942',
@@ -2546,6 +2637,45 @@ ScenePoint_10100102 = ScenePoint(
     yaw=0,
     type=1,
 )
+ScenePoint_34000602 = ScenePoint(
+    id=34000602,
+    name='ScenePoint_34000602',
+    cn='',
+    en='',
+    jp='',
+    scene=101,
+    plane_id=101000,
+    position=(290.72, 783.81),
+    height=241.307,
+    yaw=157.5,
+    type=2,
+)
+ScenePoint_34000603 = ScenePoint(
+    id=34000603,
+    name='ScenePoint_34000603',
+    cn='',
+    en='',
+    jp='',
+    scene=101,
+    plane_id=101000,
+    position=(222.963, 785.418),
+    height=246.769,
+    yaw=72.76,
+    type=2,
+)
+ScenePoint_34000604 = ScenePoint(
+    id=34000604,
+    name='ScenePoint_34000604',
+    cn='',
+    en='',
+    jp='',
+    scene=101,
+    plane_id=101000,
+    position=(345.74, 700.42),
+    height=245.294,
+    yaw=0,
+    type=2,
+)
 ScenePoint_34000605 = ScenePoint(
     id=34000605,
     name='ScenePoint_34000605',
@@ -2687,6 +2817,19 @@ ScenePoint_34000617 = ScenePoint(
     position=(295.104, 782.784),
     height=241.264,
     yaw=180,
+    type=2,
+)
+ScenePoint_34000618 = ScenePoint(
+    id=34000618,
+    name='ScenePoint_34000618',
+    cn='',
+    en='',
+    jp='',
+    scene=101,
+    plane_id=101000,
+    position=(384.57, 707.86),
+    height=238.927,
+    yaw=300.67,
     type=2,
 )
 ScenePoint_34000619 = ScenePoint(

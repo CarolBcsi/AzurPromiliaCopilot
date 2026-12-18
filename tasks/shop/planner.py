@@ -12,6 +12,8 @@ What to buy in the shops that sell for a soft currency, using ALAS-style filter 
 Never: a price in 秘虹晶, stamina (原初水滴) outside 闪亮奇珍's free home-coin offer, goods without a limit (currency
 waits for the next limited goods), vehicles, 幻彩的星结卡 (APC never throws it), quest items (家园扩建许可: HomeBuild).
 Not in the default filter: kibo evolution items, affection gifts, home buildings, lore books, 尤尼.
+Homestead materials of the world NPC shops (building materials, 月麻, cooking ingredients, fruits) are the class
+`home`: bought only up to a need the caller passes in `caps` (tasks/shop/world.py, the homestead needs file).
 Within one item the cheapest tier first; a recurring periodic tier at twice the price of the item's cheapest tier or
 more is left unless the shop allows expensive tiers (one-time permanent discount tiers and gacha tickets are kept).
 """
@@ -29,11 +31,15 @@ GACHA = 'gacha'
 STAMINA = 'stamina'
 PERMANENT = 'permanent'
 CLASS_OPTIONS = ('gacha', 'stamina', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution',
-                 'gifts', 'buildings', 'books', 'currency')
+                 'gifts', 'buildings', 'books', 'currency', 'home')
 FILTER_DEFAULT = 'gacha > runes > gear > kibo > materials > exp > cards > eggs'
 SHINY_FILTER_DEFAULT = 'gacha > stamina > permanent > runes > gear > kibo > materials > exp > eggs > cards'
 FILTER_OPTIONS = ('gacha', 'stamina', 'permanent', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
-                  'evolution', 'gifts', 'buildings', 'books', 'currency')
+                  'evolution', 'gifts', 'buildings', 'books', 'currency', 'home')
+# The NPC shops of the world (tasks/shop/world.py), 尤尼 is also what growth spends: 星赐 boxes, kibo growth, 灵粹,
+# then what the homestead and the growth plan lack (both capped by the need), star bond cards. The purple accessories
+# of the 百炼 tabs (30000 each) are left to the player
+WORLD_FILTER_DEFAULT = 'gacha > runes > kibo > materials > home > exp > cards'
 PERIODIC_PERIODS = ('daily', 'weekly', 'monthly')
 PERIOD_TOKENS = ('daily', 'weekly', 'monthly', 'permanent', 'periodic')
 # Unicode > and - variants normalized like alasio.base.filter
@@ -70,6 +76,11 @@ TABLE_CLASS = {'soulessence': 'runes', 'accessory_customed': 'gear', 'pet_custom
                'library_readings': 'books', 'home_building': 'buildings', 'vehicle': 'never', 'currency': 'currency'}
 # 幻彩的星结卡 is never thrown by APC
 NEVER_ITEMS = {1000091}
+# The NPC shops of the world: 城镇商店 新芽山谷 / 弗利斯, 云游商店 百炼 / 杂物 of both, 水果商店, 伊冬书铺
+WORLD_SHOPS = frozenset({1110, 1120, 1211, 1212, 1221, 1222, 1000, 130200})
+# common_item.type of their homestead materials: wood, stone, ore, 月麻 / 云棉, meat, 星结之辉, leather, fruits,
+# sugar / honey (type 300 is also the quest items elsewhere, 家园扩建许可: only these shops count it as material)
+HOME_TYPES = frozenset({300, 301, 303, 305, 308, 312, 313, 355, 360})
 PREMIUM = ('currency', 1)
 HOME_COIN = ('currency', 103)
 # 闪亮奇珍 - 角色养成: the only shop allowed to buy weekly 原初水滴 (paid in free 闪亮的硬币)
@@ -95,6 +106,8 @@ def goods_class(goods):
             return 'never'
         if item.type == 6:
             return BOX_CLASS.get(ident, 'never')
+        if goods.shop in WORLD_SHOPS and item.type in HOME_TYPES:
+            return 'home'
         if item.type == 100:
             # Weekly 原初水滴 is only allowed in 闪亮奇珍 for free 闪亮的硬币, never for 秘虹晶 or other shops
             if goods.shop in SHINY_STAMINA_SHOPS and tuple(goods.cost[:2]) == HOME_COIN:
@@ -302,7 +315,8 @@ class Offer:
 
 
 def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, level=999, reserve=0, budget=None,
-                  expensive=False, record=None, labour=LABOUR_PRIORITY, kibo_wants=None, egg_priority=None):
+                  expensive=False, record=None, labour=LABOUR_PRIORITY, kibo_wants=None, egg_priority=None,
+                  caps=None, worth=None):
     """
     Args:
         offers (list[Offer]): Goods in the shop and the purchases left
@@ -319,6 +333,10 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
         kibo_wants (dict[int, int] | None): Optional KiboPlanner `{item_id: weight}` boost (never bypasses gacha
             priority or safety bans)
         egg_priority (dict[int, float] | None): Optional KiboPlanner `{egg_id: bonus}` priority passed to `egg_rank`
+        caps (dict[tuple, int] | None): (table, id) of an item -> how many of it to buy at most, over all its goods
+            (a good of 10 counts 10); goods of the class `home` are only bought with a cap
+        worth (dict[tuple, tuple[tuple, int]] | None): (table, id) of an item -> (key of caps, what one is worth
+            of it): items of one cap, e.g. 星脉结晶 of 500 and 2000 experience under the experience short
 
     Returns:
         list[tuple[ShopGoods, int]]: (goods, how many) in the order to buy
@@ -341,6 +359,9 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
         goods = offer.goods
         cls = goods_class(goods)
         if offer.left <= 0 or goods.limit < 0 or goods.player_level > level or cls == 'never':
+            continue
+        if cls == 'home' and (caps is None or tuple(goods.item[:2]) not in caps) and (
+                worth is None or tuple(goods.item[:2]) not in worth):
             continue
         if cls == GACHA:
             # tickets first everywhere, whatever the filter
@@ -389,6 +410,8 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
     candidates.sort(key=lambda c: c[0])
     money = balance - reserve
     spend = budget
+    wants = dict(caps) if caps else {}
+    worth = worth or {}
     counts = {}
     for key, goods, cap in candidates:
         price = goods.price
@@ -397,10 +420,18 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
         if not gacha and spend is not None:
             afford = min(afford, spend // price if price > 0 else cap)
         count = min(cap, afford)
+        item = tuple(goods.item[:2])
+        want, value = worth.get(item, (item, 1))
+        value *= max(int(goods.item[2] or 1), 1)
+        if want in wants:
+            # not past the need, one when less than one is needed (experience 300 short: one 清莹 of 500)
+            count = min(count, wants[want] // value or (1 if wants[want] > 0 else 0))
         if count <= 0:
             continue
         counts[goods] = counts.get(goods, 0) + count
         money -= count * price
+        if want in wants:
+            wants[want] = max(wants[want] - count * value, 0)
         if not gacha and spend is not None:
             spend -= count * price
     return list(counts.items())

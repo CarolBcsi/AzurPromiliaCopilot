@@ -29,7 +29,8 @@ from tasks.combat.keywords import CharacterKit
 # 施放过程中，再次按攻击键可派生追击
 SKILL_FOLLOWUP = re.compile(r'施放过程中[^。]{0,8}按攻击键[^。]{0,6}派生')
 # 施放星携技后普攻，可派生追击
-SWAP_FOLLOWUP = re.compile(r'星携技后[^。]{0,4}普攻[^。]{0,6}派生')
+# 施放星携技后普攻，可派生追击 (末音 before 12-17) / 施放星携技后按攻击键，可派生星鸣技追击 (since)
+SWAP_FOLLOWUP = re.compile(r'星携技后[^。]{0,4}(?:普攻|按攻击键)[^。]{0,8}派生')
 # 全队获得「辉映」效果：防御穿透提高10%，持续24秒 / 友方全体攻击力提高{0}，持续24秒
 TEAM_BUFF = re.compile(r'(?:全队|友方全体)[^。]{0,40}?持续(\d+)秒')
 # 星鸣技可充能2次

@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from typing import ClassVar, NamedTuple, Optional, Tuple
 
@@ -180,3 +181,26 @@ class ElementMark(Keyword):
     spent: str
     # Colour of the mark's name, e.g. 'd2915d'
     color: str
+
+
+@dataclass(repr=False, eq=False)
+class DungeonObjective(Keyword):
+    """
+    A 挑战目标 text of the dungeon HUD from the game's words table (dungeon_show_<n>), e.g. 切换角色，施放入场型星携技
+    {0}/{1}: the steps of 入门训练 and the goals of other stages; {n} is a number
+    """
+    instances: ClassVar = {}
+
+    # Title of the words row, e.g. 'dungeon_show_86'
+    key: str
+
+    def pattern(self, lang='cn') -> re.Pattern:
+        """The text as a regular expression, each {n} a number group, punctuation and spaces optional"""
+        out = []
+        for part in re.split(r'(\{\d+\})', self.text(lang)):
+            if re.fullmatch(r'\{\d+\}', part):
+                out.append(r'(\d+)')
+                continue
+            for char in part:
+                out.append(r'\W?' if not char.isalnum() else re.escape(char))
+        return re.compile(''.join(out))

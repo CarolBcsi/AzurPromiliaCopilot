@@ -94,14 +94,12 @@ def test_10174_stalled_outside_bowls_nine_and_ten(monkeypatch, outside):
     assert not ui.moves
 
 
-@pytest.mark.parametrize('active,ready', [
-    ((True, False, False, False, True), False),
-    ((True, False, True, True, False), True),
-])
-def test_10174_title_loss_requires_two_new_active_frames(monkeypatch, active, ready):
+@pytest.mark.parametrize('active', [(True, False, False, False, True), (False,) * 5])
+def test_10174_a_hidden_header_does_not_end_the_aisle_position(monkeypatch, active):
+    # 19:24:24 (mg-altar8): the header stayed hidden over the stairs; the settled fix decides the position.
     ui, child, _ = _session(monkeypatch)
-    monkeypatch.setattr(fire, '_active', Mock(side_effect=active))
-    assert (fire._position(ui, child.plane) is not None) == ready
+    monkeypatch.setattr('tasks.explore.minigames.altar._active', Mock(side_effect=active))
+    assert fire._position(ui, child.plane) is not None
     assert not ui.clicks and not ui.moves
 
 

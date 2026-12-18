@@ -8,6 +8,7 @@ from assets.home.hatch.asset import (
     HATCH_CARD_SHORT, HATCH_CARDS_CHECK, HATCH_CARDS_USE, HATCH_COLLECT, HATCH_EGG, HATCH_IDLE, HATCH_NEST,
     HATCH_READY, HATCH_SLOTTED, HATCH_START, HATCH_TILE, SHOWCASE_CLOSE)
 from module.base.button import ClickButton
+from module.base.lang import game_lang
 from module.base.words import has_word
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Ocr
@@ -463,7 +464,8 @@ class HomeHatch(HomeBuildingList):
                     self.device.click(HATCH_CARDS_CLOSE)
                     timer.reset()
         tile, _ = card_tile(CARDS.index(card))
-        target = normalize(card.cn)
+        # The head of the name: a JP name is longer than the read (特殊なステラカード, the area holds six characters)
+        target = normalize(card.text(game_lang()))[:5]
         used = False
         for _ in self.loop():
             if not self.appear(HATCH_CARDS_CHECK):

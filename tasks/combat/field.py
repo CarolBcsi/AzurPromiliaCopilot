@@ -26,15 +26,19 @@ from tasks.stroll.census import special_kibo_near
 # The skill cluster, the same on the world HUD and the dungeon HUD
 FIGHT_ATTACK = (1023, 530)
 FIGHT_SKILL = ClickButton((885, 456, 909, 480), name='FIGHT_SKILL')
-FIGHT_ULTIMATE = ClickButton((958, 389, 982, 413), name='FIGHT_ULTIMATE')
-FIGHT_KIBO = ClickButton((890, 571, 914, 595), name='FIGHT_KIBO')
+# The character's ultimate (星决技) is the round button left of the attack, the kibo's skill the one above the skill
+# (CN and JP alike; a team in a stage without kibo, 训练 lessons, has no button up there). Read from the icons (the
+# ultimate carries the character's own glyph, the kibo button the kibo's) and live 12-18: a tap at the lower one gave
+# 源千代's 星决技 cut-in, taps at the upper one are the kibo casts the codex counts
+FIGHT_ULTIMATE = ClickButton((890, 571, 914, 595), name='FIGHT_ULTIMATE')
+FIGHT_KIBO = ClickButton((958, 389, 982, 413), name='FIGHT_KIBO')
 FIGHT_LOCKON = ClickButton((819, 519, 843, 543), name='FIGHT_LOCKON')
 # Evade / dash boot button directly below attack (center ~1026, 662; matches DASH_BUTTON in joystick.py)
 FIGHT_EVADE = ClickButton((1010, 646, 1042, 678), name='FIGHT_EVADE')
 # Counter / parry shield button directly right of attack (center ~1160, 526; 反制)
 FIGHT_COUNTER = ClickButton((1144, 510, 1176, 542), name='FIGHT_COUNTER')
-# The ring around the kibo skill fills up while it charges
-KIBO_RING_CENTER = (901, 583)
+# The ring around the kibo skill fills up while it charges (hits charge it; full on entering a daily stage)
+KIBO_RING_CENTER = (970, 401)
 KIBO_RING_RADIUS = 36
 # Seconds between two taps of the character skill and the ultimate, a tap on cooldown does nothing
 SKILL_INTERVAL = 4
@@ -150,9 +154,6 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         """
         self.device.click(button)
         self.device.click_record_remove(button)
-
-    def is_kibo_ready(self):
-        return ring_fill(self.device.image, KIBO_RING_CENTER, KIBO_RING_RADIUS) > 0.9
 
     def is_field_locked_on(self, image=None):
         """True when FIGHT_LOCKON shows the active golden target-lock ring onto a living enemy."""
@@ -342,6 +343,47 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         self.field_tap(SIDE_PORTRAITS[index])
         self._field_switch.reset()
         return True
+
+    def field_leave_combat(self, seconds=40, clear_frames=3):
+        """
+        Out of a fight of the field before any menu: menus do not open in combat (交战状态下无法进行该操作, live
+        12-18 after 编队; 12-15 MENU_GOTO_TEAM tapped until GameTooManyClickError). Run back until no enemy bar, no
+        auto battle and no combo counter for `clear_frames` screenshots.
+
+        Returns:
+            bool: If out of the fight
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        from assets.combat.finish.asset import DEFEAT_CHECK, DEFEAT_REVIVE
+        from tasks.combat import enemy
+        clear = 0
+        timeout = Timer(seconds).start()
+        for _ in self.loop(skip_first=False):
+            if timeout.reached():
+                logger.warning(f'Still in a fight after {seconds} s')
+                return False
+            if self.appear(DEFEAT_CHECK) and self.appear(DEFEAT_REVIVE):
+                self.handle_world_revive()
+                self.ui_goto_main()
+                clear = 0
+                continue
+            if not self.is_in_main():
+                if self.ui_additional():
+                    continue
+                clear = 0
+                continue
+            if enemy.enemy_bars(self.device.image) or self.is_auto_fighting() or self.is_combo():
+                clear = 0
+                self.control_release()
+                self.field_retreat()
+                continue
+            clear += 1
+            if clear >= clear_frames:
+                return True
+        return False
 
     def field_retreat(self):
         """

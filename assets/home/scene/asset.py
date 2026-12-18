@@ -28,6 +28,15 @@ BUILD_CONFIRM = Asset(
         ),
     )
 )
+BUILD_ROTATE = Asset(
+    path=_path_, name='BUILD_ROTATE',
+    template=lambda: (
+        Template(
+            area=(912, 460, 948, 496), color=(139, 159, 121)
+            # source='~buildmode_sky.webp'
+        ),
+    )
+)
 # 家园扩建·一 at 栗栗花, 提交 of the permit
 EXPAND_SUBMIT = Asset(
     path=_path_, name='EXPAND_SUBMIT',

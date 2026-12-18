@@ -79,6 +79,8 @@ class Combat(FieldCombat, CombatStamina):
     combat_cleared_by_hand = False
     # Why a fight is taken by hand when its HUD shows no auto toggle
     combat_manual_reason = 'No auto battle on this stage, it was never cleared: fight by hand'
+    # Seconds without damage read before a fight is left as stalled
+    combat_stall = FIGHT_STALL
     # False for stages known to have no auto battle: the fight by hand starts at once, without 3 s looking for the
     # toggle (日渡尘影)
     combat_auto_exists = None
@@ -226,7 +228,7 @@ class Combat(FieldCombat, CombatStamina):
         """
         Pages:
             in: dungeon HUD, or loading into it
-            out: chest popup (victory) or the CHALLENGE FAILED page
+            out: chest popup or BATTLE RESULTS (victory), or the CHALLENGE FAILED page
 
         Returns:
             bool | str: True on victory, False on defeat, 'cleared' when a stage fought by hand was won and left
@@ -279,7 +281,7 @@ class Combat(FieldCombat, CombatStamina):
                     self.device.stuck_record_clear()
                     stuck_timer.reset()
                 stalled = self.combat_progress_update()
-                if stalled > FIGHT_STALL:
+                if stalled > self.combat_stall:
                     logger.warning(f'No damage dealt for {int(stalled)}s, the fight does not progress, leave it')
                     self.combat_leave()
                     win = False
@@ -362,13 +364,16 @@ class Combat(FieldCombat, CombatStamina):
     def combat_execute_end(self):
         """
         Returns:
-            bool | None: True on the page of a won fight (the chest popup), False on the page of a lost one,
+            bool | None: True on the chest popup or the result page, False on the page of a lost fight,
                 None while the fight goes on
         """
         if self.appear(CHEST_CHECK):
             return True
         if self.appear(DEFEAT_CHECK):
             return False
+        # The game can go straight to BATTLE RESULTS without showing the chest.
+        if self.appear(RESULT_AGAIN) and self.appear(RESULT_BACK):
+            return True
         return None
 
     """
@@ -522,7 +527,15 @@ class Combat(FieldCombat, CombatStamina):
             # BATTLE RESULTS
             if self.appear(RESULT_AGAIN):
                 if again is None:
-                    again = self._combat_can_again()
+                    if claim is None:
+                        # No chest decision: the cost and claim count are unknown. A leftover is already counted.
+                        if not self.combat_limit or self.combat_done < self.combat_limit:
+                            self.combat_done += 1
+                        self.combat_resource = None
+                        logger.info('Result without a chest popup, return to the catalog')
+                        again = False
+                    else:
+                        again = self._combat_can_again()
                 if again:
                     if self.appear_then_click(RESULT_AGAIN, interval=3):
                         return False

@@ -31,7 +31,6 @@ from alasio.logger import logger
 import module.notify as apc_notify
 from assets.base.page.asset import MENU_BACK, MENU_CLOSE
 from module.base.button import ClickButton
-from module.base.lang import game_lang
 from module.base.words import has_word
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_menu
@@ -39,7 +38,7 @@ from tasks.base.ui import UI
 
 # Live-calibrated 1280x720 coordinates for 帕米邮局 (page_menu -> MORE -> 帕米邮局)
 MENU_MORE_BUTTON = ClickButton((615, 650, 665, 700), name='MENU_MORE')
-MORE_PAMI_POST_BUTTON = ClickButton((595, 348, 685, 400), name='MORE_PAMI_POST')
+PAMI_OPEN_TRIES = 3
 OCR_MORE_DRAWER = (400, 320, 880, 420)
 OCR_PAMI_TABS = (78, 196, 162, 434)
 OCR_PAMI_EMPTY = (800, 440, 1060, 600)
@@ -480,23 +479,24 @@ class PamiLetterReward(UI):
             bool: True if 帕米邮局 opened cleanly
         """
         self.ui_ensure(page_menu)
-        for _ in self.loop(timeout=18):
+        # Slow OCR can stretch a frame-count timeout until the repeated-click guard trips.
+        menu_taps = post_taps = 0
+        for _ in self.loop(timeout=Timer(18)):
             if self.is_in_pami_post():
                 return True
             if self.ui_page_appear(page_menu):
-                if self.click_interval(MENU_MORE_BUTTON, interval=2.5):
-                    continue
+                if menu_taps < PAMI_OPEN_TRIES and self.click_interval(MENU_MORE_BUTTON, interval=2.5):
+                    menu_taps += 1
                 continue
             # Inside the MORE radial drawer, tap 帕米邮局
             drawer = Ocr(OCR_MORE_DRAWER, name='OCR_MORE_DRAWER').detect_and_ocr(self.device.image)
             pami_hit = next((r for r in drawer if has_word(r.ocr_text, '帕米') or has_word(r.ocr_text, '邮局')), None)
             if pami_hit is not None:
-                # the entry where it is read: the JP drawer lays its two entries out in another place
+                # The icon above the label moves as entries are added to the drawer on either server.
                 x1, y1, x2, y2 = pami_hit.box
-                entry = ClickButton((x1, y1 - 40, x2, y2), name='MORE_PAMI_POST') if game_lang() == 'jp' \
-                    else MORE_PAMI_POST_BUTTON
-                if self.click_interval(entry, interval=2.5):
-                    continue
+                entry = ClickButton((x1, y1 - 40, x2, y2), name='MORE_PAMI_POST')
+                if post_taps < PAMI_OPEN_TRIES and self.click_interval(entry, interval=2.5):
+                    post_taps += 1
                 continue
             if self.ui_additional():
                 continue

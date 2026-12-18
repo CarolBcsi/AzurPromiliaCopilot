@@ -115,16 +115,17 @@
         "task": "Dungeon",
         "group": "Scheduler",
         "arg": "Enable",
-        "cls": "SchedulerU04",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
         "dt": "enable",
-        "value": false,
+        "value": true,
         "option": ["true", "false"]
       },
       "NextRun": {
         "task": "Dungeon",
         "group": "Scheduler",
         "arg": "NextRun",
-        "cls": "SchedulerU04",
+        "cls": "SchedulerEnableU04",
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
@@ -298,6 +299,101 @@
       }
     }
   },
+  "card-MainQuestClear-MainQuestClear": {
+    "_info": {"group": "MainQuestClear", "arg": "_info", "card": "card-MainQuestClear-MainQuestClear"},
+    "MainQuestClear": {
+      "ThreeStars": {
+        "task": "MainQuestClear",
+        "group": "MainQuestClear",
+        "arg": "ThreeStars",
+        "dt": "checkbox",
+        "value": true
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "MainQuestClear",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "MainQuestClear",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-Training-Training": {
+    "_info": {"group": "Training", "arg": "_info", "card": "card-Training-Training"},
+    "Scheduler": {
+      "Enable": {
+        "task": "Training",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Training",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-WorldTrial-WorldTrial": {
+    "_info": {"group": "WorldTrial", "arg": "_info", "card": "card-WorldTrial-WorldTrial"},
+    "WorldTrial": {
+      "Level100000": {
+        "task": "WorldTrial",
+        "group": "WorldTrial",
+        "arg": "Level100000",
+        "dt": "select",
+        "value": "before",
+        "option": ["before", "I", "II", "III", "IV", "V", "VI", "VII"]
+      },
+      "Level101000": {
+        "task": "WorldTrial",
+        "group": "WorldTrial",
+        "arg": "Level101000",
+        "dt": "select",
+        "value": "before",
+        "option": ["before", "II", "III", "IV", "V", "VI", "VII"]
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "WorldTrial",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "WorldTrial",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
   "card-Weekly-Weekly": {
     "_info": {"group": "Weekly", "arg": "_info", "card": "card-Weekly-Weekly"},
     "Weekly": {
@@ -324,8 +420,9 @@
         "group": "Scheduler",
         "arg": "Enable",
         "cls": "SchedulerWeekly",
+        "i18ngroup": "SchedulerEnable",
         "dt": "enable",
-        "value": false,
+        "value": true,
         "option": ["true", "false"]
       },
       "NextRun": {
@@ -371,16 +468,17 @@
         "task": "Crisis",
         "group": "Scheduler",
         "arg": "Enable",
-        "cls": "SchedulerU04",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
         "dt": "enable",
-        "value": false,
+        "value": true,
         "option": ["true", "false"]
       },
       "NextRun": {
         "task": "Crisis",
         "group": "Scheduler",
         "arg": "NextRun",
-        "cls": "SchedulerU04",
+        "cls": "SchedulerEnableU04",
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
@@ -409,6 +507,14 @@
   "card-Abyss-Abyss": {
     "_info": {"group": "Abyss", "arg": "_info", "card": "card-Abyss-Abyss"},
     "Abyss": {
+      "Teams": {
+        "task": "Abyss",
+        "group": "Abyss",
+        "arg": "Teams",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "preset"]
+      },
       "Preset": {
         "task": "Abyss",
         "group": "Abyss",

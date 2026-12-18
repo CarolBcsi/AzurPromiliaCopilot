@@ -2,8 +2,8 @@ from .classes import CharacterKit, KitSlot
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 寒悠悠
 CharacterKit_101003 = CharacterKit(
@@ -259,6 +259,45 @@ CharacterKit_103002 = CharacterKit(
     swap='entry',
     limit_evade=10300248,
     portraits=((103002, 'assets/combat/icons/e78589dfc160ba0f.webp'),),
+)
+# 源千代
+CharacterKit_104001 = CharacterKit(
+    id=104001,
+    name='CharacterKit_104001',
+    cn='源千代',
+    en='',
+    jp='源千代',
+    element=9,
+    sub_element=0,
+    position=1,
+    position_name='爆发',
+    gender='',
+    rarity=4,
+    battle_info=10400100,
+    battle_info_variants=(10400101,),
+    slots=(
+        KitSlot(slot=1, role='attack', skill=10400101),
+        KitSlot(slot=2, role='heavy_attack', skill=10400110),
+        KitSlot(slot=3, role='skill', skill=10400112),
+        KitSlot(slot=4, role='ultimate', skill=10400113),
+        KitSlot(slot=101, role='dodge_forward', skill=10400114),
+        KitSlot(slot=102, role='dodge_back', skill=10400124),
+        KitSlot(slot=203, role='entry', skill=10400121),
+        KitSlot(slot=204, role='dodge_attack', skill=10400115),
+        KitSlot(slot=207, role='extreme_counter', skill=10400125),
+        KitSlot(slot=5, role='command_kibo', skill=10400116),
+        KitSlot(slot=115, role='double_jump', skill=10400117),
+        KitSlot(slot=208, role='coop', skill=10400126),
+        KitSlot(slot=209, role='counter', skill=10400127),
+        KitSlot(slot=103, role='limit_evade', skill=10400148),
+        KitSlot(slot=301, role='aerial', skill=10400111),
+    ),
+    swap='entry',
+    limit_evade=10400148,
+    portraits=(
+        (104001, 'assets/combat/icons/5409710069ceac9e.webp'),
+        (1040011, 'assets/combat/icons/ace2ccf3659981e5.webp'),
+    ),
 )
 # 西芙莉雅
 CharacterKit_107001 = CharacterKit(
@@ -588,7 +627,10 @@ CharacterKit_109002 = CharacterKit(
     ),
     swap='entry',
     limit_evade=10900248,
-    portraits=((109002, 'assets/combat/icons/a78381a5e509a8d4.webp'),),
+    portraits=(
+        (109002, 'assets/combat/icons/a78381a5e509a8d4.webp'),
+        (1090021, 'assets/combat/icons/7969cb752ad51407.webp'),
+    ),
 )
 # 法兰塔
 CharacterKit_111001 = CharacterKit(

@@ -1,0 +1,59 @@
+import pytest
+from alasio.testing.screenshot import image
+
+from assets.freebies.asset import CODEX_REWARD
+from assets.kibo_skill.asset import CODEX_DETAIL_CHECK
+from assets.team.asset import KIBO_PICK_CHECK, QUICK_TEAM_CHECK, QUICK_TEAM_CONFIRM, SQUAD_LIST_CHECK
+from module.base.lang import set_game_lang
+from tasks.combat.field import ring_fill
+from tasks.kibo_skill.skill import KIBO_SKILL_RING, KiboSkill, resolve_species, species_by_name
+from tasks.tool.team import OCR_KIBO_CELLS
+
+
+@pytest.fixture(autouse=True)
+def jp():
+    set_game_lang('jp')
+    yield
+    set_game_lang('cn')
+
+
+class TestKiboSkillJP:
+    @image('kibo_skill/jp_detail_0of3.webp')
+    def test_detail_two_lines(self, main: KiboSkill):
+        # リーフォのアクティブスキルを / 3回発動する, its card starts higher; the slash read as a 7
+        assert main.appear(CODEX_DETAIL_CHECK)
+        p = main.skill_detail_read(500258)
+        assert (p.casts, p.tier, p.done, p.exp, p.need) == (0, 3, False, 0, 20)
+
+    @image('kibo_skill/jp_detail_36of50.webp')
+    def test_detail_last_task(self, main: KiboSkill):
+        p = main.skill_detail_read(500244)
+        assert (p.casts, p.tier, p.done, p.exp, p.need) == (36, 50, False, 0, 30)
+
+    @image('kibo_skill/jp_codex_cards.webp')
+    def test_cards(self, main: KiboSkill):
+        assert not main.appear(CODEX_DETAIL_CHECK)
+        assert main.appear(CODEX_REWARD)
+
+    @image('kibo_skill/jp_squad_list_bottom.webp')
+    def test_squad_list(self, main: KiboSkill):
+        assert main.appear(SQUAD_LIST_CHECK)
+        rows = main.skill_preset_rows()
+        assert sorted(rows) == [8, 9, 10]
+
+    @image('kibo_skill/jp_kibo_list.webp')
+    def test_kibo_list(self, main: KiboSkill):
+        assert main.appear(QUICK_TEAM_CHECK) and main.appear(QUICK_TEAM_CONFIRM) and main.appear(KIBO_PICK_CHECK)
+        table = species_by_name()
+        names = [resolve_species(OCR_KIBO_CELLS[r][c].ocr_single_line(main.device.image), table)
+                 for r in range(3) for c in range(10)]
+        # 星彩のクロディーメ is a クロディーメ, 農園内 (at work) and 騎乗中 (ridden) are none
+        assert names[3] == names[29] == table['クロディーメ']
+        assert names[0] is None and names[2] is None
+        assert table['ギガンシャウラ'] in names
+
+    @image('kibo_skill/jp_stage_kibo_ready.webp')
+    def test_stage(self, main: KiboSkill):
+        center, radius = KIBO_SKILL_RING
+        assert ring_fill(main.device.image, center, radius) > 0.9
+        assert main.team_side_slots() == [1, 3]

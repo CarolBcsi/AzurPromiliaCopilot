@@ -81,6 +81,64 @@ def kibo_plates(image, area=PLATE_AREA, similarity=None):
     return plates
 
 
+def _half_templates():
+    templates = get_button(KIBO_PLATE_ICON).templates
+    return [cv2.resize(t.image_luma, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA) for t in templates]
+
+
+_HALF = []
+
+
+def kibo_plates_fast(image, area=PLATE_AREA, similarity=None, pre=0.6):
+    """
+    kibo_plates() for every frame of a walk: the icon is looked for at half size first (a sixteenth of the work),
+    each candidate is confirmed at full size in a small window around it. kibo_plates() takes ~0.3 s on the host
+    (four 16 px templates over the whole scene), too slow for the 0.3 s screenshots of the navigator.
+
+    Args:
+        image: Screenshot, RGB
+        area (tuple): (x1, y1, x2, y2) to look in
+        similarity (float): None for the similarity of KIBO_PLATE_ICON
+        pre (float): Similarity a half-size candidate needs
+
+    Returns:
+        list[KiboPlate]: Best first
+    """
+    templates = get_button(KIBO_PLATE_ICON).templates
+    if not _HALF:
+        _HALF.extend(_half_templates())
+    similarity = templates[0].similarity if similarity is None else similarity
+    th, tw = templates[0].image_luma.shape[:2]
+    x1, y1, x2, y2 = area
+    luma = rgb2luma(image[y1:y2, x1:x2])
+    small = cv2.resize(luma, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)
+    res = np.max([cv2.matchTemplate(small, t, cv2.TM_CCOEFF_NORMED) for t in _HALF], axis=0)
+    res[~np.isfinite(res)] = -1
+    plates = []
+    for _ in range(40):
+        _, sim, _, (x, y) = cv2.minMaxLoc(res)
+        if sim < pre:
+            break
+        res[max(y - 6, 0):y + 7, max(x - 6, 0):x + 7] = -1
+        wx, wy = max(x * 2 - 8, 0), max(y * 2 - 8, 0)
+        window = luma[wy:y * 2 + th + 8, wx:x * 2 + tw + 8]
+        if window.shape[0] < th or window.shape[1] < tw:
+            continue
+        full = np.max([cv2.matchTemplate(window, t.image_luma, cv2.TM_CCOEFF_NORMED) for t in templates], axis=0)
+        full[~np.isfinite(full)] = -1
+        _, sim, _, (px, py) = cv2.minMaxLoc(full)
+        if sim < similarity:
+            continue
+        icon = (wx + px + x1 + tw // 2, wy + py + y1 + th // 2)
+        if abs(icon[0] - CROSSHAIR_DOT[0]) <= 4 and abs(icon[1] - CROSSHAIR_DOT[1]) <= 4:
+            continue
+        if any(abs(icon[0] - p.icon[0]) <= 12 and abs(icon[1] - p.icon[1]) <= 12 for p in plates):
+            continue
+        plates.append(KiboPlate(icon=icon, similarity=round(float(sim), 3)))
+    plates.sort(key=lambda p: -p.similarity)
+    return plates
+
+
 def has_label(image, plate):
     """
     A plate carries 「Lv.N」 in a dark box left of its icon. A firefly above the PL10222 tent matched the icon at

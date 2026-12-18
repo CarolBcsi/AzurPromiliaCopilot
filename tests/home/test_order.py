@@ -31,6 +31,19 @@ class TestOrderCards:
         # the title read as 良神石俑批量委托
         assert cards(main) == [(0, '尘石砖供应', 0, 70), (1, '狼神石俑批量委托', 0, 20), (2, '月麻布订单', 1, 17)]
 
+    @image('home/order_none.webp')
+    def test_refresh_icons(self, main: Home):
+        # each whole card has its refresh icon 92 px right of and 114 px above its label; 总刷新次数: 6
+        from assets.home.order.asset import ORDER_REFRESH
+        from tasks.home.order import ORDER_REFRESH_OFFSET
+        dx, dy = ORDER_REFRESH_OFFSET
+        for x, y, *_ in main.order_cards():
+            icons = main.match_multi(ORDER_REFRESH, search=(x + dx - 25, y + dy - 25, x + dx + 25, y + dy + 25))
+            assert len(icons) == 1
+            cx, cy = icons[0].area[0] + 12, icons[0].area[1] + 12
+            assert abs(cx - x - dx) <= 3 and abs(cy - y - dy) <= 3
+        assert main.order_refresh_left() == 6
+
     @image('home/order_ready_counter.webp')
     def test_ready_counter(self, main: Home):
         # "7/7" of a card ready to submit read as "717", the need comes from the order

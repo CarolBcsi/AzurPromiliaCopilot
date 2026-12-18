@@ -2,8 +2,8 @@ from .classes import EggHatch
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 苗鸡蛋
 EggHatch_20004001 = EggHatch(
@@ -753,132 +753,132 @@ EggHatch_30202009 = EggHatch(
     species=(),
     sure=False,
 )
-# 闪耀的奇波蛋·火
+# 灼华之蛋
 EggHatch_40003001 = EggHatch(
     id=40003001,
     name='EggHatch_40003001',
-    cn='闪耀的奇波蛋·火',
+    cn='灼华之蛋',
     en='',
     jp='灼華のタマゴ',
     egg=40003001,
     species=(500609,),
     sure=False,
 )
-# 奇特的奇波蛋·火
+# 炽炎之蛋
 EggHatch_40003002 = EggHatch(
     id=40003002,
     name='EggHatch_40003002',
-    cn='奇特的奇波蛋·火',
+    cn='炽炎之蛋',
     en='',
     jp='熾炎のタマゴ',
     egg=40003002,
     species=(500764,),
     sure=False,
 )
-# 闪耀的奇波蛋·水
+# 宝蓝之蛋
 EggHatch_40003003 = EggHatch(
     id=40003003,
     name='EggHatch_40003003',
-    cn='闪耀的奇波蛋·水',
+    cn='宝蓝之蛋',
     en='',
     jp='宝藍のタマゴ',
     egg=40003003,
     species=(500110,),
     sure=False,
 )
-# 闪耀的奇波蛋·冰
+# 绒雪之蛋
 EggHatch_40003004 = EggHatch(
     id=40003004,
     name='EggHatch_40003004',
-    cn='闪耀的奇波蛋·冰',
+    cn='绒雪之蛋',
     en='',
     jp='綿雪のタマゴ',
     egg=40003004,
     species=(500079,),
     sure=False,
 )
-# 闪耀的奇波蛋·风
+# 风翼之蛋
 EggHatch_40003005 = EggHatch(
     id=40003005,
     name='EggHatch_40003005',
-    cn='闪耀的奇波蛋·风',
+    cn='风翼之蛋',
     en='',
     jp='風翼のタマゴ',
     egg=40003005,
     species=(500054,),
     sure=False,
 )
-# 闪耀的奇波蛋·雷
+# 雷光之蛋
 EggHatch_40003006 = EggHatch(
     id=40003006,
     name='EggHatch_40003006',
-    cn='闪耀的奇波蛋·雷',
+    cn='雷光之蛋',
     en='',
     jp='雷光のタマゴ',
     egg=40003006,
     species=(500069,),
     sure=False,
 )
-# 闪耀的奇波蛋·火
+# 光滑的灼华之蛋
 EggHatch_40003007 = EggHatch(
     id=40003007,
     name='EggHatch_40003007',
-    cn='闪耀的奇波蛋·火',
+    cn='光滑的灼华之蛋',
     en='',
     jp='つやめく灼華のタマゴ',
     egg=40003007,
     species=(500609,),
     sure=False,
 )
-# 奇特的奇波蛋·火
+# 光滑的炽炎之蛋
 EggHatch_40003008 = EggHatch(
     id=40003008,
     name='EggHatch_40003008',
-    cn='奇特的奇波蛋·火',
+    cn='光滑的炽炎之蛋',
     en='',
     jp='つやめく熾炎のタマゴ',
     egg=40003008,
     species=(500764,),
     sure=False,
 )
-# 闪耀的奇波蛋·水
+# 光滑的宝蓝之蛋
 EggHatch_40003009 = EggHatch(
     id=40003009,
     name='EggHatch_40003009',
-    cn='闪耀的奇波蛋·水',
+    cn='光滑的宝蓝之蛋',
     en='',
     jp='つやめく宝藍のタマゴ',
     egg=40003009,
     species=(500110,),
     sure=False,
 )
-# 闪耀的奇波蛋·冰
+# 光滑的绒雪之蛋
 EggHatch_40003010 = EggHatch(
     id=40003010,
     name='EggHatch_40003010',
-    cn='闪耀的奇波蛋·冰',
+    cn='光滑的绒雪之蛋',
     en='',
     jp='つやめく綿雪のタマゴ',
     egg=40003010,
     species=(500079,),
     sure=False,
 )
-# 闪耀的奇波蛋·风
+# 光滑的风翼之蛋
 EggHatch_40003011 = EggHatch(
     id=40003011,
     name='EggHatch_40003011',
-    cn='闪耀的奇波蛋·风',
+    cn='光滑的风翼之蛋',
     en='',
     jp='つやめく風翼のタマゴ',
     egg=40003011,
     species=(500054,),
     sure=False,
 )
-# 闪耀的奇波蛋·雷
+# 光滑的雷光之蛋
 EggHatch_40003012 = EggHatch(
     id=40003012,
     name='EggHatch_40003012',
-    cn='闪耀的奇波蛋·雷',
+    cn='光滑的雷光之蛋',
     en='',
     jp='つやめく雷光のタマゴ',
     egg=40003012,
@@ -1028,11 +1028,11 @@ EggHatch_50001201 = EggHatch(
     species=(500609, 500764, 500110, 500079, 500054, 500069),
     sure=True,
 )
-# 冰鳞之蛋
+# 光滑的冰鳞之蛋
 EggHatch_50003001 = EggHatch(
     id=50003001,
     name='EggHatch_50003001',
-    cn='冰鳞之蛋',
+    cn='光滑的冰鳞之蛋',
     en='',
     jp='つやめく氷鱗のタマゴ',
     egg=50003001,

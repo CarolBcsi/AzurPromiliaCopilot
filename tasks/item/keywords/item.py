@@ -2,9 +2,45 @@ from .classes import Item
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
+# 启程行箧·轻装
+Item_9000 = Item(
+    id=9000,
+    name='Item_9000',
+    cn='启程行箧·轻装',
+    en='',
+    jp='旅立ちのトランク・軽装',
+    quality=4,
+    type=7,
+    icon='UI/Icon/Item/tex_icon_item_activity_gift_001.png',
+    icon_file='assets/item/icons/2168217465113ca6.webp',
+)
+# 每日惊喜盒子
+Item_9001 = Item(
+    id=9001,
+    name='Item_9001',
+    cn='每日惊喜盒子',
+    en='',
+    jp='デイリーサプライズボックス',
+    quality=3,
+    type=5,
+    icon='UI/Icon/Item/tex_icon_item_activity_gift_010.png',
+    icon_file='assets/item/icons/8180cdf3d625e24c.webp',
+)
+# 翼人的礼物盒
+Item_9191 = Item(
+    id=9191,
+    name='Item_9191',
+    cn='翼人的礼物盒',
+    en='',
+    jp='翼人の贈りもの',
+    quality=3,
+    type=7,
+    icon='UI/Icon/Item/tex_icon_item_randomhomematerials.png',
+    icon_file='assets/item/icons/e3cd4d52f7c1ad7e.webp',
+)
 # 原初水滴
 Item_100000 = Item(
     id=100000,
@@ -3785,6 +3821,42 @@ Item_1520005 = Item(
     icon='UI/Icon/Item/tex_icon_item_universalbox03.png',
     icon_file='assets/item/icons/dc14836a86c1649a.webp',
 )
+# 基础装备礼包
+Item_1520011 = Item(
+    id=1520011,
+    name='Item_1520011',
+    cn='基础装备礼包',
+    en='',
+    jp='基本装備パック',
+    quality=1,
+    type=7,
+    icon='UI/Icon/Item/tex_icon_item_universalbox02.png',
+    icon_file='assets/item/icons/6e7fb60f40714667.webp',
+)
+# 可靠装备礼包
+Item_1520012 = Item(
+    id=1520012,
+    name='Item_1520012',
+    cn='可靠装备礼包',
+    en='',
+    jp='信頼の装備パック',
+    quality=2,
+    type=7,
+    icon='UI/Icon/Item/tex_icon_item_universalbox02.png',
+    icon_file='assets/item/icons/6e7fb60f40714667.webp',
+)
+# 清光灵粹礼盒
+Item_1520013 = Item(
+    id=1520013,
+    name='Item_1520013',
+    cn='清光灵粹礼盒',
+    en='',
+    jp='清光の霊精ボックス',
+    quality=4,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_universalbox04.png',
+    icon_file='assets/item/icons/d0f1db252073f516.webp',
+)
 # 中级首领星赐秘礼
 Item_1520032 = Item(
     id=1520032,
@@ -3808,6 +3880,66 @@ Item_1520033 = Item(
     type=6,
     icon='UI/Icon/Item/tex_icon_item_universalbox03.png',
     icon_file='assets/item/icons/dc14836a86c1649a.webp',
+)
+# 行商礼包
+Item_1520101 = Item(
+    id=1520101,
+    name='Item_1520101',
+    cn='行商礼包',
+    en='',
+    jp='行商パック',
+    quality=4,
+    type=5,
+    icon='UI/Icon/Item/tex_icon_item_exchange_randmonbox_04.png',
+    icon_file='assets/item/icons/d13e49a8a05d7be3.webp',
+)
+# 特别记忆礼盒
+Item_1520900 = Item(
+    id=1520900,
+    name='Item_1520900',
+    cn='特别记忆礼盒',
+    en='',
+    jp='特別記憶ギフトボックス',
+    quality=4,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_battlepass_soulessencecard01.png',
+    icon_file='assets/item/icons/095856ddad5955c2.webp',
+)
+# 时光留驻之约
+Item_1520901 = Item(
+    id=1520901,
+    name='Item_1520901',
+    cn='时光留驻之约',
+    en='',
+    jp='時を紡ぐ誓い',
+    quality=4,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_journey_soulessencecard01.png',
+    icon_file='assets/item/icons/27793103e8f44d1c.webp',
+)
+# 旅伴邀约·星冕
+Item_1520902 = Item(
+    id=1520902,
+    name='Item_1520902',
+    cn='旅伴邀约·星冕',
+    en='',
+    jp='旅仲間の誘い・星冠',
+    quality=4,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_selected_srhero01.png',
+    icon_file='assets/item/icons/a9c725ef61418f20.webp',
+)
+# 旅伴邀约·星辉
+Item_1520903 = Item(
+    id=1520903,
+    name='Item_1520903',
+    cn='旅伴邀约·星辉',
+    en='',
+    jp='旅仲間の誘い・星輝',
+    quality=4,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_selected_ssrhero01.png',
+    icon_file='assets/item/icons/7d570e266037428d.webp',
 )
 # 初始的星光·荧
 Item_1530001 = Item(
@@ -4780,6 +4912,30 @@ Item_1600035 = Item(
     type=401,
     icon='UI/Icon/Item/tex_icon_item_equipmentupgrade_0_5.png',
     icon_file='assets/item/icons/8d8be2109c698bfc.webp',
+)
+# 「长空协奏」自选箱
+Item_1600040 = Item(
+    id=1600040,
+    name='Item_1600040',
+    cn='「长空协奏」自选箱',
+    en='',
+    jp='『大空の調べ』セレクトボックス',
+    quality=4,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_equipbox_select_changkongxiezou001.png',
+    icon_file='assets/item/icons/84cb1ebae4a4ea57.webp',
+)
+# 「藏锋破势」自选箱
+Item_1600041 = Item(
+    id=1600041,
+    name='Item_1600041',
+    cn='「藏锋破势」自选箱',
+    en='',
+    jp='『秘刃の破勢』選択ボックス',
+    quality=4,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_equipbox_select_cangfengposhi001.png',
+    icon_file='assets/item/icons/320cd735acf83941.webp',
 )
 # 恒光之蛋·自选
 Item_1600050 = Item(
@@ -7396,6 +7552,18 @@ Item_2290008 = Item(
     type=503,
     icon='UI/Icon/Item/tex_icon_item_kiboecho_500544.png',
     icon_file='assets/item/icons/4ffe9b3e3296b73f.webp',
+)
+# 薄金鬼的回响
+Item_2290009 = Item(
+    id=2290009,
+    name='Item_2290009',
+    cn='薄金鬼的回响',
+    en='',
+    jp='薄金鬼の共鳴',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500639.png',
+    icon_file='assets/item/icons/9f714722ef0e07d3.webp',
 )
 # 小火球的回响
 Item_2290010 = Item(

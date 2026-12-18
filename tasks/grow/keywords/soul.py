@@ -2,8 +2,8 @@ from .classes import Soul
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
-# Data: ja-JP texts from client jp-android-1.0.0, resources 3421683.3421683.3421683.3421683
+# Data: client 1.0.1, resources 2868078.35089360.35102512.35102511.35102512
+# Data: ja-JP texts from client jp-android-1.0.0, resources 3510736.35107083.3510736.35107083
 
 # 汁石就是力量
 Soul_10001 = Soul(
@@ -401,6 +401,17 @@ Soul_10084 = Soul(
     profession=3,
     fodder_exp=2000,
 )
+# 庭有时雨
+Soul_10086 = Soul(
+    id=10086,
+    name='Soul_10086',
+    cn='庭有时雨',
+    en='',
+    jp='時雨降る庭',
+    rarity=3,
+    profession=1,
+    fodder_exp=2000,
+)
 # 陪伴
 Soul_10094 = Soul(
     id=10094,
@@ -544,6 +555,17 @@ Soul_10147 = Soul(
     profession=2,
     fodder_exp=0,
 )
+# 不思议集市
+Soul_10148 = Soul(
+    id=10148,
+    name='Soul_10148',
+    cn='不思议集市',
+    en='',
+    jp='ふしぎな妖ノ市',
+    rarity=3,
+    profession=1,
+    fodder_exp=0,
+)
 # 失控飞行
 Soul_10149 = Soul(
     id=10149,
@@ -576,6 +598,17 @@ Soul_10155 = Soul(
     rarity=3,
     profession=3,
     fodder_exp=2000,
+)
+# 斩尽妖影
+Soul_10164 = Soul(
+    id=10164,
+    name='Soul_10164',
+    cn='斩尽妖影',
+    en='',
+    jp='妖影斬り',
+    rarity=4,
+    profession=1,
+    fodder_exp=0,
 )
 # 攀高的幼崽
 Soul_10170 = Soul(

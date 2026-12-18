@@ -21,6 +21,16 @@ class Grow(a.GroupBase):
     UniReserve: e.Annotated[int, m.Meta(ge=0, le=99999999)] = 100000
 
 
+LITERAL_BagBox_Select = t.Literal['plan', 'never']
+
+
+class BagBox(a.GroupBase):
+    Random: bool = True
+    Select: LITERAL_BagBox_Select = 'never'
+    NextTeam: bool = True
+    RuneCraft: bool = True
+
+
 LITERAL_Planner_Mode = t.Literal['auto', 'custom']
 
 
@@ -31,10 +41,10 @@ class Planner(a.GroupBase):
 
 LITERAL_PlannerCharacter1_Character = t.Literal[
     'none', 'team1', 'team2', 'team3', 'avatar', 'CharacterKit_101003', 'CharacterKit_101007', 'CharacterKit_101008',
-    'CharacterKit_101010', 'CharacterKit_101014', 'CharacterKit_102001', 'CharacterKit_103002', 'CharacterKit_107001',
-    'CharacterKit_107002', 'CharacterKit_107003', 'CharacterKit_108001', 'CharacterKit_108002', 'CharacterKit_108003',
-    'CharacterKit_108005', 'CharacterKit_109001', 'CharacterKit_109002', 'CharacterKit_111001', 'CharacterKit_112001',
-    'CharacterKit_112002', 'CharacterKit_199003', 'CharacterKit_199008',
+    'CharacterKit_101010', 'CharacterKit_101014', 'CharacterKit_102001', 'CharacterKit_103002', 'CharacterKit_104001',
+    'CharacterKit_107001', 'CharacterKit_107002', 'CharacterKit_107003', 'CharacterKit_108001', 'CharacterKit_108002',
+    'CharacterKit_108003', 'CharacterKit_108005', 'CharacterKit_109001', 'CharacterKit_109002', 'CharacterKit_111001',
+    'CharacterKit_112001', 'CharacterKit_112002', 'CharacterKit_199003', 'CharacterKit_199008',
 ]
 
 
@@ -111,6 +121,15 @@ class PlanCharacter3(a.DashboardPlanner):
 class PlanCharacter4(a.DashboardPlanner):
     Value: a.T_INT_GE0 = 0
     Total: a.T_INT_GE0 = 0
+
+
+class KiboGrow(a.GroupBase):
+    Evolve: bool = True
+    Vein: bool = True
+    FactorFruit: bool = True
+    Mutation: bool = True
+    UniReserve: e.Annotated[int, m.Meta(ge=0, le=99999999)] = 200000
+    MutationBudget: e.Annotated[int, m.Meta(ge=0, le=100)] = 10
 
 
 class KiboPlanner(a.GroupBase):
@@ -268,3 +287,16 @@ class KiboPlannerSlot5(a.GroupBase):
     TargetPotential: e.Annotated[int, m.Meta(ge=0, le=9)] = 5
     TargetDna: t.Tuple[LITERAL_KiboPlannerSlot1_TargetDna, ...] = ()
     RouteSource: LITERAL_KiboPlannerSlot1_RouteSource = 'auto'
+
+
+class Affinity(a.GroupBase):
+    Buy: bool = True
+    WeeklySpend: e.Annotated[int, m.Meta(ge=0, le=9999999)] = 80000
+    CoinReserve: e.Annotated[int, m.Meta(ge=0, le=99999999)] = 100000
+
+
+LITERAL_AffinitySpent_ServerUpdate = t.Literal['weekday1-04:00']
+
+
+class AffinitySpent(a.DashboardAmount):
+    ServerUpdate: LITERAL_AffinitySpent_ServerUpdate = 'weekday1-04:00'

@@ -140,6 +140,16 @@ HomeForgedWeek:
       dt: static-hide
       value: "weekday1-04:00"
 
+# Orders submitted at the 订单看板 this week, for 完成5笔家园交易站订单 (weekly activity) and 完成8个家园交易站订单
+# (battle pass)
+HomeOrderWeek:
+  parent: DashboardAmount
+  dashboard_color: "#d6a64b"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
 # Kibo caught by KiboCatch, for the daily and the weekly target
 KiboCaughtToday:
   parent: DashboardAmount
@@ -177,6 +187,12 @@ KiboDuelWeek:
 KiboCodex:
   parent: DashboardDynamicTotal
   dashboard_color: "#7ec8e3"
+
+# Kibo in 奇波小屋 of all slots (game PET_BOX_NUM 20 boxes x PET_BOX_LIMIT 30), counted by KiboBox. Full stops
+# 星结 and the hatchery; APC never releases kibo, the player makes room
+KiboBoxFill:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#c79bd8"
 
 # 精致的贝壳, the currency of 特殊兑换 in 夏露露村, read at the shop
 KiboShell:

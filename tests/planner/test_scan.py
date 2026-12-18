@@ -47,6 +47,9 @@ class TestCharacterName:
         assert OCR_CHAR_NAME.format_result('') is None
         assert OCR_CHAR_NAME.has_text is False
         assert OCR_CHAR_NAME.format_result('涂山小玉').cn == '涂山小玉'
+        # 芃芃 in the name font, 12-18 live
+        assert OCR_CHAR_NAME.format_result('梵凡').cn == '芃芃'
+        assert OCR_CHAR_NAME.format_result('梵芃').cn == '芃芃'
 
 
 class TestStarAndGear:

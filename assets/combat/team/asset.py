@@ -64,5 +64,9 @@ SLOT_3 = Asset(
             area=(1223, 261, 1232, 272), color=(97, 100, 106)
             # source='~s1_switch1.webp'
         ),
+        Template(
+            lang='jp', area=(1222, 260, 1231, 271), color=(85, 87, 99)
+            # source='~kiboskill_5b_stage_hud_start.webp'
+        ),
     )
 )
