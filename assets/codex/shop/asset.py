@@ -15,6 +15,10 @@ SHOP_BUY = Asset(
             area=(1121, 648, 1197, 670), color=(199, 170, 88)
             # source='~shop_buy_selected.webp'
         ),
+        Template(
+            lang='jp', area=(1111, 647, 1204, 669), color=(208, 179, 93)
+            # source='~jp_world_shop_panel.webp'
+        ),
     )
 )
 # 特殊兑换 of 夏露露村's 村长, the title of the shop panel
