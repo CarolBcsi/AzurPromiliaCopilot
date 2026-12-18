@@ -191,7 +191,9 @@ FACTOR_QUOTE = re.compile(r'[「『\[](.+?)[」』\]]')
 
 def dna_by_name(text: str) -> Optional[KiboDna]:
     """A factor as the game writes it (好胜·优良, 伺机而动), OCR dots normalised."""
-    text = (text or '').strip().replace('.', '·').replace('・', '·').replace(' ', '')
+    text = (text or '').strip().replace(' ', '')
+    for dot in '.・-—':
+        text = text.replace(dot, '·')
     if not text:
         return None
     for dna in KiboDna.instances.values():

@@ -42,7 +42,7 @@ OCR_FEED_SCORE = Digit((942, 142, 1002, 164), name='OCR_FEED_SCORE')
 EVOLVE_BADGE = ClickButton((1212, 158, 1246, 194), name='EVOLVE_BADGE')
 # 奇波喂食: the factor chips under the radar, 2 columns, 3 rows on screen (the list scrolls past 6)
 FACTOR_CHIPS = tuple(
-    Ocr((x, y, x + 150, y + 22), name='OCR_FACTOR_CHIP')
+    Ocr((x, y, x + 170, y + 22), name='OCR_FACTOR_CHIP')
     for y in (534, 568, 602) for x in (835, 1070))
 FACTOR_LIST = ClickButton((790, 530, 1240, 620), name='FACTOR_LIST')
 # Tabs of 奇波喂食
@@ -75,7 +75,10 @@ OCR_MUTATION_FACTOR = Ocr((452, 364, 870, 394), name='OCR_MUTATION_FACTOR')
 
 def cjk(text):
     """Text of a label without the icons OCR reads around it: CJK and the dot of 好胜·优良."""
-    return ''.join(c for c in (text or '').replace('.', '·').replace('・', '·') if '一' <= c <= '鿿' or c == '·')
+    for dot in '.・-—一':
+        if dot != '一':
+            text = (text or '').replace(dot, '·')
+    return ''.join(c for c in (text or '') if '一' <= c <= '鿿' or c == '·')
 
 
 def leading_number(text):
@@ -109,12 +112,7 @@ class KiboGrow(GrowKibo):
         last, stable = None, Timer(0.6, count=2).start()
         species, level, score = None, 0, 0
         for _ in self.loop(timeout=8):
-            image = self.device.image
-            name = cjk(OCR_FEED_NAME.ocr_single_line(image))
-            species = species_by_name(name)
-            level = OCR_FEED_LEVEL.ocr_single_line(image)
-            score = OCR_FEED_SCORE.ocr_single_line(image)
-            now = (species, level, score)
+            species, level, score = now = self.feed_kibo_parse()
             if now != last:
                 last = now
                 stable.reset()
@@ -123,6 +121,15 @@ class KiboGrow(GrowKibo):
                 break
         logger.attr('Kibo', f'{species.cn if species else None} Lv{level} score {score}')
         return species, level, score
+
+    def feed_kibo_parse(self):
+        """
+        Returns:
+            tuple[KiboSpecies | None, int, int]: The kibo on the current screenshot, level, score
+        """
+        image = self.device.image
+        species = species_by_name(cjk(OCR_FEED_NAME.ocr_single_line(image)))
+        return species, OCR_FEED_LEVEL.ocr_single_line(image), OCR_FEED_SCORE.ocr_single_line(image)
 
     def factors_read(self):
         """
