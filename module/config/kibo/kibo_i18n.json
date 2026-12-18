@@ -845,6 +845,54 @@
       }
     }
   },
+  "KiboSkill": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波技能调查",
+        "help": "完成星临图志里各奇波的「累计释放主动战斗技能 3/10/15/25/50 次」调查任务（每个 10 点调查经验，调查等级奖励尤尼和源脉果），最后领取调查奖励。在日常委托「银光闪闪 I」里施放：进入关卡时每只奇波都已充能，各成员各放一次技能后从门退出，不领取宝箱，不消耗体力，也不碰深渊。先做最省次数的任务（第一档 3 次就有 10 点经验），奇波放在下面选的空编队里，只在施放时启用，结束后换回原来启用的编队；同一只奇波可以同时在多个编队里，你的编队不会变"
+      },
+      "en-US": {
+        "name": "Kibo skill survey",
+        "help": "Clears the 星临图志 survey tasks 'cast the kibo's active battle skill 3/10/15/25/50 times' of each kibo (10 survey exp each, the survey levels pay 尤尼 and 源脉果), then claims 调查奖励. Casts in the daily commission 银光闪闪 I: every kibo is charged when the stage starts, each member casts once and the door leaves it, the chest is never claimed, no stamina is spent and the abyss is not touched. The cheapest tasks go first (the first one is 3 casts for 10 exp). The kibo go on the empty preset chosen below, active only during the casts; the squad active before is made active again at the end. A kibo can be on several presets at once, your squads do not change"
+      }
+    },
+    "Preset": {
+      "zh-CN": {
+        "name": "使用的编队",
+        "help": "放施法奇波的编队，选一个你不用的空编队（1-4 号是你和编队配置用的）；空编队会自动填入等级最高的三名角色",
+        "option_i18n": {
+          "5": "第五小队",
+          "6": "第六小队",
+          "7": "第七小队",
+          "8": "第八小队",
+          "9": "第九小队",
+          "10": "第十小队"
+        }
+      },
+      "en-US": {
+        "name": "Preset",
+        "help": "The squad preset the casting kibo go on: pick an empty one you do not use (1-4 are yours and TeamSet's). An empty preset gets the three highest level characters",
+        "option_i18n": {
+          "5": "Squad 5",
+          "6": "Squad 6",
+          "7": "Squad 7",
+          "8": "Squad 8",
+          "9": "Squad 9",
+          "10": "Squad 10"
+        }
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "每日时长（分钟）",
+        "help": "每天最多花在施放、读图鉴和换奇波上的时间，一次进出关卡约 30-50 秒、3 次施放"
+      },
+      "en-US": {
+        "name": "Minutes a day",
+        "help": "Time a day for the casts, the codex reads and the kibo changes; one stage visit is about 30-50 s for 3 casts"
+      }
+    }
+  },
   "KiboCodexInfo": {
     "_info": {
       "zh-CN": {

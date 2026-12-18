@@ -73,6 +73,17 @@ KiboDuel:
       value: 3
       range: 0~21
 
+KiboSkill:
+  args:
+    # Squad preset the casting kibo go on, made active for the casts only. 1-4 are the player's and TeamSet's
+    Preset:
+      value: 10
+      option: [ 5, 6, 7, 8, 9, 10 ]
+    # Minutes a day
+    TimeLimit:
+      value: 20
+      range: 5~120
+
 # Weekly, Monday 04:00 server time
 SchedulerCodex:
   parent: SchedulerEnable

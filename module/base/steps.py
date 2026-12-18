@@ -187,6 +187,8 @@ STEPS = {
     'Kibo farm: {} ({}, family={}, target={})': (
         '刷奇波：{}（{}，家族 {}，目标 {}）', 'Kibo farm: {} ({}, family {}, target {})'),
     'Kibo codex read': ('读取奇波图鉴', 'Read the kibo codex'),
+    'KiboSkill casts': ('日常委托里施放奇波技能', 'Cast kibo skills in a daily commission'),
+    'KiboSkill squad back': ('换回原来启用的编队', 'Make the previous squad active again'),
     'Particle read': ('读取元素微粒', 'Read element particles'),
     'Particle camp {} at {}': ('元素微粒营地：{}（{}）', 'Particle camp: {} ({})'),
     'Stroll {}': ('逛街：{}', 'Stroll: {}'),

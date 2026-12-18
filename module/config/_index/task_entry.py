@@ -145,6 +145,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.kibo_planner.kibo_planner import KiboPlanner
         KiboPlanner(config=self.config, device=self.device).run()
 
+    def KiboSkill(self):
+        from tasks.kibo_skill.skill import KiboSkill
+        KiboSkill(config=self.config, device=self.device).run()
+
     def MainQuestClear(self):
         from tasks.dungeon.main_quest_clear import MainQuestClear
         MainQuestClear(config=self.config, device=self.device).run()

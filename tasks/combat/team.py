@@ -29,9 +29,11 @@ class CombatTeam(UI):
         """
         best, best_sim = None, similarity
         for slot, asset in digits.items():
-            sim = get_button(asset).match(self.device.image, similarity=0., search=area).similarity
-            if sim >= best_sim:
-                best, best_sim = slot, sim
+            # matched at the threshold: a digit with a template of each server language is tried with all of them
+            # (at similarity 0 the first one would answer alone)
+            result = get_button(asset).match(self.device.image, similarity=similarity, search=area)
+            if result.match and result.similarity >= best_sim:
+                best, best_sim = slot, result.similarity
         return best
 
     def team_side_slots(self):

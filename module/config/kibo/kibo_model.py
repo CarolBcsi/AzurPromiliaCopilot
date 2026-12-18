@@ -105,6 +105,14 @@ class KiboDuel(a.GroupBase):
     WeeklyTarget: e.Annotated[int, m.Meta(ge=0, le=21)] = 3
 
 
+LITERAL_KiboSkill_Preset = t.Literal[5, 6, 7, 8, 9, 10]
+
+
+class KiboSkill(a.GroupBase):
+    Preset: LITERAL_KiboSkill_Preset = 10
+    TimeLimit: e.Annotated[int, m.Meta(ge=5, le=120)] = 20
+
+
 LITERAL_SchedulerCodex_ServerUpdate = t.Literal['weekday1-04:00']
 
 

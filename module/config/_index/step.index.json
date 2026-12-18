@@ -640,6 +640,14 @@
       "zh-CN": "读取奇波图鉴",
       "en-US": "Read the kibo codex"
     },
+    "KiboSkill casts": {
+      "zh-CN": "日常委托里施放奇波技能",
+      "en-US": "Cast kibo skills in a daily commission"
+    },
+    "KiboSkill squad back": {
+      "zh-CN": "换回原来启用的编队",
+      "en-US": "Make the previous squad active again"
+    },
     "Particle read": {
       "zh-CN": "读取元素微粒",
       "en-US": "Read element particles"
