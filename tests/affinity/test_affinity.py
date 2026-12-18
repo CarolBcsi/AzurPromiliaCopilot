@@ -3,6 +3,8 @@ from alasio.testing.screenshot import image
 from assets.affinity.asset import (
     AFFINITY_CHECK, AFFINITY_REWARD, BOND_CHECK, GIFT_CONFIRM, GIFT_OPTION, GIFT_PANEL_CHECK)
 from assets.base.page.asset import MENU_BACK, MENU_CLOSE
+from assets.grow.character.asset import CHARACTER_CHECK
+from tasks.base.page import page_character
 from tasks.affinity.affinity import OCR_AFFINITY_EXP, OCR_GIFTS_LEFT, Affinity, card_quantity
 from tasks.affinity.plan import badge_exp
 
@@ -145,3 +147,82 @@ class TestRoster:
     def test_pengpeng(self, main: Affinity):
         # The name font of 芃芃 reads '梵凡' / '梵芃': she was taken for the avatar and skipped (12-18 live)
         assert main.character_name() == '芃芃'
+
+
+class TestJapanese:
+    """JP client (Yostar 1.0.0): 贈りもの, 贈りものだよ！, 今日プレゼントできる回数: 10/10, the same layout"""
+
+    @staticmethod
+    def jp():
+        from module.base.lang import set_game_lang
+        set_game_lang('jp')
+
+    @staticmethod
+    def cn():
+        from module.base.lang import set_game_lang
+        set_game_lang('cn')
+
+    @image('affinity/page_jp.webp')
+    def test_page(self, main: Affinity):
+        try:
+            self.jp()
+            assert main.match_white(AFFINITY_CHECK)
+            assert main.appear(GIFT_OPTION)
+            assert not main.is_gift_panel()
+            # メーツァ Lv7
+            assert exp_of(main) == 33003
+        finally:
+            self.cn()
+
+    @image('affinity/page_jp.webp')
+    def test_page_not_in_cn_mode(self, main: Affinity):
+        self.cn()
+        assert not main.match_white(AFFINITY_CHECK)
+        assert not main.appear(GIFT_OPTION)
+
+    @image('affinity/gift_panel_jp.webp')
+    def test_panel(self, main: Affinity):
+        try:
+            self.jp()
+            assert main.appear(GIFT_PANEL_CHECK)
+            assert main.is_gift_panel()
+            assert left_of(main) == (10, 0, 10)
+            assert cards_of(main) == [('皮革手帐本', 4, True), ('满盛果篮', 23, False), ('红宝虫手帕', 20, False)]
+        finally:
+            self.cn()
+
+    @image('affinity/jp_run_0005.webp')
+    def test_character_page(self, main: Affinity):
+        # 角色 over bright leaves: its title text, not the icon 赠礼 shares
+        try:
+            self.jp()
+            assert main.ui_get_current_page() == page_character
+            assert not main.match_white(AFFINITY_CHECK)
+        finally:
+            self.cn()
+
+    @image('affinity/jp_run_0018.webp')
+    def test_gift_page_is_not_character_page(self, main: Affinity):
+        # 12-18 JP live: after the reward claim the page was taken for 角色, the roster tapped on 贈りもの
+        try:
+            self.jp()
+            assert not main.appear(CHARACTER_CHECK)
+            assert main.match_white(AFFINITY_CHECK)
+            assert main.appear(GIFT_OPTION)
+        finally:
+            self.cn()
+
+    @image('affinity/page_reward_dot.webp')
+    def test_gift_page_is_not_character_page_cn(self, main: Affinity):
+        assert not main.appear(CHARACTER_CHECK)
+
+    @image('affinity/gift_counter_jp.webp')
+    def test_quantity_bar(self, main: Affinity):
+        try:
+            self.jp()
+            assert main.appear(GIFT_CONFIRM)
+            card = main.gift_cards_read()[0]
+            letter, _, _ = card_quantity(card.x)
+            assert letter.ocr_single_line(main.device.image) == 1
+        finally:
+            self.cn()

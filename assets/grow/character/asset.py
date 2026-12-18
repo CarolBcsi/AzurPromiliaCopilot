@@ -20,12 +20,24 @@ CHARACTER_CHECK = Asset(
             # source='~s02_avatar.webp'
         ),
         Template(
-            lang='jp', area=(38, 24, 72, 53), color=(125, 151, 145)
-            # source='~page_character.webp'
+            lang='jp', area=(78, 30, 182, 52), search=(60, 18, 200, 64), color=(166, 180, 162)
+            # source='~jp_aff_char_detail.webp'
         ),
         Template(
-            lang='jp', frame=2, area=(38, 24, 72, 53), color=(153, 154, 137)
-            # source='~jp_char2.webp'
+            lang='jp', frame=2, area=(78, 30, 182, 52), search=(60, 18, 200, 64), color=(162, 178, 163)
+            # source='~jp_aff_char_0004.webp'
+        ),
+        Template(
+            lang='jp', frame=3, area=(78, 30, 182, 52), search=(60, 18, 200, 64), color=(90, 121, 122)
+            # source='~jp_aff_char_0042.webp'
+        ),
+        Template(
+            lang='jp', frame=4, area=(78, 30, 182, 52), search=(60, 18, 200, 64), color=(151, 162, 149)
+            # source='~jp_aff_char_0005.webp'
+        ),
+        Template(
+            lang='jp', frame=5, area=(78, 30, 182, 52), search=(60, 18, 200, 64), color=(152, 160, 149)
+            # source='~jp_aff_char_0008.webp'
         ),
     )
 )
