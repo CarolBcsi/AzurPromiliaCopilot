@@ -37,6 +37,10 @@ DUEL_CENTER_CHECK = Asset(
             area=(80, 27, 205, 51), color=(173, 171, 190)
             # source='~c02_center.webp'
         ),
+        Template(
+            lang='jp', area=(79, 29, 289, 47), color=(171, 167, 187)
+            # source='~jp_duel_center.webp'
+        ),
     )
 )
 # Title 奇波对决 of the duel prep page and of its team editor
@@ -118,6 +122,10 @@ DUEL_FIRST = Asset(
             area=(590, 661, 690, 680), color=(122, 123, 125)
             # source='~b07_pre.webp'
         ),
+        Template(
+            lang='jp', area=(583, 661, 696, 680), color=(123, 125, 126)
+            # source='~jp_duel_first.webp'
+        ),
     )
 )
 # 是否放弃对决？ of the dialog the pause button opens
@@ -168,6 +176,10 @@ DUEL_GOTO_MAP = Asset(
             area=(1071, 565, 1189, 588), color=(173, 187, 213)
             # source='~c02_center.webp'
         ),
+        Template(
+            lang='jp', area=(1096, 562, 1189, 588), color=(156, 173, 205)
+            # source='~jp_duel_center.webp'
+        ),
     )
 )
 # Head of the white arrow of the guide over the card to drag
@@ -180,6 +192,10 @@ DUEL_GUIDE_ARROW = Asset(
             area=(393, 445, 414, 464), color=(202, 176, 159)
             # source='~g17_b5.webp'
         ),
+        Template(
+            frame=2, area=(454, 424, 475, 443), color=(214, 186, 165)
+            # source='~jp_duel_guide_drag.webp'
+        ),
     )
 )
 # 请拖拽奇波至部署区域进行奇波部署, the guide of a duel lesson asking to drag the card its arrow points at
@@ -190,6 +206,10 @@ DUEL_GUIDE_DRAG = Asset(
             area=(478, 166, 798, 190), color=(155, 178, 212)
             # source='~g17_b5.webp'
         ),
+        Template(
+            lang='jp', area=(407, 165, 864, 189), color=(135, 153, 180)
+            # source='~jp_duel_guide_drag.webp'
+        ),
     )
 )
 # 点击选择首发奇波, the guide of a duel lesson pointing at 选择首发奇波
@@ -199,6 +219,10 @@ DUEL_GUIDE_FIRST = Asset(
         Template(
             area=(576, 566, 704, 586), color=(209, 217, 228)
             # source='~g17_o06.webp'
+        ),
+        Template(
+            lang='jp', area=(527, 546, 752, 566), color=(190, 199, 209)
+            # source='~jp_duel_guide_first.webp'
         ),
     )
 )
@@ -225,6 +249,10 @@ DUEL_MAP_CHECK = Asset(
         Template(
             frame=2, area=(41, 24, 162, 50), color=(182, 188, 168)
             # source='~d2_now4.webp'
+        ),
+        Template(
+            lang='jp', area=(41, 26, 206, 52), color=(78, 120, 119)
+            # source='~jp_duel_map.webp'
         ),
     )
 )
@@ -312,6 +340,10 @@ DUEL_RETRY = Asset(
             area=(818, 568, 882, 585), color=(189, 162, 84)
             # source='~b05_result.webp'
         ),
+        Template(
+            lang='jp', area=(824, 567, 875, 585), color=(184, 157, 80)
+            # source='~jp_duel_defeat.webp'
+        ),
     )
 )
 # The + of an empty slot of the duel team in the editor
@@ -373,6 +405,7 @@ DUEL_VICTORY = Asset(
 # 退出挑战 of the victory page, back to the world
 DUEL_VICTORY_EXIT = Asset(
     path=_path_, name='DUEL_VICTORY_EXIT',
+    search=(900, 640, 1220, 700),
     template=lambda: (
         Template(
             area=(1088, 660, 1146, 678), color=(109, 110, 112)
@@ -381,6 +414,10 @@ DUEL_VICTORY_EXIT = Asset(
         Template(
             frame=2, area=(994, 660, 1052, 678), color=(135, 134, 137)
             # source='~g17_l1_done.webp'
+        ),
+        Template(
+            lang='jp', area=(972, 658, 1072, 678), color=(137, 136, 137)
+            # source='~jp_duel_victory.webp'
         ),
     )
 )
@@ -419,6 +456,10 @@ LESSON_ELEMENT = Asset(
             area=(426, 487, 487, 503), color=(186, 181, 173)
             # source='~g17_duel_tab.webp'
         ),
+        Template(
+            lang='jp', area=(426, 485, 484, 501), color=(200, 186, 178)
+            # source='~jp_training_kibo.webp'
+        ),
     )
 )
 # 入场技, name of the third duel lesson
@@ -429,6 +470,10 @@ LESSON_ENTRY = Asset(
         Template(
             area=(575, 487, 622, 503), color=(196, 192, 185)
             # source='~g17_duel_tab.webp'
+        ),
+        Template(
+            lang='jp', area=(562, 485, 630, 502), color=(209, 199, 191)
+            # source='~jp_training_kibo.webp'
         ),
     )
 )
@@ -441,6 +486,10 @@ LESSON_RESONANCE = Asset(
             area=(711, 487, 774, 503), color=(189, 184, 178)
             # source='~g17_duel_tab.webp'
         ),
+        Template(
+            lang='jp', area=(712, 485, 768, 501), color=(196, 183, 174)
+            # source='~jp_training_kibo.webp'
+        ),
     )
 )
 # 奇波定位, name of the first duel lesson of 入门训练
@@ -452,6 +501,10 @@ LESSON_ROLE = Asset(
             area=(283, 487, 344, 503), color=(190, 186, 179)
             # source='~g17_duel_tab.webp'
         ),
+        Template(
+            lang='jp', area=(270, 485, 350, 501), color=(218, 210, 201)
+            # source='~jp_training_kibo.webp'
+        ),
     )
 )
 # 奇波对决训练, the tab of 入门训练 with the 4 duel lessons
@@ -461,6 +514,10 @@ LESSON_TAB = Asset(
         Template(
             area=(876, 669, 992, 689), color=(189, 189, 181)
             # source='~g17_train.webp'
+        ),
+        Template(
+            lang='jp', area=(872, 666, 992, 689), color=(217, 217, 210)
+            # source='~jp_training_hero.webp'
         ),
     )
 )

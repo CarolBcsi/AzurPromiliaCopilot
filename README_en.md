@@ -67,6 +67,7 @@ APC starts the game, restarts it after the 04:00 reset to claim the monthly card
 - **Team setup**: builds two teams from the characters you own and picks a kibo for each character.
 - **Game settings calibration, device check**: sets the game settings in one click, checks the connection, resolution and screenshot speed, and tells you what to fix.
 - **Map sweep**: rides across the maps, records chests and looks for shiny kibo.
+- **Now running**: above the log, the overview shows the running task, its current step and what comes next.
 
 Runs on: Android emulators / phones (ADB), or emulator-free web cloud gaming and Bilibili cloud gaming; desktop apps for Windows / macOS / Linux, web mode and Docker.
 

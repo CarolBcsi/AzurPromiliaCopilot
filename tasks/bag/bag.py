@@ -67,6 +67,8 @@ OCR_BOX_QUANTITY = Digit((700, 540, 910, 566), name='OCR_BOX_QUANTITY')
 OCR_BOX_PICKED = DigitCounter((1100, 162, 1168, 190), name='OCR_BOX_PICKED')
 BOX_PLUS = ClickButton((979, 541, 1003, 565), name='BOX_PLUS')
 BOX_MINUS = ClickButton((596, 541, 620, 565), name='BOX_MINUS')
+# MAX of the quantity bar of a random box on 礼包兑换 (MIN − n + MAX, JP 12-18: 未開封の貴重な記憶)
+BOX_MAX = ClickButton((1013, 541, 1037, 565), name='BOX_MAX')
 # The use dialog of an item (tasks/combat/potion.py): MAX right of +, the button under the quantity is 打开 here
 USE_MAX = ClickButton((816, 468, 840, 492), name='USE_MAX')
 USE_OPEN = ClickButton((872, 460, 1085, 500), name='USE_OPEN')
@@ -483,6 +485,57 @@ class BagBox(Planner):
                 continue
         return quantity
 
+    def box_random_exchange(self, choice, count):
+        """
+        A random box that opens on 礼包兑换 (JP 12-18: 未開封の貴重な記憶 on パック交換, 以下の報酬の中からランダムで
+        1つ獲得, no option to pick): the quantity, then 兑换.
+
+        Args:
+            choice (Choice):
+            count (int): Boxes to open, the exchange takes 10 at most (JP 12-18)
+
+        Returns:
+            int: Boxes opened
+
+        Pages:
+            in: BOX_EXCHANGE_CHECK of the choice's box
+            out: page_bag
+        """
+        self.wait_until_stable(OCR_BOX_TITLE_AREA)
+        title = OCR_BOX_TITLE.ocr_single_line(self.device.image)
+        if box_of(title, [choice.box]) != choice.box:
+            logger.warning(f'礼包兑换 of {title!r}, not {choice.box.cn}')
+            self.box_select_close()
+            return 0
+        maxed = False
+        for _ in self.loop(timeout=10):
+            quantity = OCR_BOX_QUANTITY.ocr_single_line(self.device.image)
+            # MAX stops at the most an exchange takes
+            if quantity >= count or (maxed and quantity > 1):
+                break
+            if self.click_interval(BOX_MAX, interval=2):
+                maxed = True
+        quantity = OCR_BOX_QUANTITY.ocr_single_line(self.device.image)
+        if quantity > count:
+            self.ui_ensure_index(count, letter=OCR_BOX_QUANTITY, next_button=BOX_PLUS, prev_button=BOX_MINUS,
+                                 skip_first_screenshot=True)
+            quantity = OCR_BOX_QUANTITY.ocr_single_line(self.device.image)
+        if not 0 < quantity <= count:
+            logger.warning(f'Quantity {quantity} of {count}, open nothing')
+            self.box_select_close()
+            return 0
+        logger.info(f'Open {choice.box.cn} x{quantity} on 礼包兑换')
+        done = False
+        for _ in self.loop(timeout=30):
+            if self.handle_reward():
+                done = True
+                continue
+            if done and self.ui_page_appear(page_bag):
+                break
+            if self.appear_then_click(BOX_EXCHANGE_CONFIRM, interval=3):
+                continue
+        return quantity
+
     def box_select_close(self):
         for _ in self.loop(timeout=15):
             if self.ui_page_appear(page_bag):
@@ -553,6 +606,14 @@ class BagBox(Planner):
         state = self.box_enter(choice.box)
         if state == 'select':
             if choice.item is None:
+                if choice.box.kind == 'random':
+                    # at most 10 an exchange: entered again for the rest
+                    opened = 0
+                    while 1:
+                        done = self.box_random_exchange(choice, choice.count - opened)
+                        opened += done
+                        if not done or opened >= choice.count or self.box_enter(choice.box) != 'select':
+                            return opened
                 self.box_select_close()
                 return 0
             return self.box_select(choice)

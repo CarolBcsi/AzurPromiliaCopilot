@@ -1,0 +1,59 @@
+import pytest
+from alasio.testing.screenshot import image
+
+from assets.base.page.asset import MENU_BACK
+from assets.kiboduel.asset import (
+    DUEL_CENTER_CHECK, DUEL_DEFEAT, DUEL_FIRST, DUEL_GOTO_MAP, DUEL_MAP_CHECK, DUEL_RETRY)
+from tasks.base.page import page_duel_center, page_duel_map
+from tasks.kiboduel.kiboduel import KiboDuel
+from tests.jp_util import jp, jp_only
+
+pytestmark = pytest.mark.usefixtures(jp.__name__)
+
+
+class TestDuelJP:
+    @image('kiboduel/jp_duel_center.webp')
+    def test_center(self, main: KiboDuel):
+        # キボファイトセンター with おすすめ (JP 12-18)
+        assert jp_only(main, DUEL_CENTER_CHECK, DUEL_GOTO_MAP)
+        assert main.ui_page_appear(page_duel_center)
+
+    @image('kiboduel/jp_duel_map.webp')
+    def test_map(self, main: KiboDuel):
+        # キボファイト with the panel of ララカ open: the return arrow is hidden while a duelist is selected
+        assert jp_only(main, DUEL_MAP_CHECK)
+        assert main.ui_page_appear(page_duel_map)
+        assert not main.appear(MENU_BACK)
+
+    @image('kiboduel/jp_duel_first.webp')
+    def test_first(self, main: KiboDuel):
+        # 先発キボを選択
+        assert jp_only(main, DUEL_FIRST)
+
+    @image('kiboduel/jp_duel_defeat.webp')
+    def test_defeat(self, main: KiboDuel):
+        # DUEL DEFEAT, 挑戦を終了 / 再挑戦
+        assert main.appear(DUEL_DEFEAT)
+        assert jp_only(main, DUEL_RETRY)
+
+    @image('kiboduel/jp_duel_guide_first.webp')
+    def test_guide_first(self, main: KiboDuel):
+        # a duel lesson: 先発キボを選択を押してください over 先発キボを選択
+        from assets.kiboduel.asset import DUEL_GUIDE_FIRST
+        assert jp_only(main, DUEL_GUIDE_FIRST)
+        assert main.appear(DUEL_FIRST)
+
+    @image('kiboduel/jp_duel_victory.webp')
+    def test_victory(self, main: KiboDuel):
+        # DUEL VICTORY of a lesson, 挑戦を終了
+        from assets.kiboduel.asset import DUEL_VICTORY, DUEL_VICTORY_EXIT
+        assert main.appear(DUEL_VICTORY)
+        assert jp_only(main, DUEL_VICTORY_EXIT)
+
+    @image('kiboduel/jp_duel_guide_drag.webp')
+    def test_guide_drag(self, main: KiboDuel):
+        # キボをドラッグして配置エリアに配置してください, the arrow over カメレウス
+        from assets.kiboduel.asset import DUEL_GUIDE_ARROW, DUEL_GUIDE_DRAG
+        assert jp_only(main, DUEL_GUIDE_DRAG)
+        arrows = main.match_multi(DUEL_GUIDE_ARROW, search=None)
+        assert arrows and abs(arrows[0].area[0] - 454) < 10

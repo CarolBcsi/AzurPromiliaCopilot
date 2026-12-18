@@ -16,6 +16,31 @@ LOGIN_AGE_RATING = Asset(
         ),
     )
 )
+# A download of the resource update failed: 部分文件下载失败 / 一部ファイルのダウンロードに失敗しました, 重试 / 再試行
+LOGIN_DOWNLOAD_FAILED = Asset(
+    path=_path_, name='LOGIN_DOWNLOAD_FAILED',
+    search=(240, 330, 1040, 400),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            lang='jp', area=(575, 355, 741, 378), color=(208, 209, 210)
+            # source='~jp_login_dl_fail.webp'
+        ),
+    )
+)
+# 重试 / 再試行 of the download failure dialog
+LOGIN_DOWNLOAD_RETRY = Asset(
+    path=_path_, name='LOGIN_DOWNLOAD_RETRY',
+    search=(780, 430, 1020, 500),
+    button=(792, 452, 998, 485),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            lang='jp', area=(805, 457, 985, 481), color=(58, 61, 65)
+            # source='~jp_login_dl_fail.webp'
+        ),
+    )
+)
 # Title page: the start label over an animated bright scene
 LOGIN_START = Asset(
     path=_path_, name='LOGIN_START',
@@ -42,6 +67,10 @@ LOGIN_UPDATE_CHECK = Asset(
             area=(515, 355, 580, 378), color=(185, 187, 189)
             # source='~resource_update.webp'
         ),
+        Template(
+            lang='jp', area=(464, 355, 616, 378), color=(214, 214, 215)
+            # source='~jp_login_update.webp'
+        ),
     )
 )
 # 确定 of the resource update dialog
@@ -54,6 +83,10 @@ LOGIN_UPDATE_CONFIRM = Asset(
         Template(
             area=(805, 457, 985, 481), color=(55, 59, 62)
             # source='~resource_update.webp'
+        ),
+        Template(
+            lang='jp', area=(805, 457, 985, 481), color=(55, 58, 62)
+            # source='~jp_login_update.webp'
         ),
     )
 )

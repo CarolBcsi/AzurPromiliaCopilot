@@ -21,6 +21,7 @@ from assets.combat.finish.asset import DEFEAT_CHECK
 from assets.training.asset import (
     TRAINING_CARD_CLEAR, TRAINING_GO, TRAINING_HERO_CLEAR, TRAINING_START, TRAINING_TAB_BATTLE, TRAINING_TAB_HERO)
 from module.base.button import ClickButton, get_button
+from module.base.lang import game_lang
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
@@ -68,6 +69,21 @@ LESSON_MAX = 600
 FAIL_DAYS = 7
 
 
+# Kanji the OCR reads for the katakana they look like, on the JP client (回避力ウン for 回避カウンター, live 12-18)
+KANA_LOOKALIKE = str.maketrans({'力': 'カ', '夕': 'タ', '口': 'ロ', '工': 'エ', '二': 'ニ', '八': 'ハ', '卜': 'ト'})
+
+
+def lesson_text(text):
+    """
+    Returns:
+        str: A name read off a card, normalized, look-alike kanji made katakana on the JP client
+    """
+    text = normalize(text)
+    if game_lang() == 'jp':
+        text = text.translate(KANA_LOOKALIKE)
+    return text
+
+
 def match_hero_name(text, candidates):
     """
     Args:
@@ -77,12 +93,12 @@ def match_hero_name(text, candidates):
     Returns:
         TrainingLesson | None: The lesson of the most alike name, at least 2/3 of it alike
     """
-    text = normalize(text)
+    text = lesson_text(text)
     if len(text) < 2:
         return None
     best, best_ratio = None, 0.
     for lesson in candidates:
-        ratio = SequenceMatcher(None, text, normalize(lesson.cn)).ratio()
+        ratio = SequenceMatcher(None, text, normalize(lesson.text(game_lang()))).ratio()
         if ratio > best_ratio:
             best, best_ratio = lesson, ratio
     return best if best_ratio >= HERO_NAME_RATIO else None
@@ -139,7 +155,7 @@ class TrainingFight(ObjectiveFight, Combat):
         if self.handle_guide_card():
             return True
         # 结束教程 at the end asks 确定退出副本? (live 12-17), the lesson is finished by then
-        if self.objective is not None and '完成教程' in self.objective.text and self.handle_popup_confirm():
+        if self.objective is not None and '完成教程' in self.objective.words and self.handle_popup_confirm():
             logger.info('Lesson finished, leave it')
             return True
         return False
@@ -215,11 +231,11 @@ class Training(TrainingFight):
         # A long name takes two lines on its card (入场技 / ·/留场技·): a line that is a part of one name is that card,
         # its first line is the one kept
         for result in sorted(OCR_LESSON_NAMES.detect_and_ocr(self.device.image), key=lambda r: r.box[1]):
-            text = normalize(result.ocr_text)
+            text = lesson_text(result.ocr_text)
             if len(text) < 2:
                 continue
             for lesson in candidates:
-                if lesson in out or text not in normalize(lesson.cn):
+                if lesson in out or text not in normalize(lesson.text(game_lang())):
                     continue
                 x1, y1, x2, y2 = result.box
                 cx, cy = (x1 + x2) // 2, (y1 + y2) // 2 + CARD_DY

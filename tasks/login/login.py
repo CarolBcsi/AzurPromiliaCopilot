@@ -2,7 +2,9 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.login.asset import LOGIN_AGE_RATING, LOGIN_START, LOGIN_UPDATE_CHECK, LOGIN_UPDATE_CONFIRM
+from assets.login.asset import (
+    LOGIN_AGE_RATING, LOGIN_DOWNLOAD_FAILED, LOGIN_DOWNLOAD_RETRY, LOGIN_START, LOGIN_UPDATE_CHECK,
+    LOGIN_UPDATE_CONFIRM)
 from module.base.button import ClickButton
 from module.exception import GameNotRunningError, RequestHumanTakeover
 from module.ocr.ocr import Ocr
@@ -355,6 +357,10 @@ class Login(UI):
             # merge of the resources follow on the title artwork, then the login goes on as usual
             if self.appear(LOGIN_UPDATE_CHECK) and self.appear_then_click(LOGIN_UPDATE_CONFIRM, interval=5):
                 logger.info('Game resource update, download it')
+                continue
+            # A download of the update that failed (JP 12-18: 一部ファイルのダウンロードに失敗しました, 終了 / 再試行)
+            if self.appear(LOGIN_DOWNLOAD_FAILED) and self.appear_then_click(LOGIN_DOWNLOAD_RETRY, interval=5):
+                logger.warning('Resource download failed, retry')
                 continue
             if update_timer.reached():
                 update_timer.reset()

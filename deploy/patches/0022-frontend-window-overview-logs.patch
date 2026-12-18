@@ -1,0 +1,387 @@
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
+index a8bb52b..f09eff8 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
+@@ -1,15 +1,17 @@
+ <script lang="ts">
++  import { tick, untrack } from "svelte";
++  import { toast } from "svelte-sonner";
+   import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
+   import Check from "@lucide/svelte/icons/check";
+   import Copy from "@lucide/svelte/icons/copy";
+   import Search from "@lucide/svelte/icons/search";
+   import WrapText from "@lucide/svelte/icons/wrap-text";
+   import X from "@lucide/svelte/icons/x";
+-  import { toast } from "svelte-sonner";
+   import Button from "$lib/components/ui/button/button.svelte";
+   import { ScrollArea } from "$lib/components/ui/scroll-area";
+   import { t } from "$lib/i18n";
+   import { fullTime } from "$lib/use/clock.svelte";
++  import { screen } from "$lib/use/screen.svelte";
+   import { cn } from "$lib/utils";
+   import LogData from "./LogData.svelte";
+   import type { LogDataProps } from "./types";
+@@ -28,14 +30,16 @@
+   let searchQuery = $state("");
+   let showSearch = $state(false);
+   let wrapRaw = $state(false);
+-  let autoFollow = $state(true);
++  let content: HTMLDivElement | null = $state(null);
+   let copied = $state(false);
+ 
+   const EDGE_GAP = 10;
+   let fitted = false;
+   let programmaticScroll = false;
+ 
+-  const allLogs = $derived(logData ?? []);
++  // Keep draining the WebSocket in the background without updating an invisible
++  // accessibility tree. A visible tab picks up the current buffer in one go.
++  const allLogs = $derived(screen.isHidden ? untrack(() => logData?.slice() ?? []) : (logData ?? []));
+   const normalizedQuery = $derived(searchQuery.trim().toLowerCase());
+ 
+   const warnCount = $derived(allLogs.filter((item) => item.l === "WARNING").length);
+@@ -63,6 +67,23 @@
+   const isEmpty = $derived(allLogs.length === 0);
+   const isFilteredEmpty = $derived(!isEmpty && filteredLogs.length === 0);
+ 
++  // Evicting the first of 500 mounted rows on every append is expensive in
++  // Windows Electron's accessibility tree. Only render a viewport plus a few
++  // rows on each side. Keep filtering and copying against the complete buffer.
++  const OVERSCAN = 6;
++  let pitch = $state(0);
++  // Bound the initial render too, before the line probe has been measured.
++  let capacity = $state(32);
++  let historyStart = $state.raw<LogDataProps | null>(null);
++  const lastStart = $derived(Math.max(0, filteredLogs.length - capacity));
++  const autoFollow = $derived(historyStart === null);
++  const start = $derived(
++    historyStart ? Math.max(0, Math.min(lastStart, filteredLogs.indexOf(historyStart))) : lastStart,
++  );
++  const rows = $derived(filteredLogs.slice(start, start + capacity));
++  const before = $derived(start * pitch);
++  const after = $derived((filteredLogs.length - start - rows.length) * pitch);
++
+   function scrollToEnd(view: HTMLDivElement) {
+     programmaticScroll = true;
+     view.scrollTop = Number.MAX_SAFE_INTEGER;
+@@ -78,7 +99,7 @@
+     if (!card || !probe) {
+       return;
+     }
+-    const pitch = probe.getBoundingClientRect().height;
++    pitch = probe.getBoundingClientRect().height;
+     if (!(pitch > 0)) {
+       return;
+     }
+@@ -88,6 +109,7 @@
+     if (!(room > 0)) {
+       return;
+     }
++    capacity = Math.max(1, Math.floor(room / pitch)) + 2 * OVERSCAN;
+     const rest = room >= pitch ? room % pitch : 0;
+     const gap = `${EDGE_GAP + rest / 2}px`;
+     if (card.style.paddingTop !== gap) {
+@@ -99,31 +121,15 @@
+     fitted = true;
+   }
+ 
+-  let scrollRAF: number | null = null;
+-  function scrollToBottom(force = false) {
+-    scrollRAF = null;
+-    if (!logContainer) {
+-      return;
+-    }
+-    if (!fitted) {
+-      fitLines();
+-    }
+-    if (force) {
+-      autoFollow = true;
+-    }
+-    if (force || autoFollow) {
++  $effect(() => {
++    if (screen.isHidden || !logContainer || !rows.length || !autoFollow) return;
++    if (!fitted) fitLines();
++    const frame = requestAnimationFrame(() => {
++      if (!logContainer || !autoFollow) return;
+       scrollToEnd(logContainer);
+-    }
+-    if (isInitial && allLogs.length > 0) {
+       isInitial = false;
+-    }
+-  }
+-
+-  $effect(() => {
+-    const length = filteredLogs.length;
+-    if (logContainer && scrollRAF === null && length > 0) {
+-      scrollRAF = requestAnimationFrame(() => scrollToBottom(false));
+-    }
++    });
++    return () => cancelAnimationFrame(frame);
+   });
+ 
+   $effect(() => {
+@@ -135,7 +141,7 @@
+     }
+     const observer = new ResizeObserver(() => {
+       fitLines();
+-      if (autoFollow) {
++      if (autoFollow && !screen.isHidden) {
+         scrollToEnd(view);
+       }
+     });
+@@ -144,13 +150,65 @@
+     return () => observer.disconnect();
+   });
+ 
++  function followLatest() {
++    historyStart = null;
++    if (logContainer) scrollToEnd(logContainer);
++  }
++
++  // Spacers estimate one line per unmounted entry. When a window moves,
++  // preserve the position of a shared row even if new rows wrap or include
++  // tracebacks. No per-row measurements are needed while following the tail.
++  // The rows of the last render: when the first row of the window rolls out
++  // of the 500 cached entries, the rest of the window is still in the list.
++  let shownRows: LogDataProps[] = [];
++  $effect(() => {
++    shownRows = rows;
++  });
++
++  $effect.pre(() => {
++    const view = logContainer;
++    const list = content;
++    if (!view || !list || !historyStart || screen.isHidden) return;
++    if (!filteredLogs.includes(historyStart)) {
++      // The head of a full buffer rolled over while reading the oldest entries:
++      // keep reading from the new first entry. A filter, reconnect or reset
++      // replaces the whole window: do not leave the viewport looking at spacer
++      // padding from the previous list.
++      const rolledOver = shownRows.some((row) => filteredLogs.includes(row));
++      historyStart = rolledOver || view.scrollTop <= OVERSCAN * pitch ? (filteredLogs[0] ?? null) : null;
++      return;
++    }
++    if (view.scrollTop === 0) return;
++    const top = view.getBoundingClientRect().top;
++    const anchor = Array.from(list.children).find((el) => el.getBoundingClientRect().bottom > top);
++    if (!anchor) return;
++    const oldTop = anchor.getBoundingClientRect().top;
++    tick().then(() => {
++      if (anchor.isConnected && !autoFollow) {
++        const delta = anchor.getBoundingClientRect().top - oldTop;
++        if (delta) view.scrollTop += delta;
++      }
++    });
++  });
++
+   $effect(() => {
+     const view = logContainer;
+     if (!view) return;
+     const handleScroll = () => {
+-      if (programmaticScroll || !fitted) return;
+-      const distFromBottom = view.scrollHeight - view.scrollTop - view.clientHeight;
+-      autoFollow = distFromBottom <= 24;
++      if (programmaticScroll || !fitted || !pitch || screen.isHidden) return;
++      const distance = view.scrollHeight - view.scrollTop - view.clientHeight;
++      if (distance <= 24) {
++        if (!autoFollow) followLatest();
++        return;
++      }
++
++      // Advance in small batches; a scrollbar jump can skip an entire window.
++      const up = (before - view.scrollTop) / pitch;
++      const down = (after - distance) / pitch;
++      let next = start;
++      if (up > -OVERSCAN / 2 && start > 0) next -= Math.ceil(up) + OVERSCAN;
++      else if (down > -OVERSCAN / 2 && after > 0) next += Math.ceil(down) + OVERSCAN;
++      historyStart = filteredLogs[Math.max(0, Math.min(lastStart, next))] ?? null;
+     };
+     view.addEventListener("scroll", handleScroll, { passive: true });
+     return () => view.removeEventListener("scroll", handleScroll);
+@@ -321,9 +379,19 @@
+       aria-hidden="true"
+       class="pointer-events-none invisible absolute top-0 left-0 font-mono text-xs leading-[1.125rem]">|</pre>
+     <ScrollArea class="h-full w-full" orientation="both" bind:viewportRef={logContainer}>
+-      <div data-slot="log-content" class={cn("flex flex-col", isInitial && allLogs.length > 0 && "invisible")}>
+-        {#each filteredLogs as log (log)}
+-          <LogData {...log} {wrapRaw} />
++      <div
++        bind:this={content}
++        data-slot="log-content"
++        role="list"
++        class={cn("flex flex-col", isInitial && allLogs.length > 0 && "invisible")}
++        style:padding-top="{before}px"
++        style:padding-bottom="{after}px"
++        style:overflow-anchor="none"
++      >
++        {#each rows as log, index (log)}
++          <div role="listitem" aria-posinset={start + index + 1} aria-setsize={filteredLogs.length}>
++            <LogData {...log} {wrapRaw} />
++          </div>
+         {/each}
+       </div>
+     </ScrollArea>
+@@ -340,7 +408,7 @@
+ 
+     {#if !autoFollow}
+       <Button
+-        onclick={() => scrollToBottom(true)}
++        onclick={followLatest}
+         class="absolute right-4 bottom-3 z-10 h-7 gap-1 rounded-full bg-popover/95 px-2.5 text-xs text-primary shadow-md backdrop-blur-sm"
+         size="sm"
+         variant="outline"
+@@ -350,7 +418,7 @@
+       </Button>
+     {:else}
+       <Button
+-        onclick={() => scrollToBottom(true)}
++        onclick={followLatest}
+         class="absolute top-3 right-4 z-10 bg-card opacity-0 transition-opacity group-hover:opacity-100"
+         size="icon-sm"
+         variant="outline"
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
+index 50f52db..09dc89c 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
+@@ -430,3 +430,141 @@ describe("TestLogFilteringAndWrap", () => {
+     expect(content().querySelector("pre")?.classList.contains("whitespace-pre-wrap")).toBe(true);
+   });
+ });
++
++describe("TestLogWindow", () => {
++  const history = () => mountLog(Array(500).fill(1));
++  const content = (target: HTMLElement) => target.querySelector<HTMLElement>('[data-slot="log-content"]')!;
++
++  async function scroll(target: HTMLElement, offset: number) {
++    const view = viewport(target);
++    view.scrollTop = offset;
++    view.dispatchEvent(new Event("scroll"));
++    await settle();
++  }
++
++  it("bounds mounted rows and follows the tail when the full buffer rolls over", async () => {
++    const { target, data, layout } = await history();
++    const list = content(target);
++    const view = viewport(target);
++    expect(list.children.length).toBeGreaterThanOrEqual(Math.floor(view.clientHeight / PITCH));
++    expect(list.children.length).toBeLessThan(64);
++    expect(list.lastElementChild?.getAttribute("aria-posinset")).toBe("500");
++    expect(list.lastElementChild?.getAttribute("aria-setsize")).toBe("500");
++    expect(list.textContent).not.toContain("line 0.0");
++    expect(list.textContent).toContain("line 499.0");
++
++    const firstFit = measurements;
++    data.shift();
++    data.push({ t: 500, l: "ERROR", m: "latest", e: "first\nsecond" });
++    layout.lines += 2;
++    await settle();
++    expect(list.textContent).toContain("latest");
++    expect(list.textContent).toContain("first\nsecond");
++    expect(view.scrollTop).toBe(view.scrollHeight - view.clientHeight);
++    expect(measurements).toBe(firstFit);
++  });
++
++  it("supports scrollbar jumps, reading history during appends and returning to live logs", async () => {
++    const { target, data } = await history();
++    const list = content(target);
++    await scroll(target, 0);
++    expect(list.textContent).toContain("line 0.0");
++    await scroll(target, 230 * PITCH);
++    expect(list.textContent).toContain("line 230.0");
++    data.shift();
++    data.push({ t: 500, l: "INFO", m: "new arrival" });
++    await settle();
++    expect(list.textContent).toContain("line 230.0");
++    expect(list.textContent).not.toContain("new arrival");
++
++    card(target).querySelector("button")!.click();
++    await settle();
++    expect(list.textContent).toContain("new arrival");
++    expect(viewport(target).scrollTop).toBe(viewport(target).scrollHeight - viewport(target).clientHeight);
++  });
++
++  it("keeps reading the oldest entries while the head of a full buffer rolls over", async () => {
++    // Review of PR #56: scrolled to ~10 lines below the top of a full buffer, the
++    // entry the window starts at rolls out after a few appends; that is not a
++    // reconnect, the view must stay where the user reads.
++    const { target, data } = await history();
++    const list = content(target);
++    const view = viewport(target);
++    await scroll(target, 0);
++    await scroll(target, 10 * PITCH);
++    expect(list.textContent).toContain("line 10.0");
++    for (let i = 0; i < 12; i++) {
++      data.shift();
++      data.push({ t: 500 + i, l: "INFO", m: `arrival ${i}` });
++      await settle();
++      expect(list.textContent).not.toContain("arrival");
++      expect(view.scrollTop).toBeLessThan(view.scrollHeight - view.clientHeight - 24);
++    }
++    // the oldest entries left are still on screen
++    expect(list.textContent).toContain("line 12.0");
++    // twelve rounds of layout: room for a loaded machine
++  }, 30_000);
++
++  it("does not leave an empty viewport when a reconnect replaces the history", async () => {
++    const { target, data } = await history();
++    await scroll(target, 250 * PITCH);
++    expect(content(target).textContent).toContain("line 250.0");
++    data.splice(0, data.length, ...makeLogs(Array(500).fill(1)));
++    await settle();
++    expect(content(target).textContent).toContain("line 499.0");
++    expect(viewport(target).scrollTop).toBe(viewport(target).scrollHeight - viewport(target).clientHeight);
++  });
++
++  it("updates the window size when the viewport changes", async () => {
++    const { target, layout } = await history();
++    const list = content(target);
++    const before = list.children.length;
++    layout.height += 10 * PITCH;
++    ResizeObserverStub.trigger();
++    await settle();
++    expect(list.children.length).toBe(before + 10);
++    expect(list.textContent).toContain("line 499.0");
++  });
++
++  it("searches and copies entries outside the mounted window", async () => {
++    const { target } = await history();
++    const writeText = vi.fn().mockResolvedValue(undefined);
++    vi.stubGlobal("navigator", { clipboard: { writeText } });
++    const copy = target.querySelector<HTMLButtonElement>('[data-slot="log-copy-btn"]')!;
++    copy.click();
++    await flushEffects();
++    const copied = writeText.mock.calls[0][0].split("\n");
++    expect(copied).toHaveLength(500);
++    expect(copied[0]).toContain("line 0.0");
++    expect(copied[499]).toContain("line 499.0");
++
++    target.querySelector<HTMLButtonElement>('[data-slot="log-search-toggle"]')!.click();
++    await flushEffects();
++    const input = target.querySelector<HTMLInputElement>('[data-slot="log-search-input"]')!;
++    input.value = "LINE 7.";
++    input.dispatchEvent(new Event("input", { bubbles: true }));
++    await settle();
++    expect(content(target).textContent).toContain("line 7.0");
++    expect(content(target).firstElementChild?.getAttribute("aria-setsize")).toBe("1");
++    copy.click();
++    expect(writeText.mock.calls[1][0]).toBe(copied[7]);
++  });
++
++  it("defers hidden updates and catches up when visible again", async () => {
++    const { target, data } = await history();
++    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
++    document.dispatchEvent(new Event("visibilitychange"));
++    await flushEffects();
++    const list = content(target);
++    const previous = list.textContent;
++    data.splice(0, 500, ...makeLogs([1]), { t: 501, l: "INFO", m: "back online" });
++    await settle();
++    const during = list.textContent;
++    hidden.mockReturnValue(false);
++    document.dispatchEvent(new Event("visibilitychange"));
++    await settle();
++    expect(during).toBe(previous);
++    expect(list.textContent).toContain("back online");
++    expect(list.textContent).not.toContain("line 499.0");
++  });
++});

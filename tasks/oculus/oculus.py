@@ -123,15 +123,17 @@ class Oculus(WorldInteract, World):
             logger.info(f'星律: to {node.cn}')
             # The node stands in a basin, a walk may stop short of NODE_ARRIVE and still be in range of its 6 m
             arrived = self.world_goto(plane, node.position, threshold=NODE_ARRIVE)
-            for _ in self.loop(timeout=8):
-                if self.ui_page_appear(page_oculus):
-                    return True
-                if not self.is_in_main():
-                    self.ui_additional()
-                    continue
-                row = self.interact_row(WorldInteraction_10031)
-                if row is not None:
-                    self.click_interval(row, interval=3)
+            if self.oculus_row_open():
+                return True
+            if arrived and node.landing:
+                # The row may not show at the pillar (JP 12-18: 星の律動を繕う listed at the landing of 缘岩山地, half
+                # way to the pillar of 狼嚎平原, at neither pillar): half way from the landing, then the landing
+                (lx, lz), (px, pz) = node.landing, node.position
+                for spot in (((lx + px) / 2, (lz + pz) / 2), (lx, lz)):
+                    logger.info(f'星律: no row of {node.cn} here, look from {spot[0]:.1f}, {spot[1]:.1f}')
+                    self.world_goto(plane, spot, threshold=1.5)
+                    if self.oculus_row_open():
+                        return True
             if not arrived:
                 logger.warning(f'星律: {node.cn} not reached')
                 continue
@@ -139,6 +141,24 @@ class Oculus(WorldInteract, World):
             logger.info(f'星律: no 织补星律 at {node.cn}, nothing to submit')
             return False
         return None
+
+    def oculus_row_open(self):
+        """
+        Tap the row 织补星律 of the node in range until its panel shows.
+
+        Returns:
+            bool: If the panel is open, False if no row showed within 8 s
+        """
+        for _ in self.loop(timeout=8):
+            if self.ui_page_appear(page_oculus):
+                return True
+            if not self.is_in_main():
+                self.ui_additional()
+                continue
+            row = self.interact_row(WorldInteraction_10031)
+            if row is not None:
+                self.click_interval(row, interval=3)
+        return False
 
     def oculus_submit(self, skip_first_screenshot=True):
         """

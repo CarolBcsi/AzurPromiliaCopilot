@@ -57,8 +57,8 @@ CONTROL_ATTACK = 'tap'
 CONTACT_ATTACK = 3
 # A tap: finger down this long
 TAP_DOWN_MS = 40
-# The ultimate: its ring is full when the energy is (measured on 塑流 V, r 36: 1.00 full, 0.15-0.81 charging)
-ULTIMATE_RING = ((970, 401), 36)
+# The ultimate (星决技, FIGHT_ULTIMATE): its ring is full when the energy is (r 36; 塑流 V full 1.00, spent 0.08)
+ULTIMATE_RING = ((901, 583), 36)
 # An action waits this long for the game to take it (its ring drains), then is tried once more
 ACK_TIMEOUT = 1.2
 # After a second failed try, the action rests this long
@@ -117,8 +117,11 @@ ULTIMATE_STAY = 2.
 STATE_MARGIN = 0.5
 # Attack held after a skill that derives a heavy attack from a hold (涂山小玉: 「星鸣技后长按攻击键，可派生特殊重击」)
 SKILL_HOLD_WINDOW = 1.2
-# Off the field a member charges its ultimate at about this share a second: 塑流 VI 12-04, its ring when it left and
-# when it came back, median of the returns not yet full 3.8 %/s (a full ring in ~26 s)
+# Off the field a member charges at about this share a second: 塑流 VI 12-04, its ring when it left and when it came
+# back, median of the returns not yet full 3.8 %/s (a full ring in ~26 s). That ring was the kibo's (the ultimate and
+# kibo buttons were swapped until 12-19); the record keeps both rings (ult_fill, kibo_fill) to measure the ultimate's.
+# Live 12-19 银光闪闪 I: with no enemy left the ultimate ring of the one on the field stayed at 0.12 for 30 s (no
+# charge without hits)
 BENCH_CHARGE = 0.035
 # A member predicted full this long off the field comes in for its ultimate
 BENCH_FULL = 2.
@@ -931,7 +934,8 @@ class CombatController:
             self._control_file = open(path, 'w', newline='', encoding='utf-8')
             self._control_writer = csv.writer(self._control_file)
             self._control_writer.writerow(['t', 'gap', 'clock', 'wave', 'damage', 'bars', 'top', 'hp', 'combo',
-                                           'ult', 'kibo', 'action', 'slot', 'hero', 'skill', 'plan', 'ult_fill'])
+                                           'ult', 'kibo', 'action', 'slot', 'hero', 'skill', 'plan', 'ult_fill',
+                                           'kibo_fill'])
         except OSError as e:
             logger.warning(f'No record of the fight: {e}')
             self._control_file = self._control_writer = None
@@ -1027,6 +1031,17 @@ class CombatController:
 
     def is_ultimate_ready(self):
         return self.control_ultimate_fill() > 0.9
+
+    def control_kibo_fill(self):
+        """
+        Returns:
+            float: How full the kibo skill ring of the member on the field is, 0 to 1 (each member brings its own kibo)
+        """
+        from tasks.combat.field import KIBO_RING_CENTER, KIBO_RING_RADIUS, ring_fill
+        return ring_fill(self.device.image, KIBO_RING_CENTER, KIBO_RING_RADIUS)
+
+    def is_kibo_ready(self):
+        return self.control_kibo_fill() > 0.9
 
     """
     Inputs
@@ -1715,6 +1730,7 @@ class CombatController:
         burst_window = (not suppress_burst) and (not throttle) and (boss_broken or mark_primed)
         # The energy of the member on the field, recorded: members come back with their ultimate charged
         ultimate_fill = self.control_ultimate_fill() if hp is not None else None
+        kibo_fill = self.control_kibo_fill() if hp is not None else None
         ultimate = self.is_ultimate_ready()
         kibo = self.is_kibo_ready()
         top = max((bar.w for bar in bars if bar.y < 80), default=0)
@@ -1896,5 +1912,6 @@ class CombatController:
                              None if hp is None else round(hp, 2), int(combo), int(ultimate), int(kibo), action,
                              self._control_slot, member.hero if member is not None else '',
                              '' if reading is None else round(reading, 2), '' if plan is None else plan,
-                             '' if ultimate_fill is None else round(ultimate_fill, 2)])
+                             '' if ultimate_fill is None else round(ultimate_fill, 2),
+                             '' if kibo_fill is None else round(kibo_fill, 2)])
         return action
