@@ -37,6 +37,10 @@ DUEL_CENTER_CHECK = Asset(
             area=(80, 27, 205, 51), color=(173, 171, 190)
             # source='~c02_center.webp'
         ),
+        Template(
+            lang='jp', area=(79, 29, 289, 47), color=(171, 167, 187)
+            # source='~jp_duel_center.webp'
+        ),
     )
 )
 # Title 奇波对决 of the duel prep page and of its team editor
@@ -168,6 +172,10 @@ DUEL_GOTO_MAP = Asset(
             area=(1071, 565, 1189, 588), color=(173, 187, 213)
             # source='~c02_center.webp'
         ),
+        Template(
+            lang='jp', area=(1096, 562, 1189, 588), color=(156, 173, 205)
+            # source='~jp_duel_center.webp'
+        ),
     )
 )
 # Head of the white arrow of the guide over the card to drag
@@ -225,6 +233,10 @@ DUEL_MAP_CHECK = Asset(
         Template(
             frame=2, area=(41, 24, 162, 50), color=(182, 188, 168)
             # source='~d2_now4.webp'
+        ),
+        Template(
+            lang='jp', area=(41, 26, 206, 52), color=(78, 120, 119)
+            # source='~jp_duel_map.webp'
         ),
     )
 )
