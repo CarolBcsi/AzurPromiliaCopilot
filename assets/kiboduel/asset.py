@@ -237,6 +237,17 @@ DUEL_GUIDE_NEXT = Asset(
         ),
     )
 )
+# キボ入れ替えを押してください, the guide of a duel lesson pointing at the kibo on the field to replace (JP 12-18; its CN text not seen yet)
+DUEL_GUIDE_REPLACE = Asset(
+    path=_path_, name='DUEL_GUIDE_REPLACE',
+    search=(200, 300, 1080, 460),
+    template=lambda: (
+        Template(
+            lang='jp', area=(385, 378, 610, 396), color=(190, 197, 205)
+            # source='~jp_duel_guide_replace.webp'
+        ),
+    )
+)
 # Title 奇波对决 with its compass icon of the duel map (the map shows through it, luma only; the big map has the same icon with 冒险地图)
 DUEL_MAP_CHECK = Asset(
     path=_path_, name='DUEL_MAP_CHECK',

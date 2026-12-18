@@ -5,7 +5,8 @@ from alasio.base.timer import getnow
 from alasio.logger import logger
 
 from assets.kiboduel.asset import (
-    DUEL_DEFEAT, DUEL_EDIT, DUEL_FORFEIT_CHECK, DUEL_GUIDE_DRAG, DUEL_GUIDE_NEXT, DUEL_PAUSE, DUEL_VICTORY)
+    DUEL_DEFEAT, DUEL_EDIT, DUEL_FORFEIT_CHECK, DUEL_GUIDE_DRAG, DUEL_GUIDE_NEXT, DUEL_GUIDE_REPLACE, DUEL_PAUSE,
+    DUEL_VICTORY)
 from tasks.base.page import page_duel_editor, page_duel_prep
 from tasks.kiboduel.duel import KiboDuelUI
 from tasks.kiboduel.keywords import DuelStage_1001
@@ -89,7 +90,7 @@ class KiboDuel(KiboDuelUI, World):
                 or self.appear(DUEL_VICTORY)):
             return False
         logger.hr('Duel leftover', level=2)
-        if self.appear(DUEL_GUIDE_DRAG) or self.appear(DUEL_GUIDE_NEXT):
+        if self.appear(DUEL_GUIDE_DRAG) or self.appear(DUEL_GUIDE_NEXT) or self.appear(DUEL_GUIDE_REPLACE):
             # A duel lesson held by its guide takes no pause (JP 12-18: the pause tapped until too many clicks):
             # its guide is followed and the lesson played to its end
             logger.info('Duel lesson left running: play it')

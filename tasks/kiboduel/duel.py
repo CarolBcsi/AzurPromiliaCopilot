@@ -15,7 +15,7 @@ from assets.training.asset import TRAINING_CHECK
 
 from assets.kiboduel.asset import (
     DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FIRST, DUEL_GOTO_MAP, DUEL_GUIDE_ARROW,
-    DUEL_GUIDE_DRAG, DUEL_GUIDE_FIRST, DUEL_GUIDE_NEXT, DUEL_MAP_CHECK,
+    DUEL_GUIDE_DRAG, DUEL_GUIDE_FIRST, DUEL_GUIDE_NEXT, DUEL_GUIDE_REPLACE, DUEL_MAP_CHECK,
     DUEL_MAP_WON, DUEL_PAUSE, DUEL_REGION_CHECK, DUEL_REGION_CLAIM, DUEL_REGION_DOT, DUEL_RESERVE, DUEL_RETRY,
     DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT, DUEL_VICTORY, DUEL_VICTORY_EXIT, LESSON_CHEST, LESSON_CLEAR,
     LESSON_ELEMENT, LESSON_ENTRY, LESSON_RESONANCE, LESSON_ROLE, LESSON_TAB)
@@ -121,6 +121,8 @@ CHASE_SECONDS = 180
 GUIDE_BUBBLE = (650, 360)
 GUIDE_PRESS = 150
 GUIDE_ARROW_OFFSET = 20
+# y of the round icons of the kibo on the field while a card replaces one (the field full)
+GUIDE_REPLACE_Y = 555
 GUIDE_INTERVAL = 1.2
 
 
@@ -813,6 +815,14 @@ class KiboDuelUI(WorldInteract):
             logger.info('Duel guide: first kibo')
             x1, y1, x2, y2 = get_button(DUEL_FIRST).button
             self.duel_press(((x1 + x2) // 2, (y1 + y2) // 2))
+            self.guide_timer.reset()
+            return True
+        if self.appear(DUEL_GUIDE_REPLACE):
+            # The field is full, the card dragged replaces a kibo of the field: the bubble points down at the round
+            # icon of the kibo to replace (JP 12-18)
+            x1, _, x2, _ = get_button(DUEL_GUIDE_REPLACE).button
+            logger.info('Duel guide: replace a kibo of the field')
+            self.duel_press(((x1 + x2) // 2, GUIDE_REPLACE_Y))
             self.guide_timer.reset()
             return True
         if self.appear(DUEL_GUIDE_DRAG):

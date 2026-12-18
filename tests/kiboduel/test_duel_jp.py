@@ -57,3 +57,12 @@ class TestDuelJP:
         assert jp_only(main, DUEL_GUIDE_DRAG)
         arrows = main.match_multi(DUEL_GUIDE_ARROW, search=None)
         assert arrows and abs(arrows[0].area[0] - 454) < 10
+
+    @image('kiboduel/jp_duel_guide_replace.webp')
+    def test_guide_replace(self, main: KiboDuel):
+        # the field full: キボ入れ替えを押してください over the round icon of マグマロス, pressed at its x
+        from assets.kiboduel.asset import DUEL_GUIDE_REPLACE
+        from module.base.button import get_button
+        assert jp_only(main, DUEL_GUIDE_REPLACE)
+        x1, _, x2, _ = get_button(DUEL_GUIDE_REPLACE).button
+        assert abs((x1 + x2) // 2 - 490) < 20
