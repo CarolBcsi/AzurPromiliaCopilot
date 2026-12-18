@@ -29,6 +29,13 @@ Training:
   displays:
     - [ Training, Scheduler ]
 
+WorldTrial:
+  groups:
+    Scheduler: SchedulerU04
+    WorldTrial:
+  displays:
+    - [ WorldTrial, Scheduler ]
+
 Weekly:
   groups:
     Scheduler: SchedulerWeekly

@@ -62,6 +62,13 @@
     },
     "config": {"task": ["Training"], "group": []}
   },
+  "WorldTrial": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldTrial"},
+      "WorldTrial": {"file": "combat/combat_model.py", "cls": "WorldTrial", "task": "WorldTrial"}
+    },
+    "config": {"task": ["WorldTrial"], "group": []}
+  },
   "Weekly": {
     "group": {
       "Scheduler": {"file": "combat/combat_model.py", "cls": "SchedulerWeekly", "task": "Weekly"},

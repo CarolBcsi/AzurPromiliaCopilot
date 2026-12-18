@@ -354,6 +354,46 @@
       }
     }
   },
+  "card-WorldTrial-WorldTrial": {
+    "_info": {"group": "WorldTrial", "arg": "_info", "card": "card-WorldTrial-WorldTrial"},
+    "WorldTrial": {
+      "Level100000": {
+        "task": "WorldTrial",
+        "group": "WorldTrial",
+        "arg": "Level100000",
+        "dt": "select",
+        "value": "before",
+        "option": ["before", "I", "II", "III", "IV", "V", "VI", "VII"]
+      },
+      "Level101000": {
+        "task": "WorldTrial",
+        "group": "WorldTrial",
+        "arg": "Level101000",
+        "dt": "select",
+        "value": "before",
+        "option": ["before", "II", "III", "IV", "V", "VI", "VII"]
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "WorldTrial",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "WorldTrial",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
   "card-Weekly-Weekly": {
     "_info": {"group": "Weekly", "arg": "_info", "card": "card-Weekly-Weekly"},
     "Weekly": {

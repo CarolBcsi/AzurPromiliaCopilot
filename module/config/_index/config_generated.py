@@ -78,6 +78,10 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerEnableU04"
     Training: "combat.Training"
 
+    # ----- WorldTrial -----
+    # Scheduler: "alasio.SchedulerU04"
+    WorldTrial: "combat.WorldTrial"
+
     # ----- Weekly -----
     # Scheduler: "combat.SchedulerWeekly"
     Weekly: "combat.Weekly"

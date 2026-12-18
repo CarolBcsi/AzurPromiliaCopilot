@@ -204,3 +204,7 @@ class TaskEntryGenerated(AlasioScheduler):
     def WorldShop(self):
         from tasks.shop.world import WorldShop
         WorldShop(config=self.config, device=self.device).run()
+
+    def WorldTrial(self):
+        from tasks.trial.trial import WorldTrial
+        WorldTrial(config=self.config, device=self.device).run()

@@ -434,6 +434,9 @@ class Login(UI):
     @alasio_task('RestartGame')
     def restart_game(self):
         self.app_restart()
+        # A map a crashed run left at a map level of its own goes back (tasks/trial/level.py)
+        from tasks.trial.level import map_level_restore_pending
+        map_level_restore_pending(self.config, self.device)
         # The game day starts at 04:00, restart then to pick up the rewards of the new day
         self.config.task_delay(server_update='04:00')
 
