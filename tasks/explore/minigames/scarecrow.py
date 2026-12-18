@@ -75,13 +75,19 @@ HOLD_LIMIT = 18.
 TAG_DISTANCE = 9.
 OUT_DISTANCE = 15.
 TAG_RADIUS = 5.
-# Leave for the next lane this long before its trio spawns (a 20-27 m run between two spawns)
-TAG_LEAD = 4.
+# Leave for the next lane this long before its trio spawns. 12-19 06:01 (lead 4 s): 20396 left lane 1 at 6.6 s,
+# before trio 1 got there, and the post took the usual 18% at 11 s. The trio of a lane is fought until 1 s before
+# the next spawn; the next trio walks 2 m/s, the 15 m point is still ahead of it 2-3 s after its spawn.
+TAG_LEAD = 1.
 # The post losing more than TAG_DROP %/s over FALLBACK_WINDOW s: a bird is back on it, fight there for POST_STAY s
 TAG_DROP = 1.5
 FALLBACK_WINDOW = 3.
 POST_STAY = 6.
 POST_RADIUS = 6.
+# Entry: closer than ON_TOP the character stands on a flat (damaged) post (20395: 0.29-0.45 m), step off to
+# STEP_OFF. 20396 14:15 at 0.87 m only had its back to a standing post: a step toward it was enough.
+ON_TOP = .6
+STEP_OFF = 1.8
 # Birds on screen for the ultimate and the kibo burst
 BURST_BARS = 2
 # Seconds between lock-on taps, so the hits move from bird to bird
@@ -424,6 +430,21 @@ def _start(ui, spec, dummy):
             ui._mg_face_nearby(dummy)
             faced = True
         elif empty >= 5 and faced and stepped < 2:
+            if not stepped and math.dist(here, dummy[:2]) < ON_TOP:
+                # 20395 12-19 06:04: a post lost before lies flat on the ground (the damaged scarecrow) and the
+                # character stood on it at 0.29-0.45 m: no row on any read, every step-in kept it on top. Step off
+                # to the side it came from and face the post from there.
+                away = here if math.dist(here, dummy[:2]) > .05 else (dummy[0], dummy[1] - 1.)
+                k = STEP_OFF / max(math.dist(away, dummy[:2]), .05)
+                point = (dummy[0] + (away[0] - dummy[0]) * k, dummy[1] + (away[1] - dummy[1]) * k, dummy[2])
+                logger.info(f'T23 pl={spec.id}: no row on top of the post ({math.dist(here, dummy[:2]):.2f}m), '
+                            f'stepping off to {STEP_OFF:.1f}m')
+                ui._mg_move_to(spec.plane, point, threshold=.5, allow_fly=False, speed='walk', timeout=4.)
+                ui._mg_face_nearby(dummy)
+                stepped += 1
+                empty = 0
+                previous = name
+                continue
             if not stepped:
                 # 20351 10:25: 1.41 m from the post, facing away after the turn, no row on 10 frames. Step in.
                 logger.info(f'T23 pl={spec.id}: no row at {math.dist(here, dummy[:2]):.2f}m after facing, stepping in')
@@ -664,9 +685,11 @@ def defend_scarecrow(ui, spec):
                     previous = None
                     if distance > FAR_RETURN:
                         logger.info(f'T23 pl={spec.id}: {distance:.1f}m from the fight point, walking back')
+                        # 20356 12-19 06:03: the walk to a 15 m lane point gave up at 19.9 m and ended a running
+                        # defence. Only leaving the challenge range ends it; the joystick pulses go on next look.
                         if not ui._mg_move_to(spec.plane, target, threshold=2., allow_fly=False, speed='run',
                                               timeout=8.):
-                            return FAILED
+                            logger.warning(f'T23 pl={spec.id}: walk back to the fight point gave up')
                     else:
                         _return_step(ui, fix, target, distance)
                     continue
