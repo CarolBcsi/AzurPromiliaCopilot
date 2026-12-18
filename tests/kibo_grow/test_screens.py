@@ -2,11 +2,11 @@ from alasio.testing.screenshot import image
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.kibo_grow.asset import (
-    EVOLVE_CHECK, FACTOR_FRUIT, ITEM_TIP, MUTATION_BUTTON, MUTATION_RESULT, VEIN_BREAK, VEIN_INFUSE, VEIN_LEVEL,
-    VEIN_STAGE, VEIN_TAB_ON)
+    EVOLVE_CHECK, FACTOR_DETAIL, FACTOR_FRUIT, FACTOR_FULL, FACTOR_NEW, ITEM_TIP, MUTATION_APPLY, MUTATION_BUTTON,
+    MUTATION_KEEP, MUTATION_REPLACE, MUTATION_RESULT, VEIN_BREAK, VEIN_INFUSE, VEIN_LEVEL, VEIN_STAGE, VEIN_TAB_ON)
 from tasks.kibo_grow.grow import (
-    OCR_BOX_INDEX, OCR_BOX_NAME, OCR_MUTATION_CHARGES, OCR_MUTATION_FACTOR, OCR_TIP_COUNT, OCR_TIP_NAME, KiboGrow,
-    cjk, leading_number)
+    OCR_BOX_INDEX, OCR_BOX_NAME, OCR_MUTATION_CHARGES, OCR_MUTATION_FACTOR, OCR_MUTATION_NEW, OCR_MUTATION_OLD,
+    OCR_POPUP_TEXT, OCR_TIP_COUNT, OCR_TIP_NAME, KiboGrow, cjk, leading_number)
 from tasks.kibo_grow.plan import dna_by_name, species_by_name
 
 
@@ -17,13 +17,28 @@ class TestFeed:
         assert species.cn == '小夜蝠' and level == 80 and score == 6367
         assert not main.appear(VEIN_TAB_ON)
 
-    @image('kibo_grow/feed_bat.webp')
-    def test_factors(self, main: KiboGrow):
-        assert [d.cn for d in main.factors_read()] == ['伺机而动', '稳重·普通', '敏锐·普通']
+    @image('kibo_grow/factors_6.webp')
+    def test_factors_6(self, main: KiboGrow):
+        assert main.appear(FACTOR_DETAIL)
+        assert [d.cn for d in main.factors_parse()] == [
+            '开朗·优良', '斗士·普通', '敏锐·普通', '顽强·普通', '茁壮·优良', '执著·优良']
 
-    @image('kibo_grow/fruits_factor.webp')
-    def test_fruits_factor(self, main: KiboGrow):
+    @image('kibo_grow/factors_8.webp')
+    def test_factors_8(self, main: KiboGrow):
+        assert main.appear(FACTOR_DETAIL) and main.appear(FACTOR_FULL)
+        assert [d.cn for d in main.factors_parse()] == [
+            '开朗·优良', '斗士·普通', '敏锐·普通', '顽强·普通', '茁壮·优良', '执著·优良', '洞察力·优良', '灵巧·优良']
+
+    @image('kibo_grow/fruit_card.webp')
+    def test_fruit_card(self, main: KiboGrow):
         assert main.appear(FACTOR_FRUIT)
+        cards = main.factor_cards()
+        assert [d.cn for d, _ in cards] == ['好胜·优良']
+        assert cards[0][1].area[1] < 450 < cards[0][1].area[3]
+
+    @image('kibo_grow/factor_new.webp')
+    def test_factor_new(self, main: KiboGrow):
+        assert main.appear(FACTOR_NEW) and not main.appear(MUTATION_RESULT)
 
 
 class TestVein:
@@ -72,7 +87,20 @@ class TestMutation:
         # The cell of score 6367 is row 1, column 5; it is selected already so no tap is needed
         assert main.box_select(species_by_name('小夜蝠'), 6367)
 
+    @image('kibo_grow/mutation_replace.webp')
+    def test_replace(self, main: KiboGrow):
+        assert main.appear(MUTATION_REPLACE) and main.appear(MUTATION_KEEP) and main.appear(MUTATION_APPLY)
+        image = main.device.image
+        assert dna_by_name(cjk(OCR_MUTATION_OLD.ocr_single_line(image))).cn == '敏锐·普通'
+        assert dna_by_name(cjk(OCR_MUTATION_NEW.ocr_single_line(image))).cn == '实干家·优良'
+
+    @image('kibo_grow/mutation_keep_dialog.webp')
+    def test_keep_dialog(self, main: KiboGrow):
+        assert main.appear(POPUP_CONFIRM)
+        assert '放弃突变' in OCR_POPUP_TEXT.ocr_single_line(main.device.image)
+
     @image('kibo_grow/mutation_result.webp')
     def test_result(self, main: KiboGrow):
+        assert not main.appear(MUTATION_REPLACE)
         assert main.appear(MUTATION_RESULT)
         assert dna_by_name(cjk(OCR_MUTATION_FACTOR.ocr_single_line(main.device.image))).cn == '好胜·普通'

@@ -16,6 +16,17 @@ EVOLVE_CHECK = Asset(
         ),
     )
 )
+# 奇波喂食, the popup 因子详情 (it grows upwards with the factors, 6 below 8)
+FACTOR_DETAIL = Asset(
+    path=_path_, name='FACTOR_DETAIL',
+    search=(383, 220, 482, 380),
+    template=lambda: (
+        Template(
+            area=(403, 341, 462, 360), color=(133, 134, 134)
+            # source='~155144_h03_fox_factors.webp'
+        ),
+    )
+)
 # 奇波喂食 fruits, the label 因子果实 (it moves down with the other sections)
 FACTOR_FRUIT = Asset(
     path=_path_, name='FACTOR_FRUIT',
@@ -24,6 +35,28 @@ FACTOR_FRUIT = Asset(
         Template(
             area=(52, 363, 111, 380), color=(189, 192, 200)
             # source='~151913_g35_bat_fruits.webp'
+        ),
+    )
+)
+# 奇波喂食, 因子数量已满，喂食可替换现有因子 (8 factors)
+FACTOR_FULL = Asset(
+    path=_path_, name='FACTOR_FULL',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(877, 617, 966, 635), color=(178, 184, 187)
+            # source='~155642_h19_fox_factors8b.webp'
+        ),
+    )
+)
+# 新增因子 after feeding a 因子果实, closed by a tap on the blank
+FACTOR_NEW = Asset(
+    path=_path_, name='FACTOR_NEW',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(588, 165, 692, 192), color=(142, 147, 158)
+            # source='~155336_h09_confirm_a.webp'
         ),
     )
 )
@@ -38,6 +71,16 @@ ITEM_TIP = Asset(
         ),
     )
 )
+# 因子突变 of a full kibo, 突变 (take the new factor)
+MUTATION_APPLY = Asset(
+    path=_path_, name='MUTATION_APPLY',
+    template=lambda: (
+        Template(
+            area=(876, 438, 915, 486), color=(244, 212, 163)
+            # source='~155529_h15_fox_mut3b.webp'
+        ),
+    )
+)
 # 奇波小屋, 因子突变 of the selected kibo, with its charges (x2) left of it
 MUTATION_BUTTON = Asset(
     path=_path_, name='MUTATION_BUTTON',
@@ -46,6 +89,27 @@ MUTATION_BUTTON = Asset(
         Template(
             area=(970, 657, 1043, 678), color=(112, 113, 116)
             # source='~152120_g43_bat_box.webp'
+        ),
+    )
+)
+# 因子突变 of a full kibo, 保持 (keep the old factor, the new one is dropped after a 提示)
+MUTATION_KEEP = Asset(
+    path=_path_, name='MUTATION_KEEP',
+    template=lambda: (
+        Template(
+            area=(876, 258, 915, 302), color=(235, 235, 235)
+            # source='~155529_h15_fox_mut3b.webp'
+        ),
+    )
+)
+# 因子突变 of a full kibo, 突变不可逆转，请谨慎选择 under the old and the new factor
+MUTATION_REPLACE = Asset(
+    path=_path_, name='MUTATION_REPLACE',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(525, 514, 718, 532), color=(163, 170, 156)
+            # source='~155529_h15_fox_mut3b.webp'
         ),
     )
 )

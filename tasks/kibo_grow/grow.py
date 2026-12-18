@@ -18,12 +18,14 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.page.asset import MENU_BACK
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.grow.character.asset import DETAIL_TAB_ON
 from assets.grow.kibo.asset import FEED_BUTTON, FEED_CHECK, KIBO_CHECK, KIBO_DETAIL, TEAM_CHECK
+from assets.grow.kibo.asset import FEED_CONFIRM, FRUIT_CHECK
 from assets.kibo_grow.asset import (
-    EVOLVE_CHECK, ITEM_TIP, MUTATION_BUTTON, MUTATION_RESULT, VEIN_BREAK, VEIN_INFUSE, VEIN_LEVEL, VEIN_STAGE,
-    VEIN_TAB_ON)
+    EVOLVE_CHECK, FACTOR_DETAIL, FACTOR_FRUIT, FACTOR_NEW, ITEM_TIP, MUTATION_APPLY, MUTATION_BUTTON, MUTATION_KEEP,
+    MUTATION_REPLACE, MUTATION_RESULT, VEIN_BREAK, VEIN_INFUSE, VEIN_LEVEL, VEIN_STAGE, VEIN_TAB_ON)
 from module.base.button import ClickButton
 from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, DigitCounter, Ocr
@@ -33,18 +35,26 @@ from tasks.grow.kibo import KIBO_SPRITE, OCR_FEED_LEVEL, GrowKibo
 from tasks.kibo_planner.model import kibo_plan_load
 
 from .plan import (
-    GrowLog, GrowTarget, MutationStop, VeinBudget, dna_by_name, evolve_next, grow_targets, species_by_name,
+    FACTOR_SLOTS, GrowLog, GrowTarget, MutationStop, VeinBudget, dna_by_name, factor_fruit_wanted, fruit_dna,
+    mutation_keep, evolve_items as evolve_items_of, evolve_next,
+    grow_targets, species_by_name,
     target_of, vein_cost, vein_target, vein_track, vein_unlock_level)
 
 # 奇波喂食: name and score of the kibo, its evolution badge on the portrait
 OCR_FEED_NAME = Ocr((898, 104, 1030, 136), name='OCR_FEED_NAME')
 OCR_FEED_SCORE = Digit((942, 142, 1002, 164), name='OCR_FEED_SCORE')
 EVOLVE_BADGE = ClickButton((1212, 158, 1246, 194), name='EVOLVE_BADGE')
-# 奇波喂食: the factor chips under the radar, 2 columns, 3 rows on screen (the list scrolls past 6)
-FACTOR_CHIPS = tuple(
-    Ocr((x, y, x + 170, y + 22), name='OCR_FACTOR_CHIP')
-    for y in (534, 568, 602) for x in (835, 1070))
-FACTOR_LIST = ClickButton((790, 530, 1240, 620), name='FACTOR_LIST')
+# 奇波喂食: the factor chips under the radar open 因子详情, every factor in 2 columns. The popup grows upwards (its
+# last row stays at y 603, 4 rows for 8 factors); the chips themselves show 3 rows and the 星识 notice of a capped kibo
+# covers the third, so the popup is what is read.
+FACTOR_LIST = ClickButton((790, 532, 1000, 558), name='FACTOR_LIST')
+FACTOR_DETAIL_CLOSE = ClickButton((960, 190, 1060, 250), name='FACTOR_DETAIL_CLOSE')
+FACTOR_NAMES = tuple(
+    Ocr((x, y - 11, x + 192, y + 11), name='OCR_FACTOR_NAME')
+    for y in (300, 401, 502, 603) for x in (230, 465))
+# 奇波喂食 fruits: the cards of 因子果实 below their label, 2 per row
+FACTOR_CARD_X = (40, 315)
+FACTOR_CARD_PITCH = 125
 # Tabs of 奇波喂食
 FRUIT_TAB = ClickButton((460, 18, 640, 48), name='FRUIT_TAB')
 VEIN_TAB = ClickButton((640, 18, 830, 48), name='VEIN_TAB')
@@ -69,8 +79,12 @@ OCR_MUTATION_CHARGES = Digit((898, 657, 930, 680), name='OCR_MUTATION_CHARGES')
 BOX_COLUMNS = tuple(125 + round(104.4 * i) for i in range(6))
 BOX_ROWS = tuple(154 + round(110.75 * i) for i in range(5))
 BOX_SCORES = tuple(Digit((x - 12, y - 11, x + 38, y + 11), name='OCR_BOX_SCORE') for y in BOX_ROWS for x in BOX_COLUMNS)
-# 因子突变 result: the factor it added
+# 因子突变 result: the factor it added; a full kibo's roll: the old factor above, the new one below
 OCR_MUTATION_FACTOR = Ocr((452, 364, 870, 394), name='OCR_MUTATION_FACTOR')
+OCR_MUTATION_OLD = Ocr((445, 248, 700, 276), name='OCR_MUTATION_OLD')
+OCR_MUTATION_NEW = Ocr((445, 428, 700, 456), name='OCR_MUTATION_NEW')
+# The text of a 提示 dialog, read only once the dialog is there, to confirm only the dialog expected
+OCR_POPUP_TEXT = Ocr((300, 338, 980, 374), name='OCR_POPUP_TEXT')
 
 
 def cjk(text):
@@ -92,6 +106,8 @@ class KiboGrow(GrowKibo):
         in: Any
         out: page_kibo or page_character
     """
+
+    plan = None
 
     @property
     def record(self):
@@ -131,31 +147,41 @@ class KiboGrow(GrowKibo):
         species = species_by_name(cjk(OCR_FEED_NAME.ocr_single_line(image)))
         return species, OCR_FEED_LEVEL.ocr_single_line(image), OCR_FEED_SCORE.ocr_single_line(image)
 
+    def factors_parse(self):
+        """
+        Returns:
+            list[KiboDna]: The factors of 因子详情 on the current screenshot
+        """
+        image = self.device.image
+        out = []
+        for ocr in FACTOR_NAMES:
+            dna = dna_by_name(cjk(ocr.ocr_single_line(image)))
+            if dna is not None and dna not in out:
+                out.append(dna)
+        return out
+
     def factors_read(self):
         """
-        Factors of the kibo on 奇波喂食, the chips under the radar; past 6 the list is scrolled once for the rest.
+        Factors of the kibo, from 因子详情.
 
         Returns:
             list[KiboDna]:
 
         Pages:
             in: 奇波喂食, tab 果实
+            out: 奇波喂食, tab 果实
         """
-        def read():
-            out = []
-            for ocr in FACTOR_CHIPS:
-                dna = dna_by_name(cjk(ocr.ocr_single_line(self.device.image)))
-                if dna is not None:
-                    out.append(dna)
-            return out
-
-        factors = read()
-        if len(factors) >= 6:
-            self.device.swipe((1010, 605), (1010, 525), duration=(0.4, 0.4))
-            self.screen_settle()
-            factors += [d for d in read() if d not in factors]
-            self.device.swipe((1010, 525), (1010, 605), duration=(0.4, 0.4))
-            self.screen_settle()
+        factors = []
+        for _ in self.loop(timeout=15):
+            if self.appear(FACTOR_DETAIL):
+                factors = self.factors_parse()
+                break
+            if self.appear(FEED_CHECK):
+                self.click_interval(FACTOR_LIST, interval=3)
+        for _ in self.loop(timeout=15):
+            if not self.appear(FACTOR_DETAIL):
+                break
+            self.click_interval(FACTOR_DETAIL_CLOSE, interval=2)
         logger.attr('Factors', [d.cn for d in factors])
         return factors
 
@@ -235,7 +261,7 @@ class KiboGrow(GrowKibo):
             if nxt is None:
                 return species
             logger.hr(f'Evolve {species.cn} -> {nxt.cn}', level=3)
-            if species.evo_items and not self.items_owned(species.evo_items):
+            if species.evo_items and not self.items_owned(species):
                 log.add(f'进化 {species.cn}->{nxt.cn}: 缺 {species.evo_items}')
                 return species
             confirmed = False
@@ -266,9 +292,16 @@ class KiboGrow(GrowKibo):
             species = now
         return species
 
-    def items_owned(self, items):
-        # Evolution items are bought in 闪亮奇珍 (499xxx); the bag is not read here, the game refuses the
-        # evolution without them and the loop above times out on that.
+    def items_owned(self, species):
+        """
+        If the stock KiboPlanner last read (the bag, BagBox / Planner) holds the items of an evolution: 499xxx
+        are bought in 闪亮奇珍, an evolution without them is not tried.
+        """
+        stock = self.plan.stock if self.plan is not None else {}
+        for key, count in evolve_items_of(species).items():
+            if stock.get(key, 0) < count:
+                logger.info(f'Evolution item {key} {stock.get(key, 0)}/{count}')
+                return False
         return True
 
     def team_record_rename(self, old, new):
@@ -452,6 +485,60 @@ class KiboGrow(GrowKibo):
         logger.warning(f'No kibo of score {score} in the box')
         return False
 
+    def popup_confirm_if(self, *words):
+        """
+        Confirm the 提示 dialog on screen only if its text has one of `words`, else cancel it.
+
+        Returns:
+            bool: If confirmed
+        """
+        text = OCR_POPUP_TEXT.ocr_single_line(self.device.image)
+        if any(word in text for word in words):
+            return self.handle_popup_confirm(interval=3)
+        logger.warning(f'Unexpected dialog: {text}')
+        self.handle_popup_cancel(interval=3)
+        return False
+
+    def mutation_roll(self, target: GrowTarget):
+        """
+        One 因子突变 of the selected kibo. A kibo with a free slot gets a factor; a full one is offered a new factor in
+        place of an old one, taken only if mutation_keep() says so (保持 keeps the old one, after a 提示).
+
+        Returns:
+            tuple[KiboDna | None, KiboDna | None]: (factor gone, factor come); (None, new) for an added factor,
+                (old, None) for a roll that kept the old factor
+
+        Pages:
+            in: page_kibo, the kibo selected
+            out: page_kibo
+        """
+        result, choice = None, None
+        for _ in self.loop(timeout=40):
+            if self.appear(MUTATION_REPLACE):
+                if choice is None:
+                    image = self.device.image
+                    old = dna_by_name(cjk(OCR_MUTATION_OLD.ocr_single_line(image)))
+                    new = dna_by_name(cjk(OCR_MUTATION_NEW.ocr_single_line(image)))
+                    choice = 'apply' if mutation_keep(old, new, target) else 'keep'
+                    result = (old, new) if choice == 'apply' else (old, None)
+                    logger.info(f'Mutation {old.cn if old else "?"} -> {new.cn if new else "?"}: {choice}')
+                self.appear_then_click(MUTATION_APPLY if choice == 'apply' else MUTATION_KEEP, interval=3)
+                continue
+            if self.appear(POPUP_CONFIRM):
+                # 保持: 放弃后新的因子将消失，您确认要放弃突变吗?
+                self.popup_confirm_if('突变')
+                continue
+            if self.appear(MUTATION_RESULT):
+                if result is None:
+                    result = (None, dna_by_name(cjk(OCR_MUTATION_FACTOR.ocr_single_line(self.device.image))))
+                self.click_interval(POPUP_BLANK, interval=2)
+                continue
+            if self.appear(KIBO_CHECK) and self.appear(MUTATION_BUTTON):
+                if result is not None:
+                    break
+                self.click_interval(MUTATION_BUTTON, interval=4)
+        return result
+
     def mutate(self, target: GrowTarget, species, factors, log: GrowLog):
         """
         Roll the kibo's 因子突变 charges under the stop rule.
@@ -468,29 +555,114 @@ class KiboGrow(GrowKibo):
             if not stop.next_roll(charges, owned, target):
                 logger.info(f'Mutation stops: {stop.reason}')
                 break
-            if len(owned) >= 8:
-                # A full kibo rolls a replacement: KiboGrow keeps the old factor unless mutation_keep() says so
-                log.add('因子突变: 因子已满 8 个, 替换型突变尚未自动化')
+            gone, come = self.mutation_roll(target)
+            stop.used += 1
+            if gone is None:
+                log.add(f'因子突变 新增 {come.cn if come else "?"} (突变次数 {charges} -> {charges - 1})')
+            elif come is None:
+                log.add(f'因子突变 {gone.cn} 保持 (新因子更差, 突变次数 {charges} -> {charges - 1})')
+            else:
+                log.add(f'因子突变 {gone.cn} -> {come.cn} (突变次数 {charges} -> {charges - 1})')
+            if gone is not None and come is not None and gone in owned:
+                owned.remove(gone)
+            if come is not None:
+                owned.append(come)
+                if come.id in target.target_dna:
+                    log.add(f'因子突变 命中目标因子 {come.cn}')
+        return owned
+
+    """
+    因子果实
+    """
+
+    def factor_cards(self):
+        """
+        The 因子果实 cards on the fruits of 奇波喂食.
+
+        Returns:
+            list[tuple[KiboDna, ClickButton]]: The factor each card gives and where to tap it
+        """
+        labels = self.match_multi(FACTOR_FRUIT, search=None)
+        if not labels:
+            return []
+        top = labels[0].area[3] + 18
+        image = self.device.image
+        out = []
+        for row in range(3):
+            y0 = top + FACTOR_CARD_PITCH * row
+            if y0 + 100 > 700:
                 break
-            added = None
-            for _ in self.loop(timeout=20):
-                if self.appear(MUTATION_RESULT):
-                    if added is None:
-                        added = dna_by_name(cjk(OCR_MUTATION_FACTOR.ocr_single_line(self.device.image)))
+            for x0 in FACTOR_CARD_X:
+                lines = [Ocr((x0 + 12, y0 + y, x0 + 185, y0 + y + 19), name='OCR_FACTOR_CARD').ocr_single_line(image)
+                         for y in (39, 57)]
+                dna = fruit_dna(''.join(lines).replace(' ', ''))
+                if dna is not None:
+                    out.append((dna, ClickButton((x0 + 20, y0 + 20, x0 + 200, y0 + 90), name=f'FACTOR_CARD_{dna.id}')))
+        logger.attr('FactorFruits', [d.cn for d, _ in out])
+        return out
+
+    def fruit_panel_open(self):
+        for _ in self.loop(timeout=20):
+            if self.appear(FRUIT_CHECK):
+                break
+            if self.appear(FEED_CHECK) and self.appear_then_click(FEED_BUTTON, interval=3):
+                continue
+        self.wait_until_stable(FEED_CONFIRM)
+
+    def factor_fruit_feed(self, target: GrowTarget, factors, log: GrowLog):
+        """
+        Feed the 因子果实 the plan wants, one at a time, each into a free slot.
+
+        Returns:
+            list[KiboDna]: Factors after
+
+        Pages:
+            in: 奇波喂食, tab 果实
+            out: 奇波喂食, tab 果实
+        """
+        owned = list(factors)
+        for _ in range(FACTOR_SLOTS):
+            if len(owned) >= FACTOR_SLOTS:
+                break
+            self.fruit_panel_open()
+            pick = next(((dna, button) for dna, button in self.factor_cards()
+                         if factor_fruit_wanted(dna, owned, target)), None)
+            if pick is None:
+                self.fruit_close()
+                break
+            dna, button = pick
+            logger.info(f'Feed 因子果实 {dna.cn}')
+            fed = False
+            self.device.click(button)
+            self.screen_settle(1.5)
+            for _ in self.loop(timeout=30):
+                if self.appear(FACTOR_NEW):
+                    fed = True
                     self.click_interval(POPUP_BLANK, interval=2)
                     continue
-                if added is not None and self.appear(KIBO_CHECK):
-                    break
-                if self.appear(KIBO_CHECK) and self.click_interval(MUTATION_BUTTON, interval=4):
+                if self.appear(FRUIT_CHECK):
+                    if fed:
+                        continue
+                    self.appear_then_click(FEED_CONFIRM, interval=3)
                     continue
-            stop.used += 1
-            name = added.cn if added else '?'
-            log.add(f'因子突变 +{name} (消耗突变次数 1, 剩 {charges - 1})')
-            if added is not None:
-                owned.append(added)
-                if added.id in target.target_dna:
-                    log.add(f'因子突变 命中目标因子 {name}')
+                if self.appear(POPUP_CONFIRM):
+                    self.popup_confirm_if('因子', '喂食')
+                    continue
+                if self.appear(FEED_CHECK) and self.appear(FEED_BUTTON):
+                    break
+            if not fed:
+                log.add(f'因子果实 {dna.cn} 未喂上')
+                break
+            owned.append(dna)
+            log.add(f'因子果实 +{dna.cn} (消耗 1 个)')
         return owned
+
+    def fruit_close(self):
+        for _ in self.loop(timeout=15):
+            if self.appear(FEED_CHECK) and self.appear(FEED_BUTTON):
+                break
+            if self.appear(FRUIT_CHECK):
+                self.appear_then_click(MENU_BACK, interval=3)
 
     """
     The task
@@ -508,6 +680,8 @@ class KiboGrow(GrowKibo):
         if self.config.KiboGrow.Evolve:
             species = self.evolve(target, species, level, log)
         factors = self.factors_read()
+        if self.config.KiboGrow.FactorFruit:
+            factors = self.factor_fruit_feed(target, factors, log)
         if self.config.KiboGrow.Vein:
             self.vein_grow(target, species, log)
             self.tab_set(vein=False)
@@ -523,7 +697,7 @@ class KiboGrow(GrowKibo):
 
     @alasio_task('KiboGrow')
     def run(self):
-        plan = kibo_plan_load(self.config)
+        plan = self.plan = kibo_plan_load(self.config)
         targets = grow_targets(plan)
         logger.attr('GrowTargets', [f'{t.goal.owner}:{t.name}->{t.final.cn}' for t in targets])
         logs = []
