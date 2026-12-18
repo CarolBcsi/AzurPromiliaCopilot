@@ -131,6 +131,10 @@
     "zh-CN": "奇波图鉴",
     "en-US": "Kibo Codex"
   },
+  "KiboSkill": {
+    "zh-CN": "奇波技能调查",
+    "en-US": "Kibo Skill Survey"
+  },
   "DailyQuest": {
     "zh-CN": "每日活跃",
     "en-US": "Daily Activity"

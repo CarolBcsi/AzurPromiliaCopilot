@@ -201,6 +201,10 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- KiboCodex -----
     # Scheduler: "kibo.SchedulerCodex"
 
+    # ----- KiboSkill -----
+    # Scheduler: "alasio.SchedulerU04"
+    KiboSkill: "kibo.KiboSkill"
+
     """
     ========== nav: grow ==========
     """

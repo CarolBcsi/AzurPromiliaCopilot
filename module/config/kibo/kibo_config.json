@@ -303,5 +303,46 @@
         "value": "2020-01-01T00:00:00Z"
       }
     }
+  },
+  "card-KiboSkill-KiboSkill": {
+    "_info": {"group": "KiboSkill", "arg": "_info", "card": "card-KiboSkill-KiboSkill"},
+    "KiboSkill": {
+      "Preset": {
+        "task": "KiboSkill",
+        "group": "KiboSkill",
+        "arg": "Preset",
+        "dt": "select",
+        "value": 10,
+        "option": [5, 6, 7, 8, 9, 10]
+      },
+      "TimeLimit": {
+        "task": "KiboSkill",
+        "group": "KiboSkill",
+        "arg": "TimeLimit",
+        "dt": "input-int",
+        "value": 20,
+        "ge": 5,
+        "le": 120
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "KiboSkill",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "KiboSkill",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
   }
 }

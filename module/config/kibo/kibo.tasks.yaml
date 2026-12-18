@@ -25,3 +25,10 @@ KiboCodex:
     Scheduler: SchedulerCodex
   displays:
     - [ { info: KiboCodexInfo }, Scheduler ]
+
+KiboSkill:
+  groups:
+    Scheduler: SchedulerU04
+    KiboSkill:
+  displays:
+    - [ KiboSkill, Scheduler ]

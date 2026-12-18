@@ -365,6 +365,13 @@
     },
     "config": {"task": ["KiboCodex"], "group": []}
   },
+  "KiboSkill": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "KiboSkill"},
+      "KiboSkill": {"file": "kibo/kibo_model.py", "cls": "KiboSkill", "task": "KiboSkill"}
+    },
+    "config": {"task": ["KiboSkill"], "group": []}
+  },
   "DailyQuest": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "DailyQuest"}

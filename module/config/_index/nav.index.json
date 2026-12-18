@@ -386,6 +386,13 @@
         "zh-CN": "奇波图鉴",
         "en-US": "Kibo Codex"
       }
+    },
+    "card-KiboSkill-KiboSkill": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "奇波技能调查",
+        "en-US": "Kibo skill survey"
+      }
     }
   },
   "grow": {
