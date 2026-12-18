@@ -44,6 +44,8 @@ OCR_HERO_NAMES = Ocr((690, 418, 1275, 492), name='OCR_HERO_NAMES')
 # The CLEAR ribbon of a finished lesson under its name (live 12-18: 涂山小玉, name centre (886, 473), ribbon
 # (897, 497))
 HERO_CLEAR_SEARCH = (-30, 5, 60, 55)
+# A card whose name ends right of this is cut by the edge of the screen
+HERO_CARD_EDGE = 1245
 # A name read alike enough
 HERO_NAME_RATIO = 0.66
 HERO_CARD_LIST = DragList('HERO_CARD_LIST', area=(700, 70, 1270, 540), direction='right')
@@ -304,8 +306,16 @@ class Training(TrainingFight):
         # The card as read on the screenshot before: a row still sliding after a drag hides the ribbon (cleared
         # lessons were played again, live 12-18), the card counts once two reads agree
         last = None
+        edge_drags = 0
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=60):
             cards = self.training_hero_cards()
+            if lesson in cards and cards[lesson].area[2] > HERO_CARD_EDGE and edge_drags < 2:
+                # Cut by the right edge: its ribbon may be out of view (枫糖, name ending at 1253, read as not
+                # cleared, live 12-18); the last card of the row stays there
+                last = None
+                edge_drags += 1
+                HERO_CARD_LIST.drag(self, forward=True)
+                continue
             if lesson in cards:
                 card = cards[lesson]
                 if last is None or last.cleared != card.cleared or abs(last.area[0] - card.area[0]) > 4:

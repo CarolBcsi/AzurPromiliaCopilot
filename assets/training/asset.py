@@ -65,6 +65,14 @@ TRAINING_HERO_CLEAR = Asset(
             area=(877, 487, 917, 508), color=(220, 179, 131)
             # source='~h_after.webp'
         ),
+        Template(
+            frame=2, area=(864, 451, 904, 472), color=(233, 198, 135)
+            # source='~row_323.webp'
+        ),
+        Template(
+            frame=3, area=(924, 449, 964, 470), color=(214, 187, 142)
+            # source='~row_310.webp'
+        ),
     )
 )
 # 开始行动, the start of a lesson on its trial team page

@@ -74,3 +74,16 @@ class TestHeroTab:
         candidates = [x for x in TrainingLesson.instances.values() if x.group == 2]
         assert match_hero_name('源干代', candidates).cn == '源千代'
         assert match_hero_name('3709首', candidates) is None
+
+
+class TestHeroClearColours:
+    @image('training/hero_cleared_beige.webp')
+    def test_beige_and_red(self, main: Training):
+        cards = {lesson.cn: card.cleared for lesson, card in main.training_hero_cards().items()}
+        assert cards == {'源千代': True, '诺诺': True, '卡塔露': True, '涂山小玉': True, '姬瑟贝露': True, '法兰塔': True}
+
+    @image('training/hero_cleared_yellow.webp')
+    def test_yellow(self, main: Training):
+        cards = {lesson.cn: card.cleared for lesson, card in main.training_hero_cards().items()}
+        # 米砂 on a yellow card; 红宝石 not cleared; 枫糖 cut by the edge (read again after a drag)
+        assert cards['米砂'] and cards['阿比'] and cards['佩佩'] and not cards['红宝石']
