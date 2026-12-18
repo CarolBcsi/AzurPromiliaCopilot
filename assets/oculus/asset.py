@@ -14,6 +14,10 @@ OCULUS_ALL_DONE = Asset(
             area=(254, 512, 433, 531), color=(163, 163, 162)
             # source='~oc_panel_after.webp'
         ),
+        Template(
+            lang='jp', area=(243, 514, 438, 527), color=(152, 152, 148)
+            # source='~jp_oculus_panel.webp'
+        ),
     )
 )
 # 织补星律 the title of the offering panel a 星脉节点 opens
@@ -23,6 +27,10 @@ OCULUS_CHECK = Asset(
         Template(
             area=(196, 158, 260, 178), color=(79, 72, 68)
             # source='~oculus_ui.webp'
+        ),
+        Template(
+            lang='jp', area=(197, 152, 302, 170), color=(97, 91, 86)
+            # source='~jp_oculus_panel.webp'
         ),
     )
 )
@@ -45,6 +53,10 @@ OCULUS_SUBMIT = Asset(
         Template(
             area=(305, 510, 380, 532), color=(206, 178, 92)
             # source='~oculus_ui.webp'
+        ),
+        Template(
+            lang='jp', area=(300, 512, 386, 532), color=(204, 175, 91)
+            # source='~jp_oculus_submit.webp'
         ),
     )
 )

@@ -126,12 +126,14 @@ class Oculus(WorldInteract, World):
             if self.oculus_row_open():
                 return True
             if arrived and node.landing:
-                # At the pillar the camera may go into its rock and the list shows no row (JP 12-18 at 缘岩山地 and
-                # 融冬湖: 星の律動を繕う listed at the landing, gone at the pillar): the landing is in range too
-                logger.info(f'星律: no row at the pillar of {node.cn}, look from its landing')
-                self.world_goto(plane, node.landing, threshold=2.0)
-                if self.oculus_row_open():
-                    return True
+                # The row may not show at the pillar (JP 12-18: 星の律動を繕う listed at the landing of 缘岩山地, half
+                # way to the pillar of 狼嚎平原, at neither pillar): half way from the landing, then the landing
+                (lx, lz), (px, pz) = node.landing, node.position
+                for spot in (((lx + px) / 2, (lz + pz) / 2), (lx, lz)):
+                    logger.info(f'星律: no row of {node.cn} here, look from {spot[0]:.1f}, {spot[1]:.1f}')
+                    self.world_goto(plane, spot, threshold=1.5)
+                    if self.oculus_row_open():
+                        return True
             if not arrived:
                 logger.warning(f'星律: {node.cn} not reached')
                 continue
