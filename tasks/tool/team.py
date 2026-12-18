@@ -157,6 +157,11 @@ def kibo_taken(state: dict, slot: int) -> List[str]:
             for k in (squad or {}).values() if k]
 
 
+def team_planned(config_name: str) -> bool:
+    """If TeamSet (编队配置) planned the squads on this config, its squads and combat preset are APC's to set."""
+    return bool(team_file(config_name).load().get('planned'))
+
+
 def abyss_second_team(config_name: str, now=None) -> List[str]:
     """
     The second team of 日渡尘影's two (TeamSet.team_two) while 汐变圜影 is open to the account: Abyss entered it

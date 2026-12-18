@@ -883,7 +883,7 @@
     "Teams": {
       "zh-CN": {
         "name": "双队编队",
-        "help": "恒溯圜影和汐变圜影要两支没有重复成员的队伍。自动：第一队用当前启用的编队（只读取，不修改），第二队由编队工具在战斗编队（成长编队之后的那一个）里配出不含第一队成员的最强三人；每次运行在第一个双队关卡把两队都按这个方案重新设置（队伍成长或换人后不会留着旧的弱队），从不改动成长编队。预设编队：用下面两个预设编队，只填空着的队伍，手动配好的队伍保留",
+        "help": "恒溯圜影和汐变圜影要两支没有重复成员的队伍。自动：第一队用当前启用的编队（只读取，不修改），第二队由编队工具在战斗编队（成长编队之后的那一个）里配出不含第一队成员的最强三人；每次运行在第一个双队关卡把两队都按这个方案重新设置（队伍成长或换人后不会留着旧的弱队），从不改动成长编队。编队工具还没跑过（或只预览）时，自动和「预设编队」一样。预设编队：用下面两个预设编队，只填空着的队伍，手动配好的队伍保留",
         "option_i18n": {
           "auto": "自动",
           "preset": "预设编队"
@@ -891,7 +891,7 @@
       },
       "en-US": {
         "name": "Two Teams",
-        "help": "恒溯圜影 and 汐变圜影 take two teams with no member in common. Auto: team 1 is the active squad (only read, never edited), team 2 is the combat preset (the one after the growth squads), set by TeamSet to the strongest trio without team 1's members; each run sets both teams of its first two-team stage to this plan, so an old weaker team never sticks; the growth squads are never edited. Presets: the two presets below fill empty teams only, teams set by hand are kept",
+        "help": "恒溯圜影 and 汐变圜影 take two teams with no member in common. Auto: team 1 is the active squad (only read, never edited), team 2 is the combat preset (the one after the growth squads), set by TeamSet to the strongest trio without team 1's members; each run sets both teams of its first two-team stage to this plan, so an old weaker team never sticks; the growth squads are never edited. Until TeamSet has run (or while it only previews), Auto goes as Presets. Presets: the two presets below fill empty teams only, teams set by hand are kept",
         "option_i18n": {
           "auto": "Auto",
           "preset": "Presets"
@@ -923,7 +923,7 @@
     "SecondPreset": {
       "zh-CN": {
         "name": "第二队预设编队",
-        "help": "双队编队选「预设编队」时，恒溯圜影和汐变圜影的第二支队伍用这个预设编队",
+        "help": "双队编队选「预设编队」时（或自动模式下编队工具还没跑过时），恒溯圜影和汐变圜影的第二支队伍用这个预设编队",
         "option_i18n": {
           "1": "01",
           "2": "02",
@@ -933,7 +933,7 @@
       },
       "en-US": {
         "name": "Second Preset Team",
-        "help": "With Two Teams on Presets, the second team of 恒溯圜影 and 汐变圜影 comes from this preset",
+        "help": "With Two Teams on Presets (or on Auto before TeamSet has run), the second team of 恒溯圜影 and 汐变圜影 comes from this preset",
         "option_i18n": {
           "1": "01",
           "2": "02",

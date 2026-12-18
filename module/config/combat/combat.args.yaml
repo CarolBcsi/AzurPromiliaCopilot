@@ -205,7 +205,8 @@ CrisisRunsToday:
 Abyss:
   args:
     # The two teams of 恒溯圜影 and 汐变圜影: auto = the active squad (read only) and the combat preset planned by
-    # TeamSet as the strongest trio without its members; preset = Preset and SecondPreset
+    # TeamSet as the strongest trio without its members, as preset until TeamSet has planned the squads;
+    # preset = Preset and SecondPreset
     Teams:
       value: auto
       option: [ auto, preset ]

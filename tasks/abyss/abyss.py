@@ -1338,7 +1338,11 @@ class AbyssUI(Combat):
         if stage.teams <= 1:
             return self.abyss_team_fill(preset=first, skip_first_screenshot=skip_first_screenshot)
         if self.config.Abyss.Teams == 'auto' and preset is None and second_preset is None:
-            return self.abyss_teams_fill_auto(stage, skip_first_screenshot=skip_first_screenshot)
+            if self.abyss_pair is not None:
+                return self.abyss_teams_fill_auto(stage, skip_first_screenshot=skip_first_screenshot)
+            # No plan of TeamSet (编队配置 never ran, or no two teams without a common member): as Teams=preset
+            logger.info(f'{stage.cn}: no two teams planned, the teams of the stage or presets {first:02d} / '
+                        f'{second:02d}')
 
         if first == second:
             logger.warning(f'{stage.cn}: Abyss.Preset ({first}) == Abyss.SecondPreset ({second}); '
@@ -1414,9 +1418,6 @@ class AbyssUI(Combat):
             self.device.screenshot()
         empty = [self.abyss_team_empty_count(team_index=i, teams=stage.teams) for i in (1, 2)]
         logger.attr('AbyssTeamsEmpty', empty)
-        if self.abyss_pair is None:
-            logger.warning('No two teams planned, the stage is left')
-            return False
         order = self.abyss_pair_order(stage)
         logger.attr('AbyssRooms', f'room 1 preset {order[0]:02d}, room 2 preset {order[1]:02d}')
         if max(empty) < 3 and self.abyss_pair_applied == order:
@@ -1427,6 +1428,22 @@ class AbyssUI(Combat):
                 return False
         self.abyss_pair_applied = order
         return True
+
+    def abyss_pair_wanted(self):
+        """
+        Teams=auto plans the two teams only on an account where TeamSet planned the squads: the plan sets the combat
+        preset, a squad of the player's own until 编队配置 runs (or while it only previews). Without it the stages of
+        two teams go as with Teams=preset.
+
+        Returns:
+            bool: If the two teams are planned on 编队
+        """
+        from tasks.tool.team import team_planned
+        if team_planned(self.config.config_name) and not self.config.cross_get('TeamSet', 'TeamSet', 'DryRun', False):
+            return True
+        logger.info('TeamSet has not planned the squads, two teams from the stages or Abyss.Preset / '
+                    'Abyss.SecondPreset')
+        return False
 
     def abyss_pair_plan(self):
         """
@@ -1720,7 +1737,8 @@ class Abyss(AbyssUI):
             from tasks.tool.team import abyss_tide_open
             rotation = mode.rotation(now)
             abyss_tide_open(self.config.config_name, rotation.id if rotation is not None else 0)
-        if mode.teams >= 2 and self.config.Abyss.Teams == 'auto' and self.abyss_pair is None:
+        if mode.teams >= 2 and self.config.Abyss.Teams == 'auto' and self.abyss_pair is None \
+                and self.abyss_pair_wanted():
             # Open: the two teams are planned on 编队, then back to the mode through the menu, not the field: an
             # enemy that comes near there starts a fight and the menu does not open in it (交战状态下无法进行该操作,
             # live 12-18)
