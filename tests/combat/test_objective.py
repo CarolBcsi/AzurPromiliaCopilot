@@ -104,3 +104,13 @@ class TestWindUp:
             image = cv2.cvtColor(cv2.imread(f'collection/combat/{name}.webp'), cv2.COLOR_BGR2RGB)
             assert wind_up(image) == stage, name
             assert wind_up(image, color='gold') in ('', 'far'), name
+
+    def test_fire_is_no_wind_up(self):
+        import cv2
+
+        from tasks.combat.technique import wind_up
+
+        # 恒溯 VI's 炎鬃霸主 (orange fur) and a fire burst, live 12-18: no ring, no cross
+        for name in ('windup_fire_fur', 'windup_fire_fur2', 'windup_fire_burst'):
+            image = cv2.cvtColor(cv2.imread(f'collection/combat/{name}.webp'), cv2.COLOR_BGR2RGB)
+            assert wind_up(image) in ('', 'far'), name

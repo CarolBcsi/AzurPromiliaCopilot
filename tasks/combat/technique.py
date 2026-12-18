@@ -43,6 +43,12 @@ RING_PIXELS = 1500
 RING_SMALL = 330
 CROSS_WIDTH = 600
 CROSS_HEIGHT = 350
+# Share of the box a column / row of a ring's sides or a cross's lines covers; how many such columns / rows a cross's
+# lines and a ring's sides make at most; the most of a ring's middle (a third of its box) that may be coloured
+LINE_SHARE = 0.45
+CROSS_LINES = 15
+RING_SIDES = 40
+RING_MIDDLE = 0.05
 # A small ring: the dodge at once (live 12-17: sent at once it was a 完美闪避, 220 ms later it was late; the frame is
 # already behind the game by the time it is read)
 RING_LEAD_MS = 0
@@ -82,12 +88,28 @@ def wind_up(image, color='red', area=RING_AREA):
     mask = ((h >= low) & (h <= high) & (s >= 140) & (v >= 200)).astype('uint8')
     if int(mask.sum()) < RING_PIXELS:
         return ''
-    _, _, width, height = cv2.boundingRect(mask)
+    x, y, width, height = cv2.boundingRect(mask)
     if width >= CROSS_WIDTH and height >= CROSS_HEIGHT:
-        return 'cross'
-    if width <= RING_SMALL:
-        return 'ring'
-    return 'far'
+        stage = 'cross'
+    elif width <= RING_SMALL:
+        stage = 'ring'
+    else:
+        return 'far'
+    # A ring is hollow with thin sides, a cross is two thin lines: the columns / rows of the colour that cross most of
+    # the box are few, and a ring has nothing in its middle. An orange enemy or a fire effect is a blob or wide
+    # streaks (恒溯 VI's 炎鬃霸主 and fire skills read as 96 wind-ups in 7 min, live 12-18: middles 0.4-0.7 full,
+    # 40-280 such columns; the ring 0.0 and 29 / 24, the cross 6 / 8)
+    columns = int((mask.sum(axis=0) >= height * LINE_SHARE).sum())
+    rows = int((mask.sum(axis=1) >= width * LINE_SHARE).sum())
+    if stage == 'cross':
+        if not (1 <= columns <= CROSS_LINES and 1 <= rows <= CROSS_LINES):
+            return ''
+    else:
+        cx, cy, dx, dy = x + width // 2, y + height // 2, width // 6, height // 6
+        middle = float(mask[cy - dy:cy + dy + 1, cx - dx:cx + dx + 1].mean())
+        if middle > RING_MIDDLE or not (1 <= columns <= RING_SIDES and 1 <= rows <= RING_SIDES):
+            return ''
+    return stage
 
 
 class CombatTechnique:
