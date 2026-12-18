@@ -129,6 +129,10 @@ APC 支持在每台新设备首次登录进大世界时自动校准一次游戏�
   - 有想要新增的自动化玩法、策略优化或界面改进，欢迎直接许愿（附上遮住 UID 的 1280×720 游戏页面截图能更快完成适配）。
 - **参与开发 / 提交 PR**：有想自己写的功能或修复，欢迎参考下方开发文档提交 [Pull Request](https://github.com/X-Zero-L/AzurPromiliaCopilot/pulls)。
 
+**交流群**：APC 开发 / 反馈交流群，QQ 群号 **1140717120**。作者平时没什么空看群，遇到问题请尽量直接[开 issue](https://github.com/X-Zero-L/AzurPromiliaCopilot/issues/new/choose)，想写功能请直接提 PR。
+
+<img src="docs/images/qq_group.webp" alt="APC 开发/反馈交流群 QQ 群 1140717120" width="240">
+
 ## 已知问题
 
 - **小游戏仍在实测。** 收录点位包含多个奖励和不同玩法，通关数以游戏内各地区的「探索度」为准。小地图被遮挡、挑战提示未出现或角色落在错误高度时，APC 可能中止本次挑战并稍后重试。

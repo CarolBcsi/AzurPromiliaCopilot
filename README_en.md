@@ -128,6 +128,10 @@ Quick links are built right into the APC sidebar and the **Settings / Updater** 
   - Have a new game activity, smarter task strategy, or UI improvement in mind? Share it here (attaching a 1280x720 screenshot with your UID covered speeds up adaptation).
 - **Submit a Pull Request**: Want to build a feature or fix an issue yourself? Check the development docs below and open a [Pull Request](https://github.com/X-Zero-L/AzurPromiliaCopilot/pulls).
 
+**Community group**: the APC development / feedback QQ group is **1140717120**. The author rarely reads the group, so please [open an issue](https://github.com/X-Zero-L/AzurPromiliaCopilot/issues/new/choose) for problems and send a PR for features you want to build.
+
+<img src="docs/images/qq_group.webp" alt="APC QQ group 1140717120" width="240">
+
 ## Known Issues
 
 - **Minigames are still being tested.** Use the regional Exploration Progress panel in the game to check your actual clear count. An obscured minimap, a missing interaction prompt or a landing on the wrong level may cause APC to stop and retry later.
