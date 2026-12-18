@@ -43,7 +43,7 @@ class TestPresetDefinitions:
         assert set(CASUAL_TASKS) == {
             'DataUpdate', 'Freebies', 'DailyQuest', 'BattlePass', 'Shop',
             'Home', 'HomeCook', 'HomeMill', 'HomeHatch', 'HomeProduce', 'Dungeon', 'Weekly', 'Crisis',
-            'Planner', 'KiboPlanner', 'BagBox', 'KiboCodex', 'KiboDuel', 'KiboCatch', 'Chest',
+            'Planner', 'KiboPlanner', 'BagBox', 'Affinity', 'KiboCodex', 'KiboDuel', 'KiboCatch', 'Chest',
             'MainQuestClear', 'Oculus', 'Training',
         }
         assert set(FULL_AUTO_TASKS) == set(CASUAL_TASKS) | {'Explore', 'WorldExplore', 'Gather'}
