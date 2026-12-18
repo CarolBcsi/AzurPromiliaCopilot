@@ -640,6 +640,10 @@ class AbyssUI(Combat):
         # on the field is behind the pale gold letters, only their shape is compared
         if self.match_white(ABYSS_RESULT_WON, threshold=200):
             return True
+        # On the cloud stream the pale gold letters come washed out (ABYSS_RESULT_WON 0.72 live 12-18, stuck after
+        # VII): its 返回 is on BATTLE RESULTS alone, the page of a lost stage has 退出挑战 / 重新挑战
+        if self.appear(ABYSS_RESULT_BACK) and not self.appear(ABYSS_DEFEAT):
+            return True
         # DUEL DEFEAT: the timer ran out or the team fell, 退出挑战 / 重新挑战
         if self.appear(ABYSS_DEFEAT) and self.appear(DEFEAT_EXIT):
             return False

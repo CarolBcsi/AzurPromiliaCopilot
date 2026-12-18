@@ -160,6 +160,13 @@ class TestAbyssCleared:
         assert main.handle_combat_popup()
 
 
+class TestAbyssHudJp:
+    @image('abyss/jp_fight_hud.webp')
+    def test_hud_not_result(self, main: Abyss):
+        # A fight going on is no BATTLE RESULTS: its 返回 alone ends a fight on the cloud stream
+        assert main.combat_execute_end() is None
+
+
 class TestAbyssResult2:
     @image('abyss/result_won2.webp')
     def test_result2(self, main: Abyss):
