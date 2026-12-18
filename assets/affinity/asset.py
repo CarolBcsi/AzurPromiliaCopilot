@@ -20,7 +20,7 @@ AFFINITY_CHECK = Asset(
             # source='~172553_a14_row0_aff.webp'
         ),
         Template(
-            lang='jp', area=(38, 30, 162, 58), search=(20, 15, 182, 73), color=(160, 190, 208)
+            lang='jp', area=(38, 30, 162, 58), color=(160, 190, 208)
             # source='~affinity_2_gift_page.webp'
         ),
     )
@@ -77,7 +77,7 @@ GIFT_OPTION = Asset(
             # source='~172353_a02_affinity.webp'
         ),
         Template(
-            lang='jp', area=(840, 374, 988, 398), search=(820, 354, 1008, 418), color=(201, 212, 221)
+            lang='jp', area=(840, 374, 988, 398), color=(201, 212, 221)
             # source='~affinity_2_gift_page.webp'
         ),
     )
@@ -100,7 +100,7 @@ GIFT_PANEL_CHECK = Asset(
             # source='~182452_b01_panel.webp'
         ),
         Template(
-            lang='jp', area=(973, 44, 1160, 62), search=(940, 34, 1190, 72), color=(141, 182, 186)
+            lang='jp', area=(973, 44, 1160, 62), color=(141, 182, 186)
             # source='~affinity_3_gift_panel.webp'
         ),
     )

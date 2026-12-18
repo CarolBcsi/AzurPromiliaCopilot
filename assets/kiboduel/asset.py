@@ -460,6 +460,10 @@ LESSON_CLEAR = Asset(
             area=(296, 520, 340, 545), color=(239, 210, 161)
             # source='~g17_final_tab.webp'
         ),
+        Template(
+            frame=2, area=(300, 526, 342, 549), color=(238, 208, 160)
+            # source='~jp_lesson_tab_two.webp'
+        ),
     )
 )
 # 属性克制, name of the second duel lesson

@@ -72,3 +72,16 @@ class TestDuelJP:
         # a bubble of テララ (入れ替えを使って…), its chevron closer to the text than on CN
         from assets.kiboduel.asset import DUEL_GUIDE_NEXT
         assert main.appear(DUEL_GUIDE_NEXT)
+
+    @image('kiboduel/jp_guide_card_last.webp')
+    def test_guide_card(self, main: KiboDuel):
+        # 天候 card of the 星脈共鳴 lesson on its last page: 閉じる
+        from assets.base.popup.asset import GUIDE_CARD_CHECK, GUIDE_CARD_CLOSE
+        assert jp_only(main, GUIDE_CARD_CHECK, GUIDE_CARD_CLOSE)
+        assert main.handle_guide_card()
+
+    @image('kiboduel/jp_lesson_tab_two.webp')
+    def test_lesson_todo(self, main: KiboDuel):
+        # キボのロール and 登場スキル CLEAR (the badge 15 px right of where a CN name puts it): 属性相性 and 星脈共鳴 left
+        names = [card.name for card in main.lesson_todo()]
+        assert names == ['LESSON_ELEMENT_CARD', 'LESSON_RESONANCE_CARD']

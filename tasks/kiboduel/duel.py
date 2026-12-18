@@ -128,7 +128,7 @@ GUIDE_INTERVAL = 1.2
 
 # The duel lessons in their order, and where the CLEAR badge of one cleared sits right of the left of its name (px)
 LESSONS = (LESSON_ROLE, LESSON_ELEMENT, LESSON_ENTRY, LESSON_RESONANCE)
-LESSON_CLEAR_OFFSET = 25
+LESSON_CLEAR_RANGE = 40
 LESSON_READS = 3
 # Seconds the tab shows before its dots are trusted
 LESSON_SETTLE = 2
@@ -493,6 +493,10 @@ class KiboDuelUI(WorldInteract):
                 self.device.stuck_record_clear()
                 self.device.click_record_clear()
                 if self.duel_guide():
+                    last = None
+                    continue
+                # A guide card of the lesson's rule (天候, JP 12-18), paged to 关闭
+                if self.handle_guide_card():
                     last = None
                     continue
             if self.appear(DUEL_FIRST):
@@ -870,16 +874,18 @@ class KiboDuelUI(WorldInteract):
         Pages:
             in: page_training, tab 奇波对决训练
         """
-        badges = [b.area[0] for b in self.match_multi(LESSON_CLEAR, search=None)]
+        # A badge is the card's whose name it stands under: their middles (the JP names are wider, 登場スキル's left
+        # edge is 15 px left of its badge's, live 12-19)
+        badges = [(b.area[0] + b.area[2]) // 2 for b in self.match_multi(LESSON_CLEAR, search=None)]
         cards = []
         for asset in LESSONS:
             names = self.match_multi(asset, search=None)
             if not names:
                 continue
             x1, y1, x2, y2 = names[0].area
-            if any(abs(x - x1 - LESSON_CLEAR_OFFSET) <= 15 for x in badges):
-                continue
             x = (x1 + x2) // 2
+            if any(abs(b - x) <= LESSON_CLEAR_RANGE for b in badges):
+                continue
             cards.append(ClickButton((x - 30, 250, x + 30, 400), name=f'{asset.name}_CARD'))
         return cards
 
