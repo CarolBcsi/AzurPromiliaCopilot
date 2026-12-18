@@ -300,7 +300,10 @@ class ObjectiveFight(CombatTechnique, MarkerWalk):
                 return 'engage'
             return 'wait'
         if move == 'react':
-            done = self.tech_react(action.arg)
+            if action.arg in ('dodge', 'parry'):
+                done = self.tech_react_window(action.arg)
+            else:
+                done = self.tech_react(action.arg)
             if done and '反击' in objective.text:
                 # 触发完美闪避后，按攻击键进行极限反击 / 触发完美招架后，按攻击键进行反击: the attack right after
                 self.tech_chain(taps=2)

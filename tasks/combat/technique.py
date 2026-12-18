@@ -48,6 +48,8 @@ CROSS_HEIGHT = 350
 RING_LEAD_MS = 0
 # One wind-up, one dodge
 RING_REST = 2.
+# Seconds a dodge / parry step watches the enemy and nothing else, between two looks of the fight
+REACT_WINDOW = 8.
 
 
 def sharpness(image, area=LUNGE_AREA):
@@ -61,8 +63,11 @@ def sharpness(image, area=LUNGE_AREA):
 
 
 # Hues (OpenCV, 0-180) of a wind-up: the red flash of an attack to dodge (闪避, an orange-red ring and cross), the gold
-# one of an attack to parry (招架)
+# one of an attack to parry (招架); the gold is pale (saturation 100-140) and the grass reads as it at that saturation
+# (1300-2400 px a frame), only its cross stands out (70000 px, live 12-18), the parry goes at the cross
 WIND_UP_HUES = {'red': (3, 18), 'gold': (19, 35)}
+WIND_UP_SATURATION = {'red': 140, 'gold': 100}
+GOLD_CROSS_PIXELS = 15000
 
 
 def wind_up(image, color='red', area=RING_AREA):
@@ -79,8 +84,11 @@ def wind_up(image, color='red', area=RING_AREA):
     low, high = WIND_UP_HUES[color]
     hsv = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2HSV)
     h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
-    mask = ((h >= low) & (h <= high) & (s >= 140) & (v >= 200)).astype('uint8')
-    if int(mask.sum()) < RING_PIXELS:
+    mask = ((h >= low) & (h <= high) & (s >= WIND_UP_SATURATION[color]) & (v >= 200)).astype('uint8')
+    count = int(mask.sum())
+    if color == 'gold':
+        return 'cross' if count >= GOLD_CROSS_PIXELS else ''
+    if count < RING_PIXELS:
         return ''
     _, _, width, height = cv2.boundingRect(mask)
     if width >= CROSS_WIDTH and height >= CROSS_HEIGHT:
@@ -284,3 +292,21 @@ class CombatTechnique:
             self.tech_chain(taps=taps)
         finally:
             joystick.release()
+
+    def tech_react_window(self, mode='dodge', seconds=REACT_WINDOW):
+        """
+        Watch the enemy for its wind-up for a while and nothing else: a screenshot and a colour count a look (~0.25 s,
+        against 0.5-1 s of a look of the fight, that missed the ring or came late: a 完美闪避 in ~1 of 15 lunges)
+
+        Returns:
+            str: 'evade' / 'counter' if sent, '' if the time ran out
+        """
+        from alasio.base.timer import Timer
+        timer = Timer(seconds).start()
+        while not timer.reached():
+            self.device.screenshot()
+            self.device.stuck_record_clear()
+            done = self.tech_react(mode)
+            if done:
+                return done
+        return ''
