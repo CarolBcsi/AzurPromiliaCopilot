@@ -3,7 +3,11 @@ from alasio.base.state import TaskState
 from alasio.base.timer import getnow
 from alasio.logger import logger
 
+from module.base import steps
 from module.config._index.task_entry import TaskEntryGenerated
+
+# [Step1-3] lines in Chinese after every logger.hr(), for the 当前运行 card of the GUI
+steps.install()
 
 # Areas blacked out on the screenshots of error logs, (x1, y1, x2, y2) at 1280x720.
 # Users attach log/error/<time>_<config>.zip to bug reports, the screenshots must not tell who the player is.
