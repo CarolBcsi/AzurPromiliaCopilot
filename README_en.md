@@ -70,6 +70,7 @@ After the 04:00 reset the scheduler restarts the game and works through login re
 
   </details>
 
+- **Now running**: above the log, the overview shows the running task, its current step, how long it has run and what comes next; the Steps filter of the log shows only task steps and warnings.
 - **Web, desktop and Docker**: the Alasio GUI (with searchable long dropdowns & trait filter-order pickers, full expandable task-queue modal & filters, redesigned dashboard cards with progress bars & relative times, log level filtering/search/wrap, mobile overview polish, and built-in feature request, bug report & contributor links), desktop packages for Windows / macOS / Linux (arm64 boards included), standalone web mode, or **one-command Docker Compose deployment** (`ghcr.io/x-zero-l/azurpromiliacopilot` multi-arch `linux/amd64` + `linux/arm64` images built automatically by GitHub Actions with headless Chromium + ADB built in).
 
 ## Install [![](https://img.shields.io/github/downloads/X-Zero-L/AzurPromiliaCopilot/total?color=4e4c97)](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases)

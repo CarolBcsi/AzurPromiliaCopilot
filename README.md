@@ -71,6 +71,7 @@ Azur Promilia auto script | APC，蓝色星原：旅谣脚本，基于下一代 
 
   </details>
 
+- **当前运行**：概览页日志上方显示正在做的任务、当前步骤、已运行多久和接下来的任务；日志的「步骤」筛选只看任务步骤和警告。
 - **Web 与桌面**：Alasio 界面（含可搜索长下拉选择框与词条排序筛选弹窗、完整任务队列弹窗与筛选、仪表盘进度条/相对时间/筛选、日志分级筛选与搜索换行、移动端概览排版优化，以及内置功能建议、问题反馈与开发贡献快捷入口），Windows / macOS / Linux（包括 arm64 开发板）桌面包，也支持网页模式或 **Docker Compose 一键部署**（GitHub Actions 自动构建 `linux/amd64` + `linux/arm64` 多架构镜像 `ghcr.io/x-zero-l/azurpromiliacopilot`，内置无头 Chromium 与 ADB，NAS / 云服务器零模拟器即可挂官方网页云游戏）。
 
 ## 安装 [![](https://img.shields.io/github/downloads/X-Zero-L/AzurPromiliaCopilot/total?color=4e4c97)](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases)
