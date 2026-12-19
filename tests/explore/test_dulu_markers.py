@@ -177,3 +177,44 @@ def test_a_dulu_that_sidestepped_the_push_is_kept():
     here, last, pen = (27.49, 1234.17), (23.397, 1234.102), _pen(20112)
     point, _ = dulu._track([dulu.ChestIndicator((833, 248), 6)], here, 303., last, seen=True, pen=pen)
     assert point and math.dist(point, (24.71, 1239.49)) < .5
+
+
+def test_a_cone_misread_right_after_our_turn_takes_the_commanded_heading(monkeypatch):
+    # 12-19 15:06:29-33 20112: turned towards 328, the cone read 3-5, the marker fitted about 331. Through 4 the
+    # Dulu stood 10.7 m off its last fix and was dropped
+    from types import SimpleNamespace
+
+    here, last, pen = (27.45, 1234.14), (23.556, 1234.605), _pen(20112)
+    marker = dulu.ChestIndicator((790, 247), 9)
+    assert dulu._track([marker], here, 4., last, seen=True, pen=pen)[0] is None
+    clock = [100.]
+    monkeypatch.setattr(dulu.time, 'monotonic', lambda: clock[0])
+
+    def update(*a, **kw):
+        clock[0] += .4
+        return SimpleNamespace(position=here, plane=101000, local=True, similarity=.95, inlier=.8, camera=4.)
+
+    ui = SimpleNamespace(minimap=SimpleNamespace(update=update), device=SimpleNamespace(image=None),
+                         is_in_main=lambda: True, appear=lambda *a, **kw: False, map_camera=None,
+                         loop=lambda **kw: iter(range(3)))
+    monkeypatch.setattr(dulu, 'escort_hud', lambda _: True)
+    monkeypatch.setattr(dulu, '_markers', lambda *a, **kw: iter([marker]))
+    dulu._turned(ui, 328.)
+    point, _ = dulu._observe(ui, last, seen=True, pen=pen)
+    assert point and math.dist(point, (25.3, 1242.9)) < 1.
+
+
+def test_the_commanded_heading_gives_way_to_an_agreeing_read_or_after_the_window(monkeypatch):
+    from types import SimpleNamespace
+
+    ui = SimpleNamespace()
+    clock = [100.]
+    monkeypatch.setattr(dulu.time, 'monotonic', lambda: clock[0])
+    dulu._turned(ui, 328.)
+    assert dulu._after_turn(ui, 4.) == 328.
+    assert dulu._after_turn(ui, 335.) == 335.
+    # Agreed once: later reads are the reader's again
+    assert dulu._after_turn(ui, 4.) == 4.
+    dulu._turned(ui, 328.)
+    clock[0] += 2.
+    assert dulu._after_turn(ui, 4.) == 4.

@@ -157,8 +157,29 @@ def _cone_flip(ui, camera):
     return False
 
 
-def _turned(ui):
+def _turned(ui, target=None):
+    """Our own turn: the cone guard forgets the old direction; reads right after it are checked against `target`."""
     ui._dulu_cone = None
+    ui._dulu_turn = (target, time.monotonic()) if target is not None else None
+
+
+def _after_turn(ui, camera):
+    """
+    For 1.5 s after our own turn, a cone read more than 25 degrees off the commanded heading is suspect: use the
+    heading until a read agrees.
+
+    Live 12-19 15:06:30-33 20112: turned towards 328, the cone read 3-5 while the marker's move on screen fitted
+    about 331; projected through 4 the Dulu stood 10.7 m off its last fix and was dropped (run 17 12:27:39: a
+    77 degree misread after a turn to 341).
+    """
+    turn = getattr(ui, '_dulu_turn', None)
+    if not isinstance(turn, tuple):
+        return camera
+    target, at = turn
+    if time.monotonic() - at > 1.5 or abs(angle_diff(camera, target)) <= 25.:
+        ui._dulu_turn = None
+        return camera
+    return target
 
 
 def _same_dulu(point, position, expected, pen=None):
@@ -500,6 +521,8 @@ def _observe(ui, expected, reference=None, *, rear_spec=None, seen=None, pen=Non
         last_view = None
         if markers:
             ui._dulu_marker_seen = True
+        if not paired and not compass:
+            camera = _after_turn(ui, camera)
         if not paired and not compass and _cone_flip(ui, camera):
             last = last_turn = last_camera = None
             continue
@@ -554,7 +577,7 @@ def _closer_look(ui, spec, expected):
             _step(ui, here, target)
         else:
             ui.camera_set(bearing(here, expected), threshold=10, trials=0)
-            _turned(ui)
+            _turned(ui, bearing(here, expected))
         return True
     return False
 
@@ -617,7 +640,7 @@ def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=Non
         # camera_set runs trials+1 iterations. Two consecutive 25° commands on delayed
         # video moved the camera from 22° through the target to 313°. Allow one per reading.
         ui.camera_set(aim, threshold=10, trials=0)
-        _turned(ui)
+        _turned(ui, aim)
         hint = aim
     return None
 
@@ -1077,7 +1100,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                 reviewed += 1
                 logger.info('T26 pl=20111: check the Dulu and the gate again before closing in')
             ui.camera_set(bearing(here, animal), threshold=8, trials=0)
-            _turned(ui)
+            _turned(ui, bearing(here, animal))
             centred, _ = (_observe(ui, animal, reference, rear_spec=meadow)
                           if meadow else _observe(ui, animal, reference))
             if not centred or budget.reached():
