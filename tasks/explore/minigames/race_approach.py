@@ -10,10 +10,17 @@ from tasks.explore.minigames.cage_route import _floor, _samples
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.route.navmesh import WATER_TAG
 from tasks.map.route.target import select_targets
+from tasks.map.control.waypoint import Waypoint
 from tasks.map.route.walk import load_walk
 
 _ENTRANCES = {10107: (100000, 6040100), 20116: (101000, 6040210)}
 WEST_BANK = (329., -282.)
+# Open ground to take off from, straight up, when the route walks in to a ledge pad. PL10107 12-19: from
+# the route's last ground points (-121.5, 663.6) and (-119.5, 664.1) the flight to the pad drifted under
+# the 130 m overhang to the north-east and stalled 11-24 m out three times (08:57, 10:32); from
+# (-122.9, 662.1) it went up and landed on the pad in 2.6 s (07:20). A route that flies in from afar
+# lands on the pad by itself and keeps doing so (05:43, 11:44 landed on the ledge roof).
+TAKEOFF = {10107: (-122.9, 662.1)}
 
 
 def _applies(spec):
@@ -181,3 +188,37 @@ def approach_race_sign(ui, spec):
         logger.info(f'T02 pl={spec.id}: walk from the landing at {here}, floor={height:.1f}m')
         return ui._mg_move_to(spec.plane, spec.pos, threshold=1.5, speed='walk', allow_fly=False, timeout=8.)
     return False
+
+
+def climb_onto_pad(ui, stop, via, route_walk):
+    """
+    Walk the ground way to the TAKEOFF point instead of taking off from its last point, climb straight
+    up past the ledge, stop over the pad and come down onto it circling.
+
+    Args:
+        route_walk: The route's own walk, (via, stop, height=) -> result
+
+    Returns:
+        str: The route result, 'arrive' only when on the pad
+    """
+    from tasks.map.route.planner import RouteStop
+
+    target = stop.target
+    spec = minigame_spec(target.ref)
+    point = TAKEOFF[spec.id]
+    walk = load_walk(spec.plane)
+    floor = _floor(walk.mesh, point)
+    if floor is None or target.height is None or floor > target.height - 20.:
+        return route_walk(via, stop)
+    logger.info(f'T02 pl={spec.id}: walking in to the take-off {point}, then straight up onto the pad {stop.position}')
+    result = route_walk(via, RouteStop(position=point, kind='goto'), height=floor)
+    if result != 'arrive':
+        return result
+    climb = target.height - floor + 4.
+    if not ui.fly_takeoff(climb_s=climb / 6.5):
+        return 'stuck'
+    ui._goto_fly(Waypoint(stop.position, threshold=2., height=target.height + 5., precise=True), end=False)
+    ui.fly_land(dismount=True, quick=True, drop_height=10., target_pos=stop.position)
+    ui._mg_dismount()
+    here = ui.minimap.position
+    return 'arrive' if here is not None and math.dist(here, stop.position) <= 3. else 'stuck'
