@@ -170,6 +170,14 @@ class Altitude:
         self.measured = None
         # Seed, unsigned gap and height at the last range reading
         self.ranged = None
+        # A reading that jumped the estimate further than the buttons fly, waiting for a second
+        self.jumped = None
+
+    # Largest correction one reading makes at once, metres; a larger one needs a second reading within
+    # JUMP_AGREE of it. Dead reckoning already moves the estimate with the buttons between readings.
+    JUMP = 12.
+    JUMP_AGREE = 5.
+    JUMP_READS = 3
 
     def move(self, direction, seconds):
         if direction > 0:
@@ -283,6 +291,20 @@ class Altitude:
         elif side is not None and (target - self.height) * side < 0:
             # The seed is on the other side of the estimate: at least level with it
             self.height = target
+        # PL20134 23:24:44-25:26 (run 28, orb 3 at 224.6 m): each reading put the rider on the other side
+        # of the orb, 197 <-> 245 m, 40-50 m jumps between frames the buttons cannot fly (4.5 m/s). Keep
+        # the dead-reckoned height through such a jump until a second reading lands on the same side.
+        if abs(self.height - before) > self.JUMP:
+            if self.jumped is not None and abs(self.height - self.jumped[0]) <= self.JUMP_AGREE:
+                agree = self.jumped[1] + 1
+            else:
+                agree = 1
+            if agree < self.JUMP_READS:
+                self.jumped, self.height = (self.height, agree), before
+                return 0.
+            self.jumped = None
+        else:
+            self.jumped = None
         if side is not None and bounds is not None:
             self._learn_rate(seen)
         return self.height - before
