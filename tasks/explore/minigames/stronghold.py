@@ -1038,7 +1038,19 @@ def _clear_stronghold(ui, spec):
     # stage, never a verified 1/1 return to the original treasure.
     ridge = spec.id == 11021 and game_lang() == 'cn'
     if check_edge and not upper_arrival(ui, spec):
-        return SKIP
+        from tasks.explore.minigames.stronghold_edge import SHELF, SITES
+
+        if spec.id not in SHELF:
+            return SKIP
+        # PL20094 12-19 12:56 and 21:15: the route left her off the upper shelf and the visit was skipped. Onto the
+        # shelf, flying where walking does not get there, then check it once more
+        shelf = (*SITES[spec.id][0], SHELF[spec.id][0])
+        logger.info(f'T29 pl={spec.id}: not on the upper shelf on arrival, onto {shelf[:2]}')
+        if not ui._mg_move_to(spec.plane, shelf, threshold=1.5, speed='walk', allow_fly=False, timeout=15.) \
+                and not spec.forbid_fly:
+            ui._mg_move_to(spec.plane, shelf, threshold=1.5, allow_fly=True, timeout=30.)
+        if not upper_arrival(ui, spec):
+            return SKIP
     ui._mg_dismount()
     # PL11015: two bars on arrival, then two thin unreadable frames as
     # the birds swooped. This hint can only delay a walk, never start combat.

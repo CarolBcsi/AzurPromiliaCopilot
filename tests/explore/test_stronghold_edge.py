@@ -73,9 +73,17 @@ def test_20094_invalid_arrivals_never_get_an_input(monkeypatch, point):
     ui, spec = _session(monkeypatch, point)
     assert stronghold.clear_stronghold(ui, spec) == SKIP
     ui._mg_dismount.assert_not_called()
-    ui._mg_move_to.assert_not_called()
+    # 12-19: one walk onto the upper shelf, then the arrival is checked once more; nothing else
+    _one_shelf_walk(ui, spec)
     ui.field_fight.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+def _one_shelf_walk(ui, spec):
+    ui._mg_move_to.assert_called_once()
+    plane, point = ui._mg_move_to.call_args.args
+    assert plane == spec.plane and point[:2] == edge.SITES[spec.id][0]
+    assert ui._mg_move_to.call_args.kwargs['allow_fly'] is False
 
 
 def test_20094_two_fresh_fixes_and_only_the_upper_approach(monkeypatch):
@@ -136,7 +144,7 @@ def test_20093_stops_before_foreign_groups_and_loss_of_floor(monkeypatch, pid, e
     assert ui.minimap.observer is None and ui._mg_camp_pursuit is None
     assert stronghold.clear_stronghold(ui, spec) == SKIP
     ui._mg_dismount.assert_not_called()
-    ui._mg_move_to.assert_not_called()
+    _one_shelf_walk(ui, spec)
     ui.device.click.assert_not_called()
 
 
