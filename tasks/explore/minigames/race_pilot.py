@@ -456,6 +456,8 @@ class Pilot:
     # of a lower count correct a booked misread
     JUMP_NEAR = 25.
     LOWER = 3
+    # Frames in a row off the world HUD before leaving the round
+    AWAY = 3
     # How far past the seed's height a vertical escape goes, metres
     ESCAPE_HEIGHT = 5.
     # Longest release to slow down inside the turning circle, seconds, and only from this speed, m/s
@@ -976,7 +978,7 @@ class Pilot:
     def _run(self):
         ui, stick, total = self.ui, self.stick, self.total
         lost = Timer(self.LOST)
-        inactive = grounded = 0
+        inactive = grounded = away = 0
         self.last = self.timer.current_time()
         for _ in ui.loop(skip_first=False):
             now = self.timer.current_time()
@@ -996,7 +998,14 @@ class Pilot:
                 if ui.appear(MG_RACE_CLEARED) or (inactive and self.index >= total - 1 and self._near_last()):
                     self._release()
                     return True
+                # PL10117 04:59:34: one frame off the world HUD 7 s into the round ended the pilot, and the
+                # race ran on unflown for 2:50. Leave only on a few such frames in a row.
+                away += 1
+                if away < self.AWAY:
+                    self._release()
+                    continue
                 return False
+            away = 0
             if not _active(ui) and not _clock_running(ui):
                 # The HUD goes when the last seed registers. Anything else is a failure. PL20041,
                 # 07:35:53: the HUD check missed twice over bright water while the clock showed 00:40.

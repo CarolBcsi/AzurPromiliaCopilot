@@ -525,3 +525,16 @@ def test_altitude_holds_through_a_jump_until_three_readings_agree():
     # Small corrections pass at once
     altitude.measure(seed, 4., Marker(640, 132, 22), 4.)
     assert altitude.height == pytest.approx(224.6 - (22 ** 2 - 16) ** .5, abs=1.)
+
+
+def test_pilot_flies_on_through_one_frame_off_the_world_hud(fly, monkeypatch):
+    # PL10117 04:59:34: one frame off the world HUD 7 s in ended the pilot; the race ran on unflown
+    original = Rider.fix
+
+    def fix(self, *a, **k):
+        self.ui.is_in_main = lambda: self.frame != 6
+        return original(self, *a, **k)
+
+    monkeypatch.setattr(Rider, 'fix', fix)
+    rider, result, _ = fly(12061)
+    assert result and rider.count == len(rider.course.seeds)
