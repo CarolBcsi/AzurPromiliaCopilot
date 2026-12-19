@@ -51,6 +51,8 @@ ROUNDS = 1
 # Seconds of a visit, 220 by default. The elite bird nests (groups 5362/5364, one 16-21 m below the nest): PL20256
 # 12-19 12:55:23 ran out its 220 s at 1/2 with the fight still on (live 4/6)
 VISIT_SECONDS = {11024: 420., 20094: 420., 20256: 420., 20320: 420.}
+# PL20320's rock approach had no settled fix: the ordinary claim decides
+NO_FIX = 'no_fix'
 # PL11020: where the route's link jump from the branch lands on the nest
 NEST_LANDING = (120.35, -359.75)
 # Walks back to the nearest spawn when a fight drifted more than 32 m off them
@@ -724,7 +726,8 @@ def _rock_reward_approach(ui, spec, target, deadline):
     # 264.54m. The lower bank has no directed walk to the upper one.
     fix = _rock_fix(ui, spec, 2, deadline)
     if fix is None:
-        return False
+        # 12-19 14:10:47: 2/2 and no settled fix on the rock: the ordinary claim decides
+        return NO_FIX
     here, height = fix
     plane = spec.plane
     walk = ui.nav_walk(plane)
@@ -1105,9 +1108,14 @@ def _clear_stronghold(ui, spec):
             if cleared > high:
                 high, bouts, live, local_review = cleared, 0, 0, False
         if cleared == len(guards):
-            if (spec.id == 20320 and game_lang() == 'cn'
-                    and not _rock_reward_approach(ui, spec, target, deadline)):
-                return FAILED
+            if spec.id == 20320 and game_lang() == 'cn':
+                approach = _rock_reward_approach(ui, spec, target, deadline)
+                if approach == NO_FIX:
+                    # 12-19 14:10:47: 2/2, the rock approach found no fix and the visit was left. The ordinary
+                    # claim walks, or flies where walking does not reach
+                    logger.info('T29 pl=20320: no fix for the rock approach, the ordinary claim')
+                elif not approach:
+                    return FAILED
             claimed = _claim(ui, spec, target, len(guards))
             if claimed == FAILED and claims < CLAIM_FIGHTS and ui.is_in_main() and _combat(ui):
                 # PL20091 12-16 20:31:53: 3/3, back at the nest an attacker engaged and the claim was left. Fight

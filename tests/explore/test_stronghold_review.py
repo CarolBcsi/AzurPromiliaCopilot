@@ -249,3 +249,15 @@ def test_a_page_away_for_long_ends_the_visit(monkeypatch):
     monkeypatch.setattr(stronghold, '_claim', Mock(return_value='done'))
     assert stronghold.clear_stronghold(ui, spec) == FAILED
     stronghold._claim.assert_not_called()
+
+
+@pytest.mark.parametrize('approach,claimed', [('no_fix', True), (False, False)])
+def test_20320_without_a_rock_fix_takes_the_ordinary_claim(monkeypatch, approach, claimed):
+    # 12-19 14:10:47: 2/2, the rock approach found no settled fix and the visit was left.
+    ui, spec, fix, _ = _scene(monkeypatch, 20320)
+    monkeypatch.setattr(stronghold, 'game_lang', lambda: 'cn')
+    monkeypatch.setattr(stronghold, '_rock_reward_approach', lambda *a: approach)
+    monkeypatch.setattr(stronghold, '_claim', Mock(return_value='done'))
+    ui.loop.side_effect = lambda **kw: range(6)
+    assert stronghold.clear_stronghold(ui, spec) == ('done' if claimed else FAILED)
+    assert stronghold._claim.called is claimed
