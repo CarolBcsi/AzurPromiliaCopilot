@@ -232,12 +232,15 @@ def approach_guagua(ui, spec, approach):
     if mesh is None or mesh.vertex_y is None or mesh.tags is None:
         return False
     here = ui.minimap.position
-    if (approach is None and .4 < math.dist(here, NORTH_STOP) <= 4. and here[1] <= FENCE[1] - .3
-            and ui.nav_flight_clear_of_gates(spec.plane, here, NORTH_STOP)):
-        # Live 12-19 22:50:04 12040: the route flew in and landed 1.91 m off, at (-8.7, 485.9), 1.5 m from the north
-        # stop the southern route starts from (0.4 m). Walk the last metres onto it, on the stop's side of the fence
-        # line and clear of the gates (never through the fence).
-        ui._mg_move_to(spec.plane, (*NORTH_STOP, None), threshold=.3, allow_fly=False, speed='walk', timeout=10.)
+    # The eastern start (-9.52, 485.88) is a stop of its own (_south_route)
+    if approach is None and math.dist(here, NORTH_STOP) > .4 and math.dist(here, (-9.52, 485.88)) > .18:
+        # Live 12-19 22:50:04 12040: the route flew in and landed 1.91 m off the north stop (0.4 m). Settle on it
+        # (dulu_settle), only from the stop's side of the fence line and with the gates clear.
+        from tasks.explore.minigames.dulu_settle import settle_at_stop
+
+        if settle_at_stop(ui, spec, NORTH_STOP, tolerance=.35, safe=lambda p: (
+                p[1] <= FENCE[1] - .3 and ui.nav_flight_clear_of_gates(spec.plane, p, NORTH_STOP))) is None:
+            return False
     view = _Approach(ui, spec, walk)
     if approach is None and not _south_route(view, ui.minimap.position):
         return False

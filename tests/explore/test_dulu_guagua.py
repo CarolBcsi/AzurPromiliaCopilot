@@ -422,8 +422,8 @@ def test_12040_walks_onto_the_north_stop_after_a_flight_landing_off_it(field):
     ui.minimap.position = (-8.7, 485.9)
     assert dulu.pen_flank(ui, spec) is None
     guagua.approach_guagua(ui, spec, None)
-    ui._mg_move_to.assert_any_call(spec.plane, (*guagua.NORTH_STOP, None), threshold=.3, allow_fly=False,
-                                   speed='walk', timeout=10.)
+    assert any(c.args[1] == (*guagua.NORTH_STOP, None) and c.kwargs['speed'] == 'walk'
+               for c in ui._mg_move_to.call_args_list)
     # Beyond the fence line: never
     ui._mg_move_to.reset_mock()
     ui.minimap.position = (-9.0, 486.5)

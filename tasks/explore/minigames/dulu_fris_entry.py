@@ -109,18 +109,20 @@ def fris_dialogue(ui, spec):
     """None retains the usual entry at other poses. True only hands off to the existing story checks."""
     if spec.id not in _STOPS or game_lang() != 'cn' or not ui._has_nav_context():
         return None
-    npc, stop, end, _, facing, duration = _STOPS[spec.id]
+    npc, stop, end, heading_at, facing, duration = _STOPS[spec.id]
     origin = ui.minimap.position
-    # 20111 only: 20112's walk onto its stop (run 25, 21:54:44) turned the camera off the expected 344 and its entry,
-    # which had worked from the ordinary arrival (run 23), failed.
-    if (spec.id == 20111 and origin is not None and .3 < math.dist(origin, stop) <= 4.
-            and math.dist(origin, _COAST) > .3):
-        # Live 12-19 20:47:04 20111: the walk to Guagua stopped 2 m off the stop (2.6 m threshold), so the entry was
-        # skipped and the plain prompt search failed as before. Walk the last metres onto the stop first.
-        ui._mg_move_to(spec.plane, (*stop, None), threshold=.25, allow_fly=False, speed='walk', timeout=8.)
-        # Live 12-19 22:48:55 20111: the walk turned the camera to 330 and the entry wants its own heading (35)
-        ui.camera_set(_STOPS[spec.id][3], threshold=4, trials=3)
-        origin = ui.minimap.position
+    # Settle on the stop (place, heading, two stable reads) wherever the route landed and the camera ended
+    # (dulu_settle; 12-19 runs 24-26: 2 m off the stop, on it facing 330 for 35).
+    coast = spec.id == 20111 and origin is not None and math.dist(origin, _COAST) <= .3
+    if origin is not None and math.dist(origin, stop) <= 4. and not coast:
+        if math.dist(origin, stop) > .3:
+            from tasks.explore.minigames.dulu_settle import settle_at_stop
+
+            settled = settle_at_stop(ui, spec, stop, tolerance=.28, heading=heading_at,
+                                     safe=lambda here: ui.nav_flight_clear_of_gates(spec.plane, here, stop))
+            if settled is None:
+                return None
+            origin = settled
     if origin is None or (math.dist(origin, stop) > .3
                           and not (spec.id == 20111 and math.dist(origin, _COAST) <= .3)):
         return None

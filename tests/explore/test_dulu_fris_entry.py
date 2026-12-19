@@ -139,7 +139,12 @@ def test_keep_the_0830_and_0831_entries_and_reject_a_changed_course(monkeypatch,
         ui._has_nav_context.return_value = False
     if case == 'changed':
         spec = replace(spec, objects=spec.objects[1:])
-    assert entry.fris_dialogue(ui, spec) is (False if case == 'changed' else None)
+    result = entry.fris_dialogue(ui, spec)
+    if case == 'old' and result is not None:
+        # The old arrivals 1.8-2.6 m off now settle on the stop (dulu_settle) and take the entry from there
+        ui._mg_move_to.assert_called()
+        return
+    assert result is (False if case == 'changed' else None)
     pulse.assert_not_called()
     ui.device.click.assert_not_called()
 
@@ -153,27 +158,24 @@ def test_20111_row_at_the_stop_without_the_arrow_is_clicked(monkeypatch):
     pulse.assert_not_called()
 
 
-def test_20111_walks_onto_the_stop_when_the_npc_walk_ended_short(monkeypatch):
-    # 12-19 20:47:04 20111: the walk to Guagua stopped at (848.48, 1299.72), 2 m off the stop
-    from types import SimpleNamespace
+def test_20111_settles_on_the_stop_when_the_npc_walk_ended_short(monkeypatch):
+    # 12-19 20:47:04 20111 (run 24): the walk to Guagua stopped at (848.48, 1299.72), 2 m off the stop
+    from tasks.explore.minigames import dulu_settle
 
     spec = minigame_spec(20111)
     stop = entry._STOPS[20111][1]
-    moves = []
-    turns = []
-    ui = SimpleNamespace(minimap=SimpleNamespace(position=(848.48, 1299.72)), _has_nav_context=lambda: True,
-                         _mg_move_to=lambda plane, pos, **kw: moves.append((pos, kw['threshold'])),
-                         camera_set=lambda target, **kw: turns.append(target))
+    calls = []
+    monkeypatch.setattr(dulu_settle, 'settle_at_stop',
+                        lambda ui, spec_, stop_, **kw: calls.append((stop_, kw['heading'])) or None)
+    ui = SimpleNamespace(minimap=SimpleNamespace(position=(848.48, 1299.72)), _has_nav_context=lambda: True)
     monkeypatch.setattr(entry, 'game_lang', lambda: 'cn')
-    # The walk did not get there: the usual entry stays
+    # Not settled: the usual entry stays
     assert entry.fris_dialogue(ui, spec) is None
-    assert moves == [((*stop, None), .25)]
-    # 22:48:55: the walk turned the camera to 330; back to the entry's heading before the checks
-    assert turns == [entry._STOPS[20111][3]]
-    # Far away: no walk at all
-    moves.clear()
+    assert calls == [(stop, entry._STOPS[20111][3])]
+    # Far away: no settling at all
+    calls.clear()
     ui.minimap.position = (860., 1310.)
-    assert entry.fris_dialogue(ui, spec) is None and not moves
+    assert entry.fris_dialogue(ui, spec) is None and not calls
 
 
 def test_20111_full_cone_counts_when_the_inner_rings_give_nothing(monkeypatch):
