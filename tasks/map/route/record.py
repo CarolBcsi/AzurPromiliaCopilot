@@ -109,6 +109,7 @@ class RouteRecord:
         """
         self.file = file
         # target key -> {'status': 'done' | 'failed' | 'unreachable', 'time': unix time, 'until': unix time or None,
+        # 'stars': stars of a scored challenge won below 3 (done),
         # 'fails': failures in a row, 'taken': times taken, 'days': server days it failed on since it was last taken,
         # 'data': objects.json data version an unreachable one was marked with}
         self.entries = file.load().get('targets', {})
@@ -124,13 +125,29 @@ class RouteRecord:
     def __len__(self):
         return len(self.entries)
 
-    def done(self, target, now=None):
-        """The target was taken: gathered, opened, defeated"""
+    def done(self, target, now=None, stars=None):
+        """
+        The target was taken: gathered, opened, defeated
+
+        Args:
+            stars: Stars of a scored challenge won below 3, kept so the 3 star phase comes back to it
+        """
         now = time.time() if now is None else now
         until = respawn_time(target.reborn, now, target.kind)
         taken = self.entries.get(target.key, {}).get('taken', 0) + 1
         self.entries[target.key] = {'status': 'done', 'time': int(now), 'until': None if until == NEVER else int(until),
                                     'fails': 0, 'taken': taken}
+        if stars is not None:
+            self.entries[target.key]['stars'] = int(stars)
+
+    def below_three_stars(self, target):
+        """
+        Returns:
+            bool: True for a challenge recorded done with fewer than 3 stars. A done entry without stars was
+                written when DONE still required the gold chest (3 stars)
+        """
+        entry = self.entries.get(target.key, {})
+        return entry.get('status') == 'done' and entry.get('stars', 3) < 3
 
     def failed(self, target, now=None, reached=False):
         """

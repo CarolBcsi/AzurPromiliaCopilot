@@ -946,10 +946,13 @@ def test_t26_lower_tier_chests_are_not_gold(monkeypatch):
     ui = _ui(spec)
     samples = iter([0, 0, 1, 1, 2, 2, 3, 3])
     monkeypatch.setattr(escort, '_herd_count', lambda *a: next(samples))
-    results = iter([False, True, True])
+    results = iter([False, True, True, False])
     ui.interact_until_gone = lambda *a, **kw: next(results)
-    assert ui.solve_t26_dulu_herding(spec) == FAILED
+    # The round was won: DONE, after one more try at the gold chest (12-19 12054)
+    assert ui.solve_t26_dulu_herding(spec) == DONE
     assert ui.chest_count == 2 and ui.map_mount
+    # Won at once in the test: 3 stars for the record
+    assert ui._mg_stars == 3
 
 
 def test_t26_ambiguous_chest_row_never_counts_gold():
@@ -1683,3 +1686,67 @@ def test_t26_broken_plan_waits_for_the_clock_then_claims(monkeypatch):
     ui.loop = lambda **kw: range(10)
     assert escort._herd_wait_out(ui, spec, 180.) == FAILED
     assert claimed == [False]
+
+
+def test_t26_dulu_behind_the_camera_turns_to_its_bearing_not_the_edge_hint(monkeypatch):
+    # Live 12-19 07:53:31-38 20003: the rear walk ended at (38.32, 556.72) with the camera at 226,
+    # the third Dulu 9.6 m away at 46.7 degrees. The bottom-edge hint said 191, then 227 and 263:
+    # three turns away from it and the round was dropped.
+    from alasio.base.timer import Timer
+    from tasks.explore.minigames import dulu
+    from tasks.map.resource.resource import angle_diff, bearing
+
+    ui = _ui(minigame_spec(20003))
+    ui.minimap.position = here = (38.32, 556.72)
+    expected = (45.298, 563.286)
+    ui.map_camera = 226.
+    turns = []
+    ui.camera_set = lambda angle, **kw: turns.append(angle) or setattr(ui, 'map_camera', angle)
+    readings = iter([(None, 191.), (expected, None)])
+    monkeypatch.setattr(dulu, '_observe', lambda *a, **kw: next(readings))
+    assert dulu._reacquire(ui, expected, Timer(10).start()) == expected
+    assert len(turns) == 1 and abs(angle_diff(turns[0], bearing(here, expected))) < 1
+
+
+@pytest.mark.parametrize('won, within_tier, gold, expected, tries', [
+    # 12-19 20115: 3/3 in 132 s (2★, no gold chest), recorded failed while the panel rose
+    (True, False, False, DONE, 3),
+    # 12-19 12054: 3/3 in 115 s (3★), the gold walk stopped short: one more try, still DONE
+    (True, True, False, DONE, 4),
+    (True, True, True, DONE, 3),
+    # A round that broke (idled to the end) is never DONE by its chests
+    (False, False, True, FAILED, 3),
+    (False, True, True, DONE, 3),
+])
+def test_t26_a_won_round_is_done_whatever_the_chests_did(monkeypatch, won, within_tier, gold, expected, tries):
+    spec = minigame_spec(20115)
+    ui = _ui(spec)
+    ui.appear = lambda *a, **kw: False
+    ui.is_in_main = lambda: True
+    calls = []
+    monkeypatch.setattr(escort, '_open_reward',
+                        lambda _ui, _spec, tag, **kw: calls.append(tag) or tag != 'chest_2' or gold)
+    assert escort._herd_rewards(ui, spec, within_tier, won=won) == expected
+    assert len(calls) == tries
+
+
+def test_t26_stars_of_a_won_round_reach_the_record_for_the_three_star_phase(monkeypatch):
+    # 12-19 20115 won 3/3 in 132 s = 2★: DONE, but the 3★ phase must come back to it
+    from tasks.map.route.record import RouteRecord
+
+    spec = minigame_spec(20115)
+    target = spec.to_route_target()
+    record = RouteRecord(SimpleNamespace(load=lambda: {}, save=lambda d: None))
+    record.done(target, stars=2)
+    assert record.entries[target.key]['stars'] == 2 and record.below_three_stars(target)
+    record.done(target, stars=3)
+    assert not record.below_three_stars(target)
+    # A done entry from before stars were kept meant the gold chest (3★)
+    record.done(target)
+    assert 'stars' not in record.entries[target.key] and not record.below_three_stars(target)
+
+    ui = _ui(spec)
+    ui._mg_stars = 2
+    record.done(target)
+    WorldMinigames.on_route_stop_done(ui, SimpleNamespace(target=target), record=record)
+    assert record.entries[target.key]['stars'] == 2 and ui._mg_stars is None

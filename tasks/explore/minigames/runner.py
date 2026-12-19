@@ -2586,6 +2586,15 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         except Exception as e:
             logger.warning(f'Minigame stats not kept: {e}')
 
+
+    def on_route_stop_done(self, stop, record=None):
+        """A challenge won below 3 stars keeps them in the record: the 3 star phase picks it again."""
+        stars = getattr(self, '_mg_stars', None)
+        if record is not None and stars is not None and stop.target.key in record.entries:
+            record.entries[stop.target.key]['stars'] = int(stars)
+        self._mg_stars = None
+        super().on_route_stop_done(stop, record=record)
+
     def solver_for_type(self, ptype: int) -> Optional[Callable[[MinigameSpec], str]]:
         return {
             1: self.solve_t01_wind_chest,
@@ -2663,6 +2672,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
         self._mg_checked_wind = None
         self._mg_wumi_found = False
         res = FAILED
+        # A solver that knows the stars of a won round sets them (on_route_stop_done records them)
+        self._mg_stars = None
         try:
             from tasks.explore.minigames.rewards import collect_result, has_pending_gold
             from tasks.explore.minigames.photo_marker import FIRE_LOOKOUTS, PHOTO_LOOKOUTS, observe_photo_marker

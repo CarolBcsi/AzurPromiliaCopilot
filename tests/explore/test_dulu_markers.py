@@ -1,6 +1,8 @@
 """Wave 7b: Dulu markers drawn over each other, and a Dulu on a ledge above the player."""
 import math
 
+import pytest
+
 from alasio.testing.screenshot import image
 
 from tasks.base.ui import UI
@@ -82,3 +84,42 @@ def test_two_dulu_side_by_side_keep_the_one_nearest_the_last_fix():
     markers = [dulu.ChestIndicator((635, 315), 8), dulu.ChestIndicator((728, 321), 8)]
     point, _ = dulu._track(markers, here, 14.6, last, seen=True, pen=pen)
     assert math.dist(point, (414.57, 1116.02)) < .5
+
+
+def _pen(pl):
+    from tasks.explore.minigames.data import minigame_spec
+
+    spec = minigame_spec(pl)
+    return spec.object_world_pos(spec.objects_by_tag('trigger')[0])
+
+
+@pytest.mark.parametrize('pl, last, good, flipped', [
+    # 12-19 09:24:12 12054: camera 20 then a 186 misread with the player still, the 4-5 m marker in front
+    (12054, (-3.0425, -510.0535), ((-4.7, -515.11), 20., (650, 271), 5), ((-4.47, -513.6), 186., (734, 289), 4)),
+    # 12-19 09:29:51 20115: camera 211 then a 28 misread, the 5-6 m marker in front
+    (20115, (725.146, -86.968), ((726.74, -82.74), 211., (576, 335), 5), ((726.51, -84.06), 28., (558, 327), 6)),
+])
+def test_a_flipped_cone_never_moves_the_driven_dulu_behind_the_player(pl, last, good, flipped):
+    pen = _pen(pl)
+    here, camera, centre, distance = good
+    point, _ = dulu._track([dulu.ChestIndicator(centre, distance)], here, camera, last, seen=True, pen=pen)
+    assert point and math.dist(point, last) < 1.5
+    here, camera, centre, distance = flipped
+    # The misread lasted 6 frames: not even the any-Dulu fallback takes it
+    for lost in (0, 3, 6):
+        point, _ = dulu._track([dulu.ChestIndicator(centre, distance)], here, camera, last, seen=True, pen=pen,
+                               lost=lost)
+        assert point is None
+
+
+def test_a_far_dulu_takes_over_only_after_three_frames_without_the_driven_one():
+    # 12-19 07:48:30 20004: one frame without the 4th Dulu (by the pen) and the 5th's lone 29 m marker
+    # took over the drive
+    here, last, pen = (399.87, 1118.93), (406.048, 1120.352), _pen(20004)
+    far = [dulu.ChestIndicator((700, 240), 29)]
+    assert dulu._track(far, here, 122., last, seen=True, pen=pen, lost=0) == (None, None)
+    assert dulu._track(far, here, 122., last, seen=True, pen=pen, lost=2) == (None, None)
+    point, _ = dulu._track(far, here, 122., last, seen=True, pen=pen, lost=3)
+    assert point and math.dist(point, here) > 20
+    # A new Dulu (none driven yet) is taken at once, as before
+    assert dulu._track(far, here, 122., last, seen=False, pen=pen, lost=0)[0] == point

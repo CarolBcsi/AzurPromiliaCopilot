@@ -141,17 +141,48 @@ def _herd_position(marker, position, camera, reach=15):
             position[1] + marker.distance * math.cos(heading))
 
 
-def _track(markers, position, camera, expected, *, seen=None, pen=None):
+def _same_dulu(point, position, expected, pen=None):
+    """A fix close to the last one, or further on along the push (the player stands behind the Dulu).
+
+    Live 12-19 09:24:12-15 12054 and 09:29:52-58 20115: the cone read flipped by about 180 degrees for
+    a few frames while the player stood still, the marker in front was projected 7.5-9 m behind
+    and the drive turned to a Dulu that was not there.
+    """
+    gap = math.dist(point, expected[:2])
+    if gap <= 4.5:
+        return True
+    if gap > 9:
+        return False
+    # Any Dulu counts: one clearly nearer the pen is worth the switch (wave 9 20004 13:09:19). The
+    # flipped projections above landed 7-9 m further from it.
+    if pen is not None and math.dist(point, pen[:2]) <= math.dist(expected[:2], pen[:2]) - 1.:
+        return True
+    if math.dist(position, expected[:2]) < .5:
+        return False
+    return abs(angle_diff(bearing(expected, point), bearing(position, expected))) <= 50.
+
+
+def _track(markers, position, camera, expected, *, seen=None, pen=None, lost=3):
+    """
+    Args:
+        seen: True while a Dulu is being driven: only the same Dulu counts (`_same_dulu`)
+        lost: frames in a row without the driven Dulu, any other Dulu counts from 3
+    """
     visible, edges = [], []
     expected_offset = angle_diff(bearing(position, expected), camera + GotoController.CONE_OFFSET)
+    # Rank candidates from where the push sends the Dulu, 2 m on from the last fix
+    ahead = expected[:2]
+    if seen and math.dist(position, expected[:2]) >= .5:
+        a = math.radians(bearing(position, expected))
+        ahead = expected[0] + 2. * math.sin(a), expected[1] + 2. * math.cos(a)
     for marker in markers:
         if marker.side:
             if marker.side in ('left', 'right'):
                 edges.append(marker)
             continue
         point = _herd_position(marker, position, camera)
-        if point and math.dist(point, expected[:2]) <= 9:
-            visible.append((math.dist(point, expected[:2]), point))
+        if point and math.dist(point, expected[:2]) <= 9 and (not seen or _same_dulu(point, position, expected, pen)):
+            visible.append((math.dist(point, ahead), point))
     if len(visible) == 1:
         return visible[0][1], None
     if len(visible) > 1:
@@ -185,12 +216,20 @@ def _track(markers, position, camera, expected, *, seen=None, pen=None):
             heading = camera - 4. + math.degrees(ray + math.asin(5.25 * math.sin(ray) / marker.distance))
             if abs(angle_diff(heading, aim)) <= 6.:
                 return tuple(expected[:2]), None
-    if not visible and not edges and seen is not None:
+    if not visible and not edges and seen is not None and (not seen or lost >= 3):
+        # Live 12-19 07:48:30 20004: one frame without the 4th Dulu (8 m away by the pen) and
+        # the lone 27 m marker of the 5th took over the drive. While driving, only after the
+        # driven Dulu has been missing for three frames in a row.
         # Wave 7b 20003 11:03:19-26: the approach route passed 2 m from the second
         # Dulu, it ran 11.6 m off its spawn and stood 18 m away. Any Dulu brought
         # in counts, so take the one clearly nearest marker within 20 m.
         # Live 18:23:20-31 20113: the second Dulu had gone to 26 m (next marker 44 m).
         near = sorted((m for m in markers if not m.side and 2 <= m.distance <= 30), key=lambda m: m.distance)
+        if seen:
+            # While driving, a marker at about the driven Dulu's own range is that Dulu projected
+            # through a flipped cone (12054 09:24:13-15: 4-9 m markers, the Dulu 3.8 m away).
+            reach = math.dist(position, expected[:2])
+            near = [m for m in near if m.distance >= reach + 9]
         if near and (len(near) == 1 or near[1].distance - near[0].distance >= 4):
             point = _herd_position(near[0], position, camera, reach=30)
             if point:
@@ -359,6 +398,8 @@ def _observe(ui, expected, reference=None, *, rear_spec=None, seen=None, pen=Non
     last = last_turn = last_camera = last_position = None
     last_reference = None
     last_view = None
+    # Frames in a row without the driven Dulu: another Dulu counts only from three (_track)
+    lost = 0
     if rear_spec:
         from tasks.combat.enemy import enemy_bars
         from tasks.explore.minigames.camps import _close_plate, _protected
@@ -444,7 +485,8 @@ def _observe(ui, expected, reference=None, *, rear_spec=None, seen=None, pen=Non
             continue
         last_view = None
         point, turn = _track(markers, fix.position, camera, expected,
-                             seen=None if paired or rear_spec else seen, pen=pen)
+                             seen=None if paired or rear_spec else seen, pen=pen, lost=lost)
+        lost = 0 if point else lost + 1
         # PL12054: the cone disappeared after a turn. Require two complete
         # pairs in the new view. Never combine one pair with one cone.
         if (last_camera is not None and last_reference == paired and abs(angle_diff(last_camera, camera)) < 8
@@ -536,7 +578,10 @@ def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=Non
             # 36 degree turns when both arrow readings corroborate its side.
             target = bearing(ui.minimap.position, expected)
             delta = angle_diff(target, ui.map_camera)
-            if 65 <= abs(delta) < 150 and delta * angle_diff(aim, ui.map_camera) > 0:
+            # Live 12-19 07:53:32-38 20003 and 12-16 22:05:57 20004: the rear walk ended with the
+            # camera 170-179 degrees off the Dulu. Its marker sat on the bottom edge, the edge hint
+            # picked a side and three turns swept away from it. Behind the camera, turn to it.
+            if (65 <= abs(delta) < 150 and delta * angle_diff(aim, ui.map_camera) > 0) or abs(delta) >= 150:
                 aim = target
         if hint is not None and ui.map_camera is not None:
             # Live 17:01:32-38 20004: the edge arrow said left, the expected spot said right;
