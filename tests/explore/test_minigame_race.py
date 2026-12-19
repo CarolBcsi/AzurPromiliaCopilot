@@ -1140,3 +1140,13 @@ def test_t02_sign_retry_steps_round_the_sign_and_reads_again():
     assert len(points) == 2
     assert all(abs(math.dist(p[:2], course.entrance[:2]) - 1.2) < .01 for p in points)
     assert ui._mg_face_nearby.call_count == 2
+
+
+def test_t02_ledge_middle_is_on_the_sign_layer():
+    # The flight drops within about 5 m of its aim: aim at the middle of the sign's layer
+    from tasks.map.route.walk import load_walk
+
+    ui = SimpleNamespace(nav_walk=load_walk)
+    for pl, middle in ((10107, (-130.1, 658.3)), (10117, (179.1, 294.0))):
+        spec = minigame_spec(pl)
+        assert race._ledge_middle(ui, spec, race.Course.from_spec(spec)) == pytest.approx(middle, abs=.15)

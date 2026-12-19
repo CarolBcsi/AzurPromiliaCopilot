@@ -445,6 +445,25 @@ def _sign_layers(ui, spec, course):
     return heights
 
 
+def _ledge_middle(ui, spec, course, reach=10):
+    """The middle of the walk-mesh cells within `reach` metres of the sign whose top is the sign's layer"""
+    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    x, z, y = course.entrance
+    cells = []
+    for dx in range(-reach, reach + 1):
+        for dz in range(-reach, reach + 1):
+            point = (x + dx, z + dz)
+            if mesh is None:
+                break
+            heights = [float(mesh.height(t, point)) for t in mesh.candidates(point, radius=1.)
+                       if mesh.contains(t, point)]
+            if heights and abs(max(heights) - y) < 2.:
+                cells.append(point)
+    if not cells:
+        return x, z
+    return sum(p[0] for p in cells) / len(cells), sum(p[1] for p in cells) / len(cells)
+
+
 def _climb_to_sign(ui, spec, course):
     """
     PL10117 05:47:51-48:10: the sign stands on a ledge at 234.6 m over a 188 m floor. The route stop is
@@ -467,17 +486,15 @@ def _climb_to_sign(ui, spec, course):
     # The buttons climb at about 4.5 m/s in flight (race_pilot.CLIMB)
     if not ui.fly_takeoff(climb_s=climb / 4.5):
         return False
-    # 07:01:12: flying in to land, the flight orbited the sign at 3.3 m, dropped to foot and fell off the
-    # ledge (6.9 m out) to the floor again. Stop over it while still in the air, then come down onto it
-    # circling over the sign.
-    ui._goto_fly(Waypoint(course.entrance[:2], threshold=3.5, height=course.entrance[2] + 6., precise=True),
-                 end=False)
-    ui.fly_land(dismount=True, quick=True, drop_height=12., target_pos=course.entrance[:2])
+    # The flight drops within about 5 m of its aim (PL10107 4.8, 5.2, 2.4 m; PL10117 07:01 6.9 m off the
+    # ledge, 01:39 3.3 m). Aim at the middle of the sign's layer round it, then walk to the sign.
+    aim = _ledge_middle(ui, spec, course)
+    ui._goto_fly(Waypoint(aim, threshold=2., height=course.entrance[2], precise=True), end=True)
     ui._mg_dismount()
     # Down from above: on the sign's layer, as far as the walk knows (PL10107 18:03:48 took off again from it)
     here = ui.minimap.position
     mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
-    if here is not None and mesh is not None and math.dist(here, course.entrance[:2]) <= 6. and any(
+    if here is not None and mesh is not None and math.dist(here, course.entrance[:2]) <= 12. and any(
             mesh.contains(t, here) and abs(float(mesh.height(t, here)) - course.entrance[2]) < 3.
             for t in mesh.candidates(here, radius=1.)):
         ui.nav_height_set(course.entrance[2], here)
