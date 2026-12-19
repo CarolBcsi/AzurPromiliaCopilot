@@ -1082,7 +1082,10 @@ def _clear_stronghold(ui, spec):
     # PL20090 progressed after the third short encounter at both 0/3
     # and 1/3. PL20322 spent six encounters at 0/3. PL20320 has its
     # own two-level lookout and a longer first fight.
-    bounded = check_edge or ridge or (game_lang() == 'cn' and spec.id in (11017, 20090, 20092, 20322))
+    # PL20094 12-19 23:12:59: the three-bout bound ended the visit at 0/2 while the hovering bird was still in the
+    # fight; the shelf sites' bound came with the old shelf watch, their bouts are the plain fight now
+    bounded = (check_edge and spec.id not in (20093, 20094)) or ridge or (
+        game_lang() == 'cn' and spec.id in (11017, 20090, 20092, 20322))
     high = -1
     bouts = 0
     live = 0
