@@ -46,9 +46,15 @@ def _active(ui):
     # Live 13:16:47-13:17:12 20011: grass and sky behind the 挑战目标 heading kept it at .80 and
     # the restart row at .75 for 25 s while label and flight matched; the start gave up with the
     # course running. Read the heading's white text like the herd HUD does.
-    return (_seed_label(ui) and ui.appear(CHICK_FLIGHT)
-            and (ui.appear(MG_SUBMAP_RESTART) or ui.appear(MG_SUBMAP_CHALLENGE_CHECK)
-                 or ui.match_white(MG_SUBMAP_CHALLENGE_CHECK, similarity=.83, threshold=215)))
+    if not ui.appear(CHICK_FLIGHT):
+        return False
+    restart, check = ui.appear(MG_SUBMAP_RESTART), ui.appear(MG_SUBMAP_CHALLENGE_CHECK)
+    if _seed_label(ui):
+        return restart or check or ui.match_white(MG_SUBMAP_CHALLENGE_CHECK, similarity=.83, threshold=215)
+    # Live 12-19 15:18:19-34 20011: a pale rock behind 种子收集数 failed the label (and its white text) for 15 s
+    # while the flight button, the heading and the restart row matched; the course never got another stride.
+    # The flight button only exists in the transformation, _score still parses the seed counter.
+    return restart and check
 
 
 def _parse_seeds(text, total):

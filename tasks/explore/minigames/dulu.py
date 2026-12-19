@@ -498,6 +498,8 @@ def _observe(ui, expected, reference=None, *, rear_spec=None, seen=None, pen=Non
             last_camera = None
             continue
         last_view = None
+        if markers:
+            ui._dulu_marker_seen = True
         if not paired and not compass and _cone_flip(ui, camera):
             last = last_turn = last_camera = None
             continue
@@ -559,6 +561,8 @@ def _closer_look(ui, spec, expected):
 
 def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=None, pen=None, closer=False):
     hint = None
+    # Any Dulu marker on screen during the search (drive_dulu pushes on blind only after none at all)
+    ui._dulu_marker_seen = False
     for attempt in range(4):
         if budget.reached():
             break
@@ -936,6 +940,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
     last = None
     last_circle = False
     stalls = 0
+    blind = 0
     reviewed = 0
     north = None
     circled = None
@@ -984,6 +989,17 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                 from tasks.explore.minigames.dulu_ridge import recover_first
 
                 animal = recover_first(ui, spawn, pen, props, expected, last, budget)
+        if (not animal and not budget.reached() and last is not None and blind < 2
+                and getattr(ui, '_dulu_marker_seen', True) is False
+                and ui.minimap.position is not None and math.dist(expected[:2], pen[:2]) <= 15.
+                and math.dist(ui.minimap.position, expected[:2]) <= 9. and not delivered()):
+            # Live 12-19 15:02:44-52 20003 (2/3 at 65.6 s): the third Dulu, pushed to 11 m from the pen,
+            # was 5 m ahead and its marker vanished from the screen for good. It runs on along the
+            # push: carry the last fix 2 m towards the pen and push again, twice at most.
+            blind += 1
+            a = math.radians(bearing(expected, pen))
+            animal = (expected[0] + 2. * math.sin(a), expected[1] + 2. * math.cos(a))
+            logger.info(f'T26: no Dulu marker after the push, pushing on towards the pen from {animal}')
         if not animal or budget.reached():
             logger.info('T26: no stable Dulu marker, checking the pen counter')
             return delivered()
