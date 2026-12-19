@@ -227,5 +227,7 @@ def climb_onto_pad(ui, stop, via, route_walk):
     ui._goto_fly(Waypoint(stop.position, threshold=2., height=target.height + 5., precise=True), end=False)
     ui.fly_land(dismount=True, quick=True, drop_height=10., target_pos=stop.position)
     ui._mg_dismount()
+    # 16:56:16 the flight drop-landed 4.8 m from the pad, on the ledge roof that reaches (-134.2, 659.4)
+    # (11:44, y 142.8). Near enough: the race walks to the sign, and climbs to it if it is a layer up.
     here = ui.minimap.position
-    return 'arrive' if here is not None and math.dist(here, stop.position) <= 3. else 'stuck'
+    return 'arrive' if here is not None and math.dist(here, stop.position) <= 6. else 'stuck'
