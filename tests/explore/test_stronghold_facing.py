@@ -237,7 +237,9 @@ def test_real_dispatch_discards_prior_state_and_rechecks_after_camera(monkeypatc
         None if bad == 'lost_objective' and ui.index == 2 else (0, 0)))
     assert stronghold.clear_stronghold(ui, spec) == (SKIP if bad == 'protected' else FAILED)
     if bad is None:
-        ui._mg_move_to.assert_called_once_with(spec.plane, guard, threshold=3., allow_fly=False, timeout=20.)
+        # 12-20 04:48: at the bird nests a failed walk to the guard is followed by a flight there
+        assert [c.kwargs['allow_fly'] for c in ui._mg_move_to.call_args_list] == [False, True]
+        assert all(c.args[:2] == (spec.plane, guard) for c in ui._mg_move_to.call_args_list)
     else:
         ui._mg_move_to.assert_not_called()
     assert ui.joystick.camera_turn.call_count == int(bad not in ('one', 'nearby'))

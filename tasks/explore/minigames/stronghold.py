@@ -1095,6 +1095,7 @@ def _clear_stronghold(ui, spec):
     bank_fights = 0
     rounds = 0
     walkbacks = 0
+    road_refused = False
     reviewed = False
     local_review = False
     glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
@@ -1359,10 +1360,17 @@ def _clear_stronghold(ui, spec):
             return FAILED
         if (spec.id == 11017 and game_lang() == 'cn' and state in ((2, 0), (3, 0))
                 and watching and watching[0] == spawns[0] and len(remaining) == 3
-                and spawns[1] in remaining and not rechecked and not reviewed):
+                and spawns[1] in remaining and not rechecked and not reviewed and not road_refused):
             from tasks.explore.minigames.stronghold_road import observe_road_guard
 
             outcome = observe_road_guard(ui, spec, fix.position, state, deadline)
+            if outcome == FAILED:
+                # 12-20 04:50:54: at 3/4 the road check stopped before a leg and the visit ended. The ordinary next
+                # spawn decides instead; the road is not tried again
+                logger.info('T29 pl=11017: road check not taken, the next spawn')
+                road_refused = True
+                previous = None
+                continue
             if outcome != 'watch':
                 return outcome
             road = True
@@ -1473,7 +1481,14 @@ def _clear_stronghold(ui, spec):
             return FAILED
         turned = False
         point, radius = guard_destination(spec, guard)
-        if not ui._mg_move_to(spec.plane, point, threshold=radius, allow_fly=False, timeout=20.):
+        walked = ui._mg_move_to(spec.plane, point, threshold=radius, allow_fly=False, timeout=20.)
+        if (not walked and spec.id in VISIT_SECONDS and not spec.forbid_fly and ui.is_in_main()
+                and not _combat(ui)):
+            # PL20094 12-20 04:48:45: at 0/2 the walk to the lower group (20 m below the shelf) failed and the visit
+            # ended. At the bird nests the guard is flown to where walking does not get there
+            logger.info(f'T29 pl={spec.id}: no walk to the guard at {point[:2]}, flying there')
+            walked = ui._mg_move_to(spec.plane, point, threshold=radius, allow_fly=True, timeout=30.)
+        if not walked:
             if reviewed or rechecked or not cleared or cleared != len(guards) - 1 or game_lang() != 'cn':
                 return FAILED
             outcome = _recheck_guard(ui, spec, guard, len(guards), deadline)
