@@ -54,7 +54,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
 PRODUCT = 'AzurPromiliaCopilot'
 APP_ID = 'com.xzerol.apc'
-ELECTRON_VERSION = '22.3.27'
+ELECTRON_VERSIONS = {'win': '45.8.2', 'linux': '22.3.27', 'mac': '22.3.27'}
 BACKEND_HOST = '127.0.0.1'
 BACKEND_PORT = 22467
 
@@ -409,7 +409,7 @@ def build_shell(stage, plat, arch, app_asar, work, wheel_info):
         'appId': APP_ID,
         'productName': PRODUCT,
         'copyright': 'AzurPromiliaCopilot contributors; built on Alasio by LmeSzinc',
-        'electronVersion': ELECTRON_VERSION,
+        'electronVersion': ELECTRON_VERSIONS[plat],
         'directories': {'output': output, 'buildResources': icons},
         'files': ['**/*'],
         'asar': True,
@@ -470,7 +470,7 @@ def build_shell(stage, plat, arch, app_asar, work, wheel_info):
             run(['codesign', '--verify', '--deep', '--strict', app])
         else:
             log('WARNING: codesign not available, the mac app is unsigned and will not start on apple silicon')
-    log(f'shell: electron {ELECTRON_VERSION} {plat}-{arch} -> {os.path.relpath(exe, stage)}')
+    log(f'shell: electron {ELECTRON_VERSIONS[plat]} {plat}-{arch} -> {os.path.relpath(exe, stage)}')
     return exe
 
 
@@ -609,7 +609,7 @@ def main():
         'update_channel': {'version': channel['version'], 'label': channel['label']} if channel else None,
         'alasio': wheel_info,
         'python': f'CPython {PBS_PYTHON} (python-build-standalone {PBS_RELEASE}, {triple})',
-        'electron': None if args.no_shell else ELECTRON_VERSION,
+        'electron': None if args.no_shell else ELECTRON_VERSIONS[args.platform],
         'built_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
     }
     with open(os.path.join(stage, 'BUILD-INFO.json'), 'w', encoding='utf-8') as f:
