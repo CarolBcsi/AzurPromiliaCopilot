@@ -1434,7 +1434,10 @@ def _clear_stronghold(ui, spec):
                 continue
             watching, turned, previous = (guard, time.monotonic()), True, None
             continue
-        if spec.id in (11024, 11025) and game_lang() == 'cn':
+        # PL11025 12-20 04:45:25: 1/2 after the first bank fight. The bank view only holds at 0/0 for the upper
+        # spawn; from then on the ordinary approach goes to the remaining group (flying at the bird nests)
+        bank = spec.id == 11024 or (spec.id == 11025 and state == (0, 0) and guard == spawns[1])
+        if spec.id in (11024, 11025) and game_lang() == 'cn' and bank:
             from tasks.explore.minigames.stronghold_bank import observe_upper_guard
 
             outcome = observe_upper_guard(ui, spec, fix.position, guard, state, deadline)
@@ -1460,7 +1463,10 @@ def _clear_stronghold(ui, spec):
                 fought = plain_bout(ui, spec, 24. if engaged else FIELD_ENGAGE - 1.)
                 if fought in ('shiny', 'shiny_starlink', 'avoid'):
                     return SKIP
-                remaining.append(guard)
+                # The bank fight is the upper group's bird: once the objective advanced only the lower group is left
+                after = _objectives(ui, spec, len(guards))
+                if after is None or after[0] == 0:
+                    remaining.append(guard)
                 previous = None
                 continue
             if outcome == FAILED and spec.id == 11024 and provoked < PROVOKE_BOUTS:
