@@ -1092,7 +1092,6 @@ def _clear_stronghold(ui, spec):
     bank_looks = 0
     rounds = 0
     walkbacks = 0
-    shelf_returns = 0
     reviewed = False
     local_review = False
     glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
@@ -1403,22 +1402,10 @@ def _clear_stronghold(ui, spec):
                 previous = None
                 continue
             return FAILED
-        if (check_edge or ridge) and not upper_approach(ui, spec, fix, guard):
-            from tasks.explore.minigames.stronghold_edge import SHELF, SITES
-
-            if spec.id not in (20093, 20094) or shelf_returns >= WALKBACKS:
-                return FAILED
-            # PL20094 12-20 00:14:14: after three live bouts the fight had left the upper shelf and the next approach
-            # was refused. Back onto the shelf, flying where walking does not get there, then look again
-            shelf_returns += 1
-            shelf = (*SITES[spec.id][0], SHELF[spec.id][0])
-            logger.info(f'T29 pl={spec.id}: off the upper shelf at {fix.position}, back onto it '
-                        f'({shelf_returns}/{WALKBACKS})')
-            if not ui._mg_move_to(spec.plane, shelf, threshold=1.5, speed='walk', allow_fly=False, timeout=15.) \
-                    and not spec.forbid_fly:
-                ui._mg_move_to(spec.plane, shelf, threshold=1.5, allow_fly=True, timeout=30.)
-            previous = None
-            continue
+        # PL20094 12-20 01:14:06: standing on the shelf point, the approach to the lower group (20 m below the
+        # shelf) was refused: upper_approach only admits the upper spawn. 20093/20094 fight with the plain bout now
+        if ((check_edge and spec.id not in (20093, 20094)) or ridge) and not upper_approach(ui, spec, fix, guard):
+            return FAILED
         remaining.remove(guard)
         if (spec.id == 20093 and first_view and guard == first_view.guard
                 and (first_view.stationary or on_plateau(fix.position))):
