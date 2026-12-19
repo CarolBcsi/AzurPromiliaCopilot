@@ -1483,7 +1483,9 @@ def _clear_stronghold(ui, spec):
             continue
         # PL20090: the next spawn was 35m away across a ridge. Do not
         # convert a nearby observation into another long pursuit.
-        if rechecked and (math.dist(fix.position, guard[:2]) > 21. or not _nest_path(ui, spec, fix.position, guard)):
+        # PL11017 12-20 05:57:15: at 3/4 after the recheck the fourth spawn (34 m from the nest) was past 21 m
+        if rechecked and (math.dist(fix.position, guard[:2]) > REACH.get(spec.id, 21.)
+                          or not _nest_path(ui, spec, fix.position, guard)):
             return FAILED
         turned = False
         point, radius = guard_destination(spec, guard)
