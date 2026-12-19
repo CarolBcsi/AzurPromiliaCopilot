@@ -1,15 +1,34 @@
+Reopen the config page and the selected card after a reload
+
+A reload (Ctrl+R in the desktop client, F5 in a browser) always landed on the
+overview: the address of a card page was /config/<name>/arg for every group and
+card, and the layout selected the overview whenever nothing was open.
+
+The address of a card page now carries the group and the card (?nav=&card=).
+The layout keeps it on the card the indicator is on (the card that was clicked,
+then the one scrolled to) and, after a reload, waits for the ConfigNav topic
+before it trusts the address: an unknown group opens the overview, a card that
+no longer exists opens the first card of its group, and nothing stale is sent to
+set_nav. The device page is restored without waiting. ArgCardList scrolls to the
+card on its very first navigation, which it used to treat as already handled.
+
+ConfigNav is keyed by mod and language, so the navigation of another config of
+the same mod is valid for this one.
+
+Tests need page.url, so $app/state gets a test stub next to $app/navigation.
+
 diff --git a/frontend/src/lib/components/arg/ArgCardList.svelte b/frontend/src/lib/components/arg/ArgCardList.svelte
 index d9169de..9c3bd8e 100644
 --- a/frontend/src/lib/components/arg/ArgCardList.svelte
 +++ b/frontend/src/lib/components/arg/ArgCardList.svelte
 @@ -65,7 +65,8 @@
    let scrollParent = $derived(findScrollParent(root) ?? undefined);
-
+ 
    const scrollHelper = fastSmoothScroll(() => scrollParent ?? null);
 -  let lastScrollTrigger = -1;
 +  // The first navigation (including a reload) uses -1. It has not been handled yet.
 +  let lastScrollTrigger: number | undefined;
-
+ 
    // Effect to handle scrolling TO a card (when indicateCard is set from outside)
    $effect(() => {
 @@ -82,8 +83,8 @@
@@ -69,8 +88,22 @@ index 0000000..9c06d4e
 +    await unmount(app);
 +  }
 +});
+diff --git a/frontend/src/lib/test-utils/app-state.ts b/frontend/src/lib/test-utils/app-state.ts
+new file mode 100644
+index 0000000..242cb01
+--- /dev/null
++++ b/frontend/src/lib/test-utils/app-state.ts
+@@ -0,0 +1,8 @@
++/**
++ * Test stub for the SvelteKit `$app/state` virtual module.
++ *
++ * vitest.config.ts aliases `$app/state` to this file so product code that
++ * reads the page can be imported in unit tests. Tests that depend on the
++ * address replace it with `vi.mock("$app/state", ...)`.
++ */
++export const page = { url: new URL("http://localhost/") };
 diff --git a/frontend/src/routes/(private)/config/[config_name]/+layout.svelte b/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
-index fbbc56e..9149386 100644
+index fbbc56e..d904c35 100644
 --- a/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
 +++ b/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
 @@ -1,6 +1,7 @@
@@ -81,18 +114,18 @@ index fbbc56e..9149386 100644
    import type { ConfigTopicLike, WORKER_STATE } from "$lib/components/aside/types";
    import { QueueDialog, Scheduler, type TaskQueueData, type TaskQueueI18n, type TaskRunningData } from "$lib/components/scheduler";
    import { ScrollArea } from "$lib/components/ui/scroll-area";
-@@ -9,6 +10,7 @@
-   import { NavContext, type NavLayout } from "$lib/slotcontext.svelte";
+@@ -10,6 +11,7 @@
    import { useTopic } from "$lib/ws";
    import { configOverviewPath, firstConfig } from "$private/entry";
-+  import { cardPath, configDestination } from "./configRoute";
    import ConfigNav from "./ConfigNav.svelte";
++  import { cardPath, configDestination } from "./configRoute";
    import { uiState as ui } from "./state.svelte";
-
+ 
+   // nav context
 @@ -28,14 +30,30 @@
    const configResetRpc = stateClient.rpc();
    const navRpc = stateClient.resilientRpc();
-
+ 
 -  // Effect to call RPC when config_name changes.
 +  // Restore once per config, not on subsequent clicks or live menu updates.
 +  const menu = useTopic<Record<string, Record<string, unknown>>>("ConfigNav");
@@ -104,7 +137,7 @@ index fbbc56e..9149386 100644
        ui.setOverview();
      }
    });
-
+ 
 +  $effect(() => {
 +    if (!restoring) return;
 +    const destination = configDestination(restoring, menu.data);
@@ -121,31 +154,45 @@ index fbbc56e..9149386 100644
    // Auto redirect when config not found
    $effect(() => {
      if (configRpc.errorMsg && configRpc.errorMsg.startsWith("RpcValueError: No such config")) {
-@@ -57,18 +75,21 @@
+@@ -57,18 +75,35 @@
    });
-
+ 
    function onCardClick(nav: string, card: string) {
 +    restoring = undefined;
      navRpc.call("set_nav", { name: nav });
      ui.setNav(nav, card);
 -    goto(`/config/${config_name}/arg`, { replaceState: true });
-+    goto(cardPath(config_name, nav, card), { replaceState: true });
    }
-
+ 
++  // Keep the address on the card the indicator is on: the card that was
++  // clicked, then the one scrolled to. A reload returns to that card. Focus
++  // and scroll position stay, because this also runs while the user scrolls.
++  $effect(() => {
++    const nav = ui.nav_name;
++    const card = ui.card_indicate;
++    if (restoring || !ui.isNav || !card) return;
++    untrack(() => {
++      const url = page.url;
++      const shown = url.pathname.endsWith("/arg") && url.searchParams.get("nav") === nav;
++      if (shown && url.searchParams.get("card") === card) return;
++      goto(cardPath(config_name, nav, card), { replaceState: true, reset: false });
++    });
++  });
++
    function onOverviewClick() {
 +    restoring = undefined;
      navRpc.call("set_nav", { name: "" });
      ui.setOverview();
      goto(`/config/${config_name}/overview`, { replaceState: true });
    }
-
+ 
    function onDeviceClick() {
 +    restoring = undefined;
      navRpc.call("set_nav", { name: "" });
      ui.setDevice();
      goto(`/config/${config_name}/device`, { replaceState: true });
-@@ -76,7 +97,7 @@
-
+@@ -76,7 +111,7 @@
+ 
    // Auto select overview when opened_nav is empty
    $effect(() => {
 -    if (!ui.opened_nav) {
@@ -224,3 +271,141 @@ index 0000000..451880c
 +  const card = url.searchParams.get("card") ?? "";
 +  return { page: "arg", nav, card: cards.includes(card) ? card : cards[0] };
 +}
+diff --git a/frontend/src/routes/(private)/config/[config_name]/layout.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/layout.svelte.test.ts
+new file mode 100644
+index 0000000..7c1ada3
+--- /dev/null
++++ b/frontend/src/routes/(private)/config/[config_name]/layout.svelte.test.ts
+@@ -0,0 +1,120 @@
++/**
++ * Tests for what the config layout opens after a reload.
++ *
++ * The address carries the group and card the user was on. The layout waits for
++ * the navigation of the config before it trusts them, and afterwards keeps the
++ * address on the card the indicator is on.
++ *
++ * The test drives the real pipeline: the singleton ws client `useTopic` uses,
++ * fed by FakeWebSocket exactly like the backend feeds it.
++ */
++import { createRawSnippet, mount, unmount } from "svelte";
++import { afterEach, beforeEach, expect, it, vi } from "vitest";
++import { FakeWebSocket } from "$lib/test-utils/fake-websocket";
++import { flushEffects } from "$lib/test-utils/flush-effects";
++import { websocketClient } from "$lib/ws";
++import { routeState } from "$lib/ws/route-state.svelte";
++import Layout from "./+layout.svelte";
++import { cardPath } from "./configRoute";
++import { uiState as ui } from "./state.svelte";
++
++const { goto, page } = vi.hoisted(() => ({
++  goto: vi.fn(),
++  page: { url: new URL("http://localhost/") },
++}));
++vi.mock("$app/navigation", () => ({ goto }));
++vi.mock("$app/state", () => ({ page }));
++// The layout hands its navigation to the sidebar of the parent layout, which
++// is not mounted here.
++vi.mock("$lib/slotcontext.svelte", async (original) => ({
++  ...(await original<typeof import("$lib/slotcontext.svelte")>()),
++  NavContext: { use: () => {} },
++}));
++
++vi.stubGlobal("WebSocket", FakeWebSocket);
++
++const follow = { replaceState: true, reset: false };
++let mounted: any[] = [];
++
++/** Mounts the layout of config `apc` at a path, on an open connection. */
++async function mountAt(path: string) {
++  page.url = new URL(path, "http://localhost");
++  const target = document.createElement("div");
++  document.body.appendChild(target);
++  const children = createRawSnippet(() => ({ render: () => "<div></div>" }));
++  mounted.push(mount(Layout, { target, props: { data: { config_name: "apc", success: true }, children } }));
++  await flushEffects();
++  FakeWebSocket.last!.serverOpen();
++  await flushEffects();
++}
++
++/** Delivers the navigation of the config: one group with two cards. */
++async function deliverNav() {
++  FakeWebSocket.last!.serverMessage(
++    JSON.stringify({
++      t: "ConfigNav",
++      o: "full",
++      v: { Home: { _info: { i18n: "Home" }, Harvest: { i18n: "Harvest" }, Forge: { i18n: "Forge" } } },
++    }),
++  );
++  await flushEffects();
++}
++
++beforeEach(() => {
++  vi.useFakeTimers();
++  FakeWebSocket.reset();
++  routeState.public = false;
++  websocketClient.disconnect();
++  websocketClient.connectionGeneration = 0;
++  ui.setOverview();
++  goto.mockClear();
++});
++
++afterEach(() => {
++  for (const component of mounted) {
++    unmount(component);
++  }
++  mounted = [];
++  document.body.innerHTML = "";
++  websocketClient.disconnect();
++  vi.useRealTimers();
++});
++
++it("waits for the navigation, then reopens the card of the address", async () => {
++  const path = cardPath("apc", "Home", "Forge");
++  await mountAt(path + "&embedded=electron");
++
++  // Nothing is known about the config yet: stay, do not fall back to the overview
++  expect(goto).not.toHaveBeenCalled();
++  expect(ui.isOverview).toBe(true);
++
++  await deliverNav();
++  expect(ui.nav_name).toBe("Home");
++  expect(ui.card_name).toBe("Forge");
++  // The address already names the card
++  expect(goto).not.toHaveBeenCalled();
++});
++
++it("moves the address to the card the user scrolled to", async () => {
++  await mountAt(cardPath("apc", "Home", "Forge"));
++  await deliverNav();
++
++  // ArgCardList reports the card at the top of the viewport
++  ui.card_scroll = "Harvest";
++  ui.card_indicate = "Harvest";
++  await flushEffects();
++  expect(goto).toHaveBeenCalledExactlyOnceWith(cardPath("apc", "Home", "Harvest"), follow);
++});
++
++it("corrects the address of a card that no longer exists", async () => {
++  await mountAt(cardPath("apc", "Home", "Removed"));
++  await deliverNav();
++  expect(ui.card_name).toBe("Harvest");
++  expect(goto).toHaveBeenCalledExactlyOnceWith(cardPath("apc", "Home", "Harvest"), follow);
++});
++
++it("opens the overview when the address names no group", async () => {
++  await mountAt("/config/apc/arg");
++  expect(ui.isOverview).toBe(true);
++  expect(goto).toHaveBeenCalledExactlyOnceWith("/config/apc/overview", { replaceState: true });
++});
+diff --git a/frontend/vitest.config.ts b/frontend/vitest.config.ts
+index 5826de8..ba311ba 100644
+--- a/frontend/vitest.config.ts
++++ b/frontend/vitest.config.ts
+@@ -49,6 +49,7 @@ export default defineConfig({
+       $private: fileURLToPath(new URL("./src/routes/(private)", import.meta.url)),
+       "$app/env": fileURLToPath(new URL("./src/lib/test-utils/app-env.ts", import.meta.url)),
+       "$app/navigation": fileURLToPath(new URL("./src/lib/test-utils/app-navigation.ts", import.meta.url)),
++      "$app/state": fileURLToPath(new URL("./src/lib/test-utils/app-state.ts", import.meta.url)),
+     },
+   },
+ });
