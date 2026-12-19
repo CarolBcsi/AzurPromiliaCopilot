@@ -946,9 +946,10 @@ def test_t26_lower_tier_chests_are_not_gold(monkeypatch):
     ui = _ui(spec)
     samples = iter([0, 0, 1, 1, 2, 2, 3, 3])
     monkeypatch.setattr(escort, '_herd_count', lambda *a: next(samples))
-    results = iter([False, True, True])
+    results = iter([False, True, True, False])
     ui.interact_until_gone = lambda *a, **kw: next(results)
-    assert ui.solve_t26_dulu_herding(spec) == FAILED
+    # The round was won: DONE, after one more try at the gold chest (12-19 12054)
+    assert ui.solve_t26_dulu_herding(spec) == DONE
     assert ui.chest_count == 2 and ui.map_mount
 
 
@@ -1703,3 +1704,25 @@ def test_t26_dulu_behind_the_camera_turns_to_its_bearing_not_the_edge_hint(monke
     monkeypatch.setattr(dulu, '_observe', lambda *a, **kw: next(readings))
     assert dulu._reacquire(ui, expected, Timer(10).start()) == expected
     assert len(turns) == 1 and abs(angle_diff(turns[0], bearing(here, expected))) < 1
+
+
+@pytest.mark.parametrize('won, within_tier, gold, expected, tries', [
+    # 12-19 20115: 3/3 in 132 s (2★, no gold chest), recorded failed while the panel rose
+    (True, False, False, DONE, 3),
+    # 12-19 12054: 3/3 in 115 s (3★), the gold walk stopped short: one more try, still DONE
+    (True, True, False, DONE, 4),
+    (True, True, True, DONE, 3),
+    # A round that broke (idled to the end) is never DONE by its chests
+    (False, False, True, FAILED, 3),
+    (False, True, True, DONE, 3),
+])
+def test_t26_a_won_round_is_done_whatever_the_chests_did(monkeypatch, won, within_tier, gold, expected, tries):
+    spec = minigame_spec(20115)
+    ui = _ui(spec)
+    ui.appear = lambda *a, **kw: False
+    ui.is_in_main = lambda: True
+    calls = []
+    monkeypatch.setattr(escort, '_open_reward',
+                        lambda _ui, _spec, tag, **kw: calls.append(tag) or tag != 'chest_2' or gold)
+    assert escort._herd_rewards(ui, spec, within_tier, won=won) == expected
+    assert len(calls) == tries

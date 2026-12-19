@@ -184,7 +184,8 @@ def test_12040_sweep_uses_both_verified_batches_but_never_skips_the_objective(mo
     monkeypatch.setattr(escort, 'drive_dulu', drive)
     monkeypatch.setattr(escort, '_herd_advanced', count)
     monkeypatch.setattr(escort, '_open_reward', opened)
-    assert escort.dulu_herding(ui, spec) == (DONE if bad in (None, 'fallback') else FAILED)
+    # A won round is DONE even when the gold chest was not verified (12-19 12054 and 20115)
+    assert escort.dulu_herding(ui, spec) == (DONE if bad in (None, 'fallback', 'no_gold') else FAILED)
     if bad != 'fallback':
         assert batches[0] == [(-4.65, 483.7), (-4.55, 500.1), (-5.83, 501.45)]
         ui._mg_move_to.assert_not_called()
@@ -201,4 +202,4 @@ def test_12040_sweep_uses_both_verified_batches_but_never_skips_the_objective(mo
         assert driven == herd[:1] and checks == [(1, 3)] and not opened.called
     else:
         assert driven == herd and checks == [(1, 3), (2, 3), (3, 3)]
-        assert [c.args[2] for c in opened.call_args_list] == ['chest_2', 'chest_1', 'chest_0']
+        assert [c.args[2] for c in opened.call_args_list][:3] == ['chest_2', 'chest_1', 'chest_0']

@@ -1399,14 +1399,23 @@ def _herd_round(ui, spec, points, animals, params, total):
             # the tent showed again. A vanished HUD after the clock is a timeout.
             logger.warning(f'T26 pl={spec.id}: the round timed out at {i}/{total}')
             return FAILED
-    within_tier = budget.current_time() <= float(params['tier3'])
+    elapsed = budget.current_time()
+    within_tier = elapsed <= float(params['tier3'])
+    stars = sum(elapsed <= float(params[t]) for t in ('tier1', 'tier2', 'tier3'))
+    logger.info(f'T26 pl={spec.id}: round won, {total}/{total} in {elapsed:.1f}s ({stars}★)')
     if not ui.is_in_main() and not ui._mg_safe_exit():
         return FAILED
-    return _herd_rewards(ui, spec, within_tier)
+    return _herd_rewards(ui, spec, within_tier, won=True)
 
 
-def _herd_rewards(ui, spec, within_tier):
-    """A pair of rows at the last lid may include an earlier missed reward."""
+def _herd_rewards(ui, spec, within_tier, won=False):
+    """A pair of rows at the last lid may include an earlier missed reward.
+
+    Args:
+        within_tier: All delivered within tier3, the gold chest is there
+        won: All delivered within the round: the result is DONE whatever the chests did (live 12-19 12054 and
+            20115 cleared, the panel rose by two, a chest walk timed out and both were recorded failed)
+    """
     from tasks.explore.minigames.data import minigame_spec
 
     tags = ('chest_2', 'chest_1', 'chest_0')
@@ -1431,7 +1440,20 @@ def _herd_rewards(ui, spec, within_tier):
         if cluster and ui.chest_count - before >= 3:
             break
     if not cluster:
+        if won and within_tier and not gold and ui.is_in_main() and not ui.appear(POPUP_CONFIRM):
+            # 12054 10:52:48-53:01: the walk to the gold chest stopped 1.06 m short of its stand
+            # ("the character does not move") and the gold row was never verified. Once more.
+            logger.warning(f'T26 pl={spec.id}: gold chest not verified, one more try')
+            gold = _open_reward(ui, spec, 'chest_2')
+        if won:
+            if within_tier and not gold:
+                logger.warning(f'T26 pl={spec.id}: round won, the gold chest was not verified opened')
+            return DONE
         return DONE if within_tier and gold else FAILED
     total = ui.chest_count - before
     logger.info(f'T26 pl={spec.id}: verified {total}/3 opened chests, isolated gold={gold}')
+    if won:
+        if within_tier and not (gold or total == 3):
+            logger.warning(f'T26 pl={spec.id}: round won, {total}/3 chests verified opened')
+        return DONE
     return DONE if within_tier and (gold or total == 3) else FAILED
