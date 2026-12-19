@@ -626,6 +626,14 @@ def _claim(ui, spec, target, groups):
         elif ui.field_special_kibo() is not None or ui.field_kibo_plates():
             return SKIP
         here = _position(ui, spec, target, obstacles)
+        if here is None and pin is None:
+            # PL20320 12-19 20:07:37: at (336.12, -116.66), 0.78 m from the treasure, after the fight on the layer
+            # below the tracked height was stale and three claims were refused. The treasure row is the game's own
+            # word that the treasure is in reach
+            near = ui.minimap.update(ui.device.image, rotation=False).position
+            clear = near is not None and all(math.dist(near, other) > r for other, r in obstacles)
+            if clear and math.dist(near, target[:2]) <= 2. and _treasure_row(ui.device.image) is not None:
+                here = near
         if here is None or _objectives(ui, spec, groups) != (groups, 0):
             previous = None
             if pin is not None:

@@ -189,5 +189,6 @@ def test_11021_green_count_still_needs_two_views_and_the_treasure_transition(mon
 
     monkeypatch.setattr(stronghold.OCR_STRONGHOLD_GROUPS, 'ocr_single_line', groups)
     assert stronghold.clear_stronghold(ui, spec) == {'clear': DONE, 'wild': SKIP}.get(event, FAILED)
-    assert ui.device.click.call_count == int(event in ('clear', 'no_reward'))
+    # 12-19 20:07:37: a stale tracked height ('wrong_layer') does not refuse a claim whose treasure row shows
+    assert ui.device.click.call_count == int(event in ('clear', 'no_reward', 'wrong_layer'))
     ui.field_fight.assert_not_called()
