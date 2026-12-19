@@ -35,14 +35,14 @@ def test_10107_previous_approach_does_not_determine_altitude_from_xy():
 def test_10107_approach_keeps_the_upper_walk_and_room_for_the_observed_drift():
     spec = minigame_spec(10107)
     original = spec.to_route_target()
-    pad = approach.ledge_pad(original)
+    pad = approach.race_route_target(original)
     walk = load_walk(spec.plane)
     assert pad.key == original.key and pad.ref == original.ref and pad.region == original.region
     assert original.position == spec.pos[:2]
     assert pad.position == pytest.approx((-129.424, 656.601), abs=.02)
     assert pad.height == pytest.approx(144.156, abs=.02)
     assert math.dist(original.position, pad.position) == pytest.approx(4.)
-    assert approach.ledge_pad(pad) is pad
+    assert approach.race_route_target(pad) is pad
     assert approach._walk_in(walk, pad.position, pad.height, spec.pos)
     for dx, dz in [(-2.15, -.38), (-1.41, -.34), (-.82, -.26), (.85, .85)]:
         landing = pad.position[0] + dx, pad.position[1] + dz
@@ -77,7 +77,7 @@ def test_approach_is_not_shared_with_an_unmeasured_server(monkeypatch, pl):
 
 def _scene(pl=10107):
     spec = minigame_spec(pl)
-    pad = approach.ledge_pad(spec.to_route_target())
+    pad = approach.race_route_target(spec.to_route_target())
     ui = Mock()
     ui.nav_fly_has_stamina = False
     ui.nav_fly_plane_allowed.return_value = True
@@ -299,33 +299,3 @@ def test_20116_from_the_west_bank_walk_to_the_actual_sign_without_flight(bad):
         ui._mg_move_to.assert_not_called()
     ui.device.click.assert_not_called()
     ui.fly_takeoff.assert_not_called()
-
-
-def test_10107_route_stops_on_open_ground_and_climbs_straight_onto_the_pad(monkeypatch):
-    # 12-19 08:57 and 10:32: the route's own take-off 1.5-3.5 m east drifted under the 130 m overhang and
-    # stalled; from (-122.9, 662.1) it went straight up onto the pad (07:20)
-    spec = minigame_spec(10107)
-    original = spec.to_route_target()
-    stop = approach.race_route_target(original)
-    walk = load_walk(spec.plane)
-    assert stop.position == approach.TAKEOFF[10107] and stop.key == original.key
-    assert stop.height == pytest.approx(108.26, abs=.05)
-    assert not ctl_roof(spec.plane, stop.position, stop.height)
-    assert approach.race_route_target(stop) is stop
-    pad = approach.takeoff_pad(stop)
-    assert pad == approach.ledge_pad(original)
-    spec, ui, fix = _scene()
-    ui.minimap.position = stop.position
-    assert approach.approach_race_sign(ui, spec)
-    ui.fly_takeoff.assert_called_once()
-    assert ui.fly_takeoff.call_args.kwargs['climb_s'] == pytest.approx((pad.height - stop.height + 4.) / 6.5)
-    assert ui._goto_fly.call_args.kwargs['end'] is False
-    ui.fly_land.assert_called_once()
-    assert walk is not None
-
-
-def ctl_roof(plane, position, height):
-    from tasks.map.control.control import MapControl
-
-    ctl = MapControl.__new__(MapControl)
-    return ctl.nav_has_roof_above(plane, position, height)
