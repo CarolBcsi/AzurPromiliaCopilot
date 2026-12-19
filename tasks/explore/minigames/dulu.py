@@ -1196,8 +1196,20 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             if meadow:
                 # 11:17:04: the fallback arc would have ended only 2.82 m
                 # from the animal. Never drive it sideways on an uncertain line.
-                if rear is not None or not clear_entry(ui, meadow, here, animal, aim, props):
+                if not clear_entry(ui, meadow, here, animal, aim, props):
                     return False
+                if rear is not None:
+                    # Live 12-20 01:50:45-47 20111 (first round entered): four pushes brought the Dulu from 26 to
+                    # 8.3 m off the pen, the player stood 3.7 m behind it and every arc round it crossed its flight
+                    # zone, so the drive ended. Back off straight away from it to 7.5 m and look again.
+                    gap = math.dist(here, animal)
+                    if gap >= 7.:
+                        return False
+                    back = tuple(a + (h - a) * 7.5 / max(gap, .01) for a, h in zip(animal[:2], here[:2]))
+                    logger.info(f'T26 pl=20111: back off to {back} before going round the Dulu')
+                    _step(ui, here, back)
+                    last = None
+                    continue
             elif rear is not None and math.dist(rear, last) < 2.0:
                 # Do not undo the entire previous sidestep. Use both projections to make
                 # a smaller correction and close in on the line behind the animal.
