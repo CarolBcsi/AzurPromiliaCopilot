@@ -186,11 +186,10 @@ def fris_dialogue(ui, spec):
             return _story_started(ui)
         if stepped is not None or not near:
             continue
-        # Live 12-19 00:54:33-47 20112: settled on the stop, no 对话 row there and no rotation from the arrow; the
-        # turn back waited for a rotation until the deadline. Without one the step goes on the lane check alone;
-        # the row still has to appear after it.
-        if ((error is not None and (error < 135. or abs(angle_diff(rotation, facing)) > 10.))
-                or not _lane(ui, spec, walk, here, end)
+        # The step to `end` is the same whichever way the character faces: after the settle it faced Guagua (12-20
+        # 01:57:07 20112: rotation 112, 14 degrees off) or gave no rotation (12-19 00:54 20112), and the recorded
+        # facing-away pose refused or waited until the deadline. The lane check stays; the row still has to appear.
+        if (not _lane(ui, spec, walk, here, end)
                 or time.monotonic() - stamp > .65 or deadline.reached()):
             return False
         logger.info(f'T26 pl={spec.id}: turn back towards Guagua from {here}')

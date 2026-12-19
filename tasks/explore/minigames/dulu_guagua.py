@@ -160,7 +160,9 @@ class _Approach:
             if gap <= .3:
                 return fix
             travel = min(1.45, gap - .1)
-            limit = min(gap + .35, travel * 1.35 + .25)
+            # Live 12-20 01:56:04 12040: the last step to the second turn (0.97 m) carried 1.33 m, 1 cm over the
+            # 0.35 m allowance, and the approach was dropped. A final step may end 0.5 m past the turn, lane-checked.
+            limit = min(gap + (.5 if gap <= 1. else .35), travel * 1.35 + .25)
             beyond = tuple(a + (b - a) * limit / gap for a, b in zip(p, end))
             if (not _lane(self.ui, self.walk, p, end, self.props, self.spec.pos[2])
                     or not _lane(self.ui, self.walk, p, beyond, self.props, self.spec.pos[2])
@@ -177,7 +179,7 @@ class _Approach:
                 if extra >= .25:
                     hold = min(travel, max(.18, gap - min(MotionModel.COAST_WALK, extra)))
             elif gap <= 1.:
-                # Live 12-19 00:53:29 12040: the first leg's last step (0.54 m asked, no overruns measured yet)
+                # Live 12-20 00:53:29 12040: the first leg's last step (0.54 m asked, no overruns measured yet)
                 # coasted past its 0.98 m limit. Allow for the walking coast on short final steps from the start.
                 hold = min(travel, max(.18, gap - MotionModel.COAST_WALK))
             duration = round(1000 * hold / MotionModel.WALK_SPEED)
