@@ -9,7 +9,7 @@ import pytest
 from assets.base.popup.asset import POPUP_CONFIRM
 from tasks.combat.enemy import EnemyBar
 from tasks.combat.field import FIELD_ENGAGE
-from tasks.explore.minigames import runner, stronghold
+from tasks.explore.minigames import stronghold
 from tasks.explore.minigames import stronghold_edge as edge
 from tasks.explore.minigames.data import minigame_spec
 from tasks.map.route.walk import load_walk
@@ -90,80 +90,14 @@ def test_20094_two_fresh_fixes_and_only_the_upper_approach(monkeypatch):
     assert not edge.upper_arrival(ui, spec)
 
 
-@pytest.mark.parametrize('bad', [
-    'rare', 'plate', 'large', 'wrong_plane', 'global', 'weak', 'floor', 'gate', 'lost', 'boss',
-    'mounted', 'flying', 'popup', 'unknown', 'bar_lost', 'unsafe_step', 'exception', None,
-])
-def test_20094_active_bout_checks_every_controller_step_and_restores_hooks(monkeypatch, bad):
+def test_20094_bouts_are_the_plain_fight(monkeypatch):
+    # 12-19 08:17:12: stopped 7 s in, 'pursuit would leave the upper road'. As for 20091, the plain fight.
     ui, spec = _session(monkeypatch)
-    previous = ui.minimap.observer = Mock()
-    state = SimpleNamespace(now=0.)
-    monkeypatch.setattr(edge, 'time', SimpleNamespace(monotonic=lambda: state.now))
-    bars = [EnemyBar(760, 120, 110, 6)]
-    allowed = []
-
-    def fight(**kw):
-        assert kw == dict(provoke=False, timeout=FIELD_ENGAGE-1., shiny_action='abort')
-        assert ui._mg_camp_pursuit is not None
-        ui.current.position = STEPS[1]
-        assert not runner.WorldMinigames.field_far_walk(ui, bars)
-        allowed.append('ordinary')
-        if bad == 'rare':
-            ui.field_special_kibo.return_value = ('special',)
-        elif bad == 'plate':
-            ui.field_kibo_plates.return_value = [object()]
-        elif bad == 'large':
-            monkeypatch.setattr(edge, '_close_plate', lambda _: True)
-        elif bad == 'wrong_plane':
-            ui.current.plane = 100000
-        elif bad == 'global':
-            ui.current.local = False
-        elif bad == 'weak':
-            ui.current.inlier = .3
-        elif bad == 'floor':
-            ui.current.position = UNSAFE[2]
-        elif bad == 'lost':
-            ui.current.position = None
-        elif bad == 'gate':
-            ui.nav_gate_at.return_value = True
-        elif bad == 'boss':
-            monkeypatch.setattr(edge, 'boss_active_layer_ratio', lambda _: .8)
-        elif bad == 'mounted':
-            ui.is_mounted.return_value = True
-        elif bad == 'flying':
-            ui.is_flying.return_value = True
-        elif bad == 'popup':
-            ui.appear.side_effect = lambda button: button == POPUP_CONFIRM
-        elif bad == 'unknown':
-            ui.device.image = None
-        elif bad == 'bar_lost':
-            assert runner.WorldMinigames.field_far_walk(ui, [])
-            state.now = 2.6
-            bars.clear()
-        elif bad == 'unsafe_step':
-            bars[:] = [EnemyBar(620, 150, 40, 2)]
-            ui.current.camera = 183.
-        elif bad == 'exception':
-            raise RuntimeError('interrupted')
-        assert not runner.WorldMinigames.field_far_walk(ui, bars)
-        allowed.append('second')
-        return 'win'
-
-    # A concrete WorldMinigames instance is required by the super() in
-    # field_far_walk. Keep all device methods mocked.
-    ui.__class__ = runner.WorldMinigames
-    ui.field_fight.side_effect = fight
-    if bad == 'exception':
-        with pytest.raises(RuntimeError):
-            edge.guard_bout(ui, spec, 24.)
-    else:
-        result = edge.guard_bout(ui, spec, 24.)
-        assert result == ('win' if bad is None else 'avoid' if bad in ('rare', 'plate', 'large') else FAILED)
-    assert allowed == (['ordinary', 'second'] if bad is None else ['ordinary'])
-    assert ui.minimap.observer is previous and ui._mg_camp_pursuit is None
-    assert previous.called
-    ui.joystick_hold.assert_not_called()
-    ui.device.click.assert_not_called()
+    seen = []
+    ui.field_fight.side_effect = lambda **kw: seen.append(ui._mg_camp_pursuit) or 'timeout'
+    assert edge.guard_bout(ui, spec, 24.) == 'timeout'
+    assert seen == [None]
+    ui.field_fight.assert_called_once_with(provoke=False, timeout=24., shiny_action='abort')
 
 
 @pytest.mark.parametrize('pid', [20090, 20322, 20094])
@@ -287,3 +221,31 @@ def test_20091_bouts_are_the_plain_fight(monkeypatch):
     assert edge.guard_bout(ui, spec, 24.) == 'timeout'
     assert seen == [None]
     ui.field_fight.assert_called_once_with(provoke=False, timeout=24., shiny_action='abort')
+
+
+@pytest.mark.parametrize('pid', [20091, 20094, 11024])
+@pytest.mark.parametrize('bad', ['rare', 'plate', 'large', None])
+def test_plain_bout_ends_at_once_on_a_special_kibo_or_a_plate(monkeypatch, pid, bad):
+    # Kept from the old shelf watch replays (12-19): 'rare' a special kibo near, 'plate' a wild kibo plate, 'large'
+    # a close plate. Each ends the plain bout at once with 'avoid'; the hooks are restored.
+    ui, spec = _session(monkeypatch, pid=pid)
+    previous = ui.minimap.observer = Mock()
+    ui._mg_provoked = False
+
+    def fight(**kw):
+        assert ui._mg_provoked
+        if bad == 'rare':
+            ui.field_special_kibo.return_value = ('special',)
+        elif bad == 'plate':
+            ui.field_kibo_plates.return_value = [object()]
+        elif bad == 'large':
+            monkeypatch.setattr(edge, '_close_plate', lambda _: True)
+        ui.minimap.update(ui.device.image, rotation=False)
+        return 'win'
+
+    ui.field_fight.side_effect = fight
+    assert edge.guard_bout(ui, spec, 24.) == ('avoid' if bad else 'win')
+    assert ui.minimap.observer is previous and ui._mg_provoked is False
+    assert previous.called
+    ui.joystick_hold.assert_not_called()
+    ui.device.click.assert_not_called()

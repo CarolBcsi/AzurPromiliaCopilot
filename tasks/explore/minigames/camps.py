@@ -1201,7 +1201,10 @@ def _camp_fight(ui, spec, guard, timeout):
         if previous is not None:
             previous(image, fix)
         if not inside(image, fix):
-            raise _CampBoundary
+            # 12-16 22:45:29: left 12 s in with the group's Lv.63 elite in view; say which check fired
+            distance = None if fix.position is None else round(math.dist(fix.position, guard[:2]), 1)
+            raise _CampBoundary(f'{distance} m from the guards, local={fix.local}, boss bar={boss_hp_ratio(image)}, '
+                                f'boss layer={boss_active_layer_ratio(image)}')
 
     # FieldWorldGuard refreshes the minimap before acting. Keep its special
     # kibo census, plate checks and normal field combat cleanup in force.
@@ -1216,9 +1219,9 @@ def _camp_fight(ui, spec, guard, timeout):
         ui.device.screenshot_interval_set()
         logger.info(f'T12 pl=20286: leaving the encounter, {exc}')
         return exc.result
-    except _CampBoundary:
+    except _CampBoundary as exc:
         ui.device.screenshot_interval_set()
-        logger.info('T12 pl=20286: lost the guard position or saw a neighbouring boss, leaving the encounter')
+        logger.info(f'T12 pl=20286: lost the guard position or saw a neighbouring boss ({exc}), leaving the encounter')
         return FAILED
     finally:
         ui.minimap.observer = previous

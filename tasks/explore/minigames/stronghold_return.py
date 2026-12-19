@@ -261,14 +261,20 @@ def _cross(ui, lip, bank, deadline):
 
 
 def check_landing(ui):
-    """Keep the original claim on dry ground, clear of the egg and any new encounters."""
-    stopped = _stop(ui, math.inf)
-    if stopped:
-        return stopped
-    fix = ui.minimap.update(ui.device.image, rotation=False)
-    mesh = getattr(ui.nav_walk(100000), 'mesh', None)
-    if (mesh is None or mesh.tags is None or mesh.vertex_y is None or not _local(ui, fix)
-            or _surface(mesh, fix.position, True) is None):
+    """
+    Keep the original claim clear of the egg and any new encounters. 12-19 08:22:17: on the nest 0.9 m from the
+    treasure the navmesh had no floor at (119.37, -358.94) and the claim was left: the claim's own reach check
+    stands for the floor.
+    """
+    # 12-19 09:44:08: on the nest (119.43, -358.85) after the fight, _stop's full-HP and no-lock rules (for the jump
+    # itself) refused the claim. Only real stops here
+    image = ui.device.image
+    if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+            or ui.is_mounted() or ui.is_flying() or stronghold._combat(ui)):
+        return FAILED
+    if _protected(ui) or _close_plate(image):
+        return SKIP
+    if not _local(ui, ui.minimap.update(image, rotation=False)):
         return FAILED
     return None
 

@@ -428,6 +428,41 @@ class _NestGuard:
         return False
 
 
+def plain_bout(ui, spec, timeout, provoke=False):
+    """
+    The plain field fight of a stronghold bout. A special kibo near ends it at once, not after FieldCombat's steps
+    away (runner.field_special_kibo while _mg_provoked); a protected kibo or a close plate seen on any minimap
+    update ends it too.
+
+    Returns:
+        str: field_fight's result, 'avoid' on a special kibo
+    """
+    from tasks.explore.minigames.camp_boundary import PursuitStopped
+
+    previous = getattr(ui, '_mg_provoked', False)
+    observer = getattr(ui.minimap, 'observer', None)
+
+    def observe(image, fix):
+        if observer is not None:
+            observer(image, fix)
+        # As the old shelf watches did: a protected kibo or a close plate ends the bout at once
+        if _protected(ui) or _close_plate(image):
+            raise PursuitStopped('protected kibo or plate', 'avoid')
+
+    ui._mg_provoked = True
+    ui.minimap.observer = observe
+    try:
+        return ui.field_fight(provoke=provoke, timeout=timeout, shiny_action='abort')
+    except PursuitStopped as exc:
+        ui.control_release()
+        ui.device.screenshot_interval_set()
+        logger.info(f'T29 pl={spec.id}: stopping the bout, {exc}')
+        return exc.result
+    finally:
+        ui._mg_provoked = previous
+        ui.minimap.observer = observer
+
+
 def guard_bout(ui, spec, timeout, provoke=False):
     """
     Leave other sites unchanged. The normal field controller retains all of its own protections.
@@ -459,12 +494,13 @@ def guard_bout(ui, spec, timeout, provoke=False):
             ui._mg_camp_pursuit = None
     if spec.id not in SITES or game_lang() != 'cn':
         return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
-    if spec.id == 20091 and not provoke:
+    # PL20094 12-19 08:17:12: stopped 7 s in, 'pursuit would leave the upper road'
+    if spec.id in (20091, 20094) and not provoke:
         # 12-16 16:32:51 and 18:18:23: the Lv.60 pack was going down under the squad at full HP when the shelf
         # watch stopped the encounter ('insufficient room', 'guard left the upper shelf'). Those limits came from a
         # weaker squad's lost fights; the visit only runs once the squad matches the guards (stronghold._team_short).
         # The plain fight, with the stronghold loop's spawn distance, range and plate checks between bouts
-        return ui.field_fight(provoke=False, timeout=timeout, shiny_action='abort')
+        return plain_bout(ui, spec, timeout)
     walk = _walk(ui, spec)
     if walk is None or getattr(ui, '_mg_camp_pursuit', None) is not None:
         return FAILED

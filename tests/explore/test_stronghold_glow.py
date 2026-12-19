@@ -63,7 +63,8 @@ def test_20090_raw_pair_preserves_strict_progress_without_a_second_ocr(monkeypat
     if bad == 'jp':
         monkeypatch.setattr(glow, 'game_lang', lambda: 'jp')
     if bad == 'no_title':
-        ui.appear.side_effect = lambda b, **kw: b != stronghold.MG_SUBMAP_CHALLENGE_CHECK
+        default = ui.appear.side_effect
+        ui.appear.side_effect = lambda b, **kw: b != stronghold.MG_SUBMAP_CHALLENGE_CHECK and default(b, **kw)
     if bad == 'no_treasure':
         ui.appear.side_effect = lambda b, **kw: b != stronghold.MG_STRONGHOLD_TREASURE
     if bad == 'blank':
@@ -86,9 +87,10 @@ def test_20090_raw_pair_preserves_strict_progress_without_a_second_ocr(monkeypat
     state = stronghold.progress(ui, 3, spec, raw)
     decision = glow.GlowWait().observe(ui, spec, state, 20., raw=tuple(raw))
     assert state == ((2, 0) if bad == 'incomplete' else None)
-    assert decision == ('waiting' if bad is None else None)
-    assert groups.call_count == treasure.call_count == int(bad not in ('no_title', 'no_treasure'))
-    if bad is None:
+    # PL20094 12-19 06:47: the heading is not required, its absence reads like the full HUD
+    assert decision == ('waiting' if bad in (None, 'no_title') else None)
+    assert groups.call_count == treasure.call_count == int(bad != 'no_treasure')
+    if bad in (None, 'no_title'):
         assert raw == [3, 0] and not stronghold._checked(image, 263)
     _quiet(ui)
 

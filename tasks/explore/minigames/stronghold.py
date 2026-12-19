@@ -9,7 +9,7 @@ import numpy as np
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
-from assets.explore.asset import MG_STRONGHOLD_TREASURE, MG_SUBMAP_CHALLENGE_CHECK
+from assets.explore.asset import MG_STRONGHOLD_TREASURE, MG_SUBMAP_CHALLENGE_CHECK  # noqa: F401, the bank and tests
 from module.base.lang import game_lang
 from module.ocr.ocr import Ocr
 from tasks.combat.enemy import enemy_bars
@@ -39,6 +39,19 @@ PAUSE_FRAMES = 3
 LIVE_BOUTS = 6
 # Bouts at the nest against an attacker that stops the claim once every group is cleared
 CLAIM_FIGHTS = 2
+# PL11025: bank views interrupted by the attacking bird, read again before the visit ends
+BANK_LOOKS = 3
+# Seconds off the main page (a cut-in, a dimmed HUD) before a stronghold visit ends
+AWAY_SECONDS = 5.
+# Metres a bounded visit may walk to the next spawn, 32 by default. PL11017 12-19 06:51: 3/4 with its fourth spawn
+# 34 m from the nest
+REACH = {11017: 40.}
+# Extra rounds of every spawn once each was looked at and a group is still out
+ROUNDS = 1
+# PL11020: where the route's link jump from the branch lands on the nest
+NEST_LANDING = (120.35, -359.75)
+# Walks back to the nearest spawn when a fight drifted more than 32 m off them
+WALKBACKS = 2
 OCR_STRONGHOLD_GROUPS = Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS')
 OCR_STRONGHOLD_TREASURE = Ocr((138, 279, 180, 305), name='OCR_STRONGHOLD_TREASURE')
 
@@ -57,13 +70,9 @@ def _checked(image, y):
 
 
 def progress(ui, groups, spec=None, raw=None):
-    # PL20322: six consecutive views against a sunlit rock scored
-    # .699–.746 in luma, while the white title glyphs stayed above .92.
-    # Only the heading uses this fallback. The treasure label, both
-    # objective counts and the corresponding completion ticks must agree.
-    if not ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75) and not (
-            game_lang() == 'cn' and ui.match_white(MG_SUBMAP_CHALLENGE_CHECK, threshold=215, similarity=.90)):
-        return None
+    # PL20322: the white heading against a sunlit rock scored .699–.746; PL20094 12-19 06:47 against snow it matched
+    # on 1 of 15 frames while the treasure label and both counts read on every one. The heading is not required:
+    # the treasure label, both objective counts in their n/total form and the completion ticks must agree.
     if not ui.appear(MG_STRONGHOLD_TREASURE):
         return None
     image = ui.device.image
@@ -479,6 +488,14 @@ def _claim(ui, spec, target, groups):
         ui._mg_move_to(spec.plane, point, threshold=3.0, speed='run', allow_fly=False, timeout=24.)
         if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or _combat(ui):
             return FAILED
+        after = ui.minimap.update(ui.device.image, rotation=False).position
+        if after is not None and math.dist(after, point[:2]) > 8. and not spec.forbid_fly:
+            # PL11024 12-19 08:20:31: 2/2, the fight had ended on the layer below the island, 'no way to its layer' on
+            # foot. Fly to the nest
+            logger.info(f'T29 pl={spec.id}: all groups cleared, no way on foot from {after}, flying to the nest')
+            ui._mg_move_to(spec.plane, point, threshold=3.0, allow_fly=True, timeout=40.)
+            if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or _combat(ui):
+                return FAILED
         if ui.field_special_kibo() is not None or ui.field_kibo_plates():
             return SKIP
         fix = ui.minimap.update(ui.device.image, rotation=False)
@@ -493,17 +510,19 @@ def _claim(ui, spec, target, groups):
         if crossed in (NO_JUMP, FAILED, None):
             crossed = FAILED
             here = ui.minimap.update(ui.device.image, rotation=False).position
-            # On the nest already (a landing beside the egg) the verified path's own step stands: no run off the branch
-            if (ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not _combat(ui)
-                    and here is not None and math.dist(here, point[:2]) > 3.):
-                # 12-16 18:21:26: from 16 m the run to the nest planned the route's link jump (2.2 m, +1.4 m) and
-                # landed at (118.6, -358.1) beside the egg; walking pace plans no jump. 18:22:12 the verified jump
-                # was refused on a fix 0.3 m off its start, as each earlier run on another of its checks. Take the
-                # arrival's own route, then the short step on the nest to the standing point
-                logger.info('T29 pl=11020: verified jump not taken, the route to the nest with its link jump')
-                # 20:33:46: the link landed at (119.3, -358.4), 1.46 m from the standing point, and the run on to it
-                # left the nest again. Arrive on the landing (LANDING_M), only the short walk follows on the nest
-                ui._mg_move_to(spec.plane, point, threshold=LANDING_M, speed='run', allow_fly=False, timeout=20.)
+            if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not _combat(ui) and here is not None:
+                if math.dist(here, point[:2]) > 3.:
+                    # 12-16 18:21:26: from 16 m the run to the nest planned the route's link jump (2.2 m, +1.4 m) and
+                    # landed at (118.6, -358.1) beside the egg; walking pace plans no jump. 18:22:12 the verified jump
+                    # was refused on a fix 0.3 m off its start. Take the arrival's own route; 20:33:46 the run on to
+                    # the standing point left the nest again, so it arrives on the landing (LANDING_M)
+                    logger.info('T29 pl=11020: verified jump not taken, the route to the nest with its link jump')
+                    # 12-19 11:10:22: the link landed at (119.31, -357.36) and the run's last leg to the standing point
+                    # carried on off the nest. The run ends at the link's own landing, the jump is its last leg
+                    landing = (*NEST_LANDING, point[2])
+                    ui._mg_move_to(spec.plane, landing, threshold=LANDING_M, speed='run', allow_fly=False, timeout=20.)
+                # 12-19 06:44:15: the verified crossing was judged failed with the character on the nest at
+                # (119.49, -358.86), 0.75 m from the treasure. On the nest only the short walk to the standing point
                 if _position(ui, spec, target, obstacles) is None and ui.is_in_main() and not _combat(ui):
                     ui._mg_move_to(spec.plane, point, threshold=.5, speed='walk', allow_fly=False, timeout=6.)
                 if _position(ui, spec, target, obstacles) is not None:
@@ -514,6 +533,11 @@ def _claim(ui, spec, target, groups):
             landing_check = check_landing
     if landing_check is None and not ui._mg_move_to(
             spec.plane, point, threshold=.65, speed='walk', allow_fly=False, timeout=12.):
+        if ui.is_in_main() and _position(ui, spec, target, obstacles) is None and not spec.forbid_fly \
+                and spec.id != 11020 and not _combat(ui):
+            # PL11024 12-19 11:22:43: 2/2, the walk to the treasure stuck 4.3 m short. Fly the rest
+            logger.info(f'T29 pl={spec.id}: the walk to the treasure stuck, flying there')
+            ui._mg_move_to(spec.plane, point, threshold=.65, allow_fly=True, timeout=30.)
         if not ui.is_in_main() or _position(ui, spec, target, obstacles) is None:
             return FAILED
     pin = None
@@ -807,18 +831,10 @@ def peek_bigmap(ui, spec):
         ui.ui_goto_main()
 
 
-def _fight_on(ui, bars=True):
-    """
-    A fresh screenshot still shows the fight: field combat or a combo with an enemy bar.
-
-    Args:
-        bars (bool): Require an enemy bar too. Without, field combat, a combo or an enemy bar each is enough
-    """
+def _fight_on(ui):
+    """A fresh screenshot still shows the fight: field combat or a combo with an enemy bar."""
     ui.device.screenshot()
-    engaged = ui.is_field_combat() or ui.is_combo()
-    if bars:
-        return bool(engaged and enemy_bars(ui.device.image))
-    return bool(engaged or enemy_bars(ui.device.image))
+    return bool((ui.is_field_combat() or ui.is_combo()) and enemy_bars(ui.device.image))
 
 
 def _local_guard(ui, spec, here, spawns):
@@ -970,6 +986,9 @@ def _clear_stronghold(ui, spec):
     bouts = 0
     live = 0
     claims = 0
+    bank_looks = 0
+    rounds = 0
+    walkbacks = 0
     reviewed = False
     local_review = False
     glow = GlowWait() if spec.id in (20090, 20322) and game_lang() == 'cn' else None
@@ -977,9 +996,19 @@ def _clear_stronghold(ui, spec):
     paused = 0
     provoked = 0
     swept = 0
+    away = None
     for _ in ui.loop(skip_first=False, timeout=220.):
-        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM):
+        if ui.appear(POPUP_CONFIRM):
             return FAILED
+        if not ui.is_in_main():
+            # PL20091 12-16 22:34:00: an ultimate's dark cut-in at 1/3 read as off the main page and ended the visit.
+            # Only a page away for AWAY_SECONDS is
+            away = away or time.monotonic()
+            if time.monotonic() - away >= AWAY_SECONDS:
+                return FAILED
+            previous = None
+            continue
+        away = None
         guard_close = ridge or rechecked or lookout or road or reviewed or local_review
         if (ui.field_special_kibo() is not None or ui.field_kibo_plates()
                 or (guard_close and _close_plate(ui.device.image))):
@@ -999,7 +1028,7 @@ def _clear_stronghold(ui, spec):
             elif not gate.confirmed:
                 # The heading and the treasure row are templates: a wing over the counter (PL11020 05:06, 0/1 read
                 # as 01/1) does not hide that the objective runs
-                gate.hud(ui.appear(MG_SUBMAP_CHALLENGE_CHECK, similarity=.75) and ui.appear(MG_STRONGHOLD_TREASURE))
+                gate.hud(ui.appear(MG_STRONGHOLD_TREASURE))
             verdict = gate.verdict(ui) if gate.confirmed or fighting else 'clear'
             paused = paused + 1 if verdict == 'pause' else 0
             if verdict == 'stop' or paused >= PAUSE_FRAMES:
@@ -1147,8 +1176,19 @@ def _clear_stronghold(ui, spec):
             # to 2/3. PL20091 still read 0/3 at 44m and ended 111m from camp.
             nearest = min(math.dist(fix.position, p[:2]) for p in spawns)
             if nearest > 32.:
-                logger.info(f'T29 pl={spec.id}: stop pursuit, nearest guard {nearest:.1f}m away')
-                return FAILED
+                if walkbacks >= WALKBACKS:
+                    logger.info(f'T29 pl={spec.id}: stop pursuit, nearest guard {nearest:.1f}m away')
+                    return FAILED
+                # PL20256 12-19 08:31:04: 1/2, the fight drifted 45 m off the spawns. Back to the nearest one
+                walkbacks += 1
+                back = min(spawns, key=lambda p: math.dist(fix.position, p[:2]))
+                logger.info(f'T29 pl={spec.id}: {nearest:.1f}m off the spawns, back to {back[:2]} '
+                            f'({walkbacks}/{WALKBACKS})')
+                if not ui._mg_move_to(spec.plane, back, threshold=4., speed='run', allow_fly=False, timeout=20.) \
+                        and not spec.forbid_fly:
+                    ui._mg_move_to(spec.plane, back, threshold=4., allow_fly=True, timeout=40.)
+                previous = None
+                continue
             budget = deadline - time.monotonic()
             if budget < 1:
                 return FAILED
@@ -1239,7 +1279,7 @@ def _clear_stronghold(ui, spec):
         # A previous visit is not a confirmed kill. PL20090's far
         # remaining coordinate was 35 m across the ridge. Never walk
         # farther than the existing engagement limit to check a guess.
-        if guard is None or (bounded and math.dist(fix.position, guard[:2]) > 32.):
+        if guard is None or (bounded and math.dist(fix.position, guard[:2]) > REACH.get(spec.id, 32.)):
             if bounded and watching and bouts and not (rechecked or reviewed):
                 local_review = True
                 previous = None
@@ -1255,7 +1295,21 @@ def _clear_stronghold(ui, spec):
                     remaining = spawns.copy()
                     previous = None
                     continue
+                if outcome == FAILED and swept < SWEEPS:
+                    # 12-16 22:37:48: after a won bout the birds were out of view for the whole first sweep
+                    remaining = spawns.copy()
+                    previous = None
+                    continue
                 return outcome
+            if (guard is None and spec.id not in SWEEP and rounds < ROUNDS and 0 < cleared < len(guards)
+                    and time.monotonic() < deadline - 20.):
+                # PL11017 12-19 08:25 at 3/4 and PL20320 08:34 at 1/2: every spawn looked at once, a group still
+                # out. Look at them all once more
+                rounds += 1
+                logger.info(f'T29 pl={spec.id}: {cleared}/{len(guards)} after every spawn, once more round them')
+                remaining = spawns.copy()
+                previous = None
+                continue
             return FAILED
         if (check_edge or ridge) and not upper_approach(ui, spec, fix, guard):
             return FAILED
@@ -1280,9 +1334,12 @@ def _clear_stronghold(ui, spec):
             from tasks.explore.minigames.stronghold_bank import observe_upper_guard
 
             outcome = observe_upper_guard(ui, spec, fix.position, guard, state, deadline)
-            if outcome == FAILED and spec.id == 11025 and _fight_on(ui, bars=False):
-                # 12-16 18:20:36: the bird engaged while the bank view was checked. Fight it in the bout above
-                logger.info('T29 pl=11025: the group engaged at the bank, taking the fight')
+            if outcome == FAILED and spec.id == 11025 and bank_looks < BANK_LOOKS:
+                # 12-16 18:20:36: the bird engaged while the bank view was checked. 22:47:41: its fire hit the squad
+                # (6379/6503) with no bar on screen and a wing over the counter ('141'). Read the objective again: a
+                # fight goes to the bout above, else the bank is looked at again
+                bank_looks += 1
+                logger.info(f'T29 pl=11025: the bank view was interrupted, again ({bank_looks}/{BANK_LOOKS})')
                 remaining.append(guard)
                 previous = None
                 continue
