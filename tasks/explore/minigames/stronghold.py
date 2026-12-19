@@ -48,6 +48,9 @@ AWAY_SECONDS = 5.
 REACH = {11017: 40.}
 # Extra rounds of every spawn once each was looked at and a group is still out
 ROUNDS = 1
+# Seconds of a visit, 220 by default. The elite bird nests (groups 5362/5364, one 16-21 m below the nest): PL20256
+# 12-19 12:55:23 ran out its 220 s at 1/2 with the fight still on (live 4/6)
+VISIT_SECONDS = {11024: 420., 20094: 420., 20256: 420., 20320: 420.}
 # PL11020: where the route's link jump from the branch lands on the nest
 NEST_LANDING = (120.35, -359.75)
 # Walks back to the nearest spawn when a fight drifted more than 32 m off them
@@ -964,7 +967,8 @@ def _clear_stronghold(ui, spec):
     observe_until = time.monotonic() + 4. if enemy_bars(ui.device.image) else 0.
     spawns = [spec.object_world_pos(o) for o in guards]
     remaining = spawns.copy()
-    deadline = time.monotonic() + 220
+    seconds = VISIT_SECONDS.get(spec.id, 220.)
+    deadline = time.monotonic() + seconds
     previous = None
     missed = 0
     first_miss = None
@@ -997,7 +1001,7 @@ def _clear_stronghold(ui, spec):
     provoked = 0
     swept = 0
     away = None
-    for _ in ui.loop(skip_first=False, timeout=220.):
+    for _ in ui.loop(skip_first=False, timeout=seconds):
         if ui.appear(POPUP_CONFIRM):
             return FAILED
         if not ui.is_in_main():
