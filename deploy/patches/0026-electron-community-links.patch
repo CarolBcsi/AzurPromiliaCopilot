@@ -22,7 +22,7 @@ index e36f7bd..9b3d975 100644
 @@ -1,6 +1,8 @@
  export const APC_GITHUB_REPO_URL = "https://github.com/X-Zero-L/AzurPromiliaCopilot";
  export const APC_WEBSITE_URL = "https://apc.moe";
- 
+
 +// The desktop shell opens only the links listed in webapp/shared/communityLink.ts.
 +// Add a new link there as well; webapp/shared/communityLink.test.ts fails otherwise.
  export type CommunityUrls = {
@@ -71,7 +71,7 @@ index f402c2a..3f86bf2 100644
 +      }
      }
    });
- 
+
 diff --git a/webapp/renderer/routes/app/+page.svelte b/webapp/renderer/routes/app/+page.svelte
 index 2eece14..e3814b9 100644
 --- a/webapp/renderer/routes/app/+page.svelte

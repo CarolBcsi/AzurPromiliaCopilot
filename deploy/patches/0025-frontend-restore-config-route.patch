@@ -15,20 +15,54 @@ card on its very first navigation, which it used to treat as already handled.
 ConfigNav is keyed by mod and language, so the navigation of another config of
 the same mod is valid for this one.
 
+A pending subscription has no data yet. Only a resolved empty menu or a
+root deletion should end restoration without a card. ConfigNav sends an
+empty snapshot even on its first subscription. Other topics keep their
+existing empty-snapshot behavior. A root deletion still removes the cached
+data; the client remembers the clear only for this subscription.
+
 Tests need page.url, so $app/state gets a test stub next to $app/navigation.
 
+diff --git a/alasio/backend/topic/config.py b/alasio/backend/topic/config.py
+index 491b5d6..37686e4 100644
+--- a/alasio/backend/topic/config.py
++++ b/alasio/backend/topic/config.py
+@@ -7,7 +7,7 @@
+
+ from alasio.backend.reactive.base_rpc import rpc
+ from alasio.backend.reactive.event import ResponseEvent
+-from alasio.backend.reactive.source import DiskCache, KeyedSource
++from alasio.backend.reactive.source import ENCODER, DiskCache, KeyedSource
+ from alasio.backend.topic import _config_event
+ from alasio.backend.topic._gui_config import GuiConfigSource
+ from alasio.backend.topic.state import ConnState, NavState
+@@ -47,6 +47,14 @@ def __init__(self, mod_name, lang):
+         self.mod_name = mod_name
+         self.lang = lang
+
++    async def subscribe(self, sub):
++        # BaseSource normally skips empty snapshots. A resolved, empty menu
++        # must end route restoration even when no previous menu needs clearing.
++        payload = await super().subscribe(sub)
++        if payload is None and self.data is not None:
++            return ENCODER.encode(ResponseEvent(t=self.TOPIC_NAME, o='full', v={}))
++        return payload
++
+     def on_init(self):
+         """
+         Returns:
 diff --git a/frontend/src/lib/components/arg/ArgCardList.svelte b/frontend/src/lib/components/arg/ArgCardList.svelte
 index d9169de..9c3bd8e 100644
 --- a/frontend/src/lib/components/arg/ArgCardList.svelte
 +++ b/frontend/src/lib/components/arg/ArgCardList.svelte
 @@ -65,7 +65,8 @@
    let scrollParent = $derived(findScrollParent(root) ?? undefined);
- 
+
    const scrollHelper = fastSmoothScroll(() => scrollParent ?? null);
 -  let lastScrollTrigger = -1;
 +  // The first navigation (including a reload) uses -1. It has not been handled yet.
 +  let lastScrollTrigger: number | undefined;
- 
+
    // Effect to handle scrolling TO a card (when indicateCard is set from outside)
    $effect(() => {
 @@ -82,8 +83,8 @@
@@ -102,8 +136,118 @@ index 0000000..242cb01
 + * address replace it with `vi.mock("$app/state", ...)`.
 + */
 +export const page = { url: new URL("http://localhost/") };
+diff --git a/frontend/src/lib/ws/client.svelte.ts b/frontend/src/lib/ws/client.svelte.ts
+index 449cc1f..d028f74 100644
+--- a/frontend/src/lib/ws/client.svelte.ts
++++ b/frontend/src/lib/ws/client.svelte.ts
+@@ -1,3 +1,4 @@
++import { SvelteSet } from "svelte/reactivity";
+ import { browser } from "$app/env";
+ import { goto, invalidateAll } from "$app/navigation";
+ import { deepDel, deepSet } from "./deep";
+@@ -95,6 +96,9 @@ export class WebsocketManager {
+   // --- State Management (Svelte 5 Runes) ---
+   connectionState = $state<"connecting" | "open" | "closed" | "reconnecting">("closed");
+   topics = $state<Record<string, any>>({});
++  // Both a pending subscription and a root del have no cached data. Keep
++  // the explicit clear separate, scoped to the current live subscription.
++  readonly clearedTopics = new SvelteSet<string>();
+   /**
+    * A counter that increments each time the websocket successfully connects.
+    * This is a monotonically increasing "session ID" for the connection,
+@@ -472,6 +476,7 @@ export class WebsocketManager {
+     // --- Generic path for standard topics ---
+     for (const data of events) {
+       const { o: op = "add", k: keys = [], v: value = null } = data;
++      if (op !== "del") this.clearedTopics.delete(topic);
+       switch (op) {
+         case "full":
+           this.topics[topic] = value;
+@@ -510,6 +515,7 @@ export class WebsocketManager {
+             // previous source's data must not stay on screen, and nothing
+             // else would replace it until the next rebind.
+             delete this.topics[topic];
++            this.clearedTopics.add(topic);
+           }
+           break;
+       }
+@@ -576,6 +582,7 @@ export class WebsocketManager {
+     this.#clearTopicReady();
+   }
+   #clearTopicReady() {
++    this.clearedTopics.clear();
+     // Clear the readiness state to ensure it's re-evaluated on next connect.
+     for (const key in this.topicReady) {
+       delete this.topicReady[key];
+@@ -884,6 +891,7 @@ export class WebsocketManager {
+       // If the subscription count is now 0, clean up the topic data
+       if ((this.subscriptions[topic] || 0) <= 0) {
+         delete this.subscriptions[topic];
++        this.clearedTopics.delete(topic);
+         delete this.topics[topic];
+         delete this.topicReady[topic];
+       }
+diff --git a/frontend/src/lib/ws/client.test.ts b/frontend/src/lib/ws/client.test.ts
+index e07af1f..b537610 100644
+--- a/frontend/src/lib/ws/client.test.ts
++++ b/frontend/src/lib/ws/client.test.ts
+@@ -595,6 +595,31 @@ describe("TestTopicDataEvents", () => {
+     expect(client.topics.ConfigNav).toBeUndefined();
+   });
+
++  it("resets an explicit clear on new data, last unsubscribe and reconnect", () => {
++    const client = new WebsocketManager();
++    client.connect();
++    FakeWebSocket.last!.serverOpen();
++    client.sub("ConfigNav");
++    const clear = () => FakeWebSocket.last!.serverMessage(JSON.stringify({ t: "ConfigNav", o: "del" }));
++    clear();
++    expect(client.clearedTopics.has("ConfigNav")).toBe(true);
++    FakeWebSocket.last!.serverMessage(JSON.stringify({ t: "ConfigNav", o: "full", v: { Home: {} } }));
++    expect(client.clearedTopics.has("ConfigNav")).toBe(false);
++
++    client.sub("ConfigNav");
++    clear();
++    client.unsub("ConfigNav");
++    expect(client.clearedTopics.has("ConfigNav")).toBe(true);
++    client.unsub("ConfigNav");
++    expect(client.clearedTopics.has("ConfigNav")).toBe(false);
++
++    client.sub("ConfigNav");
++    clear();
++    dropAndReconnect(1000).serverOpen();
++    expect(client.clearedTopics.has("ConfigNav")).toBe(false);
++    client.disconnect();
++  });
++
+   it("discards events for topics the client is not subscribed to", () => {
+     const client = new WebsocketManager();
+     client.connect();
+diff --git a/frontend/src/lib/ws/topic.svelte.ts b/frontend/src/lib/ws/topic.svelte.ts
+index 1ae0cda..4b5868a 100644
+--- a/frontend/src/lib/ws/topic.svelte.ts
++++ b/frontend/src/lib/ws/topic.svelte.ts
+@@ -5,6 +5,7 @@ import { type Rpc, type RpcOptions, createResilientRpc, createRpc } from "./rpc.
+ export type RpcFactory = (options?: RpcOptions) => Rpc;
+ export type TopicLifespan<T = any> = {
+   readonly data: T | undefined;
++  readonly cleared: boolean;
+   readonly rpc: RpcFactory;
+   readonly resilientRpc: RpcFactory;
+ };
+@@ -51,6 +52,10 @@ export function useTopic<T = any>(topic: string, client: WebsocketManager = webs
+
+   // --- Step 3: Return the final, user-friendly API ---
+   return {
++    /** The server explicitly cleared this topic, as distinct from an initial wait. */
++    get cleared() {
++      return client.clearedTopics.has(topic);
++    },
+     /**
+      * A reactive signal containing the data for the subscribed topic.
+      * Access its value directly (e.g., `navTopic.data`).
 diff --git a/frontend/src/routes/(private)/config/[config_name]/+layout.svelte b/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
-index fbbc56e..d904c35 100644
+index fbbc56e..9ee6360 100644
 --- a/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
 +++ b/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
 @@ -1,6 +1,7 @@
@@ -120,12 +264,12 @@ index fbbc56e..d904c35 100644
    import ConfigNav from "./ConfigNav.svelte";
 +  import { cardPath, configDestination } from "./configRoute";
    import { uiState as ui } from "./state.svelte";
- 
+
    // nav context
-@@ -28,14 +30,30 @@
+@@ -28,14 +30,36 @@
    const configResetRpc = stateClient.rpc();
    const navRpc = stateClient.resilientRpc();
- 
+
 -  // Effect to call RPC when config_name changes.
 +  // Restore once per config, not on subsequent clicks or live menu updates.
 +  const menu = useTopic<Record<string, Record<string, unknown>>>("ConfigNav");
@@ -137,10 +281,16 @@ index fbbc56e..d904c35 100644
        ui.setOverview();
      }
    });
- 
+
 +  $effect(() => {
-+    if (!restoring) return;
-+    const destination = configDestination(restoring, menu.data);
++    // A root deletion and a full empty snapshot both mean no menu.
++    // Missing data alone can just be a slow initial subscription.
++    const items = menu.cleared ? {} : menu.data;
++    if (!restoring) {
++      if (ui.isNav && items && !Object.keys(items).length) ui.setOverview();
++      return;
++    }
++    const destination = configDestination(restoring, items);
 +    if (!destination) return;
 +    restoring = undefined;
 +    if (destination.page === "device") {
@@ -154,16 +304,16 @@ index fbbc56e..d904c35 100644
    // Auto redirect when config not found
    $effect(() => {
      if (configRpc.errorMsg && configRpc.errorMsg.startsWith("RpcValueError: No such config")) {
-@@ -57,18 +75,35 @@
+@@ -57,18 +81,35 @@
    });
- 
+
    function onCardClick(nav: string, card: string) {
 +    restoring = undefined;
      navRpc.call("set_nav", { name: nav });
      ui.setNav(nav, card);
 -    goto(`/config/${config_name}/arg`, { replaceState: true });
    }
- 
+
 +  // Keep the address on the card the indicator is on: the card that was
 +  // clicked, then the one scrolled to. A reload returns to that card. Focus
 +  // and scroll position stay, because this also runs while the user scrolls.
@@ -185,14 +335,14 @@ index fbbc56e..d904c35 100644
      ui.setOverview();
      goto(`/config/${config_name}/overview`, { replaceState: true });
    }
- 
+
    function onDeviceClick() {
 +    restoring = undefined;
      navRpc.call("set_nav", { name: "" });
      ui.setDevice();
      goto(`/config/${config_name}/device`, { replaceState: true });
-@@ -76,7 +111,7 @@
- 
+@@ -76,7 +117,7 @@
+
    // Auto select overview when opened_nav is empty
    $effect(() => {
 -    if (!ui.opened_nav) {
@@ -273,10 +423,10 @@ index 0000000..451880c
 +}
 diff --git a/frontend/src/routes/(private)/config/[config_name]/layout.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/layout.svelte.test.ts
 new file mode 100644
-index 0000000..7c1ada3
+index 0000000..fb4dd94
 --- /dev/null
 +++ b/frontend/src/routes/(private)/config/[config_name]/layout.svelte.test.ts
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,162 @@
 +/**
 + * Tests for what the config layout opens after a reload.
 + *
@@ -397,6 +547,48 @@ index 0000000..7c1ada3
 +  expect(ui.isOverview).toBe(true);
 +  expect(goto).toHaveBeenCalledExactlyOnceWith("/config/apc/overview", { replaceState: true });
 +});
++
++it.each([
++  { label: "a root deletion", event: { t: "ConfigNav", o: "del" } },
++  { label: "an empty snapshot", event: { t: "ConfigNav", o: "full", v: {} } },
++])("returns to the overview on $label without reopening a stale card", async ({ event }) => {
++  await mountAt(cardPath("apc", "Home", "Forge"));
++  FakeWebSocket.last!.serverMessage(JSON.stringify(event));
++  await flushEffects();
++  expect(goto).toHaveBeenCalledExactlyOnceWith("/config/apc/overview", { replaceState: true });
++  await deliverNav();
++  expect(ui.isOverview).toBe(true);
++  expect(goto).toHaveBeenCalledTimes(1);
++});
++
++it("does not treat a slow menu or a nested deletion as an empty menu", async () => {
++  await mountAt(cardPath("apc", "Home", "Forge"));
++  FakeWebSocket.last!.serverMessage(JSON.stringify({ t: "ConfigNav", o: "del", k: ["Other"] }));
++  await vi.advanceTimersByTimeAsync(5000);
++  await flushEffects();
++  expect(goto).not.toHaveBeenCalled();
++  await deliverNav();
++  expect(ui.card_name).toBe("Forge");
++  expect(goto).not.toHaveBeenCalled();
++});
++
++it("leaves a restored card when a rebind explicitly clears the menu", async () => {
++  await mountAt(cardPath("apc", "Home", "Forge"));
++  await deliverNav();
++  expect(ui.card_name).toBe("Forge");
++  FakeWebSocket.last!.serverMessage(JSON.stringify({ t: "ConfigNav", o: "del" }));
++  await flushEffects();
++  expect(ui.isOverview).toBe(true);
++  expect(goto).toHaveBeenCalledExactlyOnceWith("/config/apc/overview", { replaceState: true });
++});
++
++it("does not redirect the device page on a menu clear", async () => {
++  await mountAt("/config/apc/device");
++  FakeWebSocket.last!.serverMessage(JSON.stringify({ t: "ConfigNav", o: "del" }));
++  await flushEffects();
++  expect(ui.isDevice).toBe(true);
++  expect(goto).not.toHaveBeenCalled();
++});
 diff --git a/frontend/vitest.config.ts b/frontend/vitest.config.ts
 index 5826de8..ba311ba 100644
 --- a/frontend/vitest.config.ts
@@ -409,3 +601,32 @@ index 5826de8..ba311ba 100644
      },
    },
  });
+diff --git a/tests/backend/topic/test_config_nav_snapshot.py b/tests/backend/topic/test_config_nav_snapshot.py
+new file mode 100644
+index 0000000..91d3454
+--- /dev/null
++++ b/tests/backend/topic/test_config_nav_snapshot.py
+@@ -0,0 +1,23 @@
++"""An empty navigation must complete a pending card restore, even on the first subscription."""
++import pytest
++from msgspec.json import decode
++
++from alasio.backend.reactive.event import ResponseEvent
++from alasio.backend.topic.config import ConfigNavSource
++from alasio.config.entry.loader import MOD_LOADER
++
++
++@pytest.mark.trio
++@pytest.mark.parametrize('menu', [{}, {'Home': {'Forge': {}}}])
++async def test_config_nav_initial_snapshot(monkeypatch, menu):
++    monkeypatch.setattr(MOD_LOADER, 'get_gui_nav', lambda mod, lang: menu)
++    source = ConfigNavSource('test_empty_nav', 'zh-CN')
++    subscriber = object()
++    try:
++        await source.reinit()
++        snapshot = await source.subscribe(subscriber)
++        assert snapshot is not None
++        assert decode(snapshot, type=ResponseEvent) == ResponseEvent(t='ConfigNav', o='full', v=menu)
++    finally:
++        source.unsubscribe(subscriber)
++        source._remove()
