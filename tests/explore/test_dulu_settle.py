@@ -6,11 +6,30 @@ import pytest
 
 from tasks.explore.minigames import dulu_fris_entry as fris, dulu_guagua as guagua
 from tasks.explore.minigames.data import minigame_spec
+from tasks.explore.minigames import dulu_settle
 from tasks.explore.minigames.dulu_settle import settle_at_stop
+from tasks.map.control.waypoint import GotoController
+
+
+@pytest.fixture(autouse=True)
+def steps(monkeypatch):
+    """A short step moves the player ~1 m per 130 ms along the stick, relative to the camera."""
+    def pulse(device, heading, ms):
+        ui = device.ui
+        ui.pulses.append(ms)
+        if not ui.lands:
+            return
+        a = math.radians(heading + ui.minimap.camera + GotoController.CONE_OFFSET)
+        d = ms / 130.
+        x, z = ui.minimap.position
+        ui.minimap.position = (x + d * math.sin(a), z + d * math.cos(a))
+
+    monkeypatch.setattr(dulu_settle, 'walk_pulse', pulse)
 
 
 def _ui(plane, start, camera, *, lands=True):
-    ui = SimpleNamespace(device=SimpleNamespace(image=None), moves=[], turns=[])
+    ui = SimpleNamespace(moves=[], turns=[], pulses=[], lands=lands)
+    ui.device = SimpleNamespace(image=None, ui=ui)
     ui.minimap = SimpleNamespace(position=start, camera=camera)
 
     def update(image, rotation=True):
@@ -20,7 +39,8 @@ def _ui(plane, start, camera, *, lands=True):
     def move(plane_, pos, **kw):
         ui.moves.append(pos[:2])
         if lands:
-            ui.minimap.position = pos[:2]
+            # A walk overshoots: (-10.1, 485.9) on arrival, (-10.8, 485.9) 1.5 s later (12-19 23:53:54-55 12040)
+            ui.minimap.position = (pos[0] - .7, pos[1])
         # A walk turns the camera towards where it went (12-19 22:48:55: 330)
         ui.minimap.camera = 330.
 
@@ -31,7 +51,7 @@ def _ui(plane, start, camera, *, lands=True):
     ui.minimap.update = update
     ui._mg_move_to = move
     ui.camera_set = turn
-    ui.loop = lambda **kw: iter(range(6))
+    ui.loop = lambda **kw: iter(range(4))
     return ui
 
 
@@ -46,7 +66,7 @@ def test_20111_arrivals_settle_on_the_stop_facing_its_heading(start, camera):
     settled = settle_at_stop(ui, spec, stop, tolerance=.28, heading=heading)
     assert settled and math.dist(settled, stop) <= .28
     assert ui.minimap.camera == heading and ui.turns[-1] == heading
-    assert bool(ui.moves) == (math.dist(start, stop) > .28)
+    assert bool(ui.moves) == (math.dist(start, stop) > 1.)
 
 
 @pytest.mark.parametrize('start', [
@@ -59,7 +79,8 @@ def test_12040_arrivals_settle_on_the_north_stop(start):
     ui = _ui(spec.plane, start, 60.)
     settled = settle_at_stop(ui, spec, guagua.NORTH_STOP, tolerance=.35,
                              safe=lambda p: p[1] <= guagua.FENCE[1] - .3)
-    assert settled and math.dist(settled, guagua.NORTH_STOP) <= .35 and ui.moves == [guagua.NORTH_STOP]
+    assert settled and math.dist(settled, guagua.NORTH_STOP) <= .35
+    assert ui.moves == ([guagua.NORTH_STOP] if math.dist(start, guagua.NORTH_STOP) > 1. else [])
     assert not ui.turns  # the southern route steers from any camera
 
 
@@ -67,7 +88,7 @@ def test_a_walk_that_never_lands_is_tried_three_times_then_refused():
     spec = minigame_spec(12040)
     ui = _ui(spec.plane, (-8.7, 485.9), 60., lands=False)
     assert settle_at_stop(ui, spec, guagua.NORTH_STOP, tolerance=.35) is None
-    assert len(ui.moves) == 3
+    assert len(ui.moves) == 3 and len(ui.pulses) == 18
 
 
 def test_never_walks_from_beyond_the_fence_or_too_far():
