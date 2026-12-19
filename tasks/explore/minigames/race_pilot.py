@@ -436,6 +436,8 @@ class Pilot:
     LOWER = 3
     # How far past the seed's height a vertical escape goes, metres
     ESCAPE_HEIGHT = 5.
+    # Longest release to slow down inside the turning circle, seconds, and only from this speed, m/s
+    BRAKE_SPEED = 6.
     # Longest release to slow down inside the turning circle, seconds
     BRAKE = 2.
     # Longest flight-button pulse, seconds. A pulse blocks the loop, a longer gap is held across frames.
@@ -741,10 +743,15 @@ class Pilot:
                 self.braking = now
             # PL12061 06:05:36-06:06:05: released, the mount went on at 9 m/s for 30 s. Not slowing
             # within BRAKE seconds, bank round instead.
-            if now - self.braking <= self.BRAKE or speed < 5.:
+            # Runs 20-27: 730 s of the time lost in slow legs was released brakes, mostly cycles at
+            # 3-5 m/s by the seed (release, stop, creep, release). A slow mount turns on a small circle
+            # anyway: brake only from real speed, else turn at creep speed.
+            if now - self.braking <= self.BRAKE and speed > self.BRAKE_SPEED:
                 self.stick.release()
                 self.stall = None
                 return 'brake'
+            self._steer(aim, run=False, radius=CREEP_RADIUS)
+            return 'turn'
         else:
             self.braking = None
         rate = self.altitude.climb if rise > 0 else self.altitude.dive
@@ -758,6 +765,11 @@ class Pilot:
         if not run and speed > 3. and abs(error) < 20. and abs(rise) < self.LEVEL + .4:
             # Already on the line through the seed and at its height: keep the speed through it
             run = abs(planar * math.sin(math.radians(error))) < .8
+        if climb_time > planar / max(4., speed) + self.frame and 6. <= planar < self.TURN_NEAR and not self.detour:
+            # Runs 20-27: half the time lost was spent more than 4 m off the seed's height, flying past
+            # it and back. Arriving before the height can be fixed: slow down and let the climb catch up.
+            self._steer(aim, run=False, radius=CREEP_RADIUS)
+            return 'climb'
         if climb_time > planar / 3. and planar < 6.:
             # Far too high or low for the remaining distance. Fix the height first, creeping over
             # the seed: PL20118 12:16:38-18:31 hovered 1.9-2.3 m beside its second orb for 114 s,
