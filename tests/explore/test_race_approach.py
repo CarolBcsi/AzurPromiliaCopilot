@@ -202,11 +202,17 @@ def test_only_the_verified_direct_flight_brakes_early(monkeypatch, case, pl, bra
     via = [(-50., 740.)] if case == 'via' else []
     kwargs = {'threshold': 1.} if case == 'threshold' else {'height': 145.} if case == 'height' else {}
 
+    # PL10107 to its pad walks in to the open take-off point on foot (climb_onto_pad), no braked flight
+    climbs = (pl == 10107 and target == pad and stop.position == target.position and case not in (
+        'jp', 'threshold', 'height'))
+
     def walk(self, path, destination, **options):
-        # PL10107 walking in goes to its open take-off point first (climb_onto_pad)
-        assert path == via and (destination is stop or (pl == 10107 and case == 'via'
-                                                         and destination.position == approach.TAKEOFF[10107]))
-        expected = max(braking, before) if case in ('pad', 'error', 'stricter') else before
+        assert path == via
+        if climbs:
+            assert destination.position == approach.TAKEOFF[10107] and self.NAV_FLY is False
+        else:
+            assert destination is stop
+        expected = max(braking, before) if case in ('pad', 'error', 'stricter') and not climbs else before
         assert self.FLY_DASH_REMAIN == expected
         if case == 'error':
             raise RuntimeError('interrupted')

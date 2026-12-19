@@ -211,7 +211,14 @@ def climb_onto_pad(ui, stop, via, route_walk):
     if floor is None or target.height is None or floor > target.height - 20.:
         return route_walk(via, stop)
     logger.info(f'T02 pl={spec.id}: walking in to the take-off {point}, then straight up onto the pad {stop.position}')
-    result = route_walk(via, RouteStop(position=point, kind='goto'), height=floor)
+    # On foot all the way: flown in to the ground point, the route dropped onto the ledge roof instead and
+    # walked off from there (12-19 11:44)
+    flying = getattr(ui, 'NAV_FLY', True)
+    ui.NAV_FLY = False
+    try:
+        result = route_walk(via, RouteStop(position=point, kind='goto'), height=floor)
+    finally:
+        ui.NAV_FLY = flying
     if result != 'arrive':
         return result
     climb = target.height - floor + 4.

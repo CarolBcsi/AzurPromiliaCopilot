@@ -406,7 +406,7 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 with self._brake_before_landing(80.), brake_touchup(self):
                     return super().route_walk(via, stop)
         if (getattr(target, 'kind', '') == 'minigame' and target.spawner == 2 and target.ref == 10107
-                and via and threshold is None and height is None and game_lang() == 'cn'):
+                and threshold is None and height is None and game_lang() == 'cn'):
             from tasks.explore.minigames.race_approach import climb_onto_pad, race_route_target
 
             # PL10107: walking in, take off from open ground, not from the last point under the overhang
