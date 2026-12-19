@@ -148,3 +148,22 @@ def test_20111_row_at_the_stop_without_the_arrow_is_clicked(monkeypatch):
     escort.dulu_herding(ui, spec)
     assert ui.device.click.called
     pulse.assert_not_called()
+
+
+def test_20111_walks_onto_the_stop_when_the_npc_walk_ended_short(monkeypatch):
+    # 12-19 20:47:04 20111: the walk to Guagua stopped at (848.48, 1299.72), 2 m off the stop
+    from types import SimpleNamespace
+
+    spec = minigame_spec(20111)
+    stop = entry._STOPS[20111][1]
+    moves = []
+    ui = SimpleNamespace(minimap=SimpleNamespace(position=(848.48, 1299.72)), _has_nav_context=lambda: True,
+                         _mg_move_to=lambda plane, pos, **kw: moves.append((pos, kw['threshold'])))
+    monkeypatch.setattr(entry, 'game_lang', lambda: 'cn')
+    # The walk did not get there: the usual entry stays
+    assert entry.fris_dialogue(ui, spec) is None
+    assert moves == [((*stop, None), .25)]
+    # Far away: no walk at all
+    moves.clear()
+    ui.minimap.position = (860., 1310.)
+    assert entry.fris_dialogue(ui, spec) is None and not moves
