@@ -266,10 +266,15 @@ def check_landing(ui):
     treasure the navmesh had no floor at (119.37, -358.94) and the claim was left: the claim's own reach check
     stands for the floor.
     """
-    stopped = _stop(ui, math.inf)
-    if stopped:
-        return stopped
-    if not _local(ui, ui.minimap.update(ui.device.image, rotation=False)):
+    # 12-19 09:44:08: on the nest (119.43, -358.85) after the fight, _stop's full-HP and no-lock rules (for the jump
+    # itself) refused the claim. Only real stops here
+    image = ui.device.image
+    if (getattr(image, 'shape', None) != (720, 1280, 3) or not ui.is_in_main() or ui.appear(POPUP_CONFIRM)
+            or ui.is_mounted() or ui.is_flying() or stronghold._combat(ui)):
+        return FAILED
+    if _protected(ui) or _close_plate(image):
+        return SKIP
+    if not _local(ui, ui.minimap.update(image, rotation=False)):
         return FAILED
     return None
 

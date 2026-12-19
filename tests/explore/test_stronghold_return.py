@@ -216,7 +216,8 @@ def test_11020_short_bounded_steps_once_over_the_gap_then_the_real_claim(monkeyp
         if bad == 'bad_step':
             # The link taken by the fallback lands on the nest and the ordinary claim opens the treasure
             assert result == DONE
-        elif bad in (None, 'slide', 'transition'):
+        elif bad in (None, 'slide', 'transition', 'late_lock'):
+            # 12-19 09:44:08: a lock-on without a fight after the landing does not stop the claim
             assert result == DONE and ret.walk_pulse.call_count == (2 if bad == 'slide' else 3)
         else:
             assert result == (SKIP if bad in ('protected', 'wild', 'plate', 'nearby') else FAILED)
@@ -225,7 +226,7 @@ def test_11020_short_bounded_steps_once_over_the_gap_then_the_real_claim(monkeyp
         assert old.called
         ui.nav_link.assert_called_once()
         ui.joystick.release.assert_called_once()
-    if bad in (None, 'slide', 'transition', 'no_reward', 'unreadable', 'once', 'bad_step'):
+    if bad in (None, 'slide', 'transition', 'no_reward', 'unreadable', 'once', 'bad_step', 'late_lock'):
         ui.device.click.assert_called_once_with('treasure')
     else:
         ui.device.click.assert_not_called()
