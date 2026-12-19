@@ -141,8 +141,11 @@ def vertical_gap(metres, planar):
     return math.sqrt(max(0., low)), math.sqrt(high)
 
 
-# Largest climb or dive rate believed, m/s
-RATE_MAX = 12.
+# Climb and dive rates believed, m/s. PL20039, flat and counted at every orb, fitted 6.4-6.9; on the
+# other courses the fit ran to the old bounds of 3 and 12 (12-19 14:25: 20134 climb 12.0, 20017 and
+# 20040 dive 3.0), and every held press then fell short or overshot by half.
+RATE_MIN = 5.
+RATE_MAX = 8.5
 
 
 class Altitude:
@@ -200,8 +203,8 @@ class Altitude:
         det = a11 * a22 - a12 * a12
         if det <= 0:
             return
-        self.climb = min(RATE_MAX, max(3., (b1 * a22 - a12 * b2) / det))
-        self.dive = min(RATE_MAX, max(3., (a11 * b2 - a12 * b1) / det))
+        self.climb = min(RATE_MAX, max(RATE_MIN, (b1 * a22 - a12 * b2) / det))
+        self.dive = min(RATE_MAX, max(RATE_MIN, (a11 * b2 - a12 * b1) / det))
 
     def calibrate(self, marker, forward, seed):
         """
@@ -318,9 +321,9 @@ class Altitude:
         if self.measured is not None and seen:
             change = self.height - self.measured
             if self.moved_up >= 4. and not self.moved_down and change > 0:
-                self.climb = min(RATE_MAX, max(3., self.climb * min(1.25, max(.8, change / self.moved_up))))
+                self.climb = min(RATE_MAX, max(RATE_MIN, self.climb * min(1.25, max(.8, change / self.moved_up))))
             elif self.moved_down >= 4. and not self.moved_up and change < 0:
-                self.dive = min(RATE_MAX, max(3., self.dive * min(1.25, max(.8, -change / self.moved_down))))
+                self.dive = min(RATE_MAX, max(RATE_MIN, self.dive * min(1.25, max(.8, -change / self.moved_down))))
         self.measured = self.height
         self.moved_up = self.moved_down = 0.
 
