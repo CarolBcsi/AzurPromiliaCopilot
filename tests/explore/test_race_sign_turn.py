@@ -115,8 +115,9 @@ def test_10077_only_uses_the_specific_close_landing_in_the_start_flow(monkeypatc
     monkeypatch.setattr(race, '_drawer', lambda *args: False)
     assert not race._start(ui, spec, course)
     original = case in ('b', 'c', 'away')
-    assert ui._mg_move_to.call_count == (2 if original else 1)
-    assert ui._mg_trigger_prompt.call_count == (2 if original else 1)
+    # The ordinary recheck, then a step to three sides of the sign (_sign_retry)
+    assert ui._mg_move_to.call_count == (5 if original else 1)
+    assert ui._mg_trigger_prompt.call_count == (5 if original else 1)
     assert sign.walk_pulse.call_count == int(case == 'multiple')
     ui.device.click.assert_not_called()
 

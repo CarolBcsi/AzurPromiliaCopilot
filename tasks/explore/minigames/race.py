@@ -398,6 +398,33 @@ def _stalled_sign(ui, spec, course):
     return None
 
 
+def _sign_retry(ui, spec, course, keywords):
+    """
+    No row at the sign: step 1 m to each side of it, face it and read again. PL20018 17:59 and PL10107
+    22:34 showed no row from 1.3 m and 0.75 m, and both raced normally on other visits.
+
+    Returns:
+        str | None: The trigger clicked
+    """
+    x, z, y = course.entrance
+    here = ui.minimap.position
+    here = tuple(here)[:2] if isinstance(here, (tuple, list)) and len(here) >= 2 else None
+    away = bearing((x, z), here) if here is not None and math.dist(here, (x, z)) > .3 else 0.
+    for turn in (90., -90., 180.):
+        rad = math.radians(away + turn)
+        point = (x + 1.2 * math.sin(rad), z + 1.2 * math.cos(rad), y)
+        if not ui._mg_move_to(spec.plane, point, threshold=.5, speed='walk', allow_fly=False, timeout=5.):
+            continue
+        if not ui.is_in_main() or ui.appear(POPUP_CONFIRM) or ui.is_field_combat():
+            return None
+        ui._mg_face_nearby(course.entrance)
+        trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.)
+        if trigger:
+            logger.info(f'T02 pl={spec.id}: the row came from {point[:2]}')
+            return trigger
+    return None
+
+
 def _sign_layers(ui, spec, course):
     """
     Walk-mesh heights under the sign, lowest first, when the sign stands on the upper of two layers
@@ -540,9 +567,11 @@ def _start(ui, spec, course):
                         ui._mg_face_nearby(course.entrance)
                         if ui.is_in_main() and not ui.appear(POPUP_CONFIRM) and not ui.is_field_combat():
                             trigger = ui._mg_trigger_prompt(spec, keywords=keywords, wait_s=2.5)
+                        if (not trigger and ui.is_in_main() and not ui.appear(POPUP_CONFIRM)
+                                and not ui.is_field_combat() and not ui._mg_is_challenge_hud()):
+                            trigger = _sign_retry(ui, spec, course, keywords)
         if not trigger or trigger == 'overlay':
             if not _drawer(ui, course):
-                # No race offered here, mount_race may look at the finish (race_finish.inert_sign)
                 ui._mg_race_sign = trigger
                 return False
         else:
@@ -945,7 +974,7 @@ def _race(ui, course: Course, timer: Timer) -> bool:
 
 def mount_race(ui, spec: MinigameSpec) -> str:
     from tasks.explore.minigames.race_finish import (
-        claim_finish, inert_sign, pending_finish, remember_finish, resume_finish, wait_finish,
+        claim_finish, pending_finish, remember_finish, resume_finish, wait_finish,
     )
 
     course = Course.from_spec(spec)
@@ -961,9 +990,10 @@ def mount_race(ui, spec: MinigameSpec) -> str:
     if not started:
         if not ui.is_in_main():
             ui._mg_safe_exit()
-        elif inert_sign(ui, spec, course):
-            logger.info(f'T02 pl={spec.id}: no race at the sign, checking the finish for chests left')
-            return resume_finish(ui, spec, 'sign')
+        elif getattr(ui, '_mg_race_sign', 'unknown') is None:
+            # Missing finish chests say nothing of a finish: only the drawer's medals or the panel do
+            # (PL20018 and PL10107 were taken as completed and claimed earlier, neither had finished)
+            logger.info(f'T02 pl={spec.id}: no prompt at the sign, the record stays as it is')
         return FAILED
     logger.info(f'T02 pl={spec.id}: {len(course.seeds)} seeds, gold {course.gold}s, course limit {course.limit}s')
     ui._mg_active_race = course

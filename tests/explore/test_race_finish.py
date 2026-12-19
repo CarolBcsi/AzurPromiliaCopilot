@@ -178,21 +178,15 @@ def _at_sign(ui, spec, monkeypatch):
     ui._mg_move_to.return_value = True
 
 
-@pytest.mark.parametrize('opened,expected', [(3, DONE), (0, FAILED)])
-def test_sign_without_a_race_sends_the_rider_to_the_finish_once(monkeypatch, opened, expected):
-    # PL12081, 10:04: no 坐骑挑战 at the sign after the won race, chests at the finish
+def test_sign_without_a_prompt_leaves_the_record_and_the_finish_alone(monkeypatch):
+    # PL20018 17:59 and PL10107 22:34: no prompt at the sign; neither had finished, yet missing finish
+    # chests were taken as a race completed earlier. Only the drawer's medals or the panel tell that.
     spec = minigame_spec(12081)
-    ui = _claiming_ui(opened)
+    ui = _claiming_ui(3)
     _at_sign(ui, spec, monkeypatch)
-    assert race.mount_race(ui, spec) == expected
-    gold_chest = spec.object_world_pos(spec.objects_by_tag('chest_2')[0])
-    assert ui._mg_move_to.call_args.args[1] == gold_chest
-    ui._mg_move_to.reset_mock()
-    race.mount_race(ui, spec)
-    # An empty finish is checked once; an opened one is no longer pending either
-    if not opened:
-        ui._mg_move_to.assert_not_called()
-    assert race_finish.pending_finish(ui, spec) is None
+    assert race.mount_race(ui, spec) == FAILED
+    ui._mg_move_to.assert_not_called()
+    assert spec.to_route_target().key not in ui._active_route_record.entries
 
 
 def test_failed_start_away_from_the_sign_does_not_fly_to_the_finish(monkeypatch):
@@ -246,18 +240,3 @@ def test_race_chest_retry_stops_on_a_popup():
     assert not rewards._face_race_chest(ui, spec, 'chest_1', pos)
     ui._mg_move_to.assert_not_called()
 
-
-@pytest.mark.parametrize('indicators,expected', [([], DONE), ([SimpleNamespace(distance=6)], FAILED),
-                                                 ([SimpleNamespace(distance=0)], FAILED)])
-def test_empty_sign_and_empty_finish_is_a_race_done_before(monkeypatch, indicators, expected):
-    # PL10048 13:46-13:48: no race at the sign, no chest left at the finish
-    from tasks.chest import indicator
-
-    spec = minigame_spec(10048)
-    ui = _claiming_ui(0)
-    _at_sign(ui, spec, monkeypatch)
-    ui.loop.side_effect = lambda **kw: iter(range(5))
-    monkeypatch.setattr(indicator, 'chest_indicators', lambda _: indicators)
-    assert race.mount_race(ui, spec) == expected
-    entry = ui._active_route_record.entries[spec.to_route_target().key]
-    assert entry['rewards']['race'] == 'checked'

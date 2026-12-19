@@ -767,11 +767,12 @@ def test_t02_pl10039_second_approach_only_from_a_quiet_world(bad):
     spec = minigame_spec(10039)
     ui = _ui()
     ui.is_in_main.side_effect = lambda: True
-    ui._mg_trigger_prompt.side_effect = [None, None]
+    ui._mg_trigger_prompt.side_effect = [None] * 5
     ui.is_field_combat.return_value = bad == 'combat'
     ui._mg_is_challenge_hud.return_value = bad == 'overlay'
     assert not race._start(ui, spec, race.Course.from_spec(spec))
-    assert ui._mg_move_to.call_count == (2 if bad == 'wrong_row' else 1)
+    # A quiet world: the second approach, then a step to three sides of the sign, reading each
+    assert ui._mg_move_to.call_count == (5 if bad == 'wrong_row' else 1)
     assert ui._mg_trigger_prompt.call_count == ui._mg_move_to.call_count
     ui.device.click.assert_not_called()
     ui.camera_set.assert_not_called()
@@ -1122,3 +1123,20 @@ def test_t02_sign_over_a_lower_layer_is_climbed_to():
     assert heights is not None and heights[0] < 190. and abs(heights[-1] - 234.6) < .5
     spec = minigame_spec(20039)
     assert race._sign_layers(ui, spec, race.Course.from_spec(spec)) is None
+
+
+def test_t02_sign_retry_steps_round_the_sign_and_reads_again():
+    # PL20018 17:59, PL10107 22:34: no row at 1.3 m and 0.75 m, both raced on other visits
+    spec = minigame_spec(20018)
+    course = race.Course.from_spec(spec)
+    ui = MagicMock()
+    ui.minimap.position = (course.entrance[0] + 1., course.entrance[1])
+    ui.is_in_main.return_value = True
+    ui.appear.return_value = ui.is_field_combat.return_value = False
+    ui._mg_move_to.return_value = True
+    ui._mg_trigger_prompt.side_effect = [None, '坐骑挑战']
+    assert race._sign_retry(ui, spec, course, ('坐骑挑战',)) == '坐骑挑战'
+    points = [c.args[1] for c in ui._mg_move_to.call_args_list]
+    assert len(points) == 2
+    assert all(abs(math.dist(p[:2], course.entrance[:2]) - 1.2) < .01 for p in points)
+    assert ui._mg_face_nearby.call_count == 2
