@@ -1,3 +1,33 @@
+Open the community links of the desktop client in the system browser
+
+The embedded frontend runs in an iframe sandboxed without allow-popups, so its
+target="_blank" links (issues, pull requests, releases, apc.moe) did nothing in
+the desktop client: the click never reached the window-open handler of the main
+process.
+
+The sandbox stays as it is. The frontend relays a trusted click on one of its
+community links to the host window, which opens it only while the user
+activation is still live and only if it is one of the fixed APC destinations;
+the main process then validates the URL as before and hands it to the system
+browser. A page in the iframe can therefore not open arbitrary URLs.
+
+The destinations are listed twice, in frontend links.ts and in
+webapp/shared/communityLink.ts; communityLink.test.ts fails when a link of the
+frontend is missing from the shell.
+
+diff --git a/frontend/src/lib/components/community/links.ts b/frontend/src/lib/components/community/links.ts
+index e36f7bd..9b3d975 100644
+--- a/frontend/src/lib/components/community/links.ts
++++ b/frontend/src/lib/components/community/links.ts
+@@ -1,6 +1,8 @@
+ export const APC_GITHUB_REPO_URL = "https://github.com/X-Zero-L/AzurPromiliaCopilot";
+ export const APC_WEBSITE_URL = "https://apc.moe";
+ 
++// The desktop shell opens only the links listed in webapp/shared/communityLink.ts.
++// Add a new link there as well; webapp/shared/communityLink.test.ts fails otherwise.
+ export type CommunityUrls = {
+   repo: string;
+   featureRequest: string;
 diff --git a/frontend/src/lib/components/community/openLink.ts b/frontend/src/lib/components/community/openLink.ts
 new file mode 100644
 index 0000000..56c9ece
@@ -41,7 +71,7 @@ index f402c2a..3f86bf2 100644
 +      }
      }
    });
-
+ 
 diff --git a/webapp/renderer/routes/app/+page.svelte b/webapp/renderer/routes/app/+page.svelte
 index 2eece14..e3814b9 100644
 --- a/webapp/renderer/routes/app/+page.svelte
@@ -65,11 +95,15 @@ index 2eece14..e3814b9 100644
          // a reload remounts the iframe, and without the route the app root
 diff --git a/webapp/shared/communityLink.test.ts b/webapp/shared/communityLink.test.ts
 new file mode 100644
-index 0000000..7287d79
+index 0000000..928fcbe
 --- /dev/null
 +++ b/webapp/shared/communityLink.test.ts
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,38 @@
 +import { describe, expect, it } from "vitest";
++// The embedded frontend builds its links from this list and only relays those.
++// A link added there has to be added to communityLink.ts too, or the click is
++// swallowed: the frontend cancels it and the shell refuses to open it.
++import { getCommunityUrls } from "../../frontend/src/lib/components/community/links";
 +import { isCommunityLink } from "./communityLink";
 +
 +const repo = "https://github.com/X-Zero-L/AzurPromiliaCopilot";
@@ -97,6 +131,11 @@ index 0000000..7287d79
 +    repo + "/unknown",
 +    repo + "/pulls?other",
 +  ])("rejects %s", (url) => expect(isCommunityLink(url)).toBe(false));
++  it.each(["zh-CN", "zh-TW", "en-US", "ja-JP"])("allows every link the frontend shows in %s", (lang) => {
++    for (const url of Object.values(getCommunityUrls(lang))) {
++      expect(isCommunityLink(new URL(url).href), url).toBe(true);
++    }
++  });
 +});
 diff --git a/webapp/shared/communityLink.ts b/webapp/shared/communityLink.ts
 new file mode 100644
