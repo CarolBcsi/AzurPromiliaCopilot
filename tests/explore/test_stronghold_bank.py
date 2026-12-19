@@ -434,7 +434,8 @@ def test_11025_check_initial_and_returning_contacts_in_the_normal_loop(monkeypat
     # 12-16 18:20:36: the group's bird attacked on the bank and the old recheck refused the fight. A visible group
     # is fought in the normal bout, its protections ('avoid' here) still end the visit
     assert result == SKIP
-    ui.field_fight.assert_called_once_with(provoke=False, timeout=7., shiny_action='abort')
+    # 12-20 04:45: with the combo on screen the bout from the bank takes the engaged budget
+    ui.field_fight.assert_called_once_with(provoke=False, timeout=24. if active else 7., shiny_action='abort')
     ui.device.click.assert_not_called()
     ui._mg_move_to.assert_not_called()
 
