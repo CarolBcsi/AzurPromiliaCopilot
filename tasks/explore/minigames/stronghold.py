@@ -1412,6 +1412,19 @@ def _clear_stronghold(ui, spec):
                 remaining = spawns.copy()
                 previous = None
                 continue
+            if (guard is not None and spec.id in REACH and walkbacks < WALKBACKS and ui.is_in_main()
+                    and not _combat(ui)):
+                # PL11017 12-20 07:42:08: 3/4 with the next spawn out of reach from where the fight had left her. Back
+                # to the nest, flying where walking does not get there, then pick again
+                walkbacks += 1
+                logger.info(f'T29 pl={spec.id}: next spawn {guard[:2]} out of reach from {fix.position}, back to the '
+                            f'nest ({walkbacks}/{WALKBACKS})')
+                if not ui._mg_move_to(spec.plane, target, threshold=4., speed='run', allow_fly=False, timeout=20.) \
+                        and not spec.forbid_fly:
+                    ui._mg_move_to(spec.plane, target, threshold=4., allow_fly=True, timeout=40.)
+                remaining.append(guard)
+                previous = None
+                continue
             return FAILED
         # PL20094 12-20 01:14:06: standing on the shelf point, the approach to the lower group (20 m below the
         # shelf) was refused: upper_approach only admits the upper spawn. 20093/20094 fight with the plain bout now
