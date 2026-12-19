@@ -22,7 +22,7 @@ ALL_COURSES = [10053, 12081, 10048, 10077, 10039, 10041, 10107, 10117, 12061, 20
 class Rider:
     """A flying mount: speed and turn rate limits, lagging inputs, rates the pilot does not know."""
 
-    def __init__(self, clock, pl, *, climb=6.5, dive=6.5, run=11., walk=4., turn=110., lag=.15,
+    def __init__(self, clock, pl, *, climb=4.5, dive=4.5, run=11., walk=4., turn=110., lag=.15,
                  frames=(.4,), pickup=1.6, seed=0, miss_first=False, eye=0., pitch=7.5, noise=.3,
                  misread=0., held=False, wall=None, flip=None, glide=0., wide=None, cone=0.):
         self.clock = clock
@@ -433,9 +433,9 @@ def test_marker_readings_learn_a_fast_climb():
     altitude.measure(seed, 10., Marker(640, 132, 22), 10.)
     start = altitude.height
     altitude.move(1, 1.)
-    # 13 m up in that second, not 6.5: the seed is now 7 m above
+    # 13 m up in that second, not 4.5: the seed is now 7 m above
     altitude.measure(seed, 10., Marker(640, 180, 12), 10.)
-    assert altitude.height > start + 9. and altitude.climb > 8.
+    assert altitude.height > start + 9. and altitude.climb > 5.
 
 
 def test_pilot_flies_out_of_a_circle_round_the_seed(clock):

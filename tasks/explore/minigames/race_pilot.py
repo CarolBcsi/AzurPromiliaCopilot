@@ -51,8 +51,8 @@ CAMERA_BACK = 6.
 # A seed registers within this distance of the rider, in metres
 PICKUP = 2.
 # Vertical rates of the flight buttons, m/s. Measured live and corrected by every marker reading
-CLIMB = 6.5
-DIVE = 6.5
+CLIMB = 4.5
+DIVE = 4.5
 
 
 @dataclass(frozen=True)
@@ -144,7 +144,7 @@ def vertical_gap(metres, planar):
 # Climb and dive rates believed, m/s. PL20039, flat and counted at every orb, fitted 6.4-6.9; on the
 # other courses the fit ran to the old bounds of 3 and 12 (12-19 14:25: 20134 climb 12.0, 20017 and
 # 20040 dive 3.0), and every held press then fell short or overshot by half.
-RATE_MIN = 5.
+RATE_MIN = 3.5
 RATE_MAX = 8.5
 
 
