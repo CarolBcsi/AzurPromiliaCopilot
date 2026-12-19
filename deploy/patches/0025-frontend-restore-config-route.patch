@@ -1,0 +1,632 @@
+Reopen the config page and the selected card after a reload
+
+A reload (Ctrl+R in the desktop client, F5 in a browser) always landed on the
+overview: the address of a card page was /config/<name>/arg for every group and
+card, and the layout selected the overview whenever nothing was open.
+
+The address of a card page now carries the group and the card (?nav=&card=).
+The layout keeps it on the card the indicator is on (the card that was clicked,
+then the one scrolled to) and, after a reload, waits for the ConfigNav topic
+before it trusts the address: an unknown group opens the overview, a card that
+no longer exists opens the first card of its group, and nothing stale is sent to
+set_nav. The device page is restored without waiting. ArgCardList scrolls to the
+card on its very first navigation, which it used to treat as already handled.
+
+ConfigNav is keyed by mod and language, so the navigation of another config of
+the same mod is valid for this one.
+
+A pending subscription has no data yet. Only a resolved empty menu or a
+root deletion should end restoration without a card. ConfigNav sends an
+empty snapshot even on its first subscription. Other topics keep their
+existing empty-snapshot behavior. A root deletion still removes the cached
+data; the client remembers the clear only for this subscription.
+
+Tests need page.url, so $app/state gets a test stub next to $app/navigation.
+
+diff --git a/alasio/backend/topic/config.py b/alasio/backend/topic/config.py
+index 491b5d6..37686e4 100644
+--- a/alasio/backend/topic/config.py
++++ b/alasio/backend/topic/config.py
+@@ -7,7 +7,7 @@
+
+ from alasio.backend.reactive.base_rpc import rpc
+ from alasio.backend.reactive.event import ResponseEvent
+-from alasio.backend.reactive.source import DiskCache, KeyedSource
++from alasio.backend.reactive.source import ENCODER, DiskCache, KeyedSource
+ from alasio.backend.topic import _config_event
+ from alasio.backend.topic._gui_config import GuiConfigSource
+ from alasio.backend.topic.state import ConnState, NavState
+@@ -47,6 +47,14 @@ def __init__(self, mod_name, lang):
+         self.mod_name = mod_name
+         self.lang = lang
+
++    async def subscribe(self, sub):
++        # BaseSource normally skips empty snapshots. A resolved, empty menu
++        # must end route restoration even when no previous menu needs clearing.
++        payload = await super().subscribe(sub)
++        if payload is None and self.data is not None:
++            return ENCODER.encode(ResponseEvent(t=self.TOPIC_NAME, o='full', v={}))
++        return payload
++
+     def on_init(self):
+         """
+         Returns:
+diff --git a/frontend/src/lib/components/arg/ArgCardList.svelte b/frontend/src/lib/components/arg/ArgCardList.svelte
+index d9169de..9c3bd8e 100644
+--- a/frontend/src/lib/components/arg/ArgCardList.svelte
++++ b/frontend/src/lib/components/arg/ArgCardList.svelte
+@@ -65,7 +65,8 @@
+   let scrollParent = $derived(findScrollParent(root) ?? undefined);
+
+   const scrollHelper = fastSmoothScroll(() => scrollParent ?? null);
+-  let lastScrollTrigger = -1;
++  // The first navigation (including a reload) uses -1. It has not been handled yet.
++  let lastScrollTrigger: number | undefined;
+
+   // Effect to handle scrolling TO a card (when indicateCard is set from outside)
+   $effect(() => {
+@@ -82,8 +83,8 @@
+       if (parent) {
+         // scroll-mt-6 is 1.5rem = 24px
+         const top = element.offsetTop - 24;
+-        const isManual = trigger !== undefined && trigger !== lastScrollTrigger;
+-        lastScrollTrigger = trigger ?? -1;
++        const isManual = trigger !== lastScrollTrigger;
++        lastScrollTrigger = trigger;
+         if (isManual) {
+           // If nav is switched, scroll to top immediately, otherwise use smooth scroll
+           const d = isNavSwitchScroll ? 0 : 250;
+diff --git a/frontend/src/lib/components/arg/ArgCardList.svelte.test.ts b/frontend/src/lib/components/arg/ArgCardList.svelte.test.ts
+new file mode 100644
+index 0000000..9c06d4e
+--- /dev/null
++++ b/frontend/src/lib/components/arg/ArgCardList.svelte.test.ts
+@@ -0,0 +1,40 @@
++import { mount, unmount } from "svelte";
++import { afterEach, expect, it, vi } from "vitest";
++import { flushEffects } from "$lib/test-utils/flush-effects";
++import UIState from "$private/config/[config_name]/state.svelte";
++import ArgCardList from "./ArgCardList.svelte";
++import type { CardData } from "./utils.svelte";
++
++const { scrollTo } = vi.hoisted(() => ({ scrollTo: vi.fn() }));
++vi.mock("$lib/use/scroll.svelte", () => ({
++  fastSmoothScroll: () => ({ scrollTo, isScrolling: false }),
++  findScrollParent: () => document.body,
++}));
++vi.mock("$lib/use/size.svelte", () => ({
++  elementSize: () => {},
++  elementViewportSize: () => {},
++}));
++
++afterEach(() => {
++  vi.restoreAllMocks();
++});
++
++it("scrolls to the restored card on the very first navigation", async () => {
++  const ui = new UIState();
++  ui.setNav("home", "forge");
++  const card = (name: string) => ({ _info: { group: "Card", arg: "_info", card: name, name } }) as CardData;
++  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
++    return this.dataset.groupKey === "forge" ? 424 : 0;
++  });
++  const data = $state({ harvest: card("harvest"), forge: card("forge") });
++  const app = mount(ArgCardList, {
++    target: document.body,
++    props: { ui, data },
++  });
++  try {
++    await flushEffects();
++    expect(scrollTo).toHaveBeenCalledWith(400, 0);
++  } finally {
++    await unmount(app);
++  }
++});
+diff --git a/frontend/src/lib/test-utils/app-state.ts b/frontend/src/lib/test-utils/app-state.ts
+new file mode 100644
+index 0000000..242cb01
+--- /dev/null
++++ b/frontend/src/lib/test-utils/app-state.ts
+@@ -0,0 +1,8 @@
++/**
++ * Test stub for the SvelteKit `$app/state` virtual module.
++ *
++ * vitest.config.ts aliases `$app/state` to this file so product code that
++ * reads the page can be imported in unit tests. Tests that depend on the
++ * address replace it with `vi.mock("$app/state", ...)`.
++ */
++export const page = { url: new URL("http://localhost/") };
+diff --git a/frontend/src/lib/ws/client.svelte.ts b/frontend/src/lib/ws/client.svelte.ts
+index 449cc1f..d028f74 100644
+--- a/frontend/src/lib/ws/client.svelte.ts
++++ b/frontend/src/lib/ws/client.svelte.ts
+@@ -1,3 +1,4 @@
++import { SvelteSet } from "svelte/reactivity";
+ import { browser } from "$app/env";
+ import { goto, invalidateAll } from "$app/navigation";
+ import { deepDel, deepSet } from "./deep";
+@@ -95,6 +96,9 @@ export class WebsocketManager {
+   // --- State Management (Svelte 5 Runes) ---
+   connectionState = $state<"connecting" | "open" | "closed" | "reconnecting">("closed");
+   topics = $state<Record<string, any>>({});
++  // Both a pending subscription and a root del have no cached data. Keep
++  // the explicit clear separate, scoped to the current live subscription.
++  readonly clearedTopics = new SvelteSet<string>();
+   /**
+    * A counter that increments each time the websocket successfully connects.
+    * This is a monotonically increasing "session ID" for the connection,
+@@ -472,6 +476,7 @@ export class WebsocketManager {
+     // --- Generic path for standard topics ---
+     for (const data of events) {
+       const { o: op = "add", k: keys = [], v: value = null } = data;
++      if (op !== "del") this.clearedTopics.delete(topic);
+       switch (op) {
+         case "full":
+           this.topics[topic] = value;
+@@ -510,6 +515,7 @@ export class WebsocketManager {
+             // previous source's data must not stay on screen, and nothing
+             // else would replace it until the next rebind.
+             delete this.topics[topic];
++            this.clearedTopics.add(topic);
+           }
+           break;
+       }
+@@ -576,6 +582,7 @@ export class WebsocketManager {
+     this.#clearTopicReady();
+   }
+   #clearTopicReady() {
++    this.clearedTopics.clear();
+     // Clear the readiness state to ensure it's re-evaluated on next connect.
+     for (const key in this.topicReady) {
+       delete this.topicReady[key];
+@@ -884,6 +891,7 @@ export class WebsocketManager {
+       // If the subscription count is now 0, clean up the topic data
+       if ((this.subscriptions[topic] || 0) <= 0) {
+         delete this.subscriptions[topic];
++        this.clearedTopics.delete(topic);
+         delete this.topics[topic];
+         delete this.topicReady[topic];
+       }
+diff --git a/frontend/src/lib/ws/client.test.ts b/frontend/src/lib/ws/client.test.ts
+index e07af1f..b537610 100644
+--- a/frontend/src/lib/ws/client.test.ts
++++ b/frontend/src/lib/ws/client.test.ts
+@@ -595,6 +595,31 @@ describe("TestTopicDataEvents", () => {
+     expect(client.topics.ConfigNav).toBeUndefined();
+   });
+
++  it("resets an explicit clear on new data, last unsubscribe and reconnect", () => {
++    const client = new WebsocketManager();
++    client.connect();
++    FakeWebSocket.last!.serverOpen();
++    client.sub("ConfigNav");
++    const clear = () => FakeWebSocket.last!.serverMessage(JSON.stringify({ t: "ConfigNav", o: "del" }));
++    clear();
++    expect(client.clearedTopics.has("ConfigNav")).toBe(true);
++    FakeWebSocket.last!.serverMessage(JSON.stringify({ t: "ConfigNav", o: "full", v: { Home: {} } }));
++    expect(client.clearedTopics.has("ConfigNav")).toBe(false);
++
++    client.sub("ConfigNav");
++    clear();
++    client.unsub("ConfigNav");
++    expect(client.clearedTopics.has("ConfigNav")).toBe(true);
++    client.unsub("ConfigNav");
++    expect(client.clearedTopics.has("ConfigNav")).toBe(false);
++
++    client.sub("ConfigNav");
++    clear();
++    dropAndReconnect(1000).serverOpen();
++    expect(client.clearedTopics.has("ConfigNav")).toBe(false);
++    client.disconnect();
++  });
++
+   it("discards events for topics the client is not subscribed to", () => {
+     const client = new WebsocketManager();
+     client.connect();
+diff --git a/frontend/src/lib/ws/topic.svelte.ts b/frontend/src/lib/ws/topic.svelte.ts
+index 1ae0cda..4b5868a 100644
+--- a/frontend/src/lib/ws/topic.svelte.ts
++++ b/frontend/src/lib/ws/topic.svelte.ts
+@@ -5,6 +5,7 @@ import { type Rpc, type RpcOptions, createResilientRpc, createRpc } from "./rpc.
+ export type RpcFactory = (options?: RpcOptions) => Rpc;
+ export type TopicLifespan<T = any> = {
+   readonly data: T | undefined;
++  readonly cleared: boolean;
+   readonly rpc: RpcFactory;
+   readonly resilientRpc: RpcFactory;
+ };
+@@ -51,6 +52,10 @@ export function useTopic<T = any>(topic: string, client: WebsocketManager = webs
+
+   // --- Step 3: Return the final, user-friendly API ---
+   return {
++    /** The server explicitly cleared this topic, as distinct from an initial wait. */
++    get cleared() {
++      return client.clearedTopics.has(topic);
++    },
+     /**
+      * A reactive signal containing the data for the subscribed topic.
+      * Access its value directly (e.g., `navTopic.data`).
+diff --git a/frontend/src/routes/(private)/config/[config_name]/+layout.svelte b/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
+index fbbc56e..9ee6360 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
+@@ -1,6 +1,7 @@
+ <script lang="ts">
+   import { onDestroy, untrack } from "svelte";
+   import { goto } from "$app/navigation";
++  import { page } from "$app/state";
+   import type { ConfigTopicLike, WORKER_STATE } from "$lib/components/aside/types";
+   import { QueueDialog, Scheduler, type TaskQueueData, type TaskQueueI18n, type TaskRunningData } from "$lib/components/scheduler";
+   import { ScrollArea } from "$lib/components/ui/scroll-area";
+@@ -10,6 +11,7 @@
+   import { useTopic } from "$lib/ws";
+   import { configOverviewPath, firstConfig } from "$private/entry";
+   import ConfigNav from "./ConfigNav.svelte";
++  import { cardPath, configDestination } from "./configRoute";
+   import { uiState as ui } from "./state.svelte";
+
+   // nav context
+@@ -28,14 +30,36 @@
+   const configResetRpc = stateClient.rpc();
+   const navRpc = stateClient.resilientRpc();
+
+-  // Effect to call RPC when config_name changes.
++  // Restore once per config, not on subsequent clicks or live menu updates.
++  const menu = useTopic<Record<string, Record<string, unknown>>>("ConfigNav");
++  let restoring = $state.raw<URL>();
+   $effect(() => {
+     if (config_name) {
+       configRpc.call("set_config", { name: config_name });
++      restoring = untrack(() => new URL(page.url.href));
+       ui.setOverview();
+     }
+   });
+
++  $effect(() => {
++    // A root deletion and a full empty snapshot both mean no menu.
++    // Missing data alone can just be a slow initial subscription.
++    const items = menu.cleared ? {} : menu.data;
++    if (!restoring) {
++      if (ui.isNav && items && !Object.keys(items).length) ui.setOverview();
++      return;
++    }
++    const destination = configDestination(restoring, items);
++    if (!destination) return;
++    restoring = undefined;
++    if (destination.page === "device") {
++      ui.setDevice();
++    } else if (destination.page === "arg") {
++      navRpc.call("set_nav", { name: destination.nav });
++      ui.setNav(destination.nav, destination.card);
++    }
++  });
++
+   // Auto redirect when config not found
+   $effect(() => {
+     if (configRpc.errorMsg && configRpc.errorMsg.startsWith("RpcValueError: No such config")) {
+@@ -57,18 +81,35 @@
+   });
+
+   function onCardClick(nav: string, card: string) {
++    restoring = undefined;
+     navRpc.call("set_nav", { name: nav });
+     ui.setNav(nav, card);
+-    goto(`/config/${config_name}/arg`, { replaceState: true });
+   }
+
++  // Keep the address on the card the indicator is on: the card that was
++  // clicked, then the one scrolled to. A reload returns to that card. Focus
++  // and scroll position stay, because this also runs while the user scrolls.
++  $effect(() => {
++    const nav = ui.nav_name;
++    const card = ui.card_indicate;
++    if (restoring || !ui.isNav || !card) return;
++    untrack(() => {
++      const url = page.url;
++      const shown = url.pathname.endsWith("/arg") && url.searchParams.get("nav") === nav;
++      if (shown && url.searchParams.get("card") === card) return;
++      goto(cardPath(config_name, nav, card), { replaceState: true, reset: false });
++    });
++  });
++
+   function onOverviewClick() {
++    restoring = undefined;
+     navRpc.call("set_nav", { name: "" });
+     ui.setOverview();
+     goto(`/config/${config_name}/overview`, { replaceState: true });
+   }
+
+   function onDeviceClick() {
++    restoring = undefined;
+     navRpc.call("set_nav", { name: "" });
+     ui.setDevice();
+     goto(`/config/${config_name}/device`, { replaceState: true });
+@@ -76,7 +117,7 @@
+
+   // Auto select overview when opened_nav is empty
+   $effect(() => {
+-    if (!ui.opened_nav) {
++    if (!restoring && !ui.opened_nav) {
+       untrack(() => {
+         onOverviewClick();
+       });
+diff --git a/frontend/src/routes/(private)/config/[config_name]/configRoute.test.ts b/frontend/src/routes/(private)/config/[config_name]/configRoute.test.ts
+new file mode 100644
+index 0000000..6dcbfed
+--- /dev/null
++++ b/frontend/src/routes/(private)/config/[config_name]/configRoute.test.ts
+@@ -0,0 +1,37 @@
++import { describe, expect, it } from "vitest";
++import { cardPath, configDestination } from "./configRoute";
++
++const url = (path: string) => new URL(path, "http://localhost");
++const menu = { Home: { _info: {}, Harvest: {}, Forge: {} } };
++
++describe("restoring an embedded config after reload", () => {
++  it("keeps the device page without waiting for a config menu", () => {
++    expect(configDestination(url("/config/apc/device?embedded=electron"))).toEqual({ page: "device" });
++  });
++  it("restores a non-first card once navigation arrives, even with host parameters", () => {
++    const page = url(cardPath("apc", "Home", "Forge"));
++    page.searchParams.set("embedded", "electron");
++    expect(configDestination(page)).toBeUndefined();
++    expect(configDestination(page, menu)).toEqual({ page: "arg", nav: "Home", card: "Forge" });
++  });
++  it("encodes config names and selections separately", () => {
++    const page = url(cardPath("test #1", "任务 +", "A&B"));
++    expect(page.pathname).toBe("/config/test%20%231/arg");
++    expect(configDestination(page, { "任务 +": { "A&B": {} } })).toEqual({ page: "arg", nav: "任务 +", card: "A&B" });
++  });
++  it("drops stale card IDs and excludes group metadata", () => {
++    expect(configDestination(url(cardPath("apc", "Home", "_info")), menu)).toEqual({
++      page: "arg",
++      nav: "Home",
++      card: "Harvest",
++    });
++  });
++  it.each(["/arg", "/overview?nav=Home", "/arg?nav=unknown", "/arg?nav=constructor", "/arg?nav=Empty"])(
++    "uses the overview for %s",
++    (path) => {
++      expect(configDestination(url("/config/apc" + path), { ...menu, Empty: { _info: {} } })).toEqual({
++        page: "overview",
++      });
++    },
++  );
++});
+diff --git a/frontend/src/routes/(private)/config/[config_name]/configRoute.ts b/frontend/src/routes/(private)/config/[config_name]/configRoute.ts
+new file mode 100644
+index 0000000..451880c
+--- /dev/null
++++ b/frontend/src/routes/(private)/config/[config_name]/configRoute.ts
+@@ -0,0 +1,22 @@
++type Menu = Record<string, Record<string, unknown>>;
++type Destination = { page: "overview" | "device" } | { page: "arg"; nav: string; card: string };
++
++export function cardPath(config: string, nav: string, card: string) {
++  return `/config/${encodeURIComponent(config)}/arg?${new URLSearchParams({ nav, card })}`;
++}
++
++// A cold start can restore the URL before ConfigNav arrives. Never send a
++// stale or unrecognised group to the backend. Missing cards use the first
++// remaining card in the same group, as when opening it from the sidebar.
++export function configDestination(url: URL, menu?: Menu): Destination | undefined {
++  const leaf = url.pathname.split("/").at(-1);
++  if (leaf === "device") return { page: "device" };
++  const nav = url.searchParams.get("nav");
++  if (leaf !== "arg" || !nav) return { page: "overview" };
++  if (menu === undefined) return undefined;
++  if (!Object.hasOwn(menu, nav)) return { page: "overview" };
++  const cards = Object.keys(menu[nav]).filter((key) => key !== "_info");
++  if (!cards.length) return { page: "overview" };
++  const card = url.searchParams.get("card") ?? "";
++  return { page: "arg", nav, card: cards.includes(card) ? card : cards[0] };
++}
+diff --git a/frontend/src/routes/(private)/config/[config_name]/layout.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/layout.svelte.test.ts
+new file mode 100644
+index 0000000..fb4dd94
+--- /dev/null
++++ b/frontend/src/routes/(private)/config/[config_name]/layout.svelte.test.ts
+@@ -0,0 +1,162 @@
++/**
++ * Tests for what the config layout opens after a reload.
++ *
++ * The address carries the group and card the user was on. The layout waits for
++ * the navigation of the config before it trusts them, and afterwards keeps the
++ * address on the card the indicator is on.
++ *
++ * The test drives the real pipeline: the singleton ws client `useTopic` uses,
++ * fed by FakeWebSocket exactly like the backend feeds it.
++ */
++import { createRawSnippet, mount, unmount } from "svelte";
++import { afterEach, beforeEach, expect, it, vi } from "vitest";
++import { FakeWebSocket } from "$lib/test-utils/fake-websocket";
++import { flushEffects } from "$lib/test-utils/flush-effects";
++import { websocketClient } from "$lib/ws";
++import { routeState } from "$lib/ws/route-state.svelte";
++import Layout from "./+layout.svelte";
++import { cardPath } from "./configRoute";
++import { uiState as ui } from "./state.svelte";
++
++const { goto, page } = vi.hoisted(() => ({
++  goto: vi.fn(),
++  page: { url: new URL("http://localhost/") },
++}));
++vi.mock("$app/navigation", () => ({ goto }));
++vi.mock("$app/state", () => ({ page }));
++// The layout hands its navigation to the sidebar of the parent layout, which
++// is not mounted here.
++vi.mock("$lib/slotcontext.svelte", async (original) => ({
++  ...(await original<typeof import("$lib/slotcontext.svelte")>()),
++  NavContext: { use: () => {} },
++}));
++
++vi.stubGlobal("WebSocket", FakeWebSocket);
++
++const follow = { replaceState: true, reset: false };
++let mounted: any[] = [];
++
++/** Mounts the layout of config `apc` at a path, on an open connection. */
++async function mountAt(path: string) {
++  page.url = new URL(path, "http://localhost");
++  const target = document.createElement("div");
++  document.body.appendChild(target);
++  const children = createRawSnippet(() => ({ render: () => "<div></div>" }));
++  mounted.push(mount(Layout, { target, props: { data: { config_name: "apc", success: true }, children } }));
++  await flushEffects();
++  FakeWebSocket.last!.serverOpen();
++  await flushEffects();
++}
++
++/** Delivers the navigation of the config: one group with two cards. */
++async function deliverNav() {
++  FakeWebSocket.last!.serverMessage(
++    JSON.stringify({
++      t: "ConfigNav",
++      o: "full",
++      v: { Home: { _info: { i18n: "Home" }, Harvest: { i18n: "Harvest" }, Forge: { i18n: "Forge" } } },
++    }),
++  );
++  await flushEffects();
++}
++
++beforeEach(() => {
++  vi.useFakeTimers();
++  FakeWebSocket.reset();
++  routeState.public = false;
++  websocketClient.disconnect();
++  websocketClient.connectionGeneration = 0;
++  ui.setOverview();
++  goto.mockClear();
++});
++
++afterEach(() => {
++  for (const component of mounted) {
++    unmount(component);
++  }
++  mounted = [];
++  document.body.innerHTML = "";
++  websocketClient.disconnect();
++  vi.useRealTimers();
++});
++
++it("waits for the navigation, then reopens the card of the address", async () => {
++  const path = cardPath("apc", "Home", "Forge");
++  await mountAt(path + "&embedded=electron");
++
++  // Nothing is known about the config yet: stay, do not fall back to the overview
++  expect(goto).not.toHaveBeenCalled();
++  expect(ui.isOverview).toBe(true);
++
++  await deliverNav();
++  expect(ui.nav_name).toBe("Home");
++  expect(ui.card_name).toBe("Forge");
++  // The address already names the card
++  expect(goto).not.toHaveBeenCalled();
++});
++
++it("moves the address to the card the user scrolled to", async () => {
++  await mountAt(cardPath("apc", "Home", "Forge"));
++  await deliverNav();
++
++  // ArgCardList reports the card at the top of the viewport
++  ui.card_scroll = "Harvest";
++  ui.card_indicate = "Harvest";
++  await flushEffects();
++  expect(goto).toHaveBeenCalledExactlyOnceWith(cardPath("apc", "Home", "Harvest"), follow);
++});
++
++it("corrects the address of a card that no longer exists", async () => {
++  await mountAt(cardPath("apc", "Home", "Removed"));
++  await deliverNav();
++  expect(ui.card_name).toBe("Harvest");
++  expect(goto).toHaveBeenCalledExactlyOnceWith(cardPath("apc", "Home", "Harvest"), follow);
++});
++
++it("opens the overview when the address names no group", async () => {
++  await mountAt("/config/apc/arg");
++  expect(ui.isOverview).toBe(true);
++  expect(goto).toHaveBeenCalledExactlyOnceWith("/config/apc/overview", { replaceState: true });
++});
++
++it.each([
++  { label: "a root deletion", event: { t: "ConfigNav", o: "del" } },
++  { label: "an empty snapshot", event: { t: "ConfigNav", o: "full", v: {} } },
++])("returns to the overview on $label without reopening a stale card", async ({ event }) => {
++  await mountAt(cardPath("apc", "Home", "Forge"));
++  FakeWebSocket.last!.serverMessage(JSON.stringify(event));
++  await flushEffects();
++  expect(goto).toHaveBeenCalledExactlyOnceWith("/config/apc/overview", { replaceState: true });
++  await deliverNav();
++  expect(ui.isOverview).toBe(true);
++  expect(goto).toHaveBeenCalledTimes(1);
++});
++
++it("does not treat a slow menu or a nested deletion as an empty menu", async () => {
++  await mountAt(cardPath("apc", "Home", "Forge"));
++  FakeWebSocket.last!.serverMessage(JSON.stringify({ t: "ConfigNav", o: "del", k: ["Other"] }));
++  await vi.advanceTimersByTimeAsync(5000);
++  await flushEffects();
++  expect(goto).not.toHaveBeenCalled();
++  await deliverNav();
++  expect(ui.card_name).toBe("Forge");
++  expect(goto).not.toHaveBeenCalled();
++});
++
++it("leaves a restored card when a rebind explicitly clears the menu", async () => {
++  await mountAt(cardPath("apc", "Home", "Forge"));
++  await deliverNav();
++  expect(ui.card_name).toBe("Forge");
++  FakeWebSocket.last!.serverMessage(JSON.stringify({ t: "ConfigNav", o: "del" }));
++  await flushEffects();
++  expect(ui.isOverview).toBe(true);
++  expect(goto).toHaveBeenCalledExactlyOnceWith("/config/apc/overview", { replaceState: true });
++});
++
++it("does not redirect the device page on a menu clear", async () => {
++  await mountAt("/config/apc/device");
++  FakeWebSocket.last!.serverMessage(JSON.stringify({ t: "ConfigNav", o: "del" }));
++  await flushEffects();
++  expect(ui.isDevice).toBe(true);
++  expect(goto).not.toHaveBeenCalled();
++});
+diff --git a/frontend/vitest.config.ts b/frontend/vitest.config.ts
+index 5826de8..ba311ba 100644
+--- a/frontend/vitest.config.ts
++++ b/frontend/vitest.config.ts
+@@ -49,6 +49,7 @@ export default defineConfig({
+       $private: fileURLToPath(new URL("./src/routes/(private)", import.meta.url)),
+       "$app/env": fileURLToPath(new URL("./src/lib/test-utils/app-env.ts", import.meta.url)),
+       "$app/navigation": fileURLToPath(new URL("./src/lib/test-utils/app-navigation.ts", import.meta.url)),
++      "$app/state": fileURLToPath(new URL("./src/lib/test-utils/app-state.ts", import.meta.url)),
+     },
+   },
+ });
+diff --git a/tests/backend/topic/test_config_nav_snapshot.py b/tests/backend/topic/test_config_nav_snapshot.py
+new file mode 100644
+index 0000000..91d3454
+--- /dev/null
++++ b/tests/backend/topic/test_config_nav_snapshot.py
+@@ -0,0 +1,23 @@
++"""An empty navigation must complete a pending card restore, even on the first subscription."""
++import pytest
++from msgspec.json import decode
++
++from alasio.backend.reactive.event import ResponseEvent
++from alasio.backend.topic.config import ConfigNavSource
++from alasio.config.entry.loader import MOD_LOADER
++
++
++@pytest.mark.trio
++@pytest.mark.parametrize('menu', [{}, {'Home': {'Forge': {}}}])
++async def test_config_nav_initial_snapshot(monkeypatch, menu):
++    monkeypatch.setattr(MOD_LOADER, 'get_gui_nav', lambda mod, lang: menu)
++    source = ConfigNavSource('test_empty_nav', 'zh-CN')
++    subscriber = object()
++    try:
++        await source.reinit()
++        snapshot = await source.subscribe(subscriber)
++        assert snapshot is not None
++        assert decode(snapshot, type=ResponseEvent) == ResponseEvent(t='ConfigNav', o='full', v=menu)
++    finally:
++        source.unsubscribe(subscriber)
++        source._remove()
