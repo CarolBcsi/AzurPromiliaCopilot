@@ -237,7 +237,9 @@ def test_11020_short_bounded_steps_once_over_the_gap_then_the_real_claim(monkeyp
     if bad == 'bad_step':
         # 12-15 19:04 / 12-16 18:21: steps that never reach the lip: the route to the nest at running pace, which
         # plans the route's own link jump, lands on the nest
-        assert moves == [(ret.LANDING_M, 'run')]
+        # 12-19 11:10:22: the run ends at the link's landing, the short walk on the nest follows
+        assert moves == [(ret.LANDING_M, 'run'), (.5, 'walk')]
+        assert tuple(ui._mg_move_to.call_args_list[0].args[1][:2]) == sh.NEST_LANDING
     elif bad == 'egg':
         # 12-15 21:53:19: a landing beside the egg is a landing; short walks on the nest to the standing point only
         assert moves == [(.5, 'walk'), (.5, 'walk')]
