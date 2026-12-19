@@ -368,7 +368,9 @@ def chick_seeds(ui, spec: MinigameSpec):
             # Live 08:45:34-38 20011: the counter read 20/25 (2★) as the clock hit 00:00, but the
             # last pickup was not the target seed, so the solver failed and left the earned
             # chest. Whatever the course gave counts: claim it.
-            logger.info(f'T05 pl={spec.id}: the course ended at {best}/{len(seeds)}, claiming the earned tier')
+            # The seed list shrinks with every pickup (run12 logged 16/9): log the tiers instead.
+            tiers = '/'.join(str(_tier(spec, t)) for t in ('tier1', 'tier2', 'tier3'))
+            logger.info(f'T05 pl={spec.id}: the course ended at {best} seeds (tiers {tiers}), claiming the earned tier')
             from tasks.explore.minigames.rewards import collect_result
 
             result = collect_result(ui, spec, gold=best >= _tier(spec, 'tier3'))
@@ -557,9 +559,27 @@ def _can_cut_corner(spec, here, following):
     return True
 
 
+def _steady(fix):
+    """A fix good enough to steer by.
+
+    Live 22:02:20-44 20011: hovering over the wall at (98.9, 700.9) the minimap matched at .95-.96
+    with inliers .418-.473 for 24 s. Two consecutive fixes over .42 were rare, the chick never got
+    another stride and the course ended at 16/25. A near-perfect match carries a slightly lower
+    inlier share.
+    """
+    return fix.similarity >= .68 and (fix.inlier >= .42 or (fix.similarity >= .9 and fix.inlier >= .38))
+
+
+def _taps(ui):
+    """Flight taps since the course started. The button looks the same in flight and on foot, it toggles."""
+    taps = getattr(ui, '_mg_chick_taps', 0)
+    return taps if isinstance(taps, int) else 0
+
+
 def _flight(ui):
     ui.device.click(CHICK_FLIGHT)
     ui._mg_chick_flew = True
+    ui._mg_chick_taps = _taps(ui) + 1
 
 
 def _phases(ui, seconds, lifted):
@@ -575,7 +595,7 @@ def _phases(ui, seconds, lifted):
 
 def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), remaining=(),
              airborne=False, same_column=False, previous_fix=None, rising=False, camera_check=None,
-             first_flight=None, hovering=False, course=None):
+             first_flight=None, hovering=False, course=None, lift_at=None):
     """Use only the transformed HUD. A pulse has its own release, even if a frame stalls."""
     # A previous pickup ended on a verified frame. Reuse its position
     # only to line up the next move. A higher score always needs two new
@@ -642,8 +662,7 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
             last = None
             continue
         fix = ui.minimap.update(ui.device.image, rotation=False)
-        if (fix.position is None or fix.plane != spec.plane or not fix.local
-                or fix.similarity < .68 or fix.inlier < .42):
+        if fix.position is None or fix.plane != spec.plane or not fix.local or not _steady(fix):
             if west or descending:
                 history.clear()
                 takeoff = None
@@ -735,7 +754,10 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
         above = (spec.id == 10101 and game_lang() == 'cn' and total == 18
                  and same_column and target[2] > height + 1.3 and distance <= 1.2
                  and not waypoints and _column_pickup(fix.position, target, remaining, 1))
-        if distance <= .7 or at_column or above:
+        # Live 20:06:03 20011: a stride to the lift point overshot under the middle seed and tapped
+        # there. Flight toggles, so the lift at the open ground 9 s later folded instead of rising.
+        pending_lift = lift_at is not None and lift_at in waypoints
+        if (distance <= .7 or at_column or above) and not pending_lift:
             if settle_stack is not None and not settle_stack.reached():
                 # The same lift produced 2 -> 3 -> 4 in two separate
                 # readings. Do not toggle flight off between them.
@@ -828,6 +850,31 @@ def _pick_up(ui, spec, target, total, collected, height, budget, *, via=(), rema
                 from tasks.explore.minigames.chick_market import market_corner
 
                 turn = market_corner(ui, spec, fix.position, waypoints[0], following)
+            if turn and lift_at is not None and waypoints[0] == lift_at:
+                if gap > .8:
+                    turn = False
+                else:
+                    # PL20011: lift on open ground, then only strides in the air (chick_pergola).
+                    if budget.reached() or not ui.appear(CHICK_FLIGHT):
+                        return None
+                    if _taps(ui) % 2:
+                        # Live 20:06:12: an odd tap count left the chick in flight under the
+                        # canopy, so the lift folded it. Fold first, then lift from the ground.
+                        logger.info(f'T05 pl={spec.id}: {_taps(ui)} taps so far, fold before the lift')
+                        _flight(ui)
+                        last = None
+                        settling = Timer(1.2).start()
+                        continue
+                    logger.info(f'T05 pl={spec.id}: lift in the open at {fix.position} for {target}')
+                    waypoints.pop(0)
+                    _flight(ui)
+                    wall_lift = True
+                    blocked, origin, last = 0, None, None
+                    speed = 2.7
+                    pulses = 0
+                    lifted = True
+                    settling = Timer(1.6).start()
+                    continue
             if turn:
                 waypoints.pop(0)
                 origin = None
@@ -959,6 +1006,8 @@ def _collect(ui, spec, seeds):
 
     budget = Timer(150).start()
     total = len(seeds)
+    # The course starts on foot
+    ui._mg_chick_taps = 0
     camera_check = market_camera(ui, spec, total)
     height = spec.pos[2]
     deferred = set()
@@ -981,8 +1030,7 @@ def _collect(ui, spec, seeds):
             return FAILED
         same_frame = previous_frame is not None and ui.device.image is previous_frame
         fix = ui.minimap.update(ui.device.image, rotation=False)
-        if (fix.position is None or fix.plane != spec.plane or not fix.local
-                or fix.similarity < .68 or fix.inlier < .42):
+        if fix.position is None or fix.plane != spec.plane or not fix.local or not _steady(fix):
             same_frame = False
             # The opening dialogue can last long enough to force a global fix.
             # Wait for the next local frame before choosing the first destination.
@@ -990,8 +1038,7 @@ def _collect(ui, spec, seeds):
                 if ui.appear(POPUP_CONFIRM) or not _active(ui):
                     return FAILED
                 fix = ui.minimap.update(ui.device.image, rotation=False)
-                if (fix.position is not None and fix.plane == spec.plane and fix.local
-                        and fix.similarity >= .68 and fix.inlier >= .42):
+                if fix.position is not None and fix.plane == spec.plane and fix.local and _steady(fix):
                     break
             else:
                 return FAILED
@@ -1057,6 +1104,15 @@ def _collect(ui, spec, seeds):
             # seed's column but never scored it (0/25). Both runs that scored it (19:34, 08:43)
             # came up from the south through (83.9, 710.1).
             via = [(83.6, 710.4)]
+        lift_at = None
+        if spec.id == 20011:
+            from tasks.explore.minigames.chick_pergola import pergola_plan
+
+            plan = pergola_plan(spec, here, available, dest, height, flying)
+            if plan is not None:
+                dest, via, lift_at = plan
+                if lift_at is not None:
+                    logger.info(f'T05 pl={spec.id}: up to {dest} from the open ground at {lift_at}')
         if via:
             logger.info(f'T05 pl={spec.id}: bypassing transformation pair via {via}')
         ui._mg_chick_passed = ui._mg_chick_flew = None
@@ -1065,7 +1121,7 @@ def _collect(ui, spec, seeds):
                          rising=bool(flying and column and dest[2] > height + 1.3),
                          previous_fix=fix if same_frame else None, camera_check=camera_check,
                          first_flight=first_flight if collected <= 1 and not (retrying or deferred) else None,
-                         hovering=lifted, course=course)
+                         hovering=lifted, course=course, lift_at=lift_at)
         # A seed scored right after a flight tap leaves the chick in the air until it lands or folds.
         lifted = count is not None and ui._mg_chick_flew is True
         previous_frame = None

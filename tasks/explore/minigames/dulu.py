@@ -875,7 +875,8 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
     reviewed = 0
     north = None
     circled = None
-    hop = hopped = False
+    hop = jumped = False
+    jumps = 0
     plain = not (reference or rear_plan or meadow or north or compass)
     if spawn[:2] == (-8.39, -481.398) and pen[:2] == (2.153, -492.812) and reference is not None:
         from tasks.explore.minigames.dulu_gate import north_aim, north_opening, north_pen, safe_step
@@ -935,7 +936,10 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             # of 4.4 while the Dulu moved 2 m on). Only a near-zero drive is a wall.
             if gain < (.35 * _intended(math.dist(start, end)) if kind == 'circle' else 1.):
                 # 14:58:33-59: eight circle steps bounced along the rope for 26 s.
-                if hopped:
+                # Live 12-19 06:20:48 20004 and 06:35:22 20003: one weak step several steps after a
+                # jump that worked ended the round (the Dulu was 17 m from the pen and closing).
+                # Only a jump that gained nothing itself, or a fourth jump, means the rear is walled.
+                if jumped or jumps >= 3:
                     logger.warning('T26: the rear stays blocked after a jump')
                     return False
                 hop = True
@@ -1037,7 +1041,8 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
             _step(ui, here, destination, hop=True)
         else:
             _step(ui, here, destination)
-        hopped = hopped or jump
+        jumped = jump
+        jumps += jump
         hop = False
         circled = (here, destination, action)
         last = here
