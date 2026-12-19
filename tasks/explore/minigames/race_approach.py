@@ -244,4 +244,8 @@ def climb_onto_pad(ui, stop, via, route_walk):
               if walk.mesh.contains(t, here)]
     if layers and max(layers) > target.height - 5.:
         ui.nav_height_set(max(layers), here)
+        # 06:14:46 down on the ledge 2.4 m from the pad, and the stop failed its arrival check: walk
+        # the last metres across the ledge
+        ui._mg_move_to(spec.plane, (stop.position[0], stop.position[1], target.height), threshold=1.,
+                       speed='walk', allow_fly=False, timeout=6.)
     return 'arrive'
