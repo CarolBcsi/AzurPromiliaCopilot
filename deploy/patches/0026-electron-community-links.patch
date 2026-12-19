@@ -1,0 +1,125 @@
+diff --git a/frontend/src/lib/components/community/openLink.ts b/frontend/src/lib/components/community/openLink.ts
+new file mode 100644
+index 0000000..56c9ece
+--- /dev/null
++++ b/frontend/src/lib/components/community/openLink.ts
+@@ -0,0 +1,15 @@
++import { getCommunityUrls } from "./links";
++
++const targets = new Set(
++  ["en-US", "zh-CN"].flatMap((lang) => Object.values(getCommunityUrls(lang)).map((url) => new URL(url).href)),
++);
++
++// The embedded page cannot open popups. Ask the desktop host to handle
++// only a user-activated community anchor, leaving ordinary web links alone.
++export function openCommunityLink(event: MouseEvent) {
++  if (!event.isTrusted || event.defaultPrevented || event.button !== 0) return;
++  const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>('a[target="_blank"]');
++  if (!link || !targets.has(link.href)) return;
++  event.preventDefault();
++  window.parent.postMessage({ type: "apc:community-link", href: link.href }, "*");
++}
+diff --git a/frontend/src/routes/+layout.svelte b/frontend/src/routes/+layout.svelte
+index f402c2a..3f86bf2 100644
+--- a/frontend/src/routes/+layout.svelte
++++ b/frontend/src/routes/+layout.svelte
+@@ -2,6 +2,7 @@
+   import { ModeWatcher } from "mode-watcher";
+   import { type Component, onMount } from "svelte";
+   import { page } from "$app/state";
++  import { openCommunityLink } from "$lib/components/community/openLink";
+   import { Toaster } from "$lib/components/ui/sonner";
+   import "$lib/dpi/state.svelte";
+   // Side-effect imports: register the alasio:* downlink listeners at app
+@@ -56,6 +57,10 @@
+   onMount(() => {
+     if (isElectronSession) {
+       window.parent.postMessage({ type: "alasio:ready" }, "*");
++      if (window.parent !== window) {
++        document.addEventListener("click", openCommunityLink);
++        return () => document.removeEventListener("click", openCommunityLink);
++      }
+     }
+   });
+
+diff --git a/webapp/renderer/routes/app/+page.svelte b/webapp/renderer/routes/app/+page.svelte
+index 2eece14..e3814b9 100644
+--- a/webapp/renderer/routes/app/+page.svelte
++++ b/webapp/renderer/routes/app/+page.svelte
+@@ -1,4 +1,5 @@
+ <script lang="ts">
++  import { isCommunityLink } from "$shared/communityLink";
+   import { embeddedUrl, isEmbeddedRoute } from "$shared/embeddedRoute";
+   import { onMount } from "svelte";
+   import { useSharedState } from "$lib/useSharedState.svelte";
+@@ -156,6 +157,10 @@
+         } else {
+           applyDragRegion(data.region);
+         }
++      } else if (data.type === "apc:community-link") {
++        if (navigator.userActivation.isActive && isCommunityLink(data.href)) {
++          window.open(data.href, "_blank", "noopener,noreferrer");
++        }
+       } else if (data.type === "alasio:route") {
+         // The page the frontend is on. Kept for the next mount of this window:
+         // a reload remounts the iframe, and without the route the app root
+diff --git a/webapp/shared/communityLink.test.ts b/webapp/shared/communityLink.test.ts
+new file mode 100644
+index 0000000..7287d79
+--- /dev/null
++++ b/webapp/shared/communityLink.test.ts
+@@ -0,0 +1,29 @@
++import { describe, expect, it } from "vitest";
++import { isCommunityLink } from "./communityLink";
++
++const repo = "https://github.com/X-Zero-L/AzurPromiliaCopilot";
++describe("APC community targets", () => {
++  it.each([
++    "https://apc.moe/",
++    repo,
++    repo + "/pulls",
++    repo + "/releases",
++    repo + "/blob/main/docs/DEVELOPMENT.md",
++    repo + "/blob/main/docs/PLAN.md",
++    ...["cn", "en"].flatMap((lang) =>
++      ["bug_report", "feature_request"].map((kind) => repo + "/issues/new?template=" + kind + "_" + lang + ".yaml"),
++    ),
++  ])("allows %s", (url) => expect(isCommunityLink(url)).toBe(true));
++  it.each([
++    undefined,
++    {},
++    false,
++    "http://127.0.0.1/",
++    "file:///tmp/test",
++    "javascript:void(0)",
++    "https://example.org/",
++    "https://apc.moe.example.org/",
++    repo + "/unknown",
++    repo + "/pulls?other",
++  ])("rejects %s", (url) => expect(isCommunityLink(url)).toBe(false));
++});
+diff --git a/webapp/shared/communityLink.ts b/webapp/shared/communityLink.ts
+new file mode 100644
+index 0000000..2ead41d
+--- /dev/null
++++ b/webapp/shared/communityLink.ts
+@@ -0,0 +1,19 @@
++// Accept only the fixed APC destinations, not arbitrary URLs supplied by
++// the embedded frontend. Electron still validates the URL in the main
++// process and denies creation of a child window.
++const repo = "https://github.com/X-Zero-L/AzurPromiliaCopilot";
++const destinations = new Set([
++  "https://apc.moe/",
++  repo,
++  repo + "/pulls",
++  repo + "/releases",
++  repo + "/blob/main/docs/DEVELOPMENT.md",
++  repo + "/blob/main/docs/PLAN.md",
++  ...["bug_report", "feature_request"].flatMap((kind) =>
++    ["cn", "en"].map((locale) => repo + "/issues/new?template=" + kind + "_" + locale + ".yaml"),
++  ),
++]);
++
++export function isCommunityLink(href: unknown): href is string {
++  return typeof href === "string" && destinations.has(href);
++}
