@@ -645,8 +645,12 @@ def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=Non
     return None
 
 
-def _lineup(here, animal, pen, *, tight=False):
-    """Return a point behind the animal, following an arc when a direct move crosses its flight zone."""
+def _lineup(here, animal, pen, *, tight=False, way=0):
+    """Return a point behind the animal, following an arc when a direct move crosses its flight zone.
+
+    Args:
+        way: 1 or -1 to go round the animal that way even when the other way is shorter
+    """
     dx, dz = animal[0] - pen[0], animal[1] - pen[1]
     length = max(math.hypot(dx, dz), .01)
     ux, uz = dx / length, dz / length
@@ -665,6 +669,8 @@ def _lineup(here, animal, pen, *, tight=False):
     # Stay about 9 m away and advance in at most 45 degree arcs until directly behind it.
     current = bearing(animal, here)
     delta = angle_diff(bearing(pen, animal), current)
+    if way and delta * way < 0:
+        delta = 45. * way
     angle = math.radians(current + max(-45., min(delta, 45.)))
     radius = 6.5 if close else 9.
     return animal[0] + math.sin(angle) * radius, animal[1] + math.cos(angle) * radius
@@ -969,6 +975,7 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
     circled = None
     hop = jumped = False
     jumps = 0
+    way, reversed_arc = 0, False
     # The walk to the rear turned the camera: no reference for the cone guard yet
     _turned(ui)
     plain = not (reference or rear_plan or meadow or north or compass)
@@ -1044,12 +1051,20 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
                 # Live 12-19 06:20:48 20004 and 06:35:22 20003: one weak step several steps after a
                 # jump that worked ended the round (the Dulu was 17 m from the pen and closing).
                 # Only a jump that gained nothing itself, or a fourth jump, means the rear is walled.
-                if jumped or jumps >= 3:
+                if (jumped or jumps >= 3) and kind == 'circle' and not way and not reversed_arc:
+                    # Live 12-19 16:15:44-55 20004 (2/5 at 49.9 s) and 13:38:53: the circle to the third
+                    # Dulu's rear stopped at the same fence twice and the jump gained nothing. Go round
+                    # the other side once before dropping the round.
+                    reversed_arc = True
+                    way = 1 if angle_diff(bearing(animal, end), bearing(animal, start)) < 0 else -1
+                    logger.info('T26: the rear stays blocked after a jump, going round the other side')
+                elif jumped or jumps >= 3:
                     logger.warning('T26: the rear stays blocked after a jump')
                     return False
-                hop = True
+                else:
+                    hop = True
         aim = _entry_aim(animal, pen, props)
-        rear = _lineup(here, animal, aim, tight=plain)
+        rear = _lineup(here, animal, aim, tight=plain, way=way)
         if (rear and last is not None and not last_circle and reference is None and game_lang() == 'cn'
                 and spawn[:2] == (728.884, -78.418) and pen[:2] == (720.446, -110.24)):
             from tasks.explore.minigames.dulu_ridge import east_review, recover_first
@@ -1151,6 +1166,9 @@ def drive_dulu(ui, spawn, pen, *, budget, delivered, props=(), reference=None, r
         jumps += jump
         hop = False
         circled = (here, destination, action)
+        if action == 'drive':
+            # A push made: the next circle goes the short way again
+            way = 0
         last = here
         if delivered():
             return True

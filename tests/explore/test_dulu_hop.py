@@ -41,9 +41,11 @@ def ui(monkeypatch):
 def test_blocked_rear_jumps_once_then_stops(ui):
     props = [SPEC.object_world_pos(o)[:2] for o in SPEC.objects_by_spawner(6040750, 6021850)]
     assert not dulu.drive_dulu(ui, SPAWN, PEN, budget=Budget(), delivered=lambda: False, props=props)
-    # First step from the rear, a short one along the rope, the jump, then stop
-    assert [hop for *_, hop in ui.steps] == [False, True]
-    assert len(ui.steps) == 2
+    # First step from the rear, the jump, then once round the other side (12-19 20004), its own jump, then stop
+    assert [hop for *_, hop in ui.steps] == [False, True, False, True]
+    first, other = ui.steps[0][1], ui.steps[2][1]
+    a, b = (dulu.bearing(ANIMAL, p) - dulu.bearing(ANIMAL, here) for here, p in (ui.steps[0][:2], ui.steps[2][:2]))
+    assert ((a + 180) % 360 - 180) * ((b + 180) % 360 - 180) < 0, (first, other)
 
 
 def test_progressing_circle_never_jumps(monkeypatch, ui):
