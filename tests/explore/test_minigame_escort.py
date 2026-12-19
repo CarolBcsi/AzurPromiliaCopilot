@@ -951,6 +951,8 @@ def test_t26_lower_tier_chests_are_not_gold(monkeypatch):
     # The round was won: DONE, after one more try at the gold chest (12-19 12054)
     assert ui.solve_t26_dulu_herding(spec) == DONE
     assert ui.chest_count == 2 and ui.map_mount
+    # Won at once in the test: 3 stars for the record
+    assert ui._mg_stars == 3
 
 
 def test_t26_ambiguous_chest_row_never_counts_gold():
@@ -1726,3 +1728,25 @@ def test_t26_a_won_round_is_done_whatever_the_chests_did(monkeypatch, won, withi
                         lambda _ui, _spec, tag, **kw: calls.append(tag) or tag != 'chest_2' or gold)
     assert escort._herd_rewards(ui, spec, within_tier, won=won) == expected
     assert len(calls) == tries
+
+
+def test_t26_stars_of_a_won_round_reach_the_record_for_the_three_star_phase(monkeypatch):
+    # 12-19 20115 won 3/3 in 132 s = 2★: DONE, but the 3★ phase must come back to it
+    from tasks.map.route.record import RouteRecord
+
+    spec = minigame_spec(20115)
+    target = spec.to_route_target()
+    record = RouteRecord(SimpleNamespace(load=lambda: {}, save=lambda d: None))
+    record.done(target, stars=2)
+    assert record.entries[target.key]['stars'] == 2 and record.below_three_stars(target)
+    record.done(target, stars=3)
+    assert not record.below_three_stars(target)
+    # A done entry from before stars were kept meant the gold chest (3★)
+    record.done(target)
+    assert 'stars' not in record.entries[target.key] and not record.below_three_stars(target)
+
+    ui = _ui(spec)
+    ui._mg_stars = 2
+    record.done(target)
+    WorldMinigames.on_route_stop_done(ui, SimpleNamespace(target=target), record=record)
+    assert record.entries[target.key]['stars'] == 2 and ui._mg_stars is None

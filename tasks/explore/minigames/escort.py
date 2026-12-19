@@ -1403,6 +1403,7 @@ def _herd_round(ui, spec, points, animals, params, total):
     within_tier = elapsed <= float(params['tier3'])
     stars = sum(elapsed <= float(params[t]) for t in ('tier1', 'tier2', 'tier3'))
     logger.info(f'T26 pl={spec.id}: round won, {total}/{total} in {elapsed:.1f}s ({stars}★)')
+    ui._mg_stars = stars
     if not ui.is_in_main() and not ui._mg_safe_exit():
         return FAILED
     return _herd_rewards(ui, spec, within_tier, won=True)
