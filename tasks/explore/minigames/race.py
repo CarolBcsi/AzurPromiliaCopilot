@@ -522,8 +522,16 @@ def _sign_fight(ui, spec):
 
 def _start(ui, spec, course):
     ui._mg_race_sign = 'unknown'
-    if not ui._mg_move_to(spec.plane, course.entrance, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=20.0):
-        return False
+    # Close to a sign on a ledge, walk the last metres: PL10107 00:32:21 down on the ledge 7.9 m from the
+    # sign, the move flew again and dropped off the ledge's edge to the floor
+    here = ui.minimap.position
+    here = tuple(here)[:2] if isinstance(here, (tuple, list)) and len(here) >= 2 else None
+    on_ledge = (here is not None and math.dist(here, course.entrance[:2]) <= 10.
+                and _sign_layers(ui, spec, course) is not None)
+    if not ui._mg_move_to(spec.plane, course.entrance, threshold=1.8,
+                          allow_fly=not spec.forbid_fly and not on_ledge, timeout=20.0):
+        if not on_ledge:
+            return False
     ui._mg_dismount()
     # PL10048: the sign is beside three gatherables. A camera drag beginning
     # on the interaction list opened the race drawer and the "overlay" return
