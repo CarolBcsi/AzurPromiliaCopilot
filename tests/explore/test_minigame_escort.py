@@ -1683,3 +1683,23 @@ def test_t26_broken_plan_waits_for_the_clock_then_claims(monkeypatch):
     ui.loop = lambda **kw: range(10)
     assert escort._herd_wait_out(ui, spec, 180.) == FAILED
     assert claimed == [False]
+
+
+def test_t26_dulu_behind_the_camera_turns_to_its_bearing_not_the_edge_hint(monkeypatch):
+    # Live 12-19 07:53:31-38 20003: the rear walk ended at (38.32, 556.72) with the camera at 226,
+    # the third Dulu 9.6 m away at 46.7 degrees. The bottom-edge hint said 191, then 227 and 263:
+    # three turns away from it and the round was dropped.
+    from alasio.base.timer import Timer
+    from tasks.explore.minigames import dulu
+    from tasks.map.resource.resource import angle_diff, bearing
+
+    ui = _ui(minigame_spec(20003))
+    ui.minimap.position = here = (38.32, 556.72)
+    expected = (45.298, 563.286)
+    ui.map_camera = 226.
+    turns = []
+    ui.camera_set = lambda angle, **kw: turns.append(angle) or setattr(ui, 'map_camera', angle)
+    readings = iter([(None, 191.), (expected, None)])
+    monkeypatch.setattr(dulu, '_observe', lambda *a, **kw: next(readings))
+    assert dulu._reacquire(ui, expected, Timer(10).start()) == expected
+    assert len(turns) == 1 and abs(angle_diff(turns[0], bearing(here, expected))) < 1

@@ -536,7 +536,10 @@ def _reacquire(ui, expected, budget, reference=None, *, rear_spec=None, seen=Non
             # 36 degree turns when both arrow readings corroborate its side.
             target = bearing(ui.minimap.position, expected)
             delta = angle_diff(target, ui.map_camera)
-            if 65 <= abs(delta) < 150 and delta * angle_diff(aim, ui.map_camera) > 0:
+            # Live 12-19 07:53:32-38 20003 and 12-16 22:05:57 20004: the rear walk ended with the
+            # camera 170-179 degrees off the Dulu. Its marker sat on the bottom edge, the edge hint
+            # picked a side and three turns swept away from it. Behind the camera, turn to it.
+            if (65 <= abs(delta) < 150 and delta * angle_diff(aim, ui.map_camera) > 0) or abs(delta) >= 150:
                 aim = target
         if hint is not None and ui.map_camera is not None:
             # Live 17:01:32-38 20004: the edge arrow said left, the expected spot said right;
