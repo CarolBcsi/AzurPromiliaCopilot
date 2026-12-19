@@ -48,6 +48,8 @@ AWAY_SECONDS = 5.
 REACH = {11017: 40.}
 # Extra rounds of every spawn once each was looked at and a group is still out
 ROUNDS = 1
+# PL11020: where the route's link jump from the branch lands on the nest
+NEST_LANDING = (120.35, -359.75)
 # Walks back to the nearest spawn when a fight drifted more than 32 m off them
 WALKBACKS = 2
 OCR_STRONGHOLD_GROUPS = Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS')
@@ -515,7 +517,10 @@ def _claim(ui, spec, target, groups):
                     # was refused on a fix 0.3 m off its start. Take the arrival's own route; 20:33:46 the run on to
                     # the standing point left the nest again, so it arrives on the landing (LANDING_M)
                     logger.info('T29 pl=11020: verified jump not taken, the route to the nest with its link jump')
-                    ui._mg_move_to(spec.plane, point, threshold=LANDING_M, speed='run', allow_fly=False, timeout=20.)
+                    # 12-19 11:10:22: the link landed at (119.31, -357.36) and the run's last leg to the standing point
+                    # carried on off the nest. The run ends at the link's own landing, the jump is its last leg
+                    landing = (*NEST_LANDING, point[2])
+                    ui._mg_move_to(spec.plane, landing, threshold=LANDING_M, speed='run', allow_fly=False, timeout=20.)
                 # 12-19 06:44:15: the verified crossing was judged failed with the character on the nest at
                 # (119.49, -358.86), 0.75 m from the treasure. On the nest only the short walk to the standing point
                 if _position(ui, spec, target, obstacles) is None and ui.is_in_main() and not _combat(ui):
@@ -528,6 +533,11 @@ def _claim(ui, spec, target, groups):
             landing_check = check_landing
     if landing_check is None and not ui._mg_move_to(
             spec.plane, point, threshold=.65, speed='walk', allow_fly=False, timeout=12.):
+        if ui.is_in_main() and _position(ui, spec, target, obstacles) is None and not spec.forbid_fly \
+                and spec.id != 11020 and not _combat(ui):
+            # PL11024 12-19 11:22:43: 2/2, the walk to the treasure stuck 4.3 m short. Fly the rest
+            logger.info(f'T29 pl={spec.id}: the walk to the treasure stuck, flying there')
+            ui._mg_move_to(spec.plane, point, threshold=.65, allow_fly=True, timeout=30.)
         if not ui.is_in_main() or _position(ui, spec, target, obstacles) is None:
             return FAILED
     pin = None
