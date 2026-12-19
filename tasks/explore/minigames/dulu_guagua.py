@@ -176,6 +176,10 @@ class _Approach:
                 extra = median(self.overrun)
                 if extra >= .25:
                     hold = min(travel, max(.18, gap - min(MotionModel.COAST_WALK, extra)))
+            elif gap <= 1.:
+                # Live 12-19 00:53:29 12040: the first leg's last step (0.54 m asked, no overruns measured yet)
+                # coasted past its 0.98 m limit. Allow for the walking coast on short final steps from the start.
+                hold = min(travel, max(.18, gap - MotionModel.COAST_WALK))
             duration = round(1000 * hold / MotionModel.WALK_SPEED)
             walk_pulse(self.ui.device, heading, duration)
             fix = self.pair(p, end, limit)

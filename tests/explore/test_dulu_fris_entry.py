@@ -105,18 +105,20 @@ def _session(monkeypatch, pid, bad=None):
 def test_one_turn_then_two_fresh_rows_and_a_real_transition(monkeypatch, pid, bad):
     ui, spec, pulse = _session(monkeypatch, pid, bad)
     assert escort.dulu_herding(ui, spec) == FAILED
-    if bad in (None, 'swallowed', 'other_overlay'):
+    # 'rotation': without the arrow the turn back goes on the lane check and the row still has to appear (12-19 run 28)
+    if bad in (None, 'swallowed', 'other_overlay', 'rotation'):
         # The fleeting row on frame 0 before the 1.86 m coast cannot be clicked.
         ui.device.click.assert_called_once_with('row4')
     else:
         ui.device.click.assert_not_called()
     if bad in (None, 'swallowed', 'other_overlay', 'wild', 'passed', 'did_not_move', 'old_heading',
-               'single', 'missing', 'stale') or (pid == 20112 and bad in ('wrong', 'multiple', 'confidence', 'shift')):
+               'single', 'missing', 'stale', 'rotation') or (
+                   pid == 20112 and bad in ('wrong', 'multiple', 'confidence', 'shift')):
         pulse.assert_called_once_with(ui.device, pytest.approx(-17.5 if pid == 20111 else 95., abs=2.),
                                       110 if pid == 20111 else 190)
     else:
         pulse.assert_not_called()
-    if bad is None:
+    if bad in (None, 'rotation'):
         escort._start_herd.assert_called_once_with(ui, spec, 3)
     else:
         escort._start_herd.assert_not_called()

@@ -184,9 +184,13 @@ def fris_dialogue(ui, spec):
                 return False
             ui.device.click(rows[0].button)
             return _story_started(ui)
-        if stepped is not None or not near or error is None:
+        if stepped is not None or not near:
             continue
-        if (error < 135. or abs(angle_diff(rotation, facing)) > 10. or not _lane(ui, spec, walk, here, end)
+        # Live 12-19 00:54:33-47 20112: settled on the stop, no 对话 row there and no rotation from the arrow; the
+        # turn back waited for a rotation until the deadline. Without one the step goes on the lane check alone;
+        # the row still has to appear after it.
+        if ((error is not None and (error < 135. or abs(angle_diff(rotation, facing)) > 10.))
+                or not _lane(ui, spec, walk, here, end)
                 or time.monotonic() - stamp > .65 or deadline.reached()):
             return False
         logger.info(f'T26 pl={spec.id}: turn back towards Guagua from {here}')
