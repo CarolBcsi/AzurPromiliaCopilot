@@ -43,6 +43,9 @@ CLAIM_FIGHTS = 2
 BANK_LOOKS = 3
 # Seconds off the main page (a cut-in, a dimmed HUD) before a stronghold visit ends
 AWAY_SECONDS = 5.
+# Metres a bounded visit may walk to the next spawn, 32 by default. PL11017 12-19 06:51: 3/4 with its fourth spawn
+# 34 m from the nest
+REACH = {11017: 40.}
 OCR_STRONGHOLD_GROUPS = Ocr((164, 249, 207, 277), name='OCR_STRONGHOLD_GROUPS')
 OCR_STRONGHOLD_TREASURE = Ocr((138, 279, 180, 305), name='OCR_STRONGHOLD_TREASURE')
 
@@ -1241,7 +1244,7 @@ def _clear_stronghold(ui, spec):
         # A previous visit is not a confirmed kill. PL20090's far
         # remaining coordinate was 35 m across the ridge. Never walk
         # farther than the existing engagement limit to check a guess.
-        if guard is None or (bounded and math.dist(fix.position, guard[:2]) > 32.):
+        if guard is None or (bounded and math.dist(fix.position, guard[:2]) > REACH.get(spec.id, 32.)):
             if bounded and watching and bouts and not (rechecked or reviewed):
                 local_review = True
                 previous = None
