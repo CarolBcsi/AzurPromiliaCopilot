@@ -1127,6 +1127,12 @@ def _clear_stronghold(ui, spec):
                     return SKIP
                 if result not in ('win', 'none', 'timeout'):
                     return FAILED
+                here = ui.minimap.update(ui.device.image, rotation=False).position
+                if (here is not None and math.dist(here, target[:2]) > 8. and not spec.forbid_fly
+                        and ui.is_in_main() and not _combat(ui)):
+                    # PL20320 12-19 15:29: 2/2, the attacker fight ended 52 m off the nest, out of the HUD's reach
+                    logger.info(f'T29 pl={spec.id}: after the fight at {here}, flying back to the nest')
+                    ui._mg_move_to(spec.plane, target, threshold=3., allow_fly=True, timeout=40.)
                 previous = None
                 continue
             return claimed
