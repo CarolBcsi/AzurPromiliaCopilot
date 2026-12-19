@@ -446,6 +446,13 @@ def _climb_to_sign(ui, spec, course):
                  end=False)
     ui.fly_land(dismount=True, quick=True, drop_height=12., target_pos=course.entrance[:2])
     ui._mg_dismount()
+    # Down from above: on the sign's layer, as far as the walk knows (PL10107 18:03:48 took off again from it)
+    here = ui.minimap.position
+    mesh = getattr(ui.nav_walk(spec.plane), 'mesh', None)
+    if here is not None and mesh is not None and math.dist(here, course.entrance[:2]) <= 6. and any(
+            mesh.contains(t, here) and abs(float(mesh.height(t, here)) - course.entrance[2]) < 3.
+            for t in mesh.candidates(here, radius=1.)):
+        ui.nav_height_set(course.entrance[2], here)
     return ui._mg_move_to(spec.plane, course.entrance, threshold=1.15, speed='walk', allow_fly=False, timeout=7.)
 
 

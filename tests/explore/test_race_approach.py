@@ -332,8 +332,10 @@ def test_10107_walking_in_takes_off_from_open_ground_straight_onto_the_pad():
     assert climb == pytest.approx((pad.height - 108.26 + 4.) / 6.5, abs=.02)
     assert ui._goto_fly.call_args.kwargs['end'] is False
     ui.fly_land.assert_called_once()
-    # Down 4.8 m off the pad (16:56) is an arrival, still at the take-off is not
+    # Down 4.8 m off the pad (16:56) is an arrival, on the ledge as far as the walk knows; still at the
+    # take-off is not
     ui.minimap.position = (-134.2, 655.95)
     assert approach.climb_onto_pad(ui, stop, via, route_walk) == 'arrive'
+    assert ui.nav_height_set.call_args.args[0] == pytest.approx(142.9, abs=.2)
     ui.minimap.position = approach.TAKEOFF[10107]
     assert approach.climb_onto_pad(ui, stop, via, route_walk) == 'stuck'

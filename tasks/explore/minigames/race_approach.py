@@ -230,4 +230,12 @@ def climb_onto_pad(ui, stop, via, route_walk):
     # 16:56:16 the flight drop-landed 4.8 m from the pad, on the ledge roof that reaches (-134.2, 659.4)
     # (11:44, y 142.8). Near enough: the race walks to the sign, and climbs to it if it is a layer up.
     here = ui.minimap.position
-    return 'arrive' if here is not None and math.dist(here, stop.position) <= 6. else 'stuck'
+    if here is None or math.dist(here, stop.position) > 6.:
+        return 'stuck'
+    # 18:03:48 down on the ledge at (-126.33, 657.18), 144.9 m, yet the walk still held the floor's height,
+    # and the race's move to the sign took off again and dropped off the ledge edge to 107.7 m
+    layers = [float(walk.mesh.height(t, here)) for t in walk.mesh.candidates(here, radius=1.)
+              if walk.mesh.contains(t, here)]
+    if layers and max(layers) > target.height - 5.:
+        ui.nav_height_set(max(layers), here)
+    return 'arrive'
