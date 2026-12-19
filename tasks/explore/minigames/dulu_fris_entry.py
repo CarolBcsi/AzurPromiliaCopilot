@@ -62,8 +62,12 @@ def _pose(ui, spec, walk, image):
         return None
     fix = ui.minimap.update(image, rotation=True)
     here = fix.position
-    if (not fix.local or fix.plane != spec.plane or here is None or fix.rotation is None or fix.camera is None
-            or not all(map(math.isfinite, (*here, fix.rotation, fix.camera)))
+    # Live 12-19 09:34:51-55 20111: at the stop by Guagua the minimap arrow gave no rotation on any frame (camera
+    # 33.5, inner cone 34.1, 对话 row at (809, 365)) and the entry failed. The rotation may be missing: the facing
+    # checks then rely on the row (fris_dialogue).
+    if (not fix.local or fix.plane != spec.plane or here is None or fix.camera is None
+            or not all(map(math.isfinite, (*here, fix.camera)))
+            or (fix.rotation is not None and not math.isfinite(fix.rotation))
             or not (fix.similarity >= .9 and fix.inlier >= .48) or not _quiet(ui)):
         return None
     npc, _, _, expected, _, _ = _STOPS[spec.id]
@@ -146,13 +150,16 @@ def fris_dialogue(ui, spec):
             continue
         previous, last = last, (stamp, here, camera, rotation, sample.copy(), rows[0].center if rows else None)
         if (not previous or not 0. < stamp - previous[0] <= 1.6 or math.dist(here, previous[1]) > .2
-                or abs(angle_diff(camera, previous[2])) > 5. or abs(angle_diff(rotation, previous[3])) > 9.
+                or abs(angle_diff(camera, previous[2])) > 5. or (rotation is None) != (previous[3] is None)
+                or (rotation is not None and abs(angle_diff(rotation, previous[3])) > 9.)
                 or bool(rows) != bool(previous[5])):
             continue
         gap = math.dist(here, npc[:2])
-        error = abs(angle_diff(rotation, bearing(here, npc)))
+        error = abs(angle_diff(rotation, bearing(here, npc))) if rotation is not None else None
         if rows:
-            if (not .35 <= gap <= 2.25 or error > 60. or math.dist(previous[5], rows[0].center) > 5.
+            # Without the arrow the exact 对话 row, twice at the same place, 0.35-2.25 m from Guagua is the evidence
+            if (not .35 <= gap <= 2.25 or (error is not None and error > 60.)
+                    or math.dist(previous[5], rows[0].center) > 5.
                     or (stepped is not None and (math.dist(here, stepped) < .15
                                                  or not _lane(ui, spec, walk, stepped, here)))):
                 return False
@@ -160,7 +167,7 @@ def fris_dialogue(ui, spec):
                 return False
             ui.device.click(rows[0].button)
             return _story_started(ui)
-        if stepped is not None or not near:
+        if stepped is not None or not near or error is None:
             continue
         if (error < 135. or abs(angle_diff(rotation, facing)) > 10. or not _lane(ui, spec, walk, here, end)
                 or time.monotonic() - stamp > .65 or deadline.reached()):

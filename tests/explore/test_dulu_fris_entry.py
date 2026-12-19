@@ -69,10 +69,11 @@ def _session(monkeypatch, pid, bad=None):
         return SimpleNamespace(
             local=bad != 'global', plane=100000 if bad == 'wrong_plane' else spec.plane, position=pos,
             camera=211. if bad == 'camera' else 35. if pid == 20111 else 125. if ui.i % 2 else 345.,
-            rotation=None if bad == 'rotation' else heading, similarity=.98, inlier=.35 if bad == 'weak' else .53)
+            rotation=None if bad in ('rotation', 'rotation_rows') else heading, similarity=.98,
+            inlier=.35 if bad == 'weak' else .53)
 
     def rows(image):
-        if not pulse.called and ui.i != 0:
+        if not pulse.called and ui.i != 0 and bad != 'rotation_rows':
             return []
         if bad == 'stale':
             ui.now += .7
@@ -138,3 +139,12 @@ def test_keep_the_0830_and_0831_entries_and_reject_a_changed_course(monkeypatch,
     assert entry.fris_dialogue(ui, spec) is (False if case == 'changed' else None)
     pulse.assert_not_called()
     ui.device.click.assert_not_called()
+
+
+def test_20111_row_at_the_stop_without_the_arrow_is_clicked(monkeypatch):
+    # 12-19 09:34:51-55 20111: at the coast by Guagua the minimap arrow gave no rotation on any frame while the
+    # exact 对话 row stood at (809, 365); the entry failed on the missing rotation
+    ui, spec, pulse = _session(monkeypatch, 20111, 'rotation_rows')
+    escort.dulu_herding(ui, spec)
+    assert ui.device.click.called
+    pulse.assert_not_called()
