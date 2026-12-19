@@ -26,6 +26,8 @@ from tasks.kibo.stock import CardStockRecord
 HATCHERY = HomeBuilding.find(3023)
 # Name of the building on its panel, "孵化桩"
 OCR_HATCH_NAME = Ocr((100, 122, 330, 156), name='OCR_HATCH_NAME')
+# A full or locked kibo house refuses collection with a short toast above the queue.
+OCR_HATCH_TOAST = Ocr((395, 107, 885, 142), name='OCR_HATCH_TOAST')
 # Question of a 提示 dialog
 # The JP text wraps to a second line, 今回の孵化には…消費します。孵化を確定しますか？
 OCR_POPUP_TEXT = Ocr((280, 315, 1000, 376), name='OCR_POPUP_TEXT')
@@ -101,6 +103,7 @@ def egg_candidates(text):
 class HomeHatch(HomeBuildingList):
     # Set for the rest of the run when the default 星结卡 is used up or no egg is left to start
     hatch_cards_out = False
+    hatch_collect_blocked = False
     hatch_eggs_out = False
     # The codex record of this run: which species the account lacks (tasks/codex)
     _hatch_codex = None
@@ -279,6 +282,7 @@ class HomeHatch(HomeBuildingList):
         taken = 0
         showcase = False
         ready_last = -1
+        attempts = 0
         # no 孵化完成! row on a few settled frames, the rows fade in after the showcase
         empty = Timer(1.5, count=3)
         for _ in self.loop(skip_first=False):
@@ -297,7 +301,22 @@ class HomeHatch(HomeBuildingList):
             if showcase:
                 showcase = False
                 taken += 1
+                attempts = 0
                 logger.info(f'Took kibo {taken}')
+            if attempts:
+                # The ready count can flicker under the toast. Only a showcase confirms collection.
+                text = OCR_HATCH_TOAST.ocr_single_line(self.device.image).replace(' ', '')
+                if has_word(text, '无法领取') and (has_word(text, '已满') or has_word(text, '上锁')):
+                    logger.warning(f'Hatch collection blocked: {text}')
+                    self.hatch_collect_blocked = True
+                    break
+                if not self.interval_is_reached(HATCH_COLLECT, interval=3):
+                    continue
+                # Allow two retries for a missed tap, then leave unconfirmed eggs for the next visit.
+                if attempts >= 3:
+                    logger.warning('Hatch collection unconfirmed after three attempts, leaving the queue intact')
+                    self.hatch_collect_blocked = True
+                    break
             ready = self.hatch_ready_rows()
             if ready != ready_last:
                 logger.attr('HatchReady', ready)
@@ -311,7 +330,8 @@ class HomeHatch(HomeBuildingList):
             empty.clear()
             if self.appear(HATCH_COLLECT):
                 # waits out its interval while the hatching starts
-                self.appear_then_click(HATCH_COLLECT, interval=3)
+                if self.appear_then_click(HATCH_COLLECT, interval=3):
+                    attempts += 1
                 continue
             # the egg of the card has not hatched yet, select the slot of a hatched one
             row = self.match_multi(HATCH_READY, search=None)[0]
@@ -331,6 +351,9 @@ class HomeHatch(HomeBuildingList):
             bool: If clicked
         """
         if not self.appear(POPUP_CANCEL):
+            return False
+        # OCR can take longer than the retry interval. Reject a stale dialog before reading it.
+        if not self.interval_is_reached(POPUP_CONFIRM, interval=2):
             return False
         text = ''.join(result.ocr_text for result in OCR_POPUP_TEXT.detect_and_ocr(self.device.image))
         if has_word(text, '用尽'):
@@ -406,7 +429,8 @@ class HomeHatch(HomeBuildingList):
             text = Ocr((center - 46, y2 + 1, center + 46, y2 + 19), name='OCR_EGG_LABEL').ocr_single_line(
                 self.device.image)
             eggs = egg_candidates(text)
-            button = ClickButton((center - 20, y1 - 48, center + 20, y1 - 8), name='HATCH_EGG')
+            # Busy eggs look free until selected. Count repeated taps per nest, not across the whole grid.
+            button = ClickButton((center - 20, y1 - 48, center + 20, y1 - 8), name=f'HATCH_EGG_{x1}_{y1}')
             button.nest = tuple(nest.area)
             out.append((
                 min((egg_rank(egg, record, order, priority=priority) for egg in eggs), default=UNKNOWN_EGG),
@@ -669,7 +693,7 @@ class HomeHatch(HomeBuildingList):
         """
         self.hatch_open(tile)
         taken = self.hatch_collect()
-        if self.config.HomeHatch.Incubate and not self.hatch_cards_out:
+        if self.config.HomeHatch.Incubate and not self.hatch_cards_out and not self.hatch_collect_blocked:
             self.hatch_incubate()
         self.hatch_record()
         self.device.screenshot()
@@ -693,6 +717,7 @@ class HomeHatch(HomeBuildingList):
         logger.hr('Home hatch', level=1)
         incubate = self.config.HomeHatch.Incubate
         self.hatch_cards_out = False
+        self.hatch_collect_blocked = False
         self.hatch_eggs_out = False
         self.building_list_enter()
 
@@ -718,6 +743,10 @@ class HomeHatch(HomeBuildingList):
                 if has_word(state, '待收取') or fill:
                     got, eggs, used, queue = self.hatchery_visit(tile)
                     taken += got
+                    if self.hatch_collect_blocked:
+                        # The house is shared. Do not replace dashboard totals with a partial scan.
+                        logger.attr('HatchTaken', taken)
+                        return taken
                     if not number and queue in queues:
                         # no number in its view, its queue is the one of a hatchery visited before: not counted twice
                         logger.info('A hatchery visited before, by its queue')

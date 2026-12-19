@@ -47,6 +47,7 @@ from tasks.map.resource.const import (
     MINIMAP_CENTER_OFFSET,
     POSITION_RADIUS,
 )
+from tasks.map.resource.resource import angle_diff as _angle_diff
 from tasks.map.resource.resource import load_map, plane_id
 
 ARROW_ICON = 'assets/map/minimap/arrow.png'
@@ -150,6 +151,18 @@ class MinimapTracker:
     # map spread over CONE_OUTLIER, and CONE_OUTLIER_GROW around them (8 of 207 off by more than 15 degrees)
     CONE_OUTLIER = 35.
     CONE_OUTLIER_GROW = 13
+    # The cone read backwards for a few frames, the player standing still and the view unchanged (嘟噜回巢 12-19:
+    # 12054 20 -> 186-205 for 2.5 s with the icons left out; 20115 211 -> 25-28 for 6 s when the masked ring fell
+    # just under CONE_CONTRAST and the whole ring took the icon glow). The true cone still stood out by 1.8-4.7.
+    # A masked peak of CONE_ICON_FLOOR x CONE_CONTRAST beats a whole-ring read more than 90 degrees from it; a jump
+    # over CONE_HOLD_TURN within CONE_HOLD_SECONDS keeps the old direction while it stands out by CONE_HOLD_CONTRAST
+    # and CONE_HOLD_SHARE of the new peak, for CONE_HOLD_FRAMES frames at most (a real turn leaves nothing there)
+    CONE_ICON_FLOOR = .6
+    CONE_HOLD_TURN = 120.
+    CONE_HOLD_SECONDS = 1.5
+    CONE_HOLD_CONTRAST = 2.5
+    CONE_HOLD_SHARE = .45
+    CONE_HOLD_FRAMES = 12
     # The rim of the minimap: share of the 10 degree sectors where the circle is brighter than both sides.
     # The world HUD scores 0.69-0.83, other pages at most 0.22 (560 captures)
     RIM_RADII = (75.5, 76.5, 77.5)
@@ -182,6 +195,9 @@ class MinimapTracker:
         self._polar = polar_grid(self.RADIUS)
         self._arrow_templates = None
         self._rim = None
+        # (raw cone angle, time) of the last read and the number of frames held in a row (update_camera)
+        self._cone_last = None
+        self._cone_holds = 0
         if plane is not None:
             self.set_plane(plane)
 
@@ -203,6 +219,8 @@ class MinimapTracker:
         self.pending = None
         self.misses = 0
         self.velocity = (0., 0.)
+        self._cone_last = None
+        self._cone_holds = 0
         if position is None:
             self.position = None
             self.prior_radius = None
@@ -506,10 +524,14 @@ class MinimapTracker:
             return None
         return float(best % 360)
 
-    def update_camera(self, fix):
+    def update_camera(self, fix, now=None):
         """
         The view cone is a lighter 90 degrees wedge from the arrow, found as the angle of the strongest
         positive residual against the map
+
+        Args:
+            fix: The local fix of this frame
+            now: Time of the screenshot, for the continuity with the previous read
 
         Returns:
             float: Camera direction in degrees, None if not readable
@@ -535,18 +557,46 @@ class MinimapTracker:
             # Keep the old read when icons would cover most of the ring
             if kept.sum() * 2 >= sel.sum():
                 sel = kept
-        camera = self._fitted_peak(c, p, theta, sel)
+        contrast = self._fitted_contrast(c, p, theta, sel)
+        camera = self._contrast_peak(contrast, self.CONE_CONTRAST)
         if camera is None and sel is not whole:
             # 10104 15:04:52-57: with the 「?」 and lantern icons left out by the arrow the
             # rest of the cone fell under the contrast floor; the whole ring read 143-144
-            camera = self._fitted_peak(c, p, theta, whole)
+            masked = self._contrast_peak(contrast, self.CONE_CONTRAST * self.CONE_ICON_FLOOR)
+            ring = self._fitted_contrast(c, p, theta, whole)
+            camera = self._contrast_peak(ring, self.CONE_CONTRAST)
+            if camera is not None and masked is not None and abs(_angle_diff(camera, masked)) > 90:
+                # 20115 09:29:52-58: the whole ring took the icon glow on the far side
+                camera = masked
+            elif camera is not None:
+                contrast = ring
+        return self._cone_continuity(camera, contrast, now)
+
+    def _cone_continuity(self, camera, contrast, now):
+        """Keep the previous direction through a backwards read (CONE_HOLD_*)."""
+        now = time.time() if now is None else now
+        last = self._cone_last
+        if (camera is not None and last is not None and 0 <= now - last[1] <= self.CONE_HOLD_SECONDS
+                and abs(_angle_diff(camera, last[0])) > self.CONE_HOLD_TURN
+                and self._cone_holds < self.CONE_HOLD_FRAMES):
+            centre = int(last[0] // 4) % 90
+            near = [(centre + k) % 90 for k in range(-5, 6)]
+            b = max(near, key=lambda i: contrast[i])
+            if contrast[b] >= max(self.CONE_HOLD_CONTRAST, self.CONE_HOLD_SHARE * float(contrast.max())):
+                self._cone_holds += 1
+                camera = self._contrast_angle(contrast, b)
+                self._cone_last = (camera, now)
+                return camera
+        self._cone_holds = 0
+        if camera is not None:
+            self._cone_last = (camera, now)
         return camera
 
-    def _fitted_peak(self, c, p, theta, sel):
+    def _fitted_contrast(self, c, p, theta, sel):
         gain, offset = _fit_line(p[sel], c[sel])
         x, y = p[sel], c[sel]
         residual = y - (gain * x + offset)
-        return self._cone_peak(residual, theta[sel], self.CONE_CONTRAST)
+        return self._cone_contrast(residual, theta[sel])
 
     def update_camera_fog(self, crop):
         """
@@ -571,6 +621,14 @@ class MinimapTracker:
         Returns:
             float: The angle of the 90 degrees window brighter than the rest by `minimum` at least, None if none
         """
+        return self._contrast_peak(self._cone_contrast(values, theta), minimum)
+
+    @staticmethod
+    def _cone_contrast(values, theta):
+        """
+        Returns:
+            np.ndarray: For each 4 degree bin, how much brighter the 90 degrees window centred on it is than the rest
+        """
         residual = values
         # 4 degree bins, bin b covers [4b, 4b + 4)
         bins = (theta // 4).astype(np.int32)
@@ -582,10 +640,17 @@ class MinimapTracker:
         width = CONE_WIDTH // 4 | 1
         inside = circular_window_mean(profile, width)
         outside = (circular_window_mean(profile, width * 3) * 3 - inside) / 2
-        contrast = inside - outside
+        return inside - outside
+
+    @classmethod
+    def _contrast_peak(cls, contrast, minimum):
         b = int(np.argmax(contrast))
         if contrast[b] < minimum:
             return None
+        return cls._contrast_angle(contrast, b)
+
+    @staticmethod
+    def _contrast_angle(contrast, b):
         # Parabola through the peak and its neighbours
         left, centre, right = contrast[b - 1], contrast[b], contrast[(b + 1) % 90]
         denom = left - 2 * centre + right
@@ -679,7 +744,7 @@ class MinimapTracker:
             result.position = (round(fix.position[0], 2), round(fix.position[1], 2))
             result.similarity = round(fix.similarity, 3)
             result.inlier = round(fix.inlier, 3)
-            camera = self.update_camera(fix)
+            camera = self.update_camera(fix, now)
         else:
             # A map never explored: no position, but the cone is drawn on the black (bigmap 12-03 弗利斯城邦: the
             # beacon of a tracked node needs the camera for its bearing)

@@ -82,7 +82,8 @@ def _herd_start(ui, spec):
                 or fix.similarity < .68 or fix.inlier < .42):
             last = None
             continue
-        if math.dist(fix.position, (408.9, 1120.5)) > 1.:
+        # Runs 8, 9, 12 ended the dialogue 1.6-2.7 m off; the legs from here are checked below.
+        if math.dist(fix.position, (408.9, 1120.5)) > 3.:
             return None
         if last is not None and math.dist(last, fix.position) <= .35:
             return fix.position

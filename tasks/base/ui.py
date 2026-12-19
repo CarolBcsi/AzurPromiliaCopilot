@@ -3,9 +3,10 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MAIN_CHAT, MAIN_GOTO_MENU, MENU_BACK, MENU_CLOSE
 from assets.map.control.asset import MOUNT_ROULETTE_CHECK
+from module.base.button import get_button
 from module.exception import GameNotRunningError, GameStuckError
 from module.ocr.ocr import Ocr
-from tasks.base.page import Page, page_main
+from tasks.base.page import Page, page_commission, page_home, page_main, page_menu
 from tasks.base.popup import PopupHandler
 
 
@@ -119,6 +120,8 @@ class UI(PopupHandler):
         self.interval_clear(list(Page.iter_check_buttons()))
 
         logger.hr(f'UI goto {destination}')
+        opening_menu = False
+        menu_attempts = 0
         for _ in self.loop(skip_first=skip_first_screenshot):
             # Destination page
             if self.ui_page_appear(destination):
@@ -131,7 +134,29 @@ class UI(PopupHandler):
                 if page.parent is None or page.check_button is None:
                     continue
                 if self.ui_page_appear(page, interval=4):
+                    if page is page_menu and page.parent in (page_home, page_commission):
+                        menu_attempts += 1
+                        # Field combat can block these entries while the menu itself still opens.
+                        # After two unanswered taps, check the world once before retrying.
+                        if menu_attempts > 5:
+                            Page.clear_connection()
+                            raise GameStuckError(f'Menu entry still blocked on the way to {destination}')
+                        if menu_attempts == 3:
+                            from tasks.combat.field import FieldCombat
+
+                            logger.warning(f'Menu entry {page.parent} did not open, checking field combat')
+                            self.ui_goto(page_main)
+                            combat = self if isinstance(self, FieldCombat) else FieldCombat(self.config, self.device)
+                            if not combat.field_leave_combat(check_challenge=True):
+                                Page.clear_connection()
+                                raise GameStuckError(f'Field combat blocked navigation to {destination}')
+                            # Nested navigation (including a revive) resets the shared page graph.
+                            Page.init_connection(destination)
+                            self.interval_clear(list(Page.iter_check_buttons()))
+                            clicked = True
+                            break
                     logger.info(f'Page switch: {page} -> {page.parent}')
+                    opening_menu = page is page_main and page.parent is page_menu
                     button = page.links[page.parent]
                     self.device.click(button)
                     self.interval_reset(button)
@@ -148,6 +173,13 @@ class UI(PopupHandler):
                     clicked = True
                     break
             if clicked:
+                continue
+
+            # A late tap on the menu icon can open the player card instead. Its X is dark on white.
+            if opening_menu and get_button(MENU_CLOSE).match_template(255 - self.device.image):
+                if self.click_interval(MENU_CLOSE, interval=2):
+                    logger.info('Close player card while opening the menu')
+                    opening_menu = False
                 continue
 
             # Additional

@@ -59,3 +59,35 @@ def test_blocked_drive_jumps_once(monkeypatch, ui):
                         lambda *a, **kw: setattr(ui.minimap, 'position', next(track)) or (391.8, 434.))
     dulu.drive_dulu(ui, SPAWN, PEN, budget=Budget(), delivered=lambda: False, props=[])
     assert [hop for *_, hop in ui.steps][:2] == [False, True]
+
+
+def test_a_jump_that_worked_does_not_end_the_round_on_a_later_weak_step(monkeypatch, ui):
+    # Live 12-19 06:35:05-22 20003: the jump cleared the fence, three steps brought the Dulu from 20.8
+    # to 17 m, then one weak drive ended the round as if the rear were walled. Jump again instead.
+    ui.minimap.position = (385.75, 435.66)
+    script = iter(['weak', 'ok', 'ok', 'weak', 'ok', 'ok'])
+
+    def step(ui_, here, dest, **kw):
+        ui.steps.append((here, dest, kw.get('hop', False)))
+        if next(script, 'ok') == 'ok':
+            ui.minimap.position = dest
+
+    monkeypatch.setattr(dulu, '_step', step)
+    monkeypatch.setattr(dulu, '_reacquire', lambda *a, **kw: ANIMAL)
+    assert dulu.drive_dulu(ui, SPAWN, PEN, budget=Budget(), delivered=lambda: len(ui.steps) >= 6, props=[])
+    assert [hop for *_, hop in ui.steps] == [False, True, False, False, True, False]
+
+
+def test_a_fourth_jump_means_the_rear_is_walled(monkeypatch, ui):
+    ui.minimap.position = (385.75, 435.66)
+    script = iter(['weak', 'ok'] * 6)
+
+    def step(ui_, here, dest, **kw):
+        ui.steps.append((here, dest, kw.get('hop', False)))
+        if next(script, 'ok') == 'ok':
+            ui.minimap.position = dest
+
+    monkeypatch.setattr(dulu, '_step', step)
+    monkeypatch.setattr(dulu, '_reacquire', lambda *a, **kw: ANIMAL)
+    assert not dulu.drive_dulu(ui, SPAWN, PEN, budget=Budget(), delivered=lambda: False, props=[])
+    assert sum(hop for *_, hop in ui.steps) == 3
